@@ -9,8 +9,6 @@ fn a_path_of_the_container_is_the_same_path_on_c_in_the_vm() {
     assert_eq!(vm_path("/work/readwyn"), r"C:\work\readwyn");
 }
 
-/// `clang-cl` reads an argument that starts with `/w` or `/o` as an option: the `cc` crate
-/// then fails to detect the compiler under the target folder, and warns.
 #[test]
 fn the_target_folders_start_with_no_option_of_clang_cl() {
     for dir in [TARGET_DIR, STATIC_TARGET_DIR] {
@@ -56,7 +54,6 @@ fn the_environment_takes_the_variables_of_cargo_xwin_and_gives_clang_cl_its_flag
         "{static_env}"
     );
     assert!(static_env.contains("/ignore:4099"), "{static_env}");
-    // The flag comes after the variables of cargo-xwin, which set the same variable.
     let eval = static_env.find("eval").unwrap_or(usize::MAX);
     let crt = static_env.find("+crt-static").unwrap_or(0);
     assert!(eval < crt, "{static_env}");
@@ -89,7 +86,6 @@ broken line\n";
     assert_eq!(artifacts[1].target, "readwyn");
 }
 
-/// The plan of a test run leaves out targets by their name, so the list gives it.
 #[test]
 fn the_list_of_the_artifacts_gives_the_name_of_each_target() {
     assert!(ARTIFACTS_JQ.contains(".target.name"), "{ARTIFACTS_JQ}");
@@ -140,8 +136,7 @@ fn the_windows_builds_leave_out_each_package_of_not_for_windows() {
     );
 }
 
-/// The entries of `entries` that are not the `[package] name` of a member of the workspace
-/// at `root`: cargo only warns for an `--exclude` of no package.
+/// Cargo only warns for an `--exclude` of no package.
 fn not_packages(root: &std::path::Path, entries: &[&str]) -> Vec<String> {
     let names: Vec<String> = ryn_repo_rules::members(root)
         .iter()

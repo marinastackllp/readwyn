@@ -1,7 +1,3 @@
-//! A new library whose import from calibre did not end goes with its folder. The list of
-//! libraries loses it first; a list that does not save keeps the folder with the mark of the
-//! import, and the next start removes both (`Core::remove_unfinished_library`).
-
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -33,7 +29,6 @@ fn start(home: &Path) -> Core {
     .unwrap()
 }
 
-/// The core of the process that takes the libraries (`Server::with_lock`).
 fn hold(home: &Path) -> Core {
     let core = start(home);
     core.hold_libraries();
@@ -53,8 +48,6 @@ fn the_list_and_the_folder_lose_the_library() {
     assert!(core.libraries().unwrap().iter().all(|l| l.id != info.id));
 }
 
-/// A full disk at the save of the list: the folder must not go while the list on disk
-/// still names the library, else the next start meets a library without its folder.
 #[test]
 fn a_list_that_does_not_save_keeps_the_folder_for_the_next_start() {
     let dir = tempfile::tempdir().unwrap();
@@ -62,7 +55,6 @@ fn a_list_that_does_not_save_keeps_the_folder_for_the_next_start() {
     let info = core.create_library_marked("Imported", true).unwrap();
     let list = core.paths().registry_file();
     let saved = fs::read(&list).unwrap();
-    // A folder in place of the list: the save of the list fails at its rename.
     fs::remove_file(&list).unwrap();
     fs::create_dir_all(list.join("in the way")).unwrap();
     core.remove_unfinished_library(&info.id);
@@ -73,26 +65,20 @@ fn a_list_that_does_not_save_keeps_the_folder_for_the_next_start() {
     let marked = fs::read_to_string(info.data_folder.join(crate::config::LIBRARY_FILE)).unwrap();
     assert!(marked.contains("\"importing\": true"), "{marked}");
     drop(core);
-    // The next start is another process: the mark of this one names no process that runs.
     fs::write(
         info.data_folder.join(crate::config::LIBRARY_FILE),
         format!(r#"{{"id":"{}","format":1,"importing":true}}"#, info.id.0),
     )
     .unwrap();
-    // The disk has space again: the list on disk names the library, as before the save.
     fs::remove_dir_all(&list).unwrap();
     fs::write(&list, &saved).unwrap();
     let core = hold(dir.path());
     assert!(core.libraries().unwrap().iter().all(|l| l.id != info.id));
     assert!(!info.data_folder.exists());
-    // The import works again under the same name.
     let again = core.create_library_marked("Imported", true).unwrap();
     assert_eq!(again.data_folder, info.data_folder);
 }
 
-/// A core that gave the libraries to another process writes nothing: the removal leaves the
-/// list and the folder with its mark. The first process that takes the libraries after the
-/// process of the import ends removes the library.
 #[test]
 fn a_core_that_gave_the_libraries_away_removes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,10 +92,6 @@ fn a_core_that_gave_the_libraries_away_removes_nothing() {
     assert!(ryn_add::import_marks::import_marked(&info.data_folder).unwrap());
 }
 
-/// The core of a process that does not hold the libraries (a command of `readwyn-cli`, the
-/// app next to the background server) writes no library: the mark of an import of the
-/// process that holds them stays, so a kill of that process leaves a library that the next
-/// holder removes.
 #[cfg(unix)]
 #[test]
 fn a_core_that_does_not_hold_the_libraries_keeps_the_mark_of_an_import() {
@@ -145,10 +127,6 @@ fn a_core_that_does_not_hold_the_libraries_keeps_the_mark_of_an_import() {
     assert!(!info.data_folder.exists());
 }
 
-/// A start that keeps a library with the mark of an import, because the process that the
-/// mark names runs, clears the mark: that process can be another program that got the
-/// same process ID. A later start, when that process no longer runs, never removes the
-/// library and the books that the user added since.
 #[cfg(unix)]
 #[test]
 fn a_start_that_keeps_a_marked_library_clears_the_mark() {
@@ -188,8 +166,6 @@ fn a_start_that_keeps_a_marked_library_clears_the_mark() {
     assert!(info.data_folder.exists());
 }
 
-/// The work of an import of a call that panics fails the call with a message of the UI, the
-/// new library goes, and the next import of the folder is not refused as busy.
 #[test]
 fn an_import_of_a_call_that_panics_fails_and_leaves_the_library_free() {
     let dir = tempfile::tempdir().unwrap();
@@ -208,10 +184,6 @@ fn an_import_of_a_call_that_panics_fails_and_leaves_the_library_free() {
     assert_eq!(report.books_imported, 8);
 }
 
-/// A release that comes while a removal waits for the lock of the stores: the removal checks
-/// the release under that lock, so it writes nothing after the release. The removal also keeps
-/// the lock until the list is saved; no test opens the gap between the check and the save,
-/// as that needs a hook between the two steps.
 #[test]
 fn a_removal_that_waits_for_the_lock_of_a_release_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -222,7 +194,6 @@ fn a_removal_that_waits_for_the_lock_of_a_release_writes_nothing() {
     std::thread::scope(|scope| {
         let stores = core.stores.lock();
         let removal = scope.spawn(|| core.remove_unfinished_library(&info.id));
-        // The removal reaches the lock and waits there.
         std::thread::sleep(std::time::Duration::from_millis(200));
         core.released
             .store(true, std::sync::atomic::Ordering::SeqCst);

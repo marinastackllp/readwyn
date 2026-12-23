@@ -1,5 +1,3 @@
-//! What a source answers gets the clean text rule (`ryn_parse::clean`).
-
 use super::*;
 
 #[test]
@@ -28,6 +26,5 @@ fn the_genres_and_identifiers_of_an_answer_lose_their_hidden_characters() {
     );
     assert!(!clean.identifiers.contains_key("google"));
     assert_eq!(clean.genres, ["Science Fiction"]);
-    // The description is text of the book: it keeps its lines.
     assert_eq!(clean.description.as_deref(), Some("Line one.\nLine two."));
 }

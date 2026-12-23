@@ -1,7 +1,3 @@
-//! A path on an e-reader that looks the same as the path of another book: FAT and APFS
-//! fold case, APFS folds the two forms of an accented letter, and a long title is cut at
-//! the same place.
-
 use super::*;
 
 #[test]

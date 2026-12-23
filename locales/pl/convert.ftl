@@ -1,6 +1,3 @@
-## The messages of the converter: crates/ryn-convert. "Send to Kindle", a split and a
-## merge of books, and the warnings of an import show them.
-
 convert-styles-too-large-mobi = arkusze stylów książki są za duże na plik MOBI 6
 convert-too-long-mobi = książka jest za długa na plik MOBI 6
 convert-pdf-no-text = plik PDF nie ma warstwy tekstu

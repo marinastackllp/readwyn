@@ -1,9 +1,3 @@
-//! "Read" in the 3D library: the user carries the book to the nearest place to read, sits
-//! down, lays it down, and opens its cover (in an armchair, opens it in the hands); then
-//! the reader opens. Without a place near, the book opens in the hand. "‹ Back" from the
-//! reader plays the read in reverse: the user closes the book, stands up, walks back, and
-//! puts the book back on its shelf.
-
 use std::f64::consts::PI;
 
 use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus, Rgb};
@@ -64,8 +58,6 @@ fn return_frames(lib: &Library3d, ret: &Return) -> Vec<(f64, ReadFrame)> {
         .collect()
 }
 
-/// The angles of the middle of the book below the middle of the view, and to its right
-/// (degrees).
 fn in_view(f: &ReadFrame) -> (f64, f64) {
     let to = v(f.book.position) - f.pose.eye;
     let d = f.pose.direction();
@@ -92,9 +84,6 @@ fn angle(a: f64, b: f64) -> f64 {
 }
 
 fn no_jump(what: &str, a: &ReadFrame, b: &ReadFrame) {
-    // At most 2.6 m/s for the camera (the step of a sit down), 9.6 m/s for the book (the
-    // take-out that goes on while the camera turns), 7° of cover, a turn of the view of
-    // 400° a second, and 11° of turn of the book.
     let step = a.pose.eye.distance(b.pose.eye);
     assert!(
         step < 0.022,
@@ -156,7 +145,6 @@ fn the_walk_goes_at_a_human_pace_with_the_book_carried_low_in_the_view() {
             let (a, b) = (&all[i - 1], &all[i]);
             top = top.max(speed(a, b));
             let t = i as f64 / 120.0;
-            // Over the last metre the view comes down to the place (see below).
             if t < read.walk_begin() + 0.35 || t > read.sit_start() - 0.6 {
                 continue;
             }
@@ -173,8 +161,6 @@ fn the_walk_goes_at_a_human_pace_with_the_book_carried_low_in_the_view() {
             assert_eq!(b.hand, 1.0);
             carried += 1;
         }
-        // Up to the lay, also while the view comes down to the place and the user sits down,
-        // the book stays low in the view: it does not float in the middle over the table.
         let lay = (read.lay_start() * 120.0) as usize;
         for (i, f) in all
             .iter()
@@ -342,7 +328,6 @@ fn in_an_armchair_the_book_opens_in_the_hands() {
 fn the_book_and_the_camera_move_without_a_jump() {
     for n in [22, 150, 600, 3_000, 10_000] {
         let (lib, slot, pose) = at_book(n);
-        // A click on "Read" before the book reached the hand: the take-out goes on.
         for take in [0.4, TAKE_OUT_TIME] {
             let read = lib.read(slot, pose, take, false);
             let all = frames(&lib, &read);
@@ -361,7 +346,6 @@ fn the_book_and_the_camera_move_without_a_jump() {
 #[test]
 fn without_a_table_near_the_book_opens_in_the_hand() {
     let (lib, slot, pose) = at_book(150);
-    // One storey up there is no floor of the nook, and so no table.
     let high = Pose {
         eye: pose.eye + Vec3::new(0.0, 4.8, 0.0),
         ..pose
@@ -411,7 +395,6 @@ fn with_reduce_motion_the_view_fades_to_the_open_book_and_back() {
                 assert!(f.open as f64 > 2.5, "{:?}", f.phase);
             }
         }
-        // The cut is under the black of the fade.
         for w in all.windows(2) {
             if w[0].pose != w[1].pose && w[1].phase != Phase::Enter && w[1].phase != Phase::Done {
                 assert!(w[0].black > 0.9 && w[1].black > 0.9);
@@ -567,11 +550,7 @@ fn nothing_of_the_dressing_stands_where_the_open_book_lies() {
     }
 }
 
-/// The seated view of the places to read of every tier, in both lights, with the book open
-/// on the top: the bottom of the picture is not a black band (a mean of at least 8 of 255;
-/// the floor under a desk at dusk is about 11). Under a long reading table of the grand
-/// hall at dusk it was 0 to 2 of 255 (the floor under the top, darkened twice:
-/// by the light map and by a contact shadow over the whole top).
+/// The floor under a desk at dusk has about 11 of 255, a black band 0 to 2.
 #[test]
 fn the_seated_view_has_no_black_band_at_the_bottom() {
     use ryn_render3d::{Camera, Frame, Renderer, Settings};
@@ -645,9 +624,6 @@ fn the_seated_view_has_no_black_band_at_the_bottom() {
 
 #[test]
 fn back_from_the_reader_the_user_stands_where_they_clicked_read_also_in_a_crouch() {
-    // "‹ Back" puts the user at the pose of the click (`Read::from`). A click in a crouch
-    // at a low shelf put the feet under the floor: the user fell out of the building, and
-    // the view showed only the colour behind the rooms.
     for n in [22, 600, 3_000, 10_000] {
         let lib = Library3d::new(books(n), Tier::for_count(n));
         let world = lib.world();

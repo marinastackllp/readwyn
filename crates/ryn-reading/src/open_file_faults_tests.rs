@@ -1,13 +1,8 @@
-//! The copies of a book file from the desktop under faults of the computer: a copy that
-//! stops, and a copy whose write a kill stopped. The tests of the opens and the closes
-//! over a core are in `crates/ryn-core/src/hosts/reading_open_file_faults_tests.rs`.
-
 use super::*;
 
 use std::fs;
 use std::io;
 
-/// The names in `folder`, sorted. A missing folder has none.
 fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(folder)
         .map(|entries| {
@@ -21,7 +16,6 @@ fn names(folder: &Path) -> Vec<String> {
     names
 }
 
-/// A reader that gives `good` bytes, then an error of the disk.
 struct Broken {
     good: usize,
 }
@@ -37,8 +31,6 @@ impl io::Read for Broken {
         Ok(n)
     }
 }
-
-// A kill, a torn write, or an error during the copy: the copy is whole or missing.
 
 #[test]
 fn a_copy_that_stops_leaves_no_part_of_a_file() {
@@ -68,8 +60,6 @@ fn a_copy_replaces_a_part_of_a_file_that_is_there() {
     assert_eq!(fs::read(&copy).unwrap(), b"the whole file");
     assert_eq!(names(dir.path()), vec!["outside.epub".to_owned()]);
 }
-
-// A copy whose write a kill stopped leaves a temporary file: the next start removes it.
 
 #[test]
 fn the_sweep_removes_a_temporary_copy_of_a_stopped_process() {

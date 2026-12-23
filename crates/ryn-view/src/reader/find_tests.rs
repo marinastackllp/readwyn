@@ -341,8 +341,6 @@ fn the_kept_place_is_the_first_place_and_prefers_the_target() {
     );
 }
 
-/// Jumps from the contents keep the first place, and a search after a jump keeps the page
-/// of the jump: the stored position went there, and a search never moves it.
 #[test]
 fn a_jump_keeps_the_first_place_and_a_search_after_it_keeps_the_page_of_the_jump() {
     let mut model = model();
@@ -442,26 +440,18 @@ fn the_kept_place_ends_once_the_spread_shows_it() {
     assert_eq!(model.place.settled_page, None);
 }
 
-/// The place of a row is a page, as on `ReaderFind.dc.html` ("p. 262"): the exact page if
-/// the chapter is laid out, else the estimate from the page counts, as a row of Contents
-/// and "Back to" give it. The percent is only for a chapter that no page count reaches.
-/// In the Linux captures of 2026-12-02 a match in a chapter that was not laid out showed
-/// "32%".
 #[test]
 fn a_place_is_its_page_in_the_book_or_its_percent() {
     let mut model = model();
     let counts = [Some(10), Some(5)];
-    // Not laid out: offset 50 of the 100 characters of the chapter, page 3 of its 5.
     assert_eq!(model.place_text(&counts, 1, 50, 42.9), "p. 13");
     assert_eq!(model.place_text(&counts, 1, 5, 42.9), "p. 11");
-    // No count of the chapter: no estimate.
     assert_eq!(model.place_text(&[Some(10), None], 1, 50, 42.9), "42%");
     model
         .pages
         .layouts
         .insert(1, laid_out(&[(0, 10), (10, 20)]));
     assert_eq!(model.place_text(&counts, 1, 15, 42.9), "p. 12");
-    // No count of a chapter before it: no page in the book.
     assert_eq!(model.place_text(&[None, Some(2)], 1, 15, 42.9), "42%");
 }
 
@@ -498,7 +488,6 @@ fn the_field_counts_the_matches_until_one_is_current() {
     assert_eq!(find.position_text().as_deref(), Some("62 of 4,912"));
 }
 
-/// The voice at `start` of the first chapter. `previous`: where it read before.
 fn voice(previous: Option<u32>, start: u32) -> NewPlace {
     NewPlace {
         place: (0, start..start + 2),
@@ -506,8 +495,6 @@ fn voice(previous: Option<u32>, start: u32) -> NewPlace {
     }
 }
 
-/// The user turned to a page away from the voice before the search: only a voice that then
-/// reads over the place has read it.
 #[test]
 fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
     let mut model = model();
@@ -529,13 +516,11 @@ fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
     assert!(!model.place.kept_heard);
 }
 
-/// A page of the view Scroll that shows in part holds only what is in the view.
 #[test]
 fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
     let mut model = model();
     model.doc.settings.view = ryn_api::ReadingView::Scroll;
     model.pages.chapter_heads = vec![0.0, 0.0];
-    // Two items on each page: at its top, and 60 px lower.
     let item = |offset: u32, y: f32| PlacedImage {
         path: "a.png".into(),
         rect: Rect {
@@ -562,13 +547,11 @@ fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
             complete: true,
         }),
     );
-    // Without a geometry no page shows.
     assert!(!model.spread_holds(0, 5, 1));
     let mut geometry = crate::reader::geometry::geometry(800.0, 694.0, &model.doc.settings, false);
     geometry.scroll = true;
     geometry.view_height = 150.0;
     model.pages.geometry = Some(geometry);
-    // The view shows the first page, and the second one down to 50 px.
     assert!(model.spread_holds(0, 5, 1));
     assert!(model.spread_holds(0, 14, 1));
     assert!(!model.spread_holds(0, 15, 1));
@@ -592,8 +575,6 @@ fn find_of_the_selection_ends_it_and_shows_its_text_first() {
     assert_eq!(model.marks.selection, None);
 }
 
-/// Each letter of the query does not say the same match again with one more word of its
-/// text, and the count waits while the user types on.
 #[test]
 fn the_status_says_a_match_once_and_waits_for_the_typing() {
     let mut find = Find::new();
@@ -603,16 +584,13 @@ fn the_status_says_a_match_once_and_waits_for_the_typing() {
     find.contexts.insert(0, context("paraffin store"));
     find.update_status(false);
     assert_eq!(find.status_words(), Some("Match 1 of 2: paraffin store"));
-    // One more letter: the same match with more text around it keeps the words.
     find.query = "paraffi".into();
     find.contexts.insert(0, context("paraffin store smelled"));
     find.update_status(false);
     assert_eq!(find.status_words(), Some("Match 1 of 2: paraffin store"));
-    // While the user types, a new count waits.
     find.matches = vec![hit(0, 10)];
     find.update_status(true);
     assert_eq!(find.status_words(), Some("Match 1 of 2: paraffin store"));
-    // Once the typing pauses, the status says the new result.
     find.update_status(false);
     assert_eq!(
         find.status_words(),
@@ -621,9 +599,6 @@ fn the_status_says_a_match_once_and_waits_for_the_typing() {
     assert_eq!(find.spoken_current().as_deref(), Some("Match 1 of 1"));
 }
 
-/// While the result list is open, the page of the spread without the current match draws
-/// dimmed (`ReaderFind.dc.html`); without a list, or with the match off the spread, no
-/// page is dimmed.
 #[test]
 fn the_page_without_the_current_match_dims_while_the_list_is_open() {
     let mut find = Find::new();
@@ -633,15 +608,12 @@ fn the_page_without_the_current_match_dims_while_the_list_is_open() {
     let spread = [0..100, 100..200];
     assert!(find.dims_page(0, &spread, 0));
     assert!(!find.dims_page(0, &spread, 1));
-    // The match is in another chapter, or on no page of the spread.
     assert!(!find.dims_page(1, &spread, 0));
     assert!(!find.dims_page(0, &[200..300, 300..400], 0));
     find.list_open = false;
     assert!(!find.dims_page(0, &spread, 0));
 }
 
-/// A text ends a sentence with a stop of English or of Chinese and Japanese, also before a
-/// closing quote mark or bracket. A comma, a colon, and a stop inside the text do not.
 #[test]
 fn a_text_ends_a_sentence_with_its_stop_before_its_closing_marks() {
     let ends = crate::reader::find::ends_sentence;

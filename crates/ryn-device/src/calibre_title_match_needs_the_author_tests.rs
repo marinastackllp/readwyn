@@ -1,6 +1,3 @@
-//! A device book matches a library book by its title only if the authors do not
-//! disagree: a book of the same title by another author is another book.
-
 use super::*;
 
 fn library(title: &str, authors: &[&str]) -> Vec<LibraryBook> {

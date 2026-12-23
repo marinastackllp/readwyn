@@ -1,6 +1,3 @@
-//! The write of a secret file is durable or fails: if the sync of the folder after the
-//! rename fails, the change of the secrets fails.
-
 use super::*;
 
 #[cfg(unix)]

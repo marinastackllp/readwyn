@@ -1,49 +1,27 @@
-//! Finds and changes the references of the files of a book that the app writes again: the
-//! attributes `href`, `src`, `poster`, and `epub:textref`, and `data` of `object`, of content
-//! documents, SVG files, package files, NCX files, and SMIL files, and `url(...)` and `@import` in CSS
-//! files, in `style` elements, and in `style` attributes. Only the start
-//! tags with a changed reference are written again; the text of the document keeps its
-//! bytes.
-//!
-//! The merge and the split of `ryn-convert` move files to new paths, and the KEPUB writer
-//! of `ryn-kobo` gives a file with a name that is not clean a new name
-//! ([`crate::clean_archive_path`]). Both use this one home.
-
 use std::collections::{HashMap, HashSet};
 
 use ryn_parse::{escape, percent};
 
 use crate::{Token, Tokenizer, clean_archive_path, local_name, resolve_href, twin_path};
 
-/// Where a reference points in the new book.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
     Keep,
-    /// The target has a new full path, with a fragment.
     Moved(String, Option<String>),
-    /// The target is not in the new book. A link loses its `href`.
     Gone,
 }
 
-/// The function that decides each reference: it gets the full path of the target and
-/// its decoded fragment.
+/// Gets the full path of the target and its decoded fragment.
 pub type Resolve<'a> = &'a mut dyn FnMut(&str, Option<&str>) -> Target;
 
-/// The new paths of the files of a book whose paths are not clean
-/// ([`crate::clean_archive_path`]), for a book that the app writes.
 #[derive(Debug, Default)]
 pub struct Renamed {
-    /// The new path of each old path.
     exact: HashMap<String, String>,
-    /// The new path of each old path in ASCII lowercase, the first one of a folded path.
     folded: HashMap<String, String>,
 }
 
 impl Renamed {
-    /// A clean path for each path of `paths` that is not clean, or a twin of it
-    /// ([`crate::twin_path`]) if a path of `taken` has it. `taken` holds the paths of the
-    /// book in ASCII lowercase, and it gets each new path, so no two files get one path in
-    /// any case. The first of two equal paths counts.
+    /// `taken` holds the paths of the book in ASCII lowercase, and gets each new path.
     pub fn clean<'a>(
         paths: impl IntoIterator<Item = &'a str>,
         taken: &mut HashSet<String>,
@@ -72,31 +50,24 @@ impl Renamed {
         renamed
     }
 
-    /// True if no path changes.
     pub fn is_empty(&self) -> bool {
         self.exact.is_empty()
     }
 
-    /// The new path of the file at `path`: the path that is renamed exactly, else in
-    /// another ASCII case, as a reader finds a file in another case.
     pub fn get(&self, path: &str) -> Option<&String> {
         self.exact
             .get(path)
             .or_else(|| self.folded.get(&path.to_ascii_lowercase()))
     }
 
-    /// The new path of the file at `path` if it is renamed exactly.
     pub fn get_exact(&self, path: &str) -> Option<&String> {
         self.exact.get(path)
     }
 
-    /// Each old path and its new path.
     pub fn iter(&self) -> impl Iterator<Item = (&String, &String)> {
         self.exact.iter()
     }
 
-    /// Where a reference to `path#fragment` points: [`Target::Moved`] for a renamed file,
-    /// else [`Target::Keep`]. A function for [`rewrite_markup`] and [`rewrite_css`].
     pub fn target(&self, path: &str, fragment: Option<&str>) -> Target {
         match self.get(path) {
             Some(new) => Target::Moved(new.clone(), fragment.map(str::to_owned)),
@@ -105,12 +76,10 @@ impl Renamed {
     }
 }
 
-/// The folder of a path inside the archive, with a final `/`, or empty.
 pub fn directory(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..=i])
 }
 
-/// An href relative to the file `base` as a full path with its decoded fragment.
 pub fn full_href(base: &str, href: &str) -> (String, Option<String>) {
     let href = href.trim();
     let fragment = href
@@ -126,8 +95,6 @@ pub fn full_href(base: &str, href: &str) -> (String, Option<String>) {
     (full, fragment)
 }
 
-/// A path relative to the folder `from` (empty or ending in `/`), both inside the
-/// archive.
 pub fn relative(from: &str, to: &str) -> String {
     let from_parts: Vec<&str> = from.split('/').filter(|p| !p.is_empty()).collect();
     let to_parts: Vec<&str> = to.split('/').collect();
@@ -164,7 +131,6 @@ fn is_external(href: &str) -> bool {
     }
 }
 
-/// The value of a reference to `path#fragment`, written in the file `from`.
 fn href_value(from: &str, path: &str, fragment: Option<&str>) -> String {
     let fragment = fragment.map(|f| format!("#{}", percent::encode_path(f)));
     if path == from
@@ -179,7 +145,7 @@ fn href_value(from: &str, path: &str, fragment: Option<&str>) -> String {
     )
 }
 
-/// The new value of one reference, or `None` to keep it. `Some(None)` drops it.
+/// `None` keeps the reference, `Some(None)` drops it.
 fn change(value: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Option<Option<String>> {
     let v = value.trim();
     if v.is_empty() || is_external(v) {
@@ -189,7 +155,6 @@ fn change(value: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Option<Opt
     match resolve(&path, fragment.as_deref()) {
         Target::Keep if old == new => None,
         Target::Keep => {
-            // The file moved; a link to its own fragment stays.
             if v.starts_with('#') {
                 None
             } else {
@@ -204,8 +169,8 @@ fn change(value: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Option<Opt
     }
 }
 
-/// Rewrites the references of an XHTML or SVG document. `old` is the full path that the
-/// references are relative to, `new` the full path of the document in the new book.
+/// `old` is the full path that the references are relative to, `new` the full path of the document
+/// in the new book.
 pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) -> String {
     let mut out = String::with_capacity(html.len() + 256);
     let mut tokens = Tokenizer::new(html);
@@ -271,7 +236,6 @@ pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) ->
     out
 }
 
-/// A start tag of the element `name` with the attributes `attrs`, each value escaped.
 pub fn start_tag(name: &str, attrs: &[(String, String)], self_closing: bool) -> String {
     let mut out = String::from("<");
     out.push_str(name);
@@ -286,7 +250,6 @@ pub fn start_tag(name: &str, attrs: &[(String, String)], self_closing: bool) -> 
     out
 }
 
-/// Rewrites `url(...)` and `@import "..."` in CSS.
 pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> String {
     let bytes = css.as_bytes();
     let lower = css.to_ascii_lowercase();
@@ -294,7 +257,6 @@ pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Str
     let mut last = 0;
     let mut i = 0;
     while i < bytes.len() {
-        // `url(` with an optional quote.
         if lower[i..].starts_with("url(") {
             let mut start = i + 4;
             while start < bytes.len() && bytes[start].is_ascii_whitespace() {
@@ -349,7 +311,6 @@ pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Str
     out
 }
 
-/// The targets that a document or a style sheet refers to: full paths and fragments.
 pub fn references(text: &str, full: &str, css: bool) -> Vec<(String, Option<String>)> {
     let mut found = Vec::new();
     let mut record = |path: &str, fragment: Option<&str>| {

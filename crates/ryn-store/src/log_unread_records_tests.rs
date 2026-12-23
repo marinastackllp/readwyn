@@ -1,7 +1,3 @@
-//! A complete record with a good checksum that this app cannot read (a record of a newer
-//! build: a type that this app does not know, or a newer record format) is kept and
-//! skipped at any place in a segment. It holds its sequence number.
-
 use super::*;
 use ryn_api::BookId;
 
@@ -17,8 +13,6 @@ fn title(seq: u64, book: u64, title: &str) -> String {
     )
 }
 
-/// One line of a newer build with a good checksum: a record of the type `kind`, which this
-/// app does not know, with `more` records of its append after it.
 fn unknown_line(seq: u64, kind: &str, more: u64) -> String {
     let more = if more > 0 {
         format!(r#","more":{more}"#)
@@ -96,7 +90,6 @@ fn many_unknown_records_keep_their_order() {
     assert!(segment.unread.windows(2).all(|w| w[0].offset < w[1].offset));
 }
 
-/// An unknown record that a segment repeats is kept once, as a record that reads.
 #[test]
 fn a_repeated_unknown_record_is_kept_once() {
     let unknown = unknown_line(2, "mood_set", 0);
@@ -112,13 +105,11 @@ fn a_repeated_unknown_record_is_kept_once() {
     assert_eq!(segment.records.len(), 2);
 }
 
-/// An unknown record in an append whose last records are missing goes with the append.
 #[test]
 fn an_unknown_record_of_an_unfinished_append_is_dropped() {
     let (_dir, path) = segment(&[
         title(1, 1, "A"),
         unknown_line(2, "mood_set", 2),
-        // The records 3 and 4 of the append are missing after this one.
         encode_line_of_append(
             3,
             Timestamp(1),
@@ -136,8 +127,6 @@ fn an_unknown_record_of_an_unfinished_append_is_dropped() {
     assert!(segment.discarded_partial);
 }
 
-/// An unknown record in the middle of a whole append is part of the append: the append
-/// reads.
 #[test]
 fn an_unknown_record_in_a_whole_append_keeps_the_append() {
     let event = |title: &str| Event::TitleSet {
@@ -155,8 +144,6 @@ fn an_unknown_record_in_a_whole_append_keeps_the_append() {
     assert!(!segment.discarded_partial);
 }
 
-/// A line with a bad checksum before the last line is still damage: the segment does not
-/// read.
 #[test]
 fn a_bad_checksum_in_the_middle_is_still_an_error() {
     let bad = unknown_line(2, "mood_set", 0).replace("calm", "wild");

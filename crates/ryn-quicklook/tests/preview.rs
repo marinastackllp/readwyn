@@ -1,30 +1,20 @@
-//! The entry point of the Quick Look extension over real files of `corpus/`, in the private
-//! files.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ryn_quicklook::{Length, Preview, PreviewError, read, read_within};
 
-/// The file or the folder `name` of the corpus, in the private files
-/// (`ryn_test_rules::private`). `None` after a skip if the private files are absent: the
-/// caller returns.
 fn corpus(name: &str) -> Option<PathBuf> {
     ryn_test_rules::private::file(&format!("corpus/{name}"))
 }
 
-/// The preview of a book of the corpus, with all the time that it needs: these tests check
-/// what the preview shows. [`ryn_quicklook::TIME_LIMIT`] holds on the clock, and a debug
-/// build on a busy server can pass it: the Tamil EPUB took 5 s in a gate and came without
-/// its first lines. The tests of `limit` check the time limit. `None` after a skip
-/// ([`corpus`]).
+/// Not `TIME_LIMIT`: a debug build on a busy server can pass it, and the preview then has no first
+/// lines.
 fn preview(name: &str) -> Option<Preview> {
     let preview = read_within(&corpus(name)?, Duration::from_secs(120))
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     Some(preview)
 }
 
-/// The dimensions of a cover: proof that its bytes are an image.
 fn cover_size(preview: &Preview) -> (u32, u32) {
     let bytes = preview.cover.as_deref().expect("a cover");
     let image = image::load_from_memory(bytes).expect("the cover decodes");
@@ -227,8 +217,6 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The extension reads the size of a cover from its header. For each cover of `corpus/`
-/// that the `image` crate reads, the header gives the same size.
 #[test]
 fn the_header_gives_the_size_of_each_cover_of_the_corpus() {
     let Some(corpus) = ryn_test_rules::private::file("corpus") else {

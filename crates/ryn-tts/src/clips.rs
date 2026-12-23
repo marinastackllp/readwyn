@@ -1,7 +1,5 @@
-//! The clips of the voices that ship with the app. `cargo run -p ryn-tts --example
-//! make-samples` writes this file: do not edit it.
+//! `cargo run -p ryn-tts --example make-samples` writes this file: do not edit it.
 
-/// The clips, by voice.
 pub(crate) const CLIPS: &[(&str, &[u8])] = &[
     (
         "natural-heart",

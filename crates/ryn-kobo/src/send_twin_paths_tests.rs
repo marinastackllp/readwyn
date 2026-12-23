@@ -1,6 +1,4 @@
-//! A send changes the row of the file that it replaces, never the row of a second file
-//! whose name differs only in its Unicode form (`Café` with `é` as one character, NFC, and
-//! as two, NFD). Linux and Windows keep the two names apart, as the Kobo does. macOS folds
+//! Linux and Windows keep the NFC and the NFD form of a name apart, as the Kobo does. macOS folds
 //! them, so these tests do not run there.
 
 use super::tests::{details, sent};
@@ -11,8 +9,6 @@ use ryn_fixtures::kobo::{KoboBook, write_device};
 const COMPOSED: &str = "Books/Caf\u{e9}.kepub.epub";
 const DECOMPOSED: &str = "Books/Cafe\u{301}.kepub.epub";
 
-/// A Kobo with the file `old` at each path of `files`, and a row with the title `Old` and
-/// the size of `old` for each path of `rows`.
 fn device(root: &Path, files: &[&str], rows: &[&str], old: &[u8]) -> KoboDevice {
     let mount = root.join("KOBOeReader");
     let books: Vec<KoboBook> = rows
@@ -35,7 +31,6 @@ fn device(root: &Path, files: &[&str], rows: &[&str], old: &[u8]) -> KoboDevice 
     crate::detect(root).remove(0)
 }
 
-/// The title and the size in the row of the book at `path`.
 fn row(device: &KoboDevice, path: &str) -> (String, i64) {
     device
         .open_for_reading()
@@ -48,7 +43,6 @@ fn row(device: &KoboDevice, path: &str) -> (String, i64) {
         .unwrap()
 }
 
-/// Two KEPUBs of one book that differ only in the package document, and in their size.
 fn old_and_new(dir: &Path) -> (Vec<u8>, Vec<u8>) {
     let spec = BookSpec::new("Piranesi", "Susanna Clarke");
     let (_, old) = sent(dir, &spec, "Old");
@@ -57,7 +51,6 @@ fn old_and_new(dir: &Path) -> (Vec<u8>, Vec<u8>) {
     (old, new)
 }
 
-/// Sends `new` with its title to `path`.
 fn send(root: &Path, device: &KoboDevice, new: &[u8], path: &str) {
     let written = device.send_book(
         new,

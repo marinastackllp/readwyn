@@ -1,8 +1,3 @@
-//! Two books on an e-reader with one title: an entry of `My Clippings.txt` of a Kindle, or
-//! of `notes.txt` of an Android Tolino, names its book only by the title, so it goes to
-//! neither book. The entries are still on the device: a sync deletes no highlight of the
-//! library, also with replace, and the review names the book.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,7 +18,6 @@ fn red_rising() -> BookSpec {
     spec
 }
 
-/// Asserts that `review` names `book` once as a book whose highlights stay out.
 fn names_the_book(review: &SyncPreview, book: BookId) {
     let named: Vec<_> = review
         .left_out_rows

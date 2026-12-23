@@ -1,13 +1,7 @@
-// Tests of `crates/ryn-formats/src/booktext.rs`:
-// the bounded render of a footnote, the count of open element names, the spine index, and
-// the aliases of documents that one archive entry holds.
-
 use super::*;
 
 use std::io::Write;
 
-/// The reference of the test: a search of all links for each character, and the whole label
-/// of each footnote reference.
 fn whole_render(
     chapter: &ChapterText,
     range: Range<usize>,
@@ -43,7 +37,6 @@ fn whole_render(
     out
 }
 
-/// The note as the render of the whole target gives it.
 fn whole_note(chapter: &ChapterText, id: &str, reference: Option<&str>) -> Option<String> {
     if chapter.duplicated.contains(id) {
         return None;
@@ -149,8 +142,6 @@ fn fix_a_note_of_many_skipped_links_is_bounded() {
     assert_eq!(chapter.note("n", None), None);
 }
 
-/// An end tag still closes the elements that are open inside its element, and an end tag
-/// of an element that is no longer open changes nothing.
 #[test]
 fn fix_end_tags_close_as_before() {
     let chapter = ChapterText::parse(
@@ -197,8 +188,6 @@ fn fix_the_spine_index_equals_a_search_of_the_spine() {
     }
 }
 
-/// An EPUB whose manifest names one archive entry with two paths that differ in ASCII
-/// case, and a second document.
 fn aliased_book() -> tempfile::NamedTempFile {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut zip = zip::ZipWriter::new(file.reopen().unwrap());
@@ -235,8 +224,6 @@ fn aliased_book() -> tempfile::NamedTempFile {
     file
 }
 
-/// A second path of one archive entry reads the text of the first, keeps its own name,
-/// and keeps its own place in the spine.
 #[test]
 fn fix_a_second_path_of_one_entry_is_an_alias() {
     let file = aliased_book();
@@ -251,7 +238,6 @@ fn fix_a_second_path_of_one_entry_is_an_alias() {
             .as_deref(),
         Some("The first chapter.")
     );
-    // Each spine document counts its text and one separator.
     let first = "The first chapter.".chars().count() + 1;
     let second = "The second chapter.".chars().count() + 1;
     assert_eq!(book.total, first + second + first);
@@ -264,7 +250,6 @@ fn fix_a_second_path_of_one_entry_is_an_alias() {
     );
 }
 
-/// Writes an EPUB of `files` (archive name, content) after its container file.
 fn epub_of(files: &[(String, Vec<u8>)]) -> tempfile::NamedTempFile {
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut zip = zip::ZipWriter::new(file.reopen().unwrap());
@@ -283,10 +268,6 @@ fn epub_of(files: &[(String, Vec<u8>)]) -> tempfile::NamedTempFile {
     file
 }
 
-/// An EPUB without a page list. Its spine names `OPS/a.xhtml` `repeats` times, then
-/// `OPS/b.xhtml`, then `OPS/A.xhtml` (another path of the entry of `OPS/a.xhtml`). The
-/// first document has `breaks` page break markers with the labels 1, 2, and so on; the
-/// second has one with the label "b".
 fn repeated_book(repeats: usize, breaks: usize) -> tempfile::NamedTempFile {
     let mut opf = String::from(
         "<package><manifest>\
@@ -314,9 +295,6 @@ fn repeated_book(repeats: usize, breaks: usize) -> tempfile::NamedTempFile {
     ])
 }
 
-/// A document that the spine names many times gives its page breaks once, at its first
-/// spine index. Each spine entry of it, also another path of its entry, still finds its
-/// print page.
 #[test]
 fn fix_a_repeated_document_gives_its_page_breaks_once() {
     let file = repeated_book(3, 2);

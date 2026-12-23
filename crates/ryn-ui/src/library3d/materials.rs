@@ -1,14 +1,9 @@
-//! The materials of the 3D library as a download: the question
-//! (`Library3dDownload.dc.html`) and the progress (`Library3dDownloading.dc.html`).
-
 use super::*;
 use ryn_view::library3d::materials::{self as m, MaterialsStep, MaterialsView};
 
-/// The time between two reads of the progress of a download.
 const POLL: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl Library3dView {
-    /// Does what the view state asks after a change of the materials.
     pub(super) fn materials_step(&mut self, step: MaterialsStep, cx: &mut Context<Self>) {
         let Some(tier) = self.screen.tier else {
             return;
@@ -53,7 +48,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// The files of the tier came: the scene builds again with them, in the light of now.
     fn use_materials(&mut self, cx: &mut Context<Self>) {
         self.rebuild_scene();
         cx.notify();
@@ -61,8 +55,7 @@ impl Library3dView {
 
     fn accept_materials(&mut self, cx: &mut Context<Self>) {
         let step = self.screen.accept_materials();
-        // The settings of the visit now hold the yes. Settings › 3D library takes them, so
-        // its next save keeps the yes too.
+        // Settings › 3D library takes the settings of the visit, so its next save keeps the yes.
         self.share_settings(cx);
         self.materials_step(step, cx);
     }
@@ -82,7 +75,6 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// The question, while the view state asks it.
     pub(super) fn render_materials_question(
         &self,
         t: &Theme,
@@ -129,7 +121,6 @@ impl Library3dView {
         )
     }
 
-    /// The progress at the foot of the window, while a download goes on or failed.
     pub(super) fn render_materials_progress(
         &self,
         t: &Theme,
@@ -169,7 +160,6 @@ impl Library3dView {
                 d.child(
                     div()
                         .w(px(140.))
-                        // The bar says what goes on, as the line beside it does.
                         .child(ui::meter(t, share * 100., 4., line.clone())),
                 )
             })

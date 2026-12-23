@@ -1,36 +1,6 @@
-//! The native parts of the 3D library: the locked pointer, the raw movement of the mouse,
-//! and Reduce Motion (on Linux, the animations of the desktop: `crate::motion`).
-//!
-//! Mouse look must follow the hand exactly: no acceleration and no smoothing. macOS
-//! applies its acceleration curve to the pointer and to the deltas of `NSEvent`. The
-//! GameController framework gives the raw movement of a mouse (`GCMouse`,
-//! `mouseMovedHandler`, macOS 11 and later), without acceleration. A trackpad is not a
-//! `GCMouse`: its one-finger move comes only as `NSEvent` deltas, from a local event
-//! monitor. While a `GCMouse` reported a movement in the last [`RAW_HOLD`], the monitor
-//! ignores the `NSEvent` deltas, so that a mouse does not count twice.
-//!
-//! The view uses `GCMouse` for these reasons. A patch of GPUI that gives the deltas of
-//! `NSEvent` would still have the acceleration of macOS. IOKit HID needs the permission
-//! "Input Monitoring". `GCMouse` needs no permission and gives raw counts.
-//!
-//! While the pointer is locked, the cursor is hidden, it does not move
-//! (`CGAssociateMouseAndMouseCursorPosition(false)`), and it stays at the middle of the
-//! window, under the crosshair.
-//!
-//! On Linux and on Windows, GPUI locks the pointer (`gpui::Window::lock_pointer`, a
-//! Readwyn patch of `vendor/gpui`): on Wayland through `zwp_pointer_constraints_v1` and
-//! `zwp_relative_pointer_v1`, on X11 through a grab, the raw motion of XInput 2, and
-//! warps, and on Windows through the raw input of the mouse (`WM_INPUT`), `ClipCursor`,
-//! and warps. On Windows the movement is the raw input of the mouse, without the
-//! acceleration of Windows; the cursor of an absolute pointer (the pointer of a VM or of a
-//! remote desktop) is not held at the middle of the window, and the view turns by the
-//! difference of its positions. The lock needs the window, so the view applies it at each frame
-//! ([`Pointer::apply`]). The motion comes in points, x to the right and y down. A Wayland
-//! compositor without the two protocols leaves the pointer free: the crosshair shows, and
-//! the mouse does not turn the view.
-//!
-//! Nothing here runs unless the app turns it on ([`enable`]): the tests of the UI run on
-//! the host and must never take the pointer of the user.
+//! macOS applies its acceleration to the deltas of `NSEvent`, so a mouse uses `GCMouse`: it gives
+//! raw counts and needs no permission (IOKit HID needs "Input Monitoring").
+//! A trackpad is not a `GCMouse`: its moves come only as `NSEvent` deltas.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,22 +9,18 @@ use std::time::{Duration, Instant};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use parking_lot::Mutex;
 
-/// The time after a raw mouse movement during which the deltas of `NSEvent` do not
-/// count.
+/// A mouse also gives `NSEvent` deltas: for this time they do not count, else it counts twice.
 pub const RAW_HOLD: Duration = Duration::from_millis(250);
 
-/// The raw counts of a mouse for one point of movement. A mouse of 800 to 1,600 counts
-/// per inch moves the view about as far as the pointer would move without acceleration.
+/// A mouse of 800 to 1,600 counts per inch then turns the view about as far as the pointer would
+/// move without acceleration.
 pub const COUNTS_PER_POINT: f64 = 3.0;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
-/// The environment variable that makes the pointer log each lock and each movement on
-/// standard error, for the checks in the VMs.
 pub const LOG_VAR: &str = "READWYN_POINTER_LOG";
 
-/// Lets the 3D library lock the pointer and read the mouse. The app calls it at start;
-/// the tests do not.
+/// Never call it in a test: the lock takes the pointer of the user.
 pub fn enable() {
     ENABLED.store(true, Ordering::SeqCst);
 }
@@ -63,14 +29,13 @@ pub fn enabled() -> bool {
     ENABLED.load(Ordering::SeqCst)
 }
 
-/// The movement since the last frame, in points: x to the right, y down.
+/// In points: x to the right, y down.
 #[derive(Debug, Default)]
 struct Deltas {
     dx: f64,
     dy: f64,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     last_raw: Option<Instant>,
-    /// Wakes the view at the first movement since the last frame (`Pointer::wake_on_move`).
     wake: Option<UnboundedSender<()>>,
 }
 
@@ -137,10 +102,6 @@ impl Pointer {
         }
     }
 
-    /// Applies the lock to the window of the view. The view calls it at each frame. On
-    /// Linux and on Windows, the lock of GPUI needs the window: the first frame after
-    /// [`Pointer::lock`] asks for it, once. On macOS, [`Pointer::lock`] needs no window
-    /// and this does nothing.
     pub fn apply(&mut self, window: &gpui::Window) {
         #[cfg(not(target_os = "macos"))]
         if enabled() && self.locked && !self.asked {
@@ -172,20 +133,14 @@ impl Pointer {
         out
     }
 
-    /// The wakes of the view: one at the first movement since the last frame ([`take`]).
-    /// A view where nothing moves draws no frame (`ryn_view::library3d::state::Motion`), so
-    /// a movement of the mouse must ask for one. The native parts give the movements
-    /// outside GPUI: the GameController framework, the event monitor of macOS, and the
-    /// pointer lock of GPUI on Linux and Windows.
-    ///
-    /// [`take`]: Pointer::take
+    /// A still view draws no frame, and the movements come from outside GPUI: the first one since
+    /// the last frame must ask for a frame.
     pub fn wake_on_move(&mut self) -> UnboundedReceiver<()> {
         let (wake, wakes) = futures::channel::mpsc::unbounded();
         self.deltas.lock().wake = Some(wake);
         wakes
     }
 
-    /// Adds a movement, as the native parts do. For the tests.
     pub fn push(&self, dx: f64, dy: f64) {
         self.deltas.lock().add(dx, dy);
     }
@@ -201,10 +156,6 @@ impl Drop for Pointer {
     }
 }
 
-/// The refresh rate of the screen of `window` (`NSScreen.maximumFramesPerSecond`: 60, or
-/// 120 on a ProMotion display), for the adaptive quality of the renderer. None without a
-/// native window, or unless the app turned the native parts on (the test window of GPUI
-/// has no window handle).
 pub fn refresh_rate(window: &gpui::Window) -> Option<f32> {
     #[cfg(target_os = "macos")]
     if enabled() {
@@ -247,7 +198,7 @@ mod mac {
         h: f64,
     }
 
-    /// The mask of the mouse movements: moved, and dragged with each button.
+    /// Moved, and dragged with each button.
     const MOVES: u64 = (1 << 5) | (1 << 6) | (1 << 7) | (1 << 27);
 
     type MouseBlock = RcBlock<(Id, f32, f32), ()>;
@@ -267,7 +218,6 @@ mod mac {
                 self.hidden = true;
                 CGAssociateMouseAndMouseCursorPosition(0);
                 warp_to_middle();
-                // The deltas of a trackpad, and of a mouse that GameController does not see.
                 let events = deltas.clone();
                 let block = ConcreteBlock::new(move |event: Id| -> Id {
                     let (dx, dy): (f64, f64) = (msg_send![event, deltaX], msg_send![event, deltaY]);
@@ -339,8 +289,7 @@ mod mac {
         }
     }
 
-    /// Moves the cursor to the middle of the key window, in the global coordinates of
-    /// Core Graphics (the origin at the top left of the main display).
+    /// Core Graphics has its origin at the top left of the main display.
     unsafe fn warp_to_middle() {
         unsafe {
             let app: Id = msg_send![class!(NSApplication), sharedApplication];

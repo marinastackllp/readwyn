@@ -1,6 +1,3 @@
-//! The KEPUB of a hostile EPUB holds no script, no event attribute, no form or frame, and
-//! no URL that leaves the book.
-
 use super::*;
 use ryn_formats::BookText;
 
@@ -78,8 +75,6 @@ fn the_kepub_of_a_hostile_book_runs_nothing_and_loads_nothing() {
     assert!(!css.contains("zoo.invalid"), "{css}");
     assert!(css.contains("p { color: red; }"), "{css}");
 
-    // The text of the book stays: the chapter of the KEPUB has the text of the EPUB
-    // without the script.
     let kepub_path = dir.path().join("hostile.kepub.epub");
     std::fs::write(&kepub_path, &bytes).unwrap();
     let kepub = BookText::open(&kepub_path).unwrap();
@@ -94,17 +89,14 @@ const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns
 
 const PACKAGE: &str = "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"uid\">urn:uuid:1</dc:identifier><dc:title>T</dc:title><dc:language>en</dc:language></metadata><manifest><item id=\"c1\" href=\"ch1.xml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xht\" media-type=\"application/xhtml+xml\"/><item id=\"c3\" href=\"CH3\" media-type=\"application/xhtml+xml\"/><item id=\"c4\" href=\"ch4.css\" media-type=\"application/xhtml+xml\"/><item id=\"c5\" href=\"text\\ch5\" media-type=\"application/xhtml+xml\"/><item id=\"c6\" href=\"ch6\" media-type=\"application/xhtml+xml\"/><item id=\"pic\" href=\"pic\" media-type=\"image/svg+xml\"/><item id=\"css\" href=\"look\" media-type=\"text/css\"/><item id=\"photo\" href=\"photo\" media-type=\"image/svg+xml\"/><item id=\"far\" href=\"https://zoo.invalid/far.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/><itemref idref=\"c3\"/><itemref idref=\"c4\"/><itemref idref=\"c5\"/><itemref idref=\"c6\"/></spine></package>";
 
-/// A GIF image of 1 x 1 pixels.
 const GIF: &[u8] = b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff!\xf9\x04\x01\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
 
-/// A JPEG image that ends with a comment that the rules for markup would remove.
 fn photo() -> Vec<u8> {
     let mut bytes = ryn_fixtures::books::cover_jpeg([1, 2, 3], [4, 5, 6]);
     bytes.extend_from_slice(b"<!-- <x> -->");
     bytes
 }
 
-/// The KEPUB of the EPUB with the entries `files`, as a file in `dir`.
 fn kepub_of(dir: &Path, files: &[(&str, &[u8])]) -> std::path::PathBuf {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, data) in files {
@@ -118,8 +110,6 @@ fn kepub_of(dir: &Path, files: &[(&str, &[u8])]) -> std::path::PathBuf {
     kepub
 }
 
-/// The KEPUB of a book whose manifest gives the media types that the names of its files
-/// do not show.
 fn kepub_of_other_names(dir: &Path) -> std::path::PathBuf {
     kepub_of(
         dir,
@@ -139,15 +129,12 @@ fn kepub_of_other_names(dir: &Path) -> std::path::PathBuf {
     )
 }
 
-/// A package whose one chapter is the file `href`.
 fn package_of(href: &str) -> String {
     format!(
         "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>T</dc:title></metadata><manifest><item id=\"c1\" href=\"{href}\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c1\"/></spine></package>"
     )
 }
 
-/// Asserts that each chapter that the package of `kepub` names runs nothing, loads
-/// nothing, and has spans.
 fn assert_clean_chapters(kepub: &Path) {
     let mut book = ryn_formats::Epub::open(kepub).unwrap();
     let chapters = book.spine_documents();
@@ -183,19 +170,16 @@ fn a_chapter_whose_name_hides_a_letter_gets_the_rules_of_its_clean_name() {
 fn the_rules_follow_the_package_that_the_kepub_names() {
     let (seen, other) = (package_of("ch1"), package_of("other.xhtml"));
     let books: [&[(&str, &[u8])]; 3] = [
-        // The EPUB has no container under the name that a reader looks for.
         &[
             ("META-INF\\container.xml", CONTAINER.as_bytes()),
             ("a.opf", other.as_bytes()),
             ("OEBPS/package.xml", seen.as_bytes()),
         ],
-        // Two entries get the path of the package, and the first one counts.
         &[
             ("META-INF/container.xml", CONTAINER.as_bytes()),
             ("OEBPS\\package.xml", seen.as_bytes()),
             ("OEBPS/package.xml", other.as_bytes()),
         ],
-        // Only the clean name of the package is the one of the container.
         &[
             ("META-INF/container.xml", CONTAINER.as_bytes()),
             ("OEBPS/pack\u{200B}age.xml", seen.as_bytes()),

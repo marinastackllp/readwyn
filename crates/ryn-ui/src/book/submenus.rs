@@ -1,8 +1,3 @@
-//! The submenus of "More actions" (`BookMenu.dc.html`): Status, Add to shelf, and Your
-//! rating. A submenu opens on a rest of the pointer on its item, on a press, and on Right
-//! ([`ui::SubmenuPointer`]): `impl LibraryWindow`
-//! methods.
-
 use gpui::{Bounds, ElementId, Pixels, Point};
 use ryn_text::text;
 use ryn_view::book as view;
@@ -10,8 +5,6 @@ use ryn_view::book as view;
 use super::screen::STATUS_MENU_WIDE;
 use crate::window::prelude::*;
 
-/// A submenu of "More actions" (`BookMenu.dc.html`): the statuses, the shelves
-/// (`BookMenuShelf.dc.html`), or the ratings (`BookMenuRating.dc.html`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MoreSub {
     Status,
@@ -30,8 +23,6 @@ impl MoreSub {
         }
     }
 
-    /// The width of the submenu (`BookStatusReread.dc.html`, `BookMenuShelf.dc.html`,
-    /// `BookMenuRating.dc.html`). A longer item (a translation) makes the submenu wider.
     pub(crate) fn width(self) -> f32 {
         match self {
             MoreSub::Status => STATUS_MENU_WIDE,
@@ -41,10 +32,6 @@ impl MoreSub {
     }
 }
 
-/// Where the last frame drew "More actions", its items that open a submenu, and the open
-/// submenu, and the width of the window: a submenu opens beside its item, at the right of
-/// the menu if it has room there, else at the left. The pointer finds its place in them
-/// ([`MoreGeometry::place`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct MoreGeometry {
     menu: Option<Bounds<Pixels>>,
@@ -54,8 +41,6 @@ pub(crate) struct MoreGeometry {
 }
 
 impl MoreGeometry {
-    /// Where `at` is: in the open submenu, on an item that opens a submenu, on another
-    /// place of the menu, or outside both.
     fn place(&self, at: Point<Pixels>) -> ui::MenuPlace<MoreSub> {
         if self.submenu.is_some_and(|b| b.contains(&at)) {
             return ui::MenuPlace::Submenu;
@@ -70,22 +55,17 @@ impl MoreGeometry {
     }
 }
 
-/// The gap between a menu and its submenu.
 const SUBMENU_GAP: f32 = 4.;
-/// The width of the five stars of a choice of the rating submenu
-/// (`BookMenuRating.dc.html`).
 const RATING_STARS_WIDTH: f32 = 72.;
 
 impl LibraryWindow {
-    /// The place of "More actions" in the frame, and the moves of the pointer while it
-    /// shows: the first child of the menu. Each move of the pointer, also outside the menu,
-    /// goes to [`ui::SubmenuPointer::moved`].
+    /// The first child of the menu: the items and the submenu draw their places after it, in the
+    /// same frame.
     pub(crate) fn more_pointer_canvas(&self, cx: &mut Context<Self>) -> gpui::Canvas<()> {
         let geometry = self.book.more_geometry.clone();
         let this = cx.entity().downgrade();
         gpui::canvas(
             move |bounds, window, _| {
-                // The items and the submenu draw their places after the menu, in this frame.
                 geometry.set(MoreGeometry {
                     menu: Some(bounds),
                     items: [None; 3],
@@ -104,9 +84,6 @@ impl LibraryWindow {
         )
     }
 
-    /// A move of the pointer while "More actions" shows: a rest that ends opens or closes a
-    /// submenu ([`ui::SubmenuPointer`]). The submenu of the shelves stays while its field of
-    /// a new shelf has the focus.
     fn more_pointer(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let geometry = self.book.more_geometry.get();
         let held = self.book.more_sub.open() == Some(MoreSub::Shelves)
@@ -130,8 +107,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Where the last frame drew the item of "More actions" that opens the submenu `name`
-    /// ("status", "shelves", or "rating"): the captures move the pointer to it.
     pub fn more_item_bounds(&self, name: &str) -> Option<Bounds<Pixels>> {
         let sub = match name {
             "status" => MoreSub::Status,
@@ -142,13 +117,10 @@ impl LibraryWindow {
         self.book.more_geometry.get().items[sub.index()]
     }
 
-    /// Where the last frame drew the open submenu of "More actions".
     pub fn more_submenu_bounds(&self) -> Option<Bounds<Pixels>> {
         self.book.more_geometry.get().submenu
     }
 
-    /// An action of "More actions": while the pointer passes over it toward an open
-    /// submenu, it takes no highlight ([`ui::SubmenuPointer::aiming`]).
     pub(crate) fn more_action(
         &self,
         id: impl Into<ElementId>,
@@ -158,9 +130,6 @@ impl LibraryWindow {
         ui::menu_action(id, glyph, label).passing(self.book.more_sub.aiming())
     }
 
-    /// An item of "More actions" that opens a submenu: a rest of the pointer, a press, or
-    /// Right opens it, and a press keeps it open. It keeps where it is drawn, so that its
-    /// submenu opens beside it ([`MoreGeometry`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn more_parent(
         &self,
@@ -209,9 +178,6 @@ impl LibraryWindow {
             }))
     }
 
-    /// The open submenu of "More actions", beside the menu: at its right if the window has
-    /// room there, else at its left, with its top at the top of its item. `None` before the
-    /// frame that drew the menu. It keeps where it is drawn, for the safe triangle.
     pub(crate) fn more_submenu(
         &self,
         t: &Theme,
@@ -256,10 +222,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The rating submenu (`BookMenuRating.dc.html`): the whole ratings from 5 stars to 1
-    /// star, and "Clear rating". It opens on the rating of the book, else on 5 stars. A
-    /// choice sets the rating, closes the menus, and says the rating. Quarter and half
-    /// stars stay on the Review tab: a rating with a part of a star checks no choice.
     fn rating_submenu(
         &self,
         t: &Theme,
@@ -283,8 +245,6 @@ impl LibraryWindow {
         .child(ui::menu_heading(t, text!("book-menu-rating-heading")));
         for (index, choice) in view::rating_choices(row.rating).into_iter().enumerate() {
             let rating = choice.rating();
-            // Five stars, the filled ones and the grey ones, in a box of one width: the
-            // words of the choices line up (`BookMenuRating.dc.html`).
             let stars = ui::stars_text(t, Some(rating), 13.)
                 .w(px(RATING_STARS_WIDTH))
                 .debug_selector(move || format!("rating-stars {index}"))
@@ -310,14 +270,11 @@ impl LibraryWindow {
             if choice.chosen {
                 item = item.child(icon(Icon::Check, 12., c(t.colors.accent_ink)));
             }
-            // The submenu opens on the rating of the book, else on 5 stars.
             if index == first {
                 item = item.first_focus();
             }
             menu = menu.child(item);
         }
-        // "Clear rating" starts under the words of the choices: an empty box of the width
-        // of the stars stands before it (`BookMenuRating.dc.html`).
         let lead = div()
             .flex_none()
             .w(px(RATING_STARS_WIDTH))
@@ -340,15 +297,12 @@ impl LibraryWindow {
         )
     }
 
-    /// Closes "More actions" and its submenu.
     pub(crate) fn close_more(&mut self, cx: &mut Context<Self>) {
         self.desk.menu = None;
         self.book.more_sub.close();
         cx.notify();
     }
 
-    /// Escape or Left in a submenu of "More actions": the submenu closes, and the focus goes
-    /// back to its item. The menu stays.
     pub(crate) fn close_more_sub(&mut self, cx: &mut Context<Self>) {
         self.book.more_sub.close();
         cx.notify();

@@ -1,10 +1,4 @@
-//! The sentences of a chapter split a sentence longer than `MAX_CHARS` in a loop, so a
-//! paragraph of millions of characters without a sentence end does not overflow the stack
-//! of the narrator thread.
-//!
-//! A stack overflow aborts the whole test binary, so the call runs in a child process: the
-//! same test binary, with an environment variable that turns the child test on. The parent
-//! test fails if the child does not exit with success.
+//! The call runs in a child process: a stack overflow aborts the whole test binary.
 
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -16,17 +10,12 @@ use ryn_tts::text::{MAX_CHARS, chapter_sentences};
 const CHILD_ENV: &str = "RYN_TTS_LONG_SENTENCE_CHILD";
 const CHILD_TEST: &str =
     "text_long_sentence_stack::sentences_of_a_long_paragraph_on_a_default_stack";
-/// The stack of a thread that Rust spawns without `stack_size`: the stack of the threads
-/// "listen synthesis" (`crates/ryn-tts/src/narrator.rs`) and "create audiobook"
-/// (`crates/ryn-listening/src/listening.rs`).
+/// The stack of a thread without `stack_size`, as the threads "listen synthesis" and "create
+/// audiobook" have.
 const THREAD_STACK: usize = 2 << 20;
-/// The words of the paragraph: 6 million characters, about 24,000 parts of `MAX_CHARS`.
 const WORDS: usize = 1_200_000;
-/// The time that the child may take. The split of this paragraph takes well under a
-/// second.
 const TIME_LIMIT: Duration = Duration::from_secs(55);
 
-/// One chapter with one paragraph of words and spaces, without a sentence end.
 fn chapter() -> RenderChapter {
     let text = "word ".repeat(WORDS);
     let length = text.chars().count() as u32;
@@ -51,7 +40,6 @@ fn chapter() -> RenderChapter {
     }
 }
 
-/// The child part. It does nothing unless the parent test sets `CHILD_ENV`.
 #[test]
 fn sentences_of_a_long_paragraph_on_a_default_stack() {
     if std::env::var_os(CHILD_ENV).is_none() {

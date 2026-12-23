@@ -1,8 +1,3 @@
-//! A functional comparison of two sets of fonts: for each font of the first folder, the
-//! font of the same file name in the second. It reports the largest differences of the
-//! outlines and the metrics, and every difference of the glyph order, the names, cmap,
-//! the layout features, the font-wide metrics, and the shaping of sample text.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -14,7 +9,6 @@ use crate::outline::{self, Points};
 use crate::sfnt::{glyph_names, parse};
 use crate::{Result, err};
 
-/// A name record: platform, encoding, language, name ID, and the string.
 type NameEntry = (u16, u16, u16, u16, String);
 
 #[derive(Default, Debug)]
@@ -27,8 +21,6 @@ pub struct Report {
     pub shaped: usize,
 }
 
-/// Compares every `.ttf` of `old` with the file of the same name in `new`, and prints a
-/// report. Fails if a font differs in more than rounding.
 pub fn compare_dirs(old: &Path, new: &Path) -> Result<()> {
     let mut files: Vec<_> = std::fs::read_dir(old)
         .map_err(|e| err(format!("cannot list {}: {e}", old.display())))?
@@ -175,8 +167,6 @@ pub fn compare(a: &[u8], b: &[u8]) -> Result<Report> {
     Ok(r)
 }
 
-/// The decomposed contours of each glyph, compared point by point. A contour may start
-/// at another point; implied on-curve points are made explicit if the counts differ.
 fn outlines(fa: &FontRef, fb: &FontRef, names: &[String], r: &mut Report) -> Result<()> {
     let (sa, sb) = (outline::load(fa)?, outline::load(fb)?);
     let overlaps = |s: &outline::Shape| match s {
@@ -220,8 +210,6 @@ fn outlines(fa: &FontRef, fb: &FontRef, names: &[String], r: &mut Report) -> Res
     Ok(())
 }
 
-/// The contour with the implied on-curve point between two off-curve points made
-/// explicit.
 fn explicit(c: &Points) -> Points {
     let n = c.len();
     let mut out = Vec::with_capacity(2 * n);
@@ -235,8 +223,6 @@ fn explicit(c: &Points) -> Points {
     out
 }
 
-/// The largest distance of matching points of two contours, over the best start point;
-/// None if they have different structures.
 pub fn contour_distance(a: &Points, b: &Points) -> Option<f64> {
     let (a, b) = if a.len() == b.len() {
         (a.clone(), b.clone())
@@ -262,7 +248,6 @@ pub fn contour_distance(a: &Points, b: &Points) -> Option<f64> {
         .min_by(|x, y| x.total_cmp(y))
 }
 
-/// (script, language, feature) of every feature of the layout table `t`.
 fn features(font: &FontRef, t: Tag) -> Result<BTreeSet<(Tag, Tag, Tag)>> {
     use write_fonts::read::tables::layout::{FeatureList, ScriptList};
     let lists: Option<(ScriptList, FeatureList)> = if t == Tag::new(b"GSUB") {
@@ -461,8 +446,7 @@ fn font_metrics(fa: &FontRef, fb: &FontRef, r: &mut Report) -> Result<()> {
             r.problems.push(format!("{what}: {x} and {y}"));
         }
     }
-    // The widest advance: the font of the second folder must give its own (an older font
-    // can keep the value of before its tracking).
+    // Not a comparison of the two fonts: an older font can keep the value from before its tracking.
     if let Some(h) = metrics(fb, false)? {
         let widest = h.iter().map(|m| m.0).max().unwrap_or(0);
         if hb.advance_width_max().to_u16() != widest {
@@ -489,9 +473,6 @@ fn font_metrics(fa: &FontRef, fb: &FontRef, r: &mut Report) -> Result<()> {
     Ok(())
 }
 
-/// Shapes sample text with both fonts and compares the glyphs and their positions: every
-/// mapped character in runs of 40, each run with each feature of the fonts on, and every
-/// pair of the letters, digits, and punctuation of Latin-1 (the kerning).
 fn shaping(a: &[u8], b: &[u8], chars: &BTreeSet<(u32, u32)>, r: &mut Report) -> Result<()> {
     let fa =
         rustybuzz::Face::from_slice(a, 0).ok_or_else(|| err("rustybuzz cannot read the font"))?;

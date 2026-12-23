@@ -10,7 +10,6 @@ name = "ryn-win-session"
 path = "src/main.rs"
 
 [dependencies]
-# The text of `do typehex`.
 hex.workspace = true
 png.workspace = true
 

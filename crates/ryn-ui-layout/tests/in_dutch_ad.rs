@@ -1,8 +1,3 @@
-//! The status stack in Dutch: the fault AD2 of the third review of the other languages.
-//! The language of a process is set once, before its first text, so these tests have a
-//! binary of their own. Each test sets Dutch at its start: the call is a no-op after the
-//! first.
-
 use ryn_api::*;
 
 fn in_dutch() {
@@ -17,9 +12,6 @@ fn in_dutch() {
     );
 }
 
-/// AD2: the line of an import in the status stack goes on after "·" in small letters
-/// ("214 van 1.206 · nog 6 min"), and the card of the import starts its own line with a
-/// capital letter ("Nog ongeveer 6 min").
 #[test]
 fn the_import_line_of_the_status_stack_goes_on_after_its_dot_in_small_letters() {
     in_dutch();

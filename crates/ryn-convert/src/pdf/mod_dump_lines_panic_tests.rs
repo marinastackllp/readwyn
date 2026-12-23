@@ -1,7 +1,5 @@
 use super::dump_lines;
 
-/// A PDF of one page of 400 by 600 points with this content stream. The font F1 is
-/// Times-Roman with every code 500 thousandths wide.
 fn one_page_pdf(content: &str) -> Vec<u8> {
     let widths = vec!["500"; 224].join(" ");
     let objects = [

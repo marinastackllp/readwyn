@@ -1,19 +1,3 @@
-//! The check of the website in headless Chrome: `ryn-site check BASE OUT PAGE...`.
-//!
-//! `tools/site check` runs it on a fresh build. BASE is the
-//! address of the local server. Each PAGE is a path under it (`/`, `/download/`). For each
-//! page, each width ([`WIDTHS`]), and each scheme ([`SCHEMES`]), the check writes a full-page
-//! screenshot `OUT/<page>-<width>-<scheme>.png` and prints one JSON line ([`line`]): whether
-//! the page loaded, the horizontal scroll (`scrollWidth` over the width), the images that
-//! did not load, and the elements that stand out past the right edge. The result is a
-//! failure if a page fails, and the exit status is then 1. A passing check does not prove
-//! that the page looks right: read the screenshots.
-//!
-//! Chrome speaks the DevTools protocol over a pipe (`--remote-debugging-pipe`): the check
-//! writes each message as JSON and a NUL byte to fd 3 of Chrome and reads the answers from
-//! fd 4 ([`Cdp`]). The pipe needs no WebSocket and no port. Each wait for a reply or an
-//! event of Chrome ends after [`LIMIT`]: the check then stops with an error.
-
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -22,17 +6,11 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// The widths of the screenshots, in px: a phone and a desktop.
 pub const WIDTHS: [i64; 2] = [375, 1440];
-/// The emulated colour schemes.
 pub const SCHEMES: [&str; 2] = ["light", "dark"];
-/// The height of one part of a screenshot. Chrome repeats a screenshot from the top after
-/// 16,384 px, so a tall page is taken in parts and stacked with ImageMagick.
+/// Chrome repeats a screenshot from the top after 16,384 px.
 const PART: i64 = 8000;
 
-/// The state of the page after it loaded: the scroll, the images, and the overflow. It
-/// waits for the fonts and for each image (a lazy image loads at once), and gives the
-/// state as JSON text.
 const PROBE: &str = r#"(async () => {
   await document.fonts.ready;
   const imgs = [...document.images];
@@ -52,13 +30,11 @@ const PROBE: &str = r#"(async () => {
   return JSON.stringify({ loaded: location.protocol.startsWith("http") && document.styleSheets.length > 0, scrollWidth: document.documentElement.scrollWidth, width: w, height: document.documentElement.scrollHeight, missing, wide, images: imgs.length, scheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" });
 })()"#;
 
-/// The state of a loaded page, as [`PROBE`] gives it.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub loaded: bool,
     pub scroll_width: i64,
-    /// The width of the layout (`clientWidth`).
     pub width: i64,
     pub height: i64,
     pub missing: Vec<String>,
@@ -68,8 +44,6 @@ pub struct State {
 }
 
 impl State {
-    /// The page passes: it loaded, it does not scroll sideways, no image is missing, no
-    /// element stands out past the right edge, and it has the emulated scheme.
     pub fn ok(&self, scheme: &str) -> bool {
         self.loaded
             && self.scroll_width <= self.width
@@ -79,8 +53,6 @@ impl State {
     }
 }
 
-/// The line of one screenshot. The keys and their order are those of the Node.js check
-/// before it: the width and the scheme are those of the page.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Line<'a> {
@@ -97,8 +69,6 @@ struct Line<'a> {
     shot: String,
 }
 
-/// The JSON line of the screenshot of `page` in `scheme`, written to the files `shots`.
-/// The text keeps the order of the fields of [`Line`]: a `Value` would sort the keys.
 pub fn line(page: &str, scheme: &str, state: &State, shots: &[String]) -> String {
     serde_json::to_string(&Line {
         page,
@@ -116,9 +86,6 @@ pub fn line(page: &str, scheme: &str, state: &State, shots: &[String]) -> String
     .unwrap_or_default()
 }
 
-/// The file name of the screenshot of `page`: the path without its first and last slash,
-/// with `-` for each other slash (`index` for `/`), then the fragment without its `#`, the
-/// width, and the scheme.
 pub fn shot_name(page: &str, width: i64, scheme: &str) -> String {
     let (page, fragment) = page.split_once('#').unwrap_or((page, ""));
     let path = page.strip_prefix('/').unwrap_or(page);
@@ -132,19 +99,16 @@ pub fn shot_name(page: &str, width: i64, scheme: &str) -> String {
     format!("{path}{fragment}-{width}-{scheme}.png")
 }
 
-/// The file name of part `index` of the screenshot `name`, from the top.
 pub fn part_name(name: &str, index: usize) -> String {
     let stem = name.strip_suffix(".png").unwrap_or(name);
     format!("{stem}-{index}.png")
 }
 
-/// The address of `page` under `base`.
 pub fn page_url(base: &str, page: &str) -> String {
     let slash = if page.starts_with('/') { "" } else { "/" };
     format!("{base}{slash}{page}")
 }
 
-/// The parts of a screenshot of a page of `height` px: the top and the height of each.
 pub fn clips(height: i64) -> Vec<(i64, i64)> {
     (0..height.max(0))
         .step_by(PART as usize)
@@ -152,7 +116,6 @@ pub fn clips(height: i64) -> Vec<(i64, i64)> {
         .collect()
 }
 
-/// The emulated screen of `width`: a phone below 768 px, else a desktop.
 pub fn viewport(width: i64) -> Value {
     let phone = width < 768;
     json!({
@@ -163,26 +126,16 @@ pub fn viewport(width: i64) -> Value {
     })
 }
 
-/// A client of the DevTools protocol over the two ends of a pipe. One call waits for its
-/// own reply. The events that come before the reply are kept for [`Cdp::wait_event`]. A
-/// thread reads the messages of Chrome, so that each wait for a reply or an event ends with
-/// an error after [`LIMIT`].
 pub struct Cdp<W> {
     from: mpsc::Receiver<Result<Value, String>>,
     pub(crate) to: W,
     next: u64,
     events: Vec<Value>,
-    /// The longest wait for one reply or one event.
     limit: Duration,
 }
 
-/// The longest wait for one reply or one event of Chrome, also while other messages come.
-/// A page of the site on the local server loads, gives its state, and gives each part of
-/// its screenshot in a few seconds.
 pub const LIMIT: Duration = Duration::from_secs(60);
 
-/// Reads each message of Chrome from `from` and sends it to `to`. Ends after the first
-/// error, or when the client is gone.
 fn read_messages<R: BufRead>(mut from: R, to: &mpsc::Sender<Result<Value, String>>) {
     loop {
         let mut bytes = Vec::new();
@@ -213,8 +166,6 @@ impl<W: Write> Cdp<W> {
         }
     }
 
-    /// The next message from Chrome before `deadline`. `what` names the wait in the error
-    /// after the deadline.
     fn read(&mut self, deadline: Instant, what: &str) -> Result<Value, String> {
         let left = deadline.saturating_duration_since(Instant::now());
         match self.from.recv_timeout(left) {
@@ -227,8 +178,6 @@ impl<W: Write> Cdp<W> {
         }
     }
 
-    /// Sends `method` to the browser, or to the page of `session`, and returns the result
-    /// of the reply.
     pub fn call(
         &mut self,
         method: &str,
@@ -266,12 +215,10 @@ impl<W: Write> Cdp<W> {
         }
     }
 
-    /// Forgets the events that came so far: a later wait takes only a later event.
     pub fn forget_events(&mut self) {
         self.events.clear();
     }
 
-    /// Waits for the event `method` of the page of `session`, and returns its parameters.
     pub fn wait_event(&mut self, method: &str, session: &str) -> Result<Value, String> {
         let matches = |m: &Value| m["method"] == method && m["sessionId"] == session;
         if let Some(at) = self.events.iter().position(matches) {
@@ -287,11 +234,8 @@ impl<W: Write> Cdp<W> {
     }
 }
 
-/// Loads `url` in the page of `session`, and waits for its load event. A navigation to an
-/// address with a fragment that differs from the current address only in the fragment (the
-/// second load of `/acknowledgements/#crates-h`) stays in the same document: its reply has
-/// no `loaderId`, and no load event comes. The page then reloads, so that each load gives a
-/// new document.
+/// If only the fragment changes, Chrome stays in the same document: the reply has no `loaderId`,
+/// and no load event comes.
 pub fn load<W: Write>(cdp: &mut Cdp<W>, session: &str, url: &str) -> Result<(), String> {
     cdp.forget_events();
     let navigated = cdp.call("Page.navigate", json!({"url": url}), Some(session))?;
@@ -302,8 +246,6 @@ pub fn load<W: Write>(cdp: &mut Cdp<W>, session: &str, url: &str) -> Result<(), 
     Ok(())
 }
 
-/// Google Chrome: `CHROME`, else the app on macOS and `google-chrome` on Linux (the build
-/// server).
 fn chrome_program() -> std::ffi::OsString {
     std::env::var_os("CHROME").unwrap_or_else(|| {
         if cfg!(target_os = "macos") {
@@ -314,8 +256,7 @@ fn chrome_program() -> std::ffi::OsString {
     })
 }
 
-/// ImageMagick: `MAGICK`, else `magick` (ImageMagick 7) on macOS and `convert` (ImageMagick 6
-/// of Ubuntu 24.04) on Linux.
+/// Ubuntu 24.04 has ImageMagick 6, with the command `convert`.
 fn magick_program() -> std::ffi::OsString {
     std::env::var_os("MAGICK").unwrap_or_else(|| {
         if cfg!(target_os = "macos") {
@@ -336,14 +277,12 @@ mod chrome {
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
 
-    /// Headless Chrome with the protocol on its pipe. Chrome ends when this value goes.
     pub struct Chrome {
         child: Child,
         pub cdp: super::Cdp<File>,
     }
 
-    /// A copy of `fd` at 10 or above, closed in a new program: the child can put it at 3 or
-    /// 4 without a clash with the other end.
+    /// At 10 or above, so that the child can put it at 3 or 4 without a clash with the other end.
     fn high(fd: RawFd) -> std::io::Result<OwnedFd> {
         // SAFETY: fcntl with F_DUPFD_CLOEXEC reads no memory; it returns a new descriptor
         // that only this OwnedFd owns, or -1.
@@ -372,8 +311,7 @@ mod chrome {
                 "--no-first-run",
                 "--hide-scrollbars",
             ]);
-            // Chrome refuses to run as root without `--no-sandbox` (a container of the
-            // build server).
+            // Chrome refuses to run as root without `--no-sandbox`.
             // SAFETY: getuid has no preconditions and cannot fail.
             if unsafe { libc::getuid() } == 0 {
                 command.arg("--no-sandbox");
@@ -426,8 +364,6 @@ mod chrome {
     }
 }
 
-/// Runs the check of `pages` under `base` and writes the screenshots to `out`. Returns
-/// false if a page fails.
 #[cfg(unix)]
 pub fn run(base: &str, out: &Path, pages: &[String]) -> Result<bool, String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -520,9 +456,8 @@ pub fn run(_base: &str, _out: &Path, _pages: &[String]) -> Result<bool, String> 
     Err("the check of the site runs on macOS and Linux".into())
 }
 
-/// Stacks the parts of a screenshot into `out/name` with ImageMagick, and returns the
-/// file names of the screenshot. ImageMagick 6 of Ubuntu 24.04 refuses an image taller
-/// than 16,000 px (its policy.xml): then the parts stay as `<name>-<n>.png`, from the top.
+/// ImageMagick 6 of Ubuntu 24.04 refuses an image taller than 16,000 px (its policy.xml): then the
+/// parts stay.
 fn stack(
     magick: &std::ffi::OsStr,
     parts: &[std::path::PathBuf],

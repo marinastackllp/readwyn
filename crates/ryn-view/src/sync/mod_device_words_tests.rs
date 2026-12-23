@@ -1,5 +1,3 @@
-//! The words of the Sync screen and of the review.
-
 use super::*;
 use ryn_api::{BookId, DeviceConnection, HighlightColor, HighlightVersion, SyncField};
 
@@ -44,9 +42,6 @@ fn clara() -> DeviceInfo {
     }
 }
 
-/// The line of a book says the kinds of its changes, with their counts, in the order of
-/// their first change, not only "A Little Life, 17 changes". A highlight that merging keeps
-/// is no change.
 #[test]
 fn the_line_of_a_book_says_the_kinds_of_its_changes() {
     let progress = SyncItem::Field {
@@ -75,7 +70,6 @@ fn the_line_of_a_book_says_the_kinds_of_its_changes() {
         review_book_line_spoken("A Little Life", "4 changes · 1 kept", &kinds),
         "A Little Life, 4 changes · 1 kept: progress, 2 highlights, 1 note"
     );
-    // Without merging, the highlight that only the target has is deleted: a change.
     assert_eq!(
         group_kinds_spoken(&rows, false),
         "progress, 3 highlights, 1 note"
@@ -86,8 +80,6 @@ fn the_line_of_a_book_says_the_kinds_of_its_changes() {
     );
 }
 
-/// "syncing since 2\u{a0}Dec\u{a0}2026" sounds like a sync that still runs. The drawn line keeps its
-/// words; "Eject device" says the date of the first sync as a sync that happened.
 #[test]
 fn the_device_says_the_date_of_its_first_sync_as_a_sync_that_happened() {
     let registered = RegisteredDevice {
@@ -111,9 +103,6 @@ fn the_device_says_the_date_of_its_first_sync_as_a_sync_that_happened() {
     assert!(said.contains("34 books on the device"), "{said}");
 }
 
-/// The merge option says what On and Off do, in the words of the library and of the device,
-/// not only what Off does ("on the target ends up exactly like the source"), also while it
-/// is on.
 #[test]
 fn the_merge_option_says_what_on_and_off_do_in_the_words_of_the_device() {
     for direction in [

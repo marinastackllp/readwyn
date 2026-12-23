@@ -1,13 +1,3 @@
-//! Continuous reading with a screen reader: the canvas of the first page that shows gives
-//! the document of the whole chapter (`super::canvas_a11y`), and the reader shows the
-//! page of a line that the screen reader reaches (`ryn_view::reader::continuous`).
-//!
-//! While a screen reader reads the window, the document "Page" holds the text of the
-//! whole chapter, not only of the spread (`ReaderView::page_a11y`). Without a screen
-//! reader, the reader makes no document of the chapter and the canvas gives nothing
-//! (`Window::a11y_collecting`). `docs/information/reader.md`, "The page for a screen reader",
-//! says why the document is not split.
-
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -20,12 +10,11 @@ use ryn_view::reader::layout::Page;
 use super::ReaderView;
 use super::canvas_a11y::{ChapterText, PageA11y};
 
-/// The chapter of the document, the page of the canvas that gives it, and for each page
-/// of the chapter the place of its text column from that canvas and whether it shows.
+/// The chapter, the page of the canvas that gives it, and for each page: its index, the place of
+/// its text column from that canvas, and whether it shows.
 type Places = (u32, usize, Vec<(usize, (f32, f32), bool)>);
 
 impl ReaderView {
-    /// The text of the pages that show: a chapter and a range of offsets for each.
     fn shown_ranges(&self) -> Vec<(u32, std::ops::Range<u32>)> {
         self.shown_pages()
             .into_iter()
@@ -33,17 +22,14 @@ impl ReaderView {
             .collect()
     }
 
-    /// Makes the document of the chapter for the canvas of the first page that shows,
-    /// while a screen reader reads the window. Without one, the reader makes nothing: each
-    /// canvas then gives nothing either.
     pub(super) fn prepare_chapter_text(
         &mut self,
         geometry: Geometry,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        // The counting completes the chapter of the spread while a screen reader reads:
-        // after a jump, the reader lays out only the pages up to the spread.
+        // After a jump, only the pages up to the spread have a layout: the counting completes the
+        // chapter for the document.
         self.model.pages.whole_chapter = window.a11y_collecting();
         if !window.a11y_collecting() {
             self.paint.chapter_text = None;
@@ -103,17 +89,9 @@ impl ReaderView {
         });
     }
 
-    /// The view Pages: the chapter of the spread, the page of its first canvas, and the
-    /// place of the text column of each page of the chapter from that canvas, with whether
-    /// it shows. The other spreads stand outside the window: to the left and above it
-    /// before the spread, to the right and under it after the spread.
-    ///
-    /// The place under or above the window keeps the top of the text in the order of the
-    /// text, as on a page. The flat review of Orca looks for the lines in the window with a
-    /// search by the top of the text: if all spreads stood side by side at the top of the
-    /// window, it would take every line of the chapter as a line in the window, and ask the
-    /// app for each line and each word of the whole chapter. Orca then says nothing for
-    /// minutes.
+    /// The other spreads stand also above or under the window: the flat review of Orca searches for
+    /// the lines in the window by the top of the text. With all spreads side by side, it asks for
+    /// each word of the chapter and says nothing for minutes.
     fn spread_places(&self, geometry: Geometry, width: f32, height: f32) -> Option<Places> {
         let spread = self.model.place.spread;
         if spread.page == usize::MAX {
@@ -141,9 +119,6 @@ impl ReaderView {
         Some((spread.chapter, spread.page, places))
     }
 
-    /// The view Scroll: as [`Self::spread_places`], from the first page of the column. The
-    /// pages of its chapter in the column are at their place, and the other pages above or
-    /// under the view.
     fn column_places(&self, geometry: Geometry, scale: f32) -> Option<Places> {
         let place = Place {
             y: (self.model.place.scroll_y * scale).round() / scale,
@@ -175,10 +150,6 @@ impl ReaderView {
         Some((first.chapter, first.page, places))
     }
 
-    /// What the canvas of `page` (index `index` of `chapter`) gives a screen reader: the
-    /// document of the chapter for the first page that shows (`focused`), nothing for the
-    /// other pages of that chapter (`PageA11y::Elsewhere`), and its own page for a page of
-    /// another chapter (the view Scroll, a turn into the next chapter).
     pub(super) fn page_a11y(&self, chapter: u32, page: &Arc<Page>, focused: bool) -> PageA11y {
         let Some(text) = &self.paint.chapter_text else {
             return PageA11y::Own;
@@ -198,30 +169,17 @@ impl ReaderView {
         }
     }
 
-    /// A screen reader reached `offset` of `chapter`: it reads there, or it put its caret
-    /// there (`caret`). The reader shows that page, with a turn if it is the next spread or
-    /// the one before. The caret of the document stays where it was, unless the screen
-    /// reader moved it (`ReaderModel::caret_after_reach`).
-    ///
-    /// A caret that the screen reader puts in another cell of a table, or on a highlight,
-    /// says the cell or the colour (`ReaderModel::say_caret_reach`).
-    ///
-    /// Say All of Orca ends with its caret at the end of the chapter, after its last
-    /// character: the caret stays there, at the end of the chapter, and the place is no
-    /// longer quiet. If the reader moved the caret back to the start of the spread, Where
-    /// Am I would say the place where Say All began.
+    /// Say All of Orca ends with its caret after the last character of the chapter. The caret stays
+    /// there, and the quiet place ends: otherwise Where Am I says the place where Say All began.
     pub fn reach(&mut self, chapter: u32, offset: u32, caret: bool, cx: &mut Context<Self>) {
         let end = self.model.chapter_end(chapter).filter(|end| offset >= *end);
         let offset = end.unwrap_or(offset);
         let after = self.model.caret_after_reach(chapter, offset, caret);
-        // A caret that the screen reader puts in another cell of a table says the cell, as
-        // a live status (`ReaderModel::say_caret_reach`). Say All moves no caret while it
-        // reads: its reach of a line says nothing.
         if caret && end.is_none() {
             self.model.say_caret_reach(chapter, offset);
         }
-        // The footer keeps the words that it shows: a total of the pages that came
-        // after them would be a new announcement (`folio::SpokenPlace`).
+        // The words that the footer shows, not new ones: a total of the pages that came after them
+        // would be a new announcement.
         let quiet = self
             .model
             .place
@@ -244,10 +202,8 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Ends the quiet place of Say All (`ReaderPlace::quiet_place`) at a key of the reader,
-    /// a bare modifier too: Ctrl stops Say All of Orca, and Where Am I (the Enter of the
-    /// keypad) never reaches the app. Otherwise Where Am I says the place where Say All
-    /// began after Say All turned the pages.
+    /// Also at a bare modifier: Ctrl stops Say All of Orca, and Where Am I (the Enter of the
+    /// keypad) never reaches the app.
     pub(super) fn end_quiet_place(&mut self, cx: &mut Context<Self>) {
         if self.model.place.quiet_place.take().is_some() {
             cx.notify();

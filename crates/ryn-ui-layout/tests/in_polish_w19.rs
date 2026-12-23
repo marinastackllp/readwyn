@@ -1,11 +1,3 @@
-//! Polish: the fault W19 of the Windows captures. The path of the settings in the foot of
-//! the look-up without a dictionary is longer than the room beside Listen and the save
-//! button. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own. Each test sets Polish at its start: the call is a no-op
-//! after the first.
-//!
-//! The text of these tests is 0.6 em a letter.
-
 mod common;
 
 use common::*;
@@ -25,16 +17,10 @@ fn in_polish() {
     );
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// W19: "Ustawienia › Czytanie › Sprawdzanie w słowniku" had about 75 px beside Listen and
-/// "Zapisz na liście „Moje słowa”" on Windows. It wrapped on 3 lines and the third line was
-/// cut to "Sprawdzanie…", which hid where the dictionaries are. A path that does not fit
-/// beside them takes a row of its own over them, and shows whole on one line there
-/// (`LinuxLookupDownload.dc.html`, "A long path").
 #[test]
 fn a_long_path_of_the_settings_takes_a_row_over_listen_and_save() {
     in_polish();
@@ -95,7 +81,6 @@ fn a_long_path_of_the_settings_takes_a_row_over_listen_and_save() {
             "{part:?} in {card:?}"
         );
     }
-    // Listen and the save button keep their place at the right of the foot.
     assert!(
         f(save.right()) >= f(card.right()) - 16.,
         "{save:?} at the right of {card:?}"

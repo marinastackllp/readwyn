@@ -1,5 +1,3 @@
-//! The end of the image in the bytes of an image file, also when the bytes come in parts.
-
 use super::*;
 
 fn jpeg(width: u16, height: u16) -> Vec<u8> {
@@ -20,7 +18,6 @@ fn webp(width: u32, height: u32) -> Vec<u8> {
     out.into_inner()
 }
 
-/// The end of `bytes` when they come in parts of `part` bytes.
 fn end_in_parts(bytes: &[u8], part: usize) -> ImageEnd {
     let mut scanner = EndScanner::new();
     for chunk in bytes.chunks(part) {
@@ -61,7 +58,6 @@ fn other_bytes_have_no_end() {
     );
     assert_eq!(image_end(b"GIF89a\x01\x00\x01\x00"), ImageEnd::NoEnd);
     assert_eq!(image_end(b"RIFF\x04\x00\x00\x00WAVE"), ImageEnd::NoEnd);
-    // A JPEG header followed by zeros, without a marker after its frame.
     let mut header = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x04, 0x00, 0x01];
     header.extend_from_slice(&[0; 64]);
     assert_eq!(image_end(&header), ImageEnd::NoEnd);
@@ -78,16 +74,13 @@ fn stuffed_bytes_and_restart_markers_stay_inside_a_scan() {
     assert_eq!(end_in_parts(&b, 1), end);
 }
 
-/// A progressive grayscale JPEG of 16 x 16 pixels with `scans` AC scans after its DC scan.
 fn jpeg_of_scans(scans: usize) -> Vec<u8> {
     let mut b = vec![0xFF, 0xD8];
     b.extend_from_slice(&[0xFF, 0xDB, 0x00, 0x43, 0x00]);
     b.extend_from_slice(&[1u8; 64]);
-    // SOF2: 8 bit, 16 x 16, one component, 1x1, table 0.
     b.extend_from_slice(&[
         0xFF, 0xC2, 0x00, 0x0B, 0x08, 0x00, 0x10, 0x00, 0x10, 0x01, 0x01, 0x11, 0x00,
     ]);
-    // DHT DC 0 and AC 0: one code of length 1 each.
     for (class, value) in [(0x00, 0x00), (0x10, 0x00)] {
         b.extend_from_slice(&[0xFF, 0xC4, 0x00, 0x14, class]);
         let mut counts = [0u8; 16];
@@ -95,7 +88,6 @@ fn jpeg_of_scans(scans: usize) -> Vec<u8> {
         b.extend_from_slice(&counts);
         b.push(value);
     }
-    // The DC scan, then the AC scans: each with one byte of data.
     b.extend_from_slice(&[
         0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
     ]);
@@ -114,7 +106,6 @@ fn sec_a_jpeg_of_too_many_scans_has_no_end() {
     assert_eq!(image_end(&few), ImageEnd::End(few.len() as u64));
     let many = jpeg_of_scans(4_000);
     assert_eq!(image_end(&many), ImageEnd::TooManyScans);
-    // A reader of it gives all of its bytes.
     let mut read = Vec::new();
     CutAtImageEnd::new(&many[..])
         .read_to_end(&mut read)
@@ -122,7 +113,6 @@ fn sec_a_jpeg_of_too_many_scans_has_no_end() {
     assert_eq!(read, many);
 }
 
-/// A reader that gives at most `part` bytes for each read.
 struct Parts<'a> {
     bytes: &'a [u8],
     part: usize,
@@ -151,7 +141,6 @@ fn sec_a_reader_of_a_padded_image_stops_at_the_end_of_the_image() {
             .read_to_end(&mut read)
             .unwrap();
         assert_eq!(read, image, "part {part}");
-        // The bytes after the image are not read, but for the rest of the last part.
         assert!(
             source.bytes.len() + part >= padded.len() - image.len(),
             "part {part}: {} bytes left",
@@ -174,8 +163,6 @@ fn a_reader_of_other_bytes_gives_them_all() {
     assert_eq!(kept, svg);
 }
 
-/// A source that gives `bytes` in parts of `part` bytes, then fails at its end, as the
-/// reader of a ZIP entry whose CRC fails.
 struct FailsAtEnd<'a> {
     bytes: &'a [u8],
     part: usize,
@@ -201,7 +188,6 @@ fn sec_a_checked_reader_reads_the_rest_into_a_sink_and_fails_with_its_source() {
     let image = jpeg(100, 150);
     let padded = with_tail(&image, &[0; 1 << 16]);
     for part in [1, 5, 4096, 1 << 21] {
-        // The plain reader stops at the end of the image and never sees the failure.
         let mut read = Vec::new();
         let source = FailsAtEnd {
             bytes: &padded,
@@ -209,7 +195,6 @@ fn sec_a_checked_reader_reads_the_rest_into_a_sink_and_fails_with_its_source() {
         };
         CutAtImageEnd::new(source).read_to_end(&mut read).unwrap();
         assert_eq!(read, image, "part {part}");
-        // The checked reader reads the rest, and the failure at the end is its failure.
         let source = FailsAtEnd {
             bytes: &padded,
             part,
@@ -222,7 +207,6 @@ fn sec_a_checked_reader_reads_the_rest_into_a_sink_and_fails_with_its_source() {
             "part {part}"
         );
     }
-    // A source that ends cleanly reads the image only.
     let mut read = Vec::new();
     CutAtImageEnd::checked(&padded[..])
         .read_to_end(&mut read)

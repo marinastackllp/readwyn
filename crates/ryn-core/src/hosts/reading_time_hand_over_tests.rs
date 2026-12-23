@@ -1,7 +1,3 @@
-//! The reading sessions that a process hands over when it gives up the libraries
-//! (`sessions-to-continue.json`): what goes into the file, and a file that does not parse.
-//! `crates/ryn-client/tests/reading_time_through_the_switch.rs` reads through the switch.
-
 use super::*;
 
 use ryn_api::calls::*;
@@ -35,7 +31,6 @@ fn core(paths: &crate::config::Paths, clock: &Arc<StepClock>) -> Core {
 }
 
 impl Env {
-    /// The folders of the app with one book, and the process that holds the libraries.
     fn new() -> (Env, Core) {
         let dir = tempfile::tempdir().unwrap();
         let paths = crate::config::Paths::for_home(&dir.path().join("home"));
@@ -60,7 +55,6 @@ impl Env {
         (env, app)
     }
 
-    /// The next process that takes the libraries, as `Server::with_lock` does.
     fn next(&self) -> Core {
         let next = core(&self.paths, &self.clock);
         next.hold_libraries();
@@ -79,7 +73,6 @@ impl Env {
         self.paths.sessions_to_continue_file()
     }
 
-    /// A page turn after one more minute.
     fn page(&self, core: &Core, offset: u32) {
         self.clock.advance(60);
         let position = ReadingPosition {
@@ -103,14 +96,12 @@ fn a_session_goes_on_in_the_next_process_and_only_there() {
     env.page(&app, 1);
     app.release_libraries();
     assert!(env.file().is_file());
-    // A second release before another process takes the libraries keeps the session.
     app.release_libraries();
     let next = env.next();
     assert!(!env.file().exists(), "the next process took the session");
     env.page(&next, 2);
     next.close_reader(&env.library, env.book).unwrap();
     assert_eq!(env.time_read(&next), 120);
-    // The book closed there: the session does not come back with the libraries.
     next.release_libraries();
     assert!(!env.file().exists());
     app.hold_libraries();
@@ -131,8 +122,6 @@ fn a_private_reading_leaves_no_trace_in_the_hand_over() {
     assert!(!env.file().exists());
 }
 
-/// A reader that opens a book at its stored place stores no position before its first page
-/// turn, as a private reading.
 #[test]
 fn a_session_without_a_page_turn_goes_on_from_the_open_of_the_book() {
     let (env, app) = Env::new();
@@ -164,7 +153,6 @@ fn a_hand_over_that_does_not_parse_stays_as_it_is() {
     assert_eq!(std::fs::read(env.file()).unwrap(), newer);
     let next = env.next();
     assert_eq!(std::fs::read(env.file()).unwrap(), newer);
-    // The time before the hand-over is in the library, and the place goes on.
     assert_eq!(env.time_read(&next), 60);
     env.page(&next, 2);
 }

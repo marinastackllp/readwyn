@@ -1,6 +1,3 @@
-//! A list of Settings that loads again can put its rows in another order. The open menu and
-//! the focused button of a row stay with the device or the library of the row.
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};

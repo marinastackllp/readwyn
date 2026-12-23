@@ -1,5 +1,3 @@
-//! The server of the command host of `readwyn-cli` and the drain before a release.
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -31,7 +29,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// A home whose `server.json` turns Readwyn server on, on a free port.
 fn home_with_server_on() -> (tempfile::TempDir, Paths) {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(dir.path());
@@ -61,7 +58,6 @@ fn command_host(paths: &Paths) -> Arc<Server> {
     server
 }
 
-/// A connection of the app of this user through the Unix socket.
 struct Local(UnixStream);
 
 impl Local {
@@ -90,9 +86,6 @@ impl Local {
     }
 }
 
-/// The command host serves the Unix socket only: with Readwyn server on in `server.json`, it
-/// opens no TCP port and no catalogue, makes no pairing code, and cannot turn Readwyn server
-/// on.
 #[test]
 fn the_command_host_opens_no_network_port_also_with_readwyn_server_on() {
     let (_dir, paths) = home_with_server_on();
@@ -105,7 +98,6 @@ fn the_command_host_opens_no_network_port_also_with_readwyn_server_on() {
     assert!(server.new_pairing_code(Level::Reading).is_err());
     let error = server.set_enabled(true).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid, "{error:?}");
-    // A change of the address restarts no listener either.
     server
         .set_listen(ListenAddress::AllNetworks, 47313)
         .unwrap();
@@ -114,7 +106,6 @@ fn the_command_host_opens_no_network_port_also_with_readwyn_server_on() {
     server.release();
 }
 
-/// The server of the app is no command host: its status has no process of a command host.
 #[test]
 fn the_server_of_the_app_is_no_command_host() {
     let (_dir, paths) = home_with_server_on();
@@ -131,9 +122,6 @@ fn the_server_of_the_app_is_no_command_host() {
     server.release();
 }
 
-/// A call that runs when the drain starts ends and gets its answer. A call that comes after
-/// it is refused before it runs, with the network error of the release, so its client sends
-/// it again to the next holder. No call gets `fault-network-lost`.
 #[test]
 fn a_call_during_the_drain_gets_its_answer_or_a_refusal() {
     let (_dir, paths) = home_with_server_on();
@@ -156,7 +144,6 @@ fn a_call_during_the_drain_gets_its_answer_or_a_refusal() {
     let mut second = Local::open(&socket);
     let running = std::thread::spawn(move || first.call(&Call::ServerStatus));
     entered.recv().unwrap();
-    // The release drains first: the socket takes no new connection.
     let releasing = std::thread::spawn({
         let server = server.clone();
         move || server.release()
@@ -181,7 +168,6 @@ fn a_call_during_the_drain_gets_its_answer_or_a_refusal() {
         }
         Reply::Ok(value) => panic!("a call during the drain ran: {value}"),
     }
-    // The release waits for the call that runs.
     std::thread::sleep(Duration::from_millis(200));
     assert!(
         !releasing.is_finished(),
@@ -197,7 +183,6 @@ fn a_call_during_the_drain_gets_its_answer_or_a_refusal() {
     assert!(!server.holds_libraries());
 }
 
-/// The activity tells the idle stop of the command host about the open connections.
 #[test]
 fn the_activity_counts_the_connections_of_the_socket() {
     let (_dir, paths) = home_with_server_on();
@@ -218,9 +203,6 @@ fn the_activity_counts_the_connections_of_the_socket() {
     server.release();
 }
 
-/// Only the command host with the process ID of the call stops on `StopCommandHost`. The
-/// server of the app or the background server refuses it: a stop that comes after the command
-/// host left never turns off Readwyn server.
 #[test]
 fn only_the_command_host_with_its_process_stops_on_its_call() {
     let stopped = |server: &Arc<Server>| {
@@ -254,7 +236,6 @@ fn only_the_command_host_with_its_process_stops_on_its_call() {
     let (_dir, paths) = home_with_server_on();
     let host = command_host(&paths);
     let flag = stopped(&host);
-    // The status of the command host names no address and no background server.
     let status = host.status();
     assert!(status.addresses.is_empty(), "{:?}", status.addresses);
     assert!(!status.background);

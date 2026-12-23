@@ -1,6 +1,3 @@
-//! Editing a book's details by hand: the records of an edit, and the covers and
-//! metadata that the edit details sheet offers before anything is saved.
-
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookEdit, BookId, CoverImage, CoverOrigin, EditReport,
     MetadataLookup,
@@ -14,13 +11,10 @@ use ryn_text::text;
 
 use crate::store_error;
 
-/// The cover of an edit as a blob: `None` leaves the cover, `Some(None)` removes it,
-/// `Some(Some(_))` is the stored image and its origin.
+/// `None` leaves the cover, `Some(None)` removes it.
 pub(crate) type StoredCover = Option<Option<(BlobRef, CoverOrigin)>>;
 
-/// Checks the cover of an edit and stores it as a blob (step 1 of the write order). The
-/// check decodes the image, so a caller runs this without the library lock. If the edit
-/// then fails, the blob stays and no record names it.
+/// Call this without the library lock: it decodes the image.
 pub fn store_cover(
     blobs: &BlobStore,
     cover: Option<&Option<CoverImage>>,
@@ -38,11 +32,6 @@ pub fn store_cover(
     Ok(Some(Some((blob, image.origin.clone()))))
 }
 
-/// The records of `edit` against the stored `current` details, and the names of the
-/// changed fields. A value equal to the stored one gives no record. The cover of the edit
-/// is checked and stored here, with the store that the caller holds; a call that holds
-/// the library lock only for the records uses [`store_cover`] and
-/// [`edit_events_with_cover`].
 pub fn edit_events(
     store: &Store,
     book: BookId,
@@ -53,9 +42,6 @@ pub fn edit_events(
     edit_events_with_cover(store.blobs(), book, current, edit, cover)
 }
 
-/// The record of the fetch whose values a save of `edit` keeps, for the Details tab: the
-/// sources of `edit`, and the source of a fetched cover. `changed` holds the fields that the
-/// save changes. `None` if the save keeps no fetched value.
 pub fn fetch_event(
     book: BookId,
     edit: &BookEdit,
@@ -78,8 +64,6 @@ pub fn fetch_event(
     (!sources.is_empty()).then_some(Event::MetadataFetched { book, sources, at })
 }
 
-/// The records of `edit` as [`edit_events`] gives them, with the cover that
-/// [`store_cover`] stored in place of `edit.cover`.
 pub fn edit_events_with_cover(
     blobs: &BlobStore,
     book: BookId,
@@ -94,8 +78,6 @@ pub fn edit_events_with_cover(
         events.push(event);
         changed.push(field.to_owned());
     };
-    // Each name of an edit gets the clean text rule (`ryn_parse::clean`): another Mac
-    // can send it, and the owner sees it in the library, the catalogue, and on a device.
     if let Some(title) = &edit.title {
         let Some(title) = clean_value(title) else {
             return Err(ApiError::invalid(text!("core-book-needs-title")));
@@ -174,8 +156,6 @@ pub fn edit_events_with_cover(
             .as_deref()
             .map(str::trim)
             .filter(|v| !v.is_empty())
-            // A voice of the curated list keeps its identity; a system voice is a BCP 47
-            // tag.
             .map(|v| match ryn_tts::catalog::voice(v) {
                 Some(spec) => spec.id.to_owned(),
                 None => ryn_speech::normalize_tag(v),
@@ -266,8 +246,6 @@ pub fn edit_events_with_cover(
     ))
 }
 
-/// Trimmed text, or `None` if nothing is left. The text of a book (a description) keeps
-/// its characters.
 fn text(value: Option<&str>) -> Option<String> {
     value
         .map(str::trim)
@@ -275,13 +253,10 @@ fn text(value: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A name under the clean text rule, trimmed, or `None` if nothing is left.
 fn clean_name(value: Option<&str>) -> Option<String> {
     value.and_then(clean_value)
 }
 
-/// Names under the clean text rule, trimmed, without empty ones and without repeats, in
-/// their order.
 fn names(list: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for name in list {
@@ -294,7 +269,6 @@ fn names(list: &[String]) -> Vec<String> {
     out
 }
 
-/// An identifier as stored: an ISBN keeps its digits and a final `X` only.
 fn identifier(scheme: &str, value: &str) -> String {
     if scheme == "isbn" {
         ryn_formats::normalize_isbn(value).unwrap_or_else(|| {
@@ -309,7 +283,6 @@ fn identifier(scheme: &str, value: &str) -> String {
     }
 }
 
-/// The cover that a book file marks, from the first file that has one.
 pub fn book_file_cover(detail: &BookDetail) -> ApiResult<CoverImage> {
     let mut fault = None;
     for file in &detail.files {
@@ -331,8 +304,6 @@ pub fn book_file_cover(detail: &BookDetail) -> ApiResult<CoverImage> {
     Err(fault.unwrap_or_else(|| ApiError::not_found(text!("core-file-has-no-cover"))))
 }
 
-/// The lookup of the merged metadata of the sources. `name` gives the name of a source
-/// by its ID, for the source of each value.
 pub fn lookup(merged: ryn_metadata::Merged, name: impl Fn(&str) -> String) -> MetadataLookup {
     let source = merged.field_sources.get("cover").cloned();
     let cover = merged

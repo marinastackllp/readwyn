@@ -4,7 +4,7 @@ use ryn_fixtures::books::BookSpec;
 use ryn_store::StepClock;
 
 const START: i64 = 1_800_000_000_000;
-/// One day in milliseconds, written out so that a mutant of the constant does not move it.
+/// Written out, so that a mutant of the constant does not move it.
 const DAY_MS: i64 = 86_400_000;
 
 #[test]
@@ -41,7 +41,6 @@ fn away_key() -> SessionKey {
     )
 }
 
-/// Sessions with one session of a Mac that went away at `at`.
 fn away_at(at: i64) -> Sessions {
     let sessions = Sessions::default();
     sessions.away.lock().insert(
@@ -114,7 +113,6 @@ fn mut_take_record_rounds_the_sample_time_to_the_nearest_second() {
     assert_eq!(sample_seconds, 2);
 }
 
-/// A [`ReadingHost`] for a test: a `TestHost`, and the state of the open books of its own.
 #[derive(Default)]
 struct TestReadingHost {
     host: ryn_host::TestHost,
@@ -130,7 +128,6 @@ impl ReadingHost for TestReadingHost {
     fn recount_kept_facts(&self, _library: &LibraryId) {}
 }
 
-/// A host whose clock stands still at `now`, with one library.
 fn still_host(now: i64) -> (TestReadingHost, LibraryId) {
     let mut host = TestReadingHost::default();
     host.host.clock = StepClock::at(now, 0);
@@ -143,7 +140,6 @@ fn mut_a_session_that_goes_away_drops_the_away_sessions_older_than_a_day() {
     let (host, library) = still_host(START);
     let core: &dyn ReadingHost = &host;
     let book = BookId(1);
-    // The clock stands still: the session ends at exactly `now`.
     let now = START;
     let key =
         |name: &str| -> SessionKey { (SessionOwner::Mac(name.to_owned()), library.clone(), book) };
@@ -160,7 +156,6 @@ fn mut_a_session_that_goes_away_drops_the_away_sessions_older_than_a_day() {
         sessions.insert(key("a-day-old"), away(now - AWAY_LIFETIME_MS));
         sessions.insert(key("older"), away(now - AWAY_LIFETIME_MS - 1_000));
     }
-    // A session without a stored position writes nothing to the library.
     let session = Mutex::new(Session::new(Timestamp(now), (0, 0), false));
     core.finish_session(&library, book, &session, Some(&key("leaving")))
         .unwrap();

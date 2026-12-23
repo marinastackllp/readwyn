@@ -1,8 +1,3 @@
-//! The Sync screen in Japanese: the fault Z1 of the first review of the other languages.
-//! The language of a process is set once, before its first text, so these tests have a
-//! binary of their own. Each test sets Japanese at its start: the call is a no-op after
-//! the first.
-
 mod common;
 
 use common::*;
@@ -21,9 +16,6 @@ fn in_japanese() {
     );
 }
 
-/// Z1: the line of the books that only the device has is one sentence: the count, in bold,
-/// and its particle with no space between them ("3冊がKobo Clara 2Eにあり…"). The words
-/// give the space, not a gap of the layout.
 #[test]
 fn the_count_of_the_books_only_on_the_device_has_no_space_before_its_particle() {
     in_japanese();
@@ -33,8 +25,6 @@ fn the_count_of_the_books_only_on_the_device_has_no_space_before_its_particle() 
     assert_eq!(&line[bold], books);
 }
 
-/// Z1: the Sync screen draws the line as one text, not as the count and the rest of the line
-/// side by side with a gap between them.
 #[test]
 fn the_sync_screen_draws_the_line_of_the_books_only_on_the_device_as_one_text() {
     in_japanese();

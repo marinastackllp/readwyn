@@ -1,36 +1,21 @@
-//! Word alignment: a word-level edit script between a reference text and an output
-//! text.
-//!
-//! The aligner first matches the common prefix and suffix. A part small enough for a
-//! Levenshtein table gets an exact alignment. A larger part is split at anchors: the
-//! words that occur exactly once in both parts, in the longest chain that increases in
-//! both (as patience diff does), and only where at least six words around the anchor
-//! match in a row. A single matching word can be a moved word, for example a page
-//! number; a long run of matching words is the same text. Between two anchors the
-//! aligner repeats the same steps. A large part without such anchors uses the anchors
-//! without the run condition, and without any anchor it counts as substituted. The edit
-//! distance is the number of substitutions, deletions, and insertions of the script.
+//! An anchor needs a run of matching words: a single matching word can be a moved word, for example
+//! a page number.
 
 use std::collections::HashMap;
 
-/// The most cells of the Levenshtein table of one part: the words of the part of the
-/// reference times the words of the part of the output. The table keeps one byte for each
-/// cell. A larger part is split at anchors instead.
+/// The most cells of one Levenshtein table, one byte each. A larger part is split at anchors.
 const MAX_CELLS: usize = 30_000_000;
 const ANCHOR_RUN: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Aligned {
-    /// The reference word equals this output word.
     Match(usize),
-    /// The reference word is replaced by this output word.
     Substitute(usize),
     Delete,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alignment {
-    /// One entry for each reference word.
     pub reference: Vec<Aligned>,
     pub edits: usize,
 }
@@ -43,7 +28,6 @@ impl Alignment {
         }
     }
 
-    /// The output word of a reference word that is matched or substituted.
     pub fn aligned(&self, i: usize) -> Option<usize> {
         match self.reference.get(i)? {
             Aligned::Match(j) | Aligned::Substitute(j) => Some(*j),
@@ -52,7 +36,6 @@ impl Alignment {
     }
 }
 
-/// Aligns `a` (the reference) with `b` (the output). Equal numbers are equal words.
 pub fn align(a: &[u32], b: &[u32]) -> Alignment {
     let mut out = Alignment {
         reference: vec![Aligned::Delete; a.len()],
@@ -118,8 +101,6 @@ fn run_length(a: &[u32], b: &[u32], i: usize, j: usize) -> usize {
     before + after
 }
 
-/// The words that occur once in `a` and once in `b`, as `(index in a, index in b)`, in
-/// the longest chain that increases in both.
 fn unique_anchors(a: &[u32], b: &[u32]) -> Vec<(usize, usize)> {
     let mut count: HashMap<u32, (u32, u32, usize, usize)> = HashMap::new();
     for (i, &w) in a.iter().enumerate() {
@@ -142,10 +123,7 @@ fn unique_anchors(a: &[u32], b: &[u32]) -> Vec<(usize, usize)> {
     longest_increasing(&pairs)
 }
 
-/// The longest chain of pairs (sorted by the first index) whose second index increases.
 fn longest_increasing(pairs: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    // Patience sorting: tails[k] is the index of the smallest tail of a chain of
-    // length k + 1.
     let mut tails: Vec<usize> = Vec::new();
     let mut previous: Vec<Option<usize>> = vec![None; pairs.len()];
     for (i, &(_, b)) in pairs.iter().enumerate() {
@@ -169,7 +147,6 @@ fn longest_increasing(pairs: &[(usize, usize)]) -> Vec<(usize, usize)> {
 
 fn levenshtein(a: &[u32], b: &[u32], a0: usize, b0: usize, out: &mut Alignment) {
     let (n, m) = (a.len(), b.len());
-    // 0: match or substitute (diagonal), 1: delete (up), 2: insert (left).
     let mut moves = vec![0u8; (n + 1) * (m + 1)];
     let mut previous: Vec<u32> = (0..=m as u32).collect();
     let mut current = vec![0u32; m + 1];

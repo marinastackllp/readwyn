@@ -1,9 +1,4 @@
 //! The public API of the business logic.
-//!
-//! The UI crate depends on this crate only. It holds the domain types, the view state
-//! that the UI renders, and the [`Backend`] trait with its area traits ([`calls`]). The
-//! business-logic crate `ryn-core` implements them. This crate has no storage, sync-service,
-//! device, or importer dependency.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -71,22 +66,15 @@ pub mod update;
 pub mod voice;
 pub mod volume;
 pub mod words;
-/// The longest review, in bytes: 1 MiB. A long real review is some tens of KB. The core
-/// refuses a longer review from a client, because a review goes into the append-only log,
-/// and a sync service that gives a longer one fails the sync.
+/// The longest review, in bytes. A review goes into the append-only log. A long real one is some
+/// tens of KB.
 pub const MAX_REVIEW: usize = 1 << 20;
 
-/// The longest shelf name, in bytes: 4 KiB. A real shelf name is a few words. A shelf name
-/// comes from a client, a sync service, or a device and goes into the append-only log, so
-/// the core refuses a longer name, and a sync service leaves it out.
+/// The longest shelf name, in bytes. A name from outside goes into the append-only log.
 pub const MAX_SHELF_NAME: usize = 4096;
 
-/// The most shelves of one book that the app takes from outside: 1,000. The calibre
-/// importer keeps the Goodreads shelves of a book, and a sync service the shelves of a
-/// remote book, up to this count in the order of their names; the others go. A reader puts
-/// a book on a few shelves. A book on 100,000 shelves made the list of the books take more
-/// than 30 s, and a pull of 15,000 shelves of 4 KB wrote 463 MB. The budget is
-/// in `docs/information/security.md`, "A parser: limits, memory, and time".
+/// The most shelves of one book from outside. A book on 100,000 shelves made the list of the books
+/// take more than 30 s.
 pub const MAX_BOOK_SHELVES: usize = 1000;
 
 pub use annotation::{
@@ -175,8 +163,8 @@ pub use reader::{
     MatchContext, OpenFile, PageStarts, ReaderBook, ReadingPosition,
 };
 pub use reader_settings::{
-    AddedFont, LineSpacing, PageTheme, PageTurn, RESERVED_FONT_FAMILIES, ReaderFont, ReaderMargins,
-    ReaderSettings, ReaderStyle, ReadingView, TextLook, TextSpacing,
+    AddedFont, FontAdd, LineSpacing, PageTheme, PageTurn, RESERVED_FONT_FAMILIES, ReaderFont,
+    ReaderMargins, ReaderSettings, ReaderStyle, ReadingView, StoredFonts, TextLook, TextSpacing,
 };
 pub use reading_time::TimeLeft;
 pub use render::{
@@ -185,7 +173,6 @@ pub use render::{
     NewHighlight, PictureEnd, PlacedHighlight, RenderBlock, RenderChapter, RunStyle, StyledRun,
     TableStyle, TextAlignment, TextBlock, TextTransform, font_scale, web_link_address,
 };
-/// The maths of a book: `ryn-view` and the UI reach `ryn-math` here.
 pub use ryn_math as math;
 pub use series::{STACK, SeriesGroup, SeriesNext, SeriesPage, SeriesPlace, SeriesRef, SeriesStep};
 pub use server::{

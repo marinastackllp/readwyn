@@ -92,7 +92,6 @@ fn a_field_is_the_same_only_with_the_same_values_on_both_sides() {
     later.after.rating = Some(10);
     assert!(change.same_field(&later, &ServiceField::Shelf("owned".into())));
     assert!(!change.same_field(&later, &ServiceField::Rating));
-    // A book that came onto the service after the review changed.
     let mut new_book = change.clone();
     new_book.before = None;
     assert!(!change.same_field(&new_book, &ServiceField::Shelf("owned".into())));

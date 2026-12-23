@@ -1,7 +1,3 @@
-//! The real covers and the spine images of the 3D library: the images of the backend,
-//! decoded for the renderer. The backend makes the images; the view only decodes them,
-//! which is display work.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -10,8 +6,6 @@ use ryn_render3d::{ColorSpace, SpineImage, SpineImageKind, SpineImages, Texture}
 
 pub const SPINE_BATCH: usize = 32;
 
-/// Decodes an encoded image (JPEG, PNG, or another format of the `image` crate) into an
-/// RGBA8 sRGB texture, rows from the top. `None` if it does not decode.
 pub fn decode(bytes: &[u8]) -> Option<Texture> {
     let image = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (width, height) = image.dimensions();
@@ -43,9 +37,6 @@ pub fn spine_image(spine: Library3dSpine) -> Option<SpineImage> {
 
 type Fetch = dyn Fn(&[BookId]) -> ApiResult<Vec<Option<Library3dSpine>>> + Send + Sync;
 
-/// The source of the spine images of the renderer (`Renderer::set_spine_images`): the
-/// worker thread of the spines asks it by the book index of the scene, and it asks the
-/// backend by book ID, in batches of [`SPINE_BATCH`].
 pub struct Spines {
     books: Vec<BookId>,
     fetch: Box<Fetch>,

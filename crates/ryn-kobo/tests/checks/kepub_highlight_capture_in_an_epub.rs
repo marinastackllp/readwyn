@@ -15,7 +15,6 @@ const TEXT: [&str; 4] = [
 
 const QUOTE: &str = "Fear is the mind-killer.";
 
-/// An EPUB on the device: its text, and the HTML of chapter 1 as the file has it.
 fn device_epub() -> (tempfile::TempDir, BookText, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Dune.epub");
@@ -58,7 +57,6 @@ fn mut_a_highlight_in_an_epub_is_captured_at_its_points() {
     let (_dir, book, html) = device_epub();
     let chapter = book.chapter(CHAPTER).unwrap();
     let text = chapter.text();
-    // The second occurrence: the points decide which one it is.
     let at = text.rfind(QUOTE).unwrap();
     let start = text[..at].chars().count();
     let end = start + QUOTE.chars().count();

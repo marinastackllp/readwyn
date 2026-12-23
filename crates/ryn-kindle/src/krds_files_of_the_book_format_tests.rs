@@ -1,6 +1,3 @@
-//! Two books of one base name (`Dune.mobi` and `Dune.azw3`) share the folder `Dune.sdr`.
-//! Each book reads the KRDS files of its own format (`docs/clean-room/kindle-krds.md`).
-
 use std::fs;
 
 use ryn_fixtures::books::BookSpec;
@@ -9,7 +6,6 @@ use ryn_fixtures::kindle::{KindleBook, kindle_mobi};
 use super::tests::{annotation, cache, file};
 use crate::KindleDevice;
 
-/// A second file (`.mbp1` or `.azw3r`) with one highlight from `start` to `end`.
 fn one_highlight(start: u32, end: u32) -> Vec<u8> {
     let highlight = annotation(
         "highlight",
@@ -25,7 +21,6 @@ fn one_highlight(start: u32, end: u32) -> Vec<u8> {
 fn a_mobi_book_reads_its_own_annotation_file_beside_the_file_of_an_azw3_book() {
     let mount = tempfile::tempdir().unwrap();
     let root = mount.path();
-    // A Kindle of firmware 5 and later.
     fs::create_dir_all(root.join("system")).unwrap();
     fs::write(
         root.join("system/version.txt"),
@@ -34,7 +29,6 @@ fn a_mobi_book_reads_its_own_annotation_file_beside_the_file_of_an_azw3_book() {
     .unwrap();
     fs::create_dir_all(root.join("documents/Dune.sdr")).unwrap();
 
-    // The MOBI book keeps `.mbs` and `.mbp1`, the AZW3 book `.azw3f` and `.azw3r`.
     let mut mobi_spec = BookSpec::new("Dune", "Frank Herbert");
     mobi_spec.chapters = vec![
         vec!["Paul went to Arrakis.".into()],
@@ -50,7 +44,6 @@ fn a_mobi_book_reads_its_own_annotation_file_beside_the_file_of_an_azw3_book() {
     fs::write(root.join(&mobi.path), kindle_mobi(&mobi.spec, mobi.uid)).unwrap();
     fs::write(root.join(&azw3.path), kindle_mobi(&azw3.spec, azw3.uid)).unwrap();
 
-    // A highlight of "Fear is the mind-killer." in the MOBI book.
     let quote = "Fear is the mind-killer.";
     let start = mobi.position_of(quote, 0);
     let end = start + quote.len() as u32;
@@ -59,7 +52,6 @@ fn a_mobi_book_reads_its_own_annotation_file_beside_the_file_of_an_azw3_book() {
         one_highlight(start, end),
     )
     .unwrap();
-    // A highlight of "The spice must flow." in the AZW3 book.
     let other = "The spice must flow.";
     let other_start = azw3.position_of(other, 0);
     fs::write(

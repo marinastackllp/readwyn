@@ -1,26 +1,4 @@
-//! Measures the conversion of a PDF to EPUB 3 against a reference edition of the same
-//! book. The measures:
-//!
-//! - Word error rate: the word-level edit distance of the converted text to the
-//!   reference text, divided by the number of reference words.
-//! - Paragraph-break F1: the F1 score of the paragraph breaks, after the word alignment
-//!   maps the reference breaks onto the output.
-//! - Heading recall: the share of the reference `h1`–`h3` headings whose words are in
-//!   an output heading (`h1`–`h6`): more than half of the words of the heading are
-//!   aligned with the same word, in any case and with any apostrophe, inside an output
-//!   heading.
-//! - TOC coverage: the share of the PDF outline entries that are in the output table of
-//!   contents and point within 200 characters of the start of the destination's text.
-//!   The destination's text is the first lines after the destination: on its page below
-//!   its top (without a page number line), then on the next pages. An entry is covered
-//!   if the first words of one of the first three lines start within 200 characters of
-//!   where the output entry points.
-//! - Image coverage: the share of the image XObjects drawn on the pages that are in the
-//!   output, byte-identical for a JPEG, with the same pixels otherwise.
-//!
-//! The reference text and the converted text are the canonical texts between the
-//! `*** START OF` and `*** END OF` lines of Project Gutenberg. If the output does not
-//! have these lines, its whole text counts.
+//! Measures the conversion of a PDF to EPUB 3 against a reference edition of the same book.
 
 pub mod align;
 
@@ -32,10 +10,8 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// A table-of-contents entry points to its destination if it is at most this many
-/// characters away from the start of the destination's text.
+/// In characters.
 pub const TOC_DISTANCE: usize = 200;
-/// The number of words of a destination's text that must match.
 const DESTINATION_WORDS: usize = 6;
 const DESTINATION_LINES: usize = 3;
 
@@ -45,11 +21,8 @@ pub struct Measures {
     pub word_errors: usize,
     pub word_error_rate: f64,
     pub paragraph_f1: f64,
-    /// `None` if the reference has no `h1`–`h3` heading in its text.
     pub heading_recall: Option<f64>,
-    /// `None` if the PDF has no outline entry with a destination.
     pub toc_coverage: Option<f64>,
-    /// `None` if the pages draw no image XObject.
     pub image_coverage: Option<f64>,
     pub headings: usize,
     pub toc_entries: usize,
@@ -62,12 +35,9 @@ struct Word {
     start: usize,
 }
 
-/// A text split into words, with its paragraph breaks and headings as word indexes.
 struct Words {
     words: Vec<Word>,
-    /// Word indexes that start a paragraph (after the first word).
     breaks: Vec<usize>,
-    /// For each word, whether it is in a heading of the levels that count.
     in_heading: Vec<bool>,
     headings: Vec<std::ops::Range<usize>>,
 }
@@ -83,8 +53,6 @@ impl Interner {
         *self.ids.entry(word.to_owned()).or_insert(next)
     }
 
-    /// For each word, the number of its lowercase form with straight apostrophes: two
-    /// words that differ only in case or in the apostrophe have the same number.
     fn folded(&self) -> Vec<u32> {
         let mut forms: HashMap<String, u32> = HashMap::new();
         let mut out = vec![0; self.ids.len()];
@@ -99,10 +67,7 @@ impl Interner {
     }
 }
 
-/// The range of the text between the Project Gutenberg start and end lines, in
-/// characters: after the `***` that closes the `*** START OF` line, up to the
-/// `*** END OF` line. The space after the opening `***` is optional. `None` if the text
-/// does not have both lines.
+/// The space after the opening `***` of the Project Gutenberg lines is optional.
 fn gutenberg_region(chars: &[char]) -> Option<std::ops::Range<usize>> {
     let text: String = chars.iter().collect();
     let marker = |word: &str, from: usize| -> Option<usize> {
@@ -125,8 +90,6 @@ fn gutenberg_region(chars: &[char]) -> Option<std::ops::Range<usize>> {
     Some(to_chars(start)..to_chars(end))
 }
 
-/// Splits the canonical text of a book into words: Unicode word boundaries, each word
-/// in NFC.
 fn split_words(
     text: &[char],
     region: std::ops::Range<usize>,
@@ -189,11 +152,9 @@ fn words_of(
 #[derive(Debug, Clone)]
 struct OutlineEntry {
     label: String,
-    /// The first words of the first lines at the destination.
     lines: Vec<Vec<String>>,
 }
 
-/// An image that a page draws, as the measure compares it.
 enum Expected {
     Jpeg(Vec<u8>),
     Pixels {
@@ -201,11 +162,9 @@ enum Expected {
         height: u32,
         rgba: Vec<u8>,
     },
-    /// The image does not decode: it counts, but nothing matches it.
     Unreadable,
 }
 
-/// The reference side of a book: the reference edition and what the PDF holds.
 pub struct Reference {
     interner: Interner,
     words: Words,
@@ -303,7 +262,6 @@ impl Reference {
                             height,
                             rgba: to_rgba(width, height, channels, &data),
                         },
-                        // `into_pixels` leaves no indexed image.
                         Ok(PdfImage::Indexed { .. }) | Err(_) => Expected::Unreadable,
                     },
                 );
@@ -331,8 +289,6 @@ impl Reference {
         let b: Vec<u32> = output.words.iter().map(|w| w.id).collect();
         let alignment = align::align(&a, &b);
 
-        // Paragraph breaks: a reference break maps to the output word of the first
-        // aligned reference word at or after it.
         let mut next_aligned = vec![None; a.len() + 1];
         for i in (0..a.len()).rev() {
             next_aligned[i] = alignment.aligned(i).or(next_aligned[i + 1]);
@@ -371,7 +327,6 @@ impl Reference {
         let heading_recall = (!reference.headings.is_empty())
             .then(|| recalled as f64 / reference.headings.len() as f64);
 
-        // The table of contents, against the whole output text.
         let toc_coverage = (!self.outline.is_empty()).then(|| {
             let all: Vec<(String, usize)> = {
                 let text: String = chars.iter().collect();
@@ -495,9 +450,6 @@ impl Reference {
     }
 }
 
-/// The first words of the first lines at a destination: the lines of the page whose
-/// baseline is at or below `top` (all lines without a top), from the top down.
-/// A line of only digits or Roman numerals (a page number) is skipped.
 fn destination_lines(
     content: &ryn_formats::pdf::PageContent,
     top: Option<f64>,
@@ -553,9 +505,6 @@ fn destination_lines(
     out
 }
 
-/// A report of the word differences between the reference text and an output: the
-/// most common substitutions, deletions, and insertions, and the largest differing
-/// parts with their context. For finding the causes of word errors.
 pub fn diff_report(
     reference_epub: &[u8],
     output_epub: &[u8],
@@ -648,8 +597,6 @@ pub fn diff_report(
         ins.values().sum::<usize>(),
         top(&ins)
     );
-    // The differing parts: runs of reference words that are not matched, with the
-    // output words between the neighbouring matches.
     let mut parts: Vec<(usize, usize, usize, usize)> = Vec::new();
     let mut i = 0;
     while i < a.len() {

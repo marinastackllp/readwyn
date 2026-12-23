@@ -1,7 +1,3 @@
-//! The toast at the foot of the window: a long message wraps inside it.
-//!
-//! The toast after a send: its check, Eject, Escape, and the focus.
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};
@@ -34,7 +30,6 @@ fn a_long_message_wraps_inside_the_toast() {
     assert!(f(toast.size.width) <= 640.5, "{toast:?}");
     assert!(text.right() <= toast.right(), "{text:?} in {toast:?}");
     assert!(text.bottom() <= toast.bottom(), "{text:?} in {toast:?}");
-    // At least two lines of text and the padding.
     assert!(f(toast.size.height) >= 2. * 20. + 20., "{toast:?}");
 }
 
@@ -46,8 +41,6 @@ fn a_short_message_keeps_the_toast_one_line_high_and_as_wide_as_the_text() {
     assert!(text.right() <= toast.right());
 }
 
-/// A backend with a Kobo that takes a book, and whose eject does not end: a write still
-/// runs, and the backend gives up after its wait.
 struct BusyKobo {
     ejects: Arc<Mutex<usize>>,
 }
@@ -102,10 +95,6 @@ impl ryn_api::PartialBackend for BusyKobo {
 
 const STILL_WRITING: &str = "The device is still busy. Try again in a moment.";
 
-/// Return on "Eject device" of the toast removes the button at once. The focus goes back to
-/// the control that had it before the toast as the eject starts, and the toast says the end
-/// of the eject: otherwise the focus falls to the window ("Readwyn frame"), and it does not
-/// come back if the eject does not end.
 #[test]
 fn eject_of_the_toast_gives_the_focus_back_as_it_starts() {
     let mut cx = TestAppContext::single();
@@ -152,10 +141,6 @@ fn eject_of_the_toast_gives_the_focus_back_as_it_starts() {
     );
 }
 
-// "Eject device" in the toast after a send (BookSentEject.dc.html).
-/// After "Send to device", the toast offers "Eject device" with the focus on it. Return
-/// ejects; the toast then says that the device can be unplugged, with Dismiss only, and the
-/// focus goes back to where it was before the toast.
 #[test]
 fn the_toast_after_a_send_offers_eject_with_the_focus() {
     let mut cx = TestAppContext::single();
@@ -184,7 +169,6 @@ fn the_toast_after_a_send_offers_eject_with_the_focus() {
     assert_eq!(after, before, "the focus goes back where it was");
 }
 
-/// Escape on the toast that offers "Eject device" closes it and gives the focus back.
 #[test]
 fn escape_on_the_toast_of_a_send_closes_it() {
     let mut cx = TestAppContext::single();
@@ -210,8 +194,6 @@ fn escape_on_the_toast_of_a_send_closes_it() {
     assert_eq!(after, before, "the focus goes back where it was");
 }
 
-/// Opens the window, ends a send with `report`, and returns the bounds of the check of
-/// the toast, if the toast draws one, and of the text of the toast.
 fn toast_after_send(
     report: SendReport,
 ) -> (

@@ -1,5 +1,3 @@
-//! A spine document whose bytes are another kind of file has no text in the reader.
-
 use super::*;
 
 use crate::test_zip::{file_of, stored_zip};

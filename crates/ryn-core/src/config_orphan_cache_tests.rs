@@ -1,5 +1,3 @@
-//! The start removes the cache folder of a library that the list of libraries does not name.
-
 use super::*;
 
 #[test]
@@ -12,7 +10,6 @@ fn the_cache_of_a_library_that_the_list_does_not_name_goes() {
         fs::create_dir_all(paths.cache_root.join(name)).unwrap();
         fs::write(paths.cache_root.join(name).join("index.db"), b"x").unwrap();
     }
-    // A file with the name of an ID is no cache folder: it stays.
     let file_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     fs::write(paths.cache_root.join(file_id), b"x").unwrap();
     let registry = Registry {
@@ -39,8 +36,6 @@ fn a_missing_cache_root_is_no_error() {
     assert!(!paths.cache_root.exists());
 }
 
-/// An entry of the list that does not read names its library: the cache of that library
-/// stays, because a newer version of the app opens it again.
 #[test]
 fn the_cache_of_a_library_that_does_not_read_stays() {
     let home = tempfile::tempdir().unwrap();

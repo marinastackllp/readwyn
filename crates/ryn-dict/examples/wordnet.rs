@@ -1,11 +1,3 @@
-//! Builds the index of Open English WordNet from a WN-LMF file on disk and measures it.
-//!
-//! `cargo run -p ryn-dict --release --example wordnet -- FILE DIR [WORD...]`
-//!
-//! FILE is a WN-LMF file of Open English WordNet (plain or gzip). DIR gets the folder
-//! `WordNet`. The example prints the time of the build, the size of the file and of the
-//! index, the time of a lookup of each WORD, and its entry.
-
 use std::time::Instant;
 
 use ryn_dict::Dictionary;
@@ -18,7 +10,6 @@ fn main() {
         std::process::exit(2);
     };
     let dir = std::path::PathBuf::from(dir);
-    // The install makes only the folder of WordNet in `dir`.
     std::fs::create_dir_all(&dir).expect("the folder of the dictionaries");
     let dictionary = WordNet::new(&dir);
     let offline = dictionary

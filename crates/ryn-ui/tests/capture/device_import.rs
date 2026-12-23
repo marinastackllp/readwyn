@@ -1,14 +1,8 @@
-//! The samples of the import from an e-reader: `ImportDevice.dc.html`,
-//! `ImportDeviceEmpty.dc.html`, `ImportDeviceRunning.dc.html`, `ImportDeviceDone.dc.html`,
-//! and `ImportDeviceStopped.dc.html`.
-
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
 use super::cover_samples::cover_of;
 
-/// The books of `ImportDevice.dc.html`: title, author, size, percent read, and what keeps
-/// the book out.
 fn sample() -> Vec<DeviceImportBook> {
     let book = |title: &str, author: &str, size: u64, read: Option<f32>, cannot| DeviceImportBook {
         key: title.to_owned(),
@@ -75,7 +69,6 @@ pub(crate) fn looks(keys: &[String]) -> Vec<DeviceImportLook> {
         .collect()
 }
 
-/// The end of the import of 12 books.
 fn report(screen: &str) -> DeviceImportReport {
     let added = |count: u64| AddReport {
         added: (1..=count).map(BookId).collect(),
@@ -107,7 +100,6 @@ fn report(screen: &str) -> DeviceImportReport {
     }
 }
 
-/// Shows the notice of the end of the import, as the reply of the call does.
 pub(crate) fn show_end(view: &mut LibraryWindow, screen: &str) {
     let mut form = view
         .state

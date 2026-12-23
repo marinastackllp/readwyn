@@ -22,8 +22,6 @@ fn device_book(path: &str) -> DeviceBook {
     }
 }
 
-/// A device folder `KOBOeReader` with an empty `Books` folder, and a valid EPUB in the
-/// folder `outside` next to it (not on the device).
 fn device_and_outside_book(root: &Path) -> (KoboDevice, PathBuf) {
     let mount = root.join("KOBOeReader");
     std::fs::create_dir_all(mount.join("Books")).unwrap();

@@ -71,7 +71,6 @@ fn reference() -> (String, Rect) {
     )
 }
 
-/// A click in the middle of pages 1000 px wide, on nothing.
 fn nothing() -> ClickHits {
     ClickHits {
         note_mark: None,

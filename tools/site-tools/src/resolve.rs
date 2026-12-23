@@ -1,26 +1,7 @@
-//! The graph of the crates of one build of a package, for one target on one host, from the
-//! output of `cargo metadata`. `crates.rs` uses it for the page `/acknowledgements/`.
-//!
-//! Stable `cargo tree` cannot choose the host: a build script and a proc macro run on the host
-//! that runs the command. This module gives the graph of another host. It follows the rules of
-//! the feature resolver of Cargo (resolver 2):
-//!
-//! - The features come from the root with its default features. A package has one set of
-//!   features for the target and another one for the host. A build dependency and a proc
-//!   macro are on the host, and each dependency of a package on the host is on the host.
-//! - A dependency with a platform (`[target.'cfg(…)'.dependencies]`) counts if the platform
-//!   matches: the target for a normal dependency of a package on the target, the host for a
-//!   build dependency and for each dependency of a package on the host.
-//! - An optional dependency counts if a feature turns it on: `dep:name`, `name/feature`, or
-//!   the feature `name` that Cargo makes for it. `name?/feature` turns on a feature of the
-//!   dependency only if another feature turns the dependency on.
-//! - The dev dependencies are left out.
-//!
-//! The package of each dependency comes from `resolve` of `cargo metadata`, which has the
-//! dependencies of every platform and of the features of the whole workspace: this module
-//! takes only the edges from it, not the features. The platforms come from
-//! `rustc --print cfg --target TRIPLE`, as in Cargo. `RUSTFLAGS` is left out, so each
-//! system that runs the command gets the same graph.
+//! The rules of the feature resolver of Cargo (resolver 2) for a chosen host. Stable `cargo tree`
+//! cannot choose it: build scripts and proc macros follow the host that runs the command.
+//! The `resolve` of `cargo metadata` has the features of the whole workspace: take only the edges
+//! from it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -63,11 +44,9 @@ pub struct Target {
     pub kind: Vec<String>,
 }
 
-/// A dependency as the manifest of its package declares it.
 #[derive(Deserialize)]
 pub struct Dependency {
     pub name: String,
-    /// `None` for a normal dependency, else `build` or `dev`.
     pub kind: Option<String>,
     pub rename: Option<String>,
     #[serde(default)]
@@ -76,7 +55,6 @@ pub struct Dependency {
     pub uses_default_features: bool,
     #[serde(default)]
     pub features: Vec<String>,
-    /// The platform: a target triple or `cfg(…)`.
     pub target: Option<String>,
 }
 
@@ -85,7 +63,6 @@ fn yes() -> bool {
 }
 
 impl Dependency {
-    /// The name that the features of the package use for the dependency.
     fn name_in_toml(&self) -> &str {
         self.rename.as_deref().unwrap_or(&self.name)
     }
@@ -118,14 +95,12 @@ pub struct DepKind {
     pub target: Option<String>,
 }
 
-/// A platform: a target triple and the `cfg` values of `rustc --print cfg --target TRIPLE`.
 pub struct Platform {
     triple: String,
     cfg: HashSet<(String, Option<String>)>,
 }
 
 impl Platform {
-    /// `print` is the output of `rustc --print cfg`: one `name` or `name="value"` on a line.
     pub fn new(triple: &str, print: &str) -> Platform {
         let cfg = print
             .lines()
@@ -142,7 +117,6 @@ impl Platform {
         }
     }
 
-    /// Whether the platform of a dependency, a triple or `cfg(…)`, matches.
     pub fn matches(&self, spec: &str) -> Result<bool, String> {
         let Some(inner) = spec
             .trim()
@@ -162,8 +136,6 @@ impl Platform {
         Ok(value)
     }
 
-    /// One predicate of a `cfg` expression from `tokens[*at..]`: `all(…)`, `any(…)`,
-    /// `not(…)`, `name`, or `name = "value"`.
     fn predicate(&self, tokens: &[Token], at: &mut usize) -> Result<bool, String> {
         let Some(Token::Ident(name)) = tokens.get(*at) else {
             return Err("a name is missing".into());
@@ -250,26 +222,18 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
     Ok(out)
 }
 
-/// The side of a build that a package is built for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum Side {
     Target,
     Host,
 }
 
-/// The ids of the packages of a build of the root.
 #[derive(Debug, Default, PartialEq)]
 pub struct Graph {
-    /// The packages that the root links on the target: the normal dependencies, without the
-    /// proc macros.
     pub linked: BTreeSet<String>,
-    /// The packages that the build needs: the normal and the build dependencies with the
-    /// proc macros and all that they need. It includes `linked`.
     pub built: BTreeSet<String>,
 }
 
-/// One edge from a package: the declaration, the package that it resolves to, and the side of
-/// that package.
 struct Edge<'a> {
     dep: &'a Dependency,
     pkg: &'a str,
@@ -282,15 +246,11 @@ struct Walk<'a> {
     target: &'a Platform,
     host: &'a Platform,
     features: HashMap<(&'a str, Side), BTreeSet<String>>,
-    /// The optional dependencies that a feature turned on, by their name in the manifest.
     on: HashMap<(&'a str, Side), BTreeSet<String>>,
-    /// The features of `name?/feature` that wait until the dependency `name` is on.
     waiting: HashMap<(&'a str, Side, String), BTreeSet<String>>,
     done: HashSet<(&'a str, Side)>,
 }
 
-/// The graph of a build of the workspace member `root` with its default features, for the
-/// platform `target` on the platform `host`.
 pub fn graph(
     meta: &Metadata,
     root: &str,
@@ -333,9 +293,6 @@ impl<'a> Walk<'a> {
             .ok_or_else(|| format!("cargo metadata: no package {id}"))
     }
 
-    /// The edges of a package on a side whose platform matches, without the dev
-    /// dependencies. A declaration whose package is not in the resolve gives no edge: no
-    /// feature of the workspace turns it on.
     fn edges(&self, id: &'a str, side: Side) -> Result<Vec<Edge<'a>>, String> {
         let package = self.package(id)?;
         let node = self
@@ -389,8 +346,6 @@ impl<'a> Walk<'a> {
         Ok(edges)
     }
 
-    /// The features that a declaration asks of its package: its list, and `default` if it
-    /// keeps the default features and the package has them.
     fn asked(&self, edge: &Edge) -> Result<Vec<String>, String> {
         let mut features = edge.dep.features.clone();
         if edge.dep.uses_default_features
@@ -401,8 +356,6 @@ impl<'a> Walk<'a> {
         Ok(features)
     }
 
-    /// Turns on `features` of a package, and the first time, its dependencies that are not
-    /// optional.
     fn activate(&mut self, id: &'a str, side: Side, features: &[String]) -> Result<(), String> {
         for feature in features {
             self.value(id, side, feature)?;
@@ -419,7 +372,6 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// One value of a feature list: `dep:name`, `name/feature`, `name?/feature`, or a feature.
     fn value(&mut self, id: &'a str, side: Side, value: &str) -> Result<(), String> {
         if let Some(name) = value.strip_prefix("dep:") {
             return self.dependency(id, side, name);
@@ -445,7 +397,6 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// Turns on the optional dependency `name`, and the features that waited for it.
     fn dependency(&mut self, id: &'a str, side: Side, name: &str) -> Result<(), String> {
         let new = self
             .on
@@ -466,7 +417,6 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// `name/feature` (`weak` false) or `name?/feature` (`weak` true).
     fn dependency_feature(
         &mut self,
         id: &'a str,
@@ -499,9 +449,6 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
-    /// The packages that a walk from the root reaches over the normal edges, and with `build`
-    /// also over the build edges and into the proc macros. An optional dependency counts if a
-    /// feature turned it on.
     fn reach(&self, root: &'a str, build: bool) -> Result<BTreeSet<String>, String> {
         let mut seen = HashSet::from([(root, Side::Target)]);
         let mut stack = vec![(root, Side::Target)];

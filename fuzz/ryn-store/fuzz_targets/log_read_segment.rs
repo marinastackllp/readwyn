@@ -1,8 +1,5 @@
 #![no_main]
 
-// The input is the content of one segment file. A segment that reads must encode again
-// without a panic, because compaction writes the records of a segment again.
-
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

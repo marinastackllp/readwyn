@@ -1,6 +1,3 @@
-//! The glue of `ryn-health`: `impl HealthHost for Core`, and `Core::as_health`, the way of the
-//! modules of `ryn-core` to Library health (`ryn_health`).
-
 use std::path::PathBuf;
 
 use ryn_api::health::DetailField;
@@ -54,7 +51,6 @@ impl HealthHost for Core {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-health`.
     pub(crate) fn as_health(&self) -> &dyn HealthHost {
         self
     }

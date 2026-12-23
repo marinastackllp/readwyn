@@ -1,6 +1,3 @@
-//! A Kindle sync that stops in the middle leaves the files of the Kindle as before the
-//! sync, or as after it.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -21,8 +18,6 @@ fn kindle(env: &Env) -> PathBuf {
     env.paths.mount_roots[0].join("Kindle")
 }
 
-/// A classic Kindle with Dune, opened at the middle of its text, and a library whose first
-/// sync from the Kindle registered it.
 fn synced_kindle(env: &Env) -> ryn_api::LibraryId {
     let lib = env.imported();
     let spec = ryn_fixtures::calibre::standard_books()
@@ -42,7 +37,6 @@ fn backups(env: &Env) -> PathBuf {
     env.paths.app_support.join("kobo-backups")
 }
 
-/// The journals in the backup folders.
 fn journals(env: &Env) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(backups(env)) else {
         return Vec::new();
@@ -53,9 +47,6 @@ fn journals(env: &Env) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The state of a sync that stopped after its write of the `.mbp` file of Dune and before
-/// its write of the collections: the backup, the journal, the new `.mbp` file, and the
-/// temporary file of the collections. Gives the old `.mbp` file.
 fn stopped_sync(env: &Env, mount: &Path) -> Vec<u8> {
     let mbp = mount.join(DUNE_MBP);
     let before = fs::read(&mbp).unwrap();
@@ -92,8 +83,8 @@ fn a_sync_whose_collections_write_fails_after_an_mbp_write_leaves_both_as_before
     env.core.set_shelf(&lib, DUNE, "Favourites", true).unwrap();
     let mbp = mount.join(DUNE_MBP);
     let before = fs::read(&mbp).unwrap();
-    // A folder in the place of the temporary file of the collections: their write fails
-    // after the write of the `.mbp` file.
+    // A folder in the place of the temporary file makes the write of the collections fail, after
+    // the write of the `.mbp` file.
     let stuck = mount.join("system/.collections.json.partial");
     fs::create_dir_all(stuck.join("stuck")).unwrap();
     let preview = env
@@ -114,7 +105,6 @@ fn a_sync_whose_collections_write_fails_after_an_mbp_write_leaves_both_as_before
     assert!(!mount.join(temp_of(DUNE_MBP)).exists());
     assert!(journals(&env).is_empty());
 
-    // When the fault ends, the sync works.
     fs::remove_dir_all(&stuck).unwrap();
     env.sync_at(&lib, &mount, SyncDirection::ToDevice);
     assert_ne!(fs::read(&mbp).unwrap(), before);
@@ -143,7 +133,6 @@ fn a_finished_journal_only_goes_at_the_next_sync() {
     let lib = synced_kindle(&env);
     let mount = kindle(&env);
     stopped_sync(&env, &mount);
-    // The sync wrote its last file too, and stopped before its journal went.
     fs::write(mount.join("system/collections.json"), b"{}").unwrap();
     fs::remove_file(mount.join("system/.collections.json.partial")).unwrap();
     env.core
@@ -168,7 +157,6 @@ fn the_next_start_puts_a_stopped_sync_back() {
     assert!(!mount.join("system/collections.json").exists());
     assert!(!mount.join("system/.collections.json.partial").exists());
     assert!(journals(&env).is_empty());
-    // The backup of the `.mbp` file stays: it is the backup of the sync.
     assert!(
         backups(&env)
             .join("2026-11-03T09-30-00Z-kindle")

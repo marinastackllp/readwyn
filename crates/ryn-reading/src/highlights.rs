@@ -1,6 +1,3 @@
-//! Highlights made in the reader. They are stored like Kobo highlights, with the source
-//! `mac`, a durable anchor in the library EPUB, the context, the footnotes, and the page.
-
 use ryn_api::notebook::clean_note;
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, BookId, HighlightChange, LibraryId,
@@ -45,7 +42,6 @@ impl dyn ReadingHost + '_ {
             // Not UI text: an error for developers: the reader makes no empty highlight.
             return Err(ApiError::invalid("the selection has no text"));
         }
-        // Spaces at the ends of the selection are not part of the highlight.
         let selected: Vec<char> = chapter.slice(start..end).chars().collect();
         let leading = selected.iter().take_while(|c| **c == ' ').count();
         let trailing = selected.iter().rev().take_while(|c| **c == ' ').count();
@@ -55,8 +51,6 @@ impl dyn ReadingHost + '_ {
         }
         start += leading;
         end -= trailing;
-        // The text that the reader shows: not the text that the markup hides, such as a
-        // footnote or the readings of ruby.
         let text = chapter.shown_slice(start..end);
         if text.is_empty() {
             // Not UI text: the same error.
@@ -108,10 +102,8 @@ impl dyn ReadingHost + '_ {
         change: &HighlightChange,
     ) -> ApiResult<()> {
         self.with_store(library, |store| {
-            // A highlight that a merge moved is on the kept book.
             let book = live_book(store, book)?;
             let current = find(store, book, id)?;
-            // A field that the change does not name keeps its stored value.
             let (note, color) = change.applied(current.note.clone(), current.color);
             let position = store
                 .cache()
@@ -143,13 +135,8 @@ impl dyn ReadingHost + '_ {
         })
     }
 
-    /// Deletes the highlight `id` of `book`. A highlight that is gone already is deleted:
-    /// the call works and writes no record. Two copies of the app (or a window and the other
-    /// Mac) can delete one highlight at the same time, and the second delete finds the
-    /// change done. A delete for a book that is not there gives an error.
     pub fn remove_highlight(&self, library: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         self.with_store(library, |store| {
-            // A highlight of a book that a merge removed is on the kept book.
             let book = live_book(store, book)?;
             if store
                 .cache()
@@ -171,11 +158,7 @@ impl dyn ReadingHost + '_ {
 }
 
 impl dyn ReadingHost + '_ {
-    /// Stores each highlight of `moved` at the place where the reader found it: a record
-    /// with its new anchor and its new location, and the other fields as they are. The
-    /// move is not a change of the user, so `modified` stays. A highlight whose stored
-    /// anchor is no longer the anchor that the reader placed (a change since the read, or
-    /// a removal) is left as it is.
+    /// The move is not a change of the user, so `modified` stays.
     pub(crate) fn store_moved_highlights(
         &self,
         library: &LibraryId,
@@ -226,13 +209,8 @@ impl dyn ReadingHost + '_ {
         })
     }
 
-    /// Stores a deleted annotation again with its ID and its fields: the Undo of a
-    /// delete, and a highlight that another Mac made while it could not reach this one.
-    /// The device's own position is not part of an [`Annotation`]; it stays empty.
-    ///
-    /// If the book has a highlight with that ID, nothing changes: a highlight that a Mac
-    /// sends again after a lost answer keeps the note and the colour that it got since.
-    /// A highlight of a book that a merge removed goes to the kept book.
+    /// A Mac sends a highlight again after a lost answer. The stored one stays: it can have a newer
+    /// note or colour.
     pub fn put_back_highlight(
         &self,
         library: &LibraryId,
@@ -242,8 +220,6 @@ impl dyn ReadingHost + '_ {
         self.with_store(library, |store| {
             let book = live_book(store, book)?;
             detail_without_notes(store, book)?;
-            // The one row of the highlight: the cost of a call does not grow with the
-            // highlights of the book.
             if store
                 .cache()
                 .annotation(book, &annotation.id)
@@ -278,15 +254,11 @@ impl dyn ReadingHost + '_ {
     }
 }
 
-/// The annotation `id` of a book, with its page.
 fn find(store: &Store, book: BookId, id: &str) -> ApiResult<Annotation> {
     let page_count = detail_without_notes(store, book)?.page_count;
     found(store, book, id, page_count)
 }
 
-/// The annotation `id` of a book whose page count is `page_count`, with its page. It reads
-/// the one row of the annotation, so a call on one highlight costs the same however many
-/// highlights the book has.
 fn found(store: &Store, book: BookId, id: &str, page_count: Option<u32>) -> ApiResult<Annotation> {
     let mut annotation = store
         .cache()

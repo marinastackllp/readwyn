@@ -1,9 +1,3 @@
-//! The alert of a start of the app that failed (`StartFailed.dc.html`). The app has no
-//! window yet, or the system refused the window, so the alert is an alert of the system:
-//! `NSAlert` on macOS, `MessageBoxW` on Windows, and a notification of the desktop on Linux.
-//! The reason also goes to the standard error.
-
-/// The title and the text of the alert of a start that failed for `reason`.
 pub fn alert_text(reason: &str) -> (&'static str, String) {
     (
         ryn_text::text!("window-start-failed-title"),
@@ -11,8 +5,6 @@ pub fn alert_text(reason: &str) -> (&'static str, String) {
     )
 }
 
-/// Shows the alert of a start that failed for `reason`, and ends the app with status 1
-/// after the user closes it.
 pub fn fail(reason: &str) -> ! {
     let (title, text) = alert_text(reason);
     eprintln!("{title}: {reason}");

@@ -1,16 +1,3 @@
-//! EPUB merge and split.
-//!
-//! [`merge`] joins several EPUB books into one EPUB 3 book: each source book keeps its
-//! files in its own folder, a font or an image with the same bytes is stored once, and
-//! the table of contents has one entry for each source book with the table of that book
-//! under it. [`split`] cuts one EPUB book into several EPUB 3 books at entries of its
-//! table of contents. [`outline`] gives the entries that the split sheet shows.
-//!
-//! The content documents keep their bytes, except the start tags of links that must
-//! point elsewhere. A split in the middle of a document repeats the open parent elements
-//! of the cut element in the new document. The canonical text of each book does not
-//! change.
-
 mod merge;
 mod overlay;
 mod refs;
@@ -20,21 +7,15 @@ mod split;
 pub use merge::{MergeBook, MergeOptions, merge};
 pub use split::{Outline, OutlineEntry, SplitOptions, SplitPart, outline, split};
 
-/// The metadata of a book that merge or split writes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NewBook {
     pub title: String,
     pub authors: Vec<String>,
-    /// The series and the number in it.
     pub series: Option<(String, f64)>,
-    /// The unique identifier of the package, for example `urn:uuid:...`. The caller
-    /// makes a new one for each book.
+    /// The caller makes a new one for each book, for example `urn:uuid:...`.
     pub uid: String,
 }
 
-/// The metadata of a new book: the title, the authors (`dc:creator` with the role `aut`),
-/// the languages of the source books, each once, and the series (`belongs-to-collection`
-/// with `collection-type` `series` and `group-position`).
 fn metadata(book: &NewBook, languages: &[String]) -> crate::epub_out::Metadata {
     use crate::epub_out::{Dc, Metadata};
     let mut dc = vec![Dc::new("title", book.title.trim())];
@@ -72,7 +53,6 @@ fn metadata(book: &NewBook, languages: &[String]) -> crate::epub_out::Metadata {
 }
 
 fn format_index(index: f64) -> String {
-    // A whole number past the range of `i64` keeps its value: the cast would saturate.
     if index.fract() == 0.0 && index.abs() < 1e18 {
         format!("{}", index as i64)
     } else {

@@ -1,38 +1,13 @@
-//! The toast stack: held toasts over the message toast. A held toast holds a change for the
-//! backend that has not run yet. Undo drops the change; the end of the toast, Dismiss,
-//! Escape, a fourth held toast, the close of the window, and the end of the app send it.
-//!
-//! The library window shows two kinds of toast in one column (`LibraryToastStack.dc.html`,
-//! `LibraryWindow::render_toast_over`): the message toast (`Notices::info`,
-//! `Notices::error`, `ViewState::checked`, or the busy line of a call), and the held
-//! toasts, whose texts and ids `ryn_view::toasts::HeldToasts` keeps and whose closures,
-//! timer, focus handle, and hover `LibraryDesk::held` keeps. While "Add books" runs, the
-//! busy toast shows the line and the meter of `ViewState::busy_progress` in place of its
-//! busy text (`crates/ryn-ui/src/import/progress.rs`).
-
 use super::toast::not_live;
 use crate::window::desk::HeldEntry;
 use crate::window::prelude::*;
 
-/// How long a held toast shows while the pointer and the focus are elsewhere.
 pub(crate) const HELD_FOR: Duration = Duration::from_secs(5);
-/// The gap between two toasts of the stack.
 pub(crate) const TOAST_GAP: f32 = 8.;
 
 impl LibraryWindow {
-    /// Shows a held toast with `text`, "Undo", and "Dismiss", and returns its id. Exactly
-    /// one of these happens, once:
-    ///
-    /// - Undo: the toast goes, and `undo` runs. `run` never runs, and `done` never runs.
-    /// - The toast ends: `run` goes to the backend off the UI thread, then `done` runs with
-    ///   true if the change worked and false if it failed. A failure shows its error toast,
-    ///   as every call does. `done` runs in both cases, so that a caller can undo what it
-    ///   showed at once (for example a book that it hid).
-    ///
-    /// A held toast ends 5 seconds after it shows (later while the pointer or the focus is
-    /// on it), on its Dismiss or Escape, when a fourth held toast pushes it out, and when
-    /// the window closes or the app quits. At a close or a quit, `run` runs at once on the
-    /// UI thread, and `done` does not run.
+    /// `done` runs after `run`, also if `run` failed. When the window closes or the app quits,
+    /// `run` runs at once on the UI thread, and `done` does not run.
     pub fn hold_change(
         &mut self,
         text: String,
@@ -60,18 +35,12 @@ impl LibraryWindow {
         id
     }
 
-    /// Marks every held toast as under the pointer, so that none ends by its time. The
-    /// captures keep their held toasts this way, as `LibraryDesk::toast_hovered` keeps the
-    /// message toast.
     pub fn hover_held_toasts(&mut self) {
         for entry in &mut self.desk.held {
             entry.hovered = true;
         }
     }
 
-    /// Runs the change of each held toast on this thread, when the window closes or the app
-    /// quits (`super::quit`). Each entry leaves the desk before its change runs, so a second
-    /// close runs nothing. No window is left to show an error.
     pub(super) fn run_held_now(&mut self) {
         let entries = std::mem::take(&mut self.desk.held);
         for entry in entries {
@@ -80,8 +49,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Ends the held toast `id` after [`HELD_FOR`], or later while the pointer or the
-    /// focus is on it.
     fn end_held_later(&mut self, id: u64, cx: &mut Context<Self>) {
         let timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HELD_FOR).await;
@@ -102,8 +69,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Takes the held toast `id` out of the stack. If the focus was in it, the window
-    /// takes the focus at the next frame, so that the focus does not fall to nothing.
     fn take_held(&mut self, id: u64) -> Option<HeldEntry> {
         self.state.notices.held.release(id);
         let at = self.desk.held.iter().position(|e| e.id == id)?;
@@ -114,8 +79,6 @@ impl LibraryWindow {
         Some(entry)
     }
 
-    /// The end of the held toast `id`: its change goes to the backend, then its `done`
-    /// runs with the outcome. An error shows as the error toast of every call.
     fn end_held(&mut self, id: u64, cx: &mut Context<Self>) {
         let Some(HeldEntry { run, done, .. }) = self.take_held(id) else {
             return;
@@ -138,7 +101,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// True while the focus is in the held toast `id`.
     fn held_has_focus(&self, id: u64, window: &Window, cx: &App) -> bool {
         self.desk
             .held
@@ -147,8 +109,6 @@ impl LibraryWindow {
             .is_some_and(|e| e.focus.contains_focused(window, cx))
     }
 
-    /// After Undo, Dismiss, or Escape of a held toast that had the focus (`back`): the
-    /// window takes the focus in this frame.
     fn focus_back_from_held(&mut self, back: bool, window: &mut Window) {
         if back || std::mem::take(&mut self.focus.focus_window) {
             self.focus.focus_window = false;
@@ -156,7 +116,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Undo of the held toast `id`: its change never goes.
     fn undo_held(&mut self, id: u64, cx: &mut Context<Self>) {
         let Some(entry) = self.take_held(id) else {
             return;
@@ -165,7 +124,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The held toasts, oldest first (`LibraryToastStack.dc.html`).
     pub(crate) fn render_held_toasts(
         &self,
         t: &Theme,
@@ -186,14 +144,6 @@ impl LibraryWindow {
             .collect()
     }
 
-    /// One held toast: the look of the message toast, with its text, Undo, and Dismiss.
-    ///
-    /// For a screen reader it is a polite live status. Its name is its text and that it can
-    /// be undone: "Removed “Middlemarch”. Undo is in the toast." Its parts are not live.
-    /// Undo and Dismiss are tab stops. Escape while the focus is in a held toast ends it, as
-    /// Dismiss does. If a held toast goes (Undo, Dismiss, Escape, or its end) while the focus
-    /// is in it, the focus goes to the window (`focus_back_from_held`), so that it does not
-    /// fall to nothing.
     fn render_held_toast(
         &self,
         t: &Theme,
@@ -203,8 +153,6 @@ impl LibraryWindow {
         focus: &FocusHandle,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // `.toast`, as `render_toast_over` draws it: 8 px in, 14 px on the left, 12 px
-        // between its parts, at most 640 px wide.
         const WIDTH: f32 = 640.;
         const PAD_LEFT: f32 = 14.;
         const PAD: f32 = 8.;
@@ -223,8 +171,6 @@ impl LibraryWindow {
             body.weight,
             WIDTH - PAD_LEFT - PAD - 2. * edge - parts,
         );
-        // A screen reader hears the text and that Undo is in the toast, once: the parts
-        // are not live.
         let spoken = gpui::A11y::new(gpui::Role::Status)
             .label(ryn_text::text!(
                 "window-toast-held-spoken",
@@ -283,7 +229,6 @@ impl LibraryWindow {
             )
             .child(div().flex_none().a11y(not_live()).child(undo))
             .child(div().flex_none().a11y(not_live()).child(dismiss))
-            // Escape in a held toast ends it, as Dismiss does.
             .key_context(crate::ui::MENU_CONTEXT)
             .on_action(
                 cx.listener(move |this, _: &crate::ui::CloseMenu, window, cx| {

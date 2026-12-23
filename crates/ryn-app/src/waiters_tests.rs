@@ -59,12 +59,10 @@ fn a_gone_waiter_leaves_its_slot_to_a_new_one() {
     let mut waiters = Waiters::default();
     let queue = Queue::default();
     let old = waiters.start("pair-c", queue.clone());
-    // The thread of the waiter ended without its entry.
     *queue.gone.borrow_mut() = true;
     assert_eq!(waiters.post("pair-c", "new"), Err("new"));
     assert_eq!(waiters.len(), 0);
     let new = waiters.start("pair-c", Queue::default());
-    // The old waiter, if it still runs, does not take the slot of the new one.
     assert!(waiters.may_end("pair-c", old));
     assert_eq!(waiters.len(), 1);
     assert!(waiters.may_end("pair-c", new));
@@ -75,8 +73,6 @@ fn a_gone_waiter_leaves_its_slot_to_a_new_one() {
 fn a_failed_waiter_leaves_its_slot() {
     let mut waiters = Waiters::default();
     let queue = Queue::default();
-    // Without a notification service, each device ID starts a waiter that fails:
-    // no entry stays.
     for id in 0..100 {
         let slot = format!("pair-mac-{id}");
         let generation = waiters.start(&slot, queue.clone());

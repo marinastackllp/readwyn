@@ -1,7 +1,3 @@
-//! A removal of Open English WordNet while the app folder is gone: the folder of WordNet went away
-//! with the app folder and comes back with it, so the removal did not happen. The removal
-//! fails with the fault of a folder that is gone, and never says that it worked.
-
 use super::*;
 
 use ryn_api::fault::Fault;
@@ -14,8 +10,7 @@ fn a_removal_while_the_app_folder_is_gone_fails_with_the_fault() {
     let app = dir.path().join("readwyn");
     let dictionaries = app.join("Dictionaries");
     fs::create_dir_all(&dictionaries).expect("the folder of the dictionaries");
-    // The index of the copy that installs closes with it: Windows does not rename a
-    // folder that holds an open file.
+    // The index closes here: Windows does not rename a folder that holds an open file.
     WordNet::new(&dictionaries)
         .install(&mut cat().as_bytes())
         .expect("the install works");
@@ -29,7 +24,6 @@ fn a_removal_while_the_app_folder_is_gone_fails_with_the_fault() {
     );
     assert!(!app.exists(), "the removal made the app folder again");
 
-    // The app folder comes back: Open English WordNet is still there.
     fs::rename(&away, &app).expect("the app folder comes back");
     assert!(dictionary.available(), "the index does not open again");
     assert!(WordNet::new(&dictionaries).available());

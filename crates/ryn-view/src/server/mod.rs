@@ -1,6 +1,3 @@
-//! The connection to a server, the status of the server of this Mac, and the Macs that
-//! connect to it.
-
 pub mod actions;
 pub mod state;
 

@@ -24,8 +24,6 @@ fn the_forward_goes_from_the_loopback_of_this_mac() {
     );
 }
 
-/// From an instance on the network of the VM, its VNC port answers directly, and the route
-/// needs no SSH master connection.
 #[test]
 fn a_port_that_answers_directly_needs_no_forward() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -1,7 +1,3 @@
-//! A sync from an e-reader puts all its records in the library in one append: a fault in
-//! the middle leaves the library as before the sync or as after it, never with a part of
-//! the sync.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -26,7 +22,6 @@ fn data_folder(env: &Env, lib: &LibraryId) -> PathBuf {
         .data_folder
 }
 
-/// The records of the log of the library, in the order of their numbers.
 fn records(env: &Env, lib: &LibraryId) -> Vec<ryn_store::log::LogRecord> {
     let mut all: Vec<ryn_store::log::LogRecord> =
         ryn_store::log::read_all(&data_folder(env, lib).join("log"))
@@ -38,7 +33,6 @@ fn records(env: &Env, lib: &LibraryId) -> Vec<ryn_store::log::LogRecord> {
     all
 }
 
-/// A classic Kindle with Dune, opened at its middle, with a highlight and a note.
 fn kindle_with_dune(env: &Env) -> PathBuf {
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
@@ -85,8 +79,6 @@ fn a_first_sync_from_an_e_reader_is_one_append() {
     env.sync_at(&lib, &mount, SyncDirection::FromDevice);
     let all = records(&env, &lib);
     let new = &all[before..];
-    // The registration of the Kindle, the progress, the highlights, and the record of the
-    // sync.
     assert!(new.len() >= 4, "{new:?}");
     let has = |wanted: fn(&Event) -> bool| new.iter().any(|r| wanted(&r.event));
     assert!(has(|e| matches!(e, Event::DeviceRegistered { .. })));

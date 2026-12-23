@@ -1,7 +1,6 @@
 use super::*;
 use std::io::Cursor;
 
-/// A ZIP archive of `entries` (name, bytes, deflated).
 fn zip_of(entries: &[(&str, Vec<u8>, bool)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes, deflated) in entries {
@@ -39,7 +38,6 @@ fn malformed(result: Result<impl std::fmt::Debug, FormatError>) -> String {
 #[test]
 fn an_entry_that_gives_more_than_its_declared_size_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
-    // A deflated entry of 8 MB of zeros whose headers declare 1,000 bytes.
     let mut bytes = zip_of(&[("p1.jpg", jpeg(10, 20, 8 << 20), true)]);
     let declared = 1000u32.to_le_bytes();
     assert_eq!(&bytes[..4], b"PK\x03\x04");
@@ -52,7 +50,6 @@ fn an_entry_that_gives_more_than_its_declared_size_is_rejected() {
     assert!(reason.contains("declared size"), "{reason}");
     let reason = malformed(write_cbz(&path, Format::Cbz, &dir.path().join("out.cbz")));
     assert!(reason.contains("declared size"), "{reason}");
-    // The scan reads only the header for the size; the cover does not read.
     let scan = scan(&path, Format::Cbz).unwrap();
     assert_eq!((scan.pages[0].width, scan.pages[0].height), (10, 20));
     assert_eq!(scan.cover, None);
@@ -127,7 +124,6 @@ fn an_archive_over_the_archive_limit_is_rejected() {
 #[test]
 fn an_archive_that_decompresses_to_many_times_its_length_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
-    // 2 MB of zeros deflate to a few KB.
     let path = write(
         dir.path(),
         "zeros.cbz",
@@ -143,7 +139,6 @@ fn an_archive_that_decompresses_to_many_times_its_length_is_rejected() {
     malformed(write_cbz_limited(&path, Format::Cbz, &out, &limits));
     assert!(!out.exists());
     scan(&path, Format::Cbz).unwrap();
-    // A stored archive is as long as its pages: no slack is needed.
     let stored = write(
         dir.path(),
         "stored.cbz",
@@ -363,7 +358,6 @@ fn the_other_fields_map_directly() {
     assert_eq!(meta.languages, ["ja"]);
     assert_eq!(meta.subjects, ["t1", "t2"]);
     assert_eq!(meta.identifiers["isbn"], "9780306406157");
-    // A UPC is not an ISBN; an ISBN with a wrong check digit neither.
     for gtin in ["012345678905", "9780306406158"] {
         info.gtin = Some(gtin.into());
         let meta = metadata(&scan_with(info.clone()));
@@ -394,8 +388,6 @@ fn a_comic_without_comic_info_has_only_its_cover() {
 
 #[test]
 fn the_temporary_file_of_a_copy_names_this_process() {
-    // The next start removes a temporary file whose process no longer runs
-    // (`ryn_api::fs_temp::sweep`): the name must hold the ID of the process.
     let temp = temp_path(Path::new("/cache/comics/abc.cbz"));
     assert_eq!(temp.parent(), Some(Path::new("/cache/comics")));
     let name = temp.file_name().unwrap().to_string_lossy().into_owned();
@@ -414,7 +406,6 @@ fn a_copy_that_cannot_be_renamed_leaves_no_temporary_file_and_keeps_the_io_error
         "in.cbz",
         &zip_of(&[("p1.jpg", jpeg(10, 10, 100), false)]),
     );
-    // The place of the copy is a folder: the rename fails with an error of the system.
     let out = dir.path().join("out.cbz");
     std::fs::create_dir(&out).unwrap();
     std::fs::write(out.join("keep"), b"x").unwrap();

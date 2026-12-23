@@ -1,9 +1,3 @@
-//! The layout and the world of each tier, for 22 to 60,000 generated books: the tier, the
-//! order on the shelves, no empty bay, the counts of the capacity, the aisles of the
-//! gallery, every book reachable, the stair, a collision sweep of each world, picking, and
-//! the speed of the layout.
-//! The checks follow `prototypes/library-3d/check.mjs`.
-
 use std::collections::HashSet;
 use std::f64::consts::PI;
 use std::sync::{Mutex, OnceLock};
@@ -33,7 +27,6 @@ struct Built {
     lib: Library3d,
 }
 
-/// The layout of `n` sample books in the tier of their count, made once for all tests.
 fn built(n: usize) -> &'static Built {
     type Cells = Vec<(usize, &'static OnceLock<Built>)>;
     static CACHE: OnceLock<Mutex<Cells>> = OnceLock::new();
@@ -55,7 +48,6 @@ fn built(n: usize) -> &'static Built {
     })
 }
 
-/// The rank of a shelf in the reading order of its bay.
 fn shelf_rank(lib: &Library3d, bay: usize, shelf: usize) -> usize {
     match lib.bays[bay].role {
         BayRole::Nook => NOOK_SHELVES.iter().position(|&s| s == shelf).unwrap(),
@@ -63,7 +55,6 @@ fn shelf_rank(lib: &Library3d, bay: usize, shelf: usize) -> usize {
     }
 }
 
-/// The ground under a camera, and the feet on it.
 fn feet_of(world: &World, eye: Vec3) -> Option<Vec3> {
     let g = world.ground(eye.x, eye.z, eye.y - EYE + STEP)?;
     Some(Vec3::new(eye.x, g, eye.z))
@@ -82,8 +73,6 @@ fn each_count_gets_its_tier_and_every_book_a_place_in_the_order() {
             assert_eq!(b.book, lib.order[pos].book);
             assert_eq!(b.genre, lib.order[pos].genre);
         }
-        // The places follow the reading order of the shelves: bay by bay, shelf by
-        // shelf, left to right. No book sticks out of its shelf.
         let mut last: Option<(usize, usize, f64)> = None;
         for b in &lib.books {
             let key = (b.bay, shelf_rank(lib, b.bay, b.shelf), b.x);
@@ -121,8 +110,6 @@ fn each_count_gets_its_tier_and_every_book_a_place_in_the_order() {
                 _ => assert_eq!(b.marker, Marker::None),
             }
         }
-        // No bay is empty: a bay holds books, or objects where the books do not need it
-        // (nook, home library).
         for (k, bay) in lib.bays.iter().enumerate() {
             let objects = lib
                 .objects
@@ -195,11 +182,9 @@ fn the_tiers_of_the_plan() {
     assert!(lib.bays.iter().all(|b| !b.books.is_empty()));
     assert_eq!(built(60_000).lib.tier, Tier::Hall);
     assert_eq!(built(60_000).lib.floors(), 2);
-    // A larger tier than the books need never has empty bays.
     let hall = Library3d::new(&built(600).books, Tier::Hall);
     assert_eq!(hall.tier, Tier::Hall);
     assert!(hall.bays.iter().all(|b| !b.books.is_empty()));
-    // A tier too small for the books takes the next one.
     assert_eq!(
         Library3d::new(&built(600).books, Tier::Nook).tier,
         Tier::Home
@@ -214,7 +199,6 @@ fn the_nook_starts_at_eye_height_then_goes_down_then_up() {
     let used: HashSet<usize> = lib.books.iter().map(|b| b.shelf).collect();
     println!("22 books: shelves {used:?}");
     assert!(used.len() <= 2);
-    // The shelves without books hold objects; a bookend closes each section.
     assert!(
         lib.objects
             .iter()
@@ -233,7 +217,6 @@ fn the_nook_starts_at_eye_height_then_goes_down_then_up() {
         if tight { ", tight" } else { "" }
     );
     assert!(used.len() >= 6);
-    // The order of the shelves: 5, 4, 3, 2, 1, then 6, 7.
     let order: Vec<usize> = full
         .books
         .iter()
@@ -257,7 +240,6 @@ fn the_home_library_fills_the_middle_bays_then_the_wall_then_the_upper_tier() {
         assert!(bays.iter().all(|&b| (1..=4).contains(&b)), "{bays:?}");
         assert_eq!(lib.books[0].shelf, 6, "the books start at shelf 7");
         assert_eq!(lib.books[0].bay, 1);
-        // The outer bays hold only objects.
         for k in [0, 5] {
             assert!(lib.bays[k].books.is_empty());
             assert!(
@@ -344,8 +326,6 @@ fn the_gallery_has_wide_aisles_and_grows_with_its_books() {
             (lib.bounds.1.x - lib.bounds.0.x - 9.0).abs() < 1e-9,
             "the room is 9 m wide"
         );
-        // The left wall comes first, from the entrance inward; then the right wall, back
-        // to the entrance.
         let sides: Vec<i8> = lib.places.iter().map(|p| p.side).collect();
         let first_right = sides.iter().position(|&s| s < 0).unwrap_or(sides.len());
         assert!(sides[first_right..].iter().all(|&s| s < 0));
@@ -366,7 +346,6 @@ fn the_gallery_has_wide_aisles_and_grows_with_its_books() {
         lengths.push((n, lib.length(), lib.bays.len()));
     }
     assert!(lengths.windows(2).all(|w| w[1].1 > w[0].1), "{lengths:?}");
-    // About 8 bays for 1,201 books and about 30 for 5,000.
     assert!(
         (7..=11).contains(&lengths[0].2) && (27..=34).contains(&lengths[2].2),
         "{lengths:?}"
@@ -401,7 +380,6 @@ fn the_hall_has_the_rooms_and_floors_of_its_capacity() {
                 assert_eq!(count, size.rooms_per_side);
             }
         }
-        // The ground floor fills first, then the floor above, each from the entrance.
         let first_reading = lib
             .places
             .iter()
@@ -413,7 +391,6 @@ fn the_hall_has_the_rooms_and_floors_of_its_capacity() {
                     .all(|p| p.kind == PlaceKind::ReadingRoom)
             );
         }
-        // A room has at most 8 bays, all with books, in the order of the slots.
         for p in &stocked {
             assert!(p.bays.len() <= 8);
             for (k, b) in p.bays.clone().enumerate() {
@@ -421,8 +398,6 @@ fn the_hall_has_the_rooms_and_floors_of_its_capacity() {
                 assert_eq!(lib.bays[b].floor, p.floor);
             }
         }
-        // The rooms are in this order: by distance from the entrance, the left room
-        // before the right room.
         for w in lib.places.windows(2) {
             let (a, b) = (&w[0], &w[1]);
             if a.floor == b.floor {
@@ -432,7 +407,6 @@ fn the_hall_has_the_rooms_and_floors_of_its_capacity() {
                 );
             }
         }
-        // A directory at the entrance for every floor, and one at the stair of each floor.
         let dir = lib.directory.as_ref().unwrap();
         assert_eq!(dir.floors.len(), lib.floors());
         let entrance = lib
@@ -549,7 +523,6 @@ fn every_book_can_be_reached() {
                 Some(floor_y),
                 "{n}: book {pos}: no floor under the view"
             );
-            // The view looks at the book from in front of its bay, within reach.
             let to_book = target - end;
             assert!(
                 to_book.length() < 2.6,
@@ -561,8 +534,6 @@ fn every_book_can_be_reached() {
     }
 }
 
-/// The checks of a glide: the camera stays at eye height above a floor, out of every
-/// solid.
 fn check_glide(lib: &Library3d, from: Vec3, route: &ryn_library3d::layout::Route, label: &str) {
     let start = ryn_library3d::movement::Pose::looking_at(from, route.target);
     let ryn_library3d::movement::Transition::Glide(glide) = route.transition(start, false) else {
@@ -631,7 +602,6 @@ fn glides_pass_through_no_solid() {
 #[test]
 fn a_glide_to_another_floor_goes_by_the_stair() {
     let lib = &built(60_000).lib;
-    // The way-points of the stair stand on the steps, the landing, and the bridge.
     let w = lib.waypoints();
     assert_eq!(w.stairs_up.len(), 1);
     assert_eq!(w.places.len(), lib.places.len());
@@ -666,7 +636,6 @@ fn a_glide_to_another_floor_goes_by_the_stair() {
     assert!((down.waypoints.last().unwrap().y - EYE).abs() < 1e-9);
     assert!(by_stair(end, &down.waypoints), "{:?}", down.waypoints);
     check_glide(lib, end, &down, "down the stair");
-    // A click on a room of the upper floor in the directory of the entrance glides there.
     let board = lib
         .boards
         .iter()
@@ -689,8 +658,6 @@ fn a_glide_to_another_floor_goes_by_the_stair() {
     );
 }
 
-/// A walk of the stair of the 60,000-book hall: up both flights to the bridge of the
-/// first floor, and back down.
 #[test]
 fn the_stair_is_walkable_up_and_down() {
     let lib = &built(60_000).lib;
@@ -700,8 +667,6 @@ fn the_stair_is_walkable_up_and_down() {
     let xa = (a.min.x + a.max.x) / 2.0;
     let landing = a.max.z + 1.1;
     let turn = Event::Look(PI / LOOK_SPEED, 0.0);
-    // Up: along +z (yaw π) up flight A, across the landing to flight B (to +x, which is
-    // A seen along +z), turn round, and up flight B to the bridge.
     let up = Trace {
         world: "hall-60000".into(),
         start: Vec3::new(xa, 0.0, a.min.z - 1.5),
@@ -729,7 +694,6 @@ fn the_stair_is_walkable_up_and_down() {
         let top = frames.iter().map(|f| f.feet.y).fold(0.0, f64::max);
         assert!((top - 4.8).abs() < 1e-6);
     }
-    // Down: from the bridge along +z down flight B, across, turn, down flight A.
     let xb = (b.min.x + b.max.x) / 2.0;
     let down = Trace {
         world: "hall-60000".into(),
@@ -763,8 +727,6 @@ fn the_stair_is_walkable_up_and_down() {
     }
 }
 
-/// Walks from points all over the floors of a world in 8 directions, at a walk and at a
-/// run, into the walls, the bays, the furniture, the doorways, and the stair.
 fn sweep(lib: &Library3d, label: &str, spacing: f64) -> usize {
     let world = &lib.world;
     let (lo, hi) = lib.bounds;
@@ -844,9 +806,6 @@ fn collision_sweep_of_each_tier() {
     println!("collision sweep: {total} runs");
 }
 
-/// A crouch reaches the low shelves and a tiptoe the high ones: the crosshair from the eye
-/// of each stance picks the book that it aims at (or, at an angle, a neighbour in front of
-/// it), and the eye of the stance is where the stance puts it.
 #[test]
 fn the_crosshair_picks_the_low_and_the_high_shelves_in_a_crouch_and_on_tiptoe() {
     use ryn_library3d::movement::player::{CROUCH_EYE, TIPTOE_EYE};
@@ -921,8 +880,7 @@ fn a_ray_picks_the_book_under_the_crosshair_and_the_signs() {
                 Some(Pick::Book(pos)),
                 "{n}: book {pos}"
             );
-            // From the view of the glide, the crosshair on the middle of the spine falls on
-            // the book or, at an angle, on a neighbour that stands in front of it.
+            // At an angle, the crosshair can fall on a neighbour that stands in front of the book.
             let route = lib.route_to_book(lib.spawn.eye, pos);
             let eye = *route.waypoints.last().unwrap();
             let d = spine - eye;
@@ -1007,8 +965,7 @@ fn the_views_of_the_prototype_and_the_spawn() {
     assert_eq!(names(&built(60_000).lib).len(), 18);
     for n in [22, 600, 3_000, 10_000, 60_000] {
         let lib = &built(n).lib;
-        // The player can stand at the entrance; the camera of a view is in the open air
-        // above a floor (a view may stand closer to furniture than the player can).
+        // A view may stand closer to furniture than the player can.
         let feet = lib.spawn.eye - Vec3::new(0.0, EYE, 0.0);
         assert!(
             lib.world.is_free(feet.x, feet.z, feet.y) && !lib.world.is_inside(feet),
@@ -1080,11 +1037,11 @@ fn the_space_has_its_architecture_furniture_and_lights() {
     }
 }
 
-/// The numbers of the prototype for the same counts (`prototypes/library-3d/REPORT.md`,
-/// "Counts"). The generators differ, so the structure is compared, not the exact numbers.
+/// From `prototypes/library-3d/REPORT.md`, "Counts". The generators differ, so only the structure
+/// is
+/// compared.
 #[test]
 fn the_structure_matches_the_prototype() {
-    // (books, bays, runs or rooms, floors)
     let prototype = [
         (1_201, 9, 4, 1),
         (3_000, 19, 6, 1),
@@ -1114,8 +1071,8 @@ fn the_structure_matches_the_prototype() {
         );
         assert!(close(ours, places, 0.05), "{n}: {ours} places");
         if n != 40_000 {
-            // 40,000 books are near the limit of one floor: the prototype needs 31 rooms,
-            // the sample library of the tests 30.
+            // 40,000 books are near the limit of one floor: the prototype needs 31 rooms, the
+            // sample library 30.
             assert_eq!(lib.floors(), floors, "{n}");
         }
     }

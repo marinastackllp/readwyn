@@ -1,6 +1,3 @@
-// A book file from the desktop stays on this Mac. A paired Mac cannot ask the app of this
-// Mac to open a path, and it cannot read the paths that the app was asked to open.
-
 use super::server_upload_space_and_cleanup_tests::{call, pair, server};
 use super::*;
 

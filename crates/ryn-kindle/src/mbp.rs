@@ -1,22 +1,5 @@
-//! The `.mbp` file of a classic Kindle (firmware 1 to 4). `docs/clean-room/kindle-mbp.md`
-//! describes the file.
-//!
-//! The file is a Palm database of records with a 4-byte tag and a 4-byte length. The
-//! first record, `BPAR`, holds the last-read position. `DATA` records hold annotation
-//! headers (`EBAR`), empty markers, and texts in UTF-16BE. `BKMK` records give the start
-//! and the end of a highlight or a note. A position counts bytes of the uncompressed text
-//! of the MOBI book.
-//!
-//! Readwyn reads every annotation, and no bookmark. It writes one thing: the last-read
-//! position, in place, in a file that the Kindle made ([`set_last_read`]). Readwyn never
-//! makes an `.mbp` file, so a book that the Kindle has not opened takes no progress
-//! (`KindleDevice::progress_target` gives the reason for the review). Readwyn does not
-//! add, change, or delete annotations: several fields of the annotation records have no
-//! known meaning, and no public description tells how to add a record. A wrong record can
-//! make the Kindle drop the file, with the Kindle's own notes.
-//!
-//! A classic Kindle keeps the state of a Topaz, PDF, or KF8 book in `.tan`, `.pdr`, or
-//! `.han`. Their formats are not known, so Readwyn reads none of them.
+//! Readwyn changes only the last-read position, in a file that the Kindle made. A wrong annotation
+//! record can make the Kindle drop the file, with the Kindle's own notes.
 
 use std::collections::HashMap;
 
@@ -32,25 +15,18 @@ pub enum MbpKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MbpAnnotation {
     pub kind: MbpKind,
-    /// The position of its annotation header.
     pub header: u32,
-    /// The start of the marked text: from its `BKMK` record, else the header position.
     pub start: u32,
-    /// The end of the marked text, from its `BKMK` record.
     pub end: Option<u32>,
-    /// The highlighted text, or the text of the note.
     pub text: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Mbp {
     pub last_read: Option<u32>,
-    /// The modification date of the Palm database, in seconds since 1970: the time of the
-    /// last reading.
+    /// In seconds since 1970.
     pub modified: Option<u32>,
     pub annotations: Vec<MbpAnnotation>,
-    /// True if a record of the record list did not read: the file ends early, or a length in
-    /// it is damaged. `annotations` is then not all that the Kindle wrote.
     pub damaged: bool,
 }
 
@@ -60,8 +36,6 @@ struct Record<'a> {
     content: &'a [u8],
 }
 
-/// The records from the first one on, one after the other. A record that runs past the
-/// end of the file ends the walk.
 fn records(data: &[u8]) -> Vec<Record<'_>> {
     let mut out = Vec::new();
     let Some(mut at) = palm::record_start(data, 0).map(|a| a as usize) else {
@@ -88,19 +62,6 @@ fn utf16(bytes: &[u8]) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
-/// Reads an `.mbp` file. A damaged file gives what it has before the damage, with
-/// [`Mbp::damaged`]; a file that is not a `BPAR` database gives `None`.
-///
-/// - The `BPAR` record gives the last-read position, and the modification date of the
-///   Palm database (offset 0x28) the time of the last reading. The real files of the
-///   owner's Kindle image show more than the specification: `BPAR` names, by its unique
-///   ID in the record list, an annotation header of the kind 2 that holds the last-read
-///   position too.
-/// - A highlight is an annotation header (`DATA` that starts with `EBAR`) followed by a
-///   `DATA` record with the highlighted text in UTF-16BE. A note is an annotation header,
-///   an empty `DATA` record, and the text of the note.
-/// - The `BKMK` record whose third number is the position of the header gives the start
-///   and the end of the range. Only the first `BKMK` record of a position counts.
 pub fn read(data: &[u8]) -> Option<Mbp> {
     if data.get(0x3C..0x40) != Some(b"BPAR") {
         return None;
@@ -128,9 +89,6 @@ pub fn read(data: &[u8]) -> Option<Mbp> {
     }
     let mut before = Before::Nothing;
     let mut position: Option<u32> = None;
-    // By header position: the indexes of the annotations of that position that no `BKMK`
-    // record has moved yet. A `BKMK` record takes the list, so each annotation moves once,
-    // and many `BKMK` records of one position cost no walk of its annotations each.
     let mut at_position: HashMap<u32, Vec<usize>> = HashMap::new();
     for record in &records[1..] {
         match record.tag {
@@ -193,12 +151,6 @@ pub enum MbpWriteError {
     UnknownForm,
 }
 
-/// Writes `position` as the last-read position, in place: the position of the `BPAR`
-/// record, the position of the annotation header that `BPAR` names as the last read,
-/// and the modification date of the database (`now`, in seconds since 1970). The file
-/// keeps its length and every other byte. The file must be in the form that the Kindle
-/// writes: the header that `BPAR` names exists and holds the same position as `BPAR`.
-/// Readwyn does not write a file of another form.
 pub fn set_last_read(data: &[u8], position: u32, now: u32) -> Result<Vec<u8>, MbpWriteError> {
     if data.get(0x3C..0x40) != Some(b"BPAR") {
         return Err(MbpWriteError::UnknownForm);
@@ -210,7 +162,6 @@ pub fn set_last_read(data: &[u8], position: u32, now: u32) -> Result<Vec<u8>, Mb
         .ok_or(MbpWriteError::UnknownForm)?;
     let current = be_u32(first.content, 4).ok_or(MbpWriteError::UnknownForm)?;
     let header_id = be_u32(first.content, 12).ok_or(MbpWriteError::UnknownForm)?;
-    // The record list gives the unique ID of each record.
     let count = palm::record_count(data).ok_or(MbpWriteError::UnknownForm)?;
     let mut ids: HashMap<usize, u32> = HashMap::new();
     for i in 0..count {

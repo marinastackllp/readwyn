@@ -66,7 +66,6 @@ fn a_file_that_is_not_a_list_gives_no_entries() {
 
 #[test]
 fn a_list_of_millions_of_zeros_keeps_nothing_in_memory() {
-    // 20,000,000 zeros: a value of 32 bytes for each takes 640 MB.
     let mut json = Vec::with_capacity(40_000_002);
     json.push(b'[');
     for _ in 0..20_000_000 {
@@ -90,8 +89,6 @@ fn at_most_the_limit_of_entries_is_kept() {
 
 #[test]
 fn many_device_books_and_entries_match_by_maps() {
-    // 100,000 stale entries and 100,000 books: a walk of the list for each book takes
-    // some 10^10 comparisons.
     let mut calibre: Vec<CalibreEntry> = (0..100_000)
         .map(|i| CalibreEntry {
             lpath: format!("Books/Gone {i}.txt"),
@@ -118,8 +115,6 @@ fn many_device_books_and_entries_match_by_maps() {
     by_uuid.calibre_uuid = Some("uuid-77".into());
     library.push(by_uuid);
     library.push(library_book(3, "Book 5", "Zoo Author"));
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.96 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
     let found = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(10),
         "a match of 100,000 device books with 200,000 entries",

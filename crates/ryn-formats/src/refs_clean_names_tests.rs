@@ -1,6 +1,3 @@
-//! The clean paths of the files of a book that the app writes (image names that hide
-//! letters or break a line).
-
 use std::collections::HashSet;
 
 use super::*;

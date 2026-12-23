@@ -1,5 +1,3 @@
-//! `ryn-land`: lands the branch of a checkout on `main`. `tools/land` starts it from the
-//! root of the checkout.
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 use std::process::ExitCode;
@@ -31,7 +29,6 @@ fn main() -> ExitCode {
             Ok(true)
         }
         Command::Land(options) => {
-            // The roots of the cleanup of the host disk: those of a test, or of the user.
             let roots = options
                 .worktree_roots
                 .clone()

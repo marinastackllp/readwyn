@@ -11,7 +11,6 @@ fn temp_macs(name: &str) -> (PathBuf, Macs) {
     let dir = std::env::temp_dir().join(format!("ryn-hardening-{}-{name}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("macs.json");
-    // Overwrite an old file of an earlier run instead of deleting it.
     fs::write(&path, b"{}").unwrap();
     let macs = Macs::load(&path).unwrap();
     (dir, macs)
@@ -41,7 +40,6 @@ fn sec_a_new_pairing_of_a_paired_id_does_not_inherit_its_access_request() {
     macs.ask_access("b", Level::Admin, at(2)).unwrap();
     assert_eq!(macs.access_request_count(at(3)), 1);
 
-    // A visitor gets a Guest code and pairs with its own key under B's (public) ID.
     let (guest_code, _) = macs.new_code(Level::Guest, at(4));
     let attacker = HybridKey::generate();
     let paired = pair(
@@ -54,8 +52,6 @@ fn sec_a_new_pairing_of_a_paired_id_does_not_inherit_its_access_request() {
     );
 
     if paired.is_ok() {
-        // The new pairing chose its own level from its code. The access request of the
-        // Mac that had this ID before must not carry over to the new key.
         assert_eq!(
             macs.access_request_count(at(6)),
             0,
@@ -66,8 +62,6 @@ fn sec_a_new_pairing_of_a_paired_id_does_not_inherit_its_access_request() {
             Some(None),
             "the new key inherits the pending request for Admin"
         );
-        // If the owner allows what the list shows, the key of the Guest code must not
-        // get Admin.
         let _ = macs.answer_access("b", true, at(7));
         let message = keys::login_message(&[1; 32], "server", "b");
         let signature = attacker.sign(&message);
@@ -77,7 +71,6 @@ fn sec_a_new_pairing_of_a_paired_id_does_not_inherit_its_access_request() {
             "a key paired with a Guest code got Admin through the old access request"
         );
     } else {
-        // A refusal of a code pairing for a paired ID keeps B's key and request.
         let message = keys::login_message(&[1; 32], "server", "b");
         assert_eq!(
             macs.verify("b", &[1; 32], "server", &victim.sign(&message)),

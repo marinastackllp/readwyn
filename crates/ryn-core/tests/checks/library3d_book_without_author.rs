@@ -1,6 +1,3 @@
-//! A book without an author (stored as "Unknown") stands after the authors of its genre in
-//! the 3D library, not among them at "U".
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -26,10 +23,8 @@ fn a_book_without_an_author_stands_after_the_authors_of_its_genre() {
             .id
     };
     let dune = id_of("Dune");
-    // A book whose author the user clears in Edit details.
     let notes = id_of("Emma");
 
-    // Both books go to one section. Dune gets an author whose surname sorts after "U".
     env.core
         .edit_details(
             &lib,
@@ -41,7 +36,6 @@ fn a_book_without_an_author_stands_after_the_authors_of_its_genre() {
             },
         )
         .unwrap();
-    // The user clears the author in Edit details: the book has no author.
     env.core
         .edit_details(
             &lib,

@@ -16,9 +16,6 @@ use write_fonts::tables::{
 };
 use write_fonts::types::Fixed;
 
-/// The 40 points of a square of 100 units, 10 units apart, counterclockwise from the
-/// origin: point 10 is the top left corner, point 20 the top right, point 30 the
-/// bottom right.
 fn square_points() -> Vec<(i16, i16)> {
     let mut points: Vec<(i16, i16)> = (0..=10).map(|i| (0, 10 * i)).collect();
     points.extend((1..=10).map(|i| (10 * i, 100)));
@@ -27,9 +24,6 @@ fn square_points() -> Vec<(i16, i16)> {
     points
 }
 
-/// A variable font of one axis (wght 400 to 1000, default 400) and one glyph "A": the
-/// square of `square_points`, 200 wide. At wght 1000, points 0 and 20 and the advance
-/// move; the other points follow by inferred deltas.
 fn variable_font() -> Vec<u8> {
     use write_fonts::read::tables::glyf::CurvePoint;
     let mut square = SimpleGlyph {
@@ -50,8 +44,8 @@ fn variable_font() -> Vec<u8> {
         .map(|i| match i {
             0 => GlyphDelta::required(10, 0),
             20 => GlyphDelta::required(20, 50),
-            // Values that only a dense packing would write: they make the sparse
-            // packing (only points 0 and 20) the smaller one.
+            // Values that only a dense packing would write: they make the sparse packing (only
+            // points 0 and 20) the smaller one.
             _ => GlyphDelta::optional(i % 7 + 3, 9 - i % 5),
         })
         .collect();
@@ -152,10 +146,6 @@ fn an_instance_moves_the_points_and_the_advance_by_the_share_of_the_location() {
         panic!("not a simple glyph")
     };
     let points: Vec<(i16, i16)> = square.contours[0].iter().map(|p| (p.x, p.y)).collect();
-    // wght 700 is halfway to the peak: half of each listed delta. The left edge takes
-    // the x delta of point 0 (it lies on its side) and an interpolated y delta; the
-    // top edge an interpolated x delta and the y delta of point 20; the right edge
-    // the x delta of point 20.
     assert_eq!(points[0], (5, 0));
     assert_eq!(points[5], (5, 63));
     assert_eq!(points[10], (5, 125));
@@ -173,10 +163,7 @@ fn an_unlisted_point_between_two_listed_points_interpolates() {
     let original = [(0.0, 0.0), (50.0, 100.0), (100.0, 0.0), (50.0, -10.0)];
     let mut deltas = [Some((10.0, 0.0)), None, Some((20.0, 0.0)), None];
     infer_deltas(&original, &mut deltas);
-    // Point 1 lies halfway between points 0 and 2 in x; in y both have the same
-    // coordinate and delta.
     assert_eq!(deltas[1], Some((15.0, 0.0)));
-    // Point 3 lies between points 2 and 0 (the contour wraps).
     assert_eq!(deltas[3], Some((15.0, 0.0)));
 }
 

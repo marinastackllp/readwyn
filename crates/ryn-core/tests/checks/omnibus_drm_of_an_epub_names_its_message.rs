@@ -1,7 +1,3 @@
-//! An EPUB whose `META-INF/encryption.xml` encrypts a chapter (DRM, not font obfuscation)
-//! is added, and a split refuses it with the message of the health check
-//! (`core-health-drm`), not with the words of the converter.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -17,7 +13,6 @@ const ENCRYPTION: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 </encryption>
 "#;
 
-/// `epub` with `META-INF/encryption.xml`.
 fn with_encryption(epub: &[u8]) -> Vec<u8> {
     let mut source = zip::ZipArchive::new(std::io::Cursor::new(epub)).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));

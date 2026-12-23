@@ -1,5 +1,3 @@
-//! The offsets of an anchor are `u32`. A range past `u32` must not wrap into the chapter.
-
 use super::*;
 
 fn short_chapter() -> ChapterText {
@@ -30,7 +28,6 @@ fn a_range_past_u32_is_not_taken_for_a_stored_place() {
     let quote = chapter.slice(0..4);
     let start = 1usize << 32;
     let anchor = make_anchor("OEBPS/ch1.xhtml", &chapter, start..start + 4, "aaaa");
-    // Wrapped offsets are 0..4, which hold the quote and would count as the stored place.
     assert_eq!(
         place(&chapter, "aaaa", &anchor, &quote),
         Placement::Found(0..4)

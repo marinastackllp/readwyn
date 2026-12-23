@@ -55,8 +55,6 @@ fn the_test_copy_has_its_own_name() {
     );
 }
 
-/// A PE image of `subsystem`: the DOS header points at the PE signature at 0x80, and the
-/// optional header (after the 20 bytes of the COFF header) holds the subsystem at 68.
 fn pe(subsystem: u16) -> Vec<u8> {
     let mut bytes = vec![0u8; 0x80 + 4 + 20 + 70];
     bytes[..2].copy_from_slice(b"MZ");
@@ -71,7 +69,6 @@ fn pe(subsystem: u16) -> Vec<u8> {
 fn the_program_of_the_package_is_a_program_of_the_desktop() {
     assert_eq!(pe_subsystem(&pe(2)), Some(2));
     assert!(is_desktop_program(&pe(2)));
-    // A console program opens a console window beside the app.
     assert!(!is_desktop_program(&pe(3)));
     assert_eq!(pe_subsystem(b"not a program"), None);
 }

@@ -1,8 +1,3 @@
-//! The real covers and spines of the 3D library through the Backend API:
-//! the spine of the book file at "Add books" and at the calibre import, the spine that the
-//! user chooses in Edit details, the spine images of the renderer, and the cover of a book
-//! that the user takes out.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -17,14 +12,10 @@ use ryn_api::{
 use ryn_fixtures::books;
 use support::Env;
 
-/// The book of the corpus with a spine scan in its package, a private file
-/// (`ryn_test_rules::private`). `None` after a skip if the private files are absent: the
-/// caller returns.
 fn tom_sawyer() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/epub2.0/the-adventures-of-tom-sawyer-pg74wb20090325.epub")
 }
 
-/// The second book of the corpus with a spine scan, as [`tom_sawyer`].
 fn alice() -> Option<PathBuf> {
     ryn_test_rules::private::file(
         "corpus/source-epubs/alices-adventures-in-wonderland-rackham-pg28885.epub",
@@ -153,7 +144,6 @@ fn the_calibre_import_keeps_the_spine_of_an_epub() {
     };
     let env = Env::new();
     let root = env.calibre_library();
-    // Dune's EPUB becomes Tom Sawyer, with its spine scan.
     std::fs::copy(
         tom_sawyer,
         root.join("Frank Herbert/Dune (1)/Dune - Frank Herbert.epub"),
@@ -420,8 +410,6 @@ fn the_cover_of_a_book_that_the_user_takes_out_is_the_book_screen_thumbnail() {
     assert_eq!(env.core.library_3d_cover(&lib, ids[1]).unwrap(), None);
 }
 
-/// The time to make one image. Run in a
-/// release build: `cargo test --release -p ryn-core --test checks spines:: -- --ignored --nocapture`.
 #[test]
 #[ignore = "on request, a measurement in a release build: it checks nothing"]
 fn the_time_to_make_one_spine_image() {

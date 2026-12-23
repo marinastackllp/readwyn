@@ -38,7 +38,6 @@ fn each_library_has_its_own_data_folder() {
     let mut env = Env::new();
     let main = env.core.create_library("Main").unwrap();
     let tamil = env.core.create_library("Tamil Books").unwrap();
-    // A renamed library keeps its folder "Main": a new "Main" gets another folder.
     env.core.rename_library(&main.id, "Fiction").unwrap();
     let again = env.core.create_library("Main").unwrap();
     assert_ne!(main.data_folder, tamil.data_folder);
@@ -57,8 +56,6 @@ fn each_library_has_its_own_data_folder() {
     assert!(env.core.create_library("  ").is_err());
 }
 
-/// A library name has a character other than a space, and no two libraries have names that
-/// differ only in case.
 #[test]
 fn two_libraries_never_have_the_same_name_in_any_case() {
     let env = Env::new();
@@ -167,7 +164,6 @@ fn the_stats_of_a_library_give_its_books_its_size_and_what_compaction_frees() {
     assert_eq!(stats.reclaimable_bytes, 0);
     assert_eq!(stats.compacted_at, None);
     assert_eq!(stats.volume, None);
-    // A removed book waits for compaction: its files are what compaction frees.
     let detail = env.core.book(&lib, BookId(3)).unwrap();
     let files: u64 = detail.files.iter().map(|f| f.size).sum::<u64>()
         + detail
@@ -299,8 +295,6 @@ fn a_restart_without_changes_writes_no_data_file() {
     assert_eq!(fs::read(env.paths.registry_file()).unwrap(), registry);
 }
 
-/// The figures say whether a library ever had a book. A library whose books were all
-/// removed and compacted has none, but it had books.
 #[test]
 fn the_stats_say_whether_a_library_ever_had_a_book() {
     let env = Env::new();
@@ -321,7 +315,6 @@ fn the_stats_say_whether_a_library_ever_had_a_book() {
 fn an_import_from_a_folder_with_the_name_of_a_library_takes_a_free_name() {
     let env = Env::new();
     let first = env.core.create_library("My library").unwrap();
-    // The names of libraries compare without regard to case.
     let source = env.dir.path().join("elsewhere/my LIBRARY");
     ryn_fixtures::calibre::write_standard_library(&source);
     let report = env.core.import_calibre(Some(source)).unwrap();
@@ -348,8 +341,6 @@ fn an_import_names_its_library_without_the_hidden_characters_of_the_folder() {
     assert_eq!(report.library.name, "Calibre Library exe.yrarbil");
 }
 
-/// Imports of one folder at once (two copies of the app call the process that holds the
-/// libraries): each import gets a name of its own, and none says that its name is taken.
 #[test]
 fn imports_of_one_folder_at_once_each_take_a_free_name() {
     let env = Env::new();
@@ -387,8 +378,6 @@ fn names(env: &Env) -> Vec<String> {
         .collect()
 }
 
-/// "Delete…" of Settings › Libraries deletes a library for good: its entry in the list,
-/// its data folder, its cache, its baked 3D light, and its time of compaction.
 #[test]
 fn a_deleted_library_leaves_the_list_and_its_files_go() {
     let mut env = Env::new();
@@ -421,12 +410,9 @@ fn a_deleted_library_leaves_the_list_and_its_files_go() {
     assert!(!registry.contains(&id.0), "{registry}");
     env.restart();
     assert_eq!(env.core.libraries().unwrap(), [other]);
-    // The name is free again.
     env.core.create_library(&info.name).unwrap();
 }
 
-/// The server keeps at least one library, and a library that runs a job stays until the
-/// job ends.
 #[test]
 fn the_last_library_and_a_library_with_a_running_job_stay() {
     let env = Env::new();
@@ -475,8 +461,6 @@ fn the_last_library_and_a_library_with_a_running_job_stay() {
     );
 }
 
-/// A data folder whose `library.json` names another library is not the folder of the
-/// deleted library: the entry leaves the list, and the folder stays as it is.
 #[test]
 fn a_folder_of_another_library_stays_when_its_entry_is_deleted() {
     let env = Env::new();
@@ -489,8 +473,6 @@ fn a_folder_of_another_library_stays_when_its_entry_is_deleted() {
     assert!(identity.is_file());
 }
 
-/// The user drags the libraries into an order in Settings › Libraries. Every list of
-/// libraries follows it, also after a restart.
 #[test]
 fn the_libraries_keep_the_order_that_the_user_sets() {
     let mut env = Env::new();
@@ -503,7 +485,6 @@ fn the_libraries_keep_the_order_that_the_user_sets() {
         .unwrap();
     assert_eq!(names(&env), ["C", "A", "B"]);
     assert_ne!(env.core.version(None).unwrap(), version);
-    // An ID that no library has, and an ID named twice, change nothing more.
     env.core
         .set_library_order(&[
             LibraryId("nope".into()),
@@ -517,10 +498,6 @@ fn the_libraries_keep_the_order_that_the_user_sets() {
     assert_eq!(names(&env), ["B", "C", "A"]);
 }
 
-/// A library that a newer version of the app made (a higher `format` in `library.json`)
-/// does not open: this version does not know its records. The message says that a newer
-/// version made it, and no file of the library changes. A library of the current
-/// format opens.
 #[test]
 fn a_library_of_a_newer_format_does_not_open() {
     let mut env = Env::new();
@@ -546,8 +523,6 @@ fn a_library_of_a_newer_format_does_not_open() {
         .unwrap();
 }
 
-/// An entry of `libraries.json` that does not read stops no start: the other libraries
-/// open, the app says which library did not read, and a change of the list keeps the entry.
 #[test]
 fn a_library_that_does_not_read_stops_no_start() {
     let env = Env::new();
@@ -585,9 +560,6 @@ fn a_library_that_does_not_read_stops_no_start() {
     assert!(entries.contains(&unread), "{after}");
 }
 
-/// The data folder of an entry that does not read is the folder of a library: the start
-/// never removes it, also with the mark of an import that stopped
-/// (`undo_unfinished_imports` of `ryn-add`). A newer version of the app opens it again.
 #[test]
 fn the_data_folder_of_a_library_that_does_not_read_stays() {
     let env = Env::new();

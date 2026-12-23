@@ -1,6 +1,3 @@
-//! The preview writes the number of a series as it is: a whole number past the range of
-//! `i64` does not become the last `i64`.
-
 use super::*;
 
 fn text(index: f64) -> String {

@@ -55,8 +55,6 @@ fn the_first_entry_of_the_path_in_calibres_list_counts() {
 
 #[test]
 fn many_annotations_of_an_mbp_file_merge_by_their_ids() {
-    // 100,000 highlights, each with a note of its range: a walk of the list for each
-    // annotation takes some 10^10 comparisons.
     let mut found = Vec::new();
     for i in 0..100_000u32 {
         for (kind, text) in [
@@ -72,8 +70,6 @@ fn many_annotations_of_an_mbp_file_merge_by_their_ids() {
             });
         }
     }
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.43 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
     let merged = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(5),
         "a merge of 200,000 annotations",

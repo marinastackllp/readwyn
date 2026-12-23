@@ -1,6 +1,3 @@
-//! The GPU work of the light bake on wgpu: the software tracer and the kernels of
-//! shaders/wgsl/bake.wgsl. The CPU work is `src/light/baker.rs`.
-
 use std::time::Instant;
 
 use wgpu::{Buffer, Texture};
@@ -14,8 +11,8 @@ use crate::{
     },
 };
 
-/// [`BakeParams`] with the bases (in vec4) of the tables in the scene buffer: the triangles,
-/// the materials, the emitters, the books; the lamps, the geometry of the triangles.
+/// The bases of the tables in the scene buffer, in vec4. `scene_a`: triangles, materials, emitters,
+/// books. `scene_b`: lamps, geometry of the triangles.
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct WgpuBakeParams {
@@ -24,10 +21,8 @@ struct WgpuBakeParams {
     scene_b: [u32; 4],
 }
 
-/// The buffers of the kernels of the bake. The hierarchy and the tables of the scene are
-/// textures (`table_texture`): they grow with the triangles of the scene, and a storage
-/// binding of lavapipe holds 128 MiB (the primitives of the grand hall of 60,000 books take
-/// about 280 MB).
+/// Textures and not storage buffers: a storage binding of lavapipe holds 128 MiB, and the
+/// primitives of 60,000 books take about 280 MB.
 struct BakeBuffers {
     points: Buffer,
     nodes: wgpu::TextureView,
@@ -35,12 +30,9 @@ struct BakeBuffers {
     scene: wgpu::TextureView,
 }
 
-/// The width of a table texture of bake.wgsl (`table_xy`): value `i` is at
-/// (i mod 8192, i / 8192).
+/// The same as in `table_xy` of bake.wgsl.
 const TABLE_WIDTH: u32 = 8192;
 
-/// A texture of RGBA32Float that holds `data` (whole vec4 values) as a table of
-/// `TABLE_WIDTH` columns.
 fn table_texture(gpu: &Gpu, what: &str, data: &[u8]) -> Result<wgpu::TextureView, Error> {
     let items = data.len().div_ceil(16).max(1) as u32;
     let rows = items.div_ceil(TABLE_WIDTH);
@@ -88,7 +80,6 @@ fn table_texture(gpu: &Gpu, what: &str, data: &[u8]) -> Result<wgpu::TextureView
     Ok(texture.create_view(&Default::default()))
 }
 
-/// A storage buffer of `data`, at least 256 bytes.
 fn storage(gpu: &Gpu, data: &[u8]) -> Buffer {
     let mut bytes = data.to_vec();
     bytes.resize(bytes.len().max(256).div_ceil(16) * 16, 0);
@@ -116,7 +107,6 @@ fn work_buffer(gpu: &Gpu, bytes: usize) -> Buffer {
     })
 }
 
-/// A bind group of a kernel of bake.wgsl: the bindings that the kernel uses.
 fn kernel_group(
     gpu: &Gpu,
     kernel: &wgpu::ComputePipeline,
@@ -139,7 +129,6 @@ fn uniform(gpu: &Gpu, data: &[u8]) -> Buffer {
     })
 }
 
-/// Runs one dispatch and waits for it: its time in milliseconds.
 fn dispatch(
     gpu: &Gpu,
     kernel: &wgpu::ComputePipeline,
@@ -261,7 +250,7 @@ impl Kernels {
         })
     }
 
-    /// The bake uses the software tracer: wgpu has no ray queries on every GPU of Linux.
+    /// wgpu has no ray queries on every GPU of Linux.
     pub(crate) fn software(&self) -> bool {
         true
     }
@@ -274,7 +263,6 @@ pub(crate) struct BakeGpu {
     texel_count: usize,
     size: (u32, u32),
     buffers: BakeBuffers,
-    /// The bases of the tables in `buffers.scene`.
     scene_a: [u32; 4],
     scene_b: [u32; 4],
     atlas_a: Texture,
@@ -291,8 +279,6 @@ impl BakeGpu {
     ) -> Result<BakeGpu, Error> {
         let gpu = &device.0;
         let scene = tables.scene;
-        // The small tables in one buffer of vec4: the triangles (2 each), the materials (2),
-        // the emitters (1), the books (6), the lamps (4), the geometry of the triangles (3).
         let mut table: Vec<u8> = Vec::new();
         let mut place = |bytes: &[u8]| -> u32 {
             let at = (table.len() / 16) as u32;
@@ -313,9 +299,6 @@ impl BakeGpu {
             0,
         ];
         let count = tables.points.len();
-        // The points and the results are storage buffers of the kernels: a GPU that binds
-        // less (lavapipe binds 128 MiB) cannot bake the scene, and the bake fails before its
-        // first dispatch.
         for (what, bytes) in [
             (
                 "the points of the bake",
@@ -400,8 +383,6 @@ impl BakeGpu {
                 depth_or_array_layers: 1,
             },
         );
-        // A table or a texture that the GPU could not make fails the bake before its first
-        // dispatch.
         gpu.bake_check()?;
         Ok(BakeGpu {
             gpu: gpu.clone(),
@@ -426,12 +407,10 @@ impl BakeGpu {
         work_buffer(&self.gpu, 16 * self.count.max(1))
     }
 
-    /// The atlas that the first pass names: it reads no atlas.
     pub(crate) fn first_atlas(&self) -> &Texture {
         &self.atlas_b
     }
 
-    /// `params` with the bases of the tables, for the kernels.
     fn values(&self, params: &BakeParams) -> Buffer {
         let values = WgpuBakeParams {
             params: *params,
@@ -441,8 +420,6 @@ impl BakeGpu {
         uniform(&self.gpu, bytes_of(&values))
     }
 
-    /// Runs `n` points of `pass` with `params` and waits for them. Gives the time in
-    /// milliseconds.
     pub(crate) fn dispatch_chunk(
         &self,
         params: &BakeParams,
@@ -489,8 +466,6 @@ impl BakeGpu {
         dispatch(gpu, kernel, &group, ((n as u32).div_ceil(GROUP), 1))
     }
 
-    /// Starts the atlas of a result buffer: the texels. The caller adds the dilation into the
-    /// empty texels and the filters.
     pub(crate) fn atlas_steps(&self, results: &Buffer) -> Result<AtlasSteps<'_>, Error> {
         let gpu = &self.gpu;
         let (w, h) = self.size;
@@ -569,7 +544,6 @@ impl BakeGpu {
     }
 }
 
-/// The steps of the atlas of one result buffer, between textures that change places.
 pub(crate) struct AtlasSteps<'a> {
     gpu: &'a BakeGpu,
     groups: (u32, u32),
@@ -602,7 +576,6 @@ impl AtlasSteps<'_> {
         self.step(&self.gpu.kernels.dilate, None)
     }
 
-    /// One step of the filter, over a distance of `step` texels.
     pub(crate) fn denoise(&mut self, step: u32) -> Result<(), Error> {
         self.step(&self.gpu.kernels.denoise, Some(step))
     }

@@ -3,7 +3,6 @@ use super::*;
 #[test]
 fn neutral_keeps_mid_tones_and_rolls_off_highlights() {
     assert_eq!(neutral([0.0; 3]), [0.0; 3]);
-    // A mid grey loses only the offset of 0.04.
     let g = neutral([0.5; 3]);
     assert!((g[0] - 0.46).abs() < 1e-6);
     let w = neutral([100.0; 3]);
@@ -18,9 +17,6 @@ fn neutral_keeps_mid_tones_and_rolls_off_highlights() {
 
 #[test]
 fn the_toe_of_neutral_keeps_the_hue_of_a_dark_warm_colour() {
-    // A plaster wall at the foot of a stair at dusk: a dark warm colour. The toe of the
-    // Khronos curve subtracts the darkest channel from all three: the blue went to 0 and
-    // the wall turned olive.
     let c = [0.17, 0.09, 0.007];
     let t = neutral(c);
     assert!(t[0] < c[0], "the toe darkens: {t:?}");

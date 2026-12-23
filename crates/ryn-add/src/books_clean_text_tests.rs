@@ -1,6 +1,3 @@
-//! The texts that "Add books" stores of a file get the clean text rule
-//! (`ryn_parse::clean`).
-
 use super::*;
 
 #[test]

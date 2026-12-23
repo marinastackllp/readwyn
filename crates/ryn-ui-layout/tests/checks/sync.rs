@@ -1,10 +1,3 @@
-//! The Sync screen and its review sheet: the direction cards sit side by side when the
-//! page has room and stack when it has not, and the hints of a change stay in the
-//! content column of the sheet.
-//!
-//! The keyboard and a screen reader on the Sync screen: the first control names the device,
-//! each button says what it acts on, and the news of a sync is live.
-
 use crate::common;
 
 use std::collections::{HashMap, HashSet};
@@ -37,8 +30,6 @@ fn the_direction_cards_sit_side_by_side_when_the_page_has_room() {
     assert!(to.right() <= page.right(), "{to:?} in {page:?}");
 }
 
-/// `Sync.dc.html`: the page is 920 px wide with its margins of 28 px, so the cards take
-/// 864 px.
 #[test]
 fn the_direction_cards_take_864_px_of_a_wide_page() {
     let mut cx = TestAppContext::single();
@@ -126,18 +117,14 @@ fn the_hint_of_progress_that_moves_back_stays_in_the_content_column() {
     assert!(f(content.size.height) > 20., "{content:?}");
     let left_out = bounds(vcx, "sync-left-out");
     assert!(left_out.top() >= content.bottom());
-    // Progress that moves the device back starts unticked.
     view.update(vcx, |v, _| {
         let dialog = v.state.sync.dialog.as_ref().unwrap();
         assert!(!dialog.is_checked(1));
     });
 }
 
-/// Without a device, the card says how to connect one, and its text wraps inside the
-/// dashed edge of the card at every width.
 #[test]
 fn the_text_without_a_device_wraps_inside_its_card() {
-    // The padding of the card and its dashed edge.
     const INSET: f32 = 24. + 1.5;
     for width in [960., 1216., 1600.] {
         let mut cx = TestAppContext::single();
@@ -151,9 +138,7 @@ fn the_text_without_a_device_wraps_inside_its_card() {
             f(text.right()) <= f(card.right()) - INSET,
             "at {width} px: {text:?} in {card:?}"
         );
-        // The column of the text takes the rest of the card, so the text wraps at the
-        // padding of the card whatever its width: real faces measure narrower than the
-        // faces of these tests, and the text must not size the column.
+        // The text must not size the column: real faces are narrower than the faces of these tests.
         assert!(
             (f(card.right()) - INSET - f(text.right())).abs() < 1.,
             "at {width} px: the column ends at {:?}, the card at {:?}",
@@ -163,10 +148,6 @@ fn the_text_without_a_device_wraps_inside_its_card() {
     }
 }
 
-// "Rename…" on the Sync page (SyncRename.dc.html).
-/// The device box has "Rename Kobo Clara 2E…". Return opens the field "Name of the device"
-/// with the focus; Return saves, the focus goes back to Rename, which says the new name,
-/// and the rename is the call of Settings › E-readers.
 #[test]
 fn rename_on_the_sync_page_renames_the_device() {
     let mut cx = TestAppContext::single();
@@ -180,8 +161,6 @@ fn rename_on_the_sync_page_renames_the_device() {
         focused(vcx),
         Some((Role::Button, "Eject device".to_owned()))
     );
-    // Rename… is the first control of the page after the toolbar. On Windows the caption
-    // buttons of the toolbar come between them.
     let most = 3 + window_controls_drawn(vcx);
     assert!(
         press_to(vcx, "tab", most, Role::Button, "Rename Kobo Clara 2E…"),
@@ -195,7 +174,6 @@ fn rename_on_the_sync_page_renames_the_device() {
     assert!(find_node(vcx, Role::Button, "Rename").is_none());
     assert!(find_node(vcx, Role::Button, "Save").is_some());
     assert!(find_node(vcx, Role::Button, "Cancel").is_some());
-    // The whole name is selected: typing replaces it.
     vcx.simulate_input("Bedside Kobo");
     settle(vcx);
     press(vcx, "enter");
@@ -211,7 +189,6 @@ fn rename_on_the_sync_page_renames_the_device() {
     assert!(find_node(vcx, Role::Button, "More for Bedside Kobo").is_some());
 }
 
-/// Escape in the field keeps the old name, and gives the focus back to Rename.
 #[test]
 fn escape_in_the_name_of_the_device_keeps_the_old_name() {
     let mut cx = TestAppContext::single();
@@ -241,7 +218,6 @@ fn escape_in_the_name_of_the_device_keeps_the_old_name() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Sync);
 }
 
-/// A device without a record of the libraries has no Rename.
 #[test]
 fn a_device_without_a_record_has_no_rename() {
     let mut cx = TestAppContext::single();
@@ -258,9 +234,6 @@ fn a_device_without_a_record_has_no_rename() {
     );
 }
 
-// The texts of the Sync boards (Sync.dc.html, SyncNoDevice.dc.html).
-/// Without a device: the box says that a sync only reads the device, and "Your devices"
-/// counts the books synced.
 #[test]
 fn the_sync_page_without_a_device_says_the_books_synced() {
     let mut cx = TestAppContext::single();
@@ -282,7 +255,6 @@ fn the_sync_page_without_a_device_says_the_books_synced() {
         .map(|n| name(&nodes, n))
         .find(|said| said.starts_with("31 books synced · syncing since 14\u{a0}Mar\u{a0}2024"));
     assert!(line.is_some(), "the line of Kobo Clara 2E in Your devices");
-    // The drawing of the e-reader (`SyncNoDevice.dc.html`), not the icon of 20 px.
     let reader = bounds(vcx, "small-reader");
     assert_eq!(
         (f(reader.size.width), f(reader.size.height)),
@@ -291,8 +263,6 @@ fn the_sync_page_without_a_device_says_the_books_synced() {
     );
 }
 
-/// The ids of the nodes in the node `id`, not the node itself, and not the nodes in a node
-/// of the role `skip`.
 fn inside_but_role(nodes: &HashMap<NodeId, Node>, id: NodeId, skip: Role) -> Vec<NodeId> {
     let mut found = Vec::new();
     let mut open: Vec<NodeId> = nodes
@@ -311,9 +281,6 @@ fn inside_but_role(nodes: &HashMap<NodeId, Node>, id: NodeId, skip: Role) -> Vec
     found
 }
 
-/// The group "Options for this device" holds only its switches. Otherwise Orca reads the
-/// drawn title and hint of every switch as the focus enters the group, and the focused
-/// switch says its own again.
 #[test]
 fn the_options_of_the_device_hold_only_their_switches() {
     let mut cx = TestAppContext::single();
@@ -332,9 +299,6 @@ fn the_options_of_the_device_hold_only_their_switches() {
     assert!(!names_of(&nodes, Role::Switch).is_empty(), "the switches");
 }
 
-/// The merge option says what On and Off do, in the words of the library and of the device,
-/// on the Sync screen and in the review, not only what Off does in the words "target" and
-/// "source".
 #[test]
 fn the_merge_option_says_what_on_and_off_do() {
     let mut cx = TestAppContext::single();
@@ -356,8 +320,6 @@ fn the_merge_option_says_what_on_and_off_do() {
     assert!(!said.contains("source"), "{said:?}");
 }
 
-/// "Eject device" says the date of the first sync as a sync that happened: "syncing since 2
-/// Dec\u{a0}2026" sounds like a sync that still runs.
 #[test]
 fn eject_device_says_the_first_sync_as_a_sync_that_happened() {
     let mut cx = TestAppContext::single();
@@ -380,8 +342,6 @@ fn eject_device_says_the_first_sync_as_a_sync_that_happened() {
     assert!(!said.contains("syncing since"), "{said:?}");
 }
 
-/// The card is a tab stop only while it holds the focus of a sync: Tab on the Sync screen
-/// goes from the controls before the cards to the button of the first card.
 #[test]
 fn a_card_that_holds_no_focus_is_no_tab_stop() {
     let mut cx = TestAppContext::single();
@@ -410,8 +370,6 @@ fn a_card_that_holds_no_focus_is_no_tab_stop() {
     panic!("Tab did not reach the button of a card");
 }
 
-/// An Android Tolino shows both direction cards, the list "Not available on this Tolino",
-/// and no options of the device: neither option acts on it (`SyncAndroidTolino.dc.html`).
 #[test]
 fn an_android_tolino_shows_its_cards_and_no_options() {
     use DeviceFeature as F;
@@ -482,8 +440,6 @@ fn libra_kobo_with_free(free: u64) -> DeviceInfo {
     }
 }
 
-/// A Kobo with a book that the library does not have, 8 changes from the device and 5 to
-/// it, and Goodreads as a reading service.
 fn goodreads_sync_fake() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.devices = vec![libra_kobo_with_free(28_800_000_000)];
@@ -516,9 +472,6 @@ fn goodreads_sync_fake() -> Fake {
     fake
 }
 
-/// The names and the ids of the nodes whose name is one of `words`, in order: for the
-/// sections under the books that only the device has, the group "Options for this device"
-/// and its title, and the reading services.
 fn ids_named(vcx: &mut VisualTestContext, words: &[&str]) -> Vec<(String, NodeId)> {
     let nodes = tree(vcx);
     let mut found: Vec<(String, NodeId)> = nodes
@@ -530,7 +483,6 @@ fn ids_named(vcx: &mut VisualTestContext, words: &[&str]) -> Vec<(String, NodeId
     found
 }
 
-/// The Sync screen with the focus on "Show" of the books that only the device has.
 fn focus_show(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open(
         cx,
@@ -556,12 +508,6 @@ fn focus_show(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     panic!("Tab did not reach Show: {:?}", focused_with_id(vcx));
 }
 
-/// The check for devices every two seconds can find other details of the same Kobo (its
-/// free space). The same device keeps its contents while they load again. Otherwise the
-/// books that only the Kobo has leave the Sync screen until the next load of the contents
-/// comes back, and with them goes "Show", which had the focus: Orca says "Readwyn frame",
-/// the next Tab goes to the first control of the window, not to "Options for this device",
-/// and the nodes of the sections under it change too.
 #[test]
 fn a_change_of_the_details_of_the_device_keeps_the_focus_and_the_sections() {
     let mut cx = TestAppContext::single();
@@ -581,8 +527,6 @@ fn a_change_of_the_details_of_the_device_keeps_the_focus_and_the_sections() {
         "{before:?}"
     );
 
-    // The check for devices: the same Kobo with less free space. The frame before the
-    // contents load again.
     view.update_in(vcx, |v, _, cx| {
         let applied = v
             .state
@@ -605,7 +549,6 @@ fn a_change_of_the_details_of_the_device_keeps_the_focus_and_the_sections() {
         "the sections under the books that only the device has changed their nodes"
     );
 
-    // The contents load again, as after each change of the list of devices.
     update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
     let now = focused_with_id(vcx);
     assert_eq!(
@@ -616,7 +559,6 @@ fn a_change_of_the_details_of_the_device_keeps_the_focus_and_the_sections() {
     );
     assert_eq!(ids_named(vcx, &stable), before);
 
-    // Tab goes from Show into the options of the device.
     press(vcx, "tab");
     let next = focused_with_id(vcx);
     assert!(
@@ -627,8 +569,6 @@ fn a_change_of_the_details_of_the_device_keeps_the_focus_and_the_sections() {
     );
 }
 
-/// "Keep finished books" says what On and Off do, on the Sync screen and in the review, as
-/// Merge just before it does.
 #[test]
 fn keep_finished_books_says_what_on_and_off_do() {
     let mut cx = TestAppContext::single();
@@ -654,9 +594,6 @@ fn keep_finished_books_says_what_on_and_off_do() {
     ));
 }
 
-/// After "Show", the books that only the device has are a list, one Tab stop after "Hide",
-/// and the arrow keys move through it. As loose texts, Tab goes on to "Options for this
-/// device", and a screen reader hears only "expanded" and "Hide".
 #[test]
 fn the_books_only_on_the_device_are_a_list_after_hide() {
     let mut cx = TestAppContext::single();
@@ -707,7 +644,6 @@ fn the_books_only_on_the_device_are_a_list_after_hide() {
     );
     press(vcx, "home");
     assert_eq!(focused_full(vcx).map(|(id, _, _, _)| id), Some(first_id));
-    // The list is one Tab stop: Tab goes on to the options of the device.
     press(vcx, "tab");
     assert!(
         focused_full(vcx).is_some_and(|(_, role, said, _)| role == Role::Switch
@@ -717,7 +653,6 @@ fn the_books_only_on_the_device_are_a_list_after_hide() {
     );
 }
 
-/// The parent of each node.
 fn parents(nodes: &HashMap<NodeId, Node>) -> HashMap<NodeId, NodeId> {
     let mut up = HashMap::new();
     for (id, node) in nodes {
@@ -728,7 +663,6 @@ fn parents(nodes: &HashMap<NodeId, Node>) -> HashMap<NodeId, NodeId> {
     up
 }
 
-/// The name of the nearest group with a name around the node `id`.
 fn group_of(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Option<String> {
     let up = parents(nodes);
     let mut at = id;
@@ -744,8 +678,6 @@ fn group_of(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Option<String> {
     None
 }
 
-/// The ids of the nodes in the node `id`, not the node itself, and not the nodes in a node
-/// that `skip` takes.
 fn inside_but(
     nodes: &HashMap<NodeId, Node>,
     id: NodeId,
@@ -769,7 +701,6 @@ fn inside_but(
     found
 }
 
-/// The words of the labels in the node `id`, outside its buttons.
 fn loose_labels(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<String> {
     inside_but(nodes, id, &|n| n.role() == Role::Button)
         .into_iter()
@@ -779,7 +710,6 @@ fn loose_labels(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<String> {
         .collect()
 }
 
-/// The node of the live status with the name of the screen.
 fn screen_status(vcx: &mut VisualTestContext, screen: &str) -> Option<NodeId> {
     tree(vcx)
         .into_iter()
@@ -787,8 +717,6 @@ fn screen_status(vcx: &mut VisualTestContext, screen: &str) -> Option<NodeId> {
         .map(|(id, _)| id)
 }
 
-/// "Eject device" is the first control of the screen, and it says the device and its
-/// connection, so that a control in the Tab order names the Kobo.
 #[test]
 fn the_eject_button_names_the_device_and_its_connection() {
     let mut cx = TestAppContext::single();
@@ -803,8 +731,6 @@ fn the_eject_button_names_the_device_and_its_connection() {
     );
 }
 
-/// Each card is a group with the name of its direction, and its button says the state and
-/// the text of its card, so that the two buttons "Review" say their direction.
 #[test]
 fn each_review_button_is_in_the_group_of_its_direction_and_says_its_changes() {
     let mut cx = TestAppContext::single();
@@ -832,8 +758,79 @@ fn each_review_button_is_in_the_group_of_its_direction_and_says_its_changes() {
     assert!(to_said.starts_with("5 changes in 4 books. "), "{to_said:?}");
 }
 
-/// A Kobo without a book of the library: each card says that no book is on both sides, and
-/// "Open library" under them leads to the covers that send (`SyncNoneShared.dc.html`).
+fn review_of_the_direction_to_the_device(
+    vcx: &mut VisualTestContext,
+) -> (Option<String>, bool, String) {
+    let nodes = tree(vcx);
+    let group = direction_title(SyncDirection::ToDevice);
+    let (_, button) = nodes
+        .iter()
+        .find(|(id, n)| {
+            n.role() == Role::Button && group_of(&nodes, **id).as_deref() == Some(group)
+        })
+        .unwrap_or_else(|| panic!("no button in {group:?}"));
+    (
+        button.label().map(str::to_owned),
+        button.is_disabled(),
+        button.description().unwrap_or_default().to_owned(),
+    )
+}
+
+#[test]
+fn the_review_of_a_direction_that_carries_nothing_is_off_for_a_screen_reader() {
+    use DeviceFeature as F;
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.devices[0].unavailable = [
+        F::HighlightColors,
+        F::MyWords,
+        F::ProgressToDevice,
+        F::ReadingToDevice,
+        F::HighlightsToDevice,
+        F::CollectionsToDevice,
+    ]
+    .map(|feature| UnavailableFeature {
+        feature,
+        reason: "This Kobo is too old.".into(),
+    })
+    .into();
+    let (_view, vcx) = open_sync(&mut cx, fake);
+    let (_, disabled, said) = review_of_the_direction_to_the_device(vcx);
+    assert!(said.contains("Nothing goes from the library"), "{said:?}");
+    assert!(disabled, "the button is dimmed, and does nothing");
+}
+
+#[test]
+fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.sync = Some(SyncPreview {
+        id: 1,
+        direction: SyncDirection::ToDevice,
+        device_name: "Kobo Clara 2E".into(),
+        rows: vec![],
+        notes: vec![],
+        left_out: vec![],
+        left_out_rows: vec![],
+        unread_highlights: Vec::new(),
+        notice: None,
+    });
+    fake.contents.as_mut().unwrap().not_yet_added = 2;
+    let (view, vcx) = open_sync(&mut cx, fake);
+    let card = bounds(vcx, "sync-to-device-card");
+    let (_, disabled, said) = review_of_the_direction_to_the_device(vcx);
+    assert!(said.starts_with("5 changes in 4 books. "), "{said:?}");
+    vcx.simulate_click(
+        gpui::point(card.right() - gpui::px(40.), card.bottom() - gpui::px(36.)),
+        gpui::Modifiers::none(),
+    );
+    settle(vcx);
+    view.update(vcx, |v, _| {
+        assert!(v.state.sync.dialog.is_none(), "a click opens the review")
+    });
+    assert!(disabled, "the button is dimmed, and does nothing");
+}
+
 #[test]
 fn a_device_that_shares_no_book_offers_the_library() {
     let mut cx = TestAppContext::single();
@@ -865,7 +862,6 @@ fn a_device_that_shares_no_book_offers_the_library() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// The contents of the device did not load: the cards do not say that no book is shared.
 #[test]
 fn a_device_that_is_not_read_does_not_say_that_no_book_is_shared() {
     let mut cx = TestAppContext::single();
@@ -883,7 +879,6 @@ fn a_device_that_is_not_read_does_not_say_that_no_book_is_shared() {
     );
 }
 
-/// "Show" says the books that only the device has, and whether their list is open.
 #[test]
 fn show_says_the_books_that_it_shows_and_whether_they_show() {
     let mut cx = TestAppContext::single();
@@ -915,10 +910,6 @@ fn show_says_the_books_that_it_shows_and_whether_they_show() {
     assert_eq!(show.is_expanded(), Some(false));
 }
 
-/// Each switch of "Options for this device" says its own row, and its second line as its
-/// description. A switch that says the title of the row under it ("Reading services" for
-/// the last) makes the reader turn off the wrong switch, for example the KEPUB switch as
-/// "Keep finished books".
 #[test]
 fn each_switch_of_the_device_says_its_own_row_and_what_it_does() {
     let mut cx = TestAppContext::single();
@@ -946,8 +937,6 @@ fn each_switch_of_the_device_says_its_own_row_and_what_it_does() {
                     names_of(&nodes, Role::Switch)
                 )
             });
-        // The merge option and Keep finished books say what On and Off do; KEPUB and the
-        // content type of a Kindle say their drawn hint.
         let maker = ryn_view::sync::maker_of(&kobo());
         let said = match row.option {
             ryn_view::sync::DeviceOption::Merge => ryn_view::sync::merge_spoken(None, &maker),
@@ -961,8 +950,6 @@ fn each_switch_of_the_device_says_its_own_row_and_what_it_does() {
     }
 }
 
-/// A Kindle has the switch "Send books as personal documents" and no KEPUB switch: the
-/// switch says its drawn hint (`SyncKindle.dc.html`).
 #[test]
 fn a_kindle_has_the_switch_of_personal_documents_and_no_kepub_switch() {
     let mut cx = TestAppContext::single();
@@ -995,8 +982,6 @@ fn a_kindle_has_the_switch_of_personal_documents_and_no_kepub_switch() {
     assert_eq!(personal.toggled(), Some(gpui::accesskit::Toggled::False));
 }
 
-/// After "Eject device", the button goes with the device, and the box without a device
-/// takes the focus and says so. The focus does not fall to the window.
 #[test]
 fn after_an_eject_the_box_without_a_device_has_the_focus() {
     let mut cx = TestAppContext::single();
@@ -1019,10 +1004,6 @@ fn after_an_eject_the_box_without_a_device_has_the_focus() {
     );
 }
 
-/// The button of a direction card says its text and its count once: no loose label of the
-/// card holds them. Otherwise Orca reads the text, then the fragment "in 4 books" after the
-/// full stop, as the focus enters the card, and the button says the same text and count
-/// again.
 #[test]
 fn a_direction_card_says_its_text_and_its_count_once_with_its_button() {
     let mut cx = TestAppContext::single();
@@ -1051,8 +1032,6 @@ fn a_direction_card_says_its_text_and_its_count_once_with_its_button() {
     );
 }
 
-/// After an eject, the box without a device says its text once, as its description, and no
-/// label in it repeats the text.
 #[test]
 fn after_an_eject_the_box_without_a_device_says_its_text_once() {
     let mut cx = TestAppContext::single();
@@ -1075,10 +1054,6 @@ fn after_an_eject_the_box_without_a_device_says_its_text_once() {
     );
 }
 
-/// As the Sync screen opens, "Eject device", its first control, takes the focus and says
-/// the device. With the focus in the sidebar, a screen reader says nothing of the screen.
-/// The rail and the sidebar call `LibraryWindow::focus_sync_screen` after `go`
-/// (`crates/ryn-ui/src/window/sidebar.rs`).
 #[test]
 fn the_sync_screen_gives_its_focus_to_eject_device_as_it_opens() {
     let mut cx = TestAppContext::single();
@@ -1103,8 +1078,6 @@ fn the_sync_screen_gives_its_focus_to_eject_device_as_it_opens() {
     );
 }
 
-/// The same when both directions are up to date: "Review changes" shows the Sync screen
-/// alone, and the focus goes to "Eject device", not left on the sidebar.
 #[test]
 fn review_changes_with_nothing_to_review_gives_the_focus_to_eject_device() {
     let mut cx = TestAppContext::single();
@@ -1133,11 +1106,6 @@ fn review_changes_with_nothing_to_review_gives_the_focus_to_eject_device() {
     );
 }
 
-/// The status with the name of the screen keeps its id when a sheet, an alert, or a toast
-/// comes or goes before it in the window. A screen reader says each new node of a live
-/// region, so a new id each time makes Orca say "Sync" up to five times in a row. This test
-/// needs a key on the status of `LibraryWindow::render_screen_status`
-/// (`crates/ryn-ui/src/window/toast.rs`).
 #[test]
 fn the_name_of_the_screen_keeps_its_node_when_a_sheet_or_a_toast_shows() {
     let mut cx = TestAppContext::single();
@@ -1158,9 +1126,6 @@ fn the_name_of_the_screen_keeps_its_node_when_a_sheet_or_a_toast_shows() {
     assert_eq!(screen_status(vcx, "Sync"), Some(first), "with a toast");
 }
 
-/// The hint of "Send to device" sends the reader to "Options for this device" on the Sync
-/// screen, but that title is drawn and no tab stop. Each switch of the device is in the
-/// group "Options for this device", which a screen reader says as the focus enters it.
 #[test]
 fn each_switch_of_the_device_is_in_the_group_options_for_this_device() {
     let mut cx = TestAppContext::single();
@@ -1196,8 +1161,6 @@ fn each_switch_of_the_device_is_in_the_group_options_for_this_device() {
     }
 }
 
-/// Escape on a screen of a place shows the Library, with the focus on its books. Without
-/// it, the reader goes back to the Library from the Sync screen with eleven Shift+Tab.
 #[test]
 fn escape_on_the_sync_screen_shows_the_library() {
     let mut cx = TestAppContext::single();
@@ -1215,9 +1178,6 @@ fn escape_on_the_sync_screen_shows_the_library() {
     );
 }
 
-/// An MTP Kindle that another program holds (`SyncMtpHeld.dc.html`): the panel says why and
-/// gives the steps, the direction cards do not show, and "Try again" finds the Kindle again.
-/// When the other program lets go, the Kindle syncs.
 #[test]
 fn a_kindle_that_another_program_holds_shows_the_steps_and_try_again_finds_it() {
     let mut cx = TestAppContext::single();
@@ -1256,10 +1216,7 @@ fn a_kindle_that_another_program_holds_shows_the_steps_and_try_again_finds_it() 
 
     *connected.lock().unwrap() = vec![kindle(None)];
     click_on(vcx, "device-try-again");
-    // The check for devices ends on the background executor, after the frame of the click.
     settle(vcx);
-    // The test frames keep the debug bounds of earlier frames, so the tree for screen
-    // readers tells that the panel went.
     let nodes = tree(vcx);
     let said: Vec<String> = nodes.values().map(|n| name(&nodes, n)).collect();
     assert!(

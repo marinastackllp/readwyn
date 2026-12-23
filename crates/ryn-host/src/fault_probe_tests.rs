@@ -5,7 +5,6 @@ use std::fs;
 fn a_folder_that_takes_a_file_has_no_fault() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(probe_folder(dir.path()), None);
-    // The probe leaves nothing.
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
@@ -41,8 +40,6 @@ fn an_e_reader_that_is_still_there_did_not_leave() {
     assert_eq!(error.message, Fault::DiskError.message());
 }
 
-/// A folder without the right to write. Root writes anyway, so the test checks only as
-/// another user.
 #[cfg(unix)]
 #[test]
 fn a_read_only_e_reader_says_so() {
@@ -67,7 +64,6 @@ fn a_file_that_opens_or_is_not_there_has_no_fault() {
     assert_eq!(probe_file(&file), None);
     fs::write(&file, b"x").unwrap();
     assert_eq!(probe_file(&file), None);
-    // A clear folder fault comes first; the file is not probed then.
     let error = refine_with_files(
         Fault::DiskError.error(),
         &[&dir.path().join("gone")],
@@ -76,8 +72,6 @@ fn a_file_that_opens_or_is_not_there_has_no_fault() {
     assert_eq!(error.message, Fault::FolderGone.message());
 }
 
-/// A file without the right to write. Root writes anyway, so the test checks only as
-/// another user.
 #[cfg(unix)]
 #[test]
 fn a_file_without_the_right_to_write_is_the_fault() {

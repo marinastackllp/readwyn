@@ -1,8 +1,3 @@
-//! A paired Mac at the Read level can send `Call::SetReadingPosition` with a chapter that
-//! the book does not have and that is megabytes long. A position whose chapter is not a
-//! chapter of the book is not stored, and the append-only log does not grow by the size
-//! of the string.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -47,8 +42,6 @@ fn sec_reading_position_with_an_unknown_huge_chapter_is_not_logged() {
     };
 
     let before = log_bytes(&data);
-    // The call may reject the position (the safe answer) or accept it; both are read
-    // from the state below.
     let _ = env.core.set_reading_position(&lib, PIRANESI, &bogus);
     let after = log_bytes(&data);
 

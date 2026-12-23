@@ -25,8 +25,6 @@ fn a_file_belongs_to_the_tiers_of_its_bits() {
     assert_eq!(tier_bit(Tier::Hall), 8);
 }
 
-/// The server names each file by the SHA-256 of its data: a file never changes at its address,
-/// and the two sets share the files that they both use.
 #[test]
 fn the_address_of_a_file_is_its_hash() {
     assert_eq!(
@@ -36,8 +34,6 @@ fn the_address_of_a_file_is_its_hash() {
     assert_eq!(MaterialSet::Linux.id(), "linux");
 }
 
-/// Each file of a set is in the table once, with a hash, for at least one tier, and every
-/// tier needs files: the table is the output of `render -- publish`.
 #[test]
 fn every_file_of_the_table_is_pinned_and_used() {
     for set in [MaterialSet::Mac, MaterialSet::Linux] {
@@ -62,7 +58,6 @@ fn every_file_of_the_table_is_pinned_and_used() {
     }
 }
 
-/// A larger tier holds the rooms of a smaller one: the hall needs more than the nook.
 #[test]
 fn a_larger_tier_needs_more_bytes() {
     for set in [MaterialSet::Mac, MaterialSet::Linux] {

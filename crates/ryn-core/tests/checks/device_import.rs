@@ -1,6 +1,3 @@
-//! "Import from <e-reader>" (`ryn_device_sync::device_import`): the list, the books that
-//! cannot come in, the import, and that no byte of the e-reader changes.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,8 +20,7 @@ use ryn_fixtures::kobo::{
 use ryn_fixtures::{BookSpec, books, protection};
 use support::Env;
 
-/// Each file and folder of the e-reader, with its bytes and its time of change. The time of a
-/// folder, also of the root, tells a file that was there only for a moment.
+/// The time of a folder tells a file that was there only for a moment.
 type State = BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)>;
 
 fn state(root: &Path) -> State {
@@ -65,7 +61,6 @@ fn library(env: &Env) -> LibraryId {
     env.core.create_library("Home library").unwrap().id
 }
 
-/// The list: each book with the reason that keeps it out.
 fn list(env: &Env, lib: &LibraryId, mount: &Path) -> Vec<(String, Option<CannotImport>)> {
     let found = env.core.device_import_books(lib, mount).unwrap();
     found
@@ -85,14 +80,12 @@ fn import_all(env: &Env, lib: &LibraryId, mount: &Path) -> DeviceImportReport {
     env.core.import_device_books(lib, mount, &keys).unwrap()
 }
 
-/// The titles of the library, in the order of the import.
 fn titles(env: &Env, lib: &LibraryId) -> Vec<String> {
     let mut rows = env.core.list_books(lib, &Default::default()).unwrap();
     rows.sort_by_key(|row| row.id);
     rows.into_iter().map(|row| row.title).collect()
 }
 
-/// The folders of the imports of this process that are still there.
 fn staged(env: &Env) -> usize {
     std::fs::read_dir(env.paths.cache_root.join("Device import"))
         .map(|entries| entries.count())
@@ -170,12 +163,10 @@ fn the_list_names_what_keeps_a_book_out_and_the_import_brings_the_others() {
     assert_eq!(titles(&env, &lib), ["Emma", "Open"]);
     assert_eq!(state(&env.kobo()), before, "the e-reader changed");
     assert_eq!(staged(&env), 0);
-    // The books are in: a second look finds only the ones that cannot come in.
     let after = env.core.device_import_books(&lib, &env.kobo()).unwrap();
     assert_eq!((after.in_library, after.books.len()), (2, 4), "{after:?}");
 }
 
-/// The KEPUB of the Kobo store opens in the reader, and the library shows its own title.
 #[test]
 fn a_kepub_opens_in_the_reader() {
     let env = Env::new();
@@ -205,8 +196,6 @@ fn a_kepub_opens_in_the_reader() {
     assert!(opened.chapters.len() >= 2);
 }
 
-/// Each protected file of each format: the look names it, and an import that the list did not
-/// stop leaves it out.
 #[test]
 fn a_book_with_copy_protection_never_comes_in() {
     let env = Env::new();
@@ -280,8 +269,6 @@ fn a_damaged_file_stays_out_and_the_import_goes_on() {
     assert_eq!(titles(&env, &lib), ["Dune"]);
 }
 
-/// Readwyn sent the book: as a KEPUB to a Kobo and as a MOBI to a Kindle. The file on the
-/// e-reader is another file than the one of the library, and it is the same book.
 #[test]
 fn a_book_that_readwyn_sent_is_the_book_of_the_library() {
     let env = Env::new();
@@ -307,8 +294,6 @@ fn a_book_that_readwyn_sent_is_the_book_of_the_library() {
     }
 }
 
-/// The Kobo names no author of a PDF that calibre sent, and the list of calibre does: a
-/// library book of the same title by another author is another book.
 #[test]
 fn a_book_with_the_title_of_another_author_in_the_list_of_calibre_can_come_in() {
     let env = Env::new();
@@ -337,8 +322,6 @@ fn a_book_with_the_title_of_another_author_in_the_list_of_calibre_can_come_in() 
     }
 }
 
-/// Two files of one book: the first comes in, and the second waits for the review of "Add
-/// books". Its copy stays on this computer until then.
 #[test]
 fn two_files_of_one_book_give_one_book_and_a_question() {
     let env = Env::new();
@@ -366,7 +349,6 @@ fn two_files_of_one_book_give_one_book_and_a_question() {
     assert_eq!(titles(&env, &lib), ["Dune"]);
 }
 
-/// The same bytes under two names are one book, without a question.
 #[test]
 fn the_same_file_twice_gives_one_book() {
     let env = Env::new();
@@ -400,7 +382,6 @@ fn three_books(env: &Env) {
     write_device(&env.kobo(), &[book(1), book(2), book(3)]);
 }
 
-/// The import of `env` with `at_book` before "Add books" gets the book of that number.
 fn import_with(
     env: &Env,
     lib: &LibraryId,
@@ -420,8 +401,6 @@ fn import_with(
         .unwrap()
 }
 
-/// The user pulls the cable while the second book goes in: the two books that were copied by
-/// then are whole, and the import stops with the words of the fault.
 #[test]
 fn a_pulled_cable_stops_the_import_and_leaves_whole_books() {
     let env = Env::new();
@@ -444,7 +423,6 @@ fn a_pulled_cable_stops_the_import_and_leaves_whole_books() {
     assert_eq!((job.state, job.message), (JobState::Failed, done.fault));
 }
 
-/// A full disk stops the import at once: it does not try each of a thousand books.
 #[test]
 fn a_full_disk_stops_the_import() {
     let env = Env::new();
@@ -463,7 +441,6 @@ fn a_full_disk_stops_the_import() {
     assert_eq!(titles(&env, &lib), ["Book 1"]);
 }
 
-/// The folder for the copies takes no file: the import says so, and no book is "damaged".
 #[test]
 fn a_cache_folder_that_takes_no_file_is_no_damaged_book() {
     let env = Env::new();
@@ -498,7 +475,6 @@ fn a_stop_keeps_the_books_that_are_in() {
     assert_eq!((job.state, job.done), (JobState::Stopped, 1));
 }
 
-/// The caller gives keys, and only a key of the list names a file.
 #[test]
 fn a_key_that_names_no_book_of_the_e_reader_reads_nothing() {
     let env = Env::new();
@@ -525,8 +501,6 @@ fn a_key_that_names_no_book_of_the_e_reader_reads_nothing() {
     assert_eq!(titles(&env, &lib), Vec::<String>::new());
 }
 
-/// After the import the book is on both sides, and the sync of the app brings its progress and
-/// its highlights. The import itself brings neither.
 #[test]
 fn the_sync_after_the_import_brings_the_progress_and_the_highlights() {
     let env = Env::new();
@@ -580,7 +554,6 @@ fn the_books_of_a_kindle_come_in_as_books_that_open() {
     assert_eq!(state(&kindle), before, "the e-reader changed");
 }
 
-/// The list of an e-reader with some thousand books: each folder of it is read once.
 #[test]
 fn the_list_of_thousands_of_books_is_quick() {
     let env = Env::new();

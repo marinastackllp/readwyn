@@ -1,13 +1,9 @@
-//! The drawing of a formula without a window.
-
 use ryn_math::layout::{
     AXIS, FRACTION_GAP, FRACTION_OVERHANG, GlyphStyle, INLINE_FRACTION_SCALE, Item, LIMIT_GAP,
     MathBox, MathMeasure, RULE, SCRIPT_SCALE, SUBSCRIPT_DROP, SUM_LIMIT_GAP, SUPERSCRIPT_RAISE,
     layout,
 };
 
-/// Each character is half an em wide. The ascent is 0.8 em and the descent 0.2 em, so a
-/// token box is 1 em high.
 struct Fake;
 
 impl MathMeasure for Fake {
@@ -74,7 +70,6 @@ fn a_binary_operator_has_a_medium_space_and_a_relation_a_thick_space() {
     let plus = glyph(&b, "+");
     let one = glyph(&b, "1");
     let em = SIZE;
-    // x is 0.5 em wide, with the italic room of 0.04 em after it.
     let gap = plus.1 - (x.1 + 0.5 * em);
     assert!(near(gap, (4.0 / 18.0 + 0.04) * em), "{gap}");
     assert!(near(one.1 - (plus.1 + 0.5 * em), 4.0 / 18.0 * em));
@@ -103,15 +98,12 @@ fn an_inline_fraction_has_its_parts_at_80_percent_and_its_bar_on_the_axis() {
     let (_, y, width, height) = bars[0];
     let rule = (RULE * SIZE).max(1.0);
     assert!(near(height, rule));
-    // The middle of the bar is on the axis.
     assert!(near(y + height / 2.0, -AXIS * SIZE), "{y}");
-    // The bar is 0.12 em wider than the numerator at each side.
     let numerator = glyph(&b, "1").1 + 0.5 * part - glyph(&b, "x").1;
     assert!(
         near(width, numerator + 2.0 * FRACTION_OVERHANG * SIZE),
         "{width}"
     );
-    // The numerator is above the bar with a gap, and the denominator below it.
     let numerator_baseline = glyph(&b, "x").2;
     assert!(near(
         numerator_baseline + 0.2 * part,
@@ -122,7 +114,6 @@ fn an_inline_fraction_has_its_parts_at_80_percent_and_its_bar_on_the_axis() {
         denominator_baseline - 0.8 * part,
         y + height + FRACTION_GAP * SIZE
     ));
-    // The box holds both parts.
     assert!(near(b.ascent, -(numerator_baseline - 0.8 * part)));
     assert!(near(b.descent, denominator_baseline + 0.2 * part));
 }
@@ -131,7 +122,6 @@ fn an_inline_fraction_has_its_parts_at_80_percent_and_its_bar_on_the_axis() {
 fn a_display_fraction_has_its_parts_at_the_size_of_the_text() {
     let b = draw("<math display=\"block\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math>");
     assert!(near(glyph(&b, "a").3, SIZE));
-    // A fraction in it is in the style of a line: 80 %.
     let b = draw(
         "<math display=\"block\"><mfrac><mfrac><mi>a</mi><mi>b</mi></mfrac><mi>c</mi></mfrac></math>",
     );
@@ -172,7 +162,6 @@ fn a_square_root_has_a_sign_and_a_bar_over_its_content() {
     let (bar_x, bar_y, bar_width, _) = bars[0];
     let x = glyph(&b, "x");
     let one = glyph(&b, "1");
-    // The bar covers the content, 0.1 em above it.
     assert!(bar_x <= x.1);
     assert!(bar_x + bar_width >= one.1 + 0.5 * SIZE);
     assert!(near(
@@ -180,7 +169,6 @@ fn a_square_root_has_a_sign_and_a_bar_over_its_content() {
         -(0.8 * SIZE + 0.1 * SIZE + (RULE * SIZE).max(1.0))
     ));
     assert!(near(b.ascent, -bar_y));
-    // The sign grows with its content: a fraction in it makes it taller.
     let tall = draw("<math><msqrt><mfrac><mi>a</mi><mi>b</mi></mfrac></msqrt></math>");
     assert!(tall.ascent + tall.descent > b.ascent + b.descent);
 }
@@ -208,16 +196,12 @@ fn a_matrix_has_centred_columns_and_fences_that_grow_to_its_height() {
     let c = glyph(&b, "c");
     let ten = glyph(&b, "10");
     let d = glyph(&b, "d");
-    // The columns: a over c, and d centred under 10, 1 em to the right of the first.
     assert!(near(a.1, c.1));
     assert!(near(d.1 + 0.27 * SIZE, ten.1 + 0.5 * SIZE));
     assert!(ten.1 >= a.1 + 0.5 * SIZE + SIZE - 0.01);
-    // The rows: 0.2 em between them.
     assert!(near(c.2 - 0.8 * SIZE - (a.2 + 0.2 * SIZE), 0.2 * SIZE));
-    // The table is centred on the axis.
     let middle = (a.2 - 0.8 * SIZE + c.2 + 0.2 * SIZE) / 2.0;
     assert!(near(middle, -AXIS * SIZE), "{middle}");
-    // The fences are shapes as high as the table, not the glyphs.
     assert!(glyphs(&b).iter().all(|g| g.0 != "(" && g.0 != ")"));
     let fences: Vec<_> = b
         .items
@@ -246,17 +230,14 @@ fn a_sum_in_a_display_formula_is_twice_the_text_with_its_limits_below_and_above(
     let n = glyph(&b, "n");
     assert!(near(n.3, SIZE * SCRIPT_SCALE));
     assert!(n.2 < sum.2 - 2.0 * 0.8 * SIZE * 0.5, "{n:?} {sum:?}");
-    // The limits are centred on the sign.
     let middle = sum.1 + SIZE * 0.5;
     assert!(near(n.1 + 0.27 * SIZE * SCRIPT_SCALE, middle));
-    // In a line, the limits are scripts at the side.
     let b = draw("<math><munderover><mo>\u{2211}</mo><mi>i</mi><mi>n</mi></munderover></math>");
     let sum = glyph(&b, "\u{2211}");
     assert!(near(sum.3, SIZE));
     assert!(glyph(&b, "n").1 >= sum.1 + 0.5 * SIZE);
 }
 
-/// The ink of Literata above and below the baseline, in em.
 fn literata(c: char) -> (f32, f32) {
     match c {
         '\u{2211}' | '\u{220F}' => (0.71, 0.15),
@@ -270,7 +251,6 @@ fn literata(c: char) -> (f32, f32) {
     }
 }
 
-/// A measure that knows the ink of each character, as Core Text does.
 struct Inked;
 
 impl MathMeasure for Inked {
@@ -288,7 +268,6 @@ impl MathMeasure for Inked {
     }
 }
 
-/// The metrics of Literata without its ink, as the text systems of Linux and Windows give.
 struct NoInk;
 
 impl MathMeasure for NoInk {
@@ -301,8 +280,6 @@ impl MathMeasure for NoInk {
     }
 }
 
-/// The gap over a sum sign and the gap under it are equal, from ink to ink, whatever the
-/// letters of the limits (`ReaderMaths.dc.html`).
 #[test]
 fn the_limits_of_a_sum_and_of_a_product_have_equal_gaps_of_ink() {
     for measure in [&Inked as &dyn MathMeasure, &NoInk] {
@@ -315,12 +292,10 @@ fn the_limits_of_a_sum_and_of_a_product_have_equal_gaps_of_ink() {
                 );
                 let formula = ryn_math::parse(&source).expect("a formula");
                 let b = layout(&formula, SIZE, measure);
-                // The top and the foot of the ink of a token, y down.
                 let ink = |g: &(&str, f32, f32, f32, GlyphStyle)| {
                     let (above, below) = literata(g.0.chars().next().unwrap());
                     (g.2 - above * g.3, g.2 + below * g.3)
                 };
-                // The sign comes first, then its limit above, then its limit below.
                 let glyphs = glyphs(&b);
                 let (sign, over_ink) = (ink(&glyphs[0]), ink(&glyphs[1]));
                 let under_top = glyphs[2..]
@@ -338,7 +313,6 @@ fn the_limits_of_a_sum_and_of_a_product_have_equal_gaps_of_ink() {
     }
 }
 
-/// `lim` keeps the height of its letters: its script stands under the box of the word.
 #[test]
 fn the_script_under_lim_stands_under_the_box_of_the_word() {
     let b = draw("<math display=\"block\"><munder><mi>lim</mi><mi>n</mi></munder></math>");
@@ -384,7 +358,6 @@ fn hidden_parts_draw_nothing_and_a_phantom_keeps_its_room() {
     assert!(b.width > 0.0);
 }
 
-/// The measure of a font whose minus sign is low: its axis is at 0.2 em.
 struct LowAxis;
 
 impl MathMeasure for LowAxis {

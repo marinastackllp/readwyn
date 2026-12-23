@@ -1,6 +1,3 @@
-//! The desktop adapters of the book screen and of the highlights: `impl LibraryWindow`
-//! methods, and the text inputs of the highlights dialog.
-
 use ryn_view::book::dialog::moved_index;
 use ryn_view::book::{
     BookChange, BookTarget, DetailLoaded, FieldChangeApplied, FieldChangeRequest,
@@ -8,59 +5,38 @@ use ryn_view::book::{
 
 use crate::window::prelude::*;
 
-/// The height of the box behind each row of a highlight of 29 px a line (`.quote mark`:
-/// the 25 px of the text and 2 px over and under it). The rows meet without a gap.
 pub(crate) const QUOTE_MARK_HEIGHT: f32 = 29.0;
-/// The height of the box behind each row of the highlight in its context of 26 px a line
-/// (`.ctx mark`: the 23 px of the text and 1 px over and under it).
 pub(crate) const CONTEXT_MARK_HEIGHT: f32 = 25.0;
 
-/// How long the live status of the highlights says a saved note, as a toast stays.
 const HIGHLIGHTS_SAID_FOR: Duration = Duration::from_secs(6);
-/// How long the status of the window says "Kept on this computer", as a toast stays.
 const OFFLINE_SAID_FOR: Duration = Duration::from_secs(6);
 
-/// The text inputs of one annotation of the highlights dialog (`BookState::highlights`),
-/// at the same index.
 pub(crate) struct DialogItem {
     pub(crate) quote: Entity<TextInput>,
     pub(crate) note: Option<Entity<TextInput>>,
     pub(crate) context: Option<ContextView>,
     pub(crate) editing: Option<NoteEditor>,
-    /// The focus of the row of the highlight: a tab stop. After a note editor closes or a
-    /// highlight goes, the focus goes to a row, not to the window. A kept annotation keeps
-    /// it when the dialog builds its inputs again.
     pub(crate) row: FocusHandle,
 }
 
-/// The open note editor of a highlight.
 pub(crate) struct NoteEditor {
     pub(crate) input: Entity<TextInput>,
-    /// The text that the editor opened with. The stored note can change below an open
-    /// editor, so this text, not the note, says if the user changed something
-    /// (`ViewState::typed_note`). `None`: the editor opened with a typed text that was not
-    /// stored.
+    /// The stored note can change below an open editor, so this text says if the user changed
+    /// something. `None`: the editor opened with a typed text that was not stored.
     pub(crate) opened: Option<String>,
 }
 
-/// The shown context of a highlight: the text up to the highlight, and with a note, the
-/// text after it. The note shows between the two.
 pub(crate) struct ContextView {
     pub(crate) lead: Entity<TextInput>,
     pub(crate) rest: Option<Entity<TextInput>>,
     pub(crate) footnotes: Vec<ryn_api::Footnote>,
 }
 
-/// The desk part of the highlights dialog: one read-only text for each highlight and
-/// note, so the user can select and copy any part. `ryn_view::book::HighlightsDialog`
-/// holds the book and its annotations.
 pub(crate) struct AnnotationsDialog {
     pub(crate) items: Vec<DialogItem>,
     pub(crate) focus: FocusHandle,
-    /// What the live status of the list says to a screen reader ("Note saved."), with its
-    /// turn: each one is a new node, so a screen reader says each one.
+    /// The turn makes each text a new node, so a screen reader says each one.
     pub(crate) said: Option<(u64, String)>,
-    /// The turn of the last thing that the live status said.
     pub(crate) said_turn: u64,
 }
 
@@ -69,7 +45,6 @@ impl LibraryWindow {
         annotations
             .iter()
             .map(|annotation| {
-                // The highlight is marked in its colour (`.quote mark`).
                 let quote = cx.new(|cx| {
                     TextInput::read_only(&annotation.text, cx).with_mark(
                         0..annotation.text.len(),
@@ -93,17 +68,12 @@ impl LibraryWindow {
             .collect()
     }
 
-    /// Shows the Highlights tab. With the keyboard, the focus goes to the first highlight
-    /// of the list: the list itself has no name, and Orca says only "Readwyn frame" for it.
-    /// Without a highlight the focus stays on the tab, and a live status says that the list
-    /// is empty. After a click, the focus goes to the list.
+    /// With the keyboard, the focus goes to the first highlight: the list has no name, and Orca
+    /// says only "Readwyn frame" for it.
     pub fn open_annotations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_annotations(true, window, cx);
     }
 
-    /// Shows the Highlights tab. `opened`: Return, Space, or a click opened the tab, and an
-    /// empty list says so. An arrow key that only shows the tab says nothing more: the name
-    /// of the tab already says "Highlights 0", and the status comes before it.
     fn show_annotations(&mut self, opened: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(detail) = self.state.book.detail.clone() else {
             return;
@@ -129,9 +99,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Builds the inputs of `annotations` again. `kept` gives the index of each annotation
-    /// in the dialog before: a kept annotation keeps its open note editor, its open
-    /// context, and the focus of its row, and the hover follows it.
     fn carry_items(
         &mut self,
         annotations: &[Annotation],
@@ -159,8 +126,6 @@ impl LibraryWindow {
         items
     }
 
-    /// The highlights of `detail` show. A typed note of the book that showed before goes to
-    /// the library (`crate::book::typed_notes`).
     pub(crate) fn build_highlights(&mut self, detail: &BookDetail, cx: &mut Context<Self>) {
         if self.highlight_book() != Some(detail.row.id) {
             let notes = self.typed_notes(cx);
@@ -194,8 +159,6 @@ impl LibraryWindow {
         );
     }
 
-    /// [`Self::reload_annotations`], then the focus goes to the row of the annotation
-    /// `focus` (an id), else to the list (`focus_highlight_with_id`).
     fn reload_annotations_then_focus(
         &mut self,
         focus: Option<String>,
@@ -242,9 +205,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Gives the focus to the row of the annotation with the id `id`. Without that row,
-    /// the focus goes to the views of the Notebook, or on the book screen to the list:
-    /// it does not fall to the window.
     fn focus_highlight_with_id(
         &mut self,
         id: Option<&str>,
@@ -267,7 +227,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The live status of the highlights says `text` for a few seconds.
     pub(crate) fn say_in_highlights(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(dialog) = &mut self.annotations else {
             return;
@@ -277,8 +236,7 @@ impl LibraryWindow {
         dialog.said = Some((turn, text));
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HIGHLIGHTS_SAID_FOR).await;
-            // No frame: the status draws nothing, and a screen reader said it already. The
-            // next frame takes it away. A frame for it alone was a frame of an idle screen.
+            // No frame: the status draws nothing, and the next frame takes it away.
             let _ = this.update(cx, |view, _| {
                 if let Some(dialog) = &mut view.annotations
                     && dialog.said.as_ref().is_some_and(|(t, _)| *t == turn)
@@ -308,8 +266,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Opens the note editor of annotation `index` with `text`, as a text that is not stored
-    /// ([`NoteEditor::opened`]). The focus does not move.
     pub(crate) fn open_note_editor(
         &mut self,
         index: usize,
@@ -322,16 +278,13 @@ impl LibraryWindow {
             .as_mut()
             .and_then(|d| d.items.get_mut(index))?;
         let input = cx.new(|cx| {
-            // The `.inp` of the note editor draws the edge; the text has none of its own.
-            // The field is `NOTE_EDITOR_HEIGHT` with the 5 px over and under the text and
-            // the 1 px edge (`NotebookEdit.dc.html`).
+            // The 5 px over and under the text and the 1 px edge.
             let mut input = TextInput::multiline(ryn_text::text!("book-note-placeholder"), cx)
                 .bare()
                 .min_height(crate::book::highlights::NOTE_EDITOR_HEIGHT - 12.);
             input.set_text(text, cx);
             input
         });
-        // Return saves the note; Shift+Return starts a new line.
         cx.subscribe_in(
             &input,
             window,
@@ -356,8 +309,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// Closes the note editor of annotation `index` without a save (Cancel, Escape). The
-    /// focus goes back to the row of the highlight, not to the window.
     pub fn cancel_annotation_edit(
         &mut self,
         index: usize,
@@ -380,9 +331,6 @@ impl LibraryWindow {
         Some(item.editing.as_ref()?.input.clone())
     }
 
-    /// Stores the edited note of annotation `index`. An empty note removes the note. The
-    /// editor closes, the focus goes back to the row of the highlight (it says the note),
-    /// and a live status says that the note is saved.
     pub fn save_annotation(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.state.highlight_target() else {
             return;
@@ -411,9 +359,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::book::actions::save_annotation(backend, &target, edit),
             move |view, (), window, cx| {
-                // The saved note replaces an older text that was not stored.
                 view.book.unstored_notes.take(&saved, &id);
-                // The saved note closes its editor. The editors of the other notes stay.
                 if let Some(item) = view
                     .state
                     .book
@@ -429,8 +375,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Deletes annotation `index`. The focus does not move: [`Self::delete_annotation_in`]
-    /// is the delete of the button "Delete highlight".
     pub fn delete_annotation(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some((target, annotation)) = self.begin_delete_annotation(index) else {
             return;
@@ -448,9 +392,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The delete of the button "Delete highlight" of annotation `index`. If the focus was
-    /// in its row, it goes to the row of the highlight that shows after it, else before
-    /// it, once the list loads again: it does not fall to the window.
     pub fn delete_annotation_in(
         &mut self,
         index: usize,
@@ -486,8 +427,6 @@ impl LibraryWindow {
         Some((target, annotation))
     }
 
-    /// The toast says the delete, with its Undo: of a delete of this window, or of the reader
-    /// that went while its own toast offered the Undo.
     pub(crate) fn annotation_deleted(
         &mut self,
         restore: BookTarget,
@@ -501,8 +440,6 @@ impl LibraryWindow {
         self.state.book.offer_undo(undo, self.desk.message_seq);
     }
 
-    /// The Highlights tab closes. A typed note goes to the library
-    /// (`crate::book::typed_notes`).
     pub fn close_annotations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let notes = self.typed_notes(cx);
         self.store_typed_notes(notes, cx);
@@ -520,8 +457,6 @@ impl LibraryWindow {
             && self.annotations.is_some()
     }
 
-    /// Moves the keyboard focus to the highlighted text of annotation `index`, so Cmd+A
-    /// and Cmd+C work on it.
     pub fn focus_annotation(&self, index: usize, window: &mut Window, cx: &App) {
         if let Some(item) = self.annotations.as_ref().and_then(|d| d.items.get(index)) {
             window.focus(&item.quote.focus_handle(cx));
@@ -533,7 +468,6 @@ impl LibraryWindow {
         dialog.items.get(index).map(|item| item.quote.clone())
     }
 
-    /// The field "New shelf" of the shelves menu of the book page.
     pub fn shelf_name_input(&self) -> Entity<TextInput> {
         self.inputs.shelf_name.clone()
     }
@@ -557,8 +491,6 @@ impl LibraryWindow {
             && let Some(shown) = state::context_display(annotation)
         {
             let color = annotation.color;
-            // The paragraphs of the context are 12 px apart, and the label of a footnote is
-            // a `<sup>` in `accent-ink`: "1" over the room of "¹" (`NotebookContext.dc.html`).
             let drawn = |text: &str, ranges: Vec<std::ops::Range<usize>>| {
                 ranges
                     .into_iter()
@@ -591,13 +523,10 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// The read-only context text of annotation `index` up to and with the highlight,
-    /// while it is shown.
     pub fn context_input(&self, index: usize) -> Option<Entity<TextInput>> {
         Some(self.context_view(index)?.lead.clone())
     }
 
-    /// The read-only context text after the note of annotation `index`, while it is shown.
     pub fn context_rest_input(&self, index: usize) -> Option<Entity<TextInput>> {
         self.context_view(index)?.rest.clone()
     }
@@ -630,7 +559,6 @@ impl LibraryWindow {
         self.select_book_by(book, |s| s.open_book(book), cx);
     }
 
-    /// [`Self::select_book`], with `open` in place of `ViewState::open_book`.
     pub(crate) fn select_book_by(
         &mut self,
         book: BookId,
@@ -642,8 +570,6 @@ impl LibraryWindow {
         self.load_detail(book, cx);
     }
 
-    /// Shows the page of `book` with `open`. A menu or a sheet that an earlier book waited
-    /// for does not open on this one, and what the page said of an earlier book goes.
     pub(crate) fn show_book_page(
         &mut self,
         book: BookId,
@@ -660,8 +586,6 @@ impl LibraryWindow {
         self.leave_highlights_of_other(book, cx);
     }
 
-    /// Loads the detail of `book`. If it has not come after `BookScreen::skeleton_delay`,
-    /// the skeleton of the page shows (`LibraryWindow::wait_for_detail`).
     pub(crate) fn load_detail(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(request) = self.state.detail_request(book) else {
             return;
@@ -692,8 +616,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Runs `work` on the selected book. Once the change is stored, the toast says the
-    /// message of `work`, and the list and the detail load again ([`Self::book_changed`]).
     fn change_book(
         &mut self,
         busy: Option<&str>,
@@ -711,11 +633,7 @@ impl LibraryWindow {
         );
     }
 
-    /// The steps after the library stored a change of the selected book: the toast
-    /// `message`, the toast with a check `done` (`BookReread.dc.html`), the words `said` that
-    /// the page says to a screen reader, and a new list and detail. The menu of a book over
-    /// the library or Stats keeps its book: the list that the change loads again can leave
-    /// the book out.
+    /// A book menu over the library or Stats keeps its book: the new list can leave the book out.
     fn book_changed(
         &mut self,
         message: String,
@@ -742,11 +660,6 @@ impl LibraryWindow {
         });
     }
 
-    /// Changes one field of the selected book (`ryn_view::book::pending`): the page and the
-    /// list show the new value at once, before the reply. A stored change runs the steps
-    /// of [`Self::book_changed`] with `said` and `done`. A refused change shows the value
-    /// from before again, and the toast says why, also after a switch of the library. The
-    /// reply of an older change of the same field changes nothing.
     fn change_field(
         &mut self,
         change: BookChange,
@@ -774,8 +687,6 @@ impl LibraryWindow {
         );
     }
 
-    /// After a refused progress, the progress field shows the progress of the book again,
-    /// not the text that the library did not store.
     fn progress_rolled_back(&mut self, asked: &FieldChangeRequest, cx: &mut Context<Self>) {
         if !matches!(asked.change, BookChange::Progress(_)) {
             return;
@@ -795,30 +706,19 @@ impl LibraryWindow {
             .update(cx, |input, cx| input.sync_text(&text, cx));
     }
 
-    /// The page of the book says `words` to a screen reader, once: a change that nothing
-    /// else on the page says.
     pub(crate) fn say_on_page(&mut self, words: String) {
         self.book.said_count += 1;
         self.book.said = Some(words);
-        // The menu of a book over the library or Stats says its change there
-        // (`BookScreen::book_said`).
         self.book.said_on = Some(self.state.screen);
     }
 
-    /// The status button has the focus again when the menu closes, and says the new status:
-    /// the page does not say it too. Otherwise a screen reader hears it three times, from
-    /// the page, from the words of the book, and from the button.
+    /// No words of the page: the status button has the focus again when the menu closes, and says
+    /// the new status.
     pub fn set_status(&mut self, status: Option<ReadingStatus>, cx: &mut Context<Self>) {
-        // "Reading" of a finished book starts a new read: the toast says that the finish
-        // stays (`BookReread.dc.html`).
         let reread = self.reread_said(status);
-        // The button has its new name in the frame where the menu closes: otherwise it says
-        // the old status first, before the reply.
         self.change_field(BookChange::Status(status), None, reread, cx);
     }
 
-    /// The toast of a new read if `status` sets the selected book, a finished book, back to
-    /// Reading (`ryn_view::book::reread_said`).
     pub(crate) fn reread_said(&self, status: Option<ReadingStatus>) -> Option<String> {
         let detail = self
             .state
@@ -830,9 +730,6 @@ impl LibraryWindow {
     }
 
     pub fn set_rating(&mut self, rating: Option<u8>, cx: &mut Context<Self>) {
-        // The page shows the new rating at once: the next arrow key steps from it.
-        // Otherwise each arrow key steps from the rating before the reply, so quick keys
-        // give the same rating again.
         self.change_field(BookChange::Rating(rating), None, None, cx);
     }
 
@@ -849,16 +746,12 @@ impl LibraryWindow {
             .shelf_name
             .update(cx, |input, cx| input.set_text("", cx));
         if self.desk.menu == Some(Menu::SelectionShelves) {
-            // The new shelf is said: otherwise Return in the field takes the books in
-            // silence.
             let count = self.state.selected_rows().len();
             let said = ryn_view::many::shelf_added(count, &name);
             self.set_selection_shelf(name, true, cx);
             self.say_selection(said, cx);
             return;
         }
-        // The menu closes, and the focus goes back to "Add to shelf": otherwise the field
-        // keeps the focus, and the new shelf is said nowhere but in "Added to …".
         self.desk.menu = None;
         self.book.more_sub.close();
         self.set_shelf(name, true, cx);
@@ -875,7 +768,6 @@ impl LibraryWindow {
             cx.notify();
             return;
         };
-        // Return in the field and "Set" both say the stored progress.
         let said = ryn_view::book::progress_said(percent);
         self.change_field(BookChange::Progress(percent), Some(said), None, cx);
     }
@@ -896,8 +788,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The button of the alert of "Send progress to …": the backend sends the progress of the
-    /// book to the service.
     pub fn send_progress(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self.state.send_progress_request() else {
             return;
@@ -930,8 +820,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Remove book" of the alert: the book leaves the screen at once, and its removal waits
-    /// in a held toast ([`Self::hold_book_removal`]).
     pub fn remove_book(&mut self, cx: &mut Context<Self>) {
         if !self.state.book.confirm_removal() {
             cx.notify();
@@ -943,9 +831,6 @@ impl LibraryWindow {
         self.hold_book_removal(book, cx);
     }
 
-    /// Hides `book` of the current library at once, and holds its removal in a held toast
-    /// "Removed “Middlemarch”." Undo shows the book again, and nothing goes to the backend.
-    /// The end of the toast removes it.
     pub fn hold_book_removal(&mut self, book: BookId, cx: &mut Context<Self>) {
         let Some(library) = self.state.library.current.clone() else {
             return;
@@ -958,9 +843,6 @@ impl LibraryWindow {
         });
     }
 
-    /// The held toast `text` of the pending removal `key` (`ViewState::pend_removal`): the
-    /// end of the toast sends `run`, and Undo drops the removal. After either, the list
-    /// loads again: after Undo it shows the books, after the end what the backend has.
     pub(crate) fn hold_removal(
         &mut self,
         key: u64,
@@ -1003,9 +885,6 @@ impl LibraryWindow {
         );
     }
 
-    /// A screen reader hears that the copy of "Available offline" is made, not only that it
-    /// started. The menu that started it can have been the menu of a book of the library, so
-    /// the status of the window says it, on every screen, for a few seconds.
     fn say_offline_kept(&mut self, words: &'static str, cx: &mut Context<Self>) {
         self.desk.announcement = Some(words);
         self.book.offline_said = cx.spawn(async move |this, cx| {
@@ -1035,8 +914,6 @@ impl LibraryWindow {
         self.show_book_tab(tab, true, window, cx);
     }
 
-    /// Shows `tab`. `opened` is false for an arrow key on the tabs, which only shows the
-    /// tab (`show_annotations`).
     pub(crate) fn show_book_tab(
         &mut self,
         tab: BookTab,

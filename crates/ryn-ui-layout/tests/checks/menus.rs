@@ -1,8 +1,3 @@
-//! Menus fit in the window and keep their counts.
-//!
-//! The keyboard and a screen reader in a menu: the items and their places, Home and End,
-//! the menus inside a dialog, and the focus after a menu closes.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -31,16 +26,11 @@ fn the_libraries_menu_of_30_libraries_fits_in_the_window_and_scrolls() {
         .collect();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
-    // The menu hangs under the switcher of the sidebar (`LibrarySwitcher.dc.html`): 12 px
-    // from the left, 102 px from the top, 300 px wide. More libraries scroll.
     let menu = bounds(vcx, "libraries-menu");
     assert_eq!((f(menu.left()), f(menu.top())), (12., 102.), "{menu:?}");
     assert!(f(menu.bottom()) <= 640., "{menu:?}");
     assert!(f(menu.size.height) <= 480., "{menu:?}");
     assert!(f(menu.size.width) >= 300., "{menu:?}");
-    // A long name ends with "…": only the lines of the UI widen the menu (a translation),
-    // not the names. The characters of the test text system are wider than in a font:
-    // "Use the libraries on another computer…" makes the menu wider than 300 px here.
     update(&view, vcx, |v, _, cx| {
         for library in &mut v.state.library.libraries {
             library.name = "Kids".into();
@@ -83,12 +73,9 @@ fn the_filter_panel_hangs_24_px_from_the_right_under_the_controls() {
         value: "Victorian".into(),
         count: 18,
     }];
-    // The bar is one row at 1280 px with the real faces (`FAKE_TEXT_EXCESS`).
     let width = 1280. + FAKE_TEXT_EXCESS;
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), width, 800.);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
-    // `LibraryFilter.dc.html`: `.fp` is 360 px wide, 24 px from the right and 98 px
-    // from the top of the window.
     let menu = bounds(vcx, "filter-menu");
     assert_eq!(f(menu.size.width), 360., "{menu:?}");
     assert_eq!(f(menu.right()), width - 24., "{menu:?}");
@@ -110,15 +97,12 @@ fn a_chosen_shelf_shows_a_chip_under_the_controls() {
     });
     let chips = bounds(vcx, "filter-chips");
     let bar = bounds(vcx, "status-tabs");
-    // 16 px under the row of controls.
     assert!(
         f(chips.top()) >= f(bar.bottom()) + 16.,
         "{chips:?} under {bar:?}"
     );
 }
 
-/// Each library of the libraries menu shows its key, the open library too
-/// (`LibrarySwitcher.dc.html`).
 #[test]
 fn the_libraries_menu_shows_the_key_of_the_open_library_too() {
     let mut cx = TestAppContext::single();
@@ -130,7 +114,6 @@ fn the_libraries_menu_shows_the_key_of_the_open_library_too() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 960., 640.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Libraries, cx));
-    // Each text of the tree: a run of text (a label on macOS) or the name of a node.
     let texts: Vec<String> = vcx
         .update(|window, _| window.a11y_nodes())
         .into_iter()
@@ -146,7 +129,6 @@ fn the_libraries_menu_shows_the_key_of_the_open_library_too() {
     }
 }
 
-/// Presses Tab until the focus is on a node that `want` takes, at most `most` times.
 fn tab_until_match(
     vcx: &mut VisualTestContext,
     want: impl Fn(Role, &str) -> bool,
@@ -161,12 +143,6 @@ fn tab_until_match(
     false
 }
 
-/// Return on "Pages" in the field menu of a rule of a new smart shelf closes the menu. If
-/// the focused item left the tree in the same update as the focus moved to the field
-/// button, Orca 46 would take the gone item as no focus: it would say "Readwyn" and "New
-/// smart shelf dialog" with the text of the dialog before the button. The closed menu stays
-/// in the dialog for the screen reader a short time after the focus left it, so that Orca
-/// finds the dialog as the ancestor that the item and the button share. Then it leaves.
 #[test]
 fn the_closed_field_menu_stays_in_the_dialog_while_the_focus_goes_back() {
     let mut cx = TestAppContext::single();
@@ -219,7 +195,6 @@ fn the_closed_field_menu_stays_in_the_dialog_while_the_focus_goes_back() {
         Some(Role::Dialog),
         "the closed menu stays in the dialog"
     );
-    // Later, the closed menu leaves the tree.
     vcx.executor().advance_clock(Duration::from_secs(2));
     settle(vcx);
     assert!(
@@ -229,8 +204,6 @@ fn the_closed_field_menu_stays_in_the_dialog_while_the_focus_goes_back() {
     assert_eq!(focused_with_id(vcx).map(|(id, _, _)| id), Some(button));
 }
 
-/// A menu outside a dialog (the menu Sort of the library) does not stay when it closes:
-/// Orca 46 says the window before the control there in every case.
 #[test]
 fn a_closed_menu_at_the_root_leaves_at_once() {
     let mut cx = TestAppContext::single();
@@ -252,7 +225,6 @@ fn a_closed_menu_at_the_root_leaves_at_once() {
     assert!(vcx.update(|window, _| window.a11y_lingering()).is_none());
 }
 
-/// The settings window on `tab`, with the tree for screen readers.
 fn open_settings(
     cx: &mut TestAppContext,
     tab: Tab,
@@ -270,7 +242,6 @@ fn open_settings(
     (view, vcx)
 }
 
-/// The nodes under `id`, in the order of the tree.
 fn descendants<'a>(nodes: &'a HashMap<NodeId, Node>, id: NodeId, out: &mut Vec<&'a Node>) {
     let Some(node) = nodes.get(&id) else {
         return;
@@ -283,9 +254,6 @@ fn descendants<'a>(nodes: &'a HashMap<NodeId, Node>, id: NodeId, out: &mut Vec<&
     }
 }
 
-/// In a menu of choices (for example the page turn), each choice is a radio menu item, and
-/// only the chosen one is on. If only the chosen item were a radio menu item, Orca would
-/// say the others ("Flip.") with no role and no state.
 #[test]
 fn each_choice_of_a_menu_of_choices_is_a_radio_menu_item() {
     let mut cx = TestAppContext::single();
@@ -334,8 +302,6 @@ fn each_choice_of_a_menu_of_choices_is_a_radio_menu_item() {
     assert_eq!(next.toggled(), Some(Toggled::False));
 }
 
-/// Up in the field of a new shelf goes to the last shelf, so that the arrow keys go back
-/// from the field to the shelves.
 #[test]
 fn up_in_the_field_of_a_new_shelf_goes_back_to_the_shelves() {
     let mut cx = TestAppContext::single();
@@ -361,9 +327,6 @@ fn up_in_the_field_of_a_new_shelf_goes_back_to_the_shelves() {
     );
 }
 
-/// A menu item with a second line is named by its two lines joined with a comma, and the
-/// drawn lines are hidden. Otherwise Orca makes the name from the drawn texts, with no
-/// pause between them ("Fetch metadata From Open Library and Google Books").
 #[test]
 fn a_menu_item_with_a_second_line_says_its_two_lines_with_a_pause() {
     let mut cx = TestAppContext::single();
@@ -392,7 +355,6 @@ fn a_menu_item_with_a_second_line_says_its_two_lines_with_a_pause() {
     assert!(loose.is_empty(), "the drawn second line is read: {loose:?}");
 }
 
-/// The nodes that hold `id`, from its parent to the root.
 fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     let mut parents: HashMap<NodeId, NodeId> = HashMap::new();
     for (parent, node) in nodes {
@@ -412,8 +374,6 @@ fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     out
 }
 
-/// The roles of the nodes that hold the open menu, from its parent to the root. It
-/// panics if no menu or more than one menu is open.
 fn roles_above_the_menu(vcx: &mut VisualTestContext) -> Vec<Role> {
     let nodes = tree(vcx);
     let menus: Vec<NodeId> = nodes
@@ -429,9 +389,6 @@ fn roles_above_the_menu(vcx: &mut VisualTestContext) -> Vec<Role> {
         .collect()
 }
 
-/// The field menu of a rule of a smart shelf is in the dialog. A menu that is a node of the
-/// root, outside the dialog, makes Orca enter the dialog again when it closes and read "New
-/// smart shelf dialog", its text, and its description before the button.
 #[test]
 fn the_field_menu_of_a_smart_rule_is_in_the_dialog() {
     let mut cx = TestAppContext::single();
@@ -452,7 +409,6 @@ fn the_field_menu_of_a_smart_rule_is_in_the_dialog() {
     );
 }
 
-/// The menu of "Change cover" of the sheet Edit details is in the dialog too.
 #[test]
 fn the_cover_menu_of_edit_details_is_in_the_dialog() {
     let mut cx = TestAppContext::single();
@@ -470,8 +426,6 @@ fn the_cover_menu_of_edit_details_is_in_the_dialog() {
     );
 }
 
-/// A menu outside a dialog (the menu Sort of the library) stays a node of the root: the
-/// change moves only the menus of a dialog.
 #[test]
 fn a_menu_outside_a_dialog_stays_at_the_root() {
     let mut cx = TestAppContext::single();
@@ -486,7 +440,6 @@ fn a_menu_outside_a_dialog_stays_at_the_root() {
     assert_eq!(roles.last(), Some(&Role::Window), "{roles:?}");
 }
 
-/// The open menu that holds the focus, and its items in their order.
 fn open_menu(vcx: &mut VisualTestContext) -> (Node, Vec<NodeId>) {
     fn items(nodes: &HashMap<NodeId, Node>, id: NodeId, out: &mut Vec<NodeId>) {
         let Some(node) = nodes.get(&id) else {
@@ -515,7 +468,6 @@ fn open_menu(vcx: &mut VisualTestContext) -> (Node, Vec<NodeId>) {
     (menu.clone(), out)
 }
 
-/// The node of the window, the root of the tree.
 fn window_node(vcx: &mut VisualTestContext) -> NodeId {
     tree(vcx)
         .into_iter()
@@ -524,8 +476,6 @@ fn window_node(vcx: &mut VisualTestContext) -> NodeId {
         .expect("the window")
 }
 
-/// A menu of choices opens with the focus on its chosen item, and the item says that it is
-/// chosen, so that the reader hears which choice is on.
 #[test]
 fn a_menu_opens_on_its_chosen_item() {
     let mut cx = TestAppContext::single();
@@ -545,9 +495,6 @@ fn a_menu_opens_on_its_chosen_item() {
     assert_eq!(item.toggled(), Some(Toggled::True));
 }
 
-/// Each item has its place among the items of the menu, and the menu has its heading as its
-/// name and the count of its items. Otherwise Orca counts the heading and the rules of the
-/// menu as items and says "2 of 5" for the first of 4 items.
 #[test]
 fn a_menu_gives_each_item_its_place_among_the_items() {
     let mut cx = TestAppContext::single();
@@ -594,9 +541,6 @@ fn home_and_end_go_to_the_ends_of_a_menu() {
     assert_eq!(focus(vcx), Some(first), "{:?}", focused(vcx));
 }
 
-/// The focus goes from a closing menu straight to the control that opened it. If the frame
-/// in which the menu goes sent the focus to the window, Orca would say "Readwyn frame."
-/// before the control.
 #[test]
 fn a_menu_that_closes_gives_the_focus_back_without_the_window_between() {
     let mut cx = TestAppContext::single();
@@ -627,11 +571,6 @@ fn a_menu_that_closes_gives_the_focus_back_without_the_window_between() {
     );
 }
 
-/// With a menu open, a screen reader presses the button of that menu (expanded): the press
-/// closes the menu, as a click of the mouse on the button does. The backdrop of the menu
-/// covers the window and blocks the mouse, so no point of the button takes the click: the
-/// click at the middle of the button reaches the backdrop, and the backdrop closes the
-/// menu. The Sort menu of the library and the Status menu of the page of a book.
 #[test]
 fn a_press_of_its_open_menu_button_closes_the_menu() {
     for (menu, on_page) in [(Menu::Sort, false), (Menu::Status, true)] {

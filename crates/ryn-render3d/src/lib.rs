@@ -1,15 +1,9 @@
 //! The renderer of the 3D library.
 //!
-//! The scene logic fills a [`Scene`]; [`Renderer::new`] uploads it once and creates every
-//! pipeline state. Each frame, [`Renderer::encode_frame`] encodes the render of one
-//! [`Frame`] (the camera and a few moved books) into a command buffer, with a BGRA8 pixel
-//! buffer of a [`PixelBufferRing`] as the target. In the app on macOS, GPUI's
-//! `Window::set_metal_frame_encoder` gives that command buffer, and the view paints the
-//! pixel buffer with `Window::paint_surface`. [`Renderer::render_image`] renders offscreen
-//! into an [`Image`], for tests and screenshots.
-//!
-//! `src/renderer/`, `src/atlas.rs`, and `src/light/` hold the CPU work of both backends.
-//! `backend` is `src/metal_backend/` on macOS and `src/wgpu_backend/` on the other systems.
+//! [`Renderer::new`] uploads a [`Scene`] once. [`Renderer::encode_frame`] encodes one [`Frame`]
+//! into a command buffer, with a BGRA8 pixel buffer of a [`PixelBufferRing`] as the target. In the
+//! app on macOS, GPUI's `Window::set_metal_frame_encoder` gives that command buffer, and the view
+//! paints the pixel buffer with `Window::paint_surface`.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -68,105 +62,44 @@ pub use wgpu_backend::gpu::{
     CommandBufferRef, CommandQueue, Device, PixelBuffer, new_pixel_buffer, read_pixel_buffer,
 };
 
-/// The quality settings of the renderer. If the GPU is too slow, the adaptive quality lowers
-/// them in the order that [`quality`] gives.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
-    /// The size of the 3D render relative to the output, from 0.25 to 1. A render scale
-    /// below 1 draws the scene pass into the top-left part of the render targets (the render
-    /// area), and an upscale pass (or the tone-map pass) samples the render area into the
-    /// output.
+    /// From 0.25 to 1.
     pub render_scale: f32,
-    /// Samples per pixel: 1 or 4. The renderer uses 1 if the GPU has no 4× MSAA.
+    /// 1 or 4. The renderer uses 1 if the GPU has no 4× MSAA.
     pub msaa_samples: u32,
     pub shadows: ShadowQuality,
-    /// The screen-space occlusion of the indirect light: the darker contact of objects,
-    /// shelf backs, and crevices, finer than the baked light. The baked light holds the
-    /// occlusion of shapes of 10 cm and more. The screen-space occlusion adds the finer
-    /// contact: the foot of a chair, the gap between a book and the shelf above it, the back
-    /// corners of a bay, the edge of a rug. It multiplies the indirect light only: the baked
-    /// light (with the light of the lamps) and the reflections of the environment probe and
-    /// the reflection probes. The direct sun keeps its baked shadow; with
-    /// [`Settings::fine_detail`], it also takes the screen-space shadow of the sun. The
-    /// adaptive quality turns it off after the shadows and before the render scale falls.
     pub ambient_occlusion: bool,
-    /// The fine detail of the full quality: the large-scale variation of the materials and
-    /// the screen-space shadow of the sun. The adaptive quality turns it off first, with the
-    /// lens.
     pub fine_detail: bool,
-    /// The occlusion culling of the models and the books behind the walls. It does not change
-    /// the picture: a render with and without it differs by at most 1 of 255 in a few pixels,
-    /// as two renders without it do. On by default.
     pub occlusion_culling: bool,
-    /// The lamps that a frame lights directly, at most [`MAX_LAMPS`]: the nearest to the
-    /// camera. With the baked light they add their highlights.
-    /// The lowest level of the adaptive quality takes 4.
     pub max_lamps: u32,
-    /// The factor of the HDR colour in the tone-map pass, before the curve of `tone_map`.
     pub exposure: f32,
-    /// How much the exposure follows the room of the camera, from 0 (one exposure for the
-    /// whole scene) to 1 (each room exposed for its own light level). It needs the baked
-    /// light and `Scene::interior`.
+    /// From 0 (one exposure for the whole scene) to 1 (each room for its own light level). It needs
+    /// the baked light and `Scene::interior`.
     pub room_metering: f32,
-    /// How much the exposure follows the picture itself, from 0 to 1: a camera that meters
-    /// what it sees, centre-weighted, so that the mean of the view comes to `view_key`. Each
-    /// sample of the metering is clamped, so that a burnt-out window does not count more than
-    /// white. A close view of a dark bay, a view into a dim room, and the book in the hand at
-    /// dusk are then exposed for what they show, as an automatic exposure does it. 0: off.
     pub view_metering: f32,
-    /// The centre-weighted geometric mean of the linear luminance that the view metering
-    /// aims at.
     pub view_key: f32,
     pub tone_map: ToneMap,
-    /// The look of the picture after the exposure: contrast, colour, white balance, vignette,
-    /// and grain. The default changes nothing. The white
-    /// balance and the vignette come before the curve; the saturation of the shadows, the
-    /// saturation, the contrast, and the grain after it. The grain is fixed on the output
-    /// pixels and does not move from frame to frame. The lens comes after the tone map.
     pub grade: Grade,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grade {
-    /// The power of the tone-mapped value (1: none; above 1: more contrast).
     pub contrast: f32,
-    /// The saturation around the luminance (1: none).
     pub saturation: f32,
-    /// The saturation of the darkest tones, from 0 (grey) to 1 (none): the shadows of a
-    /// photograph are less saturated than its middle tones, so that a dark corner of a warm
-    /// room stays a neutral warm, not orange or olive. It fades out from a tone-mapped
-    /// luminance of 0 to 0.12.
     pub shadow_saturation: f32,
-    /// The factors of the linear colour before the tone map.
     pub white_balance: [f32; 3],
-    /// The darkening of the corners, from 0 (none) to 1.
     pub vignette: f32,
-    /// The strength of a fixed sensor grain (0: none; 0.03 is faint).
     pub grain: f32,
-    /// The glow of the bright parts, as the glass of a lens spreads them (0: none; 0.1 is
-    /// soft).
     pub bloom: f32,
-    /// The lateral chromatic aberration: red is this much larger than green at the corners,
-    /// and blue this much smaller (0: none; 0.001 is faint). Where the fringe is less than a
-    /// third of a pixel (the middle of the frame), the lens pass takes one sample of the
-    /// picture.
     pub chromatic_aberration: f32,
-    /// A barrel distortion: the picture at the corners moves this much outward relative to
-    /// the middle (0: none; 0.02 is slight). The picture zooms in so that the corners stay.
     pub distortion: f32,
-    /// The softness of a real lens, in output pixels (0: none; 0.5 is slight): the lens pass
-    /// takes four samples this far apart, so that an edge spreads over about two pixels as
-    /// in a photograph, not one as in a render. It works only at the full render scale:
-    /// below it, the cubic upscale is soft enough.
+    /// In output pixels. It works only at the full render scale: below it, the cubic upscale is
+    /// soft enough.
     pub softness: f32,
 }
 
 impl Grade {
-    /// True if the frame has a lens pass: the bloom, the chromatic aberration, the
-    /// distortion, or the softness is above 0. At a render
-    /// scale below 1, the lens pass replaces the upscale pass (the same cubic samples), so
-    /// there it costs only the bloom chain. At the full render scale it is a pass of its own.
-    /// The adaptive quality turns the lens off first, and it stays off at every lower level.
     pub fn lens(&self) -> bool {
         self.bloom > 0.0
             || self.chromatic_aberration > 0.0
@@ -214,19 +147,13 @@ impl Default for Settings {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShadowQuality {
-    /// 16 filtered taps on a Poisson disc, with a comparison sampler: soft edges. The
-    /// surfaces with a baked light take 4 filtered taps on the corners of a square as wide as
-    /// the disc, and the 16 taps of the disc only where the 4 disagree (the edge of a shadow).
     #[default]
     Soft,
-    /// One filtered tap: hard edges, cheaper.
     Hard,
-    /// No shadows: the sun lights everything that faces it. With the baked light, the
-    /// baked visibility of the sun stays.
     Off,
 }
 
-/// An RGBA8 image in sRGB, rows from the top: the result of an offscreen render.
+/// RGBA8 in sRGB, rows from the top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     pub width: u32,

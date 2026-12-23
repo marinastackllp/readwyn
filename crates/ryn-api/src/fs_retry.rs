@@ -1,23 +1,14 @@
-//! Renames and deletes that wait out a short lock. On Windows, Defender, the Search
-//! indexer, and Explorer can hold a file open for a short time, and a rename or a delete
-//! of the file then fails with a sharing violation. These functions try again for up to
-//! 1 s. On the other systems they make no second try: [`rename_new`] uses its own call of the
-//! system (below), and the other functions are the calls of `std::fs`.
-//! On Windows, and on Linux with glibc and on macOS on a file system that has that call,
-//! [`rename_new`] also never replaces an entry: the check and the rename are one call of
-//! the system.
+//! On Windows, Defender, the Search indexer, and Explorer can hold a file open for a short time,
+//! and a rename or a delete then fails with a sharing violation.
 
 use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// How long a call tries again.
 const LIMIT: Duration = Duration::from_secs(1);
-/// The pause between two tries.
 const PAUSE: Duration = Duration::from_millis(50);
 
-/// Whether an error is a short lock of another program: a sharing or lock violation, or
-/// an access denied of a file that another program deletes.
+/// An access denied also comes from a file that another program deletes.
 #[cfg(windows)]
 fn is_busy(error: &io::Error) -> bool {
     // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
@@ -29,8 +20,6 @@ fn is_busy(_: &io::Error) -> bool {
     false
 }
 
-/// Runs `call` until it works, fails with an error that is not `busy`, or `limit` has
-/// passed. The last error is the result.
 pub fn with_retries<T>(
     limit: Duration,
     pause: Duration,
@@ -46,18 +35,13 @@ pub fn with_retries<T>(
     }
 }
 
-/// `std::fs::rename`, with the tries of a busy file.
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     with_retries(LIMIT, PAUSE, is_busy, || std::fs::rename(from, to))
 }
 
-/// Renames `from` to `to` only if nothing is at `to`, with the tries of a busy file. A name
-/// that is taken at the time of the check gives `AlreadyExists` on each system.
-/// Windows uses `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`, Linux (glibc) uses
-/// `renameat2` with `RENAME_NOREPLACE`, and macOS uses `renamex_np` with `RENAME_EXCL`, so
-/// the check and the rename are one step. On another system (Linux with musl), or on a
-/// file system without that call, the rename comes after a check of `to`, and an entry
-/// that another process makes between the two can be replaced.
+/// The check and the rename are one call of the system. On Linux with musl, and on a file system
+/// without that call, the rename comes after a check of `to`, and an entry that another process
+/// makes between the two can be replaced.
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let taken = || std::fs::symlink_metadata(to).is_ok();
     if taken() {
@@ -70,8 +54,8 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         || rename_no_replace(from, to),
     )
     .map_err(|e| {
-        // A name that another process took during a try: the error of that try can be
-        // another error than "already exists" (a busy file, after its last try).
+        // Another process can take the name during a try, and the error of that try can be another
+        // one than "already exists".
         if taken() {
             io::Error::from(io::ErrorKind::AlreadyExists)
         } else {
@@ -80,7 +64,6 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     })
 }
 
-/// One rename that never replaces `to` ([`rename_new`]), on Unix.
 #[cfg(not(windows))]
 fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos"))]
@@ -109,7 +92,7 @@ fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
             return Ok(());
         }
         let error = io::Error::last_os_error();
-        // A file system without the call: the rename after the check of `to`.
+        // A file system without the call.
         if !matches!(
             error.raw_os_error(),
             Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
@@ -123,9 +106,6 @@ fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to)
 }
 
-/// One rename that never replaces `to` ([`rename_new`]), on Windows. Without
-/// `MOVEFILE_REPLACE_EXISTING`, the move fails if `to` exists, also for a folder
-/// (`ERROR_ALREADY_EXISTS`, `ERROR_FILE_EXISTS`).
 #[cfg(windows)]
 fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     use windows::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
@@ -140,8 +120,8 @@ fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
         )
     };
     moved.map_err(|e| {
-        // An error of Win32 comes as an HRESULT `0x8007xxxx`: its low word is the code of
-        // the error, which `io::Error` maps to its kind.
+        // An error of Win32 comes as an HRESULT `0x8007xxxx`: its low word is the code that
+        // `io::Error` knows.
         let code = e.code().0 as u32;
         let win32 = if code & 0xFFFF_0000 == 0x8007_0000 {
             code & 0xFFFF
@@ -152,12 +132,8 @@ fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     })
 }
 
-/// The absolute form of `path` for a call of Win32, with a prefix of a long path if it
-/// does not fit in a folder name of Win32 (248 characters with the closing zero), as
-/// `std::fs` does: a call without the prefix fails on a long path where long paths are
-/// off. A path with a prefix (`\\?\`, `\??\`) stays as it is, a device path (`\\.\`) gets
-/// `\\?\` in place of `\\.\`, a UNC path (`\\server\share`) gets `\\?\UNC\`, and another
-/// path gets `\\?\`.
+/// A call of Win32 fails on a long path without a prefix where long paths are off. The limit is the
+/// one of a folder name of Win32: 248 characters with the closing zero.
 #[cfg(windows)]
 fn long_path(path: &Path) -> io::Result<std::path::PathBuf> {
     use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
@@ -181,12 +157,10 @@ fn long_path(path: &Path) -> io::Result<std::path::PathBuf> {
     Ok(std::ffi::OsString::from_wide(&long).into())
 }
 
-/// `std::fs::remove_file`, with the tries of a busy file.
 pub fn remove_file(path: &Path) -> io::Result<()> {
     with_retries(LIMIT, PAUSE, is_busy, || std::fs::remove_file(path))
 }
 
-/// `std::fs::remove_dir_all`, with the tries of a busy file.
 pub fn remove_dir_all(path: &Path) -> io::Result<()> {
     with_retries(LIMIT, PAUSE, is_busy, || std::fs::remove_dir_all(path))
 }

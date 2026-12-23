@@ -1,5 +1,3 @@
-//! Text measurement with GPUI's text system, and the element that paints one page.
-
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -22,8 +20,6 @@ use ryn_view::reader::structure::spoken_formulas;
 use super::canvas_a11y::{PageA11y, PageRuns, join_hyphenated, line_pieces};
 use super::shapes::Shapes;
 
-/// The monospace font for code: Menlo of macOS, DejaVu Sans Mono on Linux (the packages
-/// require it), Cascadia Mono on Windows.
 pub(crate) const MONOSPACE: &str = if cfg!(target_os = "macos") {
     "Menlo" // Not UI text: the name of a font family.
 } else if cfg!(windows) {
@@ -32,22 +28,16 @@ pub(crate) const MONOSPACE: &str = if cfg!(target_os = "macos") {
     "DejaVu Sans Mono" // Not UI text: the name of a font family.
 };
 
-/// The monospace font where the system has no [`MONOSPACE`]: Consolas on Windows, which
-/// every Windows has.
 pub(crate) const MONOSPACE_FALLBACK: Option<&str> = if cfg!(windows) {
     Some("Consolas") // Not UI text: the name of a font family.
 } else {
     None
 };
 
-/// The corner radius of the box of a link: its focus ring has this radius plus the gap
-/// and the width of the ring (`design/quire/ReaderLinkFocus.dc.html`). The canvas paints
-/// the ring of `FocusRing.dc.html` outside the box of the text of the focused link, on each
-/// of its lines (`Window::paint_focus_ring`).
 const LINK_RADIUS: f32 = 2.0;
 
-/// The font of a fragment in `family`. Text with a letter space has no ligatures, as a
-/// browser sets it: a ligature is one glyph, so no space can go between its letters.
+/// Text with a letter space has no ligatures: a ligature is one glyph, so no space can go between
+/// its letters.
 pub fn gpui_font(family: &SharedString, fragment: FragmentFont, spacing: Spacing) -> Font {
     let mut out = font(if fragment.monospace {
         SharedString::from(MONOSPACE)
@@ -73,17 +63,11 @@ pub fn gpui_font(family: &SharedString, fragment: FragmentFont, spacing: Spacing
     out
 }
 
-/// The text that [`warm_up`] lays out: the letters, the digits, and the marks of most
-/// pages of a book.
 // Not UI text: a sample text that no one sees.
 const WARM_UP_TEXT: &str = "\u{201c}The quick brown fox, jumping over 12 lazy dogs\u{2014}it was the best of times; it was the worst of times!\u{201d} WHY? 0123456789 (and) [so] on\u{2026}";
 
-/// Lays out [`WARM_UP_TEXT`] in the regular, italic, and bold faces of `family` on a
-/// background thread, outside the line cache of the frame. Reason: the first measure of
-/// the text of a font in a process is slow. On 2026-12-15 in the macOS VM, the first
-/// layout of the first spread of the reader took 21 to 24 ms, and a later one 8 to 12 ms.
-/// The window calls this when it asks the backend to open a book, so the font is warm when
-/// the book arrives (`docs/engine/performance.md`, "Open reader").
+/// The first measure of a font in a process is slow: 21 to 24 ms for the first spread, 8 to 12 ms
+/// later. So the window calls this while the backend opens the book.
 pub fn warm_up(text_system: Arc<WindowTextSystem>, family: &'static str, cx: &App) {
     cx.background_executor()
         .spawn(async move {
@@ -126,26 +110,17 @@ fn byte_index(text: &str, chars: usize) -> usize {
         .map_or(text.len(), |(i, _)| i)
 }
 
-/// The ink of a character above and below the baseline, if the text system knows it.
 type Ink = Option<(f32, f32)>;
 
-/// Text measurement with the window's text system. Widths and font metrics are cached
-/// for the life of the measure.
-///
-/// The layout of a frame measures with the line cache of the frame: the paint of the same
-/// frame finds these lines there. The page counts lay out the whole book between frames
-/// (`set_between_frames`), where a line of the cache stays until the next frame ends, so
-/// they measure outside it (`layout_line_uncached`).
+/// A frame measures with its line cache, because its paint finds the lines there. The page counts
+/// lay out the whole book between frames, where a line stays in the cache until the next frame
+/// ends: they measure outside it.
 pub struct GpuiMeasure {
     text_system: Arc<WindowTextSystem>,
     family: SharedString,
-    /// The spacing of the text that the measure is for: it decides the ligatures. The
-    /// measure gives natural widths; [`ryn_view::reader::layout::Spaced`] adds the spaces.
     spacing: Spacing,
     widths: RefCell<HashMap<(String, FragmentFont, u32), f32>>,
-    /// The ascent and the descent of each font and size (as bits).
     metrics: RefCell<HashMap<(FragmentFont, u32), (f32, f32)>>,
-    /// The ink of each character of a formula that the drawing asks for, at each size.
     inks: RefCell<HashMap<(String, FragmentFont, u32), Ink>>,
     between_frames: Cell<bool>,
 }
@@ -177,8 +152,6 @@ impl GpuiMeasure {
         self.between_frames.set(between);
     }
 
-    /// What `read` gives for the layout of `text`: outside the line cache of the frame
-    /// between frames, and with it in a frame.
     fn measured<R>(
         &self,
         text: &str,
@@ -220,9 +193,8 @@ impl Measure for GpuiMeasure {
         metrics
     }
 
-    /// The ink of one character from the glyph bounds of its font. Only Core Text gives
-    /// them: the text system of GPUI on Linux gives the advance, so a formula there takes
-    /// the measures of the board.
+    /// Only Core Text gives the bounds of the ink: the text system of GPUI on Linux gives the
+    /// advance.
     fn ink(&self, text: &str, font: FragmentFont, size: f32) -> Option<(f32, f32)> {
         if !cfg!(target_os = "macos") {
             return None;
@@ -269,57 +241,34 @@ pub struct PageColors {
     pub rule: Hsla,
 }
 
-/// Paints the text, rules, and marks (highlights, selection) of one page. The element
-/// fills the text column of the page.
 pub struct PageCanvas {
     pub page: Arc<Page>,
     pub family: SharedString,
     pub colors: PageColors,
-    /// Rectangles painted under the text, with their colours.
     pub marks: Vec<(Rect, Hsla)>,
-    /// The extra space of the text. The fragments have it in their widths.
     pub spacing: Spacing,
-    /// The focus of the reader: the screen reader is on this page while the reader has
-    /// the focus. Only the first page of a spread has it.
     pub focus: Option<gpui::FocusHandle>,
-    /// The selected canonical-text range: the screen reader reads it as the selection of
-    /// the page.
     pub selection: Option<std::ops::Range<u32>>,
-    /// The shapes of the lines near the spread (`super::shapes`).
     pub shapes: Rc<RefCell<Shapes>>,
-    /// The chapter of the page and the language of the book: the structure of the page
-    /// for a screen reader (`ryn_view::reader::structure`).
     pub structure: Option<PageStructure>,
-    /// The links of the page in reading order (`ryn_view::reader::links`). A link with a
-    /// focus handle is a tab stop while one of its lines shows.
     pub links: Vec<CanvasLink>,
-    /// What the canvas gives a screen reader: its page, nothing, or the document of the
-    /// whole chapter (`super::canvas_a11y`).
     pub a11y: PageA11y,
-    /// True in the view Scroll: the document has the name of the view, so that the screen
-    /// reader hears that the view scrolls.
     pub scrolls: bool,
-    /// The place that the footer says ("Pages 1 to 2 of 30, 0%"), for the page that holds
-    /// the focus: the description of the document, which Where Am I says.
     pub place: Option<SharedString>,
 }
 
-/// A link of the page, and the focus handle that makes it a tab stop.
 #[derive(Clone)]
 pub struct CanvasLink {
     pub link: PageLink,
     pub focus: Option<gpui::FocusHandle>,
 }
 
-/// What the canvas needs for the structure of its page. It reads it only while a screen
-/// reader reads the window.
 #[derive(Clone)]
 pub struct PageStructure {
     pub chapter: Arc<RenderChapter>,
     pub book_language: Option<SharedString>,
 }
 
-/// The text run of `fragment` in `family`, as the page paints it.
 pub fn fragment_run(
     fragment: &Fragment,
     family: &SharedString,
@@ -352,8 +301,6 @@ pub fn fragment_run(
     text_run
 }
 
-/// The text, the size, and the text run of a glyph run of a formula in `family`, as the
-/// page paints it: without letter space.
 pub fn math_run(
     glyphs: &MathGlyphs,
     family: &SharedString,
@@ -376,7 +323,6 @@ impl IntoElement for PageCanvas {
 }
 
 impl PageCanvas {
-    /// The shape of `fragment`, as the page paints it: from the shapes near the spread.
     pub(super) fn shape(&self, fragment: &Fragment, window: &Window) -> ShapedLine {
         let text_run = fragment_run(fragment, &self.family, &self.colors, self.spacing);
         self.shapes.borrow_mut().shape(
@@ -387,8 +333,6 @@ impl PageCanvas {
         )
     }
 
-    /// Paints the label of a printed note (`ReaderFootnoteEnd.dc.html`, `.fnote .lb`): the
-    /// UI face, weight 600, in accent-ink, without the letter space of the text.
     fn paint_note_label(
         &self,
         marker: &Marker,
@@ -446,7 +390,6 @@ impl PageCanvas {
             color,
             window,
         );
-        // The lines go on over the space to the next word of their run (`Line::rule_gap`).
         if gap > 0.0 {
             Self::paint_lines(
                 fragment,
@@ -461,9 +404,6 @@ impl PageCanvas {
         line
     }
 
-    /// Paints the drawing of a formula: its glyph runs in the reader font, its rules, and
-    /// its shapes, in the colour of the text. A formula has no letter space: its glyphs
-    /// stand where the drawing puts them.
     fn paint_math(
         &self,
         fragment: &Fragment,
@@ -515,10 +455,8 @@ impl PageCanvas {
         }
     }
 
-    /// Paints the glyphs of `line` one by one, each moved by the spaces before it: GPUI
-    /// has no letter spacing. The shaping stays that of the whole fragment, so a script
-    /// that joins its letters and the kerning stay right. `Spacing::before` gives the same
-    /// positions as the measure, so the hit tests and the marks agree with the page.
+    /// GPUI has no letter spacing. The shaping stays that of the whole fragment, so that joined
+    /// scripts and the kerning stay right.
     fn paint_spaced(
         line: &ShapedLine,
         fragment: &Fragment,
@@ -546,11 +484,8 @@ impl PageCanvas {
         }
     }
 
-    /// Paints the lines of `fragment` (under, through, and over the text) from `from` to
-    /// `from + width`, relative to the start of the fragment, at the places of GPUI's own
-    /// lines. If `own` is false, GPUI's shaped line draws the line under and the line through
-    /// the text itself, and only the line over it is left. GPUI has no line over the text: a
-    /// rule of 1 px at the top of the letters.
+    /// The lines stand at the places of GPUI's own lines. If `own` is false, GPUI draws the lines
+    /// under and through the text; it has no line over it.
     fn paint_lines(
         fragment: &Fragment,
         line: &ShapedLine,
@@ -620,8 +555,7 @@ impl Element for PageCanvas {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        // The keys go to the page while one of its links has the focus: the reader hears
-        // Return and the page keys.
+        // The keys go to the page while one of its links has the focus.
         for focus in self.links.iter().filter_map(|l| l.focus.as_ref()) {
             window.set_focus_handle(focus, cx);
         }
@@ -652,14 +586,8 @@ impl Element for PageCanvas {
         for rule in &self.page.rules {
             window.paint_quad(fill(to_bounds(rule), self.colors.rule));
         }
-        // The view Scroll draws pages that reach past the view: their other lines cost
-        // nothing.
         let mask = window.content_mask().bounds;
         let page = self.page.clone();
-        // A screen reader reads the page as a document, line by line, in the structure of
-        // the page (`ryn_view::reader::structure`). Without a screen reader, the paint
-        // builds none of it. In the document of a chapter, the lines of each page are
-        // placed from the text column of their page (`canvas_a11y`).
         let collecting = window.a11y_collecting() && !matches!(self.a11y, PageA11y::Elsewhere);
         let chapter = match &self.a11y {
             PageA11y::Chapter(text) => Some(text.chapter),
@@ -726,8 +654,7 @@ impl Element for PageCanvas {
                 let shape = self.paint_fragment(fragment, origin, baseline, gap, window, cx);
                 shaped.push((fragment, Some(shape)));
             }
-            // The texts of the style of the book (`::before`, `::after`) show, and they are
-            // no text for a screen reader.
+            // The texts of `::before` and `::after` are no text for a screen reader.
             for fragment in &line.generated {
                 let baseline = line.top + line.baseline;
                 let _ = self.paint_fragment(fragment, origin, baseline, 0.0, window, cx);
@@ -745,8 +672,6 @@ impl Element for PageCanvas {
                 runs.push((!pieces.is_empty()).then_some(pieces));
             }
         }
-        // The page that holds the focus of the reader is a tab stop before its links: Tab
-        // and Shift-Tab come back to the text from the bars, not only Escape.
         if let Some(focus) = &self.focus {
             window.insert_tab_stop(focus);
         }
@@ -761,8 +686,6 @@ impl Element for PageCanvas {
     }
 }
 
-/// The box of the text of a link on a line, where the focus ring goes: from the size of
-/// the text above the baseline to a third of it below.
 fn link_text_box(rect: &Rect, line: Option<&Line>) -> Rect {
     let Some(line) = line else {
         return *rect;
@@ -783,9 +706,6 @@ fn link_text_box(rect: &Rect, line: Option<&Line>) -> Rect {
 }
 
 impl PageCanvas {
-    /// Makes each link with a focus handle a tab stop, in reading order, while its first
-    /// line shows, and paints the focus ring around the text of the focused link on each
-    /// of its lines (`design/quire/ReaderLinkFocus.dc.html`).
     fn paint_link_stops(
         &self,
         page: &Page,

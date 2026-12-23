@@ -10,8 +10,6 @@ fn the_default_screens_are_those_of_macos_and_those_of_linux() {
     assert_eq!(screens.len(), 3 + LINUX_SCREENS.len());
 }
 
-/// The access card of Sync shows only in the App Sandbox of macOS: Linux has no state
-/// that draws it.
 #[test]
 fn the_default_screens_leave_out_the_screens_of_macos_only() {
     let script = "x\n    screens=\"${SCREENS:-library sync-access sync}\"\n    y\n";
@@ -29,15 +27,12 @@ fn the_default_list_of_readwyn_vm_is_found() {
     assert!(default_screens(&script).unwrap_or_default().len() > 100);
 }
 
-/// A script without the default list would give only the screens of Linux: the capture
-/// would take 6 screens and pass.
 #[test]
 fn a_script_without_the_default_list_is_an_error() {
     assert!(default_screens("x\n    screens=\"$SCREENS\"\n").is_err());
     assert!(default_screens("").is_err());
 }
 
-/// `THEMES=""` or `SCREENS=""` would ask for no capture, and a capture of nothing passes.
 #[test]
 fn a_capture_of_nothing_is_an_error() {
     let themes = vec!["light".to_owned(), "dark".to_owned()];
@@ -70,14 +65,12 @@ fn a_capture_makes_at_most_five_attempts() {
 
 #[test]
 fn the_status_of_an_unknown_screen_stops_the_attempts() {
-    // `ryn-vnc capture` exits with 3 when the binary does not know a screen.
     assert!(stops_the_attempts(Some(3)));
     for code in [Some(0), Some(1), Some(2), None] {
         assert!(!stops_the_attempts(code), "{code:?}");
     }
 }
 
-/// A folder of the scripts of the app, as `Script Fonts/` of the app: `<script id>/<files>`.
 fn script_fonts_folder(name: &str, files: &[&str]) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "ryn-linux-box-script-fonts-{name}-{}",
@@ -110,8 +103,6 @@ fn the_scripts_of_the_readwyn_fonts_are_the_folders_with_a_font_file() {
     assert_eq!(scripts.unwrap(), ["tamil", "japanese"]);
 }
 
-/// A folder without a font file of a script would give a capture of boxes that passes:
-/// the driver stops before the capture.
 #[test]
 fn a_folder_of_readwyn_fonts_without_a_font_of_a_script_is_an_error() {
     let folder = script_fonts_folder("none", &["NotoSansJP-Regular.ttf", "japanese/notes.txt"]);

@@ -1,7 +1,3 @@
-//! The tab Highlights of the page of a book: the rows of the highlights, their menus, the
-//! page that each row says, the export menu, Open in Notebook, and what a screen reader
-//! hears on the tab.
-
 use crate::common;
 
 use std::collections::{HashMap, HashSet};
@@ -16,7 +12,6 @@ use ryn_ui::window::Menu;
 use ryn_view::reader::model::{CountedChapter, remembered};
 use ryn_view::state::{BookTab, Screen};
 
-/// The page of Middlemarch on its Highlights tab, with the tree for screen readers.
 fn open_tab(
     cx: &mut TestAppContext,
     annotations: Vec<Annotation>,
@@ -37,8 +32,6 @@ fn open_tab(
     (view, vcx)
 }
 
-/// The Highlights tab of a book has an export: Export is a menu button after Copy all. Its
-/// menu says the count and the file of each format, and Escape gives the focus back to it.
 #[test]
 fn the_highlights_tab_of_a_book_has_an_export_menu() {
     let mut cx = TestAppContext::single();
@@ -72,9 +65,6 @@ fn the_highlights_tab_of_a_book_has_an_export_menu() {
     );
 }
 
-/// The colour of a highlight changes on the Highlights tab too. A row of the tab has the
-/// button "Colour: Yellow": its menu opens on the colour, a choice stores it, a screen
-/// reader hears it, and the focus goes back to the button.
 #[test]
 fn a_highlight_row_changes_its_colour_from_its_menu() {
     let mut cx = TestAppContext::single();
@@ -99,7 +89,6 @@ fn a_highlight_row_changes_its_colour_from_its_menu() {
         Some(Toggled::True),
         "the menu opens on Yellow"
     );
-    // Escape closes the menu with no change.
     press(vcx, "escape");
     view.read_with(vcx, |v, _| assert_eq!(v.desk.menu, None));
     assert!(
@@ -136,7 +125,6 @@ fn a_highlight_row_changes_its_colour_from_its_menu() {
     );
 }
 
-/// The Keeper's Almanac (book 3) with `count` highlights of the chapter "The Lamp Room".
 fn keeper(count: usize) -> Fake {
     let mut row = row(3, "The Keeper's Almanac", &["Wren Ashdown"]);
     row.highlights = count as u32;
@@ -154,8 +142,6 @@ fn keeper(count: usize) -> Fake {
     Fake::new(vec![detail])
 }
 
-/// The Highlights tab of the Keeper's Almanac over `books`, with the tree for screen
-/// readers.
 fn open_keeper_highlights(
     cx: &mut TestAppContext,
     books: Fake,
@@ -169,9 +155,6 @@ fn open_keeper_highlights(
     (view, vcx)
 }
 
-/// The rows are in a list that holds only them: Orca counts the place of a row from the
-/// nodes of its parent, and Where Am I on the only highlight said "34 of 34" while the
-/// parent held the chips, the buttons, and the chapter titles too.
 #[test]
 fn the_rows_of_the_highlights_are_a_list_of_their_own() {
     let mut cx = TestAppContext::single();
@@ -210,7 +193,6 @@ fn the_rows_of_the_highlights_are_a_list_of_their_own() {
     }
 }
 
-/// The only highlight of a list says that Return goes to its actions.
 #[test]
 fn the_only_highlight_says_that_return_goes_to_its_actions() {
     let mut cx = TestAppContext::single();
@@ -229,8 +211,6 @@ fn the_only_highlight_says_that_return_goes_to_its_actions() {
     );
 }
 
-/// A book with one yellow highlight at 650 of chapter 1. The core gives it
-/// "about page 2" of 32 pages.
 fn gulls_fake() -> Fake {
     let mut row = row(3, "The Keeper's Almanac", &["Wren Ashdown"]);
     row.highlights = 1;
@@ -249,9 +229,6 @@ fn gulls_fake() -> Fake {
     Fake::new(vec![detail])
 }
 
-/// The reader showed book 3 of the library `home` in a layout of five pages: chapter 0
-/// has one page, and chapter 1 has four pages that start at 0, 300, 600, and 900. The
-/// highlight at 650 is on page 4.
 fn remember_reader_layout() {
     let counted: HashMap<u32, CountedChapter> = [
         (
@@ -286,7 +263,6 @@ fn remember_reader_layout() {
     );
 }
 
-/// The Highlights tab of the book page, with the tree for screen readers.
 fn open_book_highlights(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -301,7 +277,6 @@ fn open_book_highlights(
     (view, vcx)
 }
 
-/// The description of the row of the highlight that starts with "Gulls".
 fn gulls_description(vcx: &mut VisualTestContext) -> Option<String> {
     tree(vcx)
         .values()
@@ -309,8 +284,6 @@ fn gulls_description(vcx: &mut VisualTestContext) -> Option<String> {
         .and_then(|n| n.description().map(str::to_owned))
 }
 
-/// After the reader showed the book, the row says the page of the reader's layout, not
-/// "about page 2" for a highlight that the reader shows on another page.
 #[test]
 fn the_highlights_tab_says_the_page_of_the_last_layout_of_the_reader() {
     let mut cx = TestAppContext::single();
@@ -325,8 +298,6 @@ fn the_highlights_tab_says_the_page_of_the_last_layout_of_the_reader() {
     );
 }
 
-/// Before the reader showed the book in this session, the row says the estimate of the
-/// core.
 #[test]
 fn before_the_reader_showed_the_book_the_highlights_tab_says_the_estimate() {
     let mut cx = TestAppContext::single();
@@ -340,7 +311,6 @@ fn before_the_reader_showed_the_book_the_highlights_tab_says_the_estimate() {
     );
 }
 
-/// Reads the book of the page to the end of its page count, and closes the reader.
 fn read_and_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, private: bool) {
     update(view, vcx, |v, _, cx| v.open_reader_as(private, cx));
     rest(vcx);
@@ -352,8 +322,6 @@ fn read_and_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, pri
     settle(vcx);
 }
 
-/// The page of a book gives the backend the pages of a normal reading only, also if the
-/// user read another book normally after the private reading.
 #[test]
 fn the_page_of_a_book_read_privately_keeps_no_pages_after_a_normal_reading_of_another_book() {
     let mut cx = TestAppContext::single();
@@ -380,8 +348,6 @@ fn the_page_of_a_book_read_privately_keeps_no_pages_after_a_normal_reading_of_an
     assert!(!kept.contains(&read), "the private reading keeps none");
 }
 
-/// The page of a book (Book 3, The Keeper's Almanac) with the tree for screen readers, on
-/// the tab Overview. The focus is where the page puts it.
 fn open_book_page(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -393,9 +359,6 @@ fn open_book_page(
     (view, vcx)
 }
 
-/// The key of a context menu on a highlight of the book screen opens no menu: the focus
-/// goes to the first action of the highlight. The menu of the book ("Read privately") has
-/// no action of the highlight.
 #[test]
 fn the_key_of_a_context_menu_on_a_highlight_goes_to_its_actions_not_to_the_menu_of_the_book() {
     let mut cx = TestAppContext::single();
@@ -418,9 +381,6 @@ fn the_key_of_a_context_menu_on_a_highlight_goes_to_its_actions_not_to_the_menu_
     );
 }
 
-/// After "Open in Notebook", the button is gone, and the focus goes to the view
-/// "Highlights" of the Notebook. Otherwise the focus falls to the window, and the first Tab
-/// goes to the top of the sidebar.
 #[test]
 fn open_in_notebook_gives_the_focus_to_the_view_highlights() {
     let mut cx = TestAppContext::single();
@@ -442,9 +402,6 @@ fn open_in_notebook_gives_the_focus_to_the_view_highlights() {
     );
 }
 
-/// Return on the tab "Highlights" gives the focus to the first highlight, which says its
-/// text and its colour. The list itself has no name, and Orca said only "Readwyn frame" for
-/// it.
 #[test]
 fn return_on_the_tab_highlights_gives_the_focus_to_the_first_highlight() {
     let mut cx = TestAppContext::single();
@@ -475,8 +432,6 @@ fn return_on_the_tab_highlights_gives_the_focus_to_the_first_highlight() {
     );
 }
 
-/// The same with a book without highlights: the focus stays on the tab, and a live status
-/// says that the list is empty. Orca said "Readwyn frame".
 #[test]
 fn return_on_the_tab_highlights_of_a_book_without_highlights_says_that_it_has_none() {
     let mut cx = TestAppContext::single();
@@ -508,8 +463,6 @@ fn return_on_the_tab_highlights_of_a_book_without_highlights_says_that_it_has_no
     );
 }
 
-/// The row says its page in words, and the drawn page "~p. 1" is hidden from the tree: Orca
-/// read it as signs.
 #[test]
 fn the_drawn_page_of_a_highlight_is_hidden_and_the_row_says_the_page_in_words() {
     let mut cx = TestAppContext::single();
@@ -532,15 +485,11 @@ fn the_drawn_page_of_a_highlight_is_hidden_and_the_row_says_the_page_in_words() 
     assert_eq!(gulls.description(), Some("Green highlight, page 2"));
 }
 
-/// The Highlights tab of a book has its own button "Export" (the answers of the owner of
-/// 2026-12-02, `BookHighlightsExport.dc.html`), and "Open in Notebook" no longer says that
-/// the Notebook exports.
 #[test]
 fn the_highlights_tab_of_a_book_has_an_export_button() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_book_highlights(&mut cx, highlights_fake());
     let nodes = tree(vcx);
-    // A button of text has no label of its own: the text in it is its name.
     assert!(
         nodes
             .values()
@@ -554,8 +503,6 @@ fn the_highlights_tab_of_a_book_has_an_export_button() {
     assert_eq!(button.description(), None);
 }
 
-/// Only Return on an empty Highlights tab says "No highlights yet…": an arrow key onto the
-/// tab says only the tab, whose name already says 0.
 #[test]
 fn an_arrow_onto_an_empty_highlights_tab_says_only_the_tab() {
     let mut cx = TestAppContext::single();
@@ -582,9 +529,6 @@ fn an_arrow_onto_an_empty_highlights_tab_says_only_the_tab() {
     assert!(now.iter().any(|s| s == empty), "{now:?}");
 }
 
-/// The live status "No highlights yet…" of an empty Highlights tab draws no frame when its
-/// time ends: the next frame takes it away. A frame for a status that draws nothing was a
-/// frame of an idle screen: if nothing changes, the app does not redraw.
 #[test]
 fn the_end_of_the_status_of_an_empty_highlights_tab_draws_no_frame() {
     let mut cx = TestAppContext::single();
@@ -608,8 +552,6 @@ fn the_end_of_the_status_of_an_empty_highlights_tab_draws_no_frame() {
     assert_eq!(frames.get(), 0, "the window asked for a frame while idle");
 }
 
-/// Return on the Highlights tab puts the focus on the first highlight, and the first
-/// highlight names Open in Notebook, which exports and comes before the list.
 #[test]
 fn the_first_highlight_of_the_tab_says_open_in_notebook() {
     let mut cx = TestAppContext::single();
@@ -636,9 +578,6 @@ fn the_first_highlight_of_the_tab_says_open_in_notebook() {
     );
 }
 
-/// The next highlight takes the place of a deleted one: the second click of a double click
-/// on "Delete highlight" does not delete it too, so Undo restores the one that the user
-/// chose, with its note.
 #[test]
 fn a_double_click_on_delete_deletes_only_that_highlight_and_undo_restores_it() {
     let mut cx = TestAppContext::single();
@@ -664,9 +603,6 @@ fn a_double_click_on_delete_deletes_only_that_highlight_and_undo_restores_it() {
     assert!(shown(vcx).contains(&back), "{:?}", shown(vcx));
 }
 
-/// An Undo that fails says why and keeps Undo, in the Notebook and on the page of a book: the
-/// deleted highlight and its note come back when the user tries again. The message waits for
-/// the user.
 #[test]
 fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     for screen in [Screen::Notebook, Screen::Book] {
@@ -711,7 +647,6 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     }
 }
 
-/// Goes to `screen` with the highlights of Middlemarch.
 fn go_to_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, screen: Screen) {
     if screen == Screen::Notebook {
         update(view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
@@ -725,9 +660,6 @@ fn go_to_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, s
     view.read_with(vcx, |v, _| assert_eq!(v.state.screen, screen));
 }
 
-/// The user deletes a highlight while the Undo of another one runs, and that Undo then fails:
-/// Undo brings back both highlights. The reply of the delete and the reply of the Undo come in
-/// each order.
 #[test]
 fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
     for screen in [Screen::Notebook, Screen::Book] {
@@ -745,8 +677,8 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
         vcx.update(|window, _| window.set_a11y_forced(true));
         go_to_highlights(&view, vcx, screen);
         let before = stored();
-        // The executor of the test chooses the order of the replies. True: the Undo failed
-        // after the delete, so its error is the toast that shows.
+        // The executor of the test chooses the order of the replies. True: the Undo failed after
+        // the delete.
         let mut orders = HashSet::new();
         for round in 1..=8 {
             update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
@@ -760,7 +692,6 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
             let failed_last = view.read_with(vcx, |v, _| v.state.notices.is_error);
             orders.insert(failed_last);
             if failed_last {
-                // The toast of the error stays, and the newer Undo waits as long.
                 vcx.executor().advance_clock(Duration::from_secs(20));
                 settle(vcx);
             }
@@ -787,8 +718,6 @@ fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
     }
 }
 
-/// The toast of a newer delete does not end an Undo that failed: it shows again after that
-/// toast, with its error. Dismiss gives up only the Undo of the toast that shows.
 #[test]
 fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
     let mut cx = TestAppContext::single();
@@ -806,7 +735,7 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
 
     *fails.lock().unwrap() = true;
     update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
-    // Not a click: the pointer or the focus on the toast would keep the next toast too.
+    // No click: the pointer or the focus on the toast would keep the next toast too.
     update(&view, vcx, |v, _, cx| v.undo_delete(cx));
     assert_eq!(toast(vcx), failed);
     update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
@@ -819,8 +748,6 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
     assert_eq!(toast(vcx), (None, false), "the user gave up the Undo");
 }
 
-/// A delete in the window without a failure: its Undo ends after the time of its toast, also
-/// if a book opens over the toast.
 #[test]
 fn the_undo_of_a_delete_ends_after_its_time_under_a_reader() {
     for screen in [Screen::Notebook, Screen::Book] {

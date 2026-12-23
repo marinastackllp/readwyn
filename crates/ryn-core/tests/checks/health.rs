@@ -1,6 +1,3 @@
-//! Library health: the review of "Add books", the duplicates panel, the merge, and the
-//! fixes.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -17,7 +14,6 @@ use ryn_api::{
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
 use support::Env;
 
-/// A text of `count` words that does not repeat in runs.
 fn prose(seed: u64, count: usize) -> Vec<String> {
     const WORDS: [&str; 24] = [
         "river", "lamp", "stone", "quiet", "window", "harbour", "letter", "winter", "garden",
@@ -315,8 +311,6 @@ fn a_merge_gives_the_kept_book_the_shelves_the_reads_and_the_highlights_of_both(
     );
 }
 
-/// The other copy has reading data, but no read, no highlight, and no shelf: the plan of the
-/// sheet names each value that the merge brings, and no value that the kept book has.
 #[test]
 fn the_plan_of_a_merge_names_the_reading_data_that_the_kept_book_gets() {
     let env = Env::new();
@@ -417,8 +411,6 @@ fn a_merge_of_two_files_of_one_format_keeps_the_chosen_file() {
     assert_eq!(original.content_hash, chosen);
 }
 
-/// The kept book has only a PDF, and the other book has the only EPUB. A merge that takes the
-/// EPUB from the kept book is an error, and nothing changes.
 #[test]
 fn a_merge_that_takes_a_file_from_a_kept_book_without_it_is_refused() {
     let env = Env::new();
@@ -553,8 +545,6 @@ fn use_one_name_gives_every_book_the_chosen_spelling() {
         "c.epub",
         &BookSpec::new("Unfinished Tales", "Tolkien, J.R.R."),
     );
-    // "Add books" stores a name "Last, First" of a file first name first, and Edit details
-    // keeps a typed name as it is: the book gets its sort-form spelling back.
     let sort_form = BookEdit {
         authors: Some(vec!["Tolkien, J.R.R.".to_owned()]),
         ..BookEdit::default()
@@ -701,7 +691,6 @@ fn the_findings_of_a_check_list_its_ignored_findings_for_show_again() {
         !ignored[0].1.is_empty(),
         "the ignored finding keeps its detail"
     );
-    // "Show again".
     env.core
         .ignore_finding(&lib, book, Check::Case, false)
         .unwrap();
@@ -723,7 +712,6 @@ fn undo_of_not_duplicates_shows_the_group_again() {
         .collect();
     env.core.set_not_duplicates(&lib, &ids).unwrap();
     assert_eq!(env.core.library_health(&lib).unwrap().duplicate_count, 0);
-    // The Undo names the books in any order.
     let reversed: Vec<BookId> = ids.iter().rev().copied().collect();
     env.core.undo_not_duplicates(&lib, &reversed).unwrap();
     let health = env.core.library_health(&lib).unwrap();
@@ -749,7 +737,6 @@ fn undo_of_not_duplicates_needs_two_books_and_keeps_the_mark_of_the_pair() {
             .undo_not_duplicates(&lib, &[BookId(1), BookId(1)])
             .is_err()
     );
-    // The books of another set: the mark of the pair stays.
     env.core
         .undo_not_duplicates(&lib, &[BookId(1), BookId(2), BookId(3)])
         .unwrap();
@@ -773,8 +760,6 @@ fn the_fields_that_count_change_missing_details() {
         .core
         .health_findings(&lib, Check::MissingDetails)
         .unwrap();
-    // The defaults are the fields that a fetch can fill: the published date counts no
-    // longer (`DetailField::fetched`).
     let detail = &findings.findings[0].detail;
     assert!(
         detail.starts_with("No cover, description, ISBN") && !detail.contains("published"),

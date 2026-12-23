@@ -1,5 +1,3 @@
-//! The area trait `OfflineCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl OfflineCalls for Core {

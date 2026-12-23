@@ -1,7 +1,3 @@
-//! A kept spine image whose write stopped (a kill, a power loss, a cache folder that went
-//! away) leaves a temporary file in the folder of the kept spine images. The next start of
-//! the core removes it.
-
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -37,7 +33,6 @@ fn the_start_removes_a_temporary_spine_image_of_a_stopped_process() {
     let paths = crate::config::Paths::for_home(dir.path());
     let folder = paths.spine_images();
     fs::create_dir_all(&folder).unwrap();
-    // The process 999999999 does not run.
     let stopped = folder.join(".abc.jpg.999999999-1.tmp");
     fs::write(&stopped, b"part of an image").unwrap();
     let running = folder.join(ryn_api::fs_temp::temporary_name("def.jpg"));

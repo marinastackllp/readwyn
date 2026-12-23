@@ -29,8 +29,6 @@ fn a_percent_sign_before_a_multibyte_character_stays() {
         parse_form("a=%xÄ&b=1"),
         [("a".into(), "%xÄ".into()), ("b".into(), "1".into())]
     );
-    // Only two hex digits are an escape: a sign is not a digit, and `+` stays a
-    // space.
     assert_eq!(percent::decode_form("%+1"), "% 1");
 }
 
@@ -159,8 +157,6 @@ fn a_read_error_of_the_body_reaches_the_reader() {
     assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
 }
 
-/// The real client streams the body. The server is a socket on this computer, so the
-/// test makes no call to the network.
 #[test]
 fn a_download_of_the_real_client_streams_the_body() {
     use std::io::Write;
@@ -189,8 +185,6 @@ fn a_download_of_the_real_client_streams_the_body() {
     server.join().unwrap();
 }
 
-/// The client uses the crypto of aws-lc-rs, which the protocol uses too
-/// (`ryn_protocol::tls`): the app links one crypto library, not also ring.
 #[test]
 fn the_client_uses_the_crypto_of_aws_lc_rs() {
     let client = UreqClient::default();
@@ -206,9 +200,6 @@ fn the_client_uses_the_crypto_of_aws_lc_rs() {
     }
 }
 
-/// Both agents of the client of the app send https only and follow no redirect themselves:
-/// the client follows each redirect by its policy (`redirect_allowed`), and ureq checks the
-/// scheme of each call.
 #[test]
 fn sec_the_client_of_the_app_sends_https_only_and_follows_redirects_by_its_policy() {
     let client = UreqClient::default();
@@ -227,9 +218,6 @@ fn sec_the_client_of_the_app_sends_https_only_and_follows_redirects_by_its_polic
     }
 }
 
-/// A host that sends the head of an answer and part of its body, then nothing, with the
-/// connection open. After the stall time the download fails, and the client closes the
-/// connection: no thread stays in a read of the socket.
 #[test]
 fn sec_a_stalled_download_closes_its_connection() {
     use std::io::Write;
@@ -244,8 +232,6 @@ fn sec_a_stalled_download_closes_its_connection() {
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n0123456789")
             .unwrap();
         stream.flush().unwrap();
-        // The client closes the connection: a read ends with 0 bytes or an error other
-        // than the time limit of this read.
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
@@ -269,9 +255,6 @@ fn sec_a_stalled_download_closes_its_connection() {
     server.join().unwrap();
 }
 
-/// A request with a small limit keeps no more of the body than its limit: a larger body
-/// fails the request, and a body within the limit reads whole. The server is a socket on
-/// this computer, so the test makes no call to the network.
 #[test]
 fn sec_a_request_with_a_limit_fails_on_a_larger_body() {
     use std::io::Write;
@@ -310,7 +293,6 @@ fn the_limit_of_a_request_is_at_most_the_body_limit() {
     assert_eq!(Request::get("https://example.test/").limit(10).limit, 10);
 }
 
-/// An answer 416 with the header `Content-Range` `content_range`.
 fn unsatisfiable(content_range: Option<&str>) -> Download {
     Download {
         status: 416,

@@ -1,6 +1,3 @@
-//! ⌘V (Ctrl+V) in the sheet "Edit details" while a text field has the focus: an image of the
-//! clipboard is the new cover, and a text goes into the field.
-
 use crate::common;
 
 use common::*;
@@ -14,13 +11,11 @@ fn the_paste_key_in_a_field_of_the_sheet_takes_an_image_as_the_cover() {
     let sources = books.cover_sources.clone();
     let (view, vcx) = open_page(&mut cx, books);
     press(vcx, &shortcut("cmd-e"));
-    // The focus is in the field Title.
     vcx.simulate_input("New ");
     settle(vcx);
     let title = view.read_with(vcx, |v, _| v.edit_form().unwrap().values.title.clone());
     assert!(title.contains("New "), "{title:?}");
 
-    // Not a real image: the backend of the test does not read it.
     let png = b"png".to_vec();
     vcx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(
         ImageFormat::Png,
@@ -42,7 +37,6 @@ fn the_paste_key_in_a_field_of_the_sheet_keeps_the_cover_for_a_text() {
     let sources = books.cover_sources.clone();
     let (view, vcx) = open_page(&mut cx, books);
     press(vcx, &shortcut("cmd-e"));
-    // Nothing on the clipboard: the field says nothing about a missing image.
     press(vcx, &shortcut("cmd-v"));
     let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
     assert_eq!(message, None);

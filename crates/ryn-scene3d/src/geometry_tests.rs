@@ -53,7 +53,6 @@ fn the_grain_of_a_board_runs_along_its_length() {
         [1.0; 3],
         false,
     );
-    // On the top face (+y, the 5th face), v spans the length 0.86.
     let top: Vec<[f32; 2]> = (16..20).map(|i| m.uvs[i]).collect();
     let span_v = top.iter().map(|t| t[1]).fold(f32::MIN, f32::max)
         - top.iter().map(|t| t[1]).fold(f32::MAX, f32::min);
@@ -88,16 +87,12 @@ fn hashes_spread_over_zero_to_one() {
     assert!((mean - 0.5).abs() < 0.05);
 }
 
-/// A box in front of a face cuts it, and the piece behind the box is left out: the edge of
-/// a hidden piece drew a bright line in the plane of the wall. A box that meets the wall from
-/// behind cuts only the back: its cut showed as a strip on the front.
 #[test]
 fn a_box_before_a_face_hides_a_piece_and_does_not_cut_the_other_side() {
     let uv = Uv::Metres {
         size: 1.0,
         offset: [0.0; 2],
     };
-    // A wall of 4 × 3 m along x; a partition meets it on the side +z.
     let mut m = plain();
     aabb_cut(
         &mut m,
@@ -122,8 +117,6 @@ fn a_box_before_a_face_hides_a_piece_and_does_not_cut_the_other_side() {
     assert_eq!(faces(0.0), [(0.0, 4.0)]);
 }
 
-/// The end of a shelf against the side of its bay is left out: nobody sees it, and it took a
-/// chart of the light map. The front of the shelf and an end in the open stay.
 #[test]
 fn a_face_against_a_solid_box_is_left_out() {
     let shelf = (Vec3::new(0.02, 1.0, 0.0), Vec3::new(0.9, 1.02, 0.3));
@@ -144,7 +137,6 @@ fn a_face_against_a_solid_box_is_left_out() {
     assert!(m.indices.iter().all(|i| (*i as usize) < m.positions.len()));
 }
 
-/// The bands of a face share its corners with it: the face is one chart of the light map.
 #[test]
 fn a_banded_face_is_one_piece() {
     let mut m = plain();
@@ -169,8 +161,6 @@ fn a_banded_face_is_one_piece() {
     assert_eq!(tints.iter().filter(|t| **t == gold).count(), 8);
 }
 
-/// Each triangle of a bent board faces the way of its normals, outward, and the curve of its
-/// long faces has no step of the normal: no flat pieces show in the back of a chair.
 #[test]
 fn a_bent_board_is_smooth_and_faces_outward() {
     let path: Vec<Vec3> = (0..=16)

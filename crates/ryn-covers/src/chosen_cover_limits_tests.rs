@@ -1,7 +1,3 @@
-//! A cover that the user chooses or pastes: a large PNG is scaled down while it decodes, a
-//! GIF becomes a PNG of its first frame on its logical screen, the bytes after an image go,
-//! and an image whose data is cut is refused.
-
 use super::*;
 
 const PACKAGE: &[u8] = b"PK\x03\x04 META-INF/container.xml";
@@ -36,7 +32,6 @@ fn a_png_over_the_pixel_limit_is_scaled_down_while_it_decodes() {
     let cover = checked_image(&png).unwrap();
     assert_eq!(cover.extension, "png");
     assert!(u64::from(cover.width) * u64::from(cover.height) <= crate::MAX_CHOSEN_COVER_PIXELS);
-    // Blocks of 2 x 2 pixels.
     assert_eq!((cover.width, cover.height), (2500, 2000));
     let header = ryn_formats::raster::header(&cover.bytes).unwrap();
     assert_eq!((header.width, header.height), (2500, 2000));
@@ -50,7 +45,6 @@ fn a_gif_frame_outside_its_screen_becomes_a_png_of_the_screen() {
         image::Rgba([200, 100, 50, 255]),
     ));
     let mut gif = encoded(&frame, image::ImageFormat::Gif);
-    // The logical screen of 1 x 1 pixel.
     gif[6..10].copy_from_slice(&[1, 0, 1, 0]);
     let cover = checked_image(&gif).unwrap();
     assert_eq!(cover.extension, "png");

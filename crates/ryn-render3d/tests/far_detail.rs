@@ -1,16 +1,8 @@
-//! The far detail of the dense models: a dense mesh lit by the probes draws a part of its
-//! triangles where its cells cover less than a pixel, and it looks the same. Offscreen
-//! renders open no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     Camera, Frame, FrameStats, Image, LightBake, Material, Mesh, MeshLighting, Renderer, Scene,
     Settings, ShadowQuality,
 };
 
-/// A sphere of 256 × 512 quads (262,144 triangles), 1 m across, at `center`: a dense
-/// model, white and emissive, so that the light does not change its pixels.
 fn scene(center: [f32; 3]) -> Scene {
     let (rings, segments, r) = (256u32, 512u32, 0.5f32);
     let mut mesh = Mesh {
@@ -111,7 +103,6 @@ fn a_near_dense_model_draws_all_its_triangles() {
 
 #[test]
 fn a_far_dense_model_draws_a_part_of_its_triangles_and_looks_the_same() {
-    // 30 m away, a cell of 2 cm covers less than a pixel of this lens.
     let (scene, camera) = camera(30.0);
     let (far, stats) = render(&scene, camera, true, "far-detail-far");
     assert!(
@@ -119,7 +110,6 @@ fn a_far_dense_model_draws_a_part_of_its_triangles_and_looks_the_same() {
         "{} of {TRIANGLES} triangles",
         stats.mesh_triangles
     );
-    // Without the bake, the renderer has no far detail: the whole sphere.
     let (full, stats) = render(&scene, camera, false, "far-detail-full");
     assert_eq!(stats.mesh_triangles, TRIANGLES);
     let lit = |i: &Image| {

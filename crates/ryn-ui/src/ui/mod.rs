@@ -1,7 +1,3 @@
-//! The components of the screens, drawn in the active theme: text styles, buttons,
-//! tabs, checkboxes, switches, progress lines, covers, menus. Each one follows its
-//! class in the design system's `quire.css`.
-
 use gpui::{
     AnyElement, Bounds, Corners, Div, FontWeight, Hsla, InteractiveElement, IntoElement,
     ParentElement, Pixels, SharedString, Styled, div, px,
@@ -47,8 +43,6 @@ pub trait TextStyled: Styled + Sized {
             .font_weight(FontWeight(weight))
     }
 
-    /// Tabular figures (`.tnum` of `quire.css`): each digit is as wide as the others, so
-    /// that numbers under each other line up and a count that changes does not move.
     fn tnum(mut self) -> Self {
         let style = self.text_style().get_or_insert_with(Default::default);
         style.font_features = Some(tabular_figures());
@@ -69,10 +63,8 @@ fn tabular_figures() -> gpui::FontFeatures {
     gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// The fill of a row of a list that scrolls in a round box, as the first child of the row.
-/// The parent is `relative()`. The box clips to a rectangle, so the fill takes the
-/// round corners of the box where the row shows at its top or its bottom, at each scroll
-/// offset. `radius` is the radius of the box less its line of 1 px.
+/// The box clips to a rectangle, so the fill rounds its own corners. The parent is `relative()`.
+/// `radius` is the radius of the box less its line of 1 px.
 pub fn row_wash(color: crate::theme::Rgba, radius: f32) -> impl IntoElement {
     gpui::canvas(
         |_, _, _| (),
@@ -90,8 +82,6 @@ pub fn row_wash(color: crate::theme::Rgba, radius: f32) -> impl IntoElement {
     .inset_0()
 }
 
-/// The part of `row` inside `clip`, and the radii of its corners: `radius` where the part
-/// ends at the top or the bottom of `clip`.
 fn wash_shape(
     row: Bounds<Pixels>,
     clip: Bounds<Pixels>,
@@ -111,7 +101,6 @@ fn wash_shape(
     (shown, corners)
 }
 
-/// A screen title.
 pub fn display(t: &Theme, text: &str) -> Div {
     let style = t.text.display;
     div()
@@ -130,7 +119,6 @@ pub fn label(t: &Theme, text: &str) -> Div {
         .child(style.set(text))
 }
 
-/// Secondary text.
 pub fn meta(t: &Theme) -> Div {
     div()
         .font_family(t.text.body.family)
@@ -139,7 +127,6 @@ pub fn meta(t: &Theme) -> Div {
         .text_color(c(t.colors.ink_2))
 }
 
-/// Text in the number face at `size`, in the number weight.
 pub fn number(t: &Theme, size: f32) -> Div {
     div()
         .tnum()
@@ -148,7 +135,6 @@ pub fn number(t: &Theme, size: f32) -> Div {
         .font_weight(FontWeight(t.text.number.weight))
 }
 
-/// Text in the number face at `size`, in the body weight.
 pub fn number_meta(t: &Theme, size: f32) -> Div {
     div()
         .tnum()
@@ -158,9 +144,7 @@ pub fn number_meta(t: &Theme, size: f32) -> Div {
         .text_color(c(t.colors.ink_2))
 }
 
-/// The toolbar of a screen (`.tb`).
 pub fn toolbar(t: &Theme, line: bool) -> Div {
-    // On Linux, the empty parts of the toolbar move the window (`crate::chrome`).
     let d = crate::chrome::drag_area(div())
         .h(px(52.))
         .flex_none()
@@ -176,7 +160,6 @@ pub fn toolbar(t: &Theme, line: bool) -> Div {
     }
 }
 
-/// The title of a screen in its toolbar (`.h1`).
 pub fn h1(t: &Theme, text: &str) -> Div {
     div()
         .flex_none()
@@ -186,7 +169,6 @@ pub fn h1(t: &Theme, text: &str) -> Div {
         .child(text.to_owned())
 }
 
-/// A section title (`.h2`).
 pub fn h2(t: &Theme, text: &str) -> Div {
     div()
         .type_style(&crate::theme::ty::H2)
@@ -194,7 +176,6 @@ pub fn h2(t: &Theme, text: &str) -> Div {
         .child(text.to_owned())
 }
 
-/// A small heading (`.h3`).
 pub fn h3(t: &Theme, text: &str) -> Div {
     div()
         .type_style(&crate::theme::ty::H3)
@@ -202,7 +183,6 @@ pub fn h3(t: &Theme, text: &str) -> Div {
         .child(text.to_owned())
 }
 
-/// Secondary text (`.sm.muted`).
 pub fn sm(t: &Theme) -> Div {
     div()
         .text_size(px(12.5))
@@ -210,12 +190,7 @@ pub fn sm(t: &Theme) -> Div {
         .text_color(c(t.colors.ink_2))
 }
 
-/// An old value, struck through (`s.old`, `.was s`): the text and its line in `ink-2`. A
-/// site can give the text another colour, and the line stays `ink-2`: the old rating
-/// "★★★★" of `SyncReview.dc.html` keeps the colour of the stars (`style="color:
-/// var(--star)"`), and `s.old { text-decoration-color: var(--ink-2) }` keeps the line.
-/// `text_decoration_color` of GPUI colours an underline, not the line through, so the
-/// colour goes into the strikethrough itself.
+/// GPUI's `text_decoration_color` colours an underline, not the line through.
 pub fn struck(t: &Theme, text: &str) -> Div {
     let ink_2 = c(t.colors.ink_2);
     let mut old = div()
@@ -246,7 +221,6 @@ pub trait OptionalChild: ParentElement + Sized {
 
 impl<T: ParentElement + Sized> OptionalChild for T {}
 
-/// True if `text` in the face fits in `width` on one line.
 pub fn fits(
     window: &gpui::Window,
     text: &str,
@@ -258,8 +232,6 @@ pub fn fits(
     text_width(window, text, family, size, weight) <= width
 }
 
-/// The width of `text` in the face on one line. The shaped line uses the fallback faces,
-/// so text in any script measures as it draws.
 pub fn text_width(
     window: &gpui::Window,
     text: &str,
@@ -270,7 +242,6 @@ pub fn text_width(
     font_width(window, text, family_font(family, weight), size)
 }
 
-/// [`text_width`] of a text with tabular figures ([`TextStyled::tnum`]).
 pub fn tabular_width(
     window: &gpui::Window,
     text: &str,
@@ -311,13 +282,10 @@ fn font_width(window: &gpui::Window, text: &str, font: gpui::Font, size: f32) ->
     f32::from(line.width)
 }
 
-/// How many of the longest texts of a column [`widest_text`] measures: the widest text is
-/// nearly always among the longest by letters, and a library of thousands of books does
-/// not measure each of its titles.
+/// The widest text is nearly always among the longest by letters, and a large library does not
+/// measure each title.
 pub const MEASURED_TEXTS: usize = 24;
 
-/// The width of the widest of `texts` in the face on one line. Only the
-/// [`MEASURED_TEXTS`] longest texts by letters are measured.
 pub fn widest_text(
     window: &gpui::Window,
     texts: Vec<String>,
@@ -328,7 +296,6 @@ pub fn widest_text(
     widest_of(texts, |text| text_width(window, text, family, size, weight))
 }
 
-/// [`widest_text`] of texts with tabular figures ([`TextStyled::tnum`]).
 pub fn widest_tabular(
     window: &gpui::Window,
     texts: Vec<String>,
@@ -351,10 +318,6 @@ fn widest_of(mut texts: Vec<String>, measure: impl Fn(&str) -> f32) -> f32 {
         .fold(0., f32::max)
 }
 
-/// The width of the widest part of `text` that a line never breaks inside
-/// (`ryn_text::line_break::unbreakable_parts`), in the face on one line: the narrowest
-/// column in which `text` wraps without a break inside a word. A Japanese text is not one
-/// long word.
 pub fn widest_word_width(
     window: &gpui::Window,
     text: &str,
@@ -368,10 +331,8 @@ pub fn widest_word_width(
         .fold(0., f32::max)
 }
 
-/// The keyboard focus ring. GPUI has no outline, so the ring is a box over the element's
-/// parent, which must be relative. GPUI draws the ring of other elements itself
-/// ([`crate::theme::focus_ring`]). A cover draws the ring with this, because the tile is
-/// wider than the cover.
+/// The parent must be relative. Only a cover needs this, because its tile is wider than the cover:
+/// GPUI draws the ring of the other elements.
 pub fn focus_ring(t: &Theme, radius: f32) -> Div {
     div()
         .absolute()
@@ -384,12 +345,10 @@ pub fn focus_ring(t: &Theme, radius: f32) -> Div {
         .border_color(c(t.colors.accent_line))
 }
 
-/// A hairline rule (`border-top: 1px solid var(--line)`).
 pub fn rule(t: &Theme) -> Div {
     div().h(px(1.)).flex_none().bg(c(t.colors.line))
 }
 
-/// The thin upright line between two groups of a bar (`.vsep`).
 pub fn vsep(t: &Theme) -> Div {
     div()
         .debug_selector(|| "vsep".into())
@@ -400,10 +359,8 @@ pub fn vsep(t: &Theme) -> Div {
         .bg(c(t.colors.line))
 }
 
-/// The width of the label column of a detail row (`.dl`).
 pub const DL_LABEL: f32 = 150.0;
 
-/// A row of details (`.dl`).
 pub fn dl_row(t: &Theme, label: &str, value: impl IntoElement, action: Option<AnyElement>) -> Div {
     div()
         .flex()
@@ -424,7 +381,6 @@ pub fn dl_row(t: &Theme, label: &str, value: impl IntoElement, action: Option<An
         .when_some_child(action.map(|a| div().flex_none().child(a)))
 }
 
-/// A list with a frame (`.lst`).
 pub fn list(t: &Theme) -> Div {
     div()
         .flex()
@@ -435,7 +391,6 @@ pub fn list(t: &Theme) -> Div {
         .overflow_hidden()
 }
 
-/// A row of a list (`.lst .row`).
 pub fn list_row(t: &Theme, first: bool) -> Div {
     let row = div()
         .flex()
@@ -450,7 +405,6 @@ pub fn list_row(t: &Theme, first: bool) -> Div {
     }
 }
 
-/// The text column of a list row (`.row .tx`).
 pub fn row_text() -> Div {
     div().flex_1().min_w_0().flex().flex_col()
 }

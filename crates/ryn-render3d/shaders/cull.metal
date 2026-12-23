@@ -1,14 +1,5 @@
-// The occlusion culling: each box that passed the
-// frustum test of the CPU is tested against the depth of the occluders (the walls, the
-// floors, and the furniture of the light map), drawn at an eighth of the output. A box
-// whose nearest point lies behind the farthest occluder over its rectangle (one texel wider
-// on each side) is not drawn: a model gets an instance count of 0, a chunk of books does not
-// go into the list of the visible books.
-
 #include "common.h"
 
-// One box to test. kind 0: a mesh, `a` is its indirect draw; kind 1: a chunk of books, `a`
-// is its first book and `b` the number of books.
 struct CullObject {
   float4 lo;
   float4 hi;
@@ -20,13 +11,12 @@ struct CullObject {
 
 struct CullParams {
   float4x4 view_proj;
-  uint2 size; // the texels of the occluder depth
-  uint count; // the boxes
+  uint2 size;
+  uint count;
   uint pad;
 };
 
-// The arguments of an indexed indirect draw (MTLDrawIndexedPrimitivesIndirectArguments),
-// padded to 32 bytes.
+// The layout of MTLDrawIndexedPrimitivesIndirectArguments, padded to 32 bytes.
 struct MeshArgs {
   uint index_count;
   uint instance_count;
@@ -36,7 +26,6 @@ struct MeshArgs {
   uint pad[3];
 };
 
-// The largest rectangle (in texels) that the test reads; a larger box is drawn.
 #define CULL_MAX_TEXELS 1024u
 
 inline bool cull_visible(float3 lo, float3 hi, constant CullParams &p, depth2d<float, access::read> occ) {
@@ -46,7 +35,6 @@ inline bool cull_visible(float3 lo, float3 hi, constant CullParams &p, depth2d<f
   for (uint k = 0; k < 8u; k++) {
     float3 c = float3((k & 1u) ? hi.x : lo.x, (k & 2u) ? hi.y : lo.y, (k & 4u) ? hi.z : lo.z);
     float4 q = p.view_proj * float4(c, 1.0);
-    // A corner at or behind the camera: the box reaches the camera, draw it.
     if (q.w < 1e-3) {
       return true;
     }
@@ -58,7 +46,6 @@ inline bool cull_visible(float3 lo, float3 hi, constant CullParams &p, depth2d<f
   mn = clamp(mn, -1.0, 1.0);
   mx = clamp(mx, -1.0, 1.0);
   float2 size = float2(p.size);
-  // Screen y points down: the top of the box (mx.y) is the smaller row.
   int2 a = int2(floor(float2(mn.x * 0.5 + 0.5, 0.5 - mx.y * 0.5) * size)) - 1;
   int2 b = int2(floor(float2(mx.x * 0.5 + 0.5, 0.5 - mn.y * 0.5) * size)) + 1;
   a = clamp(a, int2(0), int2(p.size) - 1);
@@ -66,7 +53,7 @@ inline bool cull_visible(float3 lo, float3 hi, constant CullParams &p, depth2d<f
   if (uint(b.x - a.x + 1) * uint(b.y - a.y + 1) > CULL_MAX_TEXELS) {
     return true;
   }
-  // Reverse Z: a larger depth is nearer. The farthest occluder over the rectangle.
+  // Reverse Z: a larger depth is nearer.
   float far_depth = 1.0;
   for (int y = a.y; y <= b.y; y++) {
     for (int x = a.x; x <= b.x; x++) {
@@ -88,8 +75,6 @@ kernel void cull_kernel(device const CullObject *objects [[buffer(0)]], constant
   if (o.kind == 0u) {
     mesh_args[o.a].instance_count = visible ? 1u : 0u;
   } else if (visible) {
-    // The spine draw and the body draw (MTLDrawPrimitivesIndirectArguments, 4 words each)
-    // draw the same list.
     uint base = atomic_fetch_add_explicit(&book_args[1], o.b, memory_order_relaxed);
     atomic_fetch_add_explicit(&book_args[5], o.b, memory_order_relaxed);
     for (uint k = 0; k < o.b; k++) {

@@ -1,5 +1,3 @@
-//! The state of a layout while a tier builds it, and the helpers that the tiers share.
-
 use ryn_api::Library3dBook;
 
 use crate::movement::{EYE, Pose, Rise, Solid, Vec3};
@@ -18,14 +16,9 @@ pub(crate) const fn v(x: f64, y: f64, z: f64) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// What the routes of a tier need to know of its space.
 #[derive(Debug, Clone)]
 pub(crate) enum Shape {
-    /// One room (the nook and the home library): the view of a book is straight in front
-    /// of its bay, `view_distance` from the front.
-    Room {
-        view_distance: f64,
-    },
+    Room { view_distance: f64 },
     Gallery(GalleryShape),
     Hall(Box<HallShape>),
 }
@@ -35,7 +28,7 @@ pub(crate) struct Draft<'a> {
     pub order: &'a [Shelved],
     pub items: &'a [Item],
     pub bays: Vec<Bay>,
-    /// The place of each book, in shelf order.
+    /// In shelf order.
     pub placed: Vec<Placed>,
     pub labels: Vec<Label>,
     pub bookends: Vec<Bookend>,
@@ -46,7 +39,6 @@ pub(crate) struct Draft<'a> {
     pub objects: Vec<ObjectSlot>,
     pub arch: Architecture,
     pub solids: Vec<Solid>,
-    /// The boxes that hide what is behind them from a pick.
     pub occluders: Vec<(Vec3, Vec3)>,
     pub spawn: Pose,
     pub views: Vec<(&'static str, Pose)>,
@@ -101,7 +93,6 @@ impl<'a> Draft<'a> {
             .collect()
     }
 
-    /// The camera of a player whose feet are at (x, y, z).
     pub fn pose(&self, x: f64, y: f64, z: f64, yaw: f64, pitch: f64) -> Pose {
         Pose {
             eye: v(x, y + EYE, z),
@@ -110,9 +101,6 @@ impl<'a> Draft<'a> {
         }
     }
 
-    /// A piece of furniture with its back to a wall: `position` is the middle of its foot,
-    /// `facing` a multiple of a quarter turn, `size` its width, height, and depth. The solid
-    /// covers it and `reach` metres in front of it (the chair of a desk).
     pub fn against_wall(
         &mut self,
         kind: super::scene::FurnitureKind,
@@ -156,7 +144,6 @@ impl<'a> Draft<'a> {
         self.solids.push(Solid::ramp(min, max, rise, low_top));
     }
 
-    /// A small brass label on the edge of a shelf, `width` wide, its middle at `x`.
     pub fn shelf_label(&mut self, shelf: ShelfRef, x: f64, text: &str, width: f64) {
         let bay = &self.bays[shelf.bay];
         let y = bay.shelves[shelf.shelf].y - BOARD / 2.0;
@@ -172,7 +159,6 @@ impl<'a> Draft<'a> {
         });
     }
 
-    /// A bookend of thin dark steel whose upright stands at `x`.
     pub fn bookend(&mut self, shelf: ShelfRef, x: f64, height: f64) {
         let bay = &self.bays[shelf.bay];
         self.bookends.push(Bookend {
@@ -184,8 +170,6 @@ impl<'a> Draft<'a> {
         });
     }
 
-    /// The label after the last book of each section that takes whole shelves, and the
-    /// bookend after it where the shelf has room.
     pub fn section_marks(
         &mut self,
         sections: &[super::shelves::PlacedSection],
@@ -228,7 +212,6 @@ impl<'a> Draft<'a> {
         });
     }
 
-    /// An object on shelf `shelf` of bay `bay`, at bay-local `x` and `z`.
     #[allow(clippy::too_many_arguments)]
     pub fn shelf_object(
         &mut self,
@@ -261,14 +244,10 @@ impl<'a> Draft<'a> {
         self.object(kind, Spot::Table, position, 0.0, size, 0.0);
     }
 
-    /// A framed print on a wall: `position` is its middle.
     pub fn wall_object(&mut self, position: Vec3, facing: f64, size: Vec3) {
         self.object(ObjectKind::Print, Spot::Wall, position, facing, size, 0.0);
     }
 
-    /// Styles a bay or the shelves of a bay without books. `full` puts linen boxes on the
-    /// two lowest shelves and three objects; else boxes on the lowest shelf and one
-    /// object in two bays out of three. `skip` lists the shelves that hold books.
     pub fn dress_bay(&mut self, bay: usize, seed: u64, full: bool, skip: &[usize]) {
         let mut rng = Rng::new(seed.wrapping_mul(7919).wrapping_add(13));
         let boxes: &[usize] = if full { &[0, 1] } else { &[0] };

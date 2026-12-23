@@ -1,12 +1,3 @@
-//! The sheets, the buttons, and the alerts in Tamil: the faults V14 to V18 of the third
-//! review. A Tamil text is longer than English: each screen changes its layout, not the
-//! text. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own. Each test sets Tamil at its start: the call is a no-op
-//! after the first.
-//!
-//! The text of these tests is 0.6 em a letter, and each letter and vowel sign of Tamil
-//! counts: a Tamil text is wider here than with a real face.
-
 mod common;
 
 use std::path::PathBuf;
@@ -39,7 +30,6 @@ fn inside(part: Rect, whole: Bounds<Pixels>) -> bool {
         && part.y1 <= f64::from(f(whole.bottom())) + 0.5
 }
 
-/// The bounds of the button `label`.
 fn button(vcx: &mut VisualTestContext, label: &str) -> Rect {
     find_node(vcx, Role::Button, label)
         .unwrap_or_else(|| panic!("no button {label:?}"))
@@ -47,8 +37,6 @@ fn button(vcx: &mut VisualTestContext, label: &str) -> Rect {
         .expect("the bounds of the button")
 }
 
-/// V14: "Change cover" of the edit sheet keeps its label on one line: the cover column
-/// grows for the button.
 #[test]
 fn change_cover_of_the_edit_sheet_keeps_one_line() {
     in_tamil();
@@ -58,15 +46,11 @@ fn change_cover_of_the_edit_sheet_keeps_one_line() {
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
     let label = text!("edit-change-cover");
     let b = button(vcx, label);
-    // A small button of one line is 28 px high.
     assert!(b.y1 - b.y0 <= 28.5, "{label}: {b:?}");
     let sheet = bounds(vcx, "edit-sheet");
     assert!(inside(b, sheet), "{b:?} in {sheet:?}");
 }
 
-/// V14: "Change cover" of the merge sheet keeps its label on one line. Its label wrapped
-/// in the cover column of 170 px, with room to its right: the lines of a wrapped label
-/// started at the left of the button.
 #[test]
 fn change_cover_of_the_merge_sheet_keeps_one_line() {
     in_tamil();
@@ -87,14 +71,11 @@ fn change_cover_of_the_merge_sheet_keeps_one_line() {
     update(&view, vcx, |v, _, cx| v.open_merge(cx));
     let label = text!("omnibus-change-cover");
     let b = button(vcx, label);
-    // A button of one line is 32 px high.
     assert!(b.y1 - b.y0 <= 32.5, "{label}: {b:?}");
     let sheet = bounds(vcx, "merge-sheet");
     assert!(inside(b, sheet), "{b:?} in {sheet:?}");
 }
 
-/// V16: the buttons of the alert "Remove from device" keep their labels on one line: the
-/// alert grows for them, as the alert "Send to device again" does.
 #[test]
 fn the_buttons_of_the_remove_from_device_alert_keep_one_line() {
     in_tamil();
@@ -133,8 +114,6 @@ fn the_buttons_of_the_remove_from_device_alert_keep_one_line() {
     }
 }
 
-/// The buttons of the alert that restores a backup keep their labels on one line: the alert
-/// grows for them, as the two alerts of a book on an e-reader do.
 #[test]
 fn the_buttons_of_the_restore_alert_keep_one_line() {
     in_tamil();
@@ -192,8 +171,6 @@ fn the_buttons_of_the_restore_alert_keep_one_line() {
     }
 }
 
-/// V17: the note of the foot of the split sheet follows the count in one text, which wraps
-/// under the count: it is no narrow column of its own beside the count.
 #[test]
 fn the_note_of_the_split_sheet_wraps_under_its_count() {
     in_tamil();
@@ -227,8 +204,6 @@ fn the_note_of_the_split_sheet_wraps_under_its_count() {
     assert_eq!(texts, [format!("{count} {note}")], "one text");
 }
 
-/// The review of the Sync screen from the device, with a change of the progress and a
-/// change of the time read of Middlemarch.
 fn review(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_tamil();
     let mut fake = sync_fake_with_highlight();
@@ -256,9 +231,6 @@ fn review(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCon
     (view, vcx)
 }
 
-/// V18: the kind of a change of the review ("புதுப்பி · முன்னேற்றம்") stays on one line:
-/// its column takes the width of the widest kind, and every change starts its content at
-/// the same place.
 #[test]
 fn the_kind_of_a_change_of_the_review_keeps_one_line() {
     let mut cx = TestAppContext::single();
@@ -266,8 +238,6 @@ fn the_kind_of_a_change_of_the_review_keeps_one_line() {
     let progress = bounds(vcx, "sync-kind 1");
     let time = bounds(vcx, "sync-kind 2");
     for kind in [progress, time] {
-        // One line of 17 px under the 1.5 px that set it on the baseline of the content;
-        // two lines are 35.5 px.
         assert!(f(kind.size.height) <= 18.5, "{kind:?}");
     }
     let first = bounds(vcx, "sync-content 1");

@@ -21,9 +21,6 @@ fn record0(data: &[u8]) -> Option<&[u8]> {
     data.get(start..end)
 }
 
-// Input: a whole book file (record 0 is cut out of its record list, and the Palm database
-// name is its first 32 bytes), or else 32 bytes of a Palm database name and then the
-// bytes of record 0.
 fuzz_target!(|data: &[u8]| {
     let name = &data[..data.len().min(32)];
     match record0(data) {

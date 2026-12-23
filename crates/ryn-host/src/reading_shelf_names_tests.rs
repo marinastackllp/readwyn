@@ -1,6 +1,3 @@
-//! A shelf name that another Mac sends is stored as the owner sees it: under the clean
-//! text rule and in NFC.
-
 use super::*;
 
 const BOOK: BookId = BookId(1);

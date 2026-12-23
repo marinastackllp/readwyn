@@ -2,7 +2,6 @@ use super::*;
 
 use ryn_host::jobs::JobSlot;
 
-/// A job of a test: no list, no hold, and no thread.
 struct TestSlot(Mutex<Job>);
 
 impl JobSlot<Work> for TestSlot {
@@ -52,7 +51,6 @@ fn only_a_search_of_some_source_settles_a_small_cover() {
     };
     assert_eq!(cover.file_name(), format!("{}.jpg", "a".repeat(64)));
     assert_eq!(sources, asked());
-    // No source asked, a cover that is not small, and no cover settle nothing.
     assert_eq!(settled(book, &current(500), Vec::new()), None);
     assert_eq!(
         settled(book, &current(ryn_api::health::SMALL_COVER), asked()),
@@ -144,10 +142,6 @@ fn a_found_cover_leaves_only_its_file_and_sweeps_a_file_that_a_stopped_process_l
     assert_eq!(names, [path]);
 }
 
-/// A cover that does not read for a fault of the computer stops the step with the fault: a
-/// fetch never takes a disk error for a book without a cover, and never replaces a tall
-/// cover because of it. A cover file that is gone from a folder that is there counts as no
-/// cover; a file that is no image has no size.
 #[test]
 fn a_cover_that_does_not_read_is_a_fault_not_no_cover() {
     let dir = tempfile::tempdir().unwrap();
@@ -155,8 +149,6 @@ fn a_cover_that_does_not_read_is_a_fault_not_no_cover() {
     let text = dir.path().join("cover.jpg");
     std::fs::write(&text, b"not an image").unwrap();
     assert!(matches!(image_size(&text), Ok(None)));
-    // The memory file of this process opens and is a regular file; its read at the start
-    // fails with an error of the system (Linux).
     #[cfg(target_os = "linux")]
     {
         let memory = std::path::PathBuf::from(format!("/proc/{}/mem", std::process::id()));

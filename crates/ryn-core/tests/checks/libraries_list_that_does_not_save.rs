@@ -1,6 +1,3 @@
-//! A change of the list of libraries whose save fails: the call gives the error, and the list
-//! in memory stays as the file has it.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -16,8 +13,6 @@ fn names(env: &Env) -> Vec<String> {
     libraries.into_iter().map(|l| l.name).collect()
 }
 
-/// `change` while the app folder takes no new file, so that no file of it is replaced. `None`
-/// for the superuser, who writes every folder.
 #[cfg(unix)]
 fn without_a_save<T>(env: &Env, change: impl FnOnce() -> ApiResult<T>) -> Option<ApiResult<T>> {
     use std::os::unix::fs::PermissionsExt as _;
@@ -63,15 +58,12 @@ fn an_import_whose_new_library_does_not_save_leaves_nothing() {
     assert_eq!(import().unwrap().books_imported, 8);
 }
 
-/// Puts a folder in place of the list, so that no save replaces it.
 fn block_the_list(env: &Env) {
     let list = env.paths.registry_file();
     fs::remove_file(&list).unwrap();
     fs::create_dir_all(list.join("in the way")).unwrap();
 }
 
-/// A list on the disk that does not read can name the new library: its folder stays, because
-/// a list that names a library without its folder shows a library that does not open.
 #[test]
 fn a_new_library_keeps_its_folder_if_the_list_on_the_disk_does_not_read() {
     let env = Env::new();

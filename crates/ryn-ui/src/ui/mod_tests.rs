@@ -1,7 +1,5 @@
 use super::*;
 
-/// `s.old` draws the text and the line in `ink-2`. A colour of the underline would draw
-/// an underline of its own.
 #[test]
 fn a_struck_value_draws_its_text_and_its_line_in_ink_2() {
     let t = Theme::default_theme();
@@ -13,9 +11,6 @@ fn a_struck_value_draws_its_text_and_its_line_in_ink_2() {
     assert!(style.underline.is_none(), "{:?}", style.underline);
 }
 
-/// The old rating of `SyncReview.dc.html` ("★★★★" with `style="color: var(--star)"`):
-/// the stars keep their colour, and the line stays `ink-2`. On 2026-12-02 the capture
-/// `review` drew the line in the amber of the stars.
 #[test]
 fn a_struck_value_in_another_colour_keeps_its_line_in_ink_2() {
     let t = Theme::default_theme();
@@ -26,9 +21,6 @@ fn a_struck_value_in_another_colour_keeps_its_line_in_ink_2() {
     assert_eq!(line.color, Some(c(t.colors.ink_2)));
 }
 
-/// The fill of a row in a round box that scrolls takes the corners of the box where it shows at
-/// the top or the bottom of the box: the box clips to a rectangle, so the blue rows of "Split
-/// into books" stood out of its round corners (2026-12-22).
 #[test]
 fn the_fill_of_a_row_takes_the_corners_of_the_box_that_clips_it() {
     let bounds = |top: f32, height: f32| {
@@ -48,17 +40,13 @@ fn the_fill_of_a_row_takes_the_corners_of_the_box_that_clips_it() {
             f32::from(corners.bottom_left),
         )
     };
-    // The first row, a row in the middle, and the last row.
     assert_eq!(radii(bounds(10., 40.)), ((10., 50.), 9., 0.));
     assert_eq!(radii(bounds(30., 40.)), ((30., 70.), 0., 0.));
     assert_eq!(radii(bounds(50., 40.)), ((50., 90.), 0., 9.));
-    // A scrolled row that the box cuts at its top, and a row that is the whole box.
     assert_eq!(radii(bounds(-10., 40.)), ((10., 30.), 9., 0.));
     assert_eq!(radii(bounds(0., 200.)), ((10., 90.), 9., 9.));
 }
 
-/// The foot of a sheet has the round corners of the sheet, and the sheet clips to a
-/// rectangle: the grey foot had square corners in most sheets (2026-12-22).
 #[test]
 fn the_foot_of_a_sheet_has_the_round_corners_of_the_sheet() {
     let t = Theme::default_theme();
@@ -69,9 +57,6 @@ fn the_foot_of_a_sheet_has_the_round_corners_of_the_sheet() {
     assert_eq!((radii.top_left, radii.top_right), (None, None));
 }
 
-/// The line of the chosen item of `.seg.mini` lies on the line of the control. GPUI paints a
-/// border over the children, so the control has no border of its own (2026-12-22: the frame of
-/// "Replace with" was cut).
 #[test]
 fn the_small_segmented_control_draws_its_line_under_its_items() {
     let t = Theme::default_theme();
@@ -82,8 +67,6 @@ fn the_small_segmented_control_draws_its_line_under_its_items() {
     assert_eq!(style.padding.top, Some(px(1.).into()));
 }
 
-/// `.tnum` of `quire.css`: each digit has the same width, so numbers under each other line
-/// up. The text system of the headless tests has no such feature: the style shows it.
 #[test]
 fn a_number_has_tabular_figures() {
     let t = Theme::default_theme();

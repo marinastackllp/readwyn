@@ -1,12 +1,7 @@
-//! Two entries of one name, for example two package files: the first one counts.
-
 use std::io::{Cursor, Read, Write};
 
 use super::*;
 
-/// A ZIP archive of the entries, deflated. The names of `rename` (an entry name, and the
-/// name of the same length that it gets) change after the archive is written, in the local
-/// headers and in the central directory, so that two entries can have one name.
 fn zip_with_names(entries: &[(&str, &[u8])], rename: (&str, &str)) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
@@ -52,7 +47,6 @@ fn the_first_entry_of_a_name_counts() {
         ],
         ("OEBPS/content.zzz", "OEBPS/content.opf"),
     );
-    // The cause: the `zip` crate alone gives the data of the last entry of the name.
     let mut plain = ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
     let mut text = String::new();
     plain
@@ -69,7 +63,6 @@ fn the_first_entry_of_a_name_counts() {
         "<title>Honest Title</title>"
     );
     assert_eq!(read(&mut archive, "OEBPS/a.xhtml"), "The honest chapter.");
-    // Each index gives the same data as its name.
     let index = archive.index_for_name("OEBPS/content.opf").unwrap();
     let mut text = String::new();
     archive

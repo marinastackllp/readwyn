@@ -1,16 +1,9 @@
-//! The languages in the library window: the load of the setting and of the fonts of the
-//! scripts at the start, the fonts in the text system, and the offer of a language at the
-//! top of the library (`LibraryLanguageOffer*.dc.html`). The offer of a font in the reader
-//! (`ReaderScriptOffer.dc.html`) belongs to the reader (`crate::reader::script_offer`).
-
 use super::fonts;
 use crate::window::prelude::*;
 use ryn_api::Script;
 use ryn_view::languages::actions;
 
 impl LibraryWindow {
-    /// Loads the setting of the language and the fonts of the scripts, puts the fonts in the
-    /// text system, and loads again while a font downloads.
     pub(crate) fn load_languages(&mut self, cx: &mut Context<Self>) {
         let counter = self.state.languages.load();
         self.call(None, cx, fonts::load, move |view, loaded, cx| {
@@ -26,7 +19,6 @@ impl LibraryWindow {
         });
     }
 
-    /// "Download" or "Retry" of the offer of a language or of a font.
     pub(crate) fn download_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
         self.call(
             None,
@@ -36,7 +28,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Not now" of the offer of `language` at the top of the library.
     pub(crate) fn close_language_offer(&mut self, language: String, cx: &mut Context<Self>) {
         self.state.languages.close_offer(&language);
         cx.notify();
@@ -48,9 +39,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The offer of a language at the top of the library (`LibraryLanguageOffer*.dc.html`),
-    /// in that language: the app is in English because the language of the system has no
-    /// font here.
     pub(crate) fn render_language_offer(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         use ryn_view::languages::OfferStep;
         let offer = self
@@ -127,8 +115,6 @@ impl LibraryWindow {
                         .flex()
                         .items_center()
                         .justify_center()
-                        // A failed offer shows the warning triangle
-                        // (`LibraryLanguageOfferFailed.dc.html`).
                         .child(icon(
                             if warn { Icon::Alert } else { Icon::Language },
                             18.,

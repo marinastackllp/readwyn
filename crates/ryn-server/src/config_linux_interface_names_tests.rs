@@ -14,15 +14,12 @@ fn make_interface(dir: &Path, name: &str, parts: &[&str]) {
 #[test]
 fn mut_final_a_wireless_interface_is_wi_fi_and_a_device_is_ethernet() {
     let dir = tempfile::tempdir().unwrap();
-    // A wireless interface of a network device has both parts.
     make_interface(dir.path(), "wlan0", &["wireless", "device"]);
     make_interface(dir.path(), "wlp2s0", &["wireless"]);
     make_interface(dir.path(), "enp0s1", &["device"]);
-    // A bridge, a VPN, and the loopback have no device.
     make_interface(dir.path(), "br0", &["bridge"]);
     make_interface(dir.path(), "tun0", &[]);
     make_interface(dir.path(), "lo", &[]);
-    // `/sys/class/net` also holds a file that is no interface.
     fs::write(dir.path().join("bonding_masters"), "").unwrap();
 
     let names = interface_names_in(dir.path());

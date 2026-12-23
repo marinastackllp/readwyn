@@ -1,12 +1,3 @@
-//! The grand hall (5,001 books and more): a wide, tall hall with book rooms of 7 × 6 m on
-//! both sides, and more floors for a large library.
-//!
-//! The entrance is at z = 0; the hall runs along +z. Seen from the entrance, the left
-//! side is x > 0 (`side` +1). Each floor has the same plan, 4.8 m above the floor below.
-//! The upper floors open onto the hall through galleries along both sides. A wide stair
-//! at the far end connects the floors: flight A climbs toward the end wall to a landing
-//! at half the storey, flight B climbs back to a bridge across the void.
-
 use std::f64::consts::{FRAC_PI_2, PI};
 
 use crate::capacity::{ROOM_BAYS, bays_for_length, hall_size};
@@ -29,23 +20,16 @@ use super::{
 };
 
 pub const WALL: f64 = 0.3;
-/// A room along the hall and into it.
 pub const ROOM_WIDTH: f64 = 7.0;
 pub const ROOM_DEPTH: f64 = 6.0;
 pub const ROOM_HEIGHT: f64 = 4.2;
 pub const OPENING: f64 = 3.6;
 pub const OPENING_HEIGHT: f64 = 3.2;
 pub const STOREY: f64 = 4.8;
-/// From the entrance wall to the first room.
 pub const ENTRY: f64 = 3.0;
-/// From the last room to the end wall (one floor).
 pub const END_GAP: f64 = 3.0;
-/// The depth into a room where the side bays start.
 pub const BAY_GAP: f64 = 2.1;
-/// The width of the galleries of the upper floors.
 pub const GALLERY: f64 = 3.4;
-/// The stair: two flights side by side, each 2.4 m wide with 16 steps of 0.3 m, on each
-/// side of a spine of 0.2 m; a landing of 2.2 m and a bridge of 2.6 m.
 pub const FLIGHT_WIDTH: f64 = 2.4;
 pub const SPINE: f64 = 0.1;
 pub const STEPS: usize = 16;
@@ -54,40 +38,29 @@ pub const LANDING: f64 = 2.2;
 pub const BRIDGE: f64 = 2.6;
 pub const RAIL_HEIGHT: f64 = 1.04;
 
-/// The geometry of a hall with `per_side` rooms on each side of each of `floors` floors.
 #[derive(Debug, Clone)]
 pub(crate) struct HallShape {
     pub floors: usize,
     pub per_side: usize,
-    /// |x| of the inner face of the hall walls.
     pub nave: f64,
-    /// |x| of the mouth of a room, inside.
     pub front: f64,
-    /// |x| of the back wall of a room, inside.
     pub back: f64,
     pub pitch: f64,
-    /// |x| of the edge of the galleries.
     pub void_half: f64,
     pub rise: f64,
     pub run_end: f64,
-    /// The entrance side of the bridge, the foot of the flights, the top of flight A, and
-    /// the end wall.
     pub z_bridge: f64,
     pub zs: f64,
     pub ze: f64,
     pub z1: f64,
-    /// |x| of the outer sides of the flights.
     pub stair_half: f64,
     pub win_y0: f64,
     pub win_y1: f64,
     pub height: f64,
-    /// The rooms: (side, floor, z of the middle) by place index.
     pub rooms: Vec<(f64, usize, f64)>,
 }
 
 impl HallShape {
-    /// The hall is 10 m wide (13 m with more than one floor). The clerestory windows are
-    /// over the top floor; the ceiling of a hall of one floor is at 11 m.
     pub fn new(per_side: usize, floors: usize) -> HallShape {
         let nave = if floors > 1 { 6.5 } else { 5.0 };
         let front = nave + WALL;
@@ -126,21 +99,15 @@ impl HallShape {
         }
     }
 
-    /// The z of the partition before room `i` of a side.
     pub fn z_wall(&self, i: usize) -> f64 {
         ENTRY + i as f64 * self.pitch
     }
 
-    /// The floor of a point at eye height or at the feet.
+    /// `y` is at eye height or at the feet.
     pub fn floor_of(&self, y: f64) -> usize {
         (((y - 1.0) / STOREY).round().max(0.0) as usize).min(self.floors - 1)
     }
 
-    /// The way-points at eye height from `from` to the opening of `room`, inside it: out
-    /// of the current room through its opening, along the aisle of the hall (beside the
-    /// tables) or along a gallery, up or down the stair, and into the target room. If the
-    /// target is on the other side, the route crosses the ground floor between two tables at
-    /// the partition nearest to the target, and an upper floor over the bridge.
     pub fn path(&self, from: Vec3, room: usize) -> Vec<Vec3> {
         let (tside, to_floor, tz) = self.rooms[room];
         let mouth_in = self.front + 0.9;
@@ -188,7 +155,6 @@ impl HallShape {
             pts.push(at(s * mouth_out, f, z, 0.0));
             side = s;
         } else if on_stair {
-            // From the stair: to the landing of its storey, then on, up or down.
             f = (((from.y - EYE + 0.01) / STOREY).floor().max(0.0) as usize).min(self.floors - 2);
             pts.push(at(xa, f, mid_landing, half));
             if to_floor > f {
@@ -212,7 +178,6 @@ impl HallShape {
             if f > 0 && from.x.abs() < self.void_half {
                 pts.push(at(side * mouth_out, f, zb, 0.0));
             } else if from.x.abs() < mouth_out - 0.6 {
-                // From the middle of the hall: first to the aisle beside the tables.
                 let dir = if tz > from.z { 1.0 } else { -1.0 };
                 pts.push(at(
                     side * mouth_out,
@@ -272,8 +237,6 @@ impl HallShape {
         pts
     }
 
-    /// The way-points at eye height up the stair from floor `f` to the bridge of the floor
-    /// above: flight A to the landing, across, flight B to the bridge.
     pub fn stair_up(&self, f: usize) -> Vec<Vec3> {
         let (xa, xb, zb, half, rise) = self.stair_values();
         let at = |x: f64, f: usize, z: f64, dy: f64| v(x, f as f64 * STOREY + EYE + dy, z);
@@ -294,8 +257,6 @@ impl HallShape {
         ]
     }
 
-    /// The way-points at eye height down the stair from the bridge of floor `f` to the
-    /// floor below: flight B to the landing, across, flight A down.
     pub fn stair_down(&self, f: usize) -> Vec<Vec3> {
         let (xa, xb, zb, half, rise) = self.stair_values();
         let at = |x: f64, f: usize, z: f64, dy: f64| v(x, f as f64 * STOREY + EYE + dy, z);
@@ -316,8 +277,6 @@ impl HallShape {
         ]
     }
 
-    /// The x of the middle of flights A and B, the z of the middle of the bridge, half a
-    /// storey, and the height of one step.
     fn stair_values(&self) -> (f64, f64, f64, f64, f64) {
         (
             -(SPINE + FLIGHT_WIDTH / 2.0),
@@ -328,7 +287,6 @@ impl HallShape {
         )
     }
 
-    /// The way-points inside and outside the opening of a room.
     pub fn mouth(&self, room: usize) -> (Vec3, Vec3) {
         let (s, floor, z) = self.rooms[room];
         let y = floor as f64 * STOREY + EYE;
@@ -340,8 +298,6 @@ impl HallShape {
         (v(s * (self.front + 0.9), y, z), v(s * out, y, z))
     }
 
-    /// Out of the room of the camera: around its reading table first, by the aisle
-    /// between the table and the side bays.
     fn room_exit(&self, cam: Vec3) -> Vec<Vec3> {
         if cam.x.abs() < self.front + 0.5 {
             return Vec::new();
@@ -371,8 +327,6 @@ impl HallShape {
         out
     }
 
-    /// The route from `from` to the view of the book at `x` of `bay`: out of the current
-    /// room, along [`HallShape::path`], and into the target room round its table.
     pub(crate) fn route_to_book(&self, from: Vec3, bay: &Bay, x: f64, target: Vec3) -> Route {
         let room = bay.place.expect("a bay of the hall stands in a room");
         let (s, _, rz) = self.rooms[room];
@@ -406,8 +360,6 @@ impl HallShape {
     }
 }
 
-/// The bay place `slot` of a room on `side`, at the middle `zc` of the room and the floor
-/// height `y`. Seen from the mouth of the room, right is (0, 0, side).
 fn slot_bay(h: &HallShape, side: f64, zc: f64, y: f64, slot: usize) -> Bay {
     let (w, d, s, f) = (BAY_WIDTH, BAY_DEPTH, side, h.front);
     let d0 = BAY_GAP;
@@ -436,23 +388,7 @@ fn slot_bay(h: &HallShape, side: f64, zc: f64, y: f64, slot: usize) -> Bay {
     Bay::new(origin, right, normal, BayRole::Room(slot))
 }
 
-/// Builds the grand hall.
-///
-/// - The numbers of bays, rooms, and floors come from `hall_size`. The bays fill the rooms
-///   in walking order, each room from slot 0 to slot 7.
-/// - Each room is a place, with the number of its position in the walking order. The sign
-///   over the opening starts with the number: "3 · Science fiction A–Kh". A room without
-///   books is a reading room with the sign "Reading room". A label above the first bay of
-///   a section in each room names the genre.
-/// - The directory at the entrance stands on the right wall by the door. It has a column
-///   for each floor.
-/// - If the hall has more than one floor, each floor has a directory at the stair. On the
-///   ground floor it is on the face of the stair. On the upper floors it is on the wall
-///   beside the bridge. This directory has a line for each room with books and a line for
-///   the reading rooms.
 pub(crate) fn build(d: &mut Draft) -> bool {
-    // Each genre is one section that takes whole bays. The sections run on from bay to
-    // bay, from room to room, and from floor to floor.
     let sections = d.genre_runs();
     let lengths: Vec<(ryn_api::Genre, f64)> = sections
         .iter()
@@ -517,7 +453,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
     for (sec, bays) in sections.iter().zip(&section_bays) {
         let shelves = top_down(bays.clone().map(|b| (b, BAY_SHELVES)));
         layout_run(&items[sec.range.clone()], &shelves, &mut placed);
-        // A small brass label above the first bay of the section in each room.
         let mut last_room = None;
         for b in bays.clone() {
             let bay = &d.bays[b];
@@ -644,8 +579,6 @@ fn lines_of(lines: &[signs::DirectoryLine]) -> Vec<BoardLine> {
         .collect()
 }
 
-/// A directory board, with the place of each line on its face: a title band, then the
-/// columns, each with an optional heading and its lines.
 fn board(
     kind: BoardKind,
     title: String,
@@ -696,7 +629,6 @@ fn board(
     }
 }
 
-/// x of a pair (a, b) on the side `s`: (a, b) on the left side, (-b, -a) on the right.
 fn sx(s: f64, a: f64, b: f64) -> (f64, f64) {
     if s > 0.0 { (a, b) } else { (-b, -a) }
 }
@@ -1076,19 +1008,9 @@ fn architecture(d: &mut Draft, h: &HallShape) {
     );
 }
 
-/// The furniture of the hall and of its book rooms.
-///
-/// - The ground floor has long reading tables down the middle. A group stands on a rug
-///   between the entrance and the first long table, a little off the middle: three
-///   armchairs around a low round table (`FurnitureKind::LowTable`), a floor lamp, and a
-///   large plant. The crossings and the aisles of the routes stay clear of the group.
-/// - A book room has a reading table with two benches under two pendants, a rug, prints on
-///   its side walls, and plants in its back corners. Two book rooms in three have a card
-///   catalogue against a side wall beside the opening. A print takes the place of a
-///   missing side bay. Two prints take the back wall if it has no bays.
 fn furniture(d: &mut Draft, h: &HallShape) {
     let (f, bk, t, per_side, floors) = (h.front, h.back, WALL, h.per_side, h.floors);
-    let mut tables: Vec<[f64; 5]> = Vec::new(); // rect and floor height
+    let mut tables: Vec<[f64; 5]> = Vec::new();
     for i in 1..per_side.saturating_sub(1) {
         let rect = d.arch.reading_table(
             0.0,
@@ -1181,7 +1103,6 @@ fn furniture(d: &mut Draft, h: &HallShape) {
                     true,
                 );
             }
-            // A print takes the place of a missing side bay.
             for k in [0usize, 6] {
                 if has_slot(d, k) {
                     continue;
@@ -1234,7 +1155,6 @@ fn solids(d: &mut Draft, h: &HallShape) {
     );
     for s in [-1.0, 1.0] {
         let (hx0, hx1) = sx(s, n, f);
-        // The hall wall is solid from the floor to the roof, except at the openings.
         for (za, zb) in [(z0, h.z_wall(0) + t), (h.z_wall(per_side), z1)] {
             d.solid(v(hx0, 0.0, za), v(hx1, 40.0, zb), true);
         }

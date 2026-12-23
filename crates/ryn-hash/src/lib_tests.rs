@@ -1,11 +1,7 @@
-//! The known values of each hash. A change of a value here changes the stored values and
-//! the values on the wire that depend on it.
-
 use super::*;
 
 #[test]
 fn the_sha256_of_known_bytes_is_the_published_digest() {
-    // FIPS 180-2, appendix B.1, and the digest of no bytes.
     assert_eq!(
         sha256_hex(b"abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -31,7 +27,6 @@ fn the_sha256_of_a_reader_is_the_sha256_of_its_bytes() {
 
 #[test]
 fn the_fnv1a_64_of_known_bytes_is_the_published_hash() {
-    // The test vectors of the FNV hash (draft-eastlake-fnv).
     assert_eq!(fnv1a_64(b""), 0xcbf2_9ce4_8422_2325);
     assert_eq!(fnv1a_64(b"a"), 0xaf63_dc4c_8601_ec8c);
     assert_eq!(fnv1a_64(b"foobar"), 0x8594_4171_f739_67e8);

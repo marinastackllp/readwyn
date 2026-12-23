@@ -1,8 +1,3 @@
-//! A merge of duplicates ("Combine copies…") removes the other book for good, so the kept
-//! book gets each detail of the other book that it does not have: the authors, the series,
-//! the tags, the description, and each other field of Edit details. A detail that the
-//! kept book has stays.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,7 +8,6 @@ use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::calibre::{FileFormat, standard_books, standard_columns, write_library};
 use support::Env;
 
-/// Adds an EPUB with a text that only it has.
 fn added(env: &Env, lib: &LibraryId, title: &str, author: &str, word: &str) -> BookId {
     let mut spec = BookSpec::new(title, author);
     spec.chapters = vec![books::paragraphs(20, 25, word)];
@@ -48,7 +42,6 @@ fn series(name: &str, index: f64) -> Option<SeriesRef> {
     })
 }
 
-/// The details that a user types in Edit details, with `tag` as the only tag.
 fn typed(name: &str, tag: &str) -> BookEdit {
     BookEdit {
         series: Some(series(&format!("{name} Series"), 2.0)),
@@ -152,8 +145,6 @@ fn a_merge_keeps_the_details_of_the_kept_book_and_adds_the_tags_of_the_others() 
     assert_eq!(after.section.chosen, before.section.chosen);
 }
 
-/// A book without a language counts as English, so it can have an automatic variety of
-/// English. The language that it gets from the other book detects the voice again.
 #[test]
 fn a_language_from_the_other_book_detects_the_voice_again() {
     let env = Env::new();
@@ -182,8 +173,6 @@ fn a_language_from_the_other_book_detects_the_voice_again() {
     assert_eq!(after.voice.automatic, None);
 }
 
-/// Two entries of one book in calibre: only the second has the word count and the page
-/// count, from its custom columns.
 #[test]
 fn a_merge_keeps_the_word_count_and_the_page_count_of_the_other_book() {
     let env = Env::new();

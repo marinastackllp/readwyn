@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# Runs Readwyn inside a Linux tart VM, isolated from the host desktop.
-#
-# The host cross-compiles for Linux (cargo zigbuild); the guest runs. The guest is arm64.
-# It runs x86_64 binaries through Rosetta (`tart run --rosetta=rosetta`, and `binfmt_misc`
-# in the guest), so one VM checks both architectures. The guest has the C library of
-# x86_64 from the `amd64` architecture of apt.
-# docs/information/linux.md, "The Linux VMs of tart", gives the known traps.
-#
-# READWYN_LINUX_VM names the VM (default `readwyn-linux`). Each VM has the state folder
-# $TMPDIR/readwyn-linux-$VM, for its log, its VNC endpoint, and its work files. The VMs:
-# - `readwyn-linux`: Ubuntu 24.04 LTS server, arm64, no display. It runs the tests of the
-#   crates and the headless server.
-# - `readwyn-gnome`: Ubuntu 24.04 LTS with GNOME, arm64, auto-login, display 1600 x 1200.
-#   It runs the desktop app on Wayland (and X11), the captures of the screens, and the
-#   checks of the packages on the reference system.
 set -euo pipefail
 
 VM="${READWYN_LINUX_VM:-readwyn-linux}"
@@ -21,16 +6,12 @@ IMAGE="${READWYN_LINUX_IMAGE:-ghcr.io/cirruslabs/ubuntu:latest}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="${TMPDIR:-/tmp}/readwyn-linux-$VM"
 LOG="$STATE/tart-run.log"
-# This Mac has 24 GB: run at most three VMs at once, for example `readwyn-linux` (8 GB),
-# `readwyn-gnome` (6 GB), and the macOS VM (6 GB with `READWYN_VM_MEMORY=6144
-# tools/readwyn-vm memory`) or one desktop VM of `tools/readwyn-linux-desktop`. With a third
-# Linux VM beside builds on the host, `readwyn-linux` restarts again and again, and each
-# `tart exec` fails with a GRPC error.
+# This Mac has 24 GB: run at most three VMs at once.
+# With a third Linux VM beside builds on the host, `readwyn-linux` restarts again and again, and
+# each `tart exec` fails with a GRPC error.
 MEMORY="${READWYN_LINUX_MEMORY:-8192}"
 # The oldest C library that the Linux builds link against: Ubuntu 22.04 LTS has 2.35.
 GLIBC=2.35
-# The crates whose tests run on Linux in `test` without other arguments: every crate
-# except the UI, the app, and the 3D crates.
 EXCLUDED=(ryn-ui ryn-ui-layout ryn-app ryn-render3d ryn-render3d-demo ryn-scene3d ryn-library3d)
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 mkdir -p "$STATE"
@@ -47,8 +28,6 @@ triple() {
     esac
 }
 
-# The libraries of Linux that the desktop app links against, from Ubuntu 22.04
-# (tools/fetch-linux-sysroot): pkg-config finds them, and the linker reads them.
 linux_env() {
     local arch="$1" root="$REPO/.tools/linux-sysroot/$1"
     [[ -d "$root" ]] || "$REPO/tools/fetch-linux-sysroot" "$arch" >&2
@@ -60,12 +39,7 @@ linux_env() {
     export "CARGO_TARGET_${upper}_RUSTFLAGS=-L native=$lib -L native=$root/lib/$arch-linux-gnu -C link-arg=-Wl,-rpath-link,$lib"
 }
 
-# Cross-compiles for Linux with cargo zigbuild: ARCH CARGO-ARGS... The C library is
-# the one of $GLIBC: the target is `<triple>.$GLIBC`, and the binaries go to
-# target/<triple>/, without the glibc version in the name. The cache wrapper of the host
-# (kache) runs dsymutil on the Linux objects, which fails, so the Linux builds run without
-# it. Cargo replays the old "cannot parse the debug map" messages of a unit that it does not
-# build again: they do not mean a failure.
+# No cache wrapper: kache runs dsymutil on the Linux objects, which fails.
 zigbuild() {
     local arch target
     target="$(triple "$1")"
@@ -75,8 +49,7 @@ zigbuild() {
     (cd "$REPO" && RUSTC_WRAPPER="" CARGO_BUILD_RUSTC_WRAPPER="" cargo zigbuild --target "$target.$GLIBC" "$@")
 }
 
-# Pipes a host file into the guest and checks the copy by checksum. A `--dir` share can
-# report a stale length after a rebuild.
+# A `--dir` share can report a stale length after a rebuild.
 push() {
     local source="$1" target="$2"
     <"$source" tart exec -i "$VM" bash -c "cat > '$target.new' && mv -f '$target.new' '$target'"
@@ -88,31 +61,13 @@ push() {
 
 start_vm() {
     if ! running; then
-        # The repository is shared read-only at its host path, so the paths that the test
-        # binaries carry (CARGO_MANIFEST_DIR) resolve in the guest. An overlay makes it
-        # writable in the guest: a test that writes into the repository (the caches under
-        # target/) writes into the guest only. The guest user cannot copy a folder of the
-        # share up into the overlay, so the overlay gets each folder of the repository
-        # before the mount (without the folders below target/<name>/, except those of
-        # target/ryn-convert-cache). A test that writes into a folder that the overlay does
-        # not have fails with "Permission denied": add the folder here. A folder that appears
-        # on the host after `up` gives "Stale file handle" in the guest: after a change that
-        # adds a folder to the repository, run `down` and `up`.
-        # The guest plays no sound on the speakers of the host (Orca, Listen, the cues):
-        # --no-audio, unless READWYN_VM_AUDIO=1 asks for a check of the sound. A check that
-        # records the sound (the sound cues in `readwyn-gnome`) starts the VM with
-        # READWYN_VM_AUDIO=1 and mutes the sink of the guest first (`wpctl set-mute
-        # @DEFAULT_AUDIO_SINK@ 1`; `pw-record` of the sink still records). PipeWire plays the
-        # VirtIO sound card, and `pw-record --target <sink id> -P '{ stream.capture.sink=true
-        # }'` records what the default sink plays. The first 0.7 s of a recording are loud
-        # noise, before any sound of the app: skip them. Orca speaks through the same sink:
-        # stop Orca (`systemctl --user stop orca`) before a recording of the cues. A muted
-        # guest still holds the sound device of the host and degrades its sound until the VM
-        # stops: stop such a VM as soon as its check is done.
-        # After a VNC crash, `tart run` can fail at once with "The EFI variable store is
-        # already in use" in tart-run.log, although no `tart` process is left: if `up` or
-        # `capture` reports "the VM did not start", read tart-run.log, and start the VM again
-        # some seconds later.
+        # The share stands at its host path: the test binaries carry that path (CARGO_MANIFEST_DIR).
+        # The overlay keeps their writes in the guest.
+        # The guest user cannot copy a folder of the share up into the overlay, so the overlay gets
+        # each folder before the mount. Without it, a write gives "Permission denied".
+        # A folder that is new on the host after `up` gives "Stale file handle" in the guest: run
+        # `down` and `up`.
+        # --no-audio: also a muted guest holds the sound device of the host and degrades its sound.
         local audio=--no-audio
         [[ "${READWYN_VM_AUDIO:-}" == 1 ]] && audio=
         (tart run "$VM" --no-graphics --vnc-experimental --rosetta=rosetta "--dir=readwyn:$REPO:ro" ${audio:+$audio} \
@@ -137,9 +92,8 @@ start_vm() {
 provision() {
     guest 'set -e
         export DEBIAN_FRONTEND=noninteractive
-        # needrestart restarts the services after an install, also tart-guest-agent: that
-        # ends every tart exec that runs. It lists them only: set it in each new guest before
-        # the first install.
+        # needrestart restarts tart-guest-agent after an install, which ends every running `tart
+        # exec`. "l" lists the services only: set it before the first install.
         sudo mkdir -p /etc/needrestart/conf.d
         echo "\$nrconf{restart} = \"l\";" | sudo tee /etc/needrestart/conf.d/readwyn.conf >/dev/null
         sudo dpkg --add-architecture amd64
@@ -152,8 +106,6 @@ provision() {
         sudo apt-get update -qq
         sudo apt-get install -y -qq binfmt-support libc6:amd64 libgcc-s1:amd64 \
             dbus-x11 gnome-keyring libsecret-tools sqlite3 tzdata 7zip >/dev/null
-        # The 3D library: the Vulkan driver of the CPU (lavapipe) and an X server without
-        # a screen for the recorded runs (`3d-runs`), for both architectures.
         sudo apt-get install -y -qq mesa-vulkan-drivers mesa-vulkan-drivers:amd64 \
             libvulkan1 libvulkan1:amd64 vulkan-tools xvfb xauth openbox libxkbcommon-x11-0 \
             libxkbcommon-x11-0:amd64 libxkbcommon0:amd64 libxcb1:amd64 libfontconfig1:amd64 \
@@ -162,25 +114,17 @@ provision() {
             --magic "\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x3e\x00" \
             --mask "\xff\xff\xff\xff\xff\xfe\xfe\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff" \
             --credentials yes --preserve no --fix-binary yes 2>/dev/null || true
-        # The tests call 7-Zip as `7zz`, its name on macOS; Ubuntu names it `7z`.
         [[ -e /usr/local/bin/7zz ]] || sudo ln -s /usr/bin/7z /usr/local/bin/7zz
         grep -q "^rosetta " /etc/fstab || echo "rosetta /media/rosetta virtiofs ro,nofail 0 0" | sudo tee -a /etc/fstab >/dev/null'
-    # ryn-session COMMAND...: runs COMMAND in a D-Bus session with an unlocked Secret
-    # Service, as a desktop session has one. The keyring of the guest user has the
-    # password "readwyn"; the session unlocks it, so no dialog shows. An empty password
-    # makes gnome-keyring ask for a new one in a dialog.
+    # An empty password makes gnome-keyring ask for a new one in a dialog.
     tart exec -i "$VM" bash -c 'sudo tee /usr/local/bin/ryn-session >/dev/null && sudo chmod +x /usr/local/bin/ryn-session' <<'SCRIPT'
 #!/bin/bash
 exec dbus-run-session -- bash -c 'eval "$(printf readwyn | gnome-keyring-daemon --unlock --daemonize --components=secrets)" >/dev/null; sleep 1; exec "$@"' ryn-session "$@"
 SCRIPT
-    # Speech: speech-dispatcher with espeak-ng, and the ALSA dummy sound card, so that a speech
-    # sounds in real time without a sound card. The `tart exec` sessions are not in the group
-    # `audio`: a udev rule opens the devices of the dummy card to every user. speech-dispatcher
-    # plays through ALSA, because PulseAudio does not run in a guest without a desktop. The
-    # dummy card plays nothing and takes the time of the sound: without a sound card, the module
-    # begins a message and never ends it. A `tart exec` session has no XDG_RUNTIME_DIR, so the
-    # service puts its socket in ~/.cache/speech-dispatcher/, and a service that a `tart exec`
-    # started ends with that exec.
+    # Without a sound card, the speech module begins a message and never ends it: the ALSA dummy
+    # card takes the time of the sound.
+    # A `tart exec` session is not in the group `audio`: the udev rule opens the dummy card to every
+    # user.
     tart exec -i "$VM" sudo bash -s <<'SCRIPT'
 set -e
 export DEBIAN_FRONTEND=noninteractive
@@ -195,18 +139,11 @@ udevadm trigger --subsystem-match=sound
 SCRIPT
 }
 
-# The folder of the private files of Readwyn on this Mac: the test books of corpus/ and the
-# other files of the tests that are not in the checkout. The fetch brings the files of the
-# commit that this checkout needs, if this Mac does not hold them.
 private_files() {
     "$REPO/tools/private-files" fetch ||
         { echo "tools/readwyn-linux: the private files of the tests are missing, and the fetch failed" >&2; exit 1; }
 }
 
-# Sends the private files to the guest, if the guest does not hold the files of that commit,
-# and sets PRIVATE_IN_GUEST to their folder, for the variable READWYN_PRIVATE of the tests
-# (ryn_test_rules::private). The files go to the folder of their commit in the home of the
-# user of the guest. The folder gets its name only when it is whole.
 send_private_files() {
     local private store
     private="$(private_files)"
@@ -227,17 +164,10 @@ run_tests() {
         for crate in "${EXCLUDED[@]}"; do args+=(--exclude "$crate"); done
     fi
     local list="$STATE/tests-$arch.tsv"
-    # Line tables only: the full debug information makes the test binaries of both
-    # architectures about 9 GB each to copy.
     CARGO_PROFILE_DEV_DEBUG=line-tables-only zigbuild "$arch" --tests --message-format=json "${args[@]}" 2>"$STATE/build-$arch.log" |
         jq -rR 'fromjson? | select(.reason == "compiler-artifact" and .executable and .profile.test)
             | "\(.executable)\t\(.manifest_path | sub("/[^/]*$"; ""))"' >"$list" || { tail -30 "$STATE/build-$arch.log" >&2; exit 1; }
     [[ -s "$list" ]] || { tail -30 "$STATE/build-$arch.log" >&2; echo "no test binaries" >&2; exit 1; }
-    # One bundle and one guest folder for each architecture. A bundle of the whole
-    # workspace is about 11 GB (2026-11-08): it goes away on both sides once the guest has
-    # unpacked it, and each binary goes away after its run, so that the two architectures
-    # of `test all` fit on the disks. Two runs of one architecture at the same time would
-    # mix their binaries: run one at a time.
     local run="tests-$arch" bundle="$STATE/tests-$arch.tar"
     send_private_files
     cut -f1 "$list" | COPYFILE_DISABLE=1 tar --no-xattrs -cf "$bundle" -P -T -
@@ -246,22 +176,16 @@ run_tests() {
     rm -f "$bundle"
     guest "tar -C /tmp/$run -xPf /tmp/$run.tar --transform 's|.*/||' && rm -f /tmp/$run.tar"
     push "$list" "/tmp/$run.tsv"
-    # `ryn-test-log` (tools/test-rules) judges the logs of the run in the guest.
     zigbuild "$arch" --release -p ryn-test-rules --bin ryn-test-log >>"$STATE/build-$arch.log" 2>&1 ||
         { tail -30 "$STATE/build-$arch.log" >&2; exit 1; }
     push "$REPO/target/$(triple "$arch")/release/ryn-test-log" "/tmp/$run/ryn-test-log"
     guest "chmod +x /tmp/$run/ryn-test-log"
-    # Each binary runs from its crate folder, with a writable target folder for the tests
-    # that write next to their binaries. Its temporary files go to a folder of the run,
-    # which is emptied after each binary: the files that the tests leave would else fill
-    # the guest disk between the two architectures of `test all`. The soft limit of open
-    # files of the guest is 1024: `two_macs` of `ryn-client` on x86_64 goes past it.
-    # Each binary runs with RYN_REQUIRE_ALL=1, so a test that skips fails, and its log
-    # ends with the line EXIT:<status>. `ryn-test-log run` gives the status of the run:
-    # every binary exited with 0, reported an ok result of libtest, and printed no skip
-    # line, and the run passed at least 1 test.
-    # The guest has no cargo: the tests that run cargo (the dependencies, the documentation)
-    # stay out, as in the Windows runs (`wintest::NEEDS_CARGO` of tools/windows-driver).
+    # The files that the tests leave would fill the guest disk: empty their folder after each
+    # binary.
+    # The guest has a soft limit of 1024 open files, and `two_macs` of `ryn-client` goes past it on
+    # x86_64.
+    # The guest has no cargo: skip the tests that run it, as `wintest::NEEDS_CARGO` of
+    # tools/windows-driver does.
     local NEEDS_CARGO='--skip the_business_logic_has_no_macos_dependency_on_linux --skip the_ui_crate_has_no_storage_sync_device_or_importer_dependency --skip the_documentation_of_the_crate_has_no_warning'
     local scratch="/tmp/tt-$arch"
     guest "ulimit -n 65536; failed=0; passed=0; rm -rf $scratch; mkdir -p $scratch
@@ -281,7 +205,6 @@ run_tests() {
         /tmp/$run/ryn-test-log run /tmp/$run/*.log"
 }
 
-# The VNC server and password of the VM, for ryn-vnc: "127.0.0.1:PORT PASSWORD".
 vnc_endpoint() {
     local pw port
     pw=$(grep -o 'vnc://:[^@]*@' "$LOG" | tail -1 | sed 's|vnc://:||; s|@||')
@@ -290,7 +213,6 @@ vnc_endpoint() {
     echo "127.0.0.1:$port $pw"
 }
 
-# Builds the VNC client (tools/vnc) once for each run of this script and sets VNC_CLIENT.
 vnc_client() {
     [[ -n "${VNC_CLIENT:-}" ]] && return
     (cd "$REPO" && cargo build -q --release -p ryn-vnc) >"$STATE/vnc-build.log" 2>&1 ||
@@ -301,9 +223,8 @@ vnc_client() {
 HOLD_SOCKET="$STATE/vnc.sock"
 held() { [[ -S "$HOLD_SOCKET" && -f "$STATE/vnc-hold.pid" ]] && kill -0 "$(cat "$STATE/vnc-hold.pid")" 2>/dev/null; }
 
-# Runs ryn-vnc actions over the held connection, if `hold` keeps one, or over a new
-# connection. A new VNC connection can stop the VM, so one call should hold several actions, and
-# each new connection waits a little after it ends.
+# A new VNC connection can stop the VM: put several actions in one call, and wait a little after
+# each connection.
 vnc() {
     vnc_client
     local server pw endpoint answer status=0
@@ -318,8 +239,6 @@ vnc() {
     return $status
 }
 
-# Runs a command in the desktop session of the guest user (Wayland or X11), as a unit
-# of the systemd user manager: the session gives it its display and its D-Bus.
 in_session() {
     local unit="$1"
     shift
@@ -328,12 +247,6 @@ in_session() {
 
 case "${1:-}" in
 box)
-    # box COMMAND...: the desktop VM of the build server under Incus
-    # (docs/information/vm-rules.md, "The desktop VM of the build server"). The driver
-    # ryn-linux-box (tools/linux-driver) and the VNC client ryn-vnc build for this Mac; the
-    # driver builds the app on the server. The build container and the desktop VM are pools: if
-    # the lease tool `dc-lease` is on the PATH, the driver runs under the lease of the pools
-    # that the command uses (`ryn-linux-box pools`; docs/information/vm-rules.md, "Leases").
     shift
     (cd "$REPO" && cargo build -q --release -p ryn-linux-box -p ryn-vnc)
     driver="${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-linux-box"
@@ -346,12 +259,6 @@ box)
     exec ${leases[@]+"${leases[@]}"} "$driver" "$@"
     ;;
 speech)
-    # speech COMMAND...: the speech checks, fixed keys in the app under Orca in the VM of
-    # the seats of the build server, only when the owner asks
-    # (docs/information/screen-reader-checks.md, "Speech checks with Orca"). The VM is the one
-    # slot of the pool `readwyn-speech`. A build compiles in a work container of the pool
-    # `readwyn-linux` first. If `dc-lease` is on the PATH, the driver runs under the lease of
-    # the pools that the command uses (`ryn-linux-box speech pools`).
     shift
     (cd "$REPO" && cargo build -q --release -p ryn-linux-box)
     driver="${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-linux-box"
@@ -393,21 +300,13 @@ push)
     push "${2:?usage: readwyn-linux push HOST-FILE GUEST-FILE}" "${3:?}"
     ;;
 exec)
-    # exec COMMAND: runs COMMAND in the guest in a `ryn-session`. A process that `tart exec`
-    # starts ends with the exec: run a long job as a unit (`sudo systemd-run --uid=admin
-    # --unit=NAME ...`), and read its log.
     guest "ryn-session bash -c $(printf '%q' "${2:?usage: readwyn-linux exec COMMAND}")"
     ;;
 kindle)
-    # kindle IMAGE: restarts the VM with a raw Kindle disk image (`~/kindle/kindle.img`)
-    # attached as a disk, as `tools/readwyn-vm kindle` does. The image is attached as an
-    # APFS clone in the state folder: the original is never written, and every run
-    # starts fresh. udisks of the guest mounts the FAT volume, as it mounts a USB drive, at
-    # /media/<user>/<label>, owned by the guest user, so that the eject of the app
-    # (`udisksctl unmount`, `crates/ryn-device-sync/src/eject.rs`) works on it. A disk of the VM
-    # is not removable: udisks does not mount it by itself, and its policy asks for a
-    # password. A polkit rule of the guest lets the guest user mount and unmount without
-    # one. The server guest `readwyn-linux` has no udisks: use READWYN_LINUX_VM=readwyn-gnome.
+    # udisks mounts the volume, so that the eject of the app (`udisksctl unmount`) works on it.
+    # A disk of the VM is not removable: udisks does not mount it by itself and asks for a password,
+    # so a polkit rule permits it.
+    # `readwyn-linux` has no udisks: use READWYN_LINUX_VM=readwyn-gnome.
     image="${2:?usage: readwyn-linux kindle IMAGE}"
     [[ -f "$image" ]] || { echo "no image at $image" >&2; exit 1; }
     work="$STATE/kindle-disk.img"
@@ -439,29 +338,15 @@ ip)
     tart ip "$VM"
     ;;
 run)
-    # run COMMAND...: runs a command in the desktop session of the guest, for example
-    # `run /tmp/readwyn`. `log` of the unit: `exec 'journalctl --user -u readwyn-run'`.
-    # READWYN_RUN_UNIT names the unit, so that two jobs in one guest do not stop each
-    # other's run: `run` without READWYN_RUN_UNIT replaces the unit of the app, so a command
-    # of a check that runs that way stops the app. Give each helper command a unit of its own.
     shift
     in_session "${READWYN_RUN_UNIT:-readwyn-run}" "$@"
     ;;
 capture)
-    # capture [OUT]: the screens of `tools/readwyn-vm capture` on Linux, in the X11
-    # session of a desktop VM (READWYN_LINUX_VM=readwyn-gnome): Wayland gives a window
-    # no position, so the crop needs X11. ARCH (default aarch64), THEMES, SCREENS, and
-    # RYN_COMIC_PAGES work as in `tools/readwyn-vm capture`. Writes
-    # OUT/<theme>-<screen>.png. KEEP=1 keeps the captures that OUT has already.
     out="${2:-$STATE/captures}"
     mkdir -p "$out"
     themes="${THEMES:-light dark}"
-    # The screens of macOS, and the screens of Linux only: the lookup without a ready
-    # dictionary and its download (`LinuxReaderLookup`, `LinuxLookupDownload`), and the
-    # card of a new version (`LinuxLibrary`, `LinuxUpdateServer`).
     linux_screens="lookup-no-dictionary lookup-downloading lookup-getting-ready lookup-download-error lookup-trying-again update-app update-server"
     screens="${SCREENS:-$(sed -n 's/^    screens="\${SCREENS:-\(.*\)}"$/\1/p' "$REPO/tools/readwyn-vm" | head -1) $linux_screens}"
-    # The access card of Sync shows only in the App Sandbox of macOS.
     [[ -n "${SCREENS:-}" ]] || screens=" $screens "
     [[ -n "${SCREENS:-}" ]] || screens="${screens// sync-access / }"
     [[ -n "$screens" ]] || { echo "no screens" >&2; exit 1; }
@@ -469,15 +354,12 @@ capture)
         jq -rR 'fromjson? | select(.reason == "compiler-artifact" and .executable and .target.name == "capture") | .executable' | tail -1)
     [[ -n "$binary" ]] || { echo "no capture binary" >&2; exit 1; }
     vnc_client
-    # The screen of the macOS captures, without the dock and the banners over the app,
-    # and the files of the screens. A VNC crash restarts the VM and empties /tmp: each
-    # attempt prepares again.
+    # A VNC crash restarts the VM and empties /tmp: each attempt prepares again.
     prepare() {
-        # A new session for each attempt after the first: the capture driver ends after
-        # 40 screens or when GNOME Shell failed (`ryn-vnc capture`, tools/vnc).
-        # A restart of gdm3 can end the old session badly: GNOME then shows its failure
-        # screen (gnome-session-failed), and every capture shows it. Restart until the
-        # session is sound.
+        # The capture driver ends after 40 screens or when GNOME Shell failed, so each new attempt
+        # needs a new session.
+        # A restart of gdm3 can end in the failure screen of GNOME (gnome-session-failed): restart
+        # until the session is sound.
         if [[ "${1:-}" == new ]]; then
             for _ in 1 2 3 4 5; do
                 timeout 60 tart exec "$VM" bash -lc 'sudo systemctl restart gdm3' || true
@@ -485,14 +367,12 @@ capture)
                 timeout 30 tart exec "$VM" bash -c 'pgrep -x gnome-shell >/dev/null && ! pgrep -x gnome-session-f >/dev/null' && break
             done
         fi
-        # The X session needs a moment after a restart: the screen mode needs it.
         for _ in $(seq 1 60); do
             guest 'loginctl list-sessions --no-legend | grep -q " admin " && [[ -f /run/user/$(id -u)/gdm/Xauthority ]]' && break
             sleep 2
         done
-        # The screen of the macOS captures (1600 x 1200). GNOME maximizes a new window
-        # that is almost as large as the screen (auto-maximize): the 1280 x 800 window
-        # on the 1440 x 900 screen of the VM came out 1374 x 868. Banners stay off the app.
+        # GNOME maximizes a new window that is almost as large as the screen: on 1440 x 900, the
+        # 1280 x 800 window came out 1374 x 868.
         local mode=""
         for _ in $(seq 1 15); do
             mode=$(guest "export DISPLAY=:0 XAUTHORITY=/run/user/\$(id -u)/gdm/Xauthority; xrandr --output Virtual-1 --mode 1600x1200 >/dev/null 2>&1; xrandr 2>/dev/null | grep -o '^ *1600x1200 .*\\*'" || true)
@@ -500,8 +380,6 @@ capture)
             sleep 2
         done
         [[ -n "$mode" ]] || { echo "the screen mode 1600x1200 did not apply" >&2; exit 1; }
-        # A command in a new session can hang (gsettings once failed with "Too many open
-        # files" and its exec never returned): each one has a time limit.
         timeout 60 tart exec "$VM" bash -lc "export XDG_RUNTIME_DIR=/run/user/\$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus; gsettings set org.gnome.mutter auto-maximize false; gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed false; gsettings set org.gnome.shell.extensions.dash-to-dock autohide true; gsettings set org.gnome.desktop.notifications show-banners false; true" || true
         push "$binary" /tmp/ryn-capture
         guest "chmod +x /tmp/ryn-capture; mkdir -p /tmp/comic-pages"
@@ -510,8 +388,6 @@ capture)
                 name=$(basename "$folder")
                 guest "mkdir -p /tmp/comic-pages/$name"
                 for page in "$folder"*.jpg "$folder"*.png "$folder"*.gif "$folder"*.webp; do
-                    # A pattern without a match stays as it is: skip it. With `set -e`, a
-                    # failed test as the last command of the loop ends the script silently.
                     [[ -f "$page" ]] || continue
                     push "$page" "/tmp/comic-pages/$name/$(basename "$page")"
                 done
@@ -535,8 +411,6 @@ capture)
         read -r server password <<<"$endpoint"
         status=0
         RYN_CAPTURE_SYSTEM=linux timeout 3600 "$VNC_CLIENT" capture "$VM" "$server" "$password" "$out" "${pending[@]}" || status=$?
-        # Status 3: the capture binary does not know a screen. It is older than the tree, and
-        # no new attempt changes that.
         if [[ $status -eq 3 ]]; then
             echo "the capture binary does not know a screen; build it again first" >&2
             exit 3
@@ -544,12 +418,6 @@ capture)
     done
     ;;
 3d-libraries)
-    # 3d-libraries: the test libraries of the 3D library in the guest, as `tools/readwyn-vm
-    # 3d-libraries`: for each size of SIZES (default 22 200 1200 5000 10000 60000), the home
-    # folder L3D_HOME-<size> (default /home/admin/l3d-<size>) with the library "<size> books",
-    # from the small books of corpus/ with `ryn-make-library --genres`. The home of 22 books
-    # also has the library "0 books". A home that exists stays. ARCH (default aarch64) is the
-    # build of the generator.
     sizes="${SIZES:-22 200 1200 5000 10000 60000}"
     arch="${ARCH:-aarch64}"
     l3d="${L3D_HOME:-/home/admin/l3d}"
@@ -576,26 +444,14 @@ capture)
     guest "du -sh $l3d-*; df -h / | tail -1"
     ;;
 3d-runs)
-    # 3d-runs [OUT]: plays the recorded runs of the 3D library in the release app of ARCH
-    # (default aarch64; x86_64 runs through Rosetta) in an X server without a screen (Xvfb) of
-    # the guest, with a window manager (openbox: without one, GPUI drew no frame after the
-    # first), and with the Vulkan driver of the CPU (lavapipe). RUNS lists RUN:SIZE pairs
-    # (default: the runs of `tools/readwyn-vm 3d-runs`), the files of
-    # crates/ryn-library3d/tests/runs/ and the libraries of `3d-libraries`. Writes
-    # OUT/<run>-<size>-<arch>.txt (every frame and the summary) and .log (the log of the app). A
-    # run that plays to its end writes its summary. The frame times of the guest are no measure
-    # (lavapipe draws on the CPU): PASS or FAIL of a summary says nothing about Linux.
-    # NO_BUILD=1 keeps the app of the last build. RUN_TIMEOUT (default 3600 s) ends a run that
-    # does not end.
-    # The app carries no materials: the runs read the source images of the checkout, which the
-    # guest shares, through READWYN_LIBRARY3D_ASSETS.
+    # Without a window manager (openbox), GPUI draws no frame after the first.
+    # lavapipe draws on the CPU: the frame times and the PASS or FAIL of a summary say nothing about
+    # Linux.
     out="${2:-$STATE/3d-runs}"
     mkdir -p "$out"
     arch="${ARCH:-aarch64}"
     runs="${RUNS:-nook:200 home:1200 gallery:5000 hall:10000 hall:60000 hall-upper:60000}"
     l3d="${L3D_HOME:-/home/admin/l3d}"
-    # The release build with the developer knobs: the run reads READWYN_3D_RUN and the other
-    # knobs.
     [[ -n "${NO_BUILD:-}" ]] || zigbuild "$arch" --release -p ryn-app --bin readwyn --features knobs >&2
     running || start_vm
     guest "mkdir -p /tmp/r3d-runs"
@@ -606,8 +462,6 @@ capture)
         size="${spec#*:}"
         name="$run-$size-$arch"
         echo "--- $run, $size books, $arch"
-        # Each run writes files of its own in the guest: a result of an earlier run is
-        # never taken for this one.
         stamp="$name-$(date +%s)"
         guest "cd /tmp/r3d-runs && timeout ${RUN_TIMEOUT:-3600} ryn-session xvfb-run -a -s '-screen 0 1600x1000x24' \
             bash -c 'openbox >/dev/null 2>&1 & sleep 1; exec \"\$@\"' x-session \
@@ -624,15 +478,9 @@ capture)
     echo "$out"
     ;;
 mouse)
-    # mouse DELAY STEPS DX DY [INTERVAL]: a virtual relative mouse in the guest
-    # (tools/uinput-mouse), for the checks of the mouse look. The VNC pointer of the VMs is an
-    # absolute device, and with the pointer locked, mutter on Wayland sends no relative
-    # motion for it, so VNC moves do not turn the 3D view on Wayland (on X11 they do, by the
-    # difference of two positions). To check the mouse look on Wayland, or the raw motion of
-    # a real mouse on X11, run `tools/readwyn-linux mouse 3 40 10 0 0.02` in the foreground
-    # after the click that locks the pointer, and start the app with READWYN_POINTER_LOG=1 to
-    # log each movement. Builds ryn-uinput-mouse for aarch64, copies it in, and runs it with
-    # sudo in the foreground: a background sudo job of `tart exec` did not create the device.
+    # The VNC pointer is an absolute device: with the pointer locked, mutter on Wayland sends no
+    # relative motion for it.
+    # Run it in the foreground: a background sudo job of `tart exec` did not create the device.
     shift
     zigbuild aarch64 --release -p ryn-uinput-mouse >&2
     push "$REPO/target/$(triple aarch64)/release/ryn-uinput-mouse" /tmp/ryn-uinput-mouse
@@ -648,12 +496,6 @@ do)
     vnc "$@"
     ;;
 hold)
-    # hold: keeps one VNC connection (`ryn-vnc serve`) until `hold stop` or `down`. While
-    # it runs, `shot` and `do` run over it instead of a new connection each (`ryn-vnc send`).
-    # It ends by itself when the VM stops. A new VNC connection can stop a desktop VM, most
-    # of all a connection after the first one after a start: start `hold` right after `up`,
-    # because the first connection after a start mostly works. After a restart, a capture
-    # can keep old pixels outside 1280 x 720 of the screen.
     if [[ "${2:-}" == stop ]]; then
         held && kill "$(cat "$STATE/vnc-hold.pid")"
         rm -f "$STATE/vnc-hold.pid" "$HOLD_SOCKET"
@@ -679,8 +521,6 @@ log)
     tail -50 "$LOG"
     ;;
 down)
-    # `down` of `readwyn-gnome` can hang after a `do` and a `shot` of VNC. If it hangs, stop
-    # it, and run `tart stop readwyn-gnome` by hand: that stops the VM.
     held && kill "$(cat "$STATE/vnc-hold.pid")"
     tart stop "$VM" || true
     ;;

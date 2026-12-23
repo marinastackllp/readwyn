@@ -1,43 +1,23 @@
-//! `shaders`: the output of `fxc.exe` for `vendor/gpui/src/platform/windows/shaders_dxbc.rs`
-//! (vendor/gpui/READWYN.md, "The change: the shaders of Windows in a build on Linux").
-//!
-//! `fxc.exe` runs only on Windows, and the Windows VMs have no Windows SDK. The container
-//! downloads `fxc.exe` and the compiler that it loads, `d3dcompiler_47.dll`, from the NuGet
-//! package `Microsoft.Windows.SDK.CPP`, pinned by SHA-256. The VM checks that Microsoft
-//! signed the two files, and runs `fxc.exe` on the HLSL files of the tree with the arguments
-//! of the build script of GPUI: the driver includes `vendor/gpui/build_fxc.rs`, as the build
-//! script does. The headers go to the container, and the release build of GPUI there takes
-//! them (`GPUI_FXC_HEADERS`): it makes `shaders_bytes.rs` from them as a build on Windows
-//! does, and fails if the result is not `shaders_dxbc.rs`, with the path of the result. The
-//! driver copies that file to the checkout.
-
 use crate::fxc;
 use crate::incus::{Incus, Result};
 use crate::xwin::{CACHE, vm_path};
 use crate::{TREE, lease, linux, package, ps, repo, scratch, testvm, win_vm};
 
-/// The NuGet package with `fxc.exe` (in lower case, as nuget.org names its files), of the
-/// version of the SDK of [`package::SDK_VERSION`], and the SHA-256 of the package. The
-/// packaging tools of `package` (`Microsoft.Windows.SDK.BuildTools`) have no `fxc.exe`.
+/// The packaging tools of `package` (`Microsoft.Windows.SDK.BuildTools`) have no `fxc.exe`.
 const CPP_PACKAGE: &str = "microsoft.windows.sdk.cpp";
 const CPP_SHA256: &str = "1c8b332abba402808880ddba4d70e663f834ded44cf4771a2c191e9485e7cdcd";
 
-/// The folder of the x64 tools in the package.
 const CPP_BIN: &str = "c/bin/10.0.26100.0/x64";
 
-/// The files that the VM gets: `fxc.exe` loads the compiler from its own folder first.
+/// `fxc.exe` loads the compiler from its own folder first.
 pub const FILES: [&str; 2] = ["fxc.exe", "d3dcompiler_47.dll"];
 
-/// The prebuilt output of `fxc.exe` in the tree.
 pub const PREBUILT: &str = "vendor/gpui/src/platform/windows/shaders_dxbc.rs";
 
-/// The folder of [`FILES`] in the container.
 pub fn fxc_dir() -> String {
     format!("{CACHE}/fxc-{}", package::SDK_VERSION)
 }
 
-/// The bash script that downloads the package once into [`CACHE`], checks its sum, and
-/// unpacks [`FILES`] into [`fxc_dir`].
 pub fn fetch_script() -> String {
     let members: Vec<String> = FILES.iter().map(|f| format!("'{CPP_BIN}/{f}'")).collect();
     let present: Vec<String> = FILES
@@ -61,14 +41,10 @@ fi"#,
     )
 }
 
-/// The path in the VM of an HLSL file of GPUI (`source` relative to the crate).
 pub fn source_in_vm(source: &str) -> String {
     format!(r"{TREE}\vendor\gpui\{}", source.replace('/', "\\"))
 }
 
-/// The script of the VM that checks that Microsoft signed [`FILES`], writes the header of
-/// each entry point of [`fxc::entries`] to the folder `out`, and packs the headers as the
-/// tar file `tar`.
 pub fn fxc_script(out: &str, tar: &str) -> String {
     let dir = fxc_dir();
     let mut lines: Vec<String> = FILES
@@ -102,13 +78,10 @@ pub fn fxc_script(out: &str, tar: &str) -> String {
     lines.join("\n")
 }
 
-/// The bash script of the container that unpacks the headers of `tar` into `dir`.
 pub fn unpack_script(tar: &str, dir: &str) -> String {
     format!("set -euo pipefail\nrm -rf {dir}\nmkdir -p {dir}\ntar -xf {tar} -C {dir}\nrm -f {tar}")
 }
 
-/// The bash command of the job that builds GPUI for Windows in release with the headers of
-/// `headers` (`GPUI_FXC_HEADERS`).
 pub fn build_command(headers: &str) -> String {
     format!(
         "export GPUI_FXC_HEADERS={headers}\n{}",
@@ -120,8 +93,6 @@ pub fn build_command(headers: &str) -> String {
     )
 }
 
-/// `shaders`: makes the output of `fxc.exe` in the VM, and copies it to [`PREBUILT`] of the
-/// checkout if the tree has another one.
 pub fn shaders(incus: &Incus) -> Result<i32> {
     let container = crate::prepare_container(incus)?;
     if linux::run_job(incus, &container, &fetch_script())? != 0 {

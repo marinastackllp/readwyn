@@ -1,6 +1,3 @@
-//! The Filter menu of the library: the genre and the tags, their counts, and the time of
-//! a large library.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -79,7 +76,7 @@ fn the_facets_count_the_primary_genres_and_the_tags_of_the_library() {
     let (env, lib) = library();
     let science_fiction = Genre::ScienceFiction.id();
     let literary = Genre::LiteraryFiction.id();
-    // A list of all books gives the facets too: they still hold the genres and the tags.
+    // A list of all books gives the facets too, so it comes first.
     env.core.list_books(&lib, &BookQuery::default()).unwrap();
     for facets in [
         env.core.facets(&lib).unwrap(),
@@ -132,10 +129,8 @@ fn each_count_follows_the_other_filters_and_not_its_own() {
         ..Filter::default()
     };
     let facets: Facets = env.core.facets_for(&lib, &filter).unwrap();
-    // The chosen genre does not narrow the genres, but the chosen tag does.
     assert_eq!(count(&facets.genres, science_fiction), 1, "{facets:?}");
     assert_eq!(count(&facets.genres, literary), 1, "{facets:?}");
-    // The chosen tag does not narrow the tags, but the chosen genre does.
     assert_eq!(count(&facets.tags, "19th century"), 1, "{facets:?}");
     assert_eq!(count(&facets.tags, "Reread"), 1, "{facets:?}");
     assert_eq!(facets.total, 1);
@@ -223,9 +218,6 @@ fn large_library() -> Vec<Event> {
     events
 }
 
-/// The queries of the library view on a library of 60,000 books, in a release build:
-/// `cargo test --release -p ryn-core --test checks library_filter:: -- --ignored --nocapture`.
-/// It prints the time of each query.
 #[test]
 #[ignore = "on request, a measurement in a release build: it writes 60,000 books"]
 fn the_queries_of_a_library_of_60000_books() {
@@ -385,9 +377,6 @@ fn the_switch_group_series_survives_a_restart() {
     assert!(env.core.appearance().unwrap().group_series);
 }
 
-/// The text filter of a client has at most 1,024 characters, as the Notebook search: a
-/// search compares the text at each place of each title, so a longer one is refused before
-/// the library lock (`docs/information/security.md`, "Calls of the core").
 #[test]
 fn sec_a_text_filter_over_the_limit_is_refused() {
     let (env, lib) = library();

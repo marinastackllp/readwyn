@@ -88,7 +88,6 @@ fn rereading_starts_a_second_read() {
         at(10),
     );
     assert!(matches!(events[1], Event::ReadSet { read: 2, .. }));
-    // A status from a sync (a device or a reading service) keeps the progress.
     assert!(
         !events
             .iter()
@@ -96,8 +95,6 @@ fn rereading_starts_a_second_read() {
     );
 }
 
-/// "Reading" in the app on a book read to its end starts the new read at 0 %: the status
-/// menu says so ("Starts a new read · progress to 0%").
 #[test]
 fn rereading_from_the_app_starts_at_zero() {
     let finished = ReadingState {
@@ -124,8 +121,6 @@ fn rereading_from_the_app_starts_at_zero() {
             source: None,
         })
     );
-    // A book that is not read to its end keeps its progress: a reread of a book with
-    // the status Read that the reader moved to 3 %.
     let moved = ReadingState {
         percent_read: Some(3.0),
         ..finished.clone()
@@ -136,7 +131,6 @@ fn rereading_from_the_app_starts_at_zero() {
             .iter()
             .any(|e| matches!(e, Event::ProgressRecorded { .. }))
     );
-    // Another status keeps the progress, and the same status writes nothing.
     let events = app_status_events(BOOK, &finished, Some(ReadingStatus::ToRead), at(10));
     assert!(
         !events
@@ -182,7 +176,6 @@ fn a_shelf_name_has_at_most_max_shelf_name_bytes() {
             shelf: longest.clone(),
         }]
     );
-    // The limit applies to the trimmed name.
     assert!(check_shelf_name(&format!("  {longest}  ")).is_ok());
     let too_long = "s".repeat(MAX_SHELF_NAME + 1);
     assert!(shelf_events(BOOK, &state, &too_long, true).is_err());
@@ -271,7 +264,6 @@ fn a_finished_read_takes_the_rating_of_the_book() {
             ..
         }
     ));
-    // An abandoned read has no rating.
     let events = status_events(BOOK, &reading, Some(ReadingStatus::DidNotFinish), at(9));
     assert!(matches!(
         events[1],
@@ -313,8 +305,6 @@ fn a_rating_of_a_finished_book_goes_to_its_last_read() {
             },
         ]
     );
-    // While the book is read again, a rating stays with the book until that read
-    // finishes.
     let again = ReadingState {
         status: Some(ReadingStatus::CurrentlyReading),
         reads: vec![

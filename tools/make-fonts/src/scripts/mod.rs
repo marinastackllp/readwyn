@@ -1,28 +1,8 @@
-//! Makes the Readwyn font of each script that the faces of the UI do not have: the static
-//! faces that the app downloads from `downloads.readwyn.com/fonts/<sha256>`, their pinned
-//! table (`crates/ryn-assets/src/script_fonts_table.rs`), and the small fonts that the app
-//! embeds for the names of the languages and the offers
-//! (`crates/ryn-ui/assets/fonts/script-names/`). The faces come from the instancer and the
-//! names of this crate.
-//! `docs/information/interface.md`, "Make and publish the design assets", gives the upload.
-//!
-//! Usage:
-//!     ryn-make-fonts scripts publish SOURCE_DIR OUT
-//!     ryn-make-fonts scripts names SOURCE_DIR
-//!
-//! SOURCE_DIR holds the variable fonts of `sources::SOURCES` under their file names in
-//! github.com/google/fonts (`NotoSansJP[wght].ttf`), and the `OFL.txt` of each of their
-//! folders as `OFL-<folder>.txt` (`OFL-notosansjp.txt`). The tool checks the SHA-256 of each
-//! font.
-//!
-//! `publish` makes the static faces of each script, writes each to `OUT/fonts/<sha256>`,
-//! and writes the table `crates/ryn-assets/src/script_fonts_table.rs`. `names` makes the small
-//! font of each script, `crates/ryn-ui/assets/fonts/script-names/<script id>.ttf`, from the
-//! messages of `locales/` that this build of the tool embeds, and copies the licence files
-//! to `crates/ryn-ui/assets/fonts/`. The tool reads `locales/` through `ryn-text`, which
-//! embeds the folders when it builds: `cargo run` builds again after a change of
-//! `locales/`, but a binary of the tool that was built earlier makes the small fonts of the
-//! earlier messages.
+//! SOURCE_DIR holds the fonts of `sources::SOURCES` under their file names in
+//! github.com/google/fonts (`NotoSansJP[wght].ttf`), and the `OFL.txt` of each of their folders as
+//! `OFL-<folder>.txt` (`OFL-notosansjp.txt`).
+//! `ryn-text` embeds `locales/` when it builds: after a change of `locales/`, run `names` with
+//! `cargo run`, not with an earlier binary.
 
 pub mod faces;
 pub mod names_font;
@@ -51,7 +31,6 @@ fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / 1_000_000.0)
 }
 
-/// The faces of `source` in every weight of `faces::WEIGHTS`, made at the same time.
 fn faces_of(dir: &Path, source: &sources::Source) -> Result<Vec<(u16, Vec<u8>)>> {
     let data = sources::read(dir, source)?;
     std::thread::scope(|scope| {
@@ -149,7 +128,6 @@ fn names(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `ryn-make-fonts scripts ARGS`: `publish SOURCE_DIR OUT` or `names SOURCE_DIR`.
 pub fn run(args: &[String]) -> Result<()> {
     match args {
         [command, dir, out] if command == "publish" => publish(Path::new(dir), Path::new(out)),

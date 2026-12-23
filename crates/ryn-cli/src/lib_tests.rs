@@ -15,7 +15,6 @@ fn the_program_runs_as_the_cli_by_its_name_or_by_the_first_argument() {
     assert!(!wanted(&args(&["readwyn"])));
     assert!(!wanted(&args(&["readwyn", "book.epub"])));
     assert!(!wanted(&args(&["readwyn", "--server"])));
-    // Only the first argument: a file named --cli later is a file of the app.
     assert!(!wanted(&args(&["readwyn", "a.epub", "--cli"])));
 }
 
@@ -45,8 +44,6 @@ fn the_app_starts_through_open_inside_a_bundle() {
     assert_eq!(plain.get_program(), "/usr/bin/readwyn");
 }
 
-/// A wrong command line, the help, and the version answer without the libraries: they do not
-/// start a server or wait for the app.
 #[test]
 fn a_wrong_command_line_needs_no_libraries() {
     assert!(needs_no_backend(&args(&["nosuch"])));
@@ -59,8 +56,6 @@ fn a_wrong_command_line_needs_no_libraries() {
     assert!(!needs_no_backend(&args(&["book", "show", "1"])));
 }
 
-/// The command host starts the app only with files and links of Readwyn: a word of a call
-/// never starts the program in another role.
 #[test]
 fn the_app_starts_only_with_files_and_links_of_readwyn() {
     assert!(app_url("file:///home/a/Moby-Dick.epub"));
@@ -71,8 +66,6 @@ fn the_app_starts_only_with_files_and_links_of_readwyn() {
     assert!(!app_url("https://example.com/book.epub"));
 }
 
-/// On a Mac, the command host runs under the path of the link `/usr/local/bin/readwyn-cli`. A
-/// start of that link would run the command line again, and no window would open.
 #[cfg(unix)]
 #[test]
 fn the_app_starts_from_a_link_to_the_command_line_program() {

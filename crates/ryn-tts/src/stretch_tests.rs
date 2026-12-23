@@ -8,7 +8,6 @@ fn tone(freq: f32, seconds: f32) -> Vec<f32> {
         .collect()
 }
 
-/// The frequency of a tone from its zero crossings.
 fn frequency(pcm: &[f32]) -> f32 {
     let inner = &pcm[pcm.len() / 10..pcm.len() * 9 / 10];
     let crossings = inner

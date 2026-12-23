@@ -1,26 +1,16 @@
-//! The crates of the workspace: the table of `docs/information/architecture.md`, "The
-//! crates", with the allowed dependencies of each crate, and what the manifests and the
-//! sources say of each crate. The tests of `tests/crates.rs` compare them.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::{dependency_tables, members, toml_of};
 
-/// The document with the table, relative to the root.
 pub const PATH: &str = "docs/information/architecture.md";
 
-/// The heading of the part of [`PATH`] with the table.
 pub const HEADING: &str = "## The crates";
 
-/// The header of the table, as the document writes it.
 pub const HEADER: &str = "| Crate | Depends on | Tests also use |";
 
-/// The text of an empty cell of crates.
 pub const NONE: &str = "–";
 
-/// The crates whose feature `test-support` gives fakes and doors for the tests
-/// (`ryn_api::PartialBackend`, `ryn_host::TestHost`).
 pub const TEST_SUPPORT: [&str; 10] = [
     "ryn-add",
     "ryn-api",
@@ -34,23 +24,14 @@ pub const TEST_SUPPORT: [&str; 10] = [
     "ryn-store",
 ];
 
-/// A row of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    /// The line of the row in [`PATH`], counted from 1.
     pub line: usize,
-    /// The name of the package.
     pub name: String,
-    /// The crates of the workspace that the crate may depend on: `[dependencies]` and
-    /// `[build-dependencies]`, of each target.
     pub uses: BTreeSet<String>,
-    /// The other crates of the workspace that only its tests may use: `[dev-dependencies]`
-    /// without the crates of [`Row::uses`].
     pub tests_use: BTreeSet<String>,
 }
 
-/// The rows of the table in `doc`, the text of [`PATH`]. An error names the line and the
-/// fault.
 pub fn rows(doc: &str) -> Result<Vec<Row>, String> {
     let lines: Vec<&str> = doc.lines().collect();
     let start = lines
@@ -77,7 +58,6 @@ pub fn rows(doc: &str) -> Result<Vec<Row>, String> {
     Ok(rows)
 }
 
-/// One row of the table, at line `line`.
 fn row(line: usize, text: &str) -> Result<Row, String> {
     let at = |fault: String| format!("{PATH}:{line}: {fault}");
     let inner = text
@@ -105,7 +85,6 @@ fn row(line: usize, text: &str) -> Result<Row, String> {
     })
 }
 
-/// The name in a cell `` `name` ``.
 fn crate_name(cell: &str) -> Option<&str> {
     let name = cell.strip_prefix('`')?.strip_suffix('`')?;
     let valid = !name.is_empty()
@@ -115,7 +94,6 @@ fn crate_name(cell: &str) -> Option<&str> {
     valid.then_some(name)
 }
 
-/// The names of a cell of crates: [`NONE`], or names in backticks with `, ` between them.
 fn crate_list(cell: &str) -> Result<BTreeSet<String>, String> {
     if cell == NONE {
         return Ok(BTreeSet::new());
@@ -132,24 +110,15 @@ fn crate_list(cell: &str) -> Result<BTreeSet<String>, String> {
     Ok(names)
 }
 
-/// A member of the workspace, as its manifest and its sources give it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
-    /// The folder, relative to the root (`crates/ryn-api`, `tools/calibre-baseline`).
     pub folder: String,
-    /// The name of the package.
     pub name: String,
-    /// The crates of the workspace in `[dependencies]` and `[build-dependencies]`, of each
-    /// target.
     pub uses: BTreeSet<String>,
-    /// The crates of the workspace in `[dev-dependencies]`, of each target, that are not in
-    /// [`Member::uses`].
     pub tests_use: BTreeSet<String>,
-    /// Whether the `[package]` table has a `description`.
     pub has_description: bool,
 }
 
-/// Each member of the workspace, in the order of [`members`].
 pub fn workspace(root: &Path) -> Vec<Member> {
     let manifests: Vec<(String, toml::Table)> = members(root)
         .into_iter()
@@ -200,8 +169,6 @@ pub fn workspace(root: &Path) -> Vec<Member> {
         .collect()
 }
 
-/// The `//!` documentation at the top of `src/lib.rs` of the member in `folder`, or of
-/// `src/main.rs` if it has no library.
 pub fn crate_doc(root: &Path, folder: &str) -> String {
     let lib = format!("{folder}/src/lib.rs");
     let main = format!("{folder}/src/main.rs");
@@ -219,8 +186,6 @@ pub fn crate_doc(root: &Path, folder: &str) -> String {
         .join("\n")
 }
 
-/// The first sentence of a documentation text: its first paragraph up to the first full
-/// stop that ends a word, on one line, without the brackets of the links of rustdoc.
 pub fn first_sentence(doc: &str) -> String {
     let paragraph = doc
         .split("\n\n")
@@ -243,14 +208,10 @@ pub fn first_sentence(doc: &str) -> String {
     }
 }
 
-/// The feature list of the one dependency of a crate on itself that the rules allow.
 const OWN_TEST_SUPPORT: [&str; 1] = ["test-support"];
 
-/// True if `manifest`, of the crate `name`, has the one dependency on itself that the rules
-/// allow: the crate is in [`TEST_SUPPORT`], and it names itself only in dev-dependency
-/// tables, each time with the features `["test-support"]` and no other. The tests in
-/// `tests/` of the crate build it without `cfg(test)`, and so reach its test support only
-/// through that dependency (`ryn_store::StepClock`).
+/// The tests in `tests/` build the crate without `cfg(test)`, so they reach its test support only
+/// through this dependency.
 pub fn allowed_own_dependency(name: &str, manifest: &toml::Table) -> bool {
     if !TEST_SUPPORT.contains(&name) {
         return false;
@@ -277,8 +238,6 @@ pub fn allowed_own_dependency(name: &str, manifest: &toml::Table) -> bool {
     found
 }
 
-/// `edges` without the edge of each crate to itself that [`allowed_own_dependency`] allows
-/// for the manifest of the crate in `manifests`.
 pub fn without_allowed_own_edges(
     mut edges: BTreeMap<String, BTreeSet<String>>,
     manifests: &BTreeMap<String, toml::Table>,
@@ -294,8 +253,6 @@ pub fn without_allowed_own_edges(
     edges
 }
 
-/// A cycle of `edges` (each crate to the crates that it depends on), as the crates of the
-/// cycle with the first crate again at the end, or `None` if the edges have no cycle.
 pub fn cycle(edges: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>> {
     #[derive(Clone, Copy, PartialEq)]
     enum Mark {
@@ -338,9 +295,6 @@ pub fn cycle(edges: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>> 
     None
 }
 
-/// The production files of the `.rs` files under `folder`: the path of each file whose name
-/// does not end in `_tests.rs`, relative to `folder` with `/` between its parts, and its
-/// lines (`str::lines`). In the order of the paths.
 pub fn production_files(folder: &Path) -> Vec<(String, usize)> {
     let mut files = Vec::new();
     let mut stack = vec![folder.to_path_buf()];
@@ -367,8 +321,6 @@ pub fn production_files(folder: &Path) -> Vec<(String, usize)> {
     files
 }
 
-/// The production lines of the `.rs` files under `folder`: the lines of each file of
-/// [`production_files`].
 pub fn production_lines(folder: &Path) -> usize {
     production_files(folder)
         .iter()
@@ -376,21 +328,14 @@ pub fn production_lines(folder: &Path) -> usize {
         .sum()
 }
 
-/// The folders of `crates/ryn-core/src` that are glue: `calls/` delegates the calls of
-/// `ryn_api::Backend` to the areas, and `hosts/` gives each area crate its host trait.
 pub const GLUE: [&str; 2] = ["calls/", "hosts/"];
 
-/// The root file of `crates/ryn-core/src`: `Core`, its start, and the stores.
 pub const CORE_ROOT: &str = "lib.rs";
 
-/// True if `file` (a path relative to `crates/ryn-core/src`) is in a folder of [`GLUE`].
 pub fn is_glue(file: &str) -> bool {
     GLUE.iter().any(|folder| file.starts_with(folder))
 }
 
-/// The lines of the modules of the join: the lines of each file of `files` (from
-/// [`production_files`] of `crates/ryn-core/src`) that is not in [`GLUE`] and is not
-/// [`CORE_ROOT`].
 pub fn join_lines(files: &[(String, usize)]) -> usize {
     files
         .iter()
@@ -399,11 +344,6 @@ pub fn join_lines(files: &[(String, usize)]) -> usize {
         .sum()
 }
 
-/// The faults of the two lists of the modules of `ryn-core`: `files` are the production
-/// files of `crates/ryn-core/src` (relative paths), `join` the modules of the join, and
-/// `inside` the modules of an area that is still inside, each with its reason. A file
-/// outside [`GLUE`] must be in exactly one list; each entry names a file of `files` and has
-/// a reason.
 pub fn join_faults(
     files: &[String],
     join: &[(&str, &str)],
@@ -446,9 +386,6 @@ pub fn join_faults(
     faults
 }
 
-/// The names of the fields of the struct `name` in `source`, or `None` if `source` does not
-/// declare `struct name {`. A field is a line `name: Type` (with `pub` or `pub(crate)` or
-/// not) at the top level of the body; comments and attributes are not fields.
 pub fn struct_fields(source: &str, name: &str) -> Option<Vec<String>> {
     let mut lines = source.lines();
     lines.find(|l| {

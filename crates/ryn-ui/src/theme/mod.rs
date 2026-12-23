@@ -1,11 +1,3 @@
-//! The theme of the app: the design system Quire, in a colour scheme (light or dark)
-//! and an accent.
-//!
-//! The colours come from `assets/design/tokens.json`, a copy of
-//! `design/quire/tokens.json`; a test checks every colour against it. The type, the
-//! shapes, and the shadows come from `design/quire/quire.css`. GPUI cannot draw some CSS
-//! effects as they are; [`TextStyle`] and [`Shadow`] note the equivalent that the UI draws.
-
 use std::sync::LazyLock;
 
 use gpui::{App, BoxShadow, Global, Hsla, SharedString, WindowAppearance, point, px, rgba};
@@ -18,11 +10,9 @@ pub use quire::{
     BOOK_FACE, HEADLINE_FACE, KICKER, NUMBER_FACE, SENTENCE_FACE, TITLE_FACE, UI_FACE, ty,
 };
 
-/// A colour as `0xRRGGBBAA`.
+/// `0xRRGGBBAA`.
 pub type Rgba = u32;
 
-/// The colour tokens of Quire (`quire.css`, `tokens.json`). Every scheme and accent has
-/// the same names.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Colors {
     pub win: Rgba,
@@ -38,18 +28,12 @@ pub struct Colors {
     pub ink_2: Rgba,
     pub icon: Rgba,
     pub accent: Rgba,
-    /// The primary button under the pointer.
     pub accent_hi: Rgba,
-    /// The primary button while it is pressed.
     pub accent_lo: Rgba,
     pub on_accent: Rgba,
-    /// Accent text on the ground.
     pub accent_ink: Rgba,
     pub accent_wash: Rgba,
-    /// Thin accent marks on the ground: progress, tracks, switches, rings, underlines.
     pub accent_line: Rgba,
-    /// The selection on the reader page: a fill of its own, so a selection never reads as a
-    /// highlight colour.
     pub sel: Rgba,
     pub positive: Rgba,
     pub positive_wash: Rgba,
@@ -78,8 +62,6 @@ pub struct Colors {
     pub mark_green: Rgba,
 }
 
-/// The highlight swatches. They are user data shared with the Kobo, so they are the
-/// same in every theme.
 pub const HL_YELLOW: Rgba = 0xf2c230ff;
 pub const HL_PINK: Rgba = 0xe8649eff;
 pub const HL_BLUE: Rgba = 0x3f8ae0ff;
@@ -95,7 +77,6 @@ impl Colors {
         }
     }
 
-    /// The fill of a highlight behind words on the reader page (`mark-*`).
     pub fn mark(&self, color: HighlightColor) -> Rgba {
         match color {
             HighlightColor::Yellow => self.mark_yellow,
@@ -106,10 +87,6 @@ impl Colors {
     }
 }
 
-/// A text style: a face, a size, and a line height in pixels.
-///
-/// GPUI has no letter spacing. A positive `tracking` (in ems) puts hair spaces between
-/// the letters (see [`tracked`]); a negative one draws as no tracking.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TextStyle {
     pub family: &'static str,
@@ -139,9 +116,8 @@ pub struct Type {
     pub label: TextStyle,
     pub number: TextStyle,
     pub reader: TextStyle,
-    /// The body face slanted, at the body weight: the grammar labels of the lookup
-    /// popover. The design system's previews slant the upright face, because they load
-    /// no italic of it (`tools/make-fonts`).
+    /// The upright face slanted, not an italic: the previews of the design system load no italic of
+    /// it.
     pub oblique: &'static str,
 }
 
@@ -154,7 +130,6 @@ pub struct Shape {
     pub border: f32,
 }
 
-/// A box shadow (`x y blur spread colour`). Inset shadows of the CSS draw as borders.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shadow {
     pub x: f32,
@@ -180,10 +155,8 @@ impl Shadow {
     }
 }
 
-/// The box shadows of GPUI for `list`. CSS draws a blur radius `b` as a Gaussian with a
-/// standard deviation of `b / 2`; GPUI takes its blur radius as the standard deviation.
-/// The radius of GPUI is half the radius of the board, or the shadow spreads twice as far:
-/// a wide halo round a toast or a menu (`a_shadow_blurs_as_the_css_of_the_board`).
+/// CSS draws a blur radius `b` as a Gaussian with a standard deviation of `b / 2`. GPUI takes its
+/// blur radius as the standard deviation.
 pub fn shadows(list: &[Shadow]) -> Vec<BoxShadow> {
     list.iter()
         .map(|s| BoxShadow {
@@ -219,7 +192,6 @@ pub struct RailStyle {
     pub brand: Rgba,
 }
 
-/// Buttons (`.btn`). The primary button always fills with the accent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ButtonStyle {
     pub fill: Option<Rgba>,
@@ -230,7 +202,6 @@ pub struct ButtonStyle {
     pub label: Option<TextStyle>,
 }
 
-/// The status tabs of the filter bar (`.tab`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TabStyle {
     pub radius: f32,
@@ -301,7 +272,6 @@ pub struct LookupStyle {
     pub speaking_edge: Option<Border>,
 }
 
-/// Find in the book (`ReaderFind.dc.html`): the marks of a match.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FindStyle {
     pub current_fill: Rgba,
@@ -312,7 +282,6 @@ pub struct FindStyle {
     pub place_tick_size: (f32, f32),
 }
 
-/// Files dragged over the window (`LibraryDrop.dc.html`), and the dropped books in the grid.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DropStyle {
     pub edge: Border,
@@ -326,7 +295,6 @@ pub struct DropStyle {
     pub pulse: Rgba,
 }
 
-/// The shadows of Quire (`--sh-*`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shadows {
     pub ctrl: &'static [Shadow],
@@ -374,7 +342,6 @@ pub struct Theme {
     pub drop: DropStyle,
 }
 
-/// The ten themes of the app: each accent in light, then each accent in dark.
 static THEMES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
     [false, true]
         .into_iter()
@@ -392,7 +359,6 @@ static STRONG_THEMES: LazyLock<Vec<Theme>> =
 static SEPIA_THEMES: LazyLock<Vec<Theme>> =
     LazyLock::new(|| Accent::ALL.into_iter().map(quire::sepia_theme).collect());
 
-/// The themes of the page colour High contrast: each accent in light, then in dark.
 static HIGH_CONTRAST_THEMES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
     [false, true]
         .into_iter()
@@ -410,20 +376,16 @@ impl Theme {
         &THEMES[usize::from(dark) * Accent::ALL.len() + index]
     }
 
-    /// The theme of the page colour Sepia of the reader: Light on warm paper, with the
-    /// `accent` of the app. Only the reader uses it.
     pub fn sepia(accent: Accent) -> &'static Theme {
         let index = Accent::ALL.iter().position(|a| *a == accent).unwrap_or(0);
         &SEPIA_THEMES[index]
     }
 
-    /// The theme of the page colour High contrast of the reader, in the scheme `dark`.
     pub fn high_contrast(dark: bool, accent: Accent) -> &'static Theme {
         let index = Accent::ALL.iter().position(|a| *a == accent).unwrap_or(0);
         &HIGH_CONTRAST_THEMES[usize::from(dark) * Accent::ALL.len() + index]
     }
 
-    /// The theme of `dark` and `accent`, with Stronger contrast if `strong`.
     pub fn of_contrast(dark: bool, accent: Accent, strong: bool) -> &'static Theme {
         let index = usize::from(dark) * Accent::ALL.len()
             + Accent::ALL.iter().position(|a| *a == accent).unwrap_or(0);
@@ -460,8 +422,6 @@ pub fn activate(dark: bool, accent: Accent, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// The focus ring of a control that has the focus from the keyboard
-/// (`design/quire/FocusRing.dc.html`): `accent-line`, 2 px wide, 2 px off the edge.
 pub fn focus_ring(theme: &Theme) -> gpui::FocusRing {
     gpui::FocusRing {
         color: color(theme.colors.accent_line),
@@ -494,8 +454,6 @@ pub fn is_dark(scheme: Scheme, cx: &App) -> bool {
     }
 }
 
-/// Makes `appearance` the appearance of the app: the theme of its scheme and accent.
-/// Call it again when macOS changes its appearance.
 pub fn apply(appearance: Appearance, cx: &mut App) {
     cx.set_global(ActiveAppearance(appearance));
     let dark = is_dark(appearance.scheme, cx);
@@ -506,22 +464,14 @@ pub fn color(value: Rgba) -> Hsla {
     rgba(value).into()
 }
 
-/// The advance of the hair space that `tools/make-fonts` adds to every bundled font,
-/// in ems: 0.02 em in each bundled font.
+/// The advance of the hair space that `tools/make-fonts` adds to every bundled font.
 pub const HAIR_SPACE_EM: f32 = 0.02;
 
-/// `text` with letter spacing `em`: hair spaces (U+200A) between its letters, as many as
-/// make up `em`, for a positive letter spacing: GPUI has no letter spacing. A letter spacing
-/// that rounds to less than one hair space ([`HAIR_SPACE_EM`]) leaves the text unchanged,
-/// and so does zero or negative tracking: a negative letter spacing needs a face of its own
-/// (`TRACKING` of `tools/make-fonts/src/main.rs`).
-///
-/// A line breaks only where the text without the spacing breaks. GPUI may break a line
-/// before any hair space, and an upper-case kicker in Polish broke inside its last word
-/// ("KSIĄŻK" / "A"). A word joiner (U+2060) thus stands before each hair space, and the
-/// spacing after a space goes before the space: GPUI breaks after the space, as in a text
-/// without the spacing, and the next line starts with its first letter. The letters keep
-/// their places: a word joiner has no width.
+/// GPUI has no letter spacing: hair spaces between the letters make it. A negative one needs a face
+/// of its own (`TRACKING` of `tools/make-fonts/src/main.rs`).
+/// GPUI may break a line before any hair space ("KSIĄŻK" / "A"), so a word joiner stands before
+/// each. The spacing after a space goes before the space, so that the next line starts with its
+/// first letter.
 pub fn tracked(text: &str, em: f32) -> String {
     let count = (em / HAIR_SPACE_EM).round();
     if count < 1.0 {
@@ -533,7 +483,6 @@ pub fn tracked(text: &str, em: f32) -> String {
     let mut after_space = false;
     for (i, grapheme) in graphemes.iter().enumerate() {
         let space = grapheme.chars().all(char::is_whitespace);
-        // The gap before a space, and the gap after it, which the space moved before it.
         if i > 0 && !after_space {
             out.push_str(&gap);
         }

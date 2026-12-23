@@ -17,13 +17,9 @@ pub const ABOUT_CONTEXT: &str = "AboutWindow";
 
 pub const WIDTH: f32 = 380.0;
 const HEIGHT: f32 = 408.0;
-/// The width of the tile of the app icon (`.appicon`).
 const ICON_TILE: f32 = 112.0;
-/// The width of the whole picture of the icon. The PNG has the margin and the shadow of a
-/// macOS icon: its tile is 206 px of its 256 px.
+/// The PNG has the margin and the shadow of a macOS icon: its tile is 206 px of its 256 px.
 const ICON: f32 = ICON_TILE * 256.0 / 206.0;
-/// The line under the name: "for the Mac", "for Windows", or "for Linux"
-/// (`LinuxAbout.dc.html`). `system` is the value of `$system`: "mac", "windows", or "linux".
 pub fn tagline(system: &str) -> String {
     text!("about-tagline", system = system)
 }
@@ -119,7 +115,6 @@ impl Render for AboutWindow {
         let t = theme::active(cx);
         let chrome = crate::chrome::Chrome::of(window, cx);
         let accent = theme::appearance(cx).accent;
-        // The 256 px icon: GPUI keeps each decoded image for the life of the app.
         let icon = Arc::new(Image::from_bytes(
             ImageFormat::Png,
             crate::app_icon::png_256(accent).to_vec(),
@@ -163,7 +158,6 @@ impl Render for AboutWindow {
                     .pt(px(4.))
                     .px(px(32.))
                     .pb(px(28.))
-                    // The margin of the picture takes no room.
                     .child(img(icon).size(px(ICON)).my(px((ICON_TILE - ICON) / 2.)))
                     .child(
                         div()
@@ -214,10 +208,6 @@ impl Render for AboutWindow {
     }
 }
 
-/// The version and the build of the app: `CFBundleShortVersionString` and `CFBundleVersion`
-/// of the bundle of macOS, `None` outside a bundle. Linux and Windows have no bundle: the
-/// tools of their packages give the build as `READWYN_BUILD` (`<year>.<month>`) at the
-/// compilation, and a build without it has none.
 pub fn bundle_version() -> (Option<String>, Option<String>) {
     #[cfg(target_os = "macos")]
     {

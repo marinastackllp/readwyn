@@ -1,7 +1,3 @@
-//! The values that follow from the glyphs, computed again before a font is written: the
-//! box of `head`, the extents of `hhea`, the profile of `maxp`, the average advance of
-//! `OS/2`, and the long metrics of `hmtx` and `vmtx`.
-
 use write_fonts::from_obj::ToOwnedTable;
 use write_fonts::read::types::GlyphId;
 use write_fonts::read::{FontRef, TableProvider};
@@ -12,7 +8,6 @@ use crate::outline::{self, Shape};
 use crate::sfnt::{dump, parse, rebuild, tag};
 use crate::{Result, err};
 
-/// The advances and side bearings of `hmtx` (or `vmtx`) for every glyph.
 pub fn metrics(font: &FontRef, vertical: bool) -> Result<Option<Vec<(u16, i16)>>> {
     let count = font
         .maxp()
@@ -37,8 +32,6 @@ pub fn metrics(font: &FontRef, vertical: bool) -> Result<Option<Vec<(u16, i16)>>
         .map(Some)
 }
 
-/// The number of long metrics that `advances` needs: the trailing glyphs that share the
-/// advance of the last long metric need none.
 pub fn long_count(advances: &[u16]) -> usize {
     let mut n = advances.len();
     while n > 1 && advances[n - 1] == advances[n - 2] {
@@ -57,7 +50,6 @@ fn metric_table(metrics: &[(u16, i16)]) -> (usize, Vec<(u16, i16)>, Vec<i16>) {
     )
 }
 
-/// `data` with the values that follow from its glyphs and metrics.
 pub fn finish(data: &[u8], average: bool) -> Result<Vec<u8>> {
     let font = parse(data)?;
     let shapes = outline::load(&font)?;
@@ -191,7 +183,6 @@ fn profile(font: &FontRef, shapes: &[Shape]) -> Result<write_fonts::tables::maxp
     Ok(maxp)
 }
 
-/// The levels of components below glyph `gid`: 1 for a composite of simple glyphs.
 fn nesting(shapes: &[Shape], gid: usize, level: usize) -> usize {
     match shapes.get(gid) {
         Some(Shape::Composite(c)) if level < 16 => c

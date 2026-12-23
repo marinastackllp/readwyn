@@ -20,8 +20,6 @@ fn run(text: &str, start: u32) -> TextBlock {
     }
 }
 
-/// Chapter 0 has a run whose last character is past `u32::MAX`, chapter 1 has such a run
-/// in a table cell, and the run of chapter 2 ends at `u32::MAX`.
 fn chapter(index: u32) -> RenderChapter {
     let block = match index {
         0 => RenderBlock::Text(run("abc", u32::MAX - 1)),
@@ -42,8 +40,6 @@ fn chapter(index: u32) -> RenderChapter {
     }
 }
 
-/// Serves one connection as a paired server that answers each `ReaderChapter` with
-/// [`chapter`].
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     let (mut read, mut write) = fake::tls(stream, "a")?;
@@ -104,8 +100,6 @@ fn a_chapter_with_a_run_past_the_last_offset_is_refused() {
     let chapters = receive
         .recv_timeout(Duration::from_secs(10))
         .expect("the calls return within 10 s");
-    // The layout of the reader adds the index of each character to the start of its run:
-    // a run past `u32::MAX` would overflow there (`reader/layout.rs`).
     assert!(
         chapters[0].is_err(),
         "a text run past the last offset comes through: {:?}",

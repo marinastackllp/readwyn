@@ -1,12 +1,8 @@
-//! The character under the pointer in a text field, and the right-click.
-
 use gpui::{Context, MouseDownEvent, Pixels, Point, Window, point, px};
 
 use super::{TextInput, word_range};
 
 impl TextInput {
-    /// Opens the text menu. A right-click outside the selection first selects the word
-    /// under the pointer, as in macOS. Where no text is, it puts the caret there.
     pub(super) fn on_right_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -33,9 +29,8 @@ impl TextInput {
         cx.notify();
     }
 
-    /// The offset of the character under the pointer, not the nearest boundary, so a
-    /// double-click on the right half of a word's last letter still picks that word.
-    /// `Err` with the offset beside the pointer if no text is under it.
+    /// Not the nearest boundary: a double-click on the right half of a word's last letter must pick
+    /// that word. `Err` holds the offset beside the pointer if no text is under it.
     pub(super) fn char_index_for_mouse_position(
         &self,
         position: Point<Pixels>,

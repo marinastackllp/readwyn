@@ -1,8 +1,5 @@
-//! The layout tables written again after `crate::layout` patched them: write-fonts reads
-//! them into owned tables and writes only what they reference, so the item variation
-//! store, the VariationIndex tables, the feature variations, and the dropped axis values
-//! of `STAT` go. The value records of `GPOS` lose the device fields that no record of
-//! their subtable uses any more.
+//! write-fonts writes only what a table references, so the item variation store, the VariationIndex
+//! tables, and the feature variations go.
 
 use write_fonts::from_obj::ToOwnedTable;
 use write_fonts::read::tables::gpos::ValueFormat;
@@ -14,10 +11,8 @@ use write_fonts::tables::gpos::{
 use crate::sfnt::dump;
 use crate::{Result, err};
 
-/// The device bits of a value format.
 const DEVICES: u16 = 0x00F0;
 
-/// The device bits that some record of `records` still uses (a Device table of hinting).
 fn used_devices<'a>(records: impl Iterator<Item = &'a ValueRecord>) -> u16 {
     let mut used = 0;
     for r in records {
@@ -35,8 +30,6 @@ fn used_devices<'a>(records: impl Iterator<Item = &'a ValueRecord>) -> u16 {
     used
 }
 
-/// Sets the format of each record of a subtable: its values, and the devices that some
-/// record of the subtable uses.
 fn set_formats<'a>(records: impl Iterator<Item = &'a mut ValueRecord>, keep: u16) {
     for r in records {
         let format = (r.format().bits() & !DEVICES) | keep;
@@ -94,7 +87,6 @@ fn pair(table: &mut PairPos) -> Result<()> {
     Ok(())
 }
 
-/// `GPOS` written again, with the value records without their null device fields.
 pub fn gpos(data: &[u8]) -> Result<Vec<u8>> {
     let read = write_fonts::read::tables::gpos::Gpos::read(FontData::new(data))
         .map_err(|e| err(format!("GPOS: {e}")))?;

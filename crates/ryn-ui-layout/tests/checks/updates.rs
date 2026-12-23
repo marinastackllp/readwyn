@@ -1,6 +1,3 @@
-//! The notice of a new version on Linux (`LinuxLibrary.dc.html`): the card in the sidebar
-//! above the device card, "Download", and "Later".
-
 use crate::common;
 
 use common::*;

@@ -4,7 +4,6 @@ use crate::reader::layout::{LayoutConfig, paginate};
 use ryn_api::{Formula, ImageBlock, ListPlace, StyledRun};
 
 fn config(height: f32) -> LayoutConfig {
-    // 10 px text: 5 px per character, 20 characters per line.
     LayoutConfig {
         width: 100.0,
         height,
@@ -67,7 +66,6 @@ fn chapter(blocks: Vec<RenderBlock>) -> RenderChapter {
     }
 }
 
-/// The parts with each line as the text of its fragments.
 fn parts(chapter: &RenderChapter, height: f32) -> Vec<Vec<String>> {
     let layout = paginate(chapter, &config(height), &FakeMeasure);
     layout
@@ -161,7 +159,6 @@ fn a_table_gives_its_rows_and_cells() {
 
 #[test]
 fn a_heading_split_over_two_pages_is_a_heading_on_each_page() {
-    // 20 characters a line and 15 px a line: a page of 30 px holds two lines.
     let chapter = chapter(vec![heading(
         "One two three four five six seven eight nine ten eleven twelve",
         0,
@@ -200,7 +197,6 @@ fn a_chapter_in_another_language_than_the_book_is_a_passage_of_that_language() {
     chapter.lang = Some("fr".to_owned());
     let layout = paginate(&chapter, &config(1000.0), &FakeMeasure);
     let page = &layout.pages[0];
-    // The page takes the language of the chapter.
     assert_eq!(page_language(&chapter, Some("en")), Some("fr".to_owned()));
     assert_eq!(
         page_parts(&chapter, page, Some("en"), &|_| true),
@@ -237,7 +233,6 @@ fn a_formula_gives_its_description_else_the_words_and_the_parts_of_its_structure
             description: None,
             block: true,
         },
-        // A formula that does not parse and has no description keeps its text.
         Formula {
             start: 17,
             end: 18,
@@ -259,14 +254,10 @@ fn a_formula_gives_its_description_else_the_words_and_the_parts_of_its_structure
             (14..16, "the fraction a plus b, over 2, end fraction")
         ]
     );
-    // A part whose slots each hold one item has no node: "x squared" says all of it.
     let parts = spoken[0].parts.as_ref().expect("the parts");
     assert_eq!(parts.words, "x squared");
     assert!(parts.children.is_empty(), "{:?}", parts.children);
-    // A formula in a line gives its words, and no parts.
     assert_eq!(spoken[1].parts, None);
-    // A display fraction gives its numerator and its denominator, without the part of
-    // the fraction, which says the whole formula again, and without the tokens.
     let parts = spoken[2].parts.as_ref().expect("the parts");
     let slots: Vec<(ryn_api::math::Role, &str, usize)> = parts
         .children
@@ -282,8 +273,6 @@ fn a_formula_gives_its_description_else_the_words_and_the_parts_of_its_structure
     );
 }
 
-/// The highlight popover goes under the paragraph that ends the highlight: the range of
-/// the text block that holds an offset.
 #[test]
 fn the_block_around_an_offset_is_its_paragraph() {
     let chapter = chapter(vec![

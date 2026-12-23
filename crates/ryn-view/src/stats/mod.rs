@@ -1,7 +1,3 @@
-//! The view state of Stats and of year in review: the range, the scope, the figures that
-//! the backend gave, and the words of each figure and card (`Stats.dc.html`,
-//! `YearReview*.dc.html`). It counts nothing: the backend gives every figure.
-
 pub mod actions;
 pub mod card;
 pub mod nav;
@@ -27,26 +23,16 @@ pub enum TopOrder {
     ByBooks,
 }
 
-/// A press on the card holds the story: the clock, the bar, and the music stop until the
-/// pointer lets go. A press that lasts this long or longer only holds the story. A shorter
-/// press is a click, and turns the card.
 pub const HOLD_TIME: Duration = Duration::from_millis(300);
 
-/// The clock of a story that plays by itself. The front end gives it the time that passed
-/// ([`StoryState::advance`]): `ryn-view` has no timer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StoryPlay {
-    /// False after the user paused the story with its button or its key.
     pub playing: bool,
-    /// True while the user holds the card.
     pub held: bool,
-    /// How long the card has shown while the clock ran.
     pub shown: Duration,
 }
 
 impl Default for StoryPlay {
-    /// A story plays when it opens. Pause and play last only for the open story; the mute
-    /// stays (`Appearance::story_muted`).
     fn default() -> StoryPlay {
         StoryPlay {
             playing: true,
@@ -56,12 +42,9 @@ impl Default for StoryPlay {
     }
 }
 
-/// What the music of the story does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Music {
     Plays,
-    /// The music stops at its place: the story waits for its cards, the user paused it,
-    /// holds the card, or muted the music.
     Paused,
 }
 
@@ -70,26 +53,19 @@ pub struct StoryState {
     pub year: i32,
     pub review: Option<YearReview>,
     pub index: usize,
-    /// The number of the story ([`StoryRequest::seq`]).
     pub seq: u64,
     pub play: StoryPlay,
 }
 
 impl StoryState {
-    /// True while the clock of the card runs: the story has its cards and plays, the user
-    /// does not hold the card, and the card is not the last.
     pub fn runs(&self) -> bool {
         self.sounds() && !self.is_last()
     }
 
-    /// True while the story has its cards and plays, and the user does not hold the card:
-    /// the music can play, also on the last card.
     fn sounds(&self) -> bool {
         self.play.playing && !self.play.held && self.count() > 0
     }
 
-    /// Moves the clock of the story by `elapsed`. After the time of the card
-    /// ([`card_time`]), the next card shows. Returns true if the card changed.
     pub fn advance(&mut self, elapsed: Duration) -> bool {
         if !self.runs() {
             return false;
@@ -98,15 +74,10 @@ impl StoryState {
         self.play.shown >= self.card_time() && self.forward()
     }
 
-    /// The time of the card that shows ([`card_time`]).
     pub fn card_time(&self) -> Duration {
         self.card().as_ref().map_or(CARD_TIME, card_time)
     }
 
-    /// How full the segment `segment` of the bar is, from 0 to 1: the segments before the
-    /// card are full, the segment of the card fills in the time of the card, and the
-    /// segments after it are empty. The segment of the last card is full: the story stops
-    /// there.
     pub fn fill(&self, segment: usize) -> f32 {
         match segment.cmp(&self.index) {
             std::cmp::Ordering::Less => 1.0,
@@ -118,27 +89,20 @@ impl StoryState {
         }
     }
 
-    /// Play and pause.
     pub fn toggle_play(&mut self) {
         self.play.playing = !self.play.playing;
     }
 
-    /// The user presses on the card: the story holds.
     pub fn hold(&mut self) {
         self.play.held = true;
     }
 
-    /// The user lets the card go after `held_for`. Returns true if the press was shorter than
-    /// [`HOLD_TIME`]: a click, which turns the card.
     pub fn release(&mut self, held_for: Duration) -> bool {
         self.play.held = false;
         held_for < HOLD_TIME
     }
 
-    /// What the music does. `muted`: the user muted the music of the story.
-    /// The story stops on the last card, but the music keeps playing there, and loops,
-    /// until the story closes (the owner, 2026-12-06). The mute and a press on the card
-    /// stop it on the last card too.
+    /// Not `runs`: the music keeps playing on the last card, until the story closes.
     pub fn music(&self, muted: bool) -> Music {
         if self.sounds() && !muted {
             Music::Plays
@@ -147,7 +111,6 @@ impl StoryState {
         }
     }
 
-    /// The cards of the story ([`story_cards`]).
     pub fn cards(&self) -> Vec<StoryCard<'_>> {
         self.review.as_ref().map_or_else(Vec::new, story_cards)
     }
@@ -160,7 +123,6 @@ impl StoryState {
         self.cards().get(self.index).copied()
     }
 
-    /// The next card, which starts its time. False on the last card.
     pub fn forward(&mut self) -> bool {
         if self.index + 1 < self.count() {
             self.index += 1;
@@ -171,8 +133,6 @@ impl StoryState {
         }
     }
 
-    /// The card before, which starts its time. False on the first card. A move back from the
-    /// last card plays the story again.
     pub fn back(&mut self) -> bool {
         if self.index > 0 {
             self.index -= 1;
@@ -187,7 +147,6 @@ impl StoryState {
         self.count() > 0 && self.index + 1 == self.count()
     }
 
-    /// The card that the saved image of the story shows: the summary card.
     pub fn image_card(&self) -> Option<&ReviewCard> {
         self.review
             .as_ref()?
@@ -197,34 +156,23 @@ impl StoryState {
     }
 }
 
-/// What one count of Stats needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatsRequest {
     pub query: StatsQuery,
-    /// The number of this count. `StatsState::apply_stats` compares it with
-    /// `StatsState::counts_asked`.
     pub turn: u64,
-    /// True if the figures that Stats kept for this query show now. The front end draws
-    /// them before the count returns.
     pub kept_shows: bool,
 }
 
-/// What the story of one year needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoryRequest {
     pub query: StatsQuery,
     pub year: i32,
-    /// The number of the story that asked ([`StatsState::open_story`]). Its cards go only
-    /// to that story: a story that the user closed, or a story of another library, never
-    /// takes them.
     pub seq: u64,
 }
 
 impl StoryRequest {
-    /// The story of `year` of `library`. A story is always of one library. Reason: two
-    /// libraries can hold the same book (for example a library and a copy of it, or two
-    /// libraries that one sync service fills), and all libraries together would show each
-    /// such book twice on every card.
+    /// One library, never all: two libraries can hold the same book, and each card would show it
+    /// twice.
     pub fn new(year: i32, library: &ryn_api::LibraryId) -> Self {
         Self {
             query: StatsQuery {
@@ -240,10 +188,8 @@ impl StoryRequest {
     }
 }
 
-/// What a count of Stats did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatsApplied {
-    /// A later count started: the figures are kept, and they do not show.
     Stale,
     Shown,
 }
@@ -251,37 +197,20 @@ pub enum StatsApplied {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StatsState {
     pub range: StatsRange,
-    /// A day of the range that shows. `None`: today.
+    /// `None`: today.
     pub day: Option<Day>,
     pub all: bool,
     pub order: TopOrder,
     pub stats: Option<ReadingStats>,
-    /// True while `stats` are figures that Stats kept, and a new count runs.
     pub stale: bool,
-    /// The last figures of each query that Stats counted in this session, the latest
-    /// last, at most [`KEPT_COUNTS`]. A visit of Stats or a change of range shows the kept
-    /// figures of its query at once and counts again ([`StatsState::load_request`]). The new
-    /// count replaces them when it returns.
     pub kept: Vec<(StatsQuery, ReadingStats)>,
     pub story: Option<StoryState>,
-    /// The card of the season of the current library (`Backend::year_review_card`), also
-    /// after the user closed it: the row of the sidebar shows for the whole season
-    /// ([`StatsState::season_card`]), the card of the library only while it is open
-    /// ([`StatsState::shown_card`]).
     pub card: Option<ReviewTeaser>,
-    /// The counts. An older answer is dropped.
     pub counts_asked: Asks,
-    /// The stories that opened ([`StoryRequest::seq`]).
     pub(crate) stories_asked: Asks,
-    /// The tile of Books finished that opened the book screen
-    /// ([`ViewState::open_book_from_stats`]). When the window goes back to Stats, the front
-    /// end gives that tile the focus and takes the value.
-    ///
-    /// [`ViewState::open_book_from_stats`]: crate::state::ViewState::open_book_from_stats
     pub back_tile: Option<usize>,
 }
 
-/// The most queries whose figures [`StatsState::kept`] holds. The oldest goes first.
 pub const KEPT_COUNTS: usize = 16;
 
 impl StatsState {
@@ -297,8 +226,6 @@ impl StatsState {
         }
     }
 
-    /// The query of Stats. In the scope All, the years of year in review are the years of
-    /// the current `library`: a year opens the story of that library.
     pub fn query(&self, library: Option<&ryn_api::LibraryId>) -> Option<StatsQuery> {
         let scope = match (self.all, library) {
             (true, _) => StatsScope::All,
@@ -314,16 +241,12 @@ impl StatsState {
         })
     }
 
-    /// Chooses the scope: every library if `all`, else the current library. Returns true if
-    /// it changed: the front end loads the stats again.
     pub fn choose_scope(&mut self, all: bool) -> bool {
         let changed = self.all != all;
         self.all = all;
         changed
     }
 
-    /// Chooses a range: it holds the first day of the range that shows, or today if that
-    /// range holds today.
     pub fn choose_range(&mut self, range: StatsRange) {
         if self.range != range {
             self.range = range;
@@ -341,26 +264,18 @@ impl StatsState {
         }
     }
 
-    /// True if "Today" shows beside Previous and Next: the range is not All time and does not
-    /// hold today. It goes to the range that holds today ([`StatsState::go_today`]). Reason:
-    /// a new range holds the first day of the range that shows ([`StatsState::choose_range`]),
-    /// so Week after Year 2025 shows the first week of 2025, and Next alone is a long way
-    /// back.
     pub fn today_shows(&self) -> bool {
         self.stats.as_ref().is_some_and(|s| {
             s.range != StatsRange::AllTime && !(s.first..=s.last).contains(&s.today)
         })
     }
 
-    /// True if the figures that show were counted on another day than the day of `now`: the
-    /// range, "Today", and Next can be those of the day before.
     pub fn is_of_another_day(&self, now: Timestamp) -> bool {
         self.stats
             .as_ref()
             .is_some_and(|s| s.today.days_from_epoch() != now.local_day(ryn_api::local_offset))
     }
 
-    /// "Today": the range that holds today.
     pub fn go_today(&mut self) {
         self.day = None;
     }
@@ -372,8 +287,6 @@ impl StatsState {
         }
     }
 
-    /// Opens the story of `year`, and returns its number. The cards of every story that
-    /// opened before are stale.
     pub fn open_story(&mut self, year: i32) -> u64 {
         let seq = self.stories_asked.ask();
         self.story = Some(StoryState {
@@ -386,8 +299,6 @@ impl StatsState {
         seq
     }
 
-    /// Opens the story of `year` of the current `library`, also in the scope All of Stats.
-    /// Returns the request of its cards. `None` if no library is current.
     pub fn begin_story(
         &mut self,
         year: i32,
@@ -398,10 +309,6 @@ impl StatsState {
         Some(request)
     }
 
-    /// Starts a count of Stats. The figures of the last count of this query show at once;
-    /// the new count replaces them when it returns. If the query has no kept figures, the
-    /// screen keeps the figures that showed until the count returns. `None` if the count has
-    /// no scope.
     pub fn load_request(&mut self, library: Option<&ryn_api::LibraryId>) -> Option<StatsRequest> {
         let query = self.query(library)?;
         let kept = self.kept(&query).cloned();
@@ -417,7 +324,6 @@ impl StatsState {
         })
     }
 
-    /// Keeps the figures of a count. The figures show only if no later count started.
     pub fn apply_stats(&mut self, stats: ReadingStats, request: StatsRequest) -> StatsApplied {
         self.keep(request.query, stats.clone());
         if !self.counts_asked.is_latest(request.turn) {
@@ -428,25 +334,18 @@ impl StatsState {
         StatsApplied::Shown
     }
 
-    /// True if the card of the library is for `year`. The card closes for the season once
-    /// the user opens the story of that year.
     pub fn story_closes_card(&self, year: i32) -> bool {
         self.shown_card().is_some_and(|card| card.year == year)
     }
 
-    /// The card over the library: the card of the season, if the user did not close it.
     pub fn shown_card(&self) -> Option<&ReviewTeaser> {
         self.card.as_ref().filter(|card| !card.closed)
     }
 
-    /// The card of the row "Your 2026 in books" of the sidebar: the card of the season, open
-    /// or closed. `None` outside the season (`season`, `crates/ryn-stats/src/review.rs`).
     pub fn season_card(&self) -> Option<&ReviewTeaser> {
         self.card.as_ref()
     }
 
-    /// Gives the cards to the story that `asked`. If that story does not show, nothing
-    /// changes.
     pub fn apply_story(&mut self, review: YearReview, asked: &StoryRequest) {
         if let Some(story) = self
             .story
@@ -461,8 +360,6 @@ impl StatsState {
         self.card = card;
     }
 
-    /// Takes the card off the library. The row of the sidebar stays. Returns the year that
-    /// the backend must close, or `None` if no card shows.
     pub fn close_card(&mut self) -> Option<i32> {
         let card = self.card.as_mut().filter(|card| !card.closed)?;
         card.closed = true;
@@ -470,10 +367,6 @@ impl StatsState {
     }
 }
 
-/// The name of a month in a date ("20 May 2026") and in a sentence ("Since May 2026"). A
-/// month alone is [`month_alone`]: Polish writes a date in the genitive ("maja") and a
-/// month alone in the nominative ("maj"). A line never breaks inside the name
-/// (`ryn_api::text_units::joined`): "8月" stays whole in a date.
 pub fn month_name(month: u8) -> &'static str {
     ryn_api::text_units::joined(match month.clamp(1, 12) {
         1 => ryn_text::text!("stats-month-1"),
@@ -491,12 +384,8 @@ pub fn month_name(month: u8) -> &'static str {
     })
 }
 
-/// The name of a month alone, not in a date or a sentence: the title of a month ("May
-/// 2026"), and the label of a month on the shelf of year in review ("May"). A month alone
-/// and a month in a date are two messages: `stats-month-alone-1` to `stats-month-alone-12`
-/// here, and `stats-month-1` to `stats-month-12` of [`month_name`]. A sentence of a
-/// translation chooses its words for the form of a date: Polish "Od maja 2026".
-/// `crates/ryn-view/tests/year_in_review_in_polish.rs` checks both forms.
+/// Not [`month_name`]: Polish writes a month in a date in the genitive ("maja") and a month alone
+/// in the nominative ("maj").
 pub fn month_alone(month: u8) -> &'static str {
     match month.clamp(1, 12) {
         1 => ryn_text::text!("stats-month-alone-1"),
@@ -514,13 +403,10 @@ pub fn month_alone(month: u8) -> &'static str {
     }
 }
 
-/// The index of `month` in a list of the 12 months. `None` if `month` is not 1 to 12.
 fn month_index(month: u8) -> Option<usize> {
     usize::from(month).checked_sub(1).filter(|i| *i < 12)
 }
 
-/// The short name of a month in a date ("20 Oct"). A line never breaks inside it
-/// (`ryn_api::text_units::joined`): "8月" stays whole in a date.
 pub fn month_short(month: u8) -> &'static str {
     ryn_api::text_units::joined(match month.clamp(1, 12) {
         1 => ryn_text::text!("stats-month-short-1"),
@@ -538,7 +424,6 @@ pub fn month_short(month: u8) -> &'static str {
     })
 }
 
-/// The label of a month under the bars of the story card of the busiest month: "J".
 pub fn month_letter(month: u8) -> &'static str {
     match month.clamp(1, 12) {
         1 => ryn_text::text!("stats-month-letter-1"),
@@ -556,7 +441,7 @@ pub fn month_letter(month: u8) -> &'static str {
     }
 }
 
-/// The short name of weekday `index` (0 is Monday): "Mon".
+/// 0 is Monday.
 fn weekday_short(index: usize) -> &'static str {
     match index {
         0 => ryn_text::text!("stats-weekday-short-0"),
@@ -586,9 +471,6 @@ pub fn day_month_long(day: Day) -> String {
     format!("{}\u{a0}{}", day.day, month_name(day.month))
 }
 
-/// "20 November 2025". The parts of a date join with no-break spaces, and a range of days
-/// joins its dash to the day before it with a word joiner (U+2060): a line never breaks
-/// inside "19–22 Oct".
 pub fn day_month_year_long(day: Day) -> String {
     format!("{}\u{a0}{}", day_month_long(day), day.year)
 }
@@ -610,7 +492,6 @@ pub fn hours_minutes(seconds: u64) -> String {
     }
 }
 
-/// A time of year in review in the unit that the cards show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoryTime {
     Minutes(u64),
@@ -618,7 +499,6 @@ pub enum StoryTime {
 }
 
 impl StoryTime {
-    /// The unit of a figure: "45 min", "1,169 h".
     pub fn short(self) -> String {
         match self {
             StoryTime::Minutes(m) => ryn_text::text!("stats-time-minutes", minutes = m),
@@ -628,7 +508,6 @@ impl StoryTime {
         }
     }
 
-    /// The word of a line: "45 minutes", "22 hours".
     pub fn words(self) -> String {
         match self {
             StoryTime::Minutes(m) => ryn_text::text!("stats-minutes", count = m),
@@ -639,12 +518,6 @@ impl StoryTime {
     }
 }
 
-/// The one rule of the time of every card of the story and of the card of the library. A
-/// time of 1 hour or more shows in whole hours: the hours are cut, not rounded. A time under
-/// 1 hour shows in minutes. `None` under 1 minute, so that no card shows "0 h" or "0 min":
-/// the card shows the books finished instead. A figure (a bar of the top genre, the summary,
-/// the big number of the totals) uses [`StoryTime::short`]: "88 h", "45 min". A line of
-/// words uses [`StoryTime::words`]: "22 hours", "45 minutes".
 pub fn story_time(seconds: u64) -> Option<StoryTime> {
     match (seconds / 3600, seconds / 60) {
         (0, 0) => None,
@@ -661,10 +534,7 @@ pub fn days(n: u32) -> String {
     ryn_text::text!("stats-days", count = n)
 }
 
-/// The title of the range of the stats: "19–22 October 2026", "29 September – 5 October
-/// 2026". The parts of one date join with no-break spaces (U+00A0). The dash of a range of
-/// days joins the day before it with a word joiner (U+2060): GPUI breaks a line before a
-/// dash. The spaces around the dash of a range of two dates stay plain spaces.
+/// GPUI breaks a line before a dash, so a word joiner (U+2060) holds the dash of a range of days.
 pub fn range_title(stats: &ReadingStats) -> String {
     let (a, b) = (stats.first, stats.last);
     match stats.range {
@@ -692,7 +562,6 @@ pub fn range_title(stats: &ReadingStats) -> String {
             day_month_long(b),
             b.year
         ),
-        // A date of the words of the language stays whole: "2026年12月".
         StatsRange::Month => ryn_api::text_units::joined_text(&ryn_text::text!(
             "stats-month-title",
             month = month_alone(a.month),
@@ -723,8 +592,6 @@ pub fn range_sub(stats: &ReadingStats) -> String {
     }
 }
 
-/// The line of the daily average (Week, Month) or of the monthly average (Year, All time).
-/// An average of more than 0 and less than 1 minute shows "under 1 min".
 pub fn average(stats: &ReadingStats) -> Option<String> {
     let seconds = stats.average_seconds?;
     let time = if (1..60).contains(&seconds) {
@@ -740,9 +607,6 @@ pub fn average(stats: &ReadingStats) -> Option<String> {
     })
 }
 
-/// The least number of places in the chart of All time. A history of fewer months draws
-/// each month as wide as a month of Year (`StatsYear.dc.html`), from the left, and leaves
-/// the other places empty: one month does not fill the chart.
 pub const ALL_TIME_PLACES: usize = 12;
 
 pub fn time_chart(stats: &ReadingStats) -> (Vec<u64>, Vec<String>) {
@@ -807,16 +671,6 @@ pub struct Figure {
     pub line: String,
 }
 
-/// The five figure tiles (`.figs`).
-///
-/// - Books finished: the line compares with the range before. For All time, the line gives
-///   the year of the first reading data.
-/// - Pages of finished books: the name is not "Pages read", because the figure counts only
-///   the pages of the finished books. The line gives the words of the books with a word
-///   count, and the number of those books if a book has none.
-/// - Streak: the line gives the longest streak of the range, with its days. A range without
-///   a streak says "none" if a streak goes on today, else it asks for 5 minutes to start one.
-/// - Reading speed and average rating: "—" without samples or without a rated read.
 pub fn figures(stats: &ReadingStats) -> Vec<Figure> {
     let n = stats.finished_count;
     let finished_line = match (stats.range, stats.finished_before) {
@@ -922,7 +776,6 @@ pub fn figures(stats: &ReadingStats) -> Vec<Figure> {
     ]
 }
 
-/// The key of `range` for the selectors of the messages: week, month, year, or all.
 fn range_key(range: StatsRange) -> &'static str {
     match range {
         StatsRange::Week => "week",
@@ -932,12 +785,10 @@ fn range_key(range: StatsRange) -> &'static str {
     }
 }
 
-/// The line of Books finished without a finished book.
 pub fn no_finished_text(range: StatsRange) -> String {
     ryn_text::text!("stats-no-finished", range = range_key(range))
 }
 
-/// The words in the place of the chart of the time read, without reading.
 pub fn no_reading_text(range: StatsRange) -> String {
     match range {
         StatsRange::AllTime => ryn_text::text!("stats-rules-no-reading-app-yet").to_owned(),
@@ -945,8 +796,6 @@ pub fn no_reading_text(range: StatsRange) -> String {
     }
 }
 
-/// The words in the place of an empty chart. All time with only time without a date
-/// says where its headline comes from.
 pub fn empty_chart_text(stats: &ReadingStats) -> String {
     if stats.range == StatsRange::AllTime && stats.undated_seconds >= 60 {
         return ryn_text::text!(
@@ -957,9 +806,6 @@ pub fn empty_chart_text(stats: &ReadingStats) -> String {
     no_reading_text(stats.range)
 }
 
-/// True if the line "Time from the Readwyn reader" shows over the chart: the headline is
-/// the time of the reader. All time with time without a date adds the Kobo time to the
-/// headline, and the words of the chart say where each part comes from.
 pub fn reader_label_shows(stats: &ReadingStats) -> bool {
     !(stats.range == StatsRange::AllTime && stats.undated_seconds >= 60)
 }
@@ -1010,11 +856,8 @@ pub fn finished_date(range: StatsRange, day: Day) -> String {
     }
 }
 
-/// The most finished books that the Books finished pane shows: two rows.
 pub const FINISHED_TILES: usize = 14;
 
-/// The covers that the Books finished pane shows in `columns` columns: two rows at most,
-/// and at most [`FINISHED_TILES`]. A narrow window or Larger text gives fewer columns.
 pub fn finished_shown(stats: &ReadingStats, columns: usize) -> usize {
     stats
         .finished
@@ -1023,9 +866,6 @@ pub fn finished_shown(stats: &ReadingStats, columns: usize) -> usize {
         .min(columns.max(1).saturating_mul(2))
 }
 
-/// The button of Books finished when the range has more books than the pane shows in
-/// `columns` columns. It opens the tab Read with the finished books of every range, so it
-/// names no count of the range.
 pub fn all_finished(stats: &ReadingStats, columns: usize) -> Option<String> {
     let shown = u32::try_from(finished_shown(stats, columns)).unwrap_or(u32::MAX);
     (stats.finished_count > shown).then(|| ryn_text::text!("stats-all-finished-books").to_owned())
@@ -1073,10 +913,6 @@ pub fn top_value(entry: &TopEntry) -> (String, String) {
     (hours_minutes(entry.seconds), books(entry.books))
 }
 
-/// The line under the chart about the time without a date. All time adds it to the
-/// headline and gives both parts; an empty chart of All time says it in its place
-/// (`empty_chart_text`). The other ranges without time from the reader say that only All
-/// time counts it: their headline is "0 min".
 pub fn undated_note(stats: &ReadingStats) -> Option<String> {
     if stats.undated_seconds < 60 {
         return None;
@@ -1097,8 +933,6 @@ pub fn total_time(stats: &ReadingStats) -> String {
     hours_minutes(stats.total_seconds)
 }
 
-/// The line of the card of year in review over the library: the books finished, the time
-/// that an average reader takes for them, and the top author.
 pub fn card_line(card: &ReviewTeaser) -> String {
     let mut parts = Vec::new();
     if card.finished > 0 {
@@ -1129,24 +963,18 @@ pub fn card_line(card: &ReviewTeaser) -> String {
     }
 }
 
-/// The label of the button of a year in review on Stats.
 pub fn year_label(year: i32) -> String {
     ryn_text::text!("stats-year-label", year = year.to_string())
 }
 
-/// The title of a year in review: the card over the library and the story.
 pub fn year_title(year: i32) -> String {
     ryn_text::text!("stats-year-title", year = year.to_string())
 }
 
-/// The covers of the row of the sidebar from the back to the front: the book finished last
-/// stands in front, the book finished third to last at the back. Empty for a
-/// year without a finished book: the row shows the gift.
 pub fn row_stack(card: &ReviewTeaser) -> Vec<&ReviewBook> {
     card.covers.iter().rev().collect()
 }
 
-/// The small line of the row of the sidebar, under its title.
 pub fn row_line(card: &ReviewTeaser) -> String {
     if card.finished == 0 {
         return ryn_text::text!("window-year-review-line-see").to_owned();
@@ -1154,8 +982,6 @@ pub fn row_line(card: &ReviewTeaser) -> String {
     ryn_text::text!("window-year-review-line", count = card.finished)
 }
 
-/// The description of the row of the sidebar for a screen reader: the books finished, and
-/// what the row opens.
 pub fn row_description(card: &ReviewTeaser) -> String {
     if card.finished == 0 {
         return ryn_text::text!("window-place-year-review-description").to_owned();
@@ -1166,7 +992,6 @@ pub fn row_description(card: &ReviewTeaser) -> String {
     )
 }
 
-/// The place of a card in the story. `index` counts from 0.
 pub fn card_place(index: usize, count: usize) -> String {
     ryn_text::text!("stats-card-place", index = index + 1, count = count)
 }
@@ -1179,9 +1004,6 @@ pub struct CardText {
     pub line: Option<String>,
 }
 
-/// True for a card on the accent: every second card, from the first. The summary is
-/// always on the panel, as the image that "Save as image" saves. "Words that stayed with
-/// you" is always on the accent (the owner, 2026-12-07).
 pub fn on_accent(index: usize, card: &StoryCard<'_>) -> bool {
     match card {
         StoryCard::Review(ReviewCard::Summary { .. }) => false,
@@ -1212,7 +1034,6 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
                     minutes.to_string(),
                     ryn_text::text!("stats-rules-minutes-of-reading"),
                 ),
-                // Without an estimate, the books finished are the big number.
                 None => (
                     finished.to_string(),
                     if *finished == 1 {
@@ -1222,7 +1043,6 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
                     },
                 ),
             };
-            // The time is the estimate of an average reader for the books finished.
             let line = if time.is_some() {
                 let shown = crate::state::grouped(u64::from(*finished));
                 Some(if *pages > 0 {
@@ -1267,7 +1087,6 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
             kicker: ryn_text::text!("stats-rules-your-top-author-2").to_owned(),
             big: None,
             headline: name.clone(),
-            // The time is the estimate of an average reader for their books finished.
             line: Some(match story_time(*seconds) {
                 Some(time) => {
                     ryn_text::text!("stats-author-average", time = time.words(), books = *n)
@@ -1285,7 +1104,6 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
             kicker: ryn_text::text!("stats-rules-your-top-genre").to_owned(),
             big: None,
             headline: name.clone(),
-            // The line names only a true count: no "in 0 books".
             line: Some(match (*seconds > 0, *n > 0) {
                 (true, true) => {
                     ryn_text::text!("stats-genre-average", share = *share, books = books(*n))
@@ -1310,14 +1128,12 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
             let when = if *n == 1 {
                 ryn_text::text!("stats-fastest-on", date = day_month_long(finished))
             } else if started.year != finished.year {
-                // A read that started in a year before names that year.
                 ryn_text::text!(
                     "stats-fastest-from-to",
                     from = day_month_year_long(*started),
                     to = day_month_long(finished)
                 )
             } else if started.month == finished.month {
-                // Both days are in one month: the month shows once.
                 ryn_text::text!(
                     "stats-fastest-from-to",
                     from = started.day.to_string(),
@@ -1370,8 +1186,6 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
                 }),
             }
         }
-        // "Words that stayed with you": the quote is the headline, and its book the line.
-        // The card gives no count (the owner, 2026-12-07).
         ReviewCard::MostHighlighted { book, quote, .. } => CardText {
             kicker: ryn_text::text!("stats-words-stayed-kicker").to_owned(),
             big: None,
@@ -1462,7 +1276,6 @@ pub fn card_text(year: i32, card: &ReviewCard) -> CardText {
     }
 }
 
-/// The stars of a rating in quarter stars: "★★★★½" for 18.
 pub fn stars_text(rating: u8) -> String {
     crate::book::rating_stars(rating)
 }
@@ -1477,7 +1290,6 @@ fn star_count(rating: u8) -> String {
     }
 }
 
-/// The figures of the summary card, in the order of the board: (value, label).
 pub fn summary_figures(card: &ReviewCard) -> Vec<(String, &'static str)> {
     let ReviewCard::Summary {
         seconds,
@@ -1491,7 +1303,6 @@ pub fn summary_figures(card: &ReviewCard) -> Vec<(String, &'static str)> {
     else {
         return Vec::new();
     };
-    // The time is the estimate of an average reader for the books finished.
     let mut out = Vec::new();
     if let Some(time) = story_time(*seconds) {
         out.push((time.short(), ryn_text::text!("stats-summary-average")));
@@ -1522,9 +1333,6 @@ pub fn image_name(year: i32) -> String {
     ryn_text::text!("stats-image-name", year = year.to_string())
 }
 
-/// The period that Stats shows, for a screen reader: the title and the line under it
-/// ("October 2026, 1–31 October"). A live status says it when the period changes: the
-/// tabs of the range, Previous, and Next change it in silence on the screen.
 pub fn period_spoken(stats: &ReadingStats) -> String {
     ryn_text::text!(
         "stats-period-spoken",
@@ -1533,10 +1341,6 @@ pub fn period_spoken(stats: &ReadingStats) -> String {
     )
 }
 
-/// What Stats counted in the period, for a screen reader: the time read, the books
-/// finished, and the pages of finished books ("21 hours read, 1 book finished, 880 pages of
-/// finished books"). The figures are texts that Tab does not reach, and Previous would
-/// change them in silence.
 pub fn summary_spoken(stats: &ReadingStats) -> String {
     ryn_text::text!(
         "stats-summary-spoken",
@@ -1547,8 +1351,6 @@ pub fn summary_spoken(stats: &ReadingStats) -> String {
     )
 }
 
-/// The name of the arrow Previous (`forward` false) or Next of `range`, for a screen
-/// reader: the period that it goes to ("Previous year"), not only "Previous" or "Next".
 pub fn step_spoken(range: StatsRange, forward: bool) -> &'static str {
     match (range, forward) {
         (StatsRange::Week, false) => ryn_text::text!("stats-screen-previous-week"),
@@ -1562,8 +1364,6 @@ pub fn step_spoken(range: StatsRange, forward: bool) -> &'static str {
     }
 }
 
-/// The words of the live status of Stats: the period and what Stats counted in it. The
-/// status says them when Stats shows and when the period changes.
 pub fn period_status_spoken(stats: &ReadingStats) -> String {
     ryn_text::text!(
         "stats-period-status-spoken",
@@ -1572,8 +1372,6 @@ pub fn period_status_spoken(stats: &ReadingStats) -> String {
     )
 }
 
-/// Each part ends as a sentence, and the parts make one text: a part without an end mark
-/// gets a full stop.
 fn sentences(parts: Vec<String>) -> String {
     let sentences = parts
         .into_iter()
@@ -1590,7 +1388,6 @@ fn sentences(parts: Vec<String>) -> String {
     ryn_text::join_sentences(sentences)
 }
 
-/// The two lines of a caption of a card, for a screen reader.
 fn caption_spoken(book: &CaptionedBook<'_>) -> String {
     ryn_text::text!(
         "stats-card-caption-spoken",
@@ -1599,11 +1396,7 @@ fn caption_spoken(book: &CaptionedBook<'_>) -> String {
     )
 }
 
-/// A card of year in review for a screen reader, as one text in the order of the card: the
-/// kicker, the big figure with its headline, the line, the words of the lower part, and the
-/// place of the card ("2022 in books. 1 book finished. That is 1 page. 1 of 4."). The card
-/// draws these as separate texts: Orca would read each of them, and then the whole dialog
-/// again.
+/// The card draws separate texts: Orca would read each of them, and then the whole dialog again.
 pub fn card_spoken(year: i32, card: &ReviewCard, index: usize, count: usize) -> String {
     let text = card_text(year, card);
     let mut parts = vec![text.kicker];
@@ -1633,8 +1426,6 @@ pub fn card_spoken(year: i32, card: &ReviewCard, index: usize, count: usize) -> 
     sentences(parts)
 }
 
-/// A card of the story for a screen reader, as one text ([`card_spoken`]). A framing card
-/// says all its lines, and the card of the shelf its words and its months.
 pub fn story_card_spoken(year: i32, card: &StoryCard<'_>, index: usize, count: usize) -> String {
     let mut parts = match card {
         StoryCard::Review(card) => return card_spoken(year, card, index, count),
@@ -1672,7 +1463,6 @@ pub fn story_card_spoken(year: i32, card: &StoryCard<'_>, index: usize, count: u
     sentences(parts)
 }
 
-/// A time read in words, for a screen reader: "69 hours 23 minutes", not "69 h 23 min".
 pub fn time_spoken(seconds: u64) -> String {
     let minutes = seconds / 60;
     let (hours, minutes) = (minutes / 60, minutes % 60);
@@ -1693,9 +1483,7 @@ pub fn time_spoken(seconds: u64) -> String {
     }
 }
 
-/// A rating in quarter stars in words, for a screen reader: "4 and a half stars", not the
-/// star characters (Orca says "5 ★ characters"). A quarter or three quarters of a star
-/// say the number: "3.75 of 5 stars".
+/// Orca reads "★★★★★" as "5 ★ characters".
 pub fn rating_spoken(rating: u8) -> String {
     use ryn_api::rating::{Part, split};
     match split(rating) {
@@ -1705,12 +1493,6 @@ pub fn rating_spoken(rating: u8) -> String {
     }
 }
 
-/// The name of a book of Books finished for a screen reader: its title once, the day it was
-/// finished with its year, and its rating in words. The tile shows the title twice for a
-/// book without a cover (on the plain cover and under it), and the rating as stars. The day
-/// has its year: "Walden, finished 30 Nov" does not say which year it is. The name says the
-/// length of a book with a page count, so that a reader who looks for the longest book of a
-/// year need not open each book.
 pub fn finished_spoken(title: &str, day: Day, pages: Option<u32>, rating: Option<u8>) -> String {
     let date = day_month_year_long(day);
     let rating = rating.filter(|r| *r > 0).map(rating_spoken);
@@ -1745,9 +1527,6 @@ pub fn finished_spoken(title: &str, day: Day, pages: Option<u32>, rating: Option
     }
 }
 
-/// The name of a row of a top list for a screen reader: its place, its name, the time
-/// read, and the books finished in the range. The row shows "· 1 book" without saying
-/// that it counts the books finished.
 pub fn top_spoken(place: usize, entry: &TopEntry) -> String {
     ryn_text::text!(
         "stats-top-spoken",
@@ -1758,15 +1537,10 @@ pub fn top_spoken(place: usize, entry: &TopEntry) -> String {
     )
 }
 
-/// The sections of Stats after Books finished that show (`Stats.dc.html`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatsSections {
-    /// When the user reads: the range has time read with a date.
     pub when: bool,
-    /// The header of the top lists and the three lists: an author, a genre, or a series
-    /// has time read.
     pub tops: bool,
-    /// The years of year in review.
     pub years: bool,
 }
 

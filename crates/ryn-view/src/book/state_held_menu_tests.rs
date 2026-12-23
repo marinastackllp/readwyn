@@ -1,8 +1,3 @@
-//! The book of "More actions" that the Menu key opened over the library or Stats
-//! (`ViewState::hold_book_menu`) after a switch of the library: the menu keeps a valid book,
-//! or the switch drops it. Book IDs belong to one library: book 1 of one library is an
-//! unrelated book of another library.
-
 use ryn_api::{BookDetail, BookId, BookRow, Facets, LibraryId};
 
 use super::super::tests::middlemarch;
@@ -24,7 +19,6 @@ fn rows(books: &[u64]) -> Vec<BookRow> {
         .collect()
 }
 
-/// The list of the library that shows, as the window loads it after a switch or a change.
 fn list(state: &mut ViewState, books: &[u64]) {
     let request = state.refresh_request().expect("a library shows");
     state.apply_refresh(
@@ -39,7 +33,6 @@ fn list(state: &mut ViewState, books: &[u64]) {
     );
 }
 
-/// The detail of `book` loads, as `LibraryWindow::load_detail` loads it.
 fn load(state: &mut ViewState, detail: BookDetail) -> DetailLoaded {
     let request = state
         .detail_request(detail.row.id)
@@ -47,11 +40,6 @@ fn load(state: &mut ViewState, detail: BookDetail) -> DetailLoaded {
     state.apply_book_detail(&request, Some(detail))
 }
 
-/// The Menu key on a finished book of Stats of another library: the window switches the
-/// library, then holds the menu of the book (`LibraryWindow::open_stats_book_menu`). The
-/// first list of that library does not list the book (its filters or its first page leave
-/// it out). Before, the list dropped the selected book: its detail was ignored, and the
-/// menu stayed open with nothing in it.
 #[test]
 fn the_first_list_after_a_switch_keeps_the_book_of_a_menu_over_stats() {
     let main = LibraryId("main".into());
@@ -76,14 +64,11 @@ fn the_first_list_after_a_switch_keeps_the_book_of_a_menu_over_stats() {
     );
     assert_eq!(state.screen, Screen::Stats);
 
-    // A later list keeps it too, with its detail.
     list(&mut state, &[1, 2]);
     assert!(state.held_menu_detail(BookId(9)).is_some());
     assert_eq!(state.library.current, Some(work));
 }
 
-/// A menu over the library whose book leaves the list (a new status under a status tab)
-/// keeps its book and its detail.
 #[test]
 fn a_list_without_the_book_of_a_menu_over_the_library_keeps_it() {
     let mut state = ViewState::default();
@@ -99,8 +84,6 @@ fn a_list_without_the_book_of_a_menu_over_the_library_keeps_it() {
     );
 }
 
-/// A switch of the library while a menu over the library holds book 1: the book of the
-/// menu goes, and book 1 of the new library, an unrelated book, does not take its place.
 #[test]
 fn a_switch_of_the_library_drops_the_book_of_a_menu_of_the_library_before() {
     let mut state = ViewState::default();
@@ -118,13 +101,10 @@ fn a_switch_of_the_library_drops_the_book_of_a_menu_of_the_library_before() {
     assert_eq!(state.held_menu_detail(BookId(1)), None);
     assert!(!state.holds_menu_book());
 
-    // A list of the new library without book 1 does not bring it back either.
     list(&mut state, &[3]);
     assert_eq!(state.book.selected, None);
 }
 
-/// Another book selected after the menu (its page, the Notebook) is not kept for the
-/// menu: only the book of the menu is.
 #[test]
 fn another_selected_book_is_not_kept_for_the_menu() {
     let mut state = ViewState::default();

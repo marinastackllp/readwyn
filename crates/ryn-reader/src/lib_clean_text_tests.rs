@@ -1,6 +1,3 @@
-//! The titles of the table of contents get the clean text rule of
-//! `ryn_parse::clean`.
-
 use super::*;
 
 #[test]

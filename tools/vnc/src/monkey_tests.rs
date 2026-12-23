@@ -25,7 +25,6 @@ fn one_seed_gives_one_sequence() {
     };
     assert_eq!(first, again);
     assert_ne!(first, other);
-    // SplitMix64 of the seed 0 (the reference value of the generator).
     assert_eq!(Rng::new(0).next_u64(), 0xe220_a839_7b1d_cdaf);
 }
 
@@ -89,7 +88,6 @@ fn a_point_is_inside_the_area() {
             corners.3.max(y),
         );
     }
-    // The points fill the area up to its edges.
     assert!(corners.0 < 110 && corners.1 < 90);
     assert!(corners.2 > 1490 && corners.3 > 1070);
     assert!(!AREA.contains(99, 500));
@@ -174,11 +172,9 @@ fn every_step_parses_as_actions_and_keeps_the_pointer_in_the_area() {
                 }
             }
             assert!(gap >= Duration::from_millis(40) && gap <= Duration::from_millis(300));
-            // A drag ends with the button up.
             if words.iter().any(|w| w == "mousedown") {
                 assert_eq!(words[words.len() - 2..], ["mouseup", "1"]);
             }
-            // No step names a key that leaves the app.
             for pair in words.windows(2) {
                 if pair[0] == "key" {
                     assert!(!is_left_out(&pair[1]), "{}", pair[1]);

@@ -1,9 +1,3 @@
-//! Offscreen renders of the spine shader, the markers, the spine-title atlas, and the cover
-//! of a moved book. Offscreen Metal rendering opens no window,
-//! so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use std::f32::consts::FRAC_PI_2;
 
 use ryn_render3d::{
@@ -111,7 +105,6 @@ fn is_cover(c: [u8; 3]) -> bool {
 fn bands_appear_at_their_height() {
     let camera = camera();
     let spine_z = -0.4;
-    // The block at the head is min(34 mm, 15 % of 200 mm) = 30 mm long.
     let head = SpineStyle {
         bands: Bands::Head,
         ..SpineStyle::default()
@@ -123,7 +116,6 @@ fn bands_appear_at_their_height() {
     assert!(is_cover(at(&image, &camera, [0.0, top - 0.036, spine_z])));
     assert!(is_cover(at(&image, &camera, [0.0, 1.43, spine_z])));
 
-    // Head and tail: min(24 mm, 11 % of 200 mm) = 22 mm at each end.
     let both = SpineStyle {
         bands: Bands::HeadTail,
         ..SpineStyle::default()
@@ -163,7 +155,6 @@ fn the_page_block_is_lighter_than_the_spine() {
             &format!("pages-hard-{hardcover}"),
         );
         let pages = luminance(at(&image, &camera, [0.0, 1.6, -0.48]));
-        // Beside the print of the title, which a far spine shows as a strip of ink.
         let spine = luminance(at(&image, &camera, [0.011, 1.55, -0.4]));
         assert!(
             pages > spine + 40.0,
@@ -201,7 +192,6 @@ fn a_slip_shows_above_a_to_read_book_and_a_next_up_slip_has_the_accent_colour() 
     let [x0, y1] = camera.project([-0.05, 1.602, -0.4], W, H).unwrap();
     let [x1, y0] = camera.project([0.05, 1.64, -0.4], W, H).unwrap();
     let paper = differing(&plain, &slip, x0, y0, x1, y1);
-    // The slip turns only a little: a narrow strip shows from the front.
     assert!(paper.len() > 8, "slip pixels: {}", paper.len());
     for &(x, y) in &paper {
         let p = slip.pixel(x, y);
@@ -233,7 +223,6 @@ fn a_slip_shows_above_a_to_read_book_and_a_next_up_slip_has_the_accent_colour() 
     for &(x, y) in &green {
         let p = accent.pixel(x, y);
         assert!(
-            // Green: the tone map keeps the hue of the dark pixels at the edge of the slip.
             p[1] as f32 > 1.6 * p[0].max(p[2]) as f32,
             "accent at {x},{y}: {p:?}"
         );
@@ -258,7 +247,6 @@ fn the_ribbon_length_follows_the_progress() {
             camera,
             &format!("ribbon-{progress}"),
         );
-        // The ribbon hangs 6 mm behind the spine, 4.5 mm right of the middle.
         let z = -0.406;
         let [x0, _] = camera.project([-0.002, 1.4, z], W, H).unwrap();
         let [x1, _] = camera.project([0.011, 1.4, z], W, H).unwrap();
@@ -350,7 +338,6 @@ fn an_atlas_slot_shows_the_title_and_far_books_have_none() {
     assert!(blank < 5, "no title yet: {blank} dark pixels");
     assert!(titled > 100, "the title: {titled} dark pixels");
 
-    // The same books 9 m away: farther than `max_distance`.
     let (books, _) = titled_row(3, -9.0);
     let mut renderer = Renderer::with_default_device(&lit(books), Settings::default()).unwrap();
     renderer
@@ -415,12 +402,9 @@ fn read(buffer: &core_video::pixel_buffer::CVPixelBuffer) -> Image {
     }
 }
 
-/// Metal only: the frame waits on the GPU for a shared event. On Linux the atlas writes go
-/// through the queue before the next submission.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_new_slot_does_not_change_a_frame_that_the_gpu_has_not_drawn() {
-    // Two groups of 4 books, left and right; an atlas of 4 slots holds one group.
     let (mut books, mut texts) = titled_row(4, -0.475);
     for b in &mut books {
         b.position[0] -= 0.4;
@@ -681,8 +665,6 @@ fn a_slip_never_comes_out_through_a_cover_of_a_thin_book() {
 
 #[test]
 fn a_white_spine_in_the_sun_does_not_burn_out() {
-    // A white jacket in full sun, exposed for a dim room: a photograph keeps the texture of
-    // the paper; a burnt-out spine read as a white blotch.
     let mut white = book(
         SpineStyle {
             hardcover: true,
@@ -731,7 +713,6 @@ fn a_white_spine_in_the_sun_does_not_burn_out() {
 
 #[test]
 fn a_slip_stays_under_the_shelf_above_its_book() {
-    // A shelf 10 mm above the head: the slip sticks out at most 6 mm.
     let camera = camera();
     let style = SpineStyle {
         seed: 7,
@@ -751,7 +732,6 @@ fn a_slip_stays_under_the_shelf_above_its_book() {
         "{} pixels of the slip above the room",
         above.len()
     );
-    // Without the room it sticks out 2 to 2.8 cm.
     let free = render(
         &lit(vec![book(style, Marker::PaperSlip)]),
         camera,
@@ -800,9 +780,6 @@ fn last_book_row(image: &Image, camera: &Camera, from: [f32; 3]) -> u32 {
 
 #[test]
 fn a_hardcover_spine_is_round_in_its_outline() {
-    // From straight above the head: the spine is at the bottom of the image. A round
-    // spine stands out further in the middle than near the covers; a flat face of a box
-    // gives a straight outline that only a shaded normal could make look round.
     let camera = Camera {
         position: [0.0, 1.85, -0.43],
         pitch: -1.56,

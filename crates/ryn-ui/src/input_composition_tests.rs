@@ -1,11 +1,7 @@
-//! A press, Select All, and a move of the focus end the composition of an input method: its
-//! text stays, and the next edit acts on the caret or the selection.
-
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use super::super::*;
 
-/// Two fields, one under the other, as in Edit details.
 struct TwoFields {
     first: Entity<TextInput>,
     second: Entity<TextInput>,
@@ -22,8 +18,6 @@ impl Render for TwoFields {
     }
 }
 
-/// The two fields in a window. The first one holds "one two" with the focus, and an input
-/// method composes "녕" at its end.
 fn composing(cx: &mut TestAppContext) -> (Entity<TextInput>, Entity<TextInput>, Cx<'_>) {
     cx.update(|cx| {
         crate::install(cx);
@@ -55,14 +49,12 @@ fn edit(
     cx.run_until_parked();
 }
 
-/// Types `letter` as the platform gives it: without a range.
 fn type_letter(field: &Entity<TextInput>, cx: Cx, letter: &str) {
     edit(field, cx, |field, window, cx| {
         field.replace_text_in_range(None, letter, window, cx)
     });
 }
 
-/// A press and a release at the start of the text of `field`.
 fn press_at_start(field: &Entity<TextInput>, cx: Cx, button: MouseButton) {
     let bounds = field.read_with(cx, |field, _| field.text_bounds()).unwrap();
     let start = bounds.origin + gpui::point(px(0.5), bounds.size.height / 2.);

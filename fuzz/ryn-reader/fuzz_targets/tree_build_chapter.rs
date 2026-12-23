@@ -6,10 +6,8 @@ use ryn_reader::fuzz_api::{ImageInfo, Resolver, tree_build_chapter};
 
 fuzz_target!(|data: &[u8]| {
     let html = String::from_utf8_lossy(data);
-    // The chapter is also its own style sheet, so the CSS parser gets the bytes too.
+    // The chapter is also its own style sheet, so that the CSS parser gets the bytes too.
     let style_sheet = |_: &str| Some(html.to_string());
-    // Every link resolves: a link with a scheme leaves the book, another one goes to an
-    // offset from its length.
     let link = |href: &str| {
         Some(LinkTarget {
             chapter: (href.len() % 3) as u32,

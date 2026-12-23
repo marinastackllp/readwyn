@@ -15,8 +15,6 @@ fn goodreads(connected: bool) -> ServiceInfo {
     }
 }
 
-/// The book page of Middlemarch at 42.6 %, on currently-reading on Goodreads at the last
-/// sync if `reading`.
 fn page(reading: bool, last_sent: Option<ServiceProgressSent>) -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));

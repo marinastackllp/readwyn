@@ -19,7 +19,6 @@ fn device_at(layout: &KoboLayout, more: Vec<KoboHighlight>) -> (tempfile::TempDi
     book.highlights.extend(more);
     write_device_at(&root.path().join("KOBOeReader"), &[book], layout);
     let device = crate::detect(root.path()).remove(0);
-    // The real database is in WAL mode.
     Connection::open(device.database())
         .unwrap()
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0))
@@ -116,7 +115,6 @@ fn new_rows_look_like_the_rows_of_the_kobo() {
     assert_eq!(row.6, created_text(Timestamp(1_790_000_000_123)));
     assert_eq!(row.7, 3, "green is 3");
     assert_eq!(row.8, None);
-    // The Kobo shows `DateModified`: the time of the highlight, not of the sync.
     assert_eq!(row.9, modified_text(Timestamp(1_790_000_050_000)));
     assert_eq!(row.10, "span#kobo\\.2\\.1");
     let found = device.read_annotations().unwrap();
@@ -315,7 +313,6 @@ fn a_hidden_row_of_a_new_highlight_is_shown_again() {
 
 #[test]
 fn highlights_are_written_on_a_firmware_without_type_and_color() {
-    // Database version 163 (firmware 4.28): no `Type` (164) and no `Color` (175).
     let (root, device) = device_at(&KoboLayout::new(163), Vec::new());
     let backups = root.path().join("backups");
     let write = DeviceWrite {
@@ -337,7 +334,6 @@ fn highlights_are_written_on_a_firmware_without_type_and_color() {
     let mine = found.iter().find(|a| a.id == "mac-1").unwrap();
     assert_eq!(mine.note.as_deref(), Some("A note from the Mac."));
     assert_eq!(mine.kind, ryn_api::AnnotationKind::Note);
-    // Without the `Color` column the device gives no colour.
     assert_eq!(mine.color, None);
     let changed = found.iter().find(|a| a.id == "kobo-1").unwrap();
     assert_eq!(changed.note.as_deref(), Some("Now a note."));
@@ -349,7 +345,6 @@ fn highlights_are_written_on_a_firmware_without_type_and_color() {
 fn a_backup_leaves_out_an_empty_wal_file() {
     let (root, device) = device();
     let backups = root.path().join("backups");
-    // An empty `-wal` file holds no change: a stopped open of the database can leave one.
     fs::write(device.database().with_extension("sqlite-wal"), b"").unwrap();
     let backup = device
         .backup(&backups, Timestamp(1_790_000_100_000))

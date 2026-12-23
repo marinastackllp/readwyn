@@ -1,15 +1,9 @@
-//! The ring of pixel buffers of the output.
-
 use crate::{
     Error,
     backend::{PixelBuffer, new_pixel_buffer},
 };
 
-/// Three pixel buffers of one size, used in turn: IOSurface-backed BGRA8 on macOS. The
-/// renderer writes one buffer while GPUI can still read the two before it, so the GPU never
-/// writes a buffer that a frame in flight reads. If the size of the view changes, the view
-/// makes a new ring. A pixel buffer is reference-counted: GPUI and the renderer keep the old
-/// buffers alive while they use them.
+/// Three: the renderer writes one while GPUI can still read the two before it.
 pub struct PixelBufferRing {
     buffers: [PixelBuffer; 3],
     next: usize,

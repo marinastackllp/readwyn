@@ -1,8 +1,5 @@
 use super::*;
 
-/// The encoder never writes `null` for the number of a series: an infinite number (a
-/// calibre library can hold one) goes into the log as the nearest finite number, NaN
-/// as 1, and the record reads again.
 #[test]
 fn a_non_finite_series_number_is_written_as_a_finite_number() {
     for (value, expected) in [
@@ -103,8 +100,6 @@ fn a_spine_set_round_trips() {
     assert!(none.blobs().is_empty());
 }
 
-/// A number outside the range of `f32` reads as the nearest finite value, and the
-/// record reads again after the log writes it again.
 #[test]
 fn an_out_of_range_float_reads_as_the_nearest_finite_value() {
     let raw = r#"{"type":"progress_recorded","book":1,"percent":1e39,"at":5}"#;
@@ -174,8 +169,6 @@ fn a_non_finite_float_is_written_as_a_finite_number() {
     }
 }
 
-/// A progress without a source is written without the field, and a progress of a sync
-/// keeps the key of its device.
 #[test]
 fn a_progress_keeps_the_device_of_its_sync() {
     let plain = Event::ProgressRecorded {
@@ -198,9 +191,6 @@ fn a_progress_keeps_the_device_of_its_sync() {
     assert_eq!(decode(CURRENT_VERSION, &text).unwrap(), synced);
 }
 
-/// A rating goes into the log in quarter stars, 1 to 20, as a whole number: the unit of
-/// `ryn_api::rating`, of the cache, and of the protocol. 15
-/// is 3¾ stars. A number with a fraction does not read.
 #[test]
 fn a_rating_is_written_in_quarter_stars_as_a_whole_number() {
     for (quarters, text) in [
@@ -237,8 +227,6 @@ fn a_rating_is_written_in_quarter_stars_as_a_whole_number() {
     }
 }
 
-/// The value of an enum in a record is in kebab-case, as each other value of the log: the
-/// direction of a sync and the origin of a cover.
 #[test]
 fn the_values_of_the_enums_of_a_record_are_in_kebab_case() {
     for (direction, text) in [
@@ -273,8 +261,6 @@ fn the_values_of_the_enums_of_a_record_are_in_kebab_case() {
     assert_eq!(decode(CURRENT_VERSION, &json).unwrap(), cover);
 }
 
-/// A conversion records codes with their values, not text: the UI translates a code when it
-/// shows it (`ryn_api::conversion`).
 #[test]
 fn a_conversion_records_codes_not_text() {
     let failed = Event::ConversionFailed {

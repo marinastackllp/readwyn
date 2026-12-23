@@ -1,7 +1,3 @@
-// Tests of `crates/ryn-formats/src/booktext.rs`: the canonical text of a chapter records
-// each formula (a `math` element) with its range and its MathML, so that Find in the book
-// can speak a formula in the context of a match.
-
 use super::*;
 
 const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
@@ -19,7 +15,6 @@ fn a_formula_has_its_range_in_the_canonical_text_and_its_mathml() {
     let formula = &formulas[0];
     assert_eq!(text.slice(formula.range.clone()), "x+1");
     assert_eq!(formula.description, None);
-    // The names lose their prefix, as in the render tree of the reader.
     assert!(formula.mathml.starts_with("<math "), "{}", formula.mathml);
     assert!(
         formula
@@ -74,8 +69,6 @@ fn the_description_of_a_formula_is_its_label_else_its_alttext_else_a_plain_annot
             None
         ]
     );
-    // The annotations are hidden text: the range of a formula still covers them, and the
-    // shown text leaves them out.
     let last = &text.formulas()[3];
     assert_eq!(text.shown_slice(last.range.clone()), "z");
 }

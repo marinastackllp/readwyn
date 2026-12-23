@@ -43,7 +43,6 @@ build() {
     git clone -q -c advice.detachedHead=false --depth 1 --branch "$UMTP_TAG" "$UMTP_REPO" "$src/umtp"
     make -s -C "$src/umtp"
     cp "$src/umtp/umtprd" "$out/"
-    # usbip and usbipd of the kernel version of the VM, from the Ubuntu package.
     (cd "$src" && apt-get download -qq "linux-tools-${kver%-generic}" 2>/dev/null)
     dpkg-deb -x "$src"/linux-tools-*.deb "$src/tools"
     cp "$src/tools/usr/lib/linux-tools-${kver%-generic}/usbip" "$src/tools/usr/lib/linux-tools-${kver%-generic}/usbipd" "$out/"
@@ -51,7 +50,6 @@ build() {
     ls -l "$out"
 }
 
-# The identity of the device: vendor, product, manufacturer, product name.
 identity() {
     case "$1" in
     kindle) echo "0x1949 0x9981 Amazon Kindle" ;;
@@ -79,7 +77,6 @@ up() {
     mkdir -p "$G/strings/0x409"
     echo "$manufacturer" >"$G/strings/0x409/manufacturer"
     echo "$product" >"$G/strings/0x409/product"
-    # Not a real serial number: Readwyn never uses one.
     echo "READWYN-TEST" >"$G/strings/0x409/serialnumber"
     mkdir -p "$G/configs/c.1/strings/0x409"
     echo MTP >"$G/configs/c.1/strings/0x409/configuration"
@@ -111,7 +108,7 @@ usb_max_packet_size 0x200
 CONF
     setsid "$WORK/umtprd" >/var/log/umtprd.log 2>&1 </dev/null &
     echo $! >/run/umtprd.pid
-    # The responder writes the descriptors to ep0, and FunctionFS then makes the endpoints.
+    # FunctionFS makes the endpoints only after the responder wrote the descriptors to ep0.
     for _ in $(seq 50); do [[ -e "$FFS/ep1" ]] && break; sleep 0.1; done
     echo "$UDC" >"$G/UDC"
     setsid "$WORK/usbipd" --device >/var/log/usbipd.log 2>&1 </dev/null &

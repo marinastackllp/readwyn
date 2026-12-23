@@ -1,6 +1,3 @@
-//! A title that is a file name ("the-first-six-books-of-euclid-pg21076") gets no finding
-//! of Case: "Fix case" would only give it a capital first letter and keep the file name.
-
 use std::collections::{HashMap, HashSet};
 
 use ryn_api::{Format, Timestamp};

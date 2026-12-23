@@ -1,6 +1,3 @@
-//! The sheet of a shelf by hand (`LibraryShelfEdit.dc.html`, `LibraryShelfNameTaken.dc.html`,
-//! `LibraryShelfDelete.dc.html`): the name, the rename, and the delete.
-
 use super::*;
 use ryn_api::FacetValue;
 
@@ -37,7 +34,6 @@ fn the_sheet_of_a_shelf_by_hand_has_only_its_name() {
     );
     assert_eq!(SmartForm::default().sheet_line(), text!("smart-sheet-line"));
     assert_eq!(sheet.save_label(), "Save");
-    // No rule: the sheet of a shelf by hand saves its name alone.
     assert!(sheet.rules.rules.is_empty());
     assert!(sheet.can_save(&facets()));
 }
@@ -51,8 +47,6 @@ fn a_shelf_by_hand_keeps_its_own_name_and_refuses_a_taken_one() {
         assert!(!sheet.name_taken(&facets), "{own:?}");
         assert!(sheet.can_save(&facets), "{own:?}");
     }
-    // Another shelf, a smart shelf, and a status: a status is a shelf of its own on a
-    // reading service.
     for taken in ["book club ", "SHORT READS", "read", "to-read"] {
         sheet.name = taken.into();
         assert!(sheet.name_taken(&facets), "{taken:?}");
@@ -74,8 +68,6 @@ fn the_rename_names_the_stored_shelf_and_the_typed_name() {
     assert_eq!(request.shelf, "Victorian");
     assert_eq!(request.name, "Victorian novels");
     assert_eq!(request.library, main());
-    // The sheet of a shelf by hand makes no smart shelf, and the sheet of a smart shelf
-    // renames no shelf by hand.
     assert!(sheet.save_request(main(), &facets).is_none());
     let smart = SmartForm::of_shelf(&facets.smart_shelves[0]);
     assert!(smart.rename_request(main(), &facets).is_none());
@@ -130,7 +122,6 @@ fn a_renamed_shelf_stays_chosen_and_a_deleted_shelf_leaves_the_filter() {
     assert!(!library.facet_active(FacetKind::Shelf, "Book club"));
     assert!(library.facet_active(FacetKind::Shelf, "Victorian novels"));
 
-    // A shelf that the filter does not choose stays out of it.
     library.apply_rename_shelf("Poetry", "Poems");
     assert!(!library.facet_active(FacetKind::Shelf, "Poems"));
     library.apply_delete_shelf("Poems");

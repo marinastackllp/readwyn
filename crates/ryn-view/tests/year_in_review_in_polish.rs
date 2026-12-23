@@ -1,9 +1,3 @@
-//! A month alone and a month in a date are two messages. Polish writes a month in a
-//! date in the genitive ("20 maja 2026"), and a month alone in the nominative: the shelf of
-//! year in review ("maj"), the months that a screen reader speaks for the shelf, and the
-//! title of a month of the stats ("maj 2026"). The language of a process is set once,
-//! before its first text, so these tests have a binary of their own.
-
 use ryn_api::{BookId, Day, LibraryId, ReadingStats, ReviewBook, ShelfMonth, StatsRange, TopLists};
 use ryn_view::stats::{
     StoryCard, day_month_year_long, range_sub, range_title, shelf_label, story_card_spoken,
@@ -94,7 +88,6 @@ fn the_title_of_a_month_names_the_month_alone_and_a_date_keeps_the_genitive() {
     polish();
     let stats = month_stats();
     assert_eq!(range_title(&stats), "maj 2026");
-    // A date and a range of days are dates: the genitive.
     assert_eq!(range_sub(&stats), "1\u{2060}–31\u{a0}maja");
     assert_eq!(
         day_month_year_long(Day::new(2026, 5, 20)),

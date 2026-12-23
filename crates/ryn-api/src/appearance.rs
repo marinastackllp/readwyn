@@ -1,6 +1,3 @@
-//! The appearance of the app: the colour scheme, the accent, and the options of the
-//! library.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -9,7 +6,6 @@ pub enum Scheme {
     #[default]
     Light,
     Dark,
-    /// Light or dark as the system is, also when the system changes while the app runs.
     System,
 }
 
@@ -20,14 +16,11 @@ impl Scheme {
         match self {
             Scheme::Light => ryn_text::text!("appearance-light"),
             Scheme::Dark => ryn_text::text!("appearance-dark"),
-            // Linux: "Match the system".
             Scheme::System => ryn_text::text!("appearance-system"),
         }
     }
 }
 
-/// The accent colour of the app. It colours the primary button, the current place,
-/// progress, and the app icon in the Dock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Accent {
@@ -48,7 +41,6 @@ impl Accent {
         Accent::Magenta,
     ];
 
-    /// The id in the settings file and in the names of the icon files.
     pub fn id(self) -> &'static str {
         match self {
             Accent::Cobalt => "cobalt",
@@ -70,30 +62,17 @@ impl Accent {
     }
 }
 
-/// The appearance of the app on this Mac: the colour scheme, the accent, and the
-/// options of the library, for example "Show covers larger" (`larger_covers`) and "Group
-/// series" (`group_series`). `settings.json` holds them under `appearance`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
     pub scheme: Scheme,
     pub accent: Accent,
-    /// A progress bar under the cover of each book in progress: "Show progress under covers"
-    /// turns the strip of the grid on and off. The list has no strip.
     pub progress_under_covers: bool,
-    /// The number of books and highlights after the places of the sidebar.
     pub counts_in_sidebar: bool,
-    /// Fewer books in a row, and larger covers.
     pub larger_covers: bool,
-    /// One tile for each series ("Group series" of the Sort menu). It is an option of the
-    /// library on this Mac, in `settings.json` beside `larger_covers`, so it survives a
-    /// restart. The sort and the grid or list choice do not.
     pub group_series: bool,
-    /// The accessibility choices.
     pub accessibility: Accessibility,
-    /// The user muted the music of year in review.
     pub story_muted: bool,
-    /// The last shape of the image of a review: Wide, else Portrait.
     pub review_image_wide: bool,
 }
 
@@ -114,8 +93,6 @@ impl Default for Appearance {
 }
 
 impl Appearance {
-    /// These values, with each value that differs between `shown` and `chosen` as `chosen`
-    /// has it: the change of a user who saw `shown`, over the values that are stored.
     pub fn with_changes(self, shown: Appearance, chosen: Appearance) -> Appearance {
         // Each field is named, so that a new field does not compile without its line.
         Appearance {
@@ -150,14 +127,10 @@ impl Appearance {
     }
 }
 
-/// `chosen` if the user changed it from `shown`, else `stored`.
 fn changed<T: PartialEq>(stored: T, shown: T, chosen: T) -> T {
     if chosen == shown { stored } else { chosen }
 }
 
-/// The sizes of Larger text: the whole UI and the default text size of the reader grow by
-/// the zoom of the size. No other control changes the size of the UI
-/// (`docs/information/accessibility.md`, "Decisions of the owner").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 pub enum LargerText {
     #[default]
@@ -177,7 +150,6 @@ impl LargerText {
         LargerText::Percent200,
     ];
 
-    /// The size in percent: 100 for Off.
     pub fn percent(self) -> u16 {
         match self {
             LargerText::Off => 100,
@@ -188,12 +160,10 @@ impl LargerText {
         }
     }
 
-    /// The zoom of each window.
     pub fn zoom(self) -> f32 {
         f32::from(self.percent()) / 100.0
     }
 
-    /// The size of `percent`, or the nearest size if no size has that percent.
     pub fn of_percent(percent: u16) -> LargerText {
         Self::ALL
             .into_iter()
@@ -205,43 +175,28 @@ impl LargerText {
         self != LargerText::Off
     }
 
-    /// One size larger; the largest size stays.
     pub fn larger(self) -> LargerText {
         let at = Self::ALL.iter().position(|s| *s == self).unwrap_or(0);
         Self::ALL[(at + 1).min(Self::ALL.len() - 1)]
     }
 
-    /// One size smaller; Off stays.
     pub fn smaller(self) -> LargerText {
         let at = Self::ALL.iter().position(|s| *s == self).unwrap_or(0);
         Self::ALL[at.saturating_sub(1)]
     }
 }
 
-/// The accessibility choices of this computer. A choice of `None` follows the matching
-/// setting of the system. The settings file holds them in the form of [`StoredAccessibility`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(from = "StoredAccessibility", into = "StoredAccessibility")]
 pub struct Accessibility {
-    /// Bigger text in the whole app, and a bigger default text size in the reader: `Off` or
-    /// a size with its zoom (`LargerText::zoom`). The settings file holds the size in percent
-    /// (`StoredAccessibility::larger_text_size`).
     pub larger_text: LargerText,
-    /// Stronger edges and lines, and the high-contrast page in the reader.
     pub stronger_contrast: Option<bool>,
-    /// No page curl, no slides, and fades in the 3D library.
     pub less_motion: Option<bool>,
-    /// The reading status and the errors show a shape or a word, not only a colour.
     pub shapes: Option<bool>,
-    /// A sound marks the edge of a shelf, the end of a run, and a door in the 3D library.
     pub sound_cues: bool,
-    /// The user went through the first-run sheet and the introduction: true after the first
-    /// run ends (the last button, "Skip", or Escape on a slide), so the first run shows once.
     pub introduced: bool,
 }
 
-/// [`Accessibility`] as the settings file holds it. `larger_text_size` is the size of
-/// Larger text in percent; a file without it has Larger text off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StoredAccessibility {
@@ -282,7 +237,6 @@ impl From<Accessibility> for StoredAccessibility {
     }
 }
 
-/// The settings of the system that the accessibility choices start from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SystemAccessibility {
     pub increase_contrast: bool,
@@ -291,7 +245,6 @@ pub struct SystemAccessibility {
 }
 
 impl Accessibility {
-    /// [`Appearance::with_changes`] for the accessibility choices.
     fn with_changes(self, shown: Accessibility, chosen: Accessibility) -> Accessibility {
         Accessibility {
             larger_text: changed(self.larger_text, shown.larger_text, chosen.larger_text),

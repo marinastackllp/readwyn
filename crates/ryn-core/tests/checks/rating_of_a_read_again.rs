@@ -1,9 +1,3 @@
-//! A new rating (or "Clear rating") of a book that is no longer finished keeps the rating
-//! of its earlier finished read.
-//!
-//! A finished read has a rating: the rating of the book when the read finished. While the
-//! book stays finished, a new rating of the book is also the rating of its last read.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,7 +7,6 @@ use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 
-/// Reads Piranesi once with 3 stars, then puts it on "Next up" to read it again.
 fn finished_with_three_stars_then_next_up(env: &Env) -> ryn_api::LibraryId {
     let lib = env.imported();
     env.core
@@ -30,7 +23,6 @@ fn finished_with_three_stars_then_next_up(env: &Env) -> ryn_api::LibraryId {
         (ReadOutcome::Finished, Some(6)),
         "set-up: the finished read has the rating of the finished book"
     );
-    // The reader wants to read the book again: it is no longer finished.
     env.core
         .set_status(&lib, PIRANESI, Some(ReadingStatus::NextUp))
         .unwrap();

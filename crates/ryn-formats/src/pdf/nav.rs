@@ -1,6 +1,3 @@
-//! The navigation of a PDF: the outline (bookmarks), the link annotations of the pages,
-//! and the destinations they point to.
-
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,38 +7,28 @@ use super::document::{Document, Page};
 use super::encoding::decode_text_string;
 use super::object::{Dict, Object};
 
-/// The most items of the outline (the bookmarks) of one document, over all levels. The
-/// items after this limit are left out.
+/// The outline items of one document, over all levels. The rest is left out.
 const MAX_OUTLINE_ITEMS: usize = 100_000;
 
-/// The maximum number of annotations that the link reader of one document examines,
-/// over all its pages. Pages can share one `Annots` array, so without a limit the links
-/// grow as pages times annotations. The PDF of the corpus with the most annotations has
-/// about 1,700.
+/// The annotations that one document examines, over all its pages: pages can share one `Annots`
+/// array. The largest real count is about 1,700.
 const MAX_ANNOTATIONS: usize = 500_000;
 
-/// The maximum number of bytes of web addresses that the targets of one document hold
-/// in total. Many links can name one long `URI` string. The web addresses of a real
-/// book take a few hundred KB at most.
+/// The bytes of all web addresses of one document: many links can name one long `URI` string.
 const MAX_URI_BYTES: usize = 64 << 20;
 
-/// The maximum number of kids and name pairs of the name tree of the destinations that
-/// the reader examines. The walk reads each object at most once, and the limit is a
-/// backstop: a tree of a million names is far above a real book.
+/// The kids and name pairs that the walk of the destination names examines: a backstop, far above a
+/// real book.
 const MAX_NAME_TREE_STEPS: usize = 1_000_000;
 
-/// The maximum length in bytes of the name of a destination. A longer name in the name
-/// tree is skipped, and a link to a longer name has no target, so that many links that
-/// share one long string do not each hash it. The longest name of a destination in the
-/// PDFs of the corpus has 174 bytes.
+/// The bytes of a destination name: many links can share one long name, and each hashes it. The
+/// longest real name has 174 bytes.
 const MAX_NAME_BYTES: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Destination {
-    /// The index of the page, from 0.
     pub page: usize,
-    /// The top of the view in page viewing space (points from the top), if the
-    /// destination gives one.
+    /// In points from the top of the page.
     pub top: Option<f64>,
 }
 
@@ -51,7 +38,6 @@ pub enum LinkTarget {
     Uri(String),
 }
 
-/// A link annotation of a page, in page viewing space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PageLink {
     pub x0: f64,
@@ -68,19 +54,12 @@ pub struct OutlineItem {
     pub children: Vec<OutlineItem>,
 }
 
-/// Resolves destinations: page objects to page indexes, and named destinations.
 pub struct Navigator<'d> {
     doc: &'d Document,
-    /// Page object numbers to `(index, view matrix)`.
     pages: HashMap<u32, (usize, Matrix)>,
-    /// The view matrix of each page index that `pages` holds, for a destination that
-    /// names its page by number.
     by_index: Vec<Option<Matrix>>,
     names: HashMap<Vec<u8>, &'d Object>,
-    /// The annotations that [`Navigator::links`] examined, over all pages.
     annotations: AtomicUsize,
-    /// The bytes of the web addresses that [`Navigator::target`] gave, and of those it
-    /// refused.
     uri_bytes: AtomicUsize,
 }
 
@@ -136,8 +115,6 @@ impl<'d> Navigator<'d> {
         }
     }
 
-    /// Resolves a destination: an explicit array, a name, a string, or a dictionary
-    /// with `D`.
     pub fn destination(&self, object: &Object) -> Option<Destination> {
         self.destination_depth(object, 0)
     }
@@ -181,8 +158,6 @@ impl<'d> Navigator<'d> {
         }
     }
 
-    /// The target of a link annotation or an outline entry: its `Dest`, or its `A`
-    /// action (`GoTo` or `URI`).
     pub fn target(&self, dict: &Dict) -> Option<LinkTarget> {
         if let Some(dest) = self.doc.get(dict, b"Dest") {
             return self.destination(dest).map(LinkTarget::Internal);
@@ -224,8 +199,7 @@ impl<'d> Navigator<'d> {
             if dict.get(b"Subtype").and_then(Object::as_name) != Some(b"Link") {
                 continue;
             }
-            // A rectangle has four numbers. The length is checked first: annotations can
-            // share one long array by reference.
+            // Check the length first: annotations can share one long array by reference.
             let Some(rect) = self
                 .doc
                 .get(dict, b"Rect")
@@ -312,16 +286,11 @@ impl<'d> Navigator<'d> {
 }
 
 struct NameWalk {
-    /// The objects that the walk read: nodes, `Kids` arrays, and `Names` arrays, by
-    /// their address in the document after the references are resolved. An object that
-    /// several nodes or several chains of references share is read once.
     seen: HashSet<*const Object>,
-    /// The kids and the name pairs that the walk examined.
     steps: usize,
 }
 
 impl NameWalk {
-    /// The object that `value` resolves to, if the walk did not read it yet.
     fn first_visit<'d>(&mut self, doc: &'d Document, value: &'d Object) -> Option<&'d Object> {
         let target = doc.resolve(value);
         self.seen
@@ -329,7 +298,6 @@ impl NameWalk {
             .then_some(target)
     }
 
-    /// Counts one kid or one name pair: false when the budget is spent.
     fn step(&mut self) -> bool {
         if self.steps >= MAX_NAME_TREE_STEPS {
             return false;

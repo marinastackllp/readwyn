@@ -1,6 +1,3 @@
-//! A read of a hostile log can have the largest read number. A merge that adds a read to
-//! such a book is refused: the next read has no number.
-
 use std::sync::Arc;
 
 use ryn_api::calls::*;
@@ -58,8 +55,7 @@ fn a_merge_into_a_book_whose_read_has_the_largest_number_is_refused() {
             rating: None,
         });
         ryn_host::store::append(store, events)?;
-        // The read of the hostile log goes into the cache with SQL, so the test does not
-        // depend on the checks of `append`.
+        // With SQL, so the test does not depend on the checks of `append`.
         store
             .cache()
             .connection()

@@ -1,7 +1,3 @@
-//! Comics, the split of a book, the conversion of a library, audiobooks, dictionaries, the
-//! computers of Readwyn server, another computer, and the offline books through
-//! `readwyn-cli`.
-
 mod common;
 
 use std::path::PathBuf;
@@ -9,13 +5,10 @@ use std::path::PathBuf;
 use common::{Home, moby, path};
 use serde_json::json;
 
-/// A comic of the corpus, a private file (`ryn_test_rules::private`). `None` after a skip
-/// if the private files are absent: the caller returns.
 fn lantern() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/comics/the-lantern-keeper-1.cbz")
 }
 
-/// Adds the comic and gives its id. `None` after a skip ([`lantern`]).
 fn add_comic(home: &Home) -> Option<String> {
     let added = home.run(&["book", "add", path(&lantern()?)]).json();
     Some(added["added"][0].as_u64().unwrap().to_string())
@@ -42,7 +35,6 @@ fn the_pages_of_a_comic_are_listed_and_a_page_is_written_to_a_file() {
     assert_eq!(written["bytes"], bytes.len());
     assert!(written["format"].is_string(), "{written}");
 
-    // `--out -` writes the bytes of the image to the standard output.
     let raw = home.run(&["comic", "page", &comic, "3", "--out", "-"]);
     assert_eq!(raw.code, 0, "{}", raw.stderr);
     assert_eq!(raw.bytes, bytes);
@@ -66,7 +58,6 @@ fn the_text_of_a_comic_is_a_usage_error_that_names_comic_page() {
     let message = run.error()["error"]["message"].as_str().unwrap().to_owned();
     assert!(message.contains("comic page"), "{message}");
     assert_eq!(home.run(&["book", "search", &comic, "lantern"]).code, 2);
-    // A book that is no comic has no pages.
     let book = home.add(&moby()).to_string();
     assert_eq!(home.run(&["comic", "pages", &book]).code, 2);
 }

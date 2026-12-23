@@ -1,10 +1,3 @@
-//! The sheets of the voices: the voice picker of a language over
-//! Settings and over the reader (`SettingsSpeakPicker.dc.html`,
-//! `ReaderVoicePicker.dc.html`), and the sheet "Create audiobook" of the book screen
-//! (`BookAudiobookVoice.dc.html`).
-//!
-//! The keyboard and a screen reader on the voices, the player bar, and Listen.
-
 use crate::common;
 
 use std::sync::Arc;
@@ -17,7 +10,7 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::listen::picker::{READER_TOP, VoicePickerSheet};
 use ryn_view::state::BookTab;
 
-/// The width of "Natural" in `.h3` (13.5 px): 7 letters of 0.6 em in these tests.
+/// 7 letters of 0.6 em, the width of a letter in these tests, at the 13.5 px of `.h3`.
 const NATURAL_H3: f32 = 7. * 0.6 * 13.5;
 
 fn voice(id: &str, name: &str, accent: &str, quality: VoiceQuality, ready: bool) -> VoiceOption {
@@ -48,7 +41,6 @@ fn pack(id: &str, quality: VoiceQuality) -> VoicePack {
     }
 }
 
-/// English with a ready Natural voice and a ready Standard voice.
 struct Voices;
 
 impl PartialBackend for Voices {
@@ -89,8 +81,6 @@ impl PartialBackend for Voices {
     }
 }
 
-/// The voice picker of English in a window of 1280 x 800, as Settings opens it, or as
-/// the reader opens it with `over_reader`.
 fn picker(cx: &mut TestAppContext, over_reader: bool) -> &mut VisualTestContext {
     cx.update(|cx| {
         ryn_ui::install(cx);
@@ -113,9 +103,6 @@ fn picker(cx: &mut TestAppContext, over_reader: bool) -> &mut VisualTestContext 
     vcx
 }
 
-/// Settings opens the sheet 40 px under the top of its window
-/// (`SettingsSpeakPicker.dc.html`), the reader 52 px under it, under its top bar
-/// (`ReaderVoicePicker.dc.html`: the padding of `.scrim`).
 #[test]
 fn the_picker_starts_40_px_down_in_settings_and_52_px_down_over_the_reader() {
     let mut cx = TestAppContext::single();
@@ -127,8 +114,6 @@ fn the_picker_starts_40_px_down_in_settings_and_52_px_down_over_the_reader() {
     assert_eq!(READER_TOP, 52.);
 }
 
-/// The title of a group is `.h3` (13.5 px semibold, 20 px high), and the name and the
-/// accent of a voice share one line box, so that their baselines meet (`.vn`).
 #[test]
 fn the_picker_titles_its_groups_in_h3_and_a_name_and_its_accent_share_a_line() {
     let mut cx = TestAppContext::single();
@@ -153,8 +138,6 @@ fn the_picker_titles_its_groups_in_h3_and_a_name_and_its_accent_share_a_line() {
     }
 }
 
-/// The book screen of Middlemarch with the sheet "Create audiobook" open: three ready
-/// voices of English, two of them Natural.
 fn audiobook_voice_sheet(cx: &mut TestAppContext) -> &mut VisualTestContext {
     let (view, vcx) = open(
         cx,
@@ -209,9 +192,6 @@ fn audiobook_voice_sheet(cx: &mut TestAppContext) -> &mut VisualTestContext {
     vcx
 }
 
-/// `BookAudiobookVoice.dc.html`: the group titles are `.h3`, a name and its accent share
-/// one line box, and the note of the foot wraps, so that "Create audiobook" keeps the
-/// 24 px of `.sh-f` at the right of the sheet.
 #[test]
 fn the_audiobook_voice_sheet_has_h3_titles_one_line_for_a_voice_and_24_px_at_the_right() {
     let mut cx = TestAppContext::single();
@@ -222,7 +202,6 @@ fn the_audiobook_voice_sheet_has_h3_titles_one_line_for_a_voice_and_24_px_at_the
         "{title:?} is {NATURAL_H3} px wide in 13.5 px"
     );
     assert_eq!(f(title.size.height), 20., "{title:?}");
-    // `.gh`: 28 px high, 8 px over the list.
     let group = bounds(vcx, "audiobook-voice-group-0");
     assert_eq!(f(group.size.height), 28., "{group:?}");
     for (name, accent) in [
@@ -246,10 +225,6 @@ fn the_audiobook_voice_sheet_has_h3_titles_one_line_for_a_voice_and_24_px_at_the
     );
 }
 
-/// `BookAudiobookVoice.dc.html`: the foot `.sh-f` has the note, an empty `.grow`, and the
-/// buttons, with gaps of 10 px. The `.grow` adds one more gap, so the note ends 20 px before
-/// "Cancel" and wraps where the board wraps it ("Other voices: Settings › Reading ›" /
-/// "Listen.").
 #[test]
 fn the_note_of_the_audiobook_voice_sheet_ends_20_px_before_cancel() {
     let mut cx = TestAppContext::single();
@@ -263,9 +238,6 @@ fn the_note_of_the_audiobook_voice_sheet_ends_20_px_before_cancel() {
     );
 }
 
-/// `BookAudiobookReady.dc.html`: "Listen in the reader" has `margin-left: -6px`, so that
-/// the text of the link lines up with the text above it. Its box starts 6 px left of the
-/// block of the audiobook.
 #[test]
 fn listen_in_the_reader_starts_6_px_left_of_the_audiobook_block() {
     let mut cx = TestAppContext::single();
@@ -313,8 +285,6 @@ fn british_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
     }
 }
 
-/// While the voice of the book is Automatic, the item of the automatic voice in the voice
-/// menu says "(Automatic)", as the voice chip does, and what Return does.
 #[test]
 fn the_voice_menu_says_that_its_chosen_voice_is_automatic() {
     let mut cx = TestAppContext::single();
@@ -348,7 +318,6 @@ fn the_voice_menu_says_that_its_chosen_voice_is_automatic() {
         description.is_some_and(|d| d.contains("Return makes Emma the voice of this book")),
         "{description:?}"
     );
-    // A voice that the book chose is said as before.
     update_reader(&view, vcx, |r, _, cx| {
         r.model.listen.state.automatic = false;
         cx.notify();
@@ -366,8 +335,6 @@ fn the_voice_menu_says_that_its_chosen_voice_is_automatic() {
     );
 }
 
-/// The controls of the player bar have names of their own: Listen, the play button (not the
-/// title of the chapter), and the speed (not only its value). Escape closes the speed menu.
 #[test]
 fn the_player_bar_names_its_controls_and_escape_closes_its_menu() {
     let mut cx = TestAppContext::single();
@@ -400,9 +367,6 @@ fn the_player_bar_names_its_controls_and_escape_closes_its_menu() {
     assert!(open, "the player bar stays");
 }
 
-/// A backend with the English voices of the voice picker: Heart (Natural, ready, with the
-/// check), Emma, whose accent is "British · Scottish" (Natural, ready), and Joe (Standard,
-/// not downloaded).
 struct VoicePicker;
 
 impl ryn_api::PartialBackend for VoicePicker {
@@ -491,9 +455,6 @@ fn british_voice_of(
     }
 }
 
-/// The drawn name and accent of each voice are hidden: each radio button says them, and the
-/// Download button of a voice says its size. As loose text of the dialog, Orca reads them
-/// in place of its description ("English voices dialog British · Scottish").
 #[test]
 fn the_voice_picker_holds_no_loose_text_of_its_voices() {
     let mut cx = TestAppContext::single();
@@ -547,8 +508,6 @@ fn listen_says_that_it_plays_the_narration_of_the_book() {
     );
 }
 
-/// The player bar says the chapter and the time left in its name, and the voice chip says
-/// what its menu sets: its choice becomes the voice of the book.
 #[test]
 fn the_player_bar_says_its_chapter_and_time_left_and_the_voice_chip_what_it_sets() {
     let mut cx = TestAppContext::single();
@@ -586,8 +545,6 @@ fn the_player_bar_says_its_chapter_and_time_left_and_the_voice_chip_what_it_sets
     );
 }
 
-/// The player bar of the reader, paused, read by Emma, which Automatic picked: the book has
-/// no voice of its own. The menu of the voice chip offers Emma and George.
 fn emma_automatic(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     let emma = british_voice("natural-emma", "Emma", "British");
     update_reader(view, vcx, |r, _, cx| {
@@ -610,9 +567,6 @@ fn emma_automatic(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-/// The Listen button says in one sentence what it plays. Orca says the description each
-/// time the focus passes the button, so a long description with the places of the voice is
-/// noise.
 #[test]
 fn listen_says_in_one_sentence_what_it_plays() {
     let mut cx = TestAppContext::single();
@@ -634,9 +588,6 @@ fn listen_says_in_one_sentence_what_it_plays() {
     );
 }
 
-/// The voice chip and the item of the voice menu say one name for a voice, "Emma, British,
-/// Natural", so that the reader can match them. Every voice of the menu says its accent and
-/// its quality. The drawn labels stay.
 #[test]
 fn the_voice_chip_and_its_menu_say_one_name_for_a_voice() {
     let mut cx = TestAppContext::single();
@@ -663,7 +614,6 @@ fn the_voice_chip_and_its_menu_say_one_name_for_a_voice() {
         "{items:?}"
     );
     assert!(items.contains(&"George, British, Natural"), "{items:?}");
-    // The voice chip of a voice that the book chose says no "(Automatic)".
     update_reader(&view, vcx, |r, _, cx| {
         r.model.listen.state.automatic = false;
         cx.notify();
@@ -678,10 +628,6 @@ fn the_voice_chip_and_its_menu_say_one_name_for_a_voice() {
     );
 }
 
-// The voice picker and the sheet of an audiobook.
-/// A backend with the English voices of the voice picker: Heart, Emma, and George
-/// (Natural, ready; Heart has the check), and Joe (Standard, not downloaded). A choice
-/// changes the voice of English.
 struct ChoosableVoices {
     speak: std::sync::Mutex<SpeakSettings>,
 }
@@ -770,7 +716,6 @@ fn english_voices() -> SpeakSettings {
     }
 }
 
-/// The voice picker of English alone in a window, with the tree for screen readers.
 fn open_picker(
     cx: &mut TestAppContext,
 ) -> (
@@ -794,15 +739,12 @@ fn open_picker(
     (sheet, vcx)
 }
 
-/// The window on the page of The Keeper's Almanac with the sheet "Create audiobook" open:
-/// three ready voices, Heart with the check.
 fn open_audiobook_sheet(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     open_audiobook_sheet_on(cx, false)
 }
 
-/// [`open_audiobook_sheet`] with a backend whose voice samples fail if `failing_sample`.
 fn open_audiobook_sheet_on(
     cx: &mut TestAppContext,
     failing_sample: bool,
@@ -858,9 +800,6 @@ fn open_audiobook_sheet_on(
     (view, vcx)
 }
 
-/// The voices of the picker are one tab stop: the arrow keys move it, Space chooses and
-/// keeps the focus, Tab goes on to the end of the sheet, and the sample of the voice is the
-/// stop before it.
 #[test]
 fn the_voices_of_the_picker_are_one_tab_stop_and_a_choice_keeps_the_focus() {
     let mut cx = TestAppContext::single();
@@ -897,8 +836,6 @@ fn the_voices_of_the_picker_are_one_tab_stop_and_a_choice_keeps_the_focus() {
     );
 }
 
-/// The radio button of a voice to download has the name of the voice and holds no button,
-/// and the Download button says its voice and its size.
 #[test]
 fn a_voice_to_download_says_its_name_and_its_download() {
     let mut cx = TestAppContext::single();
@@ -941,9 +878,6 @@ fn a_voice_to_download_says_its_name_and_its_download() {
     );
 }
 
-/// The dialog has its title as its name and its note with the keys as its description. Each
-/// group is a radio group whose name says its voices and its download. Otherwise Orca reads
-/// the note of the picker and the notes of both groups as one run, without their voices.
 #[test]
 fn the_picker_and_its_groups_say_what_they_are() {
     let mut cx = TestAppContext::single();
@@ -966,7 +900,6 @@ fn the_picker_and_its_groups_say_what_they_are() {
         .filter(|n| n.role() == Role::RadioGroup)
         .filter_map(|n| n.label())
         .collect();
-    // The pack of the natural voices is ready, so the group says no download.
     assert!(groups.contains(&"Natural voices: ready"), "{groups:?}");
     assert!(
         groups.contains(&"Standard voices: 63 MB for each voice"),
@@ -981,8 +914,6 @@ fn the_picker_and_its_groups_say_what_they_are() {
     assert!(loose.is_empty(), "{loose:?}");
 }
 
-/// A sample that does not play ends: its button shows Play again, not Pause, and the error
-/// shows in the toast.
 #[test]
 fn a_sample_of_an_audiobook_voice_that_fails_ends() {
     let mut cx = TestAppContext::single();
@@ -1003,9 +934,6 @@ fn a_sample_of_an_audiobook_voice_that_fails_ends() {
     assert_eq!(toast, (Some("the voice is gone".to_owned()), true));
 }
 
-/// The sheet is the dialog "Create audiobook", which says that the audiobook holds the
-/// whole book. The voices are one tab stop that the arrow keys choose, and Tab goes on from
-/// the sample to Cancel.
 #[test]
 fn the_voices_of_an_audiobook_are_one_tab_stop_that_the_arrows_choose() {
     let mut cx = TestAppContext::single();
@@ -1062,8 +990,6 @@ fn the_voices_of_an_audiobook_are_one_tab_stop_that_the_arrows_choose() {
     );
 }
 
-/// The voice menu of the player bar is named "Voice", not by its first heading, and its
-/// description says that a voice of the menu becomes the voice of the book.
 #[test]
 fn the_voice_menu_of_the_player_bar_says_that_it_sets_the_voice_of_the_book() {
     let mut cx = TestAppContext::single();

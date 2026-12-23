@@ -1,9 +1,3 @@
-/* The features page (features.html). The page is a warm
-   sheet of paper in the light scheme and the night of the reader in the dark scheme. The type
-   is Literata for the display and Geist for the rest. The motion comes from story.js:
-   html.moving turns it on, html.still (reduced motion) and a page without JavaScript show each
-   element in place. */
-
 .story-page {
   --bg: #f6f3ec;
   --bg-2: #efe9dd;
@@ -46,7 +40,6 @@
 .story-page em { font-style: italic; font-weight: 400; color: var(--accent-ink); }
 .tn { font-variant-numeric: tabular-nums lining-nums; }
 
-/* Type */
 .display {
   font-family: var(--font-book);
   font-weight: 500;
@@ -75,7 +68,6 @@
   margin: 0 0 22px;
 }
 
-/* Buttons */
 .cta {
   display: inline-flex;
   align-items: center;
@@ -101,21 +93,17 @@
 }
 .story-page .cta-primary:hover { background: var(--accent-hi); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 16px 40px -12px var(--accent); }
 
-/* Windows: a capture of the app, floating */
 .frame { margin: 0; border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: var(--win-sh); }
 .frame img { width: 100%; height: auto; display: block; }
 
 
-/* Entrance: the hero rises in, element by element */
 @keyframes rise { from { opacity: 0; transform: translateY(26px); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
 .moving .rise { animation: rise 1.1s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms + 80ms); }
 .display .rise { display: inline-block; }
 
-/* Reveal on entry */
 .moving .rv { opacity: 0; transform: translateY(36px); transition: opacity 1s var(--ease), transform 1.1s var(--ease); transition-delay: calc(var(--i, 0) * 90ms); }
 .moving .rv.in { opacity: 1; transform: none; }
 
-/* The title and the buttons */
 .hero-lede { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.55; color: var(--ink-2); max-width: 36em; margin: 30px auto 0; text-wrap: pretty; }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
 .hero-plat { margin: 18px 0 0; font-size: 13px; color: var(--ink-3); letter-spacing: .02em; }
@@ -152,10 +140,8 @@
 }
 .dev b { font-weight: 600; }
 
-/* The story: without the motion, each step is a section of its own. */
 .step { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; max-width: var(--wrap); margin: 0 auto; padding: 96px var(--gut); }
 
-/* The e-reader and the lane of the sync (the features page and the story) */
 .ereader {
   position: absolute; right: 0; bottom: 0; width: 30%; aspect-ratio: 3 / 4.1;
   padding: 7% 6% 13%; border-radius: 18px;
@@ -175,20 +161,16 @@
 .lane i:nth-child(2) { animation-delay: .8s; background: var(--hl-yellow); }
 .lane i:nth-child(3) { animation-delay: 1.6s; background: var(--hl-pink); }
 
-/* story.js writes --py on each element that uses it. It does not pass to the children: a value
-   that passes down makes the browser compute the style of each element inside again. It has no
-   initial value, so the fallback of var(--py, …) holds until story.js runs. --nb: the notebook of
-   a screen (live.js). */
+/* A value that inherits makes the browser compute the style of each element inside again. --py
+   has no initial value, so the fallback of var(--py, …) holds until story.js runs. */
 @property --py { syntax: "*"; inherits: false; }
 @property --nb { syntax: "<number>"; inherits: false; initial-value: 0; }
 
-/* The finale */
 .finale { position: relative; padding: clamp(140px, 24vh, 260px) var(--gut); text-align: center; overflow: hidden; }
 .finale::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(1100px, 120vw); aspect-ratio: 2; translate: -50% -50%; background: radial-gradient(closest-side, var(--glow), transparent); z-index: -1; }
 .finale .display { max-width: 12em; margin: 0 auto; }
 
 
-/* The features page */
 .f-hero { padding: clamp(140px, 20vh, 200px) var(--gut) 72px; text-align: center; max-width: 1100px; margin: 0 auto; }
 .f-index { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gut); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .f-col { padding: 26px 28px 20px; border-radius: 22px; background: var(--surface); border: 1px solid var(--hair); }
@@ -260,7 +242,6 @@
 .feat-dark .feat-media figcaption { background: #131924; color: var(--night-ink-2); border-color: rgba(255, 255, 255, .08); }
 .f-part { isolation: isolate; }
 
-/* Narrow screens */
 @media (max-width: 1000px) {
   .f-index { grid-template-columns: 1fr; }
 }
@@ -281,9 +262,6 @@
   .seg a { padding: 9px 8px; font-size: 11.5px; }
 }
 
-/* The live screens of the app are in live.css. */
-
-/* Sync */
 .qz .kobo { width: 44px; height: 58px; border-radius: 8px; background: linear-gradient(160deg, #2a2c31, #17181b); padding: 5px 5px 10px; flex: none; box-shadow: var(--sh-cover); }
 .qz .kobo span { display: block; height: 100%; border-radius: 2px; background: #e9e7e1; }
 .qz .dir { transition: border-color .4s, background .4s; }
@@ -292,13 +270,11 @@
 .qz .dir-bar { height: 6px; border-radius: 3px; }
 .qz .dir.run .btn { color: var(--accent-ink); }
 
-/* Stats */
 .qz .live-chart i { height: calc(var(--v) * clamp(0, var(--g, 1) * 1.7 - var(--i) * .022, 1)); }
 .qz .figs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .er-f::before { content: "Synced "; }
 
-/* Add books and the conversion to EPUB 3 */
 .qz .drop { border: 2px dashed var(--accent-line); border-radius: 14px; background: var(--accent-wash); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 170px; flex: none; transition: height .6s var(--ease), opacity .4s, margin .6s; overflow: hidden; }
 .qz .drop.hot { background: color-mix(in srgb, var(--accent) 18%, var(--win)); }
 .qz .drop.off { height: 0; opacity: 0; margin-bottom: -14px; border-width: 0; }
@@ -319,7 +295,6 @@
 .qz .ok-note.show { opacity: 1; transform: none; }
 .qz .ok-note svg { color: var(--positive); }
 
-/* A comic, drawn in CSS */
 .qz .cspread { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; margin: 6px 150px 12px; position: relative; perspective: 2400px; }
 .qz .cpage { background: #f3eee2; padding: 10px; display: grid; gap: 7px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
 .qz .cp-a { grid-template: "p1 p2" 1fr "p3 p3" 1.15fr "p4 p5" 1fr / 1fr 1.25fr; }
@@ -354,7 +329,6 @@
 .qz .chip.rtl { transition: background .3s, color .3s; }
 .qz .chip.rtl.on { background: var(--accent); color: var(--on-accent); }
 
-/* The 3D library: one view that Readwyn's 3D library rendered (site/static/walk/). */
 .feat.feat-walk { display: block; padding: 0; border-top: 0; }
 .feat-walk + .feat { border-top: 0; }
 .walk-stick { position: relative; margin: 0 calc(50% - 50vw); height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; color: #fff; background: #1b1814; }
@@ -373,7 +347,6 @@
 .walk-text h2 { margin: 10px 0 0; font: 500 clamp(36px, 4.4vw, 64px)/1.02 var(--font-book); letter-spacing: -.03em; color: #fff; }
 .walk-text h2 em { font-style: italic; color: #ffe7b8; }
 .walk-text h2 + p { margin: 14px 0 0; font-size: 17px; line-height: 1.5; color: rgba(255, 255, 255, .78); }
-/* --wo and --wp (story.js) go on the elements that use them and do not pass down. */
 @property --wo { syntax: "<number>"; inherits: false; initial-value: 1; }
 @property --wp { syntax: "<number>"; inherits: false; initial-value: 0; }
 .moving .walk-stick { position: sticky; top: 0; clip-path: inset(calc((1 - var(--wo)) * var(--ins, 6%)) calc((1 - var(--wo)) * var(--ins, 6%)) round calc((1 - var(--wo)) * 28px)); }
@@ -392,7 +365,6 @@
   .walk-note { display: none; }
 }
 
-/* Look up */
 .qz mark.look { background: transparent; color: inherit; position: relative; border-radius: 3px; transition: background .3s; }
 .qz mark.look.on { background: var(--accent-wash); }
 .qz .press { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; border: 2.5px solid var(--accent); opacity: calc((1 - var(--pr, 0)) * var(--pv, 0)); transform: scale(calc(.3 + var(--pr, 0) * .9)); pointer-events: none; }
@@ -402,7 +374,6 @@
 .qz .toast { position: absolute; left: 50%; bottom: 64px; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: var(--ink); color: var(--win); font-weight: 500; opacity: 0; transform: translateY(14px); transition: opacity .35s, transform .45s var(--ease); z-index: 6; }
 .qz .toast.show { opacity: 1; transform: none; }
 
-/* Other devices */
 .qz .code { display: flex; gap: 8px; align-items: center; }
 .qz .code [data-d] { width: 44px; height: 56px; border-radius: 10px; border: 1.5px solid var(--ctrl-line); background: var(--ctrl); display: grid; place-items: center; font: 600 26px/1 Geist, sans-serif; font-variant-numeric: tabular-nums; transition: border-color .2s, box-shadow .2s; }
 .qz .code [data-d].f { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-wash); }
@@ -419,7 +390,6 @@
 .qz .sw span { transition: left .3s var(--ease); }
 .qz .sw { transition: background .3s; }
 
-/* Linux: the window of GNOME, and the card of a new version */
 .qz .gnome-sp { height: 52px; flex: none; }
 .qz .gwin { position: absolute; right: 14px; top: 15px; display: flex; gap: 10px; z-index: 3; }
 .qz .gwin i { width: 22px; height: 22px; border-radius: 50%; background: var(--hover); position: relative; }
@@ -430,7 +400,6 @@
 .qz .upd { opacity: var(--u, 1); transform: translateY(calc((1 - var(--u, 1)) * 40px)); border: 1px solid var(--accent-line); }
 .qz .upd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash); }
 
-/* The features page: the live media */
 .feat-media .screen { box-shadow: 0 1px 1px rgba(20, 22, 27, .06), 0 30px 70px -30px rgba(20, 22, 27, .45); }
 .feat-media .deco { position: absolute; z-index: 2; }
 .feat-media .ereader { width: 20%; right: 0; bottom: 2%; padding: 6% 4% 11%; border-radius: 14px; }
@@ -451,7 +420,6 @@
 
 .finale { isolation: isolate; }
 
-/* Add books: the drop over the window and the toast that counts (LibraryDrop, LibraryAddProgress, LibraryAdded) */
 .qz .drop[data-drop] { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--accent-wash) 88%, transparent); border: 0; border-radius: 0; height: auto; opacity: 0; transition: opacity .35s var(--ease); }
 .qz .drop[data-drop]::before { content: ""; position: absolute; inset: 16px; border: 2px dashed var(--accent); border-radius: 16px; }
 .qz .drop[data-drop].on { opacity: 1; }

@@ -1,7 +1,3 @@
-//! A call of an e-reader through the other Mac whose copy on the other Mac is gone (a
-//! second copy of the app on this Mac replaced it) says so, never "The e-reader was
-//! disconnected" for an e-reader that is still there.
-
 use super::*;
 use ryn_api::fault::Fault;
 

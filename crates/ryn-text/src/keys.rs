@@ -1,12 +1,5 @@
-//! The label of the keys of a shortcut on each system. The UI writes each shortcut as macOS
-//! shows it: "⌘F", "⇧⌘H". On Linux and Windows, ⌘ and ⌃ are Ctrl, ⌥ is Alt, ⇧ is Shift,
-//! Return is Enter, and Back ("⌘[") is Alt+←. The app (`ryn_ui::keys::label`) and the names
-//! of the journeys take the label from here.
-
 use crate::Texts;
 
-/// The label of the shortcut `mac` on this system, in the language of `texts`: `mac` itself
-/// on macOS, else [`linux_key_label`].
 pub fn key_label(texts: &Texts, mac: &str) -> String {
     if cfg!(target_os = "macos") {
         mac.to_owned()
@@ -15,8 +8,6 @@ pub fn key_label(texts: &Texts, mac: &str) -> String {
     }
 }
 
-/// The label of the shortcut `mac` on Linux and Windows, in the language of `texts`:
-/// "Ctrl+F" for "⌘F", "Ctrl+Shift+H" for "⇧⌘H", "Alt+←" for "⌘[".
 pub fn linux_key_label(texts: &Texts, mac: &str) -> String {
     if mac == "⌘[" {
         return "Alt+←".to_owned();

@@ -2,8 +2,6 @@ use ryn_device::Membership;
 use ryn_kindle::KindleDevice;
 use ryn_kindle::collections::path_item;
 
-/// A classic Kindle with two books that Readwyn cannot read (no MOBI header, so no
-/// ASIN), and the collections file `json` if there is one.
 fn kindle(json: Option<&str>) -> (tempfile::TempDir, KindleDevice) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

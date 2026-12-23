@@ -1,10 +1,3 @@
-//! The reader in Dutch: the faults Z3 and Z4 of the first review of the other languages.
-//! A Dutch text is longer than English: each screen changes its layout, not the text. The
-//! language of a process is set once, before its first text, so these tests have a binary
-//! of their own. Each test sets Dutch at its start: the call is a no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter.
-
 mod common;
 
 use common::*;
@@ -23,18 +16,14 @@ fn in_dutch() {
     );
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// True if `inner` is inside `outer` from side to side, with half a pixel of play.
 fn across(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left()) && f(inner.right()) <= f(outer.right()) + 0.5
 }
 
-/// Z3: the name of each style of the Text panel ("Goed leesbaar") stays inside the edges of
-/// its tile: a longer name wraps inside the padding of the name, and the tile grows.
 #[test]
 fn the_name_of_a_style_stays_inside_its_tile() {
     in_dutch();
@@ -60,9 +49,6 @@ fn the_name_of_a_style_stays_inside_its_tile() {
     assert!(wrapped, "“Goed leesbaar” wraps in its tile");
 }
 
-/// A Dutch reader with the file "Frankenstein.epub" that no library has, beside three
-/// libraries (`reader-opened-libraries`), with the window controls of Linux at the end of the
-/// bar, as the captures draw them.
 fn file_in_dutch(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext {
     in_dutch();
     cx.update(ryn_ui::chrome::simulate);
@@ -96,9 +82,6 @@ fn file_in_dutch(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext 
     vcx
 }
 
-/// Z4: the title of the file shows whole in the bar of a file. The chip "Niet in je
-/// bibliotheek" and the button "Voeg toe aan Home library" are longer than English: the
-/// chip goes before the title gets cut, and nothing runs under the add button.
 #[test]
 fn the_title_of_a_file_stays_whole_beside_a_longer_chip() {
     for width in [1216., 1280., 1600.] {

@@ -1,104 +1,59 @@
-//! The drawing of a formula without a window: glyph runs, rules, and shapes at their
-//! places, with the width, the ascent, and the descent of the formula.
-//!
-//! The text measures come from a [`MathMeasure`] that the caller gives. The reader font
-//! draws each formula, and no font of the reader (Literata, Atkinson Hyperlegible, Lexend,
-//! Geist) has an OpenType MATH table, so each measure of the drawing is a constant of the
-//! board `design/quire/ReaderMaths.dc.html`.
-//! Positions are in pixels: x from the left edge of the box, y from the baseline of the
-//! formula, down positive.
+//! No reader font has an OpenType MATH table, so each measure is a constant of the board
+//! `design/quire/ReaderMaths.dc.html`.
+//! Positions are in pixels: x from the left edge of the box, y down from the baseline of the
+//! formula.
 
 use crate::symbols::{self, Fence, Operator};
 use crate::{Display, Formula, Kind, Node, Word, names};
 
-/// The size of a script, relative to its base.
 pub const SCRIPT_SCALE: f32 = 0.71;
-/// The size of the parts of a fraction in a line of text, relative to the text.
 pub const INLINE_FRACTION_SCALE: f32 = 0.8;
-/// The size of the index of a root, relative to its base.
 pub const INDEX_SCALE: f32 = 0.5;
-/// The smallest size of a part, relative to the text of the formula.
 pub const SMALLEST_SCALE: f32 = 0.5;
-/// The thickness of a fraction bar and of the bar of a root, in em (at least 1 px).
 pub const RULE: f32 = 0.055;
-/// The height of the maths axis (the middle of a minus sign), in em, when the measure
-/// does not know the ink of a minus sign.
 pub const AXIS: f32 = 0.27;
-/// The gap between a part of a fraction and the bar, in em.
 pub const FRACTION_GAP: f32 = 0.1;
-/// How far a fraction bar goes past the wider part at each side, in em.
 pub const FRACTION_OVERHANG: f32 = 0.12;
-/// The room at each side of a fraction, in em.
 pub const FRACTION_SIDE: f32 = 0.08;
-/// How far a superscript is raised, in em of its base.
 pub const SUPERSCRIPT_RAISE: f32 = 0.36;
-/// How far a subscript is lowered, in em of its base.
 pub const SUBSCRIPT_DROP: f32 = 0.2;
-/// The space after a script, in em of the base.
 pub const SCRIPT_SPACE: f32 = 0.05;
-/// The space at each side of a binary operator: a medium space, in em.
 pub const MEDIUM_SPACE: f32 = 4.0 / 18.0;
-/// The space at each side of a relation: a thick space, in em.
 pub const THICK_SPACE: f32 = 5.0 / 18.0;
-/// The space after a function name, a large operator, and a comma: a thin space, in em.
 pub const THIN_SPACE: f32 = 3.0 / 18.0;
-/// The room after an italic letter, in em.
 pub const ITALIC_ROOM: f32 = 0.04;
-/// The size of a large operator in a display formula, relative to the text.
 pub const LARGE_OPERATOR_SCALE: f32 = 2.0;
-/// The size of an integral in a display formula, relative to the text.
 pub const INTEGRAL_SCALE: f32 = 2.3;
-/// The gap between a base and its script below or above, in em.
 pub const LIMIT_GAP: f32 = 0.1;
-/// The gap between the ink of a sum sign and the ink of each of its limits, in em: the same
-/// above and below (`.ma-lo` of `ReaderMaths.dc.html`).
 pub const SUM_LIMIT_GAP: f32 = 0.2;
-/// The gap between the content of a root and its bar, in em.
 pub const RADICAL_GAP: f32 = 0.1;
-/// The width of the radical sign, in em.
 pub const RADICAL_WIDTH: f32 = 0.62;
-/// The width of a parenthesis that grows, in em (the matrix of the board).
 pub const PAREN_WIDTH: f32 = 0.42;
-/// The space between the columns of a table, in em.
 pub const COLUMN_GAP: f32 = 1.0;
-/// The space between the rows of a table, in em.
 pub const ROW_GAP: f32 = 0.2;
-/// The room around the cells of a table, in em: at the sides, and above and below.
 pub const TABLE_SIDE: f32 = 0.22;
 pub const TABLE_END: f32 = 0.12;
-/// The height of a line of a token, in em: a token box is no higher, as a line of
-/// `line-height: 1.05` of the board.
 pub const TOKEN_HEIGHT: f32 = 1.05;
-/// The ink of an integral above and below its baseline, in em of its size, when the measure
-/// does not know the ink.
 pub const INTEGRAL_INK: (f32, f32) = (0.675, 0.225);
-/// The same for a sum sign and the other large operators: the ink in Literata.
 pub const SUM_INK: (f32, f32) = (0.71, 0.15);
 
-/// The font of a glyph run, apart from the family and the size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct GlyphStyle {
     pub italic: bool,
     pub bold: bool,
 }
 
-/// Text measures. Sizes and positions are in pixels. The caller gives the advance of a
-/// text, the metrics of the font, and the ink of a character (its top and its foot), if
-/// the measure knows it. The text system of GPUI on Linux gives no ink (its glyph bounds
-/// are the advance): there, a formula takes the constants of the board.
 pub trait MathMeasure {
-    /// The advance width of `text` in `style` at `size`.
     fn width(&self, text: &str, style: GlyphStyle, size: f32) -> f32;
-    /// The ascent and the descent of the font of `style` at `size`.
     fn metrics(&self, style: GlyphStyle, size: f32) -> (f32, f32);
-    /// The ink of `text`: how far it goes above the baseline and below it (negative if
-    /// it ends above the baseline). `None` if the measure does not know it.
+    /// The ink above and below the baseline. The second is negative if the ink ends above the
+    /// baseline.
     fn ink(&self, _text: &str, _style: GlyphStyle, _size: f32) -> Option<(f32, f32)> {
         None
     }
 }
 
-/// Text at a place: `y` is its baseline.
+/// `y` is the baseline of the text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Glyphs {
     pub text: String,
@@ -108,7 +63,6 @@ pub struct Glyphs {
     pub style: GlyphStyle,
 }
 
-/// A filled rectangle: a fraction bar, the bar of a root, a line of an enclosure.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rule {
     pub x: f32,
@@ -117,20 +71,18 @@ pub struct Rule {
     pub height: f32,
 }
 
-/// One step of a [`Shape`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PathStep {
     MoveTo(f32, f32),
     LineTo(f32, f32),
-    /// A cubic curve: the two control points, then the end.
+    /// The two control points, then the end.
     CurveTo(f32, f32, f32, f32, f32, f32),
 }
 
-/// A shape: the radical sign, and a fence that grows with its content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Shape {
     pub steps: Vec<PathStep>,
-    /// The width of the line of a stroked shape. `None` fills the closed shape.
+    /// `None` fills the closed shape.
     pub stroke: Option<f32>,
 }
 
@@ -199,19 +151,15 @@ impl Item {
     }
 }
 
-/// The drawing of a formula or of a part of it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MathBox {
     pub width: f32,
-    /// How far the box goes above the baseline.
     pub ascent: f32,
-    /// How far the box goes below the baseline.
     pub descent: f32,
     pub items: Vec<Item>,
 }
 
 impl MathBox {
-    /// The box at `k` times its size: a formula wider than its line scales down to fit.
     pub fn scaled(&self, k: f32) -> MathBox {
         MathBox {
             width: self.width * k,
@@ -221,8 +169,6 @@ impl MathBox {
         }
     }
 
-    /// Puts the items of `other` into this box, moved by `dx` and `dy`. The ascent and
-    /// the descent grow to hold it; the width does not change.
     fn put(&mut self, other: MathBox, dx: f32, dy: f32) {
         self.ascent = self.ascent.max(other.ascent - dy);
         self.descent = self.descent.max(other.descent + dy);
@@ -231,7 +177,6 @@ impl MathBox {
     }
 }
 
-/// The drawing of `formula` with its text at `size` pixels.
 pub fn layout(formula: &Formula, size: f32, measure: &dyn MathMeasure) -> MathBox {
     let ctx = Ctx {
         size,
@@ -242,8 +187,6 @@ pub fn layout(formula: &Formula, size: f32, measure: &dyn MathMeasure) -> MathBo
     Layout { measure }.row(&formula.root().children, ctx)
 }
 
-/// The style of a part: its size, whether it is in the display style, and how deep it is
-/// in scripts.
 #[derive(Debug, Clone, Copy)]
 struct Ctx {
     size: f32,
@@ -271,7 +214,6 @@ impl Ctx {
     }
 }
 
-/// What an item of a row is, for the spaces between items.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Class {
     Ordinary,
@@ -280,14 +222,12 @@ enum Class {
     Punctuation,
     Open,
     Close,
-    /// A bar, which opens or closes.
     Bar,
     LargeOperator,
     Function,
     Invisible,
 }
 
-/// A large operator: an integral takes its limits at the side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Large {
     Sum,
@@ -303,9 +243,6 @@ fn large(text: &str) -> Option<Large> {
     })
 }
 
-/// True for a base that takes its limits below and above in a display formula, and at the
-/// side in a line: a large operator such as `∑` or `∏` (not an integral, which takes them at
-/// its side), or a name of `names::limit` (`lim`, `max`, `min`, `sup`, `inf`).
 fn takes_limits(node: &Node) -> bool {
     let node = core(node);
     match node.kind {
@@ -317,7 +254,6 @@ fn takes_limits(node: &Node) -> bool {
     }
 }
 
-/// The element that a row of one element, a style, or a semantics shows.
 fn core(node: &Node) -> &Node {
     match node.kind {
         Kind::Row | Kind::Style | Kind::Padded if node.children.len() == 1 => {
@@ -426,7 +362,6 @@ fn word_class(word: Word) -> Class {
     }
 }
 
-/// The text that an operator shows: a hyphen is a minus sign.
 fn shown_operator(text: &str) -> String {
     match text {
         "-" => "\u{2212}".to_owned(),
@@ -435,8 +370,6 @@ fn shown_operator(text: &str) -> String {
     }
 }
 
-/// The text of an identifier in its variant: a double-struck capital is its own
-/// character.
 fn shown_identifier(node: &Node) -> String {
     if node.attr(names::MATHVARIANT) == Some(names::DOUBLE_STRUCK) {
         return node.text.chars().map(double_struck).collect();
@@ -464,7 +397,6 @@ fn double_struck(c: char) -> char {
         .unwrap_or(c)
 }
 
-/// The style of an identifier: a letter alone is italic, unless its variant says other.
 fn identifier_style(node: &Node) -> GlyphStyle {
     let single = symbols::single(&node.text).is_some_and(char::is_alphabetic);
     match node.attr(names::MATHVARIANT) {
@@ -488,7 +420,6 @@ fn identifier_style(node: &Node) -> GlyphStyle {
     }
 }
 
-/// The kind of a fence that grows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FenceShape {
     Paren,
@@ -521,8 +452,6 @@ fn fence_shape(c: char) -> Option<(FenceShape, bool)> {
     })
 }
 
-/// The ink of a character above and below its baseline in em, when the measure does not know
-/// it: the ink in Literata, and about the ink in each reading font.
 fn usual_ink(c: char) -> (f32, f32) {
     match c {
         'g' | 'p' | 'q' | 'y' | '\u{3B3}' | '\u{3B7}' | '\u{3BC}' | '\u{3C1}' | '\u{3C7}' => {
@@ -545,15 +474,12 @@ struct Layout<'a> {
 }
 
 impl Layout<'_> {
-    /// The ascent and the descent of a token box: the metrics of the font, no higher than
-    /// [`TOKEN_HEIGHT`] em.
     fn metrics(&self, style: GlyphStyle, size: f32) -> (f32, f32) {
         let (ascent, descent) = self.measure.metrics(style, size);
         let over = (ascent + descent - TOKEN_HEIGHT * size).max(0.0) / 2.0;
         (ascent - over, descent - over)
     }
 
-    /// The height of the maths axis at `size`: the middle of the ink of a minus sign.
     fn axis(&self, size: f32) -> f32 {
         self.measure
             .ink("\u{2212}", GlyphStyle::default(), size)
@@ -642,8 +568,6 @@ impl Layout<'_> {
         }
     }
 
-    /// An operator. A large operator of a display formula is bigger, and has the middle of
-    /// its ink on the axis.
     fn operator(&self, node: &Node, ctx: Ctx) -> MathBox {
         if operator_class(&node.text) == Class::Invisible {
             return MathBox::default();
@@ -661,7 +585,6 @@ impl Layout<'_> {
         let Some(large) = large else {
             return self.text(text, style, ctx.size);
         };
-        // A large operator in a display formula: bigger, and centred on the axis.
         let (scale, usual_ink) = match large {
             Large::Sum => (LARGE_OPERATOR_SCALE, SUM_INK),
             Large::Integral => (INTEGRAL_SCALE, INTEGRAL_INK),
@@ -673,7 +596,6 @@ impl Layout<'_> {
             .ink(&text, style, size)
             .unwrap_or((usual_ink.0 * size, usual_ink.1 * size));
         let axis = self.axis(ctx.size);
-        // The middle of the ink goes on the axis.
         let y = (above - below) / 2.0 - axis;
         MathBox {
             width,
@@ -689,8 +611,6 @@ impl Layout<'_> {
         }
     }
 
-    /// The items of a row side by side, with the spaces of their classes. A fence grows
-    /// to the height of the other items of its row.
     fn row(&self, nodes: &[Node], ctx: Ctx) -> MathBox {
         let visible: Vec<&Node> = nodes
             .iter()
@@ -716,8 +636,6 @@ impl Layout<'_> {
                 *b = Some(self.fence(node, ascent, descent, ctx));
             }
         }
-        // The class of each item that shows: a binary operator without an operand
-        // before it is a sign (−b), and is ordinary.
         let mut shown: Vec<(MathBox, Class)> = Vec::new();
         for (b, c) in boxes.into_iter().zip(classes) {
             let b = b.unwrap_or_default();
@@ -768,17 +686,6 @@ impl Layout<'_> {
         out
     }
 
-    /// A fence that grows to cover `ascent` and `descent` of its row, centred on the
-    /// axis. A fence around one line of text is its glyph: a fence (`(`, `[`, `{`, `|`,
-    /// `‖`, `⟨`, `⌊`, `⌈`, and their closing forms, [`fence_shape`]) grows only if the row
-    /// is taller than a line of text, by more than 0.1 em above or below. A parenthesis that
-    /// grows is the shape of the board (thickest in the middle); a bracket, a bar, a floor,
-    /// and a ceiling are rules; a brace and an angle are shapes (`fence_path`).
-    ///
-    /// The parentheses of a row of one line stay glyphs. Do not make a fence grow by a
-    /// comparison of the height of the row with the height of the glyph about the axis:
-    /// the box of a token is not symmetric about the axis, and the parentheses then grow in
-    /// a row of one line.
     fn fence(&self, node: &Node, ascent: f32, descent: f32, ctx: Ctx) -> MathBox {
         let glyph = self.text(shown_operator(&node.text), GlyphStyle::default(), ctx.size);
         let Some((shape, close)) = symbols::single(&node.text).and_then(fence_shape) else {
@@ -786,7 +693,6 @@ impl Layout<'_> {
         };
         let em = ctx.size;
         let axis = self.axis(em);
-        // A row no taller than a line of text keeps the glyph of the fence.
         let slack = 0.1 * em;
         if ascent <= glyph.ascent + slack && descent <= glyph.descent + slack {
             return glyph;
@@ -800,7 +706,6 @@ impl Layout<'_> {
         };
         let stem = (0.07 * em).max(1.0);
         let shape_box = fence_path(shape, close, width, top, height, stem);
-        // The room at each side of the shape.
         let side = 0.06 * em;
         let mut out = MathBox {
             width: width + 2.0 * side,
@@ -826,7 +731,6 @@ impl Layout<'_> {
             .child(1)
             .map_or_else(MathBox::default, |n| self.node(n, parts));
         let em = ctx.size;
-        // A thickness of 0 in any unit has no bar: a binomial coefficient.
         let zero = node.attr(names::LINETHICKNESS).is_some_and(|t| {
             let t = t.trim();
             let end = t
@@ -861,8 +765,6 @@ impl Layout<'_> {
         out
     }
 
-    /// A root: the sign that grows with the content, the bar over it, and the index in
-    /// the notch of the sign.
     fn radical(&self, content: MathBox, index: Option<MathBox>, ctx: Ctx) -> MathBox {
         let em = ctx.size;
         let rule = ctx.rule();
@@ -870,7 +772,6 @@ impl Layout<'_> {
         let bar_top = -(content.ascent + gap + rule);
         let height = content.descent - bar_top;
         let sign = RADICAL_WIDTH * em;
-        // The room for the index left of the notch of the sign.
         let index_room = 0.5 * sign;
         let shift = index
             .as_ref()
@@ -903,7 +804,6 @@ impl Layout<'_> {
         };
         out.put(content, content_x, 0.0);
         if let Some(index) = index {
-            // The index sits above the notch, its right edge at the middle of the sign.
             let notch = bar_top + 12.0 / 24.0 * height;
             let y = notch - 0.08 * em - index.descent;
             let x = shift + index_room - index.width;
@@ -928,7 +828,6 @@ impl Layout<'_> {
         self.attach(base, sub, sup, ctx, integral)
     }
 
-    /// Scripts at the right of a base.
     fn attach(
         &self,
         base: MathBox,
@@ -944,7 +843,6 @@ impl Layout<'_> {
         let mut raise = SUPERSCRIPT_RAISE * em + tall;
         let mut drop = SUBSCRIPT_DROP * em + deep;
         if integral {
-            // The limits of an integral: at the top and at the foot of the sign.
             raise = base.ascent - 0.45 * em;
             drop = base.descent - 0.1 * em;
         } else if sub.is_some() && sup.is_some() {
@@ -968,8 +866,6 @@ impl Layout<'_> {
         out
     }
 
-    /// How far the ink of `b` goes above its baseline and below it. The box of a token has
-    /// the height of its font, so it has room over an "n" and under an "i = 1".
     fn ink_of(&self, b: &MathBox) -> (f32, f32) {
         let mut ink: Option<(f32, f32)> = None;
         let mut add = |above: f32, below: f32| {
@@ -1004,8 +900,6 @@ impl Layout<'_> {
         ink.unwrap_or((b.ascent, b.descent))
     }
 
-    /// Limits below and above a base, centred on it. The limits of a large operator stand
-    /// at the same distance from its sign, from ink to ink.
     fn limits(
         &self,
         base: Option<&Node>,
@@ -1109,7 +1003,6 @@ impl Layout<'_> {
         out.put(base, (width - base_width) / 2.0, 0.0);
         if let Some(over) = over {
             let y = if over_accent {
-                // An accent sits on the base: its box overlaps the box of the base.
                 let text = self.metrics(GlyphStyle::default(), em);
                 -(base_ascent - text.0).max(0.0) - 0.25 * em
             } else {
@@ -1124,8 +1017,6 @@ impl Layout<'_> {
         out
     }
 
-    /// `mmultiscripts`: the scripts after the base, then after `mprescripts` the
-    /// scripts before it, in pairs of a subscript and a superscript.
     fn multiscripts(&self, node: &Node, ctx: Ctx) -> MathBox {
         let mut post: Vec<(Option<&Node>, Option<&Node>)> = Vec::new();
         let mut pre: Vec<(Option<&Node>, Option<&Node>)> = Vec::new();
@@ -1177,8 +1068,6 @@ impl Layout<'_> {
         out
     }
 
-    /// A table: the cells centred in their columns, the rows on their baselines, and the
-    /// whole table centred on the axis.
     fn table(&self, node: &Node, ctx: Ctx) -> MathBox {
         let cell_ctx = ctx.scaled(1.0, 0);
         let rows: Vec<Vec<MathBox>> = node
@@ -1246,8 +1135,6 @@ impl Layout<'_> {
         out
     }
 
-    /// `menclose`: `radical`, `box`, `roundedbox` and `circle` (as a box), the sides, and
-    /// the strikes.
     fn enclose(&self, node: &Node, ctx: Ctx) -> MathBox {
         let content = self.row(&node.children, ctx);
         let notation = node.attr(names::NOTATION).unwrap_or_default();
@@ -1317,7 +1204,6 @@ impl Layout<'_> {
     }
 }
 
-/// The style of the children of `mstyle`: `displaystyle` and `scriptlevel`.
 fn style_ctx(node: &Node, ctx: Ctx) -> Ctx {
     let mut out = ctx;
     match node.attr(names::DISPLAYSTYLE) {
@@ -1343,8 +1229,6 @@ fn style_ctx(node: &Node, ctx: Ctx) -> Ctx {
     out
 }
 
-/// The width of `mspace`: its `width` in em, ex, px, pt, or mu (`names::length_unit`), or a
-/// named space.
 fn space_width(node: &Node, size: f32) -> f32 {
     let Some(width) = node.attr(names::WIDTH) else {
         return 0.0;
@@ -1363,8 +1247,6 @@ fn space_width(node: &Node, size: f32) -> f32 {
     (number * unit * size).clamp(0.0, 20.0 * size)
 }
 
-/// The shape of a fence of `width` and `height` from `top`, its lines `stem` thick. A
-/// `close` fence is the open one turned left to right.
 fn fence_path(
     shape: FenceShape,
     close: bool,
@@ -1401,8 +1283,6 @@ fn fence_path(
     };
     match shape {
         FenceShape::Paren => {
-            // The paren of the board, on a grid of 10 by 64: an inner and an outer
-            // curve, thickest in the middle.
             let at = |x: f32, y: f32| (fx(x / 10.0 * width), top + y / 64.0 * height);
             let (mx, my) = at(9.6, 0.6);
             let (ax, ay) = at(2.2, 14.0);

@@ -1,5 +1,3 @@
-//! Smart shelves through the calls of the core.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -215,7 +213,6 @@ fn a_name_belongs_to_one_shelf() {
         .set_books_shelf(&lib, &[BookId(2)], "later", true)
         .unwrap_err();
     assert_eq!(error.message, "A smart shelf has this name.");
-    // A status name is free: a smart shelf reaches no reading service.
     save(&env, &lib, "read", &to_read());
 }
 

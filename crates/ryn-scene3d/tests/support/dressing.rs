@@ -1,6 +1,3 @@
-//! The libraries and the rooms of the tests of the dressing (`tests/dressing.rs`,
-//! `tests/dressing_plain.rs`).
-
 use ryn_api::{BookId, Genre, Library3dBook};
 use ryn_library3d::Tier;
 use ryn_scene3d::build::{Placed, placements};
@@ -68,7 +65,6 @@ pub fn by_room(lib: &Library3d, placed: &[Placed]) -> Vec<Vec<Placed>> {
         .collect()
 }
 
-/// No room shows the same thing twice with the same turn and size, at each size of library.
 pub fn assert_no_thing_twice() {
     for n in [22, 600, 3_000, 6_000, 10_000, 60_000] {
         let lib = library(n);
@@ -77,11 +73,8 @@ pub fn assert_no_thing_twice() {
         for (room, things) in by_room(&lib, &placed).iter().enumerate() {
             for (i, a) in things.iter().enumerate() {
                 for b in &things[i + 1..] {
-                    // A radiator is a fixture of the building: two of the same can stand
-                    // under two windows of a room.
-                    // A print shares its artwork only with prints far away (see
-                    // `prints_that_share_an_artwork_hang_far_apart`); the grand hall is one
-                    // room of up to 100 m.
+                    // Two of the same radiator can stand under two windows of a room.
+                    // `prints_that_share_an_artwork_hang_far_apart` checks the prints.
                     if a.name != b.name || a.name == "radiator" || a.name.starts_with("print ") {
                         continue;
                     }

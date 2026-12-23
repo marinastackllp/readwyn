@@ -8,8 +8,6 @@ fn folder_names_keep_unicode() {
     assert_eq!(folder_name("   "), "Library");
 }
 
-/// A folder name works on every system: Windows forbids `* ? " < > |` and a dot or
-/// a space at the end, and a name has at most 255 bytes.
 #[test]
 fn folder_names_work_on_every_system() {
     assert_eq!(
@@ -31,9 +29,6 @@ fn device_id_is_created_once() {
     assert!(!first.contains(['.', '/']));
 }
 
-/// An ID file that does not read is not a missing ID: the call fails, and the file stays.
-/// A new ID would make this Mac another device for its e-readers and its paired
-/// Macs, and another owner of its changes.
 #[test]
 fn an_id_file_that_does_not_read_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -50,7 +45,6 @@ fn an_id_file_that_does_not_read_stays() {
     }
 }
 
-/// An empty ID file holds no ID: the call makes one.
 #[test]
 fn an_empty_id_file_gets_an_id() {
     let dir = tempfile::tempdir().unwrap();
@@ -62,8 +56,6 @@ fn an_empty_id_file_gets_an_id() {
     assert_eq!(owner_id(&paths).unwrap().len(), 32);
 }
 
-/// A write never makes a folder of the app again: a folder that went away gives
-/// `fault-folder-gone`, and nothing is made.
 #[test]
 fn a_write_in_a_folder_that_is_gone_fails_and_makes_no_folder() {
     let dir = tempfile::tempdir().unwrap();
@@ -82,18 +74,14 @@ fn a_write_in_a_folder_that_is_gone_fails_and_makes_no_folder() {
     assert_eq!(settings.save(&paths, &[]).unwrap_err().message, gone);
     assert_eq!(make_folder(&paths.fonts_dir()).unwrap_err().message, gone);
     assert!(!paths.app_support.exists());
-    // The first start makes the app folder.
     device_id(&paths).unwrap();
     assert!(paths.app_support.is_dir());
-    // The settings that the app read while the folder was away stay unsaved.
     assert_eq!(settings.save(&paths, &[]).unwrap_err().message, gone);
     Settings::load(&paths).save(&paths, &[]).unwrap();
     make_folder(&paths.fonts_dir()).unwrap();
     make_folder(&paths.fonts_dir()).unwrap();
 }
 
-/// A file of JSON that an editor of Windows saved with a byte order mark (Notepad,
-/// PowerShell 5.1 `Set-Content -Encoding UTF8`) loads as the same file without it.
 #[test]
 fn a_json_file_with_a_byte_order_mark_loads() {
     let dir = tempfile::tempdir().unwrap();
@@ -110,8 +98,6 @@ fn a_json_file_with_a_byte_order_mark_loads() {
     assert!(Registry::load(&paths).is_ok());
 }
 
-/// A key of a newer version stays in `libraries.json`, in the file and in the entry of a
-/// library, when the app writes the file again (`crate::kept_json`).
 #[test]
 fn a_rewrite_of_libraries_json_keeps_the_keys_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -133,9 +119,6 @@ fn a_rewrite_of_libraries_json_keeps_the_keys_of_a_newer_version() {
     assert_eq!(after["libraries"][0]["name"], "Home books", "{after}");
 }
 
-/// `library.json` with a byte order mark of UTF-8, as an editor of Windows saves it, gives
-/// the mark of an import as each other field: one reader reads the file
-/// ([`LibraryFile::parse`]).
 #[test]
 fn the_import_mark_of_library_json_reads_with_a_byte_order_mark() {
     let dir = tempfile::tempdir().unwrap();
@@ -149,11 +132,6 @@ fn the_import_mark_of_library_json_reads_with_a_byte_order_mark() {
     assert!(!import_of_another_process(dir.path()));
 }
 
-/// An entry of `libraries.json` that does not read is left out, and each other library
-/// reads: an entry without its data folder or with an empty one (the library would open in
-/// the current folder; the wire leaves the data folder out for a Mac below Admin, the file
-/// never does), and an entry without a name. The registry says which library did not read,
-/// and a rewrite keeps each such entry in its place: the file never holds less.
 #[test]
 fn an_entry_of_libraries_json_that_does_not_read_is_left_out_and_kept() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,14 +1,8 @@
-//! A folder or a book file of the Kindle that does not read stops a removal, a send, and a
-//! checked read with the fault: it is never a folder without the files of the book.
-//! A folder fault comes from `ryn_device::files::test_faults`: the tests run as root, and
-//! root reads a folder without permission.
-
 use super::*;
 use ryn_device::files::test_faults;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 
-/// A classic Kindle with Dune and its `.mbp`, opened at its middle.
 fn device() -> (tempfile::TempDir, KindleDevice, KindleBook) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KindleBook::new(
@@ -44,8 +38,6 @@ fn a_removal_stops_when_the_folder_of_the_book_does_not_read() {
         assert!(error.fault().is_some(), "{error}");
     }
     assert_eq!(names_in(&documents), before);
-    // A book whose name is in another letter case on the device is found only in the
-    // names of its folder: the fault is no book that is gone.
     fs::rename(documents.join("Dune.mobi"), documents.join("dune.mobi")).unwrap();
     let before = names_in(&documents);
     {
@@ -79,8 +71,6 @@ fn a_send_stops_when_the_folder_of_the_book_does_not_read() {
     let (_root, device, book) = device();
     let documents = device.mount.join("documents");
     fs::rename(documents.join("Dune.mobi"), documents.join("dune.mobi")).unwrap();
-    // A volume that ignores case (APFS, FAT) finds the stored file under the name of the
-    // book itself: the send reads no folder and writes that file.
     let ignores_case = documents.join("Dune.mobi").exists();
     let before = names_in(&documents);
     {
@@ -91,13 +81,10 @@ fn a_send_stops_when_the_folder_of_the_book_does_not_read() {
             assert!(error.fault().is_some(), "{error}");
         }
     }
-    // No second copy of the book beside the stored file.
     assert_eq!(names_in(&documents), before);
 }
 
-/// A book file beside the book whose read fails: its format is not known, so the KRDS files
-/// of the shared `.sdr` folder can be its files. The removal stops before it deletes a
-/// file. The memory file of this process opens, and its read fails with a disk error.
+/// The memory file of this process opens, and its read fails with a disk error.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_removal_stops_when_another_book_of_the_folder_does_not_read() {

@@ -5,16 +5,6 @@ use ryn_protocol::wire::{
     Admission, Call, Greeting, Hello, Opening, Reply, Standing, read_frame, write_frame,
 };
 
-// Input: 1 selector byte, then the stream.
-// - Bits 0 to 2 of the selector choose the type of the header: a call (what the server
-//   reads from a signed-in Mac), a reply, a greeting, an admission (what the app reads
-//   from a server), a hello, an opening, or a standing.
-// - If bit 3 is set, the rest is one JSON header: the target puts it in a frame with the
-//   right length and an empty body, so the fuzzer reaches the JSON without seeds.
-//   Otherwise the rest is the raw stream of frames.
-// The target reads frames until the first error, as the loop of a connection does, and
-// writes each frame that it read again.
-
 macro_rules! drain {
     ($ty:ty, $stream:expr) => {{
         let mut reader: &[u8] = $stream;

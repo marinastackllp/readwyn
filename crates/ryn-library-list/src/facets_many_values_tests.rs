@@ -1,8 +1,3 @@
-//! Regression tests of the facets of a book with very many values: a sync from a Kobo can
-//! put one book on 200,000 shelves. The test measures the time for two counts of shelves, one 4
-//! times the other. A count whose work grows with the values takes about 4 times as long;
-//! a count whose work grows with the square of the values takes about 16 times as long.
-
 use std::time::Duration;
 
 use ryn_test_rules::cpu::per_run;
@@ -39,17 +34,12 @@ fn shelves(count: usize) -> Vec<String> {
     (0..count).map(|i| format!("Collection {i}")).collect()
 }
 
-/// The CPU time of one count of `rows`: the mean of counts that take 250 ms of CPU time or
-/// more (`ryn_test_rules::cpu::per_run`). The load of other processes does not move it,
-/// and one count takes a few milliseconds, less than a tick of Windows (15.6 ms).
 fn best_time(rows: &[BookRow]) -> Duration {
     per_run(|| {
         std::hint::black_box(of_rows(std::hint::black_box(rows)));
     })
 }
 
-/// Each value counts each book once, also when a book repeats it, and also for a book
-/// with many values.
 #[test]
 fn sec_facets_count_each_value_of_a_book_once() {
     let mut many = shelves(3_000);
@@ -80,12 +70,8 @@ fn sec_facets_count_each_value_of_a_book_once() {
     );
 }
 
-/// The shelves of one book must not make the count of the facets take time that grows
-/// with the square of the shelves: 4 times the shelves must take less than 8 times as
-/// long.
 #[test]
 fn sec_facets_of_a_book_on_many_shelves_scale_linearly() {
-    // Warm up the allocator and the code.
     let _ = best_time(&[row(1, shelves(2_000))]);
     let small = best_time(&[row(1, shelves(10_000))]);
     let large = best_time(&[row(1, shelves(40_000))]);

@@ -1,14 +1,8 @@
-//! `My Clippings.txt` on real files of Kindles. The files are private files
-//! (`ryn_test_rules::private`), in `crates/ryn-kindle/tests/real/`: they hold the text of
-//! books in copyright and the data of a real person.
-
 use std::collections::HashMap;
 
 use ryn_kindle::KindleDevice;
 use ryn_kindle::clippings::{self, ClipKind, Clipping};
 
-/// The text of the private file `name`, or `None` after a skip if the private files are
-/// absent. The caller returns.
 fn real(name: &str) -> Option<String> {
     let path = ryn_test_rules::private::file(&format!("crates/ryn-kindle/tests/real/{name}"))?;
     Some(std::fs::read_to_string(path).unwrap())
@@ -41,7 +35,6 @@ fn a_kindle_of_firmware_5_17_gives_its_highlights_and_the_note_on_one() {
             .starts_with("They make a show of stripping away")
     );
     assert_eq!(found[0].note, None);
-    // The note at location 648 belongs to the highlight that ends there.
     assert_eq!(
         found[1].text,
         "He does not speak to us. He speaks to another Gold,"
@@ -61,10 +54,7 @@ fn four_thousand_clippings_of_years_of_reading_parse_and_merge() {
     assert_eq!(count(ClipKind::Note), 1);
     assert_eq!(count(ClipKind::Bookmark), 89);
     assert!(clips.iter().all(|c| c.added.is_some()));
-    // Two highlights of a PDF have a page and no location.
     assert_eq!(clips.iter().filter(|c| c.location.is_none()).count(), 2);
-    // The older forms of extended or shortened highlights, repeats, and highlights with
-    // only the clipping-limit mark go.
     let mut by_title: HashMap<&str, Vec<&Clipping>> = HashMap::new();
     for clip in &clips {
         by_title.entry(clip.title.as_str()).or_default().push(clip);
@@ -109,7 +99,6 @@ fn the_clippings_find_their_books_by_the_real_file_names() {
         .unwrap();
     assert_eq!(money.title, "Money: The Unauthorized Biography");
     assert_eq!(money.attribution.as_deref(), Some("Felix Martin"));
-    // A title with a series after it keeps the name of the file.
     let apocalypse = books
         .iter()
         .find(|b| b.path.contains("(Singularity Series Book 2)"))
@@ -124,11 +113,8 @@ fn the_clippings_find_their_books_by_the_real_file_names() {
         assert!(annotation.position.starts_with("loc:"));
         *per_book.entry(annotation.book_path).or_default() += 1;
     }
-    // 25 books of the clippings are on this Kindle; the PDF has no locations.
     assert_eq!(per_book.len(), 25, "{per_book:#?}");
-    // The longest name wins: the book with the series in its name, not the short one.
     assert!(!per_book.contains_key("documents/A.I. Apocalypse_B007FZVI2M.azw"));
-    // Names that the Kindle cut short in the middle of a word.
     assert!(
         per_book
             .keys()

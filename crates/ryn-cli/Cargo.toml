@@ -5,44 +5,32 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# The program `readwyn` of `ryn-app` runs this crate when it starts as `readwyn-cli` or with
-# `--cli`. The crate has no binary of its own: a second program with the business logic would
-# add the size of `ryn-core` to the app.
 [dependencies]
-# The knob `READWYN_HOST_IDLE` of the command host.
 ryn-knobs.workspace = true
 ryn-api.workspace = true
 ryn-client.workspace = true
 ryn-core.workspace = true
 ryn-server.workspace = true
-# The clock of the server of the command host (`src/host.rs`).
 ryn-store.workspace = true
 ryn-text.workspace = true
-# The name of the new library of an import and the export of the highlights, as the app gives them.
 ryn-view.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
-# `setsid` for the start of the command host (`src/host.rs`).
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-# `SetHandleInformation`: the standard handles of a command are not inheritable when it starts
-# the command host (`src/host.rs`).
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_Foundation"] }
 
 [dev-dependencies]
-# `PartialBackend`: the fakes of `tests/status.rs`.
 ryn-api = { workspace = true, features = ["test-support"] }
 ryn-fixtures.workspace = true
-# The clock of `tests/reading_beside_the_app.rs` (`ryn_store::StepClock`).
 ryn-store = { workspace = true, features = ["test-support"] }
 ryn-http.workspace = true
 ryn-dict.workspace = true
 ryn-speech.workspace = true
 ryn-sync.workspace = true
-# The private files: the comic of `tests/more.rs`.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

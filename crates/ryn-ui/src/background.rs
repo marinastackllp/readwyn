@@ -1,8 +1,5 @@
-//! The calls of the backend off the main thread. A call of the [`Backend`] can wait for the
-//! disk or for another computer, so no view calls it on the main thread. Only [`wait_for`]
-//! lets the main thread wait, for a limited time. Each window has a short method over
-//! [`run`] that shows an error in its own place (the toast of the library window, the foot
-//! of a tab of Settings, the footer of the reader).
+//! A call of the [`Backend`] can wait for the disk or for another computer, so no view calls it on
+//! the main thread.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,9 +7,6 @@ use std::time::Duration;
 use gpui::{App, Context, Task, Window};
 use ryn_api::Backend;
 
-/// Runs `work` on a background thread, then `done` with its result on the main thread. If
-/// the view is gone, or if the task is dropped, `done` does not run. `done` asks for the next
-/// frame itself.
 pub fn run<V: 'static, T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &mut Context<V>,
@@ -29,7 +23,6 @@ pub fn run<V: 'static, T: Send + 'static>(
     })
 }
 
-/// [`run`] for a `done` that needs the window, for example to open a sheet.
 pub fn run_in<V: 'static, T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     window: &mut Window,
@@ -47,9 +40,8 @@ pub fn run_in<V: 'static, T: Send + 'static>(
     })
 }
 
-/// Runs `work` on a background thread, and the main thread waits for its result, at most
-/// `limit`: only for an answer that the system takes at once, for example whether a quit may
-/// go on. `None` if the result did not come in time.
+/// Blocks the main thread: only for an answer that the system takes at once, for example whether a
+/// quit may go on.
 pub fn wait_for<T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &App,
@@ -62,8 +54,6 @@ pub fn wait_for<T: Send + 'static>(
     executor.block_with_timeout(limit, result).ok()
 }
 
-/// Runs `work` on a background thread for a call whose result no view shows, for example the
-/// stop of a speech. It runs to its end also if the view closes.
 pub fn send<T: Send + 'static>(
     backend: &Arc<dyn Backend>,
     cx: &App,

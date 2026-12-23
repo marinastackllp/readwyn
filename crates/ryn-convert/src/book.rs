@@ -1,8 +1,3 @@
-//! The book that a converter builds, before it becomes an EPUB 3 package, and the
-//! metadata of MOBI books.
-
-// `split_unique` splits the EXTH values into authors, languages, and subjects, in linear
-// time and into a bounded list: the rule of the MOBI metadata reader, which is its home.
 use ryn_formats::palm::{locale_language, split_unique};
 use sha2::{Digest, Sha256};
 
@@ -12,18 +7,15 @@ use crate::epub_out::{
 use crate::html::{CLEANER_CSS, Document};
 use crate::mobi::Section;
 
-/// The folder of the package in a converted book.
 pub const DIR: &str = "OEBPS/";
-/// The folder of the chapters, relative to [`DIR`].
 pub const TEXT: &str = "text/";
 pub const IMAGES: &str = "images/";
 pub const FONTS: &str = "fonts/";
 pub const STYLES: &str = "styles/";
-/// The style sheet of the classes that the cleaner adds.
 pub const CLEANER_SHEET: &str = "styles/readwyn.css";
 
 pub struct Chapter {
-    /// The path relative to [`DIR`], for example `text/part0001.xhtml`.
+    /// Relative to [`DIR`].
     pub path: String,
     pub doc: Document,
     pub has_svg: bool,
@@ -32,10 +24,8 @@ pub struct Chapter {
 }
 
 pub struct Resource {
-    /// The path relative to [`DIR`].
     pub path: String,
     pub bytes: Vec<u8>,
-    /// The media type, if the bytes do not show it (CSS, SVG).
     pub media_type: Option<String>,
 }
 
@@ -44,11 +34,9 @@ pub struct Book {
     pub metadata: Metadata,
     pub chapters: Vec<Chapter>,
     pub resources: Vec<Resource>,
-    /// Hrefs relative to [`DIR`].
     pub toc: Vec<TocEntry>,
     pub landmarks: Vec<Landmark>,
     pub guide: Vec<GuideRef>,
-    /// The path of the cover image, relative to [`DIR`].
     pub cover: Option<String>,
     pub page_list: Vec<(String, String)>,
     pub page_progression: Option<String>,
@@ -59,11 +47,8 @@ impl Book {
         let mut items = Vec::new();
         let mut spine = Vec::new();
         let mut cover = None;
-        // The chapters are independent, so they become XHTML on several threads. The
-        // documents are then freed on another thread. The drop of a tree recurses once
-        // for each level, so that thread has the stack of the conversion thread (`STACK`
-        // of `lib.rs`). If the thread cannot start, the closure and the documents are
-        // dropped here, on the conversion thread.
+        // The drop of a tree recurses once for each level, so this thread needs the stack of the
+        // conversion thread.
         let docs: Vec<crate::html::Document> = self
             .chapters
             .iter_mut()
@@ -146,14 +131,11 @@ pub fn cleaner_sheet() -> Resource {
     }
 }
 
-/// A `urn:uuid:` identifier made from the bytes of the original file, so the same file
-/// always gets the same identifier.
 pub fn uuid_for(bytes: &[u8]) -> String {
     let hash = Sha256::digest(bytes);
     let mut b: [u8; 16] = hash[..16]
         .try_into()
         .expect("`..16` is the length of the array");
-    // Version 5 style and the RFC 4122 variant.
     b[6] = (b[6] & 0x0F) | 0x50;
     b[8] = (b[8] & 0x3F) | 0x80;
     format!(
@@ -177,9 +159,6 @@ pub fn uuid_for(bytes: &[u8]) -> String {
     )
 }
 
-/// The package metadata of a MOBI book, from its EXTH block and its header. Each field
-/// that the MOBI metadata reader of `ryn_formats` reads gets the element that the EPUB
-/// metadata reader reads back as the same value.
 pub fn mobi_metadata(section: &Section, file: &[u8]) -> Metadata {
     let strings = |kind: u32| -> Vec<String> {
         section
@@ -266,9 +245,7 @@ pub fn title_of(metadata: &Metadata) -> String {
         .unwrap_or_else(|| "Untitled".to_owned())
 }
 
-/// The image records of a MOBI book: `(index counted from 1, bytes)`. The index is the
-/// `recindex` of the text. Records that are not images (fonts, `FLIS`, `FCIS`, `SRCS`,
-/// `RESC`, ...) keep their number but are not images.
+/// The index is the `recindex` of the text, so a record that is no image keeps its number.
 pub fn image_records<'a>(section: &Section<'a>, first: usize) -> Vec<(usize, &'a [u8])> {
     let mut out = Vec::new();
     let mut index = first;
@@ -276,9 +253,6 @@ pub fn image_records<'a>(section: &Section<'a>, first: usize) -> Vec<(usize, &'a
         if record.starts_with(crate::pdb::BOUNDARY) || ryn_formats::palm::is_end_of_file(record) {
             break;
         }
-        // A record with an image signature that does not read as an image, or that claims
-        // more pixels than a cover may have, is no image: a viewer could take its bytes
-        // for another type (`ryn_formats::checked_image_extension`).
         if ryn_formats::checked_image_extension(record).is_some() {
             out.push((index - first + 1, record));
         }
@@ -287,7 +261,6 @@ pub fn image_records<'a>(section: &Section<'a>, first: usize) -> Vec<(usize, &'a
     out
 }
 
-/// The path of an image record, relative to [`DIR`].
 pub fn image_path(index: usize, bytes: &[u8]) -> String {
     let ext = ryn_formats::image_extension(bytes).unwrap_or("bin");
     // Not UI text: a name or a key inside the converted book file.

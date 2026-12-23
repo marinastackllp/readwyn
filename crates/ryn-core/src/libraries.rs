@@ -1,6 +1,3 @@
-//! The libraries of the server: the first library, renames, and the figures of each
-//! library.
-
 use ryn_host::library_file::{folder_size, forget_left_mark, names_library};
 use ryn_text::text;
 use std::fs;
@@ -11,16 +8,11 @@ use ryn_api::{ApiError, ApiResult, LibraryId, LibraryInfo, LibraryStats};
 use crate::config::Registry;
 use crate::{Core, store_error};
 
-/// The name of the first library of the app.
 pub fn first_library() -> &'static str {
     text!("core-first-library")
 }
 
 impl Core {
-    /// Gives a server without a library its first library, "My library", with no books.
-    /// The server calls it when it takes the libraries of this Mac. It reads the list of
-    /// libraries from disk first, because another process may have changed it. Returns
-    /// the new library, or `None` if the server has a library.
     pub fn ensure_a_library(&self) -> ApiResult<Option<LibraryInfo>> {
         self.read_libraries_again()?;
         if !self.registry.lock().libraries.is_empty() {
@@ -30,9 +22,6 @@ impl Core {
         self.create_library(first_library()).map(Some)
     }
 
-    /// Reads the list of libraries from disk again: the process that held the libraries before
-    /// may have changed it since this core read it. If the list does not read, the list in
-    /// memory stays as it is.
     pub(crate) fn read_libraries_again(&self) -> ApiResult<()> {
         let mut registry = self.registry.lock();
         *registry = Registry::load(&self.paths)?;
@@ -45,7 +34,6 @@ impl Core {
             // Not UI text: an error for developers: the app asks for a name first.
             return Err(ApiError::invalid("a library needs a name"));
         }
-        // The list of libraries belongs to the process that holds them.
         self.refuse_if_released()?;
         let mut registry = self.registry.lock();
         check_name_free(&registry, name, Some(library))?;
@@ -59,11 +47,7 @@ impl Core {
         Ok(info)
     }
 
-    /// Deletes `library` for good: its entry of the list first, then its store, its open
-    /// documents, its audiobooks, its data folder, and its caches. The last library and a
-    /// library that runs a job stay.
     pub(crate) fn delete(&self, library: &LibraryId) -> ApiResult<()> {
-        // The list of libraries belongs to the process that holds them.
         self.refuse_if_released()?;
         let info = {
             let mut registry = self.registry.lock();
@@ -85,8 +69,8 @@ impl Core {
             })?
         };
         forget_left_mark(library);
-        // The slot leaves the map in its own statement: the lock of `stores` drops before
-        // the close waits for a call that holds the store.
+        // In its own statement, so that the lock of `stores` drops before the close waits for a
+        // call that holds the store.
         let slot = self.stores.lock().remove(library);
         if let Some(slot) = slot {
             slot.close();
@@ -116,11 +100,7 @@ impl Core {
         audiobooks
     }
 
-    /// Puts the libraries in the order of `order`: an ID that no library has, and a second
-    /// copy of an ID, are left out, and a library that `order` leaves out keeps its place
-    /// after the named ones.
     pub(crate) fn set_order(&self, order: &[LibraryId]) -> ApiResult<()> {
-        // The list of libraries belongs to the process that holds them.
         self.refuse_if_released()?;
         let mut registry = self.registry.lock();
         registry.change(&self.paths, |list| {
@@ -138,8 +118,8 @@ impl Core {
         let info = self.library(library)?;
         let (books, removed, reclaimable, had_books) = self.with_store(library, |store| {
             let books = store.cache().all_book_ids().map_err(store_error)?.len() as u32;
-            // The highest book ID survives compaction, as for the import
-            // (`import_target`): a library whose books were all compacted had books.
+            // The highest book ID survives compaction: a library whose books were all compacted had
+            // books.
             let had_books = store.cache().max_book_id().map_err(store_error)? > 0;
             let removed = store.cache().removed_books().map_err(store_error)?.len() as u32;
             let reclaimable = store
@@ -164,19 +144,10 @@ impl Core {
         })
     }
 
-    /// Removes a new library whose import from calibre did not end, with its folder and its
-    /// cache. The list of libraries loses the library first, and the save of the list is
-    /// durable; only then the folder goes. A list that names a library without its folder
-    /// breaks the next start. If the save fails (a full disk), the folder stays with the mark
-    /// of the import (`config::LibraryFile::importing`), and the next start removes the
-    /// library and its folder (`undo_unfinished_imports` of `ryn_add::import_marks`).
-    ///
-    /// A core that gave the libraries to another process removes nothing: the release sets
-    /// its flag under the lock of the stores, and the check runs under that lock until the
-    /// list is saved. The library keeps its mark: the first start of a core after the process
-    /// of the import ends removes it (`ryn_add::import_marks::import_stopped`). Until then,
-    /// the list shows the library. The slot of the store of the library closes after both locks drop and
-    /// before the folders go: the close waits for a call that holds the store.
+    /// The list loses the library first: a list that names a library without its folder breaks the
+    /// next start. If the save fails, the folder keeps its mark, and the next start removes both.
+    /// The lock of `stores` is held from the check of the release until the save, so a core that
+    /// gave the libraries away writes nothing.
     pub(crate) fn remove_unfinished_library(&self, id: &LibraryId) {
         let mut stores = self.stores.lock();
         if self.refuse_if_released().is_err() {
@@ -193,7 +164,7 @@ impl Core {
         };
         drop(registry);
         drop(stores);
-        // If the list did not save, the mark must stay: the close below does not remove it.
+        // Before the close, which must not remove the mark if the list did not save.
         forget_left_mark(id);
         if let Some(slot) = slot {
             slot.close();
@@ -201,15 +172,10 @@ impl Core {
         if let Some(info) = removed {
             let _ = fs::remove_dir_all(&info.data_folder);
         }
-        // The cache is made again from the log if the library stays.
         let _ = fs::remove_dir_all(self.paths.cache_root.join(&id.0));
     }
 }
 
-/// Refuses `name` (trimmed, not empty) with `core-library-exists` if another library than
-/// `renamed` has it, without regard to case or to the form of an accented letter (NFC, lower
-/// case): two libraries never have names that look the same. A rename of a
-/// library to its own name in another case is allowed.
 pub(crate) fn check_name_free(
     registry: &Registry,
     name: &str,
@@ -234,12 +200,8 @@ pub(crate) fn check_name_free(
     }
 }
 
-/// The name of the volume that holds `path`, if it is not the start-up disk: macOS
-/// mounts every other volume at `/Volumes/<name>`, and a Linux desktop mounts a removable
-/// device at `/media/<user>/<name>` or `/run/media/<user>/<name>`. A link such as
-/// `/Volumes/Macintosh HD`, which leads to the start-up disk, gives `None`.
-/// On Windows: the label of a volume that is not the volume of the system
-/// (`ryn_device::drives::volume_of`).
+/// `None` for the start-up disk. `/Volumes/Macintosh HD` is a link to that disk, so the path is
+/// resolved first.
 pub(crate) fn volume_of(path: &Path) -> Option<String> {
     #[cfg(windows)]
     {

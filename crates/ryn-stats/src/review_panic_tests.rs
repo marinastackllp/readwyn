@@ -1,5 +1,3 @@
-//! The share of the top genre stays 0 to 100 for any count of books or seconds.
-
 use super::percent_of;
 
 #[test]

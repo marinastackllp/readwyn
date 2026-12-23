@@ -1,5 +1,4 @@
-//! The detection runs in a child process, so that the parent can
-//! kill it and the runaway walk does not slow the other tests of this binary.
+//! The detection runs in a child process, so that the parent can kill a runaway walk.
 
 #![cfg(unix)]
 
@@ -11,8 +10,6 @@ const CHILD_ENV: &str = "RYN_KINDLE_GENERATION_WALK_LINK_LOOP_CHILD";
 const ROOT_ENV: &str = "RYN_KINDLE_GENERATION_WALK_LINK_LOOP_ROOT";
 const TEST_NAME: &str = "sec_detect_ends_with_symlink_loop_in_documents";
 
-/// A mount root with one volume `Kindle` that has `documents/`, `system/`, one book, and
-/// two links in `documents/` to `documents/` itself.
 fn make_volume() -> PathBuf {
     let root = std::env::temp_dir().join(format!(
         "ryn-hardening-sec-s32-0-{}-{}",

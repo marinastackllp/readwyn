@@ -1,7 +1,5 @@
 use ryn_kobo::kepubify::convert_chapter;
 
-/// A text node that ends with a sentence and whitespace gives one span with the
-/// whitespace in it, and no empty span after it.
 #[test]
 fn mut_a_text_that_ends_with_a_sentence_and_whitespace_gets_one_span() {
     let html = "<html><body><p>End. </p></body></html>";

@@ -1,39 +1,8 @@
-//! The live check of Goodreads: the real service, with a real developer key and a real
-//! account. Every test here is `#[ignore]`: a plain `cargo test` sends no request.
-//! `docs/information/conversion.md`, "Keys and tokens", gives the rules for the key and the
-//! tokens. This comment gives the steps.
-//!
-//! The check runs in steps, because the user allows the access in a browser between the
-//! first two. Set `RYN_GOODREADS_KEY_FILE` and `RYN_GOODREADS_SECRET_FILE` (a file with the
-//! developer key, a file with its secret) and `RYN_GOODREADS_LIVE_DIR` (a folder outside
-//! the repository: it gets the tokens of the account). Then run one test at a time with
-//! `cargo test -p ryn-sync --test goodreads_live -- --ignored --exact <test> --nocapture`:
-//!
-//! 1. `live_1_begin_auth` prints the address of the sign-in page. Open it and allow the
-//!    access.
-//! 2. `live_2_finish_auth_and_read_the_library` keeps the token of the account in the
-//!    folder and reads the whole review list.
-//! 3. `live_3_review_round_trip` changes the rating (to a quarter star), the review, its
-//!    spoiler flag, the date read, and a shelf of the first book, reads them back, and puts the book back.
-//! 4. `live_4_status_and_progress_round_trip` moves the first book to currently-reading,
-//!    sends a progress (`send_progress`), reads the status back, and puts the book back.
-//! 5. `live_5_new_review_of_a_book_on_no_shelf` gives a rating, a review, and a date read to
-//!    the book of `RYN_GOODREADS_NEW_ISBN`, which is on no shelf, and reads them back. The
-//!    book stays on the shelf "read" of the account.
-//! 6. `live_6_works_of_the_editions` reads the works of the first books of the account and
-//!    the status of `work.editions`. It changes nothing.
-//! 7. `live_7_date_updated_and_the_whole_review` changes the first book one field at a time
-//!    and prints whether `date_updated` moved, the order of the list by `date_updated`, and
-//!    what `review.show` gives of a long review.
-//! 8. `live_8_the_whole_text_of_a_long_review` reads a long review of the first book back by
-//!    each method that names a review.
-//! 9. `live_9_white_space_of_a_review_and_the_shelf_counts` reviews the book of
-//!    `RYN_GOODREADS_NEW_ISBN` once for each kind of white space and prints what comes back,
-//!    then puts it on a shelf and takes it off, and prints the counts of `shelves.list`. The
-//!    book stays on the shelf "read" of the account.
-//!
-//! Steps 3 to 5 and 7 to 9 change the account for some seconds. Use an account for tests. Each request
-//! goes through `ryn_http::Paced` at `GOODREADS_PACE`, as in the app.
+//! `RYN_GOODREADS_KEY_FILE` and `RYN_GOODREADS_SECRET_FILE` are files with the developer key and
+//! its secret. `RYN_GOODREADS_LIVE_DIR` is a folder outside the repository: it gets the tokens of
+//! the account. Use an account for tests.
+//! Run one test at a time, with `--ignored --exact <test> --nocapture`, in the order of their
+//! numbers. After `live_1_begin_auth`, allow the access on the page that it prints.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -45,7 +14,6 @@ use ryn_sync::{
     RemoteBook, SyncService,
 };
 
-/// The shelf that step 3 adds and removes.
 const CHECK_SHELF: &str = "readwyn-live-check";
 
 fn env_path(name: &str) -> PathBuf {
@@ -84,7 +52,6 @@ fn live_dir() -> PathBuf {
     dir
 }
 
-/// Two lines: a token and its secret.
 fn write_pair(path: PathBuf, token: &str, secret: &str) {
     std::fs::write(&path, format!("{token}\n{secret}\n"))
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -184,11 +151,9 @@ fn live_3_review_round_trip() {
     let book = first_book(&service, &credentials);
     print_book(&book);
     let mut base = book.state.clone();
-    // A shelf of an earlier run that stopped half way goes too.
     base.shelves.retain(|s| s != CHECK_SHELF);
 
     let mut changed = base.clone();
-    // A rating in quarter stars (3¾ or 3¼) checks that Goodreads keeps the quarter.
     changed.rating = Some(if base.rating == Some(15) { 13 } else { 15 });
     changed.review = Some("Readwyn live check: this review goes away in a moment.".to_owned());
     changed.review_spoilers = true;
@@ -261,9 +226,6 @@ fn live_4_status_and_progress_round_trip() {
     assert_eq!(back.state.rating, book.state.rating, "the rating stays");
 }
 
-/// The ISBN of a book that the account has on no shelf: `RYN_GOODREADS_NEW_ISBN`. After the
-/// check the book stays on the shelf "read" of the account: Goodreads refuses the delete of a
-/// review with 401 for this kind of key.
 fn new_book_isbn() -> String {
     std::env::var("RYN_GOODREADS_NEW_ISBN")
         .unwrap_or_else(|_| panic!("set RYN_GOODREADS_NEW_ISBN to the ISBN of a book on no shelf"))
@@ -305,10 +267,6 @@ fn live_5_new_review_of_a_book_on_no_shelf() {
     );
 }
 
-/// Step 6: the works of the editions. It changes nothing. It prints how many books of the
-/// review list name their work, compares the work of the first three books with the answer
-/// of `book.id_to_work_id` for the three at once, and prints the status of `work.editions`
-/// for one work: the documentation says that this method needs an extra permission.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads"]
 fn live_6_works_of_the_editions() {
@@ -348,8 +306,7 @@ fn live_6_works_of_the_editions() {
     }
 }
 
-/// A GET of the account, signed with the developer key and the token of the account. The
-/// answer can quote the developer key: the caller prints only what it reads out of it.
+/// The answer can quote the developer key: print only what you read out of it.
 fn signed_get(http: &Arc<dyn HttpClient>, credentials: &Credentials, path: &str) -> String {
     let key = key();
     let url = format!("https://www.goodreads.com{path}");
@@ -377,7 +334,6 @@ fn signed_get(http: &Arc<dyn HttpClient>, credentials: &Credentials, path: &str)
     response.text()
 }
 
-/// Each text of `<name>` in `xml`, in order, without CDATA and white space at the ends.
 fn texts_of(xml: &str, name: &str) -> Vec<String> {
     let (open, close) = (format!("<{name}"), format!("</{name}>"));
     let mut out = Vec::new();
@@ -402,9 +358,6 @@ fn texts_of(xml: &str, name: &str) -> Vec<String> {
     out
 }
 
-/// Step 7: which changes move `date_updated` of the review list, whether the list sorts by
-/// it, and whether `review.show` gives the whole text of a review that the list cuts. It
-/// changes the first book of the account one field at a time, and puts it back after each.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and changes one book of the account for some minutes"]
 fn live_7_date_updated_and_the_whole_review() {
@@ -460,7 +413,6 @@ fn live_7_date_updated_and_the_whole_review() {
     });
     step("status back", &|s| s.status = base.status);
 
-    // A review over the cut of the list, with a blank line.
     let long = format!(
         "{}\n\nReadwyn live check, second paragraph: the end of the review is here.",
         "Readwyn live check: a long review. ".repeat(12)
@@ -473,7 +425,6 @@ fn live_7_date_updated_and_the_whole_review() {
         long.chars().count()
     );
 
-    // The order of the list by date_updated, newest first: the changed book comes first.
     let user = signed_get(&http, &credentials, "/api/auth_user");
     let user_id = user
         .split("<user id=\"")
@@ -503,7 +454,6 @@ fn live_7_date_updated_and_the_whole_review() {
         ids.first() == Some(&book.remote_id)
     );
 
-    // review.show: the whole text?
     let review_id = now.review_id.clone().expect("the book has a review id");
     let shown = signed_get(
         &http,
@@ -532,8 +482,6 @@ fn live_7_date_updated_and_the_whole_review() {
     assert_eq!(back.state.shelves, base.shelves, "the shelves are back");
 }
 
-/// A GET without a signature. The answer can quote the developer key: the caller prints
-/// only what it reads out of it.
 fn plain_get(http: &Arc<dyn HttpClient>, url: &str) -> (u16, String) {
     match http.send(&Request::get(url.to_owned())) {
         Ok(response) => (response.status, response.text()),
@@ -541,9 +489,6 @@ fn plain_get(http: &Arc<dyn HttpClient>, url: &str) -> (u16, String) {
     }
 }
 
-/// Step 8: which method of Goodreads gives back the whole text of a long review. It gives
-/// the first book of the account a review of some thousand characters, reads it back by
-/// each method that names a review, and puts the review back.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and changes the review of one book of the account for some seconds"]
 fn live_8_the_whole_text_of_a_long_review() {
@@ -641,8 +586,6 @@ fn live_8_the_whole_text_of_a_long_review() {
     assert_eq!(back.state.review, book.state.review, "the review is back");
 }
 
-/// The raw text of `<body>` of the first review of `xml`, with CDATA and the white space
-/// of the XML around it.
 fn raw_body(xml: &str) -> Option<String> {
     let review = &xml[xml.find("<review>")?..];
     let start = review.find("<body>")? + "<body>".len();
@@ -650,7 +593,6 @@ fn raw_body(xml: &str) -> Option<String> {
     Some(review[start..start + end].to_owned())
 }
 
-/// Each shelf of the account with its count, by `shelf_counts`.
 fn print_counts(service: &GoodreadsService, credentials: &Credentials, when: &str) {
     match service.shelf_counts(credentials) {
         Ok(Some(counts)) => {
@@ -668,12 +610,6 @@ fn print_counts(service: &GoodreadsService, credentials: &Credentials, when: &st
     }
 }
 
-/// Step 9: which white space of a review Goodreads keeps, and whether `shelves.list`
-/// counts a book that goes onto a shelf and off it. It reviews the book of
-/// `RYN_GOODREADS_NEW_ISBN`, which is on no shelf, once for each kind of white space, and
-/// prints the text sent, the raw `<body>` of `review.list`, and the review that Readwyn
-/// reads. Then it puts the book on `CHECK_SHELF` and takes it off. The book stays on the
-/// shelf "read" with its rating and without a review.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and puts a book on the shelf \"read\" of the account"]
 fn live_9_white_space_of_a_review_and_the_shelf_counts() {

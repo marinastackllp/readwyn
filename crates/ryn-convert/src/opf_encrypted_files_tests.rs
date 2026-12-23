@@ -1,7 +1,3 @@
-//! The files that `META-INF/encryption.xml` names, for the merge and the split: the read
-//! streams the tokens, stops after `MAX_ENCRYPTION_TOKENS` tokens, and reads each element
-//! once, also in nested `EncryptedData` elements.
-
 use super::*;
 
 const AES: &str = r#"<enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/><enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData></enc:EncryptedData>"#;
@@ -33,7 +29,6 @@ fn each_encrypted_data_gives_its_algorithm_and_its_uri() {
             ),
         ]
     );
-    // An `EncryptedData` without a reference names no file.
     let no_reference =
         r#"<enc:EncryptedData><enc:EncryptionMethod Algorithm="x"/></enc:EncryptedData>"#;
     assert!(encrypted_files(&document(no_reference)).is_empty());

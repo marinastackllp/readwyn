@@ -1,7 +1,4 @@
-// The mipmaps of a texture: wgpu has no counterpart of the blit
-// of Metal that makes them. Each level is the box filter of the level above it: one
-// bilinear sample at the middle of each 2 × 2 block. An sRGB texture is filtered in linear
-// light: the views of the passes have the sRGB format.
+// An sRGB texture is filtered in linear light: the views of the passes have the sRGB format.
 
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var s_linear: sampler;

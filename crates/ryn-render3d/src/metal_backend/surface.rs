@@ -1,6 +1,3 @@
-//! The output of the renderer: BGRA8 pixel buffers backed by an IOSurface, which GPUI
-//! draws with `Window::paint_surface`.
-
 use core_foundation::{
     base::{CFType, TCFType},
     boolean::CFBoolean,

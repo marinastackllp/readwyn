@@ -1,11 +1,4 @@
 //! Makes the test libraries of the performance measurements.
-//!
-//! The generator calls the public API of the business logic only: [`ryn_core::Core`] as a
-//! [`ryn_api::Backend`]. Each book is a copy of a real source book with its own title,
-//! authors, language, series, publication date, and cover. The reading data (statuses,
-//! shelves, ratings, progress, last-read dates, and highlights) goes through the same API
-//! calls that the UI makes. The core takes a clock that the generator sets before each
-//! call, so the same size gives the same library.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -44,7 +37,6 @@ pub fn library_name(size: usize) -> String {
     format!("{size} books")
 }
 
-/// A core for the libraries under `home`, with `clock` and without network services.
 pub fn core(home: &Path, clock: Arc<GenClock>) -> Result<Core, String> {
     let http: Arc<dyn ryn_http::HttpClient> = Arc::new(ryn_http::FakeHttp::new());
     Core::new(
@@ -83,7 +75,6 @@ fn first_inside<'a>(files: &'a [PathBuf], folder: &Path) -> Result<Option<&'a Pa
         return Ok(None);
     }
     let real = folder.canonicalize().map_err(|e| io(folder, e))?;
-    // Each step of the path counts: a link in the folder can lead to a file elsewhere.
     Ok(files.iter().find(|file| {
         std::path::absolute(file).is_ok_and(|file| {
             file.ancestors().any(|step| {
@@ -94,10 +85,6 @@ fn first_inside<'a>(files: &'a [PathBuf], folder: &Path) -> Result<Option<&'a Pa
     }))
 }
 
-/// Gives each source book an EPUB 3 in `work/sources`, and returns their paths in the
-/// order of the source file names. Each source goes into a scratch library under `work`,
-/// which converts a book in an older format. A source that does not convert is left out.
-/// A source in a folder that this function clears is an error, and nothing is deleted.
 pub fn prepare_sources(files: &[PathBuf], work: &Path) -> Result<Vec<PathBuf>, String> {
     let scratch = work.join("convert-home");
     let out = work.join("sources");
@@ -150,9 +137,6 @@ pub fn prepare_sources(files: &[PathBuf], work: &Path) -> Result<Vec<PathBuf>, S
     Ok(prepared)
 }
 
-/// Makes one library of each size under `home`, from the EPUB 3 `sources` that
-/// [`prepare_sources`] made. The libraries fill at the same time, each with its own core
-/// and clock.
 pub fn make_libraries(
     home: &Path,
     sources: &[PathBuf],
@@ -161,14 +145,9 @@ pub fn make_libraries(
     make_libraries_with(home, sources, sizes, Options::default())
 }
 
-/// The options of the libraries of the 3D library (`tools/readwyn-vm 3d-libraries`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// Each book gets a tag from the genres of the 3D library (`plan::with_genres`), so
-    /// that the books fill its sections.
     pub genres: bool,
-    /// The widest cover in pixels: a library of 60,000 books with covers of real size
-    /// does not fit on the disk of the VM.
     pub cover_width: Option<u32>,
 }
 
@@ -324,8 +303,7 @@ fn fill(
         core.close_reader(id, added).map_err(|e| e.message)?;
     }
 
-    // The thumbnails belong to the library before the measurements: the grid's from the
-    // first list, the book screen's from the first look at each book.
+    // These calls make the thumbnails, so that no measurement makes them.
     core.list_books(id, &BookQuery::default())
         .map_err(|e| e.message)?;
     for &book in &books {
@@ -339,10 +317,7 @@ fn fill(
     Ok(())
 }
 
-/// Gives the books of the library "<size> books" under `home` the tags and the page
-/// counts of `plan::with_genres` (a library made before `--genres` set them). Book `n` of the
-/// library is book `n - 1` of the plan, as `fill` adds them; a removed book is left out.
-/// Returns the number of books that changed.
+/// Book `n` of the library is book `n - 1` of the plan, as `fill` adds them.
 pub fn retag(home: &Path, size: usize) -> Result<usize, String> {
     let core = core(home, Arc::new(GenClock::default()))?;
     let name = library_name(size);
@@ -374,22 +349,13 @@ pub fn retag(home: &Path, size: usize) -> Result<usize, String> {
     Ok(changed)
 }
 
-/// The first and the last day of the reading time that [`add_reading_time`] records.
 pub const READING_FROM: &str = "2023-10-01T00:00:00Z";
 pub const READING_TO: &str = "2026-10-20T00:00:00Z";
 
-/// Gives the library "<size> books" under `home` reading time in the reader, as a reader of
-/// reading stats has it: one session on most days from
-/// [`READING_FROM`] to [`READING_TO`], each of 10 to 50 pages a minute apart, in the
-/// evening. Book `n` of a day is deterministic. The sessions go through the calls of the
-/// reader (`open_reader`, `set_reading_position`, `close_reader`). Returns the number of
-/// sessions.
 pub fn add_reading_time(home: &Path, size: usize) -> Result<usize, String> {
     add_reading_time_between(home, &library_name(size), READING_FROM, READING_TO)
 }
 
-/// [`add_reading_time`] for the library `name` under `home`, from the day of `from` to the day
-/// before `to` (RFC 3339).
 pub fn add_reading_time_between(
     home: &Path,
     name: &str,
@@ -408,7 +374,7 @@ pub fn add_reading_time_between(
     let rows = core
         .list_books(&library.id, &BookQuery::default())
         .map_err(|e| e.message)?;
-    // A comic is readable, but the reader of text cannot open it: it gets no reading time.
+    // A comic is readable, but the reader of text cannot open it.
     let books: Vec<BookId> = rows
         .iter()
         .filter(|r| r.readable)
@@ -432,14 +398,11 @@ pub fn add_reading_time_between(
     while from + day * DAY < to {
         let n = day as usize;
         day += 1;
-        // About one day in seven has no reading.
         if (n * 2_654_435_761) % 7 == 3 {
             continue;
         }
-        // A book is read on 10 days in a row.
         let book = books[(n / 10 * 7919) % books.len()];
         let pages = 10 + (n * 37) % 41;
-        // 19:00 to 22:59 UTC.
         let start = from + (day - 1) * DAY + (19 * 3600 + ((n * 997) % (4 * 3600)) as i64) * 1000;
         clock.set(Timestamp(start));
         let reader = core.open_reader(&library.id, book).map_err(|e| e.message)?;
@@ -469,11 +432,6 @@ pub fn add_reading_time_between(
     Ok(sessions)
 }
 
-/// Finishes books of the library `name` under `home` on given days, as a reader does: each
-/// book of `finishes` (a title and an RFC 3339 time) becomes "Currently reading" 12 days
-/// before its time, has half its progress 5 days before, and is "Read" at its time. A read
-/// that is open 12 days before is abandoned then, so that the finished read is a new one (the
-/// home `stats` of the speech checks). Returns the number of books.
 pub fn finish_books(
     home: &Path,
     name: &str,
@@ -568,9 +526,6 @@ fn reading(
     Ok(())
 }
 
-/// Adds one file as a book of its own. A file that looks like a book of the library waits
-/// for the review of "Add books"; a generated book is always a
-/// book of its own, so the review takes it as "Add as a new book".
 fn add_as_new_book(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,

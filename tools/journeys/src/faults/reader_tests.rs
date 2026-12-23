@@ -9,11 +9,8 @@ use super::*;
 use crate::desktop::{CliAnswer, Folders};
 use crate::journey::FaultKind;
 
-/// What the fake cable saw, in order.
 type Log = Rc<RefCell<Vec<String>>>;
 
-/// A cable that records each call. `state` is the state file: a pull records whether the
-/// plug-back script was there first.
 struct FakeCable {
     log: Log,
     state: PathBuf,
@@ -48,7 +45,6 @@ impl Cable for FakeCable {
     }
 }
 
-/// A desktop whose app shows `shown` after the pull: the text of a toast, or nothing.
 struct FakeDesktop {
     folders: Folders,
     log: Log,
@@ -129,7 +125,6 @@ impl Desktop for FakeDesktop {
 
 const GONE: &str = "Send failed: The e-reader was disconnected. Connect it again, then try again.";
 
-/// A fault E in a temporary VM: its marker, its state file, its cable, and its desktop.
 struct Setup {
     _home: tempfile::TempDir,
     marker: PathBuf,
@@ -197,7 +192,6 @@ fn the_fault_writes_the_plug_back_first_pulls_with_the_app_stopped_and_waits_for
         injected.contains(&format!("the app shows {GONE:?}")),
         "{injected}"
     );
-    // The e-reader is out: the state names the plug-back for a sentry and the leftovers.
     let left = leftovers_at(&setup.state).unwrap();
     assert_eq!(left.len(), 1);
     assert!(left[0].contains("echo plug >> plugged"), "{left:?}");
@@ -209,8 +203,7 @@ fn a_fault_without_its_message_fails_and_names_what_the_app_showed() {
     let mut reader = setup.reader(false);
     reader.messages = vec!["fault-device-gone".into()];
     let mut desktop = setup.desktop(None);
-    // The wait of the message is 60 s: a fake that never shows it would wait that long,
-    // so the test asks wait_for_message directly with a short limit.
+    // `inject` would wait 60 s for the message.
     let e =
         wait_for_message(&mut desktop, &reader.messages, Duration::from_millis(300)).unwrap_err();
     assert!(e.contains("fault-device-gone"), "{e}");
@@ -226,7 +219,6 @@ fn heal_plugs_the_e_reader_back_once_and_removes_the_state() {
     reader.heal(&mut desktop).unwrap();
     assert!(!setup.state.exists());
     assert!(leftovers_at(&setup.state).unwrap().is_empty());
-    // A second heal and the drop plug nothing more.
     reader.heal(&mut desktop).unwrap();
     drop(reader);
     let calls = setup.calls();
@@ -313,8 +305,6 @@ fn the_teardown_runs_the_plug_back_of_the_state_once_and_removes_it() {
     assert!(teardown_script().contains(STATE));
 }
 
-/// A plug-back that fails (the disk does not come back) keeps the state: the leftovers
-/// name the e-reader that is out, and the next teardown tries again.
 #[test]
 fn a_teardown_whose_plug_back_fails_keeps_the_state() {
     let setup = Setup::new();
@@ -350,8 +340,6 @@ fn the_leftovers_of_every_kind_include_the_e_reader() {
     );
 }
 
-/// The write of the trigger ended before the pause (a send of 3 KB, kindle-sync E): the
-/// fault pulls nothing, keeps no state, plugs nothing back, and the run is NOT RUN.
 #[test]
 fn a_write_that_ended_before_the_pause_is_late_and_pulls_nothing() {
     let setup = Setup::new();
@@ -370,7 +358,6 @@ fn a_write_that_ended_before_the_pause_is_late_and_pulls_nothing() {
     assert_eq!(setup.calls(), ["late"]);
 }
 
-/// A write that still runs at the pause, or a trigger without a file, pulls the e-reader.
 #[test]
 fn a_pull_is_late_only_if_the_file_of_the_trigger_is_gone() {
     let setup = Setup::new();

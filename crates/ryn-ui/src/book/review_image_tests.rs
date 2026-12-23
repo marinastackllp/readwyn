@@ -1,8 +1,5 @@
 use super::*;
 
-/// The reference images of [`card`] on Linux and Windows, without and with the note
-/// "Contains spoilers". Write them again with `RYN_REVIEW_CARD_WRITE=1` after a change of a
-/// card, and read the PNGs before the commit.
 #[cfg(not(target_os = "macos"))]
 fn reference(shape: ReviewShape, spoilers: bool) -> std::path::PathBuf {
     let shape = match shape {
@@ -33,7 +30,6 @@ fn gray(l: f32) -> Hsla {
     }
 }
 
-/// The card in the bundled faces of the app, so it paints the same on every machine.
 fn card(review: &str, spoilers: bool) -> ReviewCard {
     let accent = Hsla {
         h: 0.63,
@@ -84,8 +80,6 @@ fn card(review: &str, spoilers: bool) -> ReviewCard {
     }
 }
 
-/// A wrap of fixed-width characters: each character is half the size wide, and a line
-/// breaks at a space.
 fn wrap(text: &str, size: f32, width: f32, max_lines: usize) -> Vec<String> {
     crate::fit::fit_lines(text, width, max_lines, &mut |line| {
         line.chars().count() as f32 * size / 2.
@@ -108,14 +102,10 @@ fn a_short_review_shows_larger() {
 
 #[test]
 fn a_review_takes_the_largest_size_that_fits() {
-    // 60 characters: at 20 points, 30 characters a line, 2 lines of 30 points; the short
-    // size gives 3 lines of 38 points, 114 points, more than 100.
     let text = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll";
     let fit = fit_review(text, 300., 100., KIND, &mut wrap);
     assert_eq!(fit.size, 20.);
     assert_eq!(fit.lines.len(), 2);
-    // In 60 points, 2 lines need a line of 30: still 20 points. In 50 points, the
-    // size goes down until 2 lines fit: 16.5 points, 25 a line.
     let fit = fit_review(text, 300., 50., KIND, &mut wrap);
     assert_eq!(fit.size, 16.5);
     assert_eq!(fit.lines.len(), 2);
@@ -159,8 +149,7 @@ fn each_shape_paints_at_twice_its_size_with_round_corners() {
     }
 }
 
-/// Linux and Windows paint the same pixels with tiny-skia and the bundled faces. macOS
-/// paints the layout with Core Graphics, whose antialiasing differs slightly.
+/// Not on macOS: the antialiasing of Core Graphics differs slightly from tiny-skia.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn the_pngs_match_their_reference_images() {

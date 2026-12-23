@@ -1,6 +1,3 @@
-//! With "Group series" on, "Merge into one book…" acts on the selected books, not on the
-//! rows of the list: a selected series tile stands for each book of its series.
-
 use super::*;
 use ryn_api::{Format, SeriesGroup, SeriesRef, Timestamp};
 
@@ -31,8 +28,6 @@ fn book(id: u64, index: f64) -> BookRow {
     }
 }
 
-/// The tile of the series "The Expanse" (books 1, 2, 3), as `group_rows` makes it: the row
-/// of the first book, with the books of the series in its group.
 fn series_tile() -> BookRow {
     let books = vec![book(1, 1.0), book(2, 2.0), book(3, 3.0)];
     let mut tile = books[0].clone();
@@ -57,7 +52,6 @@ fn grouped_library(rows: Vec<BookRow>) -> ViewState {
 fn a_selected_series_tile_can_merge_its_books() {
     let tile = series_tile();
     let mut state = grouped_library(vec![tile.clone()]);
-    // Cmd-click on the series tile selects its three books.
     state.toggle_series_selection(&tile);
     assert_eq!(
         state.selection_bar_count(),

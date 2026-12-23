@@ -1,8 +1,3 @@
-//! The Text panel of the reader (`ReaderTextSimple`): the popover under "Text" in the top
-//! bar. Its first level has the size, the page colour, and the styles; "Customize" opens
-//! the second level with the rows Font, Spacing, and Layout (`ReaderFonts`,
-//! `ReaderSpacing`). The settings apply to every book on this Mac.
-
 use std::path::PathBuf;
 
 use gpui::{AnyElement, ElementId, PathPromptOptions, Stateful, deferred};
@@ -15,23 +10,15 @@ use super::*;
 use crate::fit::fit_text;
 use crate::ui::{Kind, Size};
 
-/// The width of the Text panel (`.ap`).
 pub const TEXT_PANEL_WIDTH: f32 = 360.0;
 const PAD: f32 = 14.0;
-/// The gap between the tiles of a row of the panel (`.fonts`, `.four`).
 const TILE_GAP: f32 = 6.0;
-/// The padding at each side of the name of a style (`.st`): a longer name wraps inside it.
 const STYLE_NAME_PAD: f32 = 4.0;
-/// The least size of the name in a tile (a style, a page colour, "Add font…"): a word
-/// wider than the tile gets smaller, down to this size, before it breaks.
 const TILE_NAME_LEAST: f32 = 10.0;
-/// The room that the second level keeps for all but the font tiles: the header, the
-/// three rows, the help line, and the top of the panel.
+/// The height of all but the font tiles: the header, the three rows, the help line, and the top of
+/// the panel.
 const CUSTOMIZE_CHROME: f32 = 300.0;
 
-/// The choices of the Text panel whose chosen item holds a focus handle of its own
-/// (`ReaderPanels::text_focus`): each is one tab stop, and the arrow keys choose in it, as
-/// in a radio group, and do not turn the page.
 pub const CHOICES: usize = 8;
 const PAGE_CHOICE: usize = 0;
 const VIEW_CHOICE: usize = 1;
@@ -42,18 +29,12 @@ const WORDS_CHOICE: usize = 5;
 const STYLE_CHOICE: usize = 6;
 const FONT_CHOICE: usize = 7;
 
-/// The label column of a row of the panel (`.ar`), and the gap after it.
 const LABEL_COLUMN: f32 = 88.0;
 const LABEL_GAP: f32 = 10.0;
-/// The side padding of an item of a segmented control (`.seg button`).
 const SEG_ITEM_PAD: f32 = 11.0;
-/// The padding and the edge of a segmented control, on each side, and the gap between two
-/// of its items (`.seg`).
 const SEG_EDGE: f32 = 2.0;
 const SEG_GAP: f32 = 2.0;
 
-/// True if the items `values` of a segmented control fit beside the label of their row at
-/// equal widths, each label on one line in the face of the chosen item (`.seg .on`).
 fn seg_fits<T>(t: &Theme, window: &Window, values: &[(T, &str)]) -> bool {
     let count = values.len().max(1) as f32;
     let room = TEXT_PANEL_WIDTH - 2.0 * PAD - LABEL_COLUMN - LABEL_GAP;
@@ -63,44 +44,33 @@ fn seg_fits<T>(t: &Theme, window: &Window, values: &[(T, &str)]) -> bool {
     })
 }
 
-/// True if the head of the second level holds its title in the middle of the panel, with
-/// the way back (`back`) at its left and the reset link (`reset`) at its right. Each button
-/// is a small button with its padding; the way back has its icon too.
 fn head_fits(t: &Theme, window: &Window, title: &str, back: &str, reset: &str) -> bool {
     let label = |text: &str| ui::text_width(window, text, t.text.body.family, 12.5, 500.);
     let title = ui::text_width(window, title, t.text.body.family, 13.5, 600.);
-    // The back button: 4 px of padding, its icon of 13 px and the gap after it, and 10 px.
     let back = label(back) + 4.0 + 13.0 + 6.0 + 10.0;
     let reset = label(reset) + 2.0 * 10.0;
     let half = (TEXT_PANEL_WIDTH - 2.0 * PAD) / 2.0;
     title / 2.0 + back.max(reset) + HEAD_GAP <= half
 }
 
-/// The least gap between the title of the head and a button beside it.
 const HEAD_GAP: f32 = 6.0;
 
-/// The item `at` (or none) of `count` items after one step `step` of an arrow key, round.
 fn stepped(at: Option<usize>, step: isize, count: usize) -> usize {
     let count = count.max(1) as isize;
     let from = match at {
         Some(at) => at as isize,
-        // No item is chosen: → takes the first, ← the last.
         None if step > 0 => -1,
         None => 0,
     };
     (from + step).rem_euclid(count) as usize
 }
 
-/// The control of the Text panel that takes the focus when its level changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextFocus {
-    /// The button "Text" of the second level, the way back.
     Back,
-    /// The row "Customize" of the first level.
     Customize,
 }
 
-/// A row of the second level of the Text panel. Only one is open at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextRow {
     Font,
@@ -119,9 +89,8 @@ impl TextRow {
 }
 
 impl ReaderView {
-    /// A change by the user in the book: the reader stores it and publishes it. The Settings
-    /// window and the first-run sheet store all the reader settings at a change of one of
-    /// them, so they need each change of the reader.
+    /// Settings and the first-run sheet store all the reader settings at each change, so they need
+    /// each change of the reader.
     fn change_settings(
         &mut self,
         change: impl FnOnce(&mut ReaderSettings),
@@ -133,8 +102,6 @@ impl ReaderView {
         crate::shared::publish(crate::shared::Change::Reader(settings), cx);
     }
 
-    /// Opens the second level of the Text panel with `row` open. Its button "Text" takes
-    /// the focus: the row "Customize" that had it is gone.
     pub fn open_customize(&mut self, row: Option<TextRow>, cx: &mut Context<Self>) {
         self.panels.customize = true;
         self.panels.text_row = row;
@@ -142,14 +109,12 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Goes back to the first level of the Text panel. Its row "Customize" takes the focus.
     pub fn close_customize(&mut self, cx: &mut Context<Self>) {
         self.reset_text_panel();
         self.panels.focus_text = Some(TextFocus::Customize);
         cx.notify();
     }
 
-    /// The first level, with no menu and no message, for the next time that it opens.
     pub(super) fn reset_text_panel(&mut self) {
         self.panels.customize = false;
         self.panels.text_row = None;
@@ -181,8 +146,6 @@ impl ReaderView {
         .detach();
     }
 
-    /// Adds font files of the reader. The last font that loads becomes the font of the
-    /// page. A file that fails changes nothing and shows its message in the row Font.
     pub fn add_font_files(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
         self.call(
@@ -193,8 +156,8 @@ impl ReaderView {
                     .model
                     .doc
                     .apply_add_font_files(added, |font| crate::fonts::load_added(vec![font], cx));
-                for id in applied.forget {
-                    view.forget_font(id, cx);
+                for (id, new_files) in applied.forget {
+                    view.forget_font(id, new_files, cx);
                 }
                 if let Some(font) = applied.chosen {
                     view.change_settings(|s| s.font = font, cx);
@@ -203,17 +166,14 @@ impl ReaderView {
         );
     }
 
-    /// Removes the file of a font that did not load.
-    fn forget_font(&mut self, id: u64, cx: &mut Context<Self>) {
+    fn forget_font(&mut self, id: u64, new_files: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.call(
             cx,
-            move |backend| ryn_view::reader::text::forget_font(backend, id),
+            move |backend| ryn_view::reader::text::forget_font(backend, id, &new_files),
             |_, (), _| {},
         );
     }
 
-    /// Removes a font of the reader. If it is the font of the page, the page goes back
-    /// to the font of the style.
     fn remove_font(&mut self, id: u64, cx: &mut Context<Self>) {
         self.model.doc.clear_font_error();
         self.call(
@@ -228,7 +188,6 @@ impl ReaderView {
         );
     }
 
-    /// A row of the panel (`.ar`): the label in an 88 px column, then the control.
     fn text_row(&self, label: &'static str, control: impl IntoElement) -> Div {
         let t = self.theme;
         div()
@@ -238,8 +197,8 @@ impl ReaderView {
             .child(
                 div()
                     .debug_selector(move || format!("reader-label {label}"))
-                    // The control says the label as its name: the text is not a node of its
-                    // own, which Orca read with the dialog.
+                    // The control says the label as its name. As a node of its own, Orca read it
+                    // with the dialog.
                     .a11y_hidden()
                     .w(px(LABEL_COLUMN))
                     .flex_none()
@@ -251,10 +210,6 @@ impl ReaderView {
             .child(div().flex_1().min_w_0().child(control))
     }
 
-    /// A row with a segmented control of [`Self::text_seg`]. If the items of the control
-    /// fit beside the label at equal widths (`fits`, [`seg_fits`]), the row is a
-    /// [`Self::text_row`]. Else (a translation) the control goes under its label, at the
-    /// full width of the panel.
     fn seg_row(&self, label: &'static str, fits: bool, control: impl IntoElement) -> Div {
         if fits {
             return self.text_row(label, control);
@@ -275,14 +230,8 @@ impl ReaderView {
             .child(control)
     }
 
-    /// A segmented control as wide as its row, its items of equal width. For a screen
-    /// reader it is a radio group with the name `label`: the chosen item is the one tab stop
-    /// (`ReaderPanels::text_focus` number `focus`), and the arrow keys choose at once. As
-    /// tabs, its items made Orca move its focus to the chosen tab when the row opened.
-    ///
-    /// With `even` false (a control under its label, [`Self::seg_row`]), the items take the
-    /// widths of their labels, and share the rest of the row evenly. A label wider than the
-    /// room of its item wraps.
+    /// A radio group, not tabs: with tabs, Orca moved its focus to the chosen tab when the row
+    /// opened.
     #[allow(clippy::too_many_arguments)]
     fn text_seg<T: Copy + PartialEq + 'static>(
         &self,
@@ -313,7 +262,6 @@ impl ReaderView {
             let on = value == current;
             seg = seg.child(
                 ui::seg_option(t, (name, n), text, on, n, count)
-                    // The place of the item, as for the other choices ([`choice_place`]).
                     .a11y(
                         gpui::A11y::labeled(gpui::Role::RadioButton, text)
                             .toggled(on)
@@ -323,8 +271,6 @@ impl ReaderView {
                     .when(on, |d| d.track_focus(&self.panels.text_focus[focus]))
                     .debug_selector(move || format!("reader-choice {name} {n}"))
                     .when(even, |d| d.flex_1().min_w_0())
-                    // Under its label, an item takes the width of its label, and a label
-                    // wider than its share of the row wraps to a second line.
                     .when(!even, |d| {
                         d.flex_auto()
                             .min_w_0()
@@ -343,9 +289,6 @@ impl ReaderView {
         seg
     }
 
-    /// A tile with "Aa" in a font over a name (`.fo`, `.st`). The chosen tile has an
-    /// `accent` edge and ring on `accent-wash`. Without a `family` (a font that the
-    /// computer lacks, `.fo.miss`), the tile has no "Aa": the caller puts its line there.
     fn aa_tile(
         &self,
         id: ElementId,
@@ -361,8 +304,6 @@ impl ReaderView {
             (t.colors.ctrl_line, t.colors.ctrl, t.colors.ink_2)
         };
         let hover = t.colors.ink_2;
-        // The tile is at least `height` high, and grows with a longer text (a translation
-        // of the line of a missing font); the tiles of a row take the height of the tallest.
         div()
             .id(id)
             .relative()
@@ -390,8 +331,6 @@ impl ReaderView {
             .when(!on, |d| d.hover(move |s| s.border_color(color(hover))))
             .children(family.map(|family| {
                 div()
-                    // "Aa" is a picture of the font: the tile says its name. Otherwise a
-                    // screen reader hears a string of "Aa".
                     .a11y_hidden()
                     .font_family(family)
                     .text_size(px(18.))
@@ -402,8 +341,6 @@ impl ReaderView {
             }))
     }
 
-    /// A font tile (`.fo`): "Aa" in the font over its name. The tile of a font of the
-    /// reader has a remove button in its corner (`ReaderFontsAdded`).
     fn font_tile(
         &self,
         index: usize,
@@ -417,8 +354,6 @@ impl ReaderView {
         let chosen = fonts
             .iter()
             .position(|f| *f == self.model.doc.settings.font);
-        // The chosen font holds the tab stop of the fonts, or the first font if none of
-        // them is chosen.
         let holder = on || (chosen.is_none() && index == 0);
         let count = fonts.len();
         let order = fonts.to_vec();
@@ -454,8 +389,6 @@ impl ReaderView {
             ),
             _ => None,
         };
-        // A font that the computer lacks shows in another font: its tile says so in place
-        // of "Aa" (`LinuxReaderFonts.dc.html`, `.fo.miss`).
         let present = crate::fonts::on_this_computer(font, cx);
         let missing = (!present).then(|| {
             div()
@@ -470,8 +403,6 @@ impl ReaderView {
                 .text_color(color(t.colors.ink_2))
                 .child(text!("reader-text-font-missing"))
         });
-        // A screen reader hears that the font is missing before the place of the font: the
-        // note on the tile is hidden from it.
         let description = if present {
             font_description(index, count, font)
         } else {
@@ -490,7 +421,6 @@ impl ReaderView {
                 on,
             )
             .debug_selector(move || format!("reader-choice Font {index}"))
-            // A radio button with the name of the font, its state, and its place.
             .a11y(
                 gpui::A11y::labeled(gpui::Role::RadioButton, crate::fonts::label_of(font))
                     .toggled(on)
@@ -498,8 +428,6 @@ impl ReaderView {
                     .description(description),
             )
             .w(px(width))
-            // The padding keeps the line of a missing font off the edge when the tile grows
-            // with it (three lines of Tamil). An English tile has this room already.
             .py(px(4.))
             .line_height(px(16.))
             .children(missing)
@@ -516,8 +444,6 @@ impl ReaderView {
                 view.model.doc.clear_font_error();
                 view.change_settings(|s| s.font = font, cx)
             }))
-            // The fonts are one tab stop, and the arrow keys choose the font before or
-            // after at once, as in a radio group.
             .on_key_down(cx.listener(move |view, event: &gpui::KeyDownEvent, _, cx| {
                 let Some(step) = ui::choice_step(event) else {
                     return;
@@ -532,13 +458,9 @@ impl ReaderView {
         ui::roving(tile, holder, &self.panels.text_focus[FONT_CHOICE])
     }
 
-    /// The tile "Add font…" (`.fo.add`): a dashed edge and no fill.
     fn add_font_tile(&self, width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let hover = t.colors.ink_2;
-        // A text longer than the tile (a translation) wraps at its spaces, its lines in the
-        // middle, 6 px from the edges. A word wider than that gets smaller and does not
-        // break ("எழுத்துருவைச்" in Nirmala UI).
         let words = text!("reader-text-add-font");
         let room = width - 2.0 - 12.0;
         div()
@@ -577,16 +499,13 @@ impl ReaderView {
             .on_click(cx.listener(|view, _, _, cx| view.pick_font_files(cx)))
     }
 
-    /// The size stepper (`.bigstp`): a small "A", the size, and a large "A". Each step is
-    /// one point.
     fn size_stepper(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let size = self.screen_font_size();
         let ctrl = t.colors.ctrl;
         let hover = t.colors.hover;
-        // "Smaller text" holds a focus handle of the reader: the panel opens with the focus
-        // on its first control, not on the first choice after it (`Window::settle_traps`
-        // prefers a handle of the app).
+        // The panel opens with the focus on its first control only if that control has a focus
+        // handle of the app (`Window::settle_traps`).
         let first = self.panels.size_focus.clone();
         let step = |id: &'static str, glyph: f32, smaller: bool, tip: &'static str| {
             div()
@@ -605,7 +524,6 @@ impl ReaderView {
                 .font_family(crate::theme::ty::PROSE.family)
                 .text_size(px(glyph))
                 .text_color(color(t.colors.ink))
-                // The glyph "A" is a picture of the size: a screen reader hears the tooltip.
                 .a11y(gpui::A11y::labeled(gpui::Role::Button, tip))
                 .child("A")
                 .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(tip.into())).into())
@@ -647,7 +565,6 @@ impl ReaderView {
             .child(step("size-up", 20., false, text!("reader-text-larger")))
     }
 
-    /// The label over a group of tiles (`.lb`).
     fn group_label(&self, label: &'static str) -> Div {
         div()
             .debug_selector(move || format!("reader-label {label}"))
@@ -658,8 +575,6 @@ impl ReaderView {
             .child(label)
     }
 
-    /// A page colour (`.pg`): a sample of the page over its name, with an `accent` ring
-    /// for the chosen one. "App" shows the light and the dark page, half and half.
     fn page_tile(&self, n: usize, page: PageTheme, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let on = crate::a11y::page_colour(&self.model.doc.settings, cx) == page;
@@ -697,7 +612,6 @@ impl ReaderView {
             .rounded(px(9.))
             .when(page != PageTheme::App, |d| d.bg(color(paper)))
             .shadow(ring)
-            // High contrast: "Aa" in semibold, inside a 2 px ring of its ink.
             .when(high_contrast, |d| d.border_2().border_color(color(ink)))
             .font_family(crate::theme::ty::PROSE.family)
             .text_size(px(17.))
@@ -708,8 +622,6 @@ impl ReaderView {
             })
             .text_color(color(ink));
         sample = if page == PageTheme::App {
-            // The sample of the language ("Aa", Korean "가가"): its first letter on the light
-            // half, the rest on the dark half.
             let (light_letter, dark_letter) = app_sample_halves(text!("reader-aa"));
             // Two halves on no fill: a fill under the dark half would show at its corners.
             sample
@@ -769,10 +681,7 @@ impl ReaderView {
                     t.colors.ink_2
                 }))
                 .when(on, |d| d.font_weight(gpui::FontWeight(600.)))
-                // The radio button says the name: the sample and the text are not nodes.
                 .child(sample.a11y_hidden())
-                // A name of two words wraps at its space under the sample. A word wider than
-                // the tile gets smaller and does not break ("மாறுபாடு" in Nirmala UI).
                 .child(
                     div()
                         .debug_selector(move || format!("reader-page-name {n}"))
@@ -784,7 +693,6 @@ impl ReaderView {
                                 .centres_lines(),
                         ),
                 )
-                // "App" alone does not say what it does.
                 .when(page == PageTheme::App, |d| {
                     d.tooltip(|_, cx| {
                         cx.new(|_| ui::Tooltip(text!("reader-text-page-app-tip").into()))
@@ -794,13 +702,9 @@ impl ReaderView {
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.change_settings(|s| s.page_theme = pick, cx)
                 }));
-        // The page colours are one tab stop: the chosen colour holds the focus, and the
-        // arrow keys of the group choose.
         ui::roving(tile, on, &self.panels.text_focus[PAGE_CHOICE])
     }
 
-    /// A style (`.st`): "Aa" in its font over its name, which wraps inside the padding of
-    /// the tile (`padding: 0 4px`).
     fn style_tile(&self, n: usize, style: ReaderStyle, cx: &mut Context<Self>) -> Stateful<Div> {
         let selected = self.model.doc.settings.selected_style();
         let on = selected == Some(style);
@@ -813,8 +717,6 @@ impl ReaderView {
                 on,
             )
             .debug_selector(move || format!("reader-choice Style {n}"))
-            // A radio button with the name of the style, its state, and its place. Without
-            // its own place, Orca gives Compact, the fourth style, as "1 of 4".
             .a11y(
                 gpui::A11y::labeled(gpui::Role::RadioButton, style.label())
                     .toggled(on)
@@ -824,18 +726,12 @@ impl ReaderView {
             .flex_1()
             .min_w_0()
             .line_height(px(15.))
-            // A longer name wraps at its spaces inside the edges of the tile, and the tile
-            // grows ("Goed leesbaar" in Dutch). A word wider than the tile gets smaller, and
-            // does not break ("Kompaktowy" in Polish). A short name keeps the width of its
-            // text, which the tile centres.
             .child(
                 div()
                     .debug_selector(move || format!("reader-style-name {n}"))
                     .a11y_hidden()
                     .max_w_full()
                     .px(px(STYLE_NAME_PAD))
-                    // A name of one line keeps its place: a centred line starts at a whole
-                    // pixel (`FitText::centres_lines`).
                     .child(
                         crate::fit::fit_text(style.label(), usize::MAX)
                             .shrinks_long_words(TILE_NAME_LEAST)
@@ -845,8 +741,6 @@ impl ReaderView {
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.change_settings(|s| s.choose_style(style), cx)
             }));
-        // The styles are one tab stop: the chosen style holds the focus, or the first style
-        // if the settings are no style. The arrow keys of the group choose.
         ui::roving(
             tile,
             on || (selected.is_none() && n == 0),
@@ -854,19 +748,14 @@ impl ReaderView {
         )
     }
 
-    /// The select of the page turn (`.inp.sel`): the current turn and a chevron. Its
-    /// menu lists the turns, with a check on the current one.
     fn turn_select(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let current = self.model.doc.settings.page_turn;
         let hover = t.colors.ink_2;
-        // The view Scroll has no page turn: the select shows its value and is off.
         let off = self.scrolls();
         let select = div()
             .id("reader-turn")
             .debug_selector(|| "reader-turn".into())
-            // A screen reader hears the setting and its value, whether its menu is open, and
-            // that it is off in the view Scroll: the value alone did not say what it chooses.
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
@@ -901,7 +790,6 @@ impl ReaderView {
                     }))
             });
         let menu = self.panels.turn_menu.then(|| {
-            // The menu has no heading to take its name from: it says its row.
             let mut menu = ui::menu(t, "reader-turn-menu")
                 .a11y(gpui::A11y::labeled(
                     gpui::Role::Menu,
@@ -926,14 +814,11 @@ impl ReaderView {
                     })),
                 );
             }
-            // Deferred: the menu reaches past the note under the rows.
             deferred(div().absolute().top(px(36.)).left_0().right_0().child(menu)).with_priority(1)
         });
         div().relative().child(select).children(menu)
     }
 
-    /// The first level (`ReaderTextSimple`): the size, the page colour, the styles, and
-    /// the row "Customize" with its summary.
     fn first_level(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let current = crate::a11y::page_colour(&self.model.doc.settings, cx);
@@ -942,7 +827,6 @@ impl ReaderView {
                 gpui::Role::RadioGroup,
                 text!("reader-text-page-colour"),
             ))
-            // The keys of a radio group choose a colour at once.
             .on_key_down(cx.listener(move |view, event: &gpui::KeyDownEvent, _, cx| {
                 let all = PageTheme::ALL;
                 let at = all.iter().position(|p| *p == current).unwrap_or(0);
@@ -963,8 +847,6 @@ impl ReaderView {
                 gpui::Role::RadioGroup,
                 text!("reader-text-style"),
             ))
-            // The arrow keys choose the style before or after at once, as in a radio group:
-            // the styles are one tab stop.
             .on_key_down(cx.listener(move |view, event: &gpui::KeyDownEvent, _, cx| {
                 let Some(step) = ui::choice_step(event) else {
                     return;
@@ -986,9 +868,6 @@ impl ReaderView {
             .id("reader-customize")
             .debug_selector(|| "reader-customize".into())
             .track_focus(&self.panels.customize_focus)
-            // A screen reader hears the row with each value and what it is, once: its texts
-            // are not nodes of their own. The drawn summary "Literata · Pages" gives values
-            // without their names, and does not say what Customize holds.
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
@@ -1028,7 +907,6 @@ impl ReaderView {
             .flex_col()
             .gap(px(16.))
             .child(self.size_stepper(cx))
-            // The groups say their names: the labels over them are not nodes of their own.
             .child(
                 div()
                     .child(self.group_label(text!("reader-text-page")).a11y_hidden())
@@ -1042,8 +920,6 @@ impl ReaderView {
             .child(customize)
     }
 
-    /// The summary at the right of a row (`.sm.muted`, with `margin-left: auto`). The box
-    /// takes the room of the row, so that a long name of a font ends with "…".
     fn summary(&self, text: String) -> Div {
         ui::sm(self.theme)
             .flex_1()
@@ -1053,15 +929,12 @@ impl ReaderView {
             .child(fit_text(text, 1))
     }
 
-    /// The head of a row of the second level (`.dh`): its name, its summary, and a
-    /// chevron. A click opens the row, or closes it if it is open.
     fn row_head(&self, row: TextRow, summary: String, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let open = self.panels.text_row == Some(row);
         div()
             .id(row.label())
             .debug_selector(move || format!("reader-row {}", row.label()))
-            // A screen reader hears the row with its value, and whether it is open.
             .a11y(
                 gpui::A11y::labeled(
                     gpui::Role::Button,
@@ -1097,14 +970,11 @@ impl ReaderView {
             }))
     }
 
-    /// The row Font (`ReaderFonts`): the tiles and the help line, or the message of a font
-    /// file that failed (`ReaderFontsAdded`).
     fn font_rows(&self, room: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let tile = ((TEXT_PANEL_WIDTH - 2.0 * PAD - 2.0 * TILE_GAP) / 3.0).floor();
         let mut tiles = div()
             .id("reader-fonts")
-            // The fonts are a radio group with the name of the row.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::RadioGroup,
                 text!("reader-text-font"),
@@ -1129,9 +999,8 @@ impl ReaderView {
             Some(message) => line
                 .text_color(color(t.colors.negative))
                 .child(message.clone()),
-            // The fonts that the note names say it as their description
-            // ([`font_description`]): as a loose text, Orca reads the note as the
-            // description of the dialog when the level opens.
+            // Hidden: Orca reads a loose text as the description of the dialog when the level
+            // opens. The fonts say the note ([`font_description`]).
             None => line
                 .a11y_hidden()
                 .text_color(color(t.colors.ink_2))
@@ -1145,8 +1014,6 @@ impl ReaderView {
             .child(line)
     }
 
-    /// The row Spacing (`ReaderSpacing`): the space between the lines, the letters, and
-    /// the words.
     fn spacing_rows(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let settings = self.model.doc.settings;
         let lines: Vec<_> = ryn_api::LineSpacing::ALL
@@ -1207,8 +1074,6 @@ impl ReaderView {
             ))
     }
 
-    /// The row Layout (`ReaderScroll`): the view, the margins, and the page turn. The
-    /// view Scroll has no page turn: its control is off.
     fn layout_rows(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let less_motion = crate::a11y::less_motion(cx);
         let views: Vec<_> = ReadingView::ALL
@@ -1257,8 +1122,6 @@ impl ReaderView {
                 self.text_row(text!("reader-text-page-turn"), self.turn_select(cx))
                     .when(self.scrolls(), |row| row.opacity(0.42)),
             )
-            // With Less motion, the reader turns each page with a fade, whatever the page
-            // turn (`ReaderPageTurnLessMotion.dc.html`).
             .when(less_motion && !self.scrolls(), |d| {
                 d.child(
                     div()
@@ -1271,13 +1134,9 @@ impl ReaderView {
             })
     }
 
-    /// The second level (`ReaderFonts`, `ReaderSpacing`): the head with the way back and
-    /// "Reset", and the rows Font, Spacing, and Layout.
     fn customize_level(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let settings = &self.model.doc.settings;
-        // If the title and the buttons beside it do not fit one row (a translation), the
-        // reset link goes to a line of its own under the head, at the right.
         let reset_beside = head_fits(
             t,
             window,
@@ -1290,7 +1149,6 @@ impl ReaderView {
             .label(reset_label(settings))
             .build(t)
             .debug_selector(|| "reader-reset".into())
-            // `.btn-sm` follows `.btn-link` in `quire.css`, so its padding wins.
             .px(px(10.))
             .on_click(cx.listener(|view, _, _, cx| {
                 view.change_settings(ReaderSettings::reset_to_style, cx)
@@ -1313,8 +1171,6 @@ impl ReaderView {
                     .label(text!("reader-text-back"))
                     .build(t)
                     .debug_selector(|| "reader-back".into())
-                    // The way back names the level that it goes back to: "Text" alone is
-                    // also the name of the button of the top bar.
                     .a11y(gpui::A11y::labeled(
                         gpui::Role::Button,
                         text!("reader-text-back-spoken"),
@@ -1324,7 +1180,6 @@ impl ReaderView {
                     .on_click(cx.listener(|view, _, _, cx| view.close_customize(cx))),
             )
             .child(
-                // The description of the dialog says the title (`text_dialog`).
                 div()
                     .a11y_hidden()
                     .absolute()
@@ -1368,7 +1223,6 @@ impl ReaderView {
                     .children(body),
             );
         }
-        // The description of the dialog says the note (`text_dialog`).
         let note = div()
             .a11y_hidden()
             .text_size(px(11.5))
@@ -1385,7 +1239,6 @@ impl ReaderView {
             .child(note)
     }
 
-    /// The Text panel (`.pop.ap`): under the "Text" button at the right of the top bar.
     pub(super) fn render_text_panel(
         &self,
         window: &Window,
@@ -1403,15 +1256,11 @@ impl ReaderView {
         let panel = div()
             .id("reader-panel")
             .debug_selector(|| "reader-panel".into())
-            // A popover over the pages: for a screen reader a dialog with the name of the
-            // Text button's tooltip. It is a trap, so it takes the focus when it opens, and
-            // Tab stays in it until Escape. Otherwise its controls come after the footer in
-            // the Tab order, and Orca says nothing when it opens.
+            // A trap, so that it takes the focus when it opens. Otherwise its controls come after
+            // the footer in the Tab order, and Orca says nothing.
             .a11y(text_dialog(self.panels.customize))
             .tab_trap()
-            // Its controls take the arrow keys and Space: the page behind it does not turn.
             .key_context(super::PANEL_CONTEXT)
-            // A wheel over the panel does not turn the page under it.
             .occlude()
             .absolute()
             .top(px(TOOLBAR_HEIGHT - 4.0))
@@ -1431,20 +1280,13 @@ impl ReaderView {
     }
 }
 
-/// The two halves of the sample of the page colour App: the first letter of the sample of
-/// the language (`reader-aa`: "Aa", Korean "가가") on the light half, and the rest on the
-/// dark half.
 fn app_sample_halves(sample: &str) -> (&str, &str) {
     use unicode_segmentation::UnicodeSegmentation;
     let first = sample.graphemes(true).next().map_or(0, str::len);
     sample.split_at(first)
 }
 
-/// The Text panel for a screen reader: a dialog with the name of the Text button's tooltip.
-/// The first level says that a choice applies to every book: the page colour says only its
-/// state. The second level says its title, what it holds, and that line. Without a
-/// description, Orca reads the loose texts of the level as the description of the dialog,
-/// the note under the fonts first.
+/// Without a description, Orca reads the loose texts of the level as the description of the dialog.
 fn text_dialog(customize: bool) -> gpui::A11y {
     let dialog = gpui::A11y::labeled(gpui::Role::Dialog, text!("reader-text-tip"));
     if customize {
@@ -1454,8 +1296,6 @@ fn text_dialog(customize: bool) -> gpui::A11y {
     }
 }
 
-/// The description of page colour `n` for a screen reader: its place ([`choice_place`]).
-/// "App" first says that it follows the theme of the app: its name alone does not say it.
 fn page_description(n: usize, page: PageTheme) -> String {
     let count = PageTheme::ALL.len();
     if page == PageTheme::App {
@@ -1465,9 +1305,6 @@ fn page_description(n: usize, page: PageTheme) -> String {
     }
 }
 
-/// The description of font `index` of `count` for a screen reader: its place
-/// ([`choice_place`]). The fonts that the note under the fonts names first say what they are
-/// made for: the note is hidden from the tree.
 fn font_description(index: usize, count: usize, font: ReaderFont) -> String {
     match font {
         ReaderFont::Atkinson => text!(
@@ -1484,10 +1321,7 @@ fn font_description(index: usize, count: usize, font: ReaderFont) -> String {
     }
 }
 
-/// The place of a choice of the panel for a screen reader, "2 of 5": the description of its
-/// radio button. Orca 46 says the place of a radio button only for Where Am I, and there
-/// not for these: without the description, "Sepia" has no place, while the radio buttons of
-/// Settings say theirs (`crate::settings`).
+/// The description of a radio button: Orca 46 does not say the `position` of these buttons.
 fn choice_place(index: usize, count: usize) -> String {
     text!(
         "reader-text-choice-place-spoken",
@@ -1497,9 +1331,6 @@ fn choice_place(index: usize, count: usize) -> String {
 }
 
 impl ReaderView {
-    /// View › Bigger Text in Books (⌘+, or ⌘=) and Smaller Text in Books (⌘−): one step of
-    /// the size stepper of the Text panel, one point from `ReaderSettings::MIN_FONT_SIZE` to
-    /// `ReaderSettings::MAX_FONT_SIZE` (`ryn_view::reader::text::stepped_size`).
     pub(super) fn step_text_size(&mut self, smaller: bool, cx: &mut Context<Self>) {
         let size = ryn_view::reader::text::stepped_size(self.screen_font_size(), smaller);
         let zoom = self.model.doc.zoom;
@@ -1509,7 +1340,6 @@ impl ReaderView {
         );
     }
 
-    /// View › Default Text Size in Books (⌘0): the default size, which follows Larger text.
     pub(super) fn default_text_size(&mut self, cx: &mut Context<Self>) {
         self.change_settings(|s| s.font_size = None, cx);
     }

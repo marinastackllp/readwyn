@@ -1,10 +1,3 @@
-//! The command buffers of a frame.
-//!
-//! The tests of the frame run on every Mac. The tests of the driver run only on the
-//! paravirtual Metal driver of a VM (`tools/readwyn-vm test`). Elsewhere they skip with
-//! `ryn_test_rules::skip`, and fail if `RYN_REQUIRE_ALL` is set, as `tools/readwyn-vm test`
-//! sets it.
-
 #![cfg(target_os = "macos")]
 
 use std::{
@@ -114,9 +107,6 @@ fn the_gpu_time_of_a_frame_spans_all_its_command_buffers() {
     assert!(span.gpu_ms(last) >= gpu_ms(last));
 }
 
-// The driver of a VM. `_currentStorage[0]` of its command buffer holds the chunk that the
-// encoders write to: the size at byte 16, the write offset at byte 24.
-
 unsafe extern "C" {
     fn object_getClass(object: *const c_void) -> *const c_void;
     fn class_getInstanceVariable(class: *const c_void, name: *const c_char) -> *const c_void;
@@ -137,7 +127,6 @@ fn chunk(command_buffer: &CommandBufferRef) -> (u64, u64) {
     }
 }
 
-/// The skip reason of the tests of the driver on another GPU.
 const NO_DRIVER: &str = "the GPU is not the paravirtual Metal driver of a VM";
 
 struct Driver {
@@ -185,8 +174,7 @@ fn driver() -> Option<Driver> {
 }
 
 impl Driver {
-    /// A render pass that ends with `left` bytes of its chunk free. A draw takes 16 bytes,
-    /// a draw with a base instance 20.
+    /// A draw takes 16 bytes of the chunk, a draw with a base instance 20.
     fn fill(&self, command_buffer: &CommandBufferRef, left: u64) {
         let encoder = command_buffer.new_render_command_encoder(&self.pass);
         encoder.set_render_pipeline_state(&self.pipeline);
@@ -217,9 +205,6 @@ impl Driver {
     }
 }
 
-/// The exit of this test binary with one pass that ends `left` bytes before the end of its
-/// chunk and a second pass in the same command buffer. The driver aborts the process, so
-/// the two passes run in a child.
 fn two_passes_in_a_child(left: u64) -> std::process::ExitStatus {
     Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child_two_passes", "--nocapture", "--ignored"])

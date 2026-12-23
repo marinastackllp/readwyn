@@ -4,11 +4,6 @@ use std::time::Duration;
 use ryn_api::Format;
 use ryn_formats::comic;
 
-/// A CBZ of `count` empty pages whose names share a prefix of `runs` runs of digits
-/// (`01a` each time), then a window of 6 digits that puts the names out of order, then
-/// the number of the entry. A natural order that parses both names again for each
-/// comparison walks the whole prefix in each of about `count` x log2(`count`)
-/// comparisons.
 fn cbz_of_long_names(count: usize, runs: usize) -> Vec<u8> {
     let prefix = "01a".repeat(runs);
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -27,12 +22,6 @@ fn cbz_of_long_names(count: usize, runs: usize) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// 3,000 names of 750 runs of digits each: the scan sorts them by keys made once
-/// (`natural_order`), so it ends in time. A comparison that parses both names again
-/// takes about 2 x log2(3,000), some 23 times, as long; 6,000 names of 1,500 runs measured
-/// 40 times. The size changes the cost, not that ratio, and 6,000 names of 1,500 runs took
-/// four times the CPU time (12.1 s). The scan of 3,000 names took 1.9 s of CPU time under
-/// nextest (2026-12-18), so the budget is about ten times that (`ryn_test_rules::cpu`).
 #[test]
 fn fuzz_scan_of_long_names_with_many_digit_runs_finishes_in_time() {
     let dir = tempfile::tempdir().unwrap();

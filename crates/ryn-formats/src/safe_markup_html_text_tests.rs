@@ -1,6 +1,3 @@
-//! An HTML parser reads some markup as text: the content of an element such as `title`, and
-//! a tag whose name starts with no ASCII letter. A tag in that text stays text.
-
 use super::*;
 
 fn clean(html: &str) -> String {

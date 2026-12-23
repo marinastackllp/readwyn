@@ -1,12 +1,7 @@
-// The order of the books, the same in every scene:
-// genre family, genre, author by surname, then the blocks of one author by year.
-// A series is one block (with the year of its first book). Single books stand between the blocks.
-
 import { familyIndex, genreOrder } from './genres.js';
 
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 
-// Splits "Given Names Surname" into the two parts. A single name is the surname.
 export function splitName(author) {
   const first = author.split(/\s*(?:,|&| and )\s*/)[0].trim();
   const words = first.split(/\s+/);
@@ -16,7 +11,6 @@ export function splitName(author) {
 
 const yearKey = (y) => (y == null ? Number.POSITIVE_INFINITY : y);
 
-// A series stays in the genre of its first book.
 export function unifySeriesGenres(books) {
   const first = new Map();
   for (const b of books) {
@@ -33,7 +27,6 @@ export function unifySeriesGenres(books) {
 
 export function sortBooks(books) {
   unifySeriesGenres(books);
-  // The year of each series block is the year of its first book.
   const seriesYear = new Map();
   for (const b of books) {
     if (!b.series) continue;

@@ -1,9 +1,3 @@
-//! `Server::release` gives up the libraries: when the user turns Readwyn server off, the
-//! background server releases them, and the app takes them back. Before the lock goes,
-//! each running job stops and ends, so no job of this process writes next to the process
-//! that takes the libraries. A job that the user did not stop goes on in that process,
-//! with its ID.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -37,7 +31,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// The server of a process that holds the libraries of `paths`.
 fn server(paths: &Paths) -> Arc<Server> {
     let lock = LibraryLock::try_take(&paths.app_support)
         .unwrap()
@@ -92,7 +85,6 @@ fn an_import_of_the_released_server_goes_on_in_the_process_that_takes_the_librar
     .unwrap();
     let (source, expected) = calibre(dir.path());
 
-    // The background server imports one book, then the user turns Readwyn server off.
     let background = server(&paths);
     let library = background.core().libraries().unwrap()[0].id.clone();
     background.core().hold_jobs(true);
@@ -109,11 +101,8 @@ fn an_import_of_the_released_server_goes_on_in_the_process_that_takes_the_librar
     );
     background.release();
 
-    // The job of the background server ended before the lock went: it writes nothing more.
-    // The released core opens no library: the log on disk tells.
     assert_eq!(book_ids(&core(&paths), &library).len(), 1);
 
-    // The app takes the libraries back, and the import goes on there.
     let app = server(&paths);
     let ended = wait_for(app.core(), job.id, "the import did not finish", |j| {
         j.state != JobState::Running

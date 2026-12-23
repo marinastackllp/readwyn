@@ -89,7 +89,6 @@ fn entry_names_lose_leading_slashes_and_drives_and_parent_parts_drop() {
         ("..", None),
         ("/", None),
         ("", None),
-        // A name that only starts with two dots is a file name.
         ("..p1.jpg", Some("..p1.jpg")),
         ("a/b..c.jpg", Some("a/b..c.jpg")),
     ] {

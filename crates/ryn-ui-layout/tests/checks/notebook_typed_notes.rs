@@ -1,7 +1,3 @@
-//! A note that the user types in the Notebook or in the Highlights tab, and does not save:
-//! the library stores it when the user goes to another place. Only Cancel and Escape in the
-//! editor drop it. If the store fails, the editor shows the text again.
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};
@@ -16,11 +12,8 @@ use ryn_view::state::{BookTab, Screen};
 const NOTE: &str = "Dorothea sees it at last.";
 const FULL: &str = "The disk is full.";
 
-/// A stored note: its library, its book, its highlight, and the text.
 type Stored = (LibraryId, BookId, String, Option<String>);
 
-/// Two libraries with the same two books, each with one highlight. `update_highlight`
-/// fails while `full` is true.
 #[derive(Clone, Default)]
 struct Notes {
     full: Arc<Mutex<bool>>,
@@ -80,7 +73,6 @@ impl PartialBackend for Notes {
         detail.annotations = vec![mark];
         Ok(detail)
     }
-    /// Only Walden has a hit.
     fn search_highlights(&self, _: &LibraryId, _: &str) -> ApiResult<Vec<HighlightHits>> {
         Ok(vec![HighlightHits {
             book: BookId(2),
@@ -111,7 +103,6 @@ impl Notes {
         self.stored.lock().unwrap().clone()
     }
 
-    /// The library has the note of Middlemarch, once.
     fn has_the_note(&self) {
         let note = Some(NOTE.to_owned());
         assert_eq!(
@@ -136,7 +127,6 @@ fn open_notes<'a>(
     (view, vcx)
 }
 
-/// Types `text` in the note editor of the only highlight of the shown book.
 fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &str) {
     update(view, vcx, |v, window, cx| v.edit_annotation(0, window, cx));
     vcx.simulate_input(text);
@@ -240,7 +230,6 @@ fn a_typed_note_is_stored_when_the_menu_of_another_book_opens() {
     }
 }
 
-/// Escape while the focus is in the list, not in the editor, closes the Highlights tab.
 #[test]
 fn a_typed_note_is_stored_when_the_highlights_tab_closes() {
     let mut cx = TestAppContext::single();
@@ -259,7 +248,6 @@ fn a_typed_note_is_stored_when_the_highlights_tab_closes() {
     assert_eq!(shown_note(&view, vcx).as_deref(), Some(NOTE));
 }
 
-/// The two libraries have books with the same IDs: the note goes to its own library.
 #[test]
 fn a_typed_note_is_stored_in_its_library_when_the_library_switches() {
     let mut cx = TestAppContext::single();
@@ -297,8 +285,6 @@ fn a_typed_note_that_is_not_stored_shows_again_in_its_editor() {
     assert_eq!(editor_text(&view, vcx), None, "the saved editor closes");
 }
 
-/// Cancel drops the text. A field that the user emptied removes the note only with Return
-/// or "Save note", as in the reader.
 #[test]
 fn a_cancelled_an_empty_or_an_unchanged_note_stores_nothing() {
     let mut cx = TestAppContext::single();
@@ -324,9 +310,6 @@ fn a_cancelled_an_empty_or_an_unchanged_note_stores_nothing() {
     notes.has_the_note();
 }
 
-/// The highlights load again while a note editor is open, for example after the reader
-/// changed the note. The editor stays with its older text. The user typed nothing there, so
-/// the newer note stays.
 #[test]
 fn an_untouched_editor_does_not_store_its_text_over_a_newer_note() {
     let mut cx = TestAppContext::single();
@@ -380,7 +363,6 @@ fn a_note_that_opened_again_is_stored_by_the_next_leave_without_more_typing() {
     );
 }
 
-/// The app quits, or the window closes, with the editor open: the library gets the note, once.
 #[test]
 fn a_typed_note_is_stored_when_the_app_quits_or_the_window_closes() {
     for quit in [true, false] {
@@ -390,7 +372,7 @@ fn a_typed_note_is_stored_when_the_app_quits_or_the_window_closes() {
         in_the_notebook(&view, vcx);
         type_note(&view, vcx, NOTE);
         if quit {
-            // The app context, not `vcx`: the quit frees the test context of the window.
+            // Not `vcx`: the quit frees it.
             cx.quit();
         } else {
             drop(view);

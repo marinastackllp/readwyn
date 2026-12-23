@@ -1,10 +1,5 @@
 #![no_main]
 
-// Wraps the input in an object stream (`/Type /ObjStm`) of a minimal PDF, so that the
-// reader decodes it with a filter and a predictor and parses its objects. The first
-// six bytes choose the filter, the predictor parameters, `/N`, and `/First`; the rest
-// is the stream data.
-
 use libfuzzer_sys::fuzz_target;
 
 const FILTERS: [&str; 8] = [

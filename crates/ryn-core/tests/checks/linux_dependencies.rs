@@ -1,20 +1,7 @@
-//! The business-logic crates build on Linux: no crate of macOS enters their
-//! dependencies on a Linux target. A macOS crate belongs under
-//! `[target.'cfg(target_os = "macos")'.dependencies]`. `tools/readwyn-linux test` builds
-//! and runs the tests of these crates on Linux.
-//!
-//! The test reads the dependencies with `cargo metadata --filter-platform` for both Linux
-//! targets, so it runs where cargo runs (the build machine). Without cargo, it skips with
-//! `ryn_test_rules::skip`, and it fails under `RYN_REQUIRE_ALL`. A Linux VM
-//! has no cargo, so `tools/readwyn-linux test` leaves it out with `--skip`.
-
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Command;
 
-/// The workspace crates that do not run on Linux without the UI: the UI, the app, and
-/// the 3D crates, and `tts-check`, a tool of the Mac that runs Whisper on Metal.
-/// Every other crate must build on Linux.
 const NOT_ON_LINUX: [&str; 8] = [
     "tts-check",
     "ryn-ui",
@@ -49,8 +36,6 @@ fn apple_only(name: &str) -> bool {
 
 #[test]
 fn the_business_logic_has_no_macos_dependency_on_linux() {
-    // The check reads the dependencies with cargo, where the tests build. A Linux VM
-    // runs the test binaries without cargo.
     if !Path::new(env!("CARGO")).exists() {
         ryn_test_rules::skip(&format!(
             "no cargo at {}: the check runs on the build machine",

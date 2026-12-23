@@ -1,6 +1,3 @@
-// Puts the sorted books on the shelves of the bays. The functions here do not use three.js: a
-// shelf is a plain object {bay, index, y}, so that Node can check the layouts (check.mjs).
-
 import { BAY, USABLE, FILL } from './dims.js';
 import { rngFor } from './rng.js';
 import { familyName } from './genres.js';
@@ -8,8 +5,6 @@ import { familyName } from './genres.js';
 const DEG = Math.PI / 180;
 const BOOKEND = 0.014;
 
-// The place of one book on a shelf. `cursor` is the left edge of the free space, in bay-local x.
-// A tight shelf (a full nook) has books that stand almost straight, with small gaps.
 function place(book, shelf, cursor, tight = false) {
   const r = rngFor(book.id, 'place');
   const reading = book.status === 'reading';
@@ -32,7 +27,6 @@ function place(book, shelf, cursor, tight = false) {
 const footprintOf = (b) => b.w + b.h * Math.sin(1.0 * DEG) + 0.0018;
 const tightFootprintOf = (b) => b.w + b.h * Math.sin(0.5 * DEG) + 0.0009;
 
-// The consecutive runs of sorted books that share a key: the genre families, or the genres.
 export function groupSections(books, key) {
   const sections = [];
   for (const b of books) {
@@ -43,13 +37,6 @@ export function groupSections(books, key) {
   return sections;
 }
 
-// The nook: each genre family is one section, closed by a bookend, with a brass label on the
-// shelf edge. `shelves` lists the shelves to use, in order. A section shares a shelf with the one
-// before if it fits there with its spare space; else it starts on the next shelf. A section that
-// is longer than the rest of its shelf runs on to the next shelf. A tight layout (for a nook
-// that is nearly full) gives each section a small spare space, starts a section on the same
-// shelf when its first book fits, and lets the books stand almost straight. Returns null if the
-// books do not fit on the shelves.
 export function layoutNook(books, shelves, { onePerShelf = false, tight = false } = {}) {
   const placements = [];
   const bookends = [];
@@ -92,16 +79,14 @@ export function layoutNook(books, shelves, { onePerShelf = false, tight = false 
   return { placements, bookends, labels, shelvesUsed: si + 1, tight };
 }
 
-// The nook layout, tight if the books do not fit with the full spare space.
 export function packNook(books, shelves) {
   const res = layoutNook(books, shelves) ?? layoutNook(books, shelves, { tight: true });
   if (!res) throw new Error(`${books.length} books do not fit on ${shelves.length} shelves`);
   return res;
 }
 
-// A run of shelves in reading order. The books spread evenly over the shelves, so that each shelf
-// keeps some room; the last shelf of the section is about half full, which keeps spare space at
-// the end of the section.
+// The last shelf of the section is about half full, which keeps spare space at the end of the
+// section.
 export function layoutRun(books, shelves, ao = () => 1) {
   const total = books.reduce((s, b) => s + footprintOf(b), 0);
   const n = shelves.length;
@@ -113,7 +98,6 @@ export function layoutRun(books, shelves, ao = () => 1) {
   let acc = 0;
   for (const b of books) {
     const f = footprintOf(b);
-    // Moves to the next shelf when this book would end past the goal of the shelf, or past its end.
     const goal = perShelf * (k + 1);
     if (used > 0 && k < n - 1 && (acc + f / 2 > goal || used + f > USABLE)) {
       k++;
@@ -131,22 +115,16 @@ export function layoutRun(books, shelves, ao = () => 1) {
   return { placements, shelvesUsed: k + 1, fill: total / (USABLE * n) };
 }
 
-// The length of shelf that a list of books needs.
 export function shelfLength(books) {
   return books.reduce((s, b) => s + footprintOf(b), 0);
 }
 
-// The length of books that one bay takes, with room on each shelf.
 export const BAY_CAPACITY = BAY.shelves * USABLE * FILL;
 
-// The number of whole bays that a section takes (grand hall).
 export const sectionBays = (books) => Math.max(1, Math.ceil(shelfLength(books) / BAY_CAPACITY));
 
-// The number of whole shelves that a section takes (home library, gallery library).
 export const sectionShelves = (books, fill = FILL) => Math.max(1, Math.ceil(shelfLength(books) / (USABLE * fill)));
 
-// Sections that take whole shelves: each section starts on a new shelf and spreads its books
-// evenly over its shelves (layoutRun). Returns null if the shelves run out.
 export function layoutShelfSections(sections, shelves, { fill = FILL, ao = () => 1 } = {}) {
   let k = 0;
   const placements = [];

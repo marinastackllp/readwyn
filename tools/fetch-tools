@@ -1,19 +1,11 @@
 #!/usr/bin/env bash
-# Fills .tools/ with the external tools of the conversion tests:
-#
-#   .tools/epubcheck-5.4.0/epubcheck.jar   w3c/epubcheck 5.4.0 (needs java)
-#   .tools/kindling-cli                    ciscoriordan/kindling 0.45.6, macOS arm64
-#   .tools/leotaku-mobi                    tools/leotaku-mobi, built with go
-#
-# calibre's ebook-convert is expected at /opt/homebrew/bin/ebook-convert.
-# Each download is checked against its SHA-256. A tool that is present is kept.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$root/.tools"
 mkdir -p "$dir/dl"
 
-fetch() { # url file sha256
+fetch() {
   local url="$1" file="$2" sum="$3"
   if [[ ! -f "$file" ]]; then
     echo "fetching $url" >&2

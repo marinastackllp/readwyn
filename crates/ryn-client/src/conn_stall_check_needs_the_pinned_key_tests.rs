@@ -1,7 +1,3 @@
-// The check of a stalled connection to a paired server asks the server to prove the
-// pinned key again: another device at the address that proves another key does not hold
-// the call open.
-
 use super::*;
 
 fn identity() -> Identity {
@@ -23,7 +19,6 @@ fn sec_a_check_answered_with_another_key_ends_a_stalled_call() {
             let Ok(stream) = stream else { return };
             if first {
                 first = false;
-                // The paired server: it lets the Mac in, takes the call, and never answers.
                 let Ok((mut read, mut write)) = fake::tls(stream, "a") else {
                     return;
                 };
@@ -38,7 +33,6 @@ fn sec_a_check_answered_with_another_key_ends_a_stalled_call() {
                 kept.push((read, write));
                 continue;
             }
-            // Each check: TLS and a correct proof of another key for the same server ID.
             let config = tls::server_config(&other.ed25519_seed());
             if let Ok(halves) = tls::accept_with_proof(config, &other, "a", stream) {
                 kept.push(halves.0);

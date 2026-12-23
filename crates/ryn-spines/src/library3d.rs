@@ -1,6 +1,3 @@
-//! The books of the 3D library: one cache query for the whole library, the primary
-//! genre of each book, and the spine colours of the covers.
-
 use std::collections::{HashMap, HashSet};
 
 use ryn_api::{ApiResult, Library3dBook, LibraryId, Rgb};
@@ -8,14 +5,11 @@ use ryn_library3d::{Classifier, surname};
 
 use crate::{SpinesHost, colors, covers, store_error, with_store};
 
-/// Every book of `library`, for the 3D library, in the order of the book IDs.
 pub fn books(host: &dyn SpinesHost, library: &LibraryId) -> ApiResult<Vec<Library3dBook>> {
     let (rows, blobs) = with_store(host, library, |store| {
         let rows = store.cache().library_3d_rows().map_err(store_error)?;
         Ok((rows, store.blobs().clone()))
     })?;
-    // Outside the store lock: sample the covers that the cache has no colour for. Each
-    // cover is sampled once; the cache keeps the colour.
     let mut seen = HashSet::new();
     let missing: Vec<(String, std::path::PathBuf)> = rows
         .iter()
@@ -43,8 +37,6 @@ pub fn books(host: &dyn SpinesHost, library: &LibraryId) -> ApiResult<Vec<Librar
                 (Some(_), Some(known)) => known,
                 (Some(cover), None) => sampled.get(&cover.file_name()).copied().flatten(),
             };
-            // The ratio of a printed spine: the layout makes the thickness of the book from
-            // it. The cache keeps the size, so no image is read.
             let spine_ratio = row
                 .spine
                 .as_ref()
@@ -54,8 +46,6 @@ pub fn books(host: &dyn SpinesHost, library: &LibraryId) -> ApiResult<Vec<Librar
                 language: row.language,
                 spine_ratio,
                 id: row.id,
-                // The stored author "Unknown" is no author: the book stands after the
-                // authors of its genre.
                 surname: row
                     .authors
                     .first()
@@ -81,7 +71,6 @@ pub fn books(host: &dyn SpinesHost, library: &LibraryId) -> ApiResult<Vec<Librar
         .collect())
 }
 
-/// The year of a stored publication date: `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`.
 fn year(pubdate: &str) -> Option<i32> {
     pubdate.get(..4)?.parse().ok()
 }

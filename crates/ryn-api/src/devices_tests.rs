@@ -13,7 +13,6 @@ fn kindle_backup(device: Option<&str>) -> DeviceBackup {
     }
 }
 
-/// The time of a backup comes from its name, `2026-10-03T20-19-47Z…`, in UTC.
 #[test]
 fn a_backup_gives_the_time_of_its_name() {
     let at = Timestamp::parse_rfc3339("2026-10-03T20:19:47Z");
@@ -25,9 +24,6 @@ fn a_backup_gives_the_time_of_its_name() {
     assert_eq!(backup_time("staging-2026-10-03T20-19-47Z"), None);
 }
 
-/// A backup that names a device is of the e-reader of its kind whose ID starts with those
-/// 8 hexadecimal digits, in any case. A backup that names no device is of no e-reader that
-/// this rule finds.
 #[test]
 fn a_backup_is_of_the_e_reader_whose_id_starts_with_its_device() {
     let id = "1A2B3C4D-5E6F-4000-8000-000000000001";
@@ -60,8 +56,6 @@ fn the_kind_of_a_device_comes_from_its_key() {
     assert_eq!(DeviceFileFormat::Mobi.label(), "MOBI");
 }
 
-/// An Android Tolino has the key `tolino:<id>`. It travels to another Mac by its own
-/// name.
 #[test]
 fn an_android_tolino_has_its_own_key_and_name() {
     assert_eq!(DeviceKind::of_key("tolino:6f1d"), DeviceKind::AndroidTolino);
@@ -72,8 +66,6 @@ fn an_android_tolino_has_its_own_key_and_name() {
     );
 }
 
-/// A device without progress carries none; on an Android Tolino, Readwyn → Device carries
-/// nothing and Device → Readwyn carries the highlights and the notes.
 #[test]
 fn a_direction_carries_only_what_the_device_has() {
     use DeviceFeature as F;

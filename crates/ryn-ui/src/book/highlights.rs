@@ -1,13 +1,3 @@
-//! The highlights of one book, by chapter (`.hlx`), in the Notebook and in the Highlights
-//! tab of the book screen (`BookHighlights.dc.html`): the colour chips, then each chapter
-//! title and its highlights. A highlight is a colour dot and its page, the text marked in
-//! its colour in the reader face, and its note on `well` under it. Under the pointer, a
-//! highlight is a filled card with its actions in the line of its dot. "Show context"
-//! shows the text around the highlight in a card (`NotebookContext.dc.html`); "Add note"
-//! and a click on the note edit the note in place (`NotebookEdit.dc.html`). The
-//! highlights that this copy of the book does not have come last, under "Not found in
-//! this copy".
-
 use std::borrow::Cow;
 
 use ryn_api::{ExportFormat, HighlightColor};
@@ -17,30 +7,22 @@ use ryn_view::reader::source::{Notice, UndoHighlight};
 use crate::notebook::screen::TEXT_MAX;
 use crate::window::prelude::*;
 
-/// The highlight rows of one chapter: the title of the chapter, and for each row its index,
-/// its highlight, and its item of the dialog.
 type ChapterRows<'a> = (
     Option<String>,
     Vec<(usize, Cow<'a, Annotation>, &'a DialogItem)>,
 );
 
-/// The place of the row of a highlight: in the whole list, and in the list of its chapter
-/// (`rows_list`), each from 1 with its count.
 #[derive(Debug, Clone, Copy)]
 struct RowPlace {
     drawn: (usize, usize),
     in_list: (usize, usize),
 }
 
-/// The height of the note editor (`.inp.area` of `NotebookEdit.dc.html`: `min-height:
-/// 76px`), with its edge.
 pub(crate) const NOTE_EDITOR_HEIGHT: f32 = 76.;
 
 impl LibraryWindow {
     pub(crate) fn render_highlights(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let notebook = self.state.screen == Screen::Notebook;
-        // On the book screen, the tab starts 18 px under the tabs: the colour chips, or
-        // the line of a tab without them (`BookHighlights.dc.html`).
         let (Some(dialog), Some(shown)) = (&self.annotations, &self.state.book.highlights) else {
             return ui::sm(t)
                 .when(!notebook, |d| d.mt(px(18.)))
@@ -48,7 +30,6 @@ impl LibraryWindow {
                 .into_any_element();
         };
         let book = shown.book;
-        // After a save, a live status says it: the editor itself is gone.
         let said = dialog.said.clone().map(|(turn, said)| {
             div()
                 .id(("highlights-said", turn))
@@ -79,7 +60,6 @@ impl LibraryWindow {
                 .child(ui::sm(t).child(ryn_text::text!("book-no-highlights")))
                 .into_any_element();
         }
-        // The search narrows the list; the chips count what the search leaves.
         let sections = ryn_view::book::highlight_sections(
             &shown.annotations,
             notebook.then_some((&self.state.notebook.search, book)),
@@ -110,14 +90,9 @@ impl LibraryWindow {
             );
         }
         if !notebook {
-            // Export saves the highlights of the book as the Export of the Notebook does
-            // (`BookHighlightsExport.dc.html`). Its menu names the count and the file of
-            // each format.
             let export_open = self.desk.menu == Some(Menu::NotebookExport);
             let count = shown.annotations.len();
             let export_menu = export_open.then(|| self.highlights_export_menu(t, book, count, cx));
-            // The button says its count, as its menu does ("Export 14 highlights"), and
-            // whether its menu is open.
             let label = ryn_text::text!("notebook-export");
             let export = ui::small_button("highlights-export-button", Kind::Normal, label)
                 .caret()
@@ -164,14 +139,11 @@ impl LibraryWindow {
                 );
         }
         list = list.child(chips);
-        // The page of a highlight is the page that the reader showed it on, while the
-        // reader knows it, also from an earlier session; else the estimate of the core.
         let pages = self.state.highlight_pages(book);
         let total = sections.total();
-        // The rows of each chapter are a list of their own, under the title of the chapter:
-        // Orca counts the place of a row from the nodes of its parent. If the rows share
-        // their parent with the chips, the buttons, and the chapter titles, the only
-        // highlight is "34 of 34".
+        // The rows of each chapter are a list of their own: Orca counts the place of a row from the
+        // nodes of its parent. With the chips and the titles in it, the only highlight is "34 of
+        // 34".
         let mut chapters: Vec<ChapterRows<'_>> = Vec::new();
         for placed in sections.placed {
             let index = placed.index;
@@ -277,8 +249,6 @@ impl LibraryWindow {
         list.into_any_element()
     }
 
-    /// The id of the highlight that shows after highlight `index` in the list, else of the
-    /// one before it: the focus goes there once `index` is deleted.
     pub(crate) fn highlight_beside(&self, index: usize) -> Option<String> {
         let order = self.highlight_order();
         let at = order.iter().position(|i| *i == index)?;
@@ -289,8 +259,6 @@ impl LibraryWindow {
         Some(shown.annotations.get(*beside)?.id.clone())
     }
 
-    /// The indexes of the highlights in the order of the list that shows: the placed
-    /// highlights by chapter, then those that this copy does not have.
     pub(crate) fn highlight_order(&self) -> Vec<usize> {
         let Some(shown) = self.state.book.highlights.as_ref() else {
             return Vec::new();
@@ -309,8 +277,6 @@ impl LibraryWindow {
             .collect()
     }
 
-    /// True if the row of the highlight `index` itself has the focus, not one of its
-    /// actions or its note editor.
     fn highlight_row_focused(&self, index: usize, window: &Window) -> bool {
         self.annotations
             .as_ref()
@@ -318,9 +284,6 @@ impl LibraryWindow {
             .is_some_and(|item| item.row.is_focused(window))
     }
 
-    /// A key on the row of the highlight `index`. ↓ and ↑ move to the next and the
-    /// previous highlight of the list, so a reader does not tab through the actions of
-    /// each one. Return gives the focus to the first action of the highlight.
     fn highlight_row_key(
         &mut self,
         index: usize,
@@ -340,9 +303,6 @@ impl LibraryWindow {
         cx.stop_propagation();
     }
 
-    /// The key of a context menu (Menu, Shift-F10) on a highlight. On the row, the focus
-    /// goes to the first action of the highlight; in an action, the key does nothing. The
-    /// key does not open the menu of the book, which has no action of the highlight.
     fn highlight_menu_key(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.highlight_row_focused(index, window) {
             window.focus_next();
@@ -350,8 +310,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Gives the focus to the row `step` places from the highlight `index` in the list. At
-    /// the start and the end of the list, the focus stays.
     fn focus_highlight_step(
         &mut self,
         index: usize,
@@ -374,9 +332,6 @@ impl LibraryWindow {
         }
     }
 
-    /// One highlight (`.hlx`): the line of its dot, then its text and note, its context
-    /// card, or its note editor. `place` is its place in the whole list and in the list of
-    /// its chapter.
     #[allow(clippy::too_many_arguments)]
     fn render_highlight(
         &self,
@@ -412,8 +367,6 @@ impl LibraryWindow {
                     .rounded_full()
                     .bg(c(colors.swatch(annotation.color))),
             );
-        // The row says its page in words (`view::spoken_page`): a screen reader read the
-        // drawn "~p. 1" as signs, so the drawn page is hidden from it.
         if !notebook && let Some(page) = &page {
             meta = meta.child(ui::sm(t).tnum().a11y_hidden().child(page.clone()));
         }
@@ -448,13 +401,11 @@ impl LibraryWindow {
                 .child(space)
                 .children(self.highlight_actions(t, index, annotation, item, cx));
         } else if !editing {
-            // At rest the actions are clear and out of the flow of the line, so the row
-            // draws as without them, but Shift-Tab from the row after reaches them, as
-            // Tab does from the row. The focus in them shows them. They end at the right
-            // of the space, before the page link of the Notebook: a click goes to each
-            // control under it, and a screen reader presses a control as a click at its
-            // middle. Over the page link, the press "Show in book" also deleted the
-            // highlight.
+            // At rest the actions are clear and out of the flow, so Shift-Tab from the next row
+            // reaches them.
+            // They must not cover the page link of the Notebook: a screen reader presses a control
+            // as a click at its middle, and the click goes to each control under it. The press
+            // "Show in book" would also delete the highlight.
             let mut space = space.relative();
             space.style().align_self = Some(gpui::AlignItems::Stretch);
             meta = meta.child(
@@ -474,9 +425,6 @@ impl LibraryWindow {
         } else {
             meta = meta.child(space);
         }
-        // In the Notebook, the page of a highlight that the book shows is a link to it at
-        // all times, with the tooltip "Show in book" (`Notebook.dc.html`): the actions
-        // show only under the pointer or the focus.
         let in_book = self.highlight_book().filter(|_| annotation.shows_in_book());
         if notebook && let Some(page) = page {
             meta = match in_book {
@@ -495,7 +443,6 @@ impl LibraryWindow {
                             })),
                     )
                 }
-                // The row says its page to a screen reader.
                 None => meta.child(
                     ui::sm(t)
                         .tnum()
@@ -506,13 +453,6 @@ impl LibraryWindow {
                 ),
             };
         }
-        // Tab reaches the row: its actions show while the focus is in it, as under the
-        // pointer. A screen reader hears the text, then the colour, the page, and the note,
-        // and the place of the highlight in the list. The focus comes back to the row after
-        // its note editor closes (`DialogItem::row`). ↓ and ↑ move between the rows;
-        // Return and the key of a context menu go to the actions (`highlight_row_key`).
-        // The first row of the list also says these keys. The row gives its place in the
-        // list of its chapter, as Orca counts it.
         let (at, count) = place.in_list;
         let mut row = div()
             .id(("highlight", index))
@@ -561,8 +501,6 @@ impl LibraryWindow {
                         }))
                 })),
         };
-        // At rest, a hairline over the highlight (and under the last one). Under the
-        // pointer, a filled card that reaches 16 px past the column (`.hlx.hv`).
         let row = if hovered {
             row.mx(px(-16.))
                 .px(px(16.))
@@ -580,7 +518,6 @@ impl LibraryWindow {
         }))
     }
 
-    /// The keyboard focus goes into the row `index` (`on`) or leaves it.
     fn focus_highlight_row(&mut self, index: usize, on: bool, cx: &mut Context<Self>) {
         let now = if on {
             Some(index)
@@ -595,7 +532,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The pointer goes into the row `index` (`on`) or leaves it.
     fn hover_highlight_row(&mut self, index: usize, on: bool, cx: &mut Context<Self>) {
         let now = if on {
             Some(index)
@@ -618,8 +554,6 @@ impl LibraryWindow {
         item: &DialogItem,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        // Each action names its highlight for a screen reader: "Copy: “The log book lay
-        // open on…”". The label shows only "Copy".
         let named = |action: &str| {
             gpui::A11y::labeled(
                 gpui::Role::Button,
@@ -666,9 +600,6 @@ impl LibraryWindow {
                 }))
                 .into_any_element(),
         ];
-        // On the page of a book, the colour of a highlight changes in its row
-        // (`BookHighlightsColour.dc.html`), not only in the reader. The button says the
-        // colour, and its menu opens on it.
         if self.state.screen != Screen::Notebook {
             let open = self.desk.menu == Some(Menu::HighlightColour(index));
             let label = ryn_view::book::highlights::colour_label(annotation.color);
@@ -725,7 +656,6 @@ impl LibraryWindow {
                 .icon_px(14.)
                 .tooltip(ryn_text::text!("book-delete-highlight"))
                 .build(t)
-                // A highlight with a note says that the note goes too.
                 .a11y(named(if annotation.note.is_some() {
                     ryn_text::text!("book-delete-highlight-and-note")
                 } else {
@@ -742,8 +672,6 @@ impl LibraryWindow {
         acts
     }
 
-    /// The Export menu of the Highlights tab (`BookHighlightsExport.dc.html`): its heading
-    /// and name "Export 14 highlights", then each format with the name of its file.
     fn highlights_export_menu(
         &self,
         t: &Theme,
@@ -780,8 +708,6 @@ impl LibraryWindow {
         menu.into_any_element()
     }
 
-    /// Exports every highlight of `book` in `format`, also while a colour chip narrows the
-    /// list, as "Copy all" does: the Export of the Notebook.
     pub(crate) fn export_book_highlights(
         &mut self,
         book: BookId,
@@ -796,8 +722,6 @@ impl LibraryWindow {
         self.export_highlights_with(request, cx);
     }
 
-    /// The colour menu of the highlight `index` (`BookHighlightsColour.dc.html`): the four
-    /// colours as radio items with their dot. It opens on `current`.
     fn highlight_colour_menu(
         &self,
         t: &Theme,
@@ -835,9 +759,6 @@ impl LibraryWindow {
         menu.into_any_element()
     }
 
-    /// Gives the highlight `index` the colour `colour`, and says it once it is stored ("The
-    /// highlight is now Pink"). The menu closes, and the focus goes back to the colour
-    /// button. The same colour stores nothing.
     pub fn set_highlight_colour(
         &mut self,
         index: usize,
@@ -868,7 +789,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The note editor in place (`.inp.area.focus`), then the hint, Cancel, and Save note.
     fn note_editor(
         &self,
         t: &Theme,
@@ -877,9 +797,6 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         div()
-            // Escape in the editor, or on Cancel or Save note, closes the editor without a
-            // save, and the focus goes back to the row. On the book screen it does not
-            // close the whole list.
             .on_action(cx.listener(move |this, _: &CloseDialog, window, cx| {
                 this.cancel_annotation_edit(index, window, cx)
             }))
@@ -898,8 +815,6 @@ impl LibraryWindow {
                     .child(editor.clone()),
             )
             .child(
-                // The hint, then Cancel and Save note at the right (`NotebookEdit.dc.html`).
-                // A long hint wraps beside the buttons, and the buttons stay together.
                 div()
                     .flex()
                     .items_center()
@@ -951,9 +866,6 @@ impl LibraryWindow {
             )
     }
 
-    /// "Open in Notebook": the Notebook shows the highlights of `book`, and the focus goes
-    /// to its view "Highlights". The button that had the focus is gone, and the focus fell
-    /// to the window: Tab then started at the top of the sidebar.
     pub fn open_in_notebook(&mut self, book: BookId, window: &mut Window, cx: &mut Context<Self>) {
         self.state.open_in_notebook(book);
         self.go(Screen::Notebook, cx);
@@ -961,10 +873,6 @@ impl LibraryWindow {
         window.focus(&self.notebook.tabs);
     }
 
-    /// "Open in Notebook" of the tab Highlights of the reader
-    /// (`crate::reader::contents::OpenInNotebook`, `ReaderHighlights.dc.html`): the book
-    /// closes, and the Notebook shows its highlights, with the focus on its view
-    /// "Highlights", as "Open in Notebook" of the page of a book does.
     pub(crate) fn notebook_from_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(reader) = self.reader.clone() else {
             return;
@@ -981,9 +889,6 @@ impl LibraryWindow {
         self.open_in_notebook(book, window, cx);
     }
 
-    /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
-    /// the toast says why and keeps Undo, as the toast of the reader does. An Undo that waits
-    /// shows after the reply, so that the busy line does not hide its toast.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
         let Some(undo) = self.state.book.take_undo() else {
             return;
@@ -1006,8 +911,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The reader closed, or another reader took its place: the window offers each Undo that
-    /// its toasts had, the newest first.
     pub(crate) fn take_reader_undos(
         &mut self,
         reader: &Entity<ReaderView>,
@@ -1032,9 +935,8 @@ impl LibraryWindow {
         }
     }
 
-    /// An Undo that the user pressed in a reader ended after that reader closed. If it failed,
-    /// the reader that shows now offers it again, else the window. A comic has no Undo in its
-    /// toast: it says the error, and the window offers the Undo when the comic closes.
+    /// A comic has no Undo in its toast: it says the error, and the window offers the Undo when the
+    /// comic closes.
     pub(crate) fn undo_ended_after_close(
         &mut self,
         undo: Box<UndoHighlight>,
@@ -1061,7 +963,6 @@ impl LibraryWindow {
         self.show_undo(undo.delete, Some(error.to_owned()), cx);
     }
 
-    /// The Undo of the toast after a delete (`.toast .btn`), while that toast shows.
     pub(crate) fn toast_undo(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         if !self.state.undo_offered(self.desk.message_seq) {
             return None;
@@ -1075,18 +976,12 @@ impl LibraryWindow {
     }
 }
 
-/// The button Undo of the toast after a delete of a highlight: in the window
-/// (`NotebookEdit.dc.html`) and in the reader (`ReaderHighlightDeleted.dc.html`).
 pub(crate) fn undo_button(t: &Theme) -> Stateful<Div> {
     ui::small_button("undo-delete", Kind::Normal, ryn_text::text!("book-undo"))
         .build(t)
         .debug_selector(|| "undo-delete".into())
 }
 
-/// A chapter title (`.chap`): 12.5/17 600 in `ink-2`, 22 px over it and 6 px under it.
-/// A long title wraps.
-/// The list of the rows of the highlights of one chapter, for a screen reader: it holds
-/// only the rows. It draws nothing of its own.
 fn rows_list() -> Div {
     div()
         .flex()
@@ -1105,7 +1000,6 @@ fn chapter(t: &Theme, text: &str) -> Div {
         .child(text.to_owned())
 }
 
-/// The highlighted text (`.quote`): Literata 17/29 in `reader-ink`, marked in its colour.
 fn quote(t: &Theme, item: &DialogItem) -> Div {
     div()
         .max_w(px(TEXT_MAX))
@@ -1116,9 +1010,8 @@ fn quote(t: &Theme, item: &DialogItem) -> Div {
         .child(item.quote.clone())
 }
 
-/// A note (`.note`): the note icon and the text, 10 px by 12 px in, on `well`. The box
-/// is a block with the icon placed in its left padding: a text in a flex row can get no
-/// width, and then wraps at every letter (`TextInput`).
+/// A block with the icon in its left padding: a multi-line `TextInput` in a flex row can get no
+/// width, and then wraps at every letter.
 fn note_box(t: &Theme, note: Entity<TextInput>) -> Div {
     div()
         .relative()
@@ -1140,10 +1033,6 @@ fn note_box(t: &Theme, note: Entity<TextInput>) -> Div {
         .child(note)
 }
 
-/// The context card (`.ctx`): the text around the highlight in Literata 15.5/26 in
-/// `ink-2`, the highlight marked in `reader-ink`, the note right under the highlight,
-/// the rest of the context, and the footnotes under a hairline. The card replaces the
-/// highlight and its note, so no text shows twice.
 fn context_card(t: &Theme, item: &DialogItem, context: &ContextView) -> Div {
     let colors = &t.colors;
     let footnotes = (!context.footnotes.is_empty()).then(|| {
@@ -1186,8 +1075,7 @@ fn context_card(t: &Theme, item: &DialogItem, context: &ContextView) -> Div {
         .text_size(px(15.5))
         .line_height(px(26.))
         .text_color(c(colors.ink_2))
-        // Each paragraph is a block that fills the card: a multi-line `TextInput` as a flex
-        // item can get no width and wrap at each letter.
+        // Each text is in a block that fills the card: see `note_box`.
         .child(
             div()
                 .debug_selector(|| "highlight-context-lead".into())

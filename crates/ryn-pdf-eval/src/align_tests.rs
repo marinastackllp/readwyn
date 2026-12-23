@@ -40,9 +40,6 @@ fn anchors_unique_words_in_long_texts() {
 
 #[test]
 fn a_moved_unique_word_costs_two_edits() {
-    // "248" is unique, but it moved: a true edit distance deletes and inserts it.
-    // A page number that the reference has inside a word, and the output at another
-    // place: the unique "248" must not anchor the alignment.
     let reference = ids("und die der und Hut und die der rich pg 248 tigen und die der und");
     let output = ids("und die 248 der und Hut und die der richtigen und die der und");
     let mut exact = Alignment {
@@ -55,8 +52,6 @@ fn a_moved_unique_word_costs_two_edits() {
 
 #[test]
 fn a_moved_heading_in_a_long_text_costs_its_words_twice() {
-    // 8,000 words: too many for one table. Four words move from after a block of
-    // 300 words to before it.
     let text: Vec<String> = (0..8000).map(|i| format!("w{}", i % 3000)).collect();
     let mut reference: Vec<String> = text.clone();
     reference.extend((0..300).map(|i| format!("entry{i} x")));

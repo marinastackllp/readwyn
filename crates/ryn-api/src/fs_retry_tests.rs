@@ -71,8 +71,6 @@ fn a_rename_and_a_delete_work_on_a_free_file() {
     assert!(!dir.path().join("d").exists());
 }
 
-/// A rename onto a name that is taken, also by an empty folder, fails with
-/// `AlreadyExists` and changes nothing; a rename onto a free name works.
 #[test]
 fn a_new_rename_never_replaces_an_entry() {
     let root = tempfile::tempdir().unwrap();
@@ -90,8 +88,6 @@ fn a_new_rename_never_replaces_an_entry() {
     assert!(free.join("a").is_file() && !from.exists());
 }
 
-/// The call of the system itself (not the check before it) never replaces a folder or a
-/// file at `to`, and a taken name gives `AlreadyExists`.
 #[test]
 fn the_rename_of_the_system_never_replaces_a_folder_or_a_file() {
     let root = tempfile::tempdir().unwrap();
@@ -111,7 +107,6 @@ fn the_rename_of_the_system_never_replaces_a_folder_or_a_file() {
     assert_eq!(std::fs::read(&file).unwrap(), b"f");
 }
 
-/// A rename to a path longer than `MAX_PATH` works on Windows, also where long paths are off.
 #[cfg(windows)]
 #[test]
 fn a_new_rename_takes_a_long_path() {
@@ -125,9 +120,6 @@ fn a_new_rename_takes_a_long_path() {
     assert!(to.is_dir() && !from.exists());
 }
 
-/// The prefix of a long path for a call of Win32, as `std::fs` gives it: none below 247
-/// characters, `\\?\` from 247 on, `\\?\UNC\` for a UNC path, `\\?\` in place of `\\.\`,
-/// and no second prefix.
 #[cfg(windows)]
 #[test]
 fn a_long_path_gets_the_prefix_of_its_form() {

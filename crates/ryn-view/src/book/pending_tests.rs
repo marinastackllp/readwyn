@@ -4,7 +4,6 @@ use super::super::tests::middlemarch;
 use super::*;
 use ryn_api::{ApiError, Backend, ErrorKind, Facets, PartialBackend, SeriesGroup};
 
-/// A backend that stores each change.
 struct Stores;
 
 impl PartialBackend for Stores {
@@ -22,7 +21,6 @@ impl PartialBackend for Stores {
     }
 }
 
-/// A backend that refuses each change, as for a Guest Mac.
 struct Refuses;
 
 fn refusal() -> ApiError {
@@ -55,8 +53,6 @@ fn emma() -> BookRow {
     row
 }
 
-/// A state whose book screen shows Middlemarch (book 1 of library "a": rating 8, status
-/// Reading, no shelf, 22.3 %), and whose list holds Middlemarch and Emma.
 fn shows_middlemarch() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(library());
@@ -76,8 +72,6 @@ fn listed_row(state: &ViewState, book: BookId) -> &BookRow {
         .expect("a row of the book")
 }
 
-/// Sends `request` to `backend`, as the front end does off the UI thread, and applies the
-/// reply.
 fn reply(
     state: &mut ViewState,
     backend: &dyn Backend,
@@ -87,8 +81,6 @@ fn reply(
     state.apply_field_change(request, result)
 }
 
-/// The change shows in the detail and in the row at once, and is pending. A stored change
-/// stays and is no longer pending; the toast says nothing.
 fn check_stored<T: PartialEq + Debug>(change: BookChange, read: fn(&BookRow) -> T, after: T) {
     let mut state = shows_middlemarch();
     let field = change.field();
@@ -106,12 +98,9 @@ fn check_stored<T: PartialEq + Debug>(change: BookChange, read: fn(&BookRow) -> 
     assert_eq!(read(listed_row(&state, BookId(1))), after);
     assert!(!state.is_pending(BookId(1), &field));
     assert_eq!(state.notices.message, None);
-    // The other book of the list keeps its value.
     assert_eq!(read(listed_row(&state, BookId(2))), read(&emma()));
 }
 
-/// The change shows at once. A refused change shows the value from before again in the
-/// detail and in the row, is no longer pending, and the error toast names the book.
 fn check_refused<T: PartialEq + Debug>(
     change: BookChange,
     read: fn(&BookRow) -> T,
@@ -191,7 +180,6 @@ fn a_shelf_change_shows_at_once_and_stays_once_stored() {
         |r| r.shelves.clone(),
         vec!["Victorian".to_owned()],
     );
-    // A shelf that the book is on goes.
     let mut state = shows_middlemarch();
     if let Some(detail) = state.book.detail.as_mut() {
         detail.row.shelves = vec!["Victorian".into(), "Classics".into()];
@@ -227,7 +215,6 @@ fn a_refused_shelf_change_shows_the_shelves_from_before_and_the_toast_names_the_
         message.starts_with("Middlemarch was not added to Victorian."),
         "{message}"
     );
-    // A refused removal puts the book back on the shelf.
     let mut state = shows_middlemarch();
     for row in ryn_api::book_rows_mut(&mut state.library.rows) {
         row.shelves = vec!["Victorian".into()];
@@ -278,8 +265,6 @@ fn a_refused_progress_shows_the_progress_from_before_and_the_toast_names_the_boo
     );
 }
 
-/// Two quick ratings: the refusal of the first one comes after the second one began. It
-/// changes nothing on screen, and gives no toast.
 #[test]
 fn the_reply_of_an_older_change_of_the_same_field_changes_nothing() {
     let mut state = shows_middlemarch();
@@ -305,8 +290,6 @@ fn the_reply_of_an_older_change_of_the_same_field_changes_nothing() {
     assert!(!state.is_pending(BookId(1), &BookField::Rating));
 }
 
-/// The first of two quick ratings is stored, the second refused: the page shows the
-/// stored first rating, not the rating from before both.
 #[test]
 fn a_refusal_shows_the_last_value_that_the_library_stored() {
     let mut state = shows_middlemarch();
@@ -329,9 +312,6 @@ fn a_refusal_shows_the_last_value_that_the_library_stored() {
     assert_eq!(listed_row(&state, BookId(1)).rating, Some(3));
 }
 
-/// A load of the detail or of the list that the library answered before the change
-/// stored it does not show the old value again. Once the change is stored, a load shows
-/// what the library holds.
 #[test]
 fn a_reload_during_a_pending_change_keeps_the_new_value() {
     let mut state = shows_middlemarch();
@@ -354,8 +334,6 @@ fn a_reload_during_a_pending_change_keeps_the_new_value() {
     assert_eq!(detail_row(&state).rating, Some(8));
 }
 
-/// The rows of a series that the list groups show the change, and take the value from
-/// before after a refusal.
 #[test]
 fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
     let mut state = shows_middlemarch();
@@ -385,8 +363,6 @@ fn a_change_shows_in_the_row_of_a_book_in_a_series_group() {
     );
 }
 
-/// After a switch of the library, the replies of the library before are stale: they change
-/// nothing in the new library, whose book 1 is another book. A refusal gives its toast.
 #[test]
 fn a_switch_of_the_library_makes_the_replies_of_its_changes_stale() {
     let mut state = shows_middlemarch();
@@ -416,7 +392,6 @@ fn no_change_begins_without_a_selected_book() {
     assert_eq!(detail_row(&state).rating, Some(8));
 }
 
-/// The action sends each change to its call of the backend.
 #[test]
 fn each_change_goes_to_its_call_of_the_backend() {
     #[derive(Default)]

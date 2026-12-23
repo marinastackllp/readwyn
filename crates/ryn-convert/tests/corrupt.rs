@@ -1,10 +1,3 @@
-//! A corrupt file gives the defined fallback, and the converter does not crash.
-//!
-//! The fallback: the conversion returns an error, and import keeps the original file
-//! without a converted EPUB 3 (`crates/ryn-core/tests/checks/conversion.rs`). For a combo file
-//! whose KF8 part is corrupt, the conversion uses the MOBI 6 part and says so in its
-//! notes.
-
 mod support;
 
 use ryn_convert::{ConvertError, SourceKind, convert};
@@ -32,7 +25,6 @@ fn fixture_epub(dir: &std::path::Path) -> std::path::PathBuf {
     path
 }
 
-/// Variants of a file: truncated at many lengths, and with bytes changed.
 fn variants(bytes: &[u8], seed: u64) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for k in 1..24 {
@@ -47,7 +39,6 @@ fn variants(bytes: &[u8], seed: u64) -> Vec<Vec<u8>> {
         }
         out.push(v);
     }
-    // The record list: offsets past the end, and out of order.
     if bytes.len() > 100 {
         let mut v = bytes.to_vec();
         v[86..90].copy_from_slice(&u32::MAX.to_be_bytes());
@@ -99,7 +90,6 @@ fn corrupt_kf8_combo_epub_and_oeb_files_never_crash() {
     assert!(convert(&azw3).is_ok());
     assert_no_crash("AZW3", &azw3, 11);
     assert_no_crash("combo", &combo, 13);
-    // EPUB 2: the fixture is EPUB 3, so make it say 2.0.
     let files = ryn_convert_fixture_epub2(&std::fs::read(&epub).unwrap());
     assert!(matches!(
         ryn_convert::classify(&files),
@@ -146,7 +136,6 @@ fn a_combo_file_with_a_corrupt_kf8_part_uses_the_mobi6_part() {
     let mut combo = std::fs::read(Writer::Calibre.write(Output::Combo, &epub).unwrap()).unwrap();
     let whole = convert(&combo).unwrap();
     assert!(whole.notes.is_empty());
-    // Damage the KF8 record 0: its MOBI header is gone.
     let count = u16::from_be_bytes([combo[76], combo[77]]) as usize;
     let offset =
         |i: usize| u32::from_be_bytes(combo[78 + i * 8..82 + i * 8].try_into().unwrap()) as usize;

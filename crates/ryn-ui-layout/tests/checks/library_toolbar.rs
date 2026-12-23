@@ -1,7 +1,3 @@
-//! The toolbar of the library and its row of controls: the line after an add beside the
-//! controls (`LibraryAdded.dc.html`), a click on a control over the open Filter panel, and
-//! the arrow of "Add books" with its menu (`LibraryAddMenu.dc.html`).
-
 use crate::common;
 
 use common::*;
@@ -10,8 +6,6 @@ use ryn_api::*;
 use ryn_ui::window::Menu;
 use ryn_view::state::{Layout, Screen};
 
-/// After an add, Filter, Sort, and the view buttons stay, and the line "Sorted by date
-/// added, newest first" stands 10 px left of Filter, on its line (owner, 2026-12-02).
 #[test]
 fn after_an_add_the_line_stands_beside_the_controls_that_stay() {
     let mut cx = TestAppContext::single();
@@ -29,15 +23,12 @@ fn after_an_add_the_line_stands_beside_the_controls_that_stay() {
     assert_eq!(f(filter.left() - line.right()), 10., "{line:?} {filter:?}");
     assert_eq!(f(sort.left() - filter.right()), 10., "{filter:?} {sort:?}");
     assert!(grid.left() > sort.right(), "{sort:?} {grid:?}");
-    // The line is centred on the row of the buttons.
     assert!(
         (f(line.center().y) - f(filter.center().y)).abs() <= 0.5,
         "{line:?} beside {filter:?}"
     );
 }
 
-/// With the Filter panel open, one click on Sort closes the panel and opens the Sort menu
-/// (owner, 2026-12-02).
 #[test]
 fn a_click_on_sort_over_the_filter_panel_opens_the_sort_menu() {
     let mut cx = TestAppContext::single();
@@ -48,7 +39,6 @@ fn a_click_on_sort_over_the_filter_panel_opens_the_sort_menu() {
     assert_eq!(view.read_with(vcx, |v, _| v.desk.menu), Some(Menu::Sort));
 }
 
-/// With the Filter panel open, one click on List closes the panel and shows the list.
 #[test]
 fn a_click_on_a_view_over_the_filter_panel_closes_it_and_changes_the_view() {
     let mut cx = TestAppContext::single();
@@ -60,8 +50,6 @@ fn a_click_on_a_view_over_the_filter_panel_closes_it_and_changes_the_view() {
     assert_eq!(layout, Layout::List);
 }
 
-/// A click on Filter while its panel is open only closes the panel, and a click on the
-/// books under the panel's backdrop does nothing else.
 #[test]
 fn a_click_on_filter_over_its_open_panel_closes_it() {
     let mut cx = TestAppContext::single();
@@ -76,9 +64,6 @@ fn a_click_on_filter_over_its_open_panel_closes_it() {
     assert_eq!(screen, Screen::Library, "the book did not open");
 }
 
-/// "Add books" has a small arrow, 1 px to its right, as high as the button and square
-/// (`.split`, `.btn-ic`). The arrow opens a menu under it, at its right edge, with
-/// "Choose files…" and "Import from calibre…" (owner, 2026-12-02).
 #[test]
 fn the_arrow_of_add_books_opens_the_menu_of_the_ways_to_add_books() {
     let mut cx = TestAppContext::single();
@@ -96,7 +81,6 @@ fn the_arrow_of_add_books_opens_the_menu_of_the_ways_to_add_books() {
     let menu = bounds(vcx, "add-books-menu");
     assert_eq!(f(menu.top()), f(arrow.top()) + 38., "{menu:?}");
     assert_eq!(f(menu.right()), f(arrow.right()), "{menu:?}");
-    // 220 px, or the width of its widest item: the text of these tests is wider than Geist.
     assert!(f(menu.size.width) >= 220., "{menu:?}");
     let files = bounds(vcx, "add-choose-files");
     let import = bounds(vcx, "add-import-calibre");

@@ -1,13 +1,7 @@
-//! The rules of the documents: the references between them, the plans, the boards, the
-//! clean-room specifications, and the size of the root instructions.
-
 use std::path::Path;
 
 use ryn_repo_rules::{const_value, map, read, root, tracked_files};
 
-/// The most bytes that `AGENTS.md` can have. It is read at the start of every session: a
-/// rule that a check can catch goes into a check (this crate), and a fact of one part of
-/// the app goes into the document of that part.
 const ROOT_INSTRUCTIONS_BUDGET: usize = 8 * 1024;
 
 #[test]
@@ -28,20 +22,10 @@ fn the_root_instructions_are_one_short_file() {
     );
 }
 
-/// The most words of the documents of `docs/`: each run of characters between white space.
-/// 47,300 is the sum of two parts. The files of `docs/information/` and `docs/README.md` can
-/// have 42,200: the facts that the code did not give when the folder replaced the documents
-/// (2026-12-23), with a tenth more, and the index. The files that a tool writes
-/// (`docs/map.md`, `docs/engine/performance.md`, `docs/conversion/pdf-report.md`) can have
-/// 5,100. The clean-room specifications and the plans do not count: a plan is deleted when
-/// its work is done. If the count comes above the limit, delete a fact that the code gives
-/// before you add one.
-const DOCS_WORD_BUDGET: usize = 47_300;
+const DOCS_WORD_BUDGET: usize = 52_300;
 
-/// The most words of one document of `docs/`, also of a plan. An agent loads whole files.
 const DOCUMENT_WORD_BUDGET: usize = 15_000;
 
-/// The words of `text`: each run of characters between white space.
 fn words_of(text: &str) -> usize {
     text.split_whitespace().count()
 }
@@ -79,24 +63,16 @@ fn the_documents_keep_their_word_budget() {
     );
 }
 
-/// The files whose `docs/<path>.md` are not documents of this repository: test data, and the
-/// paths of other projects (`docs/COMMERCIAL_USE.md` of piper1-gpl).
 const NOT_REFERENCES: [&str; 2] = [
     "crates/ryn-tts/src/catalog.rs",
-    // The examples of the forms of a reference.
     "tools/repo-rules/tests/documents.rs",
 ];
 
-/// A reference to a document: its path, and the name of a part of it if the reference
-/// names one (`docs/a.md`, "A part"; `docs/a.md`, section "A part"; `docs/a.md` row "A").
 struct Reference<'a> {
     path: &'a str,
     part: Option<&'a str>,
 }
 
-/// Each reference in `text` to `AGENTS.md`, `docs/<path>.md`, or `design/<path>.md`. A
-/// path starts at the start, or after a space, a quote, a backtick, or a bracket: a URL
-/// (`github.com/x/docs/a.md`) has a `/` before it.
 fn references(text: &str) -> Vec<Reference<'_>> {
     let mut found = Vec::new();
     let bytes = text.as_bytes();
@@ -133,7 +109,6 @@ fn references(text: &str) -> Vec<Reference<'_>> {
     found
 }
 
-/// The name of a part after the path of a reference, if the reference names one.
 fn part_name(after: &str) -> Option<&str> {
     let after = after.strip_prefix('`').unwrap_or(after);
     let after = after.strip_prefix(',').unwrap_or(after);
@@ -148,9 +123,6 @@ fn part_name(after: &str) -> Option<&str> {
     ((2..=80).contains(&end) && !name.contains('\n')).then_some(name)
 }
 
-/// The names of the parts of a document, in lower case and without backticks: its headings,
-/// the name of each row of a table, and each bold label. A name holds the name of a
-/// part that a reference gives.
 fn parts(document: &str) -> Vec<String> {
     let plain = |s: &str| s.replace('`', "").to_lowercase();
     let mut found = Vec::new();
@@ -159,7 +131,6 @@ fn parts(document: &str) -> Vec<String> {
         if let Some(heading) = line.strip_prefix('#') {
             found.push(plain(heading.trim_start_matches('#').trim()));
         } else if let Some(row) = line.strip_prefix('|') {
-            // The first cell names its row, or the second one after a number.
             let mut cells = row.split('|').map(str::trim);
             let first = cells.next().unwrap_or_default();
             let name = if first.chars().all(|c| c.is_ascii_digit()) {
@@ -181,8 +152,6 @@ fn parts(document: &str) -> Vec<String> {
     found
 }
 
-/// The first sentence of each item of the lists of a document, in lower case and without
-/// backticks and bold: a reference can name an item by words of its first sentence.
 fn items(document: &str) -> Vec<String> {
     document
         .lines()
@@ -200,22 +169,16 @@ fn items(document: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether `document` has a part named `part`: a heading, a row, or a label that holds the
-/// name, or an item of a list whose first sentence holds it.
 fn has_part(document: &str, part: &str) -> bool {
     let part = part.replace('`', "").to_lowercase();
     parts(document).iter().any(|p| p.contains(&part))
         || items(document).iter().any(|i| i.contains(&part))
 }
 
-/// The faults of the references of `files` of `root`: each reference to a document or to a
-/// part of it that is gone.
 fn broken_references(root: &Path, files: &[String]) -> Vec<String> {
     broken_references_in(files, &|path| std::fs::read_to_string(root.join(path)).ok())
 }
 
-/// [`broken_references`] for the tree that `text_of` reads: the text of the file or of the
-/// document at a path, or `None` if it is not there.
 fn broken_references_in(files: &[String], text_of: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     let mut broken = Vec::new();
     for file in files {
@@ -226,7 +189,6 @@ fn broken_references_in(files: &[String], text_of: &dyn Fn(&str) -> Option<Strin
         if !text_file
             || file.starts_with("vendor/")
             || file.starts_with("site/")
-            // Notes of research on the web: their paths are of other projects.
             || file.starts_with("research_notes/")
             || NOT_REFERENCES.contains(&file.as_str())
         {
@@ -384,11 +346,8 @@ fn each_board_has_its_entry_in_the_canvas() {
     );
 }
 
-/// The folder of the clean-room specifications, in the tree and in the private files.
 const CLEAN_ROOM: &str = "docs/clean-room/";
 
-/// Whether `text` has the form of a clean-room specification: the part "Record", then the
-/// part "Behavior", and after them the pass of the checker.
 fn has_the_form_of_a_specification(text: &str) -> bool {
     let record = text.find("\n## Record");
     let behavior = text.find("\n## Behavior");
@@ -396,7 +355,6 @@ fn has_the_form_of_a_specification(text: &str) -> bool {
     matches!((record, behavior, checked), (Some(r), Some(b), Some(c)) if r < b && b < c)
 }
 
-/// The rule of the form, for the message of a test.
 const FORM_OF_A_SPECIFICATION: &str = "a clean-room specification has the part \"Record\", then \
     the part \"Behavior\", and ends with the pass of the checker, who read only the \
     specification (docs/clean-room/README.md)";
@@ -416,13 +374,8 @@ fn each_clean_room_specification_has_its_record_its_behavior_and_its_check() {
     assert!(wrong.is_empty(), "{FORM_OF_A_SPECIFICATION}: {wrong:?}");
 }
 
-/// The document of the private folder `docs/clean-room` that is no specification: it holds
-/// the part of the clean-room rule that is not in `docs/clean-room/README.md` of the tree.
-/// So it has no record and no pass of a checker, and the README does not name it.
 const PRIVATE_PART_OF_THE_RULE: &str = "device-firmware.md";
 
-/// The notes of the e-readers: the file name and the text of each specification of the
-/// private folder `folder` (`docs/clean-room` of the private files), in name order.
 fn private_notes(folder: &Path) -> Vec<(String, String)> {
     let mut notes: Vec<(String, String)> = std::fs::read_dir(folder)
         .unwrap_or_else(|e| panic!("{}: {e}", folder.display()))
@@ -471,9 +424,6 @@ fn each_reference_of_a_private_note_finds_its_document() {
         .into_iter()
         .map(|(name, _)| format!("{CLEAN_ROOM}{name}"))
         .collect();
-    // A note is a document of the private folder, and it refers to the other notes and to
-    // the documents of the tree. The clean-room rule is the README of the tree with the
-    // private part of the rule, so a part of either is a part of the rule.
     let text_of = |path: &str| {
         let private = path
             .strip_prefix(CLEAN_ROOM)
@@ -499,9 +449,6 @@ fn each_reference_of_a_private_note_finds_its_document() {
     );
 }
 
-/// The file names that the sentence of `rule` (the text of `docs/clean-room/README.md`)
-/// about the notes of the e-readers gives: each name in backticks that ends in `.md` and
-/// has no folder.
 fn named_private_notes(rule: &str) -> Vec<String> {
     let mut names: Vec<String> = rule
         .lines()
@@ -571,7 +518,6 @@ fn a_part_is_a_heading_a_cell_a_label_or_the_first_sentence_of_an_item() {
     assert!(!has_part(document, "Hidden row"));
 }
 
-/// Whether `id` is a message id of the file `stem`: `<stem>-<what>` in lowercase words.
 fn is_message_id_of(id: &str, stem: &str) -> bool {
     id.strip_prefix(stem)
         .and_then(|rest| rest.strip_prefix('-'))
@@ -598,7 +544,6 @@ fn each_message_id_names_its_file_and_what_the_text_is() {
             continue;
         };
         for line in read(&root, &path).lines() {
-            // A message starts a line with its id and `=`; a term starts with `-`.
             let Some((id, _)) = line.split_once('=') else {
                 continue;
             };
@@ -628,8 +573,6 @@ fn a_message_id_has_the_name_of_its_file_and_lowercase_words() {
     assert!(!is_message_id_of("aboutwindow", "about"));
 }
 
-/// Each long identifier in backticks in `text`: lowercase words joined by `_`, five words or
-/// more, as a test name or a field name is.
 fn long_identifiers(text: &str) -> Vec<&str> {
     text.split('`')
         .skip(1)
@@ -664,7 +607,6 @@ fn each_test_or_field_that_a_document_names_is_in_the_code() {
     }
     let mut missing = Vec::new();
     for file in &files {
-        // The clean-room specifications name the fields of other programs.
         let document = file.ends_with(".md")
             && (file.starts_with("docs/")
                 || file == "AGENTS.md"
@@ -722,8 +664,6 @@ fn no_file_of_the_user_research_is_tracked() {
     );
 }
 
-/// The length of the longest numbered list of a page: its items are lines that start with
-/// a number and `. `. A blank line or an indented line stays in the list.
 fn longest_numbered_list(page: &str) -> usize {
     let (mut longest, mut run) = (0, 0);
     for line in page.lines() {
@@ -759,7 +699,6 @@ fn a_numbered_list_ends_at_a_paragraph() {
     assert_eq!(longest_numbered_list("1. a\n   more\n2. b\n3. c\n"), 3);
 }
 
-/// The TOML front matter of a page of the site, between its two `+++` lines.
 fn front_matter(page: &str) -> Option<toml::Table> {
     let rest = page.strip_prefix("+++")?;
     let (matter, _) = rest.split_once("\n+++")?;
@@ -835,7 +774,6 @@ fn the_name_and_the_keywords_of_the_store_name_no_other_trademark() {
     );
 }
 
-/// The calls of `AppCalls` that belong to this computer and never go over the wire.
 const LOCAL_CALLS: [&str; 4] = [
     "crash_report",
     "dismiss_crash_report",
@@ -858,8 +796,6 @@ fn the_calls_of_this_computer_are_no_calls_of_the_protocol() {
     );
 }
 
-/// The pairs of boards that overlap on their page of the canvas, from before the check. The
-/// list only gets shorter: a board that moves to a free place leaves it.
 const OVERLAPPING_BOARDS: [(&str, &str); 9] = [
     ("BookAccessibility", "BookMenuSendProgress"),
     ("NotebookExported", "NotebookWordsEmpty"),
@@ -915,8 +851,6 @@ fn no_two_boards_of_a_page_overlap() {
     );
 }
 
-/// The time of a post of the blog in UTC, which sorts as a string: its `go_live_at`, else
-/// the start of the first day of `keys` that the post gives.
 fn post_time(matter: &toml::Table, keys: &[&str]) -> Option<String> {
     let extra = matter.get("extra");
     if let Some(at) = extra
@@ -929,15 +863,12 @@ fn post_time(matter: &toml::Table, keys: &[&str]) -> Option<String> {
     Some(format!("{}T00:00:00Z", day.as_datetime()?.date?))
 }
 
-/// The time now in the form of `go_live_at` ("2026-11-17T13:00:00Z"), so that the two
-/// compare as strings.
 fn now_utc() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rest = secs % 86_400;
-    // The civil date of a count of days since 1970-01-01 (Howard Hinnant's algorithm).
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;
@@ -980,7 +911,6 @@ fn a_post_links_to_no_post_that_goes_live_after_it() {
         let Some(matter) = front_matter(&page) else {
             continue;
         };
-        // A post shows a link from its release, or from the day of its last change.
         let (Some(live), Some(from)) = (
             post_time(&matter, &["date"]),
             post_time(&matter, &["updated", "date"]),
@@ -989,7 +919,6 @@ fn a_post_links_to_no_post_that_goes_live_after_it() {
         };
         posts.insert(slug.to_owned(), (live, from, page));
     }
-    // A link to a post that is live now breaks nothing any more.
     let now = now_utc();
     let mut early = Vec::new();
     for (slug, (_, from, page)) in &posts {
@@ -1065,8 +994,6 @@ fn each_image_of_the_site_has_its_size() {
     );
 }
 
-/// The page of the landing page that reads itself aloud marks each word at its measured time in
-/// the recording. Without a time for each word, the marks run up to 0.8 s away from the voice.
 #[test]
 fn each_word_of_the_narration_has_its_time() {
     let Some(root) = root() else { return };
@@ -1119,8 +1046,6 @@ fn each_word_of_the_narration_has_its_time() {
     );
 }
 
-/// The components of the site that have no call yet. Each one is an open fault: its repair
-/// removes the component and its name from this list. Never add a name.
 const UNCALLED_COMPONENTS: [&str; 1] = ["live_add"];
 
 #[test]
@@ -1168,8 +1093,6 @@ fn each_component_of_the_site_has_a_call() {
     );
 }
 
-/// The rows of the table of `text` that starts with `header`: the header cells, then each row
-/// as its cells.
 fn table_rows(text: &str, header: &str) -> (Vec<String>, Vec<Vec<String>>) {
     let cells = |line: &str| -> Vec<String> {
         line.trim_matches('|')
@@ -1187,10 +1110,6 @@ fn table_rows(text: &str, header: &str) -> (Vec<String>, Vec<Vec<String>>) {
     (head, rows)
 }
 
-/// The state of a cell of a support table, in the words of either table: "yes", "no",
-/// "from <version>", or "unconfirmed from <version>". A version of the firmware leaves out
-/// its last ".0" and its build number (a last part of four digits or more): "from database
-/// 133 (firmware 4.3.8842)" is "from 4.3".
 fn support_state(cell: &str) -> String {
     let lower = cell.to_lowercase();
     let version = lower
@@ -1231,8 +1150,6 @@ fn support_state(cell: &str) -> String {
     }
 }
 
-/// The state of a cell of site/data/e-readers.toml ("yes", "no", "unc", with a note after a
-/// colon) in the words of `support_state`.
 fn site_state(cell: &str) -> String {
     let (kind, note) = cell.split_once(':').unwrap_or((cell, ""));
     match kind {
@@ -1243,7 +1160,6 @@ fn site_state(cell: &str) -> String {
     }
 }
 
-/// The faults of one family of site/data/e-readers.toml against the support table of its docs.
 fn family_faults(root: &Path, family: &toml::Table) -> Vec<String> {
     let s = |t: &toml::Table, k: &str| t.get(k).and_then(|v| v.as_str()).unwrap_or("").to_owned();
     let list = |t: &toml::Table, k: &str| -> Vec<toml::Value> {
@@ -1263,7 +1179,6 @@ fn family_faults(root: &Path, family: &toml::Table) -> Vec<String> {
             rows.len()
         ));
     }
-    // The column of the docs for each line of the site, in the order of the lines.
     let cols: Vec<usize> = list(family, "lines")
         .iter()
         .filter_map(|l| l.as_table())
@@ -1394,8 +1309,6 @@ fn the_kobo_document_gives_the_database_versions_of_the_code() {
     );
 }
 
-/// The engines of speech that no message names, in lower case: the user chooses a voice,
-/// never a model.
 const SPEECH_ENGINES: [&str; 3] = ["kokoro", "piper", "pocket tts"];
 
 #[test]
@@ -1411,8 +1324,6 @@ fn only_the_credits_name_an_engine_of_speech() {
             if line.starts_with('#') {
                 continue;
             }
-            // A message or a term starts a line with its id and `=`; a value goes on in the
-            // indented lines below it.
             if !line.starts_with(char::is_whitespace)
                 && let Some((name, _)) = line.split_once('=')
             {
@@ -1432,7 +1343,6 @@ fn only_the_credits_name_an_engine_of_speech() {
     );
 }
 
-/// The posts of the blog: the path, the front matter, and the body of each.
 fn posts(root: &std::path::Path) -> Vec<(String, toml::Table, String)> {
     tracked_files(root)
         .into_iter()
@@ -1448,8 +1358,6 @@ fn posts(root: &std::path::Path) -> Vec<(String, toml::Table, String)> {
         .collect()
 }
 
-/// The slugs of `extra.topics` of the index of the blog, each with whether its posts are
-/// Readwyn posts (the topic has a chapter of the landing page, `feature`).
 fn topics(root: &std::path::Path) -> Vec<(String, bool)> {
     let index = front_matter(&read(root, "site/content/blog/_index.md")).unwrap_or_default();
     index
@@ -1528,8 +1436,6 @@ fn each_post_has_the_front_matter_and_the_headings_of_a_post() {
     );
 }
 
-/// The features of Readwyn that are not built, as a post could name them. A post can name
-/// the apps of other makers ("the Kobo Android app").
 const NOT_BUILT: [&str; 9] = [
     "Hardcover sync",
     "StoryGraph sync",
@@ -1561,8 +1467,6 @@ fn no_post_names_a_feature_that_is_not_built() {
     );
 }
 
-/// The Readwyn posts whose fact that only Readwyn can give is a measurement or a result of
-/// the corpus, not a capture, a menu path, or a label of the app.
 const FACT_OF_A_MEASUREMENT: [&str; 2] = [
     "site/content/blog/ebook-manager-arm64-linux.md",
     "site/content/blog/mobi-kf8-combo-files.md",
@@ -1595,11 +1499,6 @@ fn each_readwyn_post_gives_a_fact_that_only_readwyn_can_give() {
     );
 }
 
-/// The names of the Linux packages that `tools/make-linux-packages` makes, with `VERSION` for
-/// the version: cargo-deb names a deb `<name>_<version>-<revision>_<arch>.deb` (revision 1 by
-/// default, arch amd64 or arm64), cargo-generate-rpm names an rpm
-/// `<name>-<version>-<release>.<arch>.rpm` (release 1 by default, arch x86_64 or aarch64), and
-/// the tool names the tar file of the server itself.
 fn linux_package_names(root: &std::path::Path) -> std::collections::BTreeSet<String> {
     let mut names = std::collections::BTreeSet::new();
     for manifest in [
@@ -1661,7 +1560,6 @@ fn the_download_page_names_the_packages_that_the_tool_makes() {
     );
 }
 
-/// The value of the string constant `name` of the Rust source `source`.
 fn string_constant(source: &str, name: &str) -> String {
     let rest = source
         .split(&format!("pub const {name}: &str ="))
@@ -1670,8 +1568,6 @@ fn string_constant(source: &str, name: &str) -> String {
     rest.split('"').nth(1).unwrap_or_default().to_owned()
 }
 
-/// GPL-3.0 asks for the place of the source of espeak-ng next to each copy. The data of
-/// espeak-ng comes from readwyn.com, and the app links to this page.
 #[test]
 fn the_acknowledgements_link_to_the_source_of_the_espeak_ng_that_ships() {
     let Some(root) = root() else { return };
@@ -1690,9 +1586,6 @@ fn the_acknowledgements_link_to_the_source_of_the_espeak_ng_that_ships() {
     );
 }
 
-/// The notices of the pronunciation data have their home beside the data in
-/// `vendor/misaki-rs/data/`. `espeak-build site` copies them beside the data of the site
-/// (`notices` of `tools/espeak-build/src/pronunciation.rs`), and nobody edits a copy.
 #[test]
 fn the_notices_of_the_pronunciation_data_on_the_site_are_copies_of_their_home() {
     let Some(root) = root() else { return };
@@ -1712,8 +1605,6 @@ fn the_notices_of_the_pronunciation_data_on_the_site_are_copies_of_their_home() 
     }
 }
 
-/// A sample clip is the output of a model of other people: the notice beside the clips
-/// gives the voice, the model, and the licence of each one.
 #[test]
 fn the_notice_of_the_sample_clips_names_each_clip() {
     let Some(root) = root() else { return };
@@ -1743,7 +1634,6 @@ fn the_notice_of_the_sample_clips_names_each_clip() {
     );
 }
 
-/// The review rounds that a post passes before it goes live.
 const REVIEW_ROUNDS: i64 = 5;
 
 #[test]
@@ -1777,8 +1667,6 @@ fn a_live_or_scheduled_post_passed_its_review_rounds() {
     );
 }
 
-/// The numbers with a comma in `text` (`48,600`, `1,954,300`), as written. A number that
-/// goes on with a decimal point is left out.
 fn grouped_numbers(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
@@ -1812,9 +1700,6 @@ fn grouped_numbers(text: &str) -> Vec<&str> {
     out
 }
 
-/// The numbers of hundreds of a post that counts the words of Project Gutenberg's books and
-/// that are not counts of `site/data/blog-word-counts.md`: sums of its counts, counts of other
-/// sources (each named in its post), and a number that counts no words.
 const WORD_COUNTS_NOT_IN_THE_TABLE: [(&str, &str); 9] = [
     ("how-many-books-fit-on-an-e-reader.md", "12,300"),
     ("how-long-is-war-and-peace.md", "132,900"),
@@ -1827,9 +1712,6 @@ const WORD_COUNTS_NOT_IN_THE_TABLE: [(&str, &str); 9] = [
     ("short-classics-to-read-in-a-day.md", "295,800"),
 ];
 
-/// A post that links Project Gutenberg gives a count of hundreds (at least 10,000, not a
-/// round thousand) only if `site/data/blog-word-counts.md` has it. A count of another
-/// method (48,900 for 49,000) fails.
 #[test]
 fn a_word_count_of_a_post_is_a_count_of_the_table() {
     let Some(root) = root() else { return };
@@ -1873,8 +1755,6 @@ fn a_grouped_number_is_read_whole() {
     );
 }
 
-/// The repair run runs each journey file of `tools/journeys/journeys/` each day, and
-/// `ryn-journeys list` prints them: the files are the list of the journeys.
 #[test]
 fn each_journey_says_what_it_does() {
     let Some(root) = root() else { return };

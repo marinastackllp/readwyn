@@ -57,7 +57,6 @@ fn the_tables_agree() {
 #[test]
 fn mut_every_form_of_a_code_becomes_its_two_letter_code() {
     for (two, three) in CODES {
-        // "nor" (Norwegian) gives "nb" (Bokmål), not "no".
         let two = if three == "nor" { "nb" } else { two };
         assert_eq!(two_letter_of(three).as_deref(), Some(two), "{three}");
         let dressed = format!(" {}-XX ", three.to_uppercase());

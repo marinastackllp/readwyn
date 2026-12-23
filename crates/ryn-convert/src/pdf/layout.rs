@@ -1,41 +1,16 @@
-//! Page layout: groups the text spans of a page into lines, finds the columns, and puts
-//! the lines in reading order.
-//!
-//! A line is a run of spans on one baseline inside one column. A smaller span that sits
-//! above or below the baseline of a line (a superscript or a subscript) joins that line.
-//! A column gutter is a vertical strip that almost no line crosses, with lines of running
-//! text on both sides. The reading order goes down each column of a band; a line that
-//! crosses the gutter (for example a title over two columns) ends a band.
-
 use ryn_formats::pdf::{FontFace, PageContent, TextSpan};
 use std::ops::Range;
 use std::sync::Arc;
 
-/// A horizontal gap of at least this share of the font size splits a row of spans into
-/// fragments, which can belong to different columns.
 const FRAGMENT_GAP: f64 = 0.8;
-/// A span at most this share of the size of a line can be a superscript or a subscript
-/// of it.
 const SCRIPT_SIZE: f64 = 0.88;
-/// The most comparisons that the layout of one page makes, over all its steps: a
-/// fragment with a line that it can be a script of, a drop cap with a fragment beside
-/// it, a bin of the gutter histogram or a fragment in a gutter search, and a candidate
-/// gutter with a fragment. One count runs through the whole page, also through every
-/// band and column of the recursive column search. A page of real text has some
-/// thousands of fragments, and each compares with the few lines near it, so it needs
-/// some millions at most. A hostile page can hold hundreds of thousands of spans (the
-/// content stream has no limit on them) and many bands; after this many comparisons
-/// the layout stops each step that compares: the rest of the page keeps its fragments
-/// as they are and gets no more gutters.
+/// One count for all steps, bands, and columns of a page. Real text needs some millions; a hostile
+/// page can hold hundreds of thousands of spans.
 const MAX_PAIR_CHECKS: usize = 20_000_000;
-/// The most bins of the coverage histogram of the gutter search. A bin is one point
-/// wide on a page up to this wide: ISO 32000 limits a page to 14,400 units (200 in),
-/// so every real page keeps bins of one point. A wider page (the MediaBox is any finite
-/// number) gets wider bins, so the histogram never asks for more memory than this.
+/// ISO 32000 limits a page to 14,400 units, so each real page has bins of one point. A wider page
+/// gets wider bins, not more memory.
 const MAX_GUTTER_BINS: usize = 16_384;
 
-/// Adds `cost` comparisons to the count of the page. False if the page is now over
-/// [`MAX_PAIR_CHECKS`].
 fn spend(checks: &mut usize, cost: usize) -> bool {
     *checks = checks.saturating_add(cost);
     *checks <= MAX_PAIR_CHECKS
@@ -48,7 +23,6 @@ pub enum Script {
     Sub,
 }
 
-/// A piece of a line: the text of one span.
 #[derive(Debug, Clone)]
 pub struct Piece {
     pub text: String,
@@ -58,13 +32,10 @@ pub struct Piece {
     pub baseline: f64,
     pub face: Arc<FontFace>,
     pub script: Script,
-    /// A word gap separates this piece from the previous one.
     pub space_before: bool,
-    /// The start of each character of `text`, until the search for the links
-    /// (`link_pieces`) takes them.
+    /// The start of each character of `text`, until `link_pieces` takes them.
     pub starts: Vec<f32>,
-    /// The parts of `text` that a link annotation covers, in order: the bytes, and an
-    /// index in the link list of the document.
+    /// In order: a range of bytes of `text`, and an index in the link list of the document.
     pub links: Vec<(Range<usize>, usize)>,
 }
 
@@ -74,12 +45,11 @@ pub struct Line {
     pub x0: f64,
     pub x1: f64,
     pub baseline: f64,
-    /// The size of the main text of the line.
     pub size: f64,
     pub pieces: Vec<Piece>,
-    /// The index of the column in its band (0 for a full-width line).
+    /// 0 for a line across a gutter or on a page without columns, else 1: `column_x0` tells the
+    /// columns apart.
     pub column: usize,
-    /// The left and right edges of the column of the line.
     pub column_x0: f64,
     pub column_x1: f64,
 }
@@ -89,7 +59,6 @@ impl Line {
         self.baseline - self.size * 0.8
     }
 
-    /// The plain text, with a space at each word gap.
     pub fn text(&self) -> String {
         let mut out = String::new();
         for piece in &self.pieces {
@@ -101,7 +70,6 @@ impl Line {
         out
     }
 
-    /// True if all the letters of the line are in bold.
     pub fn all_bold(&self) -> bool {
         let mut any = false;
         for piece in &self.pieces {
@@ -116,7 +84,6 @@ impl Line {
     }
 }
 
-/// A fragment: spans on one baseline without a large gap.
 #[derive(Debug, Clone)]
 struct Fragment {
     x0: f64,
@@ -136,7 +103,6 @@ impl Fragment {
     }
 }
 
-/// The rotation of most of the text of a page.
 fn main_rotation(spans: &[TextSpan]) -> u16 {
     let mut counts = [0usize; 4];
     for span in spans {
@@ -155,8 +121,6 @@ fn main_rotation(spans: &[TextSpan]) -> u16 {
     [0, 90, 180, 270][best]
 }
 
-/// Expands the ligature characters of the Alphabetic Presentation Forms block into
-/// their letters.
 pub fn expand_ligatures(text: &str) -> String {
     if !text.chars().any(|c| ('\u{FB00}'..='\u{FB06}').contains(&c)) {
         return text.to_owned();
@@ -204,14 +168,12 @@ fn piece(span: &TextSpan) -> Piece {
     }
 }
 
-/// A single large letter beside text of the size `other`: a drop cap.
 fn is_initial(text: &str, size: f64, other: f64) -> bool {
     size >= 1.6 * other
         && text.chars().filter(|c| c.is_alphabetic()).count() == 1
         && text.chars().count() <= 3
 }
 
-/// Groups the spans into fragments: rows by baseline, split at large gaps.
 fn fragments(spans: &[&TextSpan]) -> Vec<Fragment> {
     let mut sorted: Vec<&TextSpan> = spans.to_vec();
     sorted.sort_by(|a, b| {
@@ -219,8 +181,6 @@ fn fragments(spans: &[&TextSpan]) -> Vec<Fragment> {
             .total_cmp(&b.baseline)
             .then(a.x0.total_cmp(&b.x0))
     });
-    // Each row with the size of its largest span, kept as the row grows: a row of many
-    // spans must not cost a pass over the row for each span.
     let mut rows: Vec<(Vec<&TextSpan>, f64)> = Vec::new();
     for span in sorted {
         let joins = rows.last().is_some_and(|(row, reference)| {
@@ -245,7 +205,6 @@ fn fragments(spans: &[&TextSpan]) -> Vec<Fragment> {
             if let Some(f) = &mut current {
                 let gap = span.x0 - f.x1;
                 let size = f.size.max(span.size);
-                // A large initial (a drop cap) stays apart from the text beside it.
                 let initial = (f.pieces.len() == 1
                     && is_initial(&f.pieces[0].text, f.size, span.size))
                     || is_initial(&span.text, span.size, f.size);
@@ -271,7 +230,6 @@ fn fragments(spans: &[&TextSpan]) -> Vec<Fragment> {
         out.extend(current);
     }
     for fragment in &mut out {
-        // The baseline of the fragment is the baseline of its largest text.
         if let Some(p) = fragment.pieces.iter().max_by(|a, b| {
             (a.size * a.text.len() as f64).total_cmp(&(b.size * b.text.len() as f64))
         }) {
@@ -282,21 +240,13 @@ fn fragments(spans: &[&TextSpan]) -> Vec<Fragment> {
     out
 }
 
-/// Attaches the fragments of superscripts and subscripts to the line they belong to.
-///
-/// The fragments go in their order; a fragment that joins a line leaves the list, and
-/// the line keeps its place. The search for the line of a fragment looks only at the
-/// fragments whose baseline is near enough for any line of the page, found by a binary
-/// search, so that a page of many fragments does not compare each with each. `checks`
-/// counts the comparisons of the page.
 fn attach_scripts(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Fragment> {
     let n = fragments.len();
     let mut by_baseline: Vec<usize> = (0..n).collect();
     by_baseline.sort_by(|&a, &b| fragments[a].baseline.total_cmp(&fragments[b].baseline));
     let baselines: Vec<f64> = by_baseline.iter().map(|&k| fragments[k].baseline).collect();
-    // The line `g` of a script `f` has `-0.75 * g.size < f.baseline - g.baseline <
-    // 0.45 * g.size`, and no line is larger than the largest fragment. The window is a
-    // little wider than that, so that rounding cannot leave a line out of it.
+    // The window is a little wider than the offsets of a script below (-0.75 to 0.45 of the size),
+    // so that rounding cannot leave a line out of it.
     let largest = fragments.iter().map(|f| f.size).fold(0.0, f64::max);
     let mut removed = vec![false; n];
     for i in 0..n {
@@ -317,8 +267,6 @@ fn attach_scripts(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Fragm
         if !spend(checks, end - start) {
             break;
         }
-        // Find the line that the fragment sits on: the nearest, and of two at the same
-        // distance the first in the list.
         let mut best: Option<(usize, f64)> = None;
         for &j in &by_baseline[start..end] {
             let g = &fragments[j];
@@ -375,9 +323,6 @@ fn attach_scripts(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Fragm
         .collect()
 }
 
-/// Joins a drop cap (a large initial letter that spans several lines) to the first word
-/// of the first line beside it. The lines beside the drop cap then count as starting at
-/// its left edge. `checks` counts the comparisons of the page.
 fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Fragment> {
     if fragments.len() < 3 {
         return fragments;
@@ -398,12 +343,10 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
             i += 1;
             continue;
         }
-        // Each cap looks at every fragment: a page of many caps stops after the limit.
         if !spend(checks, fragments.len()) {
             break;
         }
         let (top, bottom, right, left) = (cap.top(), cap.baseline + 0.3 * body, cap.x1, cap.x0);
-        // The lines beside the cap, top first.
         let mut beside: Vec<usize> = (0..fragments.len())
             .filter(|&j| {
                 let f = &fragments[j];
@@ -443,9 +386,6 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
     fragments
 }
 
-/// A column gutter: an x range that almost no fragment covers, with running text on
-/// both sides. `checks` counts the comparisons of the page: a page over the limit gets
-/// no more gutters.
 fn find_gutter(fragments: &[Fragment], width: f64, checks: &mut usize) -> Option<(f64, f64)> {
     if fragments.len() < 8 {
         return None;
@@ -463,17 +403,11 @@ fn find_gutter(fragments: &[Fragment], width: f64, checks: &mut usize) -> Option
     if (right - left).is_nan() || right - left < 100.0 {
         return None;
     }
-    // One bin a point, or wider bins on a page wider than `MAX_GUTTER_BINS` points.
     let step = ((right - left) / MAX_GUTTER_BINS as f64).max(1.0);
     let bins = ((right - left) / step).ceil() as usize + 1;
-    // The histogram costs a pass over the bins and over the fragments, in each band of
-    // each depth: a page of many bands pays for each.
     if !spend(checks, bins + fragments.len()) {
         return None;
     }
-    // The coverage of each bin: the fragments add 1 at their first bin and take it
-    // away after their last bin, so the count costs one pass over the fragments and one
-    // over the bins.
     let mut delta = vec![0isize; bins + 1];
     for f in fragments {
         let a = (((f.x0 - left).max(0.0) / step) as usize).min(bins - 1);
@@ -511,12 +445,9 @@ fn find_gutter(fragments: &[Fragment], width: f64, checks: &mut usize) -> Option
         if g1 - g0 < (0.6 * size).max(6.0) || s == 0 || i >= bins {
             continue;
         }
-        // Each side looks at every fragment: a page of many gaps and many fragments
-        // stops after the limit, with the best gutter found so far.
         if !spend(checks, 2 * fragments.len()) {
             break;
         }
-        // Running text on both sides.
         let side = |test: &dyn Fn(&Fragment) -> bool,
                     edge0: f64,
                     edge1: f64|
@@ -562,7 +493,6 @@ fn find_gutter(fragments: &[Fragment], width: f64, checks: &mut usize) -> Option
     best.map(|(g0, g1, _)| (g0, g1))
 }
 
-/// Merges the fragments of each column that share a baseline into lines.
 fn into_lines(
     mut fragments: Vec<Fragment>,
     page: usize,
@@ -580,8 +510,6 @@ fn into_lines(
         if let Some(line) = lines.last_mut()
             && (f.baseline - line.baseline).abs() <= 0.3 * f.size.min(line.size)
         {
-            // The fragments of a line go left to right, whatever their order by
-            // baseline; a word gap separates two fragments.
             let size = f.size.min(line.size);
             let (left, right) = if f.x0 < line.x0 {
                 (f.pieces, std::mem::take(&mut line.pieces))
@@ -615,8 +543,6 @@ fn into_lines(
     lines
 }
 
-/// Orders fragments: by bands and columns, recursively for more than two columns.
-/// `checks` counts the comparisons of the page, over every band and depth.
 #[allow(clippy::too_many_arguments)]
 fn order(
     fragments: Vec<Fragment>,
@@ -646,8 +572,6 @@ fn order(
     rest.sort_by(|a, b| a.baseline.total_cmp(&b.baseline));
     let mut bands: Vec<Vec<Fragment>> = vec![Vec::new(); crossing.len() + 1];
     for f in rest {
-        // The crossing lines are in order of their tops: a binary search finds the
-        // band, so that many crossing lines do not cost a pass for each fragment.
         let band = crossing.partition_point(|c| c.top() <= f.baseline);
         bands[band].push(f);
     }
@@ -663,7 +587,6 @@ fn order(
     }
 }
 
-/// The lines of a page in reading order.
 pub fn page_lines(content: &PageContent, page: usize) -> Vec<Line> {
     let rotation = main_rotation(&content.spans);
     let (width, height) = if rotation == 90 || rotation == 270 {
@@ -675,13 +598,12 @@ pub fn page_lines(content: &PageContent, page: usize) -> Vec<Line> {
         .spans
         .iter()
         .filter(|s| s.rotation == rotation)
-        // Text that overflows the bottom of the page (for example a long table that the
-        // page cuts off) is still text of the document.
+        // Text that overflows the bottom of the page (for example a long table that the page cuts
+        // off) is still text of the document.
         .filter(|s| {
             s.x1 > 0.0 && s.x0 < width && s.baseline > 0.0 && s.baseline - s.size < 4.0 * height
         })
         .collect();
-    // One count of comparisons for the whole page (`MAX_PAIR_CHECKS`).
     let mut checks = 0usize;
     let fragments = attach_scripts(fragments(&spans), &mut checks);
     let fragments = merge_drop_caps(fragments, &mut checks);

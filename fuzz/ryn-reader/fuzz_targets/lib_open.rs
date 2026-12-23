@@ -17,6 +17,5 @@ fuzz_target!(|data: &[u8]| {
         let _ = doc.chapter(index);
         let _ = doc.chapter_title(index, 0);
     }
-    // The images of a run do not fill the disk over a long run.
     let _ = std::fs::remove_dir_all(dir.join("images"));
 });

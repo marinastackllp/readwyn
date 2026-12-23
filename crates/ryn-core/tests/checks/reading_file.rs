@@ -1,7 +1,3 @@
-//! A book that I read in its EPUB 3 keeps its reading file after "Add to that book" of
-//! another format: the reader opens the file that the book read first, so my place and my
-//! highlights stay.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -27,8 +23,6 @@ fn paragraphs() -> Vec<String> {
         .collect()
 }
 
-/// An EPUB 3 (the publisher's file of the book): one chapter with the paragraphs, a
-/// navigation document, and the ISBN.
 fn epub3(paragraphs: &[String]) -> Vec<u8> {
     let body: String = paragraphs.iter().map(|p| format!("<p>{p}</p>\n")).collect();
     let chapter = format!(
@@ -80,7 +74,6 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
     let lib = env.core.create_library("Home").unwrap().id;
     let text = paragraphs();
 
-    // 1. The publisher's EPUB 3 of the book. It needs no conversion.
     let report = env
         .core
         .add_books(&lib, &[env.file("dune.epub", &epub3(&text))])
@@ -89,7 +82,6 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
     let book = report.added[0];
     let _ = env.core.convert_library(&lib).unwrap();
 
-    // 2. I read it: a highlight and my place, far into the chapter.
     let reader = env.core.open_reader(&lib, book).unwrap();
     let chapter_path = reader.chapters[0].clone();
     let path = env.core.book_file(&lib, book).unwrap();
@@ -128,8 +120,6 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
     );
     env.core.close_reader(&lib, book).unwrap();
 
-    // 3. I add the MOBI of the same book: the review offers "Add to that book", and I
-    //    take it.
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.isbn = Some(ISBN.to_owned());
     spec.chapters = vec![text.clone()];
@@ -166,7 +156,6 @@ fn adding_a_mobi_to_a_book_that_i_read_in_epub_3_keeps_my_place_and_my_highlight
         "setup: the MOBI has its converted EPUB 3"
     );
 
-    // 4. I open the book again.
     let reader = env.core.open_reader(&lib, book).unwrap();
     let position = reader.position.clone().expect("my place is stored");
     assert!(

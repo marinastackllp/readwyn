@@ -8,7 +8,6 @@ fn each_run_on_linux_gets_a_new_clone_of_the_image_volume_as_a_usb_disk() {
     assert_eq!(drive.volume, "readwyn-kobo");
     assert_eq!(drive.clone, "readwyn-linux-desktop-2-ereader");
     assert!(drive.plug_words().contains(&"io.bus=usb".to_owned()));
-    // The delete names the clone, never the image volume.
     assert!(!drive.delete_words().contains(&"readwyn-kobo".to_owned()));
     assert!(LINUX_DEVICE.len() <= ryn_incus::drive::DEVICE_NAME_LIMIT);
 }
@@ -19,11 +18,9 @@ fn each_run_on_macos_gets_an_apfs_clone_and_never_writes_the_image_file() {
     assert!(script.contains(r#"cp -c "$master" "$work""#), "{script}");
     assert!(script.contains(r#"master="$HOME/journeys-images/kindle-classic.img""#));
     assert!(script.contains(r#"work="$HOME/journeys-images/run/kindle-classic.img""#));
-    // Only copies in the folder of the runs are detached and deleted.
     for line in script.lines().filter(|l| l.contains("rm ")) {
         assert_eq!(line.trim(), r#"rm -f "$image""#);
     }
-    // No glob: zsh, the shell of `orchard ssh`, fails a glob without a match.
     assert!(script.contains(r#"find "$HOME/journeys-images/run" -type f -name '*.img'"#));
     assert!(!script.contains("/*.img"), "{script}");
 }
@@ -75,14 +72,12 @@ fn a_call_after_a_call_past_its_limit_waits_for_its_thread() {
         Ok(())
     });
     assert!(slow.unwrap_err().contains("no end in"));
-    // The thread of the slow call runs longer than the limit of this call: no start.
     let early = with_deadline("early", Duration::from_millis(20), || {
         STARTED.store(true, Ordering::SeqCst);
         Ok(())
     });
     assert!(early.unwrap_err().contains("the call before still runs"));
     assert!(!STARTED.load(Ordering::SeqCst));
-    // With time, the next call starts only after the end of the slow thread.
     let next = with_deadline("next", Duration::from_secs(5), || {
         if ENDED.load(Ordering::SeqCst) {
             Ok(())
@@ -93,7 +88,6 @@ fn a_call_after_a_call_past_its_limit_waits_for_its_thread() {
     assert_eq!(next, Ok(()));
 }
 
-/// A fake drive: the calls in order, and the clone that the instance has.
 #[derive(Default)]
 struct FakePlug {
     calls: std::cell::RefCell<Vec<&'static str>>,
@@ -125,13 +119,11 @@ impl Plug for FakePlug {
 
 #[test]
 fn a_stage_removes_an_orphan_clone_of_its_instance_first() {
-    // A run before stopped by a panic or a signal: its clone stays.
     let orphan = FakePlug::default();
     orphan.clone.set(true);
     stage_drive(&orphan, &super::super::IMAGES[0]).unwrap();
     assert_eq!(*orphan.calls.borrow(), ["remove", "insert"]);
     assert!(orphan.clone.get());
-    // A removal that fails puts no clone in.
     let stuck = FakePlug {
         removal_fails: true,
         ..FakePlug::default()

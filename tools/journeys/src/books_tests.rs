@@ -4,7 +4,6 @@ fn book(json: &str) -> Book {
     serde_json::from_str(json).unwrap()
 }
 
-/// With `headings`, each chapter starts with a heading of its title in the contents.
 #[test]
 fn a_book_with_headings_starts_each_chapter_with_its_title() {
     let with =
@@ -58,8 +57,6 @@ fn the_files_of_an_earlier_run_go_before_the_books() {
     assert_eq!(names, ["a.epub"]);
 }
 
-/// The calibre library of a journey is the standard library of `crates/ryn-fixtures`, in a
-/// folder that is not there yet.
 #[test]
 fn the_calibre_library_is_the_standard_library_in_a_new_folder() {
     let downloads = tempfile::tempdir().unwrap();

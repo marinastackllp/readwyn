@@ -1,6 +1,3 @@
-//! An Android Tolino through the Backend API, with a synthetic storage of firmware 16.2.2:
-//! the send, the folder of a shelf, the removal, and the highlights and notes of `notes.txt`.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -15,8 +12,6 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Books/Frank Herbert - Dune.epub";
 
-/// The storage of an Android Tolino (`ryn_device::android_tolino`): the folder of
-/// the app and, if `firmware` is given, the Adobe device description with that version.
 fn tolino_with(env: &Env, firmware: Option<&str>) -> PathBuf {
     let mount = env.paths.mount_roots[0].join("tolino");
     fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
@@ -35,7 +30,6 @@ fn tolino_with(env: &Env, firmware: Option<&str>) -> PathBuf {
     mount
 }
 
-/// Takes Dune off its shelves: a book without a shelf goes into `Books/`.
 fn without_shelves(env: &Env, lib: &ryn_api::LibraryId) {
     for old in env.core.book(lib, DUNE).unwrap().row.shelves {
         env.core.set_shelf(lib, DUNE, &old, false).unwrap();
@@ -46,17 +40,12 @@ fn tolino(env: &Env) -> PathBuf {
     tolino_with(env, Some("16.2.2"))
 }
 
-/// One write of an entry to `notes.txt` (`ryn_device::android_tolino_notes`):
-/// the title line, the line of facts `facts`, the marked text, the English date line, an
-/// empty line, the separator, and the extra line end.
 fn entry(title: &str, facts: &str, marked: &str, minute: u32) -> String {
     format!(
         "{title}\n{facts}\n\"{marked}\"\nAdded on\u{a0}09/28/2026 | 13:{minute:02}\n\n-----------------------------------\n\n"
     )
 }
 
-/// The EPUB "Red Rising" by Pierce Brown with `chapters`, in the library and in `Books/` of
-/// the Tolino at `mount`.
 fn red_rising(
     env: &Env,
     lib: &ryn_api::LibraryId,
@@ -84,9 +73,6 @@ fn added_texts(preview: &ryn_api::SyncPreview) -> Vec<&str> {
         .collect()
 }
 
-/// An Android Tolino shows with its kind, its firmware, and the parts that it lacks. The
-/// send gives it `.readwyn/device-id` and its key, and the device lists the ID file as no
-/// book. Readwyn → Device has no rows. "Eject device" ejects it.
 #[test]
 fn an_android_tolino_is_an_e_reader_with_its_own_key() {
     let env = Env::new();
@@ -140,8 +126,6 @@ fn an_android_tolino_is_an_e_reader_with_its_own_key() {
     assert_eq!(*ejected.lock().unwrap(), std::slice::from_ref(&mount));
 }
 
-/// A send writes the reading EPUB into `Books/` under the name of the Kobo rules, and a
-/// second send of the same bytes writes nothing.
 #[test]
 fn a_book_goes_into_books_and_a_second_send_writes_nothing() {
     let env = Env::new();
@@ -161,9 +145,6 @@ fn a_book_goes_into_books_and_a_second_send_writes_nothing() {
     assert_eq!(contents.in_library, [DUNE], "{contents:?}");
 }
 
-/// A book of a shelf goes into the folder of the shelf in `Books/`, of which firmware
-/// 1.8.2 and later makes a collection. A Tolino that does not tell its firmware gets the
-/// book in `Books/`, where every firmware finds it.
 #[test]
 fn a_book_of_a_shelf_goes_into_the_folder_of_the_shelf() {
     let env = Env::new();
@@ -195,7 +176,6 @@ fn a_book_of_a_shelf_goes_into_the_folder_of_the_shelf() {
     );
 }
 
-/// "Remove from device" deletes the file of the book, and the library forgets its path.
 #[test]
 fn a_removal_deletes_the_book_file() {
     let env = Env::new();
@@ -209,9 +189,6 @@ fn a_removal_deletes_the_book_file() {
     assert_eq!(env.core.device_files(&lib, DUNE).unwrap(), []);
 }
 
-/// The highlights and notes of `notes.txt` come into the library with their place, found
-/// by their marked text in the library's EPUB. A bookmark stays out. A second sync adds
-/// nothing, and the file stays as it is.
 #[test]
 fn highlights_and_notes_come_from_notes_txt_once() {
     let env = Env::new();
@@ -235,11 +212,9 @@ fn highlights_and_notes_come_from_notes_txt_once() {
     let title = "Red Rising (Brown, Pierce)";
     let notes = [
         entry(title, "Highlight\u{a0}on page\u{a0}12: ", "Break the chains.", 1),
-        // A note of the time when the device was in German.
         format!(
             "{title}\nNotiz\u{a0}auf Seite\u{a0}30-31: Hope.\n\"Hope is a  dangerous\nthing.\"\nHinzugefügt am\u{a0}28.09.2026 | 13:02\n\n-----------------------------------\n\n"
         ),
-        // A bookmark has no line of marked text.
         format!(
             "{title}\nBookmark\u{a0}on page\u{a0}40: \"Page\"\nAdded on\u{a0}09/28/2026 | 13:03\n\n-----------------------------------\n\n"
         ),
@@ -279,8 +254,6 @@ fn highlights_and_notes_come_from_notes_txt_once() {
     assert_eq!(fs::read_to_string(mount.join("notes.txt")).unwrap(), notes);
 }
 
-/// An entry of `notes.txt` whose form the parser does not know stays out, and the review
-/// counts it.
 #[test]
 fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
     let env = Env::new();
@@ -289,7 +262,6 @@ fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
     red_rising(&env, &lib, &mount, vec![vec!["Break the chains.".into()]]);
     let title = "Red Rising (Brown, Pierce)";
     let notes = [
-        // A kind word of no language of the device.
         entry(
             title,
             "Subrayado\u{a0}en la página\u{a0}12: ",
@@ -318,8 +290,6 @@ fn an_entry_of_an_unknown_form_stays_out_and_the_review_counts_it() {
     );
 }
 
-/// A highlight whose marked text is in the library's EPUB twice comes into the library
-/// without a place, and the review says so. The page of the device is never a place.
 #[test]
 fn a_highlight_whose_text_is_in_the_book_twice_comes_without_a_place() {
     let env = Env::new();

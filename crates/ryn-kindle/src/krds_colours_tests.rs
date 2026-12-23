@@ -1,5 +1,3 @@
-//! The highlight colour of firmware 5.18.1 and later: an optional string after the tags and
-//! flags of the highlight.
 use super::tests::{annotation, cache, file, object, string};
 use super::*;
 
@@ -32,8 +30,6 @@ fn a_highlight_brings_the_colour_that_the_library_has() {
 
 #[test]
 fn a_highlight_without_a_colour_or_with_another_colour_has_no_colour() {
-    // No value: firmware before 5.18.1, or a highlight without a stored colour. Another
-    // value (`orange`, `gray`, `default`, ...) has no library colour.
     let found = colours(&[(
         1,
         vec![
@@ -48,8 +44,6 @@ fn a_highlight_without_a_colour_or_with_another_colour_has_no_colour() {
 
 #[test]
 fn a_note_has_no_colour_and_other_kinds_stay_out() {
-    // Kinds 10 to 18 (handwritten notes, circles, underlines, pins) are not highlights
-    // or notes of the library: the reader skips them, also with a colour value.
     let found = colours(&[
         (2, vec![annotation("note", "100", "120", 5, Some("A note"))]),
         (

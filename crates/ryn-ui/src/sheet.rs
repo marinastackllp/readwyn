@@ -1,10 +1,3 @@
-//! The parts that the sheets and the alerts of the windows share: the head, the body,
-//! the foot, the panel on its scrim, the "Left as they are" group of a review, and the
-//! small fields of the edit sheets.
-//!
-//! Each part draws one element tree of the design (`.sheet`, `.scrim`). A site adds its
-//! ids, its handlers, and what differs on it to the element that a part gives.
-
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable,
     FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, ScrollHandle,
@@ -28,7 +21,6 @@ pub fn height(window: &Window, top: f32, bottom: f32) -> f32 {
     (f32::from(window.viewport_size().height) - top - bottom).max(0.)
 }
 
-/// The shell of a head (`.sh-h`): the room and the line under it.
 pub fn head_shell(t: &Theme) -> Div {
     div()
         .flex()
@@ -61,8 +53,7 @@ pub fn lead_head(t: &Theme, lead: Div, heading: impl IntoElement) -> Div {
         .child(title(heading).text_color(c(t.colors.ink)))
 }
 
-/// The foot of a sheet (`.sh-f`), without its children. It has the round corners of the
-/// sheet itself: the sheet clips to a rectangle.
+/// The sheet clips to a rectangle, so the foot needs its own round corners.
 pub fn foot(t: &Theme) -> Div {
     div()
         .flex()
@@ -91,7 +82,6 @@ pub fn tick_foot(
     on_apply: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
     let ticked = foot_text.ticked;
-    // A long summary wraps, so the buttons keep their whole labels inside the sheet.
     foot(t)
         .child(ui::sm(t).tnum().flex_1().min_w_0().child(foot_text.summary))
         .child(
@@ -127,10 +117,7 @@ pub fn summary(t: &Theme, count: impl IntoElement) -> Div {
         )
 }
 
-/// The summary of a sheet foot with a note after its count, as one text that wraps: the
-/// count in `ink` and 600, then the note (`.sm.muted` with a bold count,
-/// `EditDetailsFetched.dc.html`). A long translation wraps under the count, not in a
-/// column of its own beside it.
+/// One text, so a long translation wraps under the count, not in a column beside it.
 pub fn summary_with_note(t: &Theme, count: String, note: Option<String>) -> Div {
     let Some(note) = note else {
         return summary(t, count);
@@ -191,10 +178,6 @@ pub fn columns_body(
         )
 }
 
-/// The panel of a sheet (`.sheet`), `width` wide: a column that clips its children. A
-/// click inside it does not reach the scrim. A site adds the height. The panel is a tab
-/// trap and a modal dialog: the frame that first draws it gives the focus to a control in
-/// it, and the focus goes back when it closes.
 pub fn panel(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -204,10 +187,8 @@ pub fn panel(
     waiting_panel(t, id, selector, width).tab_trap()
 }
 
-/// [`panel`] without its tab trap, for a sheet that waits for a reply before it gives its
-/// first focus. The trap would give the focus to the first field of the sheet in its first
-/// frame, and Orca would say the dialog before the reply. The focus stays where it was until
-/// the sheet uses [`panel`] and moves the focus into it in the same frame.
+/// For a sheet that waits for a reply before its first focus. A tab trap gives the focus to the
+/// first field in the first frame, and Orca would say the dialog before the reply.
 pub fn waiting_panel(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -233,7 +214,6 @@ pub fn backdrop(t: &Theme, id: impl Into<ElementId>, top: f32) -> Stateful<Div> 
     ui::scrim(t, id).items_start().pt(px(top))
 }
 
-/// A group of a review (`.grp`). With `rule`, a line separates it from the group above.
 pub fn group(t: &Theme, rule: bool) -> Div {
     div()
         .flex()
@@ -276,7 +256,6 @@ pub fn kept_group(t: &Theme, column: f32, rows: impl IntoIterator<Item = (String
     kept
 }
 
-/// An empty frame for a book without a cover (`.th.blank`), `width` wide.
 pub fn blank_thumb(t: &Theme, width: f32) -> Div {
     div()
         .w(px(width))
@@ -303,16 +282,12 @@ pub fn alert(t: &Theme, alert: AlertText) -> Stateful<Div> {
     )
 }
 
-/// An alert that takes the focus. For a screen reader it is a modal dialog with its title
-/// as its name and its text as its description: Orca says the name and the description of a
-/// dialog when the focus goes into it, and of an alert nothing. As an alert, "Remove book"
-/// would be all that the reader hears of the question.
+/// A dialog, not an alert: Orca says the name and the description of a dialog when the focus goes
+/// into it, and of an alert nothing.
 pub fn focused_alert(t: &Theme, text: AlertText, focus: &FocusHandle) -> Stateful<Div> {
     focused_alert_of_width(t, text, focus, ui::ALERT_WIDTH)
 }
 
-/// [`focused_alert`] `width` px wide: `ui::alert_width` widens an alert for the labels of
-/// its buttons.
 pub fn focused_alert_of_width(
     t: &Theme,
     text: AlertText,
@@ -334,8 +309,6 @@ pub fn focused_alert_of_width(
         .track_focus(focus)
 }
 
-/// A button of an alert (`.alert .acts .btn`): as wide as the alert, its label in 600 on a
-/// button that removes something.
 pub fn alert_button(
     t: &Theme,
     id: &'static str,
@@ -350,35 +323,23 @@ pub fn alert_button(
         .debug_selector(move || id.into())
 }
 
-/// The answer to a [`SyncFirstAlert`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyncFirstAnswer {
-    /// The default button: the sync Device → Readwyn first, then the change.
     SyncFirst,
-    /// The change without the sync.
     Now,
-    /// Cancel or Escape: the device stays as it is.
     Cancel,
 }
 
-/// An alert before a change of an e-reader that can lose reading
-/// (`BookSendAgain.dc.html`, `BookRemoveFromDevice.dc.html`,
-/// `SettingsDevicesRestore.dc.html`): its default button syncs Device → Readwyn first, under
-/// the tag "Experimental". Each button is an id and a label.
 pub struct SyncFirstAlert<'a> {
     pub scrim: &'static str,
     pub id: &'static str,
     pub title: &'a str,
     pub text: &'a str,
-    /// `None`: no sync can run first. The alert then has only `now` and `cancel`.
     pub sync_first: Option<(&'static str, &'static str)>,
-    /// The button of the change without the sync, with its kind.
     pub now: (&'static str, Kind, &'static str),
     pub cancel: (&'static str, &'static str),
 }
 
-/// Draws `alert`, as wide as each of its buttons needs to keep its label on one line
-/// (`ui::alert_width`). `answer` takes the click of a button, and Escape as Cancel.
 pub fn sync_first_alert<V: 'static>(
     t: &Theme,
     alert: SyncFirstAlert,
@@ -400,7 +361,6 @@ pub fn sync_first_alert<V: 'static>(
         };
     let mut buttons = Vec::new();
     if let Some((id, label)) = alert.sync_first {
-        // The tag of the sync of the default button under it.
         buttons.push(
             div()
                 .flex()
@@ -431,15 +391,12 @@ pub fn sync_first_alert<V: 'static>(
     }))
 }
 
-/// An alert over a sheet (`Alerts.dc.html`). The scrim of the sheet already dims the
-/// window: this layer only centres the alert and takes the clicks.
 pub fn alert_over_sheet(t: &Theme, text: AlertText, focus: &FocusHandle) -> Stateful<Div> {
     focused_alert(t, text, focus)
         .bg(gpui::transparent_black())
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
-/// Two fields side by side (`.g2`).
 pub fn pair(a: Div, b: Div) -> Div {
     div()
         .flex()
@@ -448,8 +405,6 @@ pub fn pair(a: Div, b: Div) -> Div {
         .child(b.flex_1().min_w_0())
 }
 
-/// A text input in a field box (`.inp`): the fill of a changed field, and the focus ring
-/// while it has the keyboard focus. A click anywhere in the box focuses it.
 pub fn input_box(
     t: &Theme,
     input: &Entity<TextInput>,
@@ -486,7 +441,6 @@ pub fn name_remove(t: &Theme, id: impl Into<SharedString>, tip: Option<String>) 
         .child(icon(Icon::Close, 10., c(t.colors.icon)))
         .when_some(tip, |d, tip| {
             let text: SharedString = tip.into();
-            // The tip is also its name for a screen reader: "Remove George Eliot".
             d.a11y(gpui::A11y::labeled(gpui::Role::Button, text.clone()))
                 .tooltip(move |_, cx| {
                     gpui::AppContext::new(cx, |_| ui::Tooltip(text.clone())).into()
@@ -495,17 +449,12 @@ pub fn name_remove(t: &Theme, id: impl Into<SharedString>, tip: Option<String>) 
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
-/// The narrowest that the field of [`name_input`] gets beside the names.
 pub const NAME_INPUT_LEAST: f32 = 70.;
 
-/// The size of the text of [`name_input`].
 pub fn name_input_size(empty: bool) -> f32 {
     if empty { 13.5 } else { 12.5 }
 }
 
-/// The field that adds a name, after the names of its well. An `empty` well has the text
-/// and the height of a text field (`.inp`: "Mixed values"); beside names the text is as
-/// small as they are.
 pub fn name_input(input: impl IntoElement, empty: bool) -> Div {
     let (line, height) = if empty { (20., 20.) } else { (17., 22.) };
     div()
@@ -528,7 +477,6 @@ pub fn is_tab_or_shift_tab(event: &gpui::KeyDownEvent) -> bool {
         && !keys.modifiers.alt
 }
 
-/// The shell of an option with a mark and its text (`.opt`).
 pub fn option_shell(id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)

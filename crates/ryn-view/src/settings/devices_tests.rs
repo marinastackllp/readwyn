@@ -95,8 +95,6 @@ fn connect_needs_an_address_that_does_not_show_yet() {
     assert!(can_connect(&other, "b:2"));
 }
 
-/// Nothing answered at the address (the other device was off): Connect tries the same
-/// address again.
 #[test]
 fn connect_tries_again_an_address_that_did_not_answer() {
     let other = Connection {
@@ -167,10 +165,6 @@ fn the_devices_tab_shows_its_mark_while_a_request_waits_on_this_mac() {
     assert!(state.devices_waiting());
 }
 
-/// The parts of the server of this computer ("Readwyn server", "Paired devices", "Reader
-/// apps") stay until the app shows the libraries of the other device:
-/// also after a failed Connect, while this computer pairs, waits, or was refused
-/// (`PairEnter.dc.html`).
 #[test]
 fn the_server_of_this_mac_shows_until_the_other_device_shows() {
     let mut state = SettingsState::default();
@@ -319,7 +313,6 @@ fn the_card_of_a_device_says_whether_it_can_be_reached() {
     );
 }
 
-/// The button Disconnect says only the state, not the address again after the card.
 #[test]
 fn the_spoken_state_of_a_device_has_no_address() {
     assert_eq!(
@@ -365,8 +358,6 @@ fn another_device_offers_itself_by_the_state_of_the_server() {
     assert_eq!(
         state.another_device(),
         AnotherDevice::Option {
-            // The line says that the option needs no server, not that it works only while
-            // the server is off.
             line: "Read from a device that keeps your libraries. Readwyn server does not need to be on."
         }
     );
@@ -474,8 +465,6 @@ fn air_request() -> PairRequest {
     }
 }
 
-/// The row of a request to pair says the name with its words, and Allow says the pairing
-/// number with what to check.
 #[test]
 fn a_request_to_pair_says_its_name_and_allow_says_its_number() {
     let request = air_request();
@@ -489,7 +478,6 @@ fn a_request_to_pair_says_its_name_and_allow_says_its_number() {
     );
 }
 
-/// "Your access" says the level by name.
 #[test]
 fn your_access_says_its_level_and_what_it_allows() {
     assert_eq!(
@@ -498,8 +486,6 @@ fn your_access_says_its_level_and_what_it_allows() {
     );
 }
 
-/// Once the row of the answered request goes, the focus goes to the access button of the
-/// paired device, and a live status says the answer once it came back without an error.
 #[test]
 fn an_answered_request_gives_the_focus_to_its_device_once_its_row_goes() {
     let mut state = SettingsState::default();
@@ -530,7 +516,6 @@ fn an_answered_request_gives_the_focus_to_its_device_once_its_row_goes() {
     );
 }
 
-/// A denied request leaves no device: the focus goes to "Pair a device…".
 #[test]
 fn a_denied_request_gives_the_focus_to_pair_a_device() {
     let mut state = SettingsState::default();
@@ -545,7 +530,6 @@ fn a_denied_request_gives_the_focus_to_pair_a_device() {
     );
 }
 
-/// A refused answer shows its message and says no answer.
 #[test]
 fn a_refused_answer_says_no_answer() {
     let mut state = SettingsState::default();
@@ -554,7 +538,6 @@ fn a_refused_answer_says_no_answer() {
     assert_eq!(state.answer_spoken(), None);
 }
 
-/// The answers of an access request say the level that the device has after them.
 #[test]
 fn an_answered_access_request_says_the_level_after_it() {
     let request = AccessRequest {
@@ -578,8 +561,6 @@ fn an_answered_access_request_says_the_level_after_it() {
     );
 }
 
-/// The switch "Readwyn server" moves at the click and says "Starting…" until the status
-/// of the server shows the new setting. It did show "Off" until the call returned.
 #[test]
 fn the_switch_moves_at_once_and_says_that_the_server_starts() {
     let mut state = SettingsState {
@@ -591,7 +572,6 @@ fn the_switch_moves_at_once_and_says_that_the_server_starts() {
     state.begin_server_switch(true);
     assert!(state.server_switch_on());
     assert_eq!(state.server_switch_line(), Some("Starting…"));
-    // A status of the server from before the call keeps the change.
     state.apply_server_switch(Ok(()));
     state.end_server_switch();
     assert_eq!(state.server_switch_line(), Some("Starting…"));
@@ -620,9 +600,6 @@ fn a_failed_switch_shows_the_setting_and_the_message() {
     assert_eq!(state.message.as_deref(), Some("The server cannot start."));
 }
 
-/// A fault of this Mac that stopped the changes kept offline shows as the line of its
-/// message under the card of a connected Mac (`SettingsRemoteFlushStopped.dc.html`). While
-/// the Mac cannot be reached, the card's own line says why: no second line.
 #[test]
 fn a_fault_of_this_mac_shows_under_the_card_of_a_connected_mac() {
     let mut connection = another(ryn_api::LinkState::Connected);
@@ -645,9 +622,6 @@ fn a_fault_of_this_mac_shows_under_the_card_of_a_connected_mac() {
     ));
 }
 
-/// M42: while the app shows the libraries of another device, the setting Readwyn server
-/// keeps its state. A server that was on still shares the libraries of this Mac, and the row
-/// says so (`SettingsRemoteServerOn.dc.html`).
 #[test]
 fn the_server_row_of_another_device_says_what_the_server_of_this_mac_does() {
     let text = ryn_api::system::text;
@@ -675,8 +649,6 @@ fn the_server_row_of_another_device_says_what_the_server_of_this_mac_does() {
     );
 }
 
-/// The group "Readwyn server" holds the line "Network", its warning, and the checkbox of
-/// the icon while the server is on (`SettingsMacs.dc.html`): the tab has four groups.
 #[test]
 fn the_server_group_holds_the_network_and_the_icon_while_the_server_is_on() {
     let state = SettingsState {
@@ -699,9 +671,6 @@ fn the_server_group_holds_the_network_and_the_icon_while_the_server_is_on() {
     );
 }
 
-/// On a network that the user did not share on, the note "Sharing is paused" and its
-/// button take the place of the warning (`SettingsMacsPaused.dc.html`). The button sends
-/// the address and the port of now again.
 #[test]
 fn sharing_paused_shows_the_note_and_the_button_in_place_of_the_warning() {
     let mut state = SettingsState {
@@ -725,14 +694,10 @@ fn sharing_paused_shows_the_note_and_the_button_in_place_of_the_warning() {
             port: 7313,
         })
     );
-    // While the switch changes, the note waits.
     state.begin_server_switch(false);
     assert!(!state.server_parts().paused);
 }
 
-/// While the server is off, the group keeps the line "Network", without the warning and
-/// the checkbox of the icon (`SettingsMacsOff.dc.html`). Before the status loads, the
-/// group has none of its parts.
 #[test]
 fn the_server_group_keeps_only_the_network_line_while_the_server_is_off() {
     let mut state = SettingsState::default();
@@ -751,9 +716,6 @@ fn the_server_group_keeps_only_the_network_line_while_the_server_is_off() {
     );
 }
 
-/// While the switch changes, the group shows the switch line and the line "Network" only
-/// (`SettingsMacsStarting.dc.html`). While the window shows the libraries of another
-/// device, the group has none of these parts (`SettingsRemoteServerOn.dc.html`).
 #[test]
 fn the_server_group_shows_the_network_line_while_the_server_starts() {
     let mut state = SettingsState {

@@ -1,5 +1,3 @@
-//! The sample dictionary entries of the capture screens: the lookup and My Words.
-
 use super::*;
 
 fn sense(number: u32, label: Option<&str>, text: &str, example: &str) -> Sense {
@@ -20,8 +18,6 @@ fn part(name: &str, senses: Vec<Sense>) -> PartOfSpeech {
     }
 }
 
-/// The dictionary of the sample entries: on every system other than macOS, Open English WordNet is the
-/// only dictionary.
 pub(crate) const SOURCE: &str = if ryn_api::system::MAC {
     "macOS Dictionary"
 } else {
@@ -49,7 +45,6 @@ fn forlorn() -> Entry {
                 ),
             ],
         )],
-        // A Open English WordNet entry has no phrases (`LinuxNotebookWordsOpen.dc.html`).
         phrases: if ryn_api::system::MAC {
             vec![Phrase {
                 term: "forlorn hope".into(),
@@ -174,7 +169,6 @@ pub(crate) fn design_lookup(paragraph: &str, position: u32) -> Option<Lookup> {
         start: start as u32,
         end: (start + text.chars().count()) as u32,
         entry,
-        // The preview saved "forlornness" to My Words.
         saved: text == "forlornness",
     };
     let readings = match word.as_str() {
@@ -187,7 +181,6 @@ pub(crate) fn design_lookup(paragraph: &str, position: u32) -> Option<Lookup> {
             ]
         }
         "Casaubon" => vec![reading("Casaubon", start, None)],
-        // The phrase of `LinuxReaderLookup.dc.html` and `LinuxLookupDownload.dc.html`.
         "find" => vec![reading(FIND_THEIR_FEET, start, None)],
         _ => return None,
     };
@@ -317,8 +310,6 @@ fn words_entry(headword: &str) -> Option<Entry> {
     Some(entry)
 }
 
-/// The Words view of `NotebookWords.dc.html`: 32 words in four books, of which the board
-/// shows the newest five groups. "vellichor" has no entry.
 pub(crate) fn design_words(empty: bool) -> MyWords {
     if empty {
         return MyWords::default();
@@ -410,7 +401,6 @@ pub(crate) fn offset_of(screen: &str, word: &str) -> u32 {
         .expect("the word is in the chapter")
 }
 
-/// The offset of `word` in the paragraph `block` of `chapter`.
 pub(crate) fn round_offset(chapter: &RenderChapter, block: usize, word: &str) -> u32 {
     match &chapter.blocks[block] {
         RenderBlock::Text(text) => text

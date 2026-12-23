@@ -1,24 +1,14 @@
-//! The languages of the menu entry and of the AppStream metadata of Linux. The files of
-//! `linux/app/` are templates: a value `@<id>@` is a message of `locales/`. A line with a
-//! message gives the English line, then a line for each locale of each language whose
-//! folder has the message.
-
 use crate::{Catalog, MESSAGES};
 
-/// The value of `$system` on Linux.
 const SYSTEM: &str = "linux";
 
-/// The kind of a file of `linux/app/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A desktop entry: a line `Key=@<id>@` gives `Key[<locale>]=` for each translation.
     Desktop,
-    /// AppStream metadata: a line `<tag>@<id>@</tag>` gives `<tag xml:lang="<locale>">`.
     Metainfo,
 }
 
 impl Kind {
-    /// The kind of the file `name`, by its extension.
     pub fn of_file(name: &str) -> Option<Kind> {
         if name.ends_with(".desktop") {
             Some(Kind::Desktop)
@@ -30,9 +20,6 @@ impl Kind {
     }
 }
 
-/// `template` with the text of each message in English and in each language of `catalog`
-/// whose folder has it. An error for a message that is not in [`MESSAGES`], and for a line
-/// of a message that does not have the form of `kind`.
 pub fn expand(template: &str, kind: Kind, catalog: &Catalog) -> Result<String, String> {
     let mut out = String::with_capacity(template.len() * 2);
     for line in template.split_inclusive('\n') {
@@ -53,7 +40,6 @@ pub fn expand(template: &str, kind: Kind, catalog: &Catalog) -> Result<String, S
                 Kind::Desktop => desktop_value(text),
                 Kind::Metainfo => ryn_parse::escape::xml(text),
             };
-            // The first is English (`Catalog::translations`): the line without a locale.
             let starts = if n == 0 {
                 vec![check(before, after, kind).map_err(|e| format!("{body}: {e}"))?]
             } else {
@@ -73,16 +59,10 @@ pub fn expand(template: &str, kind: Kind, catalog: &Catalog) -> Result<String, S
     Ok(out)
 }
 
-/// The locales of the system that choose the language folder `language` in the app
-/// (`ryn_text::language_of_system`). The menu entry and AppStream use them, not the names
-/// of the folders: `zh-Hans` gives `zh_CN` and `zh_SG`, `zh-Hant` gives `zh_TW`, `zh_HK`,
-/// and `zh_MO`, and `pt-BR` gives `pt`, so that Portuguese of Portugal also gets it, as in
-/// the app. Another folder gives its name with `_` for `-`.
 pub fn locales(language: &str) -> Vec<String> {
     let fixed: &[&str] = match language {
         "zh-Hans" => &["zh_CN", "zh_SG"],
         "zh-Hant" => &["zh_TW", "zh_HK", "zh_MO"],
-        // The app gives each Portuguese the translation of Brazil.
         "pt-BR" => &["pt"],
         _ => &[],
     };
@@ -93,7 +73,6 @@ pub fn locales(language: &str) -> Vec<String> {
     }
 }
 
-/// The text before the first `@<id>@` of `line`, the id, and the text after it.
 fn placeholder(line: &str) -> Option<(&str, &str, &str)> {
     let open = line.find('@')?;
     let close = open + 1 + line[open + 1..].find('@')?;
@@ -105,8 +84,6 @@ fn placeholder(line: &str) -> Option<(&str, &str, &str)> {
     is_id.then(|| (&line[..open], id, &line[close + 1..]))
 }
 
-/// `before` if the line of a message has the form of `kind`: `Key=` and nothing after the
-/// message, or `<tag>` and `</tag>`.
 fn check(before: &str, after: &str, kind: Kind) -> Result<String, String> {
     let fits = match kind {
         Kind::Desktop => {
@@ -133,8 +110,6 @@ fn check(before: &str, after: &str, kind: Kind) -> Result<String, String> {
     }
 }
 
-/// The start of the line of a message for `locale`. `before` has the form of `kind`
-/// ([`check`]).
 fn with_locale(before: &str, locale: &str, kind: Kind) -> String {
     match kind {
         Kind::Desktop => {
@@ -148,7 +123,6 @@ fn with_locale(before: &str, locale: &str, kind: Kind) -> String {
     }
 }
 
-/// `text` as the value of a key of a desktop entry.
 fn desktop_value(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {

@@ -172,9 +172,6 @@ fn the_figures_say_what_they_count() {
     assert_eq!(words(3_640_000), "3.6 million");
 }
 
-/// The pages count the page counts of the books finished in the range, not the pages
-/// turned, and the button of Books finished opens the tab Read with the books of every
-/// range: each name says what it counts or opens, without the count of the range.
 #[test]
 fn the_pages_and_the_button_of_books_finished_name_what_they_count_and_open() {
     let mut s = stats(
@@ -218,9 +215,6 @@ fn finished_book(id: u64) -> FinishedBook {
     }
 }
 
-/// A narrow window or Larger text gives the pane fewer columns, so it shows fewer covers
-/// than `FINISHED_TILES`: "All finished books" shows whenever the pane shows fewer covers
-/// than the range has finished books, so no finished book is out of reach.
 #[test]
 fn all_finished_shows_whenever_the_pane_shows_fewer_covers_than_the_range_has() {
     let mut s = stats(
@@ -277,7 +271,6 @@ fn bars_have_labels() {
     s.range = StatsRange::Year;
     s.average_seconds = Some(19 * 3600);
     assert_eq!(average(&s).unwrap(), "Monthly average 19 h");
-    // An average of less than a minute is not "0 min".
     s.average_seconds = Some(20);
     assert_eq!(average(&s).unwrap(), "Monthly average under 1 min");
     s.range = StatsRange::Month;
@@ -405,7 +398,6 @@ fn the_story_moves_card_by_card() {
             3
         ],
     });
-    // Opening, Rain on the window, the 3 cards, Moments, and Closing.
     assert_eq!(story.count(), 7);
     for _ in 0..6 {
         assert!(story.forward());
@@ -536,8 +528,6 @@ fn the_card_of_the_library_closes_once() {
     assert!(!state.story_closes_card(2026));
 }
 
-/// The row "Your 2026 in books" of the sidebar follows the season and the year of the card,
-/// and stays for the whole season after the card closes.
 #[test]
 fn the_row_of_the_sidebar_stays_for_the_season_after_the_card_closes() {
     let mut state = StatsState::default();
@@ -562,7 +552,6 @@ fn the_row_of_the_sidebar_stays_for_the_season_after_the_card_closes() {
         Some(2026),
         "after the card closes"
     );
-    // A card that the user closed in an earlier session: the row shows, the card does not.
     state.apply_review_card(Some(ReviewTeaser {
         closed: true,
         ..teaser
@@ -595,11 +584,8 @@ fn season(finished: u32, covers: Vec<ReviewBook>) -> ReviewTeaser {
     }
 }
 
-/// The row of the sidebar draws its covers from the back to the front: the book finished
-/// last stands in front.
 #[test]
 fn the_row_of_the_sidebar_stacks_the_book_finished_last_in_front() {
-    // 5 books finished: the card holds the 3 finished last, the latest first.
     let card = season(
         5,
         vec![finished_cover(5), finished_cover(4), finished_cover(3)],
@@ -620,7 +606,6 @@ fn the_row_of_the_sidebar_stacks_the_book_finished_last_in_front() {
         "1 book finished. A short story of your year, card by card. Every year is in Stats."
     );
 
-    // Time read and no book finished: the gift mark, and the line names no count.
     let none = season(0, Vec::new());
     assert!(row_stack(&none).is_empty());
     assert_eq!(row_line(&none), "See your year");
@@ -735,7 +720,6 @@ fn a_section_of_stats_shows_only_with_its_figures() {
     );
 }
 
-/// Previous and Next change the period, and a screen reader hears the period that shows.
 #[test]
 fn the_period_has_words_for_a_screen_reader() {
     let month = stats(
@@ -755,8 +739,6 @@ fn the_period_has_words_for_a_screen_reader() {
     assert_eq!(period_spoken(&year), "2025, January to December");
 }
 
-/// The tiles of Books finished said the title twice and the rating as star characters,
-/// and the top lists said "· 1 book" without what it counts.
 #[test]
 fn the_books_and_the_top_lists_have_words_for_a_screen_reader() {
     assert_eq!(time_spoken(45 * 60), "45 minutes");
@@ -772,7 +754,6 @@ fn the_books_and_the_top_lists_have_words_for_a_screen_reader() {
         finished_spoken("Dune", Day::new(2024, 3, 1), None, Some(20)),
         "Dune, finished 1\u{a0}March\u{a0}2024, 5 stars"
     );
-    // "Walden, finished 30\u{a0}Nov" would not say the year.
     assert_eq!(
         finished_spoken("Walden", Day::new(2026, 10, 3), None, None),
         "Walden, finished 3\u{a0}October\u{a0}2026"
@@ -798,8 +779,6 @@ fn the_books_and_the_top_lists_have_words_for_a_screen_reader() {
     );
 }
 
-/// Previous changed the year, and the figures of the year were heard only in the flat
-/// review: the live status says the period and what Stats counted in it.
 #[test]
 fn the_status_of_stats_says_the_period_and_its_figures() {
     let mut year = stats(
@@ -827,8 +806,6 @@ fn the_status_of_stats_says_the_period_and_its_figures() {
     );
 }
 
-/// The card of one book of one page said "That is 1 pages.", and Orca read each text of
-/// the card and then the whole dialog: the card has one text for a screen reader.
 #[test]
 fn a_card_of_the_story_has_one_text_with_the_right_plural() {
     let one = ReviewCard::Totals {
@@ -874,8 +851,6 @@ fn a_card_of_the_story_has_one_text_with_the_right_plural() {
     );
 }
 
-/// A tile says the page count of its book, before the rating, so that a reader who looks
-/// for the longest book finished in a year need not open each book.
 #[test]
 fn a_finished_book_says_its_length() {
     assert_eq!(
@@ -892,8 +867,6 @@ fn a_finished_book_says_its_length() {
     );
 }
 
-/// Week after Year 2025 shows the first week of 2025. "Today" goes back to the range that
-/// holds today, and shows only while the range does not hold it.
 #[test]
 fn today_shows_away_from_today_and_goes_back_to_it() {
     let mut state = StatsState {
@@ -924,8 +897,6 @@ fn today_shows_away_from_today_and_goes_back_to_it() {
     assert!(!state.today_shows());
 }
 
-/// A range without a streak of its own, while a streak goes on today, says that the
-/// figure is the current streak: "1 day" over "Longest this week: none".
 #[test]
 fn the_streak_of_today_over_a_range_without_a_streak_names_the_longest() {
     let mut s = stats(
@@ -943,8 +914,6 @@ fn the_streak_of_today_over_a_range_without_a_streak_names_the_longest() {
     assert_eq!(figures(&s)[2].line, "Longest this year: none");
 }
 
-/// The time that a Kobo set without a date: All time counts it in the headline and says
-/// so in the place of an empty chart; the other ranges say that only All time counts it.
 #[test]
 fn the_time_without_a_date_is_named_in_every_range() {
     let mut all = stats(
@@ -1006,8 +975,6 @@ fn the_time_without_a_date_is_named_in_every_range() {
     assert!(reader_label_shows(&empty));
 }
 
-/// The summary shows a time under an hour in minutes, not "0 h". It leaves out a time under
-/// a minute, as it leaves out pages without a page count.
 #[test]
 fn the_summary_shows_a_time_under_an_hour_in_minutes() {
     let summary = |seconds: u64| ReviewCard::Summary {
@@ -1032,8 +999,6 @@ fn the_summary_shows_a_time_under_an_hour_in_minutes() {
     assert_eq!(some.len(), 3);
 }
 
-/// The time of the top author and of the top genre is the time that an average reader
-/// takes for their books finished in the year.
 #[test]
 fn the_author_and_the_genre_say_that_the_time_is_for_an_average_reader() {
     let author = |seconds: u64, books: u32| ReviewCard::TopAuthor {
@@ -1070,8 +1035,6 @@ fn the_author_and_the_genre_say_that_the_time_is_for_an_average_reader() {
     );
 }
 
-/// The top genre showed "86 % of your time read, in 0 books" for a genre without a finished
-/// book: the line names no count that is not true.
 #[test]
 fn a_top_genre_without_a_finished_book_names_no_count() {
     let genre = ReviewCard::TopGenre {
@@ -1085,7 +1048,6 @@ fn a_top_genre_without_a_finished_book_names_no_count() {
     assert_eq!(line, "86% of your time for an average reader");
 }
 
-/// The totals of a time under a minute show the books finished, not "0 minutes".
 #[test]
 fn the_totals_of_a_time_under_a_minute_show_the_books() {
     let totals = |seconds: u64| ReviewCard::Totals {

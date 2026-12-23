@@ -1,5 +1,3 @@
-//! A book that the reader adds while a calibre import runs into the same library.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -32,7 +30,6 @@ fn finished(env: &Env, id: JobId) -> Job {
 fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
     let env = Env::new();
     env.calibre_library();
-    // The import waits before its first book, as a long import waits between books.
     env.core.hold_jobs(true);
     let job = env
         .core
@@ -40,8 +37,6 @@ fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
         .unwrap();
     let lib = job.library.clone();
 
-    // While the import runs, the reader adds a book of their own to that library: the user
-    // can read, sync, and close the window while an import runs.
     let file = env.file(
         "middlemarch.epub",
         &books::epub(&BookSpec::new("Middlemarch", "George Eliot")),
@@ -61,7 +56,6 @@ fn a_book_added_while_an_import_runs_stays_a_book_of_its_own() {
          its calibre book the same book ID ({}) and replaced it. Titles now: {titles:?}",
         added.0
     );
-    // The 8 books of the calibre library and the added book.
     assert_eq!(rows.len(), 9, "titles: {titles:?}");
     assert_eq!(
         env.core.book(&lib, added).unwrap().row.title,

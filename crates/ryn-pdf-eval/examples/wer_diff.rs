@@ -1,6 +1,3 @@
-//! Shows where an output differs from the reference text:
-//! `cargo run -p ryn-pdf-eval --example wer_diff -- REFERENCE.epub OUTPUT.epub [HUNKS]`.
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let reference = std::fs::read(&args[0]).expect("the reference EPUB");

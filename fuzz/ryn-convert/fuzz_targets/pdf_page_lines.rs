@@ -8,16 +8,9 @@ use ryn_convert::fuzz_api::{
 };
 use ryn_formats::pdf::{FontFace, PageContent, TextSpan};
 
-// The input describes pages of text spans. A fuzzer that writes PDF files seldom reaches
-// far coordinates and sizes; this target reaches them at once.
-// The spans keep to what `ryn_formats::pdf` gives: a finite size above 0.01, an end
-// that is not before the start, a rotation of 0, 90, 180, 270, or 1, and a page larger
-// than 1 point each way. Coordinates can be very large, infinite, or NaN, as the
-// matrix products of the content interpreter can make them.
+// The spans keep to what `ryn_formats::pdf` gives. Its coordinates can be very large, infinite, or
+// NaN.
 
-/// Pieces of text that the layout and the flow treat in their own ways: running text,
-/// capitals, page numbers, Roman numerals, a bracketed page number, leader dots, a
-/// hyphen at a line end, a ligature, a note marker, and a single capital (a drop cap).
 const WORDS: [&str; 16] = [
     "the",
     "running text of a page",
@@ -73,8 +66,6 @@ impl Input<'_> {
         }
     }
 
-    /// A page size: finite or infinite (the difference of two finite numbers can
-    /// overflow), larger than 1.
     fn page_size(&mut self, default: f64) -> f64 {
         let v = self.number().abs();
         if v > 1.0 { v } else { default }

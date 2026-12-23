@@ -11,7 +11,6 @@ fn progress(done: u32, total: u32, step: AddStep) -> AddProgress {
     AddProgress { done, total, step }
 }
 
-/// A state with one run of "Add books" in library "a" that got `progress` from a poll.
 fn adding(progress: AddProgress) -> ViewState {
     let mut state = ViewState::default();
     state.begin_add(&library());
@@ -101,7 +100,6 @@ fn the_end_of_the_last_run_clears_the_progress() {
     state.end_add();
     assert_eq!(state.busy_progress(), None);
     assert_eq!(state.add_poll(), None);
-    // A run that begins later starts without the line of the run before.
     state.begin_add(&library());
     assert_eq!(state.busy_progress(), None);
 }
@@ -120,7 +118,6 @@ fn the_end_of_one_of_two_runs_keeps_the_poll() {
     assert_eq!(state.busy_progress(), None);
 }
 
-/// A backend that answers each poll with `answer`, and records the library of each poll.
 struct Polled {
     answer: ApiResult<Option<AddProgress>>,
     asked: std::sync::Mutex<Vec<LibraryId>>,

@@ -1,6 +1,3 @@
-//! The backend calls of the first-run sheet: the reader settings that "Easy-to-read
-//! books" and "Stronger contrast" change.
-
 use ryn_api::{ApiResult, Backend, ReaderSettings};
 
 pub fn load_reader(backend: &dyn Backend) -> ApiResult<ReaderSettings> {

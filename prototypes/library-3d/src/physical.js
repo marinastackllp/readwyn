@@ -1,9 +1,6 @@
-// The physical size of a book: the height comes from its format, the thickness from its page count.
-
 import { rngFor } from './rng.js';
 
-// Heights and depths in metres. `paper` is the thickness of one page in mm. `cover` is the
-// thickness of both covers together in mm.
+// `h` and `d` are in metres; `paper` (one page) and `cover` (both covers together) in mm.
 export const FORMATS = {
   pocket: { h: 0.165, d: 0.105, paper: 0.056, cover: 0.8, hard: false },
   mass: { h: 0.176, d: 0.108, paper: 0.055, cover: 0.8, hard: false },
@@ -17,7 +14,6 @@ export const FORMATS = {
 
 export const DEFAULT_PAGES = 300;
 
-// Sets b.w (thickness), b.h (height), and b.d (depth from spine to fore-edge), in metres.
 export function measure(b) {
   const f = FORMATS[b.format];
   if (!f) throw new Error(`unknown format: ${b.format}`);

@@ -9,32 +9,22 @@ license.workspace = true
 log.workspace = true
 parking_lot.workspace = true
 ryn-parse.workspace = true
-# The maths of a book: the tree, the words, the parts, and the drawing of a formula.
-# `ryn-view` reaches it as `ryn_api::math`.
 ryn-math.workspace = true
-# The fold of the matching rules: the search of the Notebook and of My Words.
 ryn-search.workspace = true
 ryn-text.workspace = true
-# `rc`: the runs of a link share its target (`StyledRun::link`). On the wire, each run
-# writes the whole target, as before.
 serde = { workspace = true, features = ["rc"] }
 thiserror.workspace = true
 time.workspace = true
-# The time zone of this computer, for the published dates of calibre (`local_offset`).
 jiff.workspace = true
 
 [features]
-# `PartialBackend`, for the fakes of the tests. Only `dev-dependencies` turn it on.
+# Only `dev-dependencies` turn it on.
 test-support = []
 
 [target.'cfg(unix)'.dependencies]
-# The flags of the opens of a file from outside (`fs_open`), and the read ahead of a file
-# (`fs_read_ahead`).
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# Whether a process runs (`fs_temp::process_runs`), and a rename that never replaces an entry
-# (`fs_retry::rename_new`).
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [dev-dependencies]

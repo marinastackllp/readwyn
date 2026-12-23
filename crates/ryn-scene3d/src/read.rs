@@ -1,21 +1,3 @@
-//! "Read" in the 3D library: the user carries the book in the hand to the nearest place to
-//! read (`Library3d::route_to_read` of the layout), sits down, lays the book on the top,
-//! and opens its front cover (in an armchair, opens it in the hands); then the colour of
-//! the reader washes over the frame and the reader opens. Without a place near, the book
-//! opens in the hand. With Reduce Motion, a fade replaces the walk and the opening.
-//!
-//! "‹ Back" from the reader plays the read in reverse ([`Return`]): the colour goes away,
-//! the cover closes, the user picks the book up, stands up, walks back the same way, and
-//! puts the book back on its shelf where they clicked "Read".
-//!
-//! The motion is that of a person: the book comes down from the face to a carry position
-//! low in the view ([`LOWER_TIME`]); the body turns toward the way first and walks at a
-//! human pace ([`Walk`]: about 1.3 m/s on a short way, at most 2.4 m/s on the longest); at the stand point
-//! the user sits down along a curve ([`Sit`]) while the book goes onto the table
-//! ([`LAY_TIME`]); the cover opens ([`OPEN_TIME`]); the view stays on the open pages
-//! ([`HOLD_TIME`]); and the wash takes [`ENTER_TIME`]. A stand point 1.5 to 3 m away takes
-//! about 3.6 to 4.6 s in all, the farthest place at most [`READ_MAX`].
-
 use std::f64::consts::PI;
 
 use ryn_library3d::layout::ReadingPlace;
@@ -27,56 +9,33 @@ use ryn_render3d::{BookInstance, MovedBook};
 use crate::{Library3d, Quat, TAKE_OUT_TIME, f3, hold_pose, quat_frame, quat_slerp};
 
 pub const LOWER_TIME: f64 = 0.45;
-/// The sit down starts this long before the walk stops: the last step goes into it.
 pub const SIT_OVERLAP: f64 = 0.25;
-/// The book starts to go down on the table at this share of the sit down.
 pub const LAY_START: f64 = 0.35;
 pub const LAY_TIME: f64 = 0.45;
 pub const OPEN_TIME: f64 = 0.45;
 pub const HOLD_TIME: f64 = 0.25;
 pub const ENTER_TIME: f64 = 0.3;
-/// Without a table: the time that the book takes to the middle of the view.
 pub const SETTLE_TIME: f64 = 0.35;
-/// With Reduce Motion: the time that the view stays on the open book.
 pub const STILL_TIME: f64 = 0.35;
-/// The share of the way to the book that the camera goes while the reader opens.
 pub const ENTER_CLOSER: f64 = 0.45;
-/// The angle of the front cover opened in the hand: 160°.
 pub const HAND_OPEN: f64 = PI * 0.89;
 pub const HAND_READ: f64 = 0.42;
-/// The book carried on the walk, in the right hand at the chest: the middle of the book
-/// this far in front of the eye, to the right, and below it, along the body (not the
-/// head). Its front cover faces the user, its head tilted away by [`CARRY_TILT`].
 pub const CARRY_FORWARD: f64 = 0.40;
 pub const CARRY_RIGHT: f64 = 0.16;
 pub const CARRY_DOWN: f64 = 0.27;
 pub const CARRY_TILT: f64 = 35.0 * PI / 180.0;
-/// The share of a look down below the pitch of the walk that the carried book follows. The
-/// book thus stays low in the view and does not float over the table.
 pub const CARRY_FOLLOW: f64 = 0.6;
-/// Near the end of the walk to an armchair, the view looks at its seat: this far below the
-/// eye of the seated reader.
 pub const ARMCHAIR_SEAT_BELOW_EYE: f64 = 0.6;
-/// The longest read: the walk to the farthest place to read behind the user (about
-/// 6.4 s at most 2.4 m/s), the sit down with a half turn, and the rest: about 8.5 s.
 pub const READ_MAX: f64 = 8.6;
-/// The time of the colour of the reader going away at the start of a return from the
-/// reader ([`Library3d::return_from`]): 0.3 s, while the camera goes back to the seat.
 pub const UNWASH_TIME: f64 = 0.3;
 pub const PUT_TIME: f64 = 0.6;
-/// "‹ Back": the time of the last turn to the shelf, and of the change of the eye height
-/// to the stance of the click: this, and [`SETTLE_TURN`] more for a half turn.
 pub const SETTLE_BACK: f64 = 0.5;
 pub const SETTLE_TURN: f64 = 0.3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    /// The walk to the place to read and the start of the sit down, or the book to the
-    /// middle of the view.
     Walk,
-    /// The book goes down on the table, or into the hands.
     Lay,
-    /// The cover opens, and the view stays on the open book.
     Open,
     Enter,
     Done,
@@ -92,8 +51,6 @@ struct Times {
 }
 
 impl Times {
-    /// The times after the walk: the sit down overlaps the stop of the walk, the book goes
-    /// down during the sit, the cover opens when both are over.
     fn new(wait: f64, walk: f64, sit: f64) -> Times {
         let sit_start = wait + (walk - SIT_OVERLAP).max(0.0);
         let lay = (sit_start + LAY_START * sit).max(wait + LOWER_TIME);
@@ -112,21 +69,14 @@ impl Times {
 #[derive(Debug, Clone)]
 pub struct Read {
     pub slot: usize,
-    /// Where the user stood when they clicked "Read": "‹ Back" from the reader returns
-    /// there.
     pub from: Pose,
     pub place: Option<ReadingPlace>,
-    /// The time since the take-out began, at the click: a take-out that is not over goes
-    /// on in the hand.
     take_time: f64,
-    /// The rest of that take-out: the walk starts when the book is in the hand.
     wait: f64,
     reduce_motion: bool,
-    /// The way-points of the walk to the stand point, at eye height.
     ways: Vec<Vec3>,
     walk: Option<Walk>,
     sit: Option<Sit>,
-    /// The start of the sit down and of each phase after the walk, and the end.
     sit_start: f64,
     lay: f64,
     open: f64,
@@ -139,25 +89,17 @@ pub struct ReadFrame {
     pub phase: Phase,
     pub pose: Pose,
     pub book: BookInstance,
-    /// The angle of the front cover of the book (radians; 0 is closed).
+    /// In radians; 0 is closed.
     pub open: f32,
-    /// The cover of the fade of Reduce Motion: 0 is the clear view, 1 black.
     pub black: f64,
-    /// The colour of the reader over the frame: 0 none, 1 all.
     pub wash: f64,
-    /// The strength of the contact shadow of the book on the table (`MovedBook::lying`):
-    /// it comes in over the last quarter of the way down.
     pub lying: f64,
-    /// How far the book is in the hand (`MovedBook::hand`): 1 on the walk, so that it draws
-    /// in front of the room; 0 on the table, as it goes down.
     pub hand: f64,
 }
 
-/// Where the user goes when a movement key stops a read or a return.
 #[derive(Debug, Clone)]
 pub struct Cancel {
     pub pose: Pose,
-    /// From the seat: the camera stands up to the stand point first.
     pub stand_up: Option<Glide>,
 }
 
@@ -186,8 +128,6 @@ fn unit(v: Vec3) -> Vec3 {
     v * (1.0 / v.length().max(1e-12))
 }
 
-/// The pose `walk` moved by what `sit` did since its start `sit_from`: two motions that
-/// overlap, as the last step of a walk goes into a sit down.
 fn superpose(walk: Pose, sit: Pose, sit_from: Pose) -> Pose {
     Pose {
         eye: walk.eye + (sit.eye - sit_from.eye),
@@ -196,8 +136,6 @@ fn superpose(walk: Pose, sit: Pose, sit_from: Pose) -> Pose {
     }
 }
 
-/// The angle at which an open cover rests on the table: a little over half a turn, so
-/// that its fore-edge lies on the top, a book thickness below the spine.
 pub fn open_on_table(size: [f32; 3]) -> f64 {
     PI + (f64::from(size[0]) / f64::from(size[2]).max(0.01))
         .min(0.4)
@@ -213,7 +151,6 @@ impl Read {
         self.place.is_some()
     }
 
-    /// The time when the feet start to move on the walk.
     pub fn walk_begin(&self) -> f64 {
         self.wait + self.walk.as_ref().map_or(0.0, Walk::begin)
     }
@@ -258,23 +195,7 @@ impl Read {
 }
 
 impl Library3d {
-    /// "Read" on the book at `slot` from the pose of the click `from`. The route goes to the
-    /// nearest place to read (`route_to_read` of the layout); a click in a crouch or on
-    /// tiptoe looks for a place on the same floor. The head does not bob on the walk, and
-    /// the walk of the player has no bob either.
-    ///
-    /// - If no place to read is near (for example on the stair), the book comes to the
-    ///   middle of the view in 0.35 s ([`SETTLE_TIME`]). Its front cover opens to 160° in
-    ///   the hand ([`OPEN_TIME`], 0.45 s). The view stays for 0.25 s ([`HOLD_TIME`]), and
-    ///   the wash takes it into the reader ([`ENTER_TIME`], 0.3 s): 1.35 s in all.
-    /// - With Reduce Motion (`reduce_motion`), the read has no walk and no opening. The view
-    ///   fades out at the position of the user (`Fade::OUT`, 0.18 s), cuts to the seat with
-    ///   the book open on the table (or in the hands, or in the hand), and fades in
-    ///   (`Fade::BACK`, 0.24 s). The view stays for 0.35 s ([`STILL_TIME`]), and the wash
-    ///   takes 0.3 s: about 1.1 s in all.
     pub fn read(&self, slot: usize, from: Pose, take_time: f64, reduce_motion: bool) -> Read {
-        // The eye of a standing user at the place of the click: a click in a crouch or on
-        // tiptoe looks for a place on the same floor.
         let standing = self
             .world()
             .ground(
@@ -348,9 +269,6 @@ impl Library3d {
         }
     }
 
-    /// The book lying on the top of the place to read, its front cover up, its head away
-    /// from the reader, and its spine at the spot: the cover opens over the spine to the
-    /// left.
     fn on_table(&self, slot: usize, place: &ReadingPlace) -> (Vec3, Quat) {
         let size = self.instance(slot).size;
         let up = Vec3::new(0.0, 1.0, 0.0);
@@ -362,8 +280,6 @@ impl Library3d {
         (centre, q)
     }
 
-    /// The book open in the hands of a reader in an armchair: the middle of its spine at
-    /// `ReadingPlace::hold`, its pages tilted toward the eye, its head up.
     fn in_hands(&self, slot: usize, place: &ReadingPlace) -> (Vec3, Quat) {
         let size = self.instance(slot).size;
         let spine = place.book();
@@ -390,9 +306,6 @@ impl Library3d {
         }
     }
 
-    /// The book at `slot` as a read leaves it at the place to read `place`: on the top,
-    /// its front cover open to the table, with its contact shadow; or open in the hands.
-    /// The seated view of the place is `place.seated()`.
     pub fn open_at(&self, slot: usize, place: &ReadingPlace) -> MovedBook {
         let mut instance = self.instance(slot);
         let (p, q) = self.at_place(slot, place);
@@ -407,16 +320,10 @@ impl Library3d {
         }
     }
 
-    /// The book carried on the walk with the camera at `pose`: in the right hand at the
-    /// chest, low in the view, its front cover toward the user and its head tilted away.
-    /// It follows the body (the yaw), and only a part of a look down ([`CARRY_FOLLOW`]).
     pub fn carry_pose(&self, pose: &Pose) -> (Vec3, Quat) {
         let (sy, cy) = pose.yaw.sin_cos();
         let flat = Vec3::new(-sy, 0.0, -cy);
         let right = Vec3::new(cy, 0.0, -sy);
-        // When the head looks down more than on the walk (at the table, while sitting
-        // down), the arm lowers the book with it, so that it stays low in the view and does
-        // not float in the middle of it over the table.
         let lower = (pose.pitch - WALK_PITCH).min(0.0) * CARRY_FOLLOW;
         let (sl, cl) = lower.sin_cos();
         let level = Vec3::new(0.0, 1.0, 0.0);
@@ -458,7 +365,6 @@ impl Library3d {
         };
         let mut black = 0.0;
         let mut lying = 0.0;
-        // As the take-out has it: the book comes to the hand over the bring.
         let in_hand = smooth((read.take_time + t - crate::SLIDE_TIME) / crate::BRING_TIME);
         let mut hand = in_hand;
         let (pose, open) = match (&read.place, read.reduce_motion) {
@@ -477,8 +383,6 @@ impl Library3d {
                 let kl = smooth((t - read.wait) / LOWER_TIME);
                 let p = v3(held.position).lerp(cp, kl);
                 let q = quat_slerp(q64(held.rotation), cq, kl);
-                // Then onto the table in a low arc, so that it does not slide over the top,
-                // or into the hands.
                 let (tp, tq) = self.at_place(read.slot, place);
                 let k = smooth((t - read.lay) / LAY_TIME);
                 let lift = if place.in_hands() {
@@ -551,9 +455,6 @@ impl Library3d {
         }
     }
 
-    /// The book of a frame for the renderer: in the hand on the walk (it draws in front of
-    /// the room, and takes the light in front of a solid next to the eye), on the table as
-    /// it goes down, its front board open, with its contact shadow on the table.
     pub fn frame_moved(&self, slot: usize, f: &ReadFrame) -> MovedBook {
         self.held(slot, f.book, &f.pose, f.hand)
             .opened(f.open, f.lying as f32)
@@ -563,9 +464,6 @@ impl Library3d {
         self.frame_moved(read.slot, &self.read_frame(read, t))
     }
 
-    /// The book at `slot` for the renderer on its way back to its shelf from the frame
-    /// `from` of a stopped read or return, at the share `u` of the put-back (see
-    /// [`Library3d::returning`]): it leaves the hand as it leaves the eye.
     pub fn returning_moved(&self, slot: usize, from: &ReadFrame, eye: &Pose, u: f64) -> MovedBook {
         let (instance, open) = self.returning(slot, &from.book, from.open, u);
         let hand = from.hand * (1.0 - smooth(u / 0.6));
@@ -593,9 +491,6 @@ impl Library3d {
         }
     }
 
-    /// Where the user goes when a movement key stops `read` at the time `t`: on the walk,
-    /// the user stops where the camera is, as a key stops a glide; once they sit down, the
-    /// camera stands up to the stand point, facing the table.
     pub fn cancel_read(&self, read: &Read, t: f64) -> Cancel {
         let now = self.read_frame(read, t).pose;
         match &read.place {
@@ -609,9 +504,6 @@ impl Library3d {
         }
     }
 
-    /// The book at `slot` on its way back to its shelf from `from` (a book that a read
-    /// left out of the hand), with its cover `open`, at the share `u` of the put-back: it
-    /// comes to the front of its place in the first 60 %, its cover closing, and slides in.
     pub fn returning(
         &self,
         slot: usize,
@@ -654,22 +546,17 @@ pub enum ReturnPhase {
     Done,
 }
 
-/// "‹ Back" from the reader after a read: the read in reverse, to the pose of the click
-/// with the book on its shelf.
 #[derive(Debug, Clone)]
 pub struct Return {
     pub slot: usize,
     pub from: Pose,
     pub place: Option<ReadingPlace>,
     reduce_motion: bool,
-    /// The last frame of the read: the return starts there.
     start: ReadFrame,
     stand: Option<Sit>,
     walk: Option<Walk>,
     settle_from: Pose,
     settle_time: f64,
-    /// The start of the closing of the cover, of the pick up, of the stand up, of the
-    /// walk back, of the last turn, and of the put-back, and the end.
     close: f64,
     pick: f64,
     stand_start: f64,
@@ -684,7 +571,6 @@ impl Return {
         self.end
     }
 
-    /// The time when the feet start to move on the walk back.
     pub fn walk_begin(&self) -> f64 {
         self.walk_start + self.walk.as_ref().map_or(0.0, Walk::begin)
     }
@@ -743,22 +629,6 @@ impl Return {
 }
 
 impl Library3d {
-    /// "‹ Back" from the reader after `read`: the return to the pose of the click, the book
-    /// to its shelf.
-    ///
-    /// - The view starts as the read left it: the seated view, 45 % nearer to the book
-    ///   ([`ENTER_CLOSER`]), the book open on the table (or in the hands) under the colour of
-    ///   the reader. The colour goes away in 0.3 s ([`UNWASH_TIME`]), while the camera goes
-    ///   back to the seat.
-    /// - The walk back follows the route of the read in reverse, with the walk of the read,
-    ///   to the position of the click. Then the view turns to the exact view of the click,
-    ///   and the eye goes to its height ([`SETTLE_BACK`], [`SETTLE_TURN`]): a crouch or a
-    ///   tiptoe at the shelf thus comes back.
-    /// - If the book opened in the hand (no place to read was near), the colour goes away
-    ///   (0.3 s), the book closes in the hand and goes back to its shelf: about 1.2 s.
-    /// - With Reduce Motion, the colour goes away over the seated view (0.3 s). The view
-    ///   fades out (0.18 s), cuts to the position of the click with the book on its shelf,
-    ///   and fades in (0.24 s).
     pub fn return_from(&self, read: &Read, reduce_motion: bool) -> Return {
         let start = self.read_frame(read, read.duration());
         let mut ret = Return {
@@ -927,9 +797,6 @@ impl Library3d {
         self.frame_moved(ret.slot, &self.return_frame(ret, t))
     }
 
-    /// Where the user goes when a movement key stops `ret` at the time `t`: seated or
-    /// standing up, the camera stands up to the stand point; on the walk back, the user
-    /// stops where the camera is.
     pub fn cancel_return(&self, ret: &Return, t: f64) -> Cancel {
         let now = self.return_frame(ret, t).pose;
         match &ret.place {

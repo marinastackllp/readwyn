@@ -1,13 +1,7 @@
-//! An EPUB 2 converts to an EPUB 3 that hides the text that the original hides: the reader
-//! hides an element with the attribute `hidden` (`ryn_formats::hidden_by_markup`), and the
-//! conversion keeps it.
-
 use std::io::{Cursor, Read, Write};
 
 use ryn_formats::ChapterText;
 
-/// The words that the reader shows of a chapter: its canonical text without the hidden
-/// text.
 fn shown(html: &str) -> String {
     let text = ChapterText::parse(html);
     text.shown_slice(0..text.len())
@@ -20,7 +14,6 @@ fn canonical(html: &str) -> String {
     ChapterText::parse(html).text()
 }
 
-/// Each entry of a ZIP archive, in order: its name and its bytes.
 fn entries(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
     let mut out = Vec::new();
@@ -48,7 +41,6 @@ fn zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// The chapters of a converted EPUB, by path.
 fn chapters(epub: &[u8]) -> Vec<(String, String)> {
     entries(epub)
         .into_iter()
@@ -61,8 +53,6 @@ fn chapters(epub: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Converts the EPUB 2 `book` and checks that no converted chapter shows the words of
-/// `hidden`, and that the converted EPUB 3 still holds them.
 fn assert_hidden_after_conversion(book: &[u8], hidden: &[&str]) {
     assert!(
         matches!(
@@ -129,8 +119,6 @@ const NCX: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </ncx>
 "#;
 
-/// A chapter with the answers of a quiz hidden, as a book hides text until the reader
-/// asks for it.
 const CHAPTER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml">
@@ -161,7 +149,6 @@ fn the_converted_epub3_of_a_small_epub2_hides_the_text_that_the_epub2_hides() {
             CHAPTER.as_bytes().to_vec(),
         ),
     ]);
-    // Precondition: the reader hides the answers of the original chapter.
     let original = shown(CHAPTER);
     assert!(
         original.contains("largest") && !original.contains("Answer"),
@@ -176,7 +163,6 @@ fn the_converted_epub3_of_a_small_epub2_hides_the_text_that_the_epub2_hides() {
             "Answer three is the whale.",
         ],
     );
-    // The text that the original shows stays shown.
     let conversion = ryn_convert::convert(&book).unwrap();
     let all: String = chapters(&conversion.epub)
         .iter()
@@ -191,8 +177,6 @@ fn the_converted_epub3_of_a_small_epub2_hides_the_text_that_the_epub2_hides() {
     }
 }
 
-/// The EPUB 2 of the corpus: Pride and Prejudice (`corpus/epub2.0/`), with hidden text put
-/// in its first chapter.
 #[test]
 fn the_converted_epub3_of_a_corpus_epub2_hides_the_text_that_the_epub2_hides() {
     let Some(path) =

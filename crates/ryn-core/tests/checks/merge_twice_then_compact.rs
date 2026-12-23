@@ -1,7 +1,3 @@
-//! A change that another Mac queued offline for a book that two merges moved on, one after
-//! the other, reaches the last kept book, also after "Free space". Some changes do not
-//! follow a merge: `docs/information/server.md`, "Queued changes after a merge".
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -38,7 +34,6 @@ fn a_queued_highlight_reaches_the_last_kept_book_after_a_compaction() {
     let second = added(&env, &lib, "Middlemarch");
     let third = added(&env, &lib, "Villette");
 
-    // The MacBook made this highlight offline: the library does not have it.
     let highlight = NewHighlight {
         chapter: 0,
         start: 0,

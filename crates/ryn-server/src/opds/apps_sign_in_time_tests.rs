@@ -1,6 +1,3 @@
-//! A sign-in takes the same work for a user name that no reader app has as for a wrong
-//! password: its time does not tell which user names exist.
-
 use super::*;
 
 fn checks() -> u32 {
@@ -26,7 +23,6 @@ fn sec_an_unknown_user_runs_the_same_check_as_a_wrong_password() {
         "an unknown user name skipped the check of the password"
     );
 
-    // A store without reader apps checks too.
     let empty_dir = tempfile::tempdir().unwrap();
     let mut empty = ReaderAppStore::load(&empty_dir.path().join("reader-apps.json")).unwrap();
     let before = checks();

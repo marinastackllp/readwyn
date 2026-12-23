@@ -1,6 +1,3 @@
-//! The ignored findings of a check ("Show N ignored", "Show again") and the Undo of "Not
-//! duplicates" in the toast (`HealthChecksIgnored.dc.html`, `HealthNotDuplicatesUndo.dc.html`).
-
 use super::*;
 use ryn_api::health::Finding;
 use ryn_api::{BookRow, Timestamp};
@@ -29,7 +26,6 @@ fn row(id: u64, title: &str) -> BookRow {
     }
 }
 
-/// The findings of Missing details: one that shows, and `ignored` ignored ones.
 fn missing(ignored: u64) -> Findings {
     let finding = |id: u64| Finding {
         row: row(id, "Emma"),
@@ -87,7 +83,6 @@ fn show_n_ignored_opens_the_ignored_findings_and_another_check_closes_them() {
 fn a_check_without_ignored_findings_has_no_show_ignored() {
     let state = showing(missing(0));
     assert_eq!(state.ignored_toggle(Check::MissingDetails), None);
-    // The findings of another check are not loaded yet.
     assert_eq!(state.ignored_toggle(Check::Case), None);
 }
 
@@ -106,7 +101,6 @@ fn not_duplicates_says_so_in_a_toast_whose_undo_is_offered_once() {
     assert!(!state.notices.is_error);
     state.health.offer_undo(request.clone(), 7);
     assert!(state.health_undo_offered(7));
-    // A later toast hides the Undo.
     assert!(!state.health_undo_offered(8));
     assert_eq!(state.health.take_undo(), Some(request));
     assert_eq!(state.health.take_undo(), None);

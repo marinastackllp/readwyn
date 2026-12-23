@@ -1,8 +1,3 @@
-//! Compares the words of a converted EPUB with the words of a plain text file (for
-//! example `pdftotext` output), ignoring order changes of whole blocks no better than the
-//! measure does: `cargo run -p ryn-pdf-eval --example text_diff -- OUT.epub TEXT.txt`.
-//! Prints the word error rate and the most common substitutions.
-
 use std::collections::HashMap;
 
 use unicode_segmentation::UnicodeSegmentation;

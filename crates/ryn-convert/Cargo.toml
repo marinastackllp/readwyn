@@ -6,13 +6,9 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-# The content type of a MOBI for a Kindle (`ryn_api::KindleContentType`), and the codes of
-# the notes of a conversion in part (`ryn_api::conversion`).
 ryn-api.workspace = true
-# The detail of a note for developers: the error of the KF8 part, of an image.
 log.workspace = true
 ryn-text.workspace = true
-# A fast scan for bytes, also in a debug build (`src/kf8.rs`).
 memchr = "2"
 ryn-formats.workspace = true
 ryn-parse.workspace = true
@@ -29,7 +25,6 @@ unicode-normalization.workspace = true
 ryn-fixtures.workspace = true
 ryn-kobo.workspace = true
 ryn-reader.workspace = true
-# The CPU time of the tests with a time budget.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

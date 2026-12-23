@@ -1,19 +1,5 @@
-//! `ryn-vnc monkey`: random input to the guest over the held connection
-//! (`ryn-vnc serve`), from a seed, so that a run can be repeated.
-//!
-//! A run is a list of steps. Each step is one gesture: a pointer move, a click (left,
-//! right, double), a drag, a turn of the wheel, typed text, a key, a shortcut with
-//! Command, or a pause. A step is the words of the actions of `ryn_vnc::actions`, so
-//! the held connection runs it as it runs the words of `ryn-vnc send`. Clicks and drags
-//! stay inside AREA, the window of the app. The steps leave out the keys that leave the
-//! app or end the run (`is_left_out`).
-//!
-//! The steps and the gaps between them come from the seed and the round alone, not from
-//! the time: `--limit` and `--skip` replay a part of a round exactly.
-//!
-//! To find the shortest input of a panic, replay the round alone (`--round`) over a held
-//! connection. Halve the range of steps before the panic until the panic no longer comes.
-//! The state of the app also counts: start each attempt from a new test home.
+//! The steps and the gaps come from the seed and the round alone, so `--limit` and `--skip` replay
+//! a part of a round exactly.
 
 use std::fmt::Write as _;
 use std::io::{self, Write};
@@ -22,7 +8,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::{guest, hold};
 
-/// SplitMix64: a small generator with a 64-bit state. Each seed gives one sequence.
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
 
@@ -39,13 +24,10 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    /// A number from 0 to `n - 1`; 0 if `n` is 0. The bias of the modulo is below
-    /// 2^-40 for the small `n` of this module.
     pub fn below(&mut self, n: u64) -> u64 {
         if n == 0 { 0 } else { self.next_u64() % n }
     }
 
-    /// A number from `low` to `high`, both included.
     pub fn between(&mut self, low: u64, high: u64) -> u64 {
         let (low, high) = if low <= high {
             (low, high)
@@ -55,21 +37,16 @@ impl Rng {
         low + self.below((high - low).saturating_add(1))
     }
 
-    /// One item of a list that is not empty.
     pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
         let index = self.below(items.len() as u64) as usize;
         &items[index.min(items.len().saturating_sub(1))]
     }
 }
 
-/// The seed of one round: rounds of one seed do not share their steps, and a round can
-/// be replayed alone.
 pub fn round_seed(seed: u64, round: u64) -> u64 {
     Rng::new(seed ^ round.wrapping_mul(0xd1b5_4a32_d192_ed03)).next_u64()
 }
 
-/// The part of the screen where the pointer goes: the window of the app, in the pixels of
-/// the VNC screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Area {
     pub x: u16,
@@ -79,7 +56,6 @@ pub struct Area {
 }
 
 impl Area {
-    /// `X,Y,WIDTH,HEIGHT`, for example `100,80,1400,1000`.
     pub fn parse(text: &str) -> Result<Area, String> {
         let numbers: Vec<u16> = text
             .split(',')
@@ -104,7 +80,6 @@ impl Area {
         })
     }
 
-    /// A point inside the area.
     pub fn point(&self, rng: &mut Rng) -> (u16, u16) {
         let x = self.x + rng.below(u64::from(self.width)) as u16;
         let y = self.y + rng.below(u64::from(self.height)) as u16;
@@ -116,7 +91,6 @@ impl Area {
     }
 }
 
-/// The kinds of step, each with its weight: the share of the steps that it gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Move,
@@ -144,7 +118,6 @@ pub const KINDS: [(Kind, u64); 10] = [
     (Kind::Pause, 3),
 ];
 
-/// The kind for a number from 0 to the sum of the weights minus 1.
 pub fn kind_for(mut roll: u64) -> Kind {
     for (kind, weight) in KINDS {
         if roll < weight {
@@ -159,9 +132,6 @@ pub fn total_weight() -> u64 {
     KINDS.iter().map(|(_, weight)| weight).sum()
 }
 
-/// The keys of a `Key` step (`ryn_vnc::keys` names). The tart VNC server drops Home, End,
-/// Page Up, and Page Down; the steps send them anyway, so that a server that passes them
-/// gets them.
 pub const KEYS: &[&str] = &[
     "up",
     "down",
@@ -207,8 +177,6 @@ pub const KEYS: &[&str] = &[
     "equal",
 ];
 
-/// The shortcuts of a `Shortcut` step: the commands of the menus of Readwyn and the
-/// shortcuts of text fields. `is_left_out` names the keys that are not here.
 pub const SHORTCUTS: &[&str] = &[
     "cmd-f",
     "cmd-d",
@@ -261,14 +229,8 @@ pub const SHORTCUTS: &[&str] = &[
     "ctrl-k",
 ];
 
-/// The shortcut that closes the window. A `Shortcut` step sends it rarely: the app ends
-/// with its last window, and the round with it.
 pub const CLOSE: &str = "cmd-w";
 
-/// True for a key that leaves the app or ends the run: Cmd+Q, Cmd+Tab, Cmd+H, Cmd+M,
-/// Cmd+Space, Cmd+Option+Esc, Ctrl with an arrow (Mission Control and the Spaces),
-/// Command with Control (the lock of the screen, the full screen), Cmd+Shift with a digit
-/// (screenshots) or Q (log out), and the function keys.
 pub fn is_left_out(name: &str) -> bool {
     let parts: Vec<&str> = name.split('-').collect();
     let has = |modifier: &str| parts.iter().rev().skip(1).any(|part| *part == modifier);
@@ -285,10 +247,6 @@ pub fn is_left_out(name: &str) -> bool {
         || function_key
 }
 
-/// Text of 1 to `most` characters of one script: ASCII, accented Latin letters, CJK and
-/// Hangul, emoji, or a mix of them. The tart VNC server types only the keys of the US
-/// layout; the steps send the other characters as their keysyms anyway, and
-/// `tools/readwyn-vm monkey` puts such text on the clipboard for Cmd+V.
 pub fn text(rng: &mut Rng, most: u64) -> String {
     let count = rng.between(1, most.max(1));
     let script = rng.below(5);
@@ -296,13 +254,11 @@ pub fn text(rng: &mut Rng, most: u64) -> String {
     for _ in 0..count {
         let which = if script == 4 { rng.below(4) } else { script };
         let c = match which {
-            // Printable ASCII, with more letters and spaces than signs.
             0 => match rng.below(4) {
                 0 => char::from(rng.between(0x20, 0x7e) as u8),
                 1 => ' ',
                 _ => char::from(rng.between(u64::from(b'a'), u64::from(b'z')) as u8),
             },
-            // The letters of Latin-1, without × and ÷.
             1 => {
                 let code = rng.between(0xc0, 0xff) as u32;
                 let code = if code == 0xd7 || code == 0xf7 {
@@ -312,7 +268,6 @@ pub fn text(rng: &mut Rng, most: u64) -> String {
                 };
                 char::from_u32(code).unwrap_or('é')
             }
-            // CJK ideographs or Hangul syllables.
             2 => {
                 let code = if rng.below(2) == 0 {
                     rng.between(0x4e00, 0x9fff)
@@ -321,7 +276,6 @@ pub fn text(rng: &mut Rng, most: u64) -> String {
                 };
                 char::from_u32(code as u32).unwrap_or('中')
             }
-            // Pictographs and emoticons.
             _ => char::from_u32(rng.between(0x1f300, 0x1f64f) as u32).unwrap_or('📚'),
         };
         out.push(c);
@@ -329,7 +283,6 @@ pub fn text(rng: &mut Rng, most: u64) -> String {
     out
 }
 
-/// The words of one step of `kind`.
 pub fn step(kind: Kind, rng: &mut Rng, area: Area) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     let mut push = |items: &[&str]| words.extend(items.iter().map(|w| (*w).to_string()));
@@ -381,7 +334,7 @@ pub fn step(kind: Kind, rng: &mut Rng, area: Area) -> Vec<String> {
             push(&["key", key]);
         }
         Kind::Shortcut => {
-            // Cmd+W closes the window, and the app with it: one shortcut in 100.
+            // Cmd+W closes the window, and the app with it.
             let key = if rng.below(100) == 0 {
                 CLOSE
             } else {
@@ -397,8 +350,6 @@ pub fn step(kind: Kind, rng: &mut Rng, area: Area) -> Vec<String> {
     words
 }
 
-/// The steps of one round, one after the other: the words of each step and the gap after
-/// it.
 pub struct Steps {
     rng: Rng,
     area: Area,
@@ -424,8 +375,6 @@ impl Iterator for Steps {
     }
 }
 
-/// The words as one line of the log: a word with a space, a quote, or a character outside
-/// printable ASCII is quoted as a Rust string.
 pub fn log_line(words: &[String]) -> String {
     let mut line = String::new();
     for (i, word) in words.iter().enumerate() {
@@ -450,23 +399,15 @@ pub struct Options {
     pub round: u64,
     pub area: Area,
     pub seconds: f64,
-    /// Stop after this many steps.
     pub limit: Option<u64>,
-    /// Make the first steps without sending them.
     pub skip: u64,
-    /// The tart VM of the app: every `GUARD_EVERY`, the run asks the guest which app is in
-    /// front, and ends the round if it is not Readwyn (a closed window, an ended app), so
-    /// that no keys go to Finder.
     pub vm: Option<String>,
 }
 
 pub const GUARD_EVERY: Duration = Duration::from_secs(5);
 
-/// The command that prints the app in front of the guest, as `"LSDisplayName"="NAME"`.
 pub const FRONT_COMMAND: &str = r#"u=$(id -u admin); launchctl asuser $u lsappinfo info -only name "$(launchctl asuser $u lsappinfo front)""#;
 
-/// The name of the app in front, from the output of `FRONT_COMMAND`; empty if no app is
-/// in front.
 pub fn front_name(output: &str) -> String {
     output
         .lines()
@@ -475,9 +416,6 @@ pub fn front_name(output: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Sends the steps of a round over the held connection at `socket` until the time ends,
-/// and writes each step to `log` with its time. Returns the number of steps sent. Fails if
-/// the held connection fails.
 pub fn run(socket: &Path, log: &Path, options: &Options) -> io::Result<u64> {
     let mut file = std::fs::OpenOptions::new()
         .create(true)

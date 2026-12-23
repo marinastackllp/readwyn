@@ -1,75 +1,47 @@
-//! What the lower part of a card of year in review shows (`YearReview*.dc.html`): the
-//! covers, the bars, the dots of a streak, and their words. The front end gives each part
-//! its size, its place, and its colour.
-
 use std::path::PathBuf;
 
 use ryn_api::{ReviewBook, ReviewCard};
 
 use super::{books, day_month_long, hour_name, month_index, month_letter, story_time};
 
-/// The most covers that the card of the time read shows.
 pub const CARD_COVERS: usize = 3;
-/// The most covers of the grid of the card of the top author and of the card of the
-/// highest rated books: 2 rows of [`CARD_GRID_COLUMNS`].
 pub const CARD_GRID_COVERS: usize = ryn_api::stats::CARD_GRID_COVERS;
-/// The most columns of the grid of a card.
 pub const CARD_GRID_COLUMNS: usize = 6;
-/// The most rows of the grid of a card.
 pub const CARD_GRID_ROWS: usize = CARD_GRID_COVERS / CARD_GRID_COLUMNS;
-/// The widest cover of the grid of a card: the size of the covers of the card of the time
-/// read. More books make the covers smaller, so that the rows fit the card.
 pub const CARD_GRID_COVER_W: f32 = 96.;
-/// The most covers that the summary card shows: all that the core gives.
 pub const SUMMARY_COVERS: usize = ryn_api::stats::SUMMARY_COVERS;
-/// The dots of one row of the longest streak. The streak shows 1 to 4 full rows.
 pub const STREAK_ROW: u32 = 15;
 
-/// A book with the two lines of its caption (`.cap`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionedBook<'a> {
     pub book: &'a ReviewBook,
-    /// The bold line.
     pub title: String,
-    /// The small line.
     pub line: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GenreBar {
     pub name: String,
-    /// The length of the bar, as a share of the longest bar: 0 to 1.
     pub share: f32,
-    /// The time of an average reader, or the books finished if the genre has no time.
     pub value: String,
 }
 
-/// The lower part of a card, under its words.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CardVisual<'a> {
-    /// The covers of the card of the time read, at most [`CARD_COVERS`].
     Covers(&'a [ReviewBook]),
-    /// The covers of the card of the top author or of the highest rated books, at most
-    /// [`CARD_GRID_COVERS`], in the grid of [`card_grid`].
     Grid(Vec<&'a ReviewBook>),
-    /// The first and the last book of the year.
     FirstLast {
         first: CaptionedBook<'a>,
         last: CaptionedBook<'a>,
     },
     Genres(Vec<GenreBar>),
-    /// The longest book, with its author and the day it was finished.
     LongestBook(CaptionedBook<'a>),
     FastestFinish(&'a ReviewBook),
-    /// The dots of the longest streak: `slots` dots in rows of [`STREAK_ROW`], and the
-    /// first `filled` dots are full.
     Streak {
         slots: u32,
         filled: u32,
     },
-    /// The bars of the months and of the hours. `busiest_month` and `favourite_hour` are
-    /// the indexes of the bars that show in full colour. `busiest_month` is `usize::MAX`, no
-    /// bar, if the card gives no month of 1 to 12.
+    /// `busiest_month` is an index, or `usize::MAX` for no bar.
     When {
         month_seconds: &'a [u64],
         busiest_month: usize,
@@ -78,13 +50,10 @@ pub enum CardVisual<'a> {
         favourite_hour: usize,
         hour_labels: Vec<String>,
     },
-    /// The words saved, the first ones.
     Words(&'a [String]),
-    /// The covers of the summary card, at most [`SUMMARY_COVERS`].
     Summary(&'a [ReviewBook]),
 }
 
-/// The lower part of `card`. `None` if the card shows nothing under its words.
 pub fn card_visual(card: &ReviewCard) -> Option<CardVisual<'_>> {
     Some(match card {
         ReviewCard::Totals { covers, .. } => {
@@ -141,7 +110,6 @@ pub fn card_visual(card: &ReviewCard) -> Option<CardVisual<'_>> {
                         } else {
                             e.seconds as f32 / max as f32
                         },
-                        // A genre without a time shows its books, not "0 h".
                         value: match story_time(e.seconds).filter(|_| !by_books) {
                             Some(time) => time.short(),
                             None => books(e.books),
@@ -162,15 +130,12 @@ pub fn card_visual(card: &ReviewCard) -> Option<CardVisual<'_>> {
             })
         }
         ReviewCard::FastestFinish { book, .. } => CardVisual::FastestFinish(book),
-        // The book of the card first, then the other books with its rating, all of one
-        // size.
         ReviewCard::HighestRated { book, covers, .. } => CardVisual::Grid(
             std::iter::once(book)
                 .chain(covers)
                 .take(CARD_GRID_COVERS)
                 .collect(),
         ),
-        // "Words that stayed with you" gives its quote and its book as words (`card_text`).
         ReviewCard::MostHighlighted { .. } => return None,
         ReviewCard::LongestStreak { streak } => {
             let slots =
@@ -200,16 +165,12 @@ pub fn card_visual(card: &ReviewCard) -> Option<CardVisual<'_>> {
     })
 }
 
-/// A cover of the saved image: its picture, and the title that a cover without a picture
-/// shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImageCover {
     pub picture: Option<PathBuf>,
     pub title: String,
 }
 
-/// The covers of the saved image of the story: the covers of the grid of the summary card,
-/// in order. Another card gives none.
 pub fn image_covers(card: &ReviewCard) -> Vec<ImageCover> {
     match card {
         ReviewCard::Summary { covers, .. } => covers
@@ -224,47 +185,30 @@ pub fn image_covers(card: &ReviewCard) -> Vec<ImageCover> {
     }
 }
 
-/// The most columns of the grid of the summary card: [`SUMMARY_COVERS`] make 3 rows.
 pub const SUMMARY_COLUMNS: usize = 9;
-/// The most rows of the grid of the summary card.
 pub const SUMMARY_ROWS: usize = SUMMARY_COVERS / SUMMARY_COLUMNS;
-/// The widest cover of the summary card: 64 × 96, 8 apart (`YearReviewSummary.dc.html`).
 pub const SUMMARY_COVER_W: f32 = 64.;
-/// The narrowest cover: a grid never gets smaller, so a card too low for it grows.
 pub const SUMMARY_COVER_MIN_W: f32 = 1.;
 
-/// A grid of covers: of the summary card ([`summary_grid`]) or of a card with more books
-/// ([`card_grid`]). The full rows have [`CoverGrid::columns`] covers, and one row can be shorter
-/// ([`ShortRow`]). A cover is 2 by 3, and the gap is 1/8 of its width.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CoverGrid {
-    /// The covers in the grid.
     pub count: usize,
-    /// The x of the grid from the left of the room.
     pub left: f32,
-    /// The covers of a full row.
     pub columns: usize,
     pub rows: usize,
     pub cover_w: f32,
     pub cover_h: f32,
     pub gap: f32,
-    /// The place of the row that is not full.
     pub short_row: ShortRow,
 }
 
-/// The place of the row of a grid that is not full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortRow {
-    /// The last row, centred under the full rows: the summary card.
     LastCentred,
-    /// The first row, over the full rows. Every row starts at the left: the card of the
-    /// top author and the card of the highest rated books.
     FirstLeft,
 }
 
 impl CoverGrid {
-    /// The top left corner of cover `i`, from the top left corner of the grid. The covers
-    /// read from left to right and from top to bottom.
     pub fn place(&self, i: usize) -> (f32, f32) {
         let columns = self.columns.max(1);
         let short = self.short_len();
@@ -290,7 +234,6 @@ impl CoverGrid {
         )
     }
 
-    /// The covers of the row that is not full: [`CoverGrid::columns`] if every row is full.
     fn short_len(&self) -> usize {
         self.count
             .saturating_sub(self.rows.saturating_sub(1) * self.columns)
@@ -305,17 +248,12 @@ impl CoverGrid {
         span(self.rows, self.cover_h, self.gap)
     }
 
-    /// The title on a cover of the grid without a picture (`.cover.blank.mini`): the title
-    /// only, in the book face, at the largest size up to [`GRID_TITLE_MAX`] at which its
-    /// widest word fits the cover, so that it never breaks inside a word. `widest` is the
-    /// width of that word at [`GRID_TITLE_MAX`]. A size under [`GRID_TITLE_MIN`] is not
-    /// readable: the cover shows no title.
+    /// `widest`: the width of the widest word of the title at [`GRID_TITLE_MAX`].
     pub fn title(&self, widest: f32) -> Option<GridTitle> {
         grid_title(self.cover_w, self.cover_h, widest)
     }
 }
 
-/// [`CoverGrid::title`] for a cover `cover_w` by `cover_h`.
 pub fn grid_title(cover_w: f32, cover_h: f32, widest: f32) -> Option<GridTitle> {
     let padding = (cover_w / 8.).round();
     let room = cover_w - 2. * padding;
@@ -336,24 +274,18 @@ pub fn grid_title(cover_w: f32, cover_h: f32, widest: f32) -> Option<GridTitle> 
     })
 }
 
-/// The largest title on a cover of the grid, and its line height (`.cover.blank.mini`).
 pub const GRID_TITLE_MAX: f32 = 11.;
 const GRID_TITLE_LINE: f32 = 14.;
-/// The smallest title that a cover of the grid shows.
 pub const GRID_TITLE_MIN: f32 = 7.;
 
-/// The title on a cover of the grid without a picture ([`CoverGrid::title`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridTitle {
     pub size: f32,
     pub line_height: f32,
-    /// From each edge of the cover.
     pub padding: f32,
-    /// The most lines that fit the cover. A longer title ends with "…".
     pub lines: usize,
 }
 
-/// The length of `n` items of `size`, `gap` apart.
 fn span(n: usize, size: f32, gap: f32) -> f32 {
     if n == 0 {
         return 0.;
@@ -361,11 +293,6 @@ fn span(n: usize, size: f32, gap: f32) -> f32 {
     n as f32 * size + (n - 1) as f32 * gap
 }
 
-/// The grid of `count` covers in a room `width` wide and `room` high, centred in its
-/// width: at most [`SUMMARY_COLUMNS`] columns and [`SUMMARY_ROWS`] rows, in the shape of
-/// `cover_grid`: so 5 covers make one row, and 10 covers make 5 + 5, not 9 + 1. The short
-/// row is the last row, centred under the full rows, and the latest book is the first cover
-/// of the first row.
 pub fn summary_grid(count: usize, width: f32, room: f32) -> CoverGrid {
     let mut grid = cover_grid(
         count.min(SUMMARY_COVERS),
@@ -379,12 +306,6 @@ pub fn summary_grid(count: usize, width: f32, room: f32) -> CoverGrid {
     grid
 }
 
-/// The grid of `count` covers of the card of the top author or of the highest rated books in a room
-/// `width` wide and `room` high: at most [`CARD_GRID_COLUMNS`] columns and [`CARD_GRID_ROWS`] rows,
-/// in the shape of `cover_grid`, at the left of the room as the words of the card. The short row is
-/// the first row, and every row starts at the left edge of the room, under the words of the card,
-/// as the covers of the totals. The covers are at most [`CARD_GRID_COVER_W`]: 1 to 3 covers keep
-/// the size of the covers of the totals (96 × 144, 12 px apart) on a card of 640 px.
 pub fn card_grid(count: usize, width: f32, room: f32) -> CoverGrid {
     let mut grid = cover_grid(
         count.min(CARD_GRID_COVERS),
@@ -397,10 +318,6 @@ pub fn card_grid(count: usize, width: f32, room: f32) -> CoverGrid {
     grid
 }
 
-/// The grid of `count` covers, at most `most.0` columns wide and `most.1` rows high, at the left of
-/// the room. Each count of rows gives `count / rows` columns, rounded up, so the full rows have one
-/// length and no row is empty. The grid takes the shape with the widest covers, and of two shapes
-/// with one width, the shape with fewer rows.
 fn cover_grid(
     count: usize,
     (most_columns, most_rows): (usize, usize),
@@ -431,9 +348,6 @@ fn cover_grid(
     })
 }
 
-/// The grid of `count` covers in `rows` rows of `columns`. A cover is the largest whole
-/// width, at most `widest_w` and at least [`SUMMARY_COVER_MIN_W`], at which the widest row
-/// fits `width` and the rows fit `room`.
 fn shaped_grid(
     count: usize,
     columns: usize,
@@ -443,7 +357,6 @@ fn shaped_grid(
     room: f32,
 ) -> CoverGrid {
     let widest = count.clamp(1, columns.max(1));
-    // In units of the width of a cover: a cover is 1.5 high, and a gap is 1/8.
     let across = widest as f32 + (widest - 1) as f32 / 8.;
     let down = (rows as f32 * 1.5 + rows.saturating_sub(1) as f32 / 8.).max(1.5);
     let cover_w = (width / across)

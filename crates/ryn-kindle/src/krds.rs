@@ -1,33 +1,5 @@
-//! The KRDS files of Kindle firmware 5 and later, in the `.sdr` folder beside a book.
-//! `docs/clean-room/kindle-krds.md` describes the format. Readwyn reads these files
-//! and never writes them.
-//!
-//! The first file (`.mbs`, `.azw3f`, `.yjf`) holds the last-read position (`lpr`). The
-//! second file (`.mbp1`, `.azw3r`, `.yjr`) holds the annotations
-//! (`annotation.cache.object`); if the first file has no `lpr`, Readwyn looks in the
-//! second file. A position of a MOBI or KF8 book starts with a byte offset in the
-//! uncompressed text of the book ([`byte_offset`]). A KFX position counts characters of a
-//! book that Readwyn cannot read: its progress and its annotations are not read, and its
-//! highlights come from `My Clippings.txt` ([`crate::clippings`]).
-//!
-//! - The specifications give no rule for the base name of a file inside the folder, so
-//!   Readwyn finds the files by their extension, which follows the format of the book:
-//!   `.mbs` and `.mbp1` for MOBI 7, `.azw3f` and `.azw3r` for KF8 (`.azw3`), `.yjf` and
-//!   `.yjr` for KFX (a book without a MOBI header) (`FIRST_FILES`, `SECOND_FILES`).
-//! - A file that does not start with the signature and the file version 1 gives nothing.
-//!   The device itself renames such a file to `.bad_file`.
-//! - A PDF book (`.pdt`, `.pds`) and a Topaz book (`.tas`, `.tal`) have positions of a form
-//!   that the specifications do not give: Readwyn reads no progress and no annotations from
-//!   them. If such a book has no MOBI header, its highlights come from `My Clippings.txt`.
-//! - The Kindle writes the first file when a book opens, when the user goes back to Home,
-//!   and when the Kindle goes to sleep in a book, not at each page turn. Endpaper (MIT,
-//!   repository `ipkstef/Endpaper/docs/research/findings-bellatrix-5.17.1.md`) observed
-//!   this on firmware 5.17.1. The time in `lpr` is the time of that write. If `lpr` has no
-//!   time, Readwyn takes the modification time of the first file.
-//!
-//! The specification leaves open the full form of MOBI 7 positions and whether the Kindle
-//! accepts a file that another program wrote. So progress, highlights, and notes do not
-//! go to a Kindle of firmware 5 and later.
+//! The KRDS files of Kindle firmware 5 and later. Readwyn never writes them: it is not known
+//! whether the Kindle accepts a file that another program wrote.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -47,40 +19,29 @@ pub enum Value {
     Bool(bool),
     Int(i32),
     Long(i64),
-    /// A string; `None` for "no string".
     Str(Option<String>),
     Double(f64),
     Short(i16),
     Float(f32),
     Byte(i8),
     Char(u8),
-    Object {
-        name: String,
-        values: Vec<Value>,
-    },
+    Object { name: String, values: Vec<Value> },
 }
 
-/// The deepest nesting of objects that a KRDS file can have. A real file nests three
-/// levels (`annotation.cache.object`, its interval tree, and an annotation). The reader
-/// reads an object by recursion, so a limit keeps a crafted file from overflowing the
-/// stack.
+/// The deepest nesting of objects: the reader is recursive, and a crafted file could overflow the
+/// stack. A real file nests three levels.
 const MAX_DEPTH: usize = 64;
 
-/// The most values that Readwyn reads of one KRDS file. A value takes some 56 bytes in
-/// memory, but a Bool takes two bytes of the file, so a file under
-/// [`crate::MAX_STATE_FILE`] could take half a gigabyte. A real annotation has about ten
-/// values, and a real file nests some hundred. A file with more values gives no state.
+/// The most values of one file. A Bool takes two bytes of the file and some 56 bytes in memory.
 const MAX_VALUES: usize = 1_000_000;
 
 struct Reader<'a> {
     bytes: Cursor<'a>,
     depth: usize,
-    /// The values read so far, at most [`MAX_VALUES`].
     count: usize,
 }
 
 impl Reader<'_> {
-    /// A string without its type byte: a presence byte, a length, and UTF-8.
     fn string(&mut self) -> Option<Option<String>> {
         match self.bytes.u8()? {
             1 => Some(None),
@@ -93,7 +54,6 @@ impl Reader<'_> {
         }
     }
 
-    /// One value with its type byte. `None` at an unknown type or a short file.
     fn value(&mut self) -> Option<Value> {
         self.count += 1;
         if self.count > MAX_VALUES {
@@ -141,8 +101,6 @@ impl Reader<'_> {
     }
 }
 
-/// The top-level entries of a KRDS file. `None` for a file that is not KRDS, or that is
-/// damaged.
 pub fn parse(data: &[u8]) -> Option<Vec<Value>> {
     if data.get(..8)? != SIGNATURE {
         return None;
@@ -172,7 +130,6 @@ fn entry<'a>(entries: &'a [Value], name: &str) -> Option<&'a [Value]> {
     })
 }
 
-/// The last-read position (`lpr`): the position text and its time, if any.
 pub fn last_read(entries: &[Value]) -> Option<(String, Option<Timestamp>)> {
     let values = entry(entries, "lpr")?;
     match values {
@@ -188,25 +145,17 @@ pub fn last_read(entries: &[Value]) -> Option<(String, Option<Timestamp>)> {
     }
 }
 
-/// An annotation of the second file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KrdsAnnotation {
-    /// 1 highlight, 2 note.
     pub kind: i32,
     pub start: String,
     pub end: String,
     pub created: Option<Timestamp>,
     pub modified: Option<Timestamp>,
     pub note: Option<String>,
-    /// The colour of a highlight (firmware 5.18.1 and later), if the library has it.
     pub color: Option<HighlightColor>,
 }
 
-/// The highlights and the notes of `annotation.cache.object`: only the annotation kinds 1
-/// (highlight) and 2 (note). Bookmarks, clipped articles, and the handwritten, circle,
-/// underline, asterisk, and pin kinds are skipped: the library has no such kind (the
-/// private note `kindle-annotation-files.md` gives the kinds). A highlight has no text in
-/// the file: the text comes from the book at its range (`place_checked` of the crate).
 pub fn annotations(entries: &[Value]) -> Vec<KrdsAnnotation> {
     let Some(values) = entry(entries, "annotation.cache.object") else {
         return Vec::new();
@@ -263,15 +212,6 @@ pub fn annotations(entries: &[Value]) -> Vec<KrdsAnnotation> {
     out
 }
 
-/// The library colour of the stored colour value of a highlight. Firmware 5.18.1 and later
-/// can keep it in the KRDS annotation file, as a string value after the tags and flags of
-/// the highlight: the lower-case English name. `yellow`, `pink`, `blue`, and `green` come
-/// in as the library colour of the same name. The other values (for example `orange`,
-/// `gray`, `purple`, or `default`) have no library colour, as a highlight without a value
-/// (firmware before 5.18.1, a classic Kindle, a highlight from `My Clippings.txt`). A
-/// highlight without a library colour comes in as yellow, and changes no colour of a
-/// highlight that the library has (`ryn_device::DeviceAnnotation::color`). Readwyn → Device
-/// sends no colour: Readwyn does not write KRDS files.
 fn color(value: &str) -> Option<HighlightColor> {
     match value {
         "yellow" => Some(HighlightColor::Yellow),
@@ -282,27 +222,20 @@ fn color(value: &str) -> Option<HighlightColor> {
     }
 }
 
-/// The byte offset of a MOBI or KF8 position: its first field, a decimal number. Firmware
-/// 5.17 can put more fields after it, separated by colons (`224199:224198:83:<Base64>`).
-/// A position with a colon whose first field has characters other than digits is a KFX
-/// position (Base64, a colon, and a number): `None`. A position without a colon gives its
-/// leading digits; without leading digits, or empty, `None`.
+/// Firmware 5.17 can put more fields after the offset (`224199:224198:83:<Base64>`). A KFX position
+/// is Base64, a colon, and a number.
 pub fn byte_offset(position: &str) -> Option<u64> {
     let (first, more) = match position.split_once(':') {
         Some((first, _)) => (first, true),
         None => (position, false),
     };
     let digits: String = first.chars().take_while(|c| c.is_ascii_digit()).collect();
-    // A first field with other characters before a colon is the Base64 of a KFX position.
     if more && digits.len() != first.len() {
         return None;
     }
     digits.parse().ok()
 }
 
-/// The files of the folder `sdr` whose extension is one of `extensions` (lowercase), sorted.
-/// A folder that the disk cannot read is an error ([`crate::no_data`]); a folder that is
-/// not there has no files.
 fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, KindleError> {
     let entries = match fs::read_dir(sdr) {
         Ok(entries) => entries,
@@ -332,10 +265,7 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
     Ok(files)
 }
 
-/// The first file of the `.sdr` folder `sdr` with one of `extensions`, by name. A name that
-/// starts with a dot does not count, as in [`crate::walk`]: macOS writes `._Dune.azw3r`
-/// beside `Dune.azw3r` on a FAT volume. A folder that the disk cannot read is an error
-/// ([`crate::no_data`]).
+/// macOS writes `._Dune.azw3r` beside `Dune.azw3r` on a FAT volume.
 fn find(sdr: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, KindleError> {
     let hidden = |path: &PathBuf| {
         path.file_name()
@@ -346,18 +276,8 @@ fn find(sdr: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, KindleError>
         .find(|path| !hidden(path)))
 }
 
-/// The KRDS files of the own format of the book `file` in the `.sdr` folder `sdr` that it
-/// shares with the book files `others`: both extensions of its format ([`FIRST_FILES`],
-/// [`SECOND_FILES`]). The format of a `.mobi` comes from its header, so this reads the
-/// book files: call it before the book file goes. Two books of one base name share the
-/// folder, and once one of them goes, the other reads a file of another format
-/// ([`files_of_the_book`]): the removal of a book takes these files with it. If another
-/// book of the folder has the same format (`Dune.mobi` and `Dune.azw`, both MOBI 7), the
-/// files can be its files too, so none go.
-/// Only regular files count, in a real folder: a symbolic link on the device can point at
-/// any folder of the Mac. A book file or a folder that does not read is the error: the
-/// format of a book that does not read is not known, so the removal stops before it
-/// deletes a file.
+/// Call this before the book file goes: the format of a `.mobi` comes from its header.
+/// If another book of the folder has the same format, the files can be its files too, so none go.
 pub(crate) fn own_format_files(
     file: &Path,
     sdr: &Path,
@@ -385,19 +305,11 @@ pub(crate) fn own_format_files(
     )
 }
 
-/// The extensions of the first KRDS file of a book (page-turn data) and of the second
-/// (annotations), for each book format: MOBI 7, KF8, and KFX
-/// (`docs/clean-room/kindle-krds.md`, "Which extension belongs to which book format").
 const FIRST_FILES: [&str; 3] = ["mbs", "azw3f", "yjf"];
 const SECOND_FILES: [&str; 3] = ["mbp1", "azw3r", "yjr"];
-/// The place of KFX in [`FIRST_FILES`] and [`SECOND_FILES`].
 const KFX: usize = 2;
 
-/// The place of the format of the book `file` in [`FIRST_FILES`] and [`SECOND_FILES`]: a
-/// book without a MOBI header is KFX (also a KFX book with the extension `.azw`), an
-/// `.azw3` book is KF8, and another MOBI book is MOBI 7. `None` for another format. A
-/// fault of the disk at the read of the header is the error, not a book without a MOBI
-/// header ([`crate::no_data`]).
+/// A book without a MOBI header is KFX, also with the extension `.azw`.
 fn book_format(file: &Path) -> Result<Option<usize>, KindleError> {
     let Some(extension) = file.extension() else {
         return Ok(None);
@@ -417,11 +329,8 @@ fn book_format(file: &Path) -> Result<Option<usize>, KindleError> {
     })
 }
 
-/// The KRDS file of the book `file` in its `.sdr` folder `sdr`, one of `extensions` (in
-/// the order of [`FIRST_FILES`]). The file of the book's own format comes first. Two books
-/// of one base name (`Dune.mobi` and `Dune.azw3`) share the folder, so the file of another
-/// format counts only in a folder that the book owns alone: a `.mobi` file that the Kindle
-/// opens as KF8. A folder that the disk cannot read is an error ([`find`]).
+/// The file of another format counts only in a folder that the book owns alone: the Kindle can open
+/// a `.mobi` file as KF8.
 fn files_of_the_book(
     file: &Path,
     sdr: &Beside,
@@ -439,22 +348,14 @@ fn files_of_the_book(
     find(&sdr.path, extensions)
 }
 
-/// The `.sdr` folder of a book: `Dune.sdr` beside `Dune.mobi`, as the FAT volume finds it
-/// (`crate::beside_checked`): also `Dune.SDR`, but not the folder of another book of the base name
-/// of `file` in another Unicode form. A symbolic link is no folder: a link on a
-/// crafted volume can lead out of the device.
 pub fn sdr_folder(file: &Path) -> Option<PathBuf> {
     sdr_folder_in(file, &FatFolders::default()).map(|sdr| sdr.path)
 }
 
-/// [`sdr_folder`], with the folders that `folders` has read, and with its owner: the book
-/// alone, or the book and another book file of the folder.
 fn sdr_folder_in(file: &Path, folders: &FatFolders) -> Option<Beside> {
     sdr_folder_checked_in(file, folders).ok().flatten()
 }
 
-/// [`sdr_folder_in`], and the fault of the folder of the book if it does not read: a
-/// checked read of the state never takes such a folder as one without the `.sdr` folder.
 fn sdr_folder_checked_in(file: &Path, folders: &FatFolders) -> Result<Option<Beside>, KindleError> {
     Ok(
         crate::beside_checked(file, "sdr", crate::Form::Short, folders)?
@@ -462,21 +363,14 @@ fn sdr_folder_checked_in(file: &Path, folders: &FatFolders) -> Result<Option<Bes
     )
 }
 
-/// The reading state of the book `file` (`path` relative to the mount) from its `.sdr`
-/// folder. `None` without the folder, and for a file that the disk cannot read:
-/// [`book_state_checked`] tells it apart.
 pub fn book_state(file: &Path, path: &str) -> Option<BookState> {
     book_state_checked(file, path).ok().flatten()
 }
 
-/// As [`book_state`], but a fault of the disk at a read of a file of the `.sdr` folder or
-/// of the book is an error, not "no state".
 pub fn book_state_checked(file: &Path, path: &str) -> Result<Option<BookState>, KindleError> {
     book_state_in(file, path, &FatFolders::default())
 }
 
-/// [`book_state_checked`], with the folders that `folders` has read: a read of every book
-/// reads each folder once.
 pub(crate) fn book_state_in(
     file: &Path,
     path: &str,
@@ -489,13 +383,6 @@ pub(crate) fn book_state_in(
     Ok(Some(state))
 }
 
-/// [`book_state_in`] without the text of the book: the annotations have their byte offsets
-/// and no text, and none goes for a text that the book does not give.
-///
-/// A note is its own annotation. It belongs to the first annotation that ends where it
-/// ends and starts at or before its start: a highlight or a note that stands alone. A later
-/// note that fits replaces the note text of that annotation. If no annotation fits, the
-/// note stands alone and gets the text of its range.
 pub(crate) fn unplaced_book_state_in(
     file: &Path,
     path: &str,
@@ -506,7 +393,6 @@ pub(crate) fn unplaced_book_state_in(
     };
     let first = files_of_the_book(file, &sdr, &FIRST_FILES)?;
     let second = files_of_the_book(file, &sdr, &SECOND_FILES)?;
-    // The entries of the file, and true if the file is there and does not read.
     let read = |f: &Option<PathBuf>| -> Result<(Vec<Value>, bool), KindleError> {
         let Some(f) = f else {
             return Ok((Vec::new(), false));
@@ -518,8 +404,7 @@ pub(crate) fn unplaced_book_state_in(
         })
     };
     let ((first_entries, _), (second_entries, damaged)) = (read(&first)?, read(&second)?);
-    // The positions of a KFX book are no byte offsets: its highlights come from
-    // `My Clippings.txt`, not from this file.
+    // The highlights of a KFX book come from `My Clippings.txt`, not from this file.
     let unread_highlights = damaged && book_format(file)? != Some(KFX);
     let lpr = last_read(&first_entries).or_else(|| last_read(&second_entries));
     let file_time = |f: &Option<PathBuf>| {
@@ -531,17 +416,13 @@ pub(crate) fn unplaced_book_state_in(
         .map_err(crate::io_error(file))?
         .and_then(|h| h.unique_id);
     let mut found: Vec<DeviceAnnotation> = Vec::new();
-    // The annotations of `found` by their end, in the order of `found`: for each, the
-    // least start up to it and its index. A note finds its highlight without a walk over
-    // every annotation, so a file of many annotations costs no quadratic work.
     let mut by_end: HashMap<u64, Vec<(u64, usize)>> = HashMap::new();
     let remember = |by_end: &mut HashMap<u64, Vec<(u64, usize)>>, start: u64, end: u64, index| {
         let list = by_end.entry(end).or_default();
         let least = list.last().map_or(start, |&(s, _)| s.min(start));
         list.push((least, index));
     };
-    // The ranges of the highlights so far: a highlight of the same range as an earlier one
-    // has its ID, so it is the same highlight.
+    // A highlight of the same range as an earlier one has its ID.
     let mut ranges: HashSet<(u64, u64)> = HashSet::new();
     let list = annotations(&second_entries);
     for highlight in list.iter().filter(|a| a.kind == 1) {
@@ -567,8 +448,6 @@ pub(crate) fn unplaced_book_state_in(
             continue;
         };
         let text = note.note.clone().filter(|n| !n.trim().is_empty());
-        // A note belongs to the first annotation that ends where it ends and starts at or
-        // before its start: the first entry whose least start is at most the start.
         let owner = by_end.get(&end).and_then(|entries| {
             let at = entries.partition_point(|&(least, _)| least > start);
             entries.get(at).map(|&(_, index)| index)

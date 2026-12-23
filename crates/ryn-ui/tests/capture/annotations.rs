@@ -1,8 +1,5 @@
-//! The sample highlights and notes of the capture screens: the Notebook and the reader.
-
 use super::*;
 
-/// The highlights and the notes of a book in the book list of the Notebook preview.
 pub(crate) fn notebook_counts(title: &str) -> (u32, u32) {
     match title {
         "Middlemarch" => (14, 3),
@@ -27,10 +24,6 @@ pub(crate) fn wadded_context() -> AnnotationContext {
     }
 }
 
-/// The highlights of Middlemarch after the part of the list that a notebook board shows:
-/// chapter, page of 880, text. The boards count 14 highlights and 3 notes for the book.
-/// The boards end the list of "Book II · Chapter XX" with the pink highlight of ~p. 196,
-/// so the rest starts in the next chapter, and its pages only go up.
 pub(crate) const MIDDLEMARCH_REST: [(&str, u32, &str); 12] = [
     (
         "Book II · Chapter XXI",
@@ -94,12 +87,6 @@ pub(crate) const MIDDLEMARCH_REST: [(&str, u32, &str); 12] = [
     ),
 ];
 
-/// The highlights of Middlemarch that the notebook boards count but do not show: with
-/// `have`, 14 highlights (6 yellow, 3 pink, 4 blue, 1 green) and 3 notes, as
-/// `Notebook.dc.html`, `NotebookContext.dc.html`, `NotebookEdit.dc.html`, and
-/// `BookHighlights.dc.html` give, and as the list of the books says (`notebook_counts`).
-/// They come after the highlights that `have` shows. With `unplaced`, they are highlights
-/// that this copy does not have, so that they come after the ones of `NotebookEdit`.
 pub(crate) fn middlemarch_rest(have: &[Annotation], unplaced_too: bool) -> Vec<Annotation> {
     let colours = [
         (HighlightColor::Yellow, 6_usize),
@@ -144,7 +131,6 @@ pub(crate) fn middlemarch_rest(have: &[Annotation], unplaced_too: bool) -> Vec<A
         .collect()
 }
 
-/// A highlight that this copy of the book does not have: no page, no context.
 pub(crate) fn unplaced(id: &str, text: &str, color: HighlightColor) -> Annotation {
     Annotation {
         page: None,

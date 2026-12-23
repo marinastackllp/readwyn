@@ -9,14 +9,6 @@ use ryn_formats::{BookText, make_anchor};
 use ryn_kobo::KoboDevice;
 use ryn_kobo::position::Placer;
 
-// Input: the bytes of a book file on the Kobo (an EPUB or a KEPUB). The target places
-// library highlights in it, as a sync to the device does (`Placer::open` and
-// `Placer::bookmark`). The library EPUB is the same bytes, so that the highlight text is
-// in the book on the device and the placement reaches the koboSpan and `point(...)`
-// conversions. The device has no database, so each placement ends with an error after the
-// conversions. The device folder is one folder in the temporary folder, overwritten on
-// each run and never deleted.
-
 fn device_book(path: &str) -> DeviceBook {
     DeviceBook {
         path: path.to_owned(),

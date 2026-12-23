@@ -1,6 +1,3 @@
-//! The time of an ended session whose write failed, at the close or at a page turn that the
-//! close overtook: the next write of the time of the book saves it.
-
 use super::*;
 
 use ryn_reading::reading_time::doors;
@@ -50,7 +47,6 @@ fn a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book() {
         .unwrap();
     clock.advance(30);
 
-    // The library folder goes away during the close: the write of the time fails.
     let folder = core.library(&library).unwrap().data_folder;
     let away = dir.path().join("away");
     core.stores.lock().remove(&library);
@@ -59,7 +55,6 @@ fn a_failed_write_at_the_close_keeps_the_time_for_the_next_write_of_the_book() {
     std::fs::rename(&away, &folder).unwrap();
     assert_eq!(time_read(), before);
 
-    // The next session of the book writes the 90 s of the first one with its first page.
     core.open_reader_for(&owner, &library, book, false).unwrap();
     clock.advance(10);
     core.set_reading_position_for(&owner, &library, book, &position)
@@ -124,8 +119,6 @@ fn a_failed_write_at_the_close_is_saved_by_the_next_close() {
     assert!(core.close_reader_for(&owner, &library, book).is_err());
     std::fs::rename(&away, &folder).unwrap();
 
-    // A session without a page writes no time of its own, but its close saves the
-    // time that waits.
     core.open_reader_for(&owner, &library, book, false).unwrap();
     core.close_reader_for(&owner, &library, book).unwrap();
     assert_eq!(time_read(), before + 40);
@@ -136,10 +129,6 @@ fn a_failed_write_at_the_close_is_saved_by_the_next_close() {
     );
 }
 
-/// Reads 300 s of a book, and turns a page after a gap: the page turn takes the 300 s out of
-/// the session to write them. Before that write, the reader closes, `then` runs, and the
-/// library folder goes away, so the write fails. The folder comes back, `at_the_end` runs, and
-/// the book has the 300 s.
 fn a_close_overtakes_a_page_turn_whose_write_fails(
     then: fn(&Core, &LibraryId, BookId),
     at_the_end: fn(&Core, &LibraryId, BookId),
@@ -237,8 +226,6 @@ fn a_failed_write_of_a_page_turn_after_the_close_keeps_the_time_for_the_next_clo
     );
 }
 
-/// The new session has no page yet, so it writes no time of its own: the time of the ended
-/// session does not go into it.
 #[test]
 fn a_failed_write_of_a_page_turn_after_a_new_open_keeps_the_time_for_the_next_close() {
     a_close_overtakes_a_page_turn_whose_write_fails(open_the_reader, close_the_reader);

@@ -1,6 +1,3 @@
-//! The render tree of the sample book of the structure of a page
-//! (`ryn_fixtures::structure`): what a screen reader needs from each chapter.
-
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 use ryn_reader::ReaderDoc;
 
@@ -148,8 +145,6 @@ fn the_formulas_keep_their_description_and_their_source() {
         ]
     );
     assert!(third.formulas[1].mathml.contains("<mfrac>"));
-    // The section "Sums and Roots" has the formulas of `design/quire/ReaderMaths.dc.html`,
-    // without descriptions: four of their own and fifteen in lines.
     let sums = &formulas[3..];
     assert_eq!(sums.len(), 19);
     assert!(sums.iter().all(|(description, _)| description.is_none()));
@@ -160,7 +155,6 @@ fn the_formulas_keep_their_description_and_their_source() {
             "{element}"
         );
     }
-    // Each formula of the sample book parses and draws.
     for formula in &third.formulas {
         ryn_api::math::parse(&formula.mathml).unwrap();
     }

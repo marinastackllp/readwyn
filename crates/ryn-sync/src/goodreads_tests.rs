@@ -44,7 +44,6 @@ fn only_an_exclusive_shelf_sets_the_status() {
 
 #[test]
 fn the_dates_of_a_read_are_the_days_that_goodreads_writes() {
-    // 20:00 at Goodreads (UTC-8) is already the next day in UTC.
     let text = "<review><id>1</id><book><id>50</id><title>T</title></book><rating>0</rating>\
          <started_at>Mon Jan 01 23:30:00 -0800 2024</started_at>\
          <read_at>Wed Jan 03 20:00:00 -0800 2024</read_at>\
@@ -53,6 +52,5 @@ fn the_dates_of_a_read_are_the_days_that_goodreads_writes() {
     let time = Timestamp::parse_rfc3339;
     assert_eq!(book.state.started_at, time("2024-01-01T00:00:00Z"));
     assert_eq!(book.state.read_at, time("2024-01-03T00:00:00Z"));
-    // The last change stays a time: the sync compares it with the changes of the library.
     assert_eq!(book.updated_at, time("2024-01-05T04:00:00Z"));
 }

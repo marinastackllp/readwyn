@@ -1,6 +1,3 @@
-//! Compiles the Metal shaders of `shaders/` into one metallib at build time, so that no
-//! shader compiles while the app runs.
-
 use std::{env, path::PathBuf, process::Command};
 
 fn main() {
@@ -23,8 +20,6 @@ fn main() {
             continue;
         }
         let air = out.join(source.file_stem().unwrap()).with_extension("air");
-        // No debug line tables: the code of the shaders is the same without them, and the app
-        // embeds the metallib.
         run(Command::new("xcrun")
             .args(["-sdk", "macosx", "metal", "-mmacosx-version-min=11.0"])
             .arg("-c")

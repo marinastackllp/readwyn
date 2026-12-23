@@ -1,9 +1,5 @@
 use super::*;
 
-/// The fifth capture check, `settings-larger`: at Larger text, a line of 1 px of the page
-/// white showed between the sidebar and the body of the Dark picture. The box of the
-/// picture has the window colour of its scheme under both fills, so no gap between them
-/// shows another colour.
 #[test]
 fn a_theme_picture_has_the_window_colour_of_its_scheme_under_its_fills() {
     let t = Theme::default_theme();

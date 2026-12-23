@@ -1,22 +1,6 @@
-//! The Open Library metadata source.
-//!
-//! The source uses the public JSON API of openlibrary.org (https://openlibrary.org/developers/api).
-//! The API needs no key. Open Library asks each app to name itself and a contact in the
-//! `User-Agent` header, and allows 1 request per second without it and 3 with it.
-//!
-//! 1. It finds the edition: by `identifiers["openlibrary"]` (an edition ID such as
-//!    `OL22597282M`), else by the ISBN, else by a search with the title and the first
-//!    author. A search takes the first result with the same title, and its
-//!    `cover_edition_key`. A query with a valid ISBN does not search: the ISBN decides.
-//! 2. It reads the work of the edition (`works[0]`), or the work of the search result.
-//!
-//! The edition gives the identifiers, the page count, and the cover. The work gives the
-//! description and the genres, and a cover if the edition has none. A search result
-//! without an edition gives only the values of its work.
-//!
-//! The cover URL without a size suffix gives the original upload, often larger than the
-//! size `-L`. The Covers API documents only the sizes S, M, and L, so the source gives
-//! `-L` as the fallback of the original.
+//! Open Library allows 1 request per second, and 3 if the `User-Agent` names the app and a contact.
+//! A cover URL without a size suffix gives the original upload, often larger than `-L`. The Covers
+//! API does not document it, so `-L` is the fallback.
 
 use std::sync::Arc;
 
@@ -30,7 +14,6 @@ use crate::{
     non_empty_str, page_count, parse_json, service_id, status_error,
 };
 
-/// The edition, if the result has one, and the work key.
 type Found = (Option<Value>, Option<String>);
 
 const BASE: &str = "https://openlibrary.org";
@@ -51,8 +34,6 @@ impl OpenLibrarySource {
         }
     }
 
-    /// The JSON at `url`, or `None` for status 404. A redirect stays on openlibrary.org: an
-    /// answer of the API comes from Open Library.
     fn get(&self, url: &str) -> Result<Option<Value>, MetadataError> {
         let request = Request::get(url)
             .header("User-Agent", &self.user_agent)
@@ -65,9 +46,6 @@ impl OpenLibrarySource {
         }
     }
 
-    /// The edition and the work key for `query`. The edition is `None` for a search
-    /// result without an edition. `Ok(None)` means that Open Library does not know the
-    /// book.
     fn find(&self, query: &LookupQuery) -> Result<Option<Found>, MetadataError> {
         let edition_url =
             if let Some(id) = identifier(query, "openlibrary").filter(|id| is_key(id, 'M')) {
@@ -96,7 +74,6 @@ impl OpenLibrarySource {
         if edition.is_none() && work.is_none() {
             return Ok(None);
         }
-        // The cover of the result stands in for the cover of a missing edition.
         let edition = edition.or_else(|| {
             result["cover_i"]
                 .as_i64()
@@ -105,7 +82,6 @@ impl OpenLibrarySource {
         Ok(Some((edition, work)))
     }
 
-    /// The first search result whose title is the title of `query`.
     fn search(&self, query: &LookupQuery) -> Result<Option<Value>, MetadataError> {
         let title = query.title.trim();
         if title.is_empty() {
@@ -127,7 +103,6 @@ impl OpenLibrarySource {
             return Ok(None);
         };
         let wanted = normalize_title(title);
-        // The search asks for SEARCH_LIMIT results: a longer list reads no further.
         Ok(json["docs"]
             .as_array()
             .into_iter()
@@ -160,10 +135,6 @@ impl MetadataSource for OpenLibrarySource {
         let Some((edition, work_key)) = self.find(query)? else {
             return Ok(None);
         };
-        // The work only adds the description and the genres: an answer that fails, or a
-        // record of another type, leaves them out, and the values of the edition stay. A
-        // fault of the network fails the source, so that the book never takes the values of
-        // only one source.
         let work = match work_key.as_deref() {
             Some(key) => match self.get(&format!("{BASE}{key}.json")) {
                 Ok(work) => work.filter(is_work),
@@ -202,8 +173,6 @@ impl MetadataSource for OpenLibrarySource {
                 .identifiers
                 .insert("openlibrary".into(), id.to_owned());
         }
-        // The work of the edition: Library health takes two editions of one work as one
-        // book ("Same book, other edition").
         if let Some(id) = work_key
             .as_deref()
             .and_then(|key| key.strip_prefix("/works/"))
@@ -212,14 +181,13 @@ impl MetadataSource for OpenLibrarySource {
                 .identifiers
                 .insert("openlibrary_work".into(), id.to_owned());
         }
-        // Each identifier is checked on the value as Open Library sends it.
         if let Some(isbn) = first(&edition["isbn_13"], checked_isbn)
             .or_else(|| first(&edition["isbn_10"], checked_isbn))
         {
             metadata.identifiers.insert("isbn".into(), isbn);
         }
-        // The sync of a reading service trusts the Goodreads ID: only the first one counts, so
-        // a list whose first ID is not digits gives none, not the ID of another book.
+        // Only the first ID counts, because the sync trusts it: a later one can be the ID of
+        // another book.
         if let Some(goodreads) = edition["identifiers"]["goodreads"][0]
             .as_str()
             .and_then(service_id)
@@ -230,9 +198,6 @@ impl MetadataSource for OpenLibrarySource {
     }
 }
 
-/// Whether `id` is an Open Library ID of the kind `kind`: "OL", digits, and `kind` (`M` for
-/// an edition, `W` for a work). A key of an answer goes into the path of the next request,
-/// so another form, for example one with `..` or `/`, is left out.
 fn is_key(id: &str, kind: char) -> bool {
     id.strip_prefix("OL")
         .and_then(|rest| rest.strip_suffix(kind))
@@ -241,7 +206,6 @@ fn is_key(id: &str, kind: char) -> bool {
         })
 }
 
-/// The key of a work, `/works/OL<digits>W`, from `value`, or `None` for another form.
 fn work_key(value: &Value) -> Option<String> {
     non_empty_str(value).filter(|key| {
         key.strip_prefix("/works/")
@@ -249,8 +213,6 @@ fn work_key(value: &Value) -> Option<String> {
     })
 }
 
-/// Whether the answer of a work address is a work: a record of another type (an author, a
-/// redirect) gives no values of the work. A record without a type counts as a work.
 fn is_work(record: &Value) -> bool {
     match &record["type"]["key"] {
         Value::Null => true,
@@ -267,12 +229,11 @@ fn identifier(query: &LookupQuery, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The first value of a JSON array of strings that `check` takes, as `check` gives it.
 fn first(values: &Value, check: fn(&str) -> Option<String>) -> Option<String> {
     values.as_array()?.iter().find_map(|v| check(v.as_str()?))
 }
 
-/// The first cover ID of a JSON array. Open Library writes -1 for a removed cover.
+/// Open Library writes -1 for a removed cover.
 fn cover_id(covers: &Value) -> Option<i64> {
     covers
         .as_array()?
@@ -281,14 +242,8 @@ fn cover_id(covers: &Value) -> Option<i64> {
         .find(|&id| id > 0)
 }
 
-/// The description as HTML. Open Library gives plain text, as a string or as an object
-/// with a `value`. A blank line starts a paragraph and a line break stays one. A line of
-/// dashes starts the notes of the catalogue (for example "Also contained in:"); the
-/// description ends before it.
-///
-/// The text often has Markdown marks. A link (`[text](url)` or `[text][1]`) keeps only
-/// its text, and a line that defines a link (`[1]: https://...`) goes. A pair of `**` or
-/// `*` around words goes, and the words stay. A mark without a partner stays.
+/// Open Library gives plain text, often with Markdown marks. A line of dashes starts the notes of
+/// the catalogue, for example "Also contained in:".
 fn description(value: &Value) -> Option<String> {
     let text = non_empty_str(value).or_else(|| non_empty_str(&value["value"]))?;
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
@@ -306,13 +261,10 @@ fn description(value: &Value) -> Option<String> {
     crate::text_html(&lines.join("\n"))
 }
 
-/// A line of Markdown as plain text: the text of each link, without the marks of
-/// emphasis.
 fn plain(line: &str) -> String {
     without_pairs(&without_pairs(&link_texts(line), "**"), "*")
 }
 
-/// True if `line` defines the target of a reference link: `[1]: https://example.org`.
 fn is_link_definition(line: &str) -> bool {
     line.strip_prefix('[')
         .and_then(|rest| rest.split_once("]:"))
@@ -321,7 +273,6 @@ fn is_link_definition(line: &str) -> bool {
         })
 }
 
-/// `line` with each link `[text](url)` or `[text][ref]` as its text.
 fn link_texts(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
@@ -352,8 +303,6 @@ fn link_texts(line: &str) -> String {
     out
 }
 
-/// `text` without each pair of `mark` around words (`**bold**`, `*italic*`). A mark
-/// with a space inside it ("5 * 3 * 2") or without a partner stays.
 fn without_pairs(text: &str, mark: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -379,14 +328,6 @@ fn without_pairs(text: &str, mark: &str) -> String {
     out
 }
 
-/// The genres from the subjects of a work, in their order, at most [`MAX_GENRES`].
-///
-/// The subjects mix genres with terms of the catalogue. The source drops a subject that
-/// is a machine tag (it has `:` or `=`), that names a place or a person in parentheses,
-/// that is a heading with subdivisions (it has a comma), that names a list, a review, or
-/// an award, or that describes the copy rather than the book (a reading format or a
-/// lending flag). It keeps only a subject that the genre table of Readwyn knows ([`knows`]).
-/// It drops a subject that differs from an earlier one only in case or in a hyphen.
 fn genres(subjects: &Value) -> Vec<String> {
     let mut genres: Vec<String> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
@@ -410,7 +351,6 @@ fn genres(subjects: &Value) -> Vec<String> {
     genres
 }
 
-/// Whether a subject without punctuation is a genre, not a term of the catalogue.
 fn is_genre(subject: &str) -> bool {
     let lower = subject.to_lowercase();
     // Not UI text: the words of a subject of Open Library, data that the app reads.
@@ -430,9 +370,6 @@ fn is_genre(subject: &str) -> bool {
     !catalogue_words.iter().any(|word| lower.contains(word)) && knows(subject)
 }
 
-/// True if the genre table of Readwyn (`ryn_library3d::genre::Table`) classifies `subject`:
-/// a genre, an audience, or only fiction or nonfiction. A subject that the table does not
-/// know ("Authors", "Boys", "Benefactors") is a term of the catalogue.
 fn knows(subject: &str) -> bool {
     let class = ryn_library3d::genre::Table::standard().classify(subject);
     class.subject.is_some() || class.audience.is_some() || class.fiction || class.marker.is_some()

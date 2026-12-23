@@ -3,13 +3,8 @@ use std::time::Duration;
 
 use ryn_formats::BookText;
 
-/// The number of itemrefs in the spine. All of them name the same document.
 const SPINE: usize = 10_000;
-/// The number of links in the page list. All of them name a document outside the spine.
 const PAGES: usize = 10_000;
-/// The length of the folder name of the documents. The spine path and the page path have
-/// the same length and differ only in their last name, so each compare reads the whole
-/// path.
 const FOLDER: usize = 300;
 
 fn write_crafted_epub(path: &std::path::Path) {

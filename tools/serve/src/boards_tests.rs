@@ -1,7 +1,5 @@
 use super::{dark, picture};
 
-/// The cover of a sample book is the file of the repository, also if the folder outside git
-/// holds a picture with the same ID: a board never shows the cover of a publisher for it.
 #[test]
 fn a_cover_of_the_repository_wins_over_a_picture_outside_git() {
     let dir = tempfile::tempdir().unwrap();
@@ -17,7 +15,6 @@ fn a_cover_of_the_repository_wins_over_a_picture_outside_git() {
         picture(&folders, "ab12"),
         Some(("image/jpeg", b"drawn".to_vec()))
     );
-    // A picture that the repository does not hold (a view of the 3D library).
     assert_eq!(
         picture(&folders, "cd34"),
         Some(("image/png", b"scene".to_vec()))

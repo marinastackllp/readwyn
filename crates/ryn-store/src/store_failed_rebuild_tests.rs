@@ -1,6 +1,3 @@
-//! A rebuild of the cache that fails: the cache keeps its books, and no new book takes
-//! the ID of another book.
-
 use ryn_api::{BookQuery, SortKey};
 
 use super::*;
@@ -48,7 +45,6 @@ fn titles(store: &Store) -> Vec<String> {
         .collect()
 }
 
-/// From now on, the cache takes no record, as on a full disk: a delete still works.
 fn refuse_records(d: &Dirs) {
     rusqlite::Connection::open(&d.cache)
         .unwrap()
@@ -66,8 +62,6 @@ fn take_records(d: &Dirs) {
         .unwrap();
 }
 
-/// The rebuild at the end of a compaction fails. The library still shows its books, and a
-/// book that the user adds then does not take the place of the first book in the log.
 #[test]
 fn a_compaction_whose_rebuild_fails_keeps_the_books() {
     let d = dirs();
@@ -93,8 +87,6 @@ fn a_compaction_whose_rebuild_fails_keeps_the_books() {
     assert_eq!(titles(&open(&d)), ["Dune", "Emma", "Frankenstein"]);
 }
 
-/// The rebuild at the end of a compaction fails, and the user starts the compaction again
-/// without a new start of the app: it deletes the files of the removed books.
 #[test]
 fn a_compaction_after_one_whose_rebuild_failed_deletes_the_blobs() {
     let d = dirs();
@@ -118,7 +110,6 @@ fn a_compaction_after_one_whose_rebuild_failed_deletes_the_blobs() {
     refuse_records(&d);
     assert!(store.compact().is_err());
     take_records(&d);
-    // A change in between rebuilds the cache, and then no book is removed any more.
     store.append(vec![added(BookId(3), "New")]).unwrap();
     assert_eq!(store.compact().unwrap().blobs_deleted, 1);
     assert!(store.take_finished_compaction().is_some());
@@ -127,14 +118,12 @@ fn a_compaction_after_one_whose_rebuild_failed_deletes_the_blobs() {
     assert_eq!(titles(&store), ["Kept", "New"]);
 }
 
-/// The log folder goes away while the library is open (a disk that left): a rebuild fails,
-/// and does not make an empty cache from no log.
 #[test]
 fn a_rebuild_without_the_log_folder_keeps_the_books() {
     let d = dirs();
     let mut store = open(&d);
     store.append(vec![added(BookId(1), "Dune")]).unwrap();
-    // Windows does not rename a folder that holds an open file: close the segment.
+    // Windows does not rename a folder that holds an open file.
     store.writer.rotate();
     let (log, away) = (d.data.join("log"), d.data.join("away"));
     fs::rename(&log, &away).unwrap();
@@ -145,8 +134,6 @@ fn a_rebuild_without_the_log_folder_keeps_the_books() {
     assert_eq!(titles(&store), ["Dune"]);
 }
 
-/// A new book stays in the log, and the cache did not take it. The next new book gets the ID
-/// after it.
 #[test]
 fn a_new_book_takes_no_id_of_a_book_that_only_the_log_holds() {
     let d = dirs();

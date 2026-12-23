@@ -1,38 +1,3 @@
-//! The open-source crates of the desktop app: `ryn-site crates [--check]`.
-//!
-//! `tools/site crates` runs it. It writes two data
-//! files of the page `/acknowledgements/`:
-//!
-//! - `site/data/crates.csv`: each crate from a registry or a git repository that the app
-//!   links, or that only runs while the app is built,
-//! - `site/data/vendored.csv`: each crate that the workspace builds from a folder of
-//!   `vendor/` (`[patch.crates-io]` of the root `Cargo.toml`).
-//!
-//! Both files have one column for each system of `SYSTEMS`, which the switch of the page shows.
-//! A system has the targets that Readwyn ships for it and the host that builds them in a
-//! release. The value of a crate in the column of a
-//! system is `app` if the app links it on a target of the system, `build` if it only runs
-//! while the app is built (a build dependency or a proc macro, with all that they need), and
-//! empty if the build does not use it. The dev dependencies are left out.
-//!
-//! The graph of each target comes from `resolve.rs`: the rules of the feature resolver of
-//! Cargo over `cargo metadata`, for the target and for the host of its system. `cargo tree`
-//! cannot do this: its build dependencies follow the host that runs it. So the files are the
-//! same on each system that runs the command. The resolve graph of `cargo metadata` alone
-//! unifies the features of the whole workspace and listed 42 crates more on 2026-11-08 (for
-//! example `git2` and `quinn`), which the app does not link: `resolve.rs` takes only the
-//! edges from it. The command also compares the graph of each target whose host is the host
-//! that runs it with `cargo tree -p ryn-app --target TARGET` (`-e normal,no-proc-macro` for
-//! the crates that the app links, `-e normal,build` for all), and fails on a difference.
-//!
-//! Each row has the name, the version, the licence expression of `Cargo.toml` (the old
-//! form `MIT/Apache-2.0` is written `MIT OR Apache-2.0`; a crate with a licence file and no
-//! expression gets the licence of `LICENCE_FILES`), the repository address, if the
-//! crate gives one, and the column of each system. The rows are sorted by name, then by
-//! version. The workspace members are not listed.
-//!
-//! With `--check`, it writes nothing and fails if a file is not up to date.
-
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -40,11 +5,8 @@ use std::process::Command;
 
 use crate::resolve::{Graph, Metadata, Package, Platform, graph};
 
-/// A system of the switch of the page: its name (the header of its column, and in lower case
-/// the id of its radio button), the targets that Readwyn ships for it, and the host that
-/// builds them. `tools/make-app --store` builds the Mac app on a Mac with Apple silicon.
-/// `tools/make-linux-packages` builds the Linux packages on that Mac with `cargo zigbuild`.
-/// The x86_64 work container of Linux builds the Windows app with `cargo-xwin`.
+/// `host` builds the targets in a release: a Mac builds the Linux packages with `cargo zigbuild`,
+/// and Linux builds the Windows app with `cargo-xwin`.
 pub struct System {
     pub name: &'static str,
     pub targets: &'static [&'static str],
@@ -77,8 +39,6 @@ const VENDORED_FILE: &str = "site/data/vendored.csv";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     App,
-    /// It only runs while the app is built: a proc macro, a build dependency, or a crate
-    /// that one of them needs.
     Build,
 }
 
@@ -106,7 +66,6 @@ pub struct Lists {
     pub vendored: Vec<Row>,
 }
 
-/// A row of a data file: a crate and its kind on each system, in the order of `SYSTEMS`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
     pub name: String,
@@ -116,14 +75,9 @@ pub struct Line {
     pub kinds: Vec<Option<Kind>>,
 }
 
-/// The crates whose `Cargo.toml` names a licence file and no licence expression, with the
-/// SPDX name of the licence of that file. A person read the file of the crate: add a crate
-/// here only after you read its licence file.
+/// Add a crate only after you read its licence file.
 pub const LICENCE_FILES: &[(&str, &str)] = &[("language-tokenizer", "WTFPL")];
 
-/// The licence expression of `Cargo.toml` of the crate `name` in the SPDX form: the old
-/// separator `/` becomes ` OR `. A crate without a licence expression gets its entry of
-/// [`LICENCE_FILES`], or else an empty string.
 pub fn license(name: &str, raw: Option<&str>) -> String {
     let Some(raw) = raw else {
         return LICENCE_FILES
@@ -138,8 +92,6 @@ pub fn license(name: &str, raw: Option<&str>) -> String {
         .join(" OR ")
 }
 
-/// The name and the version of each line of `cargo tree --prefix none -f '{p}'`:
-/// `name vVERSION`, then the source of a path or git package and `(*)` for a repeat.
 pub fn tree_packages(text: &str) -> BTreeSet<(String, String)> {
     text.lines()
         .filter_map(|line| {
@@ -151,7 +103,6 @@ pub fn tree_packages(text: &str) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-/// The numbers of a version, for the order of the rows: `0.10.2` after `0.9.8`.
 fn version_key(version: &str) -> Vec<u64> {
     version
         .split(['.', '-', '+'])
@@ -167,10 +118,6 @@ fn order(a: (&str, &str), b: (&str, &str)) -> Ordering {
         .then_with(|| a.0.cmp(b.0))
 }
 
-/// The rows of the packages of the graph of one target: a package in `linked` is of the kind
-/// `app`, another one of `built` of the kind `build`. A proc-macro crate is never linked. A
-/// workspace member gives no row. Each other package must come from a registry or a git
-/// repository, or from a folder of `vendor/`.
 fn rows(meta: &Metadata, graph: &Graph) -> Result<Lists, String> {
     let members: HashSet<&str> = meta.workspace_members.iter().map(String::as_str).collect();
     let packages: HashMap<&str, &Package> =
@@ -205,8 +152,6 @@ fn rows(meta: &Metadata, graph: &Graph) -> Result<Lists, String> {
     Ok(lists)
 }
 
-/// The union of the lists of several targets of one system, without repeats, in the order
-/// of the rows. A crate that one target links and another only runs is linked.
 fn merge(all: Vec<Lists>) -> Lists {
     let mut crates = Vec::new();
     let mut vendored = Vec::new();
@@ -227,8 +172,6 @@ fn merge(all: Vec<Lists>) -> Lists {
     }
 }
 
-/// The lines of a data file from the rows of each system, in the order of `SYSTEMS`: one
-/// line for each crate, with its kind on each system.
 fn table(systems: &[Vec<Row>]) -> Vec<Line> {
     let mut lines: BTreeMap<(String, String), Line> = BTreeMap::new();
     for (at, rows) in systems.iter().enumerate() {
@@ -250,7 +193,6 @@ fn table(systems: &[Vec<Row>]) -> Vec<Line> {
     lines
 }
 
-/// One field of a CSV row: in double quotes if it has a comma, a quote, or a line break.
 fn field(value: &str) -> String {
     if value.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", value.replace('"', "\"\""))
@@ -318,7 +260,6 @@ fn tree(repo: &Path, target: &str, edges: &str) -> Result<BTreeSet<(String, Stri
     Ok(tree_packages(&cargo(repo, &args)?))
 }
 
-/// The names and the versions of a set of package ids.
 fn named(meta: &Metadata, ids: &BTreeSet<String>) -> BTreeSet<(String, String)> {
     meta.packages
         .iter()
@@ -327,7 +268,6 @@ fn named(meta: &Metadata, ids: &BTreeSet<String>) -> BTreeSet<(String, String)> 
         .collect()
 }
 
-/// The differences of the graph of a target from `cargo tree` on this host, one line each.
 pub fn differences(
     meta: &Metadata,
     graph: &Graph,

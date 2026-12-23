@@ -1,7 +1,3 @@
-//! The last write of a job (the removal of the mark of an import) runs before the list shows
-//! the job as ended: a process that stops after the list said "done" never undoes the job
-//! at its next start.
-
 use std::sync::Weak;
 
 use super::*;
@@ -23,13 +19,10 @@ fn the_last_write_of_a_job_runs_while_the_job_still_shows_as_running() {
     slot.finish(JobState::Done, None);
     assert_eq!(*seen.lock(), vec![JobState::Running]);
     assert_eq!(slot.snapshot().state, JobState::Done);
-    // The last write runs once.
     slot.finish(JobState::Failed, None);
     assert_eq!(seen.lock().len(), 1);
 }
 
-/// A job that stops for the hand-over goes on in another process: it keeps its mark, so
-/// its last write does not run here.
 #[test]
 fn a_job_that_stops_for_the_hand_over_makes_no_last_write() {
     let jobs = Jobs::default();
@@ -48,9 +41,6 @@ fn a_job_that_stops_for_the_hand_over_makes_no_last_write() {
     assert_eq!(slot.snapshot().state, JobState::Running);
 }
 
-/// A last write that fails (a full disk, a disk error) fails the job with the message of
-/// the fault: the list never says "done" while the mark stays and the next start undoes
-/// the import.
 #[test]
 fn a_last_write_that_fails_fails_the_job_with_its_fault() {
     let jobs = Jobs::default();
@@ -64,8 +54,6 @@ fn a_last_write_that_fails_fails_the_job_with_its_fault() {
     assert_eq!(job.message, Some(ryn_api::fault::Fault::DiskFull.message()));
 }
 
-/// A job whose thread does not start fails in the list with a message of the UI, and its
-/// last write runs: the library is not left busy, and the mark of an import goes.
 #[test]
 fn a_job_whose_thread_does_not_start_fails_with_a_message_of_the_ui() {
     let jobs = Jobs::default();
@@ -87,9 +75,7 @@ fn a_job_whose_thread_does_not_start_fails_with_a_message_of_the_ui() {
     assert!(ran.load(Ordering::SeqCst));
 }
 
-/// `spawn` itself fails the job of a thread that does not start: a thread of the largest
-/// stack does not start. Unix only: the size of a stack on Windows is a reservation that the
-/// system can round.
+/// Unix only: the size of a stack on Windows is a reservation that the system can round.
 #[cfg(unix)]
 #[test]
 fn a_spawn_whose_thread_does_not_start_fails_its_job() {
@@ -104,8 +90,6 @@ fn a_spawn_whose_thread_does_not_start_fails_its_job() {
     assert_eq!(slot.snapshot().state, JobState::Failed);
 }
 
-/// The work of a job that runs on the thread of its call and panics fails the job, as on a
-/// thread of its own: the library is not left busy.
 #[test]
 fn a_job_on_the_caller_that_panics_fails() {
     let jobs = Jobs::default();

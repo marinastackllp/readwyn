@@ -1,6 +1,3 @@
-//! `ryn-vnc`: the VNC client of the tart VMs. It runs on
-//! the Mac only; `cli` gives the commands.
-
 #[cfg(unix)]
 mod cli;
 

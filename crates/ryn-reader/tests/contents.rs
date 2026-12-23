@@ -1,5 +1,3 @@
-//! The table of contents of a book as the reader reads it from its navigation document.
-
 use std::io::Write;
 
 use ryn_reader::ReaderDoc;
@@ -80,7 +78,6 @@ fn a_part_heading_without_a_link_is_the_parent_of_its_chapters() {
     let titles: Vec<&str> = doc.toc().iter().map(|e| e.title.as_str()).collect();
     assert!(titles.contains(&"Chapter 1"), "{titles:?}");
 
-    // The path of the start of chapter 1, as a bookmark and the running head show it.
     let path_of_chapter_1 = ryn_api::toc::chapter_path(doc.toc(), 1, 0).unwrap();
     assert_eq!(path_of_chapter_1, "Part One · Chapter 1");
     let entries: Vec<(&str, u32, u32)> = doc
@@ -88,7 +85,6 @@ fn a_part_heading_without_a_link_is_the_parent_of_its_chapters() {
         .iter()
         .map(|e| (e.title.as_str(), e.depth, e.chapter))
         .collect();
-    // The part goes to its first chapter.
     assert_eq!(
         entries,
         [

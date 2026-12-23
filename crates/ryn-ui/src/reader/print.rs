@@ -1,11 +1,5 @@
-//! The pages of the reader as print on the paper of a book: the open book of the 3D
-//! library shows the spread that the reader shows.
-//!
-//! The reader paints its pages with the page painter of the curl turns (`snapshot`), so
-//! the print has the lines, the pictures, the marks, the running head, and the page
-//! number of the screen. The paper of the print is white and its ink is the ink of the
-//! light scheme, whatever the colours of the reader: the renderer multiplies the paper
-//! of the book by the print, so a dark page of the reader keeps the paper of the book.
+//! The print has white paper and the ink of the light scheme in each theme: the renderer multiplies
+//! the paper of the book by the print.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,41 +11,34 @@ use super::snapshot::{self, OwnedArt, PageLook, Pictures, Side};
 use super::{HEAD_HEIGHT, NUMBER_HEIGHT, ReaderView, SpreadRef, color, palette, reader_theme};
 use crate::theme::{self, Theme};
 
-/// The height of a page of the print, in pixels. A page of the open book on a table
-/// covers about 700 pixels of the seated view at 5K: the print has more, so that the
-/// text stays sharp there.
+/// In pixels. A page covers about 700 pixels of the seated view at 5K: with more, the text stays
+/// sharp.
 pub const PRINT_HEIGHT: usize = 1536;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrintedSpread {
     pub spread: SpreadRef,
-    /// The share of the book before the right page (0 to 1): the leaves read.
+    /// The share of the book before the right page, 0 to 1.
     pub share: f32,
     pub left: bool,
 }
 
-/// The pages of a spread, ready to paint on a background thread.
 pub struct PrintJob {
     look: PageLook,
     left: Option<OwnedArt>,
     right: Option<OwnedArt>,
     pictures: Arc<Pictures>,
-    /// The size of one page of the print, in pixels.
     page: (usize, usize),
 }
 
-/// A painted print: the left page and the right page side by side, RGBA8, rows from the
-/// top.
+/// The left page and the right page side by side, rows from the top.
 pub struct Print {
     pub width: usize,
     pub height: usize,
     pub rgba: Vec<u8>,
-    /// The time of the painting, in milliseconds.
     pub ms: f64,
 }
 
-/// The size in pixels of one page of the print for a leaf of `leaf` millimetres (across
-/// and high): the shape of the leaf, [`PRINT_HEIGHT`] high.
 pub fn page_size(leaf: [f32; 2]) -> (usize, usize) {
     let aspect = (leaf[0] / leaf[1].max(1.0)).clamp(0.3, 1.5);
     (
@@ -60,8 +47,6 @@ pub fn page_size(leaf: [f32; 2]) -> (usize, usize) {
     )
 }
 
-/// The look of `look` as print: white paper, the ink of the light scheme of `theme`, no
-/// fold at the spine.
 pub fn print_look(look: PageLook, theme: &'static Theme) -> PageLook {
     let ink = palette(Theme::of(false, theme.accent));
     PageLook {
@@ -93,8 +78,6 @@ impl PrintJob {
         }
     }
 
-    /// Paints the print: each page in its half, as large as the half holds it, in the
-    /// middle of the half, on white paper.
     pub fn paint(self) -> Print {
         let start = Instant::now();
         let (pw, ph) = self.page;
@@ -113,7 +96,7 @@ impl PrintJob {
             let (x0, y0) = (half * pw + (pw - bw) / 2, (ph - bh) / 2);
             for y in 0..bh {
                 for x in 0..bw {
-                    // The bitmap is B, G, R, A on opaque paper.
+                    // The bitmap is B, G, R, A.
                     let s = (y * bitmap.width + x) * 4;
                     let d = ((y0 + y) * width + x0 + x) * 4;
                     rgba[d] = bitmap.bytes[s + 2];
@@ -132,10 +115,6 @@ impl PrintJob {
 }
 
 impl ReaderView {
-    /// Prepares the reader before it shows: the geometry of the reader in `window`, the
-    /// chapter of the place, and the layout of the spread that shows first, with at most
-    /// `budget` of layout in one call, so that a frame of the 3D library never waits for
-    /// it. True when the spread is laid out.
     pub fn prepare(&mut self, window: &Window, budget: Duration, cx: &mut Context<Self>) -> bool {
         let geometry = self.area_geometry(window);
         self.model.pages.geometry = Some(geometry);
@@ -172,14 +151,6 @@ impl ReaderView {
         self.shows_spread()
     }
 
-    /// The print of the spread that the reader shows, for a book whose leaves are `leaf`
-    /// millimetres (across and high), and what it shows. `None` until the spread is laid
-    /// out.
-    ///
-    /// Two pages in the reader: its left page and its right page. One page: the page on
-    /// the right, as on the right page of a book, and the page before it in the chapter
-    /// on the left (blank paper at the start of a chapter, the endpaper at the start of
-    /// the book).
     pub fn print(&self, leaf: [f32; 2], cx: &App) -> Option<(PrintedSpread, PrintJob)> {
         let geometry = self.model.pages.geometry?;
         if self.model.place.target.is_some() {
@@ -218,7 +189,6 @@ impl ReaderView {
         } else {
             (page.checked_sub(1).and_then(&art), art(page))
         };
-        // The leaves read end at the right page.
         let right_start = if geometry.pages == 2 {
             layout.pages.get(page + 1).map_or(first.end, |p| p.start)
         } else {

@@ -6,19 +6,13 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-# The knob `RYN_LANGUAGE` of `language`.
 ryn-knobs.workspace = true
 fluent-bundle.workspace = true
-# The syntax tree of a Fluent file: the ids of its messages, and the variables of each
-# message for the tests.
 fluent-syntax.workspace = true
 unic-langid.workspace = true
 
 [dev-dependencies]
-# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
-# The plural categories of each language, for the checks of the translations
-# (`tests/translations.rs`). Fluent uses the same crate.
 intl_pluralrules = "7"
 
 [lints]

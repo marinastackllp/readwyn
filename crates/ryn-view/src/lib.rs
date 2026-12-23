@@ -1,5 +1,4 @@
-//! The view state, the reader layout that needs no window, and the actions of each
-//! feature. Every front end of Readwyn shares this crate. It has no GPUI and no window.
+//! The view state, the reader layout that needs no window, and the actions of each feature.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 

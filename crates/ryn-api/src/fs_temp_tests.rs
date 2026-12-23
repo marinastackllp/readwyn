@@ -44,13 +44,10 @@ fn a_replace_in_a_missing_folder_fails_and_makes_no_folder() {
     assert!(!dir.path().join("gone").exists());
 }
 
-/// A temporary file of a process that stopped goes at the next start; the files of a
-/// process that runs, and the other files, stay.
 #[cfg(unix)]
 #[test]
 fn a_sweep_removes_only_the_files_of_stopped_processes() {
     let dir = tempfile::tempdir().unwrap();
-    // A process ID that no process has: above the limit of Linux and macOS.
     let stopped = ".settings.json.99999999-1a.tmp";
     let blob = ".tmp-99999999-3";
     let running = temporary_name("settings.json");
@@ -68,7 +65,6 @@ fn a_sweep_removes_only_the_files_of_stopped_processes() {
 fn make_folders_makes_at_most_its_levels() {
     let dir = tempfile::tempdir().unwrap();
     let deep = dir.path().join("a/b/c");
-    // Three folders are missing: with two levels, nothing is made.
     assert_eq!(
         make_folders(&deep, 2).unwrap_err().kind(),
         io::ErrorKind::NotFound
@@ -76,7 +72,6 @@ fn make_folders_makes_at_most_its_levels() {
     assert!(!dir.path().join("a").exists());
     make_folders(&deep, 3).unwrap();
     assert!(deep.is_dir());
-    // A folder that is there is fine.
     make_folders(&deep, 0).unwrap();
 }
 
@@ -93,7 +88,6 @@ fn a_removal_syncs_its_folder() {
 #[test]
 fn a_process_that_ended_no_longer_runs() {
     assert!(process_runs(std::process::id()));
-    // A short process of the system: it ends, and the wait reaps it.
     let mut child = if cfg!(windows) {
         std::process::Command::new("cmd")
             .args(["/C", "exit"])
@@ -107,9 +101,6 @@ fn a_process_that_ended_no_longer_runs() {
     assert!(!process_runs(pid));
 }
 
-/// The temporary file of a copy that only its owner reads has those permissions from its
-/// creation, before a byte of the contents goes in: no other user can open it while it is
-/// written (`ryn_core::config::set_aside`).
 #[cfg(unix)]
 #[test]
 fn a_temporary_file_has_its_permissions_before_the_write() {
@@ -127,9 +118,6 @@ fn a_temporary_file_has_its_permissions_before_the_write() {
     assert_eq!(fs::read(&file).unwrap(), b"secret");
 }
 
-/// The App Sandbox lets the app write the file that the user chose, not a temporary file
-/// beside it: after the refusal of [`replace`], the chosen file is written all the same.
-/// The refusal comes from the test: a read-only folder refuses nothing to root.
 #[test]
 fn a_chosen_file_is_written_after_the_refusal_of_a_temporary_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -139,7 +127,6 @@ fn a_chosen_file_is_written_after_the_refusal_of_a_temporary_file() {
     write_if_refused(refused, &file, b"new").unwrap();
     assert_eq!(fs::read(&file).unwrap(), b"new");
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-    // Another error of the replace stays the error, and the file stays as it was.
     let other = Err(io::Error::from(io::ErrorKind::StorageFull));
     let result = write_if_refused(other, &file, b"newer");
     assert_eq!(
@@ -147,7 +134,6 @@ fn a_chosen_file_is_written_after_the_refusal_of_a_temporary_file() {
         Err(io::ErrorKind::StorageFull)
     );
     assert_eq!(fs::read(&file).unwrap(), b"new");
-    // Where the replace can write, the chosen file goes in one step.
     replace_chosen(&file, b"newest").unwrap();
     assert_eq!(fs::read(&file).unwrap(), b"newest");
 }

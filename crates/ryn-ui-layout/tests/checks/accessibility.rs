@@ -1,11 +1,5 @@
-//! The keyboard and the screen reader, headless: the Tab order
-//! of a screen and of a sheet, and the role, the name, and the state of the shared
-//! widgets in the tree for screen readers.
-
 use crate::common;
 
-// The search of the rotor of VoiceOver, from the patch of `accesskit_macos`. It uses no
-// AppKit, so it runs here over the tree of a page (`vendor/accesskit_macos/READWYN.md`).
 #[path = "../../../../vendor/accesskit_macos/src/search.rs"]
 #[allow(dead_code)]
 mod search;
@@ -20,8 +14,6 @@ use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
-/// The stops that Tab reaches from the focus now, until a stop comes back: their role
-/// and their name. At most `most` presses.
 fn tab_walk(vcx: &mut VisualTestContext, key: &str, most: usize) -> Vec<(Role, String)> {
     let mut stops: Vec<(Role, String)> = Vec::new();
     for _ in 0..most {
@@ -46,8 +38,6 @@ fn open_library(
     open_library_at(cx, LargerText::Off, 1280., 800.)
 }
 
-/// The library window with Larger text at `larger`, `width` x `height` px on the screen:
-/// the layout is smaller by the zoom.
 fn open_library_at(
     cx: &mut TestAppContext,
     larger: LargerText,
@@ -75,7 +65,6 @@ fn tab_reaches_every_control_of_the_library_and_each_has_a_name() {
         assert!(!name.is_empty(), "a {role:?} without a name in {stops:?}");
     }
     let names: Vec<&str> = stops.iter().map(|(_, n)| n.as_str()).collect();
-    // The books of the grid are one stop: the book under the cursor.
     assert!(
         names
             .iter()
@@ -88,7 +77,6 @@ fn tab_reaches_every_control_of_the_library_and_each_has_a_name() {
             "no stop {wanted} in {names:?}"
         );
     }
-    // Shift-Tab walks the same stops the other way.
     let mut back = tab_walk(vcx, "shift-tab", 80);
     back.reverse();
     let mut sorted_back = back.clone();
@@ -98,7 +86,6 @@ fn tab_reaches_every_control_of_the_library_and_each_has_a_name() {
     assert_eq!(sorted, sorted_back);
 }
 
-/// "Enter the 3D library" is a Tab stop of the library, and a screen reader hears a button.
 #[test]
 fn tab_reaches_enter_the_library_as_a_button() {
     let mut cx = TestAppContext::single();
@@ -116,8 +103,6 @@ fn tab_reaches_enter_the_library_as_a_button() {
     );
 }
 
-/// The 3D view is a Tab stop of its own, and its node holds no control: Full Keyboard
-/// Access goes into a node that holds controls and never stops on the node itself.
 #[test]
 fn the_3d_view_is_a_tab_stop_whose_node_holds_no_control() {
     let mut cx = TestAppContext::single();
@@ -271,13 +256,11 @@ fn the_switches_of_settings_accessibility_say_their_name_and_state() {
         tabs.iter().any(|(n, on)| n == "Accessibility" && *on),
         "{tabs:?}"
     );
-    // Every stop of the tab has a name.
     for (role, name) in tab_walk(vcx, "tab", 60) {
         assert!(!name.is_empty(), "a {role:?} without a name");
     }
 }
 
-/// Each stop of a walk has a name.
 fn assert_named(screen: &str, stops: &[(Role, String)]) {
     assert!(!stops.is_empty(), "{screen}: no stop");
     for (role, name) in stops {
@@ -288,7 +271,6 @@ fn assert_named(screen: &str, stops: &[(Role, String)]) {
     }
 }
 
-/// At each size of Larger text, in a window of 1280 × 800: at 200 % its layout is 640 × 400.
 #[test]
 fn tab_reaches_every_screen_and_each_stop_has_a_name() {
     for larger in LargerText::ALL {
@@ -392,8 +374,6 @@ fn the_focus_stays_on_next_from_slide_to_slide() {
     assert!(update(&view, vcx, |_, _, cx| ryn_ui::a11y::choices(cx).introduced));
 }
 
-/// Larger text is one tab stop, the chosen size: Tab leaves the radio group, and the arrow
-/// keys move in it.
 #[test]
 fn larger_text_of_the_first_run_is_one_tab_stop() {
     let mut cx = TestAppContext::single();
@@ -413,8 +393,6 @@ fn larger_text_of_the_first_run_is_one_tab_stop() {
     assert_eq!(focused(vcx).map(|(_, n)| n), Some("Off".to_owned()));
 }
 
-/// A slide of the introduction says its sentence once: the status holds the sentence and
-/// the place, and its text is not a second node with the same words.
 #[test]
 fn a_slide_of_the_introduction_says_its_sentence_once() {
     let mut cx = TestAppContext::single();
@@ -438,8 +416,6 @@ fn a_slide_of_the_introduction_says_its_sentence_once() {
     assert_eq!(saying, [Role::Status], "{saying:?}");
 }
 
-/// The end of the first run gives the focus to the search of the library: the reader
-/// hears where they are, and the focus is not on the window alone.
 #[test]
 fn the_end_of_the_first_run_gives_the_focus_to_the_search() {
     let mut cx = TestAppContext::single();
@@ -461,7 +437,6 @@ fn the_end_of_the_first_run_gives_the_focus_to_the_search() {
     );
 }
 
-/// The step of the first run or the introduction that shows.
 fn intro_step(
     view: &gpui::Entity<ryn_ui::window::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -469,8 +444,6 @@ fn intro_step(
     update(view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro.step))
 }
 
-/// Return on the focused "Back" of a slide presses "Back", not "Next": the focus ring and
-/// the press are on the same control.
 #[test]
 fn return_on_back_goes_back() {
     let mut cx = TestAppContext::single();
@@ -501,7 +474,6 @@ fn return_on_back_goes_back() {
     );
 }
 
-/// Whether the first run ended for good: it does not show again.
 fn introduced(
     view: &gpui::Entity<ryn_ui::window::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -509,10 +481,6 @@ fn introduced(
     update(view, vcx, |_, _, cx| ryn_ui::a11y::choices(cx).introduced)
 }
 
-/// "Skip" stands on a slide before "Back", 6 px further from it than "Back" is from "Next"
-/// (`Introduction.dc.html`). The focus stays on "Next"; Shift-Tab reaches "Back", then
-/// "Skip", whose name for a screen reader is "Skip the introduction". Return on "Skip"
-/// ends the first run: the library shows, and the first run does not show again.
 #[test]
 fn skip_stands_before_back_and_ends_the_first_run() {
     use ryn_view::intro::{Intro, IntroStep};
@@ -549,8 +517,6 @@ fn skip_stands_before_back_and_ends_the_first_run() {
     assert!(introduced(&view, vcx));
 }
 
-/// The last slide of a library with books has "Start reading" and no "Skip". The tree for
-/// screen readers proves it: the bounds of a test keep an element that an earlier frame drew.
 #[test]
 fn the_last_slide_has_no_skip() {
     use ryn_view::intro::{Intro, IntroStep};
@@ -576,8 +542,6 @@ fn the_last_slide_has_no_skip() {
     assert!(!has_skip(vcx), "the last slide has no Skip");
 }
 
-/// Escape on the sheet of the choices does nothing. Escape on a slide of the first run
-/// does what "Skip" does: the first run ends and does not show again.
 #[test]
 fn escape_on_a_slide_ends_the_first_run_and_not_on_the_choices() {
     use ryn_view::intro::{Intro, IntroStep};
@@ -595,8 +559,6 @@ fn escape_on_a_slide_ends_the_first_run_and_not_on_the_choices() {
     assert!(introduced(&view, vcx));
 }
 
-/// Escape closes the slides that Help showed again, and does not change whether the first
-/// run ended.
 #[test]
 fn escape_closes_the_slides_of_help() {
     let mut cx = TestAppContext::single();
@@ -611,8 +573,6 @@ fn escape_closes_the_slides_of_help() {
     assert!(!introduced(&view, vcx));
 }
 
-/// The button "Readwyn introduction" of Settings › Appearance (Linux and Windows) shows the
-/// slides again in the library window, and they can close.
 #[test]
 fn the_button_of_settings_shows_the_slides_again() {
     let mut cx = TestAppContext::single();
@@ -623,8 +583,6 @@ fn the_button_of_settings_shows_the_slides_again() {
     assert_eq!(intro, Some(ryn_view::intro::Intro::again()));
 }
 
-/// At Larger text 200 %, the sentence of each slide stays in sight: only the picture above
-/// it gets lower and scrolls (`IntroductionLarger200.dc.html`).
 #[test]
 fn at_200_percent_the_sentence_of_a_slide_is_in_sight() {
     let mut cx = TestAppContext::single();
@@ -644,10 +602,6 @@ fn at_200_percent_the_sentence_of_a_slide_is_in_sight() {
     }
 }
 
-/// The picture of a slide marks the control that the sentence names with a soft highlight
-/// of the accent, 5 px wide and right against the control, not with the focus ring of 2 px
-/// that stands 2 px off it (`.pic-mark` of `Introduction.dc.html`): a reader does not take
-/// the picture for a live control.
 #[test]
 fn the_picture_of_a_slide_marks_a_control_with_a_soft_highlight() {
     let mut cx = TestAppContext::single();
@@ -698,8 +652,6 @@ fn the_menu_of_the_selection_takes_the_keyboard() {
     assert!(open, "the arrow key did not close the menu");
 }
 
-/// `BookLarger.dc.html`: with Larger text the rating of the book page goes under the
-/// figures, so the figures keep their room.
 #[test]
 fn with_larger_text_the_rating_goes_under_the_figures_of_the_book() {
     for larger in [false, true] {
@@ -720,8 +672,6 @@ fn with_larger_text_the_rating_goes_under_the_figures_of_the_book() {
     }
 }
 
-/// With Larger text, Bigger Text in Books (⌘=) makes the text of the page bigger, and
-/// Smaller Text in Books (⌘−) makes it smaller, from the size on the screen.
 #[test]
 fn with_larger_text_bigger_text_makes_the_page_text_bigger() {
     let mut cx = TestAppContext::single();
@@ -735,7 +685,6 @@ fn with_larger_text_bigger_text_makes_the_page_text_bigger() {
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
     settle(vcx);
-    // The size of the text on the screen: the size of the layout times the zoom.
     let screen = |vcx: &mut VisualTestContext| {
         update_reader(&view, vcx, |r, _, _| r.page_font_size() * r.model.doc.zoom)
     };
@@ -750,8 +699,6 @@ fn with_larger_text_bigger_text_makes_the_page_text_bigger() {
     assert!(smaller < start, "smaller {smaller} after {start}");
 }
 
-/// The window opens with the focus on the search of the library, as the first run ends: a
-/// screen reader says a control, not the window alone.
 #[test]
 fn the_window_opens_with_the_focus_on_the_search() {
     let mut cx = TestAppContext::single();
@@ -765,10 +712,6 @@ fn the_window_opens_with_the_focus_on_the_search() {
     );
 }
 
-/// A new screen of the sidebar (Notebook, Stats, Sync, …) says its name: a live status
-/// names the screen that shows, also when the focus does not move into the screen. A place
-/// of the sidebar gives the focus to the first control of its screen
-/// (`LibraryWindow::open_place`, `library_window.rs`, `stats.rs`, `notebook.rs`).
 #[test]
 fn a_new_screen_says_its_name() {
     let mut cx = TestAppContext::single();
@@ -792,9 +735,6 @@ fn a_new_screen_says_its_name() {
     assert_eq!(screen_name(vcx).as_deref(), Some("Stats"));
 }
 
-/// The status tabs of the library (All, Reading, …) are one tab stop: the arrow keys show
-/// the tab after or before and take the focus with them, and Tab goes on to the next
-/// control.
 #[test]
 fn the_status_tabs_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
@@ -828,9 +768,6 @@ fn the_status_tabs_are_one_tab_stop_that_the_arrows_move() {
     );
 }
 
-/// A toast says its message once: the live status has the message as its name, and no part
-/// in it (the text, "Dismiss") is live as well. A part of a live region that has a name is
-/// spoken when it shows: otherwise "Dismiss" comes twice before the message.
 #[test]
 fn a_toast_says_its_message_once() {
     let mut cx = TestAppContext::single();
@@ -842,8 +779,6 @@ fn a_toast_says_its_message_once() {
     });
     settle(vcx);
     let nodes = tree(vcx);
-    // Each node that a screen reader speaks when it shows: a named node that is live, or
-    // that is in a live node and does not turn it off.
     fn spoken(nodes: &HashMap<NodeId, Node>, id: NodeId, live: bool, out: &mut Vec<String>) {
         let Some(node) = nodes.get(&id) else {
             return;
@@ -867,13 +802,10 @@ fn a_toast_says_its_message_once() {
         .expect("the window");
     let mut said = Vec::new();
     spoken(&nodes, root, false, &mut said);
-    // The window also has the live name of its screen ("Library").
     assert_eq!(said.iter().filter(|s| *s == message).count(), 1, "{said:?}");
     assert!(!said.iter().any(|s| s == "Dismiss"), "{said:?}");
 }
 
-/// A text field gives its text to a screen reader as a run of text, with its caret: Orca
-/// reads the text of a field through it, also while the reader types or moves the caret.
 #[test]
 fn a_text_field_gives_its_text_and_its_caret() {
     let mut cx = TestAppContext::single();
@@ -910,10 +842,8 @@ fn the_search_says_the_chosen_result() {
     update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
     vcx.simulate_input("e");
     settle(vcx);
-    // The status waits for a pause in the typing.
     vcx.executor().advance_clock(ryn_ui::window::SEARCH_PAUSE);
     settle(vcx);
-    // The words of the live status of the results, as a screen reader hears them.
     let said = |vcx: &mut VisualTestContext| {
         tree(vcx)
             .values()
@@ -956,8 +886,6 @@ fn a_book_opened_from_the_grid_gives_the_focus_to_its_first_action() {
     );
 }
 
-/// The text of the page joins its lines with a space, so that "su" at the end of a line
-/// and "analogía" at the start of the next do not read as one word.
 #[test]
 fn each_line_of_the_page_ends_with_a_space_or_a_hyphen() {
     let mut cx = TestAppContext::single();
@@ -981,8 +909,7 @@ fn each_line_of_the_page_ends_with_a_space_or_a_hyphen() {
     }
 }
 
-/// A page turn keeps the node of the page that has the focus: a new node would make
-/// VoiceOver speak the page group again, over the place of the footer.
+/// A new node would make VoiceOver speak the page group again, over the place of the footer.
 #[test]
 fn a_page_turn_keeps_the_node_of_the_page() {
     let mut cx = TestAppContext::single();
@@ -1035,14 +962,11 @@ fn the_page_gives_its_caret_and_the_selection_of_the_keyboard() {
     let (_view, vcx) = open_reader(&mut cx, two_books(), book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
-    // The selected text of the page that has the focus (a spread has two), as a screen
-    // reader reads it from the document.
     let selected = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         let focus = vcx.update(|window, _| window.a11y_focus())?;
         let page = nodes.get(&focus).filter(|n| n.role() == Role::Document)?;
         let s = page.text_selection()?;
-        // The runs of the page, in order (on macOS each run is in a label of its line).
         let runs: Vec<NodeId> = subtree(&nodes, focus)
             .into_iter()
             .filter(|id| nodes.get(id).is_some_and(|n| n.role() == Role::TextRun))
@@ -1069,7 +993,6 @@ fn the_page_gives_its_caret_and_the_selection_of_the_keyboard() {
         Some((0, String::new())),
         "the caret is at the start"
     );
-    // Shift with the word keys selects by word (Shift with → selects by character).
     press(vcx, &shortcut("alt-shift-right"));
     press(vcx, &shortcut("alt-shift-right"));
     let two = selected(vcx);
@@ -1083,7 +1006,6 @@ fn the_page_gives_its_caret_and_the_selection_of_the_keyboard() {
         Some(words.clone()),
         "two words are selected"
     );
-    // On macOS a live status says the selection, for VoiceOver.
     let said = tree(vcx)
         .values()
         .filter(|n| n.role() == Role::Status && n.live().is_some())
@@ -1125,7 +1047,6 @@ fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
     settle(vcx);
     press(vcx, "shift-right");
     press(vcx, "ctrl-enter");
-    // The menu of the selection: Look up (with a dictionary), Highlight, ...
     for _ in 0..3 {
         if focused(vcx).is_some_and(|(_, name)| name == "Highlight") {
             break;
@@ -1158,7 +1079,6 @@ fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
         .map(|n| name(&nodes, n))
         .collect();
     assert_eq!(colours, ["Yellow", "Pink", "Blue", "Green"]);
-    // The arrow keys move through the colours and do not turn the page.
     let spread = update_reader(&view, vcx, |r, _, _| r.model.place.spread);
     press(vcx, "right");
     settle(vcx);
@@ -1182,7 +1102,6 @@ fn a_new_highlight_from_the_keyboard_takes_the_focus_to_its_colours() {
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Document));
 }
 
-/// The controls of the tree that are smaller than 24 × 24 px: their role, name, and size.
 fn small_targets(vcx: &mut VisualTestContext) -> Vec<String> {
     let zoom = vcx.update(|window, _| window.zoom());
     let nodes = tree(vcx);
@@ -1202,10 +1121,9 @@ fn small_targets(vcx: &mut VisualTestContext) -> Vec<String> {
         })
         .filter_map(|n| {
             let b = n.bounds()?;
-            // The nodes are in logical pixels; the root carries the scale factor.
             let (mut w, mut h) = (b.width(), b.height());
-            // The caption buttons of Windows keep their size on the screen under Larger
-            // text (`Chrome::caption_size`): their size counts on the screen.
+            // The caption buttons of Windows keep their size on the screen under Larger text
+            // (`Chrome::caption_size`).
             let label = name(&nodes, n);
             if n.role() == Role::Button && ["Minimize", "Maximize", "Close"].contains(&&*label) {
                 w *= zoom as f64;
@@ -1217,12 +1135,8 @@ fn small_targets(vcx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// The screens of the library window that each check of a size walks: the library (grid,
-/// list, the sidebar over the window, a new smart shelf), Notebook and its Words, Stats,
-/// Library health, Sync, the page of a series, the page of a book, and the first-run sheet. With `sheets`, also the sheets
-/// Import and Edit details: their check boxes and the remove buttons of their names are
-/// 16 px at every size, under the click targets of 24 px. `check` gives the
-/// faults of the screen that shows.
+/// `sheets` adds Import and Edit details: their check boxes and remove buttons are 16 px at every
+/// size, under the click targets of 24 px.
 fn walk_library_screens(
     larger: LargerText,
     width: f32,
@@ -1233,7 +1147,6 @@ fn walk_library_screens(
     walk_library_screens_in(larger, width, height, sheets, false, check)
 }
 
-/// As `walk_library_screens`, with the caption buttons of Windows if `windows`.
 fn walk_library_screens_in(
     larger: LargerText,
     width: f32,
@@ -1263,7 +1176,6 @@ fn walk_library_screens_in(
         );
     };
     add("Library", check(vcx));
-    // The rail opens the whole sidebar over the window (`LibraryLarger200.dc.html`).
     update(&view, vcx, |v, _, cx| {
         v.desk.sidebar_open = true;
         cx.notify();
@@ -1324,8 +1236,6 @@ fn walk_library_screens_in(
     faults
 }
 
-/// The reader, the page reader of a comic, and each tab of Settings at `larger`, as
-/// [`walk_library_screens`].
 fn walk_reader_and_settings(
     larger: LargerText,
     reader: (f32, f32),
@@ -1374,7 +1284,6 @@ fn walk_reader_and_settings(
         );
     }
     {
-        // The page reader of a comic.
         let mut cx = TestAppContext::single();
         let mut row = row(1, "The Lantern Keeper", &["Mira Okafor"]);
         row.formats = vec![Format::Cbz];
@@ -1425,8 +1334,6 @@ fn walk_reader_and_settings(
     faults
 }
 
-/// The settings window on `tab` with Larger text at `larger`, `width` x `height` px on
-/// the screen.
 fn open_settings_at(
     cx: &mut TestAppContext,
     tab: Tab,
@@ -1449,7 +1356,6 @@ fn open_settings_at(
     vcx
 }
 
-/// At each size of Larger text, in a window of 1280 × 800.
 #[test]
 fn each_click_target_is_24_px_or_larger() {
     let mut small = Vec::new();
@@ -1480,16 +1386,14 @@ fn each_click_target_of_the_reader_and_of_settings_is_24_px_or_larger() {
     assert!(small.is_empty(), "{small:#?}");
 }
 
-/// The size of the Settings window on a screen of 1280 × 800: 880 px of layout, grown by
-/// the zoom, and at most 95 % of the screen (`crate::a11y::apply_zoom_to`).
+/// As `ryn_ui::a11y::apply_zoom_to` sizes the window on a screen of 1280 × 800.
 fn settings_size(larger: LargerText) -> (f32, f32) {
     let zoom = larger.zoom();
     ((880. * zoom).min(1280. * 0.95), 720.)
 }
 
-/// The window sizes of the check of a size: 1280 × 800, and at 125 % also the least size
-/// of the library window on a screen of 1440 × 900 (960 × 640 of layout, 1200 × 800 on
-/// the screen). At the other sizes the least size has a larger layout than 1280 × 800.
+/// 1200 × 800 is the least size of the window at 125 %. At the other sizes, the least size has a
+/// larger layout than 1280 × 800.
 fn window_sizes(larger: LargerText) -> Vec<(f32, f32)> {
     let mut sizes = vec![(1280., 800.)];
     if larger == LargerText::Percent125 {
@@ -1498,9 +1402,7 @@ fn window_sizes(larger: LargerText) -> Vec<(f32, f32)> {
     sizes
 }
 
-/// The controls of the tree that are not inside the window from left to right, or that
-/// start above it, and each dialog that is not inside the window: their role, name, and
-/// bounds. A control under the bottom edge is in a list that scrolls.
+/// A control under the bottom edge is no fault: it is in a list that scrolls.
 fn outside(vcx: &mut VisualTestContext) -> Vec<String> {
     let nodes = tree(vcx);
     let Some(root) = nodes.values().find(|n| n.role() == Role::Window) else {
@@ -1552,8 +1454,6 @@ fn outside(vcx: &mut VisualTestContext) -> Vec<String> {
         .collect()
 }
 
-/// Each screen and sheet shows all its controls at each size of Larger text: no control
-/// is beyond a side of the window, and each sheet fits in it.
 #[test]
 fn no_control_is_outside_the_window_at_each_size() {
     let mut out = Vec::new();
@@ -1571,9 +1471,6 @@ fn no_control_is_outside_the_window_at_each_size() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// The caption buttons of Windows take 138 px at the end of each toolbar, at their size
-/// at every size of Larger text: the toolbar still holds its items and the buttons, and
-/// Close stays inside the window.
 #[test]
 fn with_the_caption_buttons_of_windows_no_control_is_outside_the_window_at_each_size() {
     let mut out = Vec::new();
@@ -1606,9 +1503,6 @@ fn the_window_controls_of_linux_say_their_names() {
     }
 }
 
-/// A chapter of the sample book of the structure of a page (`ryn_fixtures::structure`),
-/// as the reader renders it, with the canonical-text offset of the first block whose text
-/// starts with `start` (or of the first image, for `"<img>"`).
 fn sample_chapter(index: usize, start: &str) -> (RenderChapter, u32) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("structure.epub");
@@ -1642,13 +1536,11 @@ fn sample_chapter(index: usize, start: &str) -> (RenderChapter, u32) {
             _ => None,
         })
         .unwrap_or(0);
-    // The images of the chapter stay in a folder that the test keeps.
+    // The images of the chapter are in this folder.
     std::mem::forget(dir);
     (chapter, offset)
 }
 
-/// The reader at the spread of `offset` of `chapter` of the sample book, in English, with
-/// the tree for screen readers.
 fn open_sample(
     cx: &mut TestAppContext,
     chapter: RenderChapter,
@@ -1669,7 +1561,6 @@ fn open_sample(
     (view, vcx)
 }
 
-/// The tree of the reader at the spread of `offset` of `chapter`, in English.
 fn sample_tree(chapter: RenderChapter, offset: u32) -> HashMap<NodeId, Node> {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sample(&mut cx, chapter, offset);
@@ -1682,7 +1573,6 @@ fn with_role(nodes: &HashMap<NodeId, Node>, role: Role) -> Vec<(NodeId, &Node)> 
         .filter(|(_, n)| n.role() == role)
         .map(|(id, n)| (*id, n))
         .collect();
-    // In the order of the spread: from the left (the pages, the columns), then from the top.
     found.sort_by(|a, b| {
         let (a, b) = (a.1.bounds(), b.1.bounds());
         let key = |r: Option<gpui::accesskit::Rect>| r.map_or((0.0, 0.0), |r| (r.x0, r.y0));
@@ -1693,7 +1583,6 @@ fn with_role(nodes: &HashMap<NodeId, Node>, role: Role) -> Vec<(NodeId, &Node)> 
     found
 }
 
-/// The text of the runs in a node, in the order of the tree.
 fn text_in_order(nodes: &HashMap<NodeId, Node>, id: NodeId) -> String {
     let Some(node) = nodes.get(&id) else {
         return String::new();
@@ -1709,7 +1598,6 @@ fn text_in_order(nodes: &HashMap<NodeId, Node>, id: NodeId) -> String {
         .collect::<String>()
 }
 
-/// The text of the runs in a node.
 fn run_text(nodes: &HashMap<NodeId, Node>, id: NodeId) -> String {
     subtree(nodes, id)
         .iter()
@@ -1742,8 +1630,6 @@ fn a_page_of_the_sample_book_gives_its_headings_with_their_level() {
         headings.contains(&(Some(2), "The Lens".to_owned())),
         "{headings:?}"
     );
-    // The page is in the language of the book, and keeps its caret at its first line,
-    // although the line is in a heading.
     let documents = with_role(&nodes, Role::Document);
     assert!(!documents.is_empty());
     for (_, document) in &documents {
@@ -1773,7 +1659,6 @@ fn an_image_says_its_description_and_a_decoration_is_hidden() {
 fn a_list_gives_its_items_with_their_place() {
     let (chapter, offset) = sample_chapter(0, "A soft linen cloth");
     let nodes = sample_tree(chapter, offset);
-    // AccessKit counts the place of an item from 0.
     let lists = with_role(&nodes, Role::List);
     assert_eq!(lists.len(), 2, "the bulleted list and the numbered list");
     let items: Vec<(Option<usize>, Option<usize>, String)> = with_role(&nodes, Role::ListItem)
@@ -1794,7 +1679,6 @@ fn a_list_gives_its_items_with_their_place() {
         items.contains(&(Some(3), Some(4), "Polish the brass last.".to_owned())),
         "{items:?}"
     );
-    // Each item is in its list.
     for (list, _) in &lists {
         let inside = subtree(&nodes, *list);
         assert!(
@@ -1828,8 +1712,6 @@ fn a_table_gives_its_rows_and_its_header_cells() {
         .find(|(id, _)| run_text(&nodes, *id).trim() == "Monday")
         .map(|(_, n)| (n.row_index(), n.column_index()));
     assert_eq!(monday, Some((Some(1), Some(0))));
-    // A cell has no name: VoiceOver reads a cell of web content by its children, on macOS
-    // the label of its line. With its text as its name it said "Day blank".
     for (id, cell) in with_role(&nodes, Role::Cell)
         .into_iter()
         .chain(with_role(&nodes, Role::ColumnHeader))
@@ -1903,7 +1785,6 @@ fn a_formula_is_a_math_node_with_the_run_of_its_words_and_its_parts() {
                     .collect::<Vec<_>>()
             )
         });
-    // The node has no name of its own: the run says the words, once.
     assert_eq!(fraction.label(), None);
     let runs = subtree(&nodes, *id)
         .iter()
@@ -1911,11 +1792,6 @@ fn a_formula_is_a_math_node_with_the_run_of_its_words_and_its_parts() {
         .filter(|n| n.role() == Role::TextRun)
         .count();
     assert_eq!(runs, 1, "{id:?}");
-    // Its parts are groups: the numerator and the denominator. A part of one token has no
-    // node. A part has the words as its name and the name of its role as the name of the
-    // role. On macOS the page is web content, and VoiceOver said "2 editable denominator"
-    // for such a group: there the group has no name and holds one text with the words and
-    // the name of the role.
     let slots: Vec<String> = fraction
         .children()
         .iter()
@@ -1943,8 +1819,6 @@ fn a_formula_is_a_math_node_with_the_run_of_its_words_and_its_parts() {
     assert_eq!(slots, ["a plus b numerator", "2 denominator"]);
 }
 
-/// The page of the sample book with the link "see The Tide Tables" and the footnote
-/// reference "1".
 fn links_page() -> (RenderChapter, u32) {
     sample_chapter(0, "The keeper kept the times")
 }
@@ -1964,9 +1838,6 @@ fn tab_reaches_each_link_of_a_page_in_reading_order() {
     let link = at((Role::Link, "see The Tide Tables"));
     let note = at((Role::Link, "Note 1"));
     assert!(link < note, "{stops:?}");
-    // The walk starts on the page, a stop of its own after the controls of the top bar: Tab
-    // goes from the page to its links, then to the page number of the footer, which shows
-    // once the pages are counted, then round to the top bar, and back to the page.
     assert_eq!(
         stops.first().map(|(role, _)| *role),
         Some(Role::Link),
@@ -1982,7 +1853,6 @@ fn tab_reaches_each_link_of_a_page_in_reading_order() {
     if let Some(number) = stops.iter().position(|(_, n)| n.starts_with("p. ")) {
         assert!(note < number && number < bookmark, "{stops:?}");
     }
-    // Shift-Tab walks back through them.
     assert!(tab_to_node(vcx, (Role::Link, "Note 1"), 80));
     press(vcx, "shift-tab");
     assert_eq!(
@@ -1991,7 +1861,6 @@ fn tab_reaches_each_link_of_a_page_in_reading_order() {
     );
 }
 
-/// The web link of the sample book (`ryn_fixtures::structure`).
 const WEB_LINK: (&str, &str) = ("the times of the tides", "https://example.com/tides");
 
 #[test]
@@ -2003,7 +1872,6 @@ fn a_web_link_is_a_tab_stop_and_a_link_node_with_its_address() {
         .find(|(_, n)| n.label() == Some(WEB_LINK.0))
         .expect("the web link is a link node");
     assert_eq!(web.description(), Some(WEB_LINK.1), "it says its address");
-    // The line reads on through the link with its spaces.
     let text: String = with_role(&nodes, Role::Document)
         .iter()
         .map(|(id, _)| text_in_order(&nodes, *id))
@@ -2033,7 +1901,6 @@ fn return_on_a_web_link_opens_its_address_and_keeps_the_focus() {
     press(vcx, "enter");
     assert_eq!(vcx.opened_url().as_deref(), Some(WEB_LINK.1));
     assert_eq!(focused(vcx), Some((Role::Link, WEB_LINK.0.to_owned())));
-    // The page stays, and the footer shows the address while the link has the focus.
     let (chapter, address) = update_reader(&view, vcx, |r, _, _| {
         (
             r.model.place.spread.chapter,
@@ -2054,11 +1921,10 @@ fn return_on_a_link_goes_to_its_target_with_the_focus_on_the_page() {
     let (view, vcx) = open_sample(&mut cx, chapter, offset);
     assert!(tab_to_node(vcx, (Role::Link, "see The Tide Tables"), 80));
     press(vcx, "enter");
-    // The link goes to "High and Low Water" of the second chapter.
     let chapter = update_reader(&view, vcx, |r, _, _| r.model.place.spread.chapter);
     assert_eq!(chapter, 1);
-    // The fake backend gives the first chapter for each index, so the tree has no page
-    // of the second chapter: the focus of the reader is the focus of its page.
+    // The fake backend gives the first chapter for each index, so the tree has no page of the
+    // second chapter.
     let on_page = update_reader(&view, vcx, |r, window, cx| {
         gpui::Focusable::focus_handle(r, cx).is_focused(window)
     });
@@ -2080,7 +1946,6 @@ fn a_footnote_opens_as_a_dialog_and_escape_gives_the_focus_back_to_its_reference
     let (_, node) = dialogs[0];
     assert_eq!(node.label(), Some("Note 1"));
     assert!(node.is_modal());
-    // Tab stays in the dialog: its note and "Go to the note", not the links of the page.
     let mut stops = tab_walk(vcx, "tab", 10);
     stops.sort_by(|a, b| a.1.cmp(&b.1));
     assert_eq!(
@@ -2090,7 +1955,6 @@ fn a_footnote_opens_as_a_dialog_and_escape_gives_the_focus_back_to_its_reference
             (Role::Paragraph, note.to_owned())
         ]
     );
-    // The walk ends on the note again.
     assert!(tab_to_node(vcx, (Role::Paragraph, note), 3));
     press(vcx, "escape");
     let open = update_reader(&view, vcx, |r, _, _| r.popovers.footnote.is_some());
@@ -2118,12 +1982,10 @@ fn each_link_is_a_link_node_that_holds_its_text_in_the_line() {
         )),
         "{links:?}"
     );
-    // A footnote reference says its words, "Note 1", not only its number.
     assert!(
         links.contains(&("Note 1".to_owned(), "Note 1".to_owned())),
         "{links:?}"
     );
-    // The link is in the document of the page, and the line reads on through it.
     let text: String = with_role(&nodes, Role::Document)
         .iter()
         .map(|(id, _)| text_in_order(&nodes, *id))
@@ -2141,17 +2003,12 @@ fn each_link_is_a_link_node_that_holds_its_text_in_the_line() {
         .find(|id| nodes.get(id).is_some_and(|n| n.role() == Role::TextRun))
         .and_then(|id| nodes.get(&id))
         .expect("the run of the link");
-    // The runs of the line name each other, except on macOS, where each run is a label of
-    // its own (`vendor/gpui/READWYN.md`).
     let named = run.previous_on_line().is_some() || run.next_on_line().is_some();
     assert_eq!(named, !cfg!(target_os = "macos"));
 }
 
-/// The labels of the elements that the rotor of VoiceOver finds with `key` in the tree
-/// `nodes`, from the root of the window, in the order of the search.
 fn rotor(nodes: &HashMap<NodeId, Node>, key: search::SearchKey) -> Vec<String> {
     let mut list: Vec<(NodeId, Node)> = nodes.iter().map(|(id, n)| (*id, n.clone())).collect();
-    // The root first, as the window sends it.
     list.sort_by_key(|(id, _)| id.0 != 0);
     let tree = accesskit_consumer::Tree::new(
         accesskit::TreeUpdate {
@@ -2189,15 +2046,13 @@ fn the_rotor_lists_the_headings_and_the_links_of_a_page_in_reading_order() {
     );
     let (chapter, offset) = links_page();
     let nodes = sample_tree(chapter, offset);
-    // The links in reading order, and no control of the top bar.
     assert_eq!(
         rotor(&nodes, search::SearchKey::Link),
         [WEB_LINK.0, "see The Tide Tables", "Note 1"]
     );
 }
 
-/// The window draws again when a tab trap gives the focus back, without another input:
-/// a screen reader hears the reference at once after Escape, not at the next key.
+/// No `press` here: the window must draw again without another input.
 #[test]
 fn the_reference_has_the_focus_of_the_screen_reader_at_once_after_escape() {
     let (chapter, offset) = links_page();
@@ -2284,8 +2139,6 @@ fn the_tab_accessibility_gives_its_groups_as_headings_its_statements_as_lists_an
     );
 }
 
-/// The settings window on Accessibility, `width` x `height` px, with the tree for screen
-/// readers.
 fn open_accessibility(
     cx: &mut TestAppContext,
     larger: LargerText,
@@ -2308,7 +2161,6 @@ fn open_accessibility(
     vcx
 }
 
-/// Settings opens with the focus on the tab that it shows: the reader hears where they are.
 #[test]
 fn settings_opens_with_the_focus_on_its_tab() {
     let mut cx = TestAppContext::single();
@@ -2316,8 +2168,6 @@ fn settings_opens_with_the_focus_on_its_tab() {
     assert_eq!(focused(vcx), Some((Role::Tab, "Accessibility".to_owned())));
 }
 
-/// The tabs of Settings are one tab stop: the arrow keys show the tab after or before and
-/// take the focus with them, and Tab goes into the page.
 #[test]
 fn the_tabs_of_settings_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
@@ -2335,7 +2185,6 @@ fn the_tabs_of_settings_are_one_tab_stop_that_the_arrows_move() {
     );
 }
 
-/// Escape closes Settings when nothing in it is open, as a dialog of the desktop does.
 #[test]
 fn escape_closes_settings() {
     let mut cx = TestAppContext::single();
@@ -2346,8 +2195,6 @@ fn escape_closes_settings() {
     assert_eq!(cx.update(|cx| cx.windows().len()), before - 1);
 }
 
-/// Larger text is a radio group of Off and the four sizes (`SettingsAccessibility.dc.html`):
-/// each size says its name and whether it is chosen.
 #[test]
 fn larger_text_is_a_radio_group_of_off_and_four_sizes() {
     let mut cx = TestAppContext::single();
@@ -2383,8 +2230,6 @@ fn larger_text_is_a_radio_group_of_off_and_four_sizes() {
     assert_eq!(chosen, ["150\u{a0}%"]);
 }
 
-/// The arrow keys in the radio group choose the size after or before at once, and the
-/// focus goes with the chosen size.
 #[test]
 fn the_arrow_keys_choose_the_size_of_larger_text() {
     let mut cx = TestAppContext::single();
@@ -2413,9 +2258,6 @@ fn the_arrow_keys_choose_the_size_of_larger_text() {
     assert_eq!(size(vcx), LargerText::Off, "Off stays the smallest");
 }
 
-/// Tab reaches only the chosen size of Larger text, so the focus is never on a size that
-/// is not chosen. Space on the chosen size keeps the focus, and the arrow keys go on
-/// from it.
 #[test]
 fn tab_reaches_only_the_chosen_size_and_space_keeps_the_focus() {
     let mut cx = TestAppContext::single();
@@ -2443,7 +2285,6 @@ fn tab_reaches_only_the_chosen_size_and_space_keeps_the_focus() {
     );
 }
 
-/// View › Larger Text › Larger and Smaller step through the sizes (⌥⌘= and ⌥⌘−).
 #[test]
 fn the_view_menu_steps_through_the_sizes() {
     let mut cx = TestAppContext::single();
@@ -2468,8 +2309,6 @@ fn the_view_menu_steps_through_the_sizes() {
     assert_eq!(size(vcx), LargerText::Off);
 }
 
-/// Under 700 px of layout the form of Settings has one column: the rows start at the left
-/// of the form, under the name of their group (`SettingsLarger175.dc.html`).
 #[test]
 fn settings_has_one_column_at_175_and_200() {
     for (larger, one) in [
@@ -2491,10 +2330,6 @@ fn settings_has_one_column_at_175_and_200() {
     }
 }
 
-/// The tabs of Settings stand closer (`.ptabs.tight`) only where the nine tabs of the
-/// normal look would not keep one row: from 150 % (`SettingsLarger150.dc.html`), not with
-/// Larger text off (`Settings.dc.html`). At 175 % and 200 % the close tabs wrap to two rows
-/// (`SettingsLarger175.dc.html`, `SettingsLarger200.dc.html`); at 150 % they keep one row.
 #[test]
 fn the_tabs_of_settings_stand_closer_from_150() {
     for (larger, tight, rows) in [
@@ -2515,8 +2350,8 @@ fn the_tabs_of_settings_stand_closer_from_150() {
             .collect();
         tabs.sort_by(|a, b| a.y0.total_cmp(&b.y0).then(a.x0.total_cmp(&b.x0)));
         assert_eq!(tabs.len(), 9, "{larger:?}");
-        // The text of the tests is wider than Geist (`FAKE_TEXT_EXCESS`): the tabs can take
-        // more rows here than in the app, never fewer. The captures check the rows.
+        // The text of the tests is wider than Geist: the tabs can take more rows here than in the
+        // app, never fewer.
         let mut tops: Vec<f64> = tabs.iter().map(|t| t.y0).collect();
         tops.dedup_by(|a, b| (*a - *b).abs() < 1.0);
         assert!(tops.len() >= rows, "{larger:?}: rows at {tops:?}");
@@ -2525,7 +2360,6 @@ fn the_tabs_of_settings_stand_closer_from_150() {
     }
 }
 
-/// The page of a series of four places, one of them missing (`SeriesPage.dc.html`).
 fn series_page() -> SeriesPage {
     let book = |id, title: &str, number: f64, finished| SeriesPlace::Book {
         number,
@@ -2552,8 +2386,6 @@ fn series_page() -> SeriesPage {
     }
 }
 
-/// The reader of a chapter of `paragraphs` paragraphs of `PROSE`, with the tree for screen
-/// readers, and pages that turn without an animation.
 fn open_long(
     cx: &mut TestAppContext,
     paragraphs: usize,
@@ -2571,7 +2403,6 @@ fn open_long(
     (view, vcx)
 }
 
-/// Lets the counting of the pages lay out the whole chapter, as it does between frames.
 fn lay_out_chapter(
     view: &gpui::Entity<ryn_ui::window::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -2588,8 +2419,6 @@ fn lay_out_chapter(
     panic!("the chapter is not laid out");
 }
 
-/// A run of the document of the reader: its id, its text, and the left and the top of its
-/// box in the window.
 #[derive(Debug, Clone)]
 struct PlacedRun {
     id: NodeId,
@@ -2597,8 +2426,6 @@ struct PlacedRun {
     x: f64,
 }
 
-/// The runs of the document that has the focus, in the order of the tree, with their place
-/// in the window: the translations of the nodes above them move their boxes.
 fn document_runs(vcx: &mut VisualTestContext) -> Vec<PlacedRun> {
     let nodes = tree(vcx);
     let Some(document) = vcx
@@ -2613,7 +2440,6 @@ fn document_runs(vcx: &mut VisualTestContext) -> Vec<PlacedRun> {
         .collect()
 }
 
-/// The spread that shows, and the page count of the chapter.
 fn spread_and_pages(
     view: &gpui::Entity<ryn_ui::window::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -2634,19 +2460,15 @@ fn the_document_of_the_page_holds_the_text_of_the_whole_chapter() {
     assert!(pages > 4, "a long chapter: {pages} pages");
     let runs = document_runs(vcx);
     let text: String = runs.iter().map(|r| r.text.as_str()).collect();
-    // The document reads the chapter from its first word to its last, in order.
     assert!(text.starts_with("Some discouragement"), "{text:.80}");
     assert!(text.trim_end().ends_with("heart beat."), "{text:.80}");
     assert_eq!(text.matches("squirrel").count(), 40);
-    // The lines of the spread are in the window, and the lines of the other pages outside
-    // it.
     let inside = runs.iter().filter(|r| r.x >= 0.0 && r.x < 1280.0).count();
     let outside = runs.iter().filter(|r| r.x >= 1280.0).count();
     assert!(
         inside > 10 && outside > inside,
         "{inside} in, {outside} out"
     );
-    // Only the canvas of the first page gives text: no line of the spread is given twice.
     let all_runs = tree(vcx)
         .values()
         .filter(|n| n.role() == Role::TextRun)
@@ -2659,14 +2481,12 @@ fn the_document_holds_the_whole_chapter_after_a_jump_back_into_it() {
     let mut cx = TestAppContext::single();
     let chapter = chapter(PROSE, 40, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 3);
-    // Three chapters: the fake backend gives the same chapter for each index.
     book.chapters = vec![chapter.path.clone(); 3];
     book.chapter_lengths = vec![chapter.length; 3];
     let mut backend = two_books();
     backend.reader_settings.page_turn = PageTurn::None;
     let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
-    // The counting of the pages gives each chapter its page count, between frames.
     let counted =
         |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.model.pages.counts.len() == 3);
     for _ in 0..20_000 {
@@ -2678,8 +2498,7 @@ fn the_document_holds_the_whole_chapter_after_a_jump_back_into_it() {
         vcx.run_until_parked();
     }
     assert!(counted(vcx), "each chapter has its page count");
-    // A jump to the last chapter forgets the pages of the first. A jump back lays out the
-    // pages of the spread at once; the page counts are known, so no counting runs.
+    // The page counts are known, so no counting lays out the chapter after the jump back.
     update_reader(&view, vcx, |r, _, cx| r.go_to(2, 0, cx));
     settle(vcx);
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, 0, cx));
@@ -2690,8 +2509,6 @@ fn the_document_holds_the_whole_chapter_after_a_jump_back_into_it() {
     }
     settle(vcx);
     let text: String = document_runs(vcx).iter().map(|r| r.text.as_str()).collect();
-    // The screen reader gets the chapter to its end, so that its search for the next
-    // heading and its read-all reach the last page.
     assert!(text.starts_with("Some discouragement"), "{text:.80}");
     assert!(text.trim_end().ends_with("heart beat."), "{text:.80}");
     assert_eq!(text.matches("squirrel").count(), 40);
@@ -2706,7 +2523,6 @@ fn a_line_of_the_next_page_that_the_screen_reader_reaches_turns_to_it() {
             .values()
             .filter(|n| n.role() == Role::Status && n.live().is_some())
             .filter_map(|n| n.label().map(str::to_owned))
-            // "Page 3 of 30, …", or for a spread of two pages "Pages 3 to 4 of 30, …".
             .find(|l| l.starts_with("Page"))
     };
     let before = place_line(vcx);
@@ -2719,7 +2535,6 @@ fn a_line_of_the_next_page_that_the_screen_reader_reaches_turns_to_it() {
     let caret_before = caret(vcx);
     assert!(caret_before.is_some(), "the page has a caret");
     let runs = document_runs(vcx);
-    // The first line outside the window: the first line of the next spread.
     let next = runs
         .iter()
         .find(|r| r.x >= 1280.0)
@@ -2739,25 +2554,19 @@ fn a_line_of_the_next_page_that_the_screen_reader_reaches_turns_to_it() {
     settle(vcx);
     let (spread, _) = spread_and_pages(&view, vcx);
     assert_eq!(spread, 2, "the next spread shows");
-    // The line keeps its node, and now it is in the window.
     let moved = document_runs(vcx)
         .into_iter()
         .find(|r| r.id == next.id)
         .unwrap_or_else(|| panic!("the line {next:?} has its node"));
     assert_eq!(moved.text, next.text);
     assert!(moved.x >= 0.0 && moved.x < 1280.0, "{moved:?}");
-    // The live place of the footer stays: an announcement would end the reading of
-    // VoiceOver.
     assert_eq!(place_line(vcx), before);
-    // The caret stays where it was: VoiceOver ends its reading when the caret moves.
     assert_eq!(caret(vcx), caret_before);
-    // A turn of the reader with Page Down puts the caret at the start of the new spread (on
-    // Linux, → keeps the caret: reader_page.rs).
+    // Page Down, because → keeps the caret on Linux.
     press(vcx, "pagedown");
     let turned = caret(vcx);
     assert!(turned.is_some() && turned != caret_before, "{turned:?}");
     assert_eq!(turned.map(|c| c.focus.character_index), Some(0));
-    // The live place then says the new page.
     let after = place_line(vcx);
     assert!(
         after.is_some() && after != before,
@@ -2771,7 +2580,6 @@ fn the_caret_of_the_screen_reader_on_a_far_page_shows_that_page_and_stays_there(
     let (view, vcx) = open_long(&mut cx, 40);
     let (_, pages) = spread_and_pages(&view, vcx);
     let runs = document_runs(vcx);
-    // A line of the third spread after this one.
     let far = runs
         .iter()
         .find(|r| r.x >= 3.0 * 1280.0)
@@ -2808,7 +2616,6 @@ fn the_caret_of_the_screen_reader_on_a_far_page_shows_that_page_and_stays_there(
         .find(|r| r.id == far.id)
         .unwrap_or_else(|| panic!("the line keeps its node"));
     assert!(shown.x >= 0.0 && shown.x < 1280.0, "{shown:?}");
-    // The caret of the document stays where the screen reader put it.
     let nodes = tree(vcx);
     let caret = nodes
         .get(&document)
@@ -2820,8 +2627,6 @@ fn the_caret_of_the_screen_reader_on_a_far_page_shows_that_page_and_stays_there(
     );
 }
 
-/// The rotor of VoiceOver moves its cursor to a heading of another page, and asks to
-/// scroll the heading into view (`AXScrollToVisible`): the reader shows its page.
 #[test]
 fn a_heading_of_a_far_page_that_the_rotor_chooses_shows_its_page() {
     let (chapter, _) = sample_chapter(0, "The Lamp Room");
@@ -2833,7 +2638,6 @@ fn a_heading_of_a_far_page_that_the_rotor_chooses_shows_its_page() {
         .into_iter()
         .find(|(_, n)| n.label() == Some("Cleaning the Glass"))
         .unwrap_or_else(|| panic!("the chapter has the heading"));
-    // The run of the heading is on a page outside the window.
     let first_run = |vcx: &mut VisualTestContext| {
         let nodes = tree(vcx);
         let ids = subtree(&nodes, heading);
@@ -2844,7 +2648,6 @@ fn a_heading_of_a_far_page_that_the_rotor_chooses_shows_its_page() {
     };
     let far = first_run(vcx);
     assert!(far.x >= 1280.0, "{far:?}");
-    // The heading itself takes the action; the document does not.
     assert!(
         nodes
             .get(&heading)
@@ -2869,8 +2672,6 @@ fn a_heading_of_a_far_page_that_the_rotor_chooses_shows_its_page() {
     assert!(shown.x >= 0.0 && shown.x < 1280.0, "{shown:?}");
 }
 
-/// "find next image" of VoiceOver moves its cursor to an image of another page, and asks to
-/// scroll it into view: the reader shows its page.
 #[test]
 fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
     let (chapter, offset) = sample_chapter(0, "The Night Watch");
@@ -2909,8 +2710,6 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
     );
 }
 
-/// The rotor chooses a link of another page: the reader shows the page, and the link keeps
-/// its node, so that the cursor of VoiceOver stays on it.
 #[test]
 fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node() {
     let (chapter, offset) = sample_chapter(0, "Cleaning the Glass");
@@ -2950,7 +2749,6 @@ fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node
     let (after, shown) = link(vcx);
     assert!(shown.x >= 0.0 && shown.x < 1280.0, "{shown:?}");
     assert_eq!(after, before, "the link keeps its node");
-    // The link is a tab stop now, and the focus of the keyboard reaches it.
     let nodes = tree(vcx);
     assert!(
         nodes
@@ -2996,7 +2794,6 @@ fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
             .unwrap_or_default()
     });
     update_reader(&view, vcx, |r, _, cx| r.close(cx));
-    // The reading position is the start of that spread: the book opens there again.
     let stored = positions.lock().unwrap().last().cloned();
     assert_eq!(stored.as_ref().map(|p| p.offset), Some(start));
     let mut again = book;
@@ -3006,8 +2803,6 @@ fn the_reader_keeps_the_page_that_the_screen_reader_reached() {
     assert_eq!(spread_and_pages(&view, vcx).0, spread);
 }
 
-/// The time of a frame of the reader, with the tree for screen readers, over `frames`
-/// frames.
 fn frame_time(vcx: &mut VisualTestContext, frames: u32) -> std::time::Duration {
     let start = std::time::Instant::now();
     for _ in 0..frames {
@@ -3017,9 +2812,6 @@ fn frame_time(vcx: &mut VisualTestContext, frames: u32) -> std::time::Duration {
     start.elapsed() / frames
 }
 
-/// A long chapter does not make a frame slower with a screen reader on: a frame gives the
-/// spread anew and keeps the nodes of the other pages (`Window::a11y_cached`), also after a
-/// page turn. Only the part of each page, one node, is new in each frame.
 #[test]
 fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
     let mut cx = TestAppContext::single();
@@ -3044,9 +2836,7 @@ fn a_chapter_of_100_pages_costs_a_frame_as_much_as_a_short_one() {
     eprintln!("a frame with the tree: {pages} pages {long:?}, 10 pages {short:?}");
 }
 
-/// In each frame of a turn that the screen reader asks for, and in the frame where the turn
-/// ends, the focus of the tree stays on the page: a focus on the window for one frame
-/// makes VoiceOver leave its reading and go to the page.
+/// A focus on the window for one frame makes VoiceOver leave its reading and go to the page.
 #[test]
 fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
     let chapter = chapter(PROSE, 40, vec![]);
@@ -3098,9 +2888,6 @@ fn the_page_keeps_the_focus_of_the_tree_through_an_animated_turn() {
     assert_eq!(spread_and_pages(&view, vcx).0, 2);
 }
 
-/// Voice Control and Switch Control use a control through its node: the turn buttons
-/// beside the sheet are buttons with a click, and the progress track is a slider whose
-/// steps turn the page.
 #[test]
 fn the_turn_buttons_and_the_track_of_the_reader_have_their_actions() {
     use gpui::accesskit::Action;
@@ -3121,9 +2908,6 @@ fn the_turn_buttons_and_the_track_of_the_reader_have_their_actions() {
     assert!(track.supports_action(Action::Decrement));
 }
 
-/// The sidebar over the window at 200 % is lower than its content: the card sits right
-/// under the places, as `.dev{margin-top:auto}` does on `LibraryLarger200.dc.html`, and
-/// the column ends 12 px under Settings.
 #[test]
 fn the_sidebar_over_the_window_puts_the_card_under_the_places_when_it_scrolls() {
     let mut cx = TestAppContext::single();

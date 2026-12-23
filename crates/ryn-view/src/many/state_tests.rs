@@ -139,8 +139,6 @@ fn the_shelf_menu_counts_the_selected_books_on_each_shelf() {
     );
 }
 
-/// The menu opens on its first shelf. The first shelf says, after its share of the books,
-/// that the field of a new shelf and Add come after the shelves.
 #[test]
 fn the_first_shelf_of_the_menu_says_what_comes_after_the_shelves() {
     let some = SelectionShelf {
@@ -165,7 +163,6 @@ fn the_first_shelf_of_the_menu_says_what_comes_after_the_shelves() {
     }
 }
 
-/// The stored "Unknown" of a book without an author is no author of the heading.
 #[test]
 fn the_heading_of_the_edit_names_no_author_of_books_without_one() {
     let mut state = state_with_books();
@@ -248,7 +245,6 @@ fn the_selection_bar_shows_on_the_library_with_two_selected_books_in_the_list() 
     state.screen = Screen::Book;
     assert_eq!(state.selection_bar_count(), None);
     state.screen = Screen::Library;
-    // A selected book that the list hides does not count.
     state.library.extras.only_offline = true;
     state.library.offline.insert(BookId(2));
     assert_eq!(state.selection_bar_count(), None);
@@ -295,8 +291,6 @@ fn a_status_of_the_menu_has_the_check_if_every_selected_book_has_it() {
     assert!(state.selection_status_choices().iter().all(|c| !c.chosen));
 }
 
-/// "Reading" starts a new read at 0 % for each selected book read to its end,
-/// and its second line says so.
 #[test]
 fn reading_says_that_books_at_100_start_a_new_read_at_zero() {
     let mut state = state_with_books();
@@ -327,13 +321,6 @@ fn a_shelf_of_the_menu_is_on_off_or_mixed_and_a_click_sets_all_or_none() {
     assert!(!shelf(3).click_sets(3));
 }
 
-/// A status of the bar can take the selected books out of the shown status tab, and the bar
-/// goes. The state says that the selection left the list, so that the focus goes to the
-/// books or the tab, not to the search field.
-///
-/// The rows of the refresh after the change drop the books that left the list from the
-/// selection (`ViewState::set_rows`), so the selection is already empty when the reply
-/// comes. The bar no longer shows for the books of the change: that is the rule.
 #[test]
 fn the_selection_left_the_list_when_its_books_no_longer_show() {
     let mut state = state_with_books();
@@ -347,7 +334,6 @@ fn the_selection_left_the_list_when_its_books_no_longer_show() {
     assert!(!state.selection_left_the_list(2));
 }
 
-/// One book of two stays in the list: the bar goes, and the focus goes to the books.
 #[test]
 fn the_selection_left_the_list_when_one_book_stays() {
     let mut state = state_with_books();
@@ -357,7 +343,6 @@ fn the_selection_left_the_list_when_one_book_stays() {
     assert!(state.selection_left_the_list(2));
 }
 
-/// A change of the bar with fewer than two books came from no bar: nothing left it.
 #[test]
 fn no_selection_left_the_list_without_a_bar_before() {
     let mut state = state_with_books();

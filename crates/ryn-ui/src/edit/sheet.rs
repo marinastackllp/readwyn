@@ -1,11 +1,3 @@
-//! The edit details sheet (`EditDetails.dc.html`): a sheet over the book that changes its stored
-//! details by hand. The cover is on the left, one column of fields on the right. The common fields
-//! always show; the other fields, the spine, and the identifiers are behind "More details" after
-//! the description (`EditDetailsMore.dc.html`). A changed field shows what it was, with Undo.
-//! Nothing changes until "Save". "Fetch details" fills the fields and names the source of each
-//! value (`EditDetailsFetched.dc.html`). Cancel and Escape with changes ask first
-//! (`Alerts.dc.html`).
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -54,30 +46,19 @@ pub fn edit_bindings() -> Vec<KeyBinding> {
 }
 
 const SHEET_WIDTH: f32 = 840.0;
-/// The greatest height of the body with its padding (`max-height: 560px` on
-/// `EditDetails.dc.html`). After a fetch, the notice comes over the body, and the body
-/// keeps 520 px (`EditDetailsFetched.dc.html`): the sheet grows by the notice, less 40 px.
 const BODY_HEIGHT: f32 = 560.0;
 const BODY_HEIGHT_FETCHED: f32 = 520.0;
-/// The space over and under the sheet (`.scrim` with `padding-top: 32px`).
 const SHEET_TOP: f32 = 32.0;
 const SHEET_BOTTOM: f32 = 24.0;
 const SIDE: f32 = 170.0;
 const SPINE_HEIGHT: f32 = 100.0;
-/// The width of the label of an identifier row (`.idr span:first-child`).
 const ID_LABEL: f32 = 70.0;
 const BODY_X: f32 = 24.0;
 const COLUMN_GAP: f32 = 28.0;
-/// The section menu: 3 px under its choice (`top: 58px` of the field), at most 372 px
-/// high.
 const SECTION_MENU_GAP: f32 = 3.0;
 const SECTION_MENU_HEIGHT: f32 = 372.0;
 const MENU_MARGIN: f32 = 8.0;
 
-/// Where the section menu opens for a choice from `top` to `bottom` in a window
-/// `window` px high: under the choice (`true`) or over it, and its greatest height. It
-/// opens under the choice if 200 px of the menu fit there, or if there is more room
-/// under the choice than over it.
 fn section_menu_place(top: f32, bottom: f32, window: f32) -> (bool, f32) {
     let below = window - MENU_MARGIN - bottom - SECTION_MENU_GAP;
     let above = top - SECTION_MENU_GAP - MENU_MARGIN;
@@ -129,61 +110,41 @@ pub(crate) struct EditSheet {
     focus: FocusHandle,
     cover: Option<Arc<gpui::Image>>,
     spine: Option<Arc<gpui::Image>>,
-    /// The item of the section menu under the pointer: the current choice when the menu
-    /// opens.
     section_hover: Option<usize>,
-    /// The bounds of the section choice in the last frame, to place its menu.
     section_choice: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
-    /// The bounds of "Change cover" and "Change spine" in the last frame: their menus open
-    /// over them when the window has no room under them.
     cover_button: crate::window::Measured,
     spine_button: crate::window::Measured,
-    /// The scroll of the body of the sheet. The description scrolls its caret into view.
     scroll: gpui::ScrollHandle,
     discard: bool,
     discard_focus: FocusHandle,
-    /// The chosen item of the open menu of a field (Language, Voice, Section) holds it: the
-    /// menu opens with the focus on the chosen item.
     menu_focus: FocusHandle,
-    /// The button "More details": the focus goes to it when its section closes.
     more_focus: FocusHandle,
-    /// What a screen reader heard last from the sheet, and its count: a change that no
-    /// focus says (a name that went into a list or out of it, a new cover, the end of a
-    /// fetch). Each text is a live node of its own.
+    /// The count makes each text a live node of its own.
     said: Option<(usize, String)>,
-    /// The button of the name that the user removed last, while it stays in the tree.
     leaving: Option<Leaving>,
-    /// "Change…" of the Details tab opened the sheet for its section menu: Escape on that
-    /// menu closes the sheet too (`LibraryWindow::close_section_menu`).
     section_only: bool,
-    /// A save of the sheet runs: the sheet waits for its end (`sheet_save.rs`).
     saving: bool,
     _subscriptions: Vec<Subscription>,
 }
 
 impl EditSheet {
-    /// Gives a screen reader `words` through the live status of the sheet.
     fn say(&mut self, words: String) {
         let count = self.said.as_ref().map_or(0, |(count, _)| count + 1);
         self.said = Some((count, words));
     }
 
-    /// Says the new cover of the form: the file chooser closes without a word, and the
-    /// cover shows only as a picture.
     fn say_cover(&mut self) {
         if let Some(line) = self.form.cover_line() {
             self.say(line);
         }
     }
 
-    /// Says the new spine of the form.
     fn say_spine(&mut self) {
         if let Some(line) = self.form.spine_line() {
             self.say(line);
         }
     }
 
-    /// Says the name that just went at the end of the list of `field`.
     fn say_added(&mut self, field: Field) {
         let name = self
             .form
@@ -217,21 +178,18 @@ impl EditSheet {
         self.names(Names::Authors).read(cx).text()
     }
 
-    /// True if a field of names holds a name that is not in its list yet.
     fn holds_typed_name(&self, cx: &App) -> bool {
         self.names
             .iter()
             .any(|(_, input)| !input.read(cx).text().trim().is_empty())
     }
 
-    /// Makes the preview of the new cover of the form, if the form has one.
     fn show_new_cover(&mut self) {
         if let Some(Some(image)) = &self.form.cover {
             self.cover = Some(cover_preview(image));
         }
     }
 
-    /// Makes the preview of the new spine of the form, if the form has one.
     fn show_new_spine(&mut self) {
         if let Some(Some(spine)) = &self.form.spine {
             self.spine = Some(spine_preview(spine));
@@ -254,10 +212,8 @@ fn cover_preview(image: &CoverImage) -> Arc<gpui::Image> {
     ))
 }
 
-/// The ring of a new cover and of a new spine: `0 0 0 2px var(--panel), 0 0 0 4px
-/// var(--accent)` (`EditDetailsFetched.dc.html`, `EditDetailsSpine.dc.html`). GPUI paints
-/// a later shadow over an earlier one, CSS the other way round: the accent ring first, then
-/// the 2 px gap in `panel` over it.
+/// GPUI paints a later shadow over an earlier one, CSS the other way round: the accent ring first,
+/// then the gap in `panel` over it.
 fn new_image_ring(colors: &theme::Colors) -> Vec<gpui::BoxShadow> {
     theme::shadows(&[
         theme::Shadow::new(0., 0., 0., 4., colors.accent),
@@ -273,7 +229,6 @@ fn spine_preview(spine: &NewSpine) -> Arc<gpui::Image> {
 }
 
 impl LibraryWindow {
-    /// The open sheet, for the parts of `render_edit`.
     fn edit_sheet(&self) -> &EditSheet {
         self.edit
             .as_ref()
@@ -288,8 +243,6 @@ impl LibraryWindow {
         self.edit.as_ref().is_some_and(|e| e.discard)
     }
 
-    /// True if a close of the sheet loses work: a changed field, or a typed name that is not
-    /// in its list yet.
     pub(crate) fn unsaved_edit(&self, cx: &App) -> bool {
         self.edit
             .as_ref()
@@ -300,8 +253,7 @@ impl LibraryWindow {
         self.edit.as_ref().map(|e| &e.form)
     }
 
-    /// The form of the open sheet, to change in a test or a capture. Call
-    /// [`LibraryWindow::edit_changed`] after a change.
+    /// For a test or a capture. Call [`LibraryWindow::edit_changed`] after a change.
     pub fn edit_form_mut(&mut self) -> Option<&mut EditForm> {
         self.edit.as_mut().map(|e| &mut e.form)
     }
@@ -310,31 +262,22 @@ impl LibraryWindow {
         self.edit.as_ref().map(|edit| edit.scroll.bounds())
     }
 
-    /// Scrolls the body of the sheet to its end, in a test or a capture.
     pub fn scroll_edit_to_end(&self) {
         if let Some(edit) = &self.edit {
             edit.scroll.scroll_to_bottom();
         }
     }
 
-    /// Scrolls the body of the sheet so that its content starts `top` px over the top of the
-    /// body, in a capture: a board that shows a field in the middle of "More details"
-    /// (`EditDetailsVoice.dc.html`).
     pub fn scroll_edit_to(&self, top: f32) {
         if let Some(edit) = &self.edit {
             edit.scroll.set_offset(gpui::point(px(0.), px(-top)));
         }
     }
 
-    /// Gives the text fields the values of the form after a change through
-    /// [`LibraryWindow::edit_form_mut`].
     pub fn edit_changed(&mut self, cx: &mut Context<Self>) {
         self.sync_inputs(cx);
     }
 
-    /// The text field of the sheet named `name`: "title", "series", "number",
-    /// "publisher", "published", "pages", "description", "authors", "genres", "tags",
-    /// or an identifier scheme.
     pub fn edit_input(&self, name: &str) -> Option<Entity<TextInput>> {
         let edit = self.edit.as_ref()?;
         let text = match name {
@@ -364,10 +307,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Opens the edit details sheet for `detail`, over the screen that shows: the book
-    /// screen, or Library health, whose fixes edit a book in place
-    /// (`HealthEditDetails.dc.html`). A sheet that is open stays as it is
-    /// ([`Self::an_edit_sheet_is_open`]).
     pub(crate) fn open_edit_of(
         &mut self,
         detail: &BookDetail,
@@ -387,8 +326,6 @@ impl LibraryWindow {
         for text in Text::ALL {
             let value = form.text(&text.field()).unwrap_or_default().to_owned();
             let placeholder = form.placeholder(&text.field());
-            // An empty field does not say a placeholder that stands for "no value": "Series
-            // entry None." sounds like a field that holds the word.
             let spoken_placeholder = form
                 .spoken_placeholder(&text.field())
                 .map(SharedString::from);
@@ -406,20 +343,16 @@ impl LibraryWindow {
                 input
             });
             subscriptions.push(
-                cx.subscribe(&input, move |this, _, event: &InputEvent, cx| {
-                    match event {
-                        InputEvent::Changed(value) => {
-                            let Some(edit) = this.edit_to_change() else {
-                                return this.put_back_typing(cx);
-                            };
-                            edit.form.set_text(&text.field(), value.clone());
-                            cx.notify();
-                        }
-                        // Return saves, as the default button of the sheet. In the
-                        // description, Return starts a new line and Cmd+Return saves.
-                        InputEvent::Submitted(_) => {
-                            this.save_edit_now(cx);
-                        }
+                cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
+                    InputEvent::Changed(value) => {
+                        let Some(edit) = this.edit_to_change() else {
+                            return this.put_back_typing(cx);
+                        };
+                        edit.form.set_text(&text.field(), value.clone());
+                        cx.notify();
+                    }
+                    InputEvent::Submitted(_) => {
+                        this.save_edit_now(cx);
                     }
                 }),
             );
@@ -428,8 +361,6 @@ impl LibraryWindow {
         let mut names = Vec::new();
         for kind in Names::ALL {
             let placeholder = form.placeholder(&kind.field());
-            // The field says that Return adds the name, and not saves as in the other
-            // fields of the sheet.
             let input = cx.new(|cx| {
                 let input = TextInput::new(placeholder, cx)
                     .bare()
@@ -481,9 +412,6 @@ impl LibraryWindow {
             _subscriptions: subscriptions,
         });
         self.sync_identifier_inputs(cx);
-        // The sheet opens with the focus on its first field, Title. Without a focus in the
-        // sheet, the trap gives it to the first text field: an identifier of the cover
-        // column.
         if let Some(edit) = &self.edit {
             window.focus(&edit.text(Text::Title).focus_handle(cx));
         }
@@ -491,8 +419,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Opens the section menu, or closes it. The current choice is under the pointer
-    /// until the pointer moves over another item.
     fn toggle_section_menu(&mut self, cx: &mut Context<Self>) {
         if let Some(edit) = &mut self.edit {
             edit.section_hover = edit.form.section_menu().iter().position(|item| match item {
@@ -508,16 +434,12 @@ impl LibraryWindow {
     fn set_section(&mut self, genre: Option<ryn_api::Genre>, cx: &mut Context<Self>) {
         if let Some(edit) = self.edit_to_change() {
             edit.form.set_section(genre);
-            // The reader chose: the sheet stays for Save, as after any edit of the sheet.
             edit.section_only = false;
         }
         self.desk.menu = None;
         cx.notify();
     }
 
-    /// "Change…" of "In the 3D library" in the Details tab: opens the edit details sheet
-    /// at its end, with the section menu open (`EditDetailsSection.dc.html`). It needs
-    /// the Admin level, as the sheet does.
     pub fn change_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_edit(window, cx);
         if let Some(edit) = &mut self.edit {
@@ -526,11 +448,6 @@ impl LibraryWindow {
         self.show_section_menu(cx);
     }
 
-    /// Escape on the section menu. A menu that "Change…" of the Details tab opened closes
-    /// the sheet too, and the focus goes back to "Change…": otherwise Escape closes only
-    /// the menu and leaves the focus in a sheet that the reader did not open. A sheet with
-    /// changes asks first, as Cancel does. Else only the menu closes (the window handles
-    /// `ui::CloseMenu`).
     fn close_section_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.edit.as_ref().is_some_and(|edit| edit.section_only) {
             cx.propagate();
@@ -546,17 +463,12 @@ impl LibraryWindow {
 
     pub fn show_section_menu(&mut self, cx: &mut Context<Self>) {
         let Some(edit) = &mut self.edit else { return };
-        // The section field is behind "More details".
         edit.form.show_more();
         edit.scroll.scroll_to_bottom();
         self.desk.menu = None;
         self.toggle_section_menu(cx);
     }
 
-    /// Opens the section "More details" of the sheet, or closes it. A closed section takes
-    /// its fields out of the Tab order: the focus goes to the button, and a menu of a field
-    /// of the section closes, so that no focus stays in a field that the sheet no longer
-    /// draws.
     pub fn toggle_edit_more(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(edit) = &mut self.edit else { return };
         edit.form.toggle_more();
@@ -578,9 +490,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Opens the section "More details" of the open sheet. Edit details opened from Clean up
-    /// opens with it open: a finding can name a field of the section (an invalid ISBN, a
-    /// missing publisher or page count; `HealthEditDetails.dc.html`).
     pub fn show_edit_more(&mut self, cx: &mut Context<Self>) {
         if let Some(edit) = &mut self.edit {
             edit.form.show_more();
@@ -606,8 +515,6 @@ impl LibraryWindow {
                     input
                 }
                 None => {
-                    // The placeholder "–" is not spoken: an empty identifier says only
-                    // its label.
                     let spoken_placeholder = edit
                         .form
                         .spoken_placeholder(&Field::Identifier(scheme.clone()))
@@ -661,9 +568,8 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Cancel and Escape: with changes, the alert "Discard N changes?" asks first. A typed
-    /// name goes into its list before, so that the alert counts it and "Keep editing" keeps it.
-    /// While a save runs, nothing happens: its changes can be in the library already.
+    /// The typed names go into their lists first, so that the alert counts them and "Keep editing"
+    /// keeps them.
     pub fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.add_typed_names(cx);
         self.desk.menu = None;
@@ -696,10 +602,6 @@ impl LibraryWindow {
         }
     }
 
-    /// After the sheet closes over Library health, the panel shows the same check and
-    /// its findings load again: a fixed book leaves the list. A page that held the sheet
-    /// for a book of the library ([`crate::book::held::Held`]) lets go in the same frame,
-    /// so that the focus goes from the sheet straight to the book of the library.
     fn edit_closed(&mut self, cx: &mut Context<Self>) {
         if self.state.edit_closed_reloads_health() {
             self.load_health(cx);
@@ -739,8 +641,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Takes a new cover for the sheet. It is saved with the other changes. `from` names
-    /// the source of a fetched cover.
     pub fn set_cover(
         &mut self,
         cover: Option<CoverImage>,
@@ -789,8 +689,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Takes a new spine image for the sheet, or `None` to remove the spine. It is saved
-    /// with the other changes.
     pub fn set_spine(&mut self, spine: Option<NewSpine>, cx: &mut Context<Self>) {
         let Some(edit) = self.edit_to_change() else {
             return;
@@ -801,8 +699,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// "Fetch details" of the book screen (the "…" menu, or "Fetch again"): opens the sheet and
-    /// fetches into it. Nothing is stored until "Save" (`EditDetailsFetched.dc.html`).
     pub fn fetch_into_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.edit.is_none() {
             self.open_edit(window, cx);
@@ -810,7 +706,6 @@ impl LibraryWindow {
         self.lookup_metadata(cx);
     }
 
-    /// "Fetch details" in the sheet: fills the fields from the metadata sources. It stores nothing.
     fn lookup_metadata(&mut self, cx: &mut Context<Self>) {
         let (Some(library), Some(edit)) = (self.library(), &self.edit) else {
             return;
@@ -830,16 +725,12 @@ impl LibraryWindow {
         );
     }
 
-    /// Takes the reply of "Fetch metadata" for `book` into the open sheet. A screen reader
-    /// hears what the fetch filled: the notice of the sheet shows without a focus, and the
-    /// status "Fetching metadata" went away without a word.
     pub fn edit_fetched(
         &mut self,
         lookup: &ryn_api::MetadataLookup,
         asked: &EditBook,
         cx: &mut Context<Self>,
     ) {
-        // The answer for another book, or for a book of another library, changes nothing.
         let Some(edit) = self.edit_to_change() else {
             return;
         };
@@ -862,9 +753,6 @@ impl LibraryWindow {
         let edit = self.edit.as_ref()?;
         let form = &edit.form;
         let colors = &t.colors;
-        // The dialog has the title as its name and the book as its description: the two
-        // lines of the head are not spoken again.
-        // The fetch searches with the title and the authors that the sheet shows.
         let fetch = ui::button("edit-fetch", Kind::Normal)
             .icon(Icon::Fetch)
             .label(text!("edit-fetch-metadata"));
@@ -888,7 +776,6 @@ impl LibraryWindow {
                     .build(t)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.lookup_metadata(cx))),
             );
-        // After "Fetch details": what the fetch filled (`.notice.info`).
         let notice = form.fetch_notice().map(|(title, text)| {
             div().pt(px(14.)).px(px(24.)).child(
                 ui::notice_of(t, ui::NoticeKind::Info, Icon::Check, &title, &text)
@@ -904,8 +791,6 @@ impl LibraryWindow {
         )
         .debug_selector(|| "edit-body".into())
         .pt(px(if fetched { 18. } else { 20. }))
-        // The body takes the height of its content up to its greatest height, and
-        // gives up room only where the window is too low for the sheet.
         .flex_initial()
         .max_h(px(if fetched {
             BODY_HEIGHT_FETCHED
@@ -936,8 +821,6 @@ impl LibraryWindow {
                 );
         let width = sheet::width(window, SHEET_WIDTH);
         let height = sheet::height(window, SHEET_TOP, SHEET_BOTTOM);
-        // A change that no focus says: a live node with a new id for each text, so that a
-        // screen reader speaks it once.
         let said = edit.said.as_ref().map(|(count, words)| {
             div().id(("edit-said", *count)).absolute().size_0().a11y(
                 gpui::A11y::new(gpui::Role::Status)
@@ -945,20 +828,14 @@ impl LibraryWindow {
                     .live(gpui::Live::Polite),
             )
         });
-        // The button of the name that the user just removed, without a box ([`Leaving`]).
         let leaving = edit.leaving.as_ref().map(|leaving| {
             div().absolute().size_0().a11y(
                 gpui::A11y::labeled(gpui::Role::Button, leaving.label.clone()).key(leaving.key),
             )
         });
-        // Orca reads each text of three words or more of a dialog that is not a control
-        // when the focus goes into it: the labels and the notes of the fields are not texts
-        // of their own, their controls say them. Orca reads the description only if the
-        // dialog has no such text, so the name says the book: "Thoreau, Henry David" alone
-        // says the author without the title. The description says the keys: Return saves,
-        // but adds the name in the fields of the lists; "More details" shows the other
-        // fields; and the cover column comes after Save in the Tab order. Without it, the
-        // reader goes through the cover column with Shift-Tab to look for Save.
+        // When the focus goes into a dialog, Orca reads each text of three words or more that is
+        // not a control, and it reads the description only if the dialog has no such text. So the
+        // labels and the notes of the fields are hidden, and the name says the book.
         let dialog = sheet::panel(t, "edit-dialog", || "edit-sheet".into(), width)
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Dialog, form.dialog_spoken())
@@ -973,8 +850,8 @@ impl LibraryWindow {
             )
             .on_action(cx.listener(|this, _: &ChooseCover, _, cx| this.choose_cover(cx)))
             .on_action(cx.listener(|this, _: &PasteCover, _, cx| this.paste_cover(cx)))
-            // The key of the menu of a book (Shift-F10, the Menu key) opens no menu behind
-            // the sheet: otherwise it opens the menu of the book under the scrim.
+            // Without this, the key of the menu of a book (Shift-F10, the Menu key) opens the menu
+            // of the book under the scrim.
             .on_action(|_: &crate::menus::BookMenu, _, _| {})
             .type_style(&crate::theme::ty::BODY)
             .child(head)
@@ -990,10 +867,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The alert "Discard N changes?" over the sheet (`Alerts.dc.html`) of Escape, "Cancel",
-    /// and a quit (`crate::window::quit`) with changes names the changed fields. "Keep
-    /// editing" is the default; Escape keeps editing too. The window draws it over each
-    /// sheet: a quit asks also while another sheet covers this one.
     pub(crate) fn render_discard(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let edit = self.edit.as_ref().filter(|edit| edit.discard)?;
         let keep =
@@ -1006,8 +879,6 @@ impl LibraryWindow {
                 .on_click(
                     cx.listener(|this, _: &ClickEvent, window, cx| this.close_edit(window, cx)),
                 );
-        // The sheet's scrim already dims the window: this layer only centres the alert
-        // and takes the clicks.
         let alert = sheet::alert_over_sheet(
             t,
             sheet::AlertText {
@@ -1033,8 +904,6 @@ impl LibraryWindow {
             (None, _) => ui::cover(t, form.cover_path.as_ref(), SIDE, false),
         };
         let cover_changed = form.changed(&Field::Cover);
-        // The picture of the cover, and the words on a cover without an image, are not
-        // spoken: "Change cover" and the Undo of a new cover say the cover.
         let cover = cover::frame()
             .rounded(px(4.))
             .a11y_hidden()
@@ -1057,7 +926,7 @@ impl LibraryWindow {
                 )
                 .build(t)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    // The form fills in the typed title and authors.
+                    // `None`: the form fills in the typed title and authors.
                     let source = CoverSource::FetchFrom {
                         source: id.to_owned(),
                         query: None,
@@ -1065,8 +934,6 @@ impl LibraryWindow {
                     this.load_cover(source, Some(text!("edit-fetching-cover")), cx)
                 }))
             };
-            // The menu is named by its button: its heading "Fetch a cover" named it, and the
-            // reader took it for a menu of downloads only.
             named_menu(t, "cover-menu", text!("edit-change-cover"))
                 .debug_selector(|| "cover-menu".into())
                 .min_w(px(260.))
@@ -1109,9 +976,6 @@ impl LibraryWindow {
                 .into_any_element()
         });
         let sizes = form.cover_sizes();
-        // The column has a gap of 12 px (`EditDetails.dc.html`). Under a new cover with
-        // only its line, the gap is 10 px (`EditDetailsFetched.dc.html`). A fetched cover
-        // keeps 12 px and shows its sizes 2 px under the line (`CoversFetch.dc.html`).
         let gap = if cover_changed && sizes.is_none() {
             10.
         } else {
@@ -1129,13 +993,8 @@ impl LibraryWindow {
                 was_row(t)
                     .mt_0()
                     .debug_selector(|| "edit-cover-line".into())
-                    // If a word of the line does not fit beside Undo (Tamil "அட்டைப்படம்"),
-                    // Undo moves under the line, and the line breaks no word
-                    // (`FitText::keeps_words`).
                     .flex_wrap()
                     .child(changed_dot(t))
-                    // The line wraps in the narrow cover column (`EditDetailsFetched`). Its
-                    // Undo says it.
                     .child(
                         div()
                             .flex_1()
@@ -1145,8 +1004,6 @@ impl LibraryWindow {
                     .child(self.undo_button(t, Field::Cover, cx)),
             );
         }
-        // "Fetch a cover": both sizes, and a warning for a smaller cover
-        // (`CoversFetch.dc.html`, `CoversFetchSmaller.dc.html`).
         if let Some((size, now, warning)) = sizes {
             side = side.child(
                 div()
@@ -1174,16 +1031,12 @@ impl LibraryWindow {
                     ),
             );
         }
-        // The menu opens 6 px under the button, also when the label wraps on two lines, or
-        // 6 px over it if the window has no room under it.
         side.child(
             self.anchor_below_or_over(change, menu, 6., &edit.cover_button)
                 .w_full(),
         )
     }
 
-    /// The identifiers (`.idr`) in "More details": the label, then the value, which edits
-    /// in place, and "Add identifier".
     fn render_edit_identifiers(
         &self,
         t: &Theme,
@@ -1208,8 +1061,6 @@ impl LibraryWindow {
             let focus = input.focus_handle(cx);
             let focused = focus.is_focused(window);
             let label = identifier_label(scheme);
-            // The field says that it holds an identifier, and its label, not its
-            // placeholder "–"; the label beside it is not spoken again.
             let spoken = identifier_spoken(scheme);
             input.update(cx, |input, _| input.set_a11y_label(spoken));
             let row = div()
@@ -1221,8 +1072,6 @@ impl LibraryWindow {
                 .border_t_1()
                 .border_color(c(colors.line))
                 .when(index + 1 == count, |d| d.border_b_1())
-                // `.idr` sets only the size: the line is the 20 px of `.win`, and a row is
-                // 35 px high with its rule (`HealthEditDetails.dc.html`).
                 .tnum()
                 .text_size(px(12.5))
                 .line_height(px(20.))
@@ -1235,8 +1084,6 @@ impl LibraryWindow {
                         .gap(px(4.))
                         .text_color(c(colors.ink_2))
                         .when(changed, |d| d.child(changed_dot(t)))
-                        // A long label ("Open Library work") wraps, as the board draws it:
-                        // cut, it would read as another label ("Open Library").
                         .child(div().min_w_0().a11y_hidden().child(label)),
                 )
                 .child(
@@ -1302,10 +1149,6 @@ impl LibraryWindow {
         ids
     }
 
-    /// The column of fields: the common fields, "More details", and while it is open the
-    /// other fields, the spine, and the identifiers (`EditDetails.dc.html`,
-    /// `EditDetailsMore.dc.html`). A closed section draws none of its fields, so they are
-    /// not in the Tab order.
     fn render_edit_form(&self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let common = div()
             .flex_1()
@@ -1358,7 +1201,6 @@ impl LibraryWindow {
             ))
             .child(self.voice_field(t, window, cx))
             .child(self.section_field(t, window, cx))
-            // The spine and the identifiers side by side, each at the top of its half.
             .child(
                 sheet::pair(
                     self.render_edit_spine(t, cx).mt_0(),
@@ -1368,9 +1210,6 @@ impl LibraryWindow {
             )
     }
 
-    /// "More details" (`EditDetails.dc.html`): a plain button with the disclosure icon after
-    /// the common fields. While closed, it counts the changes of its fields ("More details ·
-    /// 2 changes"). A screen reader hears a button that is expanded or collapsed.
     fn more_button(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let edit = self.edit_sheet();
         let form = &edit.form;
@@ -1391,15 +1230,9 @@ impl LibraryWindow {
             .on_click(
                 cx.listener(|this, _: &ClickEvent, window, cx| this.toggle_edit_more(window, cx)),
             );
-        // The icon lines up with the fields: the button starts its 10 px of padding before
-        // the column (`margin-left: -10px` of the board).
         div().flex().ml(px(-10.)).child(button)
     }
 
-    /// The label line of a field (`.lbl`), with its line (`.lbl .was`) at the right: a
-    /// change moves no field under it (`EditDetails.dc.html`). With `named`, the control
-    /// under the label says the label as its name, and the label is hidden from a screen
-    /// reader.
     fn label_line(
         &self,
         t: &Theme,
@@ -1408,11 +1241,6 @@ impl LibraryWindow {
         changed: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        // The line takes the room after the label and shrinks first: the old value ends
-        // with "…", and the label keeps one line. The added names and a note keep their
-        // words: they wrap, and if the room after the label is narrower than their widest
-        // word, the line goes under the label (a translation, or a wider font of another
-        // system: "சேர்க்கப்பட்டவை:" in Nirmala UI of Windows ran out of the row).
         let was = self.was(t, field, cx);
         let wraps = was.as_ref().is_some_and(|(_, wraps)| *wraps);
         let line = was.map(|(was, wraps)| {
@@ -1423,9 +1251,6 @@ impl LibraryWindow {
                 was.overflow_hidden().whitespace_nowrap()
             }
         });
-        // The control under the label says the label as its name, so the label is not
-        // spoken again. The line keeps its Undo for
-        // a screen reader: the label is hidden, not the row.
         let label = ui::lbl(t, label, changed).mb_0().flex_none();
         div()
             .flex()
@@ -1438,18 +1263,12 @@ impl LibraryWindow {
             .when_some_child(line)
     }
 
-    /// The line of a field (`.was`): "Added Victorian and Romance", "Was ~~old~~", with
-    /// Undo; or the note of an unchanged field. The old value is one line: a long value
-    /// ends with "…". The added names and the note wrap at their spaces: the flag is true
-    /// for them. A screen reader hears the line from its Undo, and the note from the name of
-    /// the field: the texts of the line are not spoken again.
+    /// The flag is true for a text that wraps at its spaces.
     fn was(&self, t: &Theme, field: &Field, cx: &mut Context<Self>) -> Option<(Div, bool)> {
         let form = &self.edit.as_ref()?.form;
         // Not UI text: a selector of the tests.
         let selector = format!("edit-was {field:?}");
         if let Some(words) = form.added_words(field) {
-            // The words wrap to more lines, from the right, when the row has no room for
-            // them: each name stays whole. The names are bold.
             let mut names = div()
                 .debug_selector(|| "edit-added-names".into())
                 .flex_1()
@@ -1458,9 +1277,7 @@ impl LibraryWindow {
                 .justify_end()
                 .items_center()
                 .gap_x(px(6.))
-                // No `min_w_0`: the line is at least as wide as its widest word
-                // (`label_line`).
-                // The Undo says the line to a screen reader.
+                // No `min_w_0`: the line is at least as wide as its widest word.
                 .a11y_hidden();
             for runs in words {
                 names = names.child(div().flex().flex_none().children(runs.into_iter().map(
@@ -1490,8 +1307,7 @@ impl LibraryWindow {
                 was_row(t)
                     .debug_selector(move || selector.clone())
                     .child(div().flex_none().a11y_hidden().child(text!("edit-was")))
-                    // The old value ends with "…" where its room ends: `truncate` cut a
-                    // long description inside a word, without "…".
+                    // `truncate` cuts a long description inside a word, without "…".
                     .child(
                         div()
                             .min_w_0()
@@ -1504,9 +1320,6 @@ impl LibraryWindow {
                 false,
             ));
         }
-        // The note wraps at its spaces and keeps its words: "From the word count" in a
-        // narrow column ("சொல் எண்ணிக்கையிலிருந்து" in Nirmala UI of Windows ran under the
-        // label of Pages).
         form.note(field).map(|note| {
             (
                 was_row(t)
@@ -1517,8 +1330,6 @@ impl LibraryWindow {
         })
     }
 
-    /// Undo (`.was a`). A screen reader hears the field that it undoes and what it takes
-    /// back: "Undo" alone does not say its field.
     fn undo_button(&self, t: &Theme, field: Field, cx: &mut Context<Self>) -> Stateful<Div> {
         let form = &self.edit_sheet().form;
         let mut a11y = gpui::A11y::labeled(gpui::Role::Button, form.undo_spoken(&field));
@@ -1541,7 +1352,6 @@ impl LibraryWindow {
             )
     }
 
-    /// A labelled text field (`.fld`), with the source of a fetched value at its right.
     fn text_field(
         &self,
         t: &Theme,
@@ -1553,9 +1363,6 @@ impl LibraryWindow {
         let edit = self.edit_sheet();
         let field = text.field();
         let changed = edit.form.changed(&field);
-        // The field says its label and its note, not its placeholder ("None", "–"): the
-        // label over it and the note under it are not spoken again. An empty number in the
-        // series says that a save makes it 1.
         let spoken = match edit.form.spoken_note(&field) {
             Some(note) => text!("edit-label-with-note", label = label, note = note),
             None => label.to_owned(),
@@ -1565,8 +1372,6 @@ impl LibraryWindow {
         let mut boxed = sheet::input_box(t, edit.text(text), changed, window, cx)
             .when(matches!(text, Text::Published | Text::Pages), |d| d.tnum());
         if text == Text::Description {
-            // `.inp.area`: `.inp` sets `font: inherit` after `.serif` in `quire.css`, so
-            // the description is in the UI face, at the size of the board.
             boxed = boxed
                 .items_start()
                 .min_h(px(96.))
@@ -1586,7 +1391,6 @@ impl LibraryWindow {
             .child(boxed.when_some_child(source))
     }
 
-    /// The language: a choice with a caret (`.inp.sel`), and its menu.
     fn language_field(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let edit = self.edit_sheet();
         let form = &edit.form;
@@ -1677,8 +1481,6 @@ impl LibraryWindow {
         let open = self.desk.menu == Some(Menu::Voice);
         let voice_note = (!changed).then(|| form.voice_note()).flatten();
         let voice = form.voice_text();
-        // The choice says its label, the voice, and where the voice comes from; the line
-        // under it is its description.
         let value = match &voice_note {
             Some(note) => text!(
                 "edit-voice-spoken",
@@ -1689,8 +1491,6 @@ impl LibraryWindow {
         };
         let label = text!("edit-label-voice");
         let spoken = text!("edit-choice-spoken", label = label, value = value);
-        // The note starts 16 px after the name: the gap of 8 px of `.inp` and its own
-        // `margin-left: 8px` (`EditDetails.dc.html`).
         let note = voice_note.map(|note| {
             ui::sm(t)
                 .debug_selector(|| "edit-voice-note".into())
@@ -1725,8 +1525,6 @@ impl LibraryWindow {
         let focus = &edit.menu_focus;
         let menu = open.then(|| {
             let choices = form.voice_menu();
-            // Its heading "Natural" named it: the name said the kind of the first voices, not
-            // what the menu chooses.
             let lines = [&choices.automatic_line, &choices.system_line];
             let mut menu = named_menu(t, "voice-menu", label)
                 .debug_selector(|| "voice-menu".into())
@@ -1756,8 +1554,6 @@ impl LibraryWindow {
                 menu = menu.child(ui::menu_heading(t, group.title));
                 for voice in group.voices {
                     let id = voice.id;
-                    // "Heart, American": the accent is a word of the item, not its second
-                    // line.
                     let name = text!(
                         "edit-voice-spoken",
                         voice = voice.name.as_str(),
@@ -1810,17 +1606,10 @@ impl LibraryWindow {
             .flex_col()
             .min_w_0()
             .child(self.label_line(t, label, (&Field::Voice, true), changed, cx))
-            // The menu ends 24 px over the choice, above the label (`EditDetailsVoice.dc.html`).
             .child(self.anchor_above(choice, menu, 24.).w_full())
-            // What the voice does, or that the audiobook plays only in its voice. It stays
-            // after a change, so the fields under it do not move. The choice says it as its
-            // description.
             .child(was_row(t).a11y_hidden().child(field_note))
     }
 
-    /// The section in the 3D library (`EditDetailsSection.dc.html`): a choice with a
-    /// caret, and its menu under it, as wide as the choice: "Automatic", the families
-    /// with their genres, and Other.
     fn section_field(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let edit = self.edit_sheet();
         let form = &edit.form;
@@ -1853,7 +1642,6 @@ impl LibraryWindow {
         )
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_section_menu(cx)));
         let focus = &edit.menu_focus;
-        // Until a frame measured the choice, the menu opens under it.
         let viewport = window.viewport_size();
         let (under, height) = match edit.section_choice.get() {
             Some(b) => section_menu_place(
@@ -1864,7 +1652,6 @@ impl LibraryWindow {
             None => (true, SECTION_MENU_HEIGHT),
         };
         let menu = open.then(|| {
-            // As wide as the column of fields.
             let sheet = (f32::from(viewport.width) - 48.).clamp(0., SHEET_WIDTH);
             let width = sheet - 2. * BODY_X - cover::column_width(window, t) - COLUMN_GAP;
             let mut menu = named_menu(t, "section-menu", label)
@@ -1955,7 +1742,6 @@ impl LibraryWindow {
                 } else {
                     self.anchor_above(choice, menu, SECTION_MENU_GAP)
                 };
-                // A new place of the choice places the menu again in the next frame.
                 let measured = edit.section_choice.clone();
                 anchored
                     .w_full()
@@ -1969,10 +1755,6 @@ impl LibraryWindow {
     }
 }
 
-/// A field that opens a menu (Language, Voice, Section) for a screen reader: a button that
-/// says its label and its value, `spoken` ("Language: English"), with `more` as its
-/// description, and whether its menu is open. The texts in it are hidden: the button says
-/// them.
 fn choice_button(
     button: Stateful<Div>,
     spoken: String,
@@ -1986,10 +1768,7 @@ fn choice_button(
     button.a11y(a11y)
 }
 
-/// An item of the menu of a field for a screen reader: its name, its second line, and its
-/// state. Each item is a radio menu item, on if chosen: a plain menu item for the others
-/// says no role and no state. The chosen item holds `focus`, so that the menu opens with
-/// the focus on it.
+/// Each item is a radio menu item: a screen reader says no role and no state for a plain one.
 fn choice_item(
     item: Stateful<Div>,
     name: &str,
@@ -2009,10 +1788,8 @@ fn choice_item(
     }
 }
 
-/// The most lines of the note of an unchanged field (`LibraryWindow::was`).
 const NOTE_LINES: usize = 2;
 
-/// The line under a field (`.was`): 12/16 in `ink-2`, 6 px under the field.
 pub(crate) fn was_row(t: &Theme) -> Div {
     div()
         .flex()
@@ -2026,7 +1803,6 @@ pub(crate) fn was_row(t: &Theme) -> Div {
         .text_color(c(t.colors.ink_2))
 }
 
-/// The dot of a changed value (`.cd`): 6 px in `accent`.
 fn changed_dot(t: &Theme) -> Div {
     div()
         .flex_none()

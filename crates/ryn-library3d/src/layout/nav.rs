@@ -1,115 +1,61 @@
-//! The shelf navigation: the moves of the keys from book to book on a shelf, from shelf
-//! to shelf, from bay to bay along a row, and from place to place; where a book stands,
-//! in words that a front end can say; the book in front of the camera; the side that a
-//! sound cue comes from; and the move of the camera to a book.
-//!
-//! A shelf is one shelf of one bay. A row is the bays of one place (a run of the gallery
-//! library or a room of the grand hall) in walking order, which is from the left to the
-//! right seen from the front. In the nook and the home library the whole room is the
-//! place, and the upper tier of the home library is a row of its own.
-
 use super::*;
 use crate::movement::Glide;
 
-/// A key of the shelf navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Move {
-    /// ←: the book to the left: the previous book on the shelf, else the last book of the
-    /// bay to the left in the row, on its shelf nearest in height. At the end of the row,
-    /// the move stops.
     Left,
-    /// →: the book to the right: the next book on the shelf, else the first book of the bay
-    /// to the right in the row, on its shelf nearest in height. At the end of the row, the
-    /// move stops.
     Right,
-    /// ↑: the shelf above in the same bay, to the book nearest along the shelf. In the home
-    /// library, from the top shelf of a bay to the lowest shelf of the column of the upper
-    /// tier above it. At the top, the move stops.
     Up,
-    /// ↓: the shelf below in the same bay, to the book nearest along the shelf; from the
-    /// upper tier of the home library back to the bay under it. At the bottom, the move
-    /// stops.
     Down,
-    /// Page Up: the first book of the place before, in the shelf order. Places without
-    /// books (the reading rooms) are skipped. In the nook and the home library, the move
-    /// stops: the library has one room.
     PreviousPlace,
-    /// Page Down: the first book of the place after, as [`Move::PreviousPlace`].
     NextPlace,
 }
 
-/// What a move met. A move that meets [`Edge::RowEnd`], [`Edge::Top`], [`Edge::Bottom`],
-/// [`Edge::FirstPlace`], [`Edge::LastPlace`], or [`Edge::OneRoom`] stays at its book.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
-    /// The move went past the end of a shelf into the next bay of the row.
     Crossed,
-    /// The row ends on this side: the end of the run or of the room.
     RowEnd,
     Top,
     Bottom,
-    /// The move went into another place: a run of the gallery library or a room of the
-    /// grand hall.
     Door,
     FirstPlace,
     LastPlace,
-    /// The library has one room: the nook and the home library.
     OneRoom,
 }
 
-/// The result of a move.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Moved {
-    /// The book after the move: the same book if the move met the end of something.
     pub slot: usize,
     pub edge: Option<Edge>,
-    /// Where the thing that the move met stands: the end of the shelf, the middle of the
-    /// new place, or the book. A sound cue comes from there.
     pub at: Vec3,
 }
 
-/// The name of a bay: its letter in its place, from the left ("A" for 0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BayName {
     pub index: usize,
-    /// A column of the upper tier of the home library.
     pub upper: bool,
 }
 
-/// Where a book stands, for the words of the place.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Location {
-    /// The genre of the section.
     pub section: Genre,
-    /// The sections are genre families: the nook and the home library.
     pub families: bool,
-    /// The run or the room, with its number. `None` in the nook and the home library.
     pub place: Option<(PlaceKind, usize)>,
-    /// `None` in the nook, which has one bay.
     pub bay: Option<BayName>,
-    /// The shelf, from 1 at the top of the bay.
+    /// From 1 at the top of the bay.
     pub shelf: usize,
-    /// The book on its shelf, from 1 at the left.
     pub book: usize,
-    /// The books on the shelf.
     pub of: usize,
 }
 
-/// The move of the camera to a book.
 #[derive(Debug, Clone)]
 pub enum Step {
-    /// Without motion: the camera is at once at the pose.
     Cut(Pose),
     Move(Transition),
 }
 
-/// The farthest move that eases straight to the next view, with no route: 2.5 m, on the
-/// same floor, if the straight way is clear (`Glide::ease`). With Reduce Motion the camera
-/// cuts there. A farther move glides along the route of `route_to_book`, or fades.
 const EASE_REACH: f64 = 2.5;
 
-/// The side of `point` seen from `pose`, for the pan of a sound cue: -1 at the left, 0 in
-/// front or behind, 1 at the right. Only the direction on the floor counts.
 pub fn pan(pose: &Pose, point: Vec3) -> f64 {
     let d = point - pose.eye;
     let flat = d.flat_length();
@@ -120,13 +66,11 @@ pub fn pan(pose: &Pose, point: Vec3) -> f64 {
     ((d.x * right.x + d.z * right.z) / flat).clamp(-1.0, 1.0)
 }
 
-/// The row of a bay: the upper tier of the home library is a row of its own.
 fn row_kind(role: BayRole) -> u8 {
     u8::from(matches!(role, BayRole::HomeUpper(_)))
 }
 
 impl Library3d {
-    /// The books of shelf `shelf` of bay `bay`, from the left.
     fn shelf_row(&self, bay: usize, shelf: usize) -> Vec<usize> {
         let mut row: Vec<usize> = self.bays[bay]
             .books
@@ -137,7 +81,6 @@ impl Library3d {
         row
     }
 
-    /// The shelves of a bay that hold books, from the lowest.
     fn filled_shelves(&self, bay: usize) -> Vec<usize> {
         let mut shelves: Vec<usize> = self.bays[bay]
             .books
@@ -150,7 +93,6 @@ impl Library3d {
         shelves
     }
 
-    /// The bays with books of the row of `bay`, in walking order.
     fn row_bays(&self, bay: usize) -> Vec<usize> {
         let this = &self.bays[bay];
         let mut bays: Vec<usize> = match this.place.and_then(|p| self.places.get(p)) {
@@ -170,13 +112,11 @@ impl Library3d {
         bays
     }
 
-    /// The world height of a shelf.
     fn shelf_height(&self, bay: usize, shelf: usize) -> f64 {
         let b = &self.bays[bay];
         b.origin.y + b.shelves[shelf].y
     }
 
-    /// The book of shelf `shelf` of bay `bay` nearest to the bay-local `x`.
     fn nearest_on(&self, bay: usize, shelf: usize, x: f64) -> Option<usize> {
         self.shelf_row(bay, shelf).into_iter().min_by(|a, b| {
             (self.books[*a].x - x)
@@ -185,7 +125,6 @@ impl Library3d {
         })
     }
 
-    /// The first book of a place in the shelf order.
     fn first_of_place(&self, place: usize) -> Option<usize> {
         self.places
             .get(place)?
@@ -197,7 +136,6 @@ impl Library3d {
             .min()
     }
 
-    /// The move of a key from the book at `slot` (a position in the shelf order).
     pub fn nav(&self, slot: usize, step: Move) -> Moved {
         let book = &self.books[slot];
         let (bay, shelf, x) = (book.bay, book.shelf, book.x);
@@ -232,7 +170,6 @@ impl Library3d {
                 let Some(&beside) = beside else {
                     return stay(Edge::RowEnd, end);
                 };
-                // The shelf of the next bay nearest in height, and its first or last book.
                 let height = self.shelf_height(bay, shelf);
                 let target = self.filled_shelves(beside).into_iter().min_by(|a, b| {
                     (self.shelf_height(beside, *a) - height)
@@ -259,7 +196,6 @@ impl Library3d {
                 if let Some(next) = next.and_then(|s| self.nearest_on(bay, s, x)) {
                     return go(next, None, self.book_centre(next));
                 }
-                // The upper tier of the home library stands above its bay of the wall.
                 let stacked = match self.bays[bay].role {
                     BayRole::Home(n) if up => Some(BayRole::HomeUpper(n)),
                     BayRole::HomeUpper(n) if !up => Some(BayRole::Home(n)),
@@ -304,8 +240,6 @@ impl Library3d {
         }
     }
 
-    /// Where the book at `slot` stands. A slot without a book (in a library of 0 books)
-    /// stands nowhere: no place, no bay, and 0 for the shelf, the book, and the count.
     pub fn location(&self, slot: usize) -> Location {
         let families = matches!(self.tier, Tier::Nook | Tier::Home);
         let Some(b) = self.books.get(slot) else {
@@ -349,9 +283,6 @@ impl Library3d {
         }
     }
 
-    /// The book in front of the camera: the book in the middle of the view within 4 m,
-    /// else a book of the nearest bay on the floor of the camera, on the shelf near the
-    /// height of the eye and nearest to the camera along the shelf.
     pub fn book_in_front(&self, pose: &Pose) -> Option<usize> {
         if let Some(Hit {
             pick: Pick::Book(slot),
@@ -391,9 +322,6 @@ impl Library3d {
         self.nearest_on(bay, shelf, x)
     }
 
-    /// The move of the camera from `from` to the view of the book at `slot`. A near view
-    /// with a clear way eases there (or cuts with `reduce_motion`); a far one glides along
-    /// the route of [`Library3d::route_to_book`] (or fades).
     pub fn step_to_book(&self, from: Pose, slot: usize, reduce_motion: bool) -> Step {
         let view = self.view_of_book(slot);
         let near = (view.eye - from.eye).flat_length() <= EASE_REACH

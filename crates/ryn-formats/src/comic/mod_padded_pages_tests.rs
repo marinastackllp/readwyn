@@ -1,13 +1,7 @@
-//! Pages whose image is followed by many bytes (zeros that compress to almost nothing):
-//! the cover, a page that the reader reads, the reading copy, and the pages of a CB7 that
-//! wait for their turn keep the image only.
-//! Many `ComicInfo.xml` candidates: the reader keeps the best one so far.
-
 use super::archive::tests::make_cb7;
 use super::*;
 use std::io::Cursor;
 
-/// A real JPEG of 100 x 150 pixels.
 fn jpeg() -> Vec<u8> {
     ryn_fixtures::books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], 100, 150)
 }
@@ -18,7 +12,6 @@ fn padded(image: &[u8], zeros: usize) -> Vec<u8> {
     bytes
 }
 
-/// A ZIP archive of deflated `entries` (name, bytes).
 fn zip_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default()
@@ -30,7 +23,6 @@ fn zip_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-/// A TAR archive of `entries` (name, bytes).
 fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (name, data) in entries {
@@ -45,7 +37,6 @@ fn tar_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     builder.into_inner().unwrap()
 }
 
-/// The entries of the CBZ at `path` (name, bytes), in archive order.
 fn entries_of(path: &Path) -> Vec<(String, Vec<u8>)> {
     let mut zip = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
     (0..zip.len())
@@ -112,8 +103,8 @@ fn sec_a_padded_page_of_a_cbt_keeps_only_its_image() {
 fn sec_the_waiting_pages_of_a_padded_cb7_keep_only_their_images() {
     let dir = tempfile::tempdir().unwrap();
     let image = jpeg();
-    // `7zz` stores the names in byte order: the reverse of their natural order, so each
-    // page but the last stored comes before its turn.
+    // `7zz` stores the names in byte order, here the reverse of the natural order: the pages wait
+    // for their turn.
     let files: Vec<(&str, Vec<u8>)> = ["9.jpg", "80.jpg", "700.jpg", "6000.jpg"]
         .into_iter()
         .map(|name| (name, padded(&image, ZEROS)))
@@ -124,7 +115,6 @@ fn sec_the_waiting_pages_of_a_padded_cb7_keep_only_their_images() {
     };
     let scan = scan(&path, Format::Cb7).unwrap();
     assert_eq!(scan.cover.as_ref().map(|c| &c.bytes), Some(&image));
-    // A small limit of the waiting pages in memory: the others go to temporary files.
     for waiting in [Limits::DEFAULT.waiting, 1_000] {
         let limits = Limits {
             waiting,
@@ -145,7 +135,6 @@ fn sec_the_waiting_pages_of_a_padded_cb7_keep_only_their_images() {
 #[test]
 fn a_page_without_a_clean_end_keeps_all_of_its_bytes() {
     let dir = tempfile::tempdir().unwrap();
-    // A JPEG header with data that runs to the end of the entry: no end marker.
     let page = padded(&image::tests::jpeg_header(10, 20, 0xC0, 0), 1000);
     let path = dir.path().join("open.cbz");
     std::fs::write(&path, zip_of(&[("p1.jpg", page.clone())])).unwrap();
@@ -181,7 +170,6 @@ fn of_many_comic_infos_in_a_cbt_the_one_at_the_root_wins_wherever_it_is() {
         Some("Root")
     );
 
-    // Without a root candidate, the first in natural order of the shallowest wins.
     let entries = [
         ("001.jpg", jpeg()),
         ("b10/ComicInfo.xml", info("b10").into_bytes()),

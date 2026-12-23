@@ -1,23 +1,3 @@
-//! The window "Keyboard shortcuts" (`LinuxKeyboardShortcuts.dc.html`,
-//! `WindowsKeyboardShortcuts.dc.html`). Linux and Windows have no menu bar of the app, so
-//! no menu shows the keys there. The window lists each command of the menus
-//! (`crate::menus`) that has a key, with its key in the words of the system
-//! (`keys::label`). The list comes from the menus and the bindings of the keymap, so it
-//! changes with them. F1, Ctrl+?, Help › Keyboard Shortcuts, and the button "Keyboard
-//! shortcuts" of Settings › Appearance open it. On macOS the menu bar lists the keys, and
-//! nothing opens the window. Help › Keyboard Shortcuts is the menu item of F1, so the
-//! window lists its own key. While a screen reader reads the library window, the reader, or
-//! the comic reader, F1 and Ctrl+? say the keys of what shows instead.
-//!
-//! The window is 480 × 560 and does not resize. Its head stays, and the list scrolls under
-//! it. The button "Readwyn help" at the right of the title opens the user manual in the
-//! browser, because a reader who presses F1 looks for help. With Larger text the window
-//! grows by the zoom inside the display, and the list scrolls. Escape and Ctrl+W close the
-//! window. Tab moves through the rows, and a row with the focus scrolls into view. For a
-//! screen reader, the list is a list with the name "Keyboard shortcuts", each menu is a
-//! heading, and each row is a list item with its command, its key, and its place in its
-//! group ("1 of 2").
-
 use gpui::{
     A11y, Action, App, AppContext, Bounds, Context, FocusHandle, Focusable, Global, KeyBinding,
     KeyDownEvent, Menu, MenuItem, Role, ScrollHandle, TitlebarOptions, Window, WindowBounds,
@@ -34,13 +14,9 @@ pub const SHORTCUTS_CONTEXT: &str = "ShortcutsWindow";
 
 pub const WIDTH: f32 = 480.0;
 const HEIGHT: f32 = 560.0;
-/// The white strip under the list.
 const LIST_GAP: f32 = 17.0;
-/// The step of ↑ and ↓ in the list: one row.
 const ROW_STEP: f32 = 35.0;
 
-/// The keys that open the window where no menu bar lists the keys: F1, the help key of
-/// Linux and Windows, and Ctrl+?.
 const OPEN_KEYS: [&str; 2] = ["f1", "ctrl-?"];
 
 pub fn bindings() -> Vec<KeyBinding> {
@@ -56,22 +32,17 @@ pub fn bindings() -> Vec<KeyBinding> {
     keys.into_iter().flatten().collect()
 }
 
-/// A command of a menu with its key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shortcut {
-    /// The name of the command, after the name of its submenu: "Larger Text › Larger".
     pub command: String,
-    /// The key in the form that `keys::label` reads (`keys::label_form`): "⌃⌥=".
     pub key: String,
 }
 
 impl Shortcut {
-    /// The key in the words of the system: "Ctrl+Alt+=".
     pub fn label(&self) -> String {
         crate::keys::label(&self.key)
     }
 
-    /// What a screen reader hears for the row: "Larger Text › Larger, Ctrl+Alt+=".
     pub fn spoken(&self) -> String {
         text!(
             "shortcuts-spoken",
@@ -81,15 +52,12 @@ impl Shortcut {
     }
 }
 
-/// A menu and the commands of it that have a key, in the order of the menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub menu: String,
     pub shortcuts: Vec<Shortcut>,
 }
 
-/// The groups of the window: each menu with each command that has a key. A command without
-/// a key, and a menu without such a command, are not in the list.
 pub fn groups(menus: &[Menu], bindings: &[KeyBinding]) -> Vec<Group> {
     menus
         .iter()
@@ -133,8 +101,6 @@ fn collect(
     }
 }
 
-/// The key of `action`, as the menu bar of macOS shows it: its first binding without a
-/// context, else its first binding. A binding of more than one keystroke is not shown.
 fn key_of(action: &dyn Action, bindings: &[KeyBinding]) -> Option<String> {
     let of_action = |b: &&KeyBinding| b.action().partial_eq(action);
     let binding = bindings
@@ -148,7 +114,6 @@ fn key_of(action: &dyn Action, bindings: &[KeyBinding]) -> Option<String> {
     }
 }
 
-/// The line under the heading, with the keys that open the window.
 pub fn lead() -> String {
     let [help, open] = OPEN_KEYS.map(|key| {
         gpui::Keystroke::parse(key)
@@ -164,7 +129,6 @@ struct ShortcutsHandle(WindowHandle<ShortcutsWindow>);
 
 impl Global for ShortcutsHandle {}
 
-/// Opens the window, or brings it to the front.
 pub fn open(cx: &mut App) -> Option<WindowHandle<ShortcutsWindow>> {
     if let Some(handle) = window(cx)
         && handle
@@ -233,7 +197,6 @@ impl ShortcutsWindow {
         }
     }
 
-    /// ↑, ↓, Page Up, Page Down, Home, and End scroll the list.
     fn scroll_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let m = &event.keystroke.modifiers;
         if m.control || m.alt || m.shift || m.platform || m.function {
@@ -263,10 +226,8 @@ impl Render for ShortcutsWindow {
         crate::a11y::apply_zoom_to(window, cx, Some(base), base);
         let t = theme::active(cx);
         let chrome = crate::chrome::Chrome::of(window, cx);
-        // Each heading and each row is a child of the list, so that a row with the focus
-        // scrolls into view (`ScrollHandle::scroll_to_item`).
-        // The list ends `LIST_GAP` above the bottom of the window, as `.sc-body` of
-        // `LinuxKeyboardShortcuts.dc.html` (443 px in the window of 560 px).
+        // Each heading and each row is a direct child of the list, for
+        // `ScrollHandle::scroll_to_item`.
         let mut list = div()
             .id("shortcuts-list")
             .debug_selector(|| "shortcuts-list".into())
@@ -368,8 +329,6 @@ impl Render for ShortcutsWindow {
                     .px(px(24.))
                     .pb(px(16.))
                     .child(
-                        // The title, and at its right the manual: F1 opens this window,
-                        // and a reader who presses F1 looks for help.
                         div()
                             .flex()
                             .items_center()

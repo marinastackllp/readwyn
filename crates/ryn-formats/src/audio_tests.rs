@@ -3,8 +3,6 @@ use ryn_parse::wav::Wav;
 
 use super::*;
 
-/// The clips of chapter 2 of the sample book read by the tone: the ID of each part with its
-/// start and end in milliseconds, and the global index of each part (its tone).
 fn chapter2() -> Vec<(usize, u64, u64, usize)> {
     let parts = narration::parts();
     let clips = narration::clips(&Voice::Tone).unwrap();
@@ -21,7 +19,6 @@ fn rms(samples: &[f32]) -> f32 {
     (samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32).sqrt()
 }
 
-/// The time in milliseconds after which the clip stays below the level of the silence.
 fn sound_ends(pcm: &Pcm) -> u64 {
     let last = pcm
         .samples
@@ -39,8 +36,7 @@ fn a_clip_of_aac_or_mp3_is_its_part_of_the_narration() {
         for (index, begin, end, chars) in chapter2() {
             let pcm = clip(&bytes, begin, Some(end)).unwrap();
             assert_eq!(pcm.rate, rate, "{audio:?}");
-            // The clip has the frames of its time, to a frame. The clip of the last part ends
-            // with the file, which can end up to 1 ms before the time of the clip.
+            // The file can end up to 1 ms before the clip of the last part.
             let expected = (end - begin) as f64 * f64::from(rate) / 1_000.0;
             let ms = f64::from(rate) / 1_000.0;
             assert!(
@@ -48,9 +44,6 @@ fn a_clip_of_aac_or_mp3_is_its_part_of_the_narration() {
                 "{audio:?} {index}: {} for {expected}",
                 pcm.samples.len()
             );
-            // The tone of the part, then the silence after it (0.35 s). The tone ends where
-            // the WAVE file ends it, to 30 ms: the decoder takes off the delay of the
-            // encoder.
             let tone = (chars as f64 * 0.06).max(0.6);
             let ends = sound_ends(&pcm);
             assert!(
@@ -112,7 +105,6 @@ fn bytes_that_are_not_audio_or_are_cut_give_an_error_or_less_audio() {
         assert!(check(&bytes).is_err(), "{bytes:?}");
         assert!(clip(&bytes, 0, None).is_err(), "{bytes:?}");
     }
-    // A file cut in the middle: an error, or the audio up to the cut. Never a panic.
     for audio in [Audio::Aac, Audio::Mp3] {
         let whole = narration::tone_file(audio, 1).unwrap();
         for cut in [10, 200, 2_000, whole.len() / 2] {

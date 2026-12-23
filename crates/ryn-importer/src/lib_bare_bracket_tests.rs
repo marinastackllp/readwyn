@@ -1,5 +1,3 @@
-//! A `<` that opens no tag is text, also in a comment or a review of calibre that has tags.
-
 use super::html_to_text;
 
 #[test]

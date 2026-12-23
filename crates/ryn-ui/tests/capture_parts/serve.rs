@@ -1,33 +1,13 @@
-//! `capture --serve CONTROL`: one process shows many screens, one after another, on the
-//! requests of the driver `ryn-vnc capture` (tools/vnc/src/capture.rs).
-//!
-//! The driver writes one request into the file CONTROL, and replaces it with the next one:
-//!
-//! - `show N THEME SCREEN`: the process shows SCREEN in THEME, as `capture THEME SCREEN`
-//!   does. It prints `SHOW N THEME SCREEN`, then the lines `DISPLAY`, `POPOVER`, and
-//!   `CONTENT` of the screen, then the lines `CONTENT` again each time that the window
-//!   manager moves a window, and `READY N` once the bounds stayed the same for 0.5 s.
-//! - `clear N`: the process closes every window, resets the state that outlives a screen,
-//!   and prints `CLEARED N`. The driver then takes the frame of the screen without the
-//!   windows (`judge` of the driver).
-//!
-//! N grows with each request. A process that must end before SCREEN prints `RESTART N` and
-//! exits: the driver starts a new process, which reads the same request at its start
-//! (`own_process`). The first request comes before the start of the app: its languages
-//! come before the first text, as in `capture THEME SCREEN`.
-//!
-//! A process ends 10 minutes after the last request.
+//! The driver `ryn-vnc capture` (tools/vnc/src/capture.rs) writes the requests into the file
+//! CONTROL and reads the printed lines.
 
 use super::*;
 
 use std::path::Path;
 
-/// The time after which a process without a new request ends.
 const IDLE_LIMIT: Duration = Duration::from_secs(600);
 
-/// The steady time of the bounds before `READY`, and the longest wait for it. The window
-/// manager can move a window after it maps (X11). The first bounds come 1.5 s after the
-/// window opens (`show`).
+/// On X11, the window manager can move a window after it maps.
 const STEADY: Duration = Duration::from_millis(500);
 const STEADY_LIMIT: Duration = Duration::from_secs(3);
 
@@ -62,10 +42,8 @@ fn read(control: &Path) -> Option<Control> {
     parse(&std::fs::read_to_string(control).ok()?)
 }
 
-/// True if SCREEN needs a process of its own. The decisions of `capture_languages` hold
-/// for the whole process: the language of the app (`ryn_text::set_language`) and the
-/// fonts of the system (`system_fonts::assume`). A font that the reader adds
-/// (`reader-text-added`) stays in the text system of the process.
+/// The language and the fonts of `capture_languages` hold for the whole process, and a font that
+/// the reader adds stays in its text system.
 fn own_process(screen: &str) -> bool {
     screen.starts_with("library-language-offer")
         || screen.starts_with("reader-text-added")
@@ -89,9 +67,8 @@ pub fn run(control: PathBuf) {
     }
     ryn_ui::application().run(move |cx: &mut App| {
         ryn_ui::install(cx);
-        // The X11 client of GPUI stops when its last window closes: a window that never
-        // maps keeps the process between two screens (`vendor/gpui/READWYN.md`, "A hidden
-        // window on X11").
+        // The X11 client of GPUI stops when its last window closes: a window that never maps keeps
+        // the process between two screens.
         let keeper = cx
             .open_window(
                 WindowOptions {
@@ -120,7 +97,6 @@ async fn serve(
     keeper: gpui::AnyWindowHandle,
 ) {
     let mut request = first;
-    // The windows and the screen that show now, and the last screen of this process.
     let mut shown: Option<(Shown, String)> = None;
     let mut last: Option<String> = None;
     loop {
@@ -155,7 +131,6 @@ async fn serve(
     }
 }
 
-/// The bounds of the content of the library window and of the window over it.
 fn bounds(cx: &mut AsyncApp, windows: &Shown) -> Vec<[f32; 4]> {
     let mut out = Vec::new();
     if let Ok(b) = windows
@@ -172,9 +147,7 @@ fn bounds(cx: &mut AsyncApp, windows: &Shown) -> Vec<[f32; 4]> {
     out
 }
 
-/// Prints the bounds again each time that they change, until they stay the same for
-/// `STEADY`. The last `CONTENT` line is the window over the library window, if the screen
-/// has one, as in `show`.
+/// The last `CONTENT` line is the window over the library window, if the screen has one.
 async fn settle_bounds(cx: &mut AsyncApp, windows: &Shown, screen: &str) {
     let tick = Duration::from_millis(250);
     let started = Instant::now();
@@ -194,8 +167,6 @@ async fn settle_bounds(cx: &mut AsyncApp, windows: &Shown, screen: &str) {
     }
 }
 
-/// Closes every window and resets the state that outlives a screen in the process, so that
-/// the next screen shows as in a new process.
 async fn clear(cx: &mut AsyncApp, keeper: gpui::AnyWindowHandle) {
     // A speaking screen (`lookup-phrase`) keeps a thread of the backend in `speak`.
     SPEECH_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -227,8 +198,6 @@ async fn clear(cx: &mut AsyncApp, keeper: gpui::AnyWindowHandle) {
         .await;
 }
 
-/// Waits for a request other than `handled`, and moves the pointer of GPUI to its spot
-/// each 500 ms meanwhile, as `capture THEME SCREEN` does after its bounds.
 async fn next_request(
     cx: &mut AsyncApp,
     control: &Path,
@@ -259,7 +228,6 @@ async fn next_request(
     }
 }
 
-/// The view of the window that never maps.
 struct Keeper;
 
 impl gpui::Render for Keeper {

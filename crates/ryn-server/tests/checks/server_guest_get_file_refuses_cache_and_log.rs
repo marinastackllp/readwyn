@@ -67,7 +67,6 @@ fn sec_guest_get_file_refuses_the_library_cache_and_log() {
     server.restart_tcp();
     let info = server.core().libraries().unwrap()[0].clone();
     let library = info.id.clone();
-    // Open the library, so that its SQLite cache exists.
     let _ = server
         .core()
         .list_books(&library, &ryn_api::BookQuery::default());

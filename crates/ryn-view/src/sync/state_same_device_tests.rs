@@ -1,8 +1,3 @@
-//! The same device keeps what the Sync screen shows of it when only its details change.
-//! The check for devices every two seconds finds other details of the same Kobo: otherwise
-//! the books that only the Kobo has leave the screen until the next load comes back, and
-//! the screen reader loses the focus on "Show".
-
 use super::*;
 use ryn_api::DeviceBookInfo;
 
@@ -37,8 +32,6 @@ fn contents() -> DeviceContents {
     }
 }
 
-/// The Kobo `id` with its contents loaded, the books that only it has shown, and the
-/// filter "Only books on" on.
 fn loaded(id: &str) -> SyncState {
     let mut sync = SyncState::default();
     let _ = sync.apply_detected_devices(vec![kobo(id, 28_800_000_000)], true);

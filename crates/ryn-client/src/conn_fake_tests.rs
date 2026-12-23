@@ -20,14 +20,11 @@ pub fn pinned(name: &str) -> Pinned {
     }
 }
 
-/// Runs TLS and sends the `ServerProof` of [`key`] for `server_id` on `stream`.
 pub fn tls(stream: TcpStream, server_id: &str) -> std::io::Result<(Side, Side)> {
     let config = tls::server_config(&key().ed25519_seed());
     tls::accept_with_proof(config, key(), server_id, stream).map(|(halves, _)| halves)
 }
 
-/// The greeting of the fake server `server_id` to a Mac that paired with it over TCP:
-/// the status `Paired`, not local. The Mac then proves its key with `Opening::Prove`.
 pub fn greeting(server_id: &str, server_name: &str) -> Greeting {
     Greeting {
         protocol: PROTOCOL,
@@ -42,8 +39,6 @@ pub fn greeting(server_id: &str, server_name: &str) -> Greeting {
     }
 }
 
-/// The key of a Mac that paired with the fake server `server_id`: its pinned key is
-/// [`key`], so the Mac sends Hello to the fake server and proves its own key.
 pub fn paired(server_id: &str) -> PairedKey {
     PairedKey {
         server_id: server_id.into(),

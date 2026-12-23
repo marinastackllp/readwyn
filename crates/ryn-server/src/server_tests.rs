@@ -3,12 +3,10 @@ use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 
-/// A folder of the user, as `user_socket_folder` gives it.
 const USER: &str = "/var/folders/56/abc/T";
 
 #[test]
 fn an_answer_that_does_not_serialize_is_an_error_not_a_panic() {
-    // JSON has no object key for a pair of numbers.
     let value = BTreeMap::from([((1u8, 2u8), 3u8)]);
     let (answer, out) = ok(value);
     let answer = answer.into_reply();
@@ -45,7 +43,7 @@ fn a_long_app_folder_puts_the_socket_in_the_folder_of_the_user() {
 #[cfg(unix)]
 #[test]
 fn in_the_sandbox_a_long_app_folder_puts_the_socket_in_the_container() {
-    // The App Sandbox does not allow /tmp. The container of the app is its home.
+    // The App Sandbox does not allow `/tmp`.
     let home = Path::new("/Users/admin/Library/Containers/com.readwyn.Readwyn/Data");
     let app = home.join("Library/Application Support/readwyn");
     let path = socket_path_in(&app, Some(home), Path::new(USER));

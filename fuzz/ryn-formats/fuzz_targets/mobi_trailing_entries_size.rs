@@ -2,8 +2,6 @@
 
 use libfuzzer_sys::fuzz_target;
 
-// The first two bytes are the extra data flags of the MOBI header; the rest is the text
-// record.
 fuzz_target!(|data: &[u8]| {
     if data.len() < 2 {
         return;

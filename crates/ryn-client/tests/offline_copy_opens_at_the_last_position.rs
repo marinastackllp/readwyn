@@ -1,9 +1,3 @@
-//! A book "Available offline" opens at the last position that the other Mac stored, and
-//! a page turn offline from there keeps the progress of the other Mac.
-//!
-//! Two Macs in one process, as in `tests/two_macs.rs`: Mac A holds the library, and Mac B
-//! pairs with it over TCP on 127.0.0.1.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -108,7 +102,6 @@ impl Mac {
     }
 }
 
-/// Mac A runs again on the port of `address`, after `a.server.release()`.
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
@@ -139,7 +132,6 @@ fn a_kept_book_opens_at_its_last_position_and_keeps_the_progress() {
     let (library, book) = a.library_with_books();
     b.pair_with(&a, Level::Reading);
 
-    // On the iMac, the reader reads the book far: the last chapter.
     let reader = a.client.open_reader(&library, book).unwrap();
     let far = ReadingPosition {
         chapter: reader.chapters.last().unwrap().clone(),
@@ -159,8 +151,6 @@ fn a_kept_book_opens_at_its_last_position_and_keeps_the_progress() {
         "the iMac stored progress: {before:?}"
     );
 
-    // On the MacBook, the reader makes the book "Available offline" for a trip.
-    // The kept book has its EPUB, its details, and its last position.
     b.client
         .list_books(&library, &BookQuery::default())
         .unwrap();
@@ -168,12 +158,9 @@ fn a_kept_book_opens_at_its_last_position_and_keeps_the_progress() {
         .set_available_offline(&library, book, true)
         .unwrap();
 
-    // The iMac is away. The MacBook opens the kept book.
     let address = a.address();
     a.server.release();
     let copy = b.client.open_reader(&library, book).unwrap();
-    // The reader shows the page where the copy opens and turns one page from it, as the
-    // reader of `ryn-view` does: a book without a position opens at its first chapter.
     let turned = match &copy.position {
         Some(p) => ReadingPosition {
             chapter: p.chapter.clone(),
@@ -189,7 +176,6 @@ fn a_kept_book_opens_at_its_last_position_and_keeps_the_progress() {
         .unwrap();
     b.client.close_reader(&library, book).unwrap();
 
-    // The iMac is back: the queue goes there.
     let again = restart(&a, &address);
     assert_eq!(
         b.client.check_connection().unwrap().state,

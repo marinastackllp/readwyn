@@ -1,7 +1,3 @@
-//! "Import from calibre" opens over a sheet of the library that shows: from the menu File,
-//! and from Settings, which is another window. If the import goes into another library, the
-//! window shows that library, and the sheets of the library before close.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -11,8 +7,6 @@ use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// Two libraries, which both have the shelf by hand "Favorites", and a calibre library with
-/// one book.
 pub fn two_libraries() -> Fake {
     let mut fake = Fake::new(numbered_books(3));
     fake.libraries.push(library("work", "Work library"));
@@ -38,8 +32,6 @@ pub fn two_libraries() -> Fake {
     fake
 }
 
-/// Opens the import sheet, chooses the library at `index` of "Import into", and clicks
-/// "Import".
 pub fn import_into(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, index: usize) {
     update(view, vcx, |v, _, cx| v.import_calibre(None, cx));
     settle(vcx);
@@ -71,7 +63,6 @@ fn an_import_into_another_library_closes_the_sheet_of_a_shelf() {
     update(&view, vcx, |v, _, cx| v.edit_hand_shelf("Favorites", cx));
     import_into(&view, vcx, 1);
     shows(&view, vcx, "work");
-    // "Delete shelf" of the sheet would act on the shelf of the same name in "work".
     update(&view, vcx, |v, _, cx| v.delete_smart_shelf(cx));
     assert_eq!(
         *removed.lock().unwrap(),
@@ -99,7 +90,6 @@ fn an_import_into_another_library_closes_edit_details() {
     assert!(view.read_with(vcx, |v, _| v.edit_form().is_none()));
 }
 
-/// The library does not change: the sheet and its input stay.
 #[test]
 fn an_import_into_the_library_that_shows_keeps_the_sheet_of_a_shelf() {
     let mut cx = TestAppContext::single();

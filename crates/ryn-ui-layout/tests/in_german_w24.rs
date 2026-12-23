@@ -1,11 +1,3 @@
-//! The offer of a voice over the pages in German: the fault W24 of the review of the
-//! Windows captures. The German note of the offer took three lines on Windows, where
-//! Linux had two, and the offer grew up over the last line of the page. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
-//! Each test sets German at its start: the call is a no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter.
-
 mod common;
 
 use common::*;
@@ -25,8 +17,6 @@ fn in_german() {
     );
 }
 
-/// The offer of the natural voice of English, which adds four languages: its note is the
-/// longest note of an offer.
 fn natural_voice() -> ListenOffer {
     ListenOffer::Download(VoicePack {
         id: "natural".into(),
@@ -38,10 +28,6 @@ fn natural_voice() -> ListenOffer {
     })
 }
 
-/// W24. The offer of a voice never covers the text of the pages, whatever the count of
-/// the lines of its note: the pages keep a room under their text as tall as the offer
-/// needs. Its bottom stays over the line of the footer, and its top under the top bar
-/// (`ReaderListenOffer.dc.html`).
 #[test]
 fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear_in_german() {
     in_german();
@@ -67,8 +53,6 @@ fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear_in_german() {
                 r.layout(r.model.place.spread.chapter).expect("the layout"),
             )
         });
-        // The room of the text that the pages were laid out for, and the lines that they
-        // draw in it.
         let text_bottom = f(spread.top()) + g.page_height - g.margin_bottom;
         assert!(
             f(offer.top()) + 0.5 >= text_bottom,
@@ -86,7 +70,6 @@ fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear_in_german() {
                 "{width} px: the offer {offer:?} covers a line that ends at {line_bottom}"
             );
         }
-        // The line of the footer starts 18 px under the top of the footer.
         let line_top = height - ryn_view::reader::geometry::FOOTER_HEIGHT + 18.;
         assert!(
             f(offer.bottom()) <= line_top + 0.5,
@@ -99,8 +82,6 @@ fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear_in_german() {
     }
 }
 
-/// W24. The room that the offer took goes back to the text when the offer closes: the
-/// player bar (48 px) fits the room under the text of the design.
 #[test]
 fn the_pages_take_back_the_room_of_the_offer() {
     in_german();
@@ -126,11 +107,6 @@ fn the_pages_take_back_the_room_of_the_offer() {
     assert_eq!(after, before);
 }
 
-/// The offer of a voice is as wide as its text needs, up to the room between the margins
-/// of 72 px, not 760 px at most: in a window of the usual size its German note keeps few
-/// enough lines for the room under the text, and the pages keep their layout when the
-/// offer opens (`ReaderListenOffer.dc.html`). Only a narrow window needs the room of
-/// `with_offer_room`.
 #[test]
 fn the_offer_of_a_voice_takes_the_width_it_needs_in_german() {
     in_german();

@@ -1,15 +1,3 @@
-//! "Fetch missing details": the bulk fetch of the Missing details check, a job of the kind
-//! `FetchDetails`.
-//!
-//! The run is a job, as "Find better covers". It asks the metadata sources about one book at a
-//! time, at most 1 request per second to Open Library (`better_covers::PACE`). For each book it
-//! keeps only the values of the fields that count and that the book has no value in. A found cover
-//! goes into the cache folder `found-covers`. Nothing changes in the library until the user applies
-//! the review; the review writes the records that a save of Edit details writes.
-//!
-//! "Fetch details" of one book asks the metadata sources without a pace: `fetch_metadata` writes
-//! the changes at once, and `lookup_metadata` gives them to the Edit details sheet.
-
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -36,25 +24,17 @@ struct Run {
     found: FoundDetails,
 }
 
-/// The runs of "Fetch missing details" since the core started, by job.
 #[derive(Default)]
 pub(crate) struct Runs(Mutex<HashMap<JobId, Arc<Mutex<Run>>>>);
 
-/// What a run needs of the core, without a borrow of it.
 struct Context {
     store: Arc<StoreLock>,
     paced: Paced,
     cache_root: PathBuf,
     thumbs: PathBuf,
-    /// The detail of a book (`DetailsHost::detail_reader`).
     detail: fn(&Store, BookId) -> ApiResult<BookDetail>,
 }
 
-/// The query of a fetch about the book `detail`, for one book (`fetch_merged_from`,
-/// `fetch_taller_cover_of`) and for many books ("Fetch missing details", "Find better covers").
-/// The sources search with the title and the authors of `typed` (the edit details sheet), else
-/// with the stored ones; a blank typed title searches with the stored title. The identifiers are
-/// the stored ones.
 pub(crate) fn query_of(
     detail: &BookDetail,
     typed: Option<&ryn_api::FetchQuery>,
@@ -69,8 +49,6 @@ pub(crate) fn query_of(
     }
 }
 
-/// The value of `field` in what the sources found, if they have one. Publisher,
-/// published date, and language: the sources give none.
 fn value_of(
     field: DetailField,
     merged: &ryn_metadata::Merged,
@@ -121,8 +99,6 @@ impl Context {
             .unwrap_or_else(|| id.to_owned())
     }
 
-    /// Looks at one book: the values of its missing fields, or the title and the reason
-    /// that it stays. A fault of the network gives [`Stay::Fault`].
     fn look(
         &self,
         book: BookId,
@@ -169,7 +145,6 @@ impl Context {
             });
         }
         if fields.is_empty() {
-            // A source that failed could have had a value.
             let reason = match errors.is_empty() {
                 true => DetailsKept::NoValues,
                 false => DetailsKept::Failed(why()),
@@ -189,8 +164,6 @@ impl Context {
     }
 }
 
-/// Runs "Fetch missing details" on `books`, one at a time, from the book at `start`. It
-/// stops after the current book if the job is stopped.
 fn run(
     slot: &Slot,
     context: &Context,
@@ -222,7 +195,6 @@ fn run(
                 reason,
             }),
             Err(Stay::Fault(fault)) => {
-                // The values that the run found before the fault stay for the review.
                 slot.finish(JobState::Failed, Some(fault.message()));
                 return;
             }
@@ -239,10 +211,6 @@ fn run(
     slot.finish(JobState::Done, None);
 }
 
-/// The found cover of `change`, checked: the bytes of its file in the cache folder, with
-/// the origin of its source. A change without a found cover, or whose file is gone
-/// ([`read_found`]), gives `None`. This reads and decodes the file, so it runs without the
-/// library lock.
 fn found_cover(change: &DetailsChange) -> ApiResult<Option<CoverImage>> {
     for found in &change.fields {
         if let (FoundValue::Cover { file, .. }, DetailField::Cover) = (&found.value, found.field) {
@@ -259,15 +227,11 @@ fn found_cover(change: &DetailsChange) -> ApiResult<Option<CoverImage>> {
     Ok(None)
 }
 
-/// The edit of the ticked `fields` of `change`. The cover is not in the edit: the caller
-/// stores it first ([`found_cover`], `details::store_cover`) and gives it to
-/// `details::edit_events_with_cover`. A ticked cover still names its source.
+/// The edit does not hold a ticked cover, but it names the source of the cover.
 fn edit_of(change: &DetailsChange, fields: &[DetailField]) -> ApiResult<BookEdit> {
     let mut edit = BookEdit::default();
     for found in change.fields.iter().filter(|f| fields.contains(&f.field)) {
         match (&found.value, found.field) {
-            // The review shows the description as plain text. It is stored as the HTML of
-            // that text, as a fetch stores it: a "<" of the text stays text, never markup.
             (FoundValue::Text(text), DetailField::Description) => {
                 edit.description = Some(ryn_metadata::text_html(text))
             }
@@ -286,7 +250,6 @@ fn edit_of(change: &DetailsChange, fields: &[DetailField]) -> ApiResult<BookEdit
     Ok(edit)
 }
 
-/// The health rows of the library, by book ID.
 fn health_rows(store: &ryn_store::Store) -> ApiResult<HashMap<u64, ryn_store::HealthRow>> {
     Ok(store
         .cache()
@@ -315,9 +278,6 @@ impl dyn DetailsHost + '_ {
         Ok(job)
     }
 
-    /// Runs "Fetch missing details" of `slot` on its own thread, from the book after the
-    /// books done (`Job::done`), with what the run found so far. The run can move to
-    /// another core, which goes on with it here.
     pub fn continue_fetch_details(
         &self,
         slot: Arc<Slot>,
@@ -378,9 +338,6 @@ impl dyn DetailsHost + '_ {
         Ok(self.details_run(job)?.lock().found.clone())
     }
 
-    /// Stores the ticked fields of the run, in one write. A field that got a value since
-    /// the run keeps it; a book removed since the run is left out, and so is a cover whose
-    /// file is gone.
     pub fn apply_found_details_of(&self, job: JobId, picks: &[FieldPick]) -> ApiResult<u32> {
         let run = self.details_run(job)?;
         let running = self
@@ -398,8 +355,7 @@ impl dyn DetailsHost + '_ {
         for pick in picks {
             ticked.entry(pick.book).or_default().push(pick.field);
         }
-        // The ticked covers that are still missing are read, checked (a decode), and stored
-        // as blobs without the library lock. The write below checks each field again.
+        // Read, check, and store the covers without the library lock.
         let (blobs, cover_books) = self.with_store(&library, |store| {
             let rows = health_rows(store)?;
             let books: Vec<BookId> = changes
@@ -436,8 +392,6 @@ impl dyn DetailsHost + '_ {
                 let Some(row) = rows.get(&change.book.0) else {
                     continue;
                 };
-                // A cover whose file is gone, or that got missing only after the covers were
-                // stored, has no blob: it stays out of this write.
                 let cover = covers.get(&change.book).cloned();
                 let fields: Vec<DetailField> = fields
                     .iter()
@@ -478,9 +432,6 @@ impl dyn DetailsHost + '_ {
 }
 
 impl dyn DetailsHost + '_ {
-    /// "Fetch details" of one book (`Backend::fetch_metadata`). The changes go into the
-    /// library at once, without a review, so a description and genres that the book has stay:
-    /// the fetch writes them only if the book has none.
     pub fn fetch_metadata(&self, library: &LibraryId, book: BookId) -> ApiResult<FetchReport> {
         let merged = self.fetch_merged(library, book)?;
         self.with_store(library, |store| {
@@ -495,7 +446,6 @@ impl dyn DetailsHost + '_ {
                 });
                 changed.push("description".to_owned());
             }
-            // A page count from a word count or from calibre stays.
             if current.page_count.is_none() && merged.page_count.is_some() {
                 events.push(Event::PageCountSet {
                     book,
@@ -505,7 +455,6 @@ impl dyn DetailsHost + '_ {
                 // Not UI text: the key of a changed field; ryn-view gives its words (book::actions::field_words).
                 changed.push("page count".to_owned());
             }
-            // Genres go to the genre field. Metadata fetch never adds tags.
             if current.genres.is_empty() && !merged.genres.is_empty() {
                 events.push(Event::GenresSet {
                     book,
@@ -513,8 +462,6 @@ impl dyn DetailsHost + '_ {
                 });
                 changed.push("genres".to_owned());
             }
-            // A fetch never replaces a cover that the user chose, and replaces another
-            // cover only with a taller one.
             let now = better_covers::Current::of(store, current.row.cover_path.as_deref(), book)?;
             if let Some(cover) = merged.cover.as_ref().filter(|c| now.takes(c.height)) {
                 let blob = store
@@ -541,8 +488,6 @@ impl dyn DetailsHost + '_ {
                     changed.push(format!("{scheme} identifier"));
                 }
             }
-            // The Details tab names the sources and the date of a fetch that changed the
-            // book.
             if !events.is_empty() {
                 events.push(Event::MetadataFetched {
                     book,
@@ -558,7 +503,6 @@ impl dyn DetailsHost + '_ {
         })
     }
 
-    /// The fetch of the Edit details sheet (`Backend::lookup_metadata`).
     pub fn lookup_metadata(
         &self,
         library: &LibraryId,
@@ -567,8 +511,6 @@ impl dyn DetailsHost + '_ {
     ) -> ApiResult<MetadataLookup> {
         let merged = self.fetch_merged_from(library, book, None, query)?;
         let mut lookup = details::lookup(merged, |id| self.source_name(id));
-        // "Fetch details" proposes the fetched cover only if the book has no cover, or if
-        // the fetched cover is taller and the user did not choose the current cover.
         let current = self.current_cover(library, book)?;
         if lookup
             .cover
@@ -583,8 +525,6 @@ impl dyn DetailsHost + '_ {
         Ok(lookup)
     }
 
-    /// "Fetch a cover" (`CoverSource::Fetch`, `CoverSource::FetchFrom`): the cover that every
-    /// source, or only the source with the ID `only`, gives.
     pub fn fetch_cover(
         &self,
         library: &LibraryId,
@@ -592,8 +532,7 @@ impl dyn DetailsHost + '_ {
         only: Option<&str>,
         query: Option<&ryn_api::FetchQuery>,
     ) -> ApiResult<CoverImage> {
-        // "Fetch a cover" always shows the fetched cover, with the size of the stored
-        // cover; the user decides.
+        // Give the cover also if it is not taller: the user decides.
         let merged = self.fetch_merged_from(library, book, only, query)?;
         let mut image = details::lookup(merged, |id| self.source_name(id))
             .cover
@@ -608,7 +547,6 @@ impl dyn DetailsHost + '_ {
         Ok(image)
     }
 
-    /// The cover of `book` as a fetch sees it: its file, its size, and its origin.
     pub(crate) fn current_cover(
         &self,
         library: &LibraryId,
@@ -620,16 +558,10 @@ impl dyn DetailsHost + '_ {
         })
     }
 
-    /// What every metadata source knows about a book. The network calls run without the
-    /// library lock.
     fn fetch_merged(&self, library: &LibraryId, book: BookId) -> ApiResult<ryn_metadata::Merged> {
         self.fetch_merged_from(library, book, None, None)
     }
 
-    /// What the metadata sources know about a book: every source, or only the source with
-    /// the ID `only`. They search with the title and the authors of `typed` (the edit
-    /// details sheet), else with the stored ones; a blank typed title searches with the
-    /// stored title. The identifiers are the stored ones.
     fn fetch_merged_from(
         &self,
         library: &LibraryId,
@@ -652,13 +584,8 @@ impl dyn DetailsHost + '_ {
                 only.unwrap_or_default()
             )));
         }
-        // A fault of the network fails the whole fetch (`ryn_metadata::fetch_each`): the
-        // book stays as it was, and the user reads the message of the fault.
         let (merged, errors) = ryn_metadata::fetch_each(&sources, self.http().as_ref(), &query)
             .map_err(|e| fetch_errors::metadata_error(&e))?;
-        // A source that does not answer is `ErrorKind::Other` (`fetch_errors::fetch_error`):
-        // `ErrorKind::Network` is the loss of the server, and a client would take the server
-        // for unreachable.
         if merged.sources_used.is_empty() && !errors.is_empty() {
             return Err(fetch_errors::fetch_error(&sources, &merged, &errors));
         }

@@ -1,40 +1,27 @@
-//! The text of the room signs and of the directories.
-//!
-//! The input is abstract: the places in walking order (the rooms of the grand hall, or
-//! the runs of bays of the gallery library), each with the runs of genres that stand in
-//! it. The layout of a tier makes the places; this module only writes their text.
-
 use ryn_api::Genre;
 
 use crate::fold::fold;
 
-/// A sign line and a directory line hold at most this many characters.
 pub const LINE_CHARS: usize = 40;
 pub const SIGN_LINES: usize = 3;
 
-/// The books of one genre that stand in one place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub genre: Genre,
-    /// The sort name ([`crate::order::sort_name`]) of the first book of the run.
     pub first: String,
-    /// The sort name of the last book of the run.
     pub last: String,
 }
 
-/// A room of the grand hall, or a run of bays of the gallery library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
-    /// The floor, 0 for the ground floor.
     pub floor: usize,
-    /// The runs in shelf order. A place without runs is a reading room.
+    /// A place without runs is a reading room.
     pub runs: Vec<Run>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunLabel {
     pub genre: Genre,
-    /// The author range, for a genre that spans more than one place: "A–Kh".
     pub range: Option<String>,
 }
 
@@ -70,8 +57,6 @@ pub fn short_label(genre: Genre) -> &'static str {
     }
 }
 
-/// The first letter of a name in upper case, without its accent, and the second letter
-/// in lower case if `two`.
 fn initial(name: &str, two: bool) -> String {
     let mut letters = fold(name)
         .chars()
@@ -88,11 +73,6 @@ fn initial(name: &str, two: bool) -> String {
     out
 }
 
-/// The labels of the runs of each place. A genre that spans more than one place shows
-/// the range of the surnames in each place: the first letter of the first surname and of
-/// the last surname. Where one letter does not tell two neighbouring places apart (the
-/// last surname of one place and the first of the next start with the same letter), both
-/// show two letters: "Science fiction A–Kh", "Science fiction Kh–Z".
 pub fn run_labels(places: &[Place]) -> Vec<Vec<RunLabel>> {
     let spans = |genre: Genre| {
         places
@@ -138,8 +118,6 @@ pub fn run_labels(places: &[Place]) -> Vec<Vec<RunLabel>> {
         .collect()
 }
 
-/// Packs parts into lines of at most [`LINE_CHARS`], joined by " · ". `None` if they need
-/// more than `max_lines` lines.
 fn pack(parts: &[String], max_lines: usize) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
     for part in parts {
@@ -154,10 +132,6 @@ fn pack(parts: &[String], max_lines: usize) -> Option<Vec<String>> {
     (lines.len() <= max_lines).then_some(lines)
 }
 
-/// The lines of the sign of one place, at most three. If the labels do not fit with the
-/// full names of the genres, they use the short names; if they still do not fit, the sign
-/// names the first and the last run: "Arts & culture" and "→ Reference & learning".
-/// A reading room has the sign "Reading room".
 pub fn sign_lines(labels: &[RunLabel]) -> Vec<String> {
     let (Some(first), Some(last)) = (labels.first(), labels.last()) else {
         return vec![ryn_text::text!("library3d-sign-reading-room").to_owned()];
@@ -171,9 +145,6 @@ pub fn sign_lines(labels: &[RunLabel]) -> Vec<String> {
     vec![first.text(false), format!("→ {}", last.text(false))]
 }
 
-/// The genres of a directory line. All names if they fit in [`LINE_CHARS`] ("Young adult
-/// · Children’s"), else the short names ("Poetry · Drama · Comics · Manga"), else the
-/// first and the last genre ("Science & technology → Reference").
 pub fn genres_text(genres: &[Genre]) -> String {
     let fits = |s: &String| s.chars().count() <= LINE_CHARS;
     let join = |names: Vec<&str>| names.join(" · ");
@@ -196,40 +167,26 @@ pub fn genres_text(genres: &[Genre]) -> String {
         .unwrap_or_else(|| format!("{} → {}", short_label(a), short_label(b)))
 }
 
-/// One line of a directory. A click on it glides the user to `target`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectoryLine {
-    /// The room numbers: "13–17", "34".
     pub rooms: String,
-    /// The genres, or "Reading rooms".
     pub text: String,
-    /// The author ranges of the genres that span rooms (the directory of a floor only):
-    /// "Mo–Z · A–Ha".
     pub range: Option<String>,
-    /// The index of the place to glide to: the first room of the line.
     pub target: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FloorDirectory {
     pub floor: usize,
-    /// "Ground floor", "First floor".
     pub name: String,
-    /// The rooms with books: "Rooms 1–30".
     pub rooms: String,
-    /// The line under the title of the directory at the stair: "Rooms 31–44 · reading
-    /// rooms 45–60".
     pub subtitle: String,
-    /// The lines of the floor in the directory at the entrance: runs of rooms, then the
-    /// reading rooms.
     pub entrance_lines: Vec<DirectoryLine>,
-    /// The lines of the directory at the stair: one line for each room with books.
     pub room_lines: Vec<DirectoryLine>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Directory {
-    /// "60,214 books · two floors".
     pub subtitle: String,
     pub floors: Vec<FloorDirectory>,
 }
@@ -238,7 +195,6 @@ pub fn floor_name(floor: usize) -> String {
     ryn_text::text!("library3d-floor", floor = floor)
 }
 
-/// A count with a thousands separator: "60,214".
 pub fn count_text(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -251,7 +207,6 @@ pub fn count_text(n: usize) -> String {
     out
 }
 
-/// The line of the reading rooms of a floor in the directory at the entrance, for `n` rooms.
 pub fn reading_line(n: usize) -> &'static str {
     if n == 1 {
         ryn_text::text!("library3d-directory-reading-room")
@@ -260,7 +215,6 @@ pub fn reading_line(n: usize) -> &'static str {
     }
 }
 
-/// True for the line of the reading rooms of a floor ([`reading_line`]).
 pub fn is_reading_line(text: &str) -> bool {
     text == reading_line(1) || text == reading_line(2)
 }
@@ -273,30 +227,11 @@ fn room_span(first: usize, last: usize) -> String {
     }
 }
 
-/// The genre of a line of the entrance merges into the line before it only if the line
-/// then spans at most this many rooms, or if the genre stands only in the last room of the
-/// line.
 pub const MERGED_ROOMS: usize = 4;
-/// A genre that spans more rooms than this on a floor has a line of its own.
 pub const SMALL_GENRE_ROOMS: usize = 2;
 
-/// The directories of the grand hall. `places` are the rooms in walking order, rooms
-/// with books first; the number of a room is its position in the list plus 1.
-///
-/// The directory at the entrance lists each floor in runs of rooms. Each genre starts a
-/// line, and a small genre joins the line before it:
-///
-/// - the genre is of the same family as the line;
-/// - the genre spans at most 2 rooms of the floor;
-/// - the genre starts in the last room of the line or in the room after it;
-/// - the line then spans at most 4 rooms, unless the genre stands only in the last room
-///   of the line.
-///
-/// The rooms of two lines can overlap by one room: a room holds the end of one genre and
-/// the start of the next. The reading rooms of a floor share one line.
-///
-/// The directory at the stair of each floor has one line for each room with books, with
-/// the author ranges of the genres that span rooms.
+/// `places` are the rooms in walking order, rooms with books first. The number of a room is its
+/// position plus 1.
 pub fn directory(places: &[Place], book_count: usize) -> Directory {
     let labels = run_labels(places);
     let floor_count = places.iter().map(|p| p.floor + 1).max().unwrap_or(1);
@@ -386,9 +321,7 @@ pub fn directory(places: &[Place], book_count: usize) -> Directory {
     Directory { subtitle, floors }
 }
 
-/// The lines of the rooms with books of one floor in the directory at the entrance.
 fn entrance_runs(places: &[Place], stocked: &[usize]) -> Vec<DirectoryLine> {
-    // The span of each genre on this floor: (genre, first room, last room).
     let mut spans: Vec<(Genre, usize, usize)> = Vec::new();
     for &i in stocked {
         for run in &places[i].runs {

@@ -1,15 +1,9 @@
-//! A disk error in the read of the old file of a book stops the send: the old file is never
-//! taken as a file that does not open as an EPUB. A folder of the Kobo that does not read
-//! stops a removal: it is never a book that is gone.
-
 use super::*;
 use ryn_device::files::test_faults;
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::kobo::{KoboBook, write_device};
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
-/// The bytes of an archive whose reads before the byte `from` fail with a disk error: the
-/// end of the archive (its central directory) reads, and the entries do not.
 struct FailingStart {
     bytes: Cursor<Vec<u8>>,
     from: u64,
@@ -46,7 +40,6 @@ fn a_disk_error_in_the_read_of_an_entry_is_an_error() {
         ryn_api::fault::Fault::of_device_io(&error).is_some(),
         "{error}"
     );
-    // An archive that reads whole has its entries, and bytes that are no archive have none.
     assert!(entries(Cursor::new(epub)).unwrap().is_some());
     assert!(
         entries(Cursor::new(b"no archive".to_vec()))
@@ -62,14 +55,13 @@ fn a_removal_stops_when_the_folder_of_the_book_does_not_read() {
     write_device(&root.path().join("KOBOeReader"), &[dune]);
     let device = crate::detect(root.path()).remove(0);
     let books = device.mount.join("Books");
-    // The name in another letter case on the device: the lookup reads the folder.
     fs::rename(
         books.join("Herbert - Dune.kepub.epub"),
         books.join("herbert - dune.kepub.epub"),
     )
     .unwrap();
-    // A volume that ignores case (APFS, FAT) finds the file under the name of the book
-    // itself: the lookup reads no folder, so the fault of the folder does not apply.
+    // A volume that ignores case (APFS, FAT) finds the file without a read of the folder, so the
+    // fault of the folder does not apply.
     let ignores_case = books.join("Herbert - Dune.kepub.epub").exists();
     {
         let _fault = test_faults::fail_reads_of(&books);
@@ -79,7 +71,5 @@ fn a_removal_stops_when_the_folder_of_the_book_does_not_read() {
             assert!(error.fault().is_some(), "{error}");
         }
     }
-    // The removal stops before it deletes the file: the name of the file is not the name
-    // that the Kobo database holds.
     assert!(books.join("herbert - dune.kepub.epub").is_file());
 }

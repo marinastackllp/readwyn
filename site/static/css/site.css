@@ -1,10 +1,3 @@
-/* Option 2.3: option 2.2 with the Contents spread of option 2 after the overview. "Folio" in the default theme of the app, with the copy of the editor's review: the site reads like a book that
-   the Readwyn reader sets. A page of --reader-page with --sh-page on the --reader-ground,
-   one column of Literata, and the captures as plates. Accent: cobalt, the default accent.
-   The landing page opens with an overview ("What Readwyn does") and groups its chapters
-   in three parts: the library, the reader, and Kobo and other computers. The book look
-   comes from the type, the numerals, and the ornaments; no text says "plate" or "chapter". */
-
 :root {
   --measure: 640px;
   --plate: 1040px;
@@ -46,7 +39,6 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .skip:focus { top: 16px; }
 
-/* The page sheet */
 .sheet {
   width: min(1200px, 100% - 64px);
   margin: 48px auto 64px;
@@ -56,7 +48,6 @@ a:hover { text-decoration-thickness: 2px; }
   box-shadow: var(--sh-page);
 }
 
-/* The running header: the title of the book at the left, the way on at the right. */
 .running {
   display: flex;
   align-items: baseline;
@@ -79,7 +70,6 @@ a:hover { text-decoration-thickness: 2px; }
 .running nav a:hover { text-decoration: underline; }
 .running nav a[aria-current] { color: var(--reader-ink); }
 
-/* Small caps labels in the book face */
 .label {
   font-family: var(--font-book);
   font-variant-caps: all-small-caps;
@@ -91,7 +81,6 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .label .num { color: var(--accent-ink); font-variant-caps: normal; font-size: .82em; letter-spacing: .04em; }
 
-/* The title page */
 .title-page {
   text-align: center;
   padding: 104px 0 24px;
@@ -126,7 +115,6 @@ h1 {
 }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 40px; }
 
-/* Buttons (Quire .btn, .btn-primary, .btn-lg) */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -152,7 +140,6 @@ h1 {
 .btn-primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); }
 .btn svg { flex: none; }
 
-/* Plates: the captures, wider than the text */
 .plate { margin: 64px auto; max-width: var(--plate); min-width: 0; }
 .plate.mid { max-width: 780px; }
 .plate.narrow { max-width: 780px; }
@@ -184,8 +171,6 @@ h1 {
 }
 .plates .plate { margin: 0; }
 
-/* A lead plate and a detail: the detail is a tall crop of another capture, larger than the
-   lead, as a book sets an enlarged detail beside a plate. */
 .plates.lead {
   grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
   align-items: end;
@@ -201,7 +186,6 @@ h1 {
 
 .title-page + .plate, .hero-plate { margin-top: 80px; margin-bottom: 0; }
 
-/* Ornament between parts */
 .orn {
   display: flex;
   align-items: center;
@@ -213,7 +197,6 @@ h1 {
 .orn::before, .orn::after { content: ""; width: 72px; height: 1px; background: var(--ctrl-line); }
 .orn i { display: block; width: 7px; height: 7px; background: var(--accent); transform: rotate(45deg); }
 
-/* Contents */
 .contents { padding: 96px 0 24px; }
 .contents h2 { text-align: center; }
 .toc { list-style: none; margin: 0 auto; padding: 0; max-width: var(--measure); }
@@ -255,7 +238,6 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Chapters */
 .chapter { padding-top: 88px; scroll-margin-top: 24px; }
 .chapter > .orn { margin-bottom: 76px; }
 .ch-head { text-align: center; margin: 0 auto 40px; max-width: 760px; }
@@ -287,7 +269,6 @@ h3 {
   .text p { hyphens: auto; -webkit-hyphens: auto; }
 }
 
-/* The drop cap and the small capitals of the first words */
 .drop::first-letter {
   color: var(--accent);
   font-weight: 500;
@@ -300,7 +281,6 @@ h3 {
 }
 .sc { font-variant-caps: all-small-caps; letter-spacing: .05em; font-size: 1.04em; }
 
-/* The end of the book */
 .colophon-foot {
   margin-top: 136px;
   padding: 64px 0 72px;
@@ -317,7 +297,6 @@ h3 {
 .colophon-foot .ver { color: var(--reader-ink); font-weight: 500; }
 .colophon-foot .links { margin-top: 10px; }
 
-/* Code */
 code {
   font-family: var(--font-ui);
   font-size: .8em;
@@ -347,7 +326,6 @@ pre.cmd {
 pre.cmd code { all: unset; }
 pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none; }
 
-/* The download page: the colophon */
 .dl-title { padding-bottom: 8px; }
 .dl-title .lockup-hero { margin-bottom: 64px; }
 .dl-title h1 { font-size: clamp(36px, 4.4vw, 60px); }
@@ -460,7 +438,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   background: var(--accent);
 }
 
-/* Narrow screens: the sheet fills the width */
 @media (max-width: 1000px) {
   .sheet { width: calc(100% - 32px); margin: 16px auto 32px; }
 }
@@ -501,7 +478,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .mac img { width: 96px; height: 96px; }
   .mac .btn { width: 100%; }
 
-  /* The file tables become stacked rows. */
   .files thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .files, .files tbody { display: block; }
   .files caption { display: block; }
@@ -526,8 +502,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 .contents.parts { padding-top: 72px; }
 .parts .toc .p { font-size: 12.5px; letter-spacing: .02em; }
 
-/* The title spread: the frontispiece on the verso, the title page on the recto, with the
-   soft fold of the reader's spread between them. */
 .spread-hero {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -582,7 +556,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .plate.frontis { max-width: none; }
 }
 
-/* The chapter opener: a large roman numeral in the accent, the chapter in words, the title. */
 .ch-num {
   font-family: var(--font-book);
   font-weight: 400;
@@ -599,8 +572,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .opener { margin-bottom: 30px; }
 }
 
-/* Dark: the reader's dark page on its ground, as the app draws it, with a lit top edge on
-   the sheet and plates with a visible edge. */
 @media (prefers-color-scheme: dark) {
   .sheet {
     box-shadow: var(--sh-page), inset 0 1px 0 color-mix(in srgb, var(--reader-ink) 10%, transparent);
@@ -619,8 +590,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .plate img { box-shadow: 0 1px 0 var(--ctrl-line), 0 -1px 0 var(--ctrl-line); }
 }
 
-/* Phone: the plates become close crops (4:5) on the part of each capture that shows the
-   feature, at about twice the scale of the whole capture. The settings screens stay whole. */
 @media (max-width: 600px) {
   .plate:not(.whole):not(.frontis) img {
     aspect-ratio: 4 / 5;
@@ -633,8 +602,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .plates { gap: 36px; }
 }
 
-/* The download page: three catalogue cards, one for each part, with the accent margin rule
-   of a library catalogue card. The Mac card is the whole Mac part. */
 .dl-title { padding-top: 56px; }
 .dl-title .lockup-hero { margin-bottom: 40px; }
 .editions {
@@ -713,7 +680,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .card-formats span { font-size: 28px; }
 }
 
-/* The marks of the Readwyn reader, in the text of the book (quire.css, "The reader"). */
 .text mark {
   color: inherit;
   border-radius: 2px;
@@ -731,8 +697,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 .text .mk-look { background: var(--accent-wash); box-shadow: inset 0 -2px 0 var(--accent); }
 .nm { display: inline-block; vertical-align: super; width: 12px; height: 12px; margin-left: 2px; color: var(--reader-ink-2); }
 
-/* The parts of the download page: a wider measure for the packages and the steps. The
-   packages are grouped by system, as an index groups its entries under a letter. */
 .wide { max-width: 860px; margin: 0 auto; min-width: 0; }
 .wide h3 { margin-top: 64px; }
 .files { margin-top: 40px; }
@@ -821,7 +785,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 }
 .files tr.grp th, .files tr.grp th:last-child { text-align: left; padding-right: 0; }
 
-/* The contents as a second spread: the title on the verso, the list on the recto. */
 .spread-toc {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -876,7 +839,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 }
 .toc-head .label { text-wrap: balance; max-width: 17em; }
 
-/* The end of the book: three lozenges, the way to the download, and the colophon. */
 .nw { white-space: nowrap; }
 .finis { text-align: center; padding-top: 120px; }
 .lozenges { display: flex; gap: 18px; justify-content: center; }
@@ -905,7 +867,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .colophon-foot { margin-top: 88px; }
 }
 
-/* Chapter titles are h3 under the part titles; the subheads of a chapter are h4. */
 .ch-title {
   font-family: var(--font-book);
   font-weight: 500;
@@ -926,9 +887,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   margin: 56px 0 12px;
 }
 
-/* The argument: what Readwyn does as a whole, before any chapter. Three columns, one for
-   each part, in the order a book goes through the app; an arrow joins them. Each column
-   is also the contents of its part. */
 .argument { padding-top: 120px; scroll-margin-top: 24px; }
 .arg-head { text-align: center; max-width: 860px; margin: 0 auto 72px; }
 .arg-head h2 {
@@ -1030,7 +988,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   color: var(--accent-ink);
 }
 
-/* A part title: a band across the sheet, as the half-title of a part in a book. */
 .part-group { scroll-margin-top: 24px; }
 .part-title {
   margin: 144px calc(-1 * var(--pad)) 0;
@@ -1091,7 +1048,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .chapter h4 { font-size: 21px; margin-top: 44px; }
 }
 
-/* A part band holds only its title. */
 .part-title { padding: 92px var(--pad) 88px; }
 .part-title h2 { margin-top: 0; }
 .notes.cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1100,9 +1056,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 .pm-h { margin-top: 26px; }
 @media (max-width: 600px) { .pm-h { margin-top: 22px; } }
 
-/* The Contents spread of option 2, after the overview: the title on the verso, the
-   chapters on the recto in their three parts. Each leader runs to the chapter's numeral,
-   the same numeral that opens the chapter. The overview cards no longer list chapters. */
 .argument + .spread-toc { margin-top: 112px; }
 .toc-head h2 { margin: auto 0; }
 .toc-parts { list-style: none; margin: auto 0; padding: 0; }
@@ -1135,18 +1088,12 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
   .spread-toc + .part-group > .part-title { margin-top: 88px; }
 }
 
-/* Phone. A capture shows whole unless its figure names a crop in capture pixels
-   (--cx, --cy, --cw, --ch): the crop then ends in a margin of the app, never inside a
-   line of text. The header is one row, and a package row is the file name and its
-   architecture beside the download button. */
 @media (max-width: 600px) {
   .running { flex-wrap: nowrap; }
   .running .ver-n { display: none; }
   .running nav ul { flex-wrap: nowrap; gap: 0 14px; }
-  /* The landing page has four links; the contents follow the overview anyway. */
   .running nav .wide-only { display: none; }
 
-  /* A whole capture keeps its ratio before it loads, so nothing below it moves. */
   .plate:not(.whole):not(.frontis) img,
   .plate.detail img { aspect-ratio: 1280 / 800; object-fit: fill; max-height: none; }
   .plate.frontis img { aspect-ratio: 490 / 640; object-fit: fill; max-height: none; }
@@ -1227,10 +1174,6 @@ pre.cmd .pr { color: var(--ink-2); user-select: none; -webkit-user-select: none;
 }
 .plate.frontis img { object-position: 0 50%; }
 
-/* The blog. The index: a search field and the tags as a filter, then the posts by day and by
-   topic, each with its description. A post is set for reading on a screen: ragged right
-   without hyphens, a space between paragraphs, and a slightly larger size than the landing
-   page. */
 .blog-title { padding-bottom: 8px; }
 .blog-title .lede { margin-top: 22px; }
 
@@ -1437,17 +1380,14 @@ kbd {
   .related li { font-size: 17px; }
 }
 
-/* A download that is not out yet: no link, the secondary ink. */
 .files td.get .soon { font-family: var(--font-ui); font-size: 13.5px; color: var(--ink-2); white-space: nowrap; }
 .btn.soon { margin: auto 0 0; padding: 0; justify-content: flex-start; background: none; border-color: transparent; box-shadow: none; color: var(--ink-2); font-weight: 400; cursor: default; }
 .btn.soon:hover { border-color: transparent; }
 
-/* The posts about a chapter, after its plates. */
 .chapter > .text:last-child { margin-top: 40px; }
 .text .more { line-height: 1.6; color: var(--reader-ink-2); text-wrap: pretty; }
 .text .more .more-h { font-weight: 600; color: var(--reader-ink); }
 
-/* The acknowledgements: the typefaces and the crates of the app (tools/site crates). */
 .credits {
   width: 100%;
   margin: 32px 0 0;
@@ -1477,7 +1417,6 @@ kbd {
 .credits.fonts td { padding: 13px 12px 13px 0; }
 .credits.fonts td.name { width: 30%; }
 @media (max-width: 600px) {
-  /* Each crate becomes two lines: the name and the version, then the licence. */
   .credits thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .credits, .credits tbody { display: block; }
   .credits tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -1501,11 +1440,8 @@ kbd {
   vertical-align: 1px;
 }
 .text .build-tag { font-size: 12.5px; vertical-align: 1px; }
-/* The switch of the systems (acknowledgements.html): the radio buttons of .er-seg in a fieldset,
-   no script needed. A table .by-system shows the rows and the marks "build" of the system of the
-   checked button. The rows of the other systems stay in the table, hidden and without height, so
-   that the columns keep the widths of all the rows and do not move when the reader changes the
-   system. On a phone the rows are blocks without columns, so they go. */
+/* The rows of the other systems stay without height: the columns then keep their widths when the
+   reader changes the system. */
 .systems { position: relative; margin: 20px 0 0; border: 0; min-width: 0; font-family: var(--font-ui); }
 main:has(#macos:checked) .by-system .build-tag:not(.macos),
 main:has(#linux:checked) .by-system .build-tag:not(.linux),
@@ -1533,9 +1469,6 @@ main:has(#windows:checked) .by-system .build-tag:not(.windows) { display: none; 
   .credits.tools td.use { color: var(--ink); }
 }
 
-/* The e-readers page (e-readers.html): one card for each family, a switch of the firmware lines
-   (radio buttons, no script), and one table of what goes each way. The acknowledgements use the
-   switch too, with each label right after its button (.er-r + label). */
 .er-page { --er-w: 860px; }
 .er-jump { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 48px auto 0; font-family: var(--font-ui); }
 .er-jump a { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; font-weight: 500; color: var(--reader-ink); text-decoration: none; }

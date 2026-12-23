@@ -1,9 +1,3 @@
-//! "This device" in Traditional Chinese, the fault AB2 of the second review of the other
-//! languages: a Kobo without a model name has no maker, and the texts that say
-//! "this { $maker }" wrote "這台 裝置", with the word for "device" in the place of a name.
-//! Each such text has its own message for "this device". The language of a process is set
-//! once, before its first text, so this test has a binary of its own.
-
 use ryn_api::{Day, DeviceFeature as F, DeviceInfo, DeviceKind};
 use ryn_view::sync;
 
@@ -30,7 +24,6 @@ fn a_device_without_a_model_name_is_this_device() {
         maker: &sync::maker_of(&unknown),
         known_maker: false,
         kind: DeviceKind::Kobo,
-        // A Kobo whose database Readwyn does not know: nothing goes to it.
         lacks: &[
             F::HighlightColors,
             F::MyWords,
@@ -49,7 +42,6 @@ fn a_device_without_a_model_name_is_this_device() {
         "沒有任何內容會從書庫傳送到這台裝置。下方列表說明原因。"
     );
 
-    // A Kobo with a model name keeps its maker.
     let clara = DeviceInfo {
         kind: DeviceKind::Kobo,
         model: Some("Kobo Clara 2E".into()),
@@ -59,8 +51,6 @@ fn a_device_without_a_model_name_is_this_device() {
     assert_eq!(sync::unavailable_title(&clara), "在這台 Kobo 上無法使用");
 }
 
-/// AB3: the streak date of the stats stays whole. "3–25 8月 2026" broke before the no-break
-/// space after "月" (GPUI), then between "8" and "月": the month of a date is joined.
 #[test]
 fn the_month_of_a_date_stays_whole() {
     ryn_text::set_language(ryn_text::Decision {

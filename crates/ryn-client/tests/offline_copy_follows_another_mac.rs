@@ -1,12 +1,3 @@
-//! A book "Available offline" that the reader read further on the other Mac after the
-//! keep: a page turn offline on the copy must not move the progress of the other Mac back
-//! to the place of the day of the keep. A page turn offline goes on from the place
-//! where the reading stopped on any Mac.
-//!
-//! Two Macs in one process, as in `tests/two_macs.rs` and
-//! `tests/offline_copy_opens_at_the_last_position.rs`: Mac A holds the library, and Mac B
-//! pairs with it over TCP on 127.0.0.1.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -112,7 +103,6 @@ impl Mac {
     }
 }
 
-/// Mac A runs again on the port of `address`, after `a.server.release()`.
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
@@ -140,15 +130,12 @@ fn percent(server: &Server, library: &LibraryId, book: BookId) -> Option<f32> {
     server.core().book(library, book).unwrap().row.percent_read
 }
 
-/// The scenario of a kept book that the reader reads on the iMac after the keep: `look`
-/// is how the MacBook sees the library of the iMac before the iMac goes away.
 fn page_turn_offline_after(look: impl Fn(&Mac, &LibraryId, BookId, Option<f32>)) {
     let a = Mac::new("Sid's iMac");
     let b = Mac::new("Sid's MacBook");
     let (library, book) = a.library_with_books();
     b.pair_with(&a, Level::Reading);
 
-    // On the iMac, the reader starts the book: a page of the first chapter.
     let reader = a.client.open_reader(&library, book).unwrap();
     assert!(reader.chapters.len() >= 2, "the book has two chapters");
     let early = ReadingPosition {
@@ -164,8 +151,6 @@ fn page_turn_offline_after(look: impl Fn(&Mac, &LibraryId, BookId, Option<f32>))
         .unwrap();
     a.client.close_reader(&library, book).unwrap();
 
-    // On the MacBook, the reader makes the book "Available offline" for a trip next week.
-    // The copy takes the position that the server stores now: `early`.
     b.client
         .list_books(&library, &BookQuery::default())
         .unwrap();
@@ -173,7 +158,6 @@ fn page_turn_offline_after(look: impl Fn(&Mac, &LibraryId, BookId, Option<f32>))
         .set_available_offline(&library, book, true)
         .unwrap();
 
-    // During the week, the reader reads the book far on the iMac.
     a.client.open_reader(&library, book).unwrap();
     a.client.set_reading_position(&library, book, &far).unwrap();
     a.client.close_reader(&library, book).unwrap();
@@ -182,11 +166,8 @@ fn page_turn_offline_after(look: impl Fn(&Mac, &LibraryId, BookId, Option<f32>))
         before.is_some_and(|p| p > 0.0),
         "the iMac stored progress: {before:?}"
     );
-    // The MacBook still reaches the iMac.
     look(&b, &library, book, before);
 
-    // On the trip, the iMac cannot be reached. The MacBook opens the kept book and turns
-    // one page from where the copy opens, as the reader of `ryn-view` does.
     let address = a.address();
     a.server.release();
     let copy = b.client.open_reader(&library, book).unwrap();
@@ -206,7 +187,6 @@ fn page_turn_offline_after(look: impl Fn(&Mac, &LibraryId, BookId, Option<f32>))
         .unwrap();
     b.client.close_reader(&library, book).unwrap();
 
-    // Back home, the iMac is back: the queue goes there.
     let again = restart(&a, &address);
     assert_eq!(
         b.client.check_connection().unwrap().state,
@@ -224,7 +204,6 @@ fn page_turn_offline_after(look: impl Fn(&Mac, &LibraryId, BookId, Option<f32>))
 #[test]
 fn a_kept_copy_opens_where_the_other_mac_stopped() {
     page_turn_offline_after(|b, library, book, before| {
-        // Its book screen shows the new progress.
         let shown = b.client.book(library, book).unwrap().row.percent_read;
         assert_eq!(shown, before, "the MacBook shows the progress of the iMac");
     });
@@ -233,15 +212,12 @@ fn a_kept_copy_opens_where_the_other_mac_stopped() {
 #[test]
 fn a_kept_copy_follows_the_other_mac_also_from_the_list() {
     page_turn_offline_after(|b, library, book, before| {
-        // Only the list shows: the row of the book has the new progress.
         let rows = b.client.list_books(library, &BookQuery::default()).unwrap();
         let shown = rows.iter().find(|r| r.id == book).unwrap().percent_read;
         assert_eq!(shown, before, "the MacBook shows the progress of the iMac");
     });
 }
 
-/// A note that the reader wrote on the iMac after the keep shows in the kept copy: an edit
-/// of the note offline starts from it, not from the note of the day of the keep.
 #[test]
 fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
     let a = Mac::new("Sid's iMac");
@@ -273,8 +249,6 @@ fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
         .set_available_offline(&library, book, true)
         .unwrap();
 
-    // On the iMac, the reader rewrites the note. The MacBook still reaches the iMac and
-    // shows the book.
     a.client
         .update_highlight(
             &library,
@@ -285,7 +259,6 @@ fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
         .unwrap();
     b.client.book(&library, book).unwrap();
 
-    // On the trip, the copy opens: its highlight has the note of the iMac.
     a.server.release();
     b.client.open_reader(&library, book).unwrap();
     let note = b
@@ -312,8 +285,6 @@ fn a_kept_copy_shows_a_note_written_on_the_other_mac_after_the_keep() {
     );
 }
 
-/// "Read again" opens a finished book at its start, also from the kept copy. The place of the
-/// new read then counts.
 #[test]
 fn a_kept_copy_of_a_finished_book_opens_at_its_start() {
     let a = Mac::new("Sid's iMac");
@@ -350,7 +321,6 @@ fn a_kept_copy_of_a_finished_book_opens_at_its_start() {
     assert_eq!(copy.position, Some(first));
 }
 
-/// The list can take the progress of the finished book while its reader is still open.
 #[test]
 fn a_kept_copy_opens_at_its_start_after_the_list_came_before_the_close() {
     let a = Mac::new("Sid's iMac");
@@ -369,7 +339,6 @@ fn a_kept_copy_opens_at_its_start_after_the_list_came_before_the_close() {
 
     b.pair_with(&a, Level::Reading);
     b.client.open_reader(&library, book).unwrap();
-    // The open makes the copy on a thread, and its last file is the place.
     let deadline = Instant::now() + Duration::from_secs(60);
     while !has_kept_place(&b.paths.app_support.join("Offline"), book) {
         assert!(Instant::now() < deadline, "the open made no copy");
@@ -398,7 +367,6 @@ fn a_kept_copy_opens_at_its_start_after_the_list_came_before_the_close() {
     assert_eq!(copy.position, None);
 }
 
-/// True if a copy of `book` in the folder `offline` has its place.
 fn has_kept_place(offline: &Path, book: BookId) -> bool {
     let folders = |dir: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(dir)

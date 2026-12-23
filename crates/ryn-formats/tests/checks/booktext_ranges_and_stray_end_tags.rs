@@ -15,10 +15,6 @@ fn within_ten_seconds<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'stat
     receiver.recv_timeout(Duration::from_secs(10)).ok()
 }
 
-/// A reversed range (start after end) must not make `carry_range` subtract past zero.
-/// The texts share 3 characters at the start and none at the end; the range 10..4 has its
-/// end after the shared start and its start in the (empty) shared end, so the shift of
-/// its end is 4 + 3 - 10.
 #[test]
 fn fuzz_carry_range_rejects_a_reversed_range() {
     let from = ChapterText::parse("<p>abcdefghij</p>");
@@ -72,8 +68,6 @@ fn two_chapter_book() -> tempfile::NamedTempFile {
     file
 }
 
-/// A position near `usize::MAX` in the second chapter must not overflow the sum with the
-/// text before the chapter.
 #[test]
 fn fuzz_location_with_a_huge_position_does_not_overflow() {
     let file = two_chapter_book();
@@ -92,9 +86,6 @@ fn fuzz_location_with_a_huge_position_does_not_overflow() {
     }
 }
 
-/// An end tag that matches no open element must not scan the whole stack of open
-/// elements each time. 120,000 unclosed `<i>` and 120,000 stray `</x>` (about 840 KB, a
-/// normal size for a chapter) take about 1.4e10 name comparisons.
 #[test]
 fn fuzz_stray_end_tags_under_deep_nesting_finish_in_time() {
     let count = 120_000;
@@ -115,9 +106,6 @@ fn fuzz_stray_end_tags_under_deep_nesting_finish_in_time() {
     );
 }
 
-/// The note of a block that holds many links must not search all links for each
-/// character. A body with an ID and 200,000 links (about 3.6 MB) takes about 2e10 link
-/// checks in `render`.
 #[test]
 fn fuzz_a_note_over_many_links_finishes_in_time() {
     let count = 200_000;

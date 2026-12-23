@@ -1,11 +1,3 @@
-//! The Notebook search (`Call::SearchHighlights`, `Level::Guest`) runs under the store lock
-//! of the library. A long query from a paired Mac must not hold that lock for minutes:
-//! every other call on that library would wait.
-//!
-//! The test makes a library with many highlights with notes, and searches it for a long
-//! query of 32 MB (the header limit of the wire is 256 MB). A search that folds the query
-//! once, or refuses a query over a cap, returns at once.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -65,7 +57,6 @@ fn sec_notebook_search_with_a_long_query_returns_quickly() {
         .recv_timeout(Duration::from_secs(300))
         .expect("the library with the highlights was not made");
     match done_rx.recv_timeout(Duration::from_secs(10)) {
-        // A refused query (an error) is safe too: only the time counts.
         Ok(Ok(hits)) => assert_eq!(hits, 0, "a query of only 'q' matched a highlight"),
         Ok(Err(_)) => {}
         Err(mpsc::RecvTimeoutError::Timeout) => panic!(
@@ -77,8 +68,6 @@ fn sec_notebook_search_with_a_long_query_returns_quickly() {
     }
 }
 
-/// The Notebook search takes a query of up to 1024 characters and refuses a longer one,
-/// so that the work under the store lock is at most the size of the texts times 1024.
 #[test]
 fn sec_notebook_search_refuses_a_query_over_1024_characters() {
     let env = Env::new();

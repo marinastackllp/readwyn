@@ -1,9 +1,4 @@
 //! Scores screenshots of the 3D library for realism with a vision model.
-//!
-//! `docs/information/3d-library.md`, "Realism scores", names the baseline of the app and
-//! tells when to record it again. `main.rs` gives the commands. The data files are next to
-//! this crate: `references.json` (the reference photographs of Wikimedia Commons) and
-//! `rubric.md` (the eight parts of a score).
 
 use serde_json::{Map, Value};
 use std::ffi::OsStr;
@@ -13,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// The parts of a score, in the order of the rubric.
 pub const PARTS: [&str; 8] = [
     "light",
     "shadows",
@@ -25,33 +19,28 @@ pub const PARTS: [&str; 8] = [
     "photo",
 ];
 pub const TARGET: f64 = 8.0;
-/// One screenshot moves by up to about 0.75 between two scores of the same picture.
+/// Two scores of the same picture differ by up to about 0.75.
 pub const TOLERANCE: f64 = 1.0;
-/// The judge: the exact model that scores the screenshots, not a family name. A family name
-/// such as `opus` changes its model with each release, and scores of two judges do not
-/// compare. A change of this constant records the baseline again in the same commit.
+/// An exact model, not a family name: scores of two judges do not compare. A change of this
+/// constant records the baseline again in the same commit.
 pub const MODEL: &str = "claude-opus-5-6";
 const USER_AGENT: &str = "Readwyn-dev/0.1 (realism references)";
 const ASK_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub type Result<T> = std::result::Result<T, String>;
 
-/// The folder of this tool in the repository of the run.
 pub fn here() -> PathBuf {
     root().join("tools/realism")
 }
 
-/// The root of the repository of the run, not of the build (`ryn_test_rules::tree`).
 pub fn root() -> PathBuf {
     ryn_test_rules::tree::tool_root()
 }
 
-/// The folder of the reference photographs: `.design-cache/realism/refs/` of the checkout.
 pub fn refs() -> PathBuf {
     root().join(".design-cache/realism/refs")
 }
 
-/// The query of the Commons API for the thumbnail of a file, 1,600 px wide.
 pub fn query_url(title: &str) -> String {
     format!(
         "https://commons.wikimedia.org/w/api.php?action=query&titles={}\
@@ -60,7 +49,6 @@ pub fn query_url(title: &str) -> String {
     )
 }
 
-/// The address of the thumbnail in a reply of the Commons API: the first image of the first page.
 pub fn thumb_url(reply: &Value) -> Result<String> {
     reply["query"]["pages"]
         .as_object()
@@ -70,7 +58,6 @@ pub fn thumb_url(reply: &Value) -> Result<String> {
         .ok_or_else(|| format!("no thumbnail in the reply: {reply}"))
 }
 
-/// Downloads the reference photographs of `references.json` that are not in `refs()` yet.
 pub fn fetch() -> Result<()> {
     let refs = refs();
     std::fs::create_dir_all(&refs).map_err(|e| format!("{}: {e}", refs.display()))?;
@@ -98,8 +85,6 @@ pub fn fetch() -> Result<()> {
             .map_err(|e| format!("{title}: {e}"))?;
         let reply: Value = serde_json::from_str(&reply).map_err(|e| format!("{title}: {e}"))?;
         let url = thumb_url(&reply)?;
-        // Commons answers 429 when it gets too many requests: wait longer each time. After 6
-        // answers 429 the file stays missing; the next `fetch` tries it again.
         for attempt in 0..6u64 {
             match agent.get(&url).header("User-Agent", USER_AGENT).call() {
                 Ok(mut response) => {
@@ -129,7 +114,6 @@ pub fn fetch() -> Result<()> {
     Ok(())
 }
 
-/// The number of runs of each screenshot: `REALISM_RUNS`, default 3.
 pub fn runs(value: Option<&str>) -> Result<usize> {
     match value {
         None => Ok(3),
@@ -140,7 +124,6 @@ pub fn runs(value: Option<&str>) -> Result<usize> {
     }
 }
 
-/// The name of the copy of a screenshot in the work folder: `shot` with its extension.
 pub fn shot_name(shot: &Path) -> String {
     match shot.extension() {
         Some(ext) => format!("shot.{}", ext.to_string_lossy()),
@@ -148,7 +131,6 @@ pub fn shot_name(shot: &Path) -> String {
     }
 }
 
-/// Makes one image of all reference photographs, so that one call sees them all.
 pub fn reference_sheet(folder: &Path) -> Result<PathBuf> {
     let sheet = folder.join("references.jpg");
     let mut refs: Vec<PathBuf> = std::fs::read_dir(refs())
@@ -191,7 +173,6 @@ pub fn reference_sheet(folder: &Path) -> Result<PathBuf> {
     Ok(sheet)
 }
 
-/// The prompt of one call: the rubric, then the two images to read.
 pub fn prompt(rubric: &str, shot_name: &str) -> String {
     format!(
         "{rubric}\n\n\
@@ -201,8 +182,6 @@ pub fn prompt(rubric: &str, shot_name: &str) -> String {
     )
 }
 
-/// The JSON object in the answer of `claude -p --output-format json`: from the first `{` to
-/// the last `}` of its `result`.
 pub fn parse_answer(stdout: &str) -> Result<Value> {
     let reply: Value = serde_json::from_str(stdout)
         .map_err(|e| format!("the answer is not JSON: {e}: {stdout}"))?;
@@ -218,8 +197,6 @@ pub fn parse_answer(stdout: &str) -> Result<Value> {
     serde_json::from_str(&result[start..=end]).map_err(|e| format!("{e}: {result}"))
 }
 
-/// Asks the vision model (the `claude` CLI, only with the Read tool) to score `shot_name` of
-/// `folder`.
 pub fn ask(folder: &Path, shot_name: &str) -> Result<Value> {
     let model = std::env::var("REALISM_MODEL").unwrap_or_else(|_| MODEL.into());
     ask_with(OsStr::new("claude"), folder, shot_name, &model)
@@ -286,7 +263,6 @@ pub fn ask_with(program: &OsStr, folder: &Path, shot_name: &str, model: &str) ->
     parse_answer(&out.join().unwrap_or_default())
 }
 
-/// The median of the scores of the runs, rounded towards zero.
 pub fn median(scores: &[f64]) -> Result<i64> {
     if scores.is_empty() {
         return Err("no runs: REALISM_RUNS is 0".into());
@@ -308,8 +284,6 @@ fn part(answer: &Value, part: &str) -> Result<f64> {
         .ok_or_else(|| format!("the answer has no number for {part}: {answer}"))
 }
 
-/// The entry of one screenshot: the median of each part over the runs, and the notes of the
-/// run with the lowest sum (the first of them).
 pub fn entry(answers: &[Value]) -> Result<Map<String, Value>> {
     let mut entry = Map::new();
     for p in PARTS {
@@ -333,8 +307,6 @@ pub fn entry(answers: &[Value]) -> Result<Map<String, Value>> {
     Ok(entry)
 }
 
-/// Scores each screenshot `runs` times and writes `out` after each screenshot. An entry of
-/// `out` that is not scored again stays.
 pub fn score(out: &Path, shots: &[PathBuf], runs: usize) -> Result<()> {
     let mut results = if out.exists() {
         match read_json(out)? {
@@ -371,9 +343,7 @@ pub fn score(out: &Path, shots: &[PathBuf], runs: usize) -> Result<()> {
 }
 
 pub struct Report {
-    /// One line for each part more than `TOLERANCE` below its baseline.
     pub failures: Vec<String>,
-    /// The number of parts at `TARGET` or above.
     pub at_target: usize,
 }
 
@@ -389,7 +359,6 @@ impl Report {
     }
 }
 
-/// Compares scores with the baseline. A screenshot without a baseline entry only counts.
 pub fn check(scores: &Map<String, Value>, baseline: &Map<String, Value>) -> Result<Report> {
     let mut shots: Vec<_> = scores.iter().collect();
     shots.sort_by(|a, b| a.0.cmp(b.0));
@@ -423,7 +392,6 @@ pub fn read_json(path: &Path) -> Result<Value> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// A value as Python prints it: a string without quotes, a number as Python writes it.
 pub fn py_str(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
@@ -431,8 +399,6 @@ pub fn py_str(value: &Value) -> String {
     }
 }
 
-/// A float as Python's `repr` writes it: the shortest digits, a fixed point from 1e-4 to
-/// below 1e16, otherwise an exponent with a sign and at least two digits.
 pub fn py_float(x: f64) -> String {
     if x.is_nan() {
         return "NaN".into();
@@ -444,7 +410,6 @@ pub fn py_float(x: f64) -> String {
             "-Infinity".into()
         };
     }
-    // `{:e}` gives the shortest digits that read back as `x`: "-1.234e5".
     let sci = format!("{x:e}");
     let (mantissa, exp) = sci.split_once('e').expect("an exponent");
     let exp: i32 = exp.parse().expect("an exponent");
@@ -454,7 +419,7 @@ pub fn py_float(x: f64) -> String {
     };
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     if (-4..16).contains(&exp) {
-        let point = exp + 1; // The digits before the decimal point.
+        let point = exp + 1;
         let body = if point <= 0 {
             format!("0.{}{digits}", "0".repeat((-point) as usize))
         } else if point as usize >= digits.len() {
@@ -553,8 +518,6 @@ fn write_value(out: &mut String, value: &Value, depth: usize) {
     }
 }
 
-/// JSON as Python's `json.dumps(value, indent=1, sort_keys=True)` writes it: one space of
-/// indent for each level, sorted keys, and only ASCII characters.
 pub fn dumps(value: &Value) -> String {
     let mut out = String::new();
     write_value(&mut out, value, 0);

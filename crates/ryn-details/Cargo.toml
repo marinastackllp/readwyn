@@ -7,26 +7,17 @@ license.workspace = true
 
 [dependencies]
 ryn-api.workspace = true
-# The grid thumbnail of the current cover of a found change (`covers::checked_thumbnail`).
 ryn-covers.workspace = true
-# The size of a cover image, and the cover of a book file.
 ryn-formats.workspace = true
-# The content hash of a found cover (`keep_found`).
 ryn-hash.workspace = true
-# The folders of the app, the store of a library, and `Host` (`DetailsHost`).
 ryn-host.workspace = true
 ryn-http.workspace = true
-# The metadata sources of a fetch.
 ryn-metadata.workspace = true
-# The clean text rule of a name of an edit (`clean_value`).
 ryn-parse.workspace = true
-# The tag of a system voice of an edit (`normalize_tag`).
 ryn-speech.workspace = true
 ryn-store.workspace = true
 ryn-text.workspace = true
-# The voices of the curated list of an edit (`catalog::voice`).
 ryn-tts.workspace = true
-# The locks of the runs of "Find better covers" and "Fetch missing details".
 parking_lot.workspace = true
 
 [dev-dependencies]

@@ -12,11 +12,8 @@ fn is_interface(name: &str) -> bool {
     unsafe { libc::if_nametoindex(c.as_ptr()) != 0 }
 }
 
-/// The source address that the system picks for the default route, if this host has
-/// one. A UDP connect sends no packet: it only looks up the route.
 fn default_route_ip() -> Option<Ipv4Addr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
-    // 192.0.2.1 is TEST-NET-1 (RFC 5737): no packet goes there.
     socket.connect("192.0.2.1:9").ok()?;
     match socket.local_addr().ok()?.ip() {
         IpAddr::V4(ip) if !ip.is_unspecified() && !ip.is_loopback() && !ip.is_link_local() => {
@@ -75,7 +72,6 @@ fn mut_each_interface_address_is_an_ipv4_address_of_this_host() {
         assert!(!parsed.is_loopback(), "{name} {ip}");
         assert!(!parsed.is_unspecified(), "{name} {ip}");
         assert!(!parsed.is_link_local(), "{name} {ip}");
-        // Only an address of this host can be bound.
         UdpSocket::bind((parsed, 0)).unwrap_or_else(|e| panic!("{name} {ip}: {e}"));
     }
     if let Some(ip) = default_route_ip() {
@@ -106,8 +102,6 @@ fn mut_the_interface_names_name_interfaces_of_this_host() {
     for interface in names.keys() {
         assert!(!interface.is_empty(), "{names:?}");
     }
-    // Every Mac has a network interface that System Settings names (Wi-Fi, Ethernet,
-    // Thunderbolt Bridge). On Linux, an interface of a network device has a name.
     #[cfg(target_os = "macos")]
     let expect_one = true;
     #[cfg(not(target_os = "macos"))]

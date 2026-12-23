@@ -1,15 +1,5 @@
-//! Highlight positions from a Kindle book. A Kindle position counts bytes of the
-//! uncompressed text of the book: the HTML of the whole book, with `<mbp:pagebreak/>`
-//! between its parts. The note of the user's guide on the owner's Kindle image confirms
-//! it: its range 37,132 to 37,272 is exactly the sentence that the note belongs to. The
-//! text at the position is the highlight text that the Kindle stored, or the highlight
-//! gets nothing.
-//!
-//! Each part between two page breaks is a section. A MOBI book that Readwyn sent has one
-//! section for each document of the library's EPUB, with the same canonical text, so
-//! the offsets carry over exactly. For a book from another writer, the section matches
-//! the library chapter with the same text, else the chapter that shares the most text
-//! with it at its start and at its end (`ryn_formats::BookText::chapter_by_text`).
+//! A Kindle position counts bytes of the uncompressed text of the book: the HTML of the whole book,
+//! with `<mbp:pagebreak/>` between its parts.
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -23,55 +13,34 @@ use ryn_device::DeviceAnnotation;
 use ryn_formats::{BookText, ChapterText, make_anchor, palm};
 use unicode_normalization::UnicodeNormalization;
 
-/// How far from its position the sync looks for the text of a highlight whose range the
-/// Kindle did not store, in characters.
 const SEARCH_WINDOW: usize = 200;
 
-/// The longest canonical decomposition of one character, in characters. A composed
-/// character of a quote matches at most this many characters of the book.
+/// The longest canonical decomposition of one character, in characters.
 const MAX_DECOMPOSITION: usize = 4;
 
-/// The most places of one clipping text that the sync compares with the location of the
-/// clipping. A real highlight is a phrase or a sentence, found once or a few times in a
-/// book; a text found more often (one letter, one short word) gets no capture, as a text
-/// found more than once without a ratio gets none. The limit keeps a crafted
-/// `My Clippings.txt` of short texts from taking work and memory of clippings x places.
+/// The most places compared for one clipping. A real highlight is found a few times; a crafted file
+/// of short texts would cost clippings x places.
 const MAX_PLACES: usize = 1_000;
 
-/// The most clippings of one book that the sync looks for in the library's EPUB. Years
-/// of reading on a real Kindle give some 4,000 clippings for all books together (a private
-/// file of the tests); each clipping searches the whole book, so the limit bounds the work
-/// of a crafted `My Clippings.txt`.
+/// The most clippings of one book: each searches the whole book. Years of reading give some 4,000
+/// for all books.
 const MAX_CLIPPINGS: usize = 10_000;
 
 const DECODED_STEP: usize = 1024;
 
-/// The most bytes of a section (the text between two page breaks) that the sync parses
-/// for the place and the capture of an annotation. The parse keeps about 24 bytes for each
-/// character (the canonical text, the text as the file has it, and the offsets of both), so
-/// a section of 64 MiB without a page break would take more than 1.5 GB. A section of a
-/// real book is one chapter of some ten KB to a few hundred KB, and a long novel without a
-/// page break some MB. The annotations of a larger section get no place and no capture.
+/// The most bytes of a section that is parsed. The parse keeps about 24 bytes for each character; a
+/// long novel without a page break has some MB.
 pub const MAX_SECTION: usize = 8 << 20;
 
-/// The text of a Kindle book, cut into sections at its page breaks.
 pub struct KindleText {
     text: ryn_convert::MobiText,
-    /// The byte range of each section in the text.
     sections: Vec<Range<usize>>,
-    /// The canonical text of each section, parsed at its first use. A book with many
-    /// annotations parses each section once, not once for each annotation.
     parsed: Vec<OnceCell<ChapterText>>,
     cp1252: Option<Cp1252>,
 }
 
-/// The lengths in UTF-8 of the decoded text of a CP-1252 book. Each byte decodes to one
-/// character, so the decoded length of a part is the sum of the lengths of its bytes.
 struct Cp1252 {
-    /// The length of the decoded character of each byte value.
     width: [u8; 256],
-    /// The decoded length of the text before each multiple of [`DECODED_STEP`], up to and
-    /// with the end of the text.
     before: Vec<usize>,
 }
 
@@ -95,7 +64,6 @@ impl Cp1252 {
         Cp1252 { width, before }
     }
 
-    /// The decoded length of the first `end` bytes of `bytes` (the text of the book).
     fn decoded_before(&self, bytes: &[u8], end: usize) -> usize {
         let end = end.min(bytes.len());
         let block = end / DECODED_STEP;
@@ -107,31 +75,22 @@ impl Cp1252 {
     }
 }
 
-/// The most bytes of the parts of a book that its text needs ([`text_part`]). The text of a
-/// book on a device has at most 64 MiB (`ryn_convert`, `MAX_DEVICE_TEXT`), and its records
-/// are about that size or smaller. A larger part gives no text.
+/// The most bytes of the parts of a book that its text needs. The text itself has at most 64 MiB
+/// (`ryn_convert`, `MAX_DEVICE_TEXT`).
 pub const MAX_TEXT_PART: u64 = 128 << 20;
 
-/// The most bytes of a record that runs to the end of the file. A text record holds at
-/// most 4,096 bytes of text and its trailing entries, and a record of the HUFF/CDIC tables
-/// some tens of kilobytes. A sparse file can make its last record a gigabyte long.
+/// The most bytes of a record that runs to the end of the file: a sparse file can make its last
+/// record a gigabyte long.
 const MAX_LAST_RECORD: u64 = 1 << 20;
 
-/// The most bytes of record 0 that the reader reads, as `header::read_header`.
+/// The most bytes of record 0, as `header::read_header`.
 const MAX_RECORD0: u64 = 1 << 20;
 
-/// The parts of the MOBI book at `path` that its text needs, as a Palm database of its
-/// first records: the Palm header, the list of records, record 0, the text records, and
-/// the records of the HUFF/CDIC tables. The images and the other records after them are
-/// not read, so a book of large images, or a sparse file of a gigabyte, costs only the
-/// memory of its text. `None` for a file that is not a Palm database
-/// of records in order, or for parts over [`MAX_TEXT_PART`].
 pub fn text_part(path: &Path) -> Option<Vec<u8>> {
     text_part_checked(path).ok().flatten()
 }
 
-/// As [`text_part`], but a fault of the disk is an error, not "no text part"
-/// ([`crate::no_data`]): a sync that read the book without its text would take its
+/// A fault of the disk is an error: a sync that read the book without its text would take its
 /// highlights as lost.
 pub fn text_part_checked(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     match read_text_part(path) {
@@ -140,21 +99,12 @@ pub fn text_part_checked(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// The parts of [`text_part`]. A file that is not a book of records in order gives an
-/// error of the kind `InvalidData`, which [`crate::no_data`] takes as no data.
 fn read_text_part(path: &Path) -> std::io::Result<Vec<u8>> {
-    // One open of a regular file (`ryn_device::files::open_device_file`).
     let file = ryn_device::files::open_device_file(path)?;
     let length = file.metadata()?.len();
     text_part_of(file, length)
 }
 
-/// The parts of [`text_part`] of a book of `length` bytes that `file` reads: a file of this
-/// computer, or a file of an MTP device that the mirror reads in ranges (`ryn-mtp`). The
-/// read takes at most the Palm header, the list of records, record 0, and
-/// [`MAX_TEXT_PART`] bytes. A book that is not a Palm database of records in order, or
-/// whose parts are over [`MAX_TEXT_PART`], gives an error of the kind `InvalidData`; an
-/// error of `file` stays as it is.
 pub fn text_part_of(mut file: impl Read + Seek, length: u64) -> std::io::Result<Vec<u8>> {
     let not_a_book = || {
         std::io::Error::new(
@@ -217,8 +167,6 @@ pub fn text_part_of(mut file: impl Read + Seek, length: u64) -> std::io::Result<
     let mut bytes = vec![0u8; usize::try_from(end).map_err(|_| not_a_book())?];
     file.seek(SeekFrom::Start(0))?;
     file.read_exact(&mut bytes)?;
-    // The database ends after record `last`: the list keeps the other entries, which no
-    // reader looks at now.
     let kept = u16::try_from(last + 1).map_err(|_| not_a_book())?;
     bytes
         .get_mut(76..78)
@@ -243,15 +191,10 @@ fn page_breaks(text: &[u8]) -> Vec<usize> {
 }
 
 impl KindleText {
-    /// Reads the text of the MOBI book at `path`. `None` for a file that is not a MOBI
-    /// book, or one with DRM.
     pub fn open(path: &Path) -> Option<KindleText> {
         KindleText::open_checked(path).ok().flatten()
     }
 
-    /// As [`KindleText::open`], but a fault of the disk at the read of the book is an
-    /// error, not "no text" ([`text_part_checked`]). Only the parts of the book that its
-    /// text needs are read ([`text_part`]).
     pub fn open_checked(path: &Path) -> Result<Option<KindleText>, crate::KindleError> {
         let Some(bytes) = text_part_checked(path).map_err(crate::io_error(path))? else {
             return Ok(None);
@@ -275,14 +218,12 @@ impl KindleText {
         }
     }
 
-    /// The length of the text in bytes, as the header gives it.
     pub fn length(&self) -> u64 {
         u64::from(self.text.text_length).max(self.text.text.len() as u64)
     }
 
     pub fn section_of(&self, position: u64) -> Option<usize> {
         let position = usize::try_from(position).ok()?;
-        // The sections follow each other without a gap, so a binary search finds the one.
         let index = self.sections.partition_point(|r| r.end <= position);
         if self
             .sections
@@ -291,18 +232,11 @@ impl KindleText {
         {
             return Some(index);
         }
-        // The end of the text belongs to the last section; an empty text has none.
         (position == self.text.text.len())
             .then(|| self.sections.len().checked_sub(1))
             .flatten()
     }
 
-    /// The canonical text of a section, with the byte offsets of its characters relative
-    /// to the start of the section, and the byte range of the section. The section is
-    /// parsed at the first call; later calls give the same text.
-    ///
-    /// A section of more than [`MAX_SECTION`] bytes gives none: its annotations get no
-    /// place and no capture.
     pub fn section(&self, index: usize) -> Option<(&ChapterText, Range<usize>)> {
         let range = self.sections.get(index)?.clone();
         if range.len() > MAX_SECTION {
@@ -315,8 +249,6 @@ impl KindleText {
         Some((chapter, range))
     }
 
-    /// The offset in the decoded section HTML of the byte `local` of the section. A CP-1252
-    /// book decodes each byte to one character, which UTF-8 can write in several bytes.
     fn local_offset(&self, range: &Range<usize>, local: usize) -> usize {
         let Some(cp1252) = &self.cp1252 else {
             return local;
@@ -326,11 +258,7 @@ impl KindleText {
         cp1252.decoded_before(bytes, end) - cp1252.decoded_before(bytes, range.start)
     }
 
-    /// The range in the section's canonical text of the Kindle range `start`..`end` (in
-    /// bytes of the book), if the text there is `quote`. An end one byte short (an inclusive
-    /// end) also matches. Without an end, or if the text at the range does not match, the
-    /// sync takes the occurrence of `quote` nearest to the start, within `SEARCH_WINDOW`
-    /// characters.
+    /// An end one byte short (an inclusive end) also matches.
     pub fn locate(
         &self,
         chapter: &ChapterText,
@@ -357,7 +285,6 @@ impl KindleText {
         nearest(chapter, from, quote)
     }
 
-    /// The text of a section at a Kindle range, for a note that has no highlight.
     pub fn text_at(&self, start: u64, end: Option<u64>) -> Option<String> {
         let index = self.section_of(start)?;
         let (chapter, range) = self.section(index)?;
@@ -370,9 +297,6 @@ impl KindleText {
         let to = if to > from {
             to
         } else {
-            // Without an end, the text runs to the next space, at most [`SEARCH_WINDOW`]
-            // characters: a section of millions of letters without a space would cost a
-            // walk and a copy of the section for each such annotation.
             let chars = chapter.chars();
             let limit = chars.len().min(from.saturating_add(SEARCH_WINDOW));
             (from..limit).find(|&i| chars[i] == ' ').unwrap_or(limit)
@@ -382,7 +306,6 @@ impl KindleText {
     }
 }
 
-/// Composed form, with each run of whitespace as one space, trimmed.
 fn spaced(text: &str) -> Vec<char> {
     text.nfc()
         .collect::<String>()
@@ -393,16 +316,12 @@ fn spaced(text: &str) -> Vec<char> {
         .collect()
 }
 
-/// True if `c` composes with the character before it: a combining mark, or the vowel or
-/// the final consonant of a Hangul syllable written as letters.
+/// The range holds the vowels and the final consonants of Hangul syllables written as letters.
 fn joins(c: char) -> bool {
     unicode_normalization::char::canonical_combining_class(c) != 0
         || ('\u{1161}'..='\u{11C2}').contains(&c)
 }
 
-/// The characters of `chars` in composed form, each with the range in `chars` of the
-/// characters that it comes from. A base character and the characters that join it
-/// compose together.
 fn compose(chars: &[char]) -> (Vec<char>, Vec<Range<usize>>) {
     let mut composed = Vec::with_capacity(chars.len());
     let mut origin = Vec::with_capacity(chars.len());
@@ -421,9 +340,6 @@ fn compose(chars: &[char]) -> (Vec<char>, Vec<Range<usize>>) {
     (composed, origin)
 }
 
-/// The occurrence of `quote` in the chapter nearest to `from`, within the window. The
-/// quote and the chapter compare in composed form: a book can write a letter and its
-/// accent as two characters.
 fn nearest(chapter: &ChapterText, from: usize, quote: &str) -> Option<Range<usize>> {
     let needle = spaced(quote);
     let chars = chapter.chars();
@@ -435,7 +351,6 @@ fn nearest(chapter: &ChapterText, from: usize, quote: &str) -> Option<Range<usiz
     if low > high {
         return None;
     }
-    // An occurrence that starts in the window ends at most this far after its start.
     let end = high
         .saturating_add(needle.len().saturating_mul(MAX_DECOMPOSITION))
         .min(chars.len());
@@ -444,7 +359,6 @@ fn nearest(chapter: &ChapterText, from: usize, quote: &str) -> Option<Range<usiz
     (0..composed.len())
         .filter(|&c| {
             let start = origin[c].start;
-            // The occurrence starts and ends at the edges of composed characters.
             low + start <= high
                 && (c == 0 || origin[c - 1].start != start)
                 && composed.get(c..c + n) == Some(&needle[..])
@@ -455,8 +369,6 @@ fn nearest(chapter: &ChapterText, from: usize, quote: &str) -> Option<Range<usiz
         .and_then(|r| chapter.quote(r, quote))
 }
 
-/// The start and the end of a Kindle annotation, from its position text: `start-end`, or
-/// `start`.
 pub fn range_of(annotation: &DeviceAnnotation) -> Option<(u64, Option<u64>)> {
     let (start, end) = match annotation.position.split_once('-') {
         Some((start, end)) => (start, Some(end)),
@@ -465,14 +377,11 @@ pub fn range_of(annotation: &DeviceAnnotation) -> Option<(u64, Option<u64>)> {
     Some((start.parse().ok()?, end.and_then(|e| e.parse().ok())))
 }
 
-/// How the ranges of one section of the Kindle book carry over to a chapter of the
-/// library's EPUB. It gives what [`ryn_formats::carry_range`] gives, but compares the two texts once
-/// for all the annotations of the section.
+/// It gives what [`ryn_formats::carry_range`] gives, but compares the two texts once for all the
+/// annotations of the section.
 struct Carry {
     same: bool,
-    /// The count of characters that both texts share at their start.
     prefix: usize,
-    /// The count of characters that both texts share at their end, after the prefix.
     suffix: usize,
     from_len: usize,
     to_len: usize,
@@ -517,15 +426,8 @@ struct Target<'l> {
     carry: Carry,
 }
 
-/// The library chapters of the sections of a Kindle book, by section index, found once
-/// for each section.
 type Targets<'l> = HashMap<usize, Option<Target<'l>>>;
 
-/// The capture of one annotation of the book `book`: from the library's EPUB if the
-/// highlight is anchored there (the anchor as for a Kobo), else from the Kindle book: the
-/// context of the Kindle's own text, and the place in the book as the start divided by the
-/// text length. `library` is the library's
-/// EPUB with its content hash.
 pub fn capture(
     book: &KindleText,
     library: Option<(&BookText, &str)>,
@@ -534,9 +436,6 @@ pub fn capture(
     capture_with(book, library, annotation, &mut HashMap::new())
 }
 
-/// The captures of the annotations of the book `book`, by annotation ID, as [`capture`]
-/// gives them. Each section of the book is matched with a library chapter once, not once
-/// for each annotation.
 pub fn captures(
     book: &KindleText,
     library: Option<(&BookText, &str)>,
@@ -594,27 +493,17 @@ fn capture_with<'l>(
     })
 }
 
-/// The text of each chapter of a library EPUB in composed form (NFC) without whitespace, for
-/// finding the text of a clipping: the text, and for each character its byte offset in that
-/// text and the range in the canonical text of the characters that it comes from. A book
-/// can write a letter and its accent as two characters, and the clipping text is composed
-/// ([`ryn_device::squeeze`]).
 struct Squeezed<'a> {
     path: &'a str,
-    /// The position of the chapter's first character in the text of the whole book, as
-    /// `BookText::location` counts it.
     offset: usize,
     text: String,
     bytes: Vec<usize>,
     origins: Vec<Range<usize>>,
 }
 
-/// The places of a text in a book: the chapter and the range in its canonical text.
 type Places<'a> = Vec<(&'a Squeezed<'a>, Range<usize>)>;
 
 impl Squeezed<'_> {
-    /// The ranges of `needle` (without whitespace, not empty) in the canonical text of the
-    /// chapter, in reading order.
     fn ranges(&self, needle: &str) -> impl Iterator<Item = Range<usize>> {
         let count = needle.chars().count();
         self.text
@@ -622,7 +511,6 @@ impl Squeezed<'_> {
             .filter_map(move |(byte, _)| {
                 let first = self.bytes.binary_search(&byte).ok()?;
                 let last = first + count - 1;
-                // The occurrence starts and ends at the edges of composed characters.
                 let origin = |i: usize| self.origins.get(i).map(|r| r.start);
                 if (first > 0 && origin(first - 1) == origin(first))
                     || origin(last + 1) == origin(last)
@@ -634,8 +522,6 @@ impl Squeezed<'_> {
     }
 }
 
-/// The places of `needle` (without whitespace, not empty) in the chapters, in reading
-/// order: at most `limit`.
 fn places<'a>(chapters: &'a [Squeezed<'a>], needle: &str, limit: usize) -> Places<'a> {
     chapters
         .iter()
@@ -644,22 +530,12 @@ fn places<'a>(chapters: &'a [Squeezed<'a>], needle: &str, limit: usize) -> Place
         .collect()
 }
 
-/// The share of the book before a place, from 0 to 1.
 fn fraction(chapter: &Squeezed<'_>, range: &Range<usize>, total: usize) -> f64 {
     (chapter.offset + range.start) as f64 / total.max(1) as f64
 }
 
-/// The captures of highlights from clippings (`crate::clippings`), each with the highlight
-/// text as the library's EPUB has it. A clipping has no byte offset, so the highlight is
-/// found by its text in the library's EPUB, with whitespace ignored (a clipping can lose
-/// the space between two paragraphs: `course.Ultimately`), in composed form (NFC): a book
-/// can write a letter and its accent as two characters (`e` and U+0301). An occurrence
-/// starts and ends at the edges of composed characters, and the highlight takes the text
-/// of the EPUB at that place. Of several occurrences, the one nearest to where
-/// the Kindle location puts it: the highlights found once give the ratio of a location
-/// to a place in the book. Without such a highlight, a text found more than once gets no
-/// capture; a text not found gets none. A text found more than [`MAX_PLACES`] times gets
-/// none, and only the first [`MAX_CLIPPINGS`] clippings are looked for.
+/// A clipping can lose the space between two paragraphs (`course.Ultimately`), so the search
+/// ignores whitespace.
 pub fn capture_by_text(
     library: &BookText,
     hash: &str,
@@ -668,10 +544,6 @@ pub fn capture_by_text(
     capture_by_text_near(library, hash, wanted, &HashMap::new())
 }
 
-/// [`capture_by_text`] with the places `earlier` of the earlier words of the highlights, by
-/// ID: the chapter and the range in its canonical text. A highlight that the reader extended
-/// or shortened is where it was: of several occurrences of its new words, it takes the
-/// nearest one that shares text with its earlier place.
 pub fn capture_by_text_near(
     library: &BookText,
     hash: &str,
@@ -708,7 +580,6 @@ pub fn capture_by_text_near(
         .iter()
         .map(|a| ryn_device::squeeze(&a.text))
         .collect();
-    // The first two places of each text: enough to tell a text found once.
     let first: Vec<Places> = needles
         .iter()
         .map(|needle| {
@@ -719,7 +590,6 @@ pub fn capture_by_text_near(
             }
         })
         .collect();
-    // The place in the book of one location, from the highlights found once.
     let mut ratios: Vec<f64> = wanted
         .iter()
         .zip(&first)

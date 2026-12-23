@@ -1,7 +1,3 @@
-// A few simple objects for the empty bays of the grand hall: linen storage boxes, ceramic vases,
-// potted plants, and framed prints. Each kind is one InstancedMesh, so that many bays cost only a
-// few draw calls.
-
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -14,7 +10,6 @@ function vaseGeometry() {
   return new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r / 0.22, y / 0.22)), 32);
 }
 
-// A plant of unit height: the pot (group 0), and the leaves (group 1).
 function plantGeometry() {
   const pot = new THREE.CylinderGeometry(0.075, 0.06, 0.12, 24);
   pot.translate(0, 0.06, 0);
@@ -36,7 +31,6 @@ function plantGeometry() {
   return mergeGeometries([pot.toNonIndexed(), l.toNonIndexed()], true);
 }
 
-// A framed print of unit size, standing on its lower edge: the frame (group 0), the art (group 1).
 function printGeometry() {
   const parts = [];
   const t = 0.07;
@@ -54,8 +48,6 @@ function printGeometry() {
 }
 
 export class Decor {
-  // With a `picker` (src/props.js) and the models loaded, the objects are photo-scanned models:
-  // baskets instead of linen boxes, ceramics, brass, and small plants.
   constructor(mats, picker = null) {
     this.mats = mats;
     this.picker = picker && hasModels() ? picker : null;
@@ -67,9 +59,6 @@ export class Decor {
     this.items[kind].push(matrix);
   }
 
-  // Styles one empty bay. `seed` picks the objects. `density` is 'full' (boxes on the two lowest
-  // shelves and three objects) or 'light' (boxes on the lowest shelf and one object, or nothing).
-  // `skip` lists shelves that already hold something.
   dressBay(bay, seed, density = 'full', skip = []) {
     const rng = makeRng(seed * 7919 + 13);
     const rot = Math.atan2(bay.normal.x, bay.normal.z);
@@ -103,7 +92,6 @@ export class Decor {
       { 2: 'plant', 4: 'vase', 6: 'print' },
     ]);
     if (light) {
-      // One object in two bays out of three.
       const entries = Object.entries(plan);
       plan = rng.chance(0.67) ? Object.fromEntries([entries[rng.int(0, entries.length - 1)]]) : {};
     }
@@ -146,7 +134,6 @@ export class Decor {
     make(vaseGeometry(), m.ceramic, this.items.vase);
     make(vaseGeometry(), m.glaze, this.items.glaze);
     make(plantGeometry(), [m.ceramic, m.leaf], this.items.plant);
-    // Each print shows its own artwork.
     for (const mx of this.items.print) {
       const g = printGeometry();
       const art = slotPlane(1, 1);

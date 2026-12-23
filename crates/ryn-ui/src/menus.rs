@@ -1,8 +1,3 @@
-//! The menu bar. Each command that has a shortcut is in a menu, with its shortcut. The menu
-//! bar is native, so VoiceOver and the keyboard (Control-F2) reach it. Linux has no menu
-//! bar of the app: there, the menus are not shown, the shortcuts work as on macOS, and the
-//! window "Keyboard shortcuts" lists the keys of the menus (`crate::shortcuts`).
-
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 use ryn_api::LargerText;
 use ryn_text::text;
@@ -58,8 +53,6 @@ actions!(
     ]
 );
 
-/// The action that switches to the library at `index` of the list (⌘1 to ⌘9), and the
-/// index of such an action.
 pub fn library_action(index: usize) -> Option<Box<dyn gpui::Action>> {
     let action: Box<dyn gpui::Action> = match index {
         0 => Box::new(Library1),
@@ -76,24 +69,19 @@ pub fn library_action(index: usize) -> Option<Box<dyn gpui::Action>> {
     Some(action)
 }
 
-/// The key of full screen: ⌃⌘F on macOS, F11 on Linux and Windows. A reader that shows
-/// hides its bars in full screen (`crate::reader::full_screen`).
 pub const FULL_SCREEN_KEY: &str = if ryn_api::system::MAC {
     "ctrl-cmd-f"
 } else {
     "f11"
 };
 
-/// [`FULL_SCREEN_KEY`] in the form that `crate::keys::label` reads: "⌃⌘F", or "F11".
 pub const FULL_SCREEN_LABEL: &str = if ryn_api::system::MAC {
     "⌃⌘F"
 } else {
     "F11"
 };
 
-/// The keys of the commands of the menus that no screen binds. Hide and Hide Others have
-/// keys only on macOS: GPUI does nothing for them on Linux, and Hide Others panics on
-/// Windows.
+/// GPUI does nothing for Hide and Hide Others on Linux, and Hide Others panics on Windows.
 pub fn bindings() -> Vec<KeyBinding> {
     let mac = ryn_api::system::MAC;
     [
@@ -124,8 +112,6 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding(FULL_SCREEN_KEY, ToggleFullScreen, None),
         crate::keys::binding("ctrl-enter", BookMenu, None),
         crate::keys::binding("shift-f10", BookMenu, None),
-        // The context-menu key (`Menu`) of a keyboard of Windows and Linux, as Shift+F10; a
-        // Mac keyboard has none.
         crate::keys::binding("menu", BookMenu, None),
     ]
     .into_iter()
@@ -133,7 +119,6 @@ pub fn bindings() -> Vec<KeyBinding> {
     .collect()
 }
 
-/// The commands that the app runs without a window.
 pub fn install(cx: &mut App) {
     cx.on_action(|_: &Hide, cx: &mut App| cx.hide());
     install_larger_text(cx);
@@ -149,7 +134,6 @@ pub fn install(cx: &mut App) {
             let _ = window.update(cx, |_, window, _| window.zoom_window());
         }
     });
-    // Full screen of a window without a reader: a reader that shows takes the action first.
     cx.on_action(|_: &ToggleFullScreen, cx: &mut App| {
         if let Some(window) = cx.active_window() {
             let _ = window.update(cx, |_, window, _| window.toggle_fullscreen());
@@ -157,8 +141,6 @@ pub fn install(cx: &mut App) {
     });
 }
 
-/// The menus, with the libraries of this Mac (by name, in the order of the library menu)
-/// in File › Libraries.
 pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
     let mut view = vec![
         larger_text_menu(),
@@ -223,10 +205,6 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
         },
         Menu {
             name: text!("menus-menu-edit").into(),
-            // The commands of a text field act on the field that has the focus. Without
-            // one, Copy copies the selection of a book, and Select All selects the books
-            // of the library. Undo and Redo are enabled only while the field has a step
-            // (`crate::input`).
             items: vec![
                 MenuItem::action(text!("menus-undo"), crate::input::Undo),
                 MenuItem::action(text!("menus-redo"), crate::input::Redo),
@@ -311,8 +289,6 @@ pub fn menus_with(libraries: &[String]) -> Vec<Menu> {
     ]
 }
 
-/// Help: the manual (`crate::help`), the introduction, and where no menu bar lists the
-/// keys, the window "Keyboard shortcuts" (`crate::shortcuts`).
 fn help_items() -> Vec<MenuItem> {
     let mut items = vec![
         MenuItem::action(text!("menus-app-help"), crate::help::OpenHelp),
@@ -327,13 +303,10 @@ fn help_items() -> Vec<MenuItem> {
     items
 }
 
-/// The menus before the window knows its libraries.
 pub fn menus() -> Vec<Menu> {
     menus_with(&[])
 }
 
-/// The menus with the libraries that they show now: the commands of the window "Keyboard
-/// shortcuts".
 pub fn shown(cx: &App) -> Vec<Menu> {
     let names = cx
         .try_global::<MenuLibraries>()
@@ -342,12 +315,10 @@ pub fn shown(cx: &App) -> Vec<Menu> {
     menus_with(&names)
 }
 
-/// The library names that the menus show now.
 struct MenuLibraries(Vec<String>);
 
 impl gpui::Global for MenuLibraries {}
 
-/// Sets the menus again if the libraries changed.
 pub fn show_libraries(names: Vec<String>, cx: &mut App) {
     if cx
         .try_global::<MenuLibraries>()
@@ -359,7 +330,6 @@ pub fn show_libraries(names: Vec<String>, cx: &mut App) {
     cx.set_global(MenuLibraries(names));
 }
 
-/// The commands of View › Larger Text: a size, or one size larger or smaller.
 fn install_larger_text(cx: &mut App) {
     fn set(cx: &mut App, size: impl FnOnce(LargerText) -> LargerText) {
         crate::a11y::change(cx, |c| c.larger_text = size(c.larger_text));
@@ -373,12 +343,6 @@ fn install_larger_text(cx: &mut App) {
     cx.on_action(|_: &LargerTextDown, cx: &mut App| set(cx, LargerText::smaller));
 }
 
-/// View › Larger Text: Off and the four sizes, then Larger (⌥⌘=) and Smaller (⌥⌘−), one
-/// size up or down. A menu of GPUI shows no check mark, so the submenu does not show the
-/// size that is on: the windows show the size. Linux and Windows have no menu bar of the
-/// app: there, Ctrl+Alt+= and Ctrl+Alt+− step the size, and the explanation of "Larger
-/// text" in Settings names these keys in place of the View menu
-/// (`LinuxSettingsAccessibility.dc.html`).
 fn larger_text_menu() -> MenuItem {
     let size = |s: LargerText| crate::settings::accessibility::size_label(s);
     MenuItem::submenu(Menu {

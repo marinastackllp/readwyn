@@ -1,12 +1,3 @@
-//! A control of the player bar does not hold the state of listening across its call of
-//! the narrator. A seek, a step forward, or a step back loads a chapter through a
-//! `Fetch`: a read of the book file, or a call over the network for a book of another
-//! Mac. Meanwhile the poll of the player bar (`listen_state`) still answers, and a stop
-//! still stops the sound at once.
-//!
-//! The test gives listening a `Fetch` that does not finish for the chapter of a seek, as
-//! a server that stalls.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -28,11 +19,9 @@ use ryn_tts::output::{Manual, Output, Playing};
 use support::Env;
 
 const PIRANESI: BookId = BookId(7);
-/// The name of the thread that seeks: only its chapter load stalls.
 const SEEK: &str = "test seek";
 const LONG: Duration = Duration::from_secs(10);
 
-/// A voice that says each text as 0.2 s of sound.
 struct FakeVoice;
 
 impl Synth for FakeVoice {
@@ -41,7 +30,6 @@ impl Synth for FakeVoice {
     }
 }
 
-/// A [`Manual`] output that tells whether it is paused.
 struct Watched {
     inner: Manual,
     paused: AtomicBool,
@@ -69,8 +57,6 @@ impl Output for Watched {
     }
 }
 
-/// A listening that plays, and a seek whose chapter load stalls until `release` gets a
-/// message.
 struct Stalled {
     core: &'static Core,
     output: Arc<Watched>,
@@ -100,8 +86,7 @@ fn stalled_seek() -> Stalled {
         library: lib.clone(),
         book: PIRANESI,
     };
-    // Chapters after the end of the book: the narrator never loads them on its own,
-    // because it stops at the first chapter that is not there.
+    // Chapters after the end of the book: the narrator never loads them on its own.
     let mut chapters = book.chapters.clone();
     let count = chapters.len();
     let far = count + 10;
@@ -129,8 +114,7 @@ fn stalled_seek() -> Stalled {
         }
         base(index)
     });
-    // If the test fails, the threads of the seek may never end: they get a core that
-    // lives for the rest of the test process.
+    // If the test fails, the threads of the seek may never end, so their core must not be dropped.
     let Env { dir, core, .. } = env;
     let core: &'static Core = Box::leak(Box::new(core));
     assert!(matches!(
@@ -167,7 +151,6 @@ fn stalled_seek() -> Stalled {
     }
 }
 
-/// Runs `call` on a thread of its own. `None` if it gives no answer in [`LONG`].
 fn within<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -192,7 +175,6 @@ fn a_stop_during_a_seek_stops_the_sound_at_once_and_leaves_the_output_unpaused()
     let s = stalled_seek();
     let core = s.core;
     assert!(!s.output.queued().is_empty(), "the sound plays");
-    // A pause and a stop come while the seek loads its chapter.
     let (pause_tx, pause_done) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = core.listen_control(&ListenControl::Pause);
@@ -203,7 +185,6 @@ fn a_stop_during_a_seek_stops_the_sound_at_once_and_leaves_the_output_unpaused()
         let _ = core.listen_control(&ListenControl::Stop);
         let _ = stop_tx.send(());
     });
-    // The state says Off, and the sound stops, before the seek ends.
     let start = Instant::now();
     let quiet = loop {
         let off = within(move || core.listen_state().unwrap().status == ListenStatus::Off);
@@ -220,8 +201,6 @@ fn a_stop_during_a_seek_stops_the_sound_at_once_and_leaves_the_output_unpaused()
     s.seek_done.recv_timeout(LONG).expect("the seek ends");
     stop_done.recv_timeout(LONG).expect("the stop ends");
     pause_done.recv_timeout(LONG).expect("the pause ends");
-    // The seek and the pause of the stopped narrator leave the output as the stop left
-    // it: empty and not paused, for the next listening.
     std::thread::sleep(Duration::from_millis(200));
     assert!(s.output.queued().is_empty());
     assert!(!s.output.paused.load(Ordering::SeqCst));

@@ -1,7 +1,3 @@
-//! Find in the book names the chapter of a match by the table-of-contents entry that holds
-//! it, also when the contents are not in reading order. In a book whose contents list a front-matter page last ("Copyright"),
-//! a match in the last chapter must not be named "Copyright".
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -10,8 +6,6 @@ use std::io::Write;
 use ryn_api::calls::*;
 use support::Env;
 
-/// An EPUB 3 whose spine is the copyright page, then two chapters, and whose table of
-/// contents lists the two chapters first and the copyright page last.
 fn epub() -> Vec<u8> {
     let files: [(&str, String); 7] = [
         ("mimetype", "application/epub+zip".to_owned()),
@@ -88,7 +82,6 @@ fn a_match_names_its_chapter_when_the_contents_list_a_page_last() {
         3,
         "the copyright page and two chapters"
     );
-    // The reader's own top bar names the chapter of a place by the entry that holds it.
     assert_eq!(
         ryn_api::reading_place::chapter_path(&reader.toc, 2, 0).as_deref(),
         Some("The Storm")

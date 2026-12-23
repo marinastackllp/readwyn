@@ -1,11 +1,3 @@
-//! The buttons, the menus, the sheets, and the alerts in Tamil: a translation is often
-//! longer than English, and the screen changes its layout for it. A button shows its
-//! whole label inside it, and a menu shows each item whole. The language of a process is
-//! set once, before its first text, so these tests have a binary of their own.
-//!
-//! The text system of these tests gives each letter 0.6 em: a Tamil text is wider here than
-//! in Noto Sans Tamil, as an English text is wider than in Geist.
-
 mod common;
 
 use std::collections::HashMap;
@@ -19,8 +11,6 @@ use ryn_text::text;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
 
-/// The app is in Tamil. The first call sets the language of the process; the next calls
-/// do nothing.
 fn in_tamil() {
     ryn_text::set_language(ryn_text::Decision {
         language: "ta".to_owned(),
@@ -28,7 +18,6 @@ fn in_tamil() {
     });
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f64) -> f64 {
     text.chars().count() as f64 * 0.6 * size
 }
@@ -49,8 +38,6 @@ fn rect(bounds: gpui::Bounds<gpui::Pixels>) -> Rect {
     )
 }
 
-/// The texts under each button whose name starts with `start` that run out of their
-/// button, with the bounds of both. A button shows its whole label inside it.
 fn texts_out_of_buttons(vcx: &mut VisualTestContext, start: &str) -> Vec<String> {
     let nodes = tree(vcx);
     let mut out = Vec::new();
@@ -73,7 +60,6 @@ fn texts_out_of_buttons(vcx: &mut VisualTestContext, start: &str) -> Vec<String>
     out
 }
 
-/// The texts under the node `id` that run out of `bounds`.
 fn texts_out_of(nodes: &HashMap<NodeId, Node>, id: NodeId, bounds: Rect) -> Vec<String> {
     under(nodes, id)
         .into_iter()
@@ -86,9 +72,6 @@ fn texts_out_of(nodes: &HashMap<NodeId, Node>, id: NodeId, bounds: Rect) -> Vec<
         .collect()
 }
 
-/// The texts of the menu items under the menu `menu` (its debug selector) that are cut, and
-/// the items that are not inside the menu. A text of one line is cut if its box is narrower
-/// than its letters at 12 px, the smallest size of the texts of an item.
 fn cut_items(vcx: &mut VisualTestContext, menu: &'static str) -> Vec<String> {
     let menu = rect(bounds(vcx, menu));
     let nodes = tree(vcx);
@@ -104,7 +87,6 @@ fn cut_items(vcx: &mut VisualTestContext, menu: &'static str) -> Vec<String> {
             continue;
         };
         if !inside(item, menu) {
-            // An item of another menu.
             if item.x0 >= menu.x1 || item.x1 <= menu.x0 {
                 continue;
             }
@@ -130,7 +112,6 @@ fn cut_items(vcx: &mut VisualTestContext, menu: &'static str) -> Vec<String> {
     out
 }
 
-/// The Kobo Clara 2E is connected, and holds Middlemarch.
 fn on_the_kobo() -> Fake {
     let mut books = middlemarch_on_shelves();
     books.devices = vec![DeviceInfo {
@@ -147,7 +128,6 @@ fn on_the_kobo() -> Fake {
     books
 }
 
-/// The page of Middlemarch with "More actions" open.
 fn more_actions(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_tamil();
     let (view, vcx) = open_page(cx, on_the_kobo());
@@ -156,7 +136,6 @@ fn more_actions(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualT
     (view, vcx)
 }
 
-/// A library of four books with two of them selected: the selection bar shows.
 fn selected(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_tamil();
     let (view, vcx) = open(
@@ -176,7 +155,6 @@ fn selected(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestC
     (view, vcx)
 }
 
-/// The edit sheet of Middlemarch.
 fn edit_sheet(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_tamil();
     let (view, vcx) = open_with(cx, middlemarch_on_shelves());
@@ -187,8 +165,6 @@ fn edit_sheet(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     (view, vcx)
 }
 
-/// The library of a guest of Sid's iMac, 1280 × 1400 px: the guest card shows in the
-/// sidebar.
 fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     in_tamil();
     let mut fake = middlemarch_on_shelves();
@@ -206,15 +182,12 @@ fn guest(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCont
         sent_nothing: false,
         refused_pin: None,
     };
-    // A window of 1400 px: the letters of the tests are wider than Noto Sans Tamil, and the
-    // card is higher than in the app.
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 1400.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     (view, vcx)
 }
 
-/// T2: "Review changes" of the device card wraps its label inside the button.
 #[test]
 fn the_review_button_of_the_device_card_holds_its_label() {
     in_tamil();
@@ -225,7 +198,6 @@ fn the_review_button_of_the_device_card_holds_its_label() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T5: "Change cover" of the edit sheet wraps its label inside the button.
 #[test]
 fn the_change_cover_button_holds_its_label() {
     let mut cx = TestAppContext::single();
@@ -234,8 +206,6 @@ fn the_change_cover_button_holds_its_label() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T29: the default button of the alert "Send to device again" wraps its label inside the
-/// button.
 #[test]
 fn the_buttons_of_the_send_again_alert_hold_their_labels() {
     let mut cx = TestAppContext::single();
@@ -248,8 +218,6 @@ fn the_buttons_of_the_send_again_alert_hold_their_labels() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T8 and T11: "More actions" of a book shows each item whole, inside the menu and the
-/// window.
 #[test]
 fn more_actions_shows_each_item_whole() {
     let mut cx = TestAppContext::single();
@@ -260,7 +228,6 @@ fn more_actions_shows_each_item_whole() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T45: the rating submenu of "More actions" shows each rating whole.
 #[test]
 fn the_rating_submenu_shows_each_rating_whole() {
     let mut cx = TestAppContext::single();
@@ -272,7 +239,6 @@ fn the_rating_submenu_shows_each_rating_whole() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T48: the menu of the arrow of "Add books" shows each item whole.
 #[test]
 fn the_add_books_menu_shows_each_item_whole() {
     let mut cx = TestAppContext::single();
@@ -286,7 +252,6 @@ fn the_add_books_menu_shows_each_item_whole() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T61: the "…" menu of the selection bar shows each item whole.
 #[test]
 fn the_more_menu_of_the_selection_bar_shows_each_item_whole() {
     let mut cx = TestAppContext::single();
@@ -299,23 +264,19 @@ fn the_more_menu_of_the_selection_bar_shows_each_item_whole() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T28: the menu of "Change cover" of the edit sheet shows each item whole.
 #[test]
 fn the_cover_and_spine_menus_show_each_item_whole() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = edit_sheet(&mut cx);
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Cover, cx));
     settle(vcx);
-    // "Change spine" shows its menu in "More details": the same change of the width.
     let out = cut_items(vcx, "cover-menu");
     assert!(out.is_empty(), "{out:#?}");
-    // The menu opens under the button, whose label wraps on two lines.
     let button = rect(bounds(vcx, "change-cover"));
     let menu = rect(bounds(vcx, "cover-menu"));
     assert!(menu.y0 >= button.y1, "{menu:?} under {button:?}");
 }
 
-/// T12: the selection bar stays inside the window, and each of its buttons inside the bar.
 #[test]
 fn the_selection_bar_stays_inside_the_window() {
     let mut cx = TestAppContext::single();
@@ -337,9 +298,6 @@ fn the_selection_bar_stays_inside_the_window() {
     assert!(out.is_empty(), "out of {bar:?}: {out:#?}");
 }
 
-/// T37: the button of the guest card holds its label inside the card. The badge of T36
-/// cannot show here: its letters are apart by hair spaces (`theme::tracked`), and the text
-/// system of these tests gives each of them 0.6 em.
 #[test]
 fn the_button_of_the_guest_card_holds_its_label() {
     let mut cx = TestAppContext::single();
@@ -368,9 +326,6 @@ fn the_button_of_the_guest_card_holds_its_label() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// T12: the status menu of the selection bar grows to its widest label, and a second line
-/// wraps: the long line of "No status" makes the menu wider only up to
-/// `ui::SECOND_LINE_MAX`.
 #[test]
 fn a_long_second_line_wraps_in_the_status_menu() {
     let mut cx = TestAppContext::single();

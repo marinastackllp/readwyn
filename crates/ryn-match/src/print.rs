@@ -1,30 +1,14 @@
-//! The text fingerprint of a book.
-//!
-//! The fingerprint is the `SAMPLES` smallest 64-bit FNV-1a hashes of the runs of `RUN`
-//! words of the folded text ([`fold`]), as 64 hex characters. Case, punctuation, and quotes
-//! do not count: "Copyright © 2019. “Text”" folds like "copyright 2019 text". A run is
-//! chosen by its content, not by its position. A new preface, a foreword,
-//! other front matter, or new back matter adds a few runs; one of them is among the
-//! smallest only rarely, and two texts are the same text if `MATCH` of their samples
-//! are equal. So a fingerprint gives `SAMPLES` keys, each the samples without one.
-
 use super::names::fold;
 
-/// The version of the rules of the fingerprint. A text with an older fingerprint is read
-/// again.
+/// The version of the rules below. A text with an older fingerprint is read again.
 pub const PRINT_RULES: u32 = 1;
 
-/// The number of words of one run.
 const RUN: usize = 8;
-/// The fewest words that a text needs for a fingerprint: a shorter text is a sample, a
-/// picture book, or a stub, and its runs match too easily.
+/// A shorter text is a sample, a picture book, or a stub, and its runs match too easily.
 const MIN_WORDS: usize = 1_000;
-/// The number of the smallest run hashes in the fingerprint.
 const SAMPLES: usize = 4;
-/// The samples that two texts share if they are the same text.
 const MATCH: usize = SAMPLES - 1;
 
-/// The fingerprint of a text, or `None` for a text of fewer than [`MIN_WORDS`] words.
 pub fn fingerprint(text: &str) -> Option<String> {
     let folded = fold(text);
     let words: Vec<&str> = folded.split(' ').filter(|w| !w.is_empty()).collect();
@@ -55,10 +39,6 @@ pub fn fingerprint(text: &str) -> Option<String> {
     )
 }
 
-/// The keys of a fingerprint: its samples without one, each in the order of the
-/// fingerprint. Two texts that share [`MATCH`] samples share a key.
-///
-/// A print of a damaged cache that is not cut into text of 16 bytes gives no key.
 pub fn keys(print: &str) -> Vec<String> {
     let Ok(samples) = print
         .as_bytes()
@@ -86,8 +66,7 @@ pub fn keys(print: &str) -> Vec<String> {
         .collect()
 }
 
-/// The 64-bit FNV-1a hash of words joined by one space (`ryn_hash::Fnv1a64`). It never
-/// changes between versions of Rust, so a stored fingerprint stays valid.
+/// The fingerprint is stored, so the hash must not change between versions of Rust.
 fn run_hash(words: &[&str]) -> u64 {
     let mut hash = ryn_hash::Fnv1a64::new();
     for (i, word) in words.iter().enumerate() {

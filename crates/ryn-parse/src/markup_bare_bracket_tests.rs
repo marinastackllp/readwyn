@@ -1,5 +1,3 @@
-//! A `<` that no name follows is text: the words after it stay.
-
 use super::{next_tag, plain_formatting};
 
 #[test]

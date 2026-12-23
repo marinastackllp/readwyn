@@ -1,12 +1,6 @@
-//! Smart shelves: a shelf that fills itself from rules. A smart shelf is a name and rules.
-//! It holds no list of books: its books are what the rules match when a query runs. So a
-//! book joins and leaves by itself, and a date rule changes with the time. This module
-//! gives the rules as data, and what a rule means without a library: the fields, their
-//! conditions, and whether a rule is complete. `ryn-store` turns rules into SQL.
-//!
-//! A rule can come from the log or from another Mac, also from a newer app. The fields,
-//! the conditions, and the match mode therefore keep any text: a value that this app does
-//! not know stays as it is through a save, and the rule matches no book.
+//! A rule can come from the log or from another Mac, also from a newer app. So the fields, the
+//! conditions, and the match mode keep any text: an unknown value stays as it is through a save,
+//! and the rule matches no book.
 
 use std::fmt;
 
@@ -15,26 +9,21 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{BookRow, Format, Genre, ReadingStatus};
 
-/// The most rules of a smart shelf. The rules of one shelf become one SQL expression, and
-/// a real shelf has a few. A smart shelf of the log with more rules matches no book: the
-/// log can come from another device.
+/// The rules of one shelf become one SQL expression. The log can come from another device: a smart
+/// shelf with more rules matches no book.
 pub const MAX_SMART_RULES: usize = 32;
 /// The longest value of a rule, in bytes: as long as the longest shelf name.
 pub const MAX_SMART_VALUE: usize = 4096;
 /// The most smart shelves of a library. Each one costs a count in the Filter menu.
 pub const MAX_SMART_SHELVES: usize = 500;
-/// The covers that the sheet of a smart shelf shows.
 pub const SMART_COVERS: usize = 6;
-/// The largest number of pages of a rule of pages. A rule with a larger number is not
-/// complete (`RuleState::NotComplete`), and it matches no book.
+/// A rule with a larger number of pages is not complete, and it matches no book.
 pub const MAX_RULE_PAGES: i64 = 1_000_000;
 /// The largest number of days of a rule: 100 years.
 pub const MAX_RULE_DAYS: i64 = 36_500;
-/// The value of the rule "Status is No status".
 pub const NO_STATUS: &str = "none";
 
-/// Reads any JSON value as text: a value that a newer app stores in another form must
-/// not make the whole record unreadable. A list or an object reads as empty text.
+/// A value that a newer app stores in another form must not make the whole record unreadable.
 fn lenient_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     struct Lenient;
 
@@ -76,15 +65,12 @@ fn lenient_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D:
     deserializer.deserialize_any(Lenient)
 }
 
-/// An enum of known names that keeps any other name as `Other`, in the log and on the
-/// wire.
 macro_rules! open_enum {
     ($(#[$doc:meta])* $name:ident { $($(#[$vdoc:meta])* $variant:ident = $text:literal,)* }) => {
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq, Hash)]
         pub enum $name {
             $($(#[$vdoc])* $variant,)*
-            /// A name of a newer app. It stays as it is, and the rule matches no book.
             Other(String),
         }
 
@@ -144,13 +130,11 @@ open_enum! {
         IsOver = "is-over",
         InLastDays = "in-last-days",
         NotInLastDays = "not-in-last-days",
-        /// The field has no value: a book that the reader never read, or never rated.
         Never = "never",
     }
 }
 
 open_enum! {
-    /// Whether a book must match every rule or one rule.
     #[derive(Default)]
     SmartMatch {
         #[default]
@@ -172,7 +156,6 @@ impl Default for SmartCondition {
 }
 
 impl SmartField {
-    /// The fields in the order of the menu of a rule.
     pub const ALL: [SmartField; 12] = [
         SmartField::Status,
         SmartField::Pages,
@@ -206,8 +189,6 @@ impl SmartField {
         }
     }
 
-    /// The conditions of the field, in the order of the menu of a rule. The first is the
-    /// condition of a new rule.
     pub fn conditions(&self) -> &'static [SmartCondition] {
         use SmartCondition::*;
         match self {
@@ -227,7 +208,6 @@ impl SmartField {
 }
 
 impl SmartCondition {
-    /// The words of the condition for `field`.
     pub fn label(&self, field: &SmartField) -> &str {
         match self {
             SmartCondition::Is => ryn_text::text!("smart-condition-is"),
@@ -258,33 +238,22 @@ impl SmartMatch {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SmartValue {
-    /// The rule has no value, for example "Last read never".
     Nothing,
     Choice,
-    /// Words that the reader types.
     Words,
-    /// A number of pages.
     Number,
     Days,
 }
 
-/// Whether a rule can count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleState {
-    /// The rule says what it matches.
     Complete,
-    /// The rule has no value yet, or a value that is out of range: an empty value, a value
-    /// longer than [`MAX_SMART_VALUE`], or a number of pages or days outside its range. It
-    /// does not count yet, and it matches no book.
     NotComplete,
-    /// A newer app made the rule: a status, a rating, a genre, or a format that this app
-    /// does not know, or a condition that does not belong to its field. It matches no book.
     Unknown,
 }
 
-/// One rule of a smart shelf. Its value is text in every case: a number of pages or days,
-/// a rating in quarter stars in steps of a half star (`crate::rating`), a status ([`ReadingStatus::as_str`] or [`NO_STATUS`]), a genre
-/// ([`Genre::id`]), a language code, a format extension, a shelf name, or words.
+/// The value is text: a rating counts quarter stars, a status is [`ReadingStatus::as_str`] or
+/// [`NO_STATUS`], a genre is [`Genre::id`], a format is its extension.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct SmartRule {
     #[serde(default)]
@@ -296,7 +265,6 @@ pub struct SmartRule {
 }
 
 impl SmartRule {
-    /// A new rule of `field`: its first condition, without a value.
     pub fn new(field: SmartField) -> SmartRule {
         let condition = field.conditions().first().cloned().unwrap_or_default();
         SmartRule {
@@ -306,8 +274,6 @@ impl SmartRule {
         }
     }
 
-    /// What the value of the rule is, or `None` if the condition does not belong to the
-    /// field.
     pub fn value_kind(&self) -> Option<SmartValue> {
         if !self.field.conditions().contains(&self.condition) {
             return None;
@@ -321,11 +287,6 @@ impl SmartRule {
         })
     }
 
-    /// The whole number of the value of a rule of pages, days, or a rating, inside its
-    /// range. A rating counts quarter stars, 1 to 20, as every rating of the library does
-    /// (`crate::rating`). The menu offers the half stars, 2 to 20; a rule of the command line
-    /// or of another app can hold a quarter, and the rule then shows it as "3¾ stars"
-    /// ([`rating_words`]). Another value is a rule of a newer app ([`RuleState::Unknown`]).
     pub fn number(&self) -> Option<i64> {
         let number: i64 = self.value.trim().parse().ok()?;
         let range = match (&self.field, self.value_kind()?) {
@@ -337,8 +298,7 @@ impl SmartRule {
         range.contains(&number).then_some(number)
     }
 
-    /// The status of a rule of the status: `None` is [`NO_STATUS`]. The outer `None` is a
-    /// value that this app does not know.
+    /// The outer `None` is a value that this app does not know. `Some(None)` is [`NO_STATUS`].
     pub fn status(&self) -> Option<Option<ReadingStatus>> {
         if self.value == NO_STATUS {
             return Some(None);
@@ -382,7 +342,6 @@ impl SmartRule {
         }
     }
 
-    /// True if a book that the reader finished fails this rule of the status.
     fn fails_when_read(&self) -> bool {
         if self.field != SmartField::Status || self.state() != RuleState::Complete {
             return false;
@@ -405,8 +364,6 @@ pub struct SmartRules {
 }
 
 impl SmartRules {
-    /// The rules that count while the reader edits: a rule that is not complete does not
-    /// count yet. `None`: no rule counts.
     pub fn counted(&self) -> Option<SmartRules> {
         let rules: Vec<SmartRule> = self
             .rules
@@ -427,16 +384,10 @@ impl SmartRules {
             .count()
     }
 
-    /// True if a shelf can keep these rules: it has a rule, and each rule is complete. A
-    /// rule of a newer app can stay.
     pub fn can_save(&self) -> bool {
         !self.rules.is_empty() && self.rules.len() <= MAX_SMART_RULES && self.not_complete() == 0
     }
 
-    /// True if a book of the shelf leaves it when the reader finishes it: "Finish one, and
-    /// it leaves this shelf." The sheet shows that line only if it is true. With "all", one
-    /// rule of the status that a finished book fails is enough. With "any", every rule must
-    /// fail for a finished book. A rule of pages or language gives no line.
     pub fn finishing_leaves(&self) -> bool {
         match self.matching {
             SmartMatch::All => self.rules.iter().any(SmartRule::fails_when_read),
@@ -450,36 +401,23 @@ impl SmartRules {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SmartShelf {
-    /// The ID of the shelf: [`crate::Filter::smart_shelves`] chooses it by this ID. A
-    /// rename keeps it.
     pub id: String,
     pub name: String,
     pub rules: SmartRules,
-    /// The books that match the rules now.
     #[serde(default)]
     pub count: u32,
 }
 
-/// What rules match now, for the sheet of a smart shelf.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct SmartPreview {
     pub count: u32,
-    /// At most [`SMART_COVERS`] of them: the books with a cover first, the newest first.
     pub books: Vec<BookRow>,
 }
 
-/// The form of a shelf name that decides whether two names are the same: without the
-/// spaces around it and without case.
 pub fn name_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-/// True if `name` is the name of a shelf of `shelves` or of a smart shelf of
-/// `smart_shelves`, other than the smart shelf `own`, without regard to case and to the
-/// spaces around it ([`name_key`]). A name belongs to one shelf: a smart shelf cannot take
-/// the name of another smart shelf or of a shelf by hand. A shelf keeps its own name, also
-/// in another case. The sheet says so under the field and keeps "Create shelf" off
-/// (`LibrarySmartShelfNameTaken.dc.html`), and the core checks it again.
 pub fn name_taken<'a>(
     name: &str,
     shelves: impl IntoIterator<Item = &'a str>,
@@ -493,9 +431,8 @@ pub fn name_taken<'a>(
             .any(|s| Some(s.id.as_str()) != own && name_key(&s.name) == key)
 }
 
-/// The words of a rating of `quarters` (quarter stars), for the menu of a rule: "3 stars",
-/// "3½ stars", "3¾ stars". A rating with a part of a star is a message of its own, whose
-/// plural counts the whole stars: French writes "1½ étoile", Polish "4½ gwiazdki".
+/// A rating with a part of a star is a message of its own, whose plural counts the whole stars:
+/// French writes "1½ étoile", Polish "4½ gwiazdki".
 pub fn rating_words(quarters: i64) -> String {
     let per_star = i64::from(crate::rating::QUARTERS);
     let whole = quarters / per_star;

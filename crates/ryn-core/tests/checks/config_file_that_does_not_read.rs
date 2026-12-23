@@ -1,6 +1,3 @@
-//! `config.json` holds the developer key that the user put there by hand. If the file does not
-//! read, the app says so, and does not ask for a key.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -9,8 +6,7 @@ use ryn_api::{ApiError, DeveloperKeyState};
 use ryn_core::config::{Paths, unreadable_file_error};
 use ryn_core::{Core, MemorySecrets, SecretStore};
 
-/// The app with `config` as its `config.json`. No test of this file sends a request: the
-/// core has the real HTTP client.
+/// The core has the real HTTP client: no test of this file sends a request.
 fn core_with(home: &Path, config: &[u8], secrets: MemorySecrets) -> Core {
     let file = Paths::for_home(home).config_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -34,11 +30,9 @@ fn a_connection_names_the_file_that_does_not_parse() {
     );
     let unreadable: ApiError = unreadable_file_error(&Paths::for_home(home.path()).config_file());
     assert_eq!(core.begin_connect("goodreads").unwrap_err(), unreadable);
-    // The row of the service offers Connect, whose error names the file, and not "Add key…".
     assert_eq!(key_state(&core), DeveloperKeyState::Configured);
 }
 
-/// An account that is connected: the sync gives the same error.
 #[test]
 fn a_sync_names_the_file_that_does_not_parse() {
     let home = tempfile::tempdir().unwrap();
@@ -66,7 +60,6 @@ fn a_saved_key_needs_no_config_file() {
     assert_eq!(key_state(&core), DeveloperKeyState::Saved);
 }
 
-/// A file that reads and holds no key of Goodreads: the app asks for the key.
 #[test]
 fn a_config_file_without_a_key_asks_for_the_key() {
     let home = tempfile::tempdir().unwrap();

@@ -1,5 +1,4 @@
-//! The C entry point of the extension. `macos/preview/ryn_preview.h` declares these items:
-//! a change here changes that file.
+//! `macos/preview/ryn_preview.h` declares these items: a change here changes that file.
 
 use std::ffi::{CStr, CString, OsStr, c_char};
 use std::os::unix::ffi::OsStrExt;
@@ -15,8 +14,6 @@ pub struct RynPreviewRow {
     pub value: *const c_char,
 }
 
-/// A preview. Every pointer stays valid until `ryn_preview_free`. `author`, `cover`, and
-/// `first_lines` can be null.
 #[repr(C)]
 pub struct RynPreview {
     pub title: *const c_char,
@@ -28,8 +25,7 @@ pub struct RynPreview {
     pub first_lines: *const c_char,
 }
 
-/// A [`RynPreview`] and the values that its pointers point to. `view` is the first field,
-/// so a pointer to this struct is a pointer to the view.
+/// `view` stays the first field: a pointer to this struct is a pointer to the view.
 #[repr(C)]
 struct Owned {
     view: RynPreview,
@@ -38,8 +34,6 @@ struct Owned {
     cover: Vec<u8>,
 }
 
-/// A C string of a text. A NUL byte, which [`crate::clean`] leaves out of each value but the
-/// first lines, ends nothing: it goes.
 fn c_string(text: &str) -> CString {
     CString::new(text.replace('\0', "")).unwrap_or_default()
 }
@@ -90,9 +84,6 @@ fn owned(preview: Preview) -> Box<Owned> {
     })
 }
 
-/// Reads the preview of the file at `path`. Gives null if the file has no preview: the
-/// extension then reports an error, and the system shows its generic preview.
-///
 /// # Safety
 ///
 /// `path` is null or a C string.
@@ -111,8 +102,6 @@ pub unsafe extern "C" fn ryn_preview_read(path: *const c_char) -> *mut RynPrevie
     }
 }
 
-/// Frees a preview.
-///
 /// # Safety
 ///
 /// `preview` is null or a value of [`ryn_preview_read`] that was not freed yet.
@@ -124,10 +113,6 @@ pub unsafe extern "C" fn ryn_preview_free(preview: *mut RynPreview) {
     }
 }
 
-/// Sets the language of the preview from the preferred languages of the extension:
-/// `tags` holds `count` C strings, the first first. The extension calls it once, before its
-/// first preview. macOS has a font for each script, so each language draws.
-///
 /// # Safety
 ///
 /// `tags` is null or holds `count` pointers that are each null or a C string.

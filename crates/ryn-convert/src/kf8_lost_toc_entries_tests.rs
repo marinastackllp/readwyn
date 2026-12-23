@@ -1,16 +1,10 @@
-//! An NCX entry of a KF8 book can have no place in the text. It leaves the table of
-//! contents, and the other entries keep their parents.
-
 use super::*;
 use crate::indx::tests::{TestEntry, cncx_record, index_records};
 use crate::mobi::tests::record0;
 use crate::pdb::{Pdb, tests::pdb};
 
-/// The label, the position, the depth, and the parent. No position: the entry is lost.
 type Entry = (&'static str, Option<u64>, u64, Option<u64>);
 
-/// The table of contents of a converted KF8 book with these NCX entries. Each label
-/// follows the labels of its parents. A lost entry has the tag `lost` as its position.
 fn toc_with(entries: &[Entry], lost: &(u8, Vec<u64>)) -> Vec<String> {
     let text = b"<html><body><p>One</p><p>Two</p><p>Three</p><p>Four</p></body></html>";
     let labels: Vec<&str> = entries.iter().map(|e| e.0).collect();
@@ -55,7 +49,6 @@ fn toc_with(entries: &[Entry], lost: &(u8, Vec<u64>)) -> Vec<String> {
     out
 }
 
-/// Checks the table of contents for each kind of lost entry.
 fn check(entries: &[Entry], toc: &[&str]) {
     let past_the_end = (1, vec![1_000_000]);
     let no_such_fragment = (6, vec![999, 0]);

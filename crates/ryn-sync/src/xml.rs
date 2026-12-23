@@ -1,6 +1,3 @@
-//! A small XML element tree. Service responses are small, so a tree is simpler than a
-//! streaming reader.
-
 use std::borrow::Cow;
 
 use quick_xml::Reader;
@@ -10,7 +7,6 @@ use quick_xml::events::{BytesStart, Event};
 pub struct Element {
     pub name: String,
     pub attrs: Vec<(String, String)>,
-    /// The direct text content: text, CDATA, and entity references.
     pub text: String,
     pub children: Vec<Element>,
 }
@@ -27,14 +23,12 @@ impl Element {
         self.children.iter().filter(move |c| c.name == name)
     }
 
-    /// The first element on a `/`-separated path of child names.
     pub fn at(&self, path: &str) -> Option<&Element> {
         path.split('/').try_fold(self, |element, name| {
             element.children.iter().find(|c| c.name == name)
         })
     }
 
-    /// The trimmed text at `path`. `None` if the element is missing or the text is empty.
     pub fn text_at(&self, path: &str) -> Option<String> {
         self.at(path).and_then(Element::trimmed_text)
     }
@@ -44,7 +38,6 @@ impl Element {
         (!text.is_empty()).then(|| text.to_owned())
     }
 
-    /// The first descendant (depth first) with this name, or this element.
     pub fn find(&self, name: &str) -> Option<&Element> {
         if self.name == name {
             return Some(self);
@@ -53,33 +46,17 @@ impl Element {
     }
 }
 
-/// The deepest nesting of elements that [`parse`] accepts. A Goodreads response nests
-/// about 6 levels deep. [`Element::find`] and the drop of a tree recurse once for each
-/// level, so a deeper document from a hostile service would overflow the stack and end
-/// the process.
+/// `Element::find` and the drop of a tree recurse for each level, so a deeper tree would overflow
+/// the stack. A Goodreads response has about 6 levels.
 pub const MAX_DEPTH: usize = 256;
 
-/// The most elements and attributes together that [`parse`] accepts in one document. A
-/// page of the Goodreads review list has 200 reviews of about 60 elements and 10
-/// attributes each (about 14,000). Each element or attribute takes about 100 bytes more
-/// than its text, so the limit keeps the tree of a hostile response near 100 MB.
+/// Elements and attributes together. A node takes about 100 bytes, so a tree stays near 100 MB. A
+/// page of the review list has about 14,000.
 pub const MAX_NODES: usize = 1_000_000;
 
-/// The most attributes that [`parse`] accepts on one element. An element of a Goodreads
-/// response has at most 5 (`<shelf>` of the review list). Without a limit, one start tag
-/// could fill a whole body with millions of attributes, and the parser unescapes each one
-/// and keeps it in the tree.
+/// For one element. An element of a Goodreads response has at most 5.
 pub const MAX_ATTRIBUTES: usize = 64;
 
-/// The text of an XML answer, read by its encoding: UTF-16 by its byte order mark, UTF-8
-/// after its byte order mark, Latin-1 if the XML declaration names ISO-8859-1 (each byte is
-/// one character), and UTF-8 otherwise. Bytes that are not of the encoding are an error,
-/// never replacement characters, and so is a character that XML 1.0 does not allow (a C0
-/// control other than a tab and a line break, a NUL, U+FFFE, U+FFFF): such an answer is not
-/// well-formed.
-///
-/// An answer in UTF-8 is borrowed, not copied: an answer can have up to `BODY_LIMIT`
-/// (64 MiB), and a copy would double the memory of the sync.
 pub fn decode(bytes: &[u8]) -> Result<Cow<'_, str>, String> {
     let text: Cow<'_, str> = if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
         Cow::Owned(utf16(rest, u16::from_le_bytes)?)
@@ -119,7 +96,6 @@ fn utf16(bytes: &[u8], read: fn([u8; 2]) -> u16) -> Result<String, String> {
         .map_err(|e| format!("the answer is not UTF-16: {e}"))
 }
 
-/// Whether the XML declaration at the start of `bytes` names ISO-8859-1 (or Latin-1).
 fn declares_latin1(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(256)];
     if !head.starts_with(b"<?xml") {
@@ -136,7 +112,6 @@ fn declares_latin1(bytes: &[u8]) -> bool {
     })
 }
 
-/// Whether XML 1.0 allows `c` in a document.
 fn xml_char(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r')
         || ('\u{20}'..='\u{D7FF}').contains(&c)
@@ -144,21 +119,13 @@ fn xml_char(c: char) -> bool {
         || c >= '\u{10000}'
 }
 
-/// The tree of `text`, with the text of each element. [`parse_reading`] keeps the text of
-/// only some elements.
 pub fn parse(text: &str) -> Result<Element, String> {
     parse_reading(text, &|_| true)
 }
 
-/// The tree of `text`. An element keeps its text only if `reads_text` holds for its name:
-/// the text of another element is read and checked as a part of the answer, but not kept.
-/// A field that the caller does not read, for example the description of a book in the
-/// review list, can hold most of an answer of `BODY_LIMIT` (64 MiB), and the tree would
-/// keep a second copy of it.
 pub fn parse_reading(text: &str, reads_text: &dyn Fn(&str) -> bool) -> Result<Element, String> {
     let mut reader = Reader::from_str(text);
     let mut stack: Vec<Element> = Vec::new();
-    // For each element of `stack`: whether it keeps its text.
     let mut keeps: Vec<bool> = Vec::new();
     let mut root: Option<Element> = None;
     let mut nodes = 0usize;
@@ -191,8 +158,6 @@ pub fn parse_reading(text: &str, reads_text: &dyn Fn(&str) -> bool) -> Result<El
                 keeps.pop();
                 close(&mut stack, &mut root, element);
             }
-            // The text of an element is decoded also when the element does not keep it:
-            // the decode is a check of the answer, and of a borrowed text it copies nothing.
             Event::Text(text) if !stack.is_empty() => {
                 let text = text.decode().map_err(|e| e.to_string())?;
                 if let Some(current) = kept_text(&mut stack, &keeps) {
@@ -227,7 +192,6 @@ pub fn parse_reading(text: &str, reads_text: &dyn Fn(&str) -> bool) -> Result<El
     root.ok_or_else(|| "no root element".to_owned())
 }
 
-/// The text of the open element, if it keeps its text.
 fn kept_text<'a>(stack: &'a mut [Element], keeps: &[bool]) -> Option<&'a mut String> {
     match keeps.last() {
         Some(true) => stack.last_mut().map(|element| &mut element.text),
@@ -259,8 +223,8 @@ fn element(start: &BytesStart<'_>, nodes: &mut usize) -> Result<Element, String>
         count(nodes)?;
         let attr = attr.map_err(|e| e.to_string())?;
         let key = String::from_utf8_lossy(attr.key.local_name().as_ref()).into_owned();
-        // Decoded and unescaped, with its white space: `Attribute::unescape_value` of
-        // quick-xml 0.40 and later also normalizes the white space of the value.
+        // `Attribute::unescape_value` of quick-xml 0.40 and later also normalizes the white space
+        // of the value.
         let value = std::str::from_utf8(&attr.value)
             .map_err(|e| quick_xml::Error::from(quick_xml::encoding::EncodingError::from(e)))
             .and_then(|value| quick_xml::escape::unescape(value).map_err(quick_xml::Error::from))

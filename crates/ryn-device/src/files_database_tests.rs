@@ -26,16 +26,13 @@ fn a_database_through_a_link_or_with_a_linked_wal_file_is_an_error() {
     fs::write(outside.join("vocab.db"), b"SQLite").unwrap();
     let mount = root.path().join("Kindle");
     fs::create_dir_all(mount.join("system/vocabulary")).unwrap();
-    // The database itself is a link.
     let database = mount.join("system/vocabulary/vocab.db");
     std::os::unix::fs::symlink(outside.join("vocab.db"), &database).unwrap();
     assert!(database_file(&mount, "system/vocabulary/vocab.db").is_err());
-    // A folder of the path is a link.
     fs::remove_file(mount.join("system/vocabulary/vocab.db")).unwrap();
     fs::remove_dir(mount.join("system/vocabulary")).unwrap();
     std::os::unix::fs::symlink(&outside, mount.join("system/vocabulary")).unwrap();
     assert!(database_file(&mount, "system/vocabulary/vocab.db").is_err());
-    // The `-wal` file is a link.
     fs::remove_file(mount.join("system/vocabulary")).unwrap();
     fs::create_dir_all(mount.join("system/vocabulary")).unwrap();
     fs::write(mount.join("system/vocabulary/vocab.db"), b"SQLite").unwrap();

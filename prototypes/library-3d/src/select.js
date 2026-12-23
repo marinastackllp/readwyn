@@ -1,6 +1,3 @@
-// The selected book slides out of the shelf and turns to show its cover. While it is out, the
-// instance in the shelf is hidden and a separate mesh with real textures takes its place.
-
 import * as THREE from 'three';
 import { drawSpine, drawCover } from './spines.js';
 
@@ -62,7 +59,7 @@ export class Selection {
     return !!this.active;
   }
 
-  // A mesh with the same kinds of materials as a selected book, for compiling them in advance.
+  // The same kinds of materials as a selected book, for compiling them in advance.
   probeMesh() {
     const tex = new THREE.CanvasTexture(document.createElement('canvas'));
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -99,7 +96,6 @@ export class Selection {
     this.panel.show(b);
   }
 
-  // The pose in front of the camera, with the cover toward the camera.
   viewPose() {
     const cam = this.camera;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
@@ -110,7 +106,6 @@ export class Selection {
     y.sub(x.clone().multiplyScalar(y.dot(x))).normalize();
     const z = new THREE.Vector3().crossVectors(x, y);
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-    // A slight turn, as if the book were held.
     q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, 0.18, 0.03)));
     return { pos, q };
   }

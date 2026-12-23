@@ -4,7 +4,6 @@ use ryn_http::{HttpError, Response};
 
 use super::*;
 
-/// A server that answers 429 to the first `busy` requests, then sends `body`.
 struct Busy {
     busy: usize,
     body: Vec<u8>,
@@ -112,7 +111,6 @@ fn a_download_that_waits_for_the_lock_stops_when_the_user_stops_it() {
         .expect("the lock file opens")
         .expect("the lock is free");
     let second = hold(&lock, &AtomicBool::new(true)).expect("the lock file opens");
-    // A file system without locks gives no lock, and no wait.
     if held._file.is_some() {
         assert!(second.is_none(), "the stopped download did not stop");
     }

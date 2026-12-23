@@ -1,6 +1,3 @@
-//! The end of a run of "Fetch missing details" that failed: what it found before the fault
-//! stays for the review, and the error stays the only message of a run that found nothing.
-
 use ryn_api::health::KeptDetails;
 use ryn_api::{ApiError, BookId};
 
@@ -16,7 +13,6 @@ fn run() -> FetchDetails {
     }
 }
 
-/// A run of 6 books that found the ISBN of the first book.
 fn found() -> FoundDetails {
     FoundDetails {
         job: Some(RUN),
@@ -58,7 +54,6 @@ fn a_failed_run_without_a_value_ends_without_a_notice() {
         }],
         ..found()
     };
-    // A server that started again has no such run.
     for reply in [Ok(nothing), Err(ApiError::not_found("no such run"))] {
         let mut run = run();
         run.apply_found_of_failed(reply, RUN);

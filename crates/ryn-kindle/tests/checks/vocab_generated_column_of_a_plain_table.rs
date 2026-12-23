@@ -1,7 +1,6 @@
 use ryn_kindle::vocab::VOCAB_DB;
 use ryn_kindle::{KindleDevice, KindleError};
 
-/// A Kindle of firmware 5 whose `vocab.db` the SQL `sql` makes.
 fn device_with_vocab(sql: &str) -> (tempfile::TempDir, KindleDevice) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -14,8 +13,6 @@ fn device_with_vocab(sql: &str) -> (tempfile::TempDir, KindleDevice) {
     (root, device)
 }
 
-/// `WORDS` is a plain table (`CREATE TABLE`, not `CREATE VIRTUAL TABLE`) with a small
-/// generated column. The reader refuses it with `KindleError::Invalid`.
 #[test]
 fn mut_final_a_plain_table_with_a_generated_column_is_refused() {
     for kind in ["VIRTUAL", "STORED"] {
@@ -41,8 +38,6 @@ fn mut_final_a_plain_table_with_a_generated_column_is_refused() {
     }
 }
 
-/// The same tables without a generated column: the reader gives the word. This keeps the
-/// test above from passing for another reason than the generated column.
 #[test]
 fn mut_final_the_same_plain_table_without_a_generated_column_is_read() {
     let sql = "CREATE TABLE WORDS (id TEXT PRIMARY KEY, word TEXT, timestamp INTEGER);

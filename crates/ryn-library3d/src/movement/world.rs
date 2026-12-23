@@ -1,16 +1,7 @@
-//! The collision world: the solids that stop the player.
-//!
-//! The player is an upright cylinder: a circle of [`RADIUS`] on the floor, [`HEIGHT`]
-//! tall. A solid is an axis-aligned box, or a ramp: a box whose top rises along one axis.
-//! A wall at an angle is a row of small boxes. A stair is a row of boxes, one for each
-//! step.
-
 use super::{HEIGHT, RADIUS, STEP, Vec3};
 
-/// The direction in which the top of a ramp rises.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rise {
-    /// A box: the top is flat.
     Flat,
     PosX,
     NegX,
@@ -18,7 +9,6 @@ pub enum Rise {
     NegZ,
 }
 
-/// A box, or a ramp whose top goes from `low_top` at one side to `max.y` at the other.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Solid {
     pub min: Vec3,
@@ -37,8 +27,6 @@ impl Solid {
         }
     }
 
-    /// A ramp over the floor rectangle of `min` and `max`. Its top rises from `low_top`
-    /// to `max.y` in the direction `rise`.
     pub fn ramp(min: Vec3, max: Vec3, rise: Rise, low_top: f64) -> Solid {
         Solid {
             min,
@@ -55,15 +43,12 @@ impl Solid {
         )
     }
 
-    /// True if the circle of the player at (x, z) overlaps the floor rectangle by more
-    /// than `margin`.
     fn overlaps(&self, x: f64, z: f64, margin: f64) -> bool {
         let (nx, nz) = self.nearest(x, z);
         (x - nx).hypot(z - nz) < RADIUS - margin
     }
 
-    /// The highest point of the top under the circle of the player at (x, z). For a ramp,
-    /// this is the top at the edge of the circle on the high side.
+    /// For a ramp, the top at the edge of the circle on the high side.
     pub fn top_under(&self, x: f64, z: f64) -> f64 {
         let along = |p: f64, lo: f64, hi: f64| ((p - lo) / (hi - lo)).clamp(0.0, 1.0);
         let t = match self.rise {
@@ -76,7 +61,6 @@ impl Solid {
         self.low_top + (self.max.y - self.low_top) * t
     }
 
-    /// The top over the point (x, z): for a ramp, its slope there.
     fn top_at(&self, x: f64, z: f64) -> f64 {
         let along = |p: f64, lo: f64, hi: f64| ((p - lo) / (hi - lo)).clamp(0.0, 1.0);
         let t = match self.rise {
@@ -89,14 +73,10 @@ impl Solid {
         self.low_top + (self.max.y - self.low_top) * t
     }
 
-    /// True if the solid stops the circle of a player whose feet are at `feet_y`: its top
-    /// is more than a step above the feet, and its bottom is below the head.
     fn blocks(&self, x: f64, z: f64, feet_y: f64) -> bool {
         self.min.y < feet_y + HEIGHT && self.top_under(x, z) > feet_y + STEP
     }
 
-    /// The direction out of the solid and the depth of the circle inside it, on the
-    /// floor. `None` if the circle does not overlap it.
     fn push_out(&self, x: f64, z: f64) -> Option<(f64, f64, f64)> {
         let (nx, nz) = self.nearest(x, z);
         let (dx, dz) = (x - nx, z - nz);
@@ -107,7 +87,6 @@ impl Solid {
         if d > 1e-9 {
             return Some((dx / d, dz / d, RADIUS - d));
         }
-        // The centre is inside the rectangle: out through the nearest side.
         let sides = [
             (x - self.min.x, -1.0, 0.0),
             (self.max.x - x, 1.0, 0.0),
@@ -123,15 +102,11 @@ impl Solid {
     }
 }
 
-/// A position out of the solids, and the normals of the contacts on the way out.
 pub(crate) type Resolved = (f64, f64, Vec<(f64, f64)>);
 
-/// The solids of one space, with a grid of 1 m cells on the floor, so that a query looks
-/// only at the solids near the player.
 #[derive(Debug, Clone, Default)]
 pub struct World {
     solids: Vec<Solid>,
-    /// The cells of the grid, row by row over z, and the cell of the first one.
     cells: Vec<Vec<u32>>,
     origin: (i32, i32),
     size: (i32, i32),
@@ -143,8 +118,7 @@ fn cell_range(lo: f64, hi: f64) -> std::ops::RangeInclusive<i32> {
     ((lo / CELL).floor() as i32)..=((hi / CELL).floor() as i32)
 }
 
-/// How far a player may overlap a solid and still count as outside it: rounding of the
-/// collision pass.
+/// For the rounding of the collision pass.
 pub const TOLERANCE: f64 = 1e-4;
 
 impl World {
@@ -228,13 +202,10 @@ impl World {
         &self.solids
     }
 
-    /// The solids whose floor rectangle can overlap the circle of the player at (x, z).
-    /// A solid in more than one cell of the query counts once: in the first of its cells.
     fn near(&self, x: f64, z: f64) -> impl Iterator<Item = &Solid> {
         self.within(x, z, RADIUS)
     }
 
-    /// The solids whose floor rectangle can come within `r` of (x, z).
     fn within(&self, x: f64, z: f64, r: f64) -> impl Iterator<Item = &Solid> {
         let xs = cell_range(x - r, x + r);
         let zs = cell_range(z - r, z + r);
@@ -252,8 +223,6 @@ impl World {
             })
     }
 
-    /// The highest top under the circle of the player at (x, z) that is not above
-    /// `limit`. `None` if no solid is under the circle.
     pub fn ground(&self, x: f64, z: f64, limit: f64) -> Option<f64> {
         self.near(x, z)
             .filter(|s| s.overlaps(x, z, TOLERANCE))
@@ -262,8 +231,6 @@ impl World {
             .reduce(f64::max)
     }
 
-    /// The lowest bottom above `from` of a solid over the circle of the player at (x, z):
-    /// the ceiling for a jump.
     pub fn ceiling(&self, x: f64, z: f64, from: f64) -> Option<f64> {
         self.near(x, z)
             .filter(|s| s.overlaps(x, z, TOLERANCE) && s.min.y >= from - 1e-9)
@@ -271,8 +238,6 @@ impl World {
             .reduce(f64::min)
     }
 
-    /// True if the point `p` is inside a solid or less than `margin` from it: for
-    /// example an eye that would see through a surface in front of the near plane.
     pub fn is_near(&self, p: Vec3, margin: f64) -> bool {
         self.within(p.x, p.z, margin).any(|s| {
             p.x > s.min.x - margin
@@ -284,9 +249,7 @@ impl World {
         })
     }
 
-    /// Where the segment from `from` to `to` first enters a solid, as a share of its length
-    /// (0 to 1). `None` if it meets no solid. A ramp counts as its box. For example, the
-    /// part of the way from the eye to the book in the hand that is in the open.
+    /// As a share of the length (0 to 1). A ramp counts as its box.
     pub fn segment_hit(&self, from: Vec3, to: Vec3) -> Option<f64> {
         let d = to - from;
         let reach = (to - from).flat_length() / 2.0;
@@ -314,8 +277,6 @@ impl World {
             .reduce(f64::min)
     }
 
-    /// True if a player with the feet at `feet` stands inside a solid: the circle
-    /// overlaps it, and its height overlaps the body above the feet.
     pub fn is_inside(&self, feet: Vec3) -> bool {
         self.near(feet.x, feet.z).any(|s| {
             s.overlaps(feet.x, feet.z, TOLERANCE)
@@ -324,8 +285,6 @@ impl World {
         })
     }
 
-    /// True if the point `p` lies inside a solid: under its top and above its bottom. The
-    /// eye of a camera must never be there.
     pub fn contains(&self, p: Vec3) -> bool {
         let xs = cell_range(p.x, p.x);
         let zs = cell_range(p.z, p.z);
@@ -343,17 +302,12 @@ impl World {
         })
     }
 
-    /// True if the solids let a player with the feet at height `feet_y` stand at (x, z):
-    /// no solid blocks there.
     pub fn is_free(&self, x: f64, z: f64, feet_y: f64) -> bool {
         !self
             .near(x, z)
             .any(|s| s.overlaps(x, z, TOLERANCE) && s.blocks(x, z, feet_y))
     }
 
-    /// Moves the circle at (x, z) out of the solids that block a player with the feet at
-    /// `feet_y`. Returns the new position and the normals of the contacts. `None` if the
-    /// circle is still blocked after a few passes (a gap narrower than the player).
     pub(crate) fn resolve(&self, mut x: f64, mut z: f64, feet_y: f64) -> Option<Resolved> {
         let mut normals = Vec::new();
         for _ in 0..8 {

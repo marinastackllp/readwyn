@@ -1,7 +1,3 @@
-//! The places to read: every tier has a table, a desk, or a side table within reach of
-//! every bay; the way there goes through no solid; the seat looks down at the book on the
-//! top; and nothing else stands where the open book lies.
-
 use ryn_library3d::layout::{
     FurnitureKind, Library3d, READ_REACH, ReadRoute, Spot, Surface,
     reading::{CLEAR_ALONG, READING_TABLE_HALF},
@@ -17,8 +13,6 @@ fn built(n: usize) -> Library3d {
     Library3d::new(&common::library(n), Tier::for_count(n))
 }
 
-/// The view of the first book of each bay with books: where the user stands when they
-/// take a book out and click "Read".
 fn bay_views(lib: &Library3d) -> Vec<(usize, Vec3)> {
     lib.bays
         .iter()
@@ -28,8 +22,6 @@ fn bay_views(lib: &Library3d) -> Vec<(usize, Vec3)> {
         .collect()
 }
 
-/// The walk of a read from `from` to the stand point, with the book in the hand, and the
-/// sit down from there to the seat.
 fn walk(lib: &Library3d, from: Vec3, route: &ReadRoute) -> (Walk, Sit) {
     let place = &lib.reading_places[route.place];
     let start = Pose::looking_at(from, route.route.waypoints[0]);
@@ -121,7 +113,6 @@ fn the_seat_looks_down_at_the_book_on_the_top_of_its_furniture() {
             assert!(lib.world.is_free(p.stand.x, p.stand.z, p.floor_y));
             assert!((p.stand - p.eye).flat_length() < 2.2, "{n}: {p:?}");
             if f.kind == FurnitureKind::SideTable {
-                // In the armchair beside the side table, the book open in the hands.
                 assert!(p.hold.is_some(), "{n}: {p:?}");
                 continue;
             }
@@ -141,12 +132,6 @@ fn the_seat_looks_down_at_the_book_on_the_top_of_its_furniture() {
     }
 }
 
-/// At a side table (the reading nook and the home library) the reader sits in the armchair
-/// beside it, as a person sits back in an armchair: the eye about 1.1 m above the floor,
-/// over the seat and in front of the back, looking the way the armchair faces. The book
-/// opens in the hands, at reading distance in front of the eye, a little low, not on the
-/// low side table: from the old seat over the table, the view looked down at the table at
-/// about 45 degrees, and it did not read as a person in an armchair.
 #[test]
 fn at_a_side_table_the_reader_sits_in_the_armchair_with_the_book_in_the_hands() {
     let mut seen = 0;
@@ -184,7 +169,6 @@ fn at_a_side_table_the_reader_sits_in_the_armchair_with_the_book_in_the_hands() 
                 "{n}: {:?} {facing:?}",
                 p.facing
             );
-            // The book in the hands: in front of the eye, at reading distance, a little low.
             let hold = p.hold.unwrap();
             assert_eq!(p.book(), hold);
             let to = hold - p.eye;
@@ -212,10 +196,6 @@ fn at_a_side_table_the_reader_sits_in_the_armchair_with_the_book_in_the_hands() 
     assert!(seen >= 3, "{seen}");
 }
 
-/// The seated view at a reading table ends at the near edge of the top: the floor under a
-/// long table lies in the deep shade of the top and of the bench or the chairs pushed
-/// under it, where a reader sees their own lap. Seen from the eye of the seat, it was a
-/// black band across the bottom of the picture. The open book stays in the view.
 #[test]
 fn the_seated_view_at_a_reading_table_shows_no_floor_under_the_top() {
     let half = VIEW_FOV_DEGREES.to_radians() / 2.0;
@@ -227,8 +207,6 @@ fn the_seated_view_at_a_reading_table_shows_no_floor_under_the_top() {
             .filter(|p| p.surface == Surface::ReadingTable)
         {
             let pose = p.seated();
-            // The lowest ray of the view meets the plane of the top on the top, inside its
-            // near edge (0.23 m from the spot toward the reader).
             let down = -(pose.pitch - half);
             let reach = (p.eye.y - p.spot.y) / down.tan();
             let to_spot = (p.spot - p.eye).flat_length();
@@ -237,7 +215,6 @@ fn the_seated_view_at_a_reading_table_shows_no_floor_under_the_top() {
                 reach >= edge - 1e-6,
                 "{n}: the floor shows: {reach:.3} m to the bottom of the view, {edge:.3} m to the edge"
             );
-            // The open book, 0.13 m to each side of the spot along the view, is in it.
             for along in [-0.13, 0.13] {
                 let q = p.spot + p.facing * along;
                 let a = ((p.eye.y - q.y) / (q - p.eye).flat_length()).atan();
@@ -283,7 +260,6 @@ fn far_from_every_table_or_on_another_floor_there_is_no_place_to_read() {
     let lib = built(200);
     let from = lib.view_of_book(0).eye;
     assert!(lib.route_to_read(from).is_some());
-    // The same place one storey up: no floor of the nook there.
     assert!(lib.route_to_read(from + Vec3::new(0.0, 4.8, 0.0)).is_none());
     assert!(
         lib.route_to_read(from + Vec3::new(40.0, 0.0, 0.0))
@@ -291,8 +267,6 @@ fn far_from_every_table_or_on_another_floor_there_is_no_place_to_read() {
     );
 }
 
-/// The walk to a place to read goes at a human pace: a stand point 1.5 to 3 m away takes
-/// about 2 s, the farthest, behind the user, at most about 7.3 s.
 #[test]
 fn the_walk_to_a_place_nearby_takes_about_two_to_three_seconds_and_the_farthest_at_most_seven_and_a_half()
  {

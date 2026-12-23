@@ -50,12 +50,10 @@ fn a_moved_module_is_an_inline_module_of_reexports_of_a_module() {
     );
 }
 
-/// The moved modules of `lib`, in the order of the names.
 fn moved(lib: &str) -> Vec<(String, (String, Option<String>))> {
     moved_modules(lib).into_iter().collect()
 }
 
-/// The module `stats` in the crate `ryn-stats` itself.
 fn stats_in_its_crate() -> Vec<(String, (String, Option<String>))> {
     vec![("stats".to_owned(), ("ryn-stats".to_owned(), None))]
 }
@@ -81,10 +79,6 @@ fn an_inline_module_of_one_item_of_the_root_of_a_crate_is_the_crate() {
 
 #[test]
 fn an_import_of_an_item_of_another_crate_reads_as_a_moved_module() {
-    // `use ryn_text::text;` of `ryn-core` imports a macro, not a moved module, and the rule
-    // cannot tell the two apart. It gives no row of `docs/map.md`: `features_part` keeps a
-    // moved module only if its crate declares a top-level module of that name, and
-    // `ryn-text` has no module `text`.
     assert_eq!(
         moved("use ryn_text::text;\n"),
         [(

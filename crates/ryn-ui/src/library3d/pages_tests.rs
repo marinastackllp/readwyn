@@ -4,8 +4,6 @@ fn opens(t: f64) -> bool {
     t >= 1.0
 }
 
-/// Plays a read in frames of 1/60 s up to `until` seconds of real time; `ready` says
-/// when the pages come (`give`) and when their texture is ready.
 fn play(pages: &mut Pages, until: f64, give_at: Option<f64>, ready_at: f64) -> f64 {
     let dt = 1.0 / 60.0;
     let (mut clock, mut time) = (0.0, 0.0);
@@ -30,12 +28,10 @@ fn pages_that_come_before_the_cover_opens_show_and_the_read_does_not_wait() {
 
 #[test]
 fn the_cover_waits_for_late_pages_at_most_half_a_second() {
-    // The pages come 0.3 s after the cover would open: the read is 0.3 s late.
     let mut pages = Pages::of_read(true);
     let time = play(&mut pages, 2.0, Some(1.3), 1.32);
     assert!((time - 1.66).abs() < 0.05, "{time}");
     assert_eq!(pages.share(), 0.4);
-    // The pages never come: the cover opens after the wait, on the made-up page.
     let mut pages = Pages::of_read(true);
     let time = play(&mut pages, 2.0, None, 9.0);
     assert!((time - 1.5).abs() < 0.05, "{time}");

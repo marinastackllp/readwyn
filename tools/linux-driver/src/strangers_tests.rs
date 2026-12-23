@@ -1,6 +1,5 @@
 use super::*;
 
-/// The source tree of the run, or `None` after a skip (`ryn_test_rules::tree`).
 fn repo() -> Option<PathBuf> {
     ryn_test_rules::tree::source_tree()
 }
@@ -22,7 +21,6 @@ fn each_book_and_each_file_of_the_package_is_in_the_repository() {
     for file in PACKAGE_FILES {
         assert!(repo.join(file).is_file(), "{file}");
     }
-    // A book is a private file: without the private files, this part skips.
     let books = books().unwrap();
     assert_eq!(books.len(), 22);
     for (folder, file) in &books {
@@ -39,7 +37,6 @@ fn each_book_and_each_file_of_the_package_is_in_the_repository() {
 
 #[test]
 fn the_vms_of_the_seats_are_the_two_slots_of_the_pool() {
-    // A seat takes a VM of the pool `readwyn-strangers`; it never makes a VM.
     assert_eq!(slots(), ["readwyn-stranger-1", "readwyn-stranger-2"]);
     assert!(pool_slot("readwyn-stranger-2").is_ok());
     for other in [
@@ -142,13 +139,46 @@ fn a_round_runs_each_code_of_its_order_without_a_record() {
 
 #[test]
 fn a_screen_of_one_dark_colour_is_dark_and_a_desktop_is_not() {
-    // The black screen of a seat had the mean 85.6667 (of 65535); a desktop has more
-    // than 10000.
     assert!(dark("85.6667\n"));
     assert!(dark("0"));
     assert!(!dark("14234.7"));
-    // No answer is not a dark screen of the desktop: the check fails on its own.
     assert!(!dark(""));
+}
+
+fn steps_of_a_seat(looks: [&str; 4]) -> (bool, Vec<&'static str>) {
+    let steps = std::cell::RefCell::new(Vec::new());
+    let mut looks = looks.into_iter();
+    let drawn = draws(
+        || {
+            steps.borrow_mut().push("look");
+            looks.next().unwrap().to_owned()
+        },
+        |_| steps.borrow_mut().push("new session"),
+    );
+    (drawn, steps.into_inner())
+}
+
+#[test]
+fn a_seat_gets_a_look_after_each_new_session() {
+    let steps = [
+        "look",
+        "new session",
+        "look",
+        "new session",
+        "look",
+        "new session",
+        "look",
+    ];
+    assert_eq!(
+        steps_of_a_seat(["85.6667"; 4]),
+        (false, steps.to_vec()),
+        "a screen that stays dark"
+    );
+    assert_eq!(
+        steps_of_a_seat(["85.6667", "85.6667", "85.6667", "14234.7"]),
+        (true, steps.to_vec()),
+        "a screen that the third new session draws"
+    );
 }
 
 #[test]
@@ -193,7 +223,6 @@ fn an_action_of_a_windows_seat_is_a_command_of_the_windows_driver_for_its_vm() {
             "1.2"
         ]
     );
-    // A look sends no input: only the screenshot.
     assert_eq!(
         windows_act_args("readwyn-win-2", Path::new("/tmp/s.png"), &[]),
         ["strangers", "act", "readwyn-win-2", "/tmp/s.png"]
@@ -225,7 +254,6 @@ fn two_running_strangers_never_share_a_holder() {
     let taken = |codes: &[Option<&str>]| -> Vec<Option<String>> {
         codes.iter().map(|c| c.map(str::to_owned)).collect()
     };
-    // The first free holder.
     assert_eq!(
         holder_for("r2-a", &taken(&[None, None, None, None])),
         Some(0)
@@ -238,18 +266,14 @@ fn two_running_strangers_never_share_a_holder() {
         holder_for("r2-e", &taken(&[Some("r2-a"), None, Some("r2-c"), None])),
         Some(1)
     );
-    // A code keeps the holder that it has: a second seat of the same code, its agent, and
-    // its free use the same lease.
     assert_eq!(
         holder_for("r2-c", &taken(&[Some("r2-a"), None, Some("r2-c"), None])),
         Some(2)
     );
-    // A reservation that is being written (empty) is taken.
     assert_eq!(
         holder_for("r2-b", &taken(&[Some(""), None, None, None])),
         Some(1)
     );
-    // The running strangers hold each holder: one more waits for a free.
     assert_eq!(
         holder_for(
             "r2-e",
@@ -269,14 +293,12 @@ fn a_code_reserves_a_holder_until_its_free() {
     assert_eq!(reserved_holder(&repo, "r2-b").as_deref(), Some("seat-2"));
     assert_eq!(reserved_holder(&repo, "r2-z"), None);
     assert_eq!(reserved_codes(&repo), ["r2-a", "r2-b"]);
-    // The free of another code leaves the reservation.
     unreserve(&repo, "seat-1", "r2-b");
     assert_eq!(reserved_holder(&repo, "r2-a").as_deref(), Some("seat-1"));
     unreserve(&repo, "seat-1", "r2-a");
     assert_eq!(reserved_holder(&repo, "r2-a"), None);
     assert_eq!(reserve(&repo, "r2-c").unwrap(), "seat-1");
     assert!(reserve(&repo, "r2-d").is_err());
-    // The holders are folders of `.strangers/holders/`, which git ignores.
     assert_eq!(
         holder_dir(&repo, "seat-2"),
         repo.join(".strangers/holders/seat-2")
@@ -316,8 +338,6 @@ fn a_seat_runs_under_the_lease_of_its_holder_and_a_free_ends_it() {
             "/c/.strangers/rounds/r2/a"
         ]
     );
-    // `free` first keeps the slot of the holder without waiting in the queue, then ends
-    // the lease.
     assert_eq!(
         claim_words(dir),
         [
@@ -409,7 +429,6 @@ fn a_free_stops_the_vm_and_deletes_the_clones_but_never_the_vm() {
             "readwyn-stranger-2-kindle"
         ]
     );
-    // Only a clone is deleted: the word list names the clone, never the VM alone.
     assert!(!delete.contains(&"readwyn-stranger-2".to_owned()));
     assert!(!stop.contains(&"delete".to_owned()));
 }
@@ -432,7 +451,6 @@ fn the_image_of_a_slot_replaces_its_snapshot_clean() {
     assert!(!has_snapshot_in("", "clean"));
 }
 
-/// A folder of a test of the closed pool, new and empty.
 #[cfg(unix)]
 fn closed_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ryn-strangers-{name}-{}", std::process::id()));
@@ -441,9 +459,6 @@ fn closed_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// A stand-in `dc-lease` in `dir` for the pool closed by the owner: each call appends its
-/// verb to `dir/calls`, `status` shows the close, `claim` and `release` pass, and `run`
-/// ends with 69, except a seat if `seats`: then it writes the seat file in `repo`.
 #[cfg(unix)]
 fn closed_stand_in(dir: &Path, repo: &Path, seats: bool) -> Leases {
     let program = dir.join("dc-lease");
@@ -492,7 +507,6 @@ fn config_in(repo: &Path) -> Config {
     }
 }
 
-/// The note of a closed pool of the strangers.
 #[cfg(unix)]
 const CLOSED_NOTE: &str = "the owner closed the pool readwyn-strangers: do not retry (dc-lease status \
      readwyn-strangers)";
@@ -502,7 +516,6 @@ const CLOSED_NOTE: &str = "the owner closed the pool readwyn-strangers: do not r
 fn a_claim_of_a_closed_pool_gives_the_note_of_the_owner_at_once_and_marks_the_pool() {
     let dir = closed_dir("claim");
     let leases = closed_stand_in(&dir, &dir, false);
-    // `claim` passes in the stand-in: make it end with 69 too.
     let program = dir.join("dc-lease");
     let script = std::fs::read_to_string(&program).unwrap();
     let claim_closed = script.replace("claim|release) exit 0", "claim) exit 69;;\nrelease) exit 0");
@@ -512,7 +525,6 @@ fn a_claim_of_a_closed_pool_gives_the_note_of_the_owner_at_once_and_marks_the_po
     let error = claim_now(&leases, &dir).unwrap_err();
     assert!(start.elapsed() < Duration::from_secs(5));
     assert_eq!(error, CLOSED_NOTE);
-    // A round and a second seat read the mark and claim no more.
     assert_eq!(leases.closed(), Some(error.clone()));
     assert_eq!(claim_now(&leases, &dir), Err(error));
     assert_eq!(calls_in(&dir), ["claim", "status"]);
@@ -534,11 +546,9 @@ fn a_seat_of_a_closed_pool_ends_the_stranger_with_no_free_and_no_second_seat() {
 #[test]
 fn a_stranger_that_the_close_ends_frees_its_seat_with_no_claim() {
     let dir = closed_dir("agent");
-    // The seat gets its VM; then the owner closes the pool, and the stranger ends with 69.
     let leases = closed_stand_in(&dir, &dir, true);
     let error = run_stranger(&leases, &config_in(&dir), &dir, "r1", "r1-a").unwrap_err();
     assert_eq!(error, CLOSED_NOTE);
-    // The free ends the lease, and claims the pool no more.
     assert_eq!(calls_in(&dir), ["run", "run", "status", "release"]);
     let _ = std::fs::remove_dir_all(&dir);
 }

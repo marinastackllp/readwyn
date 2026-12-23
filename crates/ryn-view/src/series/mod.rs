@@ -1,5 +1,3 @@
-//! The page of a series (`LibrarySeries.dc.html`).
-
 pub mod actions;
 pub mod state;
 

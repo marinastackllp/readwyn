@@ -1,13 +1,3 @@
-//! The tabs and the scroll of Settings: each tab opens at the top of its page, not at the
-//! place where the last tab was left, Tab scrolls to the focused control, and Page Up and
-//! Page Down scroll the page.
-//!
-//! The window of Settings takes the height of its tab, at most 80 % of the display. At
-//! Larger text 200 % the pages are taller than the window, so that they scroll.
-//!
-//! The keyboard and a screen reader in Settings: the tabs, the radio buttons, and the
-//! places of the controls.
-
 use crate::common;
 
 use std::sync::Arc;
@@ -19,12 +9,10 @@ use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
 
-/// Settings › Accessibility at Larger text 200 %.
 fn open_at_200(cx: &mut TestAppContext) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
     open_tab_at_200(cx, Tab::Accessibility)
 }
 
-/// Settings on `tab` at Larger text 200 %.
 fn open_tab_at_200(
     cx: &mut TestAppContext,
     tab: Tab,
@@ -62,8 +50,6 @@ fn a_tab_opens_at_the_top_of_its_page() {
     assert_eq!(bounds(vcx, "larger-text-sizes").top(), top);
 }
 
-/// The role, the name, and the top and bottom edges of the focused control, and the top
-/// and bottom edges of the window.
 fn focused_edges(vcx: &mut VisualTestContext) -> Option<(Role, String, f64, f64, f64, f64)> {
     let nodes = tree(vcx);
     let view = nodes
@@ -77,8 +63,6 @@ fn focused_edges(vcx: &mut VisualTestContext) -> Option<(Role, String, f64, f64,
     Some((node.role(), name, b.y0, b.y1, view.y0, view.y1))
 }
 
-/// Tab and Shift-Tab scroll the page to the control that takes the focus
-/// (`vendor/gpui/READWYN.md`, "Tab reaches every control").
 #[test]
 fn tab_scrolls_the_focused_control_into_view() {
     let mut cx = TestAppContext::single();
@@ -96,13 +80,10 @@ fn tab_scrolls_the_focused_control_into_view() {
     assert!(hidden.is_empty(), "controls outside the window: {hidden:?}");
 }
 
-/// Page Down and Page Up scroll the page while the focus is on a control of the form that
-/// does not take these keys.
 #[test]
 fn page_down_and_page_up_scroll_the_page() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_at_200(&mut cx);
-    // The height of a Settings window on a small display: the page at 200 % is taller.
     vcx.simulate_resize(gpui::size(gpui::px(760.), gpui::px(560.)));
     settle(vcx);
     for _ in 0..30 {
@@ -113,8 +94,6 @@ fn page_down_and_page_up_scroll_the_page() {
         vcx.simulate_keystrokes("tab");
         settle(vcx);
     }
-    // The focus is on the chosen size of Larger text (only the chosen size is a tab stop),
-    // at the top of the page: Page Down goes down a page, and Page Up comes back.
     let top = bounds(vcx, "larger-text-sizes").top();
     vcx.simulate_keystrokes("pagedown");
     settle(vcx);
@@ -129,10 +108,6 @@ fn page_down_and_page_up_scroll_the_page() {
     );
 }
 
-/// Orca says the place of a radio button only for Where Am I, so "Dark" would say no "2 of
-/// 3". Each radio button of a choice of Settings (Theme, Accent colour, Pages, When an
-/// e-reader connects, Show libraries from) says its place first in its description, as
-/// Larger text does. Theme says what it colours after the place.
 #[test]
 fn each_radio_button_of_settings_says_its_place_first() {
     for tab in [Tab::Appearance, Tab::Reading, Tab::Ereaders, Tab::Devices] {
@@ -171,8 +146,6 @@ fn each_radio_button_of_settings_says_its_place_first() {
     );
 }
 
-/// The tabs of Settings say what they hold, so that a reader finds Larger text, "Show
-/// progress under covers", and the sound cues of the 3D library without a guess.
 #[test]
 fn the_tabs_say_what_they_hold() {
     let mut cx = TestAppContext::single();
@@ -189,9 +162,6 @@ fn the_tabs_say_what_they_hold() {
     }
 }
 
-/// The theme that the focus leaves keeps its description; only the theme that the arrow key
-/// chooses says no hint. If the arrow key took the hint from every theme in one frame, Orca
-/// would say the changed description of the theme that the focus left before the new one.
 #[test]
 fn the_item_that_the_focus_leaves_keeps_its_description() {
     let mut cx = TestAppContext::single();
@@ -227,9 +197,6 @@ fn the_item_that_the_focus_leaves_keeps_its_description() {
     );
 }
 
-/// Every tab says what it holds as its description, so that the reader need not walk every
-/// tab. Language, Libraries, E-readers, Reading services, and Other devices say more than
-/// their names.
 #[test]
 fn every_tab_of_settings_says_what_it_holds() {
     let mut cx = TestAppContext::single();
@@ -247,7 +214,6 @@ fn every_tab_of_settings_says_what_it_holds() {
     }
 }
 
-/// The name of the window, as a screen reader says it when the window opens.
 fn window_name(vcx: &mut VisualTestContext) -> String {
     tree(vcx)
         .values()
@@ -257,7 +223,6 @@ fn window_name(vcx: &mut VisualTestContext) -> String {
         .to_owned()
 }
 
-/// Presses Tab until the focus is on a control of `role`, at most 40 times.
 fn tab_to_role(vcx: &mut VisualTestContext, role: Role) -> Option<String> {
     for _ in 0..40 {
         press(vcx, "tab");
@@ -270,10 +235,6 @@ fn tab_to_role(vcx: &mut VisualTestContext, role: Role) -> Option<String> {
     None
 }
 
-/// The window says "Settings", not only the name of its tab ("Appearance frame"). Its title
-/// stays when the tab changes: a title with the tab ("Settings – Language") would change at
-/// each arrow key in the tabs, and Orca would say the name of the tab twice, the new title
-/// and then the tab.
 #[test]
 fn the_window_says_settings_and_its_title_stays_when_the_tab_changes() {
     let mut cx = TestAppContext::single();
@@ -284,9 +245,6 @@ fn the_window_says_settings_and_its_title_stays_when_the_tab_changes() {
     assert_eq!(window_name(vcx), "Settings");
 }
 
-/// Each tab keeps its node while the tabs change. At the end of a pairing the tab Libraries
-/// goes away, and the tab Other devices takes another place in the row: with another node,
-/// Orca would move from "Disconnect…" to the tab.
 #[test]
 fn the_tab_of_other_devices_keeps_its_node_when_the_tabs_change() {
     let tab_of = |vcx: &mut VisualTestContext| {
@@ -312,7 +270,6 @@ fn the_tab_of_other_devices_keeps_its_node_when_the_tabs_change() {
     assert_eq!(tab_of(vcx), Some(before));
 }
 
-/// Escape on a check box or a slider of a page closes Settings.
 #[test]
 fn escape_closes_settings_from_a_control_of_a_page() {
     for (tab, role) in [
@@ -333,8 +290,6 @@ fn escape_closes_settings_from_a_control_of_a_page() {
     }
 }
 
-/// The hint of a choice of one is said when the focus comes into the choice, and again when
-/// the focus comes back, but not on each arrow key.
 #[test]
 fn an_arrow_key_in_a_choice_says_no_hint_of_the_group() {
     let mut cx = TestAppContext::single();
@@ -372,14 +327,10 @@ fn an_arrow_key_in_a_choice_says_no_hint_of_the_group() {
     assert!(!next.contains("page colour"), "{next:?}");
 }
 
-/// Home and End scroll the tab while the focus is on a choice of one of Settings, and the
-/// choice stays: the choice takes only the arrow keys (`ui::choice_arrow_move`), as the
-/// manual says (`site/content/help/use-readwyn-with-the-keyboard-alone.md`).
 #[test]
 fn home_and_end_scroll_the_tab_and_keep_the_choice() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_tab_at_200(&mut cx, Tab::Reading);
-    // The height of a Settings window on a small display: the page at 200 % is taller.
     vcx.simulate_resize(gpui::size(gpui::px(760.), gpui::px(560.)));
     settle(vcx);
     let two_pages = "Two pages when the window is wide";
@@ -402,7 +353,6 @@ fn home_and_end_scroll_the_tab_and_keep_the_choice() {
     );
 }
 
-/// The tab Reading says that it holds the voices of read-aloud.
 #[test]
 fn the_tab_reading_says_the_voices() {
     let mut cx = TestAppContext::single();
@@ -412,7 +362,6 @@ fn the_tab_reading_says_the_voices() {
     assert!(reading.contains("voices"), "{reading:?}");
 }
 
-/// Each tab of Settings says its place in the row of tabs, from 0 in AccessKit.
 #[test]
 fn each_tab_of_settings_says_its_place() {
     let mut cx = TestAppContext::single();
@@ -450,7 +399,6 @@ fn home_and_end_show_the_first_and_the_last_tab_of_settings() {
     );
 }
 
-/// Each row of "Fonts for languages" is 58 px high (`SettingsLanguage.dc.html`, `.row.fo`).
 #[test]
 fn a_row_of_the_fonts_for_languages_is_58_px_high() {
     let mut cx = TestAppContext::single();

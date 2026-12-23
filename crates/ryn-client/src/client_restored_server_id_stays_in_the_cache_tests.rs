@@ -48,14 +48,12 @@ fn sec_restored_server_id_keeps_the_file_cache_inside_the_cache_folder() {
     let paths = Paths::for_home(&dir.path().join("home"));
     let core = s38_core(&paths);
 
-    // The server ID that a hostile server sent in its greeting: an absolute folder.
     let victim = dir.path().join("victim");
     fs::create_dir_all(&victim).unwrap();
     let server_id = victim.to_string_lossy().into_owned();
 
     let file = ConnectionFile {
         target: Target::AnotherMac {
-            // A port where nothing listens: a call that goes out fails at once.
             address: "127.0.0.1:1".into(),
         },
         server_id: Some(server_id.clone()),
@@ -84,8 +82,6 @@ fn sec_restored_server_id_keeps_the_file_cache_inside_the_cache_folder() {
         )
         .unwrap();
 
-    // A file at the place where a cache in the victim folder keeps the copy of
-    // `server_path`.
     let server_path = PathBuf::from("/srv/library/books/ab/abcdef.epub");
     let planted = FileCache::new(victim.join("files")).local(&server_path);
     fs::create_dir_all(planted.parent().unwrap()).unwrap();
@@ -104,7 +100,6 @@ fn sec_restored_server_id_keeps_the_file_cache_inside_the_cache_folder() {
         Arc::new(NoAgent),
     );
 
-    // A refusal to restore such a server is safe too: then nothing reaches the cache.
     let Some(wired) = client.remote_wired() else {
         return;
     };
@@ -122,9 +117,7 @@ fn sec_restored_server_id_keeps_the_file_cache_inside_the_cache_folder() {
                  the copy of {server_path:?} is {local:?}"
             );
         }
-        // The copy is not in the victim folder, and the call to the server failed.
         Ok(Err(_)) => {}
-        // The copy is not in the victim folder, and the call to the server waits.
         Err(_) => {}
     }
 }

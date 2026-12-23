@@ -1,7 +1,3 @@
-//! The sidebar (`.side`): the place of the window controls, the library switcher
-//! (`super::switcher`), the places (Library, Notebook, Stats, Library health, Sync), the
-//! status card, and Settings at its foot.
-
 use gpui::img;
 use ryn_api::ReviewTeaser;
 use ryn_text::text;
@@ -9,10 +5,8 @@ use ryn_view::state::{CardSection, SyncPlace};
 
 use super::*;
 
-/// The width of the line of the device card beside the eject button (`.dev-h small`): the
-/// sidebar less its padding and its edge, the card less its padding and its edge, the
-/// drawing of the device (22 px) and the gaps (10 px each), the eject button (28 px, 4 px of
-/// it in the padding of the card), and the live dot with its gap.
+/// The sidebar and the card less their padding and edge, the drawing of the device, two gaps, the
+/// eject button (4 px of it in the padding of the card), and the live dot with its gap.
 const LINE_BESIDE_EJECT: f32 =
     SIDEBAR_WIDTH - 2. * 12. - 1. - 2. * (12. + 1.) - 22. - 2. * 10. - (28. - 4.) - (7. + 6.);
 
@@ -26,7 +20,6 @@ impl LibraryWindow {
         self.sidebar_column(t, window, cx).into_any_element()
     }
 
-    /// The column of the sidebar, as tall as the window.
     fn sidebar_column(&mut self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = &t.colors;
         let current = self.state.screen.sidebar_place();
@@ -77,10 +70,7 @@ impl LibraryWindow {
                     this.open_place(Screen::Notebook, window, cx)
                 })),
             );
-        // In the season of year in review, the row of the year stands at the bottom of the
-        // sidebar, over the device card (the owner, 2026-12-07).
         let mut year_row = None;
-        // Stats are reading data: a Guest device does not see them.
         if self.state.shows_stats() {
             if let Some(card) = self.state.stats.season_card() {
                 let year = card.year;
@@ -102,7 +92,6 @@ impl LibraryWindow {
                 })),
             );
         }
-        // Library health (`HealthDuplicates.dc.html`): the Read level and up.
         if self.state.can_save() {
             let findings = counts
                 .then(|| self.state.health.total())
@@ -138,12 +127,9 @@ impl LibraryWindow {
                         current == Screen::Sync,
                     )
                     .a11y(self.sync_a11y(current == Screen::Sync))
-                    // An eject of the menu of the device card ends here
-                    // (`LibraryDeviceMenu.dc.html`).
                     .track_focus(&self.focus.nav_sync)
                     .when(needs_access, |d| d.child(request_dot(t)))
-                    // The Sync screen takes the focus as it opens, so that a screen reader
-                    // says it. If the focus stayed on the item, Orca would say nothing.
+                    // If the focus stayed on the item, Orca would say nothing.
                     .on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             this.go(Screen::Sync, cx);
@@ -170,7 +156,6 @@ impl LibraryWindow {
             .render_status_card(t, window, cx)
             .map(|card| self.with_device_menu(t, card, cx));
         let requests = self.state.server.shows_requests();
-        // Settings is its own window: the item is never the current place.
         let settings = nav_item(
             t,
             "nav-settings",
@@ -178,7 +163,6 @@ impl LibraryWindow {
             text!("window-place-settings"),
             false,
         )
-        // The count of the key is the shortcut of the item, not a word of its name.
         .a11y(
             gpui::A11y::labeled(gpui::Role::Button, text!("window-place-settings"))
                 .shortcut(crate::keys::label("⌘,")),
@@ -201,8 +185,7 @@ impl LibraryWindow {
             .bg(c(colors.side))
             .border_r_1()
             .border_color(c(colors.line))
-            // The window controls of macOS sit in this strip. On Linux it is empty, and it
-            // moves the window (`crate::chrome`).
+            // The window controls of macOS sit in this strip.
             .child(
                 crate::chrome::drag_area(div())
                     .h(px(TOOLBAR_HEIGHT))
@@ -218,8 +201,6 @@ impl LibraryWindow {
             .child(settings)
     }
 
-    /// The status card at the foot of the sidebar (`.dev`, `.dev.stack`): one section
-    /// for each state, in a fixed order.
     fn render_status_card(
         &mut self,
         t: &Theme,
@@ -256,8 +237,6 @@ impl LibraryWindow {
         Some(card)
     }
 
-    /// "Ask for Read access…" (`BookGuest.dc.html`); while the request waits, the button
-    /// says so and does nothing.
     fn guest_ask_button(
         &self,
         t: &Theme,
@@ -277,7 +256,6 @@ impl LibraryWindow {
         })
     }
 
-    /// The content of one section of the status card, in the section `sec`.
     fn card_section(
         &mut self,
         t: &Theme,
@@ -307,9 +285,6 @@ impl LibraryWindow {
                 hints,
             } => {
                 let button = self.device_card_button(t, &title, &line, needs_access, cx);
-                // A press on the name opens Sync too, with the focus on the Sync screen as
-                // "Sync" of the sidebar gives it: the focus stayed on the head, and Orca
-                // said only "Sync". The eject button stops its click there.
                 let eject = self.eject_button(t, window, &line, cx);
                 let head = div()
                     .id("device-card-head")
@@ -330,8 +305,6 @@ impl LibraryWindow {
                         .child(self.device_more_button(t, &title, cx)),
                 )
             }
-            // An MTP device that Readwyn cannot read now: its name, the line, and
-            // "Eject", without "Review changes" (`SyncMtpBusy.dc.html`).
             CardSection::Blocked { title, line, hints } => {
                 let eject = self.eject_button(t, window, &line, cx);
                 sec.child(device_head(t, &title, &line, true, false, eject))
@@ -382,9 +355,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Deny and Allow of a request to pair or a request for access: the ids are
-    /// `{prefix}deny-{id}` and `{prefix}allow-{id}`, and `answer` gets the id and whether
-    /// the owner allows.
     fn answer_buttons(
         &self,
         t: &Theme,
@@ -428,9 +398,6 @@ impl LibraryWindow {
             )
     }
 
-    /// The main button of the device card: "Give access…" if the device needs it, else
-    /// "Review changes" or "Open Sync". "…" at its right opens the menu of the device
-    /// (`LibraryDeviceMenu.dc.html`).
     fn device_card_button(
         &self,
         t: &Theme,
@@ -447,8 +414,6 @@ impl LibraryWindow {
                 .build(t)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.give_device_access(cx)))
         } else {
-            // The count of each direction, not their sum: the review opens on
-            // one direction.
             let spoken_line = self.state.sync.device().map_or_else(
                 || line.to_owned(),
                 |device| self.state.sync.card_spoken(device),
@@ -458,15 +423,12 @@ impl LibraryWindow {
                 .sync
                 .device()
                 .and_then(|d| self.state.sync.counts_of(&d.mount_point));
-            // "Review changes" while a direction has changes, else "Open Sync".
             let label = ryn_view::sync::device_card_button(counts);
             ui::button("device-review", Kind::Normal)
                 .size(Size::Small)
                 .label(label)
                 .full_width()
                 .build(t)
-                // The card can hold one e-reader of several: the button says
-                // which.
                 .a11y(
                     gpui::A11y::labeled(gpui::Role::Button, label).description(ryn_text::text!(
                         "window-device-spoken",
@@ -474,22 +436,15 @@ impl LibraryWindow {
                         line = spoken_line.as_str()
                     )),
                 )
-                // It opens the review of the first direction with changes, with
-                // the focus on it (`LibraryWindow::review_device_changes`).
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.review_device_changes(window, cx)
                 }))
         };
-        // "Review changes" stays the main action, and "…" at its right opens
-        // the menu of the device (`LibraryDeviceMenu.dc.html`).
         button.on_action(
             cx.listener(|this, _: &crate::menus::BookMenu, _, cx| this.open_device_menu(cx)),
         )
     }
 
-    /// The "…" button of the device card (`LibraryDeviceMenu.dc.html`): it opens the menu of
-    /// the device. Return, Space, and ↓ open it, and the menu says that it is open. Its name
-    /// names the device: "More for Kobo Clara 2E".
     fn device_more_button(&self, t: &Theme, device: &str, cx: &mut Context<Self>) -> Stateful<Div> {
         let open = self.desk.menu == Some(Menu::Device);
         ui::button("device-more", Kind::Normal)
@@ -521,8 +476,6 @@ impl LibraryWindow {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_menu(Menu::Device, cx)))
     }
 
-    /// Opens the menu of the device card, with the focus on its first item: ↓ on "…", and
-    /// the Menu key or Shift+F10 on "Review changes".
     fn open_device_menu(&mut self, cx: &mut Context<Self>) {
         if self.desk.menu != Some(Menu::Device) {
             self.desk.menu = Some(Menu::Device);
@@ -530,8 +483,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The status card with the menu of the device over it while the menu is open: 240 px
-    /// wide, at the left edge of the card, 6 px over its top (`LibraryDeviceMenu.dc.html`).
     fn with_device_menu(&self, t: &Theme, card: Div, cx: &mut Context<Self>) -> Div {
         let Some(device) = self.device_menu_name() else {
             return card;
@@ -552,8 +503,6 @@ impl LibraryWindow {
         )
     }
 
-    /// The name of the device of the card that has "…", as the card names it: the device of
-    /// the Sync screen, or the device that Readwyn does not support.
     fn device_menu_name(&self) -> Option<String> {
         let sync = &self.state.sync;
         sync.device().map(|device| {
@@ -561,9 +510,6 @@ impl LibraryWindow {
         })
     }
 
-    /// The menu of the device card: its name, "Sync" with the changes of both directions,
-    /// and "Eject device" (`LibraryDeviceMenu.dc.html`). Escape closes it and gives the
-    /// focus back to "…".
     fn device_menu(&self, t: &Theme, device: &str, cx: &mut Context<Self>) -> AnyElement {
         ui::menu(t, "device-menu")
             .a11y(gpui::A11y::labeled(gpui::Role::Menu, device.to_owned()))
@@ -574,7 +520,6 @@ impl LibraryWindow {
                 window.focus(&this.focus.device_more);
                 cx.notify();
             }))
-            // The heading names the menu, which says it as its name.
             .child(ui::menu_heading(t, device).a11y_hidden())
             .child(
                 ui::menu_action(
@@ -589,14 +534,10 @@ impl LibraryWindow {
                     this.open_place(Screen::Sync, window, cx)
                 })),
             )
-            // No "Eject device" here: the eject button of the head of the card ejects (the
-            // owner, 2026-12-04).
+            // No "Eject device" here: the eject button of the head of the card ejects.
             .into_any_element()
     }
 
-    /// The eject button at the end of the head of the device card (`LibraryOnDevice.dc.html`,
-    /// `.dev-h .ej`), and where it stands. While Readwyn writes to the device, the alert of
-    /// the Sync screen asks first (`SyncState::start_eject`).
     fn eject_button(
         &self,
         t: &Theme,
@@ -615,15 +556,14 @@ impl LibraryWindow {
             .debug_selector(|| "device-eject".into())
             .flex_none()
             .mr(px(-4.))
-            // The head of a supported device opens Sync at a click: the click of this
-            // button does not reach it.
+            // The head of a supported device opens Sync at a click: the click of this button does
+            // not reach it.
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 this.eject_device_from(Some(EjectFrom::Card), window, cx)
             }));
-        // A word of the line that is wider than the room beside the button (Tamil
-        // "இணைக்கப்பட்டது") puts the button on the row of the name, before the line breaks
-        // inside the word.
+        // A word wider than the room beside the button (Tamil "இணைக்கப்பட்டது") puts the button on
+        // the row of the name.
         let body = t.text.body.family;
         let widest = crate::fit::widest_word(line, &mut |word| {
             ui::text_width(window, word, body, 12., 400.)
@@ -634,9 +574,6 @@ impl LibraryWindow {
         })
     }
 
-    /// Allows or denies the access request of paired device `id` that the card shows: the
-    /// request for `level` at `at`. The card loads the requests again also when the server
-    /// refuses the answer, because another request replaced the shown one.
     fn answer_access(
         &mut self,
         id: String,
@@ -663,7 +600,6 @@ impl LibraryWindow {
     }
 }
 
-/// A place of the sidebar (`.ni`): 34 px, its icon, and its name.
 pub(crate) fn nav_item(
     t: &Theme,
     id: &'static str,
@@ -705,24 +641,12 @@ pub(crate) fn nav_item(
     d
 }
 
-/// The row "Your 2026 in books" of the season of year in review (`.yr`,
-/// `LibraryYearRow.dc.html`): on the accent wash, the stack of the covers of the 3 books
-/// finished last in the year, the latest in front, or the gift mark of the card for a year
-/// with time read and no finished book; beside it the title (the season and the year) in
-/// the ink of the accent and the line of the count and of what the row opens (only "See
-/// your year" without a finished book). The row stands at the bottom of the sidebar, 8 px
-/// over the device card (the card "No device" when no device is connected); the board shows
-/// it at an old place between Notebook and Stats. A click opens the story of the current
-/// library, as the card does, so the row is never the current place. It is a button with
-/// the name of the title and a description for a screen reader that names the count, and a
-/// Tab stop. Outside the season the sidebar has no row: the past years stay in Stats.
 fn year_review_row(t: &Theme, card: &ReviewTeaser) -> Stateful<Div> {
     let colors = &t.colors;
     let title = ryn_view::stats::year_title(card.year);
     let stack = ryn_view::stats::row_stack(card);
     let place = div().relative().flex_none().size(px(cover_stack::STACK));
     let place = if stack.is_empty() {
-        // The gift mark of the card, in the middle of the place of the stack.
         place.flex().items_center().justify_center().child(
             div()
                 .size(px(32.))
@@ -774,7 +698,6 @@ fn year_review_row(t: &Theme, card: &ReviewTeaser) -> Stateful<Div> {
                 .flex_1()
                 .min_w_0()
                 .line_height(px(17.))
-                // A translation of the title and of the line can take a second line.
                 .child(
                     div()
                         .min_w_0()
@@ -792,7 +715,6 @@ fn year_review_row(t: &Theme, card: &ReviewTeaser) -> Stateful<Div> {
         )
 }
 
-/// The count after a place (`.ct`).
 fn nav_count(t: &Theme, text: String, on: bool) -> Div {
     div()
         .flex_none()
@@ -807,7 +729,6 @@ fn nav_count(t: &Theme, text: String, on: bool) -> Div {
         .child(text)
 }
 
-/// The dot of a place that waits for the user (`.req`).
 fn request_dot(t: &Theme) -> Div {
     div()
         .flex_none()
@@ -816,7 +737,6 @@ fn request_dot(t: &Theme) -> Div {
         .bg(c(t.colors.accent))
 }
 
-/// The head of a device section (`.dev-h`): the drawing, the name, and its state.
 fn device_head(
     t: &Theme,
     title: &str,
@@ -876,9 +796,6 @@ fn device_head(
         Some(Eject { button, .. }) => (Some(button), None),
         None => (None, None),
     };
-    // The name, and the eject button at its right while the line takes the width under
-    // both. The button keeps the height of the name: its 28 px stand out of the 18 px of
-    // the row by 5 px above and below.
     let name_row = div()
         .flex()
         .items_center()
@@ -892,15 +809,11 @@ fn device_head(
         .child(drawing)
         .child(
             div()
-                // The text takes the room, so that the eject button sits at the end.
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
                 .child(name_row)
-                // Two lines in English, so that Larger text cuts no word of the line; a
-                // translation can take a third ("USB கேபிள் மூலம் Kobo அல்லது
-                // Kindle-ஐ இணைக்கவும்").
                 .child(
                     status
                         .child(div().child(crate::fit::fit_text(line.to_owned(), 3).keeps_words())),
@@ -909,14 +822,11 @@ fn device_head(
         .children(beside)
 }
 
-/// The eject button of the device card, and whether it stands on the row of the name
-/// (`by_name`) or beside the name and the line.
 struct Eject {
     button: Stateful<Div>,
     by_name: bool,
 }
 
-/// The 7 px dot of a live connection (`.live`).
 pub(crate) fn live_dot(t: &Theme) -> Div {
     div()
         .flex_none()
@@ -925,7 +835,6 @@ pub(crate) fn live_dot(t: &Theme) -> Div {
         .bg(c(t.colors.positive))
 }
 
-/// "No device", alone on a dashed card.
 fn no_device_card(t: &Theme, line: &str) -> Div {
     div()
         .debug_selector(|| "no-device-card".into())
@@ -945,8 +854,6 @@ fn no_device_card(t: &Theme, line: &str) -> Div {
         ))
 }
 
-/// The section `i` of the status card, without its content: alone on the card, it has
-/// more room.
 fn card_section_shell(t: &Theme, i: usize, only: bool) -> Div {
     div()
         .flex()
@@ -956,8 +863,6 @@ fn card_section_shell(t: &Theme, i: usize, only: bool) -> Div {
         .when(i > 0, |d| d.border_t_1().border_color(c(t.colors.line)))
 }
 
-/// A request to pair, before its Deny and Allow: the name of the Mac, the level, the
-/// pairing number, and what to check.
 fn request_section(
     sec: Div,
     t: &Theme,
@@ -975,7 +880,6 @@ fn request_section(
                 .text_color(c(t.colors.ink_2))
                 .child(ryn_view::library::pair_request_line(level)),
         )
-        // The pairing number and what to check (`LibraryPairRequest.dc.html`, `.pnum`).
         .child(
             div()
                 .flex()
@@ -1000,8 +904,6 @@ fn request_section(
         )
 }
 
-/// The import that runs. Alone on the card, it shows its percent and the time left
-/// (`ImportProgress.dc.html`); in a stack, its icon and its counts.
 fn import_section(
     sec: Div,
     t: &Theme,
@@ -1009,9 +911,8 @@ fn import_section(
     percent: u8,
     [title, line, note]: [&str; 3],
 ) -> Div {
-    // One import has one progress bar for a screen reader: the notice of the library. The
-    // button of the library says "Importing · 5 of 8", and a second bar makes Orca say each
-    // change twice.
+    // The notice of the library has the progress bar for a screen reader: a second bar makes Orca
+    // say each change twice.
     let bar = ui::meter_hidden(t, percent.into(), 4.);
     let sec = sec.debug_selector(|| "import-section".into());
     if only {
@@ -1022,9 +923,6 @@ fn import_section(
                     .flex_wrap()
                     .items_center()
                     .gap(px(8.))
-                    // The title takes the room and wraps; the percent keeps its box at the
-                    // right. If a word of the title does not fit beside the percent (Tamil
-                    // "இறக்குமதிசெய்கிறது"), the percent goes under it.
                     .child(
                         div()
                             .flex_1()
@@ -1049,7 +947,6 @@ fn import_section(
     }
 }
 
-/// The changes that wait for the other device: a dot and "Waiting to send", then the line.
 fn waiting_section(sec: Div, t: &Theme, line: &str) -> Div {
     sec.debug_selector(|| "waiting-section".into())
         .gap(px(6.))
@@ -1080,7 +977,6 @@ fn waiting_section(sec: Div, t: &Theme, line: &str) -> Div {
         .child(section_line(t, line))
 }
 
-/// The title of a section of the status card (`.sec-t`).
 fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
     div()
         .flex()
@@ -1090,8 +986,6 @@ fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
         .line_height(px(18.))
         .font_weight(FontWeight(600.))
         .child(icon(glyph, 16., c(t.colors.icon)))
-        // A translation wraps onto more lines, and a word wider than the room beside the
-        // icon gets smaller ("இறக்குமதிசெய்கிறது"): the title never cuts.
         .child(
             div()
                 .min_w_0()
@@ -1099,8 +993,6 @@ fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
         )
 }
 
-/// The hints of the device card (`LibraryDeviceHints.dc.html`): one line each, under the
-/// head. `None` without a hint.
 fn device_hints(t: &Theme, hints: &[String]) -> Option<Div> {
     (!hints.is_empty()).then(|| {
         div()
@@ -1113,7 +1005,6 @@ fn device_hints(t: &Theme, hints: &[String]) -> Option<Div> {
     })
 }
 
-/// The second line of a section of the status card (`.xs.muted`).
 fn section_line(t: &Theme, text: &str) -> Div {
     div()
         .type_style(&crate::theme::ty::XS)
@@ -1121,7 +1012,6 @@ fn section_line(t: &Theme, text: &str) -> Div {
         .child(text.to_owned())
 }
 
-/// The access of a Guest Mac (`.role`): private reading, what it can and cannot do.
 fn guest_card(t: &Theme, name: &str, connected: bool, ask: Option<Stateful<Div>>) -> Div {
     let colors = &t.colors;
     let line = |ok: bool, text: &str| {
@@ -1137,7 +1027,6 @@ fn guest_card(t: &Theme, name: &str, connected: bool, ask: Option<Stateful<Div>>
                 13.,
                 c(if ok { colors.positive } else { colors.ink_2 }),
             )))
-            // The rest of the row, so a long line wraps under itself.
             .child(div().flex_1().min_w_0().child(text.to_owned()))
     };
     div()
@@ -1151,9 +1040,6 @@ fn guest_card(t: &Theme, name: &str, connected: bool, ask: Option<Stateful<Div>>
         .child(
             div()
                 .flex()
-                // A word of the heading that is wider than the room beside the badge (Tamil
-                // "தனிப்பட்ட") moves the badge to a line of its own, at the right, before
-                // the heading breaks inside the word (`FitText::keeps_words`).
                 .flex_wrap()
                 .items_center()
                 .gap_x(px(8.))
@@ -1166,8 +1052,6 @@ fn guest_card(t: &Theme, name: &str, connected: bool, ask: Option<Stateful<Div>>
                 .line_height(px(18.))
                 .font_weight(FontWeight(600.))
                 .child(icon(Icon::EyeOff, 15., c(colors.warn)))
-                // A long heading wraps between its words, and the badge keeps its whole
-                // width at the right.
                 .child(
                     div()
                         .debug_selector(|| "guest-heading".into())
@@ -1207,8 +1091,8 @@ fn guest_card(t: &Theme, name: &str, connected: bool, ask: Option<Stateful<Div>>
                         .text_size(px(12.5))
                         .line_height(px(17.))
                         .when(connected, |d| d.child(live_dot(t)))
-                        // One text with the name in bold: the words give the space before
-                        // the name, or none after a full-width colon ("接続先：Sid's iMac").
+                        // One text with the name in bold: the words give the space before the name,
+                        // or none after a full-width colon ("接続先：Sid's iMac").
                         .child(div().flex_1().min_w_0().child(server_line(name, connected))),
                 )
                 .child(line(true, ryn_text::text!("window-guest-open")))
@@ -1217,8 +1101,6 @@ fn guest_card(t: &Theme, name: &str, connected: bool, ask: Option<Stateful<Div>>
         )
 }
 
-/// The line of the server of a guest, "Connected to Sid's iMac", with the name of the server
-/// in bold.
 fn server_line(name: &str, connected: bool) -> gpui::StyledText {
     let line = if connected {
         ryn_text::text!("window-guest-connected-line", name = name)
@@ -1235,8 +1117,6 @@ fn server_line(name: &str, connected: bool) -> gpui::StyledText {
     )])
 }
 
-/// A place of the rail (`.side.rail .ni`): its icon in a 40 × 36 px button. The tooltip
-/// gives its name, and a screen reader hears the name with the count (`spoken`).
 fn rail_item(
     t: &Theme,
     id: &'static str,
@@ -1274,7 +1154,6 @@ fn rail_item(
     }
 }
 
-/// A place of the sidebar and of the rail, for its name for a screen reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Library,
@@ -1284,8 +1163,6 @@ enum Place {
     Sync,
 }
 
-/// The name of a place for a screen reader, with what its count counts: "Library, 21
-/// books", not "Library 21".
 fn place_spoken(place: Place, count: Option<u64>) -> String {
     match (place, count) {
         (Place::Library, Some(n)) => {
@@ -1317,9 +1194,6 @@ fn place_spoken(place: Place, count: Option<u64>) -> String {
     }
 }
 
-/// The node of a place of the sidebar and of the rail: a button with its spoken name,
-/// selected while its screen shows. The Notebook says what it holds: its name and its count
-/// of highlights do not say that My Words is in it.
 fn place_a11y(place: Place, count: Option<u64>, on: bool) -> gpui::A11y {
     let a11y = gpui::A11y::labeled(gpui::Role::Button, place_spoken(place, count)).selected(on);
     match place {
@@ -1328,9 +1202,6 @@ fn place_a11y(place: Place, count: Option<u64>, on: bool) -> gpui::A11y {
     }
 }
 
-/// The node of the Notebook in the sidebar and in the rail: its name counts the highlights
-/// and My Words, "Notebook, 0 highlights, 2 words", so that the way from the library counts
-/// My Words. The drawn count stays the count of the highlights.
 fn notebook_a11y(highlights: Option<u64>, words: Option<u64>, on: bool) -> gpui::A11y {
     let a11y = place_a11y(Place::Notebook, highlights, on);
     match (highlights, words) {
@@ -1345,12 +1216,8 @@ fn notebook_a11y(highlights: Option<u64>, words: Option<u64>, on: bool) -> gpui:
 }
 
 impl LibraryWindow {
-    /// A place of the sidebar or of the rail, or its key: the screen shows, and its first
-    /// control takes the focus, so that a screen reader says the screen. If the focus
-    /// stayed on the item of the sidebar, Orca would say nothing of the screen, keep the
-    /// flat review of the screen before, and Tab would go through the rest of the sidebar
-    /// first. The Notebook gives the focus to its views, Stats to its range, and Sync to
-    /// "Eject device" (`Self::focus_sync_screen`).
+    /// If the focus stayed on the item of the sidebar, Orca would say nothing of the screen and
+    /// keep the flat review of the screen before.
     pub fn open_place(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
         self.go(screen, cx);
         if self.state.screen != screen {
@@ -1363,8 +1230,6 @@ impl LibraryWindow {
                 cx.notify();
             }
             Screen::Sync => self.focus_sync_screen(window),
-            // The books take the focus, as after Escape on another place, and as the other
-            // places give it to their screen.
             Screen::Library => {
                 self.book.focus_books = true;
                 cx.notify();
@@ -1373,14 +1238,10 @@ impl LibraryWindow {
         }
     }
 
-    /// The terms of My Words, once the counts of the Notebook came.
     fn notebook_words(&self) -> Option<u64> {
         self.state.notebook.counts.map(|c| u64::from(c.words))
     }
 
-    /// The node of Sync in the sidebar and in the rail. While an e-reader is connected, its
-    /// description names the device and what the page holds: "Sync" alone does not say that
-    /// Eject device is there.
     fn sync_a11y(&self, on: bool) -> gpui::A11y {
         let a11y = place_a11y(Place::Sync, None, on);
         let sync = &self.state.sync;
@@ -1394,8 +1255,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The books of the current library, once its first list came: before it, a count of
-    /// 0 would be wrong.
     fn library_books(&self) -> Option<u64> {
         let library = &self.state.library;
         (library.loaded && library.query_facets.is_some())
@@ -1403,26 +1262,11 @@ impl LibraryWindow {
     }
 }
 
-/// The dot of a rail item (`.req` at the corner of the button).
 fn rail_dot(t: &Theme) -> Div {
     request_dot(t).absolute().top(px(6.)).right(px(6.))
 }
 
 impl LibraryWindow {
-    /// The rail (`.side.rail`, `LibraryLarger175.dc.html`): the sidebar of a layout under
-    /// `RAIL_BELOW`. It keeps the window controls, "Show sidebar", the places, and
-    /// Settings. The library switcher and the cards are in the whole sidebar, which "Show
-    /// sidebar" opens over the window; a dot on the button says that it holds a card of a
-    /// new version or of a crash.
-    ///
-    /// The icon of Settings is a gear with six teeth (`crates/ryn-ui/assets/icons/settings.svg`,
-    /// the same glyph on each board), so that it does not read as a sun. Each icon names its
-    /// place in a tooltip, and a screen reader hears the name with the count ("Library,
-    /// 412"). The whole sidebar over the window has a scrim (`render_sidebar_over`): the
-    /// library switcher, the places, the cards, and Settings. It is a dialog and a trap for
-    /// Tab. Escape, a click on the scrim, a place, or Settings closes it, and the focus goes
-    /// back to "Show sidebar". Each width that leaves the sidebar clear takes
-    /// `window::sidebar_width`.
     pub(crate) fn render_rail(&mut self, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let colors = &t.colors;
         let current = self.state.screen.sidebar_place();
@@ -1531,8 +1375,7 @@ impl LibraryWindow {
                     )
                     .a11y(self.sync_a11y(current == Screen::Sync))
                     .when(needs_access, |d| d.child(rail_dot(t)))
-                    // The Sync screen takes the focus as it opens, so that a screen reader
-                    // says it. If the focus stayed on the item, Orca would say nothing.
+                    // If the focus stayed on the item, Orca would say nothing.
                     .on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             this.go(Screen::Sync, cx);
@@ -1588,7 +1431,6 @@ impl LibraryWindow {
             .bg(c(colors.side))
             .border_r_1()
             .border_color(c(colors.line))
-            // The window controls of macOS sit in this strip (`crate::chrome`).
             .child(
                 crate::chrome::drag_area(div())
                     .w_full()
@@ -1620,18 +1462,14 @@ impl LibraryWindow {
             .into_any_element()
     }
 
-    /// The whole sidebar over the window (`LibraryLarger200.dc.html`, right), with a scrim
-    /// over the rest. It is a trap for Tab, as a menu is: Escape, a click on the scrim, or
-    /// a place closes it, and the focus goes back to "Show sidebar".
     pub(crate) fn render_sidebar_over(
         &mut self,
         t: &Theme,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The sidebar scrolls if the window is lower than its content. Inside the scroll
-        // the auto height of the column counts its bottom padding twice, and the spacer
-        // over the card took the extra 12 px: the column ends with a foot of 12 px instead.
+        // In a scroll, the auto height of the column counts its bottom padding twice: a foot of 12
+        // px stands in its place.
         let sidebar = self
             .sidebar_column(t, window, cx)
             .h_auto()
@@ -1673,8 +1511,6 @@ impl LibraryWindow {
                     .left_0()
                     .h_full()
                     .overflow_y_scroll()
-                    // The column of the sidebar reaches the foot of the window also when its
-                    // content is lower.
                     .bg(c(t.colors.side))
                     .shadow(theme::shadows(t.shadow.pop))
                     .child(sidebar),

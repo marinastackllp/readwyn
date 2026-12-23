@@ -1,10 +1,3 @@
-//! Library health (`HealthDuplicates.dc.html`, `HealthChecks.dc.html`): the toolbar with
-//! the two sections and their counts, the duplicate groups with "Not duplicates" and
-//! "Combine copies…", and the checks with their findings. The merge sheet
-//! (`HealthMerge.dc.html`), the preview of a fix (`HealthFixCase.dc.html`,
-//! `HealthOneName.dc.html`), and the review of "Add books" (`ImportDuplicates.dc.html`) are
-//! sheets over the window.
-
 use ryn_api::health::{
     AddAction, Check, CheckFix, DetailField, DuplicateBook, DuplicateGroup, Finding, FixRequest,
     MatchStrength,
@@ -16,66 +9,43 @@ use ryn_view::health::{
 
 use crate::window::prelude::*;
 
-/// The width of the list of checks (`.checks`).
 const CHECKS_WIDTH: f32 = 268.0;
-/// The least width of the findings beside the list (`flex: 1 1 420px` of the section of
-/// `HealthChecks.dc.html`). A narrower room stacks the list over the findings.
 const FINDINGS_MIN: f32 = 420.0;
-/// The least width of a group of the stacked list, and the gap between the groups
-/// (`.checks.stk .gc` of `HealthChecksLarger150.dc.html`).
 const GROUP_MIN: f32 = 180.0;
 const GROUP_GAP: f32 = 12.0;
-/// The narrowest text of a finding row (`.fd .tx` of `HealthChecks.dc.html`). If the text
-/// would get less, the actions of the row go under it as one group, at the right. This also
-/// occurs without Larger text, in a narrow window.
 const FINDING_TEXT_MIN: f32 = 220.0;
 
-/// True if the Checks tab of a layout `width` px wide stacks the list of checks over the
-/// findings: the room beside the sidebar has no place for both side by side. Only Larger
-/// text makes the layout so narrow: 853 px at 150 % (`HealthChecksLarger150.dc.html`). The
-/// stacked list then takes the whole width with its groups side by side, in columns of
-/// `GROUP_MIN` (180 px) at least, and the list and the findings scroll together.
 pub(crate) fn checks_stacked(width: f32) -> bool {
     let room = width - crate::window::sidebar_width(width) - 1.;
     room < CHECKS_WIDTH + FINDINGS_MIN
 }
-/// The widest column of the duplicates (`.hb`).
 const BODY_MAX: f32 = 1000.0;
 const BODY_PAD_X: f32 = 28.0;
-/// The cover of a book of a group (`.col .cover`), of the merge sheet (`.keep .cover`).
 const GROUP_COVER: f32 = 76.0;
 const KEEP_COVER: f32 = 60.0;
 const GROUP_RADIUS: f32 = 14.0;
-/// The label column of the facts (`.facts`).
 const FACT_LABEL: f32 = 78.0;
-/// The least width of the values of the facts: the date "12 Mar 2019".
+/// Fits the date "12 Mar 2019".
 const FACT_VALUE_MIN: f32 = 72.0;
-/// The room beside the facts in a column of a group, and in a card of the merge sheet: the
-/// padding, the cover, the gap, and the borders.
 const GROUP_BESIDE: f32 = 40.0 + GROUP_COVER + 16.0 + 1.0;
 const KEEP_BESIDE: f32 = 28.0 + KEEP_COVER + 14.0 + 4.0;
 const MERGE_WIDTH: f32 = 720.0;
 const MERGE_PAD_X: f32 = 24.0;
 const KEEP_GAP: f32 = 12.0;
 const SHEET_TOP: f32 = 52.0;
-/// The board holds no sheet to the bottom padding of `.scrim`: the merge sheet of
-/// `HealthMerge.dc.html` is 743 px high and ends 5 px over the bottom of a window 800 px
-/// high. A sheet stops only at the bottom of the window, and its body scrolls there.
+/// The merge sheet of the board is 743 px high and ends 5 px over the bottom of a window 800 px
+/// high.
 const SHEET_BOTTOM: f32 = 0.0;
-/// The columns of a change of a preview (`.chg`): the checkbox and the kind.
 const CHECK_COLUMN: f32 = 28.0;
 const KIND_COLUMN: f32 = 120.0;
 
-/// How many copies of a book stand side by side in `room` px, `gap` px apart, if the facts
-/// have `beside` px beside them (`HealthDuplicatesMany.dc.html`, `HealthMergeMany.dc.html`).
 fn copies_in_row(room: f32, gap: f32, beside: f32) -> usize {
     let least = beside + FACT_LABEL + 8. + FACT_VALUE_MIN;
     (((room + gap) / (least + gap)) as usize).max(1)
 }
 
-/// The rows of `copies`, `in_row` in each. Empty cells fill the last row. Each copy is in a
-/// cell without padding: a flex item is never narrower than its own padding, so a copy
-/// beside an empty cell would be wider than the copies above it.
+/// The cell has no padding: a flex item is never narrower than its own padding, so a copy beside an
+/// empty cell would be wider than the copies above it.
 fn copy_rows<E: IntoElement>(copies: Vec<E>, in_row: usize, gap: f32) -> Vec<Div> {
     let in_row = in_row.min(copies.len()).max(1);
     let mut rows = Vec::new();
@@ -110,7 +80,6 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::health::actions::load_health(backend, &library),
             move |view, health, cx| {
-                // The reply of an earlier load, or of another library, changes nothing.
                 let Some(read_files) = view.state.apply_health(&request, health) else {
                     return;
                 };
@@ -151,7 +120,6 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::health::actions::load_findings(backend, &request),
             move |view, findings, cx| {
-                // The findings of an earlier load, or of another library, change nothing.
                 if view.state.apply_findings(&asked, findings) {
                     cx.notify();
                 }
@@ -181,7 +149,6 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::health::actions::mark_not_duplicates(backend, &request),
             move |view, (), cx| {
-                // The toast says so and offers its Undo (`HealthNotDuplicatesUndo.dc.html`).
                 view.state.apply_marked_not_duplicates();
                 view.message_shown(cx);
                 view.state.health.offer_undo(undo, view.desk.message_seq);
@@ -190,7 +157,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The Undo of the toast after "Not duplicates": the books of the mark can match again.
     pub fn undo_not_duplicates(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self.state.health.take_undo() else {
             return;
@@ -204,8 +170,6 @@ impl LibraryWindow {
         );
     }
 
-    /// The Undo of the toast after "Not duplicates" (`.toast .btn`), while that toast
-    /// shows.
     pub(crate) fn health_toast_undo(
         &self,
         t: &Theme,
@@ -227,23 +191,17 @@ impl LibraryWindow {
         )
     }
 
-    /// "Show N ignored" and "Hide ignored" under the findings of a check.
     pub fn toggle_ignored_findings(&mut self, cx: &mut Context<Self>) {
         self.state.health.toggle_ignored();
         cx.notify();
     }
 
-    /// Scrolls the findings by the least amount that shows the first ignored finding, for
-    /// the screen capture of "Hide ignored" (`HealthChecksIgnored.dc.html`): the findings of
-    /// a translation can be taller than in English. If the finding already shows, the
-    /// findings stay as they are. Returns true if they scrolled.
     pub fn reveal_ignored_findings(&self) -> bool {
         self.lists
             .first_ignored
             .reveal_in(&self.lists.health_scroll, 16.)
     }
 
-    /// "Show again" of an ignored finding: it shows among the findings of its check again.
     pub fn show_finding_again(&mut self, book: BookId, check: Check, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -407,11 +365,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Edit details", "Fetch details", or "Fetch a cover" of a finding. Each opens Edit
-    /// details over the panel, for the book of the finding, and the panel stays; "Fetch
-    /// details" starts the fetch. "Fetch a cover" asks every source first
-    /// (`Backend::fetch_taller_cover`): a taller cover opens Edit details with it; else
-    /// the finding is settled, a toast says so, and the findings load again.
     pub fn edit_from_health(
         &mut self,
         book: BookId,
@@ -456,11 +409,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens Edit details for `book` over the panel, once its detail has loaded, then
-    /// `then`. The panel stays: the section, the check, and the scroll position do not
-    /// change, and the findings load again when the sheet closes
-    /// (`HealthEditDetails.dc.html`). The sheet opens with "More details" open: a finding
-    /// can name one of its fields (Invalid ISBN, Missing details).
     fn open_edit_for(
         &mut self,
         book: BookId,
@@ -490,8 +438,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens the review of the matches of `report`, the reply of "Add books" in the current
-    /// library.
     pub fn open_add_review(&mut self, report: &ryn_api::AddReport, cx: &mut Context<Self>) {
         let Some(library) = self.state.library.current.clone() else {
             return;
@@ -614,8 +560,6 @@ impl LibraryWindow {
         self.page(t).child(toolbar).child(body).into_any_element()
     }
 
-    /// The note of the files that are not read yet (`HealthChecksReading.dc.html`,
-    /// `HealthChecksNotRead.dc.html`).
     fn files_note(&self, t: &Theme) -> Option<Div> {
         let note = self.state.files_note()?;
         Some(ui::sm(t).text_color(c(t.colors.ink_2)).child(note))
@@ -728,8 +672,6 @@ impl LibraryWindow {
         }
         let section = self.render_findings(t, shown, cx);
         if stacked {
-            // `HealthChecksLarger150.dc.html`: the list takes the whole width, its groups
-            // side by side, and the findings come under it. The two scroll together.
             let list = div()
                 .id("health-check-list")
                 .debug_selector(|| "health-check-list".into())
@@ -884,8 +826,6 @@ impl LibraryWindow {
             rows = rows.child(self.finding_row(t, check, index, finding, admin, cx));
         }
         let column = column.child(rows);
-        // "Show 2 ignored" under the findings, and the ignored findings with "Show again"
-        // (`HealthChecksIgnored.dc.html`).
         let Some(label) = self.state.ignored_toggle(check) else {
             return column;
         };
@@ -926,8 +866,6 @@ impl LibraryWindow {
         )
     }
 
-    /// An ignored finding under "Show N ignored": the book and what is wrong, and "Show
-    /// again" for the level Admin.
     fn ignored_row(
         &self,
         t: &Theme,
@@ -977,7 +915,6 @@ impl LibraryWindow {
         let mut actions = finding_actions().child(
             ui::button(("health-ignore", index), Kind::Ghost)
                 .size(Size::Small)
-                // The struck eye of the board, 14 px in the colour of the text.
                 .icon(Icon::Ignore)
                 .icon_px(14.)
                 .label(ryn_text::text!("health-screen-ignore-for-this-book"))
@@ -1102,8 +1039,6 @@ impl LibraryWindow {
                     .px(px(14.))
                     .py(px(4.));
                 for (n, format) in plan.formats.iter().enumerate() {
-                    // A format with a choice: its files follow 2 px under the line
-                    // (`padding: 8px 0 2px`).
                     let choice = format.files.len() > 1;
                     let name = format.format;
                     let line = div()
@@ -1177,7 +1112,6 @@ impl LibraryWindow {
                 let has_rows = !rows.is_empty();
                 let labels: Vec<&str> = rows.iter().map(|(label, _)| *label).collect();
                 let width = label_column(t, window, &labels, 13., 400., 110.);
-                // The rows are one list (`dl.facts`, `gap: 2px`), 6 px under the heading.
                 let mut list = div().flex().flex_col().gap(px(2.));
                 for (n, (label, value)) in rows.into_iter().enumerate() {
                     list = list.child(
@@ -1209,10 +1143,8 @@ impl LibraryWindow {
             }
         }
         let ready = sheet.plan.is_some() && !self.state.health.sending;
-        // `.sh-f` of `HealthMerge.dc.html`: the note, an empty `.grow`, and the buttons. The
-        // note shrinks and wraps, so that the buttons keep the 24 px at the right; the empty
-        // box of 0 px gives the gap of 10 px of the `.grow`, so that the note wraps where the
-        // board wraps it.
+        // The empty box of 0 px gives the gap of 10 px of the `.grow`, so that the note wraps where
+        // the board wraps it.
         let foot = sheet::foot(t)
             .child(
                 ui::sm(t)
@@ -1263,8 +1195,6 @@ impl LibraryWindow {
             );
         };
         if !preview.spellings.is_empty() {
-            // `HealthOneName.dc.html`: the spellings over the changes in `.sh-b`
-            // (`padding: 20px 24px`, `gap: 12px`).
             body = body
                 .debug_selector(|| "fix-body".into())
                 .pt(px(20.))
@@ -1316,7 +1246,6 @@ impl LibraryWindow {
                     .debug_selector(move || format!("fix-change {index}"))
                     .flex()
                     .items_start()
-                    // `grid-template-columns: 28px 120px 1fr` with a gap of 10 px.
                     .gap(px(10.))
                     .py(px(8.))
                     .when(index > 0, |d| d.border_t_1().border_color(c(t.colors.line)))
@@ -1357,8 +1286,6 @@ impl LibraryWindow {
                             .when(!change.before.is_empty(), |d| {
                                 d.child(old_value(t, &change.before)).child("→")
                             })
-                            // The chip (`.new`) is inline on the board: its padding adds
-                            // no height to the line of 20 px.
                             .child(
                                 div()
                                     .px(px(5.))
@@ -1390,7 +1317,6 @@ impl LibraryWindow {
         (head, body, foot)
     }
 
-    /// The review of "Add books" (`ImportDuplicates.dc.html`).
     pub(crate) fn render_add_review(
         &mut self,
         t: &Theme,
@@ -1428,8 +1354,6 @@ impl LibraryWindow {
                     .gap(px(8.))
                     .py(px(14.))
                     .when(index > 0, |d| d.border_t_1().border_color(c(t.colors.line)))
-                    // A title that ends with a full-width mark ("《Persuasion》") has its
-                    // own space before "· EPUB": no gap after it.
                     .child(
                         div()
                             .flex()
@@ -1490,16 +1414,13 @@ impl LibraryWindow {
                             .child(strength_chip(t, found.strength)),
                     )
                     .child(choices)
-                    .children(
-                        // 4 px under the choices, not the gap of 8 px (`.file`).
-                        view::add_note(found).map(|note| {
-                            ui::sm(t)
-                                .debug_selector(move || format!("add-review-note {index}"))
-                                .mt(px(-4.))
-                                .text_color(c(t.colors.ink_2))
-                                .child(note)
-                        }),
-                    ),
+                    .children(view::add_note(found).map(|note| {
+                        ui::sm(t)
+                            .debug_selector(move || format!("add-review-note {index}"))
+                            .mt(px(-4.))
+                            .text_color(c(t.colors.ink_2))
+                            .child(note)
+                    })),
             );
         }
         let foot = sheet::foot(t)
@@ -1534,8 +1455,6 @@ impl LibraryWindow {
     }
 }
 
-/// The row of a finding (`.fd`) without its actions: the cover, the title, the authors, and
-/// what is wrong.
 fn finding_text(t: &Theme, finding: &Finding) -> Div {
     div()
         .flex()
@@ -1556,8 +1475,8 @@ fn finding_text(t: &Theme, finding: &Finding) -> Div {
                 .flex()
                 .flex_col()
                 .child(
-                    // `fit_text`, not `text_ellipsis`: a text in a flex row keeps the width
-                    // of its first layout.
+                    // `fit_text`, not `text_ellipsis`: a text in a flex row keeps the width of its
+                    // first layout.
                     div()
                         .font_weight(FontWeight(600.))
                         .min_w_0()
@@ -1578,14 +1497,10 @@ fn finding_text(t: &Theme, finding: &Finding) -> Div {
         )
 }
 
-/// The actions of a finding row (`.fd .acts`): they stay together, at the right of the
-/// row or under its text.
 fn finding_actions() -> Div {
     div().flex().items_center().gap(px(14.)).ml_auto()
 }
 
-/// The label of a strength (`.str`): in `accent-ink` on `accent-wash`; the weakest in
-/// `ink-2` on `seg`.
 fn strength_chip(t: &Theme, strength: MatchStrength) -> Div {
     let weak = strength == MatchStrength::OtherEdition;
     div()
@@ -1609,10 +1524,6 @@ fn strength_chip(t: &Theme, strength: MatchStrength) -> Div {
         .child(strength.label())
 }
 
-/// The width of a column of labels in the UI face at `size` and `weight`: `least`, or the
-/// widest word of the labels if it is wider, up to twice `least`. A translation can have
-/// a label word wider than the column of the board (Tamil "ஹைலைட்டுகள்"): the column grows
-/// for all its rows, and a label wraps between its words, never inside a word.
 pub(crate) fn label_column(
     t: &Theme,
     window: &Window,
@@ -1628,9 +1539,6 @@ pub(crate) fn label_column(
         .min(least * 2.)
 }
 
-/// The facts of a book (`.facts`): a grid of a label and a value. On the boards it is a
-/// `dl`: `.facts` sets only its top margin, and the browser keeps a margin of 1em
-/// (12.5 px) under it (`HealthDuplicates.dc.html`, `HealthMerge.dc.html`).
 fn facts(t: &Theme, window: &Window, rows: Vec<(&'static str, String)>) -> Div {
     let labels: Vec<&str> = rows.iter().map(|(label, _)| *label).collect();
     let width = label_column(t, window, &labels, 12.5, 400., FACT_LABEL);
@@ -1669,8 +1577,6 @@ fn book_title(t: &Theme, title: &str) -> Div {
         .child(title.to_owned())
 }
 
-/// A duplicate group (`.grp`): its head with the strength, the reason, and the actions;
-/// then its books side by side.
 fn duplicate_group(
     t: &Theme,
     window: &Window,
@@ -1687,7 +1593,7 @@ fn duplicate_group(
         .pr(px(16.))
         .py(px(12.))
         .bg(c(t.colors.well))
-        // The corners of the card inside its line: the card clips to a rectangle.
+        // The head rounds its own corners: the card clips to a rectangle.
         .rounded_t(px(GROUP_RADIUS - 1.))
         .debug_selector(move || format!("duplicate-head {index}"))
         .border_b_1()
@@ -1779,7 +1685,6 @@ fn duplicate_group(
         )
 }
 
-/// A book to keep in the merge sheet (`.keep`).
 fn keep_card(
     t: &Theme,
     window: &Window,
@@ -1818,7 +1723,6 @@ fn keep_card(
                         .items_center()
                         .gap(px(8.))
                         .child(ui::radio(t, on).mt(px(0.)))
-                        // A long label wraps inside the card.
                         .child(
                             div()
                                 .flex_1()
@@ -1837,8 +1741,6 @@ fn keep_card(
         )
 }
 
-/// A check of the list (`.ck`): its name and `shown`, the count of
-/// [`view::HealthState::check_count`]. A check without findings (`count` 0) is in `ink-2`.
 fn check_item(t: &Theme, check: Check, count: u32, shown: String, on: bool) -> Stateful<Div> {
     let hover = t.colors.hover;
     let ink = if on {
@@ -1854,8 +1756,6 @@ fn check_item(t: &Theme, check: Check, count: u32, shown: String, on: bool) -> S
         .flex()
         .items_center()
         .gap(px(10.))
-        // A label of a translation can wrap: the row grows and keeps its padding
-        // ("ஒரே ஆசிரியர், இரண்டு எழுத்துக்கூட்டல்கள்"). One line is 32 px high.
         .min_h(px(32.))
         .py(px(6.))
         .px(px(10.))
@@ -1886,8 +1786,6 @@ fn check_item(t: &Theme, check: Check, count: u32, shown: String, on: bool) -> S
         )
 }
 
-/// The old value of a change of a fix (`s.old` of `HealthFixCase.dc.html` and
-/// `HealthOneName.dc.html`): the text and its line in `ink-2`.
 fn old_value(t: &Theme, text: &str) -> Div {
     let ink_2 = c(t.colors.ink_2);
     let mut old = ui::struck(t, text).text_color(ink_2);
@@ -1901,8 +1799,6 @@ fn old_value(t: &Theme, text: &str) -> Div {
     old
 }
 
-/// A sheet (`.sheet`) on its scrim (`.scrim`), at the top of the window: its head, its
-/// body that scrolls, and its foot. A click on the scrim closes it.
 #[allow(clippy::too_many_arguments)]
 fn sheet_frame(
     t: &Theme,

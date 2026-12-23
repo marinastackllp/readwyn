@@ -1,20 +1,10 @@
-## The menu bar: crates/ryn-ui/src/menus.rs.
-
-# View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
-# the two steps.
 menus-larger-text = 더 큰 텍스트
-# One size of Larger text larger (⌥⌘=).
 menus-larger-text-up = 크게
-# One size of Larger text smaller, down to Off (⌥⌘−).
 menus-larger-text-down = 작게
 
-# The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
-# in the order of the menu bar.
 menus-bigger-text-in-books = 책 텍스트 크게
 menus-smaller-text-in-books = 책 텍스트 작게
 menus-default-text-size-in-books = 책 기본 텍스트 크기
-# View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
-# its bars. macOS has the command of the system.
 menus-full-screen = 전체 화면
 menus-enter-the-library = 3D 서재에 들어가기
 menus-about-app = { -brand-name }에 관하여
@@ -26,7 +16,6 @@ menus-quit-app = { -brand-name } 종료
 menus-add-books = 책 추가…
 menus-import-from-calibre = calibre에서 가져오기…
 menus-close = 닫기
-# Edit › Undo and Edit › Redo of a text field (⌘Z, ⇧⌘Z).
 menus-undo = 실행 취소
 menus-redo = 실행 복귀
 menus-cut = 오려두기
@@ -56,8 +45,6 @@ menus-library = 서재
 menus-notebook = 노트
 menus-stats = 통계
 menus-library-health = 정리
-# Go › Sync: opens the Sync screen. A noun, the name of the screen, not the action that
-# syncs.
 menus-sync = 동기화
 menus-next-page = 다음 페이지
 menus-previous-page = 이전 페이지
@@ -68,11 +55,8 @@ menus-end-of-the-book = 책의 끝
 menus-go-to-page = 페이지로 이동…
 menus-minimize = 최소화
 menus-zoom = 확대/축소
-# Help › Readwyn Help: it opens the user manual on readwyn.com in the browser.
 menus-app-help = { -brand-name } 도움말
 menus-app-introduction = { -brand-name } 소개
-# Help › Keyboard Shortcuts: only on Linux and Windows, where no menu bar lists the keys. It
-# names the item of the window "Keyboard shortcuts" (crates/ryn-ui/src/shortcuts.rs).
 menus-keyboard-shortcuts = 키보드 단축키
 menus-menu-app = { -brand-name }
 menus-menu-file = 파일

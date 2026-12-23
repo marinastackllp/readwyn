@@ -1,13 +1,8 @@
-//! The C entry point of the extension (`macos/preview/ryn_preview.h`).
-
 use std::ffi::{CStr, CString};
 use std::ptr;
 
 use ryn_quicklook::ffi::{RynPreview, ryn_preview_colours, ryn_preview_free, ryn_preview_read};
 
-/// The path of the file `name` of the corpus, in the private files
-/// (`ryn_test_rules::private`). `None` after a skip if the private files are absent: the
-/// caller returns.
 fn path(name: &str) -> Option<CString> {
     let path = ryn_test_rules::private::file(&format!("corpus/{name}"))?;
     Some(CString::new(path.to_str().unwrap()).unwrap())

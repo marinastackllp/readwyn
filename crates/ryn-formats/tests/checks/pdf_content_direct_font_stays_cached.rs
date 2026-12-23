@@ -7,10 +7,8 @@ use flate2::write::ZlibEncoder;
 use ryn_formats::pdf::PdfDocument;
 
 const PROGRAM_SIZE: usize = 16 * 1024 * 1024;
-/// The number of `Tf` operators on the page: 64 GiB of inflation without a cache.
 const SELECTIONS: usize = 4_000;
 
-/// A font program of spaces only (no `eexec`, no `/Encoding`), compressed with Flate.
 fn font_program() -> Vec<u8> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     let chunk = vec![b' '; 1024 * 1024];
@@ -37,7 +35,6 @@ fn pdf() -> Vec<u8> {
     data.extend_from_slice(
         b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >> endobj\n",
     );
-    // The font is a direct dictionary in the resources, not a reference.
     data.extend_from_slice(
         b"3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R \
           /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Bomb \
@@ -60,9 +57,6 @@ fn pdf() -> Vec<u8> {
     data
 }
 
-/// With a cache for direct font dictionaries (or a budget for font programs), the page
-/// decodes the 16 MiB program once and finishes at once. Without them, it decodes the
-/// program at each of the 4,000 `Tf` operators (64 GiB) and does not finish within 10 s.
 #[test]
 fn sec_direct_font_dictionary_is_not_reloaded_at_each_tf() {
     let data = pdf();

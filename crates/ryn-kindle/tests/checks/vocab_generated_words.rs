@@ -5,7 +5,6 @@ use std::time::Duration;
 use ryn_kindle::KindleDevice;
 use ryn_kindle::vocab::VOCAB_DB;
 
-/// A Kindle of firmware 5 whose `vocab.db` the SQL `sql` makes.
 fn device_with_vocab(sql: &str) -> (tempfile::TempDir, KindleDevice) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -18,9 +17,6 @@ fn device_with_vocab(sql: &str) -> (tempfile::TempDir, KindleDevice) {
     (root, device)
 }
 
-/// The tables of the Vocabulary Builder, with `word` a generated column whose value is
-/// `expression`, and `rows` words, each with one lookup. The file is a few pages: a
-/// generated column keeps only its expression in the schema, not its value.
 fn generated_word_sql(expression: &str, rows: u32) -> String {
     format!(
         "CREATE TABLE WORDS (id TEXT PRIMARY KEY,

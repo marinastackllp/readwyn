@@ -1,8 +1,3 @@
-//! Settings › Language (`SettingsLanguage*.dc.html`, `LinuxSettingsLanguage*.dc.html`,
-//! `WindowsSettingsLanguage.dc.html`): the choice of the language of the app, "Restart
-//! now" after a change, and "Fonts for languages", one row for each script. The language
-//! and the fonts belong to this computer.
-
 use gpui::{
     A11y, ClickEvent, Context, FontWeight, Live, ParentElement, Role, Styled, div, prelude::*, px,
 };
@@ -16,7 +11,6 @@ use crate::languages::fonts;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
 
-/// The width of the bar of a download in a row (`.bar` of the boards).
 const BAR: f32 = 72.;
 
 impl SettingsWindow {
@@ -88,8 +82,6 @@ impl SettingsWindow {
         rows
     }
 
-    /// A row of the choice "Language" (`.row.lr`): the check, the name of the language in
-    /// its own language, and its second line.
     fn language_row(
         &mut self,
         t: &Theme,
@@ -107,7 +99,6 @@ impl SettingsWindow {
         } = row;
         let id = format!("language-{}", language.as_deref().unwrap_or("system"));
         let line = line.map(|line| match progress {
-            // The line says what goes on: "Downloading the font · 3.1 of 9.4 MB".
             Some(share) => {
                 crate::job_notice::progress_line(t, BAR, share * 100., line.clone(), line)
             }
@@ -149,7 +140,6 @@ impl SettingsWindow {
             }))
     }
 
-    /// A row of "Fonts for languages" (`.row.fo`).
     fn font_row(
         &mut self,
         t: &Theme,
@@ -206,7 +196,6 @@ impl SettingsWindow {
             FontAction::Failed(reason) => (
                 ui::sm(t)
                     .text_color(c(t.colors.negative))
-                    // The reason of the core says that the download stopped.
                     .child(reason)
                     .into_any_element(),
                 small_button(
@@ -260,7 +249,6 @@ impl SettingsWindow {
             )
     }
 
-    /// The choice between the Readwyn font and the font of the system (`.seg.choice`).
     fn font_choice(
         &mut self,
         t: &Theme,
@@ -335,8 +323,6 @@ impl SettingsWindow {
         );
     }
 
-    /// "Remove": the question first if the language of the app needs the font and the
-    /// system has none.
     fn remove_script_font(&mut self, script: Script, cx: &mut Context<Self>) {
         let question =
             self.state

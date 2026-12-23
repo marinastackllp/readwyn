@@ -1,17 +1,10 @@
-//! The rule of the length of a function: no function of the production code of a crate in
-//! `FUNCTION_LIMITS` has more lines than the limit of its crate.
-
 use std::path::Path;
 
 use ryn_repo_rules::functions::{functions, is_production_source};
 use ryn_repo_rules::{read, root, tracked_files};
 
-/// The source folders whose functions have a limit, and the limit in lines. A function counts
-/// from the line of `fn` to the line of its closing brace.
 const FUNCTION_LIMITS: [(&str, usize); 1] = [("crates/ryn-ui/src/", 250)];
 
-/// Each function of the production code under `folder` with more than `limit` lines, as
-/// `path:line name (lines)`.
 fn too_long(root: &Path, folder: &str, limit: usize) -> Vec<String> {
     let mut faults = Vec::new();
     for path in tracked_files(root) {

@@ -1,27 +1,19 @@
-//! The files that [`Server`] gives: the files of the libraries and the device copies.
-
 use super::*;
 
-/// The error of a call that names a device copy that the server does not have, or no longer
-/// has. It is never "not found": the write-back of the Mac reads that of a file as a removal.
+/// Never "not found": the write-back of the Mac reads that of a file as a removal.
 fn unknown_copy() -> ApiError {
     ApiError::invalid(text!("server-device-copy-unknown"))
 }
 
 impl Server {
-    /// Notes the content of an uploaded copy of a device before the server works on it.
-    /// A device on this Mac (not an upload) needs no note. A folder or a file of the copy
-    /// that does not read stops the call with its fault, before the core works on the copy:
-    /// a copy without a note would lose its write-back. The card of a Kobo is a second folder
-    /// beside the copy of the device, and the server notes the files of both.
+    /// A folder or a file that does not read stops the call: a copy without a note would lose its
+    /// write-back.
     pub(super) fn note_device_copy(&self, device: &Path) -> ApiResult<()> {
         if !device.starts_with(&self.uploads) {
             return Ok(());
         }
-        // A client sends a copy of a device into its own upload folder (`macs/<Mac>/<upload
-        // folder>/<device>`), with the card beside the device (`<upload folder>/<card>`): the
-        // card is noted too, for the write-back of its changes. A volume at another place of
-        // the uploads is no copy: the server notes nothing, and its write-back fails.
+        // The copy is `macs/<Mac>/<upload folder>/<device>`. The card of a Kobo is a folder beside
+        // it, and its write-back needs a note too.
         let Some(folder) = device.parent().filter(|parent| {
             parent
                 .strip_prefix(self.uploads.join("macs"))
@@ -51,11 +43,8 @@ impl Server {
         Ok(())
     }
 
-    /// The files of an uploaded copy of a device that changed since the server noted it:
-    /// changed, new, and removed files, relative to the copy. The read has a check: a folder
-    /// or a file of the copy that does not read is an error, never a removed file, and a copy
-    /// whose folder is gone gives `server-device-copy-unknown`. So a write-back never removes
-    /// a book from the e-reader because a read of the copy failed.
+    /// A folder or a file that does not read is an error, never a removed file: the write-back
+    /// would remove the book from the e-reader.
     pub(super) fn device_changes(&self, device: &Path) -> ApiResult<Vec<String>> {
         let before = self
             .device_copies
@@ -63,8 +52,7 @@ impl Server {
             .get(device)
             .cloned()
             .ok_or_else(unknown_copy)?;
-        // A copy whose folder is gone (a later sync of the Mac replaced it) has no changes
-        // to give: each of its files would read as removed.
+        // A later sync can replace the copy: each of its files would read as removed.
         if !device.is_dir() {
             return Err(unknown_copy());
         }
@@ -79,9 +67,6 @@ impl Server {
         Ok(changed)
     }
 
-    /// The reply of `GetFile`: the length of the file, and the file as the body. The
-    /// server copies the file into the frame as it writes it (`write_frame_from`), so a
-    /// reply never holds a whole file in memory.
     pub(super) fn get_file(&self, path: &Path, mac: Option<&str>) -> Answer {
         match self.open_file(path, mac) {
             Ok(body) => (ok(serde_json::json!({ "len": body.len })).0, Some(body)),
@@ -89,7 +74,6 @@ impl Server {
         }
     }
 
-    /// The bytes of a file that [`Server::open_file`] opens.
     #[cfg(test)]
     pub(super) fn read_file(&self, path: &Path, mac: Option<&str>) -> ApiResult<Vec<u8>> {
         let mut body = self.open_file(path, mac)?;
@@ -100,9 +84,8 @@ impl Server {
         Ok(bytes)
     }
 
-    /// True if `path` is in a device copy that the server noted and did not remove. A removal
-    /// of a copy forgets its note before the first file goes ([`Server::remove_upload`]). So
-    /// if a file is missing and the note is there after that, the sync removed the file.
+    /// [`Server::remove_upload`] forgets the note before the first file goes. So if a file is
+    /// missing and the note is there, the sync removed the file.
     fn in_noted_copy(&self, path: &Path) -> bool {
         self.device_copies
             .lock()
@@ -110,17 +93,9 @@ impl Server {
             .any(|copy| path.starts_with(copy))
     }
 
-    /// Opens a file of the libraries, the caches, or the uploads. Any other path is
-    /// refused.
-    ///
-    /// A paired Mac gets only the files that the answers of the server name: the blobs
-    /// of each library (book files and covers), the cover thumbnails, the reader images,
-    /// and the comic files of each library cache, and the files in its own upload folder
-    /// (its device copies). The SQLite caches, the logs, and the uploads of other Macs hold
-    /// reading data that the level of the Mac may not show, and no call names them.
+    /// The SQLite caches, the logs, and the uploads of other Macs hold reading data that the level
+    /// of a paired Mac may not show.
     fn open_file(&self, path: &Path, mac: Option<&str>) -> ApiResult<FileBody> {
-        // The path is a file of a library data folder: the message names no path, and the
-        // log keeps it.
         let not_found = || {
             log::warn!("the file {} does not exist", path.display());
             ApiError::not_found(text!("server-file-does-not-exist"))
@@ -152,15 +127,10 @@ impl Server {
             .iter()
             .filter_map(|root| fs::canonicalize(root).ok())
             .collect();
-        // A paired Mac gets the answer of a path outside the libraries also for a missing
-        // path outside them (`server-not-a-file-of-libraries`), so it cannot tell which files
-        // and folders of this Mac exist. A missing file under an allowed root, with plain names
-        // below the nearest folder that exists, stays "not found": the write-back of a device
-        // copy reads it as a removal. So a missing file of an upload is "not found" only in a
-        // copy that the server still has: a later sync of the Mac can replace the copy while
-        // the write-back downloads its files.
-        // A fault of the computer under an allowed root (a disk error, no access) gives its
-        // fault, never "not found": the write-back would remove the file from the e-reader.
+        // A missing path outside the roots gets the answer of a path outside them, so a paired Mac
+        // cannot tell which files of this computer exist.
+        // The write-back of a device copy reads "not found" as a removal: a fault of the disk, or a
+        // copy that the server no longer has, never gives it.
         let real = match fs::canonicalize(path) {
             Ok(real) => real,
             Err(e)

@@ -537,9 +537,6 @@ fn a_file_waits_in_the_queue_until_the_libraries_are_loaded() {
     assert_eq!(state.queued_files(files.clone()), QueuedFiles::Open(files));
 }
 
-/// use-this-computer-silent: "Use the libraries on this computer" changed only the name of
-/// the switcher, and a screen reader heard nothing. A change from another device to this one
-/// is said; other changes are not.
 #[test]
 fn a_change_back_to_this_device_is_said() {
     let mut server = ServerState::default();

@@ -1,7 +1,3 @@
-//! The sample data of the sort, the filter, and the series boards: `LibrarySortAuthor`,
-//! `LibraryFilterGenre`, `LibraryGroupSeries`, `LibraryGroupSeriesDrawn`,
-//! `LibraryGroupSeriesList`, `LibrarySeries`, `LibrarySeriesStart`, and `LibrarySeriesDone`.
-
 use ryn_api::*;
 
 use super::cover_of;
@@ -33,7 +29,6 @@ fn book(id: u64, title: &str, author: &str) -> BookRow {
     }
 }
 
-/// A book without a cover image: it shows its drawn cover.
 fn drawn(id: u64, title: &str, author: &str) -> BookRow {
     BookRow {
         cover_path: None,
@@ -46,7 +41,6 @@ fn date(date: &str) -> Timestamp {
     Timestamp::parse_rfc3339(&format!("{date}T12:00:00Z")).unwrap()
 }
 
-/// The last read of a row of a board: "Today", "Yesterday", or a date.
 fn read_at(when: &str) -> Timestamp {
     const DAY: i64 = 86_400_000;
     match when {
@@ -165,7 +159,6 @@ pub fn rows(screen: &str) -> Vec<BookRow> {
     }
 }
 
-/// `LibrarySortAuthor.dc.html`.
 fn sort_author_rows() -> Vec<BookRow> {
     use ReadingStatus::*;
     let reading_at = |id, title, author, status, percent, rating, last| {
@@ -265,7 +258,6 @@ fn sort_author_rows() -> Vec<BookRow> {
     ]
 }
 
-/// `LibraryFilterGenre.dc.html`.
 fn filter_genre_rows() -> Vec<BookRow> {
     let mut middlemarch = book(1, "Middlemarch", "George Eliot");
     middlemarch.percent_read = Some(22.);
@@ -281,8 +273,6 @@ fn filter_genre_rows() -> Vec<BookRow> {
     ]
 }
 
-/// The books of `LibraryFilter.dc.html` with its two filters (Shelf: Victorian, Author:
-/// George Eliot): Middlemarch, which is being read, two books to read, and one read.
 pub fn filter_eliot_rows() -> Vec<BookRow> {
     let mut rows: Vec<BookRow> = filter_genre_rows().into_iter().take(4).collect();
     for (row, status) in rows.iter_mut().skip(1).zip([
@@ -295,7 +285,6 @@ pub fn filter_eliot_rows() -> Vec<BookRow> {
     rows
 }
 
-/// The counts of the status tabs of `LibraryFilter.dc.html`.
 pub fn filter_eliot_tabs() -> Facets {
     Facets {
         total: 4,
@@ -308,7 +297,6 @@ pub fn filter_eliot_tabs() -> Facets {
     }
 }
 
-/// The counts of the status tabs of `LibraryFilterGenre.dc.html`.
 pub fn filter_genre_tabs() -> Facets {
     Facets {
         total: 7,
@@ -321,7 +309,6 @@ pub fn filter_genre_tabs() -> Facets {
     }
 }
 
-/// The genres and the tags of `LibraryFilterGenre.dc.html`.
 pub fn labels(facets: &mut Facets) {
     let values = |list: &[(&str, u32)]| {
         list.iter()
@@ -353,7 +340,6 @@ pub fn labels(facets: &mut Facets) {
         ("Reread", 12),
         ("Signed", 2),
     ]);
-    // "3 of 41 tags · type to find more": the other tags have one book each.
     let more = (facets.tags.len()..41).map(|n| FacetValue {
         value: format!("Sample tag {n}"),
         count: 1,
@@ -361,7 +347,6 @@ pub fn labels(facets: &mut Facets) {
     facets.tags.extend(more);
 }
 
-/// `LibraryGroupSeries.dc.html`, and with drawn covers `LibraryGroupSeriesDrawn.dc.html`.
 fn group_rows(with_drawn: bool) -> Vec<BookRow> {
     let warden = if with_drawn {
         drawn(21, "The Warden", "Anthony Trollope")
@@ -429,7 +414,6 @@ fn group_rows(with_drawn: bool) -> Vec<BookRow> {
     rows
 }
 
-/// `LibraryGroupSeriesList.dc.html`.
 fn group_list_rows() -> Vec<BookRow> {
     use ReadingStatus::*;
     let added = |mut row: BookRow, day: &str| {

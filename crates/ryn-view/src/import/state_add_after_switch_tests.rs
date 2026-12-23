@@ -1,6 +1,3 @@
-//! The reply of "Add books" into one library after a switch to another library: its
-//! review never sends a book ID of the first library to the second.
-
 use super::*;
 use crate::health::AddReviewStep;
 use ryn_api::health::{AddAction, AddMatch, MatchStrength};
@@ -37,12 +34,8 @@ fn the_review_of_an_add_goes_to_the_library_of_the_add() {
     let mut state = ViewState::default();
     state.select_library(home.clone());
 
-    // "Add books" into Home starts: `add_files_then` keeps Home for the call. While the
-    // files are read, the user clicks the library Work in the sidebar.
     state.select_library(work.clone());
 
-    // The reply of the add into Home comes: one file looks like book 7 of Home, a PDF of
-    // "Persuasion" without an EPUB, so the review offers "Add to that book".
     let report = AddReport {
         review: vec![AddMatch {
             path: PathBuf::from("/Users/reader/Books/persuasion.epub"),
@@ -57,7 +50,6 @@ fn the_review_of_an_add_goes_to_the_library_of_the_add() {
     };
     state.apply_add_report(&report, &home, 0, false);
 
-    // The user presses "Add" with the choice that the review starts with.
     let step = state.add_review_step();
     if let AddReviewStep::Books { library, choices } = &step {
         assert_eq!(

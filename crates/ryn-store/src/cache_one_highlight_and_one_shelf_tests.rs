@@ -1,8 +1,3 @@
-//! A call on one highlight or one shelf reads one row, also for 5,000
-//! highlights of one book or one book on 5,000 shelves. A read of every highlight or every
-//! shelf of the book for each call makes the cost of a session grow with the square of its
-//! calls.
-
 use tempfile::TempDir;
 
 use super::*;

@@ -1,5 +1,3 @@
-//! Cuts a combo file at its `BOUNDARY` record: `split-combo COMBO MOBI6_OUT KF8_OUT`.
-
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 fn main() {

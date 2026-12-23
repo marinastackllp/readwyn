@@ -51,9 +51,6 @@ fn the_plan_depends_only_on_the_size() {
     assert_ne!(plan(100, 40)[0], plan(1000, 40)[0]);
 }
 
-/// The perf run opens the latest book of each library (`docs/engine/performance.md`,
-/// "Method"): it is the same text at the same place in each size, so the rows of the sizes
-/// compare.
 #[test]
 fn the_latest_book_is_the_same_text_at_the_same_place_in_each_size() {
     for n in [10, 100, 1000, 10_000] {

@@ -10,7 +10,6 @@ use support::{DUNE_ISBN, Env, OpenLibraryBook};
 fn fetch_sets_genres_description_and_cover_and_never_tags() {
     let env = Env::new();
     let lib = env.imported();
-    // A fetch writes a description and genres only if the book has none.
     let none = BookEdit {
         description: Some(None),
         genres: Some(Vec::new()),
@@ -25,8 +24,6 @@ fn fetch_sets_genres_description_and_cover_and_never_tags() {
         description: "Fetched description.",
         subjects: &["Science Fiction", "Classics"],
     });
-    // Taller than the 180 x 180 cover of the calibre import, which the user did not
-    // choose. The original upload does not download; the large size is the fallback.
     let cover = ryn_fixtures::books::cover_jpeg_sized([1, 2, 3], [4, 5, 6], 200, 300);
     env.http.on(
         Method::Get,
@@ -86,8 +83,6 @@ fn network_failure_of_every_source_is_an_error() {
 fn a_failed_fetch_names_each_source_and_what_to_do() {
     let env = Env::new();
     let lib = env.imported();
-    // Open Library does not know the book (every request gets 404), and Google Books
-    // answers 429, as it does without a key when the shared quota is used up.
     env.http.on(
         Method::Get,
         "https://www.googleapis.com/books/v1/volumes",

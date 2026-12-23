@@ -4,9 +4,7 @@ use super::*;
 fn a_long_text_is_cut_at_a_character_and_ends_in_an_ellipsis() {
     assert_eq!(cut_bytes(b"abc", 3), "abc");
     assert_eq!(cut_bytes(b"abcd", 3), "abc…");
-    // "é" takes two bytes: a cut inside it drops it.
     assert_eq!(cut_bytes("aé".as_bytes(), 2), "a…");
-    // A bad byte is U+FFFD, three bytes: it does not fit into 2 bytes.
     assert_eq!(cut_bytes(b"a\xffbcd", 2), "a…");
     assert_eq!(cut_bytes(b"\xff", 3), "\u{FFFD}");
 }

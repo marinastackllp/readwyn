@@ -1,13 +1,4 @@
-//! "Send to device" for an Android Tolino: the reading EPUB of each book, with the details
-//! of the library in its package, goes into `Books/`, and a book of a shelf into the folder
-//! of the shelf, `Books/<shelf>/`, on a firmware that makes a collection of it.
-//! Every firmware finds a book in `Books/`. The file stays an EPUB, as the library has it
-//! after the details go in. A book without an EPUB goes as its PDF, as the library has it.
-//! A Tolino reads EPUB, PDF, and TXT, and a library book has no TXT file. A Tolino reads no
-//! MOBI, no KEPUB, and no comic archive.
-//!
-//! The folders go one way. The device keeps its collections inside the device, so a
-//! collection of the device never comes to Readwyn, and Readwyn never changes a collection.
+//! A Tolino reads EPUB, PDF, and TXT, but no MOBI, no KEPUB, and no comic archive.
 
 use ryn_text::text;
 use std::path::PathBuf;
@@ -20,14 +11,11 @@ use crate::ereader::Ereader;
 use crate::send_paths::{Chosen, SendPaths};
 use crate::{DeviceSync, device_sync, store_error};
 
-/// The file of a book that the send writes.
 enum Source {
-    /// The reading EPUB, which gets the details of the library.
     Epub {
         path: PathBuf,
         details: Box<ryn_formats::PackageDetails>,
     },
-    /// A PDF, as it is.
     Pdf(PathBuf),
 }
 
@@ -42,22 +30,18 @@ impl Source {
 
     fn bytes(&self) -> Result<Vec<u8>, String> {
         match self {
-            // A panic of the rebuild on a bad EPUB fails that book only.
             Source::Epub { path, details } => {
                 std::panic::catch_unwind(|| ryn_kobo::kepubify::device_book(path, false, details))
                     .unwrap_or_else(|_| Err(text!("core-kindle-converter-failed").to_owned()))
             }
-            // A blob that is a link, a pipe, or a device is not read (`crate::blobs`).
             Source::Pdf(path) => crate::blobs::read(path).map_err(|e| e.message),
         }
     }
 }
 
-/// A book that the send writes, planned with the store held.
 struct Planned {
     book: BookId,
     source: Source,
-    /// The path that the log records for the book on the device.
     recorded: Option<String>,
     path: Chosen,
 }
@@ -67,14 +51,8 @@ enum Step {
     Send(Box<Planned>),
 }
 
-/// The folder of the shelves of `shelves` in `Books/` for a send: the folder of the first
-/// shelf in the order of the names that makes a collection
-/// ([`android_tolino::shelf_folder`]). `None` if the firmware makes no collection of a
-/// folder, or does not tell its version (no `device.xml`, or a version that is not a list
-/// of numbers): then the book goes into `Books/`. This is the safe choice: every firmware
-/// finds a book there, and the device of an old firmware would show a book in a folder only
-/// in the list of its files. The reason of "Shelves as collections" then tells why
-/// (`crate::tolino::unavailable`).
+/// Every firmware finds a book in `Books/`. An old firmware would show a book in a folder only in
+/// the list of its files.
 fn shelf_of(tolino: &AndroidTolino, shelves: &[String]) -> Option<String> {
     if tolino.takes_shelves() != Some(true) {
         return None;
@@ -87,13 +65,8 @@ fn shelf_of(tolino: &AndroidTolino, shelves: &[String]) -> Option<String> {
 }
 
 impl DeviceSync<'_> {
-    /// Sends books to an Android Tolino. A comic is skipped with `core-tolino-no-comics`,
-    /// and a book without an EPUB and without a PDF with `core-tolino-no-file`. The device
-    /// gets its ID at the first send, as a Kobo
-    /// does. A book with a usable recorded path stays at that path, also if its shelves
-    /// changed: the device loses the reading state of a book whose file moves. The store is
-    /// held only to plan the sends and to record the paths, as for a Kindle
-    /// (`Core::send_to_kindle`).
+    /// A book stays at its recorded path, also if its shelves changed: the device loses the reading
+    /// state of a book whose file moves.
     pub(crate) fn send_to_tolino(
         &self,
         library: &LibraryId,
@@ -127,10 +100,6 @@ impl DeviceSync<'_> {
                 };
                 let extension = format!(".{}", source.extension());
                 let recorded = store.cache().device_path(book, &key).map_err(store_error)?;
-                // A recorded path that leaves the device gives way to the default path.
-                // So does a path of another form, or outside `Books/` (a book that a sync
-                // matched in `Downloads/`): the sync records the path of every book that it
-                // matches, and the write would replace that file. That file stays.
                 let usable = recorded.clone().filter(|p| {
                     device.is_safe_key(p)
                         && crate::ereader::has_form(p, &extension)
@@ -170,8 +139,6 @@ impl DeviceSync<'_> {
         })?;
         let mut report = SendReport::default();
         let mut events = Vec::new();
-        // One finder for the writes of all the books: each folder of the device is read
-        // once, and the finder learns each file that the send writes.
         let mut finder = ryn_device::files::FileFinder::new();
         for step in steps {
             let planned = match step {
@@ -182,9 +149,6 @@ impl DeviceSync<'_> {
                 Step::Send(planned) => planned,
             };
             let book = planned.book;
-            // A file that no library records, with the bytes of the book, is the file of the
-            // book that an earlier send wrote: the write writes nothing there, and the send
-            // records the path (`Chosen::for_bytes`).
             let written = planned.source.bytes().and_then(|bytes| {
                 let path = planned
                     .path

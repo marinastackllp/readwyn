@@ -1,17 +1,11 @@
-//! A long review that is the same in the library and on the service, which gives only its
-//! start: a sync does not cut the review of the library, and the base keeps the whole review.
-
 use super::sync_exchange_and_pull_tests::{FakeService, credentials, rated_on_both_sides};
 use super::*;
 use ryn_store::ServiceBase;
 
-/// A review of 450 characters.
 fn long() -> String {
     "A long review. ".repeat(30).trim().to_owned()
 }
 
-/// A book with the same long review and the same rating on both sides. The library changed
-/// at 200, and the service at 300. The last sync kept the review `base`.
 fn same_review_on_both_sides(base: Option<&str>) -> (Candidate, RemoteBook) {
     let (mut candidate, mut remote) = rated_on_both_sides(6, 6);
     candidate.local.review = Some(long());
@@ -23,7 +17,6 @@ fn same_review_on_both_sides(base: Option<&str>) -> (Candidate, RemoteBook) {
     (candidate, remote)
 }
 
-/// Syncs the book with each change that starts with a tick.
 fn sync(fake: &Arc<FakeService>, candidate: Candidate, remote: &RemoteBook) -> Outcome {
     let service: Arc<dyn SyncService> = fake.clone();
     let mut errors = Vec::new();
@@ -81,7 +74,6 @@ fn plan_one(candidate: Candidate, remote: &RemoteBook) -> Planned<'_> {
     .remove(0)
 }
 
-/// The user changed the long review to `edited`, and ticks only the rating.
 fn base_with_the_review_left_out(edited: &str) -> ServiceBase {
     let (mut candidate, remote) = same_review_on_both_sides(Some(&long()));
     candidate.local.review = Some(edited.to_owned());

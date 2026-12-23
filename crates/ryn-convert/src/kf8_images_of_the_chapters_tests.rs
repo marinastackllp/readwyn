@@ -11,7 +11,6 @@ fn png() -> Vec<u8> {
     out.into_inner()
 }
 
-/// The chapter of a KF8 book of one part `part`, whose resource 1 is a PNG image.
 fn chapter_of(part: &[u8]) -> String {
     let skeleton: TestEntry<'_> = ("", vec![(1, vec![0]), (6, vec![0, part.len() as u64])]);
     let mut records = vec![Vec::new(), part.to_vec()];

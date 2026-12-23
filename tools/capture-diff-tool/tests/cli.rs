@@ -1,5 +1,3 @@
-//! The exit status and the output of `ryn-capture-diff`.
-
 use image::{Rgba, RgbaImage};
 use std::path::Path;
 use std::process::{Command, Output};

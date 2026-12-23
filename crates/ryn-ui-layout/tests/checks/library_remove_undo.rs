@@ -1,7 +1,3 @@
-//! Remove book and Remove books can be undone:
-//! the books leave the screen at once, a held toast offers Undo for 5 seconds, and the
-//! removal goes to the backend only when the toast ends (`LibraryRemoveUndo.dc.html`).
-
 use crate::common;
 
 use std::time::Duration;
@@ -11,7 +7,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// Each `remove_book` and `remove_books` of the fake backend.
 type Removals = common::Shared<(&'static str, Vec<BookId>)>;
 
 fn window(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, Removals) {
@@ -52,7 +47,6 @@ fn held_texts(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<
     })
 }
 
-/// "Remove book" of the alert of "Remove from library…" on the page of Middlemarch.
 fn remove_middlemarch(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(view, vcx, |v, _, cx| {
@@ -67,8 +61,6 @@ fn remove_middlemarch(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext)
     press(vcx, "enter");
 }
 
-/// "Remove 2 books" of the alert of "Remove…" of the selection bar, with Middlemarch and
-/// Persuasion selected.
 fn remove_two_books(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| {
         v.state.selection.toggle(BookId(1));
@@ -83,8 +75,6 @@ fn remove_two_books(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     press(vcx, "enter");
 }
 
-/// The book leaves the list at once, and the held toast names it. The backend gets the
-/// removal only when the toast ends, 5 seconds after it shows, once.
 #[test]
 fn a_removed_book_goes_at_once_and_its_removal_waits_for_the_end_of_the_toast() {
     let mut cx = TestAppContext::single();
@@ -105,7 +95,6 @@ fn a_removed_book_goes_at_once_and_its_removal_waits_for_the_end_of_the_toast() 
     });
 }
 
-/// Undo within the 5 seconds: the book is back, and the backend never gets the removal.
 #[test]
 fn undo_keeps_the_book_and_nothing_goes_to_the_backend() {
     let mut cx = TestAppContext::single();
@@ -120,7 +109,6 @@ fn undo_keeps_the_book_and_nothing_goes_to_the_backend() {
     assert!(listed(&view, vcx, 1));
 }
 
-/// Dismiss ends the toast: the removal goes at once.
 #[test]
 fn dismiss_sends_the_removal_at_once() {
     let mut cx = TestAppContext::single();
@@ -132,8 +120,6 @@ fn dismiss_sends_the_removal_at_once() {
     assert_eq!(calls(&removals).len(), 1, "{:?}", calls(&removals));
 }
 
-/// "Remove…" of the selection bar: both books go at once, and one `remove_books` of both
-/// goes when the toast ends.
 #[test]
 fn removed_books_go_at_once_and_their_removal_waits_for_the_end_of_the_toast() {
     let mut cx = TestAppContext::single();
@@ -153,7 +139,6 @@ fn removed_books_go_at_once_and_their_removal_waits_for_the_end_of_the_toast() {
     );
 }
 
-/// Undo of "Remove…" brings both books back, and nothing goes to the backend.
 #[test]
 fn undo_brings_both_removed_books_back() {
     let mut cx = TestAppContext::single();
@@ -167,14 +152,13 @@ fn undo_brings_both_removed_books_back() {
     assert!(calls(&removals).is_empty(), "{:?}", calls(&removals));
 }
 
-/// The app quits during the 5 seconds: the removal goes, once.
 #[test]
 fn a_removal_goes_when_the_app_quits() {
     let mut cx = TestAppContext::single();
     let (view, vcx, removals) = window(&mut cx);
     remove_middlemarch(&view, vcx);
     assert!(calls(&removals).is_empty(), "{:?}", calls(&removals));
-    // The app context, not `vcx`: the quit frees the test context of the window.
+    // Not `vcx`: the quit frees the test context of the window.
     cx.quit();
     assert_eq!(calls(&removals), [("remove_book", vec![BookId(1)])]);
 }

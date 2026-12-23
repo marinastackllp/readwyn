@@ -1,32 +1,10 @@
-# The fuzz crates of the parsers, one workspace with one Cargo.lock. The workspace is not
-# a member of the root workspace: cargo-fuzz builds it with nightly and sanitizer flags.
-#
-# - The fuzz crate of crates/<crate> is fuzz/<crate>/. A fuzz target is
-#   fuzz/<crate>/fuzz_targets/<target>.rs, named <module group>_<entry>, for example
-#   pdf_page_lines. A target feeds the bytes of libFuzzer to one entry point of a parser. If
-#   the entry point takes a path, the target writes the bytes to a temporary file first.
-# - ryn-parse and ryn-device need no fuzz crate: the targets of other crates call them.
-# - A target reaches a private parser through `fuzz_api`, a `#[doc(hidden)] pub mod` at the
-#   end of src/lib.rs of the crate, between the comments `// fuzz_api start` and
-#   `// fuzz_api end`.
-# - fuzz/Cargo.lock keeps the versions of the root Cargo.lock. If the root Cargo.lock
-#   changes, copy it to fuzz/Cargo.lock and run `tools/fuzz build`: the build keeps the
-#   versions and removes the packages that the fuzz crates do not use.
-# - The seeds that a fuzz crate keeps in git are in fuzz/<crate>/seeds/. The corpus folder
-#   is ignored, so a run in a work container does not get the corpus of the Mac. Give the
-#   seeds to a run as a second corpus folder after the seconds:
-#   `tools/fuzz run ryn-reader tree_build_chapter 600 fuzz/ryn-reader/seeds/chapter`. The
-#   run reads the folder and does not write to it. fuzz/ryn-reader/seeds/chapter/ is for
-#   tree_build_chapter and lib_chapter. For lib_open, give a folder of real books, for
-#   example corpus/epub2.0 of the private files (`tools/private-files path` prints their
-#   folder).
+# Not a member of the root workspace: cargo-fuzz builds it with nightly and sanitizer flags.
+# fuzz/Cargo.lock keeps the versions of the root Cargo.lock: if that file changes, copy it here and
+# run `tools/fuzz build`.
 [workspace]
 members = ["ryn-*"]
 resolver = "3"
 
-# The patches of the root Cargo.toml that the fuzz crates reach. misaki-rs: ryn-server
-# reaches ryn-tts, which needs the patched misaki-rs. tools/repo-rules/tests/manifests.rs
-# checks the patches.
 [patch.crates-io]
 misaki-rs = { path = "../vendor/misaki-rs" }
 xattr = { path = "../vendor/xattr" }

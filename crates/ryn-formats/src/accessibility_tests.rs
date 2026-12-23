@@ -147,8 +147,6 @@ fn the_details_of_another_certifier_or_another_date_are_left_out() {
     );
     assert_eq!(a.certifier.as_deref(), Some("Right One"));
     assert_eq!(a.certifier_credential, None);
-    // A date that refines nothing is the date of the publication, not of the
-    // certification.
     assert_eq!(a.certification_date, None);
 }
 

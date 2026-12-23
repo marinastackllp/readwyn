@@ -1,13 +1,3 @@
-//! "Fetch details" in the edit sheet of a book, then a switch of the library while the
-//! sources answer: the late answer never fills the edit sheet of the book with the same ID
-//! in the other library, so Save never writes the details of one book on another.
-//!
-//! The test drives the calls of the desktop adapters in their order:
-//! `LibraryWindow::lookup_metadata` (`crates/ryn-ui/src/edit/sheet.rs`), whose reply runs
-//! `EditForm::apply_metadata` on the sheet that shows when it comes, and
-//! `LibraryWindow::select_library` (`crates/ryn-ui/src/library/actions.rs`), which closes the
-//! sheet.
-
 use std::collections::BTreeMap;
 
 use ryn_api::{
@@ -80,8 +70,6 @@ fn detail(title: &str, description: &str) -> BookDetail {
     }
 }
 
-/// The metadata sources. Book 5 of "novels" is "Pride and Prejudice"; book 5 of "work" is
-/// "Payroll Handbook", which no source knows.
 struct Sources;
 
 impl PartialBackend for Sources {
@@ -114,8 +102,6 @@ fn a_late_fetch_does_not_fill_the_sheet_of_a_book_of_another_library() {
     let mut state = ViewState::default();
     let _loads = state.choose_library(library("novels"));
 
-    // In "novels", the user opens "Pride and Prejudice" and "Edit details…", then presses
-    // "Fetch details". The sources take a few seconds.
     state.open_book(BOOK);
     state.book.detail = Some(detail("Pride and Prejudice", "A novel."));
     let Some(EditTarget::One(shown)) = state.edit_target() else {
@@ -134,11 +120,8 @@ fn a_late_fetch_does_not_fill_the_sheet_of_a_book_of_another_library() {
         panic!("the sources answer");
     };
 
-    // Meanwhile the user presses ⌘2: `select_library` closes the sheet (`novels_form` is
-    // not used again).
     let _loads = state.choose_library(library("work"));
 
-    // In "work", the user opens book 5, "Payroll Handbook", and "Edit details…".
     state.open_book(BOOK);
     state.book.detail = Some(detail("Payroll Handbook", "Company payroll rules."));
     let Some(EditTarget::One(shown)) = state.edit_target() else {
@@ -148,10 +131,8 @@ fn a_late_fetch_does_not_fill_the_sheet_of_a_book_of_another_library() {
         panic!("the form of the sheet");
     };
 
-    // The answer of the fetch of "novels" comes: the window gives it to the sheet that shows.
     let _filled = form.apply_metadata(&lookup, &asked);
 
-    // The user corrects the title and presses Save.
     form.values.title = "Payroll Handbook 2026".into();
     match form.save() {
         Ok(EditSave::Save(request)) => assert_eq!(

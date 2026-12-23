@@ -25,7 +25,6 @@ fn the_arguments_name_the_command_and_its_options() {
             ..Options::default()
         }))
     );
-    // A root must be absolute and deep: an empty value never means a root of the host.
     for roots in ["", ":/t/a/x", "/:/t/a/x", "w:x", "/t/../x:/t/a/x"] {
         assert!(
             parse(&["--worktree-roots".to_owned(), roots.to_owned()]).is_err(),
@@ -65,7 +64,6 @@ fn the_arguments_name_the_command_and_its_options() {
         })
     );
     assert!(review("docs-review approve 0123").is_some());
-    // A rejection gives its reason, and the owner their words.
     for wrong in ["reject 0123", "owner 0123", "approve", "pass 0123"] {
         assert_eq!(review(&format!("docs-review {wrong}")), None, "{wrong}");
     }
@@ -160,7 +158,6 @@ fn the_record_hides_addresses_private_hosts_users_and_home_folders() {
             "Error: The remote \"build-box\" doesn't exist",
             "Error: The remote \"<host>\" doesn't exist",
         ),
-        // A long line of the error is cut anywhere, also in an address.
         ("read tcp 192.0.2… | EOF", "read tcp … | EOF"),
     ] {
         let line = trailers("x", &[check("journey", Outcome::Pass, Some(1), Some(note))]);
@@ -169,7 +166,6 @@ fn the_record_hides_addresses_private_hosts_users_and_home_folders() {
             Some(format!("Land-check: journey pass 1 s ({shown})").as_str())
         );
     }
-    // The cause of a failure stays in the record.
     for kept in [
         "curl: (6) Could not resolve host: archive.ubuntu.com",
         "http://archive.ubuntu.com/ubuntu/dists/jammy/Packages.xz: io: Peer disconnected",
@@ -226,7 +222,6 @@ fn a_record_reads_back_as_it_was_written() {
     );
 }
 
-/// The checks of a landing of code: each passed, and macOS with `macos`.
 fn full_checks(macos: Outcome) -> Vec<Check> {
     [
         "fmt",
@@ -257,7 +252,6 @@ fn a_record_of_a_journey_that_did_not_run_or_of_a_landing_before_the_journey_rea
             tool_of_checkout: false,
         }
     );
-    // A journey that passed at its second run is a pass with a note.
     checks[6].outcome = Outcome::Pass;
     checks[6].note = Some("passed at the second run; the first run: gate-1: FAIL".to_owned());
     assert!(matches!(
@@ -267,13 +261,11 @@ fn a_record_of_a_journey_that_did_not_run_or_of_a_landing_before_the_journey_rea
             ..
         }
     ));
-    // A failed journey is a wrong record.
     checks[6].outcome = Outcome::Fail;
     assert!(matches!(
         verdict(&trailers("x", &checks)),
         Verdict::Wrong(_)
     ));
-    // A record of a landing before the journey step.
     checks.remove(6);
     assert_eq!(
         verdict(&trailers("x", &checks)),
@@ -284,7 +276,6 @@ fn a_record_of_a_journey_that_did_not_run_or_of_a_landing_before_the_journey_rea
             tool_of_checkout: false,
         }
     );
-    // The journey after the macOS check is no record of tools/land.
     checks.push(check("journey", Outcome::Pass, Some(1), None));
     assert!(matches!(
         verdict(&trailers("x", &checks)),
@@ -298,8 +289,6 @@ fn a_record_names_each_check_of_a_landing() {
         verdict(&trailers("x", &full_checks(Outcome::Pass))),
         Verdict::Landed { .. }
     ));
-    // A check that is missing, an unknown check, a second copy, or a skip outside the
-    // documents-only record is wrong.
     for (index, change) in [
         "missing",
         "unknown",
@@ -385,7 +374,6 @@ fn a_source_names_a_document_in_a_string_or_after_a_folder() {
     let [quoted, after_folder] = documents::spellings("docs/information/server.md");
     assert!("root.join(\"docs/information/server.md\")".contains(&quoted));
     assert!("\"/../../docs/information/server.md\"".contains(&after_folder));
-    // A mention in a sentence of a comment is no read.
     let comment = "// (docs/information/server.md, \"Commands\")";
     assert!(!comment.contains(&quoted) && !comment.contains(&after_folder));
 }
@@ -427,8 +415,6 @@ fn a_search_that_fails_counts_the_path_as_code() {
 fn only_the_status_that_the_vm_prints_fails_the_macos_check() {
     use crate::macos::result_of_build;
     use crate::step::End;
-    // `orchard ssh` exits with 1 for any failure of the remote command, and for a lost
-    // connection: the status line of the VM tells them apart.
     let starts = "ryn-land: the build starts\n";
     let failed = format!("{starts}error[E0425]: x\nryn-land: the build ended with status 101\n");
     assert_eq!(
@@ -461,14 +447,11 @@ fn only_the_status_that_the_vm_prints_fails_the_macos_check() {
 #[test]
 fn the_macos_check_runs_clippy_of_the_workspace_with_denied_warnings_in_the_folder_of_the_checks() {
     let script = crate::macos::build_script("0123abcd");
-    // The workspace: a fault of any crate on macOS fails the check, not only of `ryn-app`.
     assert!(
         script.contains("clippy --workspace --all-targets -- -D warnings"),
         "{script}"
     );
     assert!(script.contains("cargo +1.97.0 "), "{script}");
-    // One folder for the builds through `orchard ssh`: the tree is new at each check, and
-    // each file is newer than the target folder, so cargo checks it again.
     assert!(
         script.contains("CARGO_TARGET_DIR=$HOME/readwyn-check/target"),
         "{script}"
@@ -485,9 +468,6 @@ fn the_macos_check_runs_clippy_of_the_workspace_with_denied_warnings_in_the_fold
     assert!(!script.contains("readwyn-land"), "{script}");
 }
 
-/// The build script of the macOS check with a stand-in `zsh`, `tar`, and `cargo`: the status
-/// of the script and the subcommands of cargo, for the status `clippy` of clippy and `build`
-/// of the build of the app.
 fn run_build_script(clippy: u8, build: u8) -> (Option<i32>, String, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
@@ -520,8 +500,6 @@ fn run_build_script(clippy: u8, build: u8) -> (Option<i32>, String, Vec<String>)
     )
 }
 
-/// "The gate builds the app for macOS": the macOS check links `readwyn` of `ryn-app` after
-/// clippy, and a failed build fails the check as a failed clippy does.
 #[test]
 fn the_macos_check_builds_the_app_after_clippy_and_a_failed_build_fails_it() {
     let (code, out, calls) = run_build_script(0, 0);
@@ -558,12 +536,6 @@ fn the_macos_check_builds_the_app_after_clippy_and_a_failed_build_fails_it() {
     ));
 }
 
-/// A stand-in VM for the macOS check and `tools/land macos-space`: `dc-lease` logs each
-/// call to `calls` and runs the command of `run` (from the run `close_at` on, it ends with
-/// 69 and the status says closed), `orchard ssh` runs each script with a stand-in `df` that
-/// gives `free_gib`, and 31 GiB once the folder `freed_by` of the stand-in folder `home` is
-/// gone, and a stand-in `ps` that prints `busy`. The build script prints its two lines and
-/// passes. The stand-in folder gets its marker.
 struct StandIn {
     dir: tempfile::TempDir,
     vm: crate::macos::Vm,
@@ -649,13 +621,10 @@ impl StandIn {
     }
 }
 
-/// A macOS check against the stand-in VM of [`StandIn`], with no build in the VM and an open
-/// pool.
 fn check_with_disk(home: &std::path::Path, free_gib: u64, freed_by: &str) -> Check {
     StandIn::new(home, free_gib, freed_by, "", 99).check()
 }
 
-/// A home of the VM with a journeys tree whose checkout on this computer is gone.
 fn home_with_a_stale_tree() -> tempfile::TempDir {
     use crate::macos::space::{TREE_USE, host_name};
     let home = tempfile::tempdir().unwrap();
@@ -688,7 +657,6 @@ fn a_full_disk_runs_the_cleanup_and_the_record_names_what_it_removed() {
 #[test]
 fn a_disk_that_the_cleanup_cannot_free_gives_not_checked_with_the_largest_folders() {
     use crate::macos::space::{TREE_USE, host_name};
-    // The one tree is live, so the ladder removes the target folder and stays under 30 GiB.
     let home = tempfile::tempdir().unwrap();
     let mark = home.path().join("journeys-tree-live").join(TREE_USE);
     std::fs::create_dir_all(mark.parent().unwrap()).unwrap();
@@ -715,7 +683,6 @@ fn a_disk_that_the_cleanup_cannot_free_gives_not_checked_with_the_largest_folder
     );
     assert!(note.contains("the largest folders: "), "{note}");
     assert!(note.contains("journeys-tree-live"), "{note}");
-    // The note stands in parentheses in the record.
     assert!(!note.contains(['(', ')']), "{note}");
     assert!(home.path().join("journeys-tree-live").exists());
     assert!(home.path().join("readwyn-check/tree").exists());
@@ -727,11 +694,9 @@ fn a_disk_with_space_builds_and_the_note_names_only_the_wait() {
     let check = check_with_disk(home.path(), 40, "journeys-tree-gone");
     assert_eq!(check.outcome, Outcome::Pass);
     assert_eq!(check.note.as_deref(), Some("the VM came in wait 1 of 10"));
-    // Nothing removed: the disk had the space.
     assert!(home.path().join("journeys-tree-gone").exists());
 }
 
-/// A stand-in folder with only warm folders: the target folder and its incremental data.
 fn home_with_warm_folders() -> tempfile::TempDir {
     let home = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(home.path().join("readwyn-check/target/debug/incremental")).unwrap();
@@ -796,7 +761,6 @@ fn a_build_in_the_vm_outside_the_lease_gives_not_checked_and_removes_nothing() {
 #[test]
 fn a_pool_that_the_owner_closes_during_the_cleanup_gives_not_checked_with_the_note_of_the_owner() {
     let home = home_with_warm_folders();
-    // The probe gets the VM; the ladder, the second run, ends with 69.
     let stand_in = StandIn::new(home.path(), 12, "readwyn-check/target", "", 2);
     let check = stand_in.check();
     assert_eq!(check.outcome, Outcome::NotChecked);
@@ -841,7 +805,6 @@ fn macos_space_waits_for_the_vm_outside_the_limit_of_its_commands() {
     use std::time::Duration;
     let home = home_with_warm_folders();
     let mut stand_in = StandIn::new(home.path(), 12, "readwyn-check/target", "", 99);
-    // The claim waits 3 s for the VM; each command of the cleanup has 2 s.
     let program = stand_in.dir.path().join("dc-lease");
     let text = std::fs::read_to_string(&program).unwrap();
     ryn_test_rules::script::write(
@@ -863,7 +826,6 @@ fn macos_space_waits_for_the_vm_outside_the_limit_of_its_commands() {
     assert_eq!(code, 0);
     assert!(!home.path().join("readwyn-check/target").exists());
     assert_eq!(stand_in.calls(), ["claim", "run", "run", "release"]);
-    // A claim that the owner's close ends gives 69, and no command of the VM.
     let closed = StandIn::new(home.path(), 12, "readwyn-check/target", "", 99);
     let program = closed.dir.path().join("dc-lease");
     let text = std::fs::read_to_string(&program).unwrap();
@@ -883,7 +845,6 @@ fn macos_space_waits_for_the_vm_outside_the_limit_of_its_commands() {
     assert_eq!(closed.calls(), ["claim", "status", "release"]);
 }
 
-/// A [`StandIn`] whose claim runs `claim` (a shell text), with waits of `wait`.
 fn stand_in_with_claim(home: &std::path::Path, claim: &str, wait: std::time::Duration) -> StandIn {
     let mut stand_in = StandIn::new(home, 40, "journeys-tree-gone", "", 99);
     let program = stand_in.dir.path().join("dc-lease");
@@ -904,10 +865,8 @@ fn stand_in_with_claim(home: &std::path::Path, claim: &str, wait: std::time::Dur
 fn the_record_of_the_macos_check_names_the_wait_in_which_the_vm_came() {
     use std::time::Duration;
     let home = home_with_a_stale_tree();
-    // Wait 4 is from 1.8 s to 2.4 s. The claim ends 2.1 s after its start at the earliest.
-    // The wait of a claim is the wait of the last pass of the poll (every 100 ms) that saw it
-    // run: a pass between 1.8 s and 2.0 s sees it run (0.2 s of margin for the poll), and a
-    // slow machine can delay its end by 0.3 s before it counts in wait 5.
+    // Wait 4 is from 1.8 s to 2.4 s. A pass of the poll (every 100 ms) between 1.8 s and 2.0 s sees
+    // the claim run, and a slow machine can delay its end by 0.3 s.
     let stand_in = stand_in_with_claim(home.path(), "sleep 2.1", Duration::from_millis(600));
     let check = stand_in.check();
     assert_eq!(check.outcome, Outcome::Pass, "{:?}", check.note);
@@ -917,8 +876,6 @@ fn the_record_of_the_macos_check_names_the_wait_in_which_the_vm_came() {
         format!("Land-check: macos pass {seconds} s (the VM came in wait 4 of 10)")
     );
     assert_eq!(stand_in.calls()[..2], ["status", "claim"]);
-    // A claim that gets the VM before the border of wait 1, which the poll sees after it:
-    // the record says wait 1 (`macos_tests.rs`, `SHORTER_THAN_THE_POLL`).
     let stand_in = stand_in_with_claim(home.path(), "sleep 0.02", Duration::from_millis(40));
     let check = stand_in.check();
     assert!(
@@ -926,7 +883,6 @@ fn the_record_of_the_macos_check_names_the_wait_in_which_the_vm_came() {
         "{}",
         check.line()
     );
-    // The VM never comes: 10 waits, then the rule after the last wait.
     let wait = Duration::from_millis(150);
     let stand_in = stand_in_with_claim(home.path(), "exec sleep 30", wait);
     let check = stand_in.check();
@@ -939,7 +895,6 @@ fn the_record_of_the_macos_check_names_the_wait_in_which_the_vm_came() {
         "{}",
         check.line()
     );
-    // One claim for the 10 waits, no command in the VM, and the release.
     let calls = stand_in.calls();
     assert_eq!(
         calls.iter().filter(|c| *c == "claim").count(),
@@ -1002,7 +957,6 @@ fn a_closed_pool_gives_not_checked_with_the_note_of_the_owner_at_once_and_no_sec
     let dir = tempfile::tempdir().unwrap();
     let calls = dir.path().join("calls");
     let program = dir.path().join("dc-lease");
-    // `dc-lease` of a closed pool: each claim ends at once with 69 and its message.
     ryn_test_rules::script::write(
         &program,
         &format!(
@@ -1014,7 +968,6 @@ fn a_closed_pool_gives_not_checked_with_the_note_of_the_owner_at_once_and_no_sec
             calls.display()
         ),
     );
-    // A wait for the VM of 10 minutes, as in a landing: the 69 must not wait for it.
     let vm = crate::macos::Vm {
         program: program.display().to_string(),
         wait: Duration::from_secs(600),
@@ -1038,8 +991,6 @@ fn a_closed_pool_gives_not_checked_with_the_note_of_the_owner_at_once_and_no_sec
     );
     assert_eq!(check.outcome, Outcome::NotChecked);
     assert_eq!(check.note.as_deref(), Some(crate::lease::OWNER_CLOSED));
-    // The status of the line of the first wait, one claim, the status that confirms the
-    // close, no probe, no build, and the release of the lease that the tree can still hold.
     let calls = std::fs::read_to_string(&calls).unwrap();
     assert_eq!(
         calls.lines().collect::<Vec<_>>(),
@@ -1056,8 +1007,6 @@ fn a_close_now_during_the_build_gives_not_checked_with_the_note_of_the_owner() {
     let (outcome, note) = result_of_build(End::Exit(Some(crate::lease::CLOSED)), log, true);
     assert_eq!(outcome, Outcome::NotChecked);
     assert_eq!(note.as_deref(), Some(crate::lease::OWNER_CLOSED));
-    // A 69 that the status does not confirm, and another status of `dc-lease` during the
-    // build, stay a lost connection.
     for end in [End::Exit(Some(crate::lease::CLOSED)), End::Exit(Some(1))] {
         let (outcome, note) = result_of_build(end, log, false);
         assert_eq!(outcome, Outcome::NotChecked);
@@ -1078,7 +1027,6 @@ fn a_close_after_the_failed_status_of_the_build_gives_fail() {
     assert_eq!((outcome, note), (Outcome::Fail, None));
 }
 
-/// A stand-in `dc-lease` in `dir` that logs its arguments to `dir/calls` and gives no VM.
 fn logging_dc_lease(dir: &std::path::Path) -> String {
     let program = dir.join("dc-lease");
     ryn_test_rules::script::write(
@@ -1135,7 +1083,6 @@ fn a_step_after_a_stop_does_not_start() {
     let dir = tempfile::tempdir().unwrap();
     let log = std::fs::File::create(dir.path().join("log")).unwrap();
     let stop = std::sync::atomic::AtomicBool::new(true);
-    // A spawn of a program that does not exist gives `NoStart`: no spawn gives `Stopped`.
     let mut command = std::process::Command::new(dir.path().join("no-such-program"));
     let end = crate::step::run(
         &mut command,
@@ -1158,7 +1105,6 @@ fn the_free_space_reads_the_last_line_of_df() {
 
 #[test]
 fn the_usage_names_each_mark_of_a_landing_of_check() {
-    // `check.rs` prints these marks after `landed`; `tools/repair` reads them.
     for mark in ["(documents only)", "(macOS not checked)"] {
         assert!(usage().contains(&format!("\"{mark}\"")), "{mark}");
         assert!(
@@ -1174,7 +1120,6 @@ fn a_time_limit_of_a_step_in_a_group_ends_the_children_of_its_command() {
     let log = std::fs::File::create(dir.path().join("log")).unwrap();
     let stop = std::sync::atomic::AtomicBool::new(false);
     let pid_file = dir.path().join("child");
-    // The command starts a child (as the runner starts a build or a claim), and waits.
     let mut command = crate::step::shell(&format!(
         "sleep 300 & echo $! > '{}'; wait",
         pid_file.display()
@@ -1197,8 +1142,6 @@ fn a_time_limit_of_a_step_in_a_group_ends_the_children_of_its_command() {
     }
 }
 
-/// The top doc of `lib.rs` names each module and function that has no `#[cfg(unix)]`, and
-/// the constants if one has none: these items build on each system, Windows too.
 #[test]
 fn the_top_doc_names_each_item_that_builds_on_each_system() {
     let source = include_str!("lib.rs");

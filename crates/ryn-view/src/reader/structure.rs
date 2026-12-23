@@ -1,20 +1,11 @@
-//! The structure of a page for a screen reader: the headings with their level, the lists
-//! and their items, the tables with their rows and cells, the images with their
-//! description, and the passages in another language.
-//!
-//! A front end asks for the parts of a page only while a screen reader reads the window,
-//! so the reader builds nothing of this without one.
-
 use std::ops::Range;
 
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 
 use super::layout::{Line, Page};
 
-/// What a node of the page is.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PartRole {
-    /// A heading of `level` 1 to 6. `label` is its text on this page.
     Heading {
         level: u8,
         label: String,
@@ -23,7 +14,7 @@ pub enum PartRole {
         items: u32,
         ordered: bool,
     },
-    /// Item `item` (from 1) of a list of `items` items.
+    /// `item` is from 1.
     ListItem {
         item: u32,
         items: u32,
@@ -32,39 +23,25 @@ pub enum PartRole {
         rows: u32,
         columns: u32,
     },
-    /// Row `row` of a table, from 0.
     Row {
         row: u32,
     },
-    /// The cell of row `row` and column `column`, from 0.
     Cell {
         row: u32,
         column: u32,
         header: bool,
     },
-    /// A passage in another language than the language of the book.
     Language(String),
 }
 
-/// A part of a page, in reading order. The parts nest: an `Open` starts a node, and the
-/// next `Close` at its depth ends it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PagePart {
     Open(PartRole),
     Close,
-    /// The line of `Page::lines` at this index.
     Line(usize),
-    /// The image of `Page::images` at this index. `label` is the description of the
-    /// book, `None` if the book gives none. A decoration (an empty description) is no
-    /// part.
-    Image {
-        index: usize,
-        label: Option<String>,
-    },
+    Image { index: usize, label: Option<String> },
 }
 
-/// What holds a line: the node of each depth, outermost first, each with the key that
-/// tells whether two lines share it.
 #[derive(Debug, Clone, PartialEq)]
 struct Holder {
     key: (u8, u32, u32, u32),
@@ -72,14 +49,12 @@ struct Holder {
 }
 
 impl Holder {
-    /// True if a line with `other` stays in the node of `self`.
     fn same_node(&self, other: &Holder) -> bool {
         self.key == other.key
             && (!matches!(self.role, PartRole::Language(_)) || self.role == other.role)
     }
 }
 
-/// Ends the open nodes deeper than `depth`.
 fn close_to(parts: &mut Vec<PagePart>, open: &mut Vec<(Holder, usize)>, depth: usize) {
     while open.len() > depth {
         open.pop();
@@ -87,10 +62,6 @@ fn close_to(parts: &mut Vec<PagePart>, open: &mut Vec<(Holder, usize)>, depth: u
     }
 }
 
-/// The language of the page for a screen reader: the language of the chapter (`body`, else
-/// `html`), else of the book. A line in two languages takes the language of the page: a word
-/// in another language inside an English line ("merci") is not a passage of its own
-/// (`line_language`).
 pub fn page_language(chapter: &RenderChapter, book: Option<&str>) -> Option<String> {
     chapter
         .lang
@@ -100,8 +71,6 @@ pub fn page_language(chapter: &RenderChapter, book: Option<&str>) -> Option<Stri
         .filter(|l| !l.trim().is_empty())
 }
 
-/// True if `a` and `b` name the same language: the case does not matter, and a tag with
-/// a region names the language of the tag without it ("en-GB" and "en").
 fn same_language(a: &str, b: &str) -> bool {
     let primary = |tag: &str| {
         tag.split(['-', '_'])
@@ -112,7 +81,6 @@ fn same_language(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b) || primary(a) == primary(b)
 }
 
-/// The canonical-text range of a text block, if it has text.
 fn block_range(block: &TextBlock) -> Option<Range<u32>> {
     let mut range: Option<Range<u32>> = None;
     for inline in &block.inlines {
@@ -127,9 +95,6 @@ fn block_range(block: &TextBlock) -> Option<Range<u32>> {
     range
 }
 
-/// The canonical-text range of the text block of `chapter` that holds `offset`, also in a
-/// cell of a table: the printed note that "Go to the note" reaches
-/// (`ReaderFootnoteEnd.dc.html`). `None` if no text block holds it.
 pub fn text_block_at(chapter: &RenderChapter, offset: u32) -> Option<Range<u32>> {
     chapter
         .blocks
@@ -139,7 +104,6 @@ pub fn text_block_at(chapter: &RenderChapter, offset: u32) -> Option<Range<u32>>
         .find(|range| range.contains(&offset))
 }
 
-/// The text blocks of `block`: itself, or the blocks of the cells of a table.
 fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
     match block {
         RenderBlock::Text(text) => vec![text],
@@ -148,8 +112,6 @@ fn text_blocks(block: &RenderBlock) -> Vec<&TextBlock> {
     }
 }
 
-/// The canonical-text range of a block of the chapter: its text, or the place of an image
-/// or a rule.
 pub(crate) fn render_range(block: &RenderBlock) -> Option<Range<u32>> {
     match block {
         RenderBlock::Text(text) => block_range(text),
@@ -164,19 +126,14 @@ pub(crate) fn render_range(block: &RenderBlock) -> Option<Range<u32>> {
     }
 }
 
-/// The canonical-text range of a line: from its first fragment to the end of its last.
 fn line_range(line: &Line) -> Option<Range<u32>> {
     let first = line.fragments.first()?;
     let end = line.fragments.iter().map(|f| f.end()).max()?;
     Some(first.start..end)
 }
 
-/// A text block of a chapter: the index of its block, the row and the column if it is in a
-/// table, and the block.
 type Found<'a> = (usize, Option<(usize, usize)>, &'a TextBlock);
 
-/// The text block of the chapter that holds `offset`, from block `from` on, with the
-/// index of the block, and the row and the column if it is in a table.
 fn find_block(chapter: &RenderChapter, from: usize, offset: u32) -> Option<Found<'_>> {
     for (index, block) in chapter.blocks.iter().enumerate().skip(from) {
         match block {
@@ -205,20 +162,14 @@ fn find_block(chapter: &RenderChapter, from: usize, offset: u32) -> Option<Found
     None
 }
 
-/// The cell of a table that holds a character of a chapter, for a screen reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellPlace {
-    /// The index of the table in the blocks of the chapter.
     pub table: usize,
-    /// The row and the column of the cell, from 0.
     pub row: u32,
     pub column: u32,
-    /// The text of the header cell of the column, in another row. `None` if the column
-    /// has no header cell, or if its text is empty.
     pub header: Option<String>,
 }
 
-/// The text of a cell: the text of its blocks, with a space between two blocks.
 fn cell_text(cell: &[TextBlock]) -> String {
     let mut text = String::new();
     for block in cell {
@@ -240,8 +191,6 @@ fn cell_text(cell: &[TextBlock]) -> String {
     text
 }
 
-/// The cell of a table of `chapter` that holds the character at `offset`. `None` if the
-/// character is not in a table.
 pub fn cell_at(chapter: &RenderChapter, offset: u32) -> Option<CellPlace> {
     let (table, Some((row, column)), _) = find_block(chapter, 0, offset)? else {
         return None;
@@ -265,17 +214,12 @@ pub fn cell_at(chapter: &RenderChapter, offset: u32) -> Option<CellPlace> {
     })
 }
 
-/// The canonical-text range of the text block of `chapter` that holds `offset`: a
-/// paragraph, a heading, a list item, or a block of a table cell. The highlight popover
-/// goes under the block that ends its highlight (`Reader.dc.html`).
 pub fn block_around(chapter: &RenderChapter, offset: u32) -> Option<Range<u32>> {
     let (_, _, block) = find_block(chapter, 0, offset)?;
     block_range(block)
 }
 
-/// The language of the line `range` of `block`: the language of its runs if they all
-/// have one, else the language of the chapter. A line in two languages takes the
-/// language of the chapter.
+/// A line in two languages takes the language of the chapter.
 fn line_language<'a>(block: &'a TextBlock, range: &Range<u32>) -> Option<&'a str> {
     let mut found: Option<Option<&str>> = None;
     for inline in &block.inlines {
@@ -296,7 +240,6 @@ fn line_language<'a>(block: &'a TextBlock, range: &Range<u32>) -> Option<&'a str
     found.flatten()
 }
 
-/// The holders of a line of `block`, outermost first.
 fn holders(
     chapter: &RenderChapter,
     index: usize,
@@ -371,8 +314,6 @@ fn holders(
     out
 }
 
-/// The text of a line for the label of its heading: its fragments, with a space where the
-/// line has a gap between two of them.
 fn line_text(line: &Line) -> String {
     let mut text = String::new();
     let mut end: Option<f32> = None;
@@ -391,9 +332,6 @@ fn line_text(line: &Line) -> String {
     text
 }
 
-/// The parts of `page` of `chapter` for a screen reader, in reading order. `visible`
-/// tells which lines the page shows (the view Scroll paints only some of them): a node
-/// without a visible line is no part. `book` is the language of the book.
 pub fn page_parts(
     chapter: &RenderChapter,
     page: &Page,
@@ -401,7 +339,6 @@ pub fn page_parts(
     visible: &dyn Fn(usize) -> bool,
 ) -> Vec<PagePart> {
     let page_lang = page_language(chapter, book);
-    // The first block that can hold the page: the blocks before it end before the page.
     let mut from = chapter
         .blocks
         .partition_point(|b| render_range(b).is_some_and(|r| r.end <= page.start));
@@ -415,7 +352,6 @@ pub fn page_parts(
         })
         .peekable();
     let mut parts = Vec::new();
-    // The open nodes, and the index in `parts` of their `Open`.
     let mut open: Vec<(Holder, usize)> = Vec::new();
     for (index, line) in page.lines.iter().enumerate() {
         while let Some((i, image)) = images.peek()
@@ -451,7 +387,6 @@ pub fn page_parts(
             open.push((holder.clone(), parts.len()));
             parts.push(PagePart::Open(holder.role.clone()));
         }
-        // The label of a heading is its text on the page.
         for (_, at) in &open {
             if let Some(PagePart::Open(PartRole::Heading { label, .. })) = parts.get_mut(*at) {
                 let text = line_text(line);
@@ -481,7 +416,6 @@ pub fn page_parts(
     parts
 }
 
-/// The description of the image of the chapter at `offset`.
 fn image_alt(chapter: &RenderChapter, offset: u32) -> Option<&str> {
     chapter.blocks.iter().find_map(|b| match b {
         RenderBlock::Image(image) if image.offset == offset => image.alt.as_deref(),
@@ -489,32 +423,15 @@ fn image_alt(chapter: &RenderChapter, offset: u32) -> Option<&str> {
     })
 }
 
-/// A formula of a page for a screen reader (the speech style: the module doc of
-/// `crates/ryn-math/src/speech.rs`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpokenFormula {
-    /// The canonical-text range of the formula.
     pub range: Range<u32>,
-    /// The words that the screen reader speaks in place of the characters of the formula:
-    /// the description of the publisher, else the words of its structure.
     pub words: String,
-    /// The parts of a display formula for navigation, if the reader can read its MathML.
-    /// A formula in a line has none.
     pub parts: Option<ryn_api::math::Part>,
 }
 
-/// The parts of a formula that a screen reader gets as nodes: the parts of its structure
-/// that hold more than one item.
-///
-/// - A part of one token (an identifier, a number, an operator, a text) has no node: its
-///   parent says its words.
-/// - A part whose slots each hold one item ("x squared", "x over y") has no slots, and a
-///   part without slots that is no slot itself has no node: its words say all of it.
-/// - A root with one part that says the words of the whole formula gives the parts of
-///   that part.
-///
-/// VoiceOver speaks each node in its read-all, after the words of the formula, so each
-/// node that says nothing new would make the reading longer.
+/// VoiceOver speaks each node in its read-all, after the words of the formula, so a part that says
+/// nothing new gets no node.
 fn navigation_parts(root: ryn_api::math::Part) -> ryn_api::math::Part {
     use ryn_api::math::{Part, Role};
     fn is_slot(role: Role) -> bool {
@@ -566,9 +483,6 @@ fn navigation_parts(root: ryn_api::math::Part) -> ryn_api::math::Part {
     Part { children, ..root }
 }
 
-/// The formulas of `chapter` on `page` that a screen reader speaks with words of their
-/// own. A formula that does not parse gives the description of the publisher; without one
-/// it is no spoken formula, and gives its text.
 pub fn spoken_formulas(chapter: &RenderChapter, page: &Page) -> Vec<SpokenFormula> {
     chapter
         .formulas
@@ -586,8 +500,8 @@ pub fn spoken_formulas(chapter: &RenderChapter, page: &Page) -> Vec<SpokenFormul
                 (None, Some(formula)) => formula.words(),
                 (None, None) => return None,
             };
-            // Only a display formula gives its parts: VoiceOver speaks each part in its
-            // read-all, after the words of the formula.
+            // Only a display formula gives its parts: VoiceOver speaks each part in its read-all,
+            // after the words of the formula.
             let parts = parsed.filter(|_| f.block).map(|formula| {
                 let mut parts = navigation_parts(formula.parts());
                 parts.words = words.clone();

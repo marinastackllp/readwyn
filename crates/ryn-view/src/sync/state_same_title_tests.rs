@@ -1,11 +1,6 @@
-//! The review of a device sync groups its rows by book. Two books with the same title make
-//! two groups, and the checkbox of a group acts on every row under it.
-
 use super::*;
 use ryn_api::{HighlightColor, HighlightVersion, SyncItem};
 
-/// A highlight that only the Kobo has. With "Merge highlights, notes and words" off, the
-/// sync Readwyn → Device deletes it on the Kobo.
 fn kobo_only(id: u32, book: u64, text: &str) -> SyncRow {
     SyncRow {
         id,
@@ -27,8 +22,6 @@ fn kobo_only(id: u32, book: u64, text: &str) -> SyncRow {
 
 #[test]
 fn the_checkbox_of_a_book_unticks_every_change_under_it_when_two_books_share_a_title() {
-    // Two books of the library are both called "Dracula" (two editions). The core sorts
-    // the rows by title, then by row number.
     let mut dialog = SyncDialog::new(SyncPreview {
         id: 9,
         direction: SyncDirection::ToDevice,
@@ -45,13 +38,9 @@ fn the_checkbox_of_a_book_unticks_every_change_under_it_when_two_books_share_a_t
         unread_highlights: Vec::new(),
         notice: None,
     });
-    // The user turns off "Merge highlights, notes and words": each row deletes a highlight
-    // on the Kobo.
     dialog.toggle_merge();
     assert!(!dialog.merge);
 
-    // The review draws each group with one checkbox, which acts on the book of the group
-    // (`ryn-ui/src/sync/review.rs`, `review_group`).
     let (book, rows): (BookId, Vec<u32>) = {
         let groups = dialog.groups();
         let (_, rows) = &groups[0];
@@ -59,7 +48,6 @@ fn the_checkbox_of_a_book_unticks_every_change_under_it_when_two_books_share_a_t
     };
     assert_eq!(dialog.group_check(book), GroupCheck::On);
 
-    // The user unticks the group: the highlights under it must stay on the Kobo.
     dialog.toggle_group(book);
 
     let still_ticked: Vec<u32> = rows

@@ -1,14 +1,3 @@
-//! The Core Web Vitals of the website with Lighthouse: `ryn-site vitals BASE OUT PAGE...`.
-//!
-//! `tools/site vitals` runs it on a fresh build. For each
-//! page, it runs Lighthouse 12.8.2 (npx) in headless Chrome with the mobile preset (a slow
-//! 4G network and a 4 × slower CPU, simulated) and with the desktop preset, `RUNS` times
-//! each (default 3), and keeps the run with the median score: one run varies by a few
-//! points. It writes the reports to `OUT/<page>-<form>-<run>.json` and prints one line for
-//! each page and form: the performance score, LCP, CLS, TBT (the lab stand-in for INP),
-//! FCP, the bytes of the page, and the LCP element. The result is a failure if a kept run
-//! has a score under 95, an LCP over 2.5 s, or a CLS over 0.1.
-
 use serde_json::Value;
 use std::path::Path;
 use std::process::Command;
@@ -18,12 +7,12 @@ const CHROME: &str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chro
 #[derive(Clone, Debug, PartialEq)]
 struct Run {
     score: i64,
-    /// Seconds.
+    /// In seconds.
     lcp: f64,
     cls: f64,
-    /// Milliseconds.
+    /// In milliseconds.
     tbt: f64,
-    /// Seconds.
+    /// In seconds.
     fcp: f64,
     kb: f64,
     lcp_element: String,
@@ -59,7 +48,6 @@ fn read(report: &Value) -> Option<Run> {
     })
 }
 
-/// The run with the median score (the slower LCP first among equal scores).
 fn median(mut runs: Vec<Run>) -> (Run, Vec<Run>) {
     runs.sort_by(|a, b| a.score.cmp(&b.score).then(b.lcp.total_cmp(&a.lcp)));
     (runs[runs.len() / 2].clone(), runs)
@@ -85,7 +73,6 @@ fn line(page: &str, form: &str, run: &Run, runs: &[Run]) -> String {
     )
 }
 
-/// The name of a page in the report files: `/blog/x/` is `blog-x`, `/` is `index`.
 fn file_name(page: &str) -> String {
     let name = page.trim_matches('/').replace('/', "-");
     if name.is_empty() {
@@ -119,7 +106,6 @@ fn lighthouse(url: &str, out: &Path, form: &str) -> Result<Run, String> {
     read(&report).ok_or_else(|| format!("{}: a measurement is missing", out.display()))
 }
 
-/// Measures every page; `Ok(false)` if a kept run misses a target.
 pub fn run(base: &str, out: &Path, pages: &[String]) -> Result<bool, String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let count: usize = std::env::var("RUNS")

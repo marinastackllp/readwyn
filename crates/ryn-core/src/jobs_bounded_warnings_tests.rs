@@ -1,7 +1,3 @@
-//! A job keeps at most `MAX_JOB_WARNINGS` warnings and gives the count of the rest when it
-//! ends: a crafted calibre library can give a warning for each of
-//! 100,000 rows.
-
 use super::*;
 
 #[test]

@@ -8,7 +8,6 @@ use ryn_kindle::write::ProgressChange;
 
 const DUNE: &str = "documents/Dune - Frank Herbert.mobi";
 
-/// Dune, opened on the Kindle at the middle of its text, without annotations.
 fn dune() -> KindleBook {
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.chapters = vec![
@@ -37,7 +36,6 @@ fn mut_the_backup_folder_is_named_by_the_time_of_the_write() {
                 last_read: None,
             }],
             &backups,
-            // 2026-11-18 11:06:40 UTC.
             Timestamp(1_795_000_000_000),
         )
         .unwrap();
@@ -49,8 +47,6 @@ fn mut_the_backup_folder_is_named_by_the_time_of_the_write() {
     );
 }
 
-/// A book whose header gives a text length of 0 has no unit for a position: its
-/// progress does not go to the Kindle, also if the Kindle keeps an `.mbp` file for it.
 #[test]
 fn mut_a_book_without_text_length_takes_no_progress() {
     let root = tempfile::tempdir().unwrap();
@@ -69,7 +65,6 @@ fn mut_a_book_without_text_length_takes_no_progress() {
     fs::write(&file, &bytes).unwrap();
     let header = ryn_kindle::header::read_header(&file).expect("a MOBI header");
     assert_eq!(header.text_length, 0);
-    // The `.mbp` file itself is of the form that Readwyn writes.
     let mbp_data = fs::read(mount.join("documents/Empty - Nobody.mbp")).unwrap();
     assert!(ryn_kindle::mbp::set_last_read(&mbp_data, 0, 0).is_ok());
     let device = KindleDevice::at(&mount).unwrap();
@@ -77,8 +72,6 @@ fn mut_a_book_without_text_length_takes_no_progress() {
     assert!(reason.contains("keeps no position"), "{reason}");
 }
 
-/// Two writes in the same second have their own backup folders: the second takes the next
-/// second, and the backup of the first stays as it was.
 #[test]
 fn two_writes_in_one_second_have_their_own_backup_folders() {
     let root = tempfile::tempdir().unwrap();
@@ -118,8 +111,6 @@ fn two_writes_in_one_second_have_their_own_backup_folders() {
     );
 }
 
-/// A sync that changes no file of the Kindle (each book holds its position already) makes
-/// no backup, and its report says so.
 #[test]
 fn a_sync_without_a_change_makes_no_backup() {
     let root = tempfile::tempdir().unwrap();
@@ -138,13 +129,10 @@ fn a_sync_without_a_change_makes_no_backup() {
     let again = device.write_sync(&change, &[], &[], &backups, at).unwrap();
     assert_eq!(again.progress, 0);
     assert_eq!(again.made_backup(), None);
-    // On the disk: only the backup of the first sync.
     let folders: Vec<_> = fs::read_dir(&backups).unwrap().flatten().collect();
     assert_eq!(folders.len(), 1, "{folders:?}");
 }
 
-/// The backups of each Kindle stay apart: the writes of one Kindle keep the newest
-/// `KEEP_BACKUPS` backups of that Kindle, and never push out the backup of another Kindle.
 #[test]
 fn the_writes_of_one_kindle_keep_the_backups_of_another() {
     let root = tempfile::tempdir().unwrap();

@@ -1,9 +1,3 @@
-//! The pages of an open book: the pictures of the pages that the reader shows, printed on
-//! the paper of the book, and the page block split at the share that the user has read.
-//! Offscreen renders, checked at known pixels.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use ryn_render3d::{
@@ -11,9 +5,6 @@ use ryn_render3d::{
     Settings, SpineStyle, Sun, Texture,
 };
 
-/// A hardcover 30 mm thick, 240 mm high, 160 mm deep, lying on its back cover with its
-/// head away from the camera (-z) and its spine to the left (-x): its +x (the front cover)
-/// up, +y to -z, +z to -x. Its spine is at x 0, its fore-edge at x 0.16.
 fn book() -> BookInstance {
     BookInstance {
         position: [0.08, 1.0, -3.0],
@@ -120,9 +111,7 @@ fn render(
     image
 }
 
-/// The middle of the right page: the page block on the back board, right of the spine.
 const RIGHT: [f32; 3] = [0.08, 1.0, -3.0];
-/// The middle of the left page: the front board and the leaves read, left of the spine.
 const LEFT: [f32; 3] = [-0.072, 1.0, -3.0];
 
 #[test]
@@ -155,7 +144,6 @@ fn an_open_book_shows_the_pages_of_the_reader_on_its_two_sides() {
 fn a_new_book_opens_on_its_endpaper_and_the_first_page_of_the_reader() {
     let scene = scene();
     let mut renderer = Renderer::with_default_device(&scene, Settings::default()).unwrap();
-    // One page in the reader: the left side is the board with its endpaper.
     renderer.set_open_pages(
         0,
         Some(OpenPages {
@@ -170,7 +158,6 @@ fn a_new_book_opens_on_its_endpaper_and_the_first_page_of_the_reader() {
     assert!(is_red(right), "the first page on the right: {right:?}");
     let board = at(&image, &camera, [-0.08, 1.0, -3.0]);
     assert!(luminance(board) > 25.0, "the endpaper: {board:?}");
-    // Two pages in the reader: the left page is printed on the leaf over the board.
     renderer.set_open_pages(
         0,
         Some(OpenPages {
@@ -225,7 +212,6 @@ fn the_share_read_splits_the_page_block_between_the_two_sides() {
     };
     let early = shot(&mut renderer, 0.2);
     let late = shot(&mut renderer, 0.8);
-    // Image rows grow downward: a higher top has a smaller row.
     let (right_early, right_late) = (
         top_row(&early, &camera, [0.06, 1.0, -2.88]),
         top_row(&late, &camera, [0.06, 1.0, -2.88]),
@@ -261,7 +247,6 @@ fn the_pages_go_when_the_book_is_back_on_its_shelf() {
         .at_share(0.5);
     render(&mut renderer, above(), moved, (64, 64), "pages-memory");
     assert!(renderer.has_open_pages(0), "the pages of the open book");
-    // The book stands on its shelf: no frame moves it.
     renderer
         .render_image(
             &Frame {

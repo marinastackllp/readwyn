@@ -1,5 +1,3 @@
-//! A `<` that opens no tag is text, also in a description that has tags.
-
 use super::{description_text, is_html};
 
 #[test]

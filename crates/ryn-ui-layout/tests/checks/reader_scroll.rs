@@ -1,8 +1,3 @@
-//! The view Scroll of the reader: the column moves with the wheel, the trackpad, the keys,
-//! and the progress bar, across chapters; the place stays through a change of the view, of
-//! the text, and of the window. The guest of the VM gets no wheel events, so the wheel is
-//! checked here.
-
 use crate::common;
 
 use std::time::Duration;
@@ -57,7 +52,6 @@ fn click_on(vcx: &mut VisualTestContext, name: &'static str) {
     vcx.simulate_click(at, Modifiers::none());
 }
 
-/// The place: the chapter, the page, the distance under its top.
 fn place(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (u32, usize, f32) {
     read_reader(view, vcx, |r| {
         (
@@ -87,7 +81,6 @@ fn the_column_is_one_sheet_in_the_middle_of_the_window() {
     assert_eq!(geometry.pages, 1, "the two-page spread is off");
     assert!(!geometry.turn_buttons);
     let sheet = bounds(vcx, "reader-spread");
-    // `ReaderScroll`: a sheet of 760 px, from the top bar to the footer.
     assert_eq!(f(sheet.left()), 260.);
     assert_eq!(f(sheet.size.width), 760.);
     assert_eq!(f(sheet.top()), TOOLBAR_HEIGHT);
@@ -153,7 +146,6 @@ fn the_column_goes_on_across_chapters_and_back() {
     let mut chapters = vec![3];
     for _ in 0..600 {
         swipe(vcx, 60.);
-        // The chapter above comes between frames.
         rest(vcx);
         let chapter = place(&view, vcx).0;
         if chapters.last() != Some(&chapter) {
@@ -183,7 +175,6 @@ fn the_view_shows_the_end_of_one_chapter_and_the_start_of_the_next() {
     let pages = read_reader(&view, vcx, |r| r.column_pages());
     let (last, next) = (pages[pages.len() - 2], pages[pages.len() - 1]);
     assert_eq!((last.0, next.0), (0, 1), "{pages:?}");
-    // The space of a chapter is between the two; 40 px over the head of the chapter.
     let bottom = read_reader(&view, vcx, |r| {
         last.2 + r.layout(0).unwrap().pages[last.1].height
     });
@@ -195,7 +186,6 @@ fn the_keys_move_the_column_and_home_and_end_go_to_the_ends_of_the_book() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx, fake(), 4, 40);
     rest(vcx);
-    // Go › Line Down and Line Up are on in the view Scroll only.
     assert!(vcx.update(|w, cx| w.is_action_available(&LineDown, cx)));
     assert!(vcx.update(|w, cx| w.is_action_available(&LineUp, cx)));
     let line = read_reader(&view, vcx, |r| r.font_size() * r.line_spacing());
@@ -237,10 +227,6 @@ fn the_keys_move_the_column_and_home_and_end_go_to_the_ends_of_the_book() {
     assert_eq!(place(&view, vcx), (0, 0, 0.));
 }
 
-/// In the view Pages, Up and Down move nothing, and Go › Line Down and Line Up are off;
-/// Home and End show the first and the last spread of the book, as Go › Start of the Book
-/// and End of the Book say. Before, Home and End did nothing there while the Go menu
-/// listed them (finding M18 of the manual).
 #[test]
 fn in_the_view_pages_up_and_down_do_nothing_and_home_and_end_go_to_the_ends() {
     let mut cx = TestAppContext::single();
@@ -426,9 +412,6 @@ fn a_change_of_the_view_keeps_the_place_both_ways() {
         start <= place.1 && place.1 < end,
         "{start}..{end}: {place:?}"
     );
-    // Back in the view Scroll, the column shows the place of the first scroll again: the
-    // view Pages kept it as the offset of its last jump (`ReaderModel::kept_offset`), not as
-    // the start of its spread.
     update_reader(&view, vcx, |r, _, cx| r.set_settings(scroll_settings(), cx));
     assert_eq!(offset(&view, vcx), place);
     assert!(read_reader(&view, vcx, |r| r.geometry().unwrap().scroll));
@@ -515,10 +498,7 @@ fn the_footer_follows_the_column() {
     let total = read_reader(&view, vcx, |r| r.page_line()).unwrap();
     let numbers: Vec<&str> = total.split(' ').collect();
     assert_eq!(numbers[1], numbers[3], "{total}");
-    // A jump to the end of the book does not read the book to its end: the percent is the
-    // one of the line at the top of the view (a choice of 2026-12-08).
     assert!(read_reader(&view, vcx, |r| r.percent()) < 100);
-    // A scroll to the end does.
     swipe(vcx, 300.);
     swipe(vcx, -6_000.);
     rest(vcx);
@@ -638,8 +618,6 @@ fn travelled(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> f32 {
     })
 }
 
-/// A point in the middle of the widest word of the first line that is at least 150 px
-/// under the top of the view.
 fn on_line(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (f32, f32) {
     read_reader(view, vcx, |r| {
         let geometry = r.geometry().unwrap();
@@ -830,7 +808,6 @@ fn a_drag_up_stops_at_the_start_of_the_chapter_of_its_press() {
 
 #[test]
 fn a_press_near_the_end_of_a_chapter_that_shows_moves_no_column() {
-    // The end of the chapter of the press is in the view: the column has no reason to move.
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx, fake(), 3, 2);
     rest(vcx);
@@ -871,8 +848,6 @@ fn highlights_of_the_view_are_those_of_every_page_that_shows() {
     );
     settle(vcx);
     assert!(read_reader(&view, vcx, |r| r.model.marks.popover.is_some()));
-    // The popover stands under its paragraph at the text column: scroll beside it, in
-    // the margin.
     vcx.simulate_event(ScrollWheelEvent {
         position: point(px(20.), px(HEIGHT / 2.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(-40.))),
@@ -943,8 +918,6 @@ fn the_contents_panel_moves_the_sheet_and_changes_no_line_at_the_size_of_the_boa
     assert_eq!(place(&view, vcx), before.0);
 }
 
-/// The 3D library prints pages: in the view Scroll, the page at the top of the view and
-/// the page before it.
 #[test]
 fn the_print_of_the_column_is_a_page() {
     let mut cx = TestAppContext::single();

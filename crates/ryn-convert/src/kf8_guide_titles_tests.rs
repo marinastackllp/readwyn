@@ -1,13 +1,9 @@
-//! The titles of the guide of a KF8 book: many entries can name one CNCX string of 1 MiB.
-
 use super::*;
 use crate::indx::tests::{TestEntry, cncx_record, index_records};
 use crate::mobi::tests::record0;
 use crate::mobi6::MAX_TOC_LABELS;
 use crate::pdb::{Pdb, tests::pdb};
 
-/// A KF8 book with one skeleton, one fragment at its body, and a guide index with these
-/// entries: tag 1 is the title in `cncx`, tag 6 the fragment and the offset.
 fn book(entries: &[TestEntry<'_>], cncx: &[&[u8]]) -> Vec<u8> {
     let skeleton = b"<html><body></body></html>";
     let fragment = b"<p>Zoo text.</p>";

@@ -1,13 +1,7 @@
-//! A cover that the core cannot make a thumbnail of gives the UI no picture: the UI decodes
-//! a picture in full, without the limits of the core, and a GIF header before other bytes
-//! can claim gigapixels.
-
 use ryn_api::{BookId, Timestamp};
 
 use super::*;
 
-/// A GIF header of 20,517 x 17,988 pixels (the size that the bytes `%PDF` give), over
-/// `MAX_COVER_PIXELS`, then the end of the GIF.
 fn huge_gif() -> Vec<u8> {
     let mut gif = b"GIF89a".to_vec();
     gif.extend(20_517u16.to_le_bytes());
@@ -58,13 +52,11 @@ fn a_row_with_a_cover_over_the_pixel_limit_gets_no_thumbnail() {
     let thumbs = dir.path().join("thumbs");
     fs::create_dir_all(&thumbs).unwrap();
     let known = KnownThumbs::default();
-    // The first list checks the cover; the second takes what the core knows.
     for _ in 0..2 {
         let mut rows = [row(&cover)];
         add_thumbnails(&thumbs, rows.iter_mut(), &known);
         assert_eq!(rows[0].thumb_path, None);
     }
-    // A new process reads what the core knows from the index file.
     let mut rows = [row(&cover)];
     add_thumbnails(&thumbs, rows.iter_mut(), &KnownThumbs::default());
     assert_eq!(rows[0].thumb_path, None);
@@ -77,8 +69,6 @@ fn an_index_file_of_the_old_form_is_not_trusted() {
     fs::write(&cover, huge_gif()).unwrap();
     let thumbs = dir.path().join("thumbs");
     fs::create_dir_all(&thumbs).unwrap();
-    // The old form: the time of the folder without `INDEX_FORM`, and the cover as its own
-    // thumbnail.
     let since = modified(&thumbs)
         .unwrap()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -97,9 +87,6 @@ fn an_index_file_of_the_old_form_is_not_trusted() {
     assert_eq!(rows[0].thumb_path, None);
 }
 
-/// The open of a library reads the index file on a thread of its own
-/// (`KnownThumbs::load`): the first list then finds what the core knows, and reads no file.
-/// A second load keeps what the core knows.
 #[test]
 fn a_load_reads_the_index_file_once() {
     let dir = tempfile::tempdir().unwrap();

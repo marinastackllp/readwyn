@@ -1,6 +1,3 @@
-//! The annotations of an `.mbp` file merge in linear time: a file with very many
-//! annotations, under `MAX_STATE_FILE`, is read in a few seconds.
-
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -8,7 +5,6 @@ use std::time::Duration;
 
 use super::{KindleDevice, MAX_STATE_FILE};
 
-/// The highlights of the `.mbp` file, each at its own position.
 const ANNOTATIONS: u32 = 200_000;
 
 fn record(tag: &[u8; 4], content: &[u8]) -> Vec<u8> {
@@ -18,16 +14,11 @@ fn record(tag: &[u8; 4], content: &[u8]) -> Vec<u8> {
     out
 }
 
-/// An `.mbp` file (a `BPAR` Palm database) with `ANNOTATIONS` highlights. Each highlight
-/// is an annotation header (`DATA` with `EBAR`, its position at 0x2C) and its text (`DATA`
-/// in UTF-16BE), as `docs/clean-room/kindle-mbp.md` describes them. The record list of the
-/// Palm header names the first record; the reader walks the records by their lengths.
 fn mbp() -> Vec<u8> {
     let mut out = vec![0u8; 0x4E];
     out[..8].copy_from_slice(b"Odd_PAR\0");
     out[0x3C..0x44].copy_from_slice(b"BPARMOBI");
     out[0x4C..0x4E].copy_from_slice(&1u16.to_be_bytes());
-    // The record list: one entry, the first record, after the list and 2 bytes of gap.
     out.extend((0x4Eu32 + 8 + 2).to_be_bytes());
     out.extend(0u32.to_be_bytes());
     out.extend([0, 0]);
@@ -41,14 +32,11 @@ fn mbp() -> Vec<u8> {
         header[..4].copy_from_slice(b"EBAR");
         header[0x2C..0x30].copy_from_slice(&(1_000_000 + i).to_be_bytes());
         out.extend(record(b"DATA", &header));
-        // The text "a" in UTF-16BE.
         out.extend(record(b"DATA", &[0x00, b'a']));
     }
     out
 }
 
-/// A classic Kindle in a new temporary folder, with one book that Readwyn cannot read as
-/// MOBI, and its `.mbp` file.
 fn kindle() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

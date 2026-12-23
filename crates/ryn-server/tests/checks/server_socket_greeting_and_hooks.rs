@@ -83,7 +83,6 @@ fn greeting_of(server: &Arc<Server>) -> Greeting {
 #[test]
 fn mut_a_socket_path_of_exactly_100_bytes_moves_to_the_folder_of_the_user() {
     let user = Path::new("/run/user/501");
-    // "/" and 87 letters: the socket path in the folder is 88 + 12 = 100 bytes.
     let app = PathBuf::from(format!("/{}", "a".repeat(87)));
     let inside = app.join("server.sock");
     assert_eq!(inside.as_os_str().len(), 100);
@@ -104,7 +103,6 @@ fn mut_the_app_of_the_same_user_is_an_admin_over_the_real_socket() {
     let socket = ryn_server::socket_path(&app_support);
     let mut stream = UnixStream::connect(&socket).unwrap();
     let (greeting, admission) = local_handshake(&mut stream);
-    // The server checks the user of the other end of the socket: it is this process.
     assert!(greeting.local, "{greeting:?}");
     assert_eq!(
         admission,
@@ -238,7 +236,6 @@ fn mut_set_listen_refuses_port_0_only() {
     let (_dir, server, _) = server(false);
     let error = server.set_listen(ListenAddress::ThisMac, 0).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Invalid, "{error:?}");
-    // Readwyn server is off: a real port is stored without a listener.
     server.set_listen(ListenAddress::ThisMac, 1).unwrap();
     assert_eq!(server.config().port, 1);
 }

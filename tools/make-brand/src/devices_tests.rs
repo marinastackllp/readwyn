@@ -24,7 +24,7 @@ fn a_whole_size_has_no_decimal_point() {
 
 #[test]
 fn one_decimal_rounds_a_tie_to_even() {
-    // As the drawings were first written: 0.25 is exact in binary, 0.35 is a little less.
+    // 0.25 is exact in binary, 0.35 is a little less.
     assert_eq!(format!("{:.1}", 0.25), "0.2");
     assert_eq!(format!("{:.1}", 0.35), "0.3");
     assert_eq!(format!("{:.0}", 2.5), "2");

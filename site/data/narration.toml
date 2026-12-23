@@ -1,10 +1,7 @@
-# The page of the reader on the landing page (site/templates/landing.html): the end of Chapter
-# XIV of Silas Marner (George Eliot, Project Gutenberg 550), and its narration
-# (site/static/listen/silas-marner-xiv.*). The voice is natural-heart of ryn-tts, made with
-# crates/ryn-tts/examples/narrate.rs from the two paragraphs as one text. Each sentence has its
-# time in the clip, in seconds, and the start of each of its words (split at the white space).
-# narrate.rs does not give the words: an aligner (the CTC speech model wav2vec2-base-960h) found
-# them in the recording. A new recording needs new times.
+# A new recording (crates/ryn-tts/examples/narrate.rs, voice natural-heart, the two paragraphs as
+# one text) needs new times, in seconds.
+# narrate.rs does not give the times of the words: the aligner wav2vec2-base-960h found them in the
+# recording.
 paragraphs = [
   "The disposition to hoard had been utterly crushed at the very first by the loss of his long-stored gold: the coins he earned afterwards seemed as irrelevant as stones brought to complete a house suddenly buried by an earthquake; the sense of bereavement was too heavy upon him for the old thrill of satisfaction to arise again at the touch of the newly-earned coin. And now something had come to replace his hoard which gave a growing purpose to the earnings, drawing his hope and joy continually onward beyond the money.",
   "In old days there were angels who came and took men by the hand and led them away from the city of destruction. We see no white-winged angels now. But yet men are led away from threatening destruction: a hand is put into theirs, which leads them forth gently towards a calm and bright land, so that they look no more backward; and the hand may be a little child’s.",

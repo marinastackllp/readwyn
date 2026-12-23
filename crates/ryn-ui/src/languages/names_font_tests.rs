@@ -1,9 +1,3 @@
-//! The small font of each script (`assets/fonts/script-names/`) has each character of its
-//! script that draws before a font of the script is on the computer: the names of the
-//! languages and the offers of every folder of `locales/` (`ryn_text::chars_before_font`).
-//! A translation that adds a letter fails this test until `ryn-make-fonts scripts names`
-//! runs again.
-
 use ryn_api::Script;
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, MetadataProvider};
@@ -61,9 +55,8 @@ fn the_small_font_of_each_script_has_a_family_of_its_own() {
 
 #[test]
 fn the_small_fonts_stay_small() {
-    // With the offers of the 12 translations, the five small fonts were 63,504 bytes on
-    // 2026-11-24. A much larger font means that a text that is not a name or an offer
-    // entered the small fonts.
+    // The fonts had 63,504 bytes with 12 translations. A much larger size means that a text that is
+    // no name or offer is in them.
     let total: usize = Script::ALL.into_iter().map(|s| small_font(s).len()).sum();
     assert!(total < 80_000, "the small fonts are {total} bytes");
 }

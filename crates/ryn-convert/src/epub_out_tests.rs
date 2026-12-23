@@ -86,7 +86,6 @@ fn writes_a_package_with_nav_ncx_and_cover() {
     );
     let mut nav = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("OEBPS/nav.xhtml").unwrap(), &mut nav).unwrap();
-    // Without a table of contents, the first document is the one entry.
     assert!(
         nav.contains("<a href=\"text/c%201.xhtml\">A &amp; B</a>"),
         "{nav}"
@@ -118,7 +117,6 @@ fn two_files_of_one_name_give_an_error() {
     assert!(matches!(package.write(), Err(ConvertError::Corrupt(_))));
 }
 
-/// The system byte of "version made by" in each entry of the central directory.
 fn made_by_systems(bytes: &[u8]) -> Vec<u8> {
     bytes
         .windows(6)
@@ -129,9 +127,6 @@ fn made_by_systems(bytes: &[u8]) -> Vec<u8> {
 
 #[test]
 fn the_package_has_the_same_bytes_on_every_system() {
-    // The zip crate names the system of the computer that writes the file (DOS on Windows,
-    // Unix elsewhere). A package names Unix on every system, so that one book gives the
-    // same bytes on Windows, macOS, and Linux.
     let package = Package {
         opf_name: "content.opf".into(),
         items: vec![Item {

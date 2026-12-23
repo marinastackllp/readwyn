@@ -1,18 +1,10 @@
-//! The memory of the cap of a large fetched cover: a cover over the cap whose decode
-//! in full would take more than `MAX_DECODE_BYTES` decodes at a reduced size (a JPEG at
-//! 1/2, 1/4, or 1/8 of its size). A JPEG of 8000 x 8000 pixels took 355 MiB when it decoded
-//! in full.
-//!
-//! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
-//! test only: another test that runs at the same time would count too.
+//! Keep this one test only: the allocator counts the bytes of each test that runs at the same time.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ryn_metadata::{Cover, MAX_COVER_SIDE, cap_cover};
 
-/// The global allocator of this binary: the system allocator, and the bytes that are
-/// allocated now and at most.
 struct Counting;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -64,8 +56,7 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// The most bytes that the cap of the cover may allocate on top of its file: one decode in
-/// full of the RGB pixels takes 192 MB.
+/// One decode in full takes 192 MB.
 const MAX_CAP_BYTES: usize = 100 << 20;
 
 #[test]

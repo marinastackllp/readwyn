@@ -1,15 +1,7 @@
-//! The reader apps of [`Server`]: the OPDS catalogue, its address, and its apps.
-
 use super::*;
 
 impl Server {
-    /// Starts the OPDS catalogue on the configured address and port again, or stops it.
-    /// It listens only while Readwyn server and "Share with reader apps" are on, while
-    /// this process holds the libraries, and while sharing does not pause. When it starts,
-    /// it opens the store of each library in the background, so the first request of a
-    /// reader app does not wait for it.
     pub fn restart_opds(self: &Arc<Self>) {
-        // The connections of the old listener end at their next request.
         let generation = self.opds_generation.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(listening) = self.opds.lock().take() {
             listening.stop();
@@ -56,9 +48,6 @@ impl Server {
         let flag = stop.clone();
         let server = self.clone();
         let waiting = self.opds_waiting.clone();
-        // The accept loop reads nothing: each connection gets its thread at once, and a
-        // connection over the limit of those that wait closes the one that waited
-        // longest.
         let thread = thread::Builder::new()
             .name("ryn-opds".into())
             .spawn(move || {
@@ -67,7 +56,7 @@ impl Server {
                         break;
                     }
                     let Ok(stream) = stream else {
-                        // For example, no file descriptor is free: wait, do not spin.
+                        // For example, no file descriptor is free: do not spin.
                         thread::sleep(std::time::Duration::from_millis(50));
                         continue;
                     };
@@ -83,8 +72,8 @@ impl Server {
                         .spawn(move || crate::opds::serve(server, stream, generation, ticket));
                 }
             });
-        // The first request of a reader app opens the store of each library (60,000
-        // books: about 300 ms in a VM). Do that now, in the background.
+        // Opens the store of each library, so the first request of a reader app does not wait for
+        // it (60,000 books: about 300 ms in a VM).
         let core = self.core.clone();
         let _ = thread::Builder::new()
             .name("ryn-opds-warm".into())
@@ -109,9 +98,6 @@ impl Server {
         self.opds.lock().as_ref().and_then(Listening::tcp_address)
     }
 
-    /// A place of a connection of the catalogue that signed in as reader app `app`, if
-    /// one is free: one of the [`crate::opds::MAX_CONNECTIONS`] places, and one of the
-    /// [`crate::opds::MAX_CONNECTIONS_PER_APP`] places of the app.
     pub fn opds_place(&self, app: &str) -> Option<crate::opds::OpdsPlace> {
         let of_app = crate::limits::KeyPlace::take(
             &self.opds_by_app,
@@ -126,8 +112,6 @@ impl Server {
         self.opds_generation.load(Ordering::SeqCst)
     }
 
-    /// True while the catalogue answers: both settings are on and this process holds the
-    /// libraries. A connection that a reader app keeps open ends when this turns false.
     pub fn catalogue_open(&self) -> bool {
         let config = self.config();
         config.enabled && config.opds && self.holds_libraries()
@@ -146,8 +130,6 @@ impl Server {
         let config = self.config();
         let bound = self.opds_address();
         let listening = bound.is_some();
-        // The port that the catalogue holds: the setting, or the free port that the
-        // system gave for the setting 0.
         let port = bound.map_or(config.opds_port, |a| a.port());
         let networks = if listening {
             config::networks()
@@ -170,14 +152,10 @@ impl Server {
         }
     }
 
-    /// True if the catalogue answers a request with the `Host` header `host`
-    /// (`opds::names::host_allowed`).
     pub fn opds_host_allowed(&self, host: Option<&str>) -> bool {
         crate::opds::names::host_allowed(host, &self.config.lock().opds_names)
     }
 
-    /// Stores the other names of this Mac that the catalogue answers. The next request
-    /// uses them: the catalogue does not restart.
     pub fn set_reader_app_names(self: &Arc<Self>, names: &[String]) -> ApiResult<()> {
         let names = crate::opds::names::clean_names(names)?;
         self.change_config(|config| config.opds_names = names)?;
@@ -185,7 +163,6 @@ impl Server {
         Ok(())
     }
 
-    /// Stores "Share with reader apps (OPDS)" and opens or closes the catalogue.
     pub fn set_reader_app_sharing(self: &Arc<Self>, on: bool) -> ApiResult<()> {
         self.change_config(|config| config.opds = on)?;
         self.restart_opds();
@@ -227,7 +204,6 @@ impl Server {
         result
     }
 
-    /// Removes reader app `id`: its next request gets HTTP 401.
     pub fn remove_reader_app(&self, id: &str) -> ApiResult<()> {
         let result = self.reader_apps.lock().remove(id);
         self.changed();

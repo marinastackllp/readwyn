@@ -1,6 +1,3 @@
-//! A read of the device database writes nothing to the Kobo: no checkpoint, no removal,
-//! and no new file.
-
 use super::*;
 use crate::test_state::{change_in_wal, kobo_files};
 use ryn_fixtures::kobo::{KoboBook, write_device};
@@ -17,7 +14,6 @@ fn device() -> (tempfile::TempDir, KoboDevice) {
     (root, device)
 }
 
-/// A book row that the Kobo added in its `-wal` file.
 const BOOK_IN_THE_WAL: &str = "INSERT INTO content (ContentID, ContentType, MimeType, Title,
     Attribution, ___UserID) VALUES ('file:///mnt/onboard/Books/C - D.kepub.epub', 6,
     'application/epub+zip', 'D', 'C', '')";
@@ -33,7 +29,6 @@ fn a_read_of_a_database_with_changes_in_its_wal_file_changes_no_file_of_the_kobo
         .into_iter()
         .map(|b| b.title)
         .collect();
-    // The read sees the change of the `-wal` file.
     assert_eq!(titles, ["B", "D"]);
     device.layout().unwrap();
     device.read_collections().unwrap();
@@ -53,7 +48,6 @@ fn a_read_of_a_clean_database_makes_no_file_on_the_kobo() {
         )
         .unwrap();
     assert_eq!(books, 1);
-    // No `-wal` or `-shm` file while the connection is open either.
     assert_eq!(kobo_files(&device), before);
     drop(conn);
     assert_eq!(kobo_files(&device), before);
@@ -66,9 +60,6 @@ fn a_connection_for_reading_cannot_write() {
     assert!(conn.execute("DELETE FROM content", []).is_err());
 }
 
-/// A `-journal` file whose end names a super-journal: after a rollback, SQLite deletes the
-/// file of that name, also a file outside the device. The read refuses the database with
-/// the message of a database that does not read, and the file stays.
 #[test]
 fn a_journal_that_names_a_super_journal_is_refused_and_the_named_file_stays() {
     let root = tempfile::tempdir().unwrap();

@@ -2,9 +2,6 @@
 
 use libfuzzer_sys::fuzz_target;
 
-/// The objects of a one-page PDF whose page has a simple font (`/F1`), a composite font
-/// with a ToUnicode CMap (`/F2`), an image XObject (`/Im`), and a form XObject (`/Fm`).
-/// Object 4, the content stream, follows.
 const HEAD: &[u8] = b"%PDF-1.4\n\
 1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
 2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >> endobj\n\

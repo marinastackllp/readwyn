@@ -1,7 +1,3 @@
-// The answer of a typed call and the answer of `PutFile` carry no body. A server that
-// announces a body of 1 GiB there does not make this Mac read or wait for it: the call
-// fails from the announced length.
-
 use std::io::{BufReader, BufWriter, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
@@ -11,7 +7,6 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::files;
 use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// Writes the header of a frame that announces a body of `body_len` bytes, and no body.
 fn announce(write: &mut impl Write, header: &Reply, body_len: u64) -> std::io::Result<()> {
     let json = serde_json::to_vec(header).map_err(std::io::Error::other)?;
     write.write_all(&(json.len() as u32).to_be_bytes())?;
@@ -20,8 +15,6 @@ fn announce(write: &mut impl Write, header: &Reply, body_len: u64) -> std::io::R
     write.flush()
 }
 
-/// Lets the Mac in, then answers each call with a header that announces 1 GiB of body,
-/// and holds the connection open. A check of a stalled connection gets the proof only.
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(20)))?;
     let (read, write) = crate::fake::tls(stream, "big")?;
@@ -62,8 +55,7 @@ fn pool() -> Pool {
     )
 }
 
-/// Runs `call` on a thread and gives its result if it comes within 3 s: less than the
-/// stall time of a connection (4 s), so a call that waits for the body does not end.
+/// Less than the stall time of a connection (4 s), so a call that waits for the body does not end.
 fn within_3_s<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {

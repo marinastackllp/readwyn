@@ -1,8 +1,3 @@
-//! The bookmarks of the reader: the button and ⌘D, the ribbon on the page or at the place
-//! of the column, the tabs of the contents panel, and a place that survives a new layout.
-//!
-//! The keyboard and a screen reader on the bookmark button and the tab Bookmarks.
-
 use crate::common;
 
 use common::*;
@@ -77,8 +72,6 @@ fn command_d_sets_a_bookmark_and_removes_it() {
     assert!(marks(&view, vcx).is_empty());
 }
 
-/// In a spread, a bookmark marks the left page: the page of the stored reading position
-/// and of the footer. Its ribbon stands 56 px from the right edge of that page.
 #[test]
 fn a_spread_marks_its_left_page() {
     let mut cx = TestAppContext::single();
@@ -150,8 +143,6 @@ fn the_panel_lists_the_bookmarks_and_a_click_goes_to_one() {
     assert!(vcx.debug_bounds("bookmark-list").is_some());
 }
 
-/// Each row has its quiet × at all times, inside the row at its bottom right
-/// (`ReaderBookmarks.dc.html`, `.bmk .x`), without the pointer over it.
 #[test]
 fn each_row_has_its_remove_button_at_all_times() {
     let mut cx = TestAppContext::single();
@@ -326,8 +317,6 @@ fn the_column_marks_the_top_of_the_view_and_the_ribbon_moves_with_its_line() {
     );
 }
 
-/// On a spread of two pages, Add bookmark marks the page of the caret line, which the app
-/// says, not the start of the first page.
 #[test]
 fn a_bookmark_marks_the_page_of_the_caret_of_the_screen_reader() {
     let mut cx = TestAppContext::single();
@@ -353,9 +342,6 @@ fn a_bookmark_marks_the_page_of_the_caret_of_the_screen_reader() {
     );
 }
 
-/// The drawn texts of a bookmark row (the chapter, the page, the passage, the date) are
-/// hidden, and the row names them. As loose labels, Orca reads them all before the focused
-/// row.
 #[test]
 fn the_drawn_texts_of_a_bookmark_row_are_no_loose_labels() {
     let mut cx = TestAppContext::single();
@@ -378,8 +364,6 @@ fn the_drawn_texts_of_a_bookmark_row_are_no_loose_labels() {
     assert!(loose.is_empty(), "{loose:?}");
 }
 
-/// The next row takes the place of a removed one: the second click of a double click on
-/// its × does not remove that bookmark too, and it does not open it.
 #[test]
 fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one() {
     let mut cx = TestAppContext::single();
@@ -400,8 +384,6 @@ fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one() {
     );
 }
 
-/// A row of the bookmarks keeps the passage and the date apart. After a removal, the focus
-/// goes to the next bookmark, and a status says that the bookmark went.
 #[test]
 fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
     let mut cx = TestAppContext::single();
@@ -418,7 +400,6 @@ fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
     let row = nodes.values().find(|n| {
         n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Chapter 1, "))
     });
-    // The passage ends with the keys that reach the remove button of the row.
     let description = row.and_then(|n| n.description()).unwrap_or_default();
     assert!(
         description.starts_with("Some discouragement. ")
@@ -435,8 +416,6 @@ fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
         "the next bookmark has the focus: {focus:?}"
     );
     assert!(live_statuses(vcx).iter().any(|s| s == "Bookmark removed"));
-    // The remove button of the row with the focus names its bookmark. It shows while the
-    // focus or the pointer is in the row.
     update_reader(&view, vcx, |r, _, cx| {
         r.panels.bookmark_hover = Some("two".into());
         cx.notify();
@@ -459,7 +438,6 @@ fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
     update_reader(&view, vcx, |r, _, cx| r.remove_bookmark("two".into(), cx));
     settle(vcx);
     assert_eq!(focused(vcx), Some((Role::Tab, "Bookmarks".to_owned())));
-    // The tab says that the list is empty, and the status does not say it again.
     let said = live_statuses(vcx);
     assert!(said.iter().any(|s| s == "Bookmark removed"), "{said:?}");
     assert!(
@@ -468,7 +446,6 @@ fn a_removed_bookmark_gives_the_focus_to_the_next_one_and_says_that_it_went() {
     );
 }
 
-/// The tab Bookmarks of an empty list says in its description that the list is empty.
 #[test]
 fn the_empty_tab_of_the_bookmarks_says_that_it_is_empty() {
     let mut cx = TestAppContext::single();
@@ -487,8 +464,6 @@ fn the_empty_tab_of_the_bookmarks_says_that_it_is_empty() {
     );
 }
 
-/// On a spread of two pages, "Add bookmark" says the page that it marks: the page of the
-/// caret, else the first page of the spread.
 #[test]
 fn the_button_that_adds_a_bookmark_says_its_page() {
     let mut cx = TestAppContext::single();
@@ -505,8 +480,6 @@ fn the_button_that_adds_a_bookmark_says_its_page() {
     assert_eq!(button.description(), Some("Marks page 2"));
 }
 
-/// A bookmark row says the keys that reach Remove after it, and the menu key goes to
-/// Remove.
 #[test]
 fn a_bookmark_row_says_how_to_reach_remove_and_the_menu_key_goes_there() {
     let mut cx = TestAppContext::single();

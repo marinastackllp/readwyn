@@ -1,30 +1,22 @@
-//! The speech checks (`tools/linux-driver/speech/checks.json`): a fixed sequence of keys from
-//! the start state of a task, and what Orca must say, must not say, or may say only once after
-//! a step. A check tests one behavior of the app with the real Orca, without an agent.
-
 use serde_json::Value;
 
 use crate::incus::Result;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
-    /// Keys or chords, one after the other (xdotool names).
     Key(Vec<String>),
-    /// A text, each character one key press.
     Type(String),
-    /// Seconds without a key.
+    /// In seconds.
     Wait(u32),
-    /// One key, pressed again until Orca says `to`, at most `max` times: a path that a new
-    /// Tab stop does not break. `{"seek": "Tab", "to": "Sync push button"}` presses Tab until
-    /// Orca says the target, at most `max` times ([`SEEK_MAX`] by default, 60 at most), and
-    /// the step must say the target.
-    Seek { key: String, to: String, max: u32 },
+    Seek {
+        key: String,
+        to: String,
+        max: u32,
+    },
 }
 
-/// The most presses of a seek step without its own `max`.
 pub const SEEK_MAX: u32 = 30;
 
-/// True if the speech `said` holds the target `to` of a seek step.
 pub fn found(to: &str, said: &[String]) -> bool {
     said.iter().any(|t| t.contains(to))
 }
@@ -32,20 +24,15 @@ pub fn found(to: &str, said: &[String]) -> bool {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Step {
     pub action: Action,
-    /// Texts that the speech of the step must hold.
     pub says: Vec<String>,
-    /// Texts that the speech of the step must not hold.
     pub not: Vec<String>,
-    /// Texts that the speech of the step may hold at most once.
     pub once: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Check {
     pub id: String,
-    /// The task whose start state (home, setup, device, arguments of the app) the check uses.
     pub task: String,
-    /// The cause that the check tests, with the findings that showed it.
     pub cause: String,
     pub steps: Vec<Step>,
 }
@@ -111,7 +98,6 @@ fn step(value: &Value, id: &str) -> Result<Step> {
     })
 }
 
-/// The checks of a JSON list.
 pub fn parse(json: &str) -> Result<Vec<Check>> {
     let value: Value = serde_json::from_str(json).map_err(|e| format!("checks: {e}"))?;
     let items = value.as_array().ok_or("checks: no list")?;
@@ -146,8 +132,6 @@ pub fn parse(json: &str) -> Result<Vec<Check>> {
     Ok(checks)
 }
 
-/// The faults of one step: each text that is missing, each text that Orca must not say, and
-/// each text that Orca said more than once. Empty if the step passes.
 pub fn judge(step: &Step, said: &[String]) -> Vec<String> {
     let all = said.join("\n");
     let mut faults = Vec::new();

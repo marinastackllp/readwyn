@@ -1,10 +1,3 @@
-//! The automated realism checks of the scene besides the score of the vision model: no
-//! object floats, and the floor is darker at its foot; no two neighbouring boards, planks,
-//! or books have the same texture placement; the edges do not shimmer in a slow camera
-//! move. Offscreen renders open no window, so these tests run on the host.
-//!
-//! Set `RYN_REALISM_OUT` to a folder to keep the images of the tests as PNG files.
-
 use std::collections::HashMap;
 
 use ryn_api::{BookId, Genre, Library3dBook, Rgb, SeriesRef};
@@ -64,16 +57,13 @@ fn library(n: usize) -> Library3d {
     Library3d::new(books(n), Tier::for_count(n))
 }
 
-/// One library of each tier: the reading nook, the home library, the gallery library, and
-/// the grand hall (with 6,000 books, the side tables of its rooms have other sizes than with
-/// 10,000).
+/// With 6,000 books, the side tables of the hall have other sizes than with 10,000.
 const TIERS: [usize; 5] = [22, 600, 3_000, 6_000, 10_000];
 
 type Tri = [[f32; 3]; 3];
 
 struct Surfaces {
     tris: Vec<Tri>,
-    /// The thing of each triangle (`usize::MAX`: none).
     owner: Vec<usize>,
     material: Vec<usize>,
     cells: HashMap<(i32, i32), Vec<u32>>,
@@ -104,8 +94,7 @@ impl Surfaces {
             cells: HashMap::new(),
         };
         for (i, m) in t.meshes.iter().enumerate() {
-            // What the bake does not see holds nothing up: the decals, the glass, the glow
-            // of a lamp.
+            // Decals, glass, and the glow of a lamp hold nothing up.
             if m.bake_hidden {
                 continue;
             }
@@ -118,7 +107,6 @@ impl Surfaces {
     }
 
     fn add(&mut self, tri: Tri, owner: usize, material: usize) {
-        // A triangle seen from above with no area (a wall) holds nothing up.
         let [a, b, c] = tri;
         let area = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
         if area.abs() < 1e-9 {
@@ -150,7 +138,6 @@ impl Surfaces {
                 let d = (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]);
                 let u = ((x - a[0]) * (c[2] - a[2]) - (z - a[2]) * (c[0] - a[0])) / d;
                 let v = ((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) / d;
-                // A point on an edge counts.
                 let e = -1e-4;
                 if u < e || v < e || u + v > 1.0 - e {
                     return None;
@@ -178,19 +165,15 @@ impl Surfaces {
     }
 }
 
-/// A thing that stands is afloat if no surface lies within this distance under its bottom.
-/// The prototype allows 1 cm: a table lamp 1 cm over its table and a cup 5 mm over its
-/// saucer passed it, and both gaps show.
+/// In metres. With 1 cm, a table lamp 1 cm over its table and a cup 5 mm over its saucer passed,
+/// and both gaps show.
 const FLOAT_GAP: f32 = 0.004;
 
-/// The bottom of a thing: its vertices up to this height over its lowest point. The lower
-/// edge of a cushion that leans on the back of a sofa hangs over the gap behind the seat; a
-/// little higher up, the cushion rests on the seat.
+/// The lower edge of a cushion on a sofa hangs over the gap behind the seat: it rests on the seat a
+/// little higher up.
 const FOOT: f32 = 0.02;
 
-/// A thing whose lowest point lies in something else does not float either: a plant set
-/// into the soil of its pot (6 mm), a leg through a rug (1 cm), a cushion pressed into the
-/// seat of an armchair (6 cm).
+/// A plant stands 6 mm in its soil, a leg 1 cm in a rug, a cushion 6 cm in the seat of an armchair.
 const EMBED: f32 = 0.1;
 
 #[test]
@@ -346,7 +329,6 @@ impl Occluders {
         let len = dot(d, d).sqrt();
         let dir = d.map(|v| v / len);
         let end = len - 0.01;
-        // The cells along the ray (Amanatides and Woo).
         let mut c = o.map(|v| (v / OCCLUDER_CELL).floor() as i32);
         let step = dir.map(|v| if v >= 0.0 { 1 } else { -1 });
         let delta = dir.map(|v| (OCCLUDER_CELL / v).abs());
@@ -408,7 +390,6 @@ fn hull(mut pts: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
     h
 }
 
-/// The distance from `p` to the convex polygon `h` (counter-clockwise): negative inside.
 fn distance(h: &[[f32; 2]], p: [f32; 2]) -> f32 {
     if h.len() < 3 {
         return h
@@ -440,8 +421,6 @@ fn save(image: &Image, name: &str) {
     }
 }
 
-/// The camera of a fixed view of the realism checks (`crates/ryn-scene3d/realism/views.json`):
-/// level, with a pitch up to 0.4 rad as a shift of the lens.
 fn view_camera(lib: &Library3d, name: &str) -> Camera {
     let pose = lib.layout.view(name).expect("a fixed view");
     Camera {
@@ -475,9 +454,6 @@ fn median(mut v: Vec<f32>) -> f32 {
     v[v.len() / 2]
 }
 
-/// The pixels of a fixed view where the camera sees the floor at the foot of a thing that
-/// stands on a floor (within 4 cm of the edges of its feet), and the floor around it (20 to
-/// 35 cm from the hull of the whole thing).
 struct Zones {
     name: String,
     inner: Vec<(u32, u32)>,
@@ -508,9 +484,7 @@ fn contact_zones(lib: &Library3d, camera: Camera, (w, h): (u32, u32)) -> Vec<Zon
             .flatten()
             .filter(|p| p[1] <= y0 + 0.02)
             .any(|&p| camera.project(p, w, h).is_some_and(|q| inside(q, 20.0)));
-        // Only the things on a floor or a rug: on a shelf, the back of the bay is darker
-        // than its front whatever stands there. A rug lies flat: it casts no contact
-        // shadow.
+        // Not on a shelf: the back of a bay is darker than its front whatever stands there.
         let on_floor = || {
             tris.iter()
                 .flatten()
@@ -624,11 +598,8 @@ fn contact_ratio(image: &Image, z: &Zones) -> f32 {
     m(&z.inner) / m(&z.outer).max(1.0)
 }
 
-/// The floor at the foot of a thing is at least this much darker than the floor around it.
-/// Measured in the reading corners of the home library and the gallery library, by day and
-/// at dusk: the chairs, the side tables, the plants, the bookcase, the ladder, and the bays
-/// 0.004 to 0.84; a floor lamp with the faint contact shadow of before 0.90 to 1.02, which
-/// read as a lamp set on the floor, not standing on it (now 0.76 to 0.83).
+/// Measured: 0.004 to 0.84 at the foot of the things, and 0.90 to 1.02 at a floor lamp whose
+/// contact shadow is too faint.
 const CONTACT: f32 = 0.9;
 
 #[test]
@@ -714,8 +685,6 @@ fn board_faces(t: &Traced) -> Vec<Face> {
     faces
 }
 
-/// Two texture placements are the same if they differ by less than this in u and in v (in
-/// units of the texture, which repeats), as in the prototype.
 const SAME_PLACEMENT: f32 = 0.02;
 
 fn same_placement(a: [f32; 2], b: [f32; 2]) -> bool {
@@ -725,10 +694,6 @@ fn same_placement(a: [f32; 2], b: [f32; 2]) -> bool {
     })
 }
 
-/// No two touching boards show the same part of the wood: of their faces that look the same
-/// way and touch (within 2 mm), no two show the same part of the texture (the texture
-/// coordinates of each corner the same). A run of shelves, sides, stiles, or legs with one
-/// placement would show the same figure of the photo again and again.
 #[test]
 fn no_two_touching_boards_share_a_texture_placement() {
     for n in TIERS {
@@ -791,10 +756,6 @@ fn no_two_touching_boards_share_a_texture_placement() {
     }
 }
 
-/// No two books side by side on a shelf have the same texture placement: the seed of the
-/// instance (`SpineStyle::seed`, bits 24 to 31 of `style`) places the noise of the book (the
-/// grain of the cover, the tone of the pages, the wear) in the noise texture; no two of the
-/// 256 seeds place it within 0.02 of each other.
 #[test]
 fn no_two_neighbouring_books_share_a_texture_placement() {
     for n in TIERS {
@@ -827,7 +788,6 @@ fn fract(x: f32) -> f32 {
     x - x.floor()
 }
 
-/// The hash of the plank shader (`hash21` in `crates/ryn-render3d/shaders/scene.metal`).
 fn hash21(p: [f32; 2]) -> f32 {
     let p3 = [
         fract(p[0] * 0.1031),
@@ -839,10 +799,6 @@ fn hash21(p: [f32; 2]) -> f32 {
     fract((p3[0] + p3[1]) * p3[2])
 }
 
-/// A plank of a floor (`Planks` of `ryn-render3d`), as the plank shader (`plank_at`) lays
-/// it: its row and its index in the row, where it starts along u (metres), its length, and
-/// its texture placement: the offset across and along the grain (in units of the texture)
-/// and whether its wood is mirrored.
 #[derive(Clone, Copy, Debug)]
 struct Plank {
     row: i32,
@@ -906,14 +862,10 @@ fn plank_floors(n: usize) -> Vec<Planks> {
     out
 }
 
-/// The CPU copy of the plank layout above is the plank shader: a floor of planks with an
-/// emissive texture that encodes its texture coordinates, seen from above, shows at each
-/// pixel the texture coordinates that the copy gives for its point of the floor.
 #[test]
 fn the_planks_of_the_test_are_the_planks_of_the_shader() {
     let planks = plank_floors(22)[0];
-    // Red: 0.05 + 0.65 × u, green: the same of v, in linear values, below the shoulder of the
-    // tone map.
+    // The values stay below the shoulder of the tone map.
     let n = 256u32;
     let mut rgba = Vec::new();
     for y in 0..n {
@@ -1003,8 +955,6 @@ fn the_planks_of_the_test_are_the_planks_of_the_shader() {
             let s = -camera.position[1] / d[1];
             let p = [0, 1, 2].map(|k| camera.position[k] + d[k] * s);
             let (pl, uv) = plank_at(&planks, [p[0], p[2]]);
-            // Not near the edge of a plank (the groove, the samples of the next plank), and
-            // not near the seam of the texture, where its filter mixes both ends.
             let local = [p[0] - pl.start, p[2] - pl.row as f32 * planks.width];
             let edge = local[0]
                 .min(pl.length - local[0])
@@ -1032,8 +982,8 @@ fn the_planks_of_the_test_are_the_planks_of_the_shader() {
             }
         }
     }
-    // A plank whose hash lies within the precision of a float of a step of `fract` can take
-    // the other side of the step in the shader: one plank of the 82 in view.
+    // A hash within the precision of a float of a step of `fract` can fall on its other side in the
+    // shader: one plank of 82.
     let planks_seen = by_plank.values().filter(|(n, _)| *n >= 5).count();
     let wrong = by_plank
         .values()
@@ -1080,13 +1030,8 @@ fn no_two_neighbouring_planks_share_a_texture_placement() {
     }
 }
 
-/// The flicker of the edges of a slow, even pan: the camera turns by `step` radians a frame
-/// for `frames` frames; at the pixels on an edge (a step of the luminance of more than 24 of
-/// 255 between the pixels on both sides), the second difference over time of each pixel
-/// (the change from frame to frame, less the change of the frame before). An edge that
-/// moves smoothly changes its pixels by the same amount each frame (a second difference
-/// near 0); an edge that jumps from pixel to pixel, or a highlight that sparkles, flickers.
-/// Gives the number of samples, their mean, and their 99th percentile, in steps of 255.
+/// The second difference over time: an edge that moves evenly gives about 0, an edge that jumps
+/// from pixel to pixel does not.
 fn shimmer(
     r: &mut Renderer,
     camera: Camera,
@@ -1148,28 +1093,10 @@ fn fonts() -> SpineFonts {
     )
 }
 
-/// The limits of the flicker of the edges in a slow pan (see [`shimmer`]), in steps of 255:
-/// the mean and the 99th percentile. Measured at 480 × 300 with a turn of a fifth of a
-/// pixel a frame (by day; at dusk all values are lower):
-///
-/// | Settings | Shelves and the ladder of 1,200 books | A near shelf of 200 books |
-/// |---|---|---|
-/// | The app (4× MSAA, the lens) | 7.3, 42 | 5.6, 32 |
-/// | 4× MSAA, no softness and no bloom of the lens | 10.3, 64 | 8.4, 56 |
-/// | 1× MSAA | 15.5, 122 | 11.2, 104 |
-/// | 1× MSAA, no softness of the lens | 18.2, 170 | |
-/// | A still camera | 0.1, 0.8 | 0.2, 0.9 |
-///
-/// The limits lie about half way from the app to the aliased picture of 1× MSAA. The
-/// prototype measured 8.9 and 66 with 4× MSAA and 18.4 and 162 without, on the gallery of
-/// the hall of 60,000 books.
+/// In steps of 255, between the app (7.3 and 42) and the aliased picture of 1× MSAA (15.5 and 122).
 const SHIMMER_MEAN: f32 = 10.0;
 const SHIMMER_P99: f32 = 75.0;
 
-/// The edges of the shelves, the books, and the rails do not shimmer in a slow, even pan:
-/// the flicker of their pixels stays under the limits, with the settings of the app at its
-/// full quality. The same pan with 1× MSAA and no softness of the lens goes over both
-/// limits (the measure sees aliasing), and a still camera gives no flicker.
 #[test]
 fn the_edges_do_not_shimmer_in_a_slow_pan() {
     for (n, view, fov) in [(1_200, "ladder", 55.0f32), (200, "shelf", 44.0)] {
@@ -1188,8 +1115,7 @@ fn the_edges_do_not_shimmer_in_a_slow_pan() {
         };
         r.render_image_settled(&first, size.0, size.1)
             .expect("render");
-        // The exposure of the first frame holds over the pan: the metering of the picture
-        // would change it a little from frame to frame.
+        // The metering would change the exposure a little from frame to frame.
         let app = r.settings();
         let app = Settings {
             exposure: app.exposure * r.view_metering().1,

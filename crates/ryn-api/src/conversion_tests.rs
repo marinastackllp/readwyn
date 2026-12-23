@@ -19,7 +19,6 @@ fn a_failure_and_a_note_are_codes_in_kebab_case_with_their_values() {
     );
 }
 
-/// A code of a newer version reads, and shows a general message.
 #[test]
 fn a_code_of_a_newer_version_shows_a_general_message() {
     let failure: ConversionFailure =
@@ -32,7 +31,6 @@ fn a_code_of_a_newer_version_shows_a_general_message() {
     assert_eq!(note.message(), ryn_text::text!("conversion-note-other"));
 }
 
-/// Each code has a message of its own with its values: none shows the id of a message.
 #[test]
 fn each_code_shows_its_message_with_its_values() {
     let notes = [

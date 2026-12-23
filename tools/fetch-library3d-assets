@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Fills .tools/library3d/ with the assets of the 3D library prototype (prototypes/library-3d/):
-# photo textures, HDR skies, and glTF models. Every asset is CC0 (Poly Haven, polyhaven.com).
-# The files are not in git. The prototype loads them from /.tools/library3d/.
-#
-# Each line of the list below: the path under .tools/library3d/, the URL, the SHA-256, the
-# licence, and the page of the asset. Each download is checked against its SHA-256. A file that
-# is present and correct is kept.
-#
-#   tools/fetch-library3d-assets          downloads what is missing, then checks every file
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

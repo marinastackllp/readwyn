@@ -1,14 +1,10 @@
-# The setup of the build container. The driver runs it as root with bash. Each part checks
-# its result first, so a second run continues. __TOOLCHAIN__ is the version of Rust of this Mac.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 cloud-init status --wait >/dev/null 2>&1 || true
 
-# The compilers and the libraries of Linux that the desktop app links against, and Java
-# for epubcheck of the conversion tests. 7-Zip makes the CB7 files of the tests of
-# ryn-formats. The tests of espeak-ng take the build of the pinned version that the
-# driver makes after this script.
+# Java runs epubcheck in the conversion tests. 7-Zip makes the CB7 files of the tests of
+# `ryn-formats`.
 need=()
 for package in build-essential clang lld cmake nasm pkg-config git curl jq rsync zstd \
     locales ca-certificates libasound2-dev libdbus-1-dev libfontconfig-dev \
@@ -21,11 +17,8 @@ if ((${#need[@]})); then
     apt-get update -qq
     apt-get install -y -qq "${need[@]}" >/dev/null
 fi
-# Ubuntu names the program of 7-Zip `7z`. The tests call `7zz`.
 command -v 7zz >/dev/null || ln -sf "$(command -v 7z)" /usr/local/bin/7zz
 
-# Rust of the same version as this Mac, so that the lints of the two systems are the
-# same, with rustfmt and clippy.
 if [[ ! -x /root/.cargo/bin/rustup ]]; then
     curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none >/dev/null
 fi

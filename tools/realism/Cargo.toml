@@ -10,7 +10,6 @@ name = "ryn-realism"
 path = "src/main.rs"
 
 [dependencies]
-# The root of the repository of the run, not of the build.
 ryn-test-rules.workspace = true
 ryn-parse.workspace = true
 serde_json.workspace = true

@@ -1,20 +1,3 @@
-//! The file of Open English WordNet as the build of the index reads it: WN-LMF XML, plain
-//! or gzip, read as a stream with the bounds below.
-//!
-//! - [`read`] gives the lexical entries and the synsets of the English lexicons one by
-//!   one. It keeps no other part of the document in memory.
-//! - The reader reads no DTD and fetches nothing: the `DOCTYPE` is a name only, and a
-//!   `DOCTYPE` with declarations fails the read. It expands no entity other than the five
-//!   entities of XML and the character references.
-//! - Each event of the XML (a tag, or a piece of text) is at most [`ELEMENT_BYTES`], the
-//!   text of one element at most [`TEXT_BYTES`], an element at most [`DEPTH`] deep with at
-//!   most [`ATTRIBUTES`] attributes. The file is at most [`XML_BYTES`] after gzip, and at
-//!   most [`INFLATE_RATIO`] times the bytes of the download plus [`INFLATE_MARGIN`]. A
-//!   file over a bound fails the read.
-//! - A list of an element keeps at most its bound of items ([`PRONUNCIATIONS`],
-//!   [`FORMS`], [`SENSES`], [`LINKS`]); the reader reads past the others without keeping
-//!   them.
-
 use std::cell::Cell;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
@@ -26,72 +9,44 @@ use quick_xml::events::{BytesStart, Event};
 use ryn_api::fault::Fault;
 use ryn_text::text;
 
-/// The most bytes of one event of the XML that the reader takes: a tag with its
-/// attributes, or one piece of text. The longest tag of the real file (2026 edition) is
-/// under 700 bytes, and the longest text 511 bytes.
 pub(super) const ELEMENT_BYTES: u64 = 64 << 10;
 
-/// The most bytes of the text of one element (a definition, an example, a pronunciation),
-/// with its entities. The longest text of the real file is 511 bytes.
 pub(super) const TEXT_BYTES: usize = 64 << 10;
 
-/// The deepest nesting of elements. The real file nests 5 deep.
 pub(super) const DEPTH: usize = 32;
 
-/// The most attributes of one element. An element of the real file
-/// has at most 9. The reader unescapes each attribute, also one that it does not keep, so
-/// the bound also bounds the work of one start tag.
 pub(super) const ATTRIBUTES: usize = 64;
 
-/// The most bytes of the file after gzip. The real file is 88 MB.
 pub(super) const XML_BYTES: u64 = 1 << 30;
 
-/// The most bytes of XML that one byte of the download gives. The real file inflates
-/// about 8 times with gzip; a file of zeros inflates a thousand times.
+/// The real file inflates about 8 times with gzip; a file of zeros inflates a thousand times.
 pub(super) const INFLATE_RATIO: u64 = 100;
 
-/// The bytes of XML that a download may give over [`INFLATE_RATIO`] times its bytes
-/// (16 MiB). So a file of at most 16 MiB of XML never fails for its
-/// inflation, and a small download gives at most 16 MiB of XML more than the ratio allows.
-/// The real file does not need the margin: at each point of the stream, its XML is at most
-/// about 10 times the bytes of the download that the reader took.
+/// A file of at most 16 MiB of XML never fails for its inflation.
 pub(super) const INFLATE_MARGIN: u64 = 16 << 20;
 
-/// The most pronunciations of one lemma that the reader keeps. A lemma of the real file has
-/// at most 6.
 pub(super) const PRONUNCIATIONS: usize = 16;
 
-/// The most irregular forms of one entry that the reader keeps. An entry of the real file
-/// has at most 7.
 pub(super) const FORMS: usize = 64;
 
-/// The most senses of one entry that the reader keeps. An entry of the real file has at
-/// most 59 ("break", verb).
 pub(super) const SENSES: usize = 1000;
 
-/// The most `derivation` links of one sense that the reader keeps. A sense of the real file
-/// has at most 15.
 pub(super) const LINKS: usize = 64;
 
-/// The size of a read of the download.
 const BUFFER: usize = 1 << 20;
 
-/// A lexical entry of an English lexicon: one lemma in one part of speech.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(super) struct LexEntry {
-    /// `writtenForm` of the `Lemma`.
     pub word: String,
-    /// `partOfSpeech` of the `Lemma`: `n`, `v`, `a`, `s`, `r`, or another letter.
     pub pos: String,
     pub pronunciations: Vec<Pronunciation>,
-    /// `writtenForm` of each `Form`: the irregular forms ("gave" of "give").
     pub forms: Vec<String>,
     pub senses: Vec<LexSense>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(super) struct Pronunciation {
-    /// `US`, `GB`, or `None` for a pronunciation of every variety.
+    /// `None` for a pronunciation of every variety.
     pub variety: Option<String>,
     pub text: String,
 }
@@ -100,17 +55,13 @@ pub(super) struct Pronunciation {
 pub(super) struct LexSense {
     pub id: String,
     pub synset: String,
-    /// The targets of the `derivation` relations: the IDs of other senses.
     pub derived: Vec<String>,
 }
 
-/// A synset of an English lexicon, with the parts that an entry shows.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(super) struct Synset {
     pub id: String,
-    /// The first `Definition`.
     pub definition: Option<String>,
-    /// The first `Example`, without its `dc:source`.
     pub example: Option<String>,
 }
 
@@ -120,18 +71,12 @@ pub(super) enum Item {
     Synset(Synset),
 }
 
-/// The count of the bytes of the file, shared by the readers of the stream.
 #[derive(Default)]
 struct Counts {
-    /// The most bytes of XML: [`XML_BYTES`], or less in a test.
     xml_bytes: u64,
-    /// The bytes of the download that the reader took so far, before gzip.
     wire: Cell<u64>,
-    /// The bytes of XML that the parser took so far.
     read: Cell<u64>,
-    /// The bytes of XML that the parser took since the end of the last event.
     event: Cell<u64>,
-    /// The bound that the file passed, if any.
     refused: Cell<Option<Refusal>>,
 }
 
@@ -153,7 +98,6 @@ impl Refusal {
 }
 
 impl Counts {
-    /// The bound that the counts pass now, if any.
     fn over(&self) -> Option<Refusal> {
         let read = self.read.get();
         if read > self.xml_bytes {
@@ -171,7 +115,6 @@ impl Counts {
     }
 }
 
-/// A reader that counts the bytes that pass it: the bytes of the download, before gzip.
 struct Counted<R> {
     inner: R,
     counts: Rc<Counts>,
@@ -186,10 +129,6 @@ impl<R: Read> Read for Counted<R> {
     }
 }
 
-/// The XML as the parser takes it: it counts each byte that the parser consumes, and
-/// refuses more bytes when the counts pass a bound of the module. The parser consumes
-/// what it read of a buffer before it asks for the next one, so an event takes at most
-/// [`ELEMENT_BYTES`] and one buffer; [`read`] checks the size of each event at its end.
 struct Bounded<R> {
     inner: R,
     counts: Rc<Counts>,
@@ -209,7 +148,6 @@ impl<R: BufRead> BufRead for Bounded<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         if let Some(refusal) = self.counts.over() {
             self.counts.refused.set(Some(refusal));
-            // The read gives the message of the refusal, not this error of the parser.
             // Not UI text: the error that the parser carries.
             return Err(io::Error::other("a bound of the file"));
         }
@@ -228,9 +166,6 @@ impl<R: BufRead> BufRead for Bounded<R> {
     }
 }
 
-/// The message of a read error of the download: the message of the fault of the computer
-/// if the error is one, else `dict-wordnet-download-stopped`, and the words of the system
-/// go to the log. The download is a stream here, so it has no path.
 fn read_error(error: &io::Error) -> String {
     Fault::of_io(Path::new(""), error).map_or_else(
         || {
@@ -241,7 +176,6 @@ fn read_error(error: &io::Error) -> String {
     )
 }
 
-/// The message of an error of the parser.
 fn xml_error(error: &quick_xml::Error, counts: &Counts) -> String {
     if let Some(refusal) = counts.refused.get() {
         return refusal.message();
@@ -252,13 +186,11 @@ fn xml_error(error: &quick_xml::Error, counts: &Counts) -> String {
     }
 }
 
-/// `dict-wordnet-not-read`; the words of the XML reader go to the log.
 fn not_read(error: &str) -> String {
     log::warn!("the file of Open English WordNet: {error}");
     text!("dict-wordnet-not-read").to_owned()
 }
 
-/// The element of the document that the reader is in, as far as the entries need it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Place {
     Lexicon,
@@ -273,23 +205,16 @@ enum Place {
     Other,
 }
 
-/// The text of an element that the reader keeps: a pronunciation, a definition, or an
-/// example.
 struct Kept {
     text: String,
     variety: Option<String>,
 }
 
-/// The state of the reader in the document.
 #[derive(Default)]
 struct State {
-    /// The open elements, outermost first.
     open: Vec<Place>,
-    /// Whether the open lexicon is in English. `None` outside a lexicon.
     english: Option<bool>,
-    /// Whether the file had an English lexicon.
     any_english: bool,
-    /// Whether the root element ended.
     ended: bool,
     entry: Option<LexEntry>,
     sense: Option<LexSense>,
@@ -297,11 +222,6 @@ struct State {
     kept: Option<Kept>,
 }
 
-/// Reads the WN-LMF file `data` (XML, plain or gzip) and gives each lexical entry and each
-/// synset of an English lexicon to `each`, in the order of the file. It gives whether the
-/// file has an English lexicon. An error of `each` ends the read with that error. A file
-/// that starts with a web page (`ryn_http::is_web_page`) is the answer of the portal of a
-/// network in place of the server: the read fails with `fault-network-portal`.
 pub(super) fn read(
     data: &mut dyn Read,
     each: impl FnMut(Item) -> Result<(), String>,
@@ -309,7 +229,6 @@ pub(super) fn read(
     read_within(data, XML_BYTES, each)
 }
 
-/// [`read`] with `xml_bytes` in place of [`XML_BYTES`].
 fn read_within(
     data: &mut dyn Read,
     xml_bytes: u64,
@@ -327,7 +246,6 @@ fn read_within(
         },
     );
     let head = input.fill_buf().map_err(|e| read_error(&e))?;
-    // The portal of a network answers the download with its web page.
     if ryn_http::is_web_page(head) {
         return Err(Fault::NetworkPortal.message());
     }
@@ -375,10 +293,7 @@ fn read_within(
                 state.text(resolved.encode_utf8(&mut [0; 4]))?;
             }
             Event::DocType(doctype) => {
-                // A name and an address only: a DOCTYPE with an internal subset declares
-                // entities or elements, which the reader never reads.
                 if doctype.as_ref().contains(&b'[') {
-                    // The message of the build carries this error of the XML in English.
                     // Not UI text: the error of the XML.
                     return Err(not_read("the DOCTYPE has declarations"));
                 }
@@ -394,8 +309,6 @@ fn read_within(
     Ok(state.any_english)
 }
 
-/// The character of an entity reference: one of the five entities of XML, or a character
-/// reference. Any other entity fails the read: the reader reads no declaration of it.
 fn entity(reference: &quick_xml::events::BytesRef<'_>) -> Result<char, String> {
     if reference.is_char_ref() {
         return reference
@@ -418,8 +331,6 @@ fn entity(reference: &quick_xml::events::BytesRef<'_>) -> Result<char, String> {
     }
 }
 
-/// The values of the attributes `names` of `start`, in the order of `names`. It reads at
-/// most [`ATTRIBUTES`] attributes.
 fn attributes<const N: usize>(
     start: &BytesStart<'_>,
     names: [&str; N],
@@ -431,15 +342,15 @@ fn attributes<const N: usize>(
         }
         let attribute = attribute.map_err(|e| not_read(&e.to_string()))?;
         let key = attribute.key.as_ref();
-        // Decoded and unescaped, with its white space: `Attribute::unescape_value` of
-        // quick-xml 0.40 and later also normalizes the white space of the value.
+        // `Attribute::unescape_value` of quick-xml 0.40 and later also normalizes the white space
+        // of the value.
         let value = std::str::from_utf8(&attribute.value)
             .map_err(|e| quick_xml::Error::from(quick_xml::encoding::EncodingError::from(e)))
             .and_then(|value| quick_xml::escape::unescape(value).map_err(quick_xml::Error::from))
             .map_err(|e| not_read(&e.to_string()));
         let Some(slot) = names.iter().position(|name| name.as_bytes() == key) else {
-            // The value is checked also when the reader does not keep it: an entity that
-            // it does not know fails the read.
+            // An entity that the reader does not know fails the read, also in a value that it does
+            // not keep.
             value?;
             continue;
         };
@@ -449,7 +360,6 @@ fn attributes<const N: usize>(
 }
 
 impl State {
-    /// Whether the reader is in an English lexicon.
     fn in_english(&self) -> bool {
         self.english == Some(true)
     }

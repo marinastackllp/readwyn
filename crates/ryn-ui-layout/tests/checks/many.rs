@@ -1,9 +1,3 @@
-//! Many books at once: the selection in the grid and the list, the selection bar, and
-//! the edit details sheet for many books (`LibrarySelect.dc.html`,
-//! `EditDetailsMany.dc.html`).
-//!
-//! The keyboard and a screen reader on the selection, its bar, and Escape.
-
 use std::time::Duration;
 
 use crate::common;
@@ -42,7 +36,6 @@ fn cmd_click_shift_click_cmd_a_and_escape_select_books_in_the_grid() {
     let fourth = tile(vcx, 4);
     click(vcx, fourth, Modifiers::secondary_key());
     assert_eq!(selected(&view, vcx), 2);
-    // The bar sits 24 px over the foot of the window, in the middle of the library.
     let bar = bounds(vcx, "selection-bar");
     assert!((f(bar.bottom()) - (800. - 24.)).abs() < 0.5, "{bar:?}");
     let middle = 236. + (1280. - 236.) / 2.;
@@ -56,7 +49,6 @@ fn cmd_click_shift_click_cmd_a_and_escape_select_books_in_the_grid() {
             [2, 4, 5, 6, 7].map(BookId).to_vec()
         );
     });
-    // A selected tile sits on its `sel` ground, 8 px around it.
     let fifth = tile(vcx, 5);
     assert!(f(fifth.size.width) > 100., "{fifth:?}");
     vcx.simulate_keystrokes("escape");
@@ -205,12 +197,8 @@ fn a_switch_of_library_drops_the_selection_and_the_remove_alert() {
         assert!(v.selection().is_empty());
         assert!(!v.many_remove_open());
     });
-    // `debug_bounds` can keep the bounds of an earlier frame: the view state above is the
-    // check.
 }
 
-/// The note of "Number in order" names the order of the library before the box is
-/// ticked, without Undo; the ticked box is a change with Undo (`EditDetailsMany.dc.html`).
 #[test]
 fn the_note_of_number_in_order_shows_before_the_box_is_ticked() {
     let mut cx = TestAppContext::single();
@@ -237,8 +225,6 @@ fn the_note_of_number_in_order_shows_before_the_box_is_ticked() {
     });
     settle(vcx);
     assert!(vcx.debug_bounds("many-was Number").is_some());
-    // `debug_bounds` keeps the note of the frame before: the note shows only while the field
-    // has no "Was" line.
     update(&view, vcx, |v, _, _| {
         assert!(
             v.many_form_mut()
@@ -249,9 +235,6 @@ fn the_note_of_number_in_order_shows_before_the_box_is_ticked() {
     });
 }
 
-/// "Merge with other books…" of the "…" menu of a book (`EpubMergeStart.dc.html`): the
-/// library shows with that book selected, and the bar has the count, the hint, and Clear.
-/// A second book gives the bar of the selection.
 #[test]
 fn merge_with_other_books_shows_the_library_and_the_bar_with_the_hint() {
     let mut cx = TestAppContext::single();
@@ -280,16 +263,9 @@ fn merge_with_other_books_shows_the_library_and_the_bar_with_the_hint() {
     click(vcx, fourth, Modifiers::secondary_key());
     assert_eq!(selected(&view, vcx), 2);
     assert!(vcx.debug_bounds("selection-bar").is_some());
-    // `debug_bounds` keeps the hint of the frame before: the bar draws the hint only while
-    // the view state shows it.
     assert!(!view.read_with(vcx, |v, _| v.state.selection_shows_merge_hint()));
 }
 
-/// The note of "Number in order" wraps in its column, before and after the box is ticked
-/// (`EditDetailsMany.dc.html`, `EditDetailsManySeries.dc.html`): "1 to 12, in the order of
-/// the library: Last read, Newest" / "first". In the eighth capture check the app cut the
-/// note on one line ("… Last read, Newest fi"), and every row under it stood 15 px higher
-/// than on the board. With the box ticked, Undo stays at the end of the row.
 #[test]
 fn the_note_of_number_in_order_wraps_in_its_column() {
     let mut cx = TestAppContext::single();
@@ -316,8 +292,6 @@ fn the_note_of_number_in_order_wraps_in_its_column() {
     let sheet = bounds(vcx, "many-sheet");
     let note = bounds(vcx, "many-number-note");
     assert!(note.right() <= sheet.right(), "{note:?} leaves {sheet:?}");
-    // The letters of these tests are 0.6 em wide: the note of 60 letters at 12 px does not
-    // fit the column on one line, so it takes two lines of 16 px.
     assert!(f(note.size.height) >= 32., "one line: {note:?}");
     update(&view, vcx, |v, _, cx| {
         v.many_form_mut().unwrap().number_in_order = true;
@@ -327,7 +301,6 @@ fn the_note_of_number_in_order_wraps_in_its_column() {
     let was = bounds(vcx, "many-was Number");
     assert!(was.right() <= sheet.right(), "{was:?} leaves {sheet:?}");
     assert!(f(was.size.height) >= 32., "one line: {was:?}");
-    // Undo stays whole at the end of the row, in the middle of the two lines.
     let undo = bounds(vcx, "many-undo Number");
     assert!(
         (f(undo.right()) - f(was.right())).abs() < 0.5,
@@ -339,7 +312,6 @@ fn the_note_of_number_in_order_wraps_in_its_column() {
     );
 }
 
-/// ⌘A said nothing: the count of the selection is spoken.
 #[test]
 fn the_count_of_the_selection_is_spoken() {
     let mut cx = TestAppContext::single();
@@ -353,9 +325,6 @@ fn the_count_of_the_selection_is_spoken() {
     );
 }
 
-/// With two books selected, the key of the menu of a book gives the focus to the actions of
-/// the selection, and their bar says what it acts on. It does not open the page of one book
-/// with a menu for that book alone, which ends the selection.
 #[test]
 fn the_key_of_the_menu_with_books_selected_goes_to_the_actions_of_the_selection() {
     let mut cx = TestAppContext::single();
@@ -382,8 +351,6 @@ fn the_key_of_the_menu_with_books_selected_goes_to_the_actions_of_the_selection(
     );
 }
 
-/// In "Add to shelf" of the selection, a shelf says whether it has some of the books, all
-/// of them, or none, and a new shelf says that it took the books.
 #[test]
 fn the_shelves_of_the_selection_say_their_state_and_a_new_shelf_is_said() {
     let mut cx = TestAppContext::single();
@@ -418,7 +385,6 @@ fn the_shelves_of_the_selection_say_their_state_and_a_new_shelf_is_said() {
     );
 }
 
-/// Escape drops the selection, and a status says "Selection cleared".
 #[test]
 fn escape_says_that_the_selection_is_cleared() {
     let mut cx = TestAppContext::single();
@@ -447,7 +413,6 @@ fn escape_says_that_the_selection_is_cleared() {
     );
 }
 
-/// Escape without a selection says nothing.
 #[test]
 fn escape_without_a_selection_says_nothing() {
     let mut cx = TestAppContext::single();
@@ -462,8 +427,6 @@ fn escape_without_a_selection_says_nothing() {
     );
 }
 
-/// Escape in the selection bar drops the selection, and the bar goes: the book under the
-/// cursor takes the focus, not the search field.
 #[test]
 fn escape_in_the_selection_bar_gives_the_focus_to_the_book() {
     let mut cx = TestAppContext::single();
@@ -491,8 +454,6 @@ fn escape_in_the_selection_bar_gives_the_focus_to_the_book() {
     );
 }
 
-/// "Add 2 books to a shelf" opens on the first shelf, not in the field of a new shelf after
-/// the shelves, and Down goes to the next shelf.
 #[test]
 fn the_shelves_of_the_selection_open_on_the_first_shelf() {
     let mut cx = TestAppContext::single();
@@ -522,8 +483,6 @@ fn the_shelves_of_the_selection_open_on_the_first_shelf() {
     );
 }
 
-/// "Status" of the selection bar sets the status of the books, and a live status says the
-/// change.
 #[test]
 fn the_status_of_the_selection_says_the_change() {
     let mut cx = TestAppContext::single();
@@ -555,8 +514,6 @@ fn the_status_of_the_selection_says_the_change() {
     );
 }
 
-/// The selection bar is a tool bar for Orca: ← and → go to the action before and after, and
-/// stop at the ends; Home and End go to the first and the last action.
 #[test]
 fn the_arrow_keys_move_in_the_selection_bar() {
     let mut cx = TestAppContext::single();
@@ -594,9 +551,6 @@ fn the_arrow_keys_move_in_the_selection_bar() {
     assert!(on(vcx, "Edit details"), "{:?}", focused(vcx));
 }
 
-/// Ctrl+A keeps the description of the focused book: with "selected" first in it, Orca read
-/// the whole new description after "2 books selected". The next book that takes the focus
-/// says "selected".
 #[test]
 fn a_select_of_all_keeps_the_description_of_the_focused_book() {
     let mut cx = TestAppContext::single();
@@ -626,7 +580,6 @@ fn a_select_of_all_keeps_the_description_of_the_focused_book() {
     assert!(words.starts_with("selected, "), "{words:?}");
 }
 
-/// The sheet "Edit details of 3 books", with the tree for screen readers.
 fn open_many(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = with_selection(cx);
     vcx.simulate_keystrokes(&shortcut("cmd-e"));
@@ -638,9 +591,6 @@ fn open_many(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut Visu
     (view, vcx)
 }
 
-/// The dialog for many books says its title as its name and its books as its description,
-/// and has no loose texts: Orca reads loose titles and labels in place of the description,
-/// as in the sheet for one book.
 #[test]
 fn the_sheet_for_many_books_says_its_books_and_no_loose_texts() {
     let mut cx = TestAppContext::single();
@@ -657,8 +607,6 @@ fn the_sheet_for_many_books_says_its_books_and_no_loose_texts() {
     assert!(loose.is_empty(), "loose texts: {loose:?}");
 }
 
-/// The sheet for many books gives the focus to the field of the authors: with the focus on
-/// the sheet alone, a screen reader hears no control.
 #[test]
 fn the_sheet_for_many_books_opens_on_the_field_of_the_authors() {
     let mut cx = TestAppContext::single();
@@ -669,9 +617,6 @@ fn the_sheet_for_many_books_opens_on_the_field_of_the_authors() {
     );
 }
 
-/// Each field of many books says its label, and "mixed values" when the books differ. It
-/// gives no placeholder that looks like a value ("None", "Mixed values"): a screen reader
-/// said such a placeholder as the name, and it sounded like the text of the field.
 #[test]
 fn a_field_of_many_books_says_its_label_and_no_placeholder_of_no_value() {
     let mut cx = TestAppContext::single();
@@ -699,8 +644,6 @@ fn a_field_of_many_books_says_its_label_and_no_placeholder_of_no_value() {
     }
 }
 
-/// Each menu of the sheet for many books says its field, and the field says its label and
-/// its value: Orca names a menu without a name by its first heading.
 #[test]
 fn each_menu_of_the_sheet_for_many_books_says_its_field() {
     let mut cx = TestAppContext::single();
@@ -735,8 +678,6 @@ fn each_menu_of_the_sheet_for_many_books_says_its_field() {
     }
 }
 
-/// The chips of the sheet for many books: the button says the name and its place, and the
-/// text of the chip is no loose text of the dialog.
 #[test]
 fn a_chip_of_many_books_says_its_name_once_on_its_button() {
     let mut cx = TestAppContext::single();
@@ -758,7 +699,6 @@ fn a_chip_of_many_books_says_its_name_once_on_its_button() {
     assert_eq!(remove.description(), Some("Tag 1 of 1"));
 }
 
-/// "Number in order" was a text with a drawn check: it is a check box with its state.
 #[test]
 fn number_in_order_is_a_check_box_with_its_state() {
     let mut cx = TestAppContext::single();
@@ -775,8 +715,6 @@ fn number_in_order_is_a_check_box_with_its_state() {
     ));
 }
 
-/// Each menu of the selection bar is named by its heading, and the heading is hidden: Orca
-/// counts a heading in the tree as an item.
 #[test]
 fn the_menus_of_the_selection_are_named_by_their_heading() {
     let mut cx = TestAppContext::single();
@@ -805,9 +743,6 @@ fn the_menus_of_the_selection_are_named_by_their_heading() {
     }
 }
 
-/// The menu "Add 2 books to a shelf" opens on its first shelf. The first shelf says, after
-/// its share of the books, that the field of a new shelf and Add come after the shelves,
-/// and the other shelves do not.
 #[test]
 fn the_first_shelf_of_the_selection_says_what_comes_after_the_shelves() {
     let mut cx = TestAppContext::single();
@@ -845,9 +780,6 @@ fn the_first_shelf_of_the_selection_says_what_comes_after_the_shelves() {
     );
 }
 
-/// The note "Added to each book" and its Undo stand together, 6 px apart
-/// (`EditDetailsMany.dc.html`, `.was`). Before, Undo stood at the end of the row. A field of
-/// names with "Mixed values" is as high as a text field, 32 px. Before, it was 34 px.
 #[test]
 fn undo_stands_after_a_note_and_a_mixed_field_of_names_is_as_high_as_a_text_field() {
     let mut cx = TestAppContext::single();
@@ -885,7 +817,6 @@ fn undo_stands_after_a_note_and_a_mixed_field_of_names_is_as_high_as_a_text_fiel
     );
 }
 
-/// The connection to the libraries of another computer with full access.
 fn admin_of(address: &str, state: LinkState) -> Connection {
     Connection {
         target: Target::AnotherMac {
@@ -897,9 +828,6 @@ fn admin_of(address: &str, state: LinkState) -> Connection {
     }
 }
 
-/// The network goes for a moment while the sheet for many books is open. The books are the
-/// same when the server comes back: the sheet keeps the typed changes, and the selection
-/// stays. The books of another server are other books: there both go.
 #[test]
 fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
     let mut cx = TestAppContext::single();
@@ -920,7 +848,6 @@ fn a_server_that_comes_back_keeps_the_sheet_and_the_selection() {
         form.tags.names.push("To sort".into());
         v.many_changed(cx);
     });
-    // Each check of the server (every 2 s) reads the connection.
     let mut check = |address: &str, state: LinkState| {
         *next.lock().unwrap() = Some(admin_of(address, state.clone()));
         for _ in 0..4 {

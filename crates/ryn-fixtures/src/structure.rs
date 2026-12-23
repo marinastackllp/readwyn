@@ -1,24 +1,11 @@
-//! The sample book of the structure of a page: an EPUB 3 that we make, for the checks of
-//! screen readers, links and footnotes, continuous reading, read-along audio, and maths.
-//!
-//! The book is in English. It has three chapters of several pages each, with headings of
-//! levels 1 to 3, an image with a description, a decorative image with an empty `alt`, a
-//! bulleted list and a numbered list, a table with a header row, a passage in French, a
-//! MathML formula with `alttext` and formulas without one, internal links, a link to a
-//! web page (`https://example.com/tides`, an address for examples), and footnotes
-//! (`aside epub:type="footnote"` with a `noteref`). The text is synthetic.
-
 use std::io::{Cursor, Write};
 
 use crate::books::cover_jpeg_sized;
 
-/// The title of the sample book.
 pub const TITLE: &str = "The Keeper's Almanac";
 
-/// The author of the sample book.
 pub const AUTHOR: &str = "Wren Ashdown";
 
-/// Sentences about a lighthouse, for the plain paragraphs. The text is synthetic.
 const SENTENCES: [&str; 20] = [
     "The keeper climbed the iron stair before the sun went down",
     "Salt had gathered on the windows of the lamp room during the afternoon",
@@ -42,7 +29,6 @@ const SENTENCES: [&str; 20] = [
     "Spare mantles were kept in a tin box under the bench",
 ];
 
-/// A paragraph of `count` sentences, chosen by `seed`.
 fn sentences(seed: usize, count: usize) -> String {
     (0..count)
         .map(|i| format!("{}.", SENTENCES[(seed * 7 + i * 3) % SENTENCES.len()]))
@@ -50,7 +36,6 @@ fn sentences(seed: usize, count: usize) -> String {
         .join(" ")
 }
 
-/// `count` plain paragraphs from `seed` on.
 fn paragraphs(seed: usize, count: usize) -> String {
     (0..count)
         .map(|i| format!("<p>{}</p>\n", sentences(seed + i, 4)))
@@ -67,7 +52,6 @@ fn document(title: &str, body: &str) -> String {
     )
 }
 
-/// The first chapter: headings of levels 1 to 3, the images, and the two lists.
 fn chapter_one() -> String {
     let mut body = String::new();
     body.push_str("<section epub:type=\"chapter\" role=\"doc-chapter\">\n");
@@ -108,7 +92,6 @@ fn chapter_one() -> String {
     document("The Lamp Room", &body)
 }
 
-/// The second chapter: the table with a header row and the passage in French.
 fn chapter_two() -> String {
     let mut body = String::new();
     body.push_str("<section epub:type=\"chapter\" role=\"doc-chapter\">\n");
@@ -150,20 +133,13 @@ fn chapter_two() -> String {
     document("The Tide Tables", &body)
 }
 
-/// A formula of MathML: `display="block"` for a formula of its own.
 fn math(body: &str, block: bool) -> String {
     let display = if block { " display=\"block\"" } else { "" };
     format!("<math xmlns=\"http://www.w3.org/1998/Math/MathML\"{display}>{body}</math>")
 }
 
-/// The section "Sums and Roots": the formulas of the board of maths in the reader
-/// (`design/quire/ReaderMaths.dc.html`): fractions, scripts, a square root and a cube
-/// root, a sum with limits, a 2 by 2 matrix, and an integral. None has a description: a
-/// screen reader speaks the words of its structure.
+/// No formula here has a description: a screen reader speaks the words of its structure.
 fn sums_and_roots() -> String {
-    // U+2061 FUNCTION APPLICATION, U+2212 MINUS SIGN, U+00B1 PLUS-MINUS SIGN, U+2248
-    // ALMOST EQUAL TO, U+2026 ELLIPSIS, U+2211 SUMMATION, U+00B7 MIDDLE DOT, U+03B8 THETA,
-    // U+222B INTEGRAL, U+221E INFINITY, U+03C0 PI.
     let apply = "<mo>\u{2061}</mo>";
     let minus = "<mo>\u{2212}</mo>";
     let theta = "<mi>\u{3b8}</mi>";
@@ -266,7 +242,6 @@ fn sums_and_roots() -> String {
     )
 }
 
-/// The third chapter: the formulas.
 fn chapter_three() -> String {
     let mut body = String::new();
     body.push_str("<section epub:type=\"chapter\" role=\"doc-chapter\">\n");
@@ -358,7 +333,6 @@ const CSS: &str = "p { margin: 0; text-indent: 1.5em }\n\
                    blockquote p, li p, figcaption, .ornament { text-indent: 0 }\n\
                    .ornament { text-align: center }\n";
 
-/// The files of the book: the path in the archive and the bytes, `mimetype` first.
 pub fn files() -> Vec<(String, Vec<u8>)> {
     let mut files = vec![
         ("mimetype".to_owned(), b"application/epub+zip".to_vec()),
@@ -390,7 +364,6 @@ pub fn files() -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// The EPUB file of the sample book.
 pub fn epub() -> Vec<u8> {
     archive(files())
 }

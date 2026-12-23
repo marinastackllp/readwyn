@@ -1,11 +1,7 @@
-//! The frames of the 3D library: the pose, the tick, the scene, and the recorded runs.
-
 use super::*;
 
 impl Library3dView {
     pub fn place(&self) -> Option<(Tier, Pose)> {
-        // During a read, in the reader, and on the way back: where the user stood when they
-        // clicked "Read".
         if let Some(r) = &self.reading {
             return Some((self.screen.tier?, r.plan.from));
         }
@@ -15,8 +11,6 @@ impl Library3dView {
         Some((self.screen.tier?, self.pose()?))
     }
 
-    /// True once the first frames of the scene are on the screen with their light, or
-    /// the light takes long (`state::opening_ends`).
     pub fn shown(&self) -> bool {
         self.library.is_some() && self.gpu.borrow_mut().opening_ends()
     }
@@ -57,8 +51,6 @@ impl Library3dView {
         })
     }
 
-    /// Makes the scene again in a new light. Day and dusk are two scenes with their own
-    /// bake: the encoder makes a new renderer with it at the next frame.
     pub(super) fn rebuild_scene(&mut self) {
         if self.screen.failed.is_some() {
             return;
@@ -78,8 +70,6 @@ impl Library3dView {
         self.focus_next = true;
     }
 
-    /// The colour of the reader over the frame: 0 none, 1 all. While the reader loads (after
-    /// the read asked for it), the colour stays.
     pub(super) fn wash(&self) -> f32 {
         if self.returning.is_some() {
             return self.return_frame().map_or(0.0, |f| f.wash as f32);
@@ -96,14 +86,13 @@ impl Library3dView {
     }
 
     pub(super) fn stop_moving(&mut self) {
-        // The pose of the glide, before the glide goes.
+        // Before `take` ends the glide: `pose` reads it.
         let pose = self.pose();
         if let (Some(_), Some(pose), Some(library)) = (self.moving.take(), pose, &self.library) {
             self.player = Some(Player::take_over(library.world(), pose));
         }
     }
 
-    /// What can change the picture at the next frame (`state::Motion`).
     pub fn motion(&self) -> state::Motion {
         let opening = !self.shown();
         let gpu = self.gpu.borrow();
@@ -122,8 +111,6 @@ impl Library3dView {
         }
     }
 
-    /// Takes the camera of this frame: it moved if it is not the camera of the frame
-    /// before.
     pub(super) fn follow_camera(&mut self) {
         let pose = self.pose();
         self.camera_moved = match (&self.last_pose, &pose) {
@@ -145,7 +132,6 @@ impl Library3dView {
             return;
         };
         let (dx, dy) = self.pointer.take();
-        // The mouse takes over from the shelf navigation: the caption and the outline go.
         if (dx, dy) != (0.0, 0.0) && self.pointer.is_locked() && self.screen.keyboard {
             self.screen.free_walk();
         }
@@ -160,8 +146,6 @@ impl Library3dView {
             .as_ref()
             .is_some_and(|r| r.handed && self.pages_ready(r.plan.slot));
         if let Some(r) = &mut self.returning {
-            // The colour of the reader stays until the pages where the user stopped show,
-            // a short moment at most.
             if let Some(waited) = &mut r.waited {
                 *waited += dt;
                 if back_ready || *waited > BACK_PAGES_WAIT {
@@ -180,7 +164,6 @@ impl Library3dView {
             .as_ref()
             .is_some_and(|r| self.pages_ready(r.plan.slot));
         if let Some(r) = &mut self.reading {
-            // The cover waits a moment for the pages of the reader (`pages`).
             r.time = self
                 .pages
                 .advance(|t| pages::opens(&r.plan, t), r.time, dt, ready);
@@ -226,7 +209,6 @@ impl Library3dView {
                 self.keys
             };
             player.update(library.world(), &keys, dt);
-            // A press of C or V counts once.
             (self.keys.crouch, self.keys.tiptoe) = (false, false);
         }
         if let Some(take) = &mut self.take {
@@ -265,7 +247,6 @@ impl Library3dView {
         vec![library.moved_book(take.slot, pose, t)]
     }
 
-    /// The cover of the fade of Reduce Motion: 0 (none) to 1 (black).
     pub(super) fn fade_cover(&self) -> f32 {
         if self.reading.is_some() {
             return self.read_frame().map_or(0.0, |f| f.black as f32);
@@ -296,8 +277,6 @@ impl Library3dView {
         self.gpu.borrow_mut().accent = linear(self.accent);
     }
 
-    /// What the view did in this frame, for the record of a recorded run: `read`,
-    /// `return`, `glide`, `fade`, `back`, `take`, `walk`, or `stand`.
     fn frame_state(&self) -> &'static str {
         if self.reading.is_some() {
             return "read";
@@ -330,9 +309,7 @@ impl Library3dView {
         }
     }
 
-    /// One frame of the run. False when the run is over.
     fn play_run_frame(&mut self, player: &mut run::Player, cx: &mut Context<Self>) -> bool {
-        // A run never waits for a 3D library that could not open.
         if self.screen.failed.is_some() {
             eprintln!("3D run: the 3D library could not open");
             if !player.config.stay {
@@ -566,15 +543,12 @@ impl Library3dView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // The state "failed" and the layout tests draw no scene: the view is only the stop
-        // of the focus and the node of the screen reader.
         let draws = draws_scene() && self.screen.failed.is_none();
         #[cfg(target_os = "macos")]
         if draws && !self.encoder_set {
             window.set_metal_frame_encoder(Some(gpu::encoder(self.gpu.clone())));
             self.encoder_set = true;
         }
-        // On Linux, the lock of the pointer needs the window.
         self.pointer.apply(window);
         self.gpu.borrow_mut().refresh_hz = native::refresh_rate(window);
         let pose = self.pose();
@@ -590,8 +564,6 @@ impl Library3dView {
                 if !draws || w == 0 || h == 0 || (g.renderer.is_none() && g.scene.is_none()) {
                     return;
                 }
-                // On Linux the view renders the frame itself and paints the last frame that
-                // the GPU completed (`gpu`).
                 #[cfg(not(target_os = "macos"))]
                 g.collect(window);
                 if let Some((camera, moved, state)) = frame
@@ -615,7 +587,6 @@ impl Library3dView {
                             .paint_image(bounds, gpui::Corners::default(), picture, 0, false)
                             .ok();
                     }
-                    // The frames in work come back in a later paint.
                     if g.in_work() {
                         window.request_animation_frame();
                     }
@@ -630,8 +601,8 @@ impl Library3dView {
             .top_0()
             .left_0()
             .size_full()
-            // The 3D view is a Tab stop and a node of its own, beside the bar and the
-            // cards: Full Keyboard Access stops only on a node that holds no control.
+            // Full Keyboard Access stops only on a node that holds no control, so the scene is a
+            // node beside the bar and the cards.
             .track_focus(&self.focus)
             .a11y(gpui::A11y::labeled(gpui::Role::Group, state::screen_name()))
             .child(paint)
@@ -641,7 +612,6 @@ impl Library3dView {
             .into_any_element()
     }
 
-    /// The crosshair while the pointer is locked (`.cross`).
     pub(super) fn render_cross(&self) -> Div {
         let bar = |w: f32, h: f32| {
             div()
@@ -670,9 +640,7 @@ impl Library3dView {
             )
     }
 
-    /// "Opening your library…" over the first frame (`Library3dOpening.dc.html`). It is a
-    /// live status: the opening can take seconds, and Orca would say only "3D library
-    /// panel" while the words show.
+    /// A live status: without it, Orca says only "3D library panel" for the seconds of the opening.
     pub(super) fn render_opening(&self, t: &Theme) -> Div {
         div()
             .absolute()
@@ -714,7 +682,6 @@ impl Library3dView {
                                     .border_color(c(t.colors.accent)),
                             ),
                     )
-                    // The status has the words as its name.
                     .child(div().a11y_hidden().child(state::opening())),
             )
     }

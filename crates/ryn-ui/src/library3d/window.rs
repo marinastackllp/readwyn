@@ -1,10 +1,3 @@
-//! The 3D library in the library window: entering and leaving it, and what its view asks
-//! for.
-//!
-//! The view of the 3D library stays alive while the book screen or the reader shows a
-//! book that the user took out, so that "‹ Back" comes back to the same place. Leaving
-//! the 3D library keeps its place for the next visit in this session.
-
 use std::time::{Duration, Instant};
 
 use gpui::{AppContext, Context, Entity, Task, Window};
@@ -19,23 +12,15 @@ use crate::reader::ReaderView;
 use crate::reader::print::{Print, PrintedSpread};
 use crate::window::LibraryWindow;
 
-/// The layout of the reader that a frame of the 3D library does at most while the reader
-/// opens in the background.
 const PREPARE_BUDGET: Duration = Duration::from_millis(2);
 
-/// A reader that opens while the user carries the book to a table: the window opens the
-/// book in the background, lays out the spread that the reader shows first, and paints
-/// its pages for the open book. The main button at the end of the read shows this reader.
 pub struct PreparedReader {
     book: BookId,
-    /// The size of a leaf of the book in millimetres.
+    /// In millimetres.
     leaf: [f32; 2],
     reader: Option<Entity<ReaderView>>,
-    /// The pages are painting or painted.
     printed: bool,
-    /// The read ended before the book was open: the reader shows when it is.
     show: bool,
-    /// The click, and the longest step of the layout in a frame, for the log.
     started: Instant,
     longest_step: Duration,
     _task: Task<()>,
@@ -45,8 +30,6 @@ pub type Places =
     std::collections::HashMap<LibraryId, (ryn_library3d::Tier, ryn_library3d::movement::Pose)>;
 
 impl LibraryWindow {
-    /// True if the current library has books: the entry button and ⇧⌘L work. Never on a
-    /// system without the 3D library (`AVAILABLE`).
     pub fn can_enter_library_3d(&self) -> bool {
         crate::library3d::AVAILABLE
             && self.state.library.current.is_some()
@@ -60,7 +43,7 @@ impl LibraryWindow {
         let Some(library) = self.state.library.current.clone() else {
             return;
         };
-        // The page of a book keeps its view for "Back". Only a new view reads the books again.
+        // Only a new view reads the books again.
         if self.library3d.is_some() && self.state.screen != Screen::Library3d {
             self.leave_library_3d(cx);
         }
@@ -76,15 +59,13 @@ impl LibraryWindow {
                     this.on_library_3d(event, cx)
                 }));
             self.library3d = Some(view);
-            // The new view has the focus: a focus that waits for the next frame would take it.
+            // A focus that waits for the next frame would take the focus of the new view.
             self.focus.focus_window = false;
         }
         self.nav(cx, |s| s.go(Screen::Library3d));
         cx.notify();
     }
 
-    /// The recorded runs of the checks (`library3d::run`): the window selects the library
-    /// of the run and enters its 3D library as soon as its books show.
     pub(crate) fn follow_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.session.run_entered {
             return;
@@ -147,8 +128,8 @@ impl LibraryWindow {
         if self.state.leave_library_3d() {
             self.desk.menu = None;
         }
-        // The focus of the 3D library went with it: the window takes it back, so that
-        // its keys and menu items work.
+        // The focus went with the view: without a new one, the keys and menu items of the window do
+        // not work.
         self.focus.focus_window = true;
         cx.notify();
     }
@@ -157,8 +138,6 @@ impl LibraryWindow {
         match event {
             Library3dEvent::Leave => {
                 self.leave_library_3d(cx);
-                // Escape or "Back to the library": the books take the focus, and a screen
-                // reader says the book, not the window alone.
                 if self.state.screen == Screen::Library {
                     self.book.focus_books = true;
                 }
@@ -203,9 +182,6 @@ impl LibraryWindow {
         }
     }
 
-    /// Shows the 3D library again after the book screen, or after a reader that did not
-    /// open: the book stands on its shelf, and the markers show a change of status or
-    /// progress at once.
     pub(crate) fn back_to_library_3d(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = &self.library3d {
             view.update(cx, |view, cx| view.come_back(cx));
@@ -214,9 +190,6 @@ impl LibraryWindow {
 }
 
 impl LibraryWindow {
-    /// Opens `book` in the reader in the background, at the click on its main button in
-    /// the 3D library (`Library3dEvent::Prepare`). A book of another Mac that is not on
-    /// this Mac opens no reader: the open book shows its made-up first page.
     fn prepare_reader(
         &mut self,
         book: BookId,
@@ -295,17 +268,12 @@ impl LibraryWindow {
         });
     }
 
-    /// The open book of the read shows the made-up first page.
     fn no_read_pages(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = &self.library3d {
             view.update(cx, |view, cx| view.no_read_pages(cx));
         }
     }
 
-    /// The main button at the end of a read shows the prepared reader: the book opens once,
-    /// and the reader shows the same spread as the open book. If the book is not open yet,
-    /// the reader shows as soon as it is. A Guest Mac and "Read privately" (`private`) give a
-    /// private reader.
     fn show_prepared(&mut self, private: bool, cx: &mut Context<Self>) {
         let Some(prepared) = self.library3d_host.prepared.as_mut() else {
             return;
@@ -329,9 +297,6 @@ impl LibraryWindow {
         }
     }
 
-    /// One step of the prepared reader in a frame: the layout of its first spread within
-    /// [`PREPARE_BUDGET`], then the painting of its pages on a background thread. A read
-    /// that stopped closes it.
     pub(crate) fn step_prepared(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(prepared) = &self.library3d_host.prepared else {
             return;

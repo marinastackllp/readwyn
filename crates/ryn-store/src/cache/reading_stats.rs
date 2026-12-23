@@ -1,13 +1,8 @@
-//! The rows that reading stats and year in review count: the
-//! time read, the finished reads, the highlights, and the books that have one of them.
-//! Each list is one query; no query for each book.
-
 use ryn_api::{BookId, Format, Genre, Timestamp};
 
 use super::{Cache, MAX_SAMPLE_AMOUNT, MAX_SECONDS, book_id, clamp_u32, clamp_u64};
 use crate::StoreError;
 
-/// One `reading_time_recorded` record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatsSession {
     pub book: BookId,
@@ -15,7 +10,6 @@ pub struct StatsSession {
     pub seconds: u64,
     pub sample_words: u64,
     pub sample_seconds: u64,
-    /// The pages of a record of a comic (`reading_time.sample_pages`).
     pub sample_pages: u64,
 }
 
@@ -35,7 +29,6 @@ pub struct StatsHighlight {
     pub text: String,
 }
 
-/// A book that has reading data: the values that the figures need.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatsBook {
     pub id: BookId,
@@ -47,17 +40,10 @@ pub struct StatsBook {
     pub section_chosen: Option<Genre>,
     pub page_count: Option<u32>,
     pub word_count: Option<u64>,
-    /// The book has a comic archive: it is a comic (`ryn_api::BookKind::of`).
     pub comic: bool,
-    /// The time read of the book (`books.time_spent`), with a Kobo's time.
     pub time_spent: u64,
 }
 
-/// The books that are not removed and have reading data. The books with a dated highlight
-/// come from the partial index `annotations_dated`, not from the rows of the highlights.
-/// Reason: in the test library of 10,000 books, the rows of the highlights are 23 MB of the
-/// 47 MB of `index.db`. The test `the_books_with_reading_data_read_no_row_of_the_highlights`
-/// (`reading_stats_plan_tests.rs`) checks the plan of the statement.
 const WITH_DATA: &str = "SELECT id FROM books WHERE removed = 0 AND (
         id IN (SELECT book FROM reading_time)
         OR id IN (SELECT book FROM reads WHERE outcome = 'finished' AND finished IS NOT NULL)
@@ -65,8 +51,6 @@ const WITH_DATA: &str = "SELECT id FROM books WHERE removed = 0 AND (
         OR COALESCE(time_spent, 0) > 0)";
 
 impl Cache {
-    /// Every `reading_time_recorded` record of the books that are not removed. A value of a
-    /// damaged row is capped as `apply` caps a record, so the figures can count on the caps.
     pub fn stats_sessions(&self) -> Result<Vec<StatsSession>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT t.book, t.started, t.seconds, t.sample_words, t.sample_seconds,
@@ -87,7 +71,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The finished reads with a finish date, of the books that are not removed.
     pub fn stats_reads(&self) -> Result<Vec<StatsRead>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT r.book, r.started, r.finished, r.rating FROM reads r
@@ -106,7 +89,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The highlights with a date, of the books that are not removed.
     pub fn stats_highlights(&self) -> Result<Vec<StatsHighlight>, StoreError> {
         let mut stmt = self.conn.prepare(
             "SELECT a.book, a.created, a.text FROM annotations a JOIN books b ON b.id = a.book
@@ -122,9 +104,6 @@ impl Cache {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The books that are not removed and have time read, a finished read, or a
-    /// highlight, in the order of the book IDs. The IDs of these books go into a temporary
-    /// table once; the books, their authors, genres, and tags join it.
     pub fn stats_books(&self) -> Result<Vec<StatsBook>, StoreError> {
         self.conn.execute_batch(&format!(
             "CREATE TEMP TABLE IF NOT EXISTS stats_ids (id INTEGER PRIMARY KEY);

@@ -1,7 +1,5 @@
 use super::*;
 
-// The vector comes from `openssl enc -des-ecb -nopad` with the key 0e86ceceeef64e26:
-// "password" with the bits of each byte reversed.
 #[test]
 fn the_response_is_the_challenge_encrypted_with_the_reversed_password() {
     let challenge: [u8; 16] = core::array::from_fn(|i| i as u8);

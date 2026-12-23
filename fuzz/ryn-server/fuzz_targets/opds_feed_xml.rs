@@ -6,9 +6,6 @@ use ryn_server::opds::feed::{
     ACQUISITION, Feed, Link, NAVIGATION, Paging, navigation_entry, opensearch,
 };
 
-// The feeds of the catalogue carry text from book files and from the owner: titles,
-// authors, names of libraries, series, and shelves. With any text, a feed and an
-// OpenSearch description must be well-formed XML.
 fuzz_target!(|data: &[u8]| {
     if data.len() < 16 {
         return;

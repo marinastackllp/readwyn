@@ -1,9 +1,3 @@
-//! The obfuscated fonts of a book to merge or split: the key keeps each character that is
-//! not XML white space, each font is made plain once, only a font is made plain, a font
-//! whose plain bytes are no font is dropped, the lookups of the named files take one map,
-//! and the Adobe key is the UUID of the identifier that gives a font, the unique identifier
-//! first.
-
 use super::*;
 
 use std::io::Write;
@@ -16,14 +10,12 @@ const FONT: &str = "OEBPS/fonts/serif.ttf";
 const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
 const SENTENCE: &str = "Every chapter is plain text and must stay readable.";
 
-/// A stand-in for a font: the signature of an OpenType font, then table tags.
 fn plain_font() -> Vec<u8> {
     let mut font = b"OTTO".to_vec();
     font.extend(b"GSUB".iter().cycle().take(2_000));
     font
 }
 
-/// `data` with its first `length` bytes XOR `key`, as the obfuscation makes it.
 fn xor(data: &[u8], key: &[u8], length: usize) -> Vec<u8> {
     data.iter()
         .enumerate()
@@ -43,10 +35,6 @@ fn chapter(text: &str) -> String {
     )
 }
 
-/// An EPUB 3 with the `dc:identifier` elements `identifiers` (the ID of the unique
-/// identifier is `uid`), two chapters, the font `FONT` (`font/ttf`) with the bytes `font`,
-/// `extra` small files `OEBPS/fonts/f{i}.ttf` that the manifest does not list, and a
-/// `META-INF/encryption.xml` that names each of `references` with `algorithm`.
 fn epub_of(
     identifiers: &str,
     algorithm: &str,
@@ -99,7 +87,6 @@ fn epub_of(
     zip.finish().unwrap().into_inner()
 }
 
-/// The book of [`epub_of`] with the one identifier `uid` and the IDPF algorithm.
 fn epub_with(uid: &str, font: &[u8], references: &[String], extra: usize) -> Vec<u8> {
     let identifier = format!("<dc:identifier id=\"uid\">{uid}</dc:identifier>");
     epub_of(&identifier, IDPF, font, references, extra)
@@ -116,7 +103,6 @@ fn idpf_key(uid: &str) -> Vec<u8> {
 
 #[test]
 fn the_key_keeps_a_no_break_space_of_the_identifier() {
-    // The OCF specification removes only space, tab, CR, and LF from the identifier.
     let uid = format!("{UID}\u{a0}");
     let font = plain_font();
     let hidden = xor(&font, &idpf_key(&uid), 1040);
@@ -178,17 +164,12 @@ fn a_font_that_is_not_obfuscated_keeps_its_bytes() {
 
 #[test]
 fn many_names_of_missing_fonts_take_one_map() {
-    // 40,000 files and 60,000 names of fonts that are not in the book: a search of all
-    // files for each name takes 2.4 x 10^9 comparisons.
     let files = 40_000;
     let names: Vec<String> = (0..60_000)
         .map(|i| format!("OEBPS/fonts/f{}.ttf", 100_000 + i))
         .collect();
     let font = plain_font();
     let epub = epub_with(UID, &font, &names, files);
-    // Over the budget of CPU time (`ryn_test_rules::cpu`), each name searches all files.
-    // A run under nextest took 2.9 s to 3.0 s of CPU time (2026-12-18), so the budget is
-    // about ten times that.
     let data = ryn_test_rules::cpu::within(
         Duration::from_secs(30),
         "the read of a book with the names of 60,000 missing fonts",
@@ -197,18 +178,14 @@ fn many_names_of_missing_fonts_take_one_map() {
     assert_eq!(data, Some(font));
 }
 
-/// The UUID of an identifier that is not the unique identifier, and its 16 bytes.
 const OTHER: &str = "urn:uuid:a1b2c3d4-e5f6-4789-8abc-def012345678";
 const OTHER_KEY: [u8; 16] = [
     0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x47, 0x89, 0x8a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
 ];
-/// The 16 bytes of the UUID of [`UID`].
 const UID_KEY: [u8; 16] = [
     0x3f, 0x1c, 0x2a, 0x9e, 0x77, 0xb4, 0x4d, 0x0e, 0x9b, 0x1a, 0x5c, 0x2e, 0x8d, 0x4f, 0x6a, 0x10,
 ];
 
-/// The font of a book that has the `dc:identifier` elements `identifiers`, after the read.
-/// The Adobe algorithm with `key` obfuscates it.
 fn adobe_font(identifiers: &str, key: &[u8; 16]) -> Option<Vec<u8>> {
     let hidden = xor(&plain_font(), key, 1024);
     let book = epub_of(identifiers, ADOBE, &hidden, &[FONT.to_owned()], 0);

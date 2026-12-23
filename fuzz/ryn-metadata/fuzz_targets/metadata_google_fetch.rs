@@ -7,9 +7,6 @@ use libfuzzer_sys::fuzz_target;
 use ryn_http::{FakeHttp, Method, Response};
 use ryn_metadata::{GoogleBooksSource, LookupQuery, MetadataSource};
 
-// Input: the body of a response of the Google Books volumes API. The target looks a book
-// up once by its ISBN and once by its title and author; every volumes request gets the
-// body with status 200.
 fuzz_target!(|data: &[u8]| {
     let http = Arc::new(FakeHttp::new());
     http.on(

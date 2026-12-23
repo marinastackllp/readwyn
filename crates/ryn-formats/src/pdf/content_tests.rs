@@ -60,7 +60,6 @@ fn records_spans_with_positions() {
     assert!((first.x0 - 72.0).abs() < 1e-6);
     assert!((first.baseline - 100.0).abs() < 1e-6);
     assert!((first.size - 10.0).abs() < 1e-6);
-    // "Hello world" in Times-Roman: 722+444+278+278+500+250+722+500+333+278+500.
     assert!((first.x1 - (72.0 + 4.805 * 10.0)).abs() < 1e-6);
     assert!((page.spans[1].baseline - 112.0).abs() < 1e-6);
 }
@@ -104,7 +103,6 @@ fn joins_letter_spaced_words() {
         .zip([0.33, 0.25, 0.25, 0.6, 0.25, 0.25, 0.33])
         .collect();
     assert_eq!(join_letter_spacing(text, &gaps), "Bei dem Fuß und");
-    // Two single letters are not a run.
     let text = "i w domu";
     let gaps: Vec<(usize, f64)> = text.match_indices(' ').map(|(i, _)| (i, 0.3)).collect();
     assert_eq!(join_letter_spacing(text, &gaps), "i w domu");
@@ -130,17 +128,14 @@ fn initials_and_single_letters_keep_the_word_spaces_of_the_line() {
         "vitamins A, C, D and more"
     );
     assert_eq!(line("(J.) -333 (R.) -333 (R.)"), "J. R. R.");
-    // Letter spacing is narrower than the word spaces of its line.
     assert_eq!(
         line("(Bei) -333 (d) -250 (e) -250 (m,) -333 (der)"),
         "Bei dem, der"
     );
-    // Four lowercase letters are a word, also with the word spaces of a tight line.
     assert_eq!(
         line("(in) -250 (S) -250 (e) -250 (i) -250 (n) -250 (Bild)"),
         "in Sein Bild"
     );
-    // The spaces of a spaced number are no word spaces.
     assert_eq!(
         line("(v) -250 (o) -250 (m) -600 (1) -250 (9) -250 (1) -250 (4)"),
         "vom 1 9 1 4"
@@ -185,16 +180,12 @@ fn composes_accents_drawn_over_letters() {
             ),
         )
         .replace("/F2 10 0 R", "/F2 10 0 R /F3 12 0 R");
-    // TeX: the accent, a kern back, the letter; then an accent after its letter; then
-    // another accent before its letter; then an accent over nothing.
     let page = run(
         &doc,
         "BT /F3 10 Tf 72 700 Td [(d\\264) 500 (ea) 500 (\\250) (\\210) 500 (o) -2000 (\\250)] TJ ET",
     );
     let span = &page.spans[0];
     assert_eq!(span.text, "déäô \u{a8}");
-    // Each letter starts at its own place, not at that of its accent. The last start is
-    // that of the accent over nothing.
     assert_eq!(span.starts, [72.0, 77.0, 82.0, 87.0, 92.0, 112.0]);
     assert_eq!(compose('\u{131}', '\u{302}'), "î");
     assert_eq!(compose('c', '\u{327}'), "ç");
@@ -237,7 +228,6 @@ fn an_inline_image_ends_at_an_ei_directly_after_the_end_mark_of_its_ascii_data()
         assert_eq!(page.inline_images.len(), 1);
         assert_eq!(page.inline_images[0].1, data.as_bytes());
     }
-    // In binary data, `>EI` is not the end.
     let page = run(DOC, "BI /W 5 /H 1 /BPC 8 /CS /G ID a>EI b EI");
     assert_eq!(page.inline_images[0].1, b"a>EI b");
 }

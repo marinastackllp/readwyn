@@ -3,9 +3,6 @@ use std::thread;
 
 use super::*;
 
-/// A speech-dispatcher for tests on a temporary socket: it answers the commands of
-/// SSIP, records them, and sends the begin event of each message. A test sends the
-/// other events.
 struct FakeService {
     _folder: tempfile::TempDir,
     path: PathBuf,
@@ -14,7 +11,6 @@ struct FakeService {
 }
 
 impl FakeService {
-    /// A service with `voices` ("name\tlanguage\tvariant") that answers if `answers`.
     fn new(voices: &[&str], answers: bool) -> FakeService {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("speechd.sock");
@@ -55,9 +51,8 @@ impl FakeService {
         client.as_mut().unwrap().write_all(text.as_bytes()).unwrap();
     }
 
-    /// Closes the connection, as a service that quits: the shutdown ends the thread
-    /// that serves it, and the socket closes with the last handle. On macOS the
-    /// shutdown alone did not always reach the client (1 run in 100).
+    /// On macOS, the shutdown alone did not always reach the client (1 run in 100): the last handle
+    /// must close too.
     fn quit(&self) {
         let client = self.client.lock().take().unwrap();
         client.shutdown(Shutdown::Both).unwrap();
@@ -233,7 +228,6 @@ fn the_voices_of_the_service_have_their_languages() {
             .collect::<Vec<_>>(),
         ["fr-FR", "en-GB", "en-US", "de", "en-GB"]
     );
-    // The voice of the plain tag speaks the region, not the one of a dialect.
     assert_eq!(
         speaker.voice_for("en-GB").map(|v| v.id),
         Some("English (Great Britain)".into())
@@ -280,7 +274,6 @@ fn a_speech_speaks_until_its_end_event() {
         "SET self SYNTHESIS_VOICE French (France)"
     );
     assert_eq!(received[speak + 1..], ["forlorn", "..dot", "."]);
-    // The end of another message does not end this one.
     service.send("702-9\r\n702-1\r\n702 END\r\n");
     thread::sleep(Duration::from_millis(50));
     assert!(speaker.is_speaking());
@@ -296,7 +289,6 @@ fn the_default_voice_after_a_chosen_voice_speaks_on_a_new_connection() {
     speaker.start("forlorn", None);
     assert!(speaker.is_speaking());
     speaker.start("forlorn", None);
-    // The service reads the commands on its own thread.
     let counts = || {
         let received = service.received();
         let greetings = received
@@ -308,8 +300,6 @@ fn the_default_voice_after_a_chosen_voice_speaks_on_a_new_connection() {
     };
     waits_until("three speeches on two connections", || counts() == (2, 3));
     assert_eq!(counts(), (2, 3), "{:?}", service.received());
-    // The second connection speaks its second message: the end of its first message
-    // does not end the speech, the end of the second does.
     service.send("703-1\r\n703-1\r\n703 CANCELLED\r\n");
     thread::sleep(Duration::from_millis(50));
     assert!(speaker.is_speaking());
@@ -348,7 +338,6 @@ fn a_new_speech_cancels_the_one_that_goes_on() {
     let speaker = service.speaker();
     speaker.start("gave up", None);
     speaker.start("gave", None);
-    // The end of the first message does not end the second.
     service.send("703-1\r\n703-1\r\n703 CANCELLED\r\n");
     thread::sleep(Duration::from_millis(50));
     assert!(speaker.is_speaking());
@@ -398,7 +387,6 @@ fn a_service_that_does_not_answer_has_no_voices_and_says_nothing() {
     assert!(speaker.voices().is_empty());
     speaker.start("forlorn", None);
     assert!(!speaker.is_speaking());
-    // One wait for a reply, then the speaker waits no more until it tries again.
     assert!(
         start.elapsed() < Duration::from_secs(1),
         "{:?}",

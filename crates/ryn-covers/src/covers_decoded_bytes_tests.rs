@@ -1,10 +1,5 @@
-//! A cover under the pixel limit whose decode needs more bytes than the limit of the
-//! decoder does not decode: a PNG of 16 bits for each channel takes 8 bytes for each
-//! pixel.
-
 use super::*;
 
-/// Writes a PNG of `side` x `side` pixels of RGBA with `depth` bits for each channel.
 fn write_png(path: &Path, side: u32, depth: png::BitDepth) {
     let file = fs::File::create(path).unwrap();
     let mut encoder = png::Encoder::new(BufWriter::new(file), side, side);
@@ -28,7 +23,6 @@ fn a_deep_png_over_the_decoded_bytes_does_not_decode() {
     let plain = dir.path().join("plain.png");
     write_png(&deep, 64, png::BitDepth::Sixteen);
     write_png(&plain, 64, png::BitDepth::Eight);
-    // 64 x 64 pixels: 16 KiB at 4 bytes for each pixel, 32 KiB at 8.
     let limit = 20 * 1024;
     assert!(decode_full_within(&plain, limit).is_some());
     assert!(decode_full_within(&deep, limit).is_none());

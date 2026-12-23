@@ -1,10 +1,3 @@
-// A stack overflow aborts the whole process; `join()` in `ryn_convert::convert` does not
-// catch an abort.
-//
-// The safe behavior: `convert` returns, with a book or with an error, and the process
-// lives. The test runs the conversion in a child process (this test binary, started again
-// with `RYN_HTML_DEEP_NESTING_IN_THE_CONVERSION_CHILD=1`), so that an abort ends only the child.
-
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -57,7 +50,6 @@ fn run_child() {
         ),
         "the test book must be an EPUB 2"
     );
-    // A book or an error are both safe; only an abort is not.
     let result = ryn_convert::convert(&epub);
     eprintln!(
         "s02_1 child: convert returned {}",

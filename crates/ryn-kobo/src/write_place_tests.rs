@@ -1,6 +1,3 @@
-//! Progress to a Kobo moves the place where the Kobo opens the book: the chapter in
-//! `ChapterIDBookmarked`, and the share of the chapter in `CurrentChapterProgress`.
-
 use super::*;
 use ryn_fixtures::books::{self, BookSpec};
 use ryn_fixtures::kobo::{KoboBook, KoboLayout, write_device_at};
@@ -9,7 +6,6 @@ use ryn_formats::PackageDetails;
 const BOOK: &str = "Books/A - B.kepub.epub";
 const VOLUME: &str = "file:///mnt/onboard/Books/A - B.kepub.epub";
 
-/// A Kobo with the KEPUB of a book of three chapters of the same length, and its rows.
 fn device() -> (tempfile::TempDir, KoboDevice) {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("KOBOeReader");

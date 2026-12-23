@@ -1,13 +1,7 @@
-//! A chosen cover or spine image keeps its bytes only if the window can decode it as it
-//! is: a PNG with a colour profile or many text chunks becomes a PNG of its decode,
-//! without them.
-
 use std::borrow::Cow;
 
 use super::*;
 
-/// A grey PNG of 60 x 90 pixels with the colour profile `profile`, if any, and `texts`
-/// text chunks.
 fn grey_png(profile: Option<Vec<u8>>, texts: usize) -> Vec<u8> {
     let (width, height) = (60u32, 90u32);
     let mut info = png::Info::with_size(width, height);

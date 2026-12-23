@@ -23,18 +23,15 @@ fn normalizes_dates() {
 
 #[test]
 fn a_calibre_instant_gives_the_date_that_the_user_entered() {
-    // Local midnight at UTC+5:30, as calibre writes 1 January 2015 there.
     let kolkata = |_: i64| 19_800;
     assert_eq!(
         normalize_date_at("2014-12-31T18:30:00+00:00", kolkata).as_deref(),
         Some("2015-01-01")
     );
-    // UTC midnight, as `calibredb set_metadata` writes it, stays its UTC date.
     assert_eq!(
         normalize_date_at("2024-05-01T00:00:00+00:00", kolkata).as_deref(),
         Some("2024-05-01")
     );
-    // A time without an offset keeps its date.
     assert_eq!(
         normalize_date_at("2014-12-31T18:30:00", kolkata).as_deref(),
         Some("2014-12-31")
@@ -94,8 +91,6 @@ fn validates_isbn_check_digits() {
     assert!(!is_valid_isbn("0804429571"));
 }
 
-/// Only a value that is an ISBN gives one: the app writes it as `urn:isbn:` (the OPDS
-/// catalogue), so a value of another kind must give nothing.
 #[test]
 fn only_an_isbn_with_its_check_digit_and_prefix_is_checked() {
     assert_eq!(

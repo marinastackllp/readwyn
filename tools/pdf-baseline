@@ -1,8 +1,4 @@
 #!/bin/bash
-# Makes corpus/pdf/baseline.json, in the clone of the private repository, with calibre's
-# ebook-convert:
-# tools/pdf-baseline [--only N[,N...]] [--keep DIR] [--corpus DIR] [--timeout S] [--fresh]
-# The program is tools/calibre-baseline; its doc comment tells what it measures.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 exec cargo run -q --release -p ryn-pdf-baseline -- "$@"

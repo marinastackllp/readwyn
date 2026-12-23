@@ -1,6 +1,3 @@
-//! The check of a page before the page reader decodes it, and the page files that the
-//! pages folder keeps.
-
 use std::io::Write;
 
 use super::*;
@@ -13,7 +10,6 @@ fn png(width: u32, height: u32, depth: u8) -> Vec<u8> {
     png
 }
 
-/// A GIF with the logical screen `screen` and one frame of the size `frame`.
 fn gif(screen: (u16, u16), frame: (u16, u16)) -> Vec<u8> {
     let mut b = b"GIF89a".to_vec();
     b.extend(screen.0.to_le_bytes());
@@ -38,7 +34,6 @@ fn a_gif_frame_larger_than_its_screen_is_damaged() {
 
 #[test]
 fn a_deep_png_over_the_decoded_bytes_is_too_large() {
-    // 64 megapixels: under the pixel limit, but 512 MB at 8 bytes for each pixel.
     let error = message(check_page(&png(8000, 8000, 16)));
     let side = 8000u32;
     assert_eq!(
@@ -95,13 +90,11 @@ fn the_pages_folder_keeps_the_newest_page_files() {
         last.is_file(),
         "the page that the reader asked for last stays"
     );
-    // A page that went is taken out of the archive again.
     let first = extract_page(&table, &archive, &folder, 0).unwrap();
     assert!(first.is_file());
     assert_eq!(std::fs::read(first).unwrap(), png(16, 24, 8));
 }
 
-/// An animated GIF of `frames` frames of `width` x `height` pixels.
 fn animated_gif(width: u32, height: u32, frames: u8) -> Vec<u8> {
     use image::codecs::gif::GifEncoder;
     use image::{Delay, Frame, Rgba, RgbaImage};
@@ -117,9 +110,6 @@ fn animated_gif(width: u32, height: u32, frames: u8) -> Vec<u8> {
     out
 }
 
-/// An animated first page: the window decodes each frame of
-/// an animated page and keeps all of them. The pages folder keeps the still picture of
-/// the first frame, a PNG, and a still page as it is.
 #[test]
 fn sec_an_animated_page_is_kept_as_the_still_picture_of_its_first_frame() {
     let dir = tempfile::tempdir().unwrap();
@@ -147,15 +137,12 @@ fn sec_an_animated_page_is_kept_as_the_still_picture_of_its_first_frame() {
     assert!(!ryn_formats::comic::is_animated(&bytes));
     let decoded = image::load_from_memory(&bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (40, 60));
-    // The page again: the still picture of the folder.
     assert_eq!(extract_page(&table, &archive, &folder, 0).unwrap(), first);
 
     let second = extract_page(&table, &archive, &folder, 1).unwrap();
     assert_eq!(std::fs::read(second).unwrap(), still);
 }
 
-/// An SVG page names `/dev/zero` and a file of this computer. The renderer of the window
-/// would read them, so the page shows the placeholder.
 #[test]
 fn sec_an_svg_page_that_names_files_shows_the_placeholder() {
     let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"1200\">\

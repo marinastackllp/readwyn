@@ -1,6 +1,3 @@
-//! The search of the 3D library: titles, authors, and series, without regard to case and
-//! accents, with each word of the query on its own ([`SearchIndex::search`]).
-
 use std::ops::Range;
 
 use ryn_api::{Genre, Library3dBook};
@@ -8,50 +5,37 @@ use ryn_api::{Genre, Library3dBook};
 use crate::fold::{fold, fold_char};
 use crate::order::Shelved;
 
-/// The most matches that the list of the search shows. The search still counts every
-/// book that matches (`Results::total`).
+/// The most matches that the list shows. `Results::total` still counts every match.
 pub const MAX_RESULTS: usize = 8;
 
-/// The text of a book that matched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
     Title,
-    /// The author with this index in [`Library3dBook::authors`].
     Author(usize),
     Series,
 }
 
-/// How well a text matched. A better match comes first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rank {
-    /// The text starts with the query.
     Start,
-    /// A word of the text starts with the query.
     Word,
-    /// The query is inside a word.
     Inside,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Match {
-    /// The position of the book in the shelf order.
+    /// The position in the shelf order.
     pub position: usize,
-    /// The index of the book in the list of books.
     pub book: usize,
-    /// The genre of the section that holds the book; [`Genre::path`] gives the line of
-    /// the list ("Speculative › Science fiction").
     pub genre: Genre,
     pub field: Field,
     pub rank: Rank,
-    /// The bytes of the field text that matched the query, for the highlight.
     pub range: Range<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Results {
-    /// The first 8 matches.
     pub matches: Vec<Match>,
-    /// The number of books that match.
     pub total: usize,
 }
 
@@ -63,13 +47,11 @@ struct Entry {
     series: Option<String>,
 }
 
-/// The folded texts of every book, made once when the 3D library opens.
 pub struct SearchIndex {
     entries: Vec<Entry>,
 }
 
 impl SearchIndex {
-    /// The index of `books` in the shelf order `order` ([`crate::order::shelf_order`]).
     pub fn new(books: &[Library3dBook], order: &[Shelved]) -> SearchIndex {
         let entries = order
             .iter()
@@ -87,20 +69,11 @@ impl SearchIndex {
         SearchIndex { entries }
     }
 
-    /// The books that match `query`. A book matches if each word of the query
-    /// ([`ryn_search::loose::words`]) is in its title, one of its authors, or its series,
-    /// in any order, without regard to case and accents: "herbert dune" finds "Dune" by
-    /// Frank Herbert. The best match of any word counts
-    /// for the book: the start of a text, then the start of a word, then inside a word; the
-    /// title before the authors and the authors before the series. The matches are ordered
-    /// by rank, then by shelf order.
     pub fn search(&self, books: &[Library3dBook], query: &str) -> Results {
         let words = ryn_search::loose::words(query);
         if words.is_empty() {
             return Results::default();
         }
-        // The position, the field, the rank, the start, and the length of the best match,
-        // in the folded text.
         let mut buckets: [Vec<Best>; 3] = Default::default();
         let mut total = 0;
         let mut found = vec![false; words.len()];
@@ -165,9 +138,6 @@ impl SearchIndex {
     }
 }
 
-/// The best rank of `word` in the folded `text`, and the byte where that match starts.
-/// The position of a book in the shelf order, the field, the rank, and the start and the
-/// length of its best match in the folded text.
 type Best = (usize, Field, Rank, usize, usize);
 
 fn rank_in(text: &str, word: &str) -> Option<(Rank, usize)> {
@@ -194,8 +164,6 @@ fn rank_in(text: &str, word: &str) -> Option<(Rank, usize)> {
     best
 }
 
-/// The bytes of `text` whose folded form is the bytes `folded` of `fold(text)`. A
-/// character that folds to more than one character is in the range as a whole.
 fn original_range(text: &str, folded: Range<usize>) -> Range<usize> {
     let mut out = String::new();
     let mut start = None;

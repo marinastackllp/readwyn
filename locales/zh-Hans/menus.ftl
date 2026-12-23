@@ -1,20 +1,10 @@
-## The menu bar: crates/ryn-ui/src/menus.rs.
-
-# View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
-# the two steps.
 menus-larger-text = 更大的文字
-# One size of Larger text larger (⌥⌘=).
 menus-larger-text-up = 更大
-# One size of Larger text smaller, down to Off (⌥⌘−).
 menus-larger-text-down = 更小
 
-# The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
-# in the order of the menu bar.
 menus-bigger-text-in-books = 放大书中文字
 menus-smaller-text-in-books = 缩小书中文字
 menus-default-text-size-in-books = 书中文字默认大小
-# View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
-# its bars. macOS has the command of the system.
 menus-full-screen = 全屏
 menus-enter-the-library = 进入 3D 书库
 menus-about-app = 关于 { -brand-name }
@@ -26,7 +16,6 @@ menus-quit-app = 退出 { -brand-name }
 menus-add-books = 添加图书…
 menus-import-from-calibre = 从 calibre 导入…
 menus-close = 关闭
-# Edit › Undo and Edit › Redo of a text field (⌘Z, ⇧⌘Z).
 menus-undo = 撤销
 menus-redo = 重做
 menus-cut = 剪切
@@ -56,8 +45,6 @@ menus-library = 书库
 menus-notebook = 笔记本
 menus-stats = 统计
 menus-library-health = 整理
-# Go › Sync: opens the Sync screen. A noun, the name of the screen, not the action that
-# syncs.
 menus-sync = 同步
 menus-next-page = 下一页
 menus-previous-page = 上一页
@@ -68,11 +55,8 @@ menus-end-of-the-book = 图书结尾
 menus-go-to-page = 前往页面…
 menus-minimize = 最小化
 menus-zoom = 缩放
-# Help › Readwyn Help: it opens the user manual on readwyn.com in the browser.
 menus-app-help = { -brand-name } 帮助
 menus-app-introduction = { -brand-name } 介绍
-# Help › Keyboard Shortcuts: only on Linux and Windows, where no menu bar lists the keys. It
-# names the item of the window "Keyboard shortcuts" (crates/ryn-ui/src/shortcuts.rs).
 menus-keyboard-shortcuts = 键盘快捷键
 menus-menu-app = { -brand-name }
 menus-menu-file = 文件

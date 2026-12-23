@@ -1,11 +1,9 @@
-//! The home folder of the user of this process from the system, not from a variable:
-//! `ryn-platform` finds the real home folder in the App Sandbox with it.
+//! From the system, not from a variable: `ryn-platform` finds the real home folder in the App
+//! Sandbox with it.
 
 #[cfg(unix)]
 use std::ffi::OsString;
 
-/// The home folder of the user of this process in the passwd database (`getpwuid_r` of
-/// `geteuid`), or `None` if the lookup fails. A variable cannot move it.
 #[cfg(unix)]
 pub fn passwd_home() -> Option<OsString> {
     use std::os::unix::ffi::OsStrExt;

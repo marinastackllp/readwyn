@@ -1,8 +1,3 @@
-// The occlusion culling: each box that passed the frustum test of the CPU is tested against
-// the depth of the occluders. The translation of shaders/cull.metal.
-
-// One box to test. kind 0: a mesh, `a` is its indirect draw; kind 1: a chunk of books, `a`
-// is its first book and `b` the number of books.
 struct CullObject {
   lo: vec4<f32>,
   hi: vec4<f32>,
@@ -14,12 +9,11 @@ struct CullObject {
 
 struct CullParams {
   view_proj: mat4x4<f32>,
-  size: vec2<u32>, // the texels of the occluder depth
+  size: vec2<u32>,
   count: u32,
   pad: u32,
 }
 
-// The arguments of an indexed indirect draw, padded to 32 bytes.
 struct MeshArgs {
   index_count: u32,
   instance_count: u32,
@@ -38,7 +32,6 @@ struct MeshArgs {
 @group(0) @binding(4) var<storage, read_write> list: array<u32>;
 @group(0) @binding(5) var occ: texture_depth_2d;
 
-// The largest rectangle (in texels) that the test reads; a larger box is drawn.
 const CULL_MAX_TEXELS: u32 = 1024u;
 
 fn cull_visible(lo: vec3<f32>, hi: vec3<f32>) -> bool {
@@ -67,7 +60,6 @@ fn cull_visible(lo: vec3<f32>, hi: vec3<f32>) -> bool {
   if (u32(b.x - a.x + 1) * u32(b.y - a.y + 1) > CULL_MAX_TEXELS) {
     return true;
   }
-  // Reverse Z: a larger depth is nearer. The farthest occluder over the rectangle.
   var far_depth = 1.0;
   for (var y = a.y; y <= b.y; y++) {
     for (var x = a.x; x <= b.x; x++) {
@@ -88,7 +80,6 @@ fn cull_kernel(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (o.kind == 0u) {
     mesh_args[o.a].instance_count = select(0u, 1u, visible);
   } else if (visible) {
-    // The spine draw and the body draw (4 words each) draw the same list.
     let base = atomicAdd(&book_args[1], o.b);
     _ = atomicAdd(&book_args[5], o.b);
     for (var k = 0u; k < o.b; k++) {

@@ -78,8 +78,6 @@ fn state() -> State {
 
 #[test]
 fn the_line_of_a_screenshot_has_the_keys_and_values_of_the_node_check() {
-    // site-check.mjs printed `{ page, width, scheme, ok, ...state, shot }`: the width and the
-    // scheme of the state replace the asked ones at their first places.
     let mut s = state();
     s.width = 360;
     s.scroll_width = 360;
@@ -124,7 +122,6 @@ fn the_probe_gives_a_state() {
     assert_eq!(s.scheme, "dark");
 }
 
-/// The messages of a pipe: each JSON message ends with a NUL byte.
 fn pipe(messages: &[serde_json::Value]) -> Cursor<Vec<u8>> {
     let mut bytes = Vec::new();
     for message in messages {
@@ -211,8 +208,6 @@ fn a_closed_pipe_ends_the_check() {
 
 #[test]
 fn a_wait_for_an_event_that_never_comes_ends_at_the_limit() {
-    // The pipe stays open and Chrome sends nothing: the wait ends with an error that names
-    // the event, and the call with an error that names the method.
     let (from, _chrome_writes) = std::io::pipe().unwrap();
     let mut cdp = Cdp::new(BufReader::new(from), Vec::new());
     cdp.limit = Duration::from_millis(200);
@@ -226,7 +221,6 @@ fn a_wait_for_an_event_that_never_comes_ends_at_the_limit() {
 
 #[test]
 fn a_wait_ends_at_the_limit_also_while_other_messages_come() {
-    // A page that writes to its console without end sends an event each 20 ms.
     let (from, mut chrome_writes) = std::io::pipe().unwrap();
     std::thread::spawn(move || {
         let event = json!({"method": "Runtime.consoleAPICalled", "params": {}, "sessionId": "S"});
@@ -244,10 +238,6 @@ fn a_wait_ends_at_the_limit_also_while_other_messages_come() {
     assert!(start.elapsed() < Duration::from_secs(5));
 }
 
-/// A stand-in for Chrome on the two ends of a pipe, with the rule of Chrome for a load: a
-/// navigation to an address that differs from the current address only in its fragment,
-/// and that has a fragment, stays in the same document. Its reply has no `loaderId`, and
-/// no `Page.loadEventFired` comes. Each other navigation and each reload loads a document.
 fn chrome() -> (BufReader<PipeReader>, PipeWriter) {
     let (we_read, chrome_writes) = std::io::pipe().unwrap();
     let (chrome_reads, we_write) = std::io::pipe().unwrap();
@@ -298,9 +288,6 @@ fn chrome() -> (BufReader<PipeReader>, PipeWriter) {
 
 #[test]
 fn each_load_of_an_address_with_a_fragment_ends_with_its_load_event() {
-    // The check loads each page once for each width and scheme. From the second load on,
-    // an address with a fragment stays in the same document (owner-site-check-hangs-on-an-
-    // address-with-a-fragment-any).
     let (from, to) = chrome();
     let mut cdp = Cdp::new(from, to);
     cdp.limit = Duration::from_secs(5);

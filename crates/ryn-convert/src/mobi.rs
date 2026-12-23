@@ -1,12 +1,6 @@
-//! One book in a Palm database. `ryn_formats::palm` reads its headers.
-//!
-//! A combo file holds two books in one Palm database: a MOBI 6 book in the records before
-//! the `BOUNDARY` record, and a KF8 book from the record after it. The record numbers in the
-//! headers of the KF8 book count from its own record 0. The layout follows the MobileRead
-//! wiki (MOBI, PalmDOC, EXTH, KF8).
+//! In a combo file, the record numbers in the headers of the KF8 book count from its own record 0,
+//! after the `BOUNDARY` record.
 
-// `MAX_TEXT` is the largest text that `Section::text` gives: the limit of every reader
-// of the text of a MOBI or PalmDOC book (`ryn_formats::palm`).
 pub use ryn_formats::palm::{
     COMPRESSION_HUFF, COMPRESSION_NONE, COMPRESSION_PALMDOC, ENCODING_UTF8, Header, MAX_TEXT,
     NO_INDEX,
@@ -19,9 +13,7 @@ use crate::pdb::Pdb;
 #[derive(Debug, Clone)]
 pub struct Section<'a> {
     pub pdb: &'a Pdb<'a>,
-    /// The record number of record 0 of this book in the Palm database.
     pub base: usize,
-    /// The record number after the last record of this book.
     pub end: usize,
     pub header: Header,
 }
@@ -41,7 +33,6 @@ impl<'a> Section<'a> {
         })
     }
 
-    /// Record `index` of this book, counted from its record 0.
     pub fn record(&self, index: usize) -> Option<&'a [u8]> {
         let absolute = self.base.checked_add(index)?;
         (absolute < self.end)
@@ -49,15 +40,14 @@ impl<'a> Section<'a> {
             .flatten()
     }
 
-    /// Like [`Section::record`] for a header field, which can be [`NO_INDEX`].
     pub fn record_at(&self, index: u32) -> Option<&'a [u8]> {
         (index != NO_INDEX)
             .then(|| self.record(index as usize))
             .flatten()
     }
 
-    /// Record `index` of the Palm database, also outside this book. A combo file keeps
-    /// the images of both books before the `BOUNDARY` record.
+    /// A combo file keeps the images of both books before the `BOUNDARY` record, so this also reads
+    /// outside the book.
     pub fn absolute_record(&self, index: usize) -> Option<&'a [u8]> {
         self.pdb.record(index)
     }
@@ -66,13 +56,10 @@ impl<'a> Section<'a> {
         self.record(0).unwrap_or_default()
     }
 
-    /// The decompressed text of all text records, cut to the text length.
     pub fn text(&self) -> Result<Vec<u8>, ConvertError> {
         self.text_within(MAX_TEXT)
     }
 
-    /// As [`Section::text`], with `limit` bytes in place of [`MAX_TEXT`]: a longer text is
-    /// an error.
     pub fn text_within(&self, limit: usize) -> Result<Vec<u8>, ConvertError> {
         let header = &self.header;
         if header.is_protected() {
@@ -103,8 +90,8 @@ impl<'a> Section<'a> {
             }
         };
         let flags = header.mobi.as_ref().map_or(0, |m| m.extra_flags);
-        // Reserve for the text records that the book holds, not for the text length of
-        // the header: a file of a few bytes can claim a text of 4 GiB.
+        // A file of a few bytes can claim a text of 4 GiB: reserve only for the records that the
+        // book holds.
         let present = header
             .text_records
             .min(self.end.saturating_sub(self.base).saturating_sub(1));
@@ -113,9 +100,6 @@ impl<'a> Section<'a> {
             .min(present.saturating_mul(header.record_size))
             .min(limit);
         let mut text = Vec::with_capacity(reserve);
-        // A count of text records past the records of the book, or past its end-of-file
-        // record, names no more text: the text stops at the last text record that the
-        // book holds (`ryn_formats::palm::text_records`).
         let records = ryn_formats::palm::text_records(header.text_records, |i| self.record(i));
         if records.is_empty() && header.text_records > 0 {
             // Not UI text: a detail of the converter, for developers.
@@ -136,8 +120,6 @@ impl<'a> Section<'a> {
                         .map_err(|e| ConvertError::corrupt(format!("text record {index}: {e}")))?;
                     text.extend(decoded);
                 }
-                // `Huff::decompress` limits the output of one record; `limit` below
-                // limits the book.
                 (COMPRESSION_HUFF, Some(huff)) => text.extend(huff.decompress(body)?),
                 _ => text.extend_from_slice(body),
             }
@@ -154,12 +136,10 @@ impl<'a> Section<'a> {
         Ok(text)
     }
 
-    /// Decodes a value or the text by the encoding field (`Header::decode`).
     pub fn decode(&self, bytes: &[u8]) -> String {
         self.header.decode(bytes)
     }
 
-    /// The full name in record 0, or the Palm database name.
     pub fn full_name(&self) -> Option<String> {
         let name = self
             .header

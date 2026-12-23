@@ -1,13 +1,3 @@
-//! The pages of the reader on the open book.
-//!
-//! "Read" prepares the reader at once: the window opens the book, lays out the spread
-//! that the reader shows first, and paints its pages as print (`crate::reader::print`)
-//! while the user carries the book to the table. The pages come here, and the renderer
-//! shows them on the open book, at the share of the book that the user has read. If they
-//! are not ready when the cover starts to open, the read waits a short moment; after
-//! that, the book opens on its made-up first page, and pages that come later do not
-//! change it.
-
 use gpui::Context;
 use ryn_api::BookId;
 use ryn_scene3d::read::Read as ReadPlan;
@@ -16,8 +6,6 @@ use ryn_view::state::PrimaryAction;
 
 use super::{Library3dEvent, Library3dView, ReadPhase, run};
 
-/// The longest wait of the cover for the pages: about as long as a reader takes to find
-/// the page.
 pub const PAGES_WAIT: f64 = 0.5;
 
 #[derive(Clone)]
@@ -27,12 +15,10 @@ pub struct ReadPages {
     pub page: usize,
     /// The share of the book before the right page (0 to 1).
     pub share: f32,
-    /// The print: the left page and the right page side by side, RGBA8, rows from the
-    /// top, ink on white paper.
+    /// Both pages side by side, RGBA8, rows from the top.
     pub width: usize,
     pub height: usize,
     pub rgba: Vec<u8>,
-    /// The left half has a page.
     pub left: bool,
     pub paint_ms: f64,
 }
@@ -52,20 +38,10 @@ impl std::fmt::Debug for ReadPages {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pages {
-    /// No reader opens ("Open", a book that is not on this Mac): the made-up first page.
     None,
-    /// The reader prepares the pages; `waited` is the time that the cover waited.
-    Waiting {
-        waited: f64,
-    },
-    Handed {
-        share: f32,
-        waited: f64,
-    },
-    Shown {
-        share: f32,
-    },
-    /// The pages did not come in time: the made-up first page, for the rest of the read.
+    Waiting { waited: f64 },
+    Handed { share: f32, waited: f64 },
+    Shown { share: f32 },
     Late,
 }
 
@@ -78,10 +54,6 @@ impl Pages {
         }
     }
 
-    /// The time of the read after `dt` more seconds from `time`: the cover waits for the
-    /// pages (at most [`PAGES_WAIT`]) where it would start to open (`opens(t)` is true from
-    /// the start of the opening on). `ready` tells whether the renderer has the texture of
-    /// handed pages.
     pub fn advance(&mut self, opens: impl Fn(f64) -> bool, time: f64, dt: f64, ready: bool) -> f64 {
         if let Pages::Handed { share, .. } = *self
             && ready
@@ -108,8 +80,6 @@ impl Pages {
         time
     }
 
-    /// Takes the pages of the reader, if the cover has not started to open (`opened`) and
-    /// they did not come too late. True if the renderer gets them.
     pub fn give(&mut self, share: f32, opened: bool) -> bool {
         match *self {
             Pages::Waiting { waited } if !opened => {
@@ -126,8 +96,6 @@ impl Pages {
         }
     }
 
-    /// The share of the book where the open book opens: the share of the pages of the
-    /// reader once the renderer shows them, else the start.
     pub fn share(&self) -> f32 {
         match *self {
             Pages::Handed { share, .. } | Pages::Shown { share } => share,
@@ -245,10 +213,6 @@ impl Library3dView {
         self.read_pages
     }
 
-    /// The pages where the user stopped reading, after "‹ Back": the open book of the
-    /// way back from the table shows them, at their share (the return waits a short moment
-    /// for them under the colour of the reader). The renderer gets them while the book is
-    /// out of its shelf; it drops them when the book is back.
     pub fn set_back_pages(&mut self, pages: ReadPages, cx: &mut Context<Self>) {
         let Some(slot) = self.library.as_ref().and_then(|l| l.slot_of(pages.book)) else {
             return;
@@ -283,8 +247,6 @@ impl Library3dView {
             .push((slot as u32, Some(pages.open_pages())));
     }
 
-    /// True if the view renders with a GPU. Without one (a Linux container), no pages wait
-    /// to show: [`Self::pages_ready`] is true at once.
     pub fn has_renderer(&self) -> bool {
         self.gpu
             .try_borrow()
@@ -308,9 +270,6 @@ fn leaf_size(library: &ryn_scene3d::Library3d, slot: usize) -> [f32; 2] {
     ryn_scene3d::leaf_size(instance.style, instance.size)
 }
 
-/// Writes the print of `pages` as a PNG file into the folder of the knob `READWYN_3D_PAGES_OUT`
-/// ([`ryn_knobs::PAGES_OUT_3D`]), if the app has it: for the checks of the open book
-/// (`render -- seats ... pages=FILE`).
 fn dump(pages: &ReadPages, kind: &str) {
     if let Some(dir) = ryn_knobs::PAGES_OUT_3D.var_os() {
         let path = std::path::PathBuf::from(dir).join(format!(

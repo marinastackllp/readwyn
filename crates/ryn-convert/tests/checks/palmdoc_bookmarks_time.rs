@@ -1,7 +1,3 @@
-// If the converter scans the characters after a bookmark again for each bookmark of a
-// PalmDOC (`TEXtREAd`) book, a small file with a long run of whitespace and many bookmarks
-// before it takes hours.
-
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -17,13 +13,9 @@ fn put_u32(out: &mut Vec<u8>, value: u32) {
     out.extend_from_slice(&value.to_be_bytes());
 }
 
-/// A PalmDOC book: record 0, one uncompressed text record of `SPACES` spaces and "x",
-/// and `BOOKMARKS` bookmark records of 20 bytes with offset 0.
 fn palmdoc_with_many_bookmarks() -> Vec<u8> {
     let mut records: Vec<Vec<u8>> = Vec::new();
 
-    // Record 0: compression 1 (none), text length 0, 1 text record, record size 4096,
-    // encryption 0, and 2 unused bytes.
     let mut record0 = Vec::new();
     put_u16(&mut record0, 1);
     put_u16(&mut record0, 0);
@@ -64,7 +56,6 @@ fn palmdoc_with_many_bookmarks() -> Vec<u8> {
         put_u32(&mut file, index as u32 & 0x00FF_FFFF);
         offset += record.len();
     }
-    // The 2 bytes of padding after the record list.
     file.extend_from_slice(&[0, 0]);
     for record in &records {
         file.extend_from_slice(record);
@@ -82,7 +73,6 @@ fn sec_palmdoc_bookmarks_before_long_whitespace_convert_in_time() {
         let _ = sender.send(result.map(|c| c.epub.len()).map_err(|e| e.to_string()));
     });
     match receiver.recv_timeout(Duration::from_secs(10)) {
-        // A conversion or a refusal in time is safe.
         Ok(_) => {}
         Err(mpsc::RecvTimeoutError::Timeout) => panic!(
             "the conversion of a PalmDOC file of {size} bytes ({BOOKMARKS} bookmarks at \

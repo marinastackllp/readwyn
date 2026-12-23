@@ -1,8 +1,3 @@
-//! "Stop import" and "Stop and Quit" promise that the books that arrived stay. The import
-//! ends only after its current book, and a large book takes longer than the app waits for it
-//! (`ryn_view::import::quit::STOP_WAIT`): the process then ends inside that book. The next
-//! start keeps the new library.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,7 +31,6 @@ fn calibre(home: &Path) -> PathBuf {
     source
 }
 
-/// The first job of the list when `ready` holds for it.
 fn job_when(core: &Core, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
@@ -49,8 +43,6 @@ fn job_when(core: &Core, what: &str, ready: impl Fn(&Job) -> bool) -> Job {
     }
 }
 
-/// The process of the import no longer runs: a mark that is still in `library.json` names no
-/// process, which counts as stopped (`import_stopped`).
 fn end_the_process_of_the_import(folder: &Path) {
     let path = folder.join(crate::config::LIBRARY_FILE);
     let mut file: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -58,8 +50,6 @@ fn end_the_process_of_the_import(folder: &Path) {
     fs::write(&path, file.to_string()).unwrap();
 }
 
-/// The user stops an import into a new library while its second book is on its way, and the
-/// process ends before that book does. The library stays, with the first book.
 #[test]
 fn the_books_that_arrived_stay_if_the_process_ends_inside_the_book_after_a_stop() {
     let dir = tempfile::tempdir().unwrap();
@@ -72,7 +62,6 @@ fn the_books_that_arrived_stay_if_the_process_ends_inside_the_book_after_a_stop(
     let first = job_when(&app, "the first book did not arrive", |j| j.done == 1);
     let folder = app.library(&job.library).unwrap().data_folder;
 
-    // The second book takes long: it waits for the lock of the library until the end.
     let store = app.store(&job.library).unwrap();
     let busy = lock_store(&store).unwrap();
     app.let_jobs_take(1);
@@ -97,8 +86,6 @@ fn the_books_that_arrived_stay_if_the_process_ends_inside_the_book_after_a_stop(
     drop(busy);
 }
 
-/// A stop takes the mark only of an import that this core runs in the background. The import
-/// of a call and an import that went to another process keep it, and another job has none.
 #[test]
 fn a_stop_takes_the_mark_only_of_an_import_in_the_background() {
     let jobs = Jobs::default();

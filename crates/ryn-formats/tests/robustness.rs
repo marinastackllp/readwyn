@@ -1,5 +1,3 @@
-//! Malformed input gives a `FormatError`, never a panic.
-
 mod common;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -11,7 +9,6 @@ use ryn_api::Format;
 use ryn_fixtures::books::{MobiCompression, epub, mobi, pdf};
 use ryn_formats::{FormatError, comic, extract_text, read_metadata, word_count};
 
-/// A deterministic xorshift generator, so that failures repeat.
 struct Rng(u64);
 
 impl Rng {
@@ -115,8 +112,6 @@ fn a_file_in_another_format_is_an_error() {
         (Format::Mobi, mobi(&spec, MobiCompression::PalmDoc)),
         (Format::Pdf, pdf(&spec)),
     ];
-    // An EPUB and an OEB package share one package reader, so that pair reads. The
-    // comic reader reads any ZIP file with images, so an EPUB with a cover reads as a CBZ.
     let same_reader = |a: Format, b: Format| {
         matches!(
             (a, b),
@@ -150,7 +145,6 @@ fn truncated_files_are_errors() {
 
     for compression in [MobiCompression::None, MobiCompression::PalmDoc] {
         let mobi_bytes = mobi(&spec, compression);
-        // In the PalmDB header, in the record list, and in the text records.
         for cut in [70, 100, mobi_bytes.len() / 2] {
             assert_errors(
                 &path,
@@ -192,7 +186,6 @@ fn truncated_and_mutated_files_never_panic() {
         ("PDF", Format::Pdf, pdf(&full_spec())),
         ("hand-made PDF", Format::Pdf, handmade_pdf()),
     ];
-    // Set `RYN_FORMATS_FUZZ_ROUNDS` for a longer run.
     let rounds: usize = std::env::var("RYN_FORMATS_FUZZ_ROUNDS")
         .ok()
         .and_then(|r| r.parse().ok())
@@ -220,15 +213,11 @@ fn truncated_and_mutated_files_never_panic() {
     }
 }
 
-/// The bytes of the comic `name` of `corpus/comics` of the private files
-/// (`ryn_test_rules::private`), or `None` after a skip if the private files are absent. The
-/// caller returns.
 fn comic_corpus(name: &str) -> Option<Vec<u8>> {
     let path = ryn_test_rules::private::file(&format!("corpus/comics/{name}"))?;
     Some(std::fs::read(path).expect("the corpus file reads"))
 }
 
-/// One comic of each kind of archive. `None` after a skip ([`comic_corpus`]).
 fn comic_inputs() -> Option<Vec<(&'static str, Format, Vec<u8>)>> {
     Some(vec![
         (
@@ -267,7 +256,6 @@ fn truncated_comic_archives_are_errors() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("comic");
-    // A ZIP archive without its central directory does not open.
     for cut in [10, 100, cbz.len() / 2, cbz.len() - 10] {
         write(&path, &cbz[..cut]);
         assert!(
@@ -278,7 +266,6 @@ fn truncated_comic_archives_are_errors() {
             "a CBZ cut at {cut} scanned"
         );
     }
-    // A TAR archive cut in its first header does not open.
     for cut in [10, 300] {
         write(&path, &cbt[..cut]);
         assert!(
@@ -286,7 +273,6 @@ fn truncated_comic_archives_are_errors() {
             "a CBT cut at {cut} scanned"
         );
     }
-    // A TAR archive cut after some pages keeps the pages before the cut.
     write(&path, &cbt[..cbt.len() / 2]);
     if let Ok(scan) = comic::scan(&path, Format::Cbt) {
         assert!(scan.pages.len() < 12);
@@ -300,8 +286,6 @@ fn a_page_that_fails_its_crc_does_not_fail_the_scan() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("comic.cbz");
-    // The archive is stored: the data of `p01.jpg` (the cover) starts after its local
-    // header (30 bytes and the name). A changed byte in the middle fails the CRC.
     assert_eq!(&bytes[30..37], b"p01.jpg");
     bytes[37 + 20_000] ^= 0x55;
     write(&path, &bytes);
@@ -309,12 +293,9 @@ fn a_page_that_fails_its_crc_does_not_fail_the_scan() {
     assert_eq!(scan.pages.len(), 5);
     assert_eq!((scan.pages[0].width, scan.pages[0].height), (600, 900));
     assert_eq!(scan.cover, None);
-    // The copy for a device leaves the damaged page out and keeps the other pages.
-    // It leaves no temporary file.
     let out = dir.path().join("copy.cbz");
     comic::write_cbz(&path, Format::Cbz, &out).unwrap();
     let copy = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
-    // The archive has the pages `p01.jpg`, `p02.jpg`, `p03.jpg`, `p04.gif`, and `p05.jpg`.
     let mut pages: Vec<&str> = copy
         .file_names()
         .filter(|n| *n != "ComicInfo.xml")
@@ -346,8 +327,7 @@ fn truncated_and_mutated_comic_archives_never_panic() {
                 "the comic reader panicked on the {name} cut at {cut}"
             );
         }
-        // A corrupt LZMA2 stream costs the multi-threaded 7z decoder about 0.1 s for
-        // each pass: fewer rounds for a CB7.
+        // A corrupt LZMA2 stream costs the multi-threaded 7z decoder about 0.1 s for each pass.
         let rounds = if format == Format::Cb7 {
             rounds.div_ceil(10)
         } else {
@@ -359,7 +339,7 @@ fn truncated_and_mutated_comic_archives_never_panic() {
                 let at = rng.below(mutated.len());
                 mutated[at] = rng.next() as u8;
             }
-            // Also the headers, which the random positions rarely hit.
+            // The random positions rarely hit the headers.
             let at = rng.below(mutated.len().min(1024));
             mutated[at] = rng.next() as u8;
             assert!(

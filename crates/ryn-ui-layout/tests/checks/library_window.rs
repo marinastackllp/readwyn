@@ -1,7 +1,3 @@
-//! The library window around its books: the places of the sidebar and their counts, the
-//! switcher and the menu of the libraries, F1, and the window on the libraries of another
-//! computer.
-
 use std::time::Duration;
 
 use crate::common;
@@ -14,9 +10,6 @@ use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
 use ryn_view::state::Screen;
 
-// "Manage libraries…" (LibrarySwitcher.dc.html).
-/// The menu of the libraries has "Manage libraries…" after "Import from calibre…", in its
-/// place among the items.
 #[test]
 fn the_libraries_menu_has_manage_libraries() {
     let mut cx = TestAppContext::single();
@@ -30,9 +23,6 @@ fn the_libraries_menu_has_manage_libraries() {
             names_of_role(vcx, Role::MenuItem)
         )
     });
-    // AccessKit counts the place from 0: the menu has the library, "Create library…",
-    // "Import from calibre…", "Manage libraries…" (the 4th of 5), and "Use the libraries
-    // on another computer…".
     assert_eq!(
         (manage.position_in_set(), manage.size_of_set()),
         (Some(3), Some(5))
@@ -66,8 +56,6 @@ fn the_libraries_menu_has_manage_libraries() {
     );
 }
 
-/// "Library 21" said a bare number: the places of the sidebar say what their count counts,
-/// and the place that shows is selected.
 #[test]
 fn the_places_of_the_sidebar_say_what_their_count_counts() {
     let mut cx = TestAppContext::single();
@@ -90,8 +78,6 @@ fn the_places_of_the_sidebar_say_what_their_count_counts() {
     assert!(settings.0.keyboard_shortcut().is_some());
 }
 
-/// The switcher said only "My library 21 books push button": it says that it opens the
-/// libraries, and the menu says which library is open.
 #[test]
 fn the_switcher_says_that_it_opens_the_libraries_and_its_menu_says_the_open_one() {
     let mut cx = TestAppContext::single();
@@ -112,8 +98,6 @@ fn the_switcher_says_that_it_opens_the_libraries_and_its_menu_says_the_open_one(
     assert_eq!(open.0.toggled(), Some(Toggled::True));
 }
 
-/// The menu of the libraries said only "menu": it has the name of its heading, and Escape
-/// gives the focus back to the switcher.
 #[test]
 fn the_menu_of_the_libraries_has_a_name_and_gives_the_focus_back() {
     let mut cx = TestAppContext::single();
@@ -137,8 +121,6 @@ fn the_menu_of_the_libraries_has_a_name_and_gives_the_focus_back() {
     );
 }
 
-/// The first library of the menu of the libraries said "2 of 5" in a menu of 4 items:
-/// each item says its place among the items.
 #[test]
 fn the_items_of_the_menu_of_the_libraries_say_their_place() {
     let mut cx = TestAppContext::single();
@@ -164,9 +146,6 @@ fn the_items_of_the_menu_of_the_libraries_say_their_place() {
     assert_eq!(home.position_in_set(), Some(0), "the library comes first");
 }
 
-/// The open library of the menu of the libraries says its key, as every other library does.
-/// The heading of the menu is its name, not an item: otherwise Orca says "2 of 5" for the
-/// first library of a menu of 4.
 #[test]
 fn the_open_library_says_its_key_and_the_heading_is_no_item() {
     let mut cx = TestAppContext::single();
@@ -190,8 +169,6 @@ fn the_open_library_says_its_key_and_the_heading_is_no_item() {
     assert!(headings.is_empty(), "the heading is a node: {headings:?}");
 }
 
-/// The label and the description of the Notebook of the sidebar, with `highlights` and
-/// `words` in the Notebook.
 fn notebook_place(highlights: u32, words: u32) -> (String, String) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(
@@ -217,11 +194,6 @@ fn notebook_place(highlights: u32, words: u32) -> (String, String) {
     )
 }
 
-/// The description of the Notebook of the sidebar names My Words in words that Orca keeps
-/// beside the name, for each count. With the count of My Words in the name ("Notebook, 0
-/// highlights, 0 words"), Orca left out a description that was too similar to the name:
-/// "Similarity between 'Notebook, 0 highlights, 0 words', 'Highlights, notes and My Words':
-/// 0.59 (threshold: 0.5)" in its log.
 #[test]
 fn the_notebook_of_the_sidebar_names_my_words_in_a_line_that_orca_keeps() {
     assert!(
@@ -246,7 +218,6 @@ fn the_notebook_of_the_sidebar_names_my_words_in_a_line_that_orca_keeps() {
     }
 }
 
-/// The window on the libraries of the computer "readwyn-robots", with the level Read.
 fn open_remote(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = Fake::new(vec![detail(row(1, "The Iliad", &["Homer"]))]);
     fake.connection = Connection {
@@ -269,14 +240,11 @@ fn open_remote(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
     (view, vcx)
 }
 
-/// Return on "Library" of the sidebar gives the focus to the books, as the other places
-/// give it to their screen.
 #[test]
 fn return_on_library_gives_the_focus_to_the_books() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_library_with_kobo(&mut cx, sync_fake_with_highlight());
     update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
-    // Shift-Tab goes back over the toolbar of Sync, with the caption buttons of Windows.
     let most = 16 + window_controls_drawn(vcx);
     assert!(
         press_until(vcx, "shift-tab", most, |role, name| role == Role::Button
@@ -294,7 +262,6 @@ fn return_on_library_gives_the_focus_to_the_books() {
     );
 }
 
-/// The switcher says what Read allows, and that the reader can set a reading status.
 #[test]
 fn the_switcher_of_another_computer_says_that_read_sets_the_status() {
     let mut cx = TestAppContext::single();
@@ -309,12 +276,10 @@ fn the_switcher_of_another_computer_says_that_read_sets_the_status() {
         })
         .unwrap_or_else(|| panic!("no switcher in {:?}", names_of(&nodes, Role::Button)));
     let said = switcher.description().unwrap_or_default();
-    // The name ends "access: Read": the description says what Read allows.
     assert!(said.contains("Read lets you"), "{said:?}");
     assert!(said.contains("reading status"), "{said:?}");
 }
 
-/// The item "Connection to readwyn-robots…" has a description, as the other items have.
 #[test]
 fn the_connection_item_says_where_it_goes() {
     let mut cx = TestAppContext::single();
@@ -329,7 +294,6 @@ fn the_connection_item_says_where_it_goes() {
     assert!(said.contains("Other devices"), "{said:?}");
 }
 
-/// The title of the window of another computer names the computer, not "Readwyn" alone.
 #[test]
 fn the_window_of_another_computer_names_it() {
     let mut cx = TestAppContext::single();
@@ -344,8 +308,6 @@ fn the_window_of_another_computer_names_it() {
     assert!(title.contains("readwyn-robots"), "{title:?}");
 }
 
-/// F1 in the library says the keys of the window, Settings among them, and each press says
-/// them again.
 #[test]
 fn f1_in_the_library_says_its_keys() {
     let mut cx = TestAppContext::single();
@@ -378,7 +340,6 @@ fn request() -> PairRequest {
     }
 }
 
-/// F1 in the library names the Notebook, My Words, and Sync, and how to eject an e-reader.
 #[test]
 fn f1_in_the_library_names_my_words_and_eject() {
     let mut cx = TestAppContext::single();
@@ -392,7 +353,6 @@ fn f1_in_the_library_names_my_words_and_eject() {
     assert!(said.contains("opens Settings"), "{said:?}");
 }
 
-/// The name of the Notebook of the sidebar counts My Words as well as the highlights.
 #[test]
 fn the_notebook_of_the_sidebar_counts_my_words() {
     let mut cx = TestAppContext::single();
@@ -418,8 +378,6 @@ fn the_notebook_of_the_sidebar_counts_my_words() {
     );
 }
 
-/// Sync of the sidebar holds Eject device on its page. With an e-reader connected, its
-/// description names the device and Eject device.
 #[test]
 fn sync_of_the_sidebar_names_the_device_and_eject() {
     let mut cx = TestAppContext::single();
@@ -434,7 +392,6 @@ fn sync_of_the_sidebar_names_the_device_and_eject() {
     assert!(said.contains("Eject device"), "{said:?}");
 }
 
-/// Without an e-reader, Sync has no description.
 #[test]
 fn sync_of_the_sidebar_without_a_device_has_no_description() {
     let mut cx = TestAppContext::single();
@@ -448,8 +405,6 @@ fn sync_of_the_sidebar_without_a_device_has_no_description() {
     }
 }
 
-/// A request to pair is said once by a live status in the library, with its number and
-/// where Allow is. Otherwise it shows only in the card of the sidebar.
 #[test]
 fn a_request_to_pair_is_said_once_in_the_library() {
     let mut cx = TestAppContext::single();
@@ -477,8 +432,6 @@ fn a_request_to_pair_is_said_once_in_the_library() {
     assert!(live_status_words(vcx, "readwyn-robots asks").is_none());
 }
 
-/// The level of the switcher of another computer is said once: its name ends "access:
-/// Read", and the description says what Read allows.
 #[test]
 fn the_switcher_of_another_computer_says_its_level_once() {
     let mut cx = TestAppContext::single();
@@ -500,8 +453,6 @@ fn the_switcher_of_another_computer_says_its_level_once() {
     assert!(said.contains("keep your place"), "{said:?}");
 }
 
-/// The title of another computer comes after the window first shows, and Orca does not say
-/// the new name. A live status says the libraries of the other computer.
 #[test]
 fn the_libraries_of_another_computer_are_said() {
     let mut cx = TestAppContext::single();
@@ -517,7 +468,6 @@ fn the_libraries_of_another_computer_are_said() {
     );
 }
 
-/// The window of this computer says no such status.
 #[test]
 fn the_libraries_of_this_computer_say_no_remote_status() {
     let mut cx = TestAppContext::single();
@@ -525,9 +475,6 @@ fn the_libraries_of_this_computer_say_no_remote_status() {
     assert!(live_status_words(vcx, "Showing the libraries on").is_none());
 }
 
-/// Return on "Sync" of the sidebar gives the focus to the first control of the Sync screen,
-/// "Eject device", which says the device. If the focus stays on the item, Orca says nothing
-/// of the screen.
 #[test]
 fn return_on_sync_of_the_sidebar_gives_the_focus_to_the_sync_screen() {
     let mut cx = TestAppContext::single();
@@ -551,8 +498,6 @@ fn return_on_sync_of_the_sidebar_gives_the_focus_to_the_sync_screen() {
     );
 }
 
-/// Each child of the menu of the libraries is an item, in the place that it says. If the
-/// heading is an item, Orca says "2 of 5" for the first library in a menu of 4 items.
 #[test]
 fn each_child_of_the_menu_of_the_libraries_is_an_item_in_its_place() {
     let mut cx = TestAppContext::single();
@@ -579,7 +524,6 @@ fn each_child_of_the_menu_of_the_libraries_is_an_item_in_its_place() {
     }
 }
 
-/// The description of the place of the Notebook says that My Words is in the Notebook.
 #[test]
 fn the_place_of_the_notebook_says_that_my_words_is_in_it() {
     let mut cx = TestAppContext::single();
@@ -595,8 +539,6 @@ fn the_place_of_the_notebook_says_that_my_words_is_in_it() {
     );
 }
 
-/// In the menu of the libraries, Orca says the key of each library as a word of its name,
-/// "My library 21 books Ctrl+1". The open library draws no key, so its name says its key.
 #[test]
 fn the_open_library_says_its_key_in_its_name() {
     let mut cx = TestAppContext::single();
@@ -612,8 +554,6 @@ fn the_open_library_says_its_key_in_its_name() {
     assert!(said.ends_with(&key), "{said:?} says no {key}");
 }
 
-/// The description of the switcher of another computer says what the level allows: "access:
-/// Read" alone sounds like read-only.
 #[test]
 fn the_switcher_of_another_computer_says_what_its_access_allows() {
     let mut cx = TestAppContext::single();
@@ -644,8 +584,6 @@ fn the_switcher_of_another_computer_says_what_its_access_allows() {
     assert!(said.contains("keep your place"), "{said:?}");
 }
 
-/// True if the library window is in front after the background server asked for `url`, while
-/// another window had the focus.
 fn comes_to_the_front_for(url: &str) -> bool {
     let mut cx = TestAppContext::single();
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
@@ -661,7 +599,6 @@ fn comes_to_the_front_for(url: &str) -> bool {
     let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     vcx.deactivate_window();
     assert!(!vcx.update(|window, _| window.is_window_active()));
-    // The next check of the server reads the request.
     for _ in 0..3 {
         vcx.executor().advance_clock(Duration::from_secs(1));
         vcx.run_until_parked();
@@ -670,9 +607,6 @@ fn comes_to_the_front_for(url: &str) -> bool {
     vcx.update(|window, _| window.is_window_active())
 }
 
-/// "Open Readwyn" of the tray icon, a second start of the app, and a double click on a book
-/// file bring the library window to the front of the other windows. A page of Settings stays
-/// in front of the library window.
 #[test]
 fn open_readwyn_brings_the_library_window_to_the_front() {
     assert!(comes_to_the_front_for("readwyn://"));
@@ -680,8 +614,6 @@ fn open_readwyn_brings_the_library_window_to_the_front() {
     assert!(!comes_to_the_front_for("readwyn://server"));
 }
 
-/// Only Admin adds books: with Read, "Add Books…" and "Import from calibre…" of the menu
-/// File are off, and the key of "Add Books…" opens no file chooser.
 #[test]
 fn the_menu_file_adds_books_only_with_admin() {
     use ryn_ui::menus::{AddBooks, ImportCalibre};

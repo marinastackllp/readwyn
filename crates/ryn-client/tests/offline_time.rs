@@ -1,6 +1,3 @@
-//! Reading time on the server of another Mac while that Mac goes away and comes back.
-//! Mac A's clock moves only when a test moves it.
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -141,8 +138,7 @@ fn time_read(core: &Core, library: &LibraryId, book: BookId) -> u64 {
         .unwrap_or(0)
 }
 
-/// The time read of `book` as the log of Mac A holds it, while Mac A holds no libraries:
-/// its core gave them up and opens none (`Core::release_libraries`).
+/// After the release, the core of Mac A opens no library, so a new core reads the log.
 fn time_read_on_disk(a: &Mac, library: &LibraryId, book: BookId) -> u64 {
     time_read(&core(&a.paths, StepClock::at(T0, 1000)), library, book)
 }
@@ -165,9 +161,6 @@ fn queued_kinds(b: &Mac) -> Vec<String> {
         .collect()
 }
 
-/// B reads 60 s online; one page waits while A is away; A is back 30 s later, and B
-/// reads on in the same open reader: 6 pages of 30 s and a close 10 s later. The
-/// 190 s after the reconnect count; the gap does not.
 #[test]
 fn reading_on_in_the_same_reader_after_a_blip_counts() {
     let clock = StepClock::at(T0, 1);
@@ -194,7 +187,6 @@ fn reading_on_in_the_same_reader_after_a_blip_counts() {
     b.client
         .set_reading_position(&library, book, &at(7))
         .unwrap();
-    // The drop writes the 60 s on A.
     let start = Instant::now();
     while time_read_on_disk(&a, &library, book) != before + 60
         && start.elapsed() < Duration::from_secs(10)
@@ -249,9 +241,6 @@ fn closing_a_book_read_from_its_copy_sends_the_queue() {
     assert!(queued_kinds(&b).is_empty(), "{:?}", queued_kinds(&b));
 }
 
-/// As above, but a chapter loads during the drop, so the reader reads on from the copy.
-/// After the reconnect the reader goes back to the server: its pages go online, and the
-/// 190 s after the reconnect count.
 #[test]
 fn a_reader_that_read_from_its_copy_in_a_blip_goes_back_to_the_server() {
     let clock = StepClock::at(T0, 1);
@@ -279,7 +268,6 @@ fn a_reader_that_read_from_its_copy_in_a_blip_goes_back_to_the_server() {
         .unwrap();
     let address = a.address();
     a.server.release();
-    // The next chapter loads during the drop: it comes from the copy.
     b.client.reader_chapter(&library, book, 1).unwrap();
     b.client
         .set_reading_position(&library, book, &at(1, 0))
@@ -311,9 +299,6 @@ fn a_reader_that_read_from_its_copy_in_a_blip_goes_back_to_the_server() {
     assert_eq!(time_read(&core, &library, book) - before, 60 + 190);
 }
 
-/// A program of Mac B (`readwyn-cli book text`) reads the text of the book that the reader of
-/// Mac B has open: the session on Mac A goes on. While A is away, the program reads the copy,
-/// and no close of the session waits for A.
 #[test]
 fn a_program_that_reads_the_text_beside_the_reader_ends_no_reading() {
     let clock = StepClock::at(T0, 1);

@@ -50,7 +50,6 @@ fn the_same_book_uses_the_stored_offsets() {
 fn an_anchor_made_in_another_file_of_the_group_uses_the_stored_offsets() {
     let text = chapter(&FIRST);
     let quote = "Fear is the mind-killer.";
-    // Made in the EPUB 2 original ("aaaa"); the reader has the converted EPUB 3.
     let anchor = anchored(&text, quote);
     let stored = anchor.start as usize..anchor.end as usize;
     assert_eq!(
@@ -103,8 +102,6 @@ fn another_edition_with_several_matches_uses_the_closest() {
 #[test]
 fn occurrences_finds_every_match_also_where_matches_overlap() {
     let chars = |s: &str| s.chars().collect::<Vec<char>>();
-    // Every window compared with the needle: the slow search that `occurrences`
-    // replaces.
     let windows = |h: &[char], n: &[char]| -> Vec<usize> {
         if n.is_empty() || n.len() > h.len() {
             return Vec::new();

@@ -1,7 +1,3 @@
-//! The kept narration opens a book file without its lock (`LastNarration::of`): a file
-//! that is slow to read (a book on a network volume that stalls) does not stop the
-//! narration of another book.
-
 #![cfg(unix)]
 
 use super::*;
@@ -22,7 +18,6 @@ fn mkfifo(path: &Path) {
 #[test]
 fn an_open_of_a_slow_file_does_not_stop_the_narration_of_another_book() {
     let dir = tempfile::tempdir().unwrap();
-    // The open of a named pipe waits until a writer opens it.
     let slow = dir.path().join("slow.epub");
     mkfifo(&slow);
     let book = dir.path().join("book.epub");
@@ -41,8 +36,7 @@ fn an_open_of_a_slow_file_does_not_stop_the_narration_of_another_book() {
             let _ = done_tx.send(last.of(book).is_some());
         });
         let answered = done_rx.recv_timeout(Duration::from_secs(10));
-        // Let the slow open end: a writer that closes at once gives it the end of the
-        // file, so the scope ends.
+        // A writer that closes at once ends the open of the pipe. Without it the scope never ends.
         drop(std::fs::OpenOptions::new().write(true).open(slow).unwrap());
         match answered {
             Ok(found) => assert!(found, "the book with media overlays gave no narration"),
@@ -54,7 +48,6 @@ fn an_open_of_a_slow_file_does_not_stop_the_narration_of_another_book() {
         }
     });
     assert!(slow_rx.recv().unwrap(), "an empty file gave a narration");
-    // The open that ended last is kept; a book that opens again is the kept one.
     let first = last.of(book).unwrap();
     let again = last.of(book).unwrap();
     assert!(Arc::ptr_eq(&first, &again));

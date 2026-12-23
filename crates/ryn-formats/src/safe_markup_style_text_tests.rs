@@ -1,6 +1,3 @@
-//! The CSS of a `style` element is safe as each parser reads it: without comments and
-//! CDATA markers and with its references decoded (XML), and as it is (HTML).
-
 use super::*;
 
 const REMOTE: &str = "q{background:url(https://zoo.invalid/a.png)}";
@@ -20,7 +17,6 @@ fn assert_no_remote_url(html: &str) {
     assert!(!out.contains("zoo.invalid"), "{html:?} gives {out:?}");
 }
 
-/// The `style` element of the document is one text, and no reading of it loads a remote URL.
 fn assert_inert(html: &str) {
     let out = clean(html);
     let (_, rest) = out.split_once("style>").unwrap_or_default();
@@ -75,13 +71,11 @@ fn a_style_element_ends_at_the_same_place_for_each_parser() {
         assert!(!style.contains("zoo.invalid"), "{html:?} gives {out:?}");
         assert!(!style.contains("<!"), "{html:?} gives {out:?}");
     }
-    // An HTML parser ends these comments early in the `style` of an SVG image.
     for comment in ["<!-->", "<!--->", "<!-- --!>"] {
         assert_inert(&format!(
             "<svg><style>p{{background:u{comment}rl(https://zoo.invalid/a.png)}}--></style></svg>"
         ));
     }
-    // An HTML parser knows more references there, and also without `;`.
     for reference in ["&#114l(", "rl&lpar;", "rl&#40", "&#x72l("] {
         let out = clean(&format!(
             "<svg><style>p{{background:u{reference}//zoo.invalid/a);}}</style></svg>"
@@ -96,7 +90,6 @@ fn a_style_element_holds_no_other_element() {
     let out = clean(html);
     assert!(!out.contains("<script") && !out.contains("<img"), "{out}");
     assert!(out.ends_with("<p>T</p>"), "{out}");
-    // Without its end tag, a prefixed `style` holds the text of the book.
     assert_eq!(
         clean("<div><svg:style><p>One</p></div><p>Two</p>"),
         "<div><p>One</p></div><p>Two</p>"
@@ -113,7 +106,6 @@ fn a_style_element_holds_no_other_element() {
 
 #[test]
 fn an_empty_style_element_starts_no_style_sheet() {
-    // An HTML parser reads the text after `<style/>` as CSS.
     let out = clean(&format!("<style/>{REMOTE}<p>T</p>"));
     assert_eq!(out, format!("{REMOTE}<p>T</p>"));
 }
@@ -139,7 +131,6 @@ fn a_tag_has_only_references_that_each_parser_decodes() {
         "<animate attributeName=\"filter\" values=\"none&#x;url(http://zoo.invalid/a.svg#a)\"/>",
     );
     assert!(!out.contains("&#"), "{out}");
-    // A name that the app does not know stays in an attribute with text.
     let text = "<img src=\"a.png\" alt=\"&alpha;\"/><mfenced open=\"&lang;\" close=\"&rang;\"><mi>x</mi></mfenced><a href=\"ch2.xhtml?a=1&amp;b=2\" title=\"&beta;\" aria-label=\"&gamma;\">T</a>";
     assert_eq!(clean(text), text);
     assert_eq!(
@@ -171,10 +162,8 @@ fn a_safe_style_element_keeps_its_bytes() {
             assert_eq!(clean(&html), html);
         }
     }
-    // A `<` in a page that is no XML loses no rule.
     let out = clean("<style>/* h1<h2 */ p{color:red}</style>");
     assert_eq!(out, "<style>/* h1&lt;h2 */ p{color:red}</style>");
-    // The rules in a comment stay for the readers that use them.
     let out = clean(&format!(
         "<style><!-- p{{}} b{{color:red}}{REMOTE} --></style>"
     ));

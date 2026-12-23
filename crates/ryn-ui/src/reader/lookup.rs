@@ -1,7 +1,3 @@
-//! The lookup popover of the reader (`ReaderLookup` in the design system) and the right-click
-//! menu of text (`ReaderMenu`). The backend finds the readings and their entries; this
-//! module only draws them.
-
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
@@ -29,29 +25,16 @@ use crate::theme::{TextStyle, Theme, UI_FACE};
 use crate::ui::{self, Kind, Size, TextStyled};
 pub use ryn_view::reader::lookup::{LookupContext, LookupPopover};
 
-/// The width of the popover (`.lk`).
 pub const WIDTH: f32 = 370.0;
-/// The height of the body before it scrolls (`.lk-b`).
 const BODY_HEIGHT: f32 = 296.0;
-/// The height of a popover before its first layout measured it.
 const ESTIMATE: f32 = 420.0;
-/// The space between the term and the popover.
 const GAP: f32 = 8.0;
-/// The popover starts this far left of the term.
 const INSET: f32 = 18.0;
-/// The width of the menu of a right click (`ReaderMenu.dc.html`).
 pub const MENU_WIDTH: f32 = 270.0;
-/// The element id of the button of the popover without a ready dictionary. While the app
-/// gets the dictionary ready, and once it is ready, no button shows: the progress bar or
-/// the title takes this id, and with it the focus handle of the button, so the focus stays
-/// in the dialog and does not fall to the page behind it.
+/// The button, the progress bar, and the title take turns with this id: with it goes the focus
+/// handle, so the focus stays in the dialog.
 const OFFER_ID: &str = "lookup-download";
-/// The most lines of the path of the settings in the foot of the look-up without a
-/// dictionary. A path that is wider than the room beside Listen and the save button takes
-/// a row of its own over them; there it wraps only if it is wider than the whole foot.
 const SETTINGS_PATH_LINES: usize = 3;
-/// The part of speech of an entry (`.lk-pos` of `ReaderLookup.dc.html`, `.pos` of
-/// `NotebookWords.dc.html`): 11.5/16 600 in capitals, tracked 0.06 em, in `ink-2`.
 pub const POS_STYLE: TextStyle = TextStyle {
     family: UI_FACE,
     size: 11.5,
@@ -61,27 +44,18 @@ pub const POS_STYLE: TextStyle = TextStyle {
     uppercase: true,
 };
 
-/// The right-click menu of text as the desktop shows it: the menu
-/// ([`actions::WordMenu`]), where it opens, and the item under the keyboard.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WordMenu {
     pub menu: actions::WordMenu,
-    /// Where the menu opens: the pointer, in window coordinates.
     pub at: (f32, f32),
-    /// The item under the keyboard, drawn as under the pointer: an index of
-    /// [`actions::WordMenu::items`] without the hairlines.
+    /// An index of the items without the hairlines.
     pub hovered: Option<usize>,
-    /// True while the highlight that an item of the menu made is stored: the menu keeps the
-    /// focus until the dialog of the highlight takes it, and its items do nothing.
-    /// Otherwise the page takes the focus in between, and Orca reads its line, the place,
-    /// and the selection that ended before the dialog. It is true too while the Look up
-    /// dialog that an item opened is measured and does not show yet
-    /// (`ReaderView::open_reading`).
+    /// True while the dialog that an item opens does not show yet. The menu keeps the focus:
+    /// otherwise Orca reads the page before the dialog.
     pub storing: bool,
 }
 
 impl WordMenu {
-    /// The menu at `at`, with no item under the keyboard.
     pub fn new(menu: actions::WordMenu, at: (f32, f32)) -> WordMenu {
         WordMenu {
             menu,
@@ -104,32 +78,24 @@ impl std::ops::Deref for WordMenu {
     }
 }
 
-/// The layout of the popover and the menu at their last frame, to place the popover
-/// and for tests.
 #[derive(Default)]
 pub struct LookupMeasure {
-    /// The popover, in window coordinates.
     pub bounds: Cell<Option<Bounds<Pixels>>>,
-    /// The right-click menu, in window coordinates.
     pub menu_bounds: Cell<Option<Bounds<Pixels>>>,
     scroll: ScrollHandle,
-    /// True for the measure of a popover that shows already and gets new content (the entry
-    /// after the download): until the layout measured it, it is transparent but keeps its
-    /// tab trap, so the focus goes from the old content to the new one without a frame on
-    /// the page behind it. A new popover is invisible until then.
+    /// True for new content in a popover that shows already: until its measure it is transparent,
+    /// not invisible, so that its tab trap keeps the focus.
     again: bool,
 }
 
 impl LookupMeasure {
-    /// The height that the popover needs with its whole body up to 296 px, from its last
-    /// layout. The body may show shorter than that if there is no room.
     fn natural_height(&self) -> Option<f32> {
         let card = f32::from(self.bounds.get()?.size.height);
         let body = f32::from(self.scroll.bounds().size.height);
         Some(card - body + self.body_height())
     }
 
-    /// The scroll of the body: 0 at the top, negative below.
+    /// 0 at the top, negative below.
     pub fn scroll_y(&self) -> f32 {
         f32::from(self.scroll.offset().y)
     }
@@ -142,7 +108,6 @@ impl LookupMeasure {
         self.scroll.scroll_to_bottom();
     }
 
-    /// The height of the whole body up to 296 px, from the last layout.
     fn body_height(&self) -> f32 {
         let body = f32::from(self.scroll.bounds().size.height);
         let content = body + f32::from(self.scroll.max_offset().height);
@@ -154,15 +119,9 @@ impl LookupMeasure {
 pub struct Placement {
     pub left: f32,
     pub top: f32,
-    /// The most height of the body before it scrolls.
     pub body: f32,
 }
 
-/// Where the popover goes: 8 px under the term, or above it if there is no room under
-/// it. If there is room on neither side, it goes on the side with more room and its body
-/// is shorter. `term` is the first and the last line of the term in window coordinates;
-/// `height` is the popover with its whole body, and `body` the height of that body. The
-/// popover stays between `top_limit` and `bottom_limit`.
 pub fn placement(
     term: (Rect, Rect),
     height: f32,
@@ -195,9 +154,7 @@ pub fn placement(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Piece {
     Plain,
-    /// A grammar or register label: the slanted body face in `ink-2`.
     Label,
-    /// A term or a word in bold: semibold in `ink`.
     Strong,
 }
 
@@ -208,31 +165,23 @@ struct Run {
 }
 
 const TEXT_WIDTH: f32 = WIDTH - 2.0 * 18.0;
-/// The number column of a sense and the gap after it (`.lk-s`).
 const NUMBER_COLUMN: f32 = 12.0;
 const NUMBER_GAP: f32 = 8.0;
 const NUMBER_WIDTH: f32 = NUMBER_COLUMN + NUMBER_GAP;
 const SUB_INDENT: f32 = 22.0;
 
-/// Draws the parts of a dictionary entry (`.lk-pos`, `.lk-s`, `.lk-ex`, `.lk-sec`) in
-/// a column: for the lookup popover, and for an open word group of the notebook.
 pub struct EntryDrawer<'a> {
     pub theme: &'a Theme,
-    /// The reader face: the pronunciation, the parent headword, and the examples.
     pub family: &'static str,
     pub width: f32,
-    /// The top margin of a part of speech that starts its block: 12 px in the popover,
-    /// 6 px in the notebook.
     pub lead_pos: f32,
 }
 
 impl EntryDrawer<'_> {
-    /// The part of speech, a section title (`.lk-pos`).
     pub fn pos(&self, text: &str) -> Div {
         self.pos_at(text, 12.0)
     }
 
-    /// A part of speech that starts its block: the entry or a section.
     fn lead_pos(&self, text: &str) -> Div {
         self.pos_at(text, self.lead_pos)
     }
@@ -267,11 +216,8 @@ impl EntryDrawer<'_> {
         }
     }
 
-    /// A paragraph of runs at `size`, in lines no wider than `width`; the first line is
-    /// `indent` narrower and starts `indent` in. The lines break as a browser breaks
-    /// them: at the last space where the shaped line (with kerning) still fits. GPUI's
-    /// own wrapping adds up the advances of single characters, without kerning, and
-    /// breaks some lines one word early.
+    /// GPUI's own wrapping adds up the advances of single characters, without kerning, and breaks
+    /// some lines one word early.
     fn paragraph(&self, window: &Window, runs: &[Run], size: f32, width: f32, indent: f32) -> Div {
         let text: String = runs.iter().map(|r| r.text.as_str()).collect();
         let mut bounds = Vec::new();
@@ -322,8 +268,6 @@ impl EntryDrawer<'_> {
             }))
     }
 
-    /// One sense (`.lk-s`): its number or a bullet, its labels, its text, and its
-    /// example.
     fn sense(
         &self,
         window: &Window,
@@ -384,8 +328,6 @@ impl EntryDrawer<'_> {
             )
     }
 
-    /// The parts of speech and their senses. The label of a part of speech ("[with
-    /// object]") shows before its first sense.
     fn parts(&self, window: &Window, parts: &[PartOfSpeech], lead: bool) -> Vec<Div> {
         let mut rows = Vec::new();
         for part in parts {
@@ -407,7 +349,6 @@ impl EntryDrawer<'_> {
         rows
     }
 
-    /// A section after a hairline (`.lk-sec`).
     fn section(&self) -> Div {
         let t = self.theme;
         div()
@@ -417,7 +358,6 @@ impl EntryDrawer<'_> {
             .border_color(color(t.colors.line))
     }
 
-    /// Quiet text: 12.5 px in `ink-2`, its first line `indent` in.
     pub fn quiet(&self, window: &Window, text: &str, indent: f32) -> Div {
         let run = self.run(text, Piece::Plain, color(self.theme.colors.ink_2));
         div()
@@ -445,7 +385,6 @@ impl EntryDrawer<'_> {
             .child(self.paragraph(window, &runs, 13.5, self.width, 0.0))
     }
 
-    /// The pronunciation, in the reader face.
     pub fn pron(&self, pronunciation: String) -> Div {
         div()
             .font_family(self.family)
@@ -455,7 +394,6 @@ impl EntryDrawer<'_> {
             .child(pronunciation)
     }
 
-    /// The width of `text` in the label style (`.lk-pos`), as it is set.
     pub fn label_width(&self, window: &Window, text: &str) -> f32 {
         let style = POS_STYLE;
         let set = style.set(text);
@@ -477,9 +415,6 @@ impl EntryDrawer<'_> {
         f32::from(line.width)
     }
 
-    /// `text` in the body face at `size` in `ink`, on at most `max` lines of `width`; the
-    /// first line starts `indent` in. If the text goes on, the last line ends with "…"
-    /// (`-webkit-line-clamp`).
     pub fn clamped(
         &self,
         window: &Window,
@@ -576,8 +511,6 @@ impl ReaderView {
         }
     }
 
-    /// The body of an entry (`.lk-b`): its senses, then the parent entry, the phrases,
-    /// the derivatives, and the origin.
     fn lookup_body(
         &self,
         window: &Window,
@@ -585,9 +518,8 @@ impl ReaderView {
         reading: usize,
         height: f32,
     ) -> Stateful<Div> {
-        // For a screen reader the entry is one text in reading order. Otherwise its drawn
-        // lines are loose texts that Orca orders by their place, without the lines below
-        // the scroll.
+        // One text for a screen reader: Orca orders the drawn lines by their place, and leaves out
+        // the lines below the scroll.
         div()
             .id(("lookup-body", reading))
             .a11y(gpui::A11y::labeled(
@@ -607,8 +539,6 @@ impl ReaderView {
             )
     }
 
-    /// The picker of the dictionaries: the source with a caret. It shows if
-    /// more than one dictionary is available.
     fn lookup_picker(&self, source: &str, open: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let hover = t.colors.hover;
@@ -627,7 +557,6 @@ impl ReaderView {
             .cursor_pointer()
             .when(open, |d| d.bg(color(hover)))
             .hover(move |s| s.bg(color(hover)))
-            // A long name ends with "…": the save button keeps its place.
             .child(
                 div()
                     .min_w_0()
@@ -638,9 +567,6 @@ impl ReaderView {
             .on_click(cx.listener(|view, _, _, cx| view.toggle_dictionaries(cx)))
     }
 
-    /// The save button of My Words: "Save to My Words" as a small button, or "In My
-    /// Words" with a filled bookmark if the term is saved. A click saves or removes the
-    /// term. The change of the label is the only feedback: no toast.
     fn lookup_save(&self, saved: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let (mark, label) = if saved {
@@ -656,9 +582,7 @@ impl ReaderView {
         if saved {
             button = button.tooltip(text!("reader-lookup-unsave-tip"));
         }
-        // A toggle button with its state: a new name alone is heard without a role. Its
-        // name stays "Save to My Words", and the state says the change: a new name and a
-        // live status would say the same change two more times.
+        // The name stays, and the state says the change: a new name alone is heard without a role.
         button
             .build(t)
             .debug_selector(|| "lookup-save".into())
@@ -670,20 +594,16 @@ impl ReaderView {
             .on_click(cx.listener(|view, _, _, cx| view.toggle_saved_word(cx)))
     }
 
-    /// The body of the popover while no dictionary is ready: the title, the line, and the
-    /// button of the download (`LinuxReaderLookup.dc.html`).
     fn no_dictionary_body(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let view = self
             .model
             .no_dictionary(ryn_api::system::NAME, Timestamp::now());
-        // While no button shows, the progress bar holds the focus, else the title.
         let bar_holds = view.waiting && view.line.as_ref().is_some_and(DownloadLine::is_progress);
         let title_holds = view.waiting && !bar_holds;
         let progress = view.progress.clone().unwrap_or_default();
         let line = view.line.as_ref().map(|line| {
             job_notice::download_line(t, line, |percent, text| {
-                // The bar says what goes on: the download, or the index after it.
                 let meter = ui::meter(t, percent, 4., progress.clone());
                 let meter = if bar_holds {
                     meter
@@ -694,8 +614,6 @@ impl ReaderView {
                 } else {
                     meter.into_any_element()
                 };
-                // The text takes the room after the bar and wraps there: a text in a flex
-                // row does not shrink below its one line.
                 ui::sm(t)
                     .flex()
                     .items_center()
@@ -715,8 +633,6 @@ impl ReaderView {
                 } else {
                     Kind::Primary
                 };
-                // The button keeps its id and the focus as its label changes: Orca says
-                // its new name, which says what it does ("Stop downloading Open English WordNet").
                 div().flex().child(
                     ui::button(OFFER_ID, kind)
                         .size(Size::Small)
@@ -761,8 +677,6 @@ impl ReaderView {
             .children(button)
     }
 
-    /// The button of the popover without a ready dictionary: it starts, stops, or tries
-    /// the download again, the same download as Settings › Reading › Look up.
     pub fn act_on_offer(&mut self, offer: Offer, name: String, cx: &mut Context<Self>) {
         let acted = name.clone();
         self.call(
@@ -776,9 +690,6 @@ impl ReaderView {
         );
     }
 
-    /// Follows the download that the popover offers: every 0.5 s while it goes on, the
-    /// popover shows its progress. When the dictionary is ready, the popover looks the
-    /// word up again.
     pub(super) fn follow_offer(&mut self, cx: &mut Context<Self>) {
         match self.model.offer_progress() {
             OfferProgress::Idle => self.tasks.offer_poll = None,
@@ -790,7 +701,6 @@ impl ReaderView {
         }
     }
 
-    /// Starts the poll of the download that the popover offers, unless it runs.
     fn poll_offer(&mut self, cx: &mut Context<Self>) {
         if self.tasks.offer_poll.is_none() {
             self.tasks.offer_poll = Some(cx.spawn(async move |this, cx| {
@@ -826,12 +736,8 @@ impl ReaderView {
         );
     }
 
-    /// Shows the reply `found` of the new lookup of `context` in the popover that offered the
-    /// download: its entry. The popover keeps its tab trap while the layout measures it
-    /// again (`LookupMeasure::again`), and its new trap gives the focus to its first control.
-    /// A live status says the entry: the focus moves inside the same dialog, from a node that
-    /// goes in that frame, and Orca 46 then says no ancestor of the new focus, so it would
-    /// not read the entry of the dialog.
+    /// A live status says the entry: when the focus moves inside one dialog from a node that goes
+    /// in that frame, Orca 46 does not read the dialog.
     pub fn show_looked_up_again(
         &mut self,
         found: Option<ryn_api::Lookup>,
@@ -858,8 +764,6 @@ impl ReaderView {
         }
     }
 
-    /// The lookup popover (`.lk`), placed under the term or above it. `term` is the
-    /// first and the last line of the term in window coordinates.
     pub(super) fn render_lookup(
         &self,
         term: Option<(Rect, Rect)>,
@@ -871,8 +775,6 @@ impl ReaderView {
         let term = term?;
         let reading = popover.lookup.readings.get(popover.reading)?;
         let t = self.theme;
-        // No dictionary is ready (`LinuxReaderLookup.dc.html`): the word, the offer of the
-        // download, and no tabs.
         let none = popover.lookup.no_dictionary();
         let headword = popover.headword()?;
         let head = self.lookup_head(popover, reading, headword, none, window, cx);
@@ -888,22 +790,16 @@ impl ReaderView {
         let picker = popover.lookup.sources.len() > 1;
         let foot = self.lookup_foot(popover, reading, none, picker, cx);
         let sources_menu = self.lookup_sources_menu(popover, picker, cx);
-        // The card of an entry is another tab trap than the card of the download (its id):
-        // when the entry comes after the download, the new trap gives the focus to its first
-        // control, and the focus does not stay on the gone button of the download.
+        // The id changes with the entry: the new tab trap then moves the focus from the gone button
+        // of the download to its first control.
         let card = div()
             .id(("lookup-card", usize::from(!none)))
             .debug_selector(|| "lookup-card".into())
-            // For a screen reader a dialog with the word that it looks up. It is a trap, so
-            // it takes the focus when it opens, and gives it back to the page when it
-            // closes.
             .a11y(gpui::A11y::labeled(
                 gpui::Role::Dialog,
                 ryn_view::reader::selection::look_up_label(&reading.text),
             ))
             .tab_trap()
-            // Space presses its buttons, and no key of the page acts on the page behind it:
-            // Space on "Save to My Words" does not turn the page.
             .key_context(super::PANEL_CONTEXT)
             .occlude()
             .w(px(WIDTH))
@@ -926,10 +822,6 @@ impl ReaderView {
             .child(foot)
             .children(sources_menu);
         let measure = self.popovers.lookup_measure.clone();
-        // Until a layout measured the popover, its place comes from an estimate: the
-        // popover lays out but does not show, so it never shows in the wrong place. A
-        // popover that gets new content is transparent then: it keeps its tab trap and the
-        // focus in it (`LookupMeasure::again`).
         let measured = self.popovers.lookup_measure.natural_height().is_some();
         let again = self.popovers.lookup_measure.again;
         Some(
@@ -940,8 +832,7 @@ impl ReaderView {
                 .when(!measured && again, |d| d.opacity(0.))
                 .when(!measured && !again, |d| d.invisible())
                 .on_children_prepainted(move |bounds, window, _| {
-                    // A new height places the popover again. The window ignores a
-                    // refresh while it draws, so the next frame asks for it.
+                    // The window ignores a refresh while it draws.
                     let before = measure.natural_height();
                     measure.bounds.set(bounds.first().copied());
                     let after = measure.natural_height();
@@ -954,9 +845,6 @@ impl ReaderView {
         )
     }
 
-    /// The head of the lookup popover: the readings as tabs, the headword, the
-    /// pronunciation with the speak button, and the form that the reader looked up. A
-    /// reading without an entry has no speak button.
     fn lookup_head(
         &self,
         popover: &LookupPopover,
@@ -969,8 +857,6 @@ impl ReaderView {
         let drawer = self.entry_drawer();
         let t = self.theme;
         let ink_2 = color(t.colors.ink_2);
-        // The readings as a segmented control as wide as the popover (`.seg` in
-        // `ReaderLookup`).
         let tabs = popover.has_tabs().then(|| {
             let mut seg = ui::seg(t).w_full().flex_nowrap();
             for (i, r) in popover.lookup.readings.iter().enumerate() {
@@ -984,7 +870,6 @@ impl ReaderView {
             }
             div().pt(px(10.)).px(px(12.)).flex().child(seg)
         });
-        // "Looked up wadded" if the headword is another form and there are no tabs.
         let from = popover.looked_up_from().map(|text| {
             div()
                 .mt(px(2.))
@@ -1026,8 +911,6 @@ impl ReaderView {
         let row = || div().flex().items_center().gap(px(6.));
         let rows: Vec<Div> = match &reading.entry {
             None => vec![word],
-            // The speak button follows the pronunciation, on a line of its own. The 24 px
-            // button stands 2 px out of the 20 px line above and below.
             Some(entry) if entry.pronunciation.is_some() => vec![
                 word,
                 row()
@@ -1036,9 +919,6 @@ impl ReaderView {
                     .child(say())
                     .children(speaking),
             ],
-            // Without a pronunciation (a phrase), the button follows the headword on its
-            // line (`ReaderLookup.dc.html`). A long headword wraps beside the button, and
-            // the words of the speech then take a line of their own.
             Some(_) => vec![
                 row()
                     .flex_wrap()
@@ -1051,7 +931,6 @@ impl ReaderView {
                 .flex()
                 .flex_col()
                 .pt(px(14.))
-                // `.lk-b` of the popover without a dictionary: 16 px at the sides.
                 .px(px(if none { 16. } else { 18. }))
                 .pb(px(6.))
                 .children(rows)
@@ -1059,8 +938,6 @@ impl ReaderView {
         )
     }
 
-    /// The body of the lookup popover: the entry, the offer of a dictionary, or the words
-    /// of no entry.
     fn lookup_entry(
         &self,
         reading: &Reading,
@@ -1081,8 +958,6 @@ impl ReaderView {
                 .px(px(18.))
                 .pt(px(2.))
                 .pb(px(16.))
-                // The paragraphs inherit the 1.5 em first-line indent of the page's
-                // paragraphs in the design system (`.prose p`).
                 .child(
                     drawer
                         .paragraph(
@@ -1094,7 +969,6 @@ impl ReaderView {
                         )
                         .mb(px(6.)),
                 )
-                // On macOS, where to turn on more dictionaries of the system.
                 .children(
                     turn_on_more(ryn_api::system::MAC)
                         .map(|line| drawer.quiet(window, line, 1.5 * 12.5).mb(px(6.))),
@@ -1103,8 +977,6 @@ impl ReaderView {
         }
     }
 
-    /// The foot of the lookup popover: the credit of the dictionary, the source or the
-    /// picker of the dictionaries, Listen, and the save button.
     fn lookup_foot(
         &self,
         popover: &LookupPopover,
@@ -1116,12 +988,6 @@ impl ReaderView {
         let t = self.theme;
         let ink_2 = color(t.colors.ink_2);
         let source: AnyElement = if none {
-            // One line, in the size of the credit (`LinuxReaderLookup.dc.html`): beside
-            // Listen and the save button, or in a row of its own over them if it is wider
-            // than the room beside them ("A long path" of `LinuxLookupDownload.dc.html`).
-            // A path wider than the whole foot wraps after a step: a cut after the first
-            // step hides where the dictionaries are ("அமைப்புகள் ›…"). "…" only if it still
-            // does not fit.
             div()
                 .debug_selector(|| "lookup-foot-source".into())
                 .min_w_0()
@@ -1150,11 +1016,8 @@ impl ReaderView {
         let save = popover
             .can_save(self.model.doc.private)
             .then(|| self.lookup_save(reading.saved, cx));
-        // The picker starts 8 px into the left padding, and the save button ends 8 px into
-        // the right padding (`margin-left: -8px`, `margin-right: -8px`): the padding gives
-        // the room, as GPUI ignores a negative margin at the edge of the row.
-        // An entry of a dictionary whose licence asks for a credit (Open English WordNet) shows
-        // it over the row of the foot.
+        // The smaller padding stands for a margin of -8 px: GPUI ignores a negative margin at the
+        // edge of the row.
         let credit = reading
             .entry
             .as_ref()
@@ -1184,14 +1047,8 @@ impl ReaderView {
                     .min_h(px(44.))
                     .pl(px(if picker { 10. } else { 16. }))
                     .pr(px(if save.is_some() { 10. } else { 16. }))
-                    // The text takes the free room of the row, so only the 8 px gap of
-                    // `.lk-f` separates it from Listen: a spacer of its own would add a
-                    // second gap, and cut "Settings › Reading › Look up" in a wider face
-                    // (`LinuxLookupDownload.dc.html`).
-                    // Without a dictionary, the path starts at the width of its one line
-                    // (`.lk-path`), and the row wraps (`.lk-f`): a path that does not fit
-                    // beside Listen and the save button takes the first row, 4 px over
-                    // them, whatever the language and the face. One row keeps its 44 px.
+                    // `flex_auto` starts at the width of the path, so that a long path wraps to a
+                    // row of its own.
                     .when(none, |row| row.flex_wrap().gap_y(px(4.)).py(px(8.)))
                     .child(
                         div()
@@ -1207,8 +1064,6 @@ impl ReaderView {
                             .items_center()
                             .child(source),
                     )
-                    // Listen and the save button stay together at the right of the foot
-                    // (`.lk-act`), also on a row of their own.
                     .child(
                         div()
                             .flex()
@@ -1216,8 +1071,6 @@ impl ReaderView {
                             .items_center()
                             .gap(px(8.))
                             .ml_auto()
-                            // Listen from here: the voice reads from the looked-up word
-                            // (`ReaderLookup.dc.html`).
                             .child(
                                 ui::button("lookup-listen", Kind::Ghost)
                                     .size(ui::Size::Small)
@@ -1234,8 +1087,6 @@ impl ReaderView {
             )
     }
 
-    /// The menu of the dictionaries, over the foot (`.lk .menu`): the dictionary of the
-    /// lookup first, then the others in the order.
     fn lookup_sources_menu(
         &self,
         popover: &LookupPopover,
@@ -1277,9 +1128,8 @@ impl ReaderView {
             && self.model.marks.lookup.is_some()
             && self.popovers.lookup_measure.natural_height().is_some()
         {
-            // The Look up dialog that an item opened shows in this frame and takes the
-            // focus: the menu goes in the same frame, so the page never has the focus
-            // between them (`ReaderView::open_reading`).
+            // The menu goes in the frame in which the dialog takes the focus, so that the page
+            // never has it in between.
             let this = cx.entity().downgrade();
             cx.defer(move |cx| {
                 this.update(cx, |view, cx| {
@@ -1300,8 +1150,6 @@ impl ReaderView {
             .model
             .acted_text(menu.target.range(), self.text_chapter())
             .unwrap_or_default();
-        // The menu of a highlight says its colour and its note: nothing else on the page or
-        // in the menu says them.
         let highlight = match &menu.target {
             MenuTarget::Highlight { id, .. } => {
                 self.model.pages.placed_highlight(self.text_chapter(), id)
@@ -1311,8 +1159,6 @@ impl ReaderView {
         let colour = highlight.map(|h| h.color);
         let note = highlight.and_then(|h| h.note.as_deref());
         let on_highlight = colour.is_some();
-        // The name of the menu quotes the text as the page speaks it: a formula is its
-        // words, in the menu as on the page, not "d=3.57h".
         let spoken_text = self
             .model
             .spoken_acted_text(menu.target.range(), self.text_chapter())
@@ -1364,9 +1210,6 @@ impl ReaderView {
                 .danger(),
             };
             let built = action.hovered(menu.hovered == Some(index)).build(t);
-            // "Look up" acts on the word under the start of the selection, not on the
-            // selection: a screen reader hears "the word", so that "Look up “It”" does not
-            // sound like an item for the selection "It".
             let built = match item {
                 MenuItem::LookUp(i) => built.a11y(gpui::A11y::labeled(
                     gpui::Role::MenuItem,
@@ -1375,8 +1218,6 @@ impl ReaderView {
                         word = menu.lookup.readings[i].text.as_str()
                     ),
                 )),
-                // On a highlight, the dialog of its note also has its colour: the item says
-                // so.
                 MenuItem::AddNote | MenuItem::EditNote if on_highlight => {
                     built.a11y(gpui::A11y::labeled(
                         gpui::Role::MenuItem,
@@ -1417,8 +1258,6 @@ impl ReaderView {
                 .child(
                     ui::menu(t, "word-menu")
                         .debug_selector(|| "word-menu".into())
-                        // The menu says the words that it acts on, so that a screen reader
-                        // knows the target of its items.
                         .a11y(gpui::A11y::labeled(gpui::Role::Menu, spoken_menu))
                         .w(px(MENU_WIDTH))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1431,11 +1270,6 @@ impl ReaderView {
     }
 }
 
-/// The lines of `text` as byte ranges: the first no wider than `first`, the others no
-/// wider than `limit`. A line breaks at the last space where it still fits, or next to a
-/// Chinese or Japanese character (`ryn_text::line_break`), or else between graphemes:
-/// text without spaces, such as a long URL, never runs past the limit. `fits` tells if a
-/// range fits a limit, as it is shaped.
 fn wrap_ranges(
     text: &str,
     first: f32,
@@ -1461,9 +1295,6 @@ fn wrap_ranges(
     lines
 }
 
-/// `text` on at most `max` lines, the first no wider than `first` and the others no
-/// wider than `limit`. If the text goes on, the last line ends with "…" after its last
-/// whole word, or between graphemes if it has one word (`-webkit-line-clamp`).
 fn clamp_lines(
     text: &str,
     first: f32,

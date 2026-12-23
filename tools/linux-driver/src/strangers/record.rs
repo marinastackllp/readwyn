@@ -1,8 +1,3 @@
-//! The files that the harness writes for one stranger: a screenshot and a line of
-//! `actions.jsonl` for each action, the log of confusion (`confusion.jsonl` and
-//! `confusion.md`), the chapter (`chapter.md`), the summary, and `state.json` (the number of
-//! actions, and whether the stranger finished).
-
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,7 +7,6 @@ use serde_json::{Value, json};
 
 use crate::incus::Result;
 
-/// One entry of the log of confusion, in the words of the stranger.
 #[derive(Debug, Clone, Default)]
 pub struct Confusion {
     pub did: String,
@@ -53,7 +47,6 @@ fn shot_name(n: u32) -> String {
 }
 
 impl Record {
-    /// Opens the folder of a stranger, and reads its state if the folder has one.
     pub fn open(dir: &Path) -> Result<Self> {
         let shots = dir.join("shots");
         fs::create_dir_all(&shots).map_err(io(&shots))?;
@@ -90,8 +83,6 @@ impl Record {
         fs::write(&path, format!("{state}\n")).map_err(io(&path))
     }
 
-    /// Records an action and its screenshot. Returns the path of the screenshot in the
-    /// folder.
     pub fn action(&mut self, tool: &str, args: &Value, png: &[u8]) -> Result<String> {
         self.actions += 1;
         let shot = shot_name(self.actions);
@@ -109,7 +100,6 @@ impl Record {
         Ok(shot)
     }
 
-    /// Records an entry of the log of confusion after the last action.
     pub fn confusion(&mut self, entry: &Confusion) -> Result<()> {
         self.confusions += 1;
         let shot = (self.actions > 0).then(|| shot_name(self.actions));
@@ -138,7 +128,6 @@ impl Record {
         self.save_state()
     }
 
-    /// Writes the chapter. The chapter before it stays as `chapter-<n>.md`.
     pub fn chapter(&mut self, text: &str) -> Result<()> {
         let path = self.dir.join("chapter.md");
         if path.exists() {
@@ -150,7 +139,6 @@ impl Record {
         self.save_state()
     }
 
-    /// Writes the summary and ends the work of the stranger.
     pub fn finish(&mut self, summary: &str) -> Result<()> {
         let path = self.dir.join("summary.md");
         fs::write(&path, format!("{}\n", summary.trim_end())).map_err(io(&path))?;

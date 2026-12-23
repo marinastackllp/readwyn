@@ -45,7 +45,6 @@ fn the_card_asks_for_access_in_each_language_and_reads_after_it() {
         Some(Card::Reads)
     );
     assert_eq!(card_in(&window(&[(3, "Library")])), None);
-    // Text of the same name is no button.
     assert_eq!(
         card_in(&node(
             0,
@@ -96,7 +95,6 @@ fn allow_is_the_button_of_the_open_panel_not_of_the_main_window() {
     );
 }
 
-/// The open panel at `place`, with the buttons of the panel, as the AX API of macOS gives it.
 fn panel_at(place: &str) -> Node {
     let mut where_button = node(11, "button", "Where:", Vec::new());
     where_button.native_role = "AXPopUpButton".to_owned();
@@ -126,12 +124,9 @@ fn the_place_of_the_panel_is_its_pop_up_button_in_each_language() {
     let mut german = panel_at("Dokumente");
     german.children[0].name = "Ort:".to_owned();
     assert_eq!(place_in(&app(vec![german])), Some("Dokumente".to_owned()));
-    // The main window has no place.
     assert_eq!(place_in(&app(vec![window(&[(9, "Give access…")])])), None);
 }
 
-/// A desktop whose open panel shows Documents for `documents` reads of the tree, then the
-/// volume. It keeps the place of the panel at the press of "Allow".
 struct Panel {
     folders: Folders,
     documents: usize,
@@ -252,8 +247,6 @@ impl Desktop for Panel {
     }
 }
 
-/// On 2026-12-21 the macOS journey `device-smoke` pressed "Allow" while the open panel still
-/// showed Documents, and the app said "Select KOBOeReader itself.".
 #[test]
 fn allow_waits_until_the_panel_shows_the_volume() {
     let mut desktop = Panel::new(2);

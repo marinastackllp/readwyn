@@ -40,7 +40,6 @@ fn sec_device_paths_from_the_database_never_write_outside_the_mount() {
         name: "Kobo".to_owned(),
         card: None,
     };
-    // The read can drop such rows, or the write can refuse the path.
     let books = device.read_books().unwrap_or_default();
     for book in &books {
         let path = book.key();

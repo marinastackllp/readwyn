@@ -1,10 +1,5 @@
-//! The gallery library (1,201 to 5,000 books): one long, tall room, 9 m wide, under oak
-//! beams. Runs of bays stand along both long walls, between tall windows. Reading tables
-//! stand in the middle, two armchairs by the tall window at the far end. The room has
-//! bays only for its books: a larger library gets a longer room.
-//!
-//! The entrance is at z = 0; the room runs along +z. Seen from the entrance, the left
-//! wall is at x = +4.5.
+//! The entrance is at z = 0; the room runs along +z. Seen from the entrance, the left wall is at x
+//! = +4.5.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -23,41 +18,29 @@ use super::shelves::{SHELF_FILL, layout_shelf_sections, section_shelves, top_dow
 use super::{Place, PlaceKind, Route, Sign};
 
 pub const HALF_WIDTH: f64 = 4.5;
-/// The long walls are deep, so that the windows have deep reveals.
 pub const WALL: f64 = 0.45;
 pub const HEIGHT: f64 = 5.8;
-/// From the entrance wall to the first window.
 pub const ENTRY: f64 = 1.8;
 pub const WINDOW: f64 = 1.5;
-/// The plaster between a window and a run.
 pub const PIER: f64 = 0.3;
-/// From the last window to the far wall: the armchairs.
 pub const FAR: f64 = 5.2;
-/// The most bays of one run of the gallery library: the bays between two windows of a
-/// long wall. A wall with more bays gets more runs.
+/// The most bays between two windows of a long wall. A wall with more bays gets more runs.
 pub const MAX_RUN: usize = 4;
 pub const WINDOW_BOTTOM: f64 = 0.55;
 pub const WINDOW_TOP: f64 = 4.75;
-/// Half the width of a reading table with its chairs.
 pub const TABLE_HALF: f64 = 1.04;
-/// The narrowest aisle that the gallery keeps.
 pub const AISLE: f64 = 2.5;
 
-/// A thing that stands in the way, for the check of the aisles.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Obstacle {
     pub name: String,
-    /// The kind: "run", "table", or "lounge".
     pub kind: &'static str,
     pub rect: [f64; 4],
 }
 
-/// What the routes of the gallery need.
 #[derive(Debug, Clone)]
 pub(crate) struct GalleryShape {
-    /// The x of the aisle between the tables and the runs of the left wall.
     pub aisle_x: f64,
-    /// The z where a glide crosses the room between two tables.
     pub crossings: Vec<f64>,
     pub obstacles: Vec<Obstacle>,
 }
@@ -73,24 +56,6 @@ fn split(n: usize, r: usize) -> Vec<usize> {
     (0..r).map(|k| n / r + usize::from(k < n % r)).collect()
 }
 
-/// Builds the gallery library.
-///
-/// - Each genre is one section, and a section takes whole shelves, filled to 86 %. The bays
-///   are the shelves divided by 7, rounded up. The left wall gets half of the bays, rounded
-///   up. A run has at most 4 bays ([`MAX_RUN`]). The left wall has as many runs as its bays
-///   divided by 4, rounded up; the right wall has its runs in the same places along the
-///   room. The bays of a wall spread evenly over its runs.
-/// - The order of the bays: the left wall from the entrance inward, then the right wall
-///   from the far end back to the entrance. Each bay is read from the top shelf down. A
-///   label on the shelf edge starts each section.
-/// - A reading table with chairs stands in the middle opposite each slot, 1.2 to 3.0 m
-///   long, under two pendants. A low bookcase (0.32 m deep) stands against the left wall
-///   beside the armchairs at the far end. A tall bookcase of other books that are not in
-///   the library (0.34 m deep) and a coat stand stand against the right wall, nearer the
-///   door than the armchairs. No aisle is narrower than 2.5 m ([`AISLE`]). Things side by
-///   side against the same wall have no aisle between them.
-/// - A sign above each run, at 2.62 m, names its genres (`crate::signs`).
-/// - The free shelves of the last bay hold linen boxes and objects.
 pub(crate) fn build(d: &mut Draft) -> bool {
     let hw = HALF_WIDTH;
     let (w, depth) = (BAY_WIDTH, BAY_DEPTH);
@@ -112,8 +77,7 @@ pub(crate) fn build(d: &mut Draft) -> bool {
     let slot_z = |r: usize| ENTRY + r as f64 * pitch + WINDOW + PIER;
     let windows: Vec<f64> = (0..=r_count).map(|r| ENTRY + r as f64 * pitch).collect();
 
-    // The runs: the left wall from the entrance to the far end, then the right wall from
-    // the far end back, so that each wall reads from left to right.
+    // The right wall goes from the far end back, so that each wall reads from left to right.
     let mut runs: Vec<RunPlan> = Vec::new();
     let mut add_run = |d: &mut Draft, side: f64, r: usize, n: usize| {
         if n == 0 {
@@ -206,7 +170,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
         });
     }
 
-    // The shelves of the last bays that the books do not need hold a few objects.
     for b in 0..d.bays.len() {
         let with_books = d.shelves_with_books(b);
         if with_books.len() < BAY_SHELVES {
@@ -359,7 +322,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
             Part::Beam,
         );
     }
-    // A cornice over each run, so that the run reads as one built-in piece.
     for run in &runs {
         let (c0, c1) = if run.side > 0.0 {
             (hw - depth - 0.03, hw)
@@ -626,8 +588,6 @@ pub(crate) fn build(d: &mut Draft) -> bool {
     true
 }
 
-/// Splits the books of each section into the places (runs or rooms) of their bays, and
-/// gives each place its runs of genres for the signs.
 pub(crate) fn fill_place_runs(d: &mut Draft) {
     let mut start = 0;
     while start < d.placed.len() {
@@ -654,8 +614,6 @@ pub(crate) fn fill_place_runs(d: &mut Draft) {
 }
 
 impl GalleryShape {
-    /// The way to `end` on the side `side` of the room: along the aisle, or across the
-    /// room between two tables.
     fn path_to(&self, from: Vec3, side: f64, end: Vec3) -> Vec<Vec3> {
         let here = if from.x.abs() > TABLE_HALF + 0.15 {
             from.x.signum()
@@ -698,9 +656,6 @@ impl GalleryShape {
         }
     }
 
-    /// The gaps between the things that stand in the room, narrowest first: between the
-    /// furniture and the runs, between two pieces of furniture, and between the armchairs
-    /// and the long walls.
     pub(crate) fn aisles(&self) -> Vec<(f64, String, String)> {
         let gap = |a: &[f64; 4], b: &[f64; 4]| {
             let dx = (a[0] - b[2]).max(b[0] - a[2]).max(0.0);
@@ -715,7 +670,6 @@ impl GalleryShape {
                 if a.kind == "run" && b.kind == "run" {
                     continue;
                 }
-                // Two things against the same wall stand side by side: no aisle between them.
                 let at_wall = |o: &Obstacle| o.kind == "run" || o.kind == "case";
                 let same_wall =
                     (a.rect[0] - b.rect[0]).abs() < 0.01 || (a.rect[2] - b.rect[2]).abs() < 0.01;

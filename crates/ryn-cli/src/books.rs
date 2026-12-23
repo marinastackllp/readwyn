@@ -1,5 +1,3 @@
-//! The commands of the libraries, the books, their details, and the shelves.
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -14,7 +12,6 @@ use serde_json::{Value, json};
 use crate::commands::Ctx;
 use crate::{CliError, CliResult, Output, json};
 
-/// The library named `wanted`: its ID, else its name without regard to case.
 pub(crate) fn find_library(libraries: &[LibraryInfo], wanted: &str) -> CliResult<LibraryInfo> {
     let by_id = libraries.iter().find(|l| l.id.0 == wanted);
     let by_name = || {
@@ -94,7 +91,6 @@ fn sort_key(text: &str) -> CliResult<SortKey> {
     })
 }
 
-/// `books`. `total` counts the books before `--limit` and `--offset`.
 pub(crate) fn books(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -170,17 +166,12 @@ pub(crate) fn books(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// `book show`. `time_left` is the reading time left from the stored position:
-/// `chapter_seconds`, `book_seconds`, and `words_per_minute`. It is `null` if the book has
-/// no stored position or if the backend cannot estimate it.
 pub(crate) fn show(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let api = ctx.api()?;
     let book = ctx.book(0)?;
     let detail = api.book(&library.id, book)?;
     let mut answer = json::detail(&detail);
-    // The time left from the stored position. A book without a position, or a book whose
-    // time the backend cannot estimate, has none: the details do not fail for it.
     let time_left = api
         .open_position(&library.id, book)
         .ok()
@@ -196,7 +187,7 @@ pub(crate) fn show(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(answer))
 }
 
-/// A file of the command line as an absolute path: the server may run in another folder.
+/// The server may run in another folder.
 pub(crate) fn absolute(file: &str) -> PathBuf {
     std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file))
 }
@@ -220,16 +211,11 @@ pub(crate) fn add_action(text: &str) -> CliResult<MatchAction> {
     })
 }
 
-/// `book add`. A path is made absolute ([`absolute`]). `add-to` of `--if-matched` skips a
-/// file whose book has its format (`can_add_to`). A skipped file stays in `review`
-/// ([`decide`]).
 pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
     let action = ctx.value("--if-matched").map(add_action).transpose()?;
     let files: Vec<PathBuf> = ctx.args_from(0).iter().map(|f| absolute(f)).collect();
-    // In the App Sandbox, a file in a folder that the user did not allow fails with a
-    // message that names the folder.
     let (files, refused) = crate::user_files::readable(files);
     let mut report = if files.is_empty() {
         AddReport::default()
@@ -241,12 +227,8 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(add_report(&report)))
 }
 
-/// What to do with a file that looks like a book of the library.
 pub(crate) type MatchAction = fn(&ryn_api::health::AddMatch) -> AddAction;
 
-/// Does the action of `--if-matched` with each file that waits in the review of `report`. A
-/// skipped file stays in the review: the answer names each file that did not come in, and
-/// the book that it matched.
 pub(crate) fn decide(
     api: &dyn ryn_api::Backend,
     library: &ryn_api::LibraryId,
@@ -310,14 +292,11 @@ pub(crate) fn remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
-/// Empty text of an option that removes a value.
 fn text_or_none(text: &str) -> Option<String> {
     let trimmed = text.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// The names of `--NAME`, `--add-NAME`, and `--remove-NAME` as one change of the names
-/// of each book: replace, add, or remove (`NamesChange`).
 fn names_change(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<NamesChange>> {
     let owned = |option: &str| -> Vec<String> {
         ctx.values(option).into_iter().map(str::to_owned).collect()
@@ -342,16 +321,8 @@ fn names_change(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<NamesChange>> {
     })
 }
 
-/// The options of `book edit` that change one book only.
 const ONE_BOOK_OPTIONS: [&str; 4] = ["--title", "--description", "--identifier", "--pages"];
 
-/// `book edit`. `--series-index` without `--series` keeps the series of the book, and
-/// `--series` without `--series-index` keeps its number. Empty text removes a value. With
-/// many books, `--series-index` numbers the books in order from the number ("Number in
-/// order"). `--add-tag`, `--remove-tag`, `--add-author`, `--remove-author`, `--add-genre`,
-/// and `--remove-genre` change the list of each book (`NamesChange`); with `--tag`,
-/// `--author`, or `--genre` of the same list they are a usage error. An edit without a
-/// change is a usage error.
 pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let books = ctx.books_from(0)?;
     if let [book] = books[..] {
@@ -384,8 +355,6 @@ pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         if let Some(name) = ctx.value("--series") {
             edit.series = Some(Some(name.to_owned()));
         }
-        // With many books, the number is the number of the first book: each next book
-        // gets the next number ("Number in order").
         edit.number_from = ctx.number::<f64>("--series-index")?;
     }
     if edit.is_empty() {
@@ -401,12 +370,8 @@ pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// `book edit` of one book. The values that replace the stored ones go in one `BookEdit`
-/// (`edit_details`). A change that keeps a part of the stored value goes through
-/// `edit_books`: the backend reads the book and writes the change under one lock of the
-/// library, so a change that another command or the app makes at the same time stays. Each
-/// such change is a call of its own, because the answer of `edit_books` counts the changed
-/// fields and does not name them.
+/// A change that keeps a part of the stored value goes through `edit_books`, which reads and writes
+/// the book under one lock: a change made at the same time stays.
 fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -419,7 +384,6 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         language: ctx.value("--language").map(text_or_none),
         ..BookEdit::default()
     };
-    // Each change that keeps a part of the stored value, with the name of its field.
     let mut partial: Vec<(&str, BooksEdit)> = Vec::new();
     for (field, name) in [("authors", "author"), ("genres", "genre"), ("tags", "tag")] {
         let Some(change) = names_change(ctx, name)? else {
@@ -443,7 +407,6 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     }
     if ctx.flag("--no-tags") {
         edit.tags = Some(Vec::new());
-        // It wins over an add and a remove, as in an edit of many books.
         partial.retain(|(field, _)| *field != "tags");
     }
     if let Some(date) = ctx.value("--published") {
@@ -458,7 +421,6 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         let name = ctx.value("--series").map(str::to_owned);
         match (name, ctx.number::<f64>("--series-index")?) {
             (Some(name), Some(index)) => edit.series = Some(Some(SeriesRef { name, index })),
-            // The name or the number alone keeps the other one.
             (Some(name), None) => partial.push((
                 "series",
                 BooksEdit {
@@ -508,14 +470,11 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     Ok(Output::Json(json!({ "book": book.0, "changed": changed })))
 }
 
-/// The books and the value of `book status ID... [VALUE]`: the last argument is the value
-/// if it is no book ID and no `-`.
 fn books_and_value<'a>(ctx: &'a Ctx<'_>) -> CliResult<(Vec<BookId>, Option<&'a str>)> {
     let args = ctx.args_from(0);
     match args.split_last() {
         Some((last, rest)) if last != "-" && last.parse::<u64>().is_err() => {
             if rest.is_empty() {
-                // `book status read`: the book is missing, and `read` is no book ID.
                 crate::commands::book_id(last)?;
             }
             Ok((ctx.books_in(rest)?, Some(last.as_str())))
@@ -524,7 +483,6 @@ fn books_and_value<'a>(ctx: &'a Ctx<'_>) -> CliResult<(Vec<BookId>, Option<&'a s
     }
 }
 
-/// The books and the value of `book rate ID... STARS`: the last argument is the value.
 fn books_then_value<'a>(ctx: &'a Ctx<'_>) -> CliResult<(Vec<BookId>, &'a str)> {
     let args = ctx.args_from(0);
     let Some((last, rest)) = args.split_last() else {
@@ -533,9 +491,6 @@ fn books_then_value<'a>(ctx: &'a Ctx<'_>) -> CliResult<(Vec<BookId>, &'a str)> {
     Ok((ctx.books_in(rest)?, last.as_str()))
 }
 
-/// The answer of a change of one book, or a list of the answers for many books. With many
-/// books, a command that changes them prints a list: one answer for each book, in the form
-/// of the answer for one book. With one book, it prints that answer alone.
 fn one_or_many(answers: Vec<Value>) -> Output {
     match <[Value; 1]>::try_from(answers) {
         Ok([one]) => Output::Json(one),
@@ -543,8 +498,6 @@ fn one_or_many(answers: Vec<Value>) -> Output {
     }
 }
 
-/// `book status`. Without STATUS, it prints the status. The last argument is STATUS if it
-/// is no book ID and no `-` ([`books_and_value`]).
 pub(crate) fn status(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -564,7 +517,6 @@ pub(crate) fn status(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(one_or_many(answers))
 }
 
-/// `book rate`. `none` or `0` removes the rating. The last argument is STARS.
 pub(crate) fn rate(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let (books, text) = books_then_value(ctx)?;
@@ -587,7 +539,6 @@ pub(crate) fn rate(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(one_or_many(answers))
 }
 
-/// `book review`. `--spoilers` and `--no-spoilers` mark the review, with a text or alone.
 pub(crate) fn review(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -625,9 +576,6 @@ pub(crate) fn review(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(answer))
 }
 
-/// `book progress`. The last argument is PERCENT. With `--chapter N`, the position goes to
-/// the start of chapter N (offset 0), and the progress follows the position, as in the
-/// reader ([`progress_to_chapter`]).
 pub(crate) fn progress(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     if let Some(chapter) = ctx.number::<usize>("--chapter")? {
@@ -649,8 +597,6 @@ pub(crate) fn progress(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(one_or_many(answers))
 }
 
-/// `book progress ID... --chapter N`: the reading position of each book goes to the start
-/// of chapter N, as `book toc` numbers the chapters. The progress follows the position.
 fn progress_to_chapter(ctx: &Ctx<'_>, library: &LibraryId, chapter: usize) -> CliResult<Output> {
     let books = ctx.books_from(0)?;
     let api = ctx.api()?;
@@ -750,9 +696,6 @@ pub(crate) fn shelf_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     put_on_shelf(ctx, false)
 }
 
-/// Not found if the library has no shelf by hand `wanted`, exactly as it is written: a shelf
-/// is there only while a book is on it. The backend takes an unknown name as a shelf without
-/// a book, so a command that names a shelf to change checks it first.
 fn check_shelf(ctx: &Ctx<'_>, library: &LibraryId, wanted: &str) -> CliResult<()> {
     let shelves = ctx.api()?.facets(library)?.shelves;
     if shelves.iter().any(|shelf| shelf.value == wanted) {
@@ -817,7 +760,6 @@ pub(crate) fn facets(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
 }
 
-/// `series`. A series without a book is not found.
 pub(crate) fn series(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let page = ctx.api()?.series_page(&library.id, ctx.arg(0))?;

@@ -1,41 +1,5 @@
-//! The window chrome of Linux and Windows. On macOS the windows hide the title bar, and
-//! macOS draws the window controls. On Linux the system draws no title bar when it leaves
-//! the decorations to the app (`Decorations::Client`, GNOME on Wayland). The app then draws
-//! the controls (minimize, maximize, close) at the right end of the top bar of each window,
-//! moves the window from the empty parts of its top bars, and resizes it from its edges.
-//!
-//! On Windows the windows hide the title bar too. The app draws the caption buttons of
-//! Windows 11 (46 × 32 px, `.wcap`) in the top-right corner of each window and tags them and
-//! the top bars with a `WindowControlArea`: Windows then gives the move, the double click,
-//! Aero Snap, the Snap Layouts over Maximize, and the resize of the edges. The caption
-//! buttons are the areas `Min`, `Max`, and `Close`. An empty part of a top bar is `Drag`:
-//! Windows moves the window, maximizes it with a double click, and opens the window menu
-//! with a right click. An item of a top bar that takes its presses is a `Client` area
-//! ([`claim`]). A press on an empty part of a
-//! top bar goes on to Windows after the app saw it, and the Maximize button of a maximized
-//! window restores it (`zoom_window` toggles). Windows (DWM) draws the border, the shadow,
-//! and the round corners, and resizes the window at its edges: the app draws no resize
-//! bands and no border. The caption buttons stand at the right end of the top bar of each
-//! screen, with no gap to the right edge and the top edge. Settings, About Readwyn, and
-//! Keyboard shortcuts have close only. The 3D library has its caption buttons in a panel of
-//! its own at the top right, as on Linux.
-//!
-//! On macOS, and on Linux with server decorations (an X11 window manager that draws
-//! its own frames), every function of this module draws nothing and does nothing. The
-//! layout tests draw the controls on any system with [`simulate`].
-//!
-//! The top bar of a window of Linux is the toolbar of each screen of the library window
-//! (`.tb`), the top bar of the reader and of the comic reader (`.rtb`), the strip of the
-//! welcome screen, and the title row of Settings. The sidebar keeps its empty 52 px strip
-//! at the top, and a drag there moves the window too. About Readwyn and Keyboard shortcuts
-//! have close only. Sheets and the year in review have no controls. Closing the library
-//! window quits the app, as on macOS: the app quits when its last library window closes. In
-//! the 3D library, the free part of the top bar (the name of the room and its count of
-//! books) moves the window as an empty part of a top bar does, and "‹ Library", the search,
-//! and "?" keep their presses. A tiled edge does not resize, and Settings, About, and
-//! Keyboard shortcuts do not resize.
-//! The window has no transparent margin (client inset), because the layout of the screens
-//! takes its sizes from the size of the window.
+//! The window has no transparent margin (client inset): the layout of the screens takes its sizes
+//! from the size of the window.
 
 use std::cell::Cell;
 
@@ -50,34 +14,22 @@ use crate::assets::{Icon, icon};
 use crate::theme::Theme;
 use crate::ui::{self, c};
 
-/// The diameter of a control (`.wctl button`).
 pub const CONTROL_SIZE: f32 = 24.0;
-/// The space between two controls (`.wctl`, `gap`).
 pub const CONTROL_GAP: f32 = 8.0;
 pub const CONTROL_ICON: f32 = 12.0;
-/// The space between the last item of a top bar and the controls (`.wctl`,
-/// `margin-left`). The gap of the bar comes on top of it.
 pub const CONTROLS_MARGIN: f32 = 8.0;
 pub const EDGE: f32 = 5.0;
 pub const CORNER: f32 = 16.0;
-/// How far the pointer moves, with the button down, before the window moves. A press
-/// can come with a small move (a tablet, a touchpad); a move of the window at once
-/// would take the second press of a double click.
+/// A press can come with a small move (a tablet, a touchpad). A move of the window at once takes
+/// the second press of a double click.
 pub const MOVE_THRESHOLD: f32 = 4.0;
-/// A caption button of Windows 11 (`.wcap button`).
 pub const CAPTION_WIDTH: f32 = 46.0;
 pub const CAPTION_HEIGHT: f32 = 32.0;
 pub const CAPTION_ICON: f32 = 10.0;
-/// The red of Close under the pointer.
 pub const CAPTION_CLOSE_HOVER: u32 = 0xc42b1c;
-/// The right padding of a toolbar (`.tb`, `ui::toolbar`): the caption buttons of Windows
-/// go into it, to the edge of the window.
+/// The right padding of `ui::toolbar`: the caption buttons of Windows go into it.
 pub const TOOLBAR_RIGHT: f32 = 24.0;
 
-/// The decorations that the app asks for: on Linux, client-side decorations. A system
-/// that draws its own decorations (an X11 window manager without a compositor, a
-/// Wayland compositor that prefers server decorations) can still draw them, and
-/// [`Chrome::of`] then says so. Other systems keep the default.
 pub fn decorations() -> Option<WindowDecorations> {
     if cfg!(target_os = "linux") {
         Some(WindowDecorations::Client)
@@ -86,9 +38,8 @@ pub fn decorations() -> Option<WindowDecorations> {
     }
 }
 
-/// The application id of the windows on Linux: the name of the menu entry
-/// (`linux/app/com.readwyn.Readwyn.desktop`, `StartupWMClass`), so the desktop matches
-/// the windows to the entry and shows its icon. Other systems keep the default.
+/// The desktop matches the windows to the menu entry by this name (`StartupWMClass` of
+/// `linux/app/com.readwyn.Readwyn.desktop`).
 pub fn app_id() -> Option<String> {
     cfg!(target_os = "linux").then(|| APP_ID.to_owned())
 }
@@ -131,7 +82,6 @@ impl Control {
         match self {
             Control::Minimize => window.minimize_window(),
             Control::Maximize => window.zoom_window(),
-            // The library window asks first while an import runs in the app.
             Control::Close => crate::window::quit::close_window(window, cx),
         }
     }
@@ -145,38 +95,25 @@ pub enum Set {
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Chrome {
-    /// The app draws the decorations: the controls, the move strip, and the edges.
     pub client: bool,
-    /// The edges of the window that touch the edges of the screen or of another
-    /// window. A maximized window is tiled on every side.
     pub tiling: Tiling,
     pub minimize: bool,
     pub maximize: bool,
     pub window_menu: bool,
-    /// The controls are the caption buttons of Windows 11.
     pub windows: bool,
-    /// The zoom of Larger text in the window (`Window::zoom`): the caption buttons of
-    /// Windows keep their size on the screen under it ([`Chrome::caption_size`]). A zoom
-    /// under 1 counts as 1.
     pub zoom: f32,
 }
 
-/// The chrome that the layout tests draw on any system: Linux with client decorations, or
-/// Windows.
 struct Simulated {
     windows: bool,
 }
 
 impl Global for Simulated {}
 
-/// Draws the chrome of Linux with client decorations in the windows of `cx`, on any
-/// system. Only the layout tests call it.
 pub fn simulate(cx: &mut App) {
     cx.set_global(Simulated { windows: false });
 }
 
-/// Draws the chrome of Windows (the caption buttons) in the windows of `cx`, on any
-/// system. Only the layout tests call it.
 pub fn simulate_windows(cx: &mut App) {
     cx.set_global(Simulated { windows: true });
 }
@@ -194,8 +131,6 @@ impl Chrome {
         }
     }
 
-    /// The chrome of a window of Windows. A maximized window is tiled on every side: it
-    /// has no border.
     pub fn windows(maximized: bool) -> Chrome {
         Chrome {
             client: true,
@@ -212,12 +147,6 @@ impl Chrome {
         }
     }
 
-    /// The width that the window controls take at the end of a top bar: none without
-    /// client decorations (macOS has its controls at the start of the bar), the three
-    /// caption buttons of Windows, the three round controls of Linux with their gaps and
-    /// their margin. A toolbar holds the controls beside its items: the search fields of the
-    /// library and of the notebook shrink when the room is short
-    /// (`with_the_caption_buttons_of_windows_no_control_is_outside_the_window_at_each_size`).
     pub fn end_width(&self) -> f32 {
         if !self.client {
             0.0
@@ -228,17 +157,11 @@ impl Chrome {
         }
     }
 
-    /// The size of a caption button of Windows in the units of the layout: 46 × 32 px on
-    /// the screen at every size of Larger text, as Windows draws the caption buttons of
-    /// its own windows. At 200 % the three buttons take 69 px of the layout.
     pub fn caption_size(&self) -> (f32, f32) {
         let zoom = self.zoom.max(1.0);
         (CAPTION_WIDTH / zoom, CAPTION_HEIGHT / zoom)
     }
 
-    /// The room at the start of the top bar of the reader and of the comic reader: 4 px
-    /// when the app draws the window controls at the end of the bar, else the room of the
-    /// system (`crate::window::bar_lead`).
     pub fn bar_lead(&self, zoom: f32) -> f32 {
         if self.client {
             4.0
@@ -304,7 +227,6 @@ impl Chrome {
     }
 }
 
-/// The window controls (`.wctl`), or the caption buttons of Windows (`.wcap`).
 pub fn controls(t: &Theme, chrome: Chrome, set: Set) -> Option<Div> {
     let shown = chrome.shown(set);
     if shown.is_empty() {
@@ -335,13 +257,10 @@ pub fn controls(t: &Theme, chrome: Chrome, set: Set) -> Option<Div> {
     )
 }
 
-/// The controls at the end of a toolbar (`ui::toolbar`).
 pub fn bar_controls(t: &Theme, chrome: Chrome, set: Set) -> Option<Div> {
     bar_controls_at(t, chrome, set, TOOLBAR_RIGHT)
 }
 
-/// The controls at the end of a top bar whose right padding is `right`. On Windows, the
-/// caption buttons sit at the top of the bar and reach the edge of the window.
 pub fn bar_controls_at(t: &Theme, chrome: Chrome, set: Set, right: f32) -> Option<Div> {
     controls(t, chrome, set).map(|d| {
         let mut d = d.ml(px(CONTROLS_MARGIN));
@@ -353,11 +272,8 @@ pub fn bar_controls_at(t: &Theme, chrome: Chrome, set: Set, right: f32) -> Optio
     })
 }
 
-/// A caption button of Windows 11 (`.wcap button`): 46 × 32 px on the screen (`width`,
-/// `height` in the units of the layout, [`Chrome::caption_size`]), a 10 px glyph in `ink`,
-/// `press` under the pointer, and red with a white glyph for Close. Its area of the window
-/// tells Windows what the button is, so Windows shows the Snap Layouts over Maximize and
-/// takes the press; the click listener serves the keyboard and a screen reader.
+/// The area lets Windows take the press and show the Snap Layouts. The click listener serves the
+/// keyboard and a screen reader.
 fn caption_button(
     t: &Theme,
     control: Control,
@@ -432,16 +348,11 @@ fn button(t: &Theme, control: Control) -> Stateful<Div> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Press {
     Nothing,
-    /// The window moves if the pointer moves before the button comes up.
     Arm,
     Zoom,
     Menu,
 }
 
-/// What a press of `button` with `click_count` does in a top bar. `taken` is true if
-/// the press is on an item of the bar (a button, a field): the item has it. A press on
-/// an empty part moves the window, a double click maximizes or restores it, and a
-/// right click opens the window menu.
 pub fn press(chrome: Chrome, button: MouseButton, click_count: usize, taken: bool) -> Press {
     if !chrome.client || taken {
         return Press::Nothing;
@@ -455,22 +366,16 @@ pub fn press(chrome: Chrome, button: MouseButton, click_count: usize, taken: boo
 }
 
 thread_local! {
-    /// An item of a top bar has the current press ([`claim`]).
     static CLAIMED: Cell<bool> = const { Cell::new(false) };
-    /// A press on an empty part of a top bar waits for the pointer to move: where it
-    /// was.
     static ARMED: Cell<Option<gpui::Point<Pixels>>> = const { Cell::new(None) };
 }
 
-/// Makes `bar` a top bar that moves the window: a press on an empty part of it and a
-/// move of the pointer move the window ([`press`]). A press that an item of the bar
-/// takes ([`claim`], or a text field that takes the focus) stays with the item.
 pub fn drag_area<E: InteractiveElement>(bar: E) -> E {
     #[cfg(target_os = "linux")]
     {
         use gpui::MouseMoveEvent;
-        // The capture phase runs before the items of the bar see the press, and the
-        // bubble phase after them.
+        // The capture phase runs before the items of the bar see the press, and the bubble phase
+        // after them.
         bar.capture_any_mouse_down(|_, _, _| CLAIMED.set(false))
             .on_any_mouse_down(|event: &MouseDownEvent, window, cx| {
                 let taken = CLAIMED.get() || window.default_prevented();
@@ -496,8 +401,6 @@ pub fn drag_area<E: InteractiveElement>(bar: E) -> E {
             })
             .on_mouse_up(MouseButton::Left, |_, _, _| ARMED.set(None))
     }
-    // Windows moves the window from a drag area, and gives the double click, the menu of
-    // the window, and Aero Snap.
     #[cfg(windows)]
     {
         bar.window_control_area(gpui::WindowControlArea::Drag)
@@ -511,14 +414,11 @@ pub fn moved_enough(start: gpui::Point<Pixels>, now: gpui::Point<Pixels>) -> boo
     dx.hypot(dy) >= MOVE_THRESHOLD
 }
 
-/// Marks `item` of a top bar as an item that takes its presses: a press on it does not
-/// move the window, and a double click on it does not maximize the window.
 pub fn claim<E: InteractiveElement>(item: E) -> E {
     #[cfg(target_os = "linux")]
     {
         item.on_any_mouse_down(|_, _, _| CLAIMED.set(true))
     }
-    // On Windows, the item is an area of the app inside the drag area of the bar.
     #[cfg(windows)]
     {
         item.window_control_area(gpui::WindowControlArea::Client)
@@ -527,9 +427,7 @@ pub fn claim<E: InteractiveElement>(item: E) -> E {
     item
 }
 
-/// The bands along the edges of a window of `size` that resize it, and the edge that
-/// each one resizes. A tiled edge does not resize. The corners come last: where they
-/// overlap a band, the corner takes the press.
+/// The corners come last: where they overlap a band, the corner takes the press.
 pub fn resize_regions(size: Size<Pixels>, tiling: Tiling) -> Vec<(ResizeEdge, Bounds<Pixels>)> {
     let (w, h) = (f32::from(size.width), f32::from(size.height));
     let rect = |x: f32, y: f32, width: f32, height: f32| {
@@ -589,12 +487,7 @@ fn cursor(edge: ResizeEdge) -> CursorStyle {
     }
 }
 
-/// The edges of a window with client decorations, over its content: a 1 px `line`
-/// border while the window is not tiled, and, if the window is `resizable`, the bands
-/// of [`resize_regions`], which show the resize pointer and resize the window. The
-/// element is the last child of the root of the window. None if the system draws the
-/// decorations. On Windows, the system draws the border and resizes the window from
-/// its edges: none either.
+/// The last child of the root of the window.
 pub fn edges(t: &Theme, chrome: Chrome, resizable: bool) -> Option<AnyElement> {
     if !chrome.client || chrome.windows {
         return None;

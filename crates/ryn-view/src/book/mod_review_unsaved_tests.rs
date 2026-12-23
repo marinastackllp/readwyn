@@ -1,6 +1,3 @@
-//! A review whose save fails, for example because the other Mac cannot be reached, stays
-//! until a save succeeds, also if the user opens another book meanwhile.
-
 use std::collections::HashMap;
 
 use parking_lot::Mutex;
@@ -12,8 +9,6 @@ use crate::state::ViewState;
 const A: BookId = BookId(1);
 const B: BookId = BookId(2);
 
-/// Another Mac with the reviews of its books. While it is away, a book still loads, from
-/// the copy that is available offline, and `set_review` fails with the network error.
 #[derive(Default)]
 struct OtherMac {
     away: Mutex<bool>,
@@ -42,7 +37,6 @@ impl PartialBackend for OtherMac {
     }
 }
 
-/// The library window: its state and the text of its review field.
 struct Window {
     state: ViewState,
     field: String,
@@ -62,8 +56,6 @@ impl Window {
         }
     }
 
-    /// Opens the page of `book` (`LibraryWindow::load_detail` and
-    /// `LibraryWindow::detail_loaded`).
     fn open(&mut self, book: BookId) {
         self.state.open_book(book);
         let asked = self.state.detail_request(book).expect("a library is open");
@@ -88,13 +80,11 @@ impl Window {
         assert!(self.state.book.review.edited(text));
     }
 
-    /// The save after the wait of one second (`LibraryWindow::flush_review`).
     fn flush(&mut self) {
         let save = self.state.book.review.save_request(&self.field);
         self.send(&save.expect("the review changed"));
     }
 
-    /// `LibraryWindow::send_review`.
     fn send(&mut self, save: &ReviewSave) {
         if actions::flush_review(&self.mac, &save.target, save.review.clone()).is_ok() {
             self.state
@@ -169,7 +159,6 @@ fn the_save_of_an_older_text_keeps_the_newer_text_of_a_book_that_the_window_left
     window.types("First words, and more.");
     window.open(B);
 
-    // The reply of the older save comes after the save of the newer text failed.
     *window.mac.away.lock() = false;
     window.send(&older);
     window.open(A);

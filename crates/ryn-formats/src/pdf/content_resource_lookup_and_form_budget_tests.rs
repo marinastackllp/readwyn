@@ -1,6 +1,3 @@
-//! A `Tf` of a resource dictionary of many names takes constant time, and the form
-//! XObjects of all pages of one document run within one budget.
-
 use std::time::Duration;
 
 use super::*;
@@ -8,8 +5,6 @@ use super::*;
 const NAMES: usize = 200_000;
 const SWITCHES: usize = 200_000;
 
-/// One page whose font dictionary names one font `NAMES` times, and whose content sets
-/// the last name `SWITCHES` times before it shows a line of text.
 fn many_names_pdf() -> Vec<u8> {
     let mut fonts = String::new();
     for k in 0..NAMES {
@@ -38,9 +33,6 @@ fn many_names_pdf() -> Vec<u8> {
 
 #[test]
 fn sec_font_switches_of_a_large_resource_dictionary_take_constant_time() {
-    // The CPU time (`ryn_test_rules::cpu`): the work took 1.4 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
-    // A Tf that searches every name takes many times the budget.
     let text = ryn_test_rules::cpu::within(
         Duration::from_secs(15),
         "a page that sets one font 200,000 times through a font dictionary of 200,000 names",
@@ -61,8 +53,6 @@ fn sec_font_switches_of_a_large_resource_dictionary_take_constant_time() {
 
 #[test]
 fn sec_form_runs_of_all_pages_stay_within_the_budget_of_the_document() {
-    // Each page runs form X `MAX_FORM_RUNS` times, the limit of one page. The pages
-    // share one font cache, as the pages of one document do.
     let runs = "/X Do ".repeat(MAX_FORM_RUNS);
     let form = "BT /F1 10 Tf 72 700 Td (form) Tj ET";
     let source = format!(

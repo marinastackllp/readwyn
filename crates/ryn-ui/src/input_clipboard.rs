@@ -1,12 +1,8 @@
-//! Cut, Copy, and Paste of a text field.
-
 use gpui::{ClipboardEntry, ClipboardItem, Context, EntityInputHandler, Window};
 
 use super::{Copy, Cut, Paste, TextInput, normalize_newlines};
 
 impl TextInput {
-    /// Pastes the text of the clipboard. An image without a text goes on to the view that
-    /// holds the field: in "Edit details", ⌘V takes it as the new cover.
     pub(super) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
             return;

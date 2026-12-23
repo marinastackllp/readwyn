@@ -1,6 +1,3 @@
-//! A merge stops with an error if the stored cover of a book does not read. It adds no book
-//! without the cover, and it does not remove the merged books, which hold that cover.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -9,8 +6,6 @@ use ryn_api::{BookId, LibraryId, MergeRequest};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
-/// A library of two books. The cover file of the first book is gone from the disk: a fault
-/// of a read that each system gives, also to an administrator.
 fn library(env: &Env) -> (LibraryId, BookId, BookId) {
     let lib = env.core.create_library("Main").unwrap().id;
     let mut first = BookSpec::new("Leviathan Wakes", "James S. A. Corey");
@@ -26,8 +21,6 @@ fn library(env: &Env) -> (LibraryId, BookId, BookId) {
     (lib, added[0], added[1])
 }
 
-/// Merges the two books, and asks for their removal. The cover of the new book is the cover
-/// of the first book, or none.
 fn merge(cover_of_first: bool, cover_pages: bool) {
     let env = Env::new();
     let (lib, a, b) = library(&env);

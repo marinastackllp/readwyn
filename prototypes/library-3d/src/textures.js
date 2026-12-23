@@ -1,6 +1,3 @@
-// Procedural textures for the rooms: pale wood, oak floor planks, plaster, wool, and linen.
-// They are drawn once on canvases; nothing is downloaded.
-
 import * as THREE from 'three';
 import { makeRng } from './rng.js';
 
@@ -50,8 +47,6 @@ function makeCanvas(w, h) {
   return c;
 }
 
-// Wood with the grain along u. `light` and `dark` are the two tones of the grain.
-// Also returns a roughness map from the same grain.
 export function woodTextures({ light = '#e3cfab', dark = '#c9ac80', seed = 7, size = 1024, figure = 1 } = {}) {
   const noise = makeNoise(seed);
   const c = makeCanvas(size, size);
@@ -64,7 +59,6 @@ export function woodTextures({ light = '#e3cfab', dark = '#c9ac80', seed = 7, si
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
-      // Long grain lines, bent by low-frequency noise. The bending wraps in u so the texture tiles.
       const warp = noise.fbm(u * 3 + 11, v * 6, 3) * 3.0 * figure;
       const lines = Math.sin((v * 96 + warp) * Math.PI * 2) * 0.5 + 0.5;
       const fine = noise(u * 220, v * 900) * 0.5 + noise(u * 40, v * 400) * 0.5;
@@ -85,7 +79,6 @@ export function woodTextures({ light = '#e3cfab', dark = '#c9ac80', seed = 7, si
   return { map: canvasTexture(c), roughnessMap: canvasTexture(r, { srgb: false }) };
 }
 
-// Oak floor planks, 0.19 m wide. The texture covers 4 m x 4 m.
 export function floorTextures({ seed = 21, size = 2048 } = {}) {
   const noise = makeNoise(seed);
   const rng = makeRng(seed);
@@ -98,7 +91,6 @@ export function floorTextures({ seed = 21, size = 2048 } = {}) {
   const metres = 4;
   const plankW = 0.19, rows = Math.round(metres / plankW);
   const rowPx = size / rows;
-  // Each row has its own joints and tones.
   const rowsInfo = [];
   for (let k = 0; k < rows; k++) {
     const joints = [];
@@ -119,7 +111,7 @@ export function floorTextures({ seed = 21, size = 2048 } = {}) {
       const xm = (x / size) * metres;
       let j = joints[0];
       for (const jj of joints) if (jj.x <= xm) j = jj;
-      const edgeY = Math.min(inRow, 1 - inRow) * plankW * 1000; // mm to the plank edge
+      const edgeY = Math.min(inRow, 1 - inRow) * plankW * 1000;
       const edgeX = (xm - j.x) * 1000;
       const gap = edgeY < 0.8 || edgeX < 0.8 ? 1 : 0;
       const warp = noise.fbm(xm * 0.7 + j.seed, inRow * 1.5 + row * 3.1, 3) * 2.5;
@@ -143,7 +135,6 @@ export function floorTextures({ seed = 21, size = 2048 } = {}) {
   return { map: canvasTexture(c), roughnessMap: canvasTexture(r, { srgb: false }), metres };
 }
 
-// A soft noise for plaster, wool, and linen. `scale` is the number of noise cells across the texture.
 export function noiseTexture({ base = '#f3f1ec', amount = 10, scale = 64, seed = 3, size = 512, weave = 0 } = {}) {
   const noise = makeNoise(seed);
   const c = makeCanvas(size, size);
@@ -169,7 +160,6 @@ export function noiseTexture({ base = '#f3f1ec', amount = 10, scale = 64, seed =
   return canvasTexture(c);
 }
 
-// The sky outside the windows: a soft gradient from a pale horizon to a light blue.
 export function skyTexture() {
   const c = makeCanvas(16, 256);
   const ctx = c.getContext('2d');
@@ -185,7 +175,6 @@ export function skyTexture() {
   return t;
 }
 
-// An original abstract print for the frame on the shelf: soft shapes in muted Nordic colours.
 export function printTexture() {
   const c = makeCanvas(384, 512);
   const ctx = c.getContext('2d');
@@ -205,9 +194,6 @@ export function printTexture() {
   return canvasTexture(c, { repeat: false });
 }
 
-// The view out of a window: sky with soft clouds, a line of birches and spruces, and a meadow.
-// Original and procedural. The horizon is at `horizon` of the height from the bottom. The
-// texture repeats along u.
 export function viewTexture({ seed = 31, width = 2048, height = 768, horizon = 0.3 } = {}) {
   const c = makeCanvas(width, height);
   const ctx = c.getContext('2d');
@@ -219,7 +205,6 @@ export function viewTexture({ seed = 31, width = 2048, height = 768, horizon = 0
   sky.addColorStop(1, '#eef0ea');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, hy + 2);
-  // Soft clouds.
   for (let i = 0; i < 26; i++) {
     const x = rng.range(0, width), y = rng.range(height * 0.05, hy * 0.6), r = rng.range(40, 120);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -230,21 +215,17 @@ export function viewTexture({ seed = 31, width = 2048, height = 768, horizon = 0
     ctx.ellipse(x, y, r * 1.8, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Far hills in blue-grey.
   ctx.fillStyle = '#a9b8b9';
   ctx.beginPath();
   ctx.moveTo(0, hy);
   for (let x = 0; x <= width; x += 16) ctx.lineTo(x, hy - 30 - 22 * Math.sin((x / width) * Math.PI * 4 + 1) - 12 * Math.sin((x / width) * Math.PI * 10));
   ctx.lineTo(width, hy);
   ctx.fill();
-  // The meadow.
   const meadow = ctx.createLinearGradient(0, hy, 0, height);
   meadow.addColorStop(0, '#b3bb98');
   meadow.addColorStop(1, '#9aa57c');
   ctx.fillStyle = meadow;
   ctx.fillRect(0, hy, width, height - hy);
-  // Trees: spruces (dark cones) and birches (white trunks, light crowns), back to front. The far
-  // rows are paler, as in a hazy distance.
   const tree = (x, base, s, kind, haze) => {
     const l = (v) => v + (88 - v) * haze;
     if (kind === 'spruce') {
@@ -285,11 +266,6 @@ export function viewTexture({ seed = 31, width = 2048, height = 768, horizon = 0
   return t;
 }
 
-// --- Original artworks for the prints ---
-// One atlas of 30 abstract compositions, each drawn from a seed in one of six styles: colour
-// fields, cut-paper shapes, layered hills, botanical lines, arcs, and ink washes. Each print of a
-// scene takes its own slot, so that no view shows the same artwork twice. They are generated
-// here; they copy no real artwork.
 const ART = { cols: 6, rows: 5, w: 768, h: 1024, texture: null, next: 0 };
 
 const PALETTES = [
@@ -326,7 +302,6 @@ function drawArt(ctx, w, h, seed) {
     ctx.filter = 'none';
   };
   if (style === 0) {
-    // Colour fields with soft edges.
     const n = rng.int(2, 3);
     let y = h * 0.08;
     for (let k = 0; k < n; k++) {
@@ -336,7 +311,6 @@ function drawArt(ctx, w, h, seed) {
       y += rh + h * 0.04;
     }
   } else if (style === 1) {
-    // Cut-paper shapes.
     for (let k = 0; k < 7; k++) {
       ctx.fillStyle = inks[rng.int(0, inks.length - 1)];
       ctx.globalAlpha = rng.range(0.75, 1);
@@ -351,7 +325,6 @@ function drawArt(ctx, w, h, seed) {
       ctx.fill();
     }
   } else if (style === 2) {
-    // Layered hills under a pale sky.
     const sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
     sky.addColorStop(0, inks[3]);
     sky.addColorStop(1, paper);
@@ -376,7 +349,6 @@ function drawArt(ctx, w, h, seed) {
     ctx.arc(rng.range(0.2, 0.8) * w, h * rng.range(0.15, 0.3), w * 0.07, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 3) {
-    // Botanical lines on paper.
     ctx.strokeStyle = inks[3];
     ctx.lineCap = 'round';
     for (let s = 0; s < 3; s++) {
@@ -408,7 +380,6 @@ function drawArt(ctx, w, h, seed) {
       }
     }
   } else if (style === 4) {
-    // Arcs and half circles on a grid.
     const n = 3;
     const cw = (w * 0.8) / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
@@ -422,7 +393,6 @@ function drawArt(ctx, w, h, seed) {
       ctx.fill();
     }
   } else {
-    // Ink washes.
     for (let k = 0; k < 9; k++) {
       ctx.globalAlpha = rng.range(0.15, 0.45);
       ctx.strokeStyle = inks[k % 2 ? 3 : 0];
@@ -441,7 +411,6 @@ function drawArt(ctx, w, h, seed) {
   paperGrain(ctx, w, h, rng, 9);
 }
 
-// The atlas of artworks, made once.
 export function artAtlas() {
   if (ART.texture) return ART.texture;
   const c = makeCanvas(ART.cols * ART.w, ART.rows * ART.h);
@@ -460,18 +429,15 @@ export function artAtlas() {
   return ART.texture;
 }
 
-// The texture rectangle [u0, v0, u1, v1] of the next artwork (or of slot `slot`).
 export function artSlot(slot = null) {
   const k = (slot ?? ART.next++) % (ART.cols * ART.rows);
   const pad = 4;
   const u0 = ((k % ART.cols) * ART.w + pad) / (ART.cols * ART.w), u1 = ((k % ART.cols + 1) * ART.w - pad) / (ART.cols * ART.w);
   const row = Math.floor(k / ART.cols);
-  // Canvas row 0 is the top; the texture's v = 1 is the top.
   const v1 = 1 - (row * ART.h + pad) / (ART.rows * ART.h), v0 = 1 - ((row + 1) * ART.h - pad) / (ART.rows * ART.h);
   return [u0, v0, u1, v1];
 }
 
-// Starts the slots of a new scene at the first artwork.
 export function resetArt() {
   ART.next = 0;
 }

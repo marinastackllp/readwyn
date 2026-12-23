@@ -3,7 +3,6 @@ use ryn_host::Host;
 use super::*;
 use crate::support::TestAddHost;
 
-/// The first file makes the match index of the run while the library still has "Dune".
 #[test]
 fn a_file_that_matches_a_book_removed_meanwhile_comes_in_as_a_new_book() {
     let home = tempfile::tempdir().unwrap();

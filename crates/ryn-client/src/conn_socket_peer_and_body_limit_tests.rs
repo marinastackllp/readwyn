@@ -1,7 +1,3 @@
-// The app checks the user of the process at the other end of the Unix socket of the
-// server of this Mac. A test cannot run as a second user, so these
-// tests check that the server of this user still opens, and that the peer user is read.
-
 use super::*;
 use ryn_protocol::wire::Reply;
 
@@ -12,9 +8,6 @@ fn identity() -> Identity {
     }
 }
 
-/// Answers the handshake on `read` and `write` as the server of this Mac on its socket
-/// (`local`), or as a server that knows this Mac over TCP, then answers each call with
-/// `Reply::Ok(null)` and a body of `body_len` bytes.
 fn serve_one(mut read: impl Read, mut write: impl Write, local: bool, body_len: usize) {
     if read_frame::<Hello>(&mut read).is_err() {
         return;
@@ -109,7 +102,6 @@ fn an_answer_over_the_body_limit_fails_and_one_within_it_comes() {
     assert_eq!(body.len(), 64);
 }
 
-/// Writes the header of a frame that announces a body of `body_len` bytes, and no body.
 fn announce(write: &mut impl Write, header: &impl Serialize, body_len: u64) {
     let json = serde_json::to_vec(header).unwrap();
     let _ = write.write_all(&(json.len() as u32).to_be_bytes());
@@ -118,9 +110,6 @@ fn announce(write: &mut impl Write, header: &impl Serialize, body_len: u64) {
     let _ = write.flush();
 }
 
-/// A server that greets before any pairing with a frame that announces a body of 1 GiB
-/// does not make this Mac wait for it: the greeting is a frame of the handshake, with no
-/// body.
 #[core::prelude::v1::test]
 fn sec_a_greeting_that_announces_a_body_fails_at_once() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -130,8 +119,6 @@ fn sec_a_greeting_that_announces_a_body_fails_at_once() {
             let Ok(stream) = stream else { return };
             std::thread::spawn(move || {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-                // Each connection proves the key; the checks of a stalled read go no
-                // further.
                 let Ok((mut read, mut write)) = fake::tls(stream, "a") else {
                     return;
                 };

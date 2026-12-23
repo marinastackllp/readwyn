@@ -1,7 +1,3 @@
-//! The upgrade of `settings.json` of an early test build (before 2026-12-18) to the names of
-//! today (`ryn_store::upgrade` upgrades the libraries). An early value does not read today, so
-//! without the upgrade the reader has its default font, spacing, and view.
-
 use std::fs;
 
 use ryn_api::{ApiError, ApiResult};
@@ -9,10 +5,6 @@ use serde_json::{Value, json};
 
 use crate::config::{Paths, SettingsLock, io_error, replace_file};
 
-/// Writes the early values of `settings.json` with the names of today. The file as it was goes
-/// to the folder of the upgrade backups first. A file without an early value does not change.
-/// The start calls it before the reader reads its settings. After an error, the file keeps the
-/// early values, and the next start tries again.
 pub fn upgrade_settings(paths: &Paths) {
     if let Err(error) = upgrade(paths) {
         log::warn!("the settings of an early build stay as they are: {error}");
@@ -27,7 +19,6 @@ fn upgrade(paths: &Paths) -> ApiResult<()> {
     if converted(&bytes).is_none() {
         return Ok(());
     }
-    // The other processes change the file only under the lock: the file is read again.
     let _held = SettingsLock::take(paths);
     let bytes = fs::read(&file).map_err(|e| io_error(&file, e))?;
     let Some(settings) = converted(&bytes) else {
@@ -43,8 +34,6 @@ fn upgrade(paths: &Paths) -> ApiResult<()> {
     replace_file(&file, &json)
 }
 
-/// The settings of `bytes` with the names of today. `None` if no value is early, or if the
-/// file does not parse.
 fn converted(bytes: &[u8]) -> Option<Value> {
     let held: Value = serde_json::from_slice(ryn_parse::bytes::without_utf8_bom(bytes)).ok()?;
     let mut settings = held.clone();
@@ -77,7 +66,6 @@ fn converted(bytes: &[u8]) -> Option<Value> {
     (settings != held).then_some(settings)
 }
 
-/// `EBOK` and `PDOC` of the options of an e-reader.
 fn convert_device(options: &mut Value) {
     if let Some(value) = options.get_mut("kindle_content_type")
         && let Some(name) = value.as_str()
@@ -86,7 +74,6 @@ fn convert_device(options: &mut Value) {
     }
 }
 
-/// `HighContrast` gives `high-contrast`. A name of today stays.
 fn kebab_case(name: &str) -> String {
     let mut out = String::new();
     for (i, letter) in name.char_indices() {

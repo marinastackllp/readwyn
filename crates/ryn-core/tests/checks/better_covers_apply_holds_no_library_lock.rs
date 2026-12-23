@@ -1,12 +1,3 @@
-//! "Apply" of the review of "Find better covers" (`Backend::apply_found_covers`) reads each
-//! found cover and stores it as a blob without the library lock. The review can hold every
-//! book of the library, so a read under the lock would block every other caller of the
-//! library (other windows, other Macs over the server) until the last cover is stored.
-//!
-//! The test replaces the found cover file with a named pipe whose writer stays open and
-//! writes nothing (as a cache folder on a disk that stalls). While "Apply" waits on the
-//! file, another call on the same library must still get an answer.
-
 #![cfg(unix)]
 
 #[path = "../support/mod.rs"]
@@ -37,7 +28,6 @@ fn make_fifo(path: &Path) {
     assert_eq!(status, 0, "mkfifo {} failed", path.display());
 }
 
-/// Opens the writer side of the pipe. This waits until a reader opens the pipe.
 fn open_writer(path: PathBuf) -> mpsc::Receiver<std::fs::File> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -90,8 +80,8 @@ fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_
     std::fs::remove_file(&file).unwrap();
     make_fifo(&file);
 
-    // If the test fails, the thread of "Apply" may never end: it gets a core that lives
-    // for the rest of the test process.
+    // If the test fails, the thread of "Apply" may never end, so its core lives for the rest of the
+    // process.
     let Env { dir, core, .. } = env;
     let core: &'static Core = Box::leak(Box::new(core));
     // Open the store of the library first, so that the call below waits only on the lock.
@@ -102,8 +92,6 @@ fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_
         let _ = applied_tx.send(core.apply_found_covers(job.id, &[DUNE]));
     });
 
-    // The writer opens when "Apply" opens the found cover to read it. The writer then
-    // stays open and writes nothing, so the read of "Apply" waits.
     let mut writer = open_writer(file.clone())
         .recv_timeout(Duration::from_secs(10))
         .expect("\"Apply\" did not open the found cover within 10 s");
@@ -117,7 +105,6 @@ fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_
     }
     let answered = rx.recv_timeout(Duration::from_secs(10));
 
-    // Let "Apply" end: write the cover and close the writer.
     let _ = writer.write_all(&bytes);
     drop(writer);
 
@@ -140,6 +127,5 @@ fn sec_apply_found_covers_does_not_hold_the_library_lock_while_it_reads_a_found_
     assert_eq!(applied.unwrap(), 1);
     let stored = core.book(&lib, DUNE).unwrap().row.cover_path.unwrap();
     assert_eq!(std::fs::read(stored).unwrap(), bytes);
-    // Keep the folder until the end of the test.
     drop(dir);
 }

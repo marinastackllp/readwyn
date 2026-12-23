@@ -9,11 +9,6 @@ fn length(value: f32) -> Option<AbsoluteLength> {
     Some(px(value).into())
 }
 
-/// `.tile.new .cover`: `0 0 0 2px var(--win), 0 0 0 4px var(--accent)`. The gap of 2 px
-/// in the window colour shows between the cover and the ring, and each ring has the
-/// radius of the cover plus its distance from the cover, as CSS rounds a spread shadow.
-/// The capture `added` of 2026-12-02 showed one accent ring of 4 px on the cover, with
-/// square corners.
 #[test]
 fn the_ring_of_a_new_tile_is_a_gap_in_the_window_colour_and_a_round_accent_ring() {
     let t = Theme::default_theme();
@@ -36,7 +31,6 @@ fn the_ring_of_a_new_tile_is_a_gap_in_the_window_colour_and_a_round_accent_ring(
     assert_eq!(ring.border_color, Some(c(t.colors.accent)));
 }
 
-/// `.tile:hover .cover`: the same gap, and the ring in `ctrl-line`.
 #[test]
 fn the_ring_of_a_hovered_tile_is_in_the_line_colour_of_the_controls() {
     let t = Theme::default_theme();

@@ -1,7 +1,3 @@
-//! The sample comics of the capture screens `comic-*`: the comics of `corpus/comics/` of the
-//! private files, with their page images in `/tmp/comic-pages` in the guest (`tools/readwyn-vm
-//! capture` copies them from `RYN_COMIC_PAGES`).
-
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -10,7 +6,6 @@ use ryn_api::{
     TimeLeft, Timestamp,
 };
 
-/// The comics of the capture library: they take the place of the first three books.
 pub const LANTERN: BookId = BookId(1);
 pub const NIGHT_TRAIN: BookId = BookId(2);
 pub const BROKEN: BookId = BookId(3);
@@ -25,8 +20,6 @@ fn pages_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/tmp/comic-pages"))
 }
 
-/// The folder and the pages (name, width, height) of each sample comic: the sizes of
-/// the corpus files.
 fn pages(book: BookId) -> (&'static str, Vec<(String, u32, u32)>) {
     match book {
         NIGHT_TRAIN => (
@@ -83,7 +76,6 @@ fn comic_pages(book: BookId) -> Vec<ComicPage> {
         .collect()
 }
 
-/// The title, the authors, the format, the percent read, and the series of each comic.
 fn facts(book: BookId) -> (&'static str, &'static str, Format, f32, &'static str) {
     match book {
         NIGHT_TRAIN => (
@@ -130,8 +122,6 @@ pub fn comic_rows(rows: &mut [BookRow]) {
     }
 }
 
-/// The comic that came in on `ComicImportError.dc.html`: The Lantern Keeper as a new
-/// book, not started and not on the Kobo, in the row `row`.
 pub fn added_comic(row: &mut BookRow) {
     comic_row(row, LANTERN);
     row.status = None;
@@ -141,7 +131,6 @@ pub fn added_comic(row: &mut BookRow) {
     row.shelves = Vec::new();
 }
 
-/// The title, the authors, the format, the series, and the cover of comic `book`.
 fn comic_row(row: &mut BookRow, book: BookId) {
     let (title, author, format, _, series) = facts(book);
     row.title = title.into();
@@ -204,7 +193,6 @@ pub fn comic_detail(detail: &mut BookDetail, screen: &str) {
         );
         detail.row.languages = vec!["jpn".into()];
     }
-    // The core gives the page where the reader opens: here, the page of the progress.
     let list = comic_pages(book);
     detail.comic = Some(ryn_api::ComicFacts {
         pages: list.len() as u32,
@@ -220,9 +208,6 @@ pub fn comic_detail(detail: &mut BookDetail, screen: &str) {
     }
 }
 
-/// The book screen of The Lantern Keeper as `ComicBook.dc.html` and
-/// `ComicBookDetails.dc.html` show it: 24 pages, page 12, its own description, shelves,
-/// and reading history. The reader screens keep the page images of the capture.
 fn book_screen_sample(detail: &mut BookDetail) {
     const PAGES: u32 = 24;
     detail.row.percent_read = Some(46.0);
@@ -281,8 +266,6 @@ pub fn comic_book(screen: &str, book: BookId) -> ApiResult<ComicBook> {
     Ok(comic)
 }
 
-/// The bookmarks of a screen: the rows of `ComicReaderBookmarks`, or the first page of the
-/// spread of `ComicReaderBookmarkManga`.
 fn sample_marks(comic: &ComicBook, screen: &str) -> Vec<Bookmark> {
     const DAY: i64 = 86_400_000;
     let date = |text: &str| Timestamp::parse_rfc3339(&format!("{text}T12:00:00Z")).unwrap();

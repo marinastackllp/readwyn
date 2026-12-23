@@ -1,7 +1,3 @@
-//! "Use one name" chooses the spelling of the most books. In a tie, a spelling in the
-//! order of reading ("Jane Austen") comes before a spelling in the sort order ("Austen,
-//! Jane"), so the fix does not turn every book to the sort form.
-
 use std::collections::BTreeMap;
 
 use super::*;

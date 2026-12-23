@@ -46,7 +46,6 @@ fn an_ordinary_name_is_a_name_of_windows() {
     }
 }
 
-/// A send makes its names with `sanitize_component`, so a mirror on Windows holds each one.
 #[test]
 fn windows_holds_each_name_that_a_send_makes() {
     for text in [

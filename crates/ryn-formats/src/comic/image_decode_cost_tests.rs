@@ -1,15 +1,10 @@
-//! The cost of the decode of a page: the frames of a GIF, and the bytes of a deep PNG.
-
 use super::*;
 
-/// A GIF with the logical screen `screen` and a frame for each of `frames` (left, top,
-/// width, height), each with one sub-block of image data.
 fn gif(screen: (u16, u16), frames: &[(u16, u16, u16, u16)]) -> Vec<u8> {
     let mut b = b"GIF89a".to_vec();
     b.extend(screen.0.to_le_bytes());
     b.extend(screen.1.to_le_bytes());
     b.extend([0x00, 0x00, 0x00]);
-    // A graphic control extension before the frames.
     b.extend([0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00]);
     for &(left, top, width, height) in frames {
         b.push(0x2C);
@@ -51,7 +46,6 @@ fn each_frame_of_a_gif_counts() {
         decode_cost(&bytes),
         Some(DecodeCost::Bytes(3 * 400 * 600 * 4))
     );
-    // A GIF cut inside its frames counts the frames before the cut.
     let cut = &bytes[..bytes.len() - 8];
     assert_eq!(decode_cost(cut), Some(DecodeCost::Bytes(2 * 400 * 600 * 4)));
 }

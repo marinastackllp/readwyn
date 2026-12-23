@@ -1,9 +1,3 @@
-//! Many printed footnotes do not make the build of a chapter quadratic.
-//! The label of a printed note is the text of the first link that
-//! points to it. Before the fix, each note searched every link of the chapter before it:
-//! a chapter of 20,000 references and 20,000 notes took 400 million compares. The test
-//! counts the links that the labels look at, so the load of the machine does not count.
-
 use super::*;
 
 fn no_style_sheet(_: &str) -> Option<String> {
@@ -47,7 +41,6 @@ fn chapter(notes: usize) -> Built {
     build_chapter(&html, &resolver)
 }
 
-/// The markers of the printed notes, in order.
 fn labels(built: &Built) -> Vec<String> {
     built
         .blocks
@@ -65,7 +58,6 @@ fn sec_the_labels_of_many_notes_look_at_each_link_a_bounded_number_of_times() {
     LABEL_LOOKS.set(0);
     let built = chapter(NOTES);
     let looks = LABEL_LOOKS.get();
-    // Each note keeps the text of its own reference as its label.
     let labels = labels(&built);
     assert_eq!(labels.len(), NOTES);
     assert_eq!(labels[0], "0");

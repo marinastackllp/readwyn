@@ -1,26 +1,16 @@
-//! The automatic voice of a book: the record `VoiceDetected` from what the file of the book
-//! says and its text. The add of a book, its conversion, the merge and the split of EPUB books,
-//! and `speech::detect` of `ryn-core` make the record. `ryn_speech::variety` gives the rules
-//! of the variety of English.
-
 use ryn_api::BookId;
 use ryn_formats::EmbeddedMetadata;
 use ryn_speech::variety::{self, Evidence};
 use ryn_store::Event;
 
-/// The two-letter code of a language of a book: "ta" for "tam". A code without a
-/// two-letter form stays as it is: the system may know it.
 pub fn language_code(language: &str) -> String {
     ryn_api::language_code::two_letter_of(language).unwrap_or_else(|| language.to_owned())
 }
 
-/// The ISBN-13s of a book: its stored identifier and the identifiers of its file. An
-/// ISBN-10 becomes the ISBN-13 prefix that it stands for; the check digit does not
-/// matter for a prefix.
+/// An ISBN-10 becomes only the prefix of its ISBN-13: the check digit does not matter here.
 fn isbns<'a>(values: impl IntoIterator<Item = &'a String>) -> Vec<String> {
     let mut found = Vec::new();
     for value in values {
-        // Stored and embedded ISBNs are already digits; this drops any hyphen left.
         let isbn: String = value
             .chars()
             .filter(|c| c.is_ascii_alphanumeric())
@@ -37,8 +27,6 @@ fn isbns<'a>(values: impl IntoIterator<Item = &'a String>) -> Vec<String> {
     found
 }
 
-/// The record of the automatic voice of a book from what its file says and its text. A
-/// book in a language other than English gets no variety: its language speaks.
 pub fn voice_event(
     book: BookId,
     language: Option<&str>,

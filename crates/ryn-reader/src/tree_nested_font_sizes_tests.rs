@@ -1,7 +1,3 @@
-//! The scale of the text inside many nested elements with a large or a small
-//! `font-size` stays in the limits of `ryn_api::font_scale`: the product of the scales
-//! never overflows `f32`.
-
 use super::*;
 use ryn_api::{MAX_FONT_SCALE, MIN_FONT_SCALE};
 
@@ -31,7 +27,6 @@ fn chapter(body: &str) -> Built {
     build_chapter(body, &resolver)
 }
 
-/// The text blocks of `blocks`, also the cells of a table.
 fn texts(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
     blocks
         .iter()
@@ -43,7 +38,6 @@ fn texts(blocks: &[RenderBlock]) -> Vec<&TextBlock> {
         .collect()
 }
 
-/// The scale of each run of text of `blocks`.
 fn run_scales(blocks: &[RenderBlock]) -> Vec<f32> {
     texts(blocks)
         .into_iter()

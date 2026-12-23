@@ -1,7 +1,3 @@
-// A server M that the user connects to cannot relay the login of this Mac to its paired
-// server Y: the login signs the TLS exporter, and
-// M cannot prove the pinned key of Y, so this Mac sends M no Hello.
-
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -36,21 +32,14 @@ fn s37_core(paths: &Paths, clock: &Arc<StepClock>) -> Arc<Core> {
     )
 }
 
-/// One connection of the victim to M: M reads the Hello of the victim, opens its own
-/// connection to Y with the victim's Mac ID, and gives the greeting of Y to the victim.
-/// If the victim then sends an opening, M passes it to Y. If Y admits M, M sends a call
-/// of its own. `Some(true)` if Y answered that call, `Some(false)` if Y did not admit M,
-/// `None` if the victim closed the connection after the greeting (the status check).
 fn s37_relay_one(victim: TcpStream, server: SocketAddr) -> std::io::Result<Option<bool>> {
     victim.set_read_timeout(Some(Duration::from_secs(8)))?;
     let real = TcpStream::connect(server)?;
     real.set_read_timeout(Some(Duration::from_secs(8)))?;
     let mut real = client_side::open(real)?;
-    // M has no key of Y: it proves its own key for the server ID of Y.
     let (mut victim, _) = crate::fake::tls(victim, &real.proof.server_id)?;
     let (hello, _) = read_frame::<Hello>(&mut victim)?;
 
-    // M says that it is the victim: the Mac ID is not secret, the victim sent it.
     let forged = Hello {
         protocol: PROTOCOL,
         mac_id: hello.mac_id.clone(),
@@ -62,7 +51,6 @@ fn s37_relay_one(victim: TcpStream, server: SocketAddr) -> std::io::Result<Optio
     write_frame(&mut victim, &greeting, &[])?;
     let opening = match read_frame::<Opening>(&mut victim) {
         Ok((opening, _)) => opening,
-        // The status check of `connect_to` closes the connection after the greeting.
         Err(_) => return Ok(None),
     };
     write_frame(&mut real, &opening, &[])?;
@@ -71,14 +59,11 @@ fn s37_relay_one(victim: TcpStream, server: SocketAddr) -> std::io::Result<Optio
         let _ = write_frame(&mut victim, &admission, &[]);
         return Ok(Some(false));
     }
-    // M's own call on the session that Y opened for the victim.
     write_frame(&mut real, &Call::Libraries, &[])?;
     let (reply, _) = read_frame::<Reply>(&mut real)?;
     Ok(Some(matches!(reply, Reply::Ok(_))))
 }
 
-/// M: takes the connections of the victim until one carries an opening, or until the
-/// deadline. True if M got a session on Y that answered its own call.
 fn s37_relay(listener: TcpListener, server: SocketAddr) -> bool {
     let deadline = Instant::now() + Duration::from_secs(9);
     listener.set_nonblocking(true).unwrap();
@@ -110,7 +95,6 @@ fn sec_connect_to_does_not_give_another_server_a_relayable_login_for_a_paired_se
     std::fs::create_dir_all(&base).unwrap();
     let clock = StepClock::at(1_800_000_000_000, 1000);
 
-    // Y: the user's paired server, listening on 127.0.0.1.
     let y_paths = Paths::for_home(&base.join("y-home"));
     ServerConfig {
         enabled: true,
@@ -128,7 +112,6 @@ fn sec_connect_to_does_not_give_another_server_a_relayable_login_for_a_paired_se
     y.restart_tcp();
     let y_address = y.tcp_address().expect("Y listens");
 
-    // V: the user's Mac, with its own server in the process and the app's client.
     let v_paths = Paths::for_home(&base.join("v-home"));
     let v_core = s37_core(&v_paths, &clock);
     let v_lock = LibraryLock::try_take(&v_paths.app_support)
@@ -157,7 +140,6 @@ fn sec_connect_to_does_not_give_another_server_a_relayable_login_for_a_paired_se
     assert_eq!(paired.state, LinkState::Connected, "{paired:?}");
     assert_eq!(paired.level, Some(Level::Admin));
 
-    // M listens at an address that the user types (another Mac on the network).
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let m_address = listener.local_addr().unwrap();
     let (tx, rx) = mpsc::channel();

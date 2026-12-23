@@ -3,12 +3,8 @@ use std::io::Write;
 
 use zip::write::SimpleFileOptions;
 
-/// The size of the bomb entry after decompression: larger than the 256 MB limit of
-/// `ryn-formats` (`crates/ryn-formats/src/epub.rs`, `MAX_ENTRY_SIZE`).
 const BOMB_SIZE: usize = 300 * 1024 * 1024;
 
-/// The bomb is an image that the chapter does not use:
-/// the KEPUB leaves it out and keeps the rest of the book.
 #[test]
 fn sec_kepubify_leaves_out_an_entry_that_decompresses_past_the_limit() {
     let dir = std::env::temp_dir().join(format!(
@@ -58,7 +54,6 @@ fn sec_kepubify_leaves_out_an_entry_that_decompresses_past_the_limit() {
                   <body><p>One sentence.</p></body></html>",
             )
             .unwrap();
-        // The bomb: about 300 KB deflated, 300 MB after decompression.
         writer.start_file("OEBPS/images/a.jpg", deflated).unwrap();
         let chunk = vec![0u8; 1024 * 1024];
         let mut written = 0;

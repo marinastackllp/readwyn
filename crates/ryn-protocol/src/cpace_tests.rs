@@ -1,6 +1,5 @@
 use super::*;
 
-/// The bytes of a hexadecimal string of the draft, which can wrap over lines.
 fn h(text: &str) -> Vec<u8> {
     let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     hex::decode(text).unwrap()
@@ -10,7 +9,6 @@ fn scalar(text: &str) -> [u8; 32] {
     h(text).try_into().unwrap()
 }
 
-// The inputs of appendix B.3 of draft-irtf-cfrg-cpace-21.
 const PRS: &[u8] = b"Password";
 const CI: &str = "0b415f696e69746961746f720b425f726573706f6e646572";
 const SID: &str = "7e4b4791d6a8ef019b936c79fb7f2c57";
@@ -50,7 +48,6 @@ fn responder() -> (Cpace, Vec<u8>) {
     )
 }
 
-/// Appendix A.1.2 and A.1.4: the length prefix is LEB128.
 #[test]
 fn lv_cat_gives_the_vectors_of_the_draft() {
     assert_eq!(lv_cat(&[b""]), h("00"));
@@ -67,7 +64,6 @@ fn lv_cat_gives_the_vectors_of_the_draft() {
     );
 }
 
-/// Appendix A.3.5.
 #[test]
 fn transcript_ir_gives_the_vectors_of_the_draft() {
     assert_eq!(
@@ -80,7 +76,6 @@ fn transcript_ir_gives_the_vectors_of_the_draft() {
     );
 }
 
-/// Appendix B.3.1: the generator string, its hash, and the generator.
 #[test]
 fn the_generator_is_the_one_of_the_draft() {
     let generator = generator_string(DSI, PRS, &h(CI), &h(SID), S_IN_BYTES);
@@ -109,14 +104,12 @@ fn the_generator_is_the_one_of_the_draft() {
     );
 }
 
-/// Appendix B.3.2 and B.3.3: the messages Ya and Yb.
 #[test]
 fn the_messages_are_the_ones_of_the_draft() {
     assert_eq!(initiator().1, h(YA));
     assert_eq!(responder().1, h(YB));
 }
 
-/// Appendix B.3.4: the shared point K on both sides.
 #[test]
 fn the_shared_point_is_the_one_of_the_draft() {
     let k = h("80b69a8a76457ab6a4d7f887a4bf6b55a2f80ac19c333f917a05fc98
@@ -133,7 +126,6 @@ fn the_shared_point_is_the_one_of_the_draft() {
     );
 }
 
-/// Appendix B.3.5: the ISK of the initiator-responder mode, on both sides.
 #[test]
 fn both_parties_get_the_isk_of_the_draft() {
     let (a, _) = initiator();
@@ -144,7 +136,6 @@ fn both_parties_get_the_isk_of_the_draft() {
     assert_eq!(isk_b.isk(), &h(ISK_IR)[..]);
 }
 
-/// Appendix B.3.10: scalar_mult_vfy with a valid point.
 #[test]
 fn scalar_mult_vfy_gives_the_valid_vector_of_the_draft() {
     let s = Scalar::from_bytes_mod_order(scalar(
@@ -157,7 +148,6 @@ fn scalar_mult_vfy_gives_the_valid_vector_of_the_draft() {
     );
 }
 
-/// Appendix B.3.11: an invalid encoding and the identity make the run abort, on both sides.
 #[test]
 fn an_invalid_or_identity_message_fails() {
     let not_a_point = h("2b3c6b8c4f3800e7aef6864025b4ed79bd599117e427c41bd47d93d654b4a51c");
@@ -194,8 +184,6 @@ fn an_invalid_or_identity_message_fails() {
     );
 }
 
-/// Section 10.4: the tag of each role is HMAC-SHA-512 under SHA-512("CPaceMac" || sid ||
-/// ISK) over the length-value encoding of the message and the associated data of that role.
 #[test]
 fn the_confirmation_is_the_one_of_section_10_4() {
     let key = initiator().0.finish(&h(YB), ADB).unwrap();
@@ -218,7 +206,6 @@ fn each_side_accepts_the_tag_of_the_other_role_only() {
     let tag_b = b.confirmation(Role::Responder);
     assert!(b.verify_confirmation(Role::Initiator, &tag_a));
     assert!(a.verify_confirmation(Role::Responder, &tag_b));
-    // A tag sent back to its own sender (a reflection) does not pass as the peer's tag.
     assert!(!a.verify_confirmation(Role::Responder, &tag_a));
     assert!(!b.verify_confirmation(Role::Initiator, &tag_b));
     assert!(!b.verify_confirmation(Role::Initiator, &tag_a[..32]));
@@ -275,7 +262,6 @@ fn another_sid_ci_or_associated_data_gives_another_isk() {
     assert_ne!(isk(PRS, &h(CI), &h(SID), b"ADc"), h(ISK_IR));
 }
 
-/// Section 8.3: the scalar is 32 random bytes with the bits above bit 251 cleared.
 #[test]
 fn a_sampled_scalar_has_252_bits_and_differs_each_time() {
     let first = sample_scalar();

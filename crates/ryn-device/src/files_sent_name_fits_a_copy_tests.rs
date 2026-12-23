@@ -1,19 +1,12 @@
-//! A send gives a book file a name that a copy of the device on a computer holds: at most
-//! 255 bytes of UTF-8 with its extension and a number, also in the decomposed form (NFD)
-//! in which macOS writes and reads a name of a FAT volume.
-
 use super::*;
 use unicode_normalization::UnicodeNormalization;
 
-/// The name of the file of a sent book with the longest extension and a number.
 fn longest_file(name: &str) -> String {
     format!("{name} (12).kepub.epub")
 }
 
 #[test]
 fn a_long_cjk_title_gives_a_name_that_a_copy_holds() {
-    // 105 CJK characters: 105 UTF-16 units, 315 bytes of UTF-8. FAT holds the name; APFS
-    // and ext4 do not.
     let title = "吾輩は猫である".repeat(15);
     let name = sanitize_component(&title);
     assert!(
@@ -25,7 +18,6 @@ fn a_long_cjk_title_gives_a_name_that_a_copy_holds() {
         title.starts_with(&name),
         "the name is the start of the title"
     );
-    // `で` decomposes (`て` and a combining mark): the name counts its bytes in NFD.
     let decomposed: String = name.nfd().collect();
     assert!(
         decomposed.len() > 220 && longest_file(&decomposed).len() <= 255,
@@ -36,8 +28,6 @@ fn a_long_cjk_title_gives_a_name_that_a_copy_holds() {
 
 #[test]
 fn a_hangul_title_counts_its_bytes_in_decomposed_form() {
-    // 76 syllables: 228 bytes composed, 684 bytes decomposed (each syllable is three jamo
-    // of three bytes).
     let title = "한".repeat(76);
     let name = sanitize_component(&title);
     let decomposed: String = longest_file(&name).nfd().collect();

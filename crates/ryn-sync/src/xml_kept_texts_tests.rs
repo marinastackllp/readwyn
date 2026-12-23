@@ -1,6 +1,3 @@
-//! The memory of an XML answer: the text of an answer in UTF-8 is borrowed, not copied, and
-//! the tree keeps the text of only the elements that the caller reads.
-
 use std::borrow::Cow;
 
 use super::{decode, parse, parse_reading};
@@ -27,7 +24,6 @@ fn sec_the_tree_keeps_the_text_of_only_the_elements_that_the_caller_reads() {
     assert_eq!(root.text_at("body").as_deref(), Some("Good."));
     let description = root.at("book/description").unwrap();
     assert!(description.text.is_empty(), "{:?}", description.text);
-    // `parse` keeps each text.
     let whole = parse(text).unwrap();
     assert_eq!(
         whole.text_at("book/description").as_deref(),
@@ -37,7 +33,6 @@ fn sec_the_tree_keeps_the_text_of_only_the_elements_that_the_caller_reads() {
 
 #[test]
 fn sec_a_text_that_is_not_kept_is_still_checked() {
-    // An unknown entity fails the answer, also in an element whose text is not kept.
     let text = "<review><description>&bogus;</description></review>";
     assert!(parse_reading(text, &|_| false).is_err());
     assert!(parse(text).is_err());

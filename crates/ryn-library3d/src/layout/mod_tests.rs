@@ -18,7 +18,6 @@ fn a_ray_meets_a_box_and_a_plate_from_the_front() {
         ),
         None
     );
-    // A plate on a wall at z = -3 that faces +z (facing 0).
     let hit = ray_plate(
         Vec3::new(0.2, 0.1, 0.0),
         Vec3::new(0.0, 0.0, -1.0),

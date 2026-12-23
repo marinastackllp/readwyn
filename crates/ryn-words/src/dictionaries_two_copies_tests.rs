@@ -1,8 +1,3 @@
-// Two copies of the app download the same dictionary at once. One download runs at a time
-// on this computer: the second copy waits for the lock of the first, then finds the
-// dictionary that the first copy installed, and answers that it is ready. It never reads
-// a file of a download that the other copy deleted.
-
 use super::*;
 
 use std::sync::atomic::AtomicUsize;
@@ -12,14 +7,12 @@ use ryn_http::{Download, HttpError, Response};
 
 const DATA: &[u8] = b"the whole file of the dictionary";
 
-/// A host whose answers wait until the test opens the gate. It counts the downloads.
 #[derive(Default)]
 struct Gated {
     open: Arc<AtomicBool>,
     downloads: AtomicUsize,
 }
 
-/// A body that gives [`DATA`] once the gate is open.
 struct GatedBody {
     open: Arc<AtomicBool>,
     data: io::Cursor<Vec<u8>>,
@@ -53,8 +46,6 @@ impl HttpClient for Gated {
     }
 }
 
-/// One copy of a dictionary. The copies share `installed`, as two copies of the app
-/// share the disk.
 struct Copy {
     partial: PathBuf,
     installed: Arc<Mutex<Option<SystemTime>>>,
@@ -127,7 +118,6 @@ fn a_second_download_at_once_waits_and_finds_the_dictionary_of_the_first() {
     let host = Gated::default();
     let (a, b) = std::thread::scope(|scope| {
         let a = scope.spawn(|| run(&host, &first, &job()));
-        // The first copy holds the lock once its download asks the host.
         let deadline = Instant::now() + Duration::from_secs(10);
         while host.downloads.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));

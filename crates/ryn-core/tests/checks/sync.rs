@@ -14,8 +14,7 @@ use support::{Env, START};
 
 const GR: &str = "https://www.goodreads.com";
 
-/// The seconds from `START` (2027-01-15) to 2031-02-27, after the remote changes of 2031 of
-/// these tests: a time of the service after now is no change.
+/// In seconds, past the remote changes of 2031: a time of the service after now is no change.
 const LATER: i64 = 130_000_000;
 
 fn review(
@@ -269,7 +268,6 @@ fn later_syncs_send_only_new_local_changes() {
     env.core.record_progress(&lib, BookId(7), 30.0).unwrap();
     let report = sync_all(&env.core, &lib, "goodreads").unwrap();
     assert_eq!(report.pushed, [BookId(7)]);
-    // The sync never sends progress.
     assert!(
         env.http
             .requests_to(Method::Post, "/user_status.xml")
@@ -285,9 +283,7 @@ fn a_newer_goodreads_change_is_pulled() {
     fake_goodreads(&env);
     connect(&env);
     sync_all(&env.core, &lib, "goodreads").unwrap();
-    // The next sync runs after the change of 2031: a change after now is no change.
     clock.advance(LATER);
-    // On Goodreads, the owner moves Piranesi to "read" with a review, after the sync.
     env.http.on(
         Method::Get,
         &format!("{GR}/review/list/4242.xml"),
@@ -339,8 +335,6 @@ fn the_review_date_and_the_spoiler_flag_follow_goodreads() {
             .is_empty()
     );
 
-    // On Goodreads, the owner reviews Piranesi with spoilers, after the sync. The next sync
-    // runs after that change of 2031: a change after now is no change.
     clock.advance(LATER);
     env.http.on(
         Method::Get,
@@ -408,7 +402,6 @@ fn a_placeholder_developer_key_sends_nothing() {
     )
     .unwrap();
     let error = core.begin_connect("goodreads").unwrap_err();
-    // The words name the service and tell the user where to add the key.
     assert_eq!(
         error.message,
         "Add a developer key for Goodreads in Settings › Reading services first."
@@ -436,8 +429,6 @@ fn consumer_keys(env: &Env) -> Vec<String> {
         .collect()
 }
 
-/// A key that the user saves is checked with Goodreads, kept in the secret store only, used
-/// for each later request, and loaded again at the next start.
 #[test]
 fn a_saved_developer_key_is_checked_kept_in_the_secret_store_and_used() {
     let mut env = Env::new();
@@ -447,7 +438,6 @@ fn a_saved_developer_key_is_checked_kept_in_the_secret_store_and_used() {
 
     env.core.set_service_key("goodreads", &saved_key()).unwrap();
     assert_eq!(info(&env), ryn_api::DeveloperKeyState::Saved);
-    // The check: one request token, signed with the saved key, without its spaces.
     assert_eq!(consumer_keys(&env), ["saved-key"]);
     let stored = ryn_core::SecretStore::get(env.secrets.as_ref(), "goodreads.developer-key")
         .unwrap()
@@ -461,7 +451,6 @@ fn a_saved_developer_key_is_checked_kept_in_the_secret_store_and_used() {
     assert!(consumer_keys(&env).iter().all(|k| k == "saved-key"));
 }
 
-/// Goodreads refuses a wrong key with 401: the app keeps nothing, and the key in use stays.
 #[test]
 fn a_refused_developer_key_is_not_kept() {
     let env = Env::new();
@@ -491,7 +480,6 @@ fn a_refused_developer_key_is_not_kept() {
     );
 }
 
-/// A blank key or secret is refused before any request.
 #[test]
 fn a_blank_developer_key_is_refused_without_a_request() {
     let env = Env::new();
@@ -506,8 +494,6 @@ fn a_blank_developer_key_is_refused_without_a_request() {
     assert!(env.http.requests().is_empty());
 }
 
-/// The tokens of an account belong to the key that connected it: a new key disconnects the
-/// account, and the same key again keeps it.
 #[test]
 fn another_developer_key_disconnects_the_account_and_the_same_key_keeps_it() {
     let env = Env::new();
@@ -530,8 +516,6 @@ fn another_developer_key_disconnects_the_account_and_the_same_key_keeps_it() {
     );
 }
 
-/// The removal of the saved key returns to the key of `config.json` and disconnects the
-/// account of the saved key.
 #[test]
 fn removing_the_saved_developer_key_returns_to_the_configured_key() {
     let mut env = Env::new();
@@ -550,13 +534,11 @@ fn removing_the_saved_developer_key_returns_to_the_configured_key() {
         env.core.services().unwrap()[0].developer_key,
         ryn_api::DeveloperKeyState::Configured
     );
-    // A removal without a saved key changes nothing.
     connect(&env);
     env.core.remove_service_key("goodreads").unwrap();
     assert!(env.core.services().unwrap()[0].connected);
 }
 
-/// Without a key, Connect asks for one in Settings, and sends nothing.
 #[test]
 fn without_a_developer_key_connect_asks_for_one() {
     let env = Env::new();
@@ -589,13 +571,6 @@ fn without_a_developer_key_connect_asks_for_one() {
     assert!(env.http.requests().is_empty());
 }
 
-/// The live check of the whole sync of the core with Goodreads
-/// (`docs/information/conversion.md`, "Keys and tokens"): the standard calibre library, a
-/// developer key that the user saves, and the account of step 2 of
-/// `crates/ryn-sync/tests/goodreads_live.rs`. The first sync pushes the six books with an
-/// identifier of Goodreads to the account; the second sync must send and take nothing. The
-/// test changes the account: use an account for tests. It sends requests at the pace of the
-/// app, so it takes about a minute.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and puts books on the shelves of the account"]
 fn live_sync_of_the_standard_library_then_nothing_to_send() {
@@ -635,7 +610,6 @@ fn live_sync_of_the_standard_library_then_nothing_to_send() {
         ryn_api::DeveloperKeyState::Missing
     );
 
-    // A wrong secret: Goodreads refuses it, and the app keeps nothing.
     let key = read("RYN_GOODREADS_KEY_FILE");
     let wrong = ryn_api::ServiceKey {
         key: key.clone(),
@@ -655,7 +629,6 @@ fn live_sync_of_the_standard_library_then_nothing_to_send() {
     core.set_service_key("goodreads", &right).unwrap();
     assert_eq!(info(&core).developer_key, ryn_api::DeveloperKeyState::Saved);
 
-    // The account of the live check of `ryn-sync`: its token pair, two lines.
     let live = std::env::var("RYN_GOODREADS_LIVE_DIR").expect("set RYN_GOODREADS_LIVE_DIR");
     let pair = std::fs::read_to_string(Path::new(&live).join("credentials")).unwrap();
     let mut lines = pair.lines();
@@ -691,18 +664,10 @@ fn live_sync_of_the_standard_library_then_nothing_to_send() {
     );
 }
 
-/// Two ISBNs of two editions of Piranesi on Goodreads, of one work: A (on a shelf in the live
-/// check of the work) and B (in the library).
 const LIVE_EDITION_A_ISBN: &str = "9781526622426";
 const LIVE_EDITION_B_ISBN: &str = "9781635575637";
 
-/// The live check of the work of a book: a shelf of the account has edition A of Piranesi,
-/// and Piranesi in the library has no Goodreads ID and the ISBN of edition B. The review
-/// must link Piranesi to the edition of the work on the shelf, and plan no "Add" of edition
-/// B. The test puts edition A on "to-read" if no shelf has an edition of the work, and
-/// Goodreads keeps it there (a removal from an exclusive shelf does nothing): use an
-/// account for tests. It sends no change of the review. It needs the three variables of the
-/// check above.
+/// Goodreads keeps edition A on "to-read": a removal from an exclusive shelf does nothing.
 #[test]
 #[ignore = "on request, a live service: sends requests to Goodreads and can put a book on the shelf to-read of the account"]
 fn live_review_links_a_book_to_the_edition_of_its_work_on_a_shelf() {
@@ -729,7 +694,6 @@ fn live_review_links_a_book_to_the_edition_of_its_work_on_a_shelf() {
         ryn_sync::GOODREADS_PACE,
     ));
 
-    // The editions and their work, and the shelves of the account.
     use ryn_sync::SyncService;
     let service = ryn_sync::GoodreadsService::new(http.clone(), key.clone());
     let find = |isbn: &str| {
@@ -786,7 +750,6 @@ fn live_review_links_a_book_to_the_edition_of_its_work_on_a_shelf() {
     }
     println!("the editions of the work on a shelf: {same_work:?}");
 
-    // The library: Piranesi without a Goodreads ID, with the ISBN of edition B.
     let dir = tempfile::tempdir().unwrap();
     let paths = ryn_core::config::Paths::for_home(&dir.path().join("home"));
     let secrets = Arc::new(ryn_core::MemorySecrets::default());
@@ -865,7 +828,6 @@ fn a_review_reads_the_shelves_and_sends_and_writes_nothing() {
         .find(|c| c.book == BookId(7))
         .expect("Piranesi comes from Goodreads");
     assert!(piranesi.from_service.is_some());
-    // The review keeps nothing: no sync, no time of a sync, no change of a book.
     assert!(env.core.recent_syncs(&lib, 5).unwrap().is_empty());
     assert_eq!(env.core.services().unwrap()[0].last_synced, None);
     assert_ne!(env.core.book(&lib, BookId(7)).unwrap().row.rating, Some(20));
@@ -894,7 +856,6 @@ fn a_sync_sends_and_takes_only_the_ticked_books() {
         env.http.requests_to(Method::Put, "/review/501.xml").len(),
         1
     );
-    // Goodreads has the new Dune.
     env.http.on(
         Method::Get,
         &format!("{GR}/review/list/4242.xml"),
@@ -911,7 +872,6 @@ fn a_sync_sends_and_takes_only_the_ticked_books() {
             ),
         ])),
     );
-    // Piranesi, not ticked, keeps its state, and the next review shows it again.
     assert_ne!(env.core.book(&lib, BookId(7)).unwrap().row.rating, Some(20));
     let again = env.core.preview_service_sync(&lib, "goodreads").unwrap();
     assert!(again.changes.iter().any(|c| c.book == BookId(7)));
@@ -931,7 +891,6 @@ fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
         .find(|c| c.book == BookId(1))
         .unwrap();
     assert_eq!(dune.to_service.as_ref().unwrap().after.rating, Some(20));
-    // After the review, the rating of Dune changes in the library.
     env.core.set_rating(&lib, BookId(1), Some(12)).unwrap();
     let report = env
         .core
@@ -944,7 +903,6 @@ fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
         left.change.fields(ServiceDirection::ToService),
         [ServiceField::Rating]
     );
-    // The review of Dune went, without the rating.
     let put = env.http.requests_to(Method::Put, "/review/501.xml");
     assert_eq!(put.len(), 1);
     let fields = put[0].form_fields();
@@ -956,13 +914,9 @@ fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
         !fields.iter().any(|(k, _)| k == "review[rating]"),
         "{fields:?}"
     );
-    // The other ticked books sync.
     assert_eq!(report.pulled, [BookId(7)]);
-    // The next review shows the new rating.
     let again = env.core.preview_service_sync(&lib, "goodreads").unwrap();
     let dune = again.changes.iter().find(|c| c.book == BookId(1)).unwrap();
-    // The fake keeps its list: the fields that went stand in both directions, and only the
-    // rating goes to Goodreads with a tick.
     let picked = dune.picked().unwrap();
     assert_eq!(
         picked.fields(ServiceDirection::ToService),
@@ -971,7 +925,6 @@ fn a_ticked_change_that_changed_after_the_review_stays_out_and_the_others_go() {
     assert_eq!(picked.to_service.as_ref().unwrap().after.rating, Some(12));
 }
 
-/// A review of the sync, then the sync with each change that the review ticks at the start.
 fn sync_all(
     core: &ryn_core::Core,
     library: &ryn_api::LibraryId,
@@ -981,8 +934,6 @@ fn sync_all(
     core.sync_service(library, service, &preview.picked())
 }
 
-/// The review list of the fake with Dune as the library has it, and Piranesi on `shelves`
-/// with 5 stars.
 fn piranesi_on(env: &Env, lib: &ryn_api::LibraryId, shelves: &[&str]) {
     env.http.on(
         Method::Get,
@@ -1018,7 +969,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
     connect(&env);
     sync_all(&env.core, &lib, "goodreads").unwrap();
     goodreads_took_all(&env, &lib);
-    // Piranesi is on currently-reading in the library and on Goodreads.
     env.core
         .set_status(&lib, BookId(7), Some(ReadingStatus::CurrentlyReading))
         .unwrap();
@@ -1031,7 +981,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
         preview.changes
     );
 
-    // The book gets the shelf "owned", a rating, and a new progress in Readwyn.
     env.core.set_shelf(&lib, BookId(7), "owned", true).unwrap();
     env.core.set_rating(&lib, BookId(7), Some(16)).unwrap();
     env.core.record_progress(&lib, BookId(7), 43.0).unwrap();
@@ -1059,7 +1008,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
         .http
         .requests_to(Method::Post, "/shelf/add_to_shelf.xml")
         .len();
-    // The user ticks only "owned".
     let ticked = piranesi.only(std::slice::from_ref(&owned), &[]).unwrap();
     let report = env.core.sync_service(&lib, "goodreads", &[ticked]).unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
@@ -1082,8 +1030,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
         "the rating stays back"
     );
 
-    // Goodreads now has the shelf. The next review shows the rating, no shelf, and the
-    // progress in its group.
     piranesi_on(&env, &lib, &["currently-reading", "favorites", "owned"]);
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
     let piranesi = preview
@@ -1095,7 +1041,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
         piranesi.fields(ServiceDirection::ToService),
         [ServiceField::Rating]
     );
-    // The rating stands in the other direction too, without a tick.
     assert_eq!(
         piranesi.fields(ServiceDirection::FromService),
         [ServiceField::Rating]
@@ -1106,7 +1051,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
     );
     assert!(preview.progress.iter().any(|p| p.book == BookId(7)));
 
-    // "Send progress to Goodreads".
     let detail = env.core.book(&lib, BookId(7)).unwrap();
     assert_eq!(detail.service_progress.len(), 1);
     assert!(detail.service_progress[0].currently_reading);
@@ -1124,7 +1068,6 @@ fn a_shelf_goes_alone_and_the_progress_waits_for_its_own_action() {
     assert_eq!(detail.service_progress[0].last_sent, Some(sent));
     let preview = env.core.preview_service_sync(&lib, "goodreads").unwrap();
     assert!(!preview.progress.iter().any(|p| p.book == BookId(7)));
-    // A sync after the progress sends no progress either.
     sync_all(&env.core, &lib, "goodreads").unwrap();
     assert_eq!(progress_posts(&env).len(), 1);
 }
@@ -1147,8 +1090,7 @@ fn a_book_off_currently_reading_on_the_service_sends_no_progress() {
     assert!(progress_posts(&env).is_empty());
 }
 
-/// A date of the library as Goodreads writes it: "Mon Jan 03 00:00:00 +0000 2024". The
-/// weekday is not read.
+/// The weekday is not read.
 fn goodreads_date(at: ryn_api::Timestamp) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -1163,8 +1105,6 @@ fn goodreads_date(at: ryn_api::Timestamp) -> String {
     format!("Mon {} {day} 00:00:00 +0000 {year}", MONTHS[month - 1])
 }
 
-/// The review of `book` as Goodreads has it after a sync that sent all of the book: its
-/// status and shelves, its rating, its review, and its date read.
 fn as_in_library(
     env: &Env,
     lib: &ryn_api::LibraryId,
@@ -1210,7 +1150,6 @@ fn as_in_library(
     )
 }
 
-/// Goodreads after a sync that sent all of Dune and of Piranesi.
 fn goodreads_took_all(env: &Env, lib: &ryn_api::LibraryId) {
     let list = review_list(&[
         as_in_library(env, lib, BookId(1), 501, 234225, "9780441013593"),
@@ -1223,8 +1162,6 @@ fn goodreads_took_all(env: &Env, lib: &ryn_api::LibraryId) {
     );
 }
 
-/// The fake has only Piranesi, on the exclusive shelf `shelf` with the date read `read_at`
-/// (`""`: none), and on its shelf of the library.
 fn only_piranesi(env: &Env, shelf: &str, read_at: &str, updated: &str) {
     let piranesi = review(
         507,
@@ -1247,7 +1184,6 @@ fn only_piranesi(env: &Env, shelf: &str, read_at: &str, updated: &str) {
     );
 }
 
-/// The fields of Piranesi that the next review ticks at the start, in `direction`.
 fn picked_of_piranesi(
     env: &Env,
     lib: &ryn_api::LibraryId,
@@ -1263,7 +1199,6 @@ fn picked_of_piranesi(
         .unwrap_or_default()
 }
 
-/// Each finish of Piranesi in the library, by the number of its read.
 fn finishes_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Vec<Option<String>> {
     let reads = env.core.book(lib, BookId(7)).unwrap().reads;
     reads
@@ -1284,7 +1219,6 @@ fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
     only_piranesi(&env, "did-not-finish", date, UPDATED);
     let report = sync_all(&env.core, &lib, "goodreads").unwrap();
     let done = report.done.iter().find(|c| c.book == BookId(7)).unwrap();
-    // The library has no place for the date, so the summary does not say that it came.
     assert_eq!(
         done.fields(ServiceDirection::FromService),
         [ServiceField::Status]
@@ -1307,7 +1241,6 @@ fn a_date_read_of_a_book_that_is_not_read_stays_on_goodreads() {
         .any(|(k, _)| k == "review[read_at]");
     assert!(!cleared, "the sync changed the date read on Goodreads");
 
-    // The book goes onto "read" on Goodreads and keeps its date: now the date comes too.
     only_piranesi(&env, "read", date, "Tue Jan 09 10:00:00 +0000 2024");
     sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(finishes_of_piranesi(&env, &lib).contains(&Some("2024-01-03".to_owned())));
@@ -1332,7 +1265,6 @@ fn a_read_book_without_a_date_read_on_goodreads_gets_a_finish_without_a_day() {
         None,
         "no one knows the day of the read"
     );
-    // Goodreads has no date, and the next sync sends none.
     assert_eq!(
         picked_of_piranesi(&env, &lib, ServiceDirection::ToService),
         []
@@ -1360,8 +1292,6 @@ fn an_import_of_a_read_book_without_a_date_read_leaves_its_last_read_empty() {
 
 #[test]
 fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
-    // The shelf "read" has edition A of Dune (234225) of the work 3634639. Dune in the
-    // library has no Goodreads ID and the ISBN of edition B (999001), which is on no shelf.
     let env = Env::new();
     let lib = env.imported();
     fake_goodreads(&env);
@@ -1411,7 +1341,6 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
         .find(|c| c.book == BookId(1))
         .expect("Dune goes to Goodreads");
     assert_eq!(dune.remote_id, "234225");
-    // The changes go to edition A, which has the book: no "Add".
     let to_service = dune.to_service.as_ref().expect("the rating goes");
     assert!(to_service.before.is_some());
     assert!(preview.changes.iter().all(|c| c.remote_id != "999001"));
@@ -1427,13 +1356,11 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
         1
     );
 
-    // The sync takes the edition of the review: it sends to edition A and searches nothing.
     let report = env
         .core
         .sync_service(&lib, "goodreads", &preview.picked())
         .unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
-    // No write names edition B, and the rating of Dune goes to the review of edition A.
     let writes_b = env.http.requests().iter().any(|r| {
         matches!(r.method, Method::Post | Method::Put)
             && (r.url.contains("999001") || r.form_fields().iter().any(|(_, v)| v == "999001"))
@@ -1458,12 +1385,10 @@ fn a_book_without_a_goodreads_id_links_to_the_edition_of_its_work_on_a_shelf() {
     );
 }
 
-/// The status of Piranesi in the library.
 fn status_of_piranesi(env: &Env, lib: &ryn_api::LibraryId) -> Option<ReadingStatus> {
     env.core.book(lib, BookId(7)).unwrap().row.status
 }
 
-/// The values of `field` in the forms that the syncs sent to Goodreads.
 fn sent_values(env: &Env, field: &str) -> Vec<String> {
     env.http
         .requests()
@@ -1514,7 +1439,6 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
     );
     sync_all(&env.core, &lib, "goodreads").unwrap();
 
-    // The normal shelf takes no book off "currently-reading" on Goodreads.
     env.core
         .set_status(&lib, BookId(7), Some(ReadingStatus::DidNotFinish))
         .unwrap();
@@ -1527,7 +1451,6 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
     }
     assert!(!sent_values(&env, "name").contains(&"did-not-finish".to_owned()));
 
-    // A status with an exclusive shelf goes as before.
     env.core
         .set_status(&lib, BookId(7), Some(ReadingStatus::ToRead))
         .unwrap();
@@ -1535,7 +1458,6 @@ fn a_status_whose_goodreads_shelf_is_not_exclusive_stays_in_the_library() {
     assert!(sent_values(&env, "name").contains(&"to-read".to_owned()));
 }
 
-/// Goodreads has only Piranesi, on "read" with the review `body`.
 fn piranesi_reviewed(env: &Env, body: &str) {
     env.http.on(
         Method::Get,
@@ -1552,8 +1474,6 @@ fn piranesi_reviewed(env: &Env, body: &str) {
     );
 }
 
-/// The user writes `edit`. The review of the sync shows it, and a sync with the changes that
-/// start with a tick sends no review of Piranesi and keeps the text of the user.
 fn an_edit_waits_for_a_tick(env: &Env, lib: &ryn_api::LibraryId, edit: &str) {
     env.core
         .set_review(lib, BookId(7), Some(edit.to_owned()))
@@ -1583,9 +1503,7 @@ fn an_edit_waits_for_a_tick(env: &Env, lib: &ryn_api::LibraryId, edit: &str) {
 
 #[test]
 fn an_edit_of_the_start_of_a_long_goodreads_review_starts_without_a_tick() {
-    // Goodreads gives 300 characters of a review without its line breaks.
     let lines = format!("{}<br/>{}", "A long hall. ".repeat(12), "x".repeat(144));
-    // Text from a web page: the library keeps one space of each run of white space.
     let pasted = format!(
         " A long <i>hall</i>. {}{} ",
         "On.\u{a0} ".repeat(20),
@@ -1608,7 +1526,6 @@ fn an_edit_of_the_start_of_a_long_goodreads_review_starts_without_a_tick() {
 #[test]
 fn a_long_goodreads_review_that_the_library_never_had_goes_only_with_a_tick() {
     let long = "A long hall. ".repeat(23) + "x";
-    // The user wrote the review longer on Goodreads after a sync.
     let env = Env::new();
     let lib = env.imported();
     fake_goodreads(&env);
@@ -1618,7 +1535,6 @@ fn a_long_goodreads_review_that_the_library_never_had_goes_only_with_a_tick() {
     piranesi_reviewed(&env, &long);
     an_edit_waits_for_a_tick(&env, &lib, "A wide hall.");
 
-    // The first sync finds another review in the library.
     let env = Env::new();
     let lib = env.imported();
     fake_goodreads(&env);
@@ -1663,7 +1579,6 @@ fn a_rating_sent_without_a_status_brings_no_status_back() {
     sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(sent_values(&env, "review[rating]").contains(&"4".to_owned()));
 
-    // Goodreads puts a book with a new review on "read".
     env.http.on(
         Method::Get,
         &format!("{GR}/review/list/4242.xml"),

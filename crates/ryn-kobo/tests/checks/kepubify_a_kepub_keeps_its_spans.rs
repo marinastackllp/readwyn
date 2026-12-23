@@ -1,7 +1,3 @@
-//! A library book whose EPUB is already a KEPUB (a `.kepub.epub` that the user added:
-//! its chapters already wrap each sentence in a `koboSpan`). "Send to device" keeps its
-//! spans: each `kobo.*` ID stays on one element, so highlights go both ways.
-
 use std::path::Path;
 
 use ryn_api::{Annotation, AnnotationKind, HighlightColor, Timestamp};
@@ -22,8 +18,6 @@ fn spec() -> BookSpec {
     spec
 }
 
-/// The library EPUB is a KEPUB; the device gets what "Send to device" makes of it with
-/// "Convert EPUB to KEPUB when sending" on (the default).
 fn setup(highlights: Vec<KoboHighlight>) -> (tempfile::TempDir, KoboDevice, std::path::PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let library = root.path().join("library.epub");
@@ -69,8 +63,6 @@ fn library_highlight(library: &Path) -> Annotation {
     }
 }
 
-/// Readwyn → Device: the highlight has a place in the book on the device (the span
-/// `kobo.1.2` holds exactly its text), so the sync must write it.
 #[test]
 fn a_mac_highlight_goes_to_a_sent_kepub_of_a_kepub() {
     let (_root, device, library) = setup(Vec::new());
@@ -88,8 +80,6 @@ fn a_mac_highlight_goes_to_a_sent_kepub_of_a_kepub() {
     );
 }
 
-/// Device → Readwyn: a highlight that the Kobo made on the span `kobo.1.2` must get its
-/// anchor (and so its context and page) in the library.
 #[test]
 fn a_kobo_highlight_in_a_sent_kepub_of_a_kepub_gets_its_anchor() {
     let mut highlight = KoboHighlight::new(

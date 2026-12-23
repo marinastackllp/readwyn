@@ -165,9 +165,6 @@ fn a_language_without_a_voice_offers_its_download() {
     );
 }
 
-/// Settings reaches every voice of a language: a row with a voice has "Change…", and a
-/// row without a ready voice has "Voices…" beside Download, Stop, or "Try again". A
-/// language without voices has neither.
 #[test]
 fn every_row_with_voices_opens_the_voice_picker() {
     let mut german = english(false);
@@ -319,9 +316,6 @@ fn the_picker_groups_natural_then_standard_with_their_states() {
     );
 }
 
-/// Each group of the picker has a name that says its voices and its download. As one run
-/// ("123 MB · also adds Spanish, French, Portuguese and Italian 68 MB for each voice"), the
-/// sizes do not say their voices.
 #[test]
 fn a_group_of_the_picker_says_its_voices_and_its_download() {
     let row = english(true);
@@ -340,7 +334,6 @@ fn a_group_of_the_picker_says_its_voices_and_its_download() {
         ),
     ];
     let groups = picker_groups(&row, &packs, "mac");
-    // A ready group says that it is ready, and no download.
     assert_eq!(groups[0].spoken, "Natural voices: ready");
     assert_eq!(
         groups[0].note, "92 MB · also adds French, Spanish and Portuguese",
@@ -534,7 +527,6 @@ fn another_language_offers_each_language_of_a_download_that_has_no_row() {
         packs: vec![natural, czech, chinese],
         credits: Vec::new(),
     };
-    // By the name of the language: Chinese, Czech, French, Spanish.
     assert_eq!(other_languages(&settings), ["zh", "cs", "fr", "es"]);
 }
 
@@ -600,10 +592,6 @@ fn the_voice_chip_names_the_voice_or_the_narration_of_the_book() {
     assert_eq!(chip_label(&state), "Narration");
 }
 
-/// A screen reader hears "(Automatic)" after the automatic voice in the book menu ("Create
-/// audiobook… Read by Emma") and the voice chip, as Edit details says "Automatic":
-/// otherwise the automatic voice sounds like the voice of the book. The screen shows the
-/// same words as before.
 #[test]
 fn a_screen_reader_hears_that_the_voice_is_only_the_automatic_one() {
     let emma = voice(
@@ -626,7 +614,6 @@ fn a_screen_reader_hears_that_the_voice_is_only_the_automatic_one() {
         spoken_create_audiobook_line(None, true),
         "First download a voice in Settings"
     );
-    // The line of the screen stays.
     assert_eq!(create_audiobook_line(Some(&emma)), "Read by Emma · Natural");
     let mut state = ryn_api::ListenState {
         voice: Some(emma),
@@ -640,15 +627,12 @@ fn a_screen_reader_hears_that_the_voice_is_only_the_automatic_one() {
     assert_eq!(chip_label(&state), "Emma · Natural");
     state.automatic = false;
     assert_eq!(spoken_chip_label(&state), "Emma, British, Natural");
-    // The narration is no voice: nothing automatic to say.
     state.automatic = true;
     state.voice = None;
     state.narration = true;
     assert_eq!(spoken_chip_label(&state), "Narration");
 }
 
-/// The item "Listen" of the menu of a book says the voice as "Create audiobook" does, with
-/// "(Automatic)" if the book has no voice of its own, not "Listen, Heart · Natural".
 #[test]
 fn the_listen_item_says_that_the_voice_is_only_the_automatic_one() {
     let heart = voice(
@@ -667,12 +651,9 @@ fn the_listen_item_says_that_the_voice_is_only_the_automatic_one() {
         spoken_listen_item(&heart, false),
         "Listen, voice: Heart, American, Natural"
     );
-    // The line of the screen stays.
     assert_eq!(voice_label(&heart), "Heart · Natural");
 }
 
-/// The live status says the start of an audiobook once and then the end, so that the
-/// percent does not stop with no word of the end.
 #[test]
 fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
     use ryn_api::AudiobookState;
@@ -702,9 +683,6 @@ fn a_screen_reader_hears_the_start_and_the_end_of_an_audiobook() {
     );
 }
 
-/// A voice has one spoken name with its accent everywhere, so that the start of listening,
-/// the voice chip, and the voice menu match ("Emma · Natural" and "Emma British" do not).
-/// The drawn labels stay.
 #[test]
 fn a_voice_has_one_spoken_name_with_its_accent() {
     let emma = voice(
@@ -764,8 +742,6 @@ fn the_slot_of_the_time_left_says_that_the_voice_prepares() {
         player_left(&state(ListenStatus::Paused)).as_deref(),
         Some("14 min left in chapter")
     );
-    // The audio is not ready: the time left does not count, and the slot says why the
-    // voice is silent.
     assert_eq!(
         player_left(&state(ListenStatus::Preparing)).as_deref(),
         Some("Preparing the voice…")
@@ -787,12 +763,10 @@ fn creating_an_audiobook_says_that_it_starts_then_the_time_left() {
         percent,
         seconds_left,
     };
-    // Before the voice spoke a sentence.
     assert_eq!(
         audiobook_detail(&creating(0, None)).as_deref(),
         Some("Starting…")
     );
-    // Files that were there: the percent moves, and the speed is not known yet.
     assert_eq!(audiobook_detail(&creating(34, None)), None);
     assert_eq!(
         audiobook_detail(&creating(0, Some(6 * 3600 + 12 * 60))).as_deref(),
@@ -823,8 +797,6 @@ fn a_ready_audiobook_says_that_it_plays_only_in_readwyn() {
     assert!(note.contains("The audiobook plays only in Readwyn."));
 }
 
-/// While a stopped run kept part of the audiobook, the sheet of the voice says that another
-/// voice starts again and removes it (finding M15 of the manual).
 #[test]
 fn the_sheet_of_the_voice_says_that_another_voice_removes_the_kept_audio() {
     let note = voice_sheet_note(Some((12, "Heart")));

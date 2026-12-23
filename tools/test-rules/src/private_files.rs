@@ -1,6 +1,3 @@
-//! `ryn-private-files`: the program of `tools/private-files`. It brings the private files
-//! of Readwyn to this machine ([`ryn_test_rules::private`]).
-
 use std::process::ExitCode;
 
 use ryn_test_rules::{private, tree};

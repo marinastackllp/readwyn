@@ -1,14 +1,3 @@
-//! The dictionaries of the app, in the order that the user sets, and the choice of the
-//! one that a lookup opens on.
-//!
-//! - The order of the user comes first. The dictionaries that it does not name follow in
-//!   the order of the code.
-//! - A lookup opens on the first available dictionary in the order that has an entry. If
-//!   none has one, it opens on the first available dictionary.
-//! - The picker lists the dictionary of the lookup first, then the other available
-//!   dictionaries in the order. A pick in the picker shows that dictionary for this
-//!   lookup only; it does not change the order.
-
 use std::sync::Arc;
 
 use ryn_api::{Entry, Lookup, Reading};
@@ -25,9 +14,6 @@ impl Dictionaries {
         Dictionaries { list }
     }
 
-    /// The same dictionaries in the order of the user: the dictionaries that `order`
-    /// names first, in that order, then the others in the order of the code. A name that
-    /// no dictionary has is left out.
     pub fn in_order(&self, order: &[String]) -> Dictionaries {
         let mut list: Vec<Arc<dyn Dictionary>> =
             order.iter().filter_map(|name| self.get(name)).collect();
@@ -39,12 +25,10 @@ impl Dictionaries {
         Dictionaries { list }
     }
 
-    /// Every dictionary, also one that is not on this Mac, in the order.
     pub fn all(&self) -> Vec<Arc<dyn Dictionary>> {
         self.list.clone()
     }
 
-    /// The dictionary named `name`, also if it is not on this Mac.
     pub fn get(&self, name: &str) -> Option<Arc<dyn Dictionary>> {
         self.list.iter().find(|d| d.name() == name).cloned()
     }
@@ -68,7 +52,6 @@ impl Dictionaries {
         list
     }
 
-    /// Fills the list of the picker: the dictionary of the lookup first.
     fn with_sources(&self, mut lookup: Lookup) -> Lookup {
         lookup.sources = self
             .starting_with(&lookup.source)
@@ -78,11 +61,6 @@ impl Dictionaries {
         lookup
     }
 
-    /// Looks up the text at character `position` of `paragraph` in the first available
-    /// dictionary in the order that has an entry, or else in the first available one.
-    /// `None` if the position is not on a word. Without an available dictionary (Linux
-    /// before the download of Open English WordNet), the lookup has the word at the position, no
-    /// entry, and no source: the popover says that no dictionary is ready.
     pub fn look_up(&self, paragraph: &str, position: usize) -> Option<Lookup> {
         if self.available().next().is_none() {
             return no_dictionary(paragraph, position);
@@ -90,7 +68,6 @@ impl Dictionaries {
         let mut first: Option<Lookup> = None;
         for dictionary in self.available() {
             let found = dictionary.look_up(paragraph, position);
-            // The first dictionary finds no word at the position: nothing to look up.
             let lookup = match (found, &first) {
                 (Some(lookup), _) => lookup,
                 (None, None) => return None,
@@ -110,15 +87,11 @@ impl Dictionaries {
         Some(self.with_sources(lookup))
     }
 
-    /// The entry of a saved term, from the first available dictionary in the order that
-    /// has one.
     pub fn entry(&self, term: &str) -> Option<Entry> {
         self.available().find_map(|d| d.entry(term))
     }
 }
 
-/// The lookup without a ready dictionary: the word at `position`, without an entry, and
-/// no source. `None` if the position is not on a word.
 fn no_dictionary(paragraph: &str, position: usize) -> Option<Lookup> {
     crate::lookup::on_shown_text(paragraph, position, no_dictionary_shown)
 }

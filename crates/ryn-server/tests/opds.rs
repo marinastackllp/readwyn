@@ -1,7 +1,3 @@
-//! The OPDS catalogue over real HTTP on 127.0.0.1: authentication, each feed, the
-//! search, the downloads, and the checks of the feeds against OPDS 1.2 and Atom
-//! (RFC 4287).
-
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -170,7 +166,6 @@ struct Link {
     kind: String,
 }
 
-/// A feed after the checks of [`check_feed`].
 #[derive(Debug)]
 struct Feed {
     title: String,
@@ -246,8 +241,6 @@ fn one_text(node: roxmltree::Node, name: &str) -> String {
     found[0].text().unwrap_or_default().to_owned()
 }
 
-/// Checks a feed against RFC 4287 and OPDS 1.2, and reads it. `kind` is the type of
-/// catalogue that the answer says it is.
 fn check_feed(answer: &Answer, kind: &str) -> Feed {
     assert_eq!(answer.status, 200, "{}", answer.text());
     assert_eq!(answer.header("Content-Type"), Some(kind));
@@ -255,14 +248,12 @@ fn check_feed(answer: &Answer, kind: &str) -> Feed {
     let doc = roxmltree::Document::parse(&text).expect("the feed is XML");
     let root = doc.root_element();
     assert!(root.has_tag_name((ATOM, "feed")));
-    // RFC 4287, 4.1.1: one id, title, and updated; an author on the feed or on each entry.
     let id = one_text(root, "id");
     assert!(id.starts_with("tag:readwyn.com,2026:"), "{id}");
     let title = one_text(root, "title");
     assert!(is_rfc3339(&one_text(root, "updated")));
     let feed_author = root.children().any(|c| c.has_tag_name((ATOM, "author")));
     let links = links_of(root);
-    // OPDS 1.2, 2.1: a self link with the type of the feed, and a start link.
     let this = links.iter().find(|l| l.rel == "self").expect("a self link");
     assert_eq!(this.kind, kind);
     let start = links
@@ -284,7 +275,6 @@ fn check_feed(answer: &Answer, kind: &str) -> Feed {
             .collect();
         assert!(feed_author || !authors.is_empty());
         let links = links_of(entry);
-        // RFC 4287, 4.1.2: an entry without content has an alternate link.
         let content: Vec<_> = entry
             .children()
             .filter(|c| c.has_tag_name((ATOM, "content")))
@@ -302,7 +292,6 @@ fn check_feed(answer: &Answer, kind: &str) -> Feed {
             })
             .unwrap_or_default();
         if kind == NAVIGATION {
-            // OPDS 1.2, 4.2: a navigation entry links to another catalogue feed.
             assert!(
                 links
                     .iter()
@@ -310,7 +299,6 @@ fn check_feed(answer: &Answer, kind: &str) -> Feed {
                 "{entry_title}"
             );
         } else {
-            // OPDS 1.2, 5: a publication has an acquisition link.
             assert!(
                 links
                     .iter()
@@ -377,7 +365,6 @@ fn after_remove_the_same_reader_app_gets_401() {
     let env = env();
     let new = env.server.add_reader_app("Boox", false).unwrap();
     let auth = (new.app.user.as_str(), new.password.as_str());
-    // One connection stays open over the removal, as a reader app keeps it.
     let mut stream = TcpStream::connect(env.address()).unwrap();
     let token = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", auth.0, auth.1));
     let ask = format!("GET /opds HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {token}\r\n\r\n");
@@ -518,7 +505,6 @@ fn a_reader_app_browses_each_feed_searches_and_downloads_an_epub_3() {
         "{}",
         book.content
     );
-    // No reading data: no progress, rating, review, or status.
     let text = get(
         env.address(),
         &root.entry("All books").link("subsection").href,
@@ -559,7 +545,6 @@ fn a_reader_app_browses_each_feed_searches_and_downloads_an_epub_3() {
     );
     assert_eq!(thumb.status, 200);
 
-    // The downloads: the converted EPUB 3 first, then the original.
     let acquisitions: Vec<&Link> = leviathan
         .links
         .iter()
@@ -688,8 +673,6 @@ fn a_long_feed_comes_in_pages() {
     assert!(text.contains("<opensearch:totalResults>53</opensearch:totalResults>"));
 }
 
-/// A stored `isbn` identifier can hold any value, for example from a calibre library. The
-/// feed writes it as `urn:isbn:` only if it is an ISBN with its check digit.
 #[test]
 fn an_isbn_identifier_that_is_no_isbn_is_not_written_as_one() {
     let env = env();
@@ -712,10 +695,6 @@ fn an_isbn_identifier_that_is_no_isbn_is_not_written_as_one() {
     assert!(!text.contains("urn:isbn:"), "{text}");
 }
 
-/// A synced log can give a book identifiers that are web addresses, also an `isbn` value
-/// that ends in a valid ISBN. The records come from the log of another Mac, as the
-/// details sheet would store the digits of the ISBN only. No feed of the catalogue writes
-/// such an address, and the feeds write no identifier of another scheme.
 #[test]
 fn identifiers_that_are_addresses_reach_no_feed() {
     let env = env();
@@ -796,7 +775,6 @@ fn the_catalogue_listens_only_while_both_settings_are_on() {
     env.server.save_enabled(false).unwrap();
     env.server.restart_tcp();
     assert!(env.server.opds_address().is_none());
-    // The setting stays on; the catalogue waits for Readwyn server.
     assert!(env.server.reader_apps().sharing);
 }
 
@@ -834,12 +812,10 @@ fn a_missing_cover_file_is_not_found_and_an_error_tells_no_detail() {
     std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o000);
     std::fs::set_permissions(&cover, perms).unwrap();
     let path = format!("/opds/{}/books/{}/cover", env.library.0, book.0);
-    // Root reads a file of mode 000 (a test run in a container): the error case needs a
-    // file that this user cannot open.
+    // Root reads a file of mode 000 (a test run in a container).
     if std::fs::File::open(&cover).is_err() {
         let answer = get(env.address(), &path, auth);
         assert_eq!(answer.status, 500);
-        // The answer does not show the path or the system error.
         assert_eq!(
             answer.text(),
             "The catalogue could not answer this request. Try again."
@@ -874,8 +850,6 @@ fn hold(address: SocketAddr, auth: (&str, &str)) -> TcpStream {
     }
 }
 
-/// Holds each of the `MAX_CONNECTIONS` places of the catalogue, with reader apps that
-/// each hold their `MAX_CONNECTIONS_PER_APP`.
 fn hold_every_place(env: &Env) -> Vec<TcpStream> {
     use ryn_server::opds::{MAX_CONNECTIONS, MAX_CONNECTIONS_PER_APP};
     let address = env.address();
@@ -923,8 +897,6 @@ fn connections_without_the_password_do_not_lock_reader_apps_out() {
     let new = env.server.add_reader_app("Boox", false).unwrap();
     let auth = (new.app.user.as_str(), new.password.as_str());
     let address = env.address();
-    // Connections that ask without the password get 401, and the server ends each, also
-    // while the client keeps its side open.
     let mut asked = Vec::new();
     for _ in 0..ryn_server::opds::MAX_CONNECTIONS {
         let mut stream = TcpStream::connect(address).unwrap();
@@ -956,7 +928,6 @@ fn a_client_that_sends_slowly_does_not_hold_up_other_connections() {
     let auth = (new.app.user.as_str(), new.password.as_str());
     let address = env.address();
     let held: Vec<TcpStream> = hold_every_place(&env);
-    // A client over the limit sends its request one byte every 100 ms.
     let mut slow = TcpStream::connect(address).unwrap();
     let trickle = std::thread::spawn(move || {
         for byte in b"GET /opds HTTP/1.1\r\nHost: x\r\n\r\n" {
@@ -1031,7 +1002,6 @@ fn a_new_address_or_port_ends_the_open_connections() {
     };
     assert_eq!(read_status(&mut stream), Some(200));
     env.server.set_reader_app_port(0).unwrap_err();
-    // Port 0 is refused; a real change of the listener moves the catalogue.
     env.server.set_reader_app_sharing(false).unwrap();
     env.server.set_reader_app_sharing(true).unwrap();
     let status = read_status(&mut stream);
@@ -1039,8 +1009,6 @@ fn a_new_address_or_port_ends_the_open_connections() {
     assert_eq!(read_status(&mut stream), None);
 }
 
-/// One request with the header `Host` `host`, and the password `auth`. Without a `host`,
-/// the request is HTTP/1.0: HTTP/1.1 needs `Host` (RFC 9112, 3.2).
 fn request_as(address: SocketAddr, host: Option<&str>, auth: Option<(&str, &str)>) -> Answer {
     let mut stream = TcpStream::connect(address).unwrap();
     let version = if host.is_some() {
@@ -1063,9 +1031,6 @@ fn request_as(address: SocketAddr, host: Option<&str>, auth: Option<(&str, &str)
     parse(&bytes)
 }
 
-/// A web page that points a name of its own at this Mac (DNS rebinding) gets HTTP 421,
-/// with no challenge, so the browser shows no password box; also with the password, the
-/// catalogue gives no feed.
 #[test]
 fn sec_a_request_under_another_name_gets_421_and_no_password_box() {
     let env = env();
@@ -1080,8 +1045,6 @@ fn sec_a_request_under_another_name_gets_421_and_no_password_box() {
     assert!(!signed.text().contains("<feed"));
 }
 
-/// An address, `localhost`, a `.local` name, a name without a dot, and no `Host` reach
-/// the sign-in.
 #[test]
 fn a_request_by_an_address_or_a_local_name_reaches_the_sign_in() {
     let env = env();
@@ -1099,7 +1062,6 @@ fn a_request_by_an_address_or_a_local_name_reaches_the_sign_in() {
     assert_eq!(request_as(address, None, None).status, 401);
 }
 
-/// A name that the owner adds reaches the sign-in at once, in any letter case.
 #[test]
 fn sec_a_name_on_the_list_of_the_owner_reaches_the_sign_in() {
     let env = env();
@@ -1122,10 +1084,6 @@ fn sec_a_name_on_the_list_of_the_owner_reaches_the_sign_in() {
     assert_eq!(env.server.reader_apps().names, vec!["mac.home".to_owned()]);
 }
 
-/// The texts of a request reach a feed under the clean text rule (`ryn_parse::clean`):
-/// a name of the path or the search words with a line break, a character
-/// of the direction of the text, or an invisible character give a title on one line
-/// without them, and a name with invisible characters finds the books of the name.
 #[test]
 fn sec_the_texts_of_a_request_reach_the_feed_under_the_clean_text_rule() {
     let env = env();
@@ -1133,13 +1091,10 @@ fn sec_the_texts_of_a_request_reach_the_feed_under_the_clean_text_rule() {
     let new = env.server.add_reader_app("Boox", false).unwrap();
     let auth = (new.app.user.as_str(), new.password.as_str());
     let base = format!("/opds/{}", env.library.0);
-    // An author name with invisible characters.
     let path = format!("{base}/authors/Zoo%E2%80%8B%20Aut%E2%81%A0hor");
     let feed = check_feed(&get(env.address(), &path, auth), ACQUISITION);
     assert_eq!(feed.title, "Zoo Author");
     assert_eq!(feed.titles(), ["Zoo Book"]);
-    // A search with direction controls, a search with a next-line character, and an author
-    // name with a line break and a header.
     for (path, title) in [
         (
             format!("{base}/search?q=zoo+%E2%80%AEtxet+eurt%E2%80%AC+zoo"),

@@ -1,42 +1,14 @@
-//! Builds ONNX Runtime with only the operators of the voices. Run it from
-//! the root of the repository.
-//!
-//! - `ort-build ops PACKS OUT [SAVED]`: loads each model (`*.onnx`) under PACKS (the
-//!   downloaded packs of the voices, for example `.tools/tts/packs`) as listening does, and
-//!   writes the operators of the models, before and after ONNX Runtime optimized them, and
-//!   the element types of their values into OUT. If SAVED names a folder, the models as ONNX
-//!   Runtime read them (`N-false.onnx`) and optimized them (`N-true.onnx`) stay there.
-//! - `ort-build build OPS [TOOLS]`: fetches the source of ONNX Runtime (pinned by SHA-256)
-//!   into `TOOLS/onnxruntime/` (TOOLS is `.tools` by default), and builds its static
-//!   libraries (the profile Release) with the operators and the types of OPS
-//!   (`ort_build::BUILD_OPTIONS`), without CoreML, for macOS 11 and later, into a folder
-//!   named by the hash of OPS and the options; a folder that has them is not built again. The build of
-//!   Microsoft runs CMake and Python 3, with the module `flatbuffers` in a virtual environment
-//!   of the build (`TOOLS/onnxruntime/venv`). Prints the folder for `ORT_LIB_LOCATION`.
-//!
-//! The list names the operators of each model before and after the optimizer of ONNX
-//! Runtime: ONNX Runtime needs a kernel for each node as it loads a model, before it fuses
-//! nodes (`Relu`, `Pow`), and for the fused nodes after (`FusedConv`,
-//! `DynamicQuantizeMatMul`). A list of only one of them fails: "Could not find an
-//! implementation for Relu(14)". A model that needs another type fails at the load in the
-//! same way. For a new voice or a new model, run `ops` again, commit
-//! `tools/ort-build/ops.config`, and run `RYN_TTS_PACKS=.tools/tts/packs
-//! ORT_LIB_LOCATION=<folder> cargo test --release -p ryn-tts --lib engine --
-//! --include-ignored`: the tests that need the packs are `#[ignore]` without them, and
-//! `every_downloaded_pack_speaks_its_sample` speaks the sample of every pack in that folder.
-//!
-//! The build uses the profile Release: MinSizeRel and `-Os` speak more slowly. To build
-//! again in the same folder, run with `CARGO_BUILD_RUSTC_WRAPPER=""`.
+//! For a new voice or a new model, run `ops` again and commit `tools/ort-build/ops.config`: a model
+//! with an operator or a type that is not in the list fails at the load.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-/// The version of the Python module `flatbuffers`: the version of the flatbuffers of ONNX
-/// Runtime (`cmake/deps.txt`).
+/// The version of the flatbuffers of ONNX Runtime (`cmake/deps.txt`).
 const FLATBUFFERS: &str = "23.5.26";
 
-/// Runs `command` with its output on the standard error: the standard output of this
-/// program is only the folder of the build, which `tools/make-app` reads.
+/// The output goes to the standard error: `tools/make-app` reads the standard output as the folder
+/// of the build.
 fn run(command: &mut Command) -> Result<(), String> {
     let status = command
         .stdout(std::io::stderr())
@@ -49,7 +21,6 @@ fn run(command: &mut Command) -> Result<(), String> {
     }
 }
 
-/// The SHA-256 of the archive of [`ort_build::SOURCE_URL`].
 const SOURCE_SHA256: &str = "a7e84230b5d509e48fbd6b73c2453a56345ccb22da34a46dac1f0cb4a2d6507b";
 
 fn main() -> ExitCode {
@@ -112,9 +83,9 @@ fn ops(packs: &Path, out: &Path, keep: Option<&Path>) -> Result<PathBuf, String>
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let mut optimized = Vec::new();
     for (index, path) in paths.iter().enumerate() {
-        // ONNX Runtime needs a kernel for each node of the model as it loads it, before the
-        // optimizer fuses nodes, and for each fused node after: both lists go in. The model as
-        // ONNX Runtime read it gives the type of each value, which the file can leave out.
+        // ONNX Runtime needs a kernel for each node before the optimizer fuses nodes, and for each
+        // fused node after. The model as ONNX Runtime read it gives the type of each value, which
+        // the file can leave out.
         optimized.push(std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?);
         for optimize in [false, true] {
             let saved = work.join(format!("{index}-{optimize}.onnx"));
@@ -122,8 +93,6 @@ fn ops(packs: &Path, out: &Path, keep: Option<&Path>) -> Result<PathBuf, String>
                 .map_err(|e| format!("{}: {e}", path.display()))?;
             optimized.push(std::fs::read(&saved).map_err(|e| format!("{}: {e}", saved.display()))?);
         }
-        // The hash of the optimized model: two builds of ONNX Runtime that give the same
-        // hashes run the same graphs.
         let hash = optimized.last().map(|model| ryn_hash::sha256_hex(model));
         eprintln!(
             "{index}: {} optimized {}",
@@ -168,9 +137,6 @@ fn fetch(download: &Path) -> Result<PathBuf, String> {
     Ok(archive)
 }
 
-/// The sources of the dependencies of an earlier build of [`ort_build::VERSION`] in `base`,
-/// as CMake defines (`ort_build::dependency_sources`): a build with a new list or new options
-/// downloads no dependency again.
 fn earlier_dependencies(base: &Path, out: &Path) -> Vec<String> {
     let prefix = format!("build-{}", ort_build::VERSION);
     let Ok(entries) = std::fs::read_dir(base) else {
@@ -207,7 +173,6 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
         for entry in tar.entries().map_err(|e| e.to_string())? {
             let mut entry = entry.map_err(|e| e.to_string())?;
             let path = entry.path().map_err(|e| e.to_string())?.into_owned();
-            // The archive has one top folder: drop it.
             let inner: PathBuf = path.components().skip(1).collect();
             if inner.as_os_str().is_empty() || inner.is_absolute() {
                 continue;
@@ -223,8 +188,7 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
                 .map_err(|e| format!("{}: {e}", inner.display()))?;
         }
     }
-    // The reduction of the operators reads the configuration with the Python module
-    // `flatbuffers`: a virtual environment of the build holds it, not the Python of the system.
+    // The reduction of the operators needs the Python module `flatbuffers`.
     let venv = base.join("venv");
     let python = venv.join("bin/python3");
     if !python.is_file() {
@@ -237,10 +201,8 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
         "--quiet",
         &format!("flatbuffers=={FLATBUFFERS}"),
     ]))?;
-    // The folder names the list and the options: a new list or new options build into a new
-    // folder. The cache of rustc
-    // (kache) keys `ort-sys` by its arguments, not by the libraries that it bundles, so a
-    // library that changed in the same folder would link the old one.
+    // A new list or new options need a new folder: kache keys `ort-sys` by its arguments, not by
+    // the libraries that it bundles.
     let bytes = std::fs::read(&config).map_err(|e| format!("{}: {e}", config.display()))?;
     let out = base.join(ort_build::build_folder(&bytes, ort_build::BUILD_OPTIONS));
     let lib = out.join("Release");
@@ -276,26 +238,20 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
             "CMAKE_POLICY_VERSION_MINIMUM=3.5",
             "CMAKE_OSX_DEPLOYMENT_TARGET=11.0",
             "onnxruntime_BUILD_UNIT_TESTS=OFF",
-            // Listening sends nothing: no telemetry in the library either.
             "onnxruntime_USE_TELEMETRY=OFF",
-            // The dependencies come from the pinned list of ONNX Runtime (`cmake/deps.txt`),
-            // never from the packages of Homebrew: CMake 4 found the abseil of Homebrew,
-            // which did not build.
+            // CMake 4 found the abseil of Homebrew, which did not build.
             "FETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER",
             "CMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local",
         ])
         .args(earlier_dependencies(&base, &out))
-        // The output of CMake goes to the standard error: on 2026-12-18 the first build of a
-        // checkout printed it on the standard output, and `tools/make-app` took it for the
-        // folder of the build (`ORT_LIB_LOCATION`).
         .stdout(std::io::stderr())
         .status()
         .map_err(|e| format!("python3: {e}"))?;
     if !status.success() {
         return Err(format!("the build of ONNX Runtime failed: {status}"));
     }
-    // `ort-sys` 2.0.0-rc.15 links `re2` in every static build, and ONNX Runtime 1.31 has no
-    // re2 any more: an empty archive takes its place.
+    // `ort-sys` 2.0.0-rc.15 links `re2` in every static build, and ONNX Runtime 1.31 has no re2: an
+    // empty archive takes its place.
     let re2 = lib.join("_deps/re2-build");
     if !re2.join("libre2.a").is_file() {
         std::fs::create_dir_all(&re2).map_err(|e| e.to_string())?;
@@ -310,6 +266,5 @@ fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
             .arg(re2.join("libre2.a"))
             .arg(re2.join("empty.o")))?;
     }
-    // `ort-sys` finds the libraries and `_deps/` of the profile in this folder.
     Ok(lib)
 }

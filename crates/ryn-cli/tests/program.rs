@@ -1,6 +1,3 @@
-//! The help, the usage errors, the form of the output, and the commands of the jobs, the
-//! stats, the devices, and the state of `readwyn-cli`.
-
 mod common;
 
 use common::{Home, moby};
@@ -23,7 +20,6 @@ fn the_help_names_every_command_with_its_summary() {
     assert_eq!(home.run(&[]).stdout, run.stdout);
 }
 
-/// The sync with an e-reader is experimental in the beta: its help says so first.
 #[test]
 fn the_help_of_device_sync_says_that_it_is_experimental() {
     let home = Home::new();
@@ -42,6 +38,15 @@ fn the_help_of_device_sync_says_that_it_is_experimental() {
 }
 
 #[test]
+fn the_help_of_service_sync_names_the_changes_that_apply_leaves_out() {
+    let home = Home::new();
+    let run = home.run(&["help", "service", "sync"]);
+    assert_eq!(run.code, 0);
+    assert!(run.stdout.contains("`unpicked`"), "{}", run.stdout);
+    assert!(!run.stdout.contains("every change"), "{}", run.stdout);
+}
+
+#[test]
 fn the_help_of_a_command_gives_its_usage_and_options() {
     let home = Home::new();
     let run = home.run(&["help", "book", "edit"]);
@@ -53,7 +58,6 @@ fn the_help_of_a_command_gives_its_usage_and_options() {
     );
     assert!(run.stdout.contains("--series-index"), "{}", run.stdout);
     assert_eq!(home.run(&["book", "edit", "--help"]).stdout, run.stdout);
-    // A group without an action lists its commands.
     let group = home.run(&["book"]);
     assert_eq!(group.code, 2);
     assert!(group.stderr.contains("book show"), "{}", group.stderr);
@@ -212,7 +216,6 @@ fn a_command_that_shows_the_app_says_so_without_an_app() {
     let urls = shown.urls.lock().unwrap().clone();
     assert_eq!(urls.len(), 1);
     assert!(urls[0].starts_with("file://"), "{urls:?}");
-    // Without a way to show the app, the command fails and says why.
     let run = home.run(&["book", "open", &id]);
     assert_eq!(run.code, 1);
 }
@@ -240,8 +243,6 @@ fn the_health_of_a_library_has_its_counts() {
     assert!(health["duplicate_count"].is_u64(), "{health}");
 }
 
-/// `calibre scan` gives each book of the calibre library, and whether the library of the
-/// command has it already.
 #[test]
 fn the_calibre_scan_says_which_books_the_library_has() {
     let home = Home::new();

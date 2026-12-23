@@ -8,7 +8,6 @@ fn journey_ids_read_the_list() {
 
 #[test]
 fn journey_ids_skip_the_messages_of_the_compiler() {
-    // `cargo run -q` still prints the warnings of the build before the list.
     let list = "\
 warning: use of deprecated method `fetch_update`: renamed to `try_update` for consistency
    --> crates/ryn-formats/src/pdf/content.rs:207:14
@@ -50,7 +49,6 @@ fn a_landing_line_reads_its_fields() {
     assert_eq!(landing.macos, "not-checked: the VM did not answer");
     let passed = landing_line("t\tb\tc\tpass\t-\t-\tpass").expect("line");
     assert!(passed.failed_tests.is_empty());
-    // A line before the journey step has no journey.
     assert_eq!(passed.journey, "-");
     let with_journey =
         landing_line("t\tb\tc\tpass\t-\t-\tpass\tnot-checked: no free slot").expect("line");
@@ -145,14 +143,12 @@ fn the_newest_landings_in_a_row_that_did_not_reach_the_macos_vm() {
          macOS not checked: dfdc7be824  Land b  2026-12-18T21:33:18+00:00: {answer}\n\
          macOS not checked: 00a78b62cc  Land d  2026-12-18T21:04:10+00:00: {answer}\n"
     );
-    // A landing with a macOS check ends the row.
     let row = vm_not_answering(&output);
     assert_eq!(row.len(), 2, "{row:?}");
     assert!(
         row[0].starts_with("macOS not checked: d5884eb768"),
         "{row:?}"
     );
-    // Another reason ends the row too.
     let output = output.replacen(answer, closed, 1);
     assert_eq!(vm_not_answering(&output), Vec::<String>::new());
 }
@@ -160,7 +156,6 @@ fn the_newest_landings_in_a_row_that_did_not_reach_the_macos_vm() {
 #[test]
 fn the_row_of_a_vm_that_did_not_answer_reads_the_records_before_and_after_the_waits() {
     use ryn_land::macos::{WAIT, WAITS, came_in, waits_note};
-    // The record of `tools/land` before the waits of 10 minutes (2026-12-20), and after them.
     let old = "macos not-checked 600 s (the macOS VM did not answer: it passed its time limit)";
     let waits = format!("macos not-checked 6000 s ({})", waits_note(WAITS, WAIT));
     let claims = format!(
@@ -179,7 +174,6 @@ fn the_row_of_a_vm_that_did_not_answer_reads_the_records_before_and_after_the_wa
     let row = vm_not_answering(&output);
     assert_eq!(row.len(), 3, "{row:?}");
     assert!(row[0].ends_with(&waits), "{row:?}");
-    // A check whose VM came, and that did not run for another reason, ends the row.
     let came = format!(
         "macos not-checked 3000 s (the build in the macOS VM passed its time limit of 45 min; {})",
         came_in(2, WAITS)

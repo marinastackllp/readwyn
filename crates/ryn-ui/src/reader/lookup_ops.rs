@@ -1,22 +1,13 @@
-//! The steps of a dictionary lookup: the word under the pointer, the word menu, the entry
-//! of a word, the saved words, the speech, and the choice of a dictionary. The rules and
-//! the backend calls are in `ryn_view::reader::lookup`.
-
 use ryn_view::reader::lookup::{self as actions, ChosenReading, PickStart, SpeechStart};
 
 use super::*;
 
 impl ReaderView {
-    /// Looks up the word at canonical offset `offset` of the current chapter and opens
-    /// the lookup popover, as a hold does.
     pub fn look_up_at(&mut self, offset: u32, cx: &mut Context<Self>) {
         self.pointer.press_serial += 1;
         self.look_up(offset, cx);
     }
 
-    /// A right-click on the character at canonical offset `offset` of the current
-    /// chapter, at window position `at`: the menu of the selection under it, else of the
-    /// highlight under it, else of its word as a new selection.
     pub fn open_word_menu_at(&mut self, offset: u32, at: (f32, f32), cx: &mut Context<Self>) {
         self.pointer.press_serial += 1;
         let kept = self
@@ -31,9 +22,6 @@ impl ReaderView {
         self.open_menu(offset, at, target, cx);
     }
 
-    /// Opens the right-click menu of `target` at `at` when the backend has the readings
-    /// of the word at `offset`, unless a newer press or right-click has started. Without
-    /// an entry, the menu has no "Look up" item.
     fn open_menu(
         &mut self,
         offset: u32,
@@ -64,9 +52,6 @@ impl ReaderView {
         );
     }
 
-    /// Asks the backend for the readings of the word at `offset`, with its paragraph.
-    /// When the answer comes, it opens the popover, unless a newer press has started or
-    /// the press has become a drag.
     pub(super) fn look_up(&mut self, offset: u32, cx: &mut Context<Self>) {
         let Some(context) = self.model.lookup_context(self.text_chapter(), offset) else {
             return;
@@ -97,10 +82,6 @@ impl ReaderView {
         );
     }
 
-    /// Saves the term of the reading that shows to My Words, with this book, or removes it
-    /// if it is saved. The label and the state of the button are the only feedback: a
-    /// screen reader hears "pressed" or "not pressed" once, not a live status, the state,
-    /// and a new name for one change.
     pub fn toggle_saved_word(&mut self, cx: &mut Context<Self>) {
         let Some(request) = self.model.saved_word_request() else {
             return;
@@ -115,9 +96,6 @@ impl ReaderView {
         );
     }
 
-    /// Speaks the term of the reading that shows, in the language of the book, or stops
-    /// it if it speaks. The state of the speak button is the only feedback; it goes back
-    /// to rest when the speech ends.
     pub fn toggle_speech(&mut self, cx: &mut Context<Self>) {
         let request = match self.model.begin_speech() {
             SpeechStart::Closed => return,
@@ -129,7 +107,6 @@ impl ReaderView {
         };
         self.load_voice(cx);
         let turn = request.turn;
-        // The speech blocks its thread until it ends or stops.
         self.call_result(
             cx,
             move |backend| actions::speak(backend, &request),
@@ -146,7 +123,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Closes the lookup popover and stops its speech.
     pub(super) fn take_lookup(&mut self, cx: &mut Context<Self>) -> Option<LookupPopover> {
         self.stop_speech(cx);
         self.model.marks.lookup.take()
@@ -158,8 +134,6 @@ impl ReaderView {
         }
     }
 
-    /// Looks the text up again in dictionary `source`, which becomes the default of the
-    /// next lookups.
     pub fn pick_dictionary(&mut self, source: String, cx: &mut Context<Self>) {
         let context = match self.model.marks.begin_pick_dictionary(&source) {
             PickStart::Closed => return,
@@ -181,11 +155,6 @@ impl ReaderView {
         );
     }
 
-    /// Look up in the menu of the text: the Look up dialog with reading `index`. The menu
-    /// keeps the focus until the dialog shows and takes it ([`WordMenu::storing`]): the
-    /// dialog does not show in its first frame, where it is measured, and if the page took
-    /// the focus in that frame, Orca would read the line and the place before the dialog.
-    /// `render_word_menu` closes the menu in the frame that shows the dialog.
     pub fn open_reading(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(menu) = self.popovers.word_menu.as_mut().filter(|m| !m.storing) else {
             return;
@@ -205,7 +174,6 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Shows reading `index` of the lookup popover: a tab. Another tab stops the speech.
     pub fn choose_reading(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.model.marks.is_other_reading(index) {
             self.stop_speech(cx);
@@ -214,7 +182,6 @@ impl ReaderView {
             ChosenReading::Missing => {}
             ChosenReading::Same => cx.notify(),
             ChosenReading::Other => {
-                // Each tab opens at the top of its body; the tabs share one scroll.
                 self.popovers.lookup_measure.scroll_to_top();
                 cx.notify();
             }

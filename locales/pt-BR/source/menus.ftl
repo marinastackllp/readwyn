@@ -1,20 +1,10 @@
-## The menu bar: crates/ryn-ui/src/menus.rs.
-
-# View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
-# the two steps.
 menus-larger-text = Larger Text
-# One size of Larger text larger (⌥⌘=).
 menus-larger-text-up = Larger
-# One size of Larger text smaller, down to Off (⌥⌘−).
 menus-larger-text-down = Smaller
 
-# The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
-# in the order of the menu bar.
 menus-bigger-text-in-books = Bigger Text in Books
 menus-smaller-text-in-books = Smaller Text in Books
 menus-default-text-size-in-books = Default Text Size in Books
-# View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
-# its bars. macOS has the command of the system.
 menus-full-screen = Full Screen
 menus-enter-the-library = Enter the 3D Library
 menus-about-app = About { -brand-name }
@@ -26,7 +16,6 @@ menus-quit-app = Quit { -brand-name }
 menus-add-books = Add Books…
 menus-import-from-calibre = Import from calibre…
 menus-close = Close
-# Edit › Undo and Edit › Redo of a text field (⌘Z, ⇧⌘Z).
 menus-undo = Undo
 menus-redo = Redo
 menus-cut = Cut
@@ -56,8 +45,6 @@ menus-library = Library
 menus-notebook = Notebook
 menus-stats = Stats
 menus-library-health = Clean Up
-# Go › Sync: opens the Sync screen. A noun, the name of the screen, not the action that
-# syncs.
 menus-sync = Sync
 menus-next-page = Next Page
 menus-previous-page = Previous Page
@@ -68,11 +55,8 @@ menus-end-of-the-book = End of the Book
 menus-go-to-page = Go to Page…
 menus-minimize = Minimize
 menus-zoom = Zoom
-# Help › Readwyn Help: it opens the user manual on readwyn.com in the browser.
 menus-app-help = { -brand-name } Help
 menus-app-introduction = { -brand-name } Introduction
-# Help › Keyboard Shortcuts: only on Linux and Windows, where no menu bar lists the keys. It
-# names the item of the window "Keyboard shortcuts" (crates/ryn-ui/src/shortcuts.rs).
 menus-keyboard-shortcuts = Keyboard Shortcuts
 menus-menu-app = { -brand-name }
 menus-menu-file = File

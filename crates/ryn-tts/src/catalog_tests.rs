@@ -40,8 +40,6 @@ fn every_file_is_pinned_to_its_revision_and_hash() {
         assert!(p.files[0].url.contains(p.revision), "{}", p.id);
         for f in p.files {
             assert!(f.url.starts_with("https://huggingface.co/"), "{}", f.url);
-            // Each file at a revision of its repository: the revision of the pack, or for
-            // the voices of a Pocket TTS pack, the revision of the voice repository.
             let revision = f
                 .url
                 .split("/resolve/")
@@ -110,7 +108,6 @@ fn the_primary_language_has_two_letters() {
 fn the_natural_download_adds_five_languages() {
     let natural = pack("natural").expect("natural");
     assert_eq!(natural.languages, ["en", "es", "fr", "pt", "it"]);
-    // The languages that passed the pronunciation check.
     let mut all = languages();
     all.sort();
     assert_eq!(
@@ -119,9 +116,6 @@ fn the_natural_download_adds_five_languages() {
             "cs", "de", "en", "es", "fi", "fr", "it", "nl", "pl", "pt", "ru", "zh"
         ]
     );
-    // Portuguese has Brazilian Natural voices only; Dutch, Polish, Czech, Chinese, Finnish,
-    // and Russian have Standard voices only; Swedish, Ukrainian, Hindi, and Japanese have
-    // none.
     assert!(
         voices_for("pt")
             .iter()
@@ -153,18 +147,15 @@ fn the_pocket_download_adds_german() {
         assert!(german.files.iter().any(|f| f.name == name), "{name}");
     }
     let voices = voices_for("de");
-    // The voices that passed the pronunciation check.
     assert!((2..=5).contains(&voices.len()));
     assert!(voices.iter().all(|v| v.pack == "natural-de"));
     assert!(!german.credits.is_empty());
-    // Italian is in the Kokoro download, which its check prefers to Pocket TTS.
     assert!(pack("natural-it").is_none());
     assert!(pack("natural-nl").is_none());
 }
 
 #[test]
 fn each_german_voice_from_the_vctk_corpus_has_its_credit() {
-    // The table of the German clips names the source of the recordings of each voice.
     let notice = include_str!("../samples/NOTICE.md");
     let german = voices_for("de");
     for voice in &german {
@@ -203,7 +194,6 @@ fn the_audio_stamp_changes_with_the_front_end_and_not_the_download() {
     let audio = cori.audio_stamp();
     assert!(audio.starts_with(&cori.stamp()), "{audio}");
     assert_ne!(audio, cori.stamp());
-    // Each engine has its own front end.
     let german = pack("natural-de").expect("de");
     assert_ne!(
         audio.trim_start_matches(&cori.stamp()),
@@ -213,13 +203,10 @@ fn the_audio_stamp_changes_with_the_front_end_and_not_the_download() {
 
 #[test]
 fn a_voice_with_scales_of_its_own_has_them_in_its_audio_stamp() {
-    // Readwyn sets the scales of a Piper voice that reads above the 7 % line with the
-    // scales of its model.
     for id in ["standard-rdh", "standard-alex-nl", "standard-dmitri"] {
         let pack = pack(id).expect(id);
         assert_eq!(pack.engine, Engine::Piper, "{id}");
         let [noise, length, noise_w] = piper_scales(id).expect(id);
-        // `standard-dmitri` speaks with no noise of the sounds (`noise_scale` 0).
         assert!(noise >= 0.0 && length > 0.0 && noise_w > 0.0, "{id}");
         assert!(
             pack.audio_stamp()
@@ -228,7 +215,6 @@ fn a_voice_with_scales_of_its_own_has_them_in_its_audio_stamp() {
             pack.audio_stamp()
         );
     }
-    // A voice without scales of its own keeps the scales of its model.
     assert_eq!(piper_scales("standard-cori"), None);
     assert!(
         !pack("standard-cori")
@@ -267,7 +253,6 @@ fn a_download_that_reads_espeak_ng_takes_the_data_of_its_languages() {
             "{name}"
         );
     }
-    // Pocket TTS reads text: no espeak-ng.
     assert!(
         !names("natural-de")
             .iter()
@@ -287,7 +272,6 @@ fn a_download_that_reads_espeak_ng_takes_the_data_of_its_languages() {
             );
             assert_eq!(f.sha256.len(), 64, "{}", f.url);
         }
-        // The size and the stamp count the data too.
         let all: u64 = p.all_files().iter().map(|f| f.size).sum();
         assert_eq!(p.size(), all, "{}", p.id);
     }
@@ -307,10 +291,6 @@ fn the_site_serves_each_file_of_the_espeak_data_as_the_catalog_pins_it() {
     }
 }
 
-/// The app binary embeds no pronunciation data: a pack that phonemizes English downloads
-/// it. Kokoro English reads the lexicons and the tagger of misaki-rs, and the English
-/// dictionary of piper-plus-g2p for a word outside them. A Piper voice reads the English
-/// dictionary where espeak-ng is not found.
 #[test]
 fn a_download_that_phonemizes_english_takes_the_pronunciation_data() {
     let names = |id: &str| -> Vec<&'static str> {
@@ -338,7 +318,6 @@ fn a_download_that_phonemizes_english_takes_the_pronunciation_data() {
     assert!(joe.contains(&"pronunciation/cmudict_data.json"));
     assert!(joe.contains(&"pronunciation/LICENSE-piper-plus-g2p"));
     assert!(!joe.contains(&"pronunciation/us_gold.json"));
-    // Czech and Pocket TTS German phonemize no English with these files.
     for id in ["standard-jirka", "natural-de"] {
         assert!(
             !names(id).iter().any(|n| n.starts_with("pronunciation/")),

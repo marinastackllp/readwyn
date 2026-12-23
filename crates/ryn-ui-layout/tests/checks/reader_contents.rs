@@ -1,6 +1,3 @@
-//! The contents panel of the reader: its tabs, its filter field, its rows and their pages,
-//! its close button, and the focus after a jump to a chapter.
-
 use crate::common;
 
 use common::*;
@@ -8,8 +5,6 @@ use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 
-/// Presses Shift+Tab until the focus is on a node of `role` whose name starts with `start`,
-/// at most `most` times. It returns true if the focus got there.
 fn back_tab_to(vcx: &mut VisualTestContext, role: Role, start: &str, most: usize) -> bool {
     for _ in 0..most {
         press(vcx, "shift-tab");
@@ -20,8 +15,6 @@ fn back_tab_to(vcx: &mut VisualTestContext, role: Role, start: &str, most: usize
     false
 }
 
-/// Opens the contents panel from its button with the keyboard, as a screen reader user
-/// does: the focus goes into "Find a chapter".
 fn open_contents_by_keyboard(vcx: &mut VisualTestContext) {
     assert!(
         back_tab_to(vcx, Role::Button, "Contents", 12),
@@ -30,8 +23,6 @@ fn open_contents_by_keyboard(vcx: &mut VisualTestContext) {
     press(vcx, "enter");
 }
 
-/// In the contents panel, ↓ in the field goes to the first row, the arrow keys go from row
-/// to row, and the filter says what it finds.
 #[test]
 fn the_contents_take_the_arrow_keys_and_say_what_the_filter_finds() {
     let mut cx = TestAppContext::single();
@@ -61,7 +52,6 @@ fn the_contents_take_the_arrow_keys_and_say_what_the_filter_finds() {
         caret,
         "the arrow keys of the panel do not move the caret of the page"
     );
-    // Back in the field, the filter says what it finds.
     press(vcx, "up");
     vcx.simulate_input("2");
     settle(vcx);
@@ -74,8 +64,6 @@ fn the_contents_take_the_arrow_keys_and_say_what_the_filter_finds() {
     );
 }
 
-/// Return on Contents opens the panel, and the focus goes into it: the focus does not stay
-/// on the button.
 #[test]
 fn contents_from_the_keyboard_takes_the_focus_into_the_panel() {
     let mut cx = TestAppContext::single();
@@ -107,13 +95,10 @@ fn contents_from_the_keyboard_takes_the_focus_into_the_panel() {
     assert_eq!(button, Some(Some(true)), "the button says that it is open");
 }
 
-/// A row of the contents says its page with its word, not a bare number.
 #[test]
 fn a_row_of_the_contents_says_its_page() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_middlemarch(&mut cx);
-    // At 1280 px the page beside the panel keeps the column, so the layout stays: each
-    // row shows its page once the pages are counted, between frames.
     update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
     let rows = |vcx: &mut VisualTestContext| -> Vec<String> {
         let nodes = tree(vcx);
@@ -139,7 +124,6 @@ fn a_row_of_the_contents_says_its_page() {
     }
 }
 
-/// → on the tab "Contents" of the panel chooses a tab and does not turn the page.
 #[test]
 fn the_arrow_keys_choose_the_tab_of_the_contents_and_keep_the_page() {
     let mut cx = TestAppContext::single();
@@ -151,7 +135,6 @@ fn the_arrow_keys_choose_the_tab_of_the_contents_and_keep_the_page() {
     assert_eq!(focused(vcx), Some((Role::Tab, "Bookmarks".to_owned())));
     let after = update_reader(&view, vcx, |r, _, _| r.model.place.spread);
     assert_eq!(after, spread, "the arrow key did not turn the page");
-    // The tabs are one Tab stop.
     let stops = tab_stops(vcx, 80);
     assert_eq!(
         stops.iter().filter(|(role, _)| *role == Role::Tab).count(),
@@ -160,10 +143,6 @@ fn the_arrow_keys_choose_the_tab_of_the_contents_and_keep_the_page() {
     );
 }
 
-/// The Close button of the Contents panel was named only "Close". On Windows the window
-/// has its own Close button, so a screen reader heard two buttons "Close" and could not
-/// tell which one closes the panel. The button of the panel says what it closes; its
-/// tooltip stays "Close".
 #[test]
 fn the_close_button_of_the_contents_says_that_it_closes_the_panel() {
     let mut cx = TestAppContext::single();
@@ -180,7 +159,6 @@ fn the_close_button_of_the_contents_says_that_it_closes_the_panel() {
         buttons.iter().any(|b| b == spoken),
         "the panel has the button {spoken:?}: {buttons:?}"
     );
-    // Only the Close button of the window (Windows draws it) is named "Close".
     let window_close = usize::from(window_controls_drawn(vcx) > 0);
     assert_eq!(
         buttons.iter().filter(|b| *b == "Close").count(),
@@ -189,8 +167,6 @@ fn the_close_button_of_the_contents_says_that_it_closes_the_panel() {
     );
 }
 
-/// The contents panel says its name and then its description, which says where its tabs
-/// are. The rows say their title and their page as their names: the drawn texts are hidden.
 #[test]
 fn the_contents_panel_holds_no_loose_text_before_its_description() {
     let mut cx = TestAppContext::single();
@@ -222,8 +198,6 @@ fn the_contents_panel_holds_no_loose_text_before_its_description() {
     assert!(loose.is_empty(), "{loose:?}");
 }
 
-/// Presses Tab until the focus is on the node of `role` named `name`, at most `most` times.
-/// It returns true if the focus got there.
 fn tab_to_label(vcx: &mut VisualTestContext, role: Role, name: &str, most: usize) -> bool {
     for _ in 0..most {
         press(vcx, "tab");
@@ -234,8 +208,6 @@ fn tab_to_label(vcx: &mut VisualTestContext, role: Role, name: &str, most: usize
     false
 }
 
-/// Return on Contents gives the focus to the field, and the field says where the tabs
-/// Contents and Bookmarks are. Orca says no description of a panel.
 #[test]
 fn the_field_of_the_contents_says_where_the_tabs_are() {
     let mut cx = TestAppContext::single();
@@ -255,9 +227,6 @@ fn the_field_of_the_contents_says_where_the_tabs_are() {
     );
 }
 
-/// Return on a chapter of the contents says the new place once. The page takes the focus in
-/// the frame of the jump, so the focus does not stay a frame on the row that goes, and the
-/// footer is no news on Linux.
 #[test]
 fn a_chapter_of_the_contents_gives_the_focus_to_the_page_in_the_frame_of_the_jump() {
     let mut cx = TestAppContext::single();
@@ -273,7 +242,6 @@ fn a_chapter_of_the_contents_gives_the_focus_to_the_page_in_the_frame_of_the_jum
         "the row of Chapter 2"
     );
     let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
-    // One frame: the frame of the jump.
     vcx.update(|window, cx| {
         reader.update(cx, |r, cx| r.open_entry(1, cx));
         window.refresh();
@@ -293,7 +261,6 @@ fn a_chapter_of_the_contents_gives_the_focus_to_the_page_in_the_frame_of_the_jum
     }
 }
 
-/// Draws and moves the clock on until `done`.
 fn draw_until(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -312,13 +279,10 @@ fn draw_until(
     panic!("{what}");
 }
 
-/// The page line has the total of the pages of the book.
 fn page_line_counted(r: &ryn_ui::reader::ReaderView) -> bool {
     r.page_line().is_some_and(|line| !line.ends_with('…'))
 }
 
-/// A book of 6 chapters of one long chapter each, in a window of `width` × 800 px with
-/// `settings`, with its pages counted.
 fn open_long_reach(
     cx: &mut TestAppContext,
     settings: ReaderSettings,
@@ -345,7 +309,6 @@ fn open_long_reach(
     (view, vcx)
 }
 
-/// The name of the row of Chapter 4, once it names its page.
 fn row_of_chapter_4(vcx: &mut VisualTestContext) -> Option<String> {
     let nodes = tree(vcx);
     nodes
@@ -355,7 +318,6 @@ fn row_of_chapter_4(vcx: &mut VisualTestContext) -> Option<String> {
         .find(|n| n.starts_with("Chapter 4, page "))
 }
 
-/// The page that a row names: "Chapter 4, page 40" gives 40.
 fn page_of_row(row: &str) -> usize {
     row.trim_start_matches("Chapter 4, page ")
         .split(|c: char| !c.is_ascii_digit())
@@ -364,8 +326,6 @@ fn page_of_row(row: &str) -> usize {
         .unwrap_or_else(|| panic!("a page in {row}"))
 }
 
-/// Opens the contents panel and draws until the row of Chapter 4 names its page and the
-/// page line has its total. It gives the row and the page line.
 fn open_contents_counted(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -384,16 +344,10 @@ fn open_contents_counted(
     (row, line)
 }
 
-/// The total of the pages of a page line: "p. 1 of 66" gives "66".
 fn total_of(line: &str) -> &str {
     line.rsplit(" of ").next().unwrap_or_default()
 }
 
-/// Where the column of the closed panel fits right of the panel, the page keeps it.
-/// At 1100 px with one page always, the room beside the panel is narrower than the page of
-/// the column, so the page stands at the right of the window. The page line keeps its total
-/// when the panel opens, and the page that a row names is the page that the reader shows
-/// after the choice of that row.
 #[test]
 fn a_row_of_the_contents_names_the_page_that_shows_after_the_choice() {
     let mut cx = TestAppContext::single();
@@ -418,11 +372,6 @@ fn a_row_of_the_contents_names_the_page_that_shows_after_the_choice() {
     );
 }
 
-/// Where the column of the closed panel does not fit right of the panel (974 px, the
-/// window of the macOS desktop VM, with Narrow margins), the page beside the panel has a
-/// narrower column, and no text lies under the panel. While the panel is open, the page
-/// line and the rows give the pages of that layout: a row names the page that the page
-/// line gives for that place while the panel is open, never a page of the closed panel.
 #[test]
 fn a_column_that_does_not_fit_right_of_the_contents_is_narrower_and_beside_it() {
     let mut cx = TestAppContext::single();
@@ -434,7 +383,6 @@ fn a_column_that_does_not_fit_right_of_the_contents_is_narrower_and_beside_it() 
     let closed = read_reader(&view, vcx, |r| r.page_line()).expect("a page line");
 
     let (row, open) = open_contents_counted(&view, vcx);
-    // No line of the page is under the panel.
     let nodes = tree(vcx);
     let (panel_id, panel) = nodes
         .iter()
@@ -449,23 +397,18 @@ fn a_column_that_does_not_fit_right_of_the_contents_is_narrower_and_beside_it() 
         .filter(|(id, n)| n.role() == Role::Document && !in_panel.contains(id))
         .flat_map(|(id, _)| placed_runs_under(&nodes, *id))
         .map(|(_, text, b)| (text, b))
-        // The lines in the window: the pages outside it do not show.
         .filter(|(_, b)| b.x1 > 0. && b.x0 < 974. && b.y1 > 0. && b.y0 < 800.)
         .collect();
     assert!(!lines.is_empty(), "the page gives its lines");
     let under: Vec<_> = lines.iter().filter(|(_, b)| b.x0 < panel.x1).collect();
     assert!(under.is_empty(), "under the panel {panel:?}: {under:?}");
 
-    // The narrower column is another layout: it has another total of pages.
     assert_ne!(total_of(&open), total_of(&closed), "{open} {closed}");
     let page = page_of_row(&row);
-    // After the choice the panel closes, and the page of the closed panel shows.
     update_reader(&view, vcx, |r, _, cx| r.open_entry(3, cx));
     draw_until(&view, vcx, "the pages after the choice", page_line_counted);
     let after = read_reader(&view, vcx, |r| r.page_line()).expect("a page line");
     assert_eq!(total_of(&after), total_of(&closed), "{after}");
-    // With the panel open again at that place, the page line gives the page that the row
-    // named, in the same total.
     let (row_again, open_again) = open_contents_counted(&view, vcx);
     assert_eq!(page_of_row(&row_again), page, "{row_again}");
     assert_eq!(

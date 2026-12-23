@@ -1,8 +1,3 @@
-//! The messages that name a direction of a sync ("Device → Readwyn") in a sentence, as the
-//! app makes them, for the tests of the fault W15 in each language: a line never
-//! breaks inside the name of a direction. Each test binary of a language sets its language
-//! first, then reads [`texts`].
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -22,8 +17,6 @@ use ryn_view::sync::{device_option_rows, directions_whole_message};
 const MOUNT: &str = "/Volumes/KOBOeReader";
 const CLARA_ID: &str = "1A2B3C4D-0000-4000-8000-000000000001";
 
-/// True if a line of GPUI never breaks inside `text`: no space where a line breaks, and a
-/// word joiner beside each place of a break between two characters.
 pub fn stays_whole(text: &str) -> bool {
     const JOINER: char = '\u{2060}';
     !text.chars().any(ryn_text::line_break::breaks_at_space)
@@ -32,8 +25,6 @@ pub fn stays_whole(text: &str) -> bool {
             .all(|at| text[..at].ends_with(JOINER) || text[at..].starts_with(JOINER))
 }
 
-/// Each message of the app that names a direction in a sentence: its key, the direction
-/// that it names, and its text as the app shows it.
 pub fn texts() -> Vec<(&'static str, SyncDirection, String)> {
     let (send_again_text, remove_text) = book_alerts();
     vec![
@@ -67,8 +58,6 @@ pub fn texts() -> Vec<(&'static str, SyncDirection, String)> {
             SyncDirection::FromDevice,
             restore_text(),
         ),
-        // The words of `ryn-ui`: the empty My Words and the note of "Keep finished books" of
-        // Settings › E-readers.
         (
             "notebook-no-words-help-sync",
             SyncDirection::FromDevice,
@@ -145,7 +134,6 @@ fn middlemarch() -> BookDetail {
     }
 }
 
-/// The Kobo Clara 2E at `MOUNT`.
 fn clara() -> DeviceInfo {
     DeviceInfo {
         name: "KOBOeReader".into(),
@@ -158,8 +146,6 @@ fn clara() -> DeviceInfo {
     }
 }
 
-/// The texts of the alerts "Send to device again" and "Remove from device" of Middlemarch
-/// on the Kobo Clara 2E.
 fn book_alerts() -> (String, String) {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));
@@ -187,12 +173,10 @@ fn book_alerts() -> (String, String) {
     (send_again_text, remove_text)
 }
 
-/// A backend that answers no call: the sync before a send fails.
 struct NoAnswer;
 
 impl PartialBackend for NoAnswer {}
 
-/// The error of a send whose sync Device → Readwyn first fails.
 fn sync_first_failed() -> String {
     let request = DeviceCopyRequest {
         copy: DeviceCopy {
@@ -211,7 +195,6 @@ fn sync_first_failed() -> String {
         .message
 }
 
-/// The hint of "Keep finished books" of the options of a Kobo on the Sync page.
 fn keep_finished_hint() -> String {
     device_option_rows(&clara(), None)
         .into_iter()
@@ -221,7 +204,6 @@ fn keep_finished_hint() -> String {
         .to_owned()
 }
 
-/// The text of the alert that restores a backup of the Kobo Clara 2E, with the sync first.
 fn restore_text() -> String {
     let mut backups = BackupsState::default();
     let name = "2026-12-03T20-19-47Z.1a2b3c4d";

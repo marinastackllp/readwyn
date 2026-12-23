@@ -1,8 +1,3 @@
-//! Two Greek titles that differ only in capitals get two files on the e-reader, also if they
-//! end in a sigma: `ς` and `σ` have one capital, `Σ`, and Windows compares the names on the
-//! FAT volume of an e-reader by their capitals. If a send took the path of the other title as
-//! free, it wrote over its file there.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,20 +8,17 @@ use ryn_fixtures::kindle::write_kindle;
 use ryn_fixtures::kobo::write_device;
 use support::Env;
 
-/// The device path that the library records for `book`.
 fn recorded_path(env: &Env, lib: &LibraryId, book: BookId) -> String {
     let mut paths = env.core.book_device_paths(lib, book).unwrap().into_iter();
     paths.next().expect("the send records a device path").1
 }
 
-/// A book of one author with the title `title` and the text `text`.
 fn light(title: &str, text: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, "Eleni");
     spec.chapters = vec![vec![text.into()]];
     spec
 }
 
-/// A library with the books `ΦΩΣ` and `Φως`.
 fn two_titles(env: &Env) -> (LibraryId, [BookId; 2]) {
     let lib = env.core.create_library("Main").unwrap().id;
     let first = env.add_new_book(&lib, "capitals.epub", &light("ΦΩΣ", "The first light."));
@@ -78,7 +70,6 @@ fn a_file_of_the_user_that_ends_in_a_capital_sigma_stays_on_the_kobo() {
     let env = Env::new();
     let (lib, [_, book]) = two_titles(&env);
     write_device(&env.kobo(), &[]);
-    // A file that the user copied to the Kobo.
     let own = env.kobo().join("Books/Eleni - ΦΩΣ.kepub.epub");
     std::fs::create_dir_all(own.parent().unwrap()).unwrap();
     std::fs::write(&own, b"the user's own file").unwrap();

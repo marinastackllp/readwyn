@@ -11,8 +11,6 @@ fn title(book: u64, title: &str) -> Event {
     }
 }
 
-/// A record with the largest sequence number in the newest segment must not panic the
-/// writer at open: the next number does not exist. The writer refuses the log instead.
 #[test]
 fn fuzz_a_record_with_the_largest_sequence_number_does_not_panic_the_writer() {
     let dir = tempfile::tempdir().unwrap();
@@ -48,10 +46,6 @@ fn fuzz_a_segment_with_the_largest_number_does_not_panic_the_writer() {
     );
 }
 
-/// A progress of 1e39 is out of the range of `f32`. If the decoder accepts it, the value
-/// becomes infinity, the encoder writes it as `null`, and the rewritten record no longer
-/// decodes: a compaction of the segment then makes the whole log unreadable. The decoder
-/// must reject the value, or the record must read again after it was written again.
 #[test]
 fn fuzz_an_out_of_range_progress_survives_a_rewrite_of_the_log() {
     let raw = r#"{"type":"progress_recorded","book":1,"percent":1e39,"at":5}"#;
@@ -60,8 +54,7 @@ fn fuzz_an_out_of_range_progress_survives_a_rewrite_of_the_log() {
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("000001.jsonl");
-    // The rewritten record is not the last one, so that the reader cannot discard it as a
-    // partial write.
+    // The second record keeps the reader from discarding the first as a partial write.
     let text = log::encode_line(1, Timestamp(1), "owner-1", &decoded)
         + &log::encode_line(2, Timestamp(2), "owner-1", &title(1, "A"));
     fs::write(&path, text).unwrap();

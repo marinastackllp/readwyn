@@ -397,7 +397,6 @@ fn read_at_on_the_same_date_is_not_a_difference() {
 #[test]
 fn with_a_base_each_field_goes_from_the_side_that_changed() {
     let base = reading(None).shown();
-    // The library added "owned2" and a rating; the service removed "owned" and set a review.
     let local = BookState {
         shelves: vec!["owned".to_owned(), "owned2".to_owned()],
         rating: Some(8),
@@ -535,7 +534,6 @@ fn a_book_not_on_the_service_sends_its_review_data_with_the_status() {
             ],
         }]
     );
-    // On the service, each of them ticks alone.
     assert!(links(&plan, true).is_empty());
 }
 
@@ -579,9 +577,6 @@ fn a_status_that_the_library_does_not_have_never_goes() {
     assert_eq!(result, SyncPlan::default());
 }
 
-/// Goodreads keeps quarter stars: a rating goes as it is and comes back as it is, so the
-/// same quarter on the service is no change. A base of a sync before the quarter stars holds
-/// the whole star that the sync sent for a half star: the half star goes again.
 #[test]
 fn a_quarter_star_is_the_same_on_the_service_and_an_old_rounded_base_sends_the_half_star_again() {
     let local = BookState {
@@ -609,13 +604,10 @@ fn a_quarter_star_is_the_same_on_the_service_and_an_old_rounded_base_sends_the_h
         plan(&local, ts(100), Some(&on_service(15)), ts(60), Some(&base)),
         SyncPlan::default()
     );
-    // A rating that changed on the service since comes into the library.
     assert_eq!(
         plan(&local, ts(10), Some(&on_service(13)), ts(60), Some(&base)),
         from(&[ServiceField::Rating])
     );
-    // The rating of the library differs from the base, and the service has the rating of
-    // the base: the rating of the library goes.
     let half = BookState {
         rating: Some(14),
         ..reading(None)
@@ -638,7 +630,6 @@ fn a_quarter_star_is_the_same_on_the_service_and_an_old_rounded_base_sends_the_h
 
 #[test]
 fn a_review_that_goodreads_gives_with_one_line_break_for_a_blank_line_is_no_change() {
-    // Goodreads gives "<br /><br />" back, and the parse keeps one line break.
     let local = BookState {
         review: Some("4.5/5\n\nLoved the lore.".to_owned()),
         ..reading(None)
@@ -733,7 +724,6 @@ fn a_line_break_removed_in_the_library_goes_to_goodreads() {
 
 #[test]
 fn a_double_space_fixed_in_the_library_is_no_change() {
-    // Goodreads makes each run of plain spaces one space: it cannot keep the double space.
     let plan = plan(
         &reviewed("Loved the lore."),
         ts(4_000),

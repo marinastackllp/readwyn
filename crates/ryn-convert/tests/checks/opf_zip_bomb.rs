@@ -1,11 +1,6 @@
-// The safe behavior: the converter never inflates the entries that the package does not
-// list, so an archive whose extra entries inflate to more than a total limit converts
-// without them. The test uses 5 entries of 256 MB (1.25 GB in total, at a deflate ratio
-// of about 1000:1) that the package does not list.
-
 use std::io::Write;
 
-/// The limit of one entry in `read_zip` (`MAX_ENTRY`).
+/// The limit of one entry, `MAX_ENTRY`.
 const ENTRY: usize = 256 * 1024 * 1024;
 
 fn epub2(bombs: usize) -> Vec<u8> {
@@ -44,7 +39,6 @@ fn epub2(bombs: usize) -> Vec<u8> {
 
 #[test]
 fn sec_zip_bomb_epub_converts_without_its_unlisted_entries() {
-    // The control: the same book without the extra entries converts.
     let plain = epub2(0);
     assert!(
         ryn_convert::convert(&plain).is_ok(),
@@ -54,10 +48,6 @@ fn sec_zip_bomb_epub_converts_without_its_unlisted_entries() {
 
     let bombs = 5;
     let bomb = epub2(bombs);
-    // The path of `ryn-host/src/convert.rs`: classify, then convert. The safe
-    // behavior: the converter reads only the files that the book names
-    // (`read_listed`), so the extra entries are never inflated, and the book converts
-    // without them. A refusal is safe too.
     let classified = ryn_convert::classify(&bomb);
     let Ok(kind) = &classified else {
         return;

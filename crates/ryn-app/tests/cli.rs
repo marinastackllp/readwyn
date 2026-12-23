@@ -1,13 +1,5 @@
-//! The command-line program as a user runs it: the program `readwyn` with `--cli`, in a home
-//! of its own, as separate processes. The tests of
-//! `crates/ryn-cli/tests/` run the commands without a process; these check what only the
-//! processes show: their exit, and the command host that holds the libraries for them while
-//! no app runs.
-//!
-//! Linux only: the command host reads the key of the server from the secret store of the
-//! system, and on macOS that is the Keychain of the user, not of the home. The D-Bus address
-//! of the tests names no bus, so the Secret Service fails at once, as on a computer without
-//! one. The process checks read `/proc`.
+//! Linux only: on macOS the command host reads the key of the server from the Keychain of the user,
+//! not of the home.
 
 #![cfg(target_os = "linux")]
 
@@ -21,15 +13,10 @@ use ryn_api::{JobId, JobState};
 use ryn_core::config::Paths;
 use serde_json::Value;
 
-/// A home of its own. The command host of the home stops with the home.
 struct Home {
     dir: tempfile::TempDir,
-    /// The program of the commands: a copy that a test can replace, or the built program.
     program: PathBuf,
-    /// `READWYN_HOST_IDLE` of the commands: the idle time of the command host.
     idle: &'static str,
-    /// `READWYN_HOST_HOLD_JOBS` of the commands: the jobs of the command host wait before
-    /// their first step until the command host stops.
     hold_jobs: bool,
 }
 
@@ -47,7 +34,6 @@ impl Home {
         }
     }
 
-    /// A home whose command host holds its jobs before their first step.
     fn holding_jobs() -> Home {
         Home {
             dir: tempfile::tempdir().unwrap(),
@@ -65,12 +51,10 @@ impl Home {
         Paths::for_home(self.path())
     }
 
-    /// Runs `readwyn --cli ARGS`, and fails the test if it runs longer than a minute.
     fn cli(&self, args: &[&str]) -> Output {
         self.cli_with(None, args)
     }
 
-    /// [`Home::cli`] while `READWYN_LIBRARY` is `library`.
     fn cli_with(&self, library: Option<&str>, args: &[&str]) -> Output {
         let mut command = Command::new(&self.program);
         if self.hold_jobs {
@@ -111,7 +95,6 @@ impl Home {
         child.wait_with_output().unwrap()
     }
 
-    /// The JSON of a command that must succeed.
     fn json(&self, args: &[&str]) -> Value {
         let output = self.cli(args);
         assert!(output.status.success(), "{args:?}: {output:?}");
@@ -119,14 +102,12 @@ impl Home {
             .unwrap_or_else(|e| panic!("{args:?}: no JSON ({e}): {output:?}"))
     }
 
-    /// The process ID of the command host, from `status`.
     fn host_pid(&self) -> u32 {
         let status = self.json(&["status"]);
         assert_eq!(status["holder"], "command-host", "{status}");
         u32::try_from(status["command_host_pid"].as_u64().unwrap()).unwrap()
     }
 
-    /// A calibre library of the sample books in the home.
     fn calibre(&self) -> PathBuf {
         let root = self.path().join("Calibre Library");
         ryn_fixtures::calibre::write_standard_library(&root);
@@ -140,12 +121,10 @@ impl Drop for Home {
     }
 }
 
-/// True while process `pid` runs: it is in `/proc` and is no zombie.
 fn runs(pid: u32) -> bool {
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
         return false;
     };
-    // The state follows the name in parentheses: `PID (NAME) STATE ...`.
     let state = stat
         .rsplit(')')
         .next()
@@ -164,7 +143,6 @@ fn ends_within(pid: u32, time: Duration) -> bool {
     true
 }
 
-/// The inodes of the sockets of process `pid`.
 fn socket_inodes(pid: u32) -> Vec<String> {
     std::fs::read_dir(format!("/proc/{pid}/fd"))
         .unwrap()
@@ -182,8 +160,6 @@ fn socket_inodes(pid: u32) -> Vec<String> {
         .collect()
 }
 
-/// The inodes of the TCP sockets that listen, from `/proc/PID/net/tcp` and `tcp6`: the
-/// state `0A` is LISTEN.
 fn listening_tcp_inodes(pid: u32) -> Vec<String> {
     let mut inodes = Vec::new();
     for table in ["tcp", "tcp6"] {
@@ -202,8 +178,6 @@ fn listening_tcp_inodes(pid: u32) -> Vec<String> {
     inodes
 }
 
-/// The first command starts the command host, also while the key of the server cannot be
-/// read. The command ends; the command host holds the libraries for the next command.
 #[test]
 fn a_command_starts_the_command_host_without_a_secret_service() {
     let home = Home::new();
@@ -212,17 +186,13 @@ fn a_command_starts_the_command_host_without_a_secret_service() {
     let pid = home.host_pid();
     assert!(runs(pid));
     assert_ne!(pid, std::process::id());
-    // The next command reaches the same command host.
     assert_eq!(home.host_pid(), pid);
-    // `host stop` stops it at once, and starts none.
     let stopped = home.json(&["host", "stop"]);
     assert_eq!(stopped["stopped"], pid, "{stopped}");
     assert!(ends_within(pid, Duration::from_secs(10)));
     assert_eq!(home.json(&["host", "stop"])["stopped"], Value::Null);
 }
 
-/// The same behaviour with the app closed: a job of a command goes on after the command
-/// ends, another command works while it runs, and `job wait` finds it.
 #[test]
 fn a_job_goes_on_after_its_command_and_other_commands_work_meanwhile() {
     let home = Home::new();
@@ -248,8 +218,6 @@ fn a_job_goes_on_after_its_command_and_other_commands_work_meanwhile() {
     assert!(imported["total"].as_u64().unwrap() > 0, "{imported}");
 }
 
-/// Eight commands at one time with no app: each ends with status 0, and none fails with a
-/// network error.
 #[test]
 fn eight_commands_at_one_time_work_without_an_app() {
     let home = Arc::new(Home::new());
@@ -272,11 +240,9 @@ fn eight_commands_at_one_time_work_without_an_app() {
         assert!(output.status.success(), "{output:?}");
         assert!(!stderr.contains("\"network\""), "{stderr}");
     }
-    // One command host holds the libraries; any other one exited.
     home.host_pid();
 }
 
-/// The command host stops by itself after its idle time without a command.
 #[test]
 fn the_command_host_stops_after_its_idle_time() {
     let home = Home::with_idle("2");
@@ -287,14 +253,10 @@ fn the_command_host_stops_after_its_idle_time() {
     );
 }
 
-/// The app takes the libraries from the command host at once, with its running job: the
-/// command host exits, and the job goes on with its ID in the app.
 #[test]
 fn the_app_takes_the_libraries_and_the_job_from_the_command_host() {
-    // The import holds before its first book until the hand-over, so it cannot end in the
-    // command host before the app takes it, whatever the load. Without the hold, the import
-    // of the 8 sample books ended in the command host in a dry run of `tools/land`: "the
-    // job JobId(1) is not in the app: []".
+    // The import holds until the hand-over: else it can end in the command host before the app
+    // takes it.
     let home = Home::holding_jobs();
     let calibre = home.calibre();
     let job = home.json(&[
@@ -307,7 +269,6 @@ fn the_app_takes_the_libraries_and_the_job_from_the_command_host() {
     ]);
     let id = JobId(job["id"].as_u64().unwrap());
     let pid = home.host_pid();
-    // The app: a core of the home, and the choice of the holder of `readwyn`.
     let core = Arc::new(
         ryn_core::Core::new(
             home.paths(),
@@ -349,13 +310,11 @@ fn the_app_takes_the_libraries_and_the_job_from_the_command_host() {
         assert!(Instant::now() < deadline, "the job did not end: {job:?}");
         std::thread::sleep(Duration::from_millis(50));
     }
-    // A command now reaches the app.
     let status = home.json(&["status"]);
     assert_eq!(status["holder"], "app", "{status}");
     server.release();
 }
 
-/// The command host opens no TCP port, also when `server.json` turns Readwyn server on.
 #[test]
 fn the_command_host_listens_on_no_tcp_port() {
     let home = Home::new();
@@ -376,7 +335,6 @@ fn the_command_host_listens_on_no_tcp_port() {
     assert!(open.is_empty(), "the command host listens on TCP: {open:?}");
 }
 
-/// The help needs no library and no secret store, and starts no command host.
 #[test]
 fn the_help_runs_without_a_home_of_readwyn() {
     let home = Home::new();
@@ -389,8 +347,6 @@ fn the_help_runs_without_a_home_of_readwyn() {
     assert!(!home.path().join(".local").exists());
 }
 
-/// A wrong command line fails before the libraries open: the JSON of the error is the only
-/// line of the standard error.
 #[test]
 fn a_wrong_command_line_fails_before_the_libraries_open() {
     let home = Home::new();
@@ -401,9 +357,6 @@ fn a_wrong_command_line_fails_before_the_libraries_open() {
     assert!(!home.path().join(".local").exists());
 }
 
-/// A completion of a command or a fixed value opens no library. A completion that needs the
-/// libraries waits at most 1 s for them: here the command host must start first, and the
-/// answer comes without the values. Once the command host runs, the values come.
 #[test]
 fn a_completion_waits_at_most_one_second_for_the_libraries() {
     let home = Home::new();
@@ -422,14 +375,12 @@ fn a_completion_waits_at_most_one_second_for_the_libraries() {
         start.elapsed()
     );
 
-    // The command host runs now: the next completion has the name of the library.
     home.host_pid();
     let output = home.cli(&["__complete", "books", "--library", ""]);
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     assert_eq!(text.lines().count(), 1, "{text}");
 }
 
-/// The program gives the variable to the completion, as to a command.
 #[test]
 fn a_completion_reads_the_library_of_the_variable() {
     let home = Home::new();
@@ -447,8 +398,6 @@ fn a_completion_reads_the_library_of_the_variable() {
     assert_eq!(books(None), "");
 }
 
-/// A new package replaces the program while the command host of the old one still runs. Then
-/// `book open` starts the new program: Linux names the old one `readwyn (deleted)`.
 #[test]
 fn a_book_opens_in_the_app_that_a_new_package_installed() {
     let mut home = Home::new();
@@ -462,7 +411,6 @@ fn a_book_opens_in_the_app_that_a_new_package_installed() {
     let book = added["added"][0].as_u64().unwrap().to_string();
     let pid = home.host_pid();
 
-    // The new app writes what it gets, in place of a window.
     let opened = home.path().join("opened");
     let new = home.path().join("readwyn.new");
     let script = format!(

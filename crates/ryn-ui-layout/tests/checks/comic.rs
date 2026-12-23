@@ -1,10 +1,3 @@
-//! The page reader of a comic: where the pages go, the turn of the
-//! pages in the reading direction, the placeholder of a corrupt page, and the place that
-//! it stores.
-//!
-//! The keyboard and a screen reader in the comic reader: the pages, the bar, and the
-//! bookmarks.
-
 use crate::common;
 
 use common::*;
@@ -99,7 +92,6 @@ fn the_cover_shows_alone_then_two_pages_touch_at_the_spine(cx: &mut TestAppConte
     let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
     let cover = drawn(vcx, 0).expect("the cover shows");
     assert!(drawn(vcx, 1).is_none());
-    // The cover fits the height between the bars, 16 px from them.
     let area = 800. - TOOLBAR_HEIGHT - COMIC_FOOTER_HEIGHT;
     assert!((f(cover.size.height) - (area - 32.)).abs() < 1.0);
     update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
@@ -108,7 +100,6 @@ fn the_cover_shows_alone_then_two_pages_touch_at_the_spine(cx: &mut TestAppConte
     assert_eq!(left.origin.y, right.origin.y);
     let placeholder = bounds(vcx, "comic-placeholder");
     assert!(right.contains(&placeholder.center()));
-    // The file name is 4 px under the message (`.cblank`: `gap: 4px`).
     let message = bounds(vcx, "comic-placeholder-text");
     let name = bounds(vcx, "comic-placeholder-name");
     assert_eq!(f(message.size.height), 20., "{message:?}");
@@ -123,9 +114,6 @@ fn the_cover_shows_alone_then_two_pages_touch_at_the_spine(cx: &mut TestAppConte
     );
 }
 
-/// `.cpair .spine`: the shade of the fold fades over 16 px on each side of it. The two sides
-/// meet at the fold and do not cover each other: the shade of the left side went on under the
-/// right side and showed as a grey stripe with a hard end (2026-12-22).
 #[gpui::test]
 fn the_shade_of_the_fold_fades_on_each_side_of_the_spine(cx: &mut TestAppContext) {
     let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
@@ -151,8 +139,6 @@ fn a_wide_page_shows_alone_and_the_last_page_is_the_end(cx: &mut TestAppContext)
         update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
     }
     let wide = drawn(vcx, 5).expect("the spread shows");
-    // Debug bounds can stay from an earlier frame: the view state proves that the
-    // spread shows alone.
     assert_eq!(
         update_comic(&view, vcx, |c, w, _| c.spread(f(w.viewport_size().width))),
         Some(ryn_view::comic::layout::Spread { first: 5, last: 5 })
@@ -194,8 +180,6 @@ fn a_narrow_window_and_fit_width_show_one_page(cx: &mut TestAppContext) {
         update_comic(&view, vcx, |c, w, _| c.spread(f(w.viewport_size().width))),
         Some(ryn_view::comic::layout::Spread { first: 1, last: 1 })
     );
-    // One page in a window of 900 px has the turn buttons 16 px from the edges, beside
-    // the box of 72 px (`ComicReaderOne`).
     let next = bounds(vcx, "comic-next");
     assert_eq!(f(next.origin.x), 900. - 16. - 40.);
     assert_eq!(f(bounds(vcx, "comic-previous").origin.x), 16.);
@@ -236,7 +220,6 @@ fn a_narrow_window_and_fit_width_show_one_page(cx: &mut TestAppContext) {
 fn a_page_that_failed_extracts_again_when_the_spread_changes(cx: &mut TestAppContext) {
     let mut fake = Fake::new(vec![comic_detail()]);
     fake.comic = Some(comic(ReadingDirection::LeftToRight));
-    // Page 2 fails once: for example, the comic of another Mac closed on the server.
     fake.page_failures.lock().unwrap().insert(1, 1);
     let calls = fake.page_calls.clone();
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
@@ -348,8 +331,6 @@ fn command_d_marks_the_page_and_removes_the_bookmark(cx: &mut TestAppContext) {
     assert!(marked_pages(&view, vcx).is_empty());
 }
 
-/// In a spread, a bookmark marks the first page in reading order: the left page, and the
-/// right page of a comic that reads from right to left.
 #[gpui::test]
 fn a_spread_marks_its_first_page_in_reading_order(cx: &mut TestAppContext) {
     for direction in [ReadingDirection::LeftToRight, ReadingDirection::RightToLeft] {
@@ -365,7 +346,6 @@ fn a_spread_marks_its_first_page_in_reading_order(cx: &mut TestAppContext) {
         let other = drawn(vcx, 7).unwrap();
         let first_is_left = page.origin.x < other.origin.x;
         assert_eq!(first_is_left, direction == ReadingDirection::LeftToRight);
-        // The place stays the last page of the spread.
         assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 7);
     }
 }
@@ -387,7 +367,6 @@ fn the_list_shows_the_rows_in_page_order_and_a_click_goes_there(cx: &mut TestApp
     assert!(!list_open(&view, vcx));
     click_on(vcx, "comic-bookmarks");
     let panel = bounds(vcx, "comic-bookmark-panel");
-    // `.side-panel`: 320 px, not the 360 px of the panel of the reader.
     assert_eq!(f(panel.size.width), 320.);
     assert_eq!(f(panel.origin.x), 0.);
     let rows: Vec<_> = (0..3)
@@ -405,8 +384,6 @@ fn the_list_shows_the_rows_in_page_order_and_a_click_goes_there(cx: &mut TestApp
     assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 9);
 }
 
-/// Each row has its quiet × at all times, without the pointer over it
-/// (`ComicReaderBookmarks.dc.html`, `.bmk .x`).
 #[gpui::test]
 fn each_row_has_its_remove_button_at_all_times(cx: &mut TestAppContext) {
     let (view, vcx) = open_marked(cx, &[1, 4], 4, ReadingDirection::LeftToRight);
@@ -428,8 +405,6 @@ fn each_row_has_its_remove_button_at_all_times(cx: &mut TestAppContext) {
     assert!(list_open(&view, vcx), "the list stays open");
 }
 
-/// The next row takes the place of a removed one: the second click of a double click on
-/// its × does not remove that bookmark too, and it does not open it.
 #[gpui::test]
 fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one(cx: &mut TestAppContext) {
     let (view, vcx) = open_marked(cx, &[1, 4, 7], 4, ReadingDirection::LeftToRight);
@@ -515,9 +490,6 @@ fn a_bookmark_without_a_page_goes_nowhere_and_can_go(cx: &mut TestAppContext) {
     assert!(marked_pages(&view, vcx).is_empty());
 }
 
-/// With the caption buttons of Windows at the end of the bar, the chip of a comic file
-/// stays clear of the add button at every width, or does not show: the bar cannot move its
-/// middle into the room of the caption buttons. In a window of 1920 px, the chip shows.
 #[test]
 fn with_the_caption_buttons_of_windows_the_chip_of_a_comic_file_stays_clear_of_the_add_button() {
     for width in [960., 1100., 1216., 1280., 1600., 1920.] {
@@ -540,7 +512,6 @@ fn with_the_caption_buttons_of_windows_the_chip_of_a_comic_file_stays_clear_of_t
     }
 }
 
-/// Opens "The Lantern Keeper.cbz" from outside the library in a window of `width`.
 fn open_comic_file(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContext {
     let mut fake = Fake::new(vec![comic_detail()]);
     *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
@@ -563,12 +534,6 @@ fn open_comic_file(cx: &mut TestAppContext, width: f32) -> &mut VisualTestContex
     vcx
 }
 
-/// The fit control of a comic takes more room than the buttons of a book: the title stays
-/// clear of the add button in the smallest window too, and the chip goes before the title
-/// (`ryn_ui::reader::source::chip_fits`). The bar without window controls at its end
-/// (macOS, and Linux with the decorations of the system).
-///
-/// Windows always has its caption buttons at the end of the bar: the test above checks it.
 #[gpui::test]
 #[cfg_attr(
     windows,
@@ -671,7 +636,6 @@ fn plain_comic(direction: ReadingDirection) -> ComicBook {
     }
 }
 
-/// The comic reader over `comic`, with the tree for screen readers.
 fn open_comic_reader(
     cx: &mut TestAppContext,
     comic: ComicBook,
@@ -689,8 +653,6 @@ fn open_comic_reader(
     (view, vcx)
 }
 
-/// The focus of the comic reader is the page area, which says the title and the place. A
-/// group with the title only made Where Am I say the loose texts of the bars.
 #[test]
 fn the_focus_of_the_comic_says_the_title_and_the_place() {
     let mut cx = TestAppContext::single();
@@ -705,9 +667,6 @@ fn the_focus_of_the_comic_says_the_title_and_the_place() {
     );
 }
 
-/// The page is a tab stop after the top bar, and Escape on a control of a bar gives the
-/// focus to the page. Otherwise Tab goes round the buttons of the top bar only, and no key
-/// brings the focus back to the page.
 #[test]
 fn the_page_of_the_comic_is_a_tab_stop_and_escape_comes_back_to_it() {
     let mut cx = TestAppContext::single();
@@ -734,8 +693,6 @@ fn the_page_of_the_comic_is_a_tab_stop_and_escape_comes_back_to_it() {
     );
 }
 
-/// The comic reader says its keys as the comic opens and on F1. A comic that reads from
-/// right to left says that the left arrow goes on.
 #[test]
 fn the_comic_says_its_keys_at_the_open_and_on_f1() {
     let mut cx = TestAppContext::single();
@@ -768,7 +725,6 @@ fn the_comic_says_its_keys_at_the_open_and_on_f1() {
     );
 }
 
-/// The page reader of a comic of 4 pages; the third page is one picture across two pages.
 fn open_four_page_comic(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -804,8 +760,6 @@ fn open_four_page_comic(
     (view, vcx)
 }
 
-/// The focus of the comic is on a named node, and a page that is a double-page spread says
-/// so.
 #[test]
 fn a_comic_names_its_focus_and_its_double_page_spread() {
     let mut cx = TestAppContext::single();
@@ -855,7 +809,6 @@ fn left_to_right_comic() -> ComicBook {
     }
 }
 
-/// The comic reader over a comic of 10 pages, with the tree for screen readers.
 fn open_plain_comic(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = Fake::new(vec![comic_detail()]);
     fake.comic = Some(left_to_right_comic());
@@ -870,9 +823,6 @@ fn open_plain_comic(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Vis
     (view, vcx)
 }
 
-/// Each turn says the place once. While the page has the focus, the footer is no news where
-/// Orca says the new description of the focused page; VoiceOver says no new description, so
-/// on macOS the footer stays live.
 #[test]
 fn a_turn_of_the_comic_says_the_place_once() {
     let mut cx = TestAppContext::single();
@@ -894,8 +844,6 @@ fn a_turn_of_the_comic_says_the_place_once() {
     }
 }
 
-/// A turn past the last page says "End of the book", and a turn back on the first page
-/// "Start of the book".
 #[test]
 fn a_turn_past_an_end_of_the_comic_says_so() {
     let mut cx = TestAppContext::single();
@@ -908,7 +856,6 @@ fn a_turn_past_an_end_of_the_comic_says_so() {
         press(vcx, "pagedown");
     }
     assert!(said(vcx).iter().any(|s| s == end), "{:?}", said(vcx));
-    // Each press at the end says it again: a new node.
     let said_end = |vcx: &mut VisualTestContext| {
         tree(vcx)
             .into_iter()
@@ -921,9 +868,6 @@ fn a_turn_past_an_end_of_the_comic_says_so() {
     assert!(before.is_some() && after.is_some() && before != after);
 }
 
-/// Full screen of the page reader (`ComicReaderFullScreen.dc.html`): the bars hide, the
-/// pages take the whole window, the top edge shows the top bar, and Escape gives the bars
-/// back with the comic still open.
 #[test]
 fn full_screen_hides_the_bars_and_the_pages_take_the_window() {
     let mut cx = TestAppContext::single();

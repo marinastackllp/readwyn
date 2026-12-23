@@ -1,18 +1,12 @@
-//! A file of the device whose name the copy cannot hold: the copy leaves it out, names it,
-//! and keeps the rule that the Kobo is still adding books.
-
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_device};
 
-/// The largest name of the copies of these tests. A test folder cannot hold a name over 255
-/// bytes, so a name over this limit stands for a long name of a FAT volume.
+/// A test folder cannot hold a name over 255 bytes, so a name over this limit stands for a long
+/// name of a FAT volume.
 const LIMIT: usize = 64;
 
-/// A book file under a CJK name of 84 bytes.
 const LONG: &str = "Books/吾輩は猫である吾輩は猫である吾輩は猫である吾輩は猫である.kepub.epub";
 
-/// A Kobo in `base` with Dune and the book file at [`LONG`]. The Kobo has added the long
-/// book (its row is in the database) if `added`.
 fn kobo(base: &Path, added: bool) -> PathBuf {
     let mount = base.join("KOBOeReader");
     let mut books = vec![KoboBook::new(
@@ -39,7 +33,6 @@ fn copy_of(base: &Path, mount: &Path) -> DeviceCopy {
     .unwrap()
 }
 
-/// True if the Kobo at `mount` is still adding books, as the server reads it.
 fn adding(mount: &Path) -> bool {
     ryn_kobo::KoboDevice {
         mount: mount.to_owned(),
@@ -74,8 +67,6 @@ fn a_book_file_that_the_kobo_has_not_added_keeps_the_kobo_adding_in_the_copy() {
          database, as the sync on the Mac of the Kobo does"
     );
 
-    // The stand-in is a book file of the same kind, and the write-back takes no change of
-    // it, nor of the long name.
     let stand_ins: Vec<&String> = copy.left.stand_ins.keys().collect();
     assert_eq!(stand_ins.len(), 1, "{stand_ins:?}");
     let stand_in = stand_ins[0];
@@ -142,8 +133,6 @@ fn a_kindle_book_of_a_long_name_stays_out_of_the_copy_and_of_the_upload() {
     assert!(copy.left.stand_ins.is_empty());
 }
 
-/// A name of `count` letters `é` and `extension`, in NFC and in NFD. Each `é` is 2 bytes in
-/// NFC and 3 bytes in NFD, the form in which macOS writes a name to a FAT volume.
 fn accented(count: usize, extension: &str) -> (String, String) {
     (
         format!("{}{extension}", "\u{e9}".repeat(count)),
@@ -151,12 +140,6 @@ fn accented(count: usize, extension: &str) -> (String, String) {
     )
 }
 
-/// The write-back takes no change of a file that the copy leaves out, or of a stand-in,
-/// under any name that the FAT volume finds for it (in another Unicode form or letter
-/// case), and no change below a folder that the copy leaves out or holds under a stand-in
-/// name. The server names the changed files: a path in NFC of a long name in NFD has fewer
-/// bytes, and on a Mac the FAT volume finds the long file under it; a new file under a
-/// stand-in folder would add a folder to the device.
 #[test]
 fn the_write_back_refuses_a_left_out_file_and_a_stand_in_under_every_name_of_fat() {
     let base = tempfile::tempdir().unwrap();
@@ -169,16 +152,12 @@ fn the_write_back_refuses_a_left_out_file_and_a_stand_in_under_every_name_of_fat
             "Frank Herbert",
         )],
     );
-    // A book file whose name the copy holds only in NFC: 45 bytes, 65 bytes in NFD.
     let (composed, decomposed) = accented(20, ".epub");
     fs::create_dir_all(mount.join("Books")).unwrap();
     fs::write(mount.join("Books").join(&decomposed), b"a book").unwrap();
-    // A book file in a folder whose name the copy holds only in NFC: 60 bytes, 90 bytes
-    // in NFD.
     let (composed_folder, decomposed_folder) = accented(30, "");
     fs::create_dir_all(mount.join(&decomposed_folder)).unwrap();
     fs::write(mount.join(&decomposed_folder).join("Notes.epub"), b"notes").unwrap();
-    // A book file in a folder whose name the copy cannot hold in any form.
     let long_folder = "猫".repeat(30);
     fs::create_dir_all(mount.join(&long_folder)).unwrap();
     fs::write(mount.join(&long_folder).join("Cat.epub"), b"a cat").unwrap();

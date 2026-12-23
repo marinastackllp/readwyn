@@ -1,8 +1,6 @@
 use super::*;
 use crate::resolve::tests::{dep, linux, mac, metadata, package, windows, with};
 
-/// The app links `serde` and the vendored `gpui`, derives with the proc macro
-/// `serde_derive`, and builds with `cc`. `cc` needs `jobserver` only on a Linux host.
 fn sample(order: impl Fn(&mut Vec<serde_json::Value>)) -> Metadata {
     let build = |name: &str| with(dep(name), "kind", "build".into());
     let mut packages = vec![
@@ -220,8 +218,6 @@ fn the_old_licence_separator_becomes_or() {
     assert_eq!(license("a", None), "");
 }
 
-/// The page showed `language-tokenizer` without a licence: its `Cargo.toml` names the
-/// licence file `LICENSE.md` (the WTFPL) and no licence expression.
 #[test]
 fn a_crate_with_a_licence_file_and_no_expression_gets_the_licence_of_the_list() {
     assert_eq!(license("language-tokenizer", None), "WTFPL");

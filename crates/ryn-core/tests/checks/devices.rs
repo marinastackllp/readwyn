@@ -84,7 +84,6 @@ fn counts_give_both_directions_without_a_review_and_write_nothing() {
     let counts = env.core.sync_counts(&lib, &env.kobo()).unwrap();
     let rows = |direction| {
         let preview = env.preview(&lib, direction);
-        // Rows that merging keeps are no changes.
         let changes: Vec<_> = preview
             .rows
             .iter()
@@ -116,7 +115,6 @@ fn counts_give_both_directions_without_a_review_and_write_nothing() {
     assert_eq!(after.from_device.changes, 0);
 }
 
-/// Membership of a smart shelf is no record of a book: no device gets a collection of it.
 #[test]
 fn a_smart_shelf_goes_to_no_kobo() {
     let env = Env::new();
@@ -450,7 +448,6 @@ fn a_read_book_without_progress_that_is_opened_again_on_the_device_stays_finishe
     let lib = env.imported();
     let piranesi = BookId(7);
     env.core.set_status(&lib, piranesi, None).unwrap();
-    // Goodreads gives no date read, so the book gets the status without a progress.
     let export = "Book Id,Title,Author,Additional Authors,ISBN,ISBN13,My Rating,Date Read,\
                   Bookshelves,Exclusive Shelf,My Review,Spoiler\n\
                   50202953,Piranesi,Susanna Clarke,,,,5.0,,,read,,\n";
@@ -645,7 +642,6 @@ fn a_newer_rating_on_the_target_has_its_date() {
     let mut dune = dune_on_kobo();
     dune.rating = Some((3, "2026-01-01T10:00:00Z".into()));
     kobo_with(&env, &[dune]);
-    // The library's rating is set now, after the device's.
     env.core.set_rating(&lib, DUNE, Some(8)).unwrap();
     let preview = env.preview(&lib, SyncDirection::FromDevice);
     let rating = preview
@@ -730,7 +726,6 @@ fn a_rating_from_the_kobo_reaches_the_finished_read() {
     kobo_with(&env, &[dune]);
     apply_all(&env, &lib, SyncDirection::FromDevice, true);
     let (book, reads) = ratings(&env, &lib);
-    // 2 stars of the Kobo are 8 quarter stars.
     assert_eq!(book, Some(8));
     assert_eq!(reads.last(), Some(&Some(8)));
     let earlier = reads.len();
@@ -806,15 +801,12 @@ fn time_read_that_is_newer_on_the_target_has_its_date() {
     assert!(to_device.target_modified.is_some());
 }
 
-/// Two books whose device paths look the same on a FAT or APFS disk: titles that
-/// differ only in case or in the form of an accented letter.
-/// Each book gets its own file: the second never writes over the first.
 #[test]
 fn books_whose_paths_look_the_same_get_their_own_files() {
     let env = Env::new();
     let lib = env.core.create_library("Names").unwrap().id;
     let mut files = Vec::new();
-    // Two long titles that differ only after the cut of a device name (200 characters).
+    // The titles must differ only after the cut of a device name, at 200 characters.
     let long = "a long name of many words ".repeat(10);
     let titles = [
         "The River".to_owned(),
@@ -838,7 +830,6 @@ fn books_whose_paths_look_the_same_get_their_own_files() {
         .into_iter()
         .map(|row| row.id)
         .collect();
-    // The library keeps at least the two long titles, whose paths look the same.
     assert!(books.len() >= 2, "{books:?}");
     env.core.send_to_device(&lib, &books).unwrap();
     let mut keys = std::collections::BTreeSet::new();
@@ -851,8 +842,6 @@ fn books_whose_paths_look_the_same_get_their_own_files() {
     assert_eq!(keys.len(), books.len(), "{keys:?}");
 }
 
-/// A removal that stopped after the file left the device and before the record of its path:
-/// the next removal finishes it.
 #[test]
 fn a_removal_that_stopped_after_the_file_went_finishes() {
     let env = Env::new();
@@ -868,9 +857,6 @@ fn a_removal_that_stopped_after_the_file_went_finishes() {
     assert_eq!(env.core.device_files(&lib, DUNE).unwrap(), []);
 }
 
-/// The storage of an Android Tolino (`ryn_device::android_tolino`): the app folder,
-/// the Adobe device description, a book, and the export of its notes. The checks of the
-/// Tolino itself are in `crates/ryn-core/tests/checks/android_tolino.rs`.
 fn android_tolino(env: &Env) -> std::path::PathBuf {
     let mount = env.paths.mount_roots[0].join("tolino");
     std::fs::create_dir_all(mount.join(".tolino/cover_images")).unwrap();
@@ -888,8 +874,6 @@ fn android_tolino(env: &Env) -> std::path::PathBuf {
     mount
 }
 
-/// A folder with the signs of a Kindle and of an Android Tolino is a Tolino: a Kindle send
-/// would write a MOBI book into `documents/`, which the Tolino does not read.
 #[test]
 fn a_folder_with_the_signs_of_a_kindle_and_an_android_tolino_is_a_tolino() {
     let env = Env::new();
@@ -904,7 +888,6 @@ fn a_folder_with_the_signs_of_a_kindle_and_an_android_tolino_is_a_tolino() {
     );
 }
 
-/// A Kobo and an Android Tolino at once: both show, and the Kobo syncs as before.
 #[test]
 fn a_kobo_beside_an_android_tolino_still_syncs() {
     let env = Env::new();

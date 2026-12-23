@@ -1,104 +1,5 @@
-//! `ryn-check`: a command-line client for the checks of Readwyn server on two tart VMs
-//! (`tools/readwyn-vm check`). `docs/information/vm-macos.md`,
-//! "The Keychain and the server", gives the two VMs and the pairing of Mac B. The steps of
-//! the checks are at the end of this doc.
-//!
-//! It is the app without the window: it builds the same `Client` as `readwyn`, with the
-//! same choice of the process that holds the libraries. If the app or the background
-//! server runs, `ryn-check` connects to it through its socket. The socket gives only the
-//! libraries of this Mac. The arguments are a list of commands that run in order in one
-//! process; each prints one line of JSON.
-//!
-//! ```text
-//! ryn-check connect 192.168.64.5:7313 pair 482913 books
-//! ```
-//!
-//! | Command | Does |
-//! |---|---|
-//! | `connection` | The connection of the app, with the pairing number of a request that waits. |
-//! | `status` | The state of the server of this Mac. |
-//! | `code LEVEL` | A new pairing code with the level `guest`, `reading`, or `admin`. |
-//! | `connect ADDRESS` | Shows the libraries of the Mac at ADDRESS. |
-//! | `pair CODE` | Pairs with the code. |
-//! | `ask` | Asks the other Mac to pair. The connection has the pairing number (`pairing_number`). |
-//! | `check` | Checks the connection again. |
-//! | `this-mac` | Shows the libraries of this Mac again. |
-//! | `macs` | The paired Macs and the requests, each request with its pairing number (`number`), and `codes_closed`. |
-//! | `answer MAC allow\|deny LEVEL` | Answers the request to pair of MAC that `macs` lists now (its `at`). |
-//! | `ask-flood ADDRESS COUNT` | Asks the server at ADDRESS to pair COUNT times, with one Mac ID and one key (each request replaces the one that waits, with a new pairing number); prints the count of each answer. The check of the notifications of the background server on Linux. |
-//! | `level MAC LEVEL` | Changes the level of a Mac. |
-//! | `remove MAC` | Removes a Mac. |
-//! | `listen this-mac\|all PORT` | Changes the listening address. |
-//! | `menu-bar on\|off` | Shows or hides the menu bar icon. |
-//! | `server on\|off` | Turns the setting Readwyn server on or off. On Linux, `on` starts `readwyn --server` of the folder of this program, as the app does. |
-//! | `reader-apps` | The OPDS catalogue: the setting, the addresses, and the reader apps. |
-//! | `opds on\|off` | Turns "Share with reader apps" on or off. |
-//! | `opds-port PORT` | Sets the port of the catalogue. |
-//! | `add-reader-app NAME books\|reading` | Adds a reader app, with "Currently reading" for `reading`; prints its user name and password. |
-//! | `remove-reader-app ID` | Removes a reader app. |
-//! | `shelf ID NAME` | Puts a book of the first library on a shelf. |
-//! | `series ID NAME NUMBER` | Puts a book of the first library in a series. |
-//! | `libraries` | The libraries. |
-//! | `state` | The state that the check of a task reads (`check` in `tools/linux-driver/speech/tasks.json`): each library with its figures, facets, recent syncs, and the details of each book (with its reading position and its audiobook); My Words; the appearance; the reader settings; the known devices; the jobs; the connection; the Macs; the offline books. |
-//! | `books` | The books of the first library: ID, title, status, percent. |
-//! | `add FILE` | Adds a book to the first library. |
-//! | `new-library NAME` | Makes a library. |
-//! | `add-to NAME FILE` | Adds a book to the library NAME. |
-//! | `read-in NAME ID PERCENT` | Records progress in the library NAME: its last-read time. |
-//! | `open-file FILE` | What a double click on FILE opens: the library and the book, or the file outside every library. |
-//! | `remove-book ID` | Removes a book. |
-//! | `progress ID PERCENT` | Records progress. |
-//! | `set-status ID STATUS` | Sets the reading status: `to-read`, `next-up`, `currently-reading`, `read`, `did-not-finish`, or `none`. |
-//! | `highlight ID` | Makes a highlight on the first words of the first chapter with text. |
-//! | `highlights ID` | The highlights of a book. |
-//! | `highlight-text ID TEXT COLOUR NOTE` | Highlights the first match of TEXT in reading order in COLOUR (`yellow`, `pink`, `blue`, `green`), with the note NOTE (`-` for none). |
-//! | `bookmark ID TEXT` | Adds a bookmark at the first match of TEXT in reading order. |
-//! | `position ID TEXT` | Stores the reading position at the first match of TEXT in reading order. |
-//! | `save-word TERM ID` | Saves TERM to My Words, with the book ID. |
-//! | `count-words ID` | Counts the words of a book. |
-//! | `download-voice PACK` | Downloads the voices PACK (for example `natural`) and waits until they are ready, at most 30 minutes. |
-//! | `offline ID on\|off` | Marks a book "Available offline". |
-//! | `open ID` | Reads the book as the reader opens it, without a reading session, and prints its first chapter's length. |
-//! | `appearance` | The appearance of this Mac. |
-//! | `introduced` | Marks the first-run sheet and the introduction as seen, as after "Start reading" (a home of the speech checks that is past the first run). |
-//! | `set-accent NAME` | Sets the accent of this Mac, for example `ember`. |
-//! | `reader-settings` | The reader settings of this Mac. |
-//! | `set-text-size SIZE` | Sets the text size of the reader of this Mac. |
-//! | `import FOLDER\|default` | Imports a calibre library. |
-//! | `import-into NAME FOLDER` | Imports the calibre library FOLDER into the library NAME, which never had a book, and waits for the end of the job. |
-//! | `devices` | The connected devices. |
-//! | `kobo-sync MOUNT` | Device → Readwyn: previews and applies the sync. |
-//! | `stats RANGE` | The reading stats of the first library for `week`, `month`, `year`, or `all`, with the time of the count in milliseconds. |
-//! | `wait SECONDS` | Waits. |
-//! | `detail ID` | The details of a book: title, authors, series, formats, pages, genres, extra fields, spine. |
-//! | `spine ID FILE\|book-file\|none` | Sets the spine image of a book as Edit details does: an image file, the spine of the book file, or no spine. |
-//! | `comic ID` | Reads a comic as the page reader opens it, without a reading session, and prints its pages, direction, and spreads. |
-//! | `send ID` | Sends a book to the connected device. |
-//! | `device-books` | The books of the first library on the connected device. |
-//! | `remove-from-device ID MOUNT` | "Remove from device": deletes the file of a book of the first library from the device at MOUNT; prints the files of the book that stay on the device. |
-//! | `health` | Library health of the first library: the time in milliseconds of the calls that open the panel (the duplicates and the counts, then the findings of the first check with findings), of the same calls again, and the counts. |
-//! | `check-files` | Reads the files of the first library for Library health; prints the number of files and the time in milliseconds. |
-//!
-//! To serve a test home from Mac A (for example a library of `tools/readwyn-vm
-//! 3d-libraries`):
-//!
-//! 1. Set `"enabled": true`, `"listen": {"kind": "all-networks"}`, and a free port (for
-//!    example `"port": 7314`) in `HOME/Library/Application Support/readwyn/server.json`. If
-//!    a value has another form, `ServerConfig::load` gives the defaults, without an error.
-//! 2. Start the app with `run-app HOME=PATH`. The app then holds the libraries of that home
-//!    and listens on that port (`Host::InProcess`).
-//! 3. Forward the port with `relay 7314`.
-//! 4. `tools/readwyn-vm check` runs with the real home of the guest. For a test home, run
-//!    `/tmp/ryn-check` with `env HOME=PATH` as the logged-in user, for example `code guest`,
-//!    `level MAC admin`, or `set-status ID next-up`.
-//!
-//! Protocol version 3 on two Macs: `ask` on Mac B prints the connection with
-//! `pairing_number`, and `macs` on Mac A prints each request with `number`. The two must
-//! match. To check its traffic, start the relay with `RYN_RELAY_CAPTURE=DIR` and check the
-//! capture with `ryn-vm-relay check-tls DIR` (`tools/vm-relay`). `ryn-check` cannot change
-//! the switch Readwyn server in the window of a guest, because it has no app bundle to
-//! register the agent: click it over VNC (`tools/readwyn-vm do`), then read the result with
-//! `status` and `lsof -nP -iTCP:7313 -sTCP:LISTEN` in the guest.
+//! On macOS, `ryn-check` cannot change the switch Readwyn server: it has no app bundle to register
+//! the agent.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -182,8 +83,7 @@ fn named_library(client: &Client, name: &str) -> ApiResult<LibraryId> {
         .ok_or_else(|| ryn_api::ApiError::not_found(format!("no library {name}")))
 }
 
-/// The first library with books, else the first library. A server starts with the empty
-/// "My library", so an import comes after it.
+/// A server starts with the empty "My library", so an import comes after it.
 fn first_library(client: &Client) -> ApiResult<LibraryId> {
     let libraries = client.libraries()?;
     let with_books = libraries.iter().find(|l| {
@@ -201,9 +101,8 @@ fn to_json<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-/// The first match of `text` in the book, in reading order. No call here opens the reader:
-/// the app can have the book open, and an open or a close by this program would end the
-/// reading session of the app.
+/// No call here opens the reader: an open or a close would end the reading session of a book that
+/// the app has open.
 fn first_match(
     client: &Client,
     library: &LibraryId,
@@ -218,7 +117,6 @@ fn first_match(
         .ok_or_else(|| ryn_api::ApiError::not_found(format!("“{text}” is not in the book")))
 }
 
-/// The reading position at the start of a match, without the reader ([`first_match`]).
 fn position_of(
     client: &Client,
     library: &LibraryId,
@@ -231,9 +129,6 @@ fn position_of(
     })
 }
 
-/// The place where the reader opens the book of `detail`, with the spine index of its
-/// chapter, or null. It opens no reader ([`first_match`]): a command that reads the state
-/// changes no reading.
 fn stored_position(client: &Client, library: &LibraryId, detail: &BookDetail) -> Value {
     let Ok(Some(position)) = client.open_position(library, detail.row.id) else {
         return Value::Null;
@@ -247,8 +142,6 @@ fn stored_position(client: &Client, library: &LibraryId, detail: &BookDetail) ->
     })
 }
 
-/// The chapters of the EPUB that the reader opens, in spine order. The path of a file in the
-/// details of a book of another Mac is a path there: this Mac reads its copy of the file.
 fn chapters(client: &Client, library: &LibraryId, detail: &BookDetail) -> Option<Vec<String>> {
     let file = match client.connection().ok()?.target {
         Target::ThisMac => detail.reading_epub()?.path.clone(),
@@ -257,10 +150,7 @@ fn chapters(client: &Client, library: &LibraryId, detail: &BookDetail) -> Option
     Some(ryn_formats::Epub::open(&file).ok()?.spine_documents())
 }
 
-/// The state of the app that the check of a task reads (`check` in
-/// `tools/linux-driver/speech/tasks.json`): each library with its figures, its facets, its
-/// smart shelves, its recent syncs, and the details of each of its books; My Words; the
-/// appearance and the reader settings of this Mac; the known devices; and the jobs.
+/// The `check` of each task in `tools/linux-driver/speech/tasks.json` reads these fields.
 fn state(client: &Client) -> ApiResult<Value> {
     let mut libraries = Vec::new();
     for library in client.libraries()? {
@@ -493,7 +383,6 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
             let library = first_library(client)?;
             let id = book(&arg());
             let mut chapter = 0;
-            // The end of the book, or the first chapter with text.
             let made = loop {
                 match client.reader_chapter(&library, id, chapter) {
                     Ok(found) if found.length >= 20 => {
@@ -562,8 +451,6 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "download-voice" => {
             let pack = arg();
             client.download_voice_pack(&pack)?;
-            // The download runs in the background of the core: wait until the pack is ready,
-            // at most 30 minutes.
             let mut state = Value::Null;
             for _ in 0..1800 {
                 let settings = client.speak_settings(&[])?;
@@ -631,7 +518,6 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
             let source = PathBuf::from(arg());
             let job =
                 client.start_import(Some(source), &ryn_api::ImportInto::Library(library), &[])?;
-            // The import runs as a job: wait for its end, at most 10 minutes.
             let mut last = to_json(&job);
             for _ in 0..1200 {
                 let jobs = client.jobs()?;
@@ -800,11 +686,8 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
     })
 }
 
-/// Asks the server at `address` to pair `count` times with one Mac ID and one key, and
-/// counts the answers by their kind (`Waiting`, `Refused`, ...). Each request replaces
-/// the request that waits, with a new pairing number and a new `at`: a request of the
-/// same Mac ID with another key would not replace it.
-/// The check pins no key: it is not a pairing.
+/// One key for all: a request of the same Mac ID with another key does not replace the one that
+/// waits.
 fn ask_flood(address: &str, count: usize) -> ApiResult<Value> {
     let endpoint = Endpoint::tcp(address)?;
     let identity = Identity {
@@ -826,10 +709,7 @@ fn ask_flood(address: &str, count: usize) -> ApiResult<Value> {
     Ok(json!({ "asked": count, "answers": answers }))
 }
 
-/// The agent of the background server. On Linux, `server on` starts the server of the app
-/// next to this program (`readwyn --server`), as the app does at "Readwyn server" on: a
-/// task that answers a request to pair needs the server before the app starts.
-/// Elsewhere, `ryn-check` starts no server.
+/// On Linux, a task that answers a request to pair needs the server before the app starts.
 fn agent() -> Arc<dyn ryn_client::Agent> {
     #[cfg(target_os = "linux")]
     {
@@ -841,8 +721,7 @@ fn agent() -> Arc<dyn ryn_client::Agent> {
     }
 }
 
-/// Starts `readwyn --server` of the folder of this program, in a process group of its own,
-/// so that the server runs after `ryn-check` ends.
+/// In a process group of its own, so that the server runs after `ryn-check` ends.
 #[cfg(target_os = "linux")]
 struct SiblingServer;
 

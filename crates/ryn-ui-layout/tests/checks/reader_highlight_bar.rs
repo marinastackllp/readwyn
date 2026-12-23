@@ -1,6 +1,3 @@
-//! The bar of a highlight and the bar of a selection belong to their text: a bar closes when
-//! a panel opens, and it never stays over a page that does not show its text.
-
 use crate::common;
 
 use common::*;
@@ -10,7 +7,6 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::{ReaderPanel, ReaderView};
 
-/// A range of text at the end of the right page of the first spread, 1280 × 800 px.
 fn right_page_text() -> std::ops::Range<u32> {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![]));
@@ -19,7 +15,6 @@ fn right_page_text() -> std::ops::Range<u32> {
     end - 60..end - 20
 }
 
-/// Middlemarch with a highlight on each page of the first spread: "left" and "right".
 fn open_spread(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let right = right_page_text();
     open_highlighted(
@@ -44,28 +39,23 @@ fn bar_drawn(vcx: &mut VisualTestContext) -> bool {
     find_node(vcx, Role::Dialog, "Highlight").is_some()
 }
 
-/// The bar of a selection: open, and drawn with its colours.
 fn selection_bar(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool {
     let open = read_reader(view, vcx, |r| r.popovers.selection_open);
     assert_eq!(open, find_node(vcx, Role::RadioGroup, "").is_some());
     open
 }
 
-/// The highlight whose bar is open. The state and the drawn bar agree.
 fn bar(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
     settle(vcx);
     let open = read_reader(view, vcx, |r| {
         r.model.marks.popover.as_ref().map(|p| p.id.clone())
     });
-    // The bounds of an element that went stay in the test window: the tree says what shows.
     assert_eq!(open.is_some(), bar_drawn(vcx));
     open
 }
 
 type Step = fn(&mut ReaderView, &mut gpui::Window, &mut gpui::Context<ReaderView>);
 
-/// Each panel closes the bar as it opens, also over the page of its highlight: the highlights
-/// panel took the right page away, and the bin of the bar deleted a highlight that nobody saw.
 #[test]
 fn a_panel_that_opens_closes_the_bar() {
     let ways: [(&str, Step); 3] = [
@@ -85,7 +75,6 @@ fn a_panel_that_opens_closes_the_bar() {
     }
 }
 
-/// ⇧⌘H from the open bar: the row of the panel has the focus, not the page.
 #[test]
 fn the_highlights_key_over_the_bar_gives_the_focus_to_the_panel() {
     let mut cx = TestAppContext::single();
@@ -103,7 +92,6 @@ fn the_highlights_key_over_the_bar_gives_the_focus_to_the_panel() {
     );
 }
 
-/// The bar of a selection closes too.
 #[test]
 fn a_panel_that_opens_closes_the_bar_of_a_selection() {
     let mut cx = TestAppContext::single();
@@ -116,8 +104,6 @@ fn a_panel_that_opens_closes_the_bar_of_a_selection() {
     assert!(!selection_bar(&view, vcx));
 }
 
-/// Each change of the page under the bar: the bar of the highlight of the right page goes
-/// when that page goes.
 #[test]
 fn the_bar_goes_with_the_page_of_its_highlight() {
     let ways: [(&str, Step); 6] = [
@@ -165,8 +151,6 @@ fn the_bar_goes_with_the_page_of_its_highlight() {
     }
 }
 
-/// A narrower window has one page. The bar of the highlight that stays on the page stays; the
-/// bar of the highlight of the page that goes, goes.
 #[test]
 fn a_resize_keeps_the_bar_only_with_its_highlight() {
     for (id, stays) in [("left", true), ("right", false)] {
@@ -190,7 +174,6 @@ fn a_resize_keeps_the_bar_only_with_its_highlight() {
     assert!(!selection_bar(&view, vcx));
 }
 
-/// Full screen grows the pages: the bar stays only over a page with its highlight.
 #[test]
 fn full_screen_keeps_the_bar_only_with_its_highlight() {
     let mut cx = TestAppContext::single();
@@ -208,15 +191,12 @@ fn full_screen_keeps_the_bar_only_with_its_highlight() {
     });
     assert!(shown, "the larger pages hold the highlight");
     assert!(open);
-    // The way back has the same pages as before.
     vcx.update(|window, _| window.toggle_fullscreen());
     settle(vcx);
     lay_out(&view, vcx);
     assert_eq!(bar(&view, vcx).as_deref(), Some("right"));
 }
 
-/// The text of the note editor is not lost when the page goes without a word of the user:
-/// it is stored, and the highlight that "Add note" made stays.
 #[test]
 fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
     let right = right_page_text();
@@ -256,8 +236,6 @@ fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
     );
 }
 
-/// Opens the note editor of the highlight "left", or of a new highlight that "Add note" of a
-/// selection makes, and types `text` into it.
 fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, new: bool, text: &str) {
     if new {
         update_reader(view, vcx, |r, _, cx| r.select(5..19, cx));
@@ -268,7 +246,6 @@ fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, new: b
     update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
 }
 
-/// Another book file that opens from the file manager.
 fn open_another_file(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
@@ -277,7 +254,6 @@ fn open_another_file(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) 
     assert!(read_reader(view, vcx, |r| r.model.doc.file.is_some()));
 }
 
-/// The answer of the backend to [`open_another_file`].
 fn another_file() -> ApiResult<FileOpening> {
     let book = reader_book("Frankenstein", &chapter(PROSE, 40, vec![]), 1);
     Ok(FileOpening::Outside(Box::new(OpenFile {
@@ -287,12 +263,6 @@ fn another_file() -> ApiResult<FileOpening> {
     })))
 }
 
-/// Cancel and Escape drop a text of the note editor. A press beside the editor, a turn of the
-/// page, a jump, Find, Back, the menu item "Close the Book", and each close of the book store it
-/// (`owner-data-loss-note-editor-of-the-reader-drops-a-typed-note-any`,
-/// `owner-data-loss-closing-the-book-drops-a-typed-note-any`,
-/// `owner-data-loss-menu-item-close-the-book-drops-a-typed-note-any`). The note of a highlight
-/// that "Add note" made is kept with its highlight.
 #[test]
 fn only_cancel_and_escape_drop_a_typed_note() {
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
@@ -393,9 +363,6 @@ fn only_cancel_and_escape_drop_a_typed_note() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// The app quits, or the window closes, while the note editor is open: the typed text is stored
-/// (`owner-data-loss-quit-with-the-note-editor-open-drops-the-typed-note-any`). A text that the
-/// user dropped with Escape before stays dropped.
 #[test]
 fn the_end_of_the_app_stores_the_typed_note() {
     let mut faults = Vec::new();
@@ -437,8 +404,6 @@ fn the_end_of_the_app_stores_the_typed_note() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// "Open in Notebook" over the note editor: the Notebook shows the note that the close of the
-/// book stores, not the highlight before it.
 #[test]
 fn the_notebook_that_opens_over_the_note_editor_shows_the_typed_note() {
     let mut cx = TestAppContext::single();

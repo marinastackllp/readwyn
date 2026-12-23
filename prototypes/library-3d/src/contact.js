@@ -1,13 +1,3 @@
-// Contact shadows: soft dark rectangles on the floors and tables, just around the base of each
-// thing that stands there. The baked light (src/gi.js) has texels of 3 to 10 cm, and the
-// screen-space occlusion (src/look.js) has a radius of 35 cm: neither shows the thin dark line
-// where a bookcase, a table leg, or a vase meets the surface. A real-time renderer of a game does
-// the same with decals or capsule shadows.
-//
-// Each rectangle is a quad a little larger than the base. Its shader computes the distance from
-// the base rectangle in metres and fades the shadow over a margin; all quads of a scene are one
-// mesh with one draw call. The quads write no depth and do not take part in the bake.
-
 import * as THREE from 'three';
 
 const VERT = /* glsl */ `
@@ -36,8 +26,6 @@ void main() {
   gl_FragColor = vec4(0.0, 0.0, 0.0, vParam.y * a * a);
 }`;
 
-// `rects` is a list of {x, y, z, hx, hz, margin, strength}: the centre of the base (y: the
-// surface), its half sizes, the width of the fade in metres, and the darkness at the base (0 to 1).
 export function contactLayer(rects) {
   const n = rects.length;
   const pos = new Float32Array(n * 4 * 3);
@@ -80,9 +68,6 @@ export function contactLayer(rects) {
   return m;
 }
 
-// The rectangles for the boxes of the BoxBuilders (src/geometry.js, LM.boxes) that stand on a
-// floor: a floor is the top of a box wider than 3 m in both directions. Walls get a wide, light
-// shadow (the dark corner where a wall meets the floor), furniture a narrow, darker one.
 export function boxRects(boxes) {
   const floors = new Set();
   for (const b of boxes) {

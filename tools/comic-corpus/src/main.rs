@@ -1,7 +1,3 @@
-//! `ryn-make-comics`: makes the five archives of `corpus/comics/` again, in the clone of the
-//! private repository, and prints the size of each file of the folder.
-//! `corpus/comics/README.md` there tells how.
-
 fn main() {
     let root = ryn_test_rules::tree::tool_root();
     let clone = ryn_test_rules::private::clone_folder(&root).unwrap_or_else(|error| {

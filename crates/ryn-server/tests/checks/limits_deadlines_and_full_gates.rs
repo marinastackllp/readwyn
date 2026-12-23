@@ -13,9 +13,6 @@ fn timed_out(result: &io::Result<usize>) -> bool {
         if e.kind() == io::ErrorKind::WouldBlock || e.kind() == io::ErrorKind::TimedOut)
 }
 
-/// Reads once from `stream` behind a deadline 200 ms away, on another thread, while the
-/// other end sends nothing. The result of the read, or `None` if the read did not end
-/// within 5 s.
 fn read_past_deadline<S: Read + Timeout + Send + 'static>(stream: S) -> Option<io::Result<usize>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -98,7 +95,6 @@ fn mut_a_cleared_deadline_turns_the_timeout_off_once() {
     assert_eq!(deadline.read(&mut buf).unwrap(), 1);
     let seen = timeouts.borrow().clone();
     assert_eq!(seen.len(), 2, "{seen:?}");
-    // No timeout, or on Windows the timeout that wakes the read (`limits::WAKE`).
     assert_eq!(seen[1], WAKE, "{seen:?}");
 }
 
@@ -110,12 +106,10 @@ fn mut_a_deadline_cleared_before_its_first_read_sets_no_timeout() {
     let mut buf = [0u8; 1];
     assert_eq!(deadline.read(&mut buf).unwrap(), 1);
     assert_eq!(deadline.read(&mut buf).unwrap(), 1);
-    // On Windows, only the timeout that wakes the read (`limits::WAKE`), once.
     let expected: Vec<Option<Duration>> = WAKE.into_iter().map(Some).collect();
     assert_eq!(*timeouts.borrow(), expected);
 }
 
-/// An address of the home network; the streams of a test all come from 127.0.0.1.
 fn ip(n: u8) -> IpAddr {
     IpAddr::from([192, 168, 1, n])
 }
@@ -147,8 +141,6 @@ fn mut_of_two_busiest_addresses_the_one_that_waited_longer_loses_a_connection() 
         let (client, server) = pair(&listener);
         held.push((client, gate.admit(&server, ip(n)).unwrap()));
     }
-    // 192.168.1.7 comes to a full gate. 192.168.1.5 and 192.168.1.6 have 2 waiting
-    // connections each; the oldest connection of 192.168.1.5 waited longer.
     let (mut newest, server) = pair(&listener);
     let _ticket = gate.admit(&server, ip(7)).unwrap();
     assert_eq!(gate.waiting(), 4);

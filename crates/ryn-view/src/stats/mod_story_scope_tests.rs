@@ -1,6 +1,3 @@
-//! A story is always of one library. A late reply of the story of a year of one library never
-//! fills the story of the same year of another library.
-
 use super::*;
 
 fn review(finished: u32, seconds: u64) -> YearReview {
@@ -26,15 +23,11 @@ fn the_story_of_one_library_does_not_take_the_cards_of_another() {
     let home = ryn_api::LibraryId("home".into());
     let kids = ryn_api::LibraryId("kids".into());
 
-    // A click on "2025 in books" opens the story of the library "home".
     let home_asked = state.begin_story(2025, Some(&home)).expect("a library");
 
-    // Escape closes the story at once (`LibraryWindow::close_story`), the user chooses the
-    // library "kids", and a click on "2025 in books" opens the story of that library.
     state.story = None;
     let _ = state.begin_story(2025, Some(&kids));
 
-    // The cards of "home" come back now.
     let home_cards = review(40, 400 * 3600);
     state.apply_story(home_cards.clone(), &home_asked);
 
@@ -54,7 +47,6 @@ fn all_libraries_open_the_story_of_the_current_library() {
     let home = ryn_api::LibraryId("home".into());
     let asked = state.begin_story(2025, Some(&home)).expect("a library");
     assert_eq!(asked.query.scope, StatsScope::Library(home.clone()));
-    // The years of Stats are the years of that library.
     let query = state.query(Some(&home)).expect("a scope");
     assert_eq!(query.scope, StatsScope::All);
     assert_eq!(query.years_of, Some(home.clone()));

@@ -1,13 +1,7 @@
-//! The start states of the speech checks (`tools/linux-driver/speech/tasks.json`): of each
-//! task, a check keeps only the start: the home, the commands of `ryn-check` before the app
-//! starts, the arguments of the app, and the commands of the other computer after the start.
-//! The checks do not read the other fields of an entry (the goal, the check of the result).
-
 use serde_json::Value;
 
 use crate::incus::Result;
 
-/// The areas of the tasks, with the number of tasks of each.
 pub const AREAS: &[(&str, usize)] = &[
     ("first-run", 10),
     ("adding", 10),
@@ -22,7 +16,6 @@ pub const AREAS: &[(&str, usize)] = &[
     ("stats", 5),
 ];
 
-/// The homes that a task can start from.
 pub const HOMES: &[&str] = &["empty", "base", "kobo", "kindle", "stats", "peer"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,13 +25,10 @@ pub struct Task {
     pub home: String,
     pub setup: Vec<Vec<String>>,
     pub args: Vec<String>,
-    /// Commands of `ryn-check` that the other computer runs after the app started (the
-    /// home `peer`), for example a request to pair.
     pub after_start: Vec<Vec<String>>,
 }
 
 impl Task {
-    /// The device that the home connects at the start: `kobo`, `kindle`, or none.
     pub fn device(&self) -> Option<&str> {
         match self.home.as_str() {
             "kobo" => Some("kobo"),
@@ -68,7 +58,6 @@ fn words(value: &Value, id: &str) -> Result<Vec<String>> {
         .collect()
 }
 
-/// The tasks of the file, each checked: a known area and home, and a unique ID.
 pub fn parse(json: &str) -> Result<Vec<Task>> {
     let list: Value = serde_json::from_str(json).map_err(|e| format!("tasks.json: {e}"))?;
     let mut tasks = Vec::new();
@@ -115,18 +104,13 @@ pub fn parse(json: &str) -> Result<Vec<Task>> {
     Ok(tasks)
 }
 
-/// The values of the placeholders of a task: `{home}`, `{book:TITLE}`, `{device:mount}`, and
-/// `{peer:NAME}`.
 pub struct Values<'a> {
     pub home: &'a str,
-    /// The books of the first library: (title, ID).
     pub books: &'a [(String, i64)],
     pub peer: &'a [(String, String)],
-    /// The mount point of the connected device.
     pub device: Option<&'a str>,
 }
 
-/// The word with each placeholder replaced. A placeholder without a value is an error.
 pub fn fill(word: &str, values: &Values) -> Result<String> {
     let mut out = String::new();
     let mut rest = word;
@@ -167,7 +151,6 @@ pub fn fill(word: &str, values: &Values) -> Result<String> {
                 .map(|(_, v)| v.clone())
                 .ok_or_else(|| format!("no value of the other computer: {key}"))?
         } else {
-            // Not a placeholder, for example a brace of a text.
             format!("{{{name}}}")
         };
         out.push_str(&value);

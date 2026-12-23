@@ -87,7 +87,6 @@ fn an_empty_query_finds_nothing() {
 
 #[test]
 fn the_fold_keeps_the_number_of_characters() {
-    // U+0130 lowercases to two characters: it stays as it is.
     assert_eq!(fold('\u{130}'), '\u{130}');
     assert_eq!(fold('Σ'), 'σ');
     assert_eq!(fold('A'), 'a');
@@ -95,7 +94,6 @@ fn the_fold_keeps_the_number_of_characters() {
     assert_eq!(find(&["\u{130}stanbul"], "\u{130}st").len(), 1);
 }
 
-/// The scan of [`super::find`] with the plain fold: the reference of the memo.
 fn reference_find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
     let mut matches = Vec::new();
     let Some((&first, rest)) = query.split_first() else {
@@ -128,14 +126,12 @@ fn reference_find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
 #[test]
 fn the_memo_gives_the_fold_of_every_character() {
     let mut memo = FoldMemo::new();
-    // The characters of one slot one after another, so that each evicts the one
-    // before it; then the first character of the slot again, after its eviction.
     for slot in 0..1024u32 {
         let mut first = None;
         let mut previous: Option<char> = None;
         for code in (slot..=char::MAX as u32).step_by(1024) {
             let Some(c) = char::from_u32(code) else {
-                continue; // a surrogate
+                continue;
             };
             assert_eq!(memo.fold(c), fold(c), "U+{code:04X}, first");
             assert_eq!(memo.fold(c), fold(c), "U+{code:04X}, again");
@@ -165,16 +161,11 @@ fn the_memo_gives_the_fold_of_every_character() {
 #[test]
 fn the_memoized_scan_finds_what_the_plain_scan_finds() {
     let chapters = [
-        // Tamil and CJK: caseless scripts.
         "பொன்னியின் செல்வன் ஒரு நாள் ஆடித் திங்கள் பதினெட்டாம் நாள் ஒரு",
         "天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。天地天地",
-        // Greek with the final sigma.
         "ΛΌΓΟΣ λόγος λόγοσ ΣΟΦΙΑ ςοφια σοφία Σσς ςςς",
-        // Turkish İ and ı, the Kelvin sign, and characters whose lowercase or uppercase has two
-        // characters.
         "İstanbul istanbul ISTANBUL ıi Iı K k K 273K ǅ ǆ Ǆ ẞ ß ŉ ΐ",
-        // Characters of one slot of the memo, side by side: U+0100 and U+0500, U+012A
-        // and U+212A.
+        // Characters of one slot of the memo: U+0100 and U+0500, U+012A and U+212A.
         "ĀԀāԁĀԀĀԀ ĪKīKĪK ĀĀԀԀāā",
         "VILLÉ villé ville ssss sssss abababa ÉÉÉÉ éééé",
         "",
@@ -243,7 +234,7 @@ fn the_memoized_scan_finds_what_the_plain_scan_finds() {
 #[test]
 fn snippet_cuts_at_spaces() {
     let text = chars("one two three four five six seven eight nine");
-    let m = 14..18; // "four"
+    let m = 14..18;
     let s = snippet(&text, m.start, m.end, 8);
     assert_eq!(s.text, "four");
     assert_eq!(s.before, "…three ");

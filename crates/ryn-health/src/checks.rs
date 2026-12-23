@@ -1,6 +1,3 @@
-//! The checks of Library health. The checks of details are queries on the rows of the
-//! cache; the file checks read the results that the cache keeps.
-
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -10,7 +7,6 @@ use ryn_store::HealthRow;
 
 use super::names::{OneCase, author_key, file_name_like, fold, isbn13, one_case, series_in_title};
 
-/// A cover lower than this is small (`ryn_api::health::SMALL_COVER`).
 pub(crate) const SMALL_COVER: u32 = ryn_api::health::SMALL_COVER;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -19,17 +15,14 @@ pub(crate) struct Found {
     pub detail: String,
 }
 
-/// What the file checks keep, for each book.
 #[derive(Debug, Default)]
 pub(crate) struct FileFacts {
     pub failures: Vec<(BookId, ryn_api::conversion::ConversionFailure)>,
-    /// The books whose file converted in part, with the notes of the converter.
     pub partial: Vec<(BookId, Vec<ryn_api::conversion::ConversionNote>)>,
-    /// The book, the reasons that its EPUB is broken (one per line), and DRM.
+    /// The reasons that the EPUB is broken, one per line, and whether it has DRM.
     pub checks: Vec<(BookId, Option<String>, bool)>,
 }
 
-/// The findings of every check, before the ignored and the settled ones go.
 pub(crate) fn run(
     rows: &[HealthRow],
     fields: &[DetailField],
@@ -57,8 +50,6 @@ pub(crate) fn run(
                 ),
             );
         }
-        // A cover that the user chose stays, as "Find better covers" keeps it. A cover
-        // without a recorded origin counts.
         if let Some(height) = row.cover_height
             && height < SMALL_COVER
             && !row.cover_chosen
@@ -100,8 +91,6 @@ pub(crate) fn run(
             );
         }
         let mut cases = Vec::new();
-        // A title that is a file name is not a title in one case: "Fix case" would keep
-        // the file name.
         if !file_name_like(&row.title)
             && let Some(case) = one_case(&row.title)
         {
@@ -140,8 +129,6 @@ pub(crate) fn run(
         push(Check::PartlyConverted, *book, detail);
     }
     for (book, broken, drm) in &files.checks {
-        // The finding shows the first problem, then "And 2 more problems." if the EPUB has
-        // more.
         if let Some(broken) = broken {
             let lines: Vec<&str> = broken.lines().collect();
             let detail = match lines.len() {
@@ -157,7 +144,6 @@ pub(crate) fn run(
     out
 }
 
-/// The key of `case` in the messages `core-health-title-case` and `core-health-author-case`.
 fn case_key(case: OneCase) -> &'static str {
     match case {
         OneCase::Upper => "upper",
@@ -165,7 +151,6 @@ fn case_key(case: OneCase) -> &'static str {
     }
 }
 
-/// The number of a series as the UI writes it: "2", "2.5".
 fn number(index: f64) -> String {
     format!("{index}")
 }
@@ -179,7 +164,6 @@ fn series_checks(
     duplicate_pairs: &HashSet<(u64, u64)>,
     push: &mut impl FnMut(Check, BookId, String),
 ) {
-    /// The series of a book of the list `series`: the list holds only books with a series.
     fn of(row: &HealthRow) -> &SeriesRef {
         row.series
             .as_ref()
@@ -199,7 +183,6 @@ fn series_checks(
             x.total_cmp(&y).then(a.id.0.cmp(&b.id.0))
         });
         let name = &of(books[0]).name;
-        // Gaps: the whole numbers between the lowest and the highest that no book has.
         let mut have: Vec<i64> = books
             .iter()
             .map(|b| of(b).index)
@@ -209,8 +192,7 @@ fn series_checks(
         have.dedup();
         for pair in have.windows(2) {
             if pair[1] - pair[0] > 1 {
-                // A number too large for `i64` does not come back from the cast: it gives
-                // no gap.
+                // A number too large for `i64` does not come back from the cast.
                 let Some(after) = books.iter().find(|b| of(b).index == pair[1] as f64) else {
                     continue;
                 };
@@ -231,7 +213,6 @@ fn series_checks(
                 push(Check::SeriesGap, after.id, missing);
             }
         }
-        // The same number twice, for books that are not duplicates.
         for (i, book) in books.iter().enumerate() {
             let index = of(book).index;
             if let Some(first) = books[..i].iter().find(|b| {
@@ -250,7 +231,6 @@ fn series_checks(
                 );
             }
         }
-        // A book that came out before a book with a lower number.
         let mut latest: Option<(i32, &HealthRow)> = None;
         for book in books.iter() {
             let Some(y) = book.pubdate.as_deref().and_then(year) else {
@@ -279,7 +259,6 @@ fn series_checks(
     }
 }
 
-/// The spellings of each author, by normalized name, with their books.
 pub(crate) fn spellings_of(rows: &[HealthRow]) -> HashMap<String, BTreeMap<String, Vec<BookId>>> {
     let mut by_key: HashMap<String, BTreeMap<String, Vec<BookId>>> = HashMap::new();
     let mut keys: HashMap<&str, String> = HashMap::new();
@@ -304,9 +283,6 @@ pub(crate) fn spellings_of(rows: &[HealthRow]) -> HashMap<String, BTreeMap<Strin
     by_key
 }
 
-/// The spellings of one name, the most books first. In a tie, a name in the order of
-/// reading ("Jane Austen") comes before a name in the sort order ("Austen, Jane", or
-/// "Austen| Jane" of calibre), then by name.
 pub(crate) fn ranked(names: &BTreeMap<String, Vec<BookId>>) -> Vec<(&String, &Vec<BookId>)> {
     let sort_order = |name: &str| name.contains([',', '|']);
     let mut ranked: Vec<(&String, &Vec<BookId>)> = names.iter().collect();
@@ -319,15 +295,10 @@ pub(crate) fn ranked(names: &BTreeMap<String, Vec<BookId>>) -> Vec<(&String, &Ve
     ranked
 }
 
-/// The main spelling of a name: the spelling of the most books ([`ranked`]).
 fn main_spelling(names: &BTreeMap<String, Vec<BookId>>) -> Option<&str> {
     ranked(names).first().map(|(name, _)| name.as_str())
 }
 
-/// The name that the finding of `row` names, with the spellings of that name: the first
-/// author of the book whose spelling is not the main spelling of its name. `None` if each
-/// author of the book has the main spelling, or a name with one spelling. "Use one name…"
-/// of the finding offers the same spellings.
 pub(crate) fn finding_name<'a>(
     row: &'a HealthRow,
     spellings: &'a HashMap<String, BTreeMap<String, Vec<BookId>>>,
@@ -338,8 +309,6 @@ pub(crate) fn finding_name<'a>(
     })
 }
 
-/// One finding for each book with a spelling that is not the spelling of the most books
-/// ([`finding_name`]).
 fn spellings(rows: &[HealthRow], push: &mut impl FnMut(Check, BookId, String)) {
     let spellings = spellings_of(rows);
     let mut found: Vec<(BookId, String)> = rows

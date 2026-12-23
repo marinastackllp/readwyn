@@ -39,7 +39,6 @@ fn items(plan: &WordPlan) -> Vec<&SyncItem> {
     plan.rows.iter().map(|row| &row.item).collect()
 }
 
-/// My Words after a sync from the device with the rows of `plan`.
 fn saved(plan: &WordPlan) -> Vec<StoredWord> {
     let folder = tempfile::tempdir().unwrap();
     let mut store = Store::open(

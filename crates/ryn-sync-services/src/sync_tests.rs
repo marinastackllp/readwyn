@@ -14,7 +14,6 @@ fn read(number: u32, outcome: ReadOutcome, rating: Option<u8>) -> ReadRecord {
     }
 }
 
-/// The rating of each read after `events`: the last `ReadSet` of a read wins.
 fn read_ratings(state: &ReadingState, events: &[Event]) -> Vec<(u32, Option<u8>)> {
     let mut out: Vec<(u32, Option<u8>)> =
         state.reads.iter().map(|r| (r.number, r.rating)).collect();

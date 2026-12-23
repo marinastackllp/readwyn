@@ -1,7 +1,3 @@
-//! The view state of the merge sheet (`EpubMerge.dc.html`) and the split sheet
-//! (`EpubSplit.dc.html`): what each sheet shows, and the request that its button sends.
-//! The backend makes the books (`Backend::merge_books`, `Backend::split_book`).
-
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -12,7 +8,6 @@ use ryn_api::{
 use crate::state::grouped;
 use ryn_text::text;
 
-/// A count of books: "3 books".
 fn books(count: usize) -> String {
     text!(
         "omnibus-books",
@@ -21,7 +16,6 @@ fn books(count: usize) -> String {
     )
 }
 
-/// A count of pages: "312 pages".
 fn pages(count: u64) -> String {
     text!("omnibus-pages", count = count, shown = grouped(count))
 }
@@ -58,11 +52,8 @@ impl MergeBook {
     }
 }
 
-/// The cover of the merged book: [`MergeCover::First`] by default. "Change cover" offers
-/// the cover of each book and "No cover".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MergeCover {
-    /// The cover of the first book, also after a change of the order.
     First,
     Book(BookId),
     None,
@@ -75,20 +66,12 @@ pub enum MergeText {
     Number,
 }
 
-/// The form of the merge sheet. The books come in the order of the library, and "Move up"
-/// and "Move down" change it ([`MergeForm::move_book`]). The first values: the title and
-/// the authors of `ryn_api::merge_defaults`, no series, [`MergeCover::First`], "Start each
-/// book with its cover" (`cover_pages`) on, and "Remove the merged books" (`remove_books`)
-/// off.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeForm {
-    /// The library of the books. "Merge" goes to it: book IDs belong to one library.
     pub library: LibraryId,
     pub books: Vec<MergeBook>,
-    /// The rows of the books, in the order of the sheet, for the default title.
     rows: Vec<BookRow>,
     pub title: String,
-    /// The user typed the title: a new order keeps it.
     pub title_edited: bool,
     pub authors: Vec<String>,
     pub series: String,
@@ -139,7 +122,6 @@ impl MergeForm {
         }
     }
 
-    /// Takes the typed text of a text field. A typed title stays after a new order.
     pub fn set_text(&mut self, text: MergeText, value: String) {
         match text {
             MergeText::Title => {
@@ -151,8 +133,6 @@ impl MergeForm {
         }
     }
 
-    /// Adds a typed author, without the spaces around it. A name that is empty, or that
-    /// the list has in any case, adds nothing.
     pub fn add_author(&mut self, typed: &str) {
         let name = typed.trim().to_owned();
         if !name.is_empty()
@@ -165,7 +145,6 @@ impl MergeForm {
         }
     }
 
-    /// Takes the author at `index` out of the list, if the list has it.
     pub fn remove_author(&mut self, index: usize) {
         if index < self.authors.len() {
             self.authors.remove(index);
@@ -227,7 +206,6 @@ impl MergeForm {
         text!("omnibus-merge", books = books(self.books.len()))
     }
 
-    /// The request of "Merge". A series without a number gets the number 1.
     pub fn request(&self) -> Result<MergeRequest, String> {
         let title = self.title.trim();
         if title.is_empty() {
@@ -264,15 +242,10 @@ impl MergeForm {
     }
 }
 
-/// The cover of a book of the merge, in the cover line and in its menu: "The cover of
-/// Klara and the Sun".
 pub fn cover_of(title: &str) -> String {
     text!("omnibus-cover-of", title = title)
 }
 
-/// The second line of "Merge into one book…" in the "…" menu of the selection bar.
-/// `merges` tells if the selection can merge; `count` is the number of selected books.
-/// With fewer than two books, the line asks for two or more.
 pub fn merge_line(merges: bool, count: usize) -> String {
     if merges {
         text!("omnibus-merge-line", books = books(count))
@@ -301,7 +274,6 @@ pub struct SplitRow {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SplitForm {
-    /// The library of the book. "Split" goes to it: book IDs belong to one library.
     pub library: LibraryId,
     pub book: BookId,
     pub heading: String,
@@ -313,7 +285,6 @@ pub struct SplitForm {
     pub remove_book: bool,
 }
 
-/// The entry at `entry` has entries under it: the next entry is deeper.
 fn has_entries_under(outline: &SplitOutline, entry: usize) -> bool {
     outline
         .entries
@@ -323,13 +294,7 @@ fn has_entries_under(outline: &SplitOutline, entry: usize) -> bool {
 }
 
 impl SplitForm {
-    /// The sheet for a book. The sheet checks the top-level entries that can start a
-    /// book, have entries under them, and are no front page (the cover, the title page,
-    /// or the dedication), if the book has two or more of them at different places. Else
-    /// no entry is checked, and "Split" stays off until the user checks one
-    /// (`EpubSplitNone.dc.html`): one entry alone is not checked, because a new book from
-    /// one entry is the rest of the book, not a split. The title of each new book is the
-    /// label of its entry until the user types one. "Remove the source book" is off.
+    /// One entry alone is not checked: a new book from it is the rest of the book, not a split.
     pub fn new(
         library: LibraryId,
         book: BookId,
@@ -388,15 +353,9 @@ impl SplitForm {
         entries
     }
 
-    /// The rows of the table of contents, as a tree in the order of the table. An entry with
-    /// children has a disclosure button, and its children hide until the user opens it. A
-    /// checked entry shows its number among the checked entries and the pages of its new
-    /// book (`omnibus-split-count`): its words ([`SplitOutline::words_of`]) as pages
-    /// ([`SplitOutline::pages`]).
     pub fn rows(&self) -> Vec<SplitRow> {
         let checked = self.checked_entries();
         let mut rows = Vec::new();
-        // The depth under which the rows hide: a closed entry hides its children.
         let mut hide_below: Option<u32> = None;
         for (i, e) in self.outline.entries.iter().enumerate() {
             if let Some(depth) = hide_below {
@@ -433,9 +392,6 @@ impl SplitForm {
         rows
     }
 
-    /// Checks or unchecks an entry. The user can check each entry that can start a book,
-    /// also a front page and an entry without entries under it. An entry that cannot start
-    /// a book stays off.
     pub fn toggle(&mut self, entry: usize) {
         if self
             .outline
@@ -453,10 +409,6 @@ impl SplitForm {
         }
     }
 
-    /// The line under the table if text comes before the first checked entry, which goes
-    /// into no new book: with the one top-level entry before it (`omnibus-before-entry`),
-    /// with no top-level entry before it (`omnibus-before-text`), or with several
-    /// (`omnibus-before-entries`).
     pub fn before_line(&self) -> Option<String> {
         let first = *self.checked_entries().first()?;
         let start = self.outline.entries[first].words_before;

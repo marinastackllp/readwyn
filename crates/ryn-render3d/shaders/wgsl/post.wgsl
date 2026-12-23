@@ -1,21 +1,9 @@
-// The full-screen passes: the tone map of the HDR render into the BGRA8 output, the upscale,
-// the lens, and the metering of the view. The translation of shaders/post.metal. The tone map
-// in tile memory of an Apple GPU has no counterpart: the renderer of wgpu always runs the
-// tone-map pass.
-//
-// One layout serves the fragment passes: the values, the picture, the second picture (the
-// bloom of the lens pass), and a linear sampler without mipmaps.
-
 @group(0) @binding(0) var<uniform> post: PostUniforms;
 @group(0) @binding(1) var source: texture_2d<f32>;
 @group(0) @binding(2) var source2: texture_2d<f32>;
-// filter::linear, address::clamp_to_edge, level 0.
 @group(0) @binding(3) var s_linear: sampler;
-// The multisampled HDR picture of the tone map of the samples (a layout of its own: the
-// values and this picture).
 @group(0) @binding(4) var source_samples: texture_multisampled_2d<f32>;
 
-// The Khronos PBR Neutral tone map, with a toe that keeps the hue.
 fn neutral(c0: vec3<f32>) -> vec3<f32> {
   let start = 0.8 - 0.04;
   let desaturation = 0.15;
@@ -35,13 +23,11 @@ fn neutral(c0: vec3<f32>) -> vec3<f32> {
   return mix(c, vec3<f32>(new_peak), g);
 }
 
-// The ACES filmic fit of Narkowicz.
 fn aces(x0: vec3<f32>) -> vec3<f32> {
   let x = max(x0, vec3<f32>(0.0));
   return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
 }
 
-// AgX, the same as `tone_map::agx` on the CPU.
 fn agx(color: vec3<f32>) -> vec3<f32> {
   let srgb_to_2020 = mat3x3<f32>(vec3<f32>(0.6274, 0.0691, 0.0164), vec3<f32>(0.3293, 0.9195, 0.0880),
                                  vec3<f32>(0.0433, 0.0113, 0.8956));
@@ -70,8 +56,6 @@ fn grain_hash(p: vec2<f32>) -> f32 {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-// The exposure, the white balance, the vignette, the curve, the contrast and the colour of
-// the grade, and the grain.
 fn develop(hdr: vec3<f32>, uv: vec2<f32>, pixel: vec2<f32>) -> vec3<f32> {
   let p = post;
   var c = hdr * p.params.x * p.white.rgb;
@@ -107,8 +91,6 @@ fn srgb_decode(c: vec3<f32>) -> vec3<f32> {
   return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
-// A Mitchell-Netravali (bicubic) sample of the render area of `t`: five bilinear samples
-// (see `sample_area` in shaders/post.metal).
 fn sample_area(t: texture_2d<f32>, uv: vec2<f32>, area: vec2<f32>, bilinear: bool) -> vec3<f32> {
   let size = vec2<f32>(textureDimensions(t, 0));
   let inv = 1.0 / size;
@@ -143,28 +125,20 @@ fn sample_area(t: texture_2d<f32>, uv: vec2<f32>, area: vec2<f32>, bilinear: boo
   return max(r / sum, vec3<f32>(0.0));
 }
 
-// The tone map of the HDR picture into the output; params.zw: the render area.
 @fragment
 fn tone_map_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let c = develop(sample_area(source, in.uv, post.params.zw, post.tone.z > 0.5), in.uv, in.position.xy);
   return vec4<f32>(srgb_encode(c), 1.0);
 }
 
-// The tone map of a render scale below 1: each pixel of the render area (the viewport of the
-// pass) into the same pixel of a picture, which the upscale or the lens then scales into the
-// output. It takes the place of the tone map in tile memory of Metal
-// (`tone_map_tile_fragment` in shaders/post.metal), so that the upscale interpolates the
-// tone-mapped values, as on macOS.
+// For a render scale below 1: the upscale or the lens then interpolates the tone-mapped values, as
+// on macOS.
 @fragment
 fn tone_map_area_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let hdr = textureLoad(source, vec2<i32>(in.position.xy), 0).rgb;
   return vec4<f32>(srgb_encode(develop(hdr, in.uv, in.position.xy)), 1.0);
 }
 
-// The tone map of a multisampled picture: each sample of the pixel, tone-mapped, then the
-// mean of the tone-mapped (sRGB) samples. Metal tone-maps the samples in tile memory and
-// then resolves them, so that an edge between a bright and a dark surface stays smooth; a
-// resolve of the HDR samples before the tone map draws the edge harder.
 @fragment
 fn tone_map_samples_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let p = vec2<i32>(in.position.xy);
@@ -177,14 +151,11 @@ fn tone_map_samples_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(sum / f32(n), 1.0);
 }
 
-// The upscale of the tone-mapped picture of a render scale below 1 into the output.
 @fragment
 fn upscale_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(saturate(sample_area(source, in.uv, post.params.zw, post.tone.z > 0.5)), 1.0);
 }
 
-// The first step of the bloom: the bright parts of the tone-mapped picture, at a quarter of
-// its size.
 @fragment
 fn bloom_bright_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let uv = in.uv * post.bloom.xy;
@@ -200,7 +171,6 @@ fn bloom_bright_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(sum * 0.25, 1.0);
 }
 
-// A step down the bloom chain: half the size, four bilinear samples.
 @fragment
 fn bloom_down_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let uv = in.uv * post.bloom.xy;
@@ -214,8 +184,6 @@ fn bloom_down_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(sum * 0.25, 1.0);
 }
 
-// A step up the bloom chain: a 3 × 3 tent of the smaller level, added (blending) to the
-// larger level.
 @fragment
 fn bloom_up_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let uv = in.uv * post.bloom.xy;
@@ -231,8 +199,6 @@ fn bloom_up_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   return vec4<f32>(sum / 16.0, 1.0);
 }
 
-// The place in the picture that the lens shows at `uv` of the output, for a colour of
-// `spread`.
 fn lens_uv(uv: vec2<f32>, spread: f32) -> vec2<f32> {
   let q = uv - 0.5;
   let qa = vec2<f32>(q.x * post.white.w, q.y);
@@ -241,8 +207,6 @@ fn lens_uv(uv: vec2<f32>, spread: f32) -> vec2<f32> {
   return 0.5 + q * k;
 }
 
-// The lens over the tone-mapped picture into the output, and the upscale of a render scale
-// below 1. params.zw: the render area of the picture.
 @fragment
 fn lens_fragment(in: FullscreenOut) -> @location(0) vec4<f32> {
   let area = post.params.zw;

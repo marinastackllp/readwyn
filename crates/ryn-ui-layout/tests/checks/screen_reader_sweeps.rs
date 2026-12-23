@@ -1,14 +1,3 @@
-//! The rules of the app for screen readers and for the keyboard, in the parts
-//! that no other test checks. Two sweeps hold a rule on every node of many screens: every
-//! menu has a name, and no description is so like its name that Orca drops it. The other
-//! tests check one rule each: "Selection cleared" after Clear, Shift-Tab and a click on a
-//! choice of Add author, the focus after "All N" of the genres, Space in the Highlight
-//! dialog, the remove of the book of the page, Cancel of the review of a sync, the colour
-//! button of a highlight row, the way from the search to Review changes, End in the books
-//! that only the device has, and the jump from a bookmark row. Each test checks what a
-//! screen reader hears or what a key does, in the tree for screen readers of a headless
-//! window.
-
 use crate::common;
 
 use std::collections::{HashMap, HashSet};
@@ -26,7 +15,6 @@ use ryn_ui::window::{LibraryWindow, Menu, MenuSpot};
 use ryn_view::settings::state::Tab;
 use ryn_view::state::{BookTab, Screen};
 
-/// Two books: Middlemarch and Persuasion.
 fn two() -> Fake {
     let mut books = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -36,7 +24,6 @@ fn two() -> Fake {
     books
 }
 
-/// A library window over `books`, with its tree for screen readers.
 fn open_fake(
     cx: &mut TestAppContext,
     books: Fake,
@@ -47,7 +34,6 @@ fn open_fake(
     (view, vcx)
 }
 
-/// A settings window over `backend` on `tab`, with its tree for screen readers.
 fn open_settings(
     cx: &mut TestAppContext,
     backend: Arc<dyn Backend>,
@@ -65,15 +51,12 @@ fn open_settings(
     (view, vcx)
 }
 
-/// The tree of the last frame, by id.
 fn tree(vcx: &mut VisualTestContext) -> HashMap<NodeId, Node> {
     vcx.update(|window, _| window.a11y_nodes())
         .into_iter()
         .collect()
 }
 
-/// The words of a node: its label, else its value, else the words of the labels in it,
-/// as a screen reader names a button from its contents.
 fn name(nodes: &HashMap<NodeId, Node>, node: &Node) -> String {
     if let Some(words) = node.label().or(node.value()) {
         return words.trim().to_owned();
@@ -87,12 +70,10 @@ fn name(nodes: &HashMap<NodeId, Node>, node: &Node) -> String {
         .join(" ")
 }
 
-/// The node that has the focus.
 fn focus_id(vcx: &mut VisualTestContext) -> Option<NodeId> {
     vcx.update(|window, _| window.a11y_focus())
 }
 
-/// The focused node: its role and its name.
 fn focused(vcx: &mut VisualTestContext) -> Option<(Role, String)> {
     let nodes = tree(vcx);
     let focus = focus_id(vcx)?;
@@ -100,21 +81,17 @@ fn focused(vcx: &mut VisualTestContext) -> Option<(Role, String)> {
     Some((node.role(), name(&nodes, node)))
 }
 
-/// The focused node itself.
 fn focused_node(vcx: &mut VisualTestContext) -> Option<Node> {
     let nodes = tree(vcx);
     let focus = focus_id(vcx)?;
     nodes.get(&focus).cloned()
 }
 
-/// Presses `key` and draws again.
 fn press(vcx: &mut VisualTestContext, key: &str) {
     vcx.simulate_keystrokes(key);
     settle(vcx);
 }
 
-/// Presses `key` until the focused node is one that `want` takes, at most `most` times.
-/// True at once if the focused node already is one. False if no press reached one.
 fn key_to(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -130,7 +107,6 @@ fn key_to(
     focused(vcx).is_some_and(|(role, name)| want(role, &name))
 }
 
-/// The ids of the nodes in the node `id`, not the node itself.
 fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> HashSet<NodeId> {
     let mut found = HashSet::new();
     let mut open: Vec<NodeId> = nodes
@@ -148,8 +124,6 @@ fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> HashSet<NodeId> {
     found
 }
 
-/// Each name that a screen reader speaks as it shows: a named node that is live, or that
-/// is in a live node and does not turn it off.
 fn said(vcx: &mut VisualTestContext) -> Vec<String> {
     fn walk(nodes: &HashMap<NodeId, Node>, id: NodeId, live: bool, out: &mut Vec<String>) {
         let Some(node) = nodes.get(&id) else {
@@ -178,10 +152,6 @@ fn said(vcx: &mut VisualTestContext) -> Vec<String> {
     out
 }
 
-// The sweep of the menus.
-
-/// The menus of the last frame that have no name, as "<where>: <items>". "<where>: no
-/// menu" if the frame shows no menu: the step did not open one.
 fn unnamed_menus(vcx: &mut VisualTestContext, at: &str) -> Vec<String> {
     let nodes = tree(vcx);
     let menus: Vec<&Node> = nodes.values().filter(|n| n.role() == Role::Menu).collect();
@@ -195,8 +165,6 @@ fn unnamed_menus(vcx: &mut VisualTestContext, at: &str) -> Vec<String> {
         .collect()
 }
 
-/// Opens each menu of `menus` in the library window `view`, one at a time, and returns the
-/// menus without a name.
 fn sweep_window_menus(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -237,7 +205,6 @@ fn counts() -> SyncCounts {
     }
 }
 
-/// A Kobo with Middlemarch on it, 8 changes from it and 5 to it.
 fn with_kobo(mut fake: Fake) -> Fake {
     fake.devices = vec![kobo()];
     fake.contents = Some(DeviceContents {
@@ -248,10 +215,6 @@ fn with_kobo(mut fake: Fake) -> Fake {
     fake
 }
 
-/// Line 447: every menu has a name. Each menu of the library screen (Libraries, Sort, the
-/// device card, "Add books", the menu key on a book, a right click on a book), of Status,
-/// Add to shelf, and "…" of the selection bar, of the page of a book, of its Highlights
-/// tab, of the Notebook, and of Edit details.
 #[test]
 fn every_menu_of_the_library_window_has_a_name() {
     let mut found = Vec::new();
@@ -344,7 +307,6 @@ fn every_menu_of_the_library_window_has_a_name() {
         ));
         update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
         update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-        // The language and the identifiers are under "More details".
         update(&view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
         settle(vcx);
         found.extend(sweep_window_menus(
@@ -359,8 +321,6 @@ fn every_menu_of_the_library_window_has_a_name() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-/// The reader of a chapter of Middlemarch with `highlights`, laid out in full, over
-/// `backend`, with the tree for screen readers.
 fn open_reader_with(
     cx: &mut TestAppContext,
     mut backend: Fake,
@@ -395,7 +355,6 @@ fn voice(id: &str, name: &str) -> VoiceOption {
     }
 }
 
-/// A highlight of Middlemarch at `start..end` of its one chapter, placed in the reader.
 fn placed(start: u32, end: u32) -> PlacedHighlight {
     PlacedHighlight {
         id: "h".into(),
@@ -406,9 +365,6 @@ fn placed(start: u32, end: u32) -> PlacedHighlight {
     }
 }
 
-/// Line 447: every menu has a name. Each menu of the reader: the menu of the word and of the
-/// highlight at the caret, the speed and the voice of the player bar, Page turn of the panel
-/// Text, and Export of the tab Highlights.
 #[test]
 fn every_menu_of_the_reader_has_a_name() {
     let mut cx = TestAppContext::single();
@@ -483,8 +439,6 @@ fn every_menu_of_the_reader_has_a_name() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-/// Line 447: every menu has a name. Each menu of Settings › Reading: Font, Page turn, and
-/// "Another language…" of Speak.
 #[test]
 fn every_menu_of_settings_has_a_name() {
     use ryn_ui::settings::SettingsMenu;
@@ -520,10 +474,6 @@ fn every_menu_of_settings_has_a_name() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-// The sweep of the progress bars.
-
-/// The progress bars of the last frame that have no name, as "<where>: <value>". "<where>:
-/// no progress bar" if the frame shows no bar: the step did not show one.
 fn unnamed_bars(vcx: &mut VisualTestContext, at: &str) -> Vec<String> {
     let nodes = tree(vcx);
     let bars: Vec<&Node> = nodes
@@ -544,9 +494,6 @@ fn unnamed_bars(vcx: &mut VisualTestContext, at: &str) -> Vec<String> {
         .collect()
 }
 
-/// Line 540: each progress bar has a name that says what goes on. An unnamed bar made Orca
-/// say a bare "34 percent" at each change. The bar of the notice of an import, and the bar
-/// of the download of a dictionary in Settings › Reading.
 #[test]
 fn every_progress_bar_has_a_name() {
     let mut found = Vec::new();
@@ -595,8 +542,6 @@ fn every_progress_bar_has_a_name() {
         }];
         let (_view, vcx) = open_settings(&mut cx, Arc::new(backend), Tab::Reading);
         found.extend(unnamed_bars(vcx, "the download of a dictionary"));
-        // The bar says what goes on, as the bar of Look Up does: the line beside it says
-        // only the bytes.
         let nodes = tree(vcx);
         if !nodes.values().any(|n| {
             n.role() == Role::ProgressIndicator
@@ -611,12 +556,6 @@ fn every_progress_bar_has_a_name() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-// The sweep of the descriptions.
-
-/// How alike two texts are, from 0 to 1, without regard to case: twice the characters of
-/// the longest common blocks, found again on each side of a block, over the characters of
-/// both texts. Orca 46 compares the name and the description of a control in this way, and
-/// leaves out a description at 0.5 or more (`robots_r12_library.rs`).
 fn similarity(a: &str, b: &str) -> f64 {
     fn matching(a: &[char], b: &[char]) -> usize {
         let (mut best, mut at_a, mut at_b) = (0, 0, 0);
@@ -644,9 +583,6 @@ fn similarity(a: &str, b: &str) -> f64 {
     2.0 * matching(&a, &b) as f64 / (a.len() + b.len()) as f64
 }
 
-/// The focusable nodes of the last frame whose description is as like their name as 0.5
-/// or more, as "<where>: <name> / <description>: <likeness>". The count of the focusable
-/// nodes with a description goes to `checked`.
 fn alike_descriptions(vcx: &mut VisualTestContext, at: &str, checked: &mut usize) -> Vec<String> {
     let nodes = tree(vcx);
     let mut found = Vec::new();
@@ -667,9 +603,6 @@ fn alike_descriptions(vcx: &mut VisualTestContext, at: &str, checked: &mut usize
     found
 }
 
-/// Line 564: Orca 46 drops a description whose likeness to the name is 0.5 or more. No
-/// focusable node of the library, of the tabs Overview and Details of the page of a book,
-/// of the reader, or of a tab of Settings has such a description.
 #[test]
 fn no_description_is_as_like_its_name_as_orca_drops_it() {
     assert!(
@@ -709,11 +642,6 @@ fn no_description_is_as_like_its_name_as_orca_drops_it() {
     assert!(found.is_empty(), "{found:#?}");
 }
 
-// The single rules.
-
-/// Line 366: a change that removes something in silence (Escape or Clear that drops the
-/// selection) says so in a live status of its own. Return on Clear of the selection bar
-/// says "Selection cleared".
 #[test]
 fn clear_of_the_selection_bar_says_selection_cleared() {
     let mut cx = TestAppContext::single();
@@ -746,8 +674,6 @@ fn clear_of_the_selection_bar_says_selection_cleared() {
     );
 }
 
-/// The sheet Edit details of Middlemarch, in a library whose authors are George Eliot and
-/// Mira Okafor.
 fn open_edit(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut books = two();
     books.facets.authors = vec![
@@ -767,7 +693,6 @@ fn open_edit(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTest
     (view, vcx)
 }
 
-/// The authors of the form of Edit details.
 fn form_authors(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(vcx, |v, _| {
         v.edit_form()
@@ -777,9 +702,6 @@ fn form_authors(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Ve
     })
 }
 
-/// Line 381: a text field whose typed value is used only on Return also takes the value
-/// when Tab or Shift-Tab leaves it, and says the change. Shift-Tab out of Add author adds
-/// the typed name and leaves the field.
 #[test]
 fn shift_tab_out_of_add_author_adds_the_typed_name_and_leaves_the_field() {
     let mut cx = TestAppContext::single();
@@ -811,9 +733,6 @@ fn shift_tab_out_of_add_author_adds_the_typed_name_and_leaves_the_field() {
     assert_ne!(focus_id(vcx), field, "the focus left the field");
 }
 
-/// Line 381: the field does not use the blur for the typed value, because a click on a
-/// choice of its menu moves the focus first. A click on Mira Okafor in the menu of "Mir"
-/// adds Mira Okafor, and not "Mir".
 #[test]
 fn a_click_on_a_choice_of_add_author_adds_the_choice_and_not_the_typed_text() {
     use gpui::Focusable;
@@ -849,9 +768,6 @@ fn a_click_on_a_choice_of_add_author_adds_the_choice_and_not_the_typed_text() {
     assert!(!authors.iter().any(|a| a == "Mir"), "{authors:?}");
 }
 
-/// Line 386: a control that removes itself when pressed ('Show all N shelves', 'All N')
-/// gives the focus to the first item that it showed. Return on "All 8" of the genres gives
-/// the focus to the seventh genre.
 #[test]
 fn all_n_of_the_genres_gives_the_focus_to_the_first_genre_that_it_showed() {
     let mut cx = TestAppContext::single();
@@ -890,9 +806,6 @@ fn all_n_of_the_genres_gives_the_focus_to_the_first_genre_that_it_showed() {
     );
 }
 
-/// Line 407: a popover over the page that has buttons (each form of the Highlight dialog)
-/// takes Space for itself: no key of the page acts on the page behind it. Space on the
-/// colour of the dialog and in the field of its note keeps the dialog and the spread.
 #[test]
 fn space_in_each_form_of_the_highlight_dialog_keeps_the_dialog_and_the_page() {
     let mut cx = TestAppContext::single();
@@ -931,7 +844,6 @@ fn space_in_each_form_of_the_highlight_dialog_keeps_the_dialog_and_the_page() {
     assert_eq!(after, spread, "Space in the note turned the page");
 }
 
-/// A backend whose books can be removed: the fake of `common` refuses a remove.
 struct Removing {
     details: Mutex<Vec<BookDetail>>,
 }
@@ -976,9 +888,6 @@ impl ryn_api::PartialBackend for Removing {
     }
 }
 
-/// Line 431: if the book of a sheet or an alert is gone ("Remove book"), the focus goes to
-/// the books of the library. "Remove book" of the alert of the page of Middlemarch leaves
-/// the page of the removed book for the library.
 #[test]
 fn remove_book_of_the_page_of_a_book_does_not_stay_on_the_gone_book() {
     let mut cx = TestAppContext::single();
@@ -1023,8 +932,6 @@ fn remove_book_of_the_page_of_a_book_does_not_stay_on_the_gone_book() {
     );
 }
 
-/// A Kobo with changes: the sidebar shows "Review changes", and its review has one change
-/// of the progress of Middlemarch.
 fn sync_fake() -> Fake {
     let mut fake = with_kobo(two());
     fake.sync = Some(SyncPreview {
@@ -1054,9 +961,6 @@ fn sync_fake() -> Fake {
     fake
 }
 
-/// Line 493: a sheet that a button opens gives the focus back to that button on Cancel;
-/// the app does not move the focus to another control before the sheet opens or as it
-/// closes. Cancel of the review that "Review changes" opened.
 #[test]
 fn cancel_of_the_review_gives_the_focus_back_and_the_focus_goes_nowhere_else() {
     let mut cx = TestAppContext::single();
@@ -1108,7 +1012,6 @@ fn cancel_of_the_review_gives_the_focus_back_and_the_focus_goes_nowhere_else() {
     assert!(elsewhere.is_empty(), "the focus went to {elsewhere:?}");
 }
 
-/// The page of Middlemarch on its Highlights tab, with two highlights.
 fn open_highlights_tab(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
     let mut later = highlight("gulls", "Chapter 1");
@@ -1127,8 +1030,6 @@ fn open_highlights_tab(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut 
     (view, vcx)
 }
 
-/// Line 569: a menu button of a highlight row ("Colour: Yellow") names its highlight and
-/// says whether its menu is open.
 #[test]
 fn the_colour_button_of_a_highlight_row_names_its_highlight_and_says_open() {
     let mut cx = TestAppContext::single();
@@ -1152,8 +1053,6 @@ fn the_colour_button_of_a_highlight_row_names_its_highlight_and_says_open() {
     assert_eq!(nodes.get(&id).and_then(|n| n.is_expanded()), Some(true));
 }
 
-/// Line 569: a menu button of a highlight row names its count and says whether its menu
-/// is open. Export of the Highlights tab says "Export 2 highlights", as its menu does.
 #[test]
 fn the_export_button_of_the_highlights_tab_names_its_count_and_says_open() {
     let mut cx = TestAppContext::single();
@@ -1176,8 +1075,6 @@ fn the_export_button_of_the_highlights_tab_names_its_count_and_says_open() {
     assert_eq!(nodes.get(&id).and_then(|n| n.is_expanded()), Some(true));
 }
 
-/// Line 571: from the search, Review changes is three Shift+Tab away: Settings, "…" of the
-/// device card, Review changes.
 #[test]
 fn three_shift_tabs_from_the_search_reach_review_changes_through_settings() {
     let mut cx = TestAppContext::single();
@@ -1213,9 +1110,6 @@ fn device_book(title: &str, author: &str, path: &str) -> DeviceBookInfo {
     }
 }
 
-/// Line 335 and line 364: End goes to the last item of a list of rows, and the text of a row
-/// is one label with the drawn texts hidden. End in the books that only the device has
-/// goes to the last book, and no row holds a drawn text.
 #[test]
 fn end_in_the_books_only_on_the_device_goes_to_the_last_and_the_rows_hide_their_texts() {
     let mut cx = TestAppContext::single();
@@ -1286,9 +1180,6 @@ fn end_in_the_books_only_on_the_device_goes_to_the_last_and_the_rows_hide_their_
     }
 }
 
-/// The reader of a long chapter of Middlemarch with a bookmark in the middle of the
-/// chapter, where its second entry of the contents starts. The chapter is laid out in
-/// full.
 fn open_marked(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, u32) {
     let chapter = chapter(PROSE, 40, vec![]);
     let middle = chapter.length / 2;
@@ -1314,7 +1205,6 @@ fn open_marked(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTe
     (view, vcx, middle)
 }
 
-/// Draws until the chapter is laid out in full.
 fn lay_out(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     for _ in 0..20_000 {
         if read_reader(view, vcx, |r| r.layout(0).is_some_and(|l| l.complete)) {
@@ -1327,16 +1217,12 @@ fn lay_out(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     panic!("the chapter is not laid out");
 }
 
-/// The caret of the page: the caret of the screen reader of the model (a chapter and an
-/// offset), the words of the run that holds the caret of the document, and the place of
-/// the caret in that run.
 #[derive(Debug, PartialEq)]
 struct PageCaret {
     model: Option<(u32, u32)>,
     run: Option<(String, usize)>,
 }
 
-/// The caret of the page now.
 fn page_caret(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> PageCaret {
     let model = read_reader(view, vcx, |r| r.model.place.a11y_caret);
     let nodes = tree(vcx);
@@ -1351,8 +1237,6 @@ fn page_caret(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Page
     PageCaret { model, run }
 }
 
-/// Opens the contents panel on `tab` and presses Tab to the row whose name starts with
-/// `start`, then jumps with `jump` in one frame. The page has the focus in that frame.
 fn jump_from_row(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -1385,10 +1269,6 @@ fn jump_from_row(
     lay_out(view, vcx);
 }
 
-/// Line 532 and line 178: a jump from the contents panel (a chapter or a bookmark) gives
-/// the focus to the page in the frame of the jump, and the caret of the document is at the
-/// start of the spread after a jump. A bookmark and the chapter that start at the same
-/// place put the same caret.
 #[test]
 fn a_jump_from_a_bookmark_row_puts_the_caret_as_a_jump_from_a_chapter() {
     use ryn_ui::reader::bookmarks::ContentsTab;

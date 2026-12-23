@@ -10,6 +10,9 @@ fn a_title_folds_case_accents_punctuation_articles_and_the_subtitle() {
     assert_eq!(title_key("Les Misérables", Some("fra")), "miserables");
     assert_eq!(title_key("Les Misérables", None), "les miserables");
     assert_eq!(title_key("Der Prozess", Some("deu")), "prozess");
+    for title in ["L'Étranger", "L’Étranger", "LʼÉtranger", "L‘Étranger"] {
+        assert_eq!(title_key(title, Some("fra")), "etranger", "{title}");
+    }
     assert_eq!(title_key("A", None), "a");
     assert_eq!(title_key("Don’t Look Now", None), "dont look now");
     assert_eq!(title_key("Don't look now!", None), "dont look now");
@@ -80,7 +83,6 @@ fn a_series_name_whose_lowercase_has_another_length_is_found() {
             index: 2.0,
         })
     );
-    // The Kelvin sign: 3 bytes, and its lowercase form has 1 byte.
     assert_eq!(
         series_in_title("Foo (\u{212A}\u{212A} book 2)").map(|s| s.index),
         Some(2.0)

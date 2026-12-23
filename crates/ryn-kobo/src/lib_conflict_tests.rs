@@ -1,6 +1,3 @@
-//! A write that meets a row of the database that is there already is a conflict: the plan
-//! of the sync is out of date. It is no fault of the computer.
-
 use super::*;
 
 #[test]

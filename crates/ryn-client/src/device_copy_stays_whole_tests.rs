@@ -1,12 +1,6 @@
-//! The copy of an e-reader in the cache under a fault of the computer: it never makes its
-//! root or a folder above the cache root again, an error of a path of this Mac gives the
-//! fault of the Mac and never a fault of the e-reader, a copy that is not whole goes to no
-//! server, and a copy of a second copy of the app that runs stays.
-
 use super::device_write_back_bounds_its_downloads_tests::kobo_copy;
 use super::*;
 
-/// A Kobo at `base/media/KOBOeReader` with its version file.
 fn kobo_mount(base: &Path) -> PathBuf {
     let mount = base.join("media/KOBOeReader");
     fs::create_dir_all(mount.join(".kobo")).unwrap();
@@ -18,7 +12,6 @@ fn kobo_mount(base: &Path) -> PathBuf {
 fn a_folder_of_a_copy_whose_root_is_gone_is_not_made_again() {
     let base = tempfile::tempdir().unwrap();
     let copy = kobo_copy(base.path());
-    // The cache folder went away while this Mac copied the e-reader.
     fs::rename(base.path().join("copies"), base.path().join("away")).unwrap();
 
     let error = copy.make_copy_folder(&copy.root.join("Books")).unwrap_err();
@@ -72,8 +65,6 @@ fn an_error_of_a_path_of_this_mac_is_a_fault_of_the_mac() {
     let missing = io(&gone, std::io::Error::from(std::io::ErrorKind::NotFound));
     let in_there = io(&there, eio());
 
-    // A disk error that the system names stays a disk error, also in a folder that is gone;
-    // a missing file in a folder that is gone is the folder that is gone.
     assert_eq!(in_gone.message, Fault::DiskError.message());
     assert_eq!(missing.message, Fault::FolderGone.message());
     assert_eq!(in_there.message, Fault::DiskError.message());
@@ -84,7 +75,6 @@ fn an_error_of_a_path_of_this_mac_is_a_fault_of_the_mac() {
 fn a_copy_never_makes_a_folder_above_the_cache_root() {
     let base = tempfile::tempdir().unwrap();
     let mount = kobo_mount(base.path());
-    // The home of the user is gone: the folder above the cache root.
     let home = base.path().join("home");
     let copies = home.join(".cache/readwyn/Device copies");
 
@@ -102,11 +92,9 @@ fn a_copy_keeps_the_copy_of_a_process_that_runs_and_removes_the_others() {
     let base = tempfile::tempdir().unwrap();
     let mount = kobo_mount(base.path());
     let copies = base.path().join("cache/Device copies");
-    // The copy of a process that runs: this process stands for a second copy of the app.
     let running = copies.join(format!("{}-other", std::process::id()));
-    // A process ID above the limit of Linux and macOS: the process no longer runs.
+    // A process ID above the limit of Linux and macOS.
     let stopped = copies.join("99999999-left");
-    // A folder without a process in its name.
     let older = copies.join("0123456789abcdef");
     for folder in [&running, &stopped, &older] {
         fs::create_dir_all(folder.join("KOBOeReader/.kobo")).unwrap();
@@ -131,7 +119,6 @@ fn a_read_error_of_a_staged_file_is_a_fault_of_the_mac() {
     let base = tempfile::tempdir().unwrap();
     let staged = base.path().join("staged");
     fs::write(&staged, b"a book").unwrap();
-    // A handle that cannot read: each read fails.
     let mut source = fs::OpenOptions::new().write(true).open(&staged).unwrap();
     let mut file = fs::File::create(base.path().join("on the e-reader")).unwrap();
     let mut read_error = None;

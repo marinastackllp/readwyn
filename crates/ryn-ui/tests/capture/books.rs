@@ -1,10 +1,5 @@
-//! The sample books of the capture screens: the rows of the library for each screen, and
-//! the details of a book. `covers.rs` gives their covers.
-
 use super::*;
 
-/// The books of the sample library: the title, the author, and the percent read. Walden
-/// has no cover in `covers.rs`, so the app draws its cover.
 pub(crate) const BOOKS: [(&str, &str, Option<f32>); 12] = [
     ("Middlemarch", "George Eliot", Some(22.3)),
     (
@@ -38,7 +33,6 @@ pub(crate) const PARAGRAPHS: [&str; 4] = [
     "However, Dorothea was crying, and if she had been required to state the cause, she could only have done so in some such general words as I have already used.",
 ];
 
-/// The books that arrived on `ImportProgress.dc.html`.
 pub(crate) const IMPORTED: [&str; 6] = [
     "Middlemarch",
     "Persuasion",
@@ -51,15 +45,10 @@ pub(crate) const IMPORTED: [&str; 6] = [
 pub(crate) const LONG_TITLE: &str =
     "Middlemarch: A Study of Provincial Life, with an Introduction and Notes by the Editor";
 
-/// The books that came in on `LibraryAdded.dc.html`.
 pub(crate) const ADDED: [BookId; 2] = [BookId(101), BookId(102)];
 
-/// The comic that came in on `ComicImportError.dc.html`.
 pub(crate) const ADDED_COMIC: BookId = BookId(103);
 
-/// The books that a screen adds to the 412 of the sample library, and to its 124 to
-/// read: the two books of `LibraryAdded.dc.html` and the comic of
-/// `ComicImportError.dc.html`.
 pub(crate) fn added_count(screen: &str) -> u32 {
     match screen {
         "added" => 2,
@@ -68,28 +57,19 @@ pub(crate) fn added_count(screen: &str) -> u32 {
     }
 }
 
-/// The server ID of Sid’s iMac in the server screens: the pin that refused the device at
-/// its address (`PairWrongServer`, `PairForgetServer`).
 pub(crate) const SAMPLE_SERVER_ID: &str = "5f3c9a1e7b2d4c6f8a0e1b3d5c7f9a2e";
 
-/// The section of Middlemarch in the 3D library on `BookDetails.dc.html` and
-/// `EditDetailsSection.dc.html`: Literary fiction, from the genres and tags.
 pub(crate) const MIDDLEMARCH_SECTION: BookSection = BookSection {
     automatic: Genre::LiteraryFiction,
     chosen: None,
 };
 
-/// The description of Middlemarch on `Book.dc.html`, and on the book page behind the
-/// sheets of `EditDetails*.dc.html` and `CoversFetch*.dc.html`.
 pub(crate) const MIDDLEMARCH_DESCRIPTION: &str = "A provincial town, a young idealist who marries the wrong scholar, and a doctor who means to reform medicine. Eliot follows a whole community through the years before the Reform Act, and asks how much one ordinary life can change.";
 
-/// The time read ("~7 h") and the time left of Middlemarch on `Book.dc.html`.
 pub(crate) const MIDDLEMARCH_TIME_SPENT: u64 = 27_600;
 
 pub(crate) const MIDDLEMARCH_TIME_LEFT: u64 = 97_200;
 
-/// The reading history of Middlemarch on `Book.dc.html`: "Finished · 12 Mar – 30 May
-/// 2019" and "Reading now · Since 2 Oct 2026".
 pub(crate) fn middlemarch_reads() -> Vec<ReadRecord> {
     let day = |text: &str| Timestamp::parse_rfc3339(text).unwrap();
     vec![
@@ -149,7 +129,6 @@ pub(crate) fn rows_for(screen: &str) -> Vec<BookRow> {
     if matches!(screen, "added" | "comic-import-error") {
         added_sample(&mut rows);
     }
-    // The two books that came in on `LibraryAdded.dc.html`, newest first.
     if screen == "added" {
         for (id, title) in [(ADDED[0], "Silas Marner"), (ADDED[1], "Adam Bede")]
             .into_iter()
@@ -171,8 +150,6 @@ pub(crate) fn rows_for(screen: &str) -> Vec<BookRow> {
             rows.insert(0, book);
         }
     }
-    // `ComicImportError.dc.html`: the comic came in new, and the library has no other
-    // comic.
     if screen == "comic-import-error" {
         let mut comic = rows[0].clone();
         comic.id = ADDED_COMIC;
@@ -183,7 +160,6 @@ pub(crate) fn rows_for(screen: &str) -> Vec<BookRow> {
     if comics::is_comic_screen(screen) {
         comics::comic_rows(&mut rows);
     }
-    // `LibrarySelectList.dc.html` shows the list of `LibraryList.dc.html`.
     if matches!(
         screen,
         "library-list" | "library-list-on-device" | "select-list"
@@ -193,9 +169,6 @@ pub(crate) fn rows_for(screen: &str) -> Vec<BookRow> {
     rows
 }
 
-/// The grid of `LibraryAdded.dc.html` and `ComicImportError.dc.html` after the books that
-/// came in, by the date added, newest first: two rows of 6 tiles with the two new books
-/// (one row and 5 tiles with the new comic). Persuasion and Walden are not on it.
 pub(crate) const ADDED_ORDER: [&str; 10] = [
     "Tomorrow, and Tomorrow, and Tomorrow",
     "பொன்னியின் செல்வன்",
@@ -209,8 +182,6 @@ pub(crate) const ADDED_ORDER: [&str; 10] = [
     "The Remains of the Day",
 ];
 
-/// The books of the grid of `LibraryAdded.dc.html`, in [`ADDED_ORDER`], each added a day
-/// before the one before it.
 fn added_sample(rows: &mut Vec<BookRow>) {
     const DAY: i64 = 86_400_000;
     rows.retain(|r| ADDED_ORDER.contains(&r.title.as_str()));
@@ -221,8 +192,6 @@ fn added_sample(rows: &mut Vec<BookRow>) {
     }
 }
 
-/// The ratings and the dates of `LibraryList.dc.html` and `LibraryListOnDevice.dc.html`,
-/// in the order of the list: by the last read, newest first.
 fn list_sample(rows: &mut Vec<BookRow>) {
     const DAY: i64 = 86_400_000;
     let day = |text: &str| Timestamp::parse_rfc3339(&format!("{text}T10:00:00Z")).unwrap();
@@ -250,7 +219,6 @@ fn list_sample(rows: &mut Vec<BookRow>) {
         row.last_read = last_read;
         row.date_added = day(added);
     }
-    // Persuasion and Walden, without a last read, after Klara and the Sun.
     if let Some(at) = rows.iter().position(|r| r.title == "Persuasion") {
         let persuasion = rows.remove(at);
         let klara = rows
@@ -261,8 +229,6 @@ fn list_sample(rows: &mut Vec<BookRow>) {
     }
 }
 
-/// The status and the percent of a sample book. The screens `library` and
-/// `library-strips` show the strips of `Library.dc.html` and `LibraryStrips.dc.html`.
 fn strip_sample(
     screen: &str,
     title: &str,
@@ -270,12 +236,6 @@ fn strip_sample(
 ) -> (Option<ReadingStatus>, Option<f32>) {
     use ReadingStatus::*;
     let reading = (percent.map(|_| CurrentlyReading), percent);
-    // The list, the books on the Kobo, the menu of "Add books", and the menu of a book have
-    // the statuses of `Library.dc.html` (`LibraryList.dc.html`, `LibraryOnDevice.dc.html`,
-    // `LibraryListOnDevice.dc.html`, `LibraryAddMenu.dc.html`, `LibraryBookMenu.dc.html`,
-    // `LibraryBookMenuKey.dc.html`), and so have the toasts over the library
-    // (`LibraryToastStack.dc.html`, `LibraryRemoveUndo.dc.html`, `LibraryAddProgress.dc.html`,
-    // `LibraryOfflineRefused.dc.html`).
     let screen = match screen {
         "library-list"
         | "library-on-device"
@@ -458,8 +418,6 @@ pub(crate) fn stress_detail(
     Some(detail)
 }
 
-/// The sample spine image of `EditDetailsSpine.dc.html`, 96 × 480: the board shows the same
-/// PNG.
 pub(crate) fn sample_spine(origin: SpineOrigin) -> SpinePreview {
     SpinePreview {
         bytes: include_bytes!("spine-middlemarch.png").to_vec(),
@@ -470,8 +428,6 @@ pub(crate) fn sample_spine(origin: SpineOrigin) -> SpinePreview {
     }
 }
 
-/// The books of the 3D library of the boards (`Library3d*.dc.html`): the books of the
-/// samples, among generated books of every genre.
 pub(crate) fn design_books_3d(count: usize) -> Vec<Library3dBook> {
     let book = |id: u64, title: &str, author: &str, genre: Genre| Library3dBook {
         language: None,

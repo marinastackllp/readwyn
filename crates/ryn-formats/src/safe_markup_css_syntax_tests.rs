@@ -1,6 +1,3 @@
-//! The cleaner reads CSS in the same tokens as a reading system, so no text of a book
-//! hides a remote URL from it.
-
 use super::*;
 
 const REMOTE: &str = "q{background:url(http://zoo.invalid/x.png)}";
@@ -17,7 +14,6 @@ fn a_string_ends_at_each_line_break_of_css() {
         format!("p{{content:\"x\u{C}}}{REMOTE}"),
         format!("p{{content:\"x\r\n}}{REMOTE}"),
         "q{background:\\75\r\nrl(http://zoo.invalid/x.png)}".to_owned(),
-        // The white space after a hexadecimal escape and an escaped line break end no string.
         format!("p{{content:\"\\75\n\"}}{REMOTE}"),
         format!("p{{content:\"\\75\r\n\"}}{REMOTE}"),
         format!("p{{content:\"x\\\r\n\"}}{REMOTE}"),
@@ -36,7 +32,6 @@ fn a_url_without_quotes_ends_at_its_first_bracket() {
         "p{background:url( a(b)}",
         "p{background:url(a\\)'b)}",
         "<!--url(a'b)",
-        // These are no URL: a number with a unit, and a name after `#`, before a bracket.
         "p{x:1url(a'b) ')}",
         "p{x:#url(a'b) ')}",
         "p{x:-1.5e3url(a'b) ')}",
@@ -69,7 +64,6 @@ fn a_style_attribute_splits_as_css_does() {
         "quotes:'\\'; y:';background:url(http://zoo.invalid/x.png)",
         "/*'*/quotes:'; y:';background:url(http://zoo.invalid/x.png)",
         "background:url(a'b);background:url(http://zoo.invalid/x.png)",
-        // An XML parser reads a line break of an attribute as a space.
         "a:'x\n';background:url(http://zoo.invalid/x.png);b:'y'",
         "a:'x\r\n';background:url(http://zoo.invalid/x.png);b:'y'",
         "a:'x\r';background:url(http://zoo.invalid/x.png);b:'y'",
@@ -84,7 +78,6 @@ fn a_style_attribute_splits_as_css_does() {
         ),
         "quotes: '\\'; y:'; color: red"
     );
-    // The declarations that stay must not join to other tokens.
     let joined = "a:'x\n;behavior:x;b:';background:url(http://zoo.invalid/x.png)";
     assert_eq!(clean_declarations(joined, None), "");
     let fill = "<rect fill=\"'x\n' url(http://zoo.invalid/x.png) 'y'\"/>";
@@ -172,7 +165,6 @@ fn an_import_of_a_bare_word_loads_no_remote_url() {
     );
     let safe = "@import b.css;@import ;@import \"b.css\" screen;p{color:red}";
     assert_eq!(clean_css(safe, "a.css"), safe);
-    // A read of each word again up to its end would take hours.
     let long = "@import:".repeat(200_000);
     assert_eq!(clean_css(&long, "a.css"), long);
 }

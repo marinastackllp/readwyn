@@ -1,45 +1,25 @@
-//! Settings › Libraries: the libraries with their figures, their order, and their
-//! actions, the note on storage, and the command-line program on a Mac
-//! (`SettingsLibraries.dc.html`, `SettingsLibrariesDelete.dc.html`,
-//! `SettingsLibrariesCommandLine.dc.html`, `SettingsLibrariesCommandLineStore.dc.html`). The
-//! space of each library is in Settings › 3D library (`library3d.rs`), and the reading
-//! services have their own tab (`reading_services.rs`).
-
 use ryn_api::{Job, LibraryId, LibraryInfo, LibraryStats};
 
 use super::*;
 
-/// The narrowest text column of the row of a library beside its buttons. If the column
-/// would get less, the buttons go to a line of their own under the text, at the right, as
-/// in a finding row of Health (`FINDING_TEXT_MIN`). The narrowest English column of
-/// `SettingsLibraries.dc.html` is about 146 px (the row Kids, beside "Open"), so English
-/// keeps its rows. Before, the buttons stayed while the column was as narrow as its widest
-/// word: in Spanish the row Kids had about 60 px, and its status wrapped to one word a line.
+/// The narrowest English column is about 146 px, so English keeps its buttons beside the text.
 const TEXT_MIN: f32 = 128.0;
 
-/// A library that the user drags by its row to another place in the list. Its place can
-/// change during the drag, if another device changes the order.
 #[derive(Debug, Clone)]
 pub struct DraggedLibrary {
     pub id: LibraryId,
     pub name: String,
 }
 
-/// The facts of the row of a library, which [`SettingsWindow::library_row`] gives to its
-/// text and its buttons.
 struct LibraryLine {
     index: usize,
     library: LibraryInfo,
     open_now: bool,
     stats: LibraryStats,
-    /// The message in place of the figures (`SettingsState::stats_unread`).
     unread: Option<String>,
     job: Option<Job>,
     editing: bool,
-    /// The row of a new library that shows from its save until the list loads again
-    /// (`SettingsState::show_saved_name`): its buttons act on nothing.
     pending: bool,
-    /// The lines of the row in sentences, which the Rename button says.
     row_spoken: String,
 }
 
@@ -92,8 +72,6 @@ impl SettingsWindow {
                     !self.state.libraries.is_empty() || self.state.editing.is_some(),
                     |d| d.child(libraries),
                 )
-                // An entry of the list that does not read: its message, under the list
-                // (`SettingsLibrariesUnread.dc.html`).
                 .children(self.state.unread_libraries.iter().map(|message| {
                     ui::sm(t)
                         .debug_selector(|| "unread-library".to_owned())
@@ -127,7 +105,6 @@ impl SettingsWindow {
         rows
     }
 
-    /// The facts of the row of a library.
     fn library_line(
         &self,
         index: usize,
@@ -143,8 +120,6 @@ impl SettingsWindow {
             .unwrap_or_default();
         let job = state::running_compaction(&self.state.jobs, &library.id).cloned();
         let editing = self.state.editing == Some(Editing::Library(library.id.clone()));
-        // The row of a new library that shows from its save until the list loads again
-        // (`SettingsState::show_saved_name`): its buttons act on nothing.
         let pending = library.id == state::pending_library_id();
         let unread = self.state.stats_unread.get(&library.id).cloned();
         let row_spoken = unread.clone().unwrap_or_else(|| {
@@ -163,9 +138,6 @@ impl SettingsWindow {
         }
     }
 
-    /// The row of the library at `index` of the list: the grip, the logo, the text, and the
-    /// buttons. `current` is the library that is open now. A drag of the row moves the
-    /// library to another place in the list.
     fn library_row(
         &self,
         t: &Theme,
@@ -191,7 +163,6 @@ impl SettingsWindow {
             tile(t.colors.well, t.colors.ink_2).child(ryn_view::state::initials(&library.name))
         };
         let text = self.library_text(t, &line, now, window, cx);
-        // A grip moves the library in the list: a drag, or the up and down arrow keys.
         let grip = (count > 1).then(|| library_grip(t, index, count, &library.name, cx));
         let mut row = list_row(t, index == 0)
             .flex_wrap()
@@ -224,8 +195,6 @@ impl SettingsWindow {
             .child(row)
     }
 
-    /// The text column of the row of a library: its name with "· open now", or the field of
-    /// its new name; its size; and the progress of a compaction, else its compact line.
     fn library_text(
         &self,
         t: &Theme,
@@ -236,9 +205,6 @@ impl SettingsWindow {
     ) -> Div {
         let (index, library, open_now) = (line.index, &line.library, line.open_now);
         let (stats, job, editing) = (&line.stats, &line.job, line.editing);
-        // The column is never narrower than the widest word of its lines.
-        // The column takes the room beside the buttons, but never less than
-        // `TEXT_MIN`: then the buttons go to a line of their own under it.
         let mut text = div()
             .debug_selector(move || format!("library-text-{index}"))
             .flex_grow()
@@ -249,17 +215,8 @@ impl SettingsWindow {
         if editing {
             text = text.child(self.name_field(t, window, cx).min_w_0());
         } else {
-            // The Rename button says the name, and its description the lines in
-            // sentences. Otherwise Orca reads the drawn texts of all the rows as one run,
-            // with a stray "·" and without the names. The drawn texts are hidden, and the
-            // row has no text of its own: otherwise Orca reads it as a text of the panel
-            // and then again as the description of Rename. "· open now" follows the
-            // name in the line (`SettingsLibraries.dc.html`). If the line has no room
-            // for both, the note wraps under the name: the note never cuts the name.
-            // Only a name that is wider than the whole line ends with "…". The
-            // separator dot stays on the line of the name, so that no line starts with
-            // it: "Home library ·" / "jetzt geöffnet". Its no-break space keeps the gap
-            // before the note.
+            // Orca reads the drawn texts of all rows as one run, so they are hidden: the Rename
+            // button says the name and the lines.
             let name = div()
                 .min_w_0()
                 .flex()
@@ -310,12 +267,8 @@ impl SettingsWindow {
         };
         text = text.child(size.a11y_hidden());
         text = match &job {
-            // "Freeing space · 40%" wraps beside the bar in the text column
-            // (`SettingsLibraries.dc.html`). Text alone in a flex row keeps the width of
-            // one line and runs under "Rename…": the label gets `flex_1` and `min_w_0`.
-            // The bar and the label shrink in proportion to their widths, as the browser
-            // draws the board, and the label is never narrower than its widest word:
-            // "Compacting" never breaks inside the word. The Rename button says the line.
+            // A text in a flex row keeps the width of one line and runs under "Rename…", so the
+            // label gets `flex_1` and `min_w_0`.
             Some(job) => {
                 let line = state::compacting_line(job.percent);
                 let widths = job_notice::LabelWidths::of(t, window, &line);
@@ -332,8 +285,6 @@ impl SettingsWindow {
                             .child(line),
                         widths,
                     )
-                    // The line keeps its widest word itself (`LabelWidths`); a text of
-                    // GPUI gives no smallest width to the column.
                     .min_w_0()
                     .a11y_hidden(),
                 )
@@ -349,8 +300,6 @@ impl SettingsWindow {
         text
     }
 
-    /// The buttons of the row of a library: Open, Rename or the buttons of the edit, Stop or
-    /// Compact, Show in Finder (only for a library of this Mac), and Delete.
     fn library_actions(
         &self,
         t: &Theme,
@@ -362,24 +311,13 @@ impl SettingsWindow {
         let (stats, editing, pending) = (&line.stats, line.editing, line.pending);
         let row_spoken = line.row_spoken.clone();
         let id = |what: &str| SharedString::from(format!("library-{what}-{index}"));
-        // Each button of the row says the library that it acts on: Tab does not reach
-        // the name of the library.
         let name = library.name.as_str();
-        // The buttons are one group. If the text column beside them would get
-        // narrower than `TEXT_MIN`, or than its widest word (Tamil), the group moves to
-        // a line of its own under the text, at the right, and the text breaks no word
-        // (`FitText::keeps_words`).
         let mut actions = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(12.))
             .ml_auto();
-        // "Open", the first action of each row whose library the library window does not
-        // show (`SettingsLibraries.dc.html`): the library window shows the library, as a
-        // choice in the library switcher does, and comes to the front. Settings stays
-        // open. Its name says the library; the Rename button after it says the row in
-        // words, once.
         if !editing && state::library_opens(&library.id, open_now) {
             let open_id = library.id.clone();
             actions = actions.child(
@@ -395,8 +333,7 @@ impl SettingsWindow {
                 )
                 .debug_selector(move || format!("library-open-{index}"))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    // The row loses its "Open" when the library window shows the library:
-                    // the focus of Settings goes to the Rename button of the same row.
+                    // The row loses its "Open", so the focus goes to its Rename button.
                     this.rename_target = Some(RenameTarget::Library(open_id.clone()));
                     shared::publish(Change::OpenLibrary(open_id.clone()), cx);
                     cx.notify();
@@ -406,9 +343,6 @@ impl SettingsWindow {
         if !editing {
             let (rename_id, rename_name) = (library.id.clone(), library.name.clone());
             let spoken = ryn_text::text!("settings-libraries-rename-spoken", name = name);
-            // The button gets the focus back when the edit of the name ends, and says
-            // the saved name. A new library gives it to the Rename button of its row,
-            // once the row shows.
             let target = match &self.rename_target {
                 Some(RenameTarget::Library(id)) => *id == library.id,
                 Some(RenameTarget::NewLibrary(Some(saved))) => *saved == library.name,
@@ -420,11 +354,8 @@ impl SettingsWindow {
                 ryn_text::text!("settings-libraries-rename"),
             )
             .build(t);
-            // The row of a new library before the list loads again: its click does
-            // nothing, but it keeps the button a tab stop for the focus. The button
-            // says the row that the load gives an empty library ("0 books.").
-            // Otherwise its figures come with the load as a new description of the
-            // focused button, and Orca says the row twice.
+            // The empty click keeps the button a tab stop for the focus. It has its description
+            // before the load: otherwise Orca says the row twice.
             let button = if pending {
                 spoken_button_described(button, spoken, row_spoken, false).on_click(|_, _, _| {})
             } else {
@@ -515,7 +446,6 @@ impl SettingsWindow {
         actions
     }
 
-    /// The row of a new library: its field, Create, and Cancel.
     fn new_library_row(&self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let first = self.state.libraries.is_empty();
         let can = self.can_save_name(cx);
@@ -555,10 +485,7 @@ impl SettingsWindow {
             )
     }
 
-    /// "Create library…" and "Import from calibre…".
     fn library_buttons(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
-        // "Create library…" gets the focus back when the edit of a new library ends without
-        // a library: Cancel, Escape, or a save before its row shows.
         let create_target = match &self.rename_target {
             Some(RenameTarget::NewLibrary(None)) => true,
             Some(RenameTarget::NewLibrary(Some(saved))) => {
@@ -593,15 +520,10 @@ impl SettingsWindow {
             )
     }
 
-    /// The second part of the group "Command line" in the App Sandbox: the folders that
-    /// readwyn-cli can use (`SettingsLibrariesCommandLineFolders.dc.html`), a row for each
-    /// folder with "Remove", then "Add Folder…". Without folders, the list does not show.
     fn command_line_folders(&mut self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         use ryn_view::settings::command_line;
         let shown = self.state.command_line.shown_folders()?;
         let mut group = div().flex().flex_col().gap(px(10.)).child(shown.intro);
-        // `access.json` does not parse: its message and "Reset…" take the place of the list
-        // and of "Add Folder…" (`SettingsLibrariesCommandLineDamaged.dc.html`).
         if let Some(message) = shown.damaged {
             let file = ryn_api::DamagedFile::FolderAccess;
             let reset = small_button(
@@ -678,10 +600,7 @@ impl SettingsWindow {
         Some(group.child(div().flex().gap(px(8.)).child(add)))
     }
 
-    /// "Add Folder…": the folder dialog of macOS. Its choice gives the app access to the
-    /// folder, which the app keeps as a bookmark for the program.
     fn add_command_line_folder(&mut self, cx: &mut Context<Self>) {
-        // A folder of books: the dialog opens where the books usually are.
         let folder =
             crate::start_folder::chooser_start_folder(crate::start_folder::Chooser::Books, None);
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -717,8 +636,6 @@ impl SettingsWindow {
         .detach();
     }
 
-    /// The group "Command line" on a Mac: "Install…", or the command and "Copy command" in
-    /// the App Store build, or the line of an installed program.
     fn command_line_group(&mut self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         use ryn_view::settings::command_line::{self, GroupAction};
         let shown = self.state.command_line.shown()?;
@@ -728,8 +645,6 @@ impl SettingsWindow {
             .gap(px(10.))
             .child(ryn_text::text!("settings-command-line-intro"));
         if let Some(command) = shown.command.clone() {
-            // `SettingsLibrariesCommandLineStore.dc.html`: the command as code, on the window
-            // ground, as the pairing hint shows `ryn-server code`.
             group = group.child(
                 div()
                     .px(px(8.))
@@ -767,8 +682,8 @@ impl SettingsWindow {
                             return;
                         }
                         cx.notify();
-                        // The reply carries its error: the group leaves "Installing…" also
-                        // when the install fails.
+                        // The reply carries its error, so the group leaves "Installing…" also when
+                        // the install fails.
                         this.call(
                             None,
                             cx,
@@ -827,9 +742,6 @@ impl SettingsWindow {
         );
     }
 
-    /// "Delete…" of a library: it asks first (`SettingsLibrariesDelete.dc.html`). It is
-    /// dimmed, with the reason in its tooltip, for the only library and for a library that
-    /// runs a job.
     fn delete_button(
         &self,
         t: &Theme,
@@ -849,9 +761,6 @@ impl SettingsWindow {
             button = button.tooltip(blocked.tooltip());
         }
         let library = library.clone();
-        // Its name says the library, as the other buttons of the row do: each row has a
-        // "Delete…", and a screen reader hears which library it deletes. A dimmed button
-        // says why in its description, as its tooltip does.
         let spoken = ryn_text::text!("settings-libraries-delete-spoken", name = name);
         let button = match blocked {
             Some(blocked) => {
@@ -859,8 +768,6 @@ impl SettingsWindow {
             }
             None => spoken_button(button.build(t), spoken, false),
         };
-        // `negative` also while it is disabled: `.btn[disabled] { opacity: .42 }` fades the
-        // red of `.btn-danger` (`SettingsLibraries.dc.html`, "Fiction archive").
         button
             .debug_selector(move || format!("library-delete-{index}"))
             .text_color(c(t.colors.negative))
@@ -885,8 +792,6 @@ impl SettingsWindow {
         );
     }
 
-    /// Loads the libraries again if another device changed their list. While the app is
-    /// hidden, the check waits for a later tick (`crate::presence`).
     pub(super) fn check_libraries(&mut self, cx: &mut Context<Self>) {
         if !cx.default_global::<crate::presence::Presence>().is_shown() {
             return;
@@ -903,8 +808,6 @@ impl SettingsWindow {
         );
     }
 
-    /// Moves the library at `from` to `to` at once, then stores the order. The other
-    /// windows load the libraries again, so the library switcher follows.
     fn move_library(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         let Some(order) = self.state.begin_move_library(from, to) else {
             return;
@@ -919,8 +822,7 @@ impl SettingsWindow {
     }
 }
 
-/// The grip of a library: the keyboard path of the drag. The up and down arrow keys move
-/// the library. Its id follows the library, so the focus moves with it.
+/// The id follows the library, not the index, so the focus moves with it.
 fn library_grip(
     t: &Theme,
     index: usize,

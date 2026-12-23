@@ -1,12 +1,3 @@
-//! The copy of a Kobo that this Mac makes for the server of another Mac follows no
-//! symbolic link of the device. A Kobo that another person prepared must not make this
-//! Mac copy a file of this Mac (here a key in `~/.ssh`), or the names of the files of a
-//! folder of this Mac, into the copy that goes to the server of the other Mac.
-//!
-//! `docs/information/security.md`, "Files and folders of an e-reader or another program":
-//! a file that the app reads from a device must be a regular file, and no symbolic link
-//! leads out of the device; a walk of a folder of a device skips each link.
-
 use super::*;
 
 use std::io;
@@ -14,10 +5,8 @@ use std::net::TcpStream;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// A file of this Mac, outside the device.
 const SECRET: &[u8] = b"-----BEGIN OPENSSH PRIVATE KEY----- the key of this Mac";
 
-/// Every file under `root`, without following a link, with its bytes.
 fn files_under(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_owned()];
@@ -34,9 +23,6 @@ fn files_under(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     out
 }
 
-/// A Kobo whose owner put symbolic links on it: `.readwyn/notes` and `metadata.calibre`
-/// lead to a key of this Mac, and `Books` leads to the documents of this Mac. Returns the
-/// mount of the device.
 #[cfg(unix)]
 fn prepared_kobo(base: &Path) -> PathBuf {
     let home = base.join("home");
@@ -74,7 +60,6 @@ fn sec_the_device_copy_takes_no_file_of_this_mac_through_a_link() {
     )
     .unwrap();
 
-    // The regular files of the device are in the copy: the copy works.
     assert!(
         copy.root().join(".readwyn/device-id").is_file(),
         "the copy lacks the identity file of the device"
@@ -97,8 +82,6 @@ fn sec_the_device_copy_takes_no_file_of_this_mac_through_a_link() {
     }
 }
 
-/// Serves one connection as the server of another Mac: the handshake, then each
-/// `PutFile` goes to `sent` with its body.
 fn serve_uploads(stream: TcpStream, sent: mpsc::Sender<(String, Vec<u8>)>) -> io::Result<()> {
     use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, write_frame};
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
@@ -129,8 +112,6 @@ fn serve_uploads(stream: TcpStream, sent: mpsc::Sender<(String, Vec<u8>)>) -> io
     }
 }
 
-/// The whole way of a sync with the server of another Mac (`Client::on_device_copy`):
-/// the copy, then its upload. The key of this Mac reaches the other Mac.
 #[cfg(unix)]
 #[test]
 fn sec_no_file_of_this_mac_goes_to_the_other_mac_with_the_device_copy() {

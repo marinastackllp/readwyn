@@ -1,7 +1,3 @@
-//! A Kobo keeps the collections `Wishlist` and `ReadingList` for itself, and Readwyn does
-//! not read them. So Device → Readwyn does not know their books, and a library shelf of
-//! such a name keeps its books, also in a sync that replaces.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,8 +9,6 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 
-/// Dune is on the shelves `Wishlist`, `readinglist`, and `Classics`. Checks that a sync
-/// from a Kobo with Dune in `collections` that replaces takes it off `Classics` only.
 #[track_caller]
 fn only_classics_goes(collections: &[&str]) {
     let env = Env::new();

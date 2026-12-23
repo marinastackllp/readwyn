@@ -76,8 +76,6 @@ fn the_status_card_puts_a_request_first_and_the_device_last() {
     assert!(
         matches!(&sections[0], CardSection::Request { name, .. } if name == "Sid's MacBook Air")
     );
-    // The request shows its pairing number and what to check
-    // (`LibraryPairRequest.dc.html`).
     assert!(
         matches!(
             &sections[0],
@@ -114,9 +112,6 @@ fn the_status_card_puts_a_request_first_and_the_device_last() {
     ));
 }
 
-/// The status card names an MTP Kindle that another program holds, without a review
-/// button: Readwyn cannot read it now (`SyncMtpHeld.dc.html`). It stays the device of the
-/// Sync screen, so "Eject device" ends its session.
 #[test]
 fn the_status_card_names_a_blocked_mtp_kindle_without_a_review() {
     let mut state = ViewState::default();
@@ -184,12 +179,10 @@ fn the_sort_of_the_user_comes_back_when_the_added_view_ends() {
     state.library.query.sort = SortKey::LastRead;
     state.library.query.descending = true;
     state.show_added(vec![BookId(7)], "Added 1 book to Home library.".into());
-    // A second add keeps the sort from before the first.
     state.show_added(vec![BookId(8)], "Added 1 book to Home library.".into());
     assert!(!state.end_added(), "the toast still shows");
     assert_eq!(state.library.query.sort, SortKey::DateAdded);
 
-    // The toast goes: the sort of the user comes back.
     state.notices.message = None;
     assert!(state.end_added());
     assert_eq!(state.library.query.sort, SortKey::LastRead);
@@ -197,7 +190,6 @@ fn the_sort_of_the_user_comes_back_when_the_added_view_ends() {
     assert!(state.library.extras.added.is_none());
     assert!(!state.end_added());
 
-    // A click on a status tab ends the added view: the sort comes back too.
     state.show_added(vec![BookId(9)], "Added 1 book to Home library.".into());
     state
         .library
@@ -205,7 +197,6 @@ fn the_sort_of_the_user_comes_back_when_the_added_view_ends() {
     assert!(state.end_added());
     assert_eq!(state.library.query.sort, SortKey::LastRead);
 
-    // A sort that the user chose stays.
     state.show_added(vec![BookId(10)], "Added 1 book to Home library.".into());
     state.library.choose_sort(SortKey::Title);
     assert!(!state.end_added());
@@ -300,8 +291,6 @@ fn the_first_library_is_selected_and_kept() {
     assert_eq!(state.library.current, None);
 }
 
-/// A reload of the libraries (a new version after a highlight, an import, a
-/// change of another Mac) keeps the book screen of the current library.
 #[test]
 fn reloading_the_libraries_keeps_the_book_screen() {
     let mut state = ViewState::default();
@@ -331,7 +320,6 @@ fn switching_library_clears_filters_and_selection() {
 
 #[test]
 fn switching_library_clears_the_selection_of_many_books() {
-    // Book IDs belong to one library: a selection must not reach another library.
     let mut state = ViewState::default();
     state.set_libraries(vec![library("a"), library("b")]);
     state.set_rows(vec![row(1), row(2)], Facets::default());
@@ -587,8 +575,6 @@ fn an_apply_names_the_ticked_books_whose_progress_comes_forward() {
     assert!(SyncDialog::new(preview).forward_books().is_empty());
 }
 
-/// `NotebookWords.dc.html` shows the pronunciation between slashes; the dictionaries give
-/// it without them.
 #[test]
 fn a_word_group_shows_its_pronunciation_between_slashes() {
     assert_eq!(pronunciation_text("fəˈlɔːn"), "/fəˈlɔːn/");
@@ -606,8 +592,6 @@ fn a_word_group_shows_its_date_its_first_sense_and_its_remove_action() {
         word_date(at("2025-03-12T08:00:00Z"), now),
         "12\u{a0}Mar\u{a0}2025"
     );
-    // The rule of a date of the Library list (`short_date`): a word saved today says
-    // "Today", as "find their feet in Middlemarch" of `NotebookWords.dc.html`.
     assert_eq!(word_date(now, now), "Today");
     assert_eq!(word_date(Timestamp(now.0 - 86_400_000), now), "Yesterday");
     assert_eq!(remove_words_label(1), "Remove");
@@ -643,8 +627,6 @@ fn a_word_group_shows_its_date_its_first_sense_and_its_remove_action() {
 fn the_sync_dialog_applies_the_checked_rows_and_merges_by_default() {
     let mut dialog = SyncDialog::new(preview());
     assert!(dialog.merge);
-    // Merging, the highlight only in Readwyn is kept: it has no checkbox and is no
-    // change.
     assert_eq!(dialog.selected_count(), 2);
     assert!(!dialog.checkable(&dialog.preview.rows[1]));
     dialog.toggle_row(3);
@@ -787,11 +769,6 @@ fn with_a_note_the_context_breaks_after_the_highlight_for_the_note() {
     assert_eq!(shown.rest, None);
 }
 
-/// `NotebookContext.dc.html`: the label of a footnote in the context is a `<sup>` in
-/// `accent-ink`, not in the style of the text around it. The view gives the place of each
-/// label in the text before the note and in the text after it. A label of digits shows in
-/// the text in its superscript form: the label "1" is the "¹" of the text, and a "1" of
-/// "1871" is no label.
 #[test]
 fn the_context_gives_the_places_of_its_footnote_labels() {
     let footnote = |label: &str| ryn_api::Footnote {
@@ -817,7 +794,6 @@ fn the_context_gives_the_places_of_its_footnote_labels() {
     let after: Vec<&str> = shown.rest_labels.iter().map(|r| &rest[r.clone()]).collect();
     assert_eq!(after, ["*"]);
 
-    // Without a note, the whole context is the lead.
     note.note = None;
     let shown = context_display(&note).unwrap();
     let lead: Vec<&str> = shown
@@ -1035,7 +1011,6 @@ fn each_library_in_the_switcher_menu_tells_its_books() {
         state.library.library_line(&LibraryId("kids".into())),
         "No books yet"
     );
-    // A library whose books were all removed and compacted had books.
     state
         .library
         .library_had_books
@@ -1093,7 +1068,6 @@ fn a_smart_shelf_is_a_row_of_the_shelf_section_and_a_chip_by_its_name() {
         let (rows, link) = state.library.filter_shelf_rows();
         (rows.iter().map(|v| v.name.to_owned()).collect(), link)
     };
-    // `LibraryFilterSmartShelf.dc.html`: the smart shelves first, 2 rows.
     assert_eq!(
         names(&state),
         (
@@ -1175,7 +1149,6 @@ fn the_filter_panel_shows_the_chosen_shelves_first_then_by_name() {
         let (rows, link) = state.library.filter_shelf_rows();
         (rows.iter().map(|v| v.value.to_owned()).collect(), link)
     };
-    // `LibraryFilter.dc.html`: the chosen shelf, then the others by name.
     assert_eq!(
         names(&state),
         (
@@ -1597,7 +1570,6 @@ fn the_restart_notice_shows_only_while_a_collection_row_writes() {
         notice: Some(notice.clone()),
         ..preview()
     };
-    // Merging keeps the collection: nothing is written, so no restart.
     let mut dialog = SyncDialog::new(preview.clone());
     assert_eq!(dialog.notice(), None);
     dialog.toggle_merge();
@@ -1689,7 +1661,6 @@ fn the_book_facts_are_year_pages_language_and_device() {
     assert_eq!(language_name("eng"), "English");
     assert_eq!(language_name("tam"), "Tamil");
     assert_eq!(language_name("xx"), "xx");
-    // The Filter panel names each language in its own words (`LibraryFilter.dc.html`).
     assert_eq!(own_language_name("eng"), "English");
     assert_eq!(own_language_name("tam"), "தமிழ்");
     assert_eq!(own_language_name("fra"), "Français");
@@ -1808,7 +1779,6 @@ fn adding_books_tells_the_counts_and_the_first_failure() {
 
 #[test]
 fn an_upload_that_the_other_device_refuses_for_space_is_a_red_toast() {
-    // `LibraryRemoteNoSpace.dc.html`: the other device keeps 5 % of its disk free.
     let full = "Sid’s iMac is almost out of space.".to_owned();
     let report = AddReport {
         failed: vec![
@@ -1852,7 +1822,6 @@ fn a_comic_without_pages_is_skipped_with_its_reason() {
 
 #[test]
 fn the_toast_of_a_drop_counts_the_skipped_files() {
-    // `LibraryAdded.dc.html`.
     let report = AddReport {
         added: vec![BookId(1), BookId(2)],
         duplicates: vec![],
@@ -1919,7 +1888,6 @@ fn import_job(library: &str) -> ryn_api::Job {
 
 #[test]
 fn the_status_card_stacks_the_import_the_changes_and_the_device() {
-    // `LibraryStatusStack.dc.html`.
     let mut state = ViewState {
         server: ServerState {
             connection: remote(ryn_api::LinkState::Connected, Level::Admin),
@@ -1959,8 +1927,6 @@ fn the_status_card_stacks_the_import_the_changes_and_the_device() {
 
 #[test]
 fn an_import_alone_shows_its_percent_and_no_empty_device() {
-    // `ImportProgress.dc.html`: no device is connected, and the card shows the import
-    // only.
     let mut state = ViewState::default();
     state.library.extras.jobs = vec![import_job("calibre")];
     assert_eq!(
@@ -1976,8 +1942,6 @@ fn an_import_alone_shows_its_percent_and_no_empty_device() {
 
 #[test]
 fn a_device_that_is_not_paired_yet_does_not_show_as_connected() {
-    // While this Mac types the code of the other device, or waits for Allow, the
-    // window shows the libraries of this Mac (`PairEnter.dc.html`).
     for link in [
         ryn_api::LinkState::NeedsPairing,
         ryn_api::LinkState::Waiting,
@@ -2023,7 +1987,6 @@ fn a_device_that_is_not_paired_yet_does_not_show_as_connected() {
 
 #[test]
 fn the_changes_wait_while_the_other_device_is_away() {
-    // `LibraryOffline.dc.html`.
     let mut state = ViewState {
         server: ServerState {
             connection: remote(ryn_api::LinkState::Unreachable, Level::Reading),

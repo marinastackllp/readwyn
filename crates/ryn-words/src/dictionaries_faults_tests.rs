@@ -1,6 +1,3 @@
-// The faults of the computer in a download of a dictionary: the message of the fault, not
-// the words of the system, and no folder that the download makes again.
-
 use super::*;
 
 use std::time::SystemTime;
@@ -9,7 +6,6 @@ use ryn_http::{HttpError, Response};
 
 const DATA: &[u8] = b"the whole file of the dictionary";
 
-/// A host that answers each request with [`DATA`].
 struct Host;
 
 impl HttpClient for Host {
@@ -18,8 +14,6 @@ impl HttpClient for Host {
     }
 }
 
-/// A dictionary whose download goes to `partial`, and whose install fails with `fails`,
-/// if any.
 struct Plain {
     partial: PathBuf,
     fails: Option<String>,
@@ -107,8 +101,6 @@ fn a_build_that_the_disk_stopped_keeps_the_message_of_the_fault() {
     assert_eq!(end.err(), Some(Fault::DiskFull.message()));
 }
 
-/// A fault of the computer does not make the bytes of the download wrong: the file stays,
-/// so the next download builds the index from it and does not download it again.
 #[test]
 fn a_build_that_a_fault_stopped_keeps_the_download() {
     for fault in [
@@ -132,7 +124,6 @@ fn a_build_that_a_fault_stopped_keeps_the_download() {
     }
 }
 
-/// A file that is not a dictionary file is of no use: a build that fails for it deletes it.
 #[test]
 fn a_build_that_the_file_failed_deletes_the_download() {
     let dir = tempfile::tempdir().expect("a temporary folder");
@@ -150,8 +141,6 @@ fn a_build_that_the_file_failed_deletes_the_download() {
     assert!(!url_file(&partial).exists());
 }
 
-/// A host that sets the stop of the job when it answers: the stop of a removal that comes
-/// while the request runs.
 struct StopsOnAnswer(Arc<AtomicBool>);
 
 impl HttpClient for StopsOnAnswer {
@@ -161,7 +150,6 @@ impl HttpClient for StopsOnAnswer {
     }
 }
 
-/// A stop that comes while the request runs keeps the kept bytes and writes no file.
 #[test]
 fn a_stop_during_the_request_keeps_the_bytes_and_writes_nothing() {
     let dir = tempfile::tempdir().expect("a temporary folder");

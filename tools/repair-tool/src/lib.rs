@@ -1,15 +1,5 @@
 //! `ryn-repair`: the detectors and the findings of the repair loop
 //! (`.claude/skills/repair/SKILL.md`).
-//! The detectors find the faults of `main`, each fault becomes one record of a finding, and
-//! the repair run starts one repair for each open finding. `tools/repair` starts it.
-//!
-//! - [`detect`]: the run of the detectors on one commit, in the tree of the daily check.
-//! - [`detectors`]: the checks that make findings.
-//! - [`disk`]: the cleanup of the disk of the host, and its finding.
-//! - [`store`]: the folder of the findings, and the changes of their states.
-//! - [`finding`]: the record of a finding.
-//! - [`mark`]: the fault of an output without the noise of a run.
-//! - [`task`]: the task text of a repair subagent and of a review subagent.
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 pub mod detect;
@@ -23,9 +13,7 @@ pub mod run;
 pub mod store;
 pub mod task;
 
-/// Writes `text` and a new line to the standard output. A reader that is gone
-/// (`tools/repair list | head`) is no error: the rest of the output goes nowhere, and a run
-/// of the detectors goes on.
+/// A reader that is gone (`tools/repair list | head`) must not end a run.
 pub fn say(text: &str) {
     use std::io::Write;
     let written = writeln!(std::io::stdout().lock(), "{text}");
@@ -36,8 +24,6 @@ pub fn say(text: &str) {
     }
 }
 
-/// The usage text of `tools/repair`, with the limit of the free space of the host from
-/// `ryn_land::host_disk::LIMIT_GIB`.
 pub fn usage() -> String {
     USAGE.replace("{limit}", &ryn_land::host_disk::LIMIT_GIB.to_string())
 }

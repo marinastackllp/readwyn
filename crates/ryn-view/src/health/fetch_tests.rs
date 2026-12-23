@@ -32,7 +32,6 @@ fn kept(book: u64, reason: DetailsKept) -> KeptDetails {
     }
 }
 
-/// The run of `HealthMissingReview.dc.html`: 7 details for 4 of 6 books.
 fn found() -> FoundDetails {
     let text = |t: &str| FoundValue::Text(t.into());
     FoundDetails {
@@ -220,11 +219,6 @@ fn fetch_job(id: u64, kind: JobKind, state: ryn_api::JobState) -> Job {
     }
 }
 
-/// "Fetch missing details…" of the "…" menu of the selection bar
-/// (`LibrarySelectFetch.dc.html`) takes the selected books of the library. It waits while a
-/// run of either bulk fetch goes on in any library, as "Find better covers…": the window
-/// keeps one run of each fetch. Its job is the run of "Fetch missing details", with the
-/// notice and the review of that run.
 #[test]
 fn fetch_missing_details_of_the_selection_waits_for_a_bulk_run_and_starts_the_details_run() {
     let mut state = ViewState::default();
@@ -280,9 +274,6 @@ fn a_running_fetch_of_covers_or_details_turns_the_bulk_buttons_off() {
     assert!(!bulk_blocked(&[fetch_job(1, JobKind::FindCovers, Done)]));
 }
 
-/// A run of library "l" turns the bulk buttons of library "m" off too, and "m" shows no notice
-/// of it: the tooltip of the button names the run and its library. The library of the run
-/// shows the notice of the run, so its button has no tooltip.
 #[test]
 fn a_run_of_another_library_turns_the_bulk_buttons_off_with_its_reason() {
     use crate::state::ViewState;
@@ -339,7 +330,6 @@ fn a_failed_book_names_the_source_and_what_to_do() {
     );
 }
 
-/// `HealthMissingNone.dc.html`: the run found no value, and the notice says why.
 #[test]
 fn a_run_that_found_nothing_says_why() {
     let not_found = FoundDetails {

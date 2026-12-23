@@ -66,8 +66,6 @@ fn the_last_content_line_gives_the_bounds() {
     assert_eq!(content_bounds("nothing"), None);
 }
 
-/// The arrow keys and the keys above them are extended keys: without the flag, Windows
-/// reports them as keys of the numeric keypad, and NVDA reads "NVDA+numpad2" for NVDA+Down.
 #[test]
 fn the_navigation_keys_are_extended_keys() {
     for name in [
@@ -82,8 +80,7 @@ fn the_navigation_keys_are_extended_keys() {
     }
 }
 
-/// `nudge DX DY` moves the mouse by a relative amount, as a mouse does: a locked pointer
-/// (the 3D library) reads only such moves, not a jump of the cursor (`move`).
+/// A locked pointer (the 3D library) reads only relative moves, not a jump of the cursor (`move`).
 #[test]
 fn a_nudge_is_a_relative_move_of_the_mouse() {
     let actions = parse(&["nudge", "120", "-8"]).unwrap();
@@ -91,8 +88,6 @@ fn a_nudge_is_a_relative_move_of_the_mouse() {
     assert!(parse(&["nudge", "1"]).is_err());
 }
 
-/// `display WIDTH HEIGHT` sets the resolution of the screen: a capture of a window of
-/// 1920 × 1000 needs a screen larger than the 1280 × 800 of a new Windows VM.
 #[test]
 fn a_display_sets_the_resolution_of_the_screen() {
     let actions = parse(&["display", "1920", "1200"]).unwrap();
@@ -101,8 +96,6 @@ fn a_display_sets_the_resolution_of_the_screen() {
     assert!(parse(&["display", "0", "1200"]).is_err());
 }
 
-/// A text that a line of `cmd.exe` would change (`%`, `"`, or a letter outside ASCII) goes
-/// as its UTF-8 bytes in hex.
 #[test]
 fn typehex_types_the_utf8_text_of_its_hex() {
     let actions = parse(&["typehex", "42726f6e74c3ab2031303025"]).unwrap();

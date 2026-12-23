@@ -1,6 +1,3 @@
-//! The probe of an error of My Words (`words_error`): a cache folder of My Words that
-//! its first open did not make yet is no folder that is gone.
-
 use std::fs;
 
 use ryn_api::fault::Fault;
@@ -8,7 +5,6 @@ use ryn_host::TestHost;
 
 use crate::{WordsFields, WordsHost};
 
-/// A host of My Words: a `TestHost` and the state of the area.
 #[derive(Default)]
 struct TestWordsHost {
     host: TestHost,
@@ -33,14 +29,10 @@ impl WordsHost for TestWordsHost {
     }
 }
 
-/// The host of My Words, as the core: the app folder and the cache root are made, the
-/// folders of My Words are not.
 fn start() -> TestWordsHost {
     TestWordsHost::default()
 }
 
-/// A read of the log of My Words fails before the open made the cache folder of My Words
-/// (a disk error). The probe finds every folder: the error stays the disk error.
 #[test]
 fn a_disk_error_before_the_first_open_stays_a_disk_error() {
     let host = start();
@@ -52,7 +44,6 @@ fn a_disk_error_before_the_first_open_stays_a_disk_error() {
     assert_eq!(error.message, Fault::DiskError.message());
 }
 
-/// A cache root that is gone is a folder that is gone.
 #[test]
 fn a_cache_root_that_is_gone_is_a_folder_that_is_gone() {
     let host = start();

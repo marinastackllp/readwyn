@@ -72,7 +72,6 @@ fn art(text: &str) -> OwnedArt {
     }
 }
 
-/// The darkest and the lightest sum of r, g, and b in a box of the print.
 fn range(print: &Print, x0: usize, x1: usize, y0: usize, y1: usize) -> (u32, u32) {
     let mut out = (u32::MAX, 0);
     for y in y0..y1 {
@@ -96,11 +95,8 @@ fn the_print_of_a_dark_page_is_dark_ink_on_white_paper() {
         [150.0, 225.0],
     );
     let print = job.paint();
-    // Two pages of the shape of the leaf: 1024 × 1536 each.
     assert_eq!((print.width, print.height), (2048, PRINT_HEIGHT));
-    // No left page: white paper.
     assert_eq!(range(&print, 0, 1024, 0, PRINT_HEIGHT), (765, 765));
-    // The right page: white paper at its corners, dark ink in its text.
     let (pw, ph) = (1024, PRINT_HEIGHT);
     assert_eq!(range(&print, pw, pw + 40, 0, 40).0, 765);
     let (darkest, _) = range(&print, pw, 2 * pw, 0, ph / 2);
@@ -118,8 +114,6 @@ fn each_page_fits_its_half_in_the_middle() {
         [150.0, 225.0],
     );
     let print = job.paint();
-    // The page of 200 × 300 fills the height of its half (1536 px: a scale of 5.12)
-    // and leaves 0 px at the sides of a half 1024 wide; its text starts 20 px in.
     let ink_left = range(&print, 0, 1024, 100, 400).0;
     let ink_right = range(&print, 1024, 2048, 100, 400).0;
     assert!(ink_left < 400 && ink_right < 400, "{ink_left} {ink_right}");

@@ -1,9 +1,7 @@
-//! The data of espeak-ng 1.52.0 that a download of voices takes.
 //! `cargo run -p espeak-build -- site` writes this file: do not edit it.
 
 use crate::catalog::PackFile;
 
-/// A file of the data: its name in the folder of a pack, and its address.
 macro_rules! espeak_file {
     ($path:literal, $size:literal, $sha:literal) => {
         PackFile {
@@ -18,7 +16,6 @@ macro_rules! espeak_file {
     };
 }
 
-/// Every file of the data on readwyn.com.
 pub(crate) const FILES: &[PackFile] = &[
     espeak_file!(
         "phondata",
@@ -172,7 +169,6 @@ pub(crate) const FILES: &[PackFile] = &[
     ),
 ];
 
-/// The files of every download.
 pub(crate) const SHARED: &[&str] = &[
     "phondata",
     "phonindex",
@@ -186,7 +182,6 @@ pub(crate) const SHARED: &[&str] = &[
     "SOURCE.txt",
 ];
 
-/// The files of each language, besides [`SHARED`].
 pub(crate) const LANGUAGES: &[(&str, &[&str])] = &[
     ("en", &[]),
     ("es", &["lang/roa/es", "es_dict"]),

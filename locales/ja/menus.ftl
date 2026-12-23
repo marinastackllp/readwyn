@@ -1,20 +1,10 @@
-## The menu bar: crates/ryn-ui/src/menus.rs.
-
-# View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
-# the two steps.
 menus-larger-text = 大きい文字
-# One size of Larger text larger (⌥⌘=).
 menus-larger-text-up = 大きく
-# One size of Larger text smaller, down to Off (⌥⌘−).
 menus-larger-text-down = 小さく
 
-# The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
-# in the order of the menu bar.
 menus-bigger-text-in-books = 本の文字を大きく
 menus-smaller-text-in-books = 本の文字を小さく
 menus-default-text-size-in-books = 本の文字サイズをデフォルトに戻す
-# View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
-# its bars. macOS has the command of the system.
 menus-full-screen = フルスクリーン
 menus-enter-the-library = 3Dライブラリに入る
 menus-about-app = { -brand-name }について
@@ -26,7 +16,6 @@ menus-quit-app = { -brand-name }を終了
 menus-add-books = 本を追加…
 menus-import-from-calibre = calibreからインポート…
 menus-close = 閉じる
-# Edit › Undo and Edit › Redo of a text field (⌘Z, ⇧⌘Z).
 menus-undo = 取り消す
 menus-redo = やり直す
 menus-cut = カット
@@ -56,8 +45,6 @@ menus-library = ライブラリ
 menus-notebook = ノート
 menus-stats = 統計
 menus-library-health = クリーンアップ
-# Go › Sync: opens the Sync screen. A noun, the name of the screen, not the action that
-# syncs.
 menus-sync = 同期
 menus-next-page = 次のページ
 menus-previous-page = 前のページ
@@ -68,11 +55,8 @@ menus-end-of-the-book = 本の末尾
 menus-go-to-page = ページへ移動…
 menus-minimize = しまう
 menus-zoom = 拡大/縮小
-# Help › Readwyn Help: it opens the user manual on readwyn.com in the browser.
 menus-app-help = { -brand-name }ヘルプ
 menus-app-introduction = { -brand-name }の紹介
-# Help › Keyboard Shortcuts: only on Linux and Windows, where no menu bar lists the keys. It
-# names the item of the window "Keyboard shortcuts" (crates/ryn-ui/src/shortcuts.rs).
 menus-keyboard-shortcuts = キーボードショートカット
 menus-menu-app = { -brand-name }
 menus-menu-file = ファイル

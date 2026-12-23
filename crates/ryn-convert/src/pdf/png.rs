@@ -1,5 +1,3 @@
-//! A minimal PNG encoder for the decoded images of a PDF.
-
 use std::collections::HashMap;
 use std::io::Write;
 
@@ -22,9 +20,6 @@ fn crc32(data: &[u8]) -> u32 {
     crc.sum()
 }
 
-/// Encodes 8-bit pixels with 1 (gray), 2 (gray and alpha), 3 (RGB), or 4 (RGBA)
-/// channels. An image of at most 256 colors gets a palette, with as few bits a pixel
-/// as its colors need: a scanned page of two colors takes one bit a pixel.
 pub fn encode(width: u32, height: u32, channels: u8, pixels: &[u8]) -> Vec<u8> {
     if let Some((palette, indices)) = palette(width, height, channels, pixels) {
         return encode_palette(width, height, &palette, &indices);
@@ -43,9 +38,8 @@ pub fn encode(width: u32, height: u32, channels: u8, pixels: &[u8]) -> Vec<u8> {
         let mut line = vec![0u8; row];
         line[..source.len()].copy_from_slice(source);
         if y > 0 && line == previous {
-            // A row like the row above it (a plain area, or the padding of a short
-            // stream): the Up filter makes zeros, and it wins unless every byte is 0 or
-            // 255. The same choice as below, without a cost count over the row.
+            // The same choice as below without the count: the Up filter makes zeros, and it wins
+            // unless every byte is 0 or 255.
             if line.iter().any(|&a| a != 0 && a != 255) {
                 raw.push(2);
                 raw.resize(raw.len() + row, 0);
@@ -55,7 +49,6 @@ pub fn encode(width: u32, height: u32, channels: u8, pixels: &[u8]) -> Vec<u8> {
             }
             continue;
         }
-        // The Up filter where it helps (a cheap choice per row).
         let up_cost: u64 = line
             .iter()
             .zip(&previous)
@@ -74,9 +67,6 @@ pub fn encode(width: u32, height: u32, channels: u8, pixels: &[u8]) -> Vec<u8> {
     finish(width, height, 8, color_type, &[], &raw)
 }
 
-/// Encodes palette indices, packed `bits` bits a pixel with each row on a new byte as a
-/// PDF stores them, and their palette (`channels` bytes a color: 1 gray, 3 RGB). The
-/// rows go into the PNG as they are.
 pub fn encode_indexed(
     width: u32,
     height: u32,
@@ -104,8 +94,6 @@ pub fn encode_indexed(
     finish(width, height, bits, 3, &[(b"PLTE", colors)], &raw)
 }
 
-/// The colors of an image (RGBA, in the order they first occur) and the index of each
-/// pixel, if the image has at most 256 colors.
 fn palette(
     width: u32,
     height: u32,
@@ -129,13 +117,9 @@ fn palette(
         }
     };
     let mut colors: Vec<[u8; 4]> = Vec::new();
-    // The index of each color, so that a pixel of an image of many colors costs one
-    // lookup, not a pass over up to 256 colors.
     let mut index_of: HashMap<[u8; 4], u8> = HashMap::new();
     let mut indices = Vec::with_capacity(count);
-    // The last pixel and its index: neighbors usually share a color.
     let mut last: Option<(&[u8], u8)> = None;
-    // The row above: a row like it takes its indices.
     let mut previous: Option<&[u8]> = None;
     for line in pixels.chunks_exact(row.max(1)) {
         if previous == Some(line) {
@@ -175,7 +159,6 @@ fn palette(
     Some((colors, indices))
 }
 
-/// Encodes an image as indices into a palette, at 1, 2, 4, or 8 bits a pixel.
 fn encode_palette(width: u32, height: u32, colors: &[[u8; 4]], indices: &[u8]) -> Vec<u8> {
     let bits: u8 = match colors.len() {
         0..=2 => 1,
@@ -187,10 +170,8 @@ fn encode_palette(width: u32, height: u32, colors: &[[u8; 4]], indices: &[u8]) -
     let width = width as usize;
     let row = width.div_ceil(per_byte);
     let mut raw = Vec::with_capacity((row + 1) * height as usize);
-    // The indices of the row above and the place of its packed bytes in `raw`.
     let mut previous: Option<(&[u8], usize, usize)> = None;
     for line in indices.chunks(width.max(1)) {
-        // Filter type 0 (None), the usual choice for a palette image.
         raw.push(0);
         let start = raw.len();
         if let Some((above, at, len)) = previous
@@ -218,7 +199,6 @@ fn encode_palette(width: u32, height: u32, colors: &[[u8; 4]], indices: &[u8]) -
     finish(width as u32, height, bits, 3, &chunks, &raw)
 }
 
-/// Compresses the filtered rows and writes the PNG file.
 fn finish(
     width: u32,
     height: u32,

@@ -1,7 +1,3 @@
-//! The page of Readwyn: each chapter of a book in the view Scroll of the reader, as one
-//! long column. `ryn_view::reader::layout` lays it out and `ryn_ui::reader::snapshot` paints
-//! it, without a window.
-
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -14,26 +10,18 @@ use ryn_ui::reader::snapshot::{self, PageArt, PageLook, PaintMeasure, Pictures, 
 use ryn_view::reader::layout::{self, LayoutConfig, Need, Paginator, Spaced, Spacing};
 use serde::{Deserialize, Serialize};
 
-/// The width of the column of the default settings of the view Scroll, in px
-/// (`scroll_geometry` in `crates/ryn-view/src/reader/geometry.rs`).
+/// The width of the column of the default settings of the view Scroll (`scroll_geometry` in
+/// `crates/ryn-view/src/reader/geometry.rs`).
 pub const WIDTH: f32 = 560.0;
-/// The default text size of the reader, in px.
 pub const FONT_SIZE: f32 = 19.0;
-/// The face of the default style, Classic.
 pub const FAMILY: &str = "Literata"; // Not UI text: a font family.
-/// The height of a page of the layout. The pages of the view Scroll stand edge to edge, so
-/// it changes only where the column has a page start.
 const PAGE_HEIGHT: f32 = 720.0;
-/// The tallest image of a chapter, in px. A longer chapter is cut: its image and the
-/// image of the browser end here.
 pub const MAX_HEIGHT: u32 = 60_000;
 
-/// The line height of the default settings.
 pub fn line_spacing() -> f32 {
     LineSpacing::Normal.factor()
 }
 
-/// One line of the column of Readwyn, for the search of a text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ColumnLine {
     pub y: f32,
@@ -42,7 +30,6 @@ pub struct ColumnLine {
     pub text: String,
 }
 
-/// One block of the render tree, as the tool records it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BlockRecord {
     pub kind: String,
@@ -59,17 +46,13 @@ pub struct BlockRecord {
     pub bold: bool,
 }
 
-/// What the tool records of one chapter of Readwyn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChapterRecord {
     pub index: usize,
-    /// The path of the chapter in the book.
     pub path: String,
     pub height: u32,
-    /// True if the chapter is longer than [`MAX_HEIGHT`].
     pub cut: bool,
     pub lines: Vec<ColumnLine>,
-    /// The images and the rules, as rectangles of the column: `[x, y, width, height]`.
     pub images: Vec<[f32; 4]>,
     pub rules: Vec<[f32; 4]>,
     pub blocks: Vec<BlockRecord>,
@@ -116,8 +99,6 @@ fn text_record(kind: &str, block: &TextBlock) -> BlockRecord {
     }
 }
 
-/// The records of the blocks of a chapter: its text blocks, and one record for each
-/// image, rule, and table.
 pub fn block_records(chapter: &RenderChapter) -> Vec<BlockRecord> {
     let plain = |kind: &str, offset: u32| BlockRecord {
         kind: kind.to_owned(),
@@ -186,8 +167,6 @@ fn look(height: f32) -> PageLook {
     }
 }
 
-/// Lays out `chapter` in the column of the view Scroll and paints it. It gives the image
-/// of the column and the record of the chapter.
 pub fn render_chapter(
     chapter: &RenderChapter,
     measure: &dyn layout::Measure,
@@ -223,7 +202,6 @@ pub fn render_chapter(
             break;
         }
         for line in &page.lines {
-            // A gap between two fragments is a space between two words.
             let mut text = String::new();
             let mut end: Option<f32> = None;
             for f in &line.fragments {
@@ -266,8 +244,8 @@ pub fn render_chapter(
                 for x in 0..(bitmap.width as u32).min(WIDTH as u32) {
                     let i = (y as usize * bitmap.width + x as usize) * 4;
                     let b = &bitmap.bytes[i..i + 4];
-                    // The pixels are premultiplied: a pixel that the paper covers only in
-                    // part (the last row of a page) goes on the white of the column.
+                    // The pixels are premultiplied: a pixel that the paper covers only in part goes
+                    // on the white of the column.
                     let white = 255 - b[3];
                     let over = |c: u8| c.saturating_add(white);
                     column.put_pixel(x, y0 + y, Rgba([over(b[2]), over(b[1]), over(b[0]), 255]));
@@ -279,15 +257,11 @@ pub fn render_chapter(
     (column, record)
 }
 
-/// The record of the chapters of a book that the browser reads: the path of each in the
-/// extracted book.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BookRecord {
     pub chapters: Vec<ChapterRecord>,
 }
 
-/// Extracts the entries of the EPUB at `epub` into `to`, for the browser. An entry whose
-/// name leaves the folder is skipped.
 pub fn extract(epub: &Path, to: &Path) -> Result<(), String> {
     let file = fs::File::open(epub).map_err(|e| format!("{}: {e}", epub.display()))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
@@ -311,12 +285,8 @@ pub fn extract(epub: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The height of a crop of [`crop`], in pixels of the column.
 const CROP_HEIGHT: u32 = 600;
 
-/// Writes the part of the image of Readwyn of chapter `chapter` (its name, `NNN`) of the
-/// book in `out` around the first line that holds `text`: `NNN.crop.png`, at most
-/// [`CROP_HEIGHT`] pixels of the column high. A reviewer reads a long chapter in parts.
 pub fn crop(out: &Path, chapter: &str, text: &str) -> Result<PathBuf, String> {
     let record: BookRecord = serde_json::from_str(
         &std::fs::read_to_string(out.join("chapters.json")).map_err(|e| e.to_string())?,
@@ -331,7 +301,6 @@ pub fn crop(out: &Path, chapter: &str, text: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("no line with {text:?} in chapter {chapter}"))?;
     let image =
         image::open(out.join(format!("{chapter}.readwyn.png"))).map_err(|e| e.to_string())?;
-    // The image can be at a scale of the column.
     let scale = image.width() as f32 / WIDTH;
     let top = ((line.y - CROP_HEIGHT as f32 / 3.0).max(0.0) * scale) as u32;
     let height = ((CROP_HEIGHT as f32 * scale) as u32).min(image.height().saturating_sub(top));
@@ -345,8 +314,6 @@ pub fn chapter_name(index: usize) -> String {
     format!("{index:03}")
 }
 
-/// Renders each chapter of the book at `epub` into `out`: `NNN.readwyn.png` and
-/// `chapters.json`, and extracts the book into `out/epub/` for the browser.
 pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let source = out.join("epub");
@@ -381,9 +348,7 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
     fs::write(out.join("chapters.json"), json).map_err(|e| e.to_string())
 }
 
-/// Draws each SVG picture of `chapter` to a PNG beside it, and names the PNG in its
-/// place. The window draws an SVG picture with GPUI; the painter of the snapshot decodes
-/// only pictures (`ryn_ui::reader::snapshot::Pictures`).
+/// The window draws an SVG picture with GPUI, but the painter of the snapshot does not.
 fn svg_pictures_as_png(chapter: &mut RenderChapter) {
     for block in &mut chapter.blocks {
         let RenderBlock::Image(image) = block else {

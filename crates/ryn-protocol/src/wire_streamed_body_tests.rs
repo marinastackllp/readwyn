@@ -1,5 +1,3 @@
-//! [`write_frame_from`] writes the same bytes as [`write_frame`], from a stream.
-
 use super::*;
 
 #[test]

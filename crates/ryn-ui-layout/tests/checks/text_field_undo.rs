@@ -1,7 +1,3 @@
-//! An edit of a text field that changes nothing is no step of its Undo: Backspace at the
-//! start, Delete at the end, a paste of no text, and an input method that takes back a
-//! text that is not there. A held key repeats, so one hold can send many such edits.
-
 use crate::common;
 use crate::edit_menu::{search_text, typed_in_search};
 
@@ -9,10 +5,9 @@ use common::*;
 use gpui::{ClipboardItem, EntityInputHandler, Focusable, TestAppContext, VisualTestContext};
 use ryn_api::BookId;
 
-/// More repeats of a held key than a field keeps steps (`MOST_STEPS`).
+/// Must be more than `MOST_STEPS`.
 const REPEATS: usize = 120;
 
-/// Holds `key` for `repeats` repeats.
 fn hold(vcx: &mut VisualTestContext, key: &str, repeats: usize) {
     press(vcx, &vec![key; repeats].join(" "));
 }
@@ -64,7 +59,6 @@ fn a_paste_of_no_text_is_no_step() {
     assert_eq!(search_text(&view, vcx), None, "one Undo takes the typing");
 }
 
-/// An input method can send an empty composition after it gave its text.
 #[test]
 fn an_empty_composition_is_no_step() {
     let mut cx = TestAppContext::single();

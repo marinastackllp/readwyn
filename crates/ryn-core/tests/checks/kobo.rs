@@ -33,7 +33,6 @@ fn copies_plain_epubs_with_unicode_names() {
     write_device(&env.kobo(), &[]);
     let device = env.core.detect_device().unwrap().unwrap();
     assert_eq!(device.mount_point, env.kobo());
-    // The synthetic device's version file names an Elipsa.
     assert_eq!(device.model.as_deref(), Some("Kobo Elipsa"));
     assert_eq!(device.firmware.as_deref(), Some("4.38.21908"));
     assert_eq!(device.art.as_deref(), Some("kobo-387"));
@@ -48,14 +47,10 @@ fn copies_plain_epubs_with_unicode_names() {
         .send_to_device(&lib, &[BookId(1), BookId(9)])
         .unwrap();
     assert_eq!(report.copied, [BookId(1), BookId(9)]);
-    // The copy is the converted EPUB 3 of the book's file group (the import gave the
-    // EPUB 2 original one).
     let epub = env.kobo().join("Books/ஜெயமோகன் - அறம்.epub");
     let detail = env.core.book(&lib, BookId(9)).unwrap();
     let sent = detail.reading_epub().unwrap();
     assert!(sent.converted_from.is_some());
-    // The copy has the details of the library in its package document, and every other
-    // entry of the reading EPUB.
     assert_eq!(
         support::entries_but_package(&fs::read(&epub).unwrap()),
         support::entries_but_package(&fs::read(&sent.path).unwrap())
@@ -71,7 +66,6 @@ fn copies_plain_epubs_with_unicode_names() {
 fn device_values_reach_the_library_even_if_older() {
     let env = Env::new();
     let lib = env.imported();
-    // Children of Dune: calibre put it on the device; it is now further along.
     let mut children = KoboBook::new(
         "Frank Herbert/Children of Dune - Frank Herbert.epub",
         "Children of Dune",
@@ -82,8 +76,6 @@ fn device_values_reach_the_library_even_if_older() {
     children.date_last_read = Some("2024-07-01T09:30:00Z".into());
     children.time_spent_reading = 9000;
     children.rating = Some((4, "2024-07-01T09:31:00Z".into()));
-    // The Left Hand of Darkness: the device value is older than the library value. The
-    // direction decides: the library takes it.
     let mut left = KoboBook::new(
         "Books/left.epub",
         "The Left Hand of Darkness",
@@ -126,8 +118,6 @@ fn device_values_reach_the_library_even_if_older() {
     assert_eq!(read.outcome, ReadOutcome::Finished);
     assert_eq!(read.finished, Some(ts("2024-08-15T21:00:00Z")));
 
-    // A second sync has nothing to change. The shelves that only the library has stay,
-    // as merging keeps them.
     let again = env.preview(&lib, SyncDirection::FromDevice);
     assert!(
         again
@@ -153,7 +143,6 @@ fn calibre_entry(lpath: &str, id: i64, title: &str) -> ryn_fixtures::kobo::Calib
 fn matches_books_through_calibres_device_list_on_the_device_and_the_card() {
     let env = Env::new();
     let lib = env.imported();
-    // The device shows another title than the library; calibre's list maps the path.
     let mut children = KoboBook::new(
         "Frank Herbert/Children of Dune - Frank Herbert.epub",
         "Children of Dune (Dune 3)",
@@ -162,7 +151,6 @@ fn matches_books_through_calibres_device_list_on_the_device_and_the_card() {
     children.read_status = 1;
     children.percent_read = 70;
     children.date_last_read = Some("2024-08-01T10:00:00Z".into());
-    // அறம் is on the SD card.
     let mut aram = KoboBook::new("jeymooknnn/arrm - jeymooknnn.epub", "arrm", "jeymooknnn");
     aram.on_card = true;
     aram.read_status = 1;
@@ -271,7 +259,6 @@ fn lists_the_books_on_the_kobo_with_and_without_a_library_match() {
             "Children of Dune",
         )],
     );
-    // Copied by the app, not yet imported by the Kobo.
     env.core.send_to_device(&lib, &[BookId(9)]).unwrap();
 
     let contents = env.core.device_books(&lib).unwrap();
@@ -388,7 +375,6 @@ fn highlights_and_notes_follow_the_kobo() {
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].note.as_deref(), Some("Edited on the Kobo"));
 
-    // A highlight that the Kobo hides counts as deleted too.
     let db = kobo_db(&env);
     db.execute(
         "UPDATE Bookmark SET Hidden = 'true' WHERE BookmarkID = 'n-early'",
@@ -427,7 +413,6 @@ fn notes_stay_when_the_whole_book_leaves_the_kobo() {
     db.execute("DELETE FROM Bookmark", []).unwrap();
     db.execute("DELETE FROM content", []).unwrap();
     drop(db);
-    // Even replacing: the sync covers only the books on the device.
     let report = env.sync_replacing(&lib);
     assert_eq!(report.highlights_deleted, 0);
     assert_eq!(env.core.book(&lib, BookId(1)).unwrap().annotations.len(), 2);
@@ -450,7 +435,6 @@ fn dune_kepub_book() -> KoboBook {
     book.opf_folder = Some("OEBPS".into());
     book.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
     book.chapters = vec![("text/chapter1.xhtml".into(), Some("Book One".into()))];
-    // The same words occur in paragraphs 2 and 3; the span says which one.
     let mut litany = ryn_fixtures::kobo::KoboHighlight::new(
         "litany",
         "text/chapter1.xhtml",
@@ -532,8 +516,6 @@ fn a_later_sync_adds_context_to_highlights_that_have_none() {
     assert_eq!(third.contexts_captured, 0);
 }
 
-/// The review of Device → Readwyn plans the context of a stored highlight. A note that the
-/// reader writes on that highlight while the review is open stays after the apply.
 #[test]
 fn a_note_written_after_the_review_survives_the_capture_of_the_context() {
     let env = Env::new();
@@ -582,8 +564,6 @@ fn a_note_written_after_the_review_survives_the_capture_of_the_context() {
     );
 }
 
-/// A stored highlight that the reader deletes while the review is open does not come
-/// back with the capture of its context.
 #[test]
 fn a_highlight_deleted_after_the_review_stays_deleted() {
     let env = Env::new();
@@ -647,8 +627,6 @@ fn an_edited_note_keeps_its_context_if_the_book_file_is_gone() {
     assert!(note.context.is_some());
 }
 
-/// The KEPUB that Kobo makes from the library's own Dune EPUB, with a highlight in a
-/// chapter where every paragraph has the same words.
 fn library_dune_on_kobo() -> KoboBook {
     let spec = ryn_fixtures::calibre::standard_books()
         .into_iter()
@@ -668,7 +646,6 @@ fn library_dune_on_kobo() -> KoboBook {
         ("text/chapter1.xhtml".into(), Some("Book One".into())),
         ("text/chapter2.xhtml".into(), Some("Book Two".into())),
     ];
-    // Paragraph 3 of chapter 2; paragraphs 1 to 30 all read "sand sand sand ...".
     let mut sand =
         ryn_fixtures::kobo::KoboHighlight::new("sand", "text/chapter2.xhtml", "sand sand", None);
     sand.start = Some(("kobo.3.1".into(), 0));
@@ -710,7 +687,6 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
         anchor.after,
         chapter.slice(anchor.end as usize..anchor.end as usize + 32)
     );
-    // No page list in the book: the position applied to the page count.
     let of = detail.page_count.unwrap();
     let position = highlight.location.as_ref().unwrap().position;
     let length = |path: &str| library.chapter(path).unwrap().len() + 1;
@@ -733,7 +709,6 @@ fn highlights_without_a_complete_capture_are_captured_again() {
     let lib = env.imported();
     kobo_with(&env, library_dune_on_kobo());
     env.sync(&lib, SyncDirection::FromDevice);
-    // A record without a complete capture: a context, but no anchor or location.
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let partial = ryn_store::Event::AnnotationSet {
         book: BookId(1),
@@ -817,9 +792,7 @@ fn the_sync_stores_the_colour_of_each_kobo_highlight() {
         ("c3".to_owned(), Green),
     ];
     assert_eq!(colours(&env, &lib), expected);
-    // The log holds the colours: a cache rebuilt from the log has them too. The cache goes
-    // after the restart, while no core holds its files open (Windows refuses to remove an
-    // open file).
+    // After the restart: Windows refuses to remove a file that a core holds open.
     env.restart();
     fs::remove_dir_all(&env.paths.cache_root).unwrap();
     assert_eq!(colours(&env, &lib), expected);
@@ -851,7 +824,6 @@ fn readwyn_to_device_corrects_the_date_of_a_highlight_on_the_kobo() {
         .unwrap()
         .modified
         .unwrap();
-    // The Kobo has the time of an earlier sync as the date of the highlight.
     let db = kobo_db(&env);
     db.execute(
         "UPDATE Bookmark SET DateModified = '2026-10-18T09:00:00Z' WHERE BookmarkID = 'h-late'",
@@ -1016,9 +988,6 @@ fn the_first_sync_gives_the_device_an_id_and_registers_it() {
     assert_eq!(log_text(&env).matches("device_registered").count(), 1);
 }
 
-/// A `.readwyn/device-id` that holds no ID that this version reads (a newer version wrote
-/// it, or it is damaged) stays as it is: the preview of a sync and a send fail with the
-/// message of the file, and nothing writes to the device or registers it.
 #[test]
 fn a_device_id_that_does_not_parse_stays() {
     let env = Env::new();
@@ -1114,7 +1083,6 @@ fn a_book_never_opened_on_the_device_is_unread_there() {
     assert!(again.rows.is_empty(), "{:?}", again.rows);
 }
 
-/// Dune on a Kobo whose database has the layout `layout`, with calibre's device list.
 fn kobo_at(env: &Env, book: KoboBook, layout: &ryn_fixtures::kobo::KoboLayout) {
     ryn_fixtures::kobo::write_device_at(&env.kobo(), &[book], layout);
     ryn_fixtures::kobo::write_calibre_device_files(
@@ -1128,10 +1096,6 @@ fn kobo_at(env: &Env, book: KoboBook, layout: &ryn_fixtures::kobo::KoboLayout) {
     );
 }
 
-/// A Kobo whose database version Readwyn does not write (`docs/information/kobo.md`,
-/// "Writes to the Kobo database") lists each part of Readwyn → Device with the reason, the
-/// review has no rows to the device, and the apply writes nothing. Device → Readwyn still
-/// works.
 #[test]
 fn a_kobo_with_an_unknown_database_takes_nothing_and_names_the_reason() {
     use ryn_api::DeviceFeature as F;
@@ -1200,8 +1164,6 @@ fn a_kobo_with_an_unknown_database_takes_nothing_and_names_the_reason() {
     assert!(!env.paths.app_support.join("kobo-backups").exists());
 }
 
-/// A Kobo of the 4.38 line (database version 174) has no `Bookmark.Color`: its
-/// highlights change no colour in the library.
 #[test]
 fn a_kobo_without_highlight_colours_changes_no_colour_in_the_library() {
     let env = Env::new();
@@ -1240,9 +1202,6 @@ fn a_kobo_without_highlight_colours_changes_no_colour_in_the_library() {
     assert_eq!(colours(&env, &lib)[1].1, ryn_api::HighlightColor::Blue);
 }
 
-/// Piranesi as a KEPUB on a Kobo mounted at `mount`, whose database has the layout
-/// `layout`. With `highlight`, the Kobo has one highlight of that ID on the second
-/// sentence of the first paragraph, in that Kobo colour (`Color`: 2 is blue).
 fn piranesi_at(
     mount: &std::path::Path,
     highlight: Option<(&str, i64)>,
@@ -1282,8 +1241,6 @@ fn piranesi_at(
     ryn_fixtures::kobo::write_device_at(mount, &[book], layout);
 }
 
-/// A blue highlight from a colour Kobo goes to an older Kobo without the `Color` column.
-/// Device → Readwyn with the older Kobo keeps blue in the library.
 #[test]
 fn an_older_kobo_keeps_the_colour_that_a_colour_kobo_gave_a_highlight() {
     let env = Env::new();
@@ -1295,7 +1252,6 @@ fn an_older_kobo_keeps_the_colour_that_a_colour_kobo_gave_a_highlight() {
         Some(("from-the-colour-kobo", 2)),
         &ryn_fixtures::kobo::KoboLayout::owners_libra_colour(),
     );
-    // Database version 163: no `Type` and no `Color` column in `Bookmark`.
     piranesi_at(&older, None, &ryn_fixtures::kobo::KoboLayout::new(163));
     let colour_of = |env: &Env| {
         env.core
@@ -1321,9 +1277,6 @@ fn an_older_kobo_keeps_the_colour_that_a_colour_kobo_gave_a_highlight() {
     );
 }
 
-/// A book on the Kobo with the title of a library book, but by another author, is
-/// another book: the sync gives the library book none of its values, and "Send to
-/// device" of the library book does not write over it.
 #[test]
 fn a_kobo_book_of_the_same_title_by_another_author_is_another_book() {
     const EMMA: BookId = BookId(3);
@@ -1363,8 +1316,6 @@ fn a_kobo_book_of_the_same_title_by_another_author_is_another_book() {
     );
 }
 
-/// A matched title of the same author still matches when the Kobo gives the author in
-/// the order "Last, First".
 #[test]
 fn a_kobo_book_matches_its_author_in_the_order_last_first() {
     let env = Env::new();
@@ -1381,11 +1332,8 @@ fn a_kobo_book_matches_its_author_in_the_order_last_first() {
     );
 }
 
-/// The reader's own PDF edition of a book: the only copy of this file is on the device.
 const OWN_PDF: &[u8] = b"%PDF-1.4\n% The reader's own PDF edition of Dune.\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
 
-/// A sync matches a PDF on the Kobo to the library's Dune and records its path. "Send to
-/// device" of Dune, an EPUB, writes a new file and keeps the PDF.
 #[test]
 fn send_to_a_kobo_does_not_write_the_epub_over_a_pdf_of_the_book() {
     let env = Env::new();
@@ -1418,8 +1366,6 @@ fn send_to_a_kobo_does_not_write_the_epub_over_a_pdf_of_the_book() {
     }
 }
 
-/// A Kobo keeps the collections `Wishlist` and `ReadingList` for itself: a library shelf
-/// of such a name stays out of Readwyn → Device, with the reason.
 #[test]
 fn a_shelf_with_the_name_of_a_kobo_system_collection_stays_in_readwyn() {
     let env = Env::new();
@@ -1467,8 +1413,6 @@ fn a_shelf_with_the_name_of_a_kobo_system_collection_stays_in_readwyn() {
     assert!(!names.iter().any(|n| n == "ReadingList"), "{names:?}");
 }
 
-/// A Kobo-made Tolino of firmware 5.x works through the Kobo code. It has its model name,
-/// and the drawing of the Kobo with the same hardware.
 #[test]
 fn a_tolino_has_its_model_name_and_the_drawing_of_its_kobo() {
     let env = Env::new();
@@ -1520,9 +1464,6 @@ fn a_book_on_the_kobo_twice_syncs_from_the_copy_of_the_recorded_path() {
     };
     let env = Env::new();
     let lib = env.imported();
-    // The Kobo after it added both files: the EPUB of the first send, read to 20 % long
-    // ago, and the KEPUB of the second send, which the reader reads now (70 %, with a
-    // highlight).
     let mut old = KoboBook::new(EPUB_PATH, "Children of Dune", "Frank Herbert");
     old.read_status = 1;
     old.percent_read = 20;
@@ -1539,13 +1480,10 @@ fn a_book_on_the_kobo_twice_syncs_from_the_copy_of_the_recorded_path() {
         None,
     )];
     write_device(&env.kobo(), &[old, current]);
-    // The two sends write the two files: a file at the default path that the library
-    // does not record is the file of another book, and a send does not write over it.
     for path in [EPUB_PATH, KEPUB_PATH] {
         std::fs::remove_file(env.kobo().join(path)).unwrap();
     }
 
-    // The first send with "Convert EPUB to KEPUB" off, the second with it on.
     convert_to_kepub(&env, false);
     let first = env.core.send_to_device(&lib, &[CHILDREN]).unwrap();
     assert_eq!(first.copied, [CHILDREN], "{first:?}");

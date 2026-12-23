@@ -1,8 +1,3 @@
-//! Offscreen renders of small scenes, checked at known pixels.
-//! Offscreen Metal rendering opens no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use ryn_render3d::{
@@ -18,8 +13,6 @@ fn render(scene: &Scene, settings: Settings, camera: Camera, name: &str) -> Imag
     render_moved(scene, settings, camera, &[], name)
 }
 
-/// A render without the baked light: the direct light, the shadow map, and the probe
-/// only.
 fn render_unbaked(scene: &Scene, settings: Settings, camera: Camera, name: &str) -> Image {
     let mut renderer = Renderer::with_default_device(scene, settings).expect("renderer");
     renderer.set_light_bake(LightBake {
@@ -175,7 +168,6 @@ fn a_lit_box_in_front_of_a_wall_shows_its_colour_and_the_wall_around_it() {
         "box: {red:?}"
     );
 
-    // The wall faces the sun: a white Lambert surface reflects E / π.
     let wall = at(&image, &camera, [-3.0, 1.5, -6.0]);
     let expected = display_value(ToneMap::Neutral, 1.0, [0.5 * 3.0 / PI; 3]);
     assert!(
@@ -326,10 +318,6 @@ fn a_moved_book_leaves_its_place_and_shows_at_its_new_place() {
     assert_eq!(dominant(at(&image, &camera, [-1.0, 1.5, -2.9])), 0);
 }
 
-/// A book in the hand shows in front of the room, as in a photograph of a hand that holds
-/// a book near a shelf: a solid nearer to the camera than the book (the side of a cupboard
-/// when the user stands close to it) does not hide it. On the shelf, the book is hidden as
-/// any other.
 #[test]
 fn a_book_in_the_hand_shows_in_front_of_a_solid_nearer_than_it() {
     let scene = Scene {
@@ -364,8 +352,6 @@ fn a_book_in_the_hand_shows_in_front_of_a_solid_nearer_than_it() {
 
 #[test]
 fn an_open_book_shows_its_first_leaf_and_its_board_beside_the_spine() {
-    // A red hardcover lies on its back cover under the camera, its head away (-z), its
-    // spine to the left (-x): its +x (the front cover) up, +y to -z, +z to -x.
     let scene = Scene {
         books: colored_books(),
         sun: sun_from([0.2, 1.0, 0.3], None),
@@ -416,10 +402,6 @@ fn an_open_book_shows_its_first_leaf_and_its_board_beside_the_spine() {
     );
 }
 
-/// "Read" opens the book on its first printed page:
-/// the leaf under the front board shows the title and the author in ink on paper, with wide
-/// margins, and the inside of the board shows an endpaper: plain cream for some books, a
-/// coloured or patterned paper for others.
 #[test]
 fn an_open_book_shows_its_title_page_and_its_endpaper() {
     let scene = Scene {
@@ -516,8 +498,6 @@ fn an_open_book_shows_its_title_page_and_its_endpaper() {
 
 #[test]
 fn a_book_that_lies_on_a_table_has_a_soft_shadow_around_it() {
-    // A grey table top at 0.98 m, and a book lying on it 1.5 mm over the top, as "Read"
-    // lays it down.
     let mut scene = Scene {
         books: colored_books(),
         sun: sun_from([0.2, 1.0, 0.3], None),
@@ -717,8 +697,6 @@ fn a_base_colour_texture_shows_on_its_mesh() {
 
 #[test]
 fn a_grey_texture_shows_its_greys() {
-    // A grey texture (the brass plates of the 3D library): the GPU keeps one channel of it,
-    // and it must still show grey, not red.
     let (dark, light) = ([40u8, 40, 40, 255], [220u8, 220, 220, 255]);
     let texture = Texture {
         compressed: None,
@@ -870,8 +848,6 @@ fn markers_and_contact_shadows_outside_the_view_or_too_small_to_see_are_not_draw
             .unwrap();
         renderer.last_stats()
     };
-    // A slip sticks out 2 cm: at this size of the picture it covers half a pixel 7.7 m
-    // away. The first chunk of 256 books (3 to 15.8 m) holds the books within that reach.
     let ahead = draw(front_camera());
     assert_eq!(ahead.drawn_books, 2000);
     assert_eq!(ahead.drawn_markers, 256, "{ahead:?}");
@@ -910,10 +886,8 @@ fn encode_clock() -> f64 {
         * 1000.0
 }
 
-/// The clock of the CPU cost of an encode, in milliseconds: the CPU time of this thread on
-/// Linux and Windows (`ryn_test_rules::cpu`). Lavapipe and WARP draw the frames before on
-/// the same CPUs, so the wall time of an encode also counts the time that the thread waits
-/// for a CPU.
+/// Lavapipe and WARP draw on the same CPUs, so the wall time also counts the time that the thread
+/// waits for a CPU.
 #[cfg(not(target_os = "macos"))]
 fn encode_clock() -> f64 {
     ryn_test_rules::cpu::thread_cpu_time().as_secs_f64() * 1000.0
@@ -971,7 +945,6 @@ fn a_frame_of_sixty_thousand_books_costs_little_cpu() {
         }
     }
     let total = start_all.elapsed().as_secs_f64() * 1000.0;
-    // The first frame also encodes the shadow map and the environment.
     let mut steady = cpu[1..].to_vec();
     steady.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let median = steady[steady.len() / 2];
@@ -981,7 +954,7 @@ fn a_frame_of_sixty_thousand_books_costs_little_cpu() {
         cpu[0],
         renderer.last_stats().drawn_books
     );
-    // The limit is the limit of a real GPU: the driver of a VM spends more CPU on a command.
+    // The driver of a VM spends more CPU on a command.
     if !renderer.capabilities().device_name.contains("Paravirtual") {
         assert!(median < 2.0, "CPU encode {median} ms");
     }
@@ -1061,7 +1034,6 @@ fn more_than_eight_lamps_light_their_own_surroundings() {
 
 #[test]
 fn a_frame_with_fewer_lamps_lights_only_the_nearest() {
-    // The lowest detail of the adaptive quality: the frame lights 4 lamps, not 8.
     let lamps = (0..12)
         .map(|i| Lamp {
             position: [0.0, 0.8, -2.0 - 2.0 * i as f32],
@@ -1095,8 +1067,6 @@ fn a_frame_with_fewer_lamps_lights_only_the_nearest() {
         ..Settings::default()
     };
     let image = render_unbaked(&scene, settings, camera, "lamps-4");
-    // The nearest lamps (6 to 9 or 10) light the floor; lamp 11 does not. With 8 lamps it
-    // does (`more_than_eight_lamps_light_their_own_surroundings`).
     for k in [8, 9] {
         let under = at(&image, &camera, [0.0, 0.0, -2.0 - 2.0 * k as f32]);
         assert!(luminance(under) > 40.0, "lamp {k}: {under:?}");
@@ -1127,7 +1097,6 @@ fn the_adaptive_quality_lowers_the_detail_on_a_slow_gpu_and_raises_it_again() {
             cb.wait_until_completed();
         }
     };
-    // A budget that no frame keeps: the detail falls to the lowest level.
     renderer.set_adaptive_quality(Some(ryn_render3d::AdaptiveQuality {
         frame_budget_ms: 0.0001,
         ..Default::default()
@@ -1140,10 +1109,8 @@ fn the_adaptive_quality_lowers_the_detail_on_a_slow_gpu_and_raises_it_again() {
         ryn_render3d::AdaptiveQuality::default().min_render_scale,
         "{low:?}"
     );
-    // A budget that every frame keeps: the detail rises again, one level at a time. On
-    // Linux the time of a frame runs from its submission to its completion, and the other
-    // tests of this binary share the queue of lavapipe: under Rosetta a frame can take more
-    // than the 800 ms that a rise needs (one run of 2026-10-24 stayed at level 1).
+    // The other tests share the queue of lavapipe: under Rosetta a frame can take more than the 800
+    // ms that a rise needs.
     let keeps = if cfg!(target_os = "macos") {
         1000.0
     } else {
@@ -1156,11 +1123,8 @@ fn the_adaptive_quality_lowers_the_detail_on_a_slow_gpu_and_raises_it_again() {
     run(&mut renderer, 10);
     let level = renderer.quality_state().unwrap().level;
     assert!(level > 0 && level < low.level + 1, "{level}");
-    // The first frame of a renderer (the shadow map, the environment) does not count. A
-    // frame feeds the controller when the next frame is encoded: after two frames, only the
-    // first frame could have counted, and with a budget that no frame keeps, it would have
-    // lowered the detail. (A budget of 120 Hz depends on the load of the GPU: the other
-    // tests of this binary render at the same time.)
+    // A frame feeds the controller when the next frame is encoded: after two frames, only the first
+    // frame could have counted.
     let mut fresh = Renderer::with_default_device(&wall_and_box(), Settings::default()).unwrap();
     fresh.set_light_bake(LightBake {
         enabled: false,

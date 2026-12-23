@@ -1,7 +1,3 @@
-//! A split and a merge keep each page of the reading order: a chapter that the reader shows,
-//! also when the manifest gives it another media type, and a page that is a drawing or an
-//! image.
-
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
@@ -9,7 +5,6 @@ use super::*;
 
 const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
 
-/// A drawing with an ID, an image, and a word.
 const DRAWING: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9"><g id="tower"><image xlink:href="stone.png" width="9" height="9"/></g><text>Lighthouse</text></svg>"##;
 
 pub(super) fn png(shade: u8) -> Vec<u8> {
@@ -27,8 +22,6 @@ pub(super) fn page(title: &str, body: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// An EPUB 3 with these manifest items, these item IDs in its spine, these entries of its
-/// contents (the reference and the label), and these files.
 pub(super) fn book(
     title: &str,
     manifest: &str,
@@ -67,7 +60,6 @@ pub(super) fn book(
     zip.finish().unwrap().into_inner()
 }
 
-/// The files of a new book by their names.
 pub(super) fn files_of(epub: &[u8]) -> BTreeMap<String, Vec<u8>> {
     let mut zip = zip::ZipArchive::new(Cursor::new(epub)).unwrap();
     (0..zip.len())
@@ -80,7 +72,6 @@ pub(super) fn files_of(epub: &[u8]) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The path and the media type of each item of the spine of a new book, in order.
 fn spine_of(epub: &[u8]) -> Vec<(String, String)> {
     let source = source::Source::read(epub).unwrap();
     source
@@ -98,7 +89,6 @@ fn new_book(title: &str) -> NewBook {
     }
 }
 
-/// The new books of a split at these entries.
 pub(super) fn split_at(epub: &[u8], entries: &[usize]) -> Vec<Vec<u8>> {
     let parts = entries
         .iter()
@@ -150,7 +140,6 @@ fn a_split_keeps_a_chapter_with_another_media_type() {
         let text = String::from_utf8(files_of(&parts[0])["OEBPS/ch2.xhtml"].clone()).unwrap();
         assert!(text.contains("The second tale."), "{text}");
 
-        // The split sheet can start a book at the chapter, and counts its words.
         let sheet = outline(&source).unwrap();
         assert!(sheet.entries[1].splittable, "{media_type}");
         assert_eq!(sheet.entries[1].words_before, 4);
@@ -159,8 +148,6 @@ fn a_split_keeps_a_chapter_with_another_media_type() {
     }
 }
 
-/// A book with a drawing, an image with a fallback, its NCX, and the drawing again between
-/// two chapters. The second chapter shows the drawing too.
 fn illustrated() -> Vec<u8> {
     let manifest = format!(
         r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="{XHTML}"/><item id="svg" href="drawing.svg" media-type="image/svg+xml"/><item id="stone" href="stone.png" media-type="image/png"/><item id="photo" href="photo.png" media-type="image/png" fallback="words"/><item id="words" href="words.xhtml" media-type="{XHTML}"/><item id="c2" href="ch2.xhtml" media-type="{XHTML}"/>"#
@@ -206,7 +193,6 @@ fn a_split_keeps_a_page_that_is_a_drawing_or_an_image() {
         ["OEBPS/ch1.xhtml", "OEBPS/drawing.svg", "OEBPS/photo.png"]
     );
     let files = files_of(&parts[0]);
-    // The pages keep their bytes, the drawing keeps its image, and the image its fallback.
     assert_eq!(files["OEBPS/drawing.svg"], DRAWING.as_bytes());
     assert_eq!(files["OEBPS/stone.png"], png(10));
     assert_eq!(files["OEBPS/photo.png"], png(200));
@@ -216,7 +202,6 @@ fn a_split_keeps_a_page_that_is_a_drawing_or_an_image() {
     let nav = String::from_utf8(files["OEBPS/nav.xhtml"].clone()).unwrap();
     assert!(nav.contains("drawing.svg#tower"), "{nav}");
 
-    // The chapter of the other book shows the drawing, which is no page of that book.
     assert_eq!(names(&spine_of(&parts[1])), ["OEBPS/ch2.xhtml"]);
     let files = files_of(&parts[1]);
     assert_eq!(files["OEBPS/drawing.svg"], DRAWING.as_bytes());
@@ -228,7 +213,6 @@ fn a_new_book_can_start_at_a_drawing() {
     let source = illustrated();
     let sheet = outline(&source).unwrap();
     assert!(sheet.entries[1].splittable);
-    // The reader shows no text of the drawing, so its words do not count.
     assert_eq!(sheet.entries[1].words_before, 4);
     assert_eq!(sheet.entries[2].words_before, 4);
 

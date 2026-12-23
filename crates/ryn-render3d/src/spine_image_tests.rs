@@ -41,8 +41,6 @@ fn the_mip_levels_of_a_slot_halve_down_to_four_pixels() {
 
 #[test]
 fn a_spine_image_is_scaled_to_its_slot_in_linear_light() {
-    // 95 × 480, the size of the scanned spine of Tom Sawyer in corpus/: the head half
-    // red, the tail half blue.
     let t = texture(95, 480, |_, y| {
         if y < 240 {
             [200, 20, 20, 255]
@@ -68,7 +66,6 @@ fn a_spine_image_is_scaled_to_its_slot_in_linear_light() {
     let top = &out[o..][..4];
     assert!((top[0] as i32 - 200).abs() <= 2, "{top:?}");
 
-    // Black and white columns average to the grey of half the light, not to 128.
     let stripes = texture(128, 1024, |x, _| {
         if x % 2 == 0 {
             [0, 0, 0, 255]
@@ -91,8 +88,6 @@ fn a_ground_with_a_panel_paints_the_panel_behind_the_title_only() {
             [240, 240, 240, 255]
         }
     });
-    // A title slot of 128 × 1024 with ink in rows 400 to 599: 40 % to 58.5 % of the
-    // spine of 200 mm; the panel adds 3 mm at each end.
     let (cw, ch) = (128usize, 1024usize);
     let mut cov = vec![0u8; cw * ch];
     for y in 400..600 {
@@ -112,7 +107,6 @@ fn a_ground_with_a_panel_paints_the_panel_behind_the_title_only() {
     )
     .unwrap();
     let red = [188, 63, 63, 255];
-    // Rows 200 to 299 hold the ink; 3 mm are 7.7 rows of 512.
     for y in [193, 200, 250, 299, 306] {
         assert_eq!(level0(&out, &levels, 0, y), red, "row {y}");
         assert_eq!(level0(&out, &levels, 63, y), red, "row {y}");
@@ -167,7 +161,6 @@ fn an_image_without_pixels_gives_none() {
 
 #[test]
 fn a_cover_is_cropped_at_its_centre_to_the_board() {
-    // 400 × 200 with a red, a green, and a blue part; a board of 150 × 200 mm.
     let wide = texture(400, 200, |x, _| match x {
         0..100 => [255, 0, 0, 255],
         100..300 => [0, 255, 0, 255],

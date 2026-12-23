@@ -29,7 +29,6 @@ fn every_version_makes_a_database() {
     }
 }
 
-/// The `Bookmark` columns that the owner's Kobo Libra Colour (database version 176) has.
 #[test]
 fn version_176_has_the_bookmark_columns_of_the_owners_device() {
     let layout = KoboLayout::owners_libra_colour();

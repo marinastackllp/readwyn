@@ -34,8 +34,6 @@ fn a_damaged_file_is_damaged_and_other_failures_fail() {
     assert!(matches!(convert_bytes(b"a book", drm), Outcome::Failed(_)));
 }
 
-/// A converter that reads an EPUB with an encrypted file that is not a font refuses it with
-/// the message of the health check, not with the words of the converter.
 #[test]
 fn drm_of_an_epub_names_the_message_of_the_health_check() {
     assert_eq!(

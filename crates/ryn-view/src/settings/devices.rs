@@ -1,6 +1,3 @@
-//! The actions of Settings › Other devices: Readwyn server, the connection to another
-//! device, the requests, the paired devices, and the pairing code.
-
 use ryn_api::{
     AccessRequest, ApiResult, Backend, ConnectedMacs, Connection, Level, LinkState, ListenAddress,
     PairRequest, PairingCode, ServerStatus, Target, Timestamp,
@@ -8,7 +5,6 @@ use ryn_api::{
 
 use super::state::{Confirm, SettingsState};
 
-/// The answer to a request to pair that the list shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestAnswer {
     pub id: String,
@@ -17,7 +13,6 @@ pub struct RequestAnswer {
     pub level: Level,
 }
 
-/// The answer to an access request that the list shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessAnswer {
     pub id: String,
@@ -26,7 +21,6 @@ pub struct AccessAnswer {
     pub at: Timestamp,
 }
 
-/// Where the server of this Mac listens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListenRequest {
     pub address: ListenAddress,
@@ -89,20 +83,15 @@ pub fn new_pairing_code(backend: &dyn Backend, level: Level) -> ApiResult<Pairin
     backend.new_pairing_code(level)
 }
 
-/// The address to connect to from the text of the field. `None` while the field is empty.
 pub fn typed_address(text: &str) -> Option<String> {
     let address = text.trim();
     (!address.is_empty()).then(|| address.to_owned())
 }
 
-/// The digits of the pairing code in the text of the field.
 pub fn typed_code(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
 }
 
-/// True if the button Connect can start a connection to the address `typed`: the field
-/// is not empty, and the connection does not already show that address. An address where
-/// nothing answered can be tried again.
 pub fn can_connect(connection: &Connection, typed: &str) -> bool {
     let typed = typed.trim();
     let shown = match &connection.target {
@@ -114,18 +103,14 @@ pub fn can_connect(connection: &Connection, typed: &str) -> bool {
     !typed.is_empty() && !found
 }
 
-/// The kind of a Mac, which chooses the icon of the Mac.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MacKind {
     MacBook,
     MacMini,
-    /// An iMac or a display.
     Display,
-    /// Another Mac, or a name that gives no kind.
     Mac,
 }
 
-/// The kind of a Mac with the name `name`, from the words of the name.
 pub fn mac_kind(name: &str) -> MacKind {
     let lower = name.to_lowercase();
     if lower.contains("macbook") {
@@ -139,18 +124,13 @@ pub fn mac_kind(name: &str) -> MacKind {
     }
 }
 
-/// True if the text of the code field holds the 6 digits of a pairing code: the pairing
-/// starts without a press of Pair.
 pub fn code_complete(text: &str) -> bool {
     text.chars().filter(char::is_ascii_digit).count() >= 6
 }
 
-/// The 6 boxes of the code entry for the text of the code field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeBoxes {
-    /// The first 6 digits of the text: box `i` shows digit `i`.
     pub digits: Vec<char>,
-    /// The box that takes the next digit. The last box stays current when it is full.
     pub current: usize,
 }
 
@@ -169,17 +149,13 @@ pub fn access_answer(request: &AccessRequest, allow: bool) -> AccessAnswer {
     }
 }
 
-/// A choice of the menu of "Network".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListenChoice {
     pub text: String,
-    /// True if the server listens there now.
     pub chosen: bool,
-    /// The request that listens there, on the port of the server.
     pub request: ListenRequest,
 }
 
-/// The choices of "Network": this Mac only, all networks, then each network of `status`.
 pub fn listen_choices(status: &ServerStatus) -> Vec<ListenChoice> {
     [
         (
@@ -209,32 +185,26 @@ pub fn listen_choices(status: &ServerStatus) -> Vec<ListenChoice> {
     .collect()
 }
 
-/// The second line of "Your access": "Set on Sid’s iMac".
 pub fn access_set_on(name: &str) -> String {
     ryn_text::text!("settings-devices-set-on", name = name)
 }
 
-/// The line under the address when the other device does not know this Mac yet.
 pub fn found_line(name: &str) -> String {
     ryn_text::text!("settings-devices-found", name = name)
 }
 
-/// The button that forgets the pinned key of a device that refused it.
 pub fn forget_label(name: &str) -> String {
     ryn_text::text!("settings-devices-forget-device", name = name)
 }
 
-/// The link that asks the other device to allow this Mac without a code.
 pub fn ask_to_pair_label(name: &str) -> String {
     ryn_text::text!("settings-devices-ask-to-pair", name = name)
 }
 
-/// The title of the well while this Mac waits for Allow on the other device.
 pub fn waiting_title(name: &str) -> String {
     ryn_text::text!("settings-devices-waiting-for", name = name)
 }
 
-/// The state line of the card of the other device, with its address.
 pub fn remote_line(connection: &Connection) -> String {
     let address = match &connection.target {
         Target::AnotherMac { address } => address.clone(),
@@ -247,9 +217,6 @@ pub fn remote_line(connection: &Connection) -> String {
     }
 }
 
-/// The state of the other device for a screen reader: the description of "Disconnect…" of
-/// its card. It has no address: the card says the address once, and a second time it means
-/// nothing to the reader.
 pub fn remote_state_spoken(connection: &Connection) -> &'static str {
     if connection.is_unreachable() {
         ryn_text::text!("settings-devices-unreachable-spoken")
@@ -258,7 +225,6 @@ pub fn remote_state_spoken(connection: &Connection) -> &'static str {
     }
 }
 
-/// The line after a request for the level `asked` to the device `name`.
 pub fn asked_line(name: &str, asked: Level) -> String {
     ryn_text::text!(
         "settings-devices-asked",
@@ -267,18 +233,14 @@ pub fn asked_line(name: &str, asked: Level) -> String {
     )
 }
 
-/// The note under the offline books of the device `name`.
 pub fn offline_note(name: &str) -> String {
     ryn_text::text!("settings-devices-offline-note", name = name)
 }
 
-/// The text after the name in the row of an access request, for example "asks for
-/// Admin access". It starts with a no-break space.
 pub fn asks_for_line(request: &AccessRequest) -> String {
     ryn_text::text!("settings-devices-asks-for", access = request.level.access())
 }
 
-/// The second line of the row of an access request: the level now, and when it asked.
 pub fn access_request_line(request: &AccessRequest, now: Timestamp) -> String {
     ryn_text::text!(
         "settings-devices-access-request",
@@ -287,9 +249,7 @@ pub fn access_request_line(request: &AccessRequest, now: Timestamp) -> String {
     )
 }
 
-/// What a screen reader hears of the row of a request to pair: "Sid’s MacBook Air asks to
-/// connect. Just now." The drawn name and its words are two short texts, and Orca reads
-/// only the words, without the name.
+/// The name and its words are drawn as two short texts, and Orca reads only the words.
 pub fn request_row_spoken(request: &PairRequest, now: Timestamp) -> String {
     ryn_text::text!(
         "settings-devices-request-row-spoken",
@@ -298,8 +258,6 @@ pub fn request_row_spoken(request: &PairRequest, now: Timestamp) -> String {
     )
 }
 
-/// The description of Allow of a request to pair, for a screen reader: the pairing number
-/// and what to check, which Tab reaches nowhere else.
 pub fn allow_request_spoken(request: &PairRequest) -> String {
     ryn_text::text!(
         "settings-devices-allow-request-spoken",
@@ -308,8 +266,6 @@ pub fn allow_request_spoken(request: &PairRequest) -> String {
     )
 }
 
-/// What a screen reader hears of the row of an access request: "Sid’s iPad asks for Admin
-/// access. 5 min ago. Its access now: Read."
 pub fn access_request_row_spoken(request: &AccessRequest, now: Timestamp) -> String {
     ryn_text::text!(
         "settings-devices-access-request-row-spoken",
@@ -320,8 +276,7 @@ pub fn access_request_row_spoken(request: &AccessRequest, now: Timestamp) -> Str
     )
 }
 
-/// What a screen reader hears of "Your access": the level and what it allows, "Your access:
-/// Read. Read, keep your place, …". The drawn level is one word, which Orca does not read.
+/// The drawn level is one word, which Orca does not read.
 pub fn your_access_spoken(level: Level) -> String {
     ryn_text::text!(
         "settings-devices-your-access-spoken",
@@ -330,29 +285,18 @@ pub fn your_access_spoken(level: Level) -> String {
     )
 }
 
-/// A request that the owner answered with Allow or Deny, until a new answer. Its row goes
-/// with the button that had the focus: the focus then goes to a control that stays
-/// ([`SettingsState::answer_focus`]), and a live status says the answer
-/// ([`answered_spoken`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answered {
-    /// The id of the row: the request to pair, or the paired device of an access request.
     pub id: String,
-    /// The name of the device.
     pub name: String,
-    /// A request to pair, else an access request.
     pub pairing: bool,
     pub allow: bool,
-    /// The level that the device has after the answer.
     pub level: Level,
-    /// True once the row of the request left the list.
     pub gone: bool,
-    /// True once the answer came back without an error: the live status says it.
     pub done: bool,
 }
 
 impl Answered {
-    /// The answer `allow` to the request to pair `request`, with the level of its menu.
     pub fn pairing(request: &PairRequest, allow: bool, level: Level) -> Answered {
         Answered {
             id: request.id.clone(),
@@ -365,7 +309,6 @@ impl Answered {
         }
     }
 
-    /// The answer `allow` to the access request `request`.
     pub fn access(request: &AccessRequest, allow: bool) -> Answered {
         Answered {
             id: request.id.clone(),
@@ -382,7 +325,6 @@ impl Answered {
         }
     }
 
-    /// True while the list `macs` still shows the row of the request.
     fn shown_in(&self, macs: &ConnectedMacs) -> bool {
         if self.pairing {
             macs.requests.iter().any(|r| r.id == self.id)
@@ -392,9 +334,6 @@ impl Answered {
     }
 }
 
-/// The live status after an answer: "Sid’s MacBook Air is paired, with Read access.", "Sid’s
-/// MacBook Air is not paired.", "Sid’s iPad now has Admin access.", "Sid’s iPad keeps Read
-/// access."
 pub fn answered_spoken(answered: &Answered) -> String {
     let name = answered.name.as_str();
     let access = answered.level.access();
@@ -418,19 +357,12 @@ pub fn answered_spoken(answered: &Answered) -> String {
     }
 }
 
-/// The control that gets the focus once the row of an answered request went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnswerFocus {
-    /// The access button of the paired device with this name.
     Device(String),
-    /// "Pair a device…".
     PairButton,
 }
 
-/// The line and the note of the row "Readwyn server" while the app shows the libraries of
-/// another device. The setting keeps its state then: a server that is on still shares the
-/// libraries of this Mac, and the line says so (`SettingsRemoteServerOn.dc.html`). `status`
-/// is `None` before the status loads.
 pub fn server_while_remote(status: Option<&ServerStatus>) -> (&'static str, &'static str) {
     if status.is_some_and(|s| s.enabled) {
         (
@@ -445,85 +377,50 @@ pub fn server_while_remote(status: Option<&ServerStatus>) -> (&'static str, &'st
     }
 }
 
-/// The foot of the pairing sheet after the device `name` paired.
 pub fn paired_line(name: &str) -> String {
     ryn_text::text!("settings-devices-paired", name = name)
 }
 
-/// What "Show libraries from" shows for "Another device".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnotherDevice {
-    /// The option is not chosen. `line` shows under it.
-    Option { line: &'static str },
-    /// The card of the other device. While the device cannot be reached, `pending` says
-    /// what waits to go to it. While it is connected, `fault` is the message of a fault of
-    /// this Mac that stopped the changes kept offline (`SettingsRemoteFlushStopped.dc.html`).
+    Option {
+        line: &'static str,
+    },
     Card {
         pending: Option<String>,
         fault: Option<String>,
     },
-    /// The address field, then the code entry if `code`, then the well of the wait for
-    /// Allow if `waiting`.
-    Entry { code: bool, waiting: bool },
+    Entry {
+        code: bool,
+        waiting: bool,
+    },
 }
 
-/// A change of the switch "Readwyn server" that the status of the server does not show
-/// yet. The switch shows the chosen state at once, and the state line says "Starting…" or
-/// "Stopping…" (`SettingsMacsStarting.dc.html`). The change ends when a status of the
-/// server shows the chosen setting, or when the call fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerSwitch {
-    /// The state that the user chose.
     pub on: bool,
 }
 
-/// The parts of the group "Readwyn server" under its switch line, from top to bottom, while
-/// the window shows the libraries of this Mac (`SettingsMacs.dc.html`). The group also holds
-/// the line "Network" and the checkbox of the icon in the menu bar or the tray: the tab has
-/// four groups.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerParts {
-    /// The note of the server, the note "Only this Mac can reach the server", and "This Mac:
-    /// name · address": while the server is on and the switch does not change.
     pub status: bool,
-    /// The line "No other device can open the libraries": while the server is off and the
-    /// switch does not change.
     pub off_note: bool,
-    /// The line "Network": the network menu and the port. It shows once the status loaded.
     pub network: bool,
-    /// The message of a failure to listen, under the line "Network", while the switch does
-    /// not change.
     pub listen_error: Option<String>,
-    /// "Reset…" under the message: the file of the message reads but does not parse
-    /// (`SettingsMacsDamaged.dc.html`, `SettingsMacsKeyDamaged.dc.html`). Its alert says
-    /// what goes ([`Confirm::ResetFile`]).
     pub reset: Option<ryn_api::DamagedFile>,
-    /// The warning of the network, under the line "Network": while the setting is on and
-    /// other devices can reach the server.
     pub warning: Option<String>,
-    /// The note "Sharing is paused" with the button "Share on this network", under the line
-    /// "Network", in place of the warning: while the setting is on, the switch does not
-    /// change, and this Mac is on a network that the user did not share on
-    /// (`SettingsMacsPaused.dc.html`).
     pub paused: bool,
-    /// The checkbox of the icon in the menu bar or the tray: while the setting is on.
     pub tray_icon: bool,
 }
 
-/// What a click on "This Mac" in "Show libraries from" does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThisMacChoice {
-    /// The window shows another device: an alert asks before it disconnects.
     Confirm(Confirm),
-    /// The connection to another device ends at once: it did not show its libraries yet.
     UseThisMac,
-    /// The window stops the choice of another device. Nothing else changes.
     Chosen,
 }
 
 impl SettingsState {
-    /// The level that request `id` gets with Allow: the level of its menu, or the level
-    /// of a request.
     pub fn request_level(&self, id: &str) -> Level {
         self.request_levels
             .iter()
@@ -536,7 +433,6 @@ impl SettingsState {
         self.request_levels.push((id, level));
     }
 
-    /// The answer to request `id`, with the level that its menu shows now.
     pub fn request_answer(&self, id: String, at: Timestamp, allow: bool) -> RequestAnswer {
         let level = self.request_level(&id);
         RequestAnswer {
@@ -547,9 +443,6 @@ impl SettingsState {
         }
     }
 
-    /// Ends an answer to a request. The server refuses an answer if another request
-    /// replaced the shown one: its message shows, and the front end loads the requests
-    /// again in every case. An answer without an error is said ([`Self::answered`]).
     pub fn apply_answer(&mut self, answer: ApiResult<()>) {
         match answer {
             Ok(()) => {
@@ -561,12 +454,10 @@ impl SettingsState {
         }
     }
 
-    /// Notes the row whose request the owner answers now.
     pub fn answer_asked(&mut self, answered: Answered) {
         self.answered = Some(answered);
     }
 
-    /// The live status of the last answer, once it came back without an error.
     pub fn answer_spoken(&self) -> Option<String> {
         self.answered
             .as_ref()
@@ -574,8 +465,6 @@ impl SettingsState {
             .map(answered_spoken)
     }
 
-    /// The control that gets the focus once the row of the answered request left the list:
-    /// the access button of the device, else "Pair a device…". `None` while the row shows.
     pub fn answer_focus(&self) -> Option<AnswerFocus> {
         let answered = self.answered.as_ref().filter(|answered| answered.gone)?;
         if self.macs.macs.iter().any(|mac| mac.name == answered.name) {
@@ -585,7 +474,6 @@ impl SettingsState {
         }
     }
 
-    /// Notes whether the answered request left the list that the window shows now.
     pub(crate) fn note_answered_rows(&mut self) {
         if let Some(answered) = &mut self.answered
             && !answered.gone
@@ -595,8 +483,6 @@ impl SettingsState {
         }
     }
 
-    /// The port in the text of a port field. A text that is no port shows the message
-    /// of the port, and gives `None`.
     pub fn typed_port(&mut self, text: &str) -> Option<u16> {
         match text.trim().parse::<u16>() {
             Ok(port) => Some(port),
@@ -608,10 +494,8 @@ impl SettingsState {
         }
     }
 
-    /// The request of the port field of the line "Network". The address stays as it is, or is
-    /// this Mac while the status of the server has not come yet.
-    /// What "Share on this network" sends: the address and the port of now. The server
-    /// shares on the networks of now when the user chooses an address.
+    /// The server shares on the networks of now when the user chooses an address, so this sends the
+    /// address of now again.
     pub fn share_here_request(&self) -> Option<ListenRequest> {
         let status = self.server.as_ref()?;
         Some(ListenRequest {
@@ -629,8 +513,6 @@ impl SettingsState {
         Some(ListenRequest { address, port })
     }
 
-    /// Starts the pairing sheet: the level, and the paired devices when it opens. A device
-    /// that is not in that list paired while the sheet was open.
     pub fn begin_pairing(&mut self, level: Level) {
         self.pairing_level = level;
         self.paired_before = self.macs.macs.iter().map(|m| m.id.clone()).collect();
@@ -641,20 +523,15 @@ impl SettingsState {
         self.pairing = Some(code);
     }
 
-    /// Closes the pairing sheet.
     pub fn end_pairing(&mut self) {
         self.pairing = None;
         self.newly_paired = None;
     }
 
-    /// The user turned Readwyn server on or off. The front end then calls
-    /// [`set_server_enabled`].
     pub fn begin_server_switch(&mut self, on: bool) {
         self.server_switch = Some(ServerSwitch { on });
     }
 
-    /// The call of the switch returned. An error ends the change and shows its message.
-    /// After a success, the change ends with the next status of the server.
     pub fn apply_server_switch(&mut self, result: ApiResult<()>) {
         if let Err(error) = result {
             self.server_switch = None;
@@ -662,8 +539,6 @@ impl SettingsState {
         }
     }
 
-    /// Ends the change of the switch when the status of the server shows the chosen
-    /// setting.
     pub fn end_server_switch(&mut self) {
         if let Some(switch) = self.server_switch
             && self.server.as_ref().is_some_and(|s| s.enabled == switch.on)
@@ -672,8 +547,6 @@ impl SettingsState {
         }
     }
 
-    /// The state that the switch "Readwyn server" shows: the chosen state while a change
-    /// runs, else the setting.
     pub fn server_switch_on(&self) -> bool {
         match self.server_switch {
             Some(switch) => switch.on,
@@ -681,7 +554,6 @@ impl SettingsState {
         }
     }
 
-    /// The state line of the switch while a change runs: "Starting…" or "Stopping…".
     pub fn server_switch_line(&self) -> Option<&'static str> {
         self.server_switch.map(|switch| {
             if switch.on {
@@ -692,17 +564,10 @@ impl SettingsState {
         })
     }
 
-    /// True if Other devices shows the parts of the server of this Mac ("Readwyn server",
-    /// "Paired devices", "Reader apps"): until the app shows the libraries of another
-    /// device, also after a failed Connect and while this Mac pairs, waits for Allow, or was
-    /// refused (`PairEnter.dc.html`).
     pub fn shows_server_of_this_mac(&self) -> bool {
         !self.connection.shows_another_mac()
     }
 
-    /// The parts of the group "Readwyn server" under its switch line. None of them shows
-    /// before the status of the server loads, or while the window shows the libraries of
-    /// another device.
     pub fn server_parts(&self) -> ServerParts {
         let Some(status) = self
             .server
@@ -730,8 +595,6 @@ impl SettingsState {
         }
     }
 
-    /// True if the tab Other devices shows its mark: a request waits, and the window shows
-    /// the libraries of this Mac.
     pub fn devices_waiting(&self) -> bool {
         !self.connection.shows_another_mac()
             && self
@@ -740,8 +603,6 @@ impl SettingsState {
                 .is_some_and(|s| s.waiting_requests() > 0)
     }
 
-    /// A click on "This Mac" in "Show libraries from". While the window shows the libraries
-    /// of this Mac, the choice of another device stops here.
     pub fn choose_this_mac(&mut self) -> ThisMacChoice {
         if self.connection.is_remote() {
             if self.connection.shows_another_mac() {
@@ -756,8 +617,6 @@ impl SettingsState {
         }
     }
 
-    /// The line under "This Mac": the number of its libraries, while the window shows
-    /// another device.
     pub fn this_mac_line(&self) -> Option<String> {
         if self.connection.is_remote() {
             self.this_mac_libraries
@@ -767,12 +626,10 @@ impl SettingsState {
         }
     }
 
-    /// True if "Another device" is chosen in "Show libraries from".
     pub fn another_chosen(&self) -> bool {
         self.connection.is_remote() || self.choosing_another
     }
 
-    /// What "Show libraries from" shows for "Another device".
     pub fn another_device(&self) -> AnotherDevice {
         let connection = &self.connection;
         let remote = connection.is_remote();

@@ -5,12 +5,10 @@ use std::sync::Mutex;
 
 const BOOK: BookId = BookId(1);
 
-/// A reading service that records the calls of the sync and changes nothing.
 #[derive(Default)]
 pub(super) struct FakeService {
     pushed: Mutex<Vec<String>>,
     looked_up: Mutex<Vec<String>>,
-    /// The error of each push and each search of an ISBN, if any.
     fails: Option<fn() -> SyncError>,
 }
 
@@ -117,7 +115,6 @@ fn record(
     }
 }
 
-/// The `ReadSet` records of `events` as (read, started, finished).
 fn read_sets(events: &[Event]) -> Vec<(u32, Option<Timestamp>, Option<Timestamp>)> {
     events
         .iter()
@@ -135,7 +132,6 @@ fn read_sets(events: &[Event]) -> Vec<(u32, Option<Timestamp>, Option<Timestamp>
 
 #[test]
 fn mut_book_state_takes_the_finish_date_of_the_last_finished_read() {
-    // A finished read, then a read in progress: the finish date is the one of read 1.
     let state = ReadingState {
         status: Some(ReadingStatus::CurrentlyReading),
         reads: vec![
@@ -168,7 +164,6 @@ fn mut_has_reading_data_needs_a_status_a_shelf_a_rating_or_a_review() {
         review: Some("Good.".to_owned()),
         ..BookState::default()
     }));
-    // Progress alone is no reading data.
     assert!(!has_reading_data(&BookState {
         percent_read: Some(40.0),
         ..BookState::default()
@@ -215,7 +210,6 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         &mut errors,
     );
     assert!(errors.is_empty(), "{errors:?}");
-    // The service knows neither ISBN: no book gets a remote id.
     assert!(outcomes.is_empty());
     assert_eq!(
         fake.looked_up.lock().unwrap().clone(),
@@ -226,9 +220,6 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
 
 #[test]
 fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
-    // The book was on the service at its last sync and changed here since then. The
-    // review offers to add it back and to clear it here, each without a tick: the sync
-    // sends nothing by default.
     let fake = Arc::new(FakeService::default());
     let service: Arc<dyn SyncService> = fake.clone();
     let candidate = || Candidate {
@@ -284,8 +275,6 @@ fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
     assert!(fake.pushed.lock().unwrap().is_empty());
 }
 
-/// A book on the service at `remote_rating`, synced at 100 and changed here at 200 to
-/// `local_rating`.
 pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candidate, RemoteBook) {
     let candidate = Candidate {
         book: BOOK,
@@ -377,19 +366,16 @@ fn a_tick_in_the_other_direction_takes_the_value_of_the_service() {
     assert!(!outcomes[0].pushed);
     let (pulled, _) = outcomes[0].pull.as_ref().expect("a pull");
     assert_eq!(pulled.rating, Some(6));
-    // The rating went one way: no change is left without a tick.
     assert_eq!(report.unticked, 0);
 }
 
 #[test]
 fn the_start_of_the_review_on_the_service_is_no_change_to_take() {
-    // The service gives only the start of a long review: taking it would cut the review.
     let fake = FakeService::default();
     let (mut candidate, mut remote) = rated_on_both_sides(8, 6);
     let long = "A long review. ".repeat(30);
     candidate.local.review = Some(long.trim().to_owned());
     remote.state.review = Some(long[..300].trim().to_owned());
-    // The review changed here since the last sync: the plan sends it.
     let base = ServiceBookState {
         status: Some(ReadingStatus::Read),
         rating: Some(6),
@@ -419,8 +405,6 @@ fn the_start_of_the_review_on_the_service_is_no_change_to_take() {
     );
 }
 
-/// A book with a status to send, with the remote id `id`. It never synced: a book that
-/// synced and is not on the service left it, and its change starts without a tick.
 fn to_send(book: u64, id: &str) -> Candidate {
     Candidate {
         book: BookId(book),
@@ -439,10 +423,6 @@ fn to_send(book: u64, id: &str) -> Candidate {
     }
 }
 
-/// A refusal of the access (401, 403), too many requests (429), and a fault of the network
-/// stop the sync at the first book: the later books send nothing and stay as they are,
-/// and they are left out with the reason. Another error of one book does not stop the
-/// sync.
 #[test]
 fn a_refusal_a_429_or_a_lost_connection_stops_the_sync() {
     let stops: [fn() -> SyncError; 4] = [
@@ -464,7 +444,6 @@ fn a_refusal_a_429_or_a_lost_connection_stops_the_sync() {
         let mut errors = Vec::new();
         let outcomes = exchange_all(&service, &credentials(), candidates, &[], &mut errors);
         assert_eq!(fake.pushed.lock().unwrap().clone(), ["41"], "{:?}", error());
-        // The book that failed keeps its old base, and the later books get no outcome.
         let books: Vec<(BookId, bool)> = outcomes
             .iter()
             .map(|o| (o.book, o.base.is_some()))
@@ -475,7 +454,6 @@ fn a_refusal_a_429_or_a_lost_connection_stops_the_sync() {
         assert_eq!(errors.len(), 3, "{errors:?}");
     }
 
-    // A book that the service cannot take (500) does not stop the sync.
     let fake = Arc::new(FakeService {
         fails: Some(|| SyncError::Status(500, "down".to_owned())),
         ..FakeService::default()
@@ -486,8 +464,6 @@ fn a_refusal_a_429_or_a_lost_connection_stops_the_sync() {
     assert_eq!(fake.pushed.lock().unwrap().clone(), ["41", "42"]);
 }
 
-/// A refusal of the access stops the searches of the ISBNs too: the later books are left
-/// out with the reason, without a request.
 #[test]
 fn a_refusal_stops_the_searches_of_the_isbns() {
     let fake = Arc::new(FakeService {
@@ -534,7 +510,6 @@ fn mut_pull_events_a_pulled_finish_takes_the_remote_finish_date() {
         &Fixed(0),
     )
     .unwrap();
-    // The read closes at the date of the finish, not at the time of the remote change.
     assert_eq!(
         read_sets(&events),
         [(1, Some(Timestamp(1_000)), Some(Timestamp(5_000)))]
@@ -561,14 +536,11 @@ fn mut_pull_events_a_pulled_start_takes_the_remote_start_date() {
         &Fixed(0),
     )
     .unwrap();
-    // The new read starts at the date of the start, not at the time of the remote change.
     assert_eq!(read_sets(&events), [(1, Some(Timestamp(3_000)), None)]);
 }
 
 #[test]
 fn mut_pull_events_corrects_a_finish_date_only_for_a_finished_book() {
-    // The book is read again: its status is not "read", so a finish date of the pulled
-    // state does not change the earlier finished read.
     let state = ReadingState {
         status: Some(ReadingStatus::CurrentlyReading),
         reads: vec![
@@ -610,9 +582,6 @@ fn mut_pull_events_removes_only_the_shelves_that_the_pulled_state_does_not_have(
 
 const DAY: i64 = 86_400_000;
 
-/// A book that was read until day 10 and is read again since day 400: the last sync left
-/// both sides on "currently-reading" with the date read of day 10. The service has it now
-/// with `status` and `read_at`, changed on day 420.
 fn read_again(status: ReadingStatus, read_at: i64) -> (ReadingState, Candidate, RemoteBook) {
     let state = ReadingState {
         status: Some(ReadingStatus::CurrentlyReading),
@@ -639,8 +608,6 @@ fn read_again(status: ReadingStatus, read_at: i64) -> (ReadingState, Candidate, 
 
 #[test]
 fn a_new_date_read_of_a_book_that_is_read_again_waits_for_its_finish() {
-    // The library cannot take the date while the read is open. The base keeps the date of
-    // the library, so the next sync does not send that date over the new one.
     let (_, candidate, remote) = read_again(ReadingStatus::CurrentlyReading, 12 * DAY);
     let fake = Arc::new(FakeService::default());
     let service: Arc<dyn SyncService> = fake.clone();
@@ -669,8 +636,6 @@ fn a_new_date_read_of_a_book_that_is_read_again_waits_for_its_finish() {
 
 #[test]
 fn a_status_taken_in_place_of_the_status_of_the_library_brings_its_date_read() {
-    // At the first sync the status of the library goes to the service. The user ticks the
-    // other direction: the finish of the service comes with its day.
     let state = ReadingState {
         status: Some(ReadingStatus::CurrentlyReading),
         reads: vec![record(1, Some(5 * DAY), None, ReadOutcome::InProgress)],
@@ -692,7 +657,6 @@ fn a_status_taken_in_place_of_the_status_of_the_library_brings_its_date_read() {
         &mut Vec::new(),
     );
     let change = planned[0].change.clone().unwrap();
-    // The date of the service goes nowhere with the status of the library.
     let picked = change.picked().unwrap();
     assert_eq!(
         picked.fields(ServiceDirection::ToService),
@@ -714,7 +678,6 @@ fn a_status_taken_in_place_of_the_status_of_the_library_brings_its_date_read() {
 
 #[test]
 fn a_date_read_makes_the_read_of_a_read_book_that_has_none() {
-    // An import from calibre gives a status without a read.
     let state = ReadingState {
         status: Some(ReadingStatus::Read),
         rating: Some(8),
@@ -730,8 +693,6 @@ fn a_date_read_makes_the_read_of_a_read_book_that_has_none() {
     assert_eq!(read_sets(&events), [(1, None, Some(Timestamp(12 * DAY)))]);
 }
 
-/// The reads of a book on "read" with `reads` after the date read of the service changes to
-/// `read_at` and the rating to 9, and the date read of the library then.
 fn after_a_new_date_read(
     reads: Vec<ReadRecord>,
     read_at: Timestamp,
@@ -764,7 +725,6 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
     let first = read(1, day(1), day(10), Some(6));
     let second = read(2, day(400), None, None);
     let both = || vec![first.clone(), second.clone()];
-    // The second read ended last: it gets the day and the rating, and the first keeps its own.
     assert_eq!(
         after_a_new_date_read(both(), at(425)),
         (
@@ -772,8 +732,6 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
             Some(at(425))
         )
     );
-    // Day 12 is before the start of the second read: it corrects the day of the first. The
-    // rating is still of the read that ended last.
     assert_eq!(
         after_a_new_date_read(both(), at(12)),
         (
@@ -784,9 +742,6 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
             Some(at(12))
         )
     );
-    // A day before the finish of the first read is no day of a read after it. If the second
-    // read took it, the date read here would still be day 10, and the next sync would send
-    // day 10 back.
     let no_start = read(2, None, None, None);
     assert_eq!(
         after_a_new_date_read(vec![first.clone(), no_start], at(8)),
@@ -798,8 +753,6 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
             Some(at(8))
         )
     );
-    // The library has only a read that started later: the day is of a read that it does not
-    // have.
     let only = read(1, day(400), None, Some(6));
     assert_eq!(
         after_a_new_date_read(vec![only.clone()], at(10)),
@@ -807,7 +760,6 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
     );
 }
 
-/// A book that the user did not finish. The account has no exclusive shelf for that status.
 fn not_finished() -> Candidate {
     let (mut candidate, _) = rated_on_both_sides(8, 8);
     candidate.local.status = Some(ReadingStatus::DidNotFinish);
@@ -829,8 +781,6 @@ fn change_with(candidate: Candidate, remote: &[RemoteBook]) -> Option<ServiceCha
 
 #[test]
 fn a_status_that_the_account_cannot_keep_changes_only_with_a_tick() {
-    // Last synced on "currently-reading". The book then went onto "read" on the service,
-    // after the change in the library.
     let (_, mut remote) = rated_on_both_sides(8, 8);
     remote.updated_at = Some(Timestamp(300));
     let mut candidate = not_finished();
@@ -848,7 +798,6 @@ fn a_status_that_the_account_cannot_keep_changes_only_with_a_tick() {
 
 #[test]
 fn a_book_that_was_never_on_the_service_is_not_removed_from_it() {
-    // The last sync sent nothing: the account cannot keep the status.
     let mut candidate = not_finished();
     candidate.local.rating = None;
     let fake = Arc::new(FakeService::default());
@@ -863,7 +812,6 @@ fn a_book_that_was_never_on_the_service_is_not_removed_from_it() {
     assert!(fake.pushed.lock().unwrap().is_empty());
     let base = outcomes.remove(0).base.expect("a base");
 
-    // The user finishes the book after all.
     let (mut candidate, _) = rated_on_both_sides(8, 8);
     candidate.base = Some(ServiceBase::new("", base));
     let change = change_with(candidate, &[]).expect("a change");

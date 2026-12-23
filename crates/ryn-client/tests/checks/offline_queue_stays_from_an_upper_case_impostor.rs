@@ -1,8 +1,3 @@
-// A server ID is lower case. A server whose ID is the ID of the paired Mac in upper case
-// has no pin on this Mac, but on a volume that ignores letter case (the default of APFS)
-// its folders in `Offline/` and `Remote/` are those of the paired Mac. This Mac does not
-// pair with it, so the offline queue of the paired Mac never flushes to it.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,10 +10,8 @@ use ryn_protocol::keys::HybridKey;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
 
-/// The server ID of the real paired Mac: a device ID, 32 lower-case hex digits.
 const REAL_SERVER_ID: &str = "0123456789abcdef0123456789abcdef";
 
-/// The private word that waits in the queue of the real server.
 const PRIVATE_TERM: &str = "upper-case-private-queued-word";
 
 fn core(paths: &Paths) -> Arc<Core> {
@@ -39,7 +32,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// A Mac with Readwyn server and its app, whose device ID is `device_id` if given.
 fn mac(home: &std::path::Path, device_id: Option<&str>, tcp: bool) -> (Arc<Server>, Client) {
     let paths = Paths::for_home(home);
     std::fs::create_dir_all(&paths.app_support).unwrap();
@@ -69,7 +61,6 @@ fn mac(home: &std::path::Path, device_id: Option<&str>, tcp: bool) -> (Arc<Serve
     }
     let secrets = Arc::new(MemorySecrets::default());
     if device_id.is_none() {
-        // This Mac paired with the real server: its key is in the Keychain.
         secrets
             .set(
                 &format!("server-key:{REAL_SERVER_ID}"),
@@ -102,7 +93,6 @@ fn sec_a_server_with_the_paired_id_in_upper_case_does_not_pair() {
     let (impostor, impostor_app) = mac(&dir.path().join("impostor"), Some(&upper), true);
     let address = impostor.tcp_address().unwrap().to_string();
 
-    // A change that the user made while the real server could not be reached.
     let home = dir.path().join("home");
     let paths = Paths::for_home(&home);
     let queue_dir = paths.app_support.join("Offline").join(REAL_SERVER_ID);
@@ -118,7 +108,6 @@ fn sec_a_server_with_the_paired_id_in_upper_case_does_not_pair() {
     std::fs::write(&queue_file, format!("{line}\n")).unwrap();
     let (_server, client) = mac(&home, None, false);
 
-    // The owner of the impostor makes a code, and the user types it.
     let code = impostor_app.new_pairing_code(Level::Admin).unwrap();
     let _ = client.connect_to(&address);
     let state = client

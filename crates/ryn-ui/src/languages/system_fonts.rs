@@ -1,16 +1,8 @@
-//! The fonts of the system for the scripts that the faces of the UI do not have.
-//! A font counts only if it has each letter of a sample of the script and it draws the
-//! forms of the language: Japanese, Chinese, and Korean share many characters, but each
-//! draws some of them in its own form. The check cannot see a form, so the families of each
-//! script are a table of fonts whose forms are the forms of that language.
-//!
-//! The check reads the fonts as GPUI reads them: Core Text on macOS, and the font database
-//! of cosmic-text (`fontdb`) on Linux and Windows. It runs before the app has a window.
+//! Japanese, Chinese, and Korean draw some shared characters in their own forms. The check of the
+//! letters cannot see a form, so each table lists only families with the forms of that language.
 
 use ryn_api::Script;
 
-/// A sample of each script: the name of the language, and for Japanese its kana. A font
-/// without one of these letters does not count.
 pub fn sample(script: Script) -> &'static str {
     // Not UI text: the letters that a font of the script must have.
     match script {
@@ -22,7 +14,7 @@ pub fn sample(script: Script) -> &'static str {
     }
 }
 
-/// The families of each script on macOS, in the order of [`Script::ALL`].
+/// The three tables are in the order of [`Script::ALL`].
 // Not UI text: the names of font families.
 const MAC: [&[&str]; 5] = [
     &["Tamil Sangam MN", "Tamil MN"],
@@ -32,7 +24,6 @@ const MAC: [&[&str]; 5] = [
     &["Apple SD Gothic Neo", "AppleGothic"],
 ];
 
-/// The families of each script on Windows.
 // Not UI text: the names of font families.
 const WINDOWS: [&[&str]; 5] = [
     &["Nirmala UI", "Latha"],
@@ -42,7 +33,6 @@ const WINDOWS: [&[&str]; 5] = [
     &["Malgun Gothic", "Gulim"],
 ];
 
-/// The families of each script on Linux: the fonts of the distributions.
 // Not UI text: the names of font families.
 const LINUX: [&[&str]; 5] = [
     &[
@@ -92,8 +82,6 @@ const LINUX: [&[&str]; 5] = [
     ],
 ];
 
-/// The families of the system that draw `script` in the forms of its language on this
-/// system, the best first.
 pub fn candidates(script: Script) -> &'static [&'static str] {
     let table = if cfg!(target_os = "macos") {
         &MAC
@@ -109,8 +97,6 @@ pub fn candidates(script: Script) -> &'static [&'static str] {
     table[index]
 }
 
-/// The first family of `candidates` that `has_letters` accepts: it exists on this system
-/// and has each letter of the sample.
 pub fn first_font(
     candidates: &[&'static str],
     has_letters: impl Fn(&str) -> bool,
@@ -121,7 +107,6 @@ pub fn first_font(
         .find(|family| has_letters(family))
 }
 
-/// The family of the font of the system for `script`, if this system has one.
 pub fn system_font(script: Script) -> Option<&'static str> {
     system_fonts()
         .iter()
@@ -129,29 +114,12 @@ pub fn system_font(script: Script) -> Option<&'static str> {
         .and_then(|(_, family)| *family)
 }
 
-/// The fonts of the system of each script, once they are read or given.
 static FOUND: std::sync::OnceLock<Vec<(Script, Option<&'static str>)>> = std::sync::OnceLock::new();
 
-/// Gives the fonts of the system of each script before the first check reads them: the
-/// captures show the fonts of the system of their board, whatever the VM has. False if
-/// the fonts were already read.
-///
-/// The boards draw Tamil in the font of macOS, Tamil Sangam MN. The Linux captures in
-/// English have no font of the system for Tamil (`capture_languages` of
-/// `crates/ryn-ui/tests/capture/scripts.rs`), so a Tamil name draws in "Readwyn Names
-/// Tamil", a part of Noto Sans Tamil. A capture in Tamil has Noto Sans Tamil of the VM as
-/// the font of the system for Tamil, because the app runs in a language only if its script
-/// has a font; the small font of the names lacks letters of the text of the app. The
-/// letters of Noto Sans Tamil are about a third wider and taller than those of Tamil Sangam
-/// MN at the same size, so a title of a tile can wrap to two lines and the columns of the
-/// list move right. This is a difference of the fonts, not of the layout.
 pub fn assume(fonts: Vec<(Script, Option<&'static str>)>) -> bool {
     FOUND.set(fonts).is_ok()
 }
 
-/// The family of the font of the system for each script. The fonts of the system are
-/// read once for the process: a font that the user installs later counts at the next
-/// start.
 pub fn system_fonts() -> &'static [(Script, Option<&'static str>)] {
     FOUND.get_or_init(|| {
         let fonts = platform::Fonts::load();
@@ -211,7 +179,6 @@ mod platform {
     use cosmic_text::fontdb;
     use cosmic_text::ttf_parser;
 
-    /// The fonts of the system, as cosmic-text loads them.
     pub struct Fonts(fontdb::Database);
 
     impl Fonts {

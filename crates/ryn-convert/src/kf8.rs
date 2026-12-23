@@ -1,17 +1,5 @@
-//! Converts a KF8 book: a standalone AZW3 file, or the KF8 part of a combo file.
-//!
-//! The text of a KF8 book is divided into flows by the `FDST` record. Flow 0 holds the
-//! HTML: for each part (one XHTML file of the source), a skeleton (the document with an
-//! empty body) and the fragments that go into it. The skeleton index gives the start and
-//! the length of each skeleton and its count of fragments; the fragment index gives, for
-//! each fragment, its insert position and its length. Insert positions count in the
-//! assembled text, in which each part keeps the place of its skeleton and fragments in
-//! flow 0. The other flows are CSS and SVG.
-//!
-//! Links name a position as a fragment and an offset in it
-//! (`kindle:pos:fid:000A:off:00000000AF`), resources as their number from the first
-//! resource record (`kindle:embed:0003`, base 32, counted from 1), and flows as their
-//! number (`kindle:flow:0001`).
+//! The insert position of a fragment counts in the assembled text, in which each part keeps the
+//! place of its skeleton and fragments in flow 0.
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
@@ -29,10 +17,8 @@ use crate::indx::Index;
 use crate::mobi::{NO_INDEX, Section};
 use crate::mobi6::{TocLabels, body_attributes, nest};
 
-/// The prefix of the IDs of the anchors that the converter adds.
 pub const ANCHOR: &str = "ryn-pos";
 
-/// Reads a base-32 number of a `kindle:` URI (digits `0-9A-V`).
 pub fn base32(text: &str) -> Option<usize> {
     let mut value = 0usize;
     if text.is_empty() {
@@ -58,7 +44,6 @@ struct Fragment {
     length: usize,
 }
 
-/// One assembled part: its XHTML and the range of the assembled text that it covers.
 #[derive(Debug, Clone)]
 pub struct Part {
     pub start: usize,
@@ -72,13 +57,10 @@ pub struct Assembled {
 }
 
 impl Assembled {
-    /// The position in the assembled text of a fragment and an offset. A position past
-    /// the end of the address space is no position.
     pub fn position(&self, fid: usize, offset: usize) -> Option<usize> {
         self.fragments.get(fid)?.insert.checked_add(offset)
     }
 
-    /// The part and the byte offset in it of a position of the assembled text.
     pub fn locate(&self, position: usize) -> Option<(usize, usize)> {
         let i = self.parts.partition_point(|p| p.start <= position);
         let index = i.checked_sub(1)?;
@@ -88,9 +70,8 @@ impl Assembled {
     }
 }
 
-/// The most flows of a book that the converter reads (10,000). A real book has a flow for
-/// each style sheet and each SVG image. An entry of the `FDST` record takes 8 bytes, and
-/// each flow becomes a file of the converted EPUB.
+/// The most flows that the converter reads: each becomes a file of the EPUB. A real book has one
+/// for each style sheet and each SVG image.
 const MAX_FLOWS: usize = 10_000;
 
 fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
@@ -106,9 +87,7 @@ fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     }
     let count = be_u32(record, 8).unwrap_or(0) as usize;
     let mut flows = Vec::new();
-    // The flows divide the text in order. A flow that starts before the end of the
-    // previous flow starts at that end instead, so the flows together never copy more
-    // than the text.
+    // Flows that overlap must not copy more than the text.
     let mut previous_end = 0usize;
     for i in 0..count.min(MAX_FLOWS) {
         let (Some(start), Some(end)) = (be_u32(record, 12 + i * 8), be_u32(record, 16 + i * 8))
@@ -123,21 +102,13 @@ fn read_fdst(section: &Section, text: &[u8]) -> Vec<Vec<u8>> {
     if flows.is_empty() { whole() } else { flows }
 }
 
-/// The work that the fragments of one book may take to go into their skeletons, in bytes
-/// moved and scanned for each byte of flow 0. Fragments in the order of their insert
-/// positions, as real books give them, take about two bytes of work for each byte of
-/// flow 0. Fragments in another order can move a whole part for each fragment: a part of
-/// 2 MB with 200,000 empty fragments is about 200 GB of work.
+/// In bytes moved and scanned for each byte of flow 0. A real book takes about two. Fragments out
+/// of order can move a whole part for each fragment.
 const ASSEMBLY_WORK_FACTOR: usize = 8;
 
-/// The work that the fragments of any book may take, in bytes, in addition to
-/// [`ASSEMBLY_WORK_FACTOR`] for each byte of flow 0: some tenths of a second.
 const ASSEMBLY_WORK_FLOOR: usize = 256 << 20;
 
-/// The XHTML of one part while its fragments go in, as a gap buffer: the bytes before
-/// the insert point, and the bytes after it in reverse order. A fragment that goes in at
-/// or after the previous insert point moves only the bytes between the two points, so
-/// fragments in order take linear time.
+/// A gap buffer, so that fragments in order take linear time.
 struct PartBuffer {
     front: Vec<u8>,
     /// The bytes after the insert point, the last byte first.
@@ -156,7 +127,6 @@ impl PartBuffer {
         self.front.len() + self.back.len()
     }
 
-    /// Moves the insert point to `at`, at most the end. Returns the count of bytes moved.
     fn seek(&mut self, at: usize) -> usize {
         let at = at.min(self.len());
         if at < self.front.len() {
@@ -171,18 +141,13 @@ impl PartBuffer {
         }
     }
 
-    /// Puts `bytes` at `at` (at most the end). Some writers give an insert position
-    /// inside a tag: the bytes then go after the tag. Returns the count of bytes moved,
-    /// scanned, and copied.
+    /// Some writers give an insert position inside a tag: the bytes then go after the tag.
     fn insert(&mut self, at: usize, bytes: &[u8]) -> usize {
         let mut work = self.seek(at);
-        // The insert point is inside a tag if the last `<` or `>` before it is a `<`.
-        // `memchr` scans fast also in a debug build (the dependencies build with opt-level 2):
-        // the bound of the work of a book is up to some hundred MB of scanning.
+        // `memchr` scans fast also in a debug build: a book can need some hundred MB of scanning.
         let mark = memchr::memrchr2(b'<', b'>', &self.front);
         work += self.front.len() - mark.unwrap_or(0);
         if mark.is_some_and(|m| self.front[m] == b'<') {
-            // `back` holds the bytes after the insert point in reverse order.
             let close = memchr::memrchr(b'>', &self.back).map(|i| self.back.len() - 1 - i);
             work += close.map_or(self.back.len(), |c| c + 1);
             if let Some(close) = close {
@@ -235,16 +200,13 @@ pub fn assemble(section: &Section) -> Result<Assembled, ConvertError> {
     };
     let mut parts = Vec::with_capacity(skeletons.len());
     let mut next = 0usize;
-    // The end in flow 0 of the previous skeleton and its fragments.
     let mut previous_end = 0usize;
     let mut work_left = flow0
         .len()
         .saturating_mul(ASSEMBLY_WORK_FACTOR)
         .saturating_add(ASSEMBLY_WORK_FLOOR);
     for skeleton in &skeletons {
-        // Each skeleton and its fragments follow the previous skeleton and its fragments
-        // in flow 0. Skeletons that overlap would copy flow 0 again for each skeleton, so
-        // the parts together are never longer than flow 0.
+        // Skeletons that overlap would copy flow 0 again for each skeleton.
         if skeleton.start < previous_end {
             // Not UI text: a detail of the converter, for developers.
             return Err(ConvertError::corrupt("the skeletons overlap"));
@@ -286,9 +248,8 @@ pub fn assemble(section: &Section) -> Result<Assembled, ConvertError> {
         }
         previous_end = base;
         let html = html.into_html();
-        // A part without a byte has nothing to show. Each part becomes a chapter that
-        // repeats the head of the book, so thousands of empty skeletons of 2 bytes each in
-        // the index would cost a chapter each.
+        // Each part becomes a chapter with the head of the book, so thousands of empty skeletons
+        // would cost a chapter each.
         if html.is_empty() {
             continue;
         }
@@ -310,7 +271,6 @@ pub fn assemble(section: &Section) -> Result<Assembled, ConvertError> {
     })
 }
 
-/// The `kindle:pos` targets of a part's text: `(fid, offset)` pairs.
 fn pos_targets(html: &[u8]) -> Vec<(usize, usize)> {
     let text = String::from_utf8_lossy(html);
     let mut out = Vec::new();
@@ -320,8 +280,7 @@ fn pos_targets(html: &[u8]) -> Vec<(usize, usize)> {
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric())
             .collect();
-        // `:off:` comes right after the fid (`kindle:pos:fid:000A:off:00000000AF`). A
-        // search of the rest of the part for each link would take quadratic time.
+        // A search of the rest of the part for each link would take quadratic time.
         let Some(after) = rest[fid.len()..].strip_prefix(":off:") else {
             continue;
         };
@@ -344,9 +303,6 @@ pub struct Kf8Entry {
     pub parent: Option<usize>,
 }
 
-/// The NCX: the position from tag 6 (fragment and offset), else from tag 1. The entries,
-/// the labels, and the repeats follow the rules of a MOBI 6 book
-/// (`crate::mobi6::ncx_entries`): many entries can name one CNCX string of 1 MiB.
 pub fn read_ncx(section: &Section, assembled: &Assembled) -> Vec<Kf8Entry> {
     let Some(mobi) = &section.header.mobi else {
         return Vec::new();
@@ -373,11 +329,10 @@ pub fn read_ncx(section: &Section, assembled: &Assembled) -> Vec<Kf8Entry> {
     .collect()
 }
 
-/// The most entries of a guide that the converter reads (1,000). A real guide has about
-/// ten. An entry takes 5 bytes of the file, and it can name a title of 1 MiB.
+/// The most guide entries that the converter reads: each can name a title of 1 MiB. A real guide
+/// has about ten.
 const MAX_GUIDE_ENTRIES: usize = 1_000;
 
-/// The guide: `(type, title, position)` of each entry.
 fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, usize)> {
     let Some(mobi) = &section.header.mobi else {
         return Vec::new();
@@ -408,8 +363,8 @@ fn read_guide(section: &Section, assembled: &Assembled) -> Vec<(String, String, 
         .collect()
 }
 
-/// The first resource record (absolute) and the count of resources. In a combo file the
-/// resources are before the `BOUNDARY` record, where the MOBI 6 header names them.
+/// In a combo file the resources are before the `BOUNDARY` record, where the MOBI 6 header names
+/// them.
 pub fn resource_range(section: &Section) -> Option<(usize, Option<usize>)> {
     let count = section
         .header
@@ -432,7 +387,6 @@ pub fn resource_range(section: &Section) -> Option<(usize, Option<usize>)> {
     (f != NO_INDEX).then_some((f as usize, count))
 }
 
-/// The resource records: `(number counted from 1, bytes)`.
 pub fn resources<'a>(section: &Section<'a>) -> Vec<(usize, &'a [u8])> {
     let Some((first, count)) = resource_range(section) else {
         return Vec::new();
@@ -457,41 +411,28 @@ pub fn resources<'a>(section: &Section<'a>) -> Vec<(usize, &'a [u8])> {
     out
 }
 
-/// The largest font that one `FONT` record can give, in bytes. A font with every glyph
-/// of a CJK script is some tens of MB, and the largest file of `corpus/` is 18 MB. A
-/// record that inflates to more is no font: a small zlib stream can inflate to gigabytes.
+/// A larger font is dropped: a small zlib stream can inflate to gigabytes. A font with every CJK
+/// glyph has some tens of MB.
 pub const MAX_FONT: usize = 64 << 20;
 
-/// The largest total of the fonts of one book, in bytes: four fonts of the largest
-/// size. A font after this total is dropped, as a record that is no font is.
+/// The most bytes of the fonts of one book. A font after this total is dropped.
 pub const MAX_FONTS_TOTAL: usize = 4 * MAX_FONT;
 
-/// The largest buffer that the decoder reserves before it inflates a font, in bytes.
-/// The size field of a record only sizes this first buffer, so a false size cannot
-/// reserve gigabytes; the buffer grows with the inflated data.
+/// The size field of a record can be false, so it sizes only the first buffer.
 const FONT_RESERVE: usize = 1 << 20;
 
-/// The bytes of the signature at the start of a font: `OTTO`, `true`, `wOFF`, `wOF2`, or
-/// the version 1.0 of a TrueType font.
 const FONT_SIGNATURE: usize = 4;
 
-/// Whether `data` starts with the signature of a font that the EPUB can declare
-/// (`crate::epub_out::font_media_type`). A `FONT` record whose data is something else is
-/// no font, and the book drops it.
 fn is_font(data: &[u8]) -> bool {
     crate::epub_out::font_media_type(data).is_some()
 }
 
-/// Decodes a `FONT` record: the font data, de-obfuscated with the XOR key and inflated.
-/// A font longer than [`MAX_FONT`] is refused, and so is data without the signature of a
-/// font ([`is_font`]).
 pub fn decode_font(record: &[u8]) -> Option<Vec<u8>> {
     decode_font_within(record, MAX_FONT).ok()
 }
 
-/// Decodes a `FONT` record as [`decode_font`] does, and refuses a font longer than
-/// `limit` bytes. A refused record gives the count of bytes that the decoder inflated
-/// before it stopped, at most `limit + 1`, so that the caller can count that work too.
+/// The error is the count of the bytes that the decoder inflated before it stopped, so that the
+/// caller can count that work too.
 fn decode_font_within(record: &[u8], limit: usize) -> Result<Vec<u8>, usize> {
     if !record.starts_with(b"FONT") {
         return Err(0);
@@ -516,9 +457,7 @@ fn decode_font_within(record: &[u8], limit: usize) -> Result<Vec<u8>, usize> {
         // One byte more than the limit tells a font of the limit from a longer one.
         let mut decoder =
             flate2::read::ZlibDecoder::new(&data[..]).take((limit as u64).saturating_add(1));
-        // The signature first: a record that is no font stops after a few inflated bytes,
-        // so a small stream of zeros cannot make the decoder inflate megabytes for
-        // nothing.
+        // The signature first, so that a record that is no font stops after a few inflated bytes.
         let mut out = Vec::new();
         let head = decoder
             .by_ref()
@@ -544,31 +483,22 @@ fn decode_font_within(record: &[u8], limit: usize) -> Result<Vec<u8>, usize> {
     }
 }
 
-/// What a resource record becomes in the EPUB.
 #[derive(Debug, Clone)]
 pub enum ResourceFile {
     Image(Vec<u8>),
     Font(Vec<u8>),
 }
 
-/// The images and fonts of a KF8 book, by resource number. The fonts together are at
-/// most [`MAX_FONTS_TOTAL`] bytes. The bytes that the decoder inflates for a record that
-/// it refuses count against the same total, so that the fonts of one book never inflate
-/// much more than [`MAX_FONTS_TOTAL`] bytes.
 pub fn resource_files(section: &Section) -> Vec<(usize, ResourceFile)> {
     resource_files_within(section, MAX_FONTS_TOTAL)
 }
 
-/// The images and fonts of a KF8 book, as [`resource_files`] gives them, with the fonts
-/// together at most `fonts_total` bytes.
 fn resource_files_within(section: &Section, fonts_total: usize) -> Vec<(usize, ResourceFile)> {
     let mut fonts_left = fonts_total;
     resources(section)
         .into_iter()
         .filter_map(|(n, bytes)| {
             if ryn_formats::image_extension(bytes).is_some() {
-                // A record with an image signature that does not read as an image is
-                // dropped, as in a MOBI 6 book (`crate::book::image_records`).
                 ryn_formats::checked_image_extension(bytes)
                     .map(|_| (n, ResourceFile::Image(bytes.to_vec())))
             } else {
@@ -595,7 +525,6 @@ fn resource_path(n: usize, file: &ResourceFile) -> String {
     }
 }
 
-/// Puts an anchor at each position, in the part that holds it.
 pub fn anchor_parts(assembled: &Assembled, positions: &BTreeSet<usize>) -> Vec<Vec<u8>> {
     let mut by_part: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); assembled.parts.len()];
     let mut ids: Vec<HashMap<usize, Vec<usize>>> = vec![HashMap::new(); assembled.parts.len()];
@@ -627,10 +556,8 @@ pub fn anchor_parts(assembled: &Assembled, positions: &BTreeSet<usize>) -> Vec<V
                     });
             let mut out = Vec::with_capacity(html.len() + offsets.len() * 32);
             let mut last = 0;
-            // Found once for the part: a search for each place takes quadratic time.
             let body = body_start(html);
             for (place, positions) in places {
-                // Never before the body: the anchor goes after the body start tag.
                 let place = body.map_or(place, |b| place.max(b));
                 out.extend_from_slice(&html[last..place.max(last)]);
                 for p in positions {
@@ -644,7 +571,6 @@ pub fn anchor_parts(assembled: &Assembled, positions: &BTreeSet<usize>) -> Vec<V
         .collect()
 }
 
-/// The byte offset after the `body` start tag.
 fn body_start(html: &[u8]) -> Option<usize> {
     let at = html
         .windows(5)
@@ -653,7 +579,6 @@ fn body_start(html: &[u8]) -> Option<usize> {
     Some(at + end + 1)
 }
 
-/// The positions that the links, the NCX, and the guide name.
 pub fn targets(
     assembled: &Assembled,
     ncx: &[Kf8Entry],
@@ -671,7 +596,6 @@ pub fn targets(
     out
 }
 
-/// The number of the flow that a `kindle:flow:` URI names.
 fn flow_number(uri: &str) -> Option<usize> {
     let rest = uri.trim().strip_prefix("kindle:flow:")?;
     let n: String = rest
@@ -681,14 +605,12 @@ fn flow_number(uri: &str) -> Option<usize> {
     base32(&n)
 }
 
-/// The most bytes of SVG flows that the converter puts into the chapters of one book
-/// (4 MiB). The SVG around a picture has some hundred bytes, and a crafted text can name
-/// one large flow at thousands of places.
+/// The most SVG bytes put into the chapters of a book: a crafted text can name one large flow at
+/// thousands of places. The SVG around a picture has some hundred bytes.
 const MAX_INLINE_SVG: usize = 4 << 20;
 
-/// The `svg` element of the SVG flow `flow`, in place of the `img` that names the flow. A
-/// flow with text gives `None`, because its text is not part of the text of the chapter,
-/// and so does a flow with an `img`, which can name a flow again.
+/// The text of a flow is not part of the text of the chapter, and an `img` in a flow can name a
+/// flow again.
 fn inline_svg(flow: &str, img: &Element) -> Option<Element> {
     let mut svg = html::parse(flow).into_iter().find_map(|node| match node {
         Node::Element(e) if e.name == "svg" => Some(e),
@@ -709,8 +631,6 @@ fn inline_svg(flow: &str, img: &Element) -> Option<Element> {
     Some(svg)
 }
 
-/// Rewrites `kindle:` URIs: positions become anchors, resources and flows become paths
-/// relative to `from` (a folder relative to [`DIR`]).
 pub fn rewrite_uri(
     uri: &str,
     assembled: &Assembled,
@@ -743,11 +663,8 @@ pub fn rewrite_uri(
     None
 }
 
-/// Whether a URL in a file of the folder `from` names an external resource or a file of
-/// `known` (full paths). An external resource is one that the links of the chapters keep
-/// (`crate::mobi6::is_external`), or a `data:` URL. A URL of another scheme with `://`,
-/// for example `file:///etc/passwd`, names a file of the computer that reads the book, so
-/// it is neither.
+/// A URL such as `file:///etc/passwd` names a file of the computer that reads the book, so it is
+/// not external.
 fn exists_from(from: &str, url: &str, known: &std::collections::HashSet<String>) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     if lower.starts_with("data:") || crate::mobi6::is_external(&lower) {
@@ -783,14 +700,11 @@ fn rewrite_css(
     out
 }
 
-/// Adds a document to the end of another one, in a `div` with the attributes of its `body`,
-/// so that the texts of the two documents do not run into one line.
 fn join_documents(to: &mut (Vec<Node>, Head), (nodes, head): (Vec<Node>, Head)) {
     let mut div = Element::new("div");
     div.attrs = body_attributes(&head.body_attrs);
     div.children = nodes;
     to.0.push(Node::Element(div));
-    // Most parts repeat the head of the part before.
     if !to.1.stylesheets.ends_with(&head.stylesheets) {
         to.1.stylesheets.extend(head.stylesheets);
     }
@@ -806,9 +720,6 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     let marked = anchor_parts(&assembled, &targets(&assembled, &ncx, &guide));
 
     let metadata = mobi_metadata(section, file);
-    // Each chapter repeats the title and the language of the book. As in a MOBI 6 book,
-    // the copies share one cap (`MAX_HEAD_COPIES` of `mobi6`): a title of 64 KiB in each
-    // of 16,000 parts would take 1 GiB.
     let cap = crate::mobi6::head_cap(marked.len().min(crate::mobi6::MAX_PARTS));
     let title = crate::mobi6::cut(&title_of(&metadata), cap).to_owned();
     let lang = metadata.lang.clone().filter(|l| l.len() <= cap);
@@ -846,8 +757,8 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
         .collect();
     let known = paths.iter().map(|p| format!("{DIR}{p}")).collect();
     let text_dir = format!("{DIR}{TEXT}");
-    // An EPUB reader draws no SVG file that names another file, so the SVG around a picture
-    // of the book goes into the chapter.
+    // An EPUB reader draws no SVG file that names another file, so the SVG around a picture goes
+    // into the chapter.
     let wrappers: HashMap<usize, &str> = flow_resources
         .iter()
         .filter(|(_, _, is_svg, text)| *is_svg && text.contains("kindle:embed:"))
@@ -1029,7 +940,6 @@ pub fn convert(section: &Section, file: &[u8]) -> Result<Book, ConvertError> {
     })
 }
 
-/// The assembled book, its NCX, and the text of each part with an anchor at each target.
 pub type Inspected = (Assembled, Vec<Kf8Entry>, Vec<Vec<u8>>);
 
 pub fn parts_for_inspection(section: &Section) -> Result<Inspected, ConvertError> {

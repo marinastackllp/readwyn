@@ -1,19 +1,11 @@
-//! The decals of a scene: the soft darkening where the walls meet the floor, the
-//! ceiling, and each other, and the contact shadows under the things.
-
 use super::*;
 
 impl Builder<'_> {
-    /// The soft darkening where the walls meet the floor, the ceiling, and each other: the
-    /// occlusion of the corners, finer than the texels of the light map of the rooms (10 cm).
-    /// A strip of the contact decal on each side of each edge, 0.3 m wide, broken at the
-    /// doorways (on the floor) and at the openings that reach the ceiling.
+    /// The occlusion of the corners is finer than the texels of the light map.
     pub(super) fn corner_decals(&mut self) {
         const WIDTH: f32 = 0.3;
         let decal = self.c.decal;
         let arch = &self.l.architecture;
-        // (origin, along, across, normal, strength): `across` goes from the edge into the
-        // face, `normal` out of it.
         let mut strips: Vec<(Vec3, Vec3, Vec3, Vec3, f32)> = Vec::new();
         for room in &arch.rooms {
             let (rmin, rmax) = (v(room.min), v(room.max));
@@ -114,9 +106,6 @@ impl Builder<'_> {
         }
         for (o, along, across, normal, strength) in strips {
             let mesh = self.meshes.get(decal, MeshLighting::Probes, 0.0, true, o);
-            // The texture of the contact decal from the edge of its dark middle (u 0.725) to
-            // its clear edge (u 1): a soft fall from the corner. The quad faces away from the
-            // face that it lies on: `along × across` must point out of that face.
             let first = along.cross(across).dot(normal) > 0.0;
             let (u, w) = if first {
                 (along, across * WIDTH)
@@ -149,8 +138,6 @@ impl Builder<'_> {
             let mesh = self
                 .meshes
                 .get(decal, MeshLighting::Probes, 0.0, true, c.centre);
-            // The darkness of each patch: its strength, as a tint of the darkness (the red
-            // channel of the texture times the tint: the decal mixes toward the material).
             quad(
                 mesh,
                 corner,
@@ -160,8 +147,6 @@ impl Builder<'_> {
                 [(c.strength * CONTACT).clamp(0.0, 1.0) * 1.6; 3],
                 false,
             );
-            // A wide, faint halo around a larger thing: the light of the room that it hides
-            // from the floor around it (the occlusion that the light map is too coarse for).
             if c.half[0].max(c.half[1]) > 0.06 {
                 let m = (c.margin * 2.5).max(0.12);
                 let (hx, hz) = (c.half[0] + m, c.half[1] + m);

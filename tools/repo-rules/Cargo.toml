@@ -6,19 +6,14 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-# The source tree of the run, and the skip of a test without it.
 ryn-test-rules.workspace = true
 toml.workspace = true
-# The parser of the functions of a source file (`src/functions.rs`). The lines of a span need
-# `span-locations`.
 syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing"] }
 proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
 
 [dev-dependencies]
-# The names of the developer knobs, for the check of their document.
 ryn-knobs.workspace = true
 serde_json.workspace = true
-# The temporary tree of the test of the references that are gone on purpose.
 tempfile.workspace = true
 
 [lints]

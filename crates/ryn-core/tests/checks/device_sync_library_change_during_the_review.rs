@@ -1,8 +1,3 @@
-//! The library changes while the review of Device → Readwyn is open (another window, or a
-//! paired computer). The user approved the replacement of the value that the row showed: an
-//! apply never replaces or deletes a later value. It changes nothing, and says that the
-//! preview is out of date.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -38,7 +33,6 @@ fn dune_with_highlight() -> KoboBook {
     book
 }
 
-/// A library, and a Kobo with `book`, which is Dune of the library.
 fn library_and_kobo(book: KoboBook) -> (Env, LibraryId) {
     let env = Env::new();
     let lib = env.imported();
@@ -72,7 +66,6 @@ fn write_mine(env: &Env, lib: &LibraryId) {
     env.core.update_highlight(lib, DUNE, FEAR, &change).unwrap();
 }
 
-/// Applies the rows of `preview` that `wanted` picks.
 fn apply(
     env: &Env,
     lib: &LibraryId,
@@ -104,7 +97,6 @@ fn out_of_date(applied: ApiResult<SyncReport>) {
     );
 }
 
-/// The highlights of Dune in the library, each with its note.
 fn notes(env: &Env, lib: &LibraryId) -> Vec<(String, Option<String>)> {
     let book = env.core.book(lib, DUNE).unwrap();
     book.annotations
@@ -149,8 +141,6 @@ fn a_highlight_with_a_note_written_after_the_review_stays_in_a_sync_that_replace
     out_of_date(applied);
 }
 
-/// The preview adds a highlight that the user had deleted. "Undo" brings it back with its
-/// note while the review is open.
 #[test]
 fn a_highlight_that_undo_brings_back_after_the_review_keeps_its_note() {
     let (env, lib) = library_and_kobo(dune_with_highlight());
@@ -169,7 +159,6 @@ fn a_highlight_that_undo_brings_back_after_the_review_keeps_its_note() {
     out_of_date(applied);
 }
 
-/// A row that the user unticked replaces nothing: a later value there stops no sync.
 #[test]
 fn a_change_of_an_unticked_highlight_does_not_stop_the_other_rows() {
     let mut book = dune_with_highlight();
@@ -194,8 +183,6 @@ fn is_field(row: &SyncRow, wanted: SyncField) -> bool {
     matches!(&row.item, SyncItem::Field { field, .. } if *field == wanted)
 }
 
-/// Checks that a reading value that `change` writes after the review stays: `value` of the
-/// book is the same after the apply of the row `field`.
 #[track_caller]
 fn value_stays<V: PartialEq + std::fmt::Debug>(
     field: SyncField,

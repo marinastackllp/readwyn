@@ -1,6 +1,3 @@
-//! The card "Your highest rated" of year in review counts the other books with the rating,
-//! not the other reads: a book finished twice is not "1 more book with 5 stars".
-
 use super::super::figures::tests::{book, finish};
 use super::super::zone::Fixed;
 use super::*;
@@ -36,7 +33,6 @@ fn highest_rated(facts: &Facts) -> (u8, u32, usize) {
 
 #[test]
 fn a_book_read_twice_is_not_one_more_book_with_the_rating() {
-    // Piranesi, finished twice in 2026, both reads with 5 stars. No other book.
     let mut facts = Facts {
         books: vec![book("Piranesi", "Susanna Clarke")],
         ..Facts::default()
@@ -56,7 +52,6 @@ fn a_book_read_twice_is_not_one_more_book_with_the_rating() {
          book with 5 stars"
     );
 
-    // With one other book of 5 stars, the card says 1 more book, not 2.
     facts
         .books
         .push(book("Klara and the Sun", "Kazuo Ishiguro"));
@@ -73,14 +68,11 @@ fn a_book_read_twice_is_not_one_more_book_with_the_rating() {
     );
 }
 
-/// The card shows every other book with the highest rating, up to the grid of the card,
-/// and no book of a lower rating.
 #[test]
 fn the_card_shows_the_books_of_the_highest_rating_only_up_to_its_grid() {
     let mut facts = Facts::default();
     for i in 0..20 {
         facts.books.push(book(&format!("Book {i}"), "An Author"));
-        // 15 books with 5 stars, 5 books with 4 stars.
         let rating = if i < 15 { 10 } else { 8 };
         facts.reads.push(finish(
             i,

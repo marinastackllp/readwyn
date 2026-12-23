@@ -93,24 +93,19 @@ fn other_scripts_count_by_character() {
     assert!(first_lines(&line).is_some());
 }
 
-/// Three sentences of Japanese, 33 characters, without a space after a full stop.
 const JAPANESE: &str = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。";
 
 #[test]
 fn a_japanese_sentence_ends_at_its_full_stop_without_a_space() {
     let text = JAPANESE.repeat(12);
     let lines = first_lines(&text).unwrap();
-    // The first full stop after 300 characters: 9 times the three sentences, and the
-    // first sentence again.
     assert_eq!(lines, format!("{}吾輩は猫である。", JAPANESE.repeat(9)));
-    // A full stop before a closing quote does not end the sentence there.
     assert!(is_sentence_end(&['。', 'あ'], 0));
     assert!(!is_sentence_end(&['。', '」'], 0));
 }
 
 #[test]
 fn a_japanese_text_without_a_full_stop_is_cut_where_a_line_may_break() {
-    // "「" never ends the text before "…", and "」" never starts the rest.
     let text = format!("{}「い」{}", "あ".repeat(478), "う".repeat(30));
     let lines = first_lines(&text).unwrap();
     assert_eq!(lines, format!("{}…", "あ".repeat(478)));

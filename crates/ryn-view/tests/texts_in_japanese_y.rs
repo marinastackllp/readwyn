@@ -1,9 +1,3 @@
-//! The forms of Japanese that the code makes, the faults Y2, Y5, and Y6 of the review of
-//! Japanese: two sentences join without a space after "。" (`ryn_text::join_sentences`), an
-//! estimated count of pages takes the word of the language, not "~", and a date never
-//! breaks between its day and its month. The language of a process is set once, before its
-//! first text, so these tests have a binary of their own.
-
 use ryn_api::{AddReport, BookId, Day};
 
 fn japanese() {

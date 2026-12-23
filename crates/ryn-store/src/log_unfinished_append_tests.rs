@@ -1,6 +1,3 @@
-//! An append whose last records are missing (a write that stopped in the middle) counts as
-//! not written: the reader drops all its records, so a step is all or nothing.
-
 use super::*;
 use ryn_api::BookId;
 
@@ -11,8 +8,6 @@ fn title(book: u64, title: &str) -> Event {
     }
 }
 
-/// A segment with one whole append of one record, then the first `kept` lines of an append
-/// of three records, then the first half of the next line if `torn`.
 fn segment_with_unfinished_append(kept: usize, torn: bool) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let mut writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();
@@ -80,8 +75,6 @@ fn a_record_of_one_event_has_no_count_of_more_records() {
     assert!(!line.contains("\"more\""), "{line}");
 }
 
-/// One line as a newer Readwyn writes it: record format version 2 with a good checksum, a
-/// record of an append with `more` records after it.
 fn newer_line(seq: u64, more: u64) -> String {
     let more = if more > 0 {
         format!(r#","more":{more}"#)
@@ -97,7 +90,6 @@ fn newer_line(seq: u64, more: u64) -> String {
     )
 }
 
-/// A segment with one whole append of one record, then the lines `newer`.
 fn segment_with_newer_lines(newer: &[String]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let mut writer = SegmentWriter::open(dir.path(), "owner-1").unwrap();

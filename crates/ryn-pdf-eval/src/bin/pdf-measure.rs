@@ -1,8 +1,3 @@
-//! Measures converted EPUBs of a PDF against its reference edition.
-//!
-//! Usage: `pdf-measure BOOK.pdf REFERENCE.epub OUTPUT.epub...`. Prints one JSON object of
-//! measures per output, one per line.
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 3 {

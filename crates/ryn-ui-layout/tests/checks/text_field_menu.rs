@@ -1,6 +1,3 @@
-//! The place of a Paste from the text menu: a right-click where no text is puts the caret
-//! there, and a right-click on a word selects the word.
-
 use gpui::prelude::*;
 use gpui::{
     AppContext, ClipboardItem, Context, Entity, Modifiers, MouseButton, Pixels, Point,
@@ -24,8 +21,6 @@ fn area(cx: &mut Context<TextInput>) -> TextInput {
     TextInput::multiline("", cx).min_height(120.)
 }
 
-/// The text of the field `new` that holds `text`, after a right-click at `place` and Paste
-/// of "X". `place` gets the top left and the bottom right corner of the text.
 fn pasted(
     new: fn(&mut Context<TextInput>) -> TextInput,
     text: &str,
@@ -85,7 +80,6 @@ fn a_paste_below_the_last_line_removes_no_text() {
     assert_eq!(right, "First line\nSecond lineX");
 }
 
-/// The room above and below the text of a single-line field belongs to its line.
 #[test]
 fn a_paste_right_of_the_text_of_a_single_line_field_goes_to_its_end() {
     for y in [-3., 8.] {

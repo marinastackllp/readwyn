@@ -9,12 +9,8 @@ use ryn_formats::{BookText, ChapterText};
 use ryn_kobo::kepub::capture;
 use ryn_kobo::kepubify::{convert, convert_chapter};
 
-/// The largest ZIP entry that `ryn_formats` reads from an EPUB (`MAX_ENTRY_SIZE` of
-/// `crates/ryn-formats/src/epub.rs`).
 const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 
-/// An EPUB file in `dir` with one entry `name` that decompresses to more than
-/// `MAX_ENTRY_SIZE` bytes, from a file of less than 2 MB.
 fn bomb(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let path = dir.join("bomb.epub");
     let file = std::fs::File::create(&path).unwrap();
@@ -34,8 +30,6 @@ fn bomb(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     path
 }
 
-/// An entry over the limit that is not the package is left out, as in the reader (for
-/// example, an unused font of 3 GB).
 #[test]
 fn fuzz_convert_leaves_out_an_entry_larger_than_the_epub_entry_limit() {
     let dir = tempfile::tempdir().unwrap();
@@ -46,7 +40,6 @@ fn fuzz_convert_leaves_out_an_entry_larger_than_the_epub_entry_limit() {
     assert_eq!(names, ["mimetype"]);
 }
 
-/// A package file over the limit fails the conversion: the KEPUB would be no book.
 #[test]
 fn fuzz_convert_refuses_a_package_file_larger_than_the_epub_entry_limit() {
     let dir = tempfile::tempdir().unwrap();

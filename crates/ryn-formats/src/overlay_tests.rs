@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn a_clock_value_is_read_in_each_form_of_smil() {
-    // Full clock, partial clock, and the timecounts with and without a unit.
     assert_eq!(clock_value("0:00:01.5"), Some(1_500));
     assert_eq!(clock_value("01:02:03.25"), Some(3_723_250));
     assert_eq!(clock_value("02:30"), Some(150_000));
@@ -86,8 +85,6 @@ fn the_pars_of_a_smil_file_give_their_text_and_their_audio_in_order() {
                 begin: 1_250,
                 end: Some(3_500),
             },
-            // The child order of a par does not matter. The paths and the fragment are
-            // percent-decoded. A clip without clipEnd plays to the end of the audio.
             Clip {
                 document: "OPS/text/ch 1.xhtml".into(),
                 fragment: "sé2".into(),
@@ -113,7 +110,6 @@ fn a_par_without_text_audio_or_fragment_or_with_bad_times_is_left_out() {
     </body></smil>"##;
     let clips = parse_smil(smil, "s.smil");
     let fragments: Vec<&str> = clips.iter().map(|c| c.fragment.as_str()).collect();
-    // A missing clipBegin is 0.
     assert_eq!(fragments, ["six"]);
     assert_eq!(clips[0].begin, 0);
     assert_eq!(clips[0].end, Some(1_000));
@@ -243,7 +239,6 @@ fn each_clip_is_placed_on_the_canonical_range_of_its_element() {
         clip("missing", 2_000),
         clip("sé2", 3_000),
         clip("dup", 4_000),
-        // Out of reading order: it starts before the end of the clip before it.
         clip("s1", 5_000),
     ];
     let placed = place_clips(clips.iter(), &chapter);

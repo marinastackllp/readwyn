@@ -4,15 +4,10 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use ryn_formats::pdf::PdfDocument;
 
-/// The cap of one decoded stream in the reader (`MAX_STREAM_SIZE`). The reader caps
-/// the joined content of one page at this size too.
 const PAGE_CAP: usize = 256 * 1024 * 1024;
 const STREAM_SIZE: usize = 32 * 1024 * 1024;
-/// The number of references to that stream in `/Contents`: 768 MiB in total.
 const REFERENCES: usize = 24;
 
-/// A content stream that draws one horizontal rule and then holds only spaces, up to
-/// `STREAM_SIZE` bytes, compressed with Flate.
 fn bomb() -> Vec<u8> {
     let head = b"0 0 100 1 re f\n";
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
@@ -52,10 +47,6 @@ fn pdf() -> Vec<u8> {
     data
 }
 
-/// Each copy of the stream draws one rule, so the number of rules counts the copies
-/// that the page content ran. Without a cap, all 24 copies (768 MiB) run. With the joined
-/// content capped at 256 MiB, at most 9 copies run (8 whole copies and the start of one
-/// more). Without a cap, 200 references of a 256 MiB stream (50 GB) abort the app.
 #[test]
 fn sec_page_contents_total_is_capped() {
     let data = pdf();

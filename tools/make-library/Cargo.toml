@@ -12,21 +12,16 @@ path = "src/main.rs"
 [dependencies]
 ryn-api.workspace = true
 ryn-core.workspace = true
-# The empty dictionary list of the services: the generator looks nothing up.
 ryn-dict.workspace = true
 ryn-http.workspace = true
 ryn-parse.workspace = true
-# The silent speaker of the services: the generator says nothing.
 ryn-speech.workspace = true
-# The Clock trait of the services that the core takes. The generator sets the time of
-# each record, so the same size gives the same library.
 ryn-store.workspace = true
 jpeg-encoder.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
 ryn-fixtures.workspace = true
-# The private files, for the comic of the corpus.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

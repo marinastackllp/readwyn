@@ -1,9 +1,3 @@
-//! The forms of Japanese that the code makes, the faults AC1, AC2, and AC4 of the second
-//! review of the other languages: the Pages field of Edit details reads back the
-//! estimate in the words of the language, the count of a sync card takes no space before
-//! its bracket, and a date in a sentence never breaks. The language of a process is set
-//! once, before its first text, so these tests have a binary of their own.
-
 use ryn_api::{Day, ReadingStats, StatsRange, Timestamp};
 
 fn japanese() {
@@ -14,8 +8,6 @@ fn japanese() {
     assert_eq!(ryn_text::language(), "ja");
 }
 
-/// True if a line of GPUI never breaks inside `text`: no space where a line breaks, and a
-/// word joiner beside each place of a break between two characters.
 fn stays_whole(text: &str) -> bool {
     const JOINER: char = '\u{2060}';
     !text.chars().any(ryn_text::line_break::breaks_at_space)
@@ -28,8 +20,6 @@ fn at(rfc3339: &str) -> Timestamp {
     Timestamp::parse_rfc3339(rfc3339).unwrap()
 }
 
-/// AC1: the Pages field shows the estimate as the rest of the app does ("約880"), and the
-/// field reads it back, as it reads "~880".
 #[test]
 fn the_pages_field_reads_back_the_estimate_of_the_language() {
     japanese();
@@ -45,8 +35,6 @@ fn the_pages_field_reads_back_the_estimate_of_the_language() {
     assert!(ryn_api::details::parse_page_count("約八百").is_err());
 }
 
-/// AC2: the count of a direction card is one text. The Japanese words put no space before
-/// the full-width bracket ("8件の変更（3冊の本）"); the changes are the bold part.
 #[test]
 fn the_count_of_a_sync_card_has_no_space_before_its_bracket() {
     japanese();
@@ -55,10 +43,6 @@ fn the_count_of_a_sync_card_has_no_space_before_its_bracket() {
     assert_eq!(&line[bold], "8件の変更");
 }
 
-/// AC4: each date that goes into a message stays whole: the date of the alert "Send
-/// progress" ("13 12月", `book-send-progress-text`), the dates of the lists and the facts,
-/// the last-read date of a sync review, and the dates of the words of the language that the
-/// stats make ("2026年12月から").
 #[test]
 fn a_date_in_a_sentence_never_breaks() {
     japanese();

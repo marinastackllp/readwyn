@@ -1,5 +1,3 @@
-//! Fault K: the app gets `SIGKILL`, as a crash or a power loss does.
-
 use std::path::Path;
 
 use super::{Injected, Injector};

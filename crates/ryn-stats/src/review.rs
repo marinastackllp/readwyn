@@ -1,9 +1,3 @@
-//! The cards of year in review. They use the figures of the year (`figures::figures`), so
-//! the books, the pages, and the dates of year in review and reading stats agree. The time
-//! of the story is an estimate: the time that an average reader takes for the books
-//! finished in the year (`figures::Estimate`), so it differs from the time read of
-//! Stats, which keeps the time read in the reader. A card without data is left out.
-
 use std::collections::HashMap;
 
 use ryn_api::{Day, ReviewAuthors, ReviewBook, ReviewCard, ShelfMonth, StatsRange, YearReview};
@@ -11,20 +5,12 @@ use ryn_api::{Day, ReviewAuthors, ReviewBook, ReviewCard, ShelfMonth, StatsRange
 use super::figures::{FactHighlight, Facts, Figures, Finish, day_count, estimate, figures};
 use super::zone::{Zone, day_of};
 
-/// The longest quote of the highlight card, in characters.
 const QUOTE_MAX: usize = 280;
-/// A quote of this length or more reads well on the card, if one exists.
 const QUOTE_MIN: usize = 40;
-/// The card "When you read" shows if the year has at least this much time read in the
-/// reader of Readwyn, with its hours: the estimate of the story has no hours. Reason: a year
-/// with 5 minutes in the reader gives no busiest month and no favourite hour that mean
+/// A year with 5 minutes in the reader gives no busiest month and no favourite hour that mean
 /// something.
 pub(crate) const WHEN_MIN_SECONDS: u64 = 3600;
 
-/// The year of the card of the library on `today`: from 1 December to 7 January. In
-/// December, the year that is going on; from 1 to 7 January, the year that just ended.
-/// `today` is by the clock of this Mac: the app asks no time server. If a user changes the
-/// clock, the user sees only their own data early.
 pub(crate) fn season(today: Day) -> Option<i32> {
     match (today.month, today.day) {
         (12, _) => Some(today.year),
@@ -33,8 +19,6 @@ pub(crate) fn season(today: Day) -> Option<i32> {
     }
 }
 
-/// `part` as a percentage of `whole`, at most 100. The product is in `u128`, so no count
-/// overflows it.
 fn percent_of(part: u64, whole: u64) -> u32 {
     let percent = u128::from(part) * 100 / u128::from(whole.max(1));
     u32::try_from(percent.min(100)).unwrap_or(100)
@@ -48,9 +32,6 @@ pub(crate) fn year_figures(zone: &dyn Zone, facts: &Facts, year: i32, today: Day
     figures(zone, facts, StatsRange::Year, Day::new(year, 1, 1), today)
 }
 
-/// The cards of `year`, or `None` for a year without a review. `highlights` are the
-/// highlights of the books of `facts`, by date, and `words` the terms of My Words of the
-/// scope. `book` gives the book of an index of [`Facts::books`], with its finish day.
 pub(crate) fn review(
     zone: &dyn Zone,
     facts: &Facts,
@@ -66,7 +47,6 @@ pub(crate) fn review(
     }
     let time = estimate(facts, &f.finished);
     let finished_book = |fin: &Finish| book(fin.book, Some(fin.day));
-    // The covers of a card: distinct books, the latest finished first.
     let covers = |list: &mut dyn Iterator<Item = &Finish>, n: usize| -> Vec<ReviewBook> {
         let mut seen = Vec::new();
         let mut out = Vec::new();
@@ -106,7 +86,6 @@ pub(crate) fn review(
         .or(time.authors.by_books.first())
         .cloned();
     if let Some(author) = &top_author {
-        // Each author of the estimate has a book finished in the year.
         let mut theirs = f
             .finished
             .iter()
@@ -197,7 +176,6 @@ pub(crate) fn review(
         let first = top
             .next()
             .expect("`best` is the rating of a book of this list");
-        // The other books with the rating: a book read twice is no other book.
         let others: Vec<&Finish> = top.filter(|fin| fin.book != first.book).collect();
         let mut other_books: Vec<usize> = others.iter().map(|fin| fin.book).collect();
         other_books.sort_unstable();
@@ -207,14 +185,11 @@ pub(crate) fn review(
             book: finished_book(first),
             rating,
             others: other_books.len() as u32,
-            // The other books with the rating, after `book`: the grid of the card shows
-            // them all, up to its size.
             covers: covers(&mut rest, ryn_api::stats::CARD_GRID_COVERS - 1),
         });
     }
 
-    // Only highlights with a text count: a mark without text gives no quote, and the book
-    // with the most of them would drop the card.
+    // A mark without text gives no quote, and the book with the most of them would drop the card.
     let mut marks: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, h) in highlights.iter().enumerate() {
         if day_of(zone, h.created).year == year && !h.text.trim().is_empty() {
@@ -260,7 +235,6 @@ pub(crate) fn review(
             .max_by(|&a, &b| month_seconds[a].cmp(&month_seconds[b]).then(b.cmp(&a)))
             .unwrap_or(0);
         cards.push(ReviewCard::When {
-            // The bars of a year are its 12 months.
             busiest_month: busiest as u8 + 1,
             month_seconds,
             favourite_hour: f.busiest_hour.unwrap_or(0),
@@ -308,10 +282,6 @@ pub(crate) fn review(
     })
 }
 
-/// The authors of the card "Authors": each author of each book read in `year`, with time
-/// read in the year or finished in the year, once. Two names that differ only in case or
-/// in spaces at the ends are one author. The names are of the authors with the most time
-/// read in the year, then in the order of their names. `None` for a year without an author.
 fn review_authors(
     zone: &dyn Zone,
     facts: &Facts,
@@ -327,7 +297,6 @@ fn review_authors(
     for fin in finished.iter().filter(|fin| fin.day.year == year) {
         seconds.entry(fin.book).or_default();
     }
-    // The key of an author, with its name as the first book gives it, and its time.
     let mut authors: HashMap<String, (String, u64)> = HashMap::new();
     let mut books: Vec<_> = seconds.into_iter().collect();
     books.sort_unstable();
@@ -360,11 +329,6 @@ fn review_authors(
     })
 }
 
-/// The shelf of the story: each month with a finished book, January first. A book read
-/// twice in the year stands at its latest finish. A month keeps the
-/// [`ryn_api::stats::SHELF_MONTH_BOOKS`] books that mattered most: the highest rating, then
-/// the most highlights with text made in the year, then the most time read in the year,
-/// then the latest finish. They stand in the order of their finish.
 fn shelf_months(
     zone: &dyn Zone,
     facts: &Facts,
@@ -422,7 +386,6 @@ fn shelf_months(
     out
 }
 
-/// A highlight as a quote: one line, at most [`QUOTE_MAX`] characters.
 fn quote(text: &str) -> String {
     let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if one.chars().count() <= QUOTE_MAX {

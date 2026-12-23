@@ -1,10 +1,5 @@
-//! A length or an offset that does not fit in a `u32` field refuses the book. The input
-//! that reaches the limit is a file of more than 4 GiB, so the tests call the conversion
-//! that the writer uses for these fields, and the size check with lengths and no records.
-
 use super::*;
 
-/// The Palm header (78), the record list of two records (16), and its padding (2).
 const OVERHEAD_OF_TWO_RECORDS: usize = 96;
 
 #[test]
@@ -32,7 +27,6 @@ fn a_file_of_exactly_the_largest_u32_size_passes() {
 
 #[test]
 fn one_byte_past_the_largest_u32_size_refuses_the_book() {
-    // The records alone fit in a `u32`. The header and the record list pass the limit.
     let records = u32::MAX as usize - OVERHEAD_OF_TWO_RECORDS + 1;
     assert!(matches!(
         file_size(2, [records - 1, 1].into_iter()),

@@ -1,8 +1,3 @@
-//! Settings › Libraries in German, the fault Y7 of the review of German: "· jetzt
-//! geöffnet" after the name of the open library wraps under the name, and its line
-//! started with the separator dot. The dot stays on the line of the name. The language of
-//! a process is set once, before its first text, so this test has a binary of its own.
-
 mod common;
 
 use std::sync::Arc;
@@ -45,13 +40,10 @@ fn the_separator_dot_of_open_now_stays_on_the_line_of_the_name() {
         let name = bounds(vcx, "library-name-text-0");
         let dot = bounds(vcx, "library-open-now-dot-0");
         let note = bounds(vcx, "library-open-now-0");
-        // The dot is on the line of the name, after it.
         assert!(
             f(dot.top()) < f(name.bottom()) && f(dot.left()) >= f(name.right()),
             "{width}: the dot {dot:?} after the name {name:?}"
         );
-        // The note follows the dot on its line, or starts the next line: no line starts
-        // with the dot.
         assert!(
             f(note.top()) >= f(dot.bottom()) || f(note.left()) >= f(dot.right()),
             "{width}: the note {note:?} after the dot {dot:?}"

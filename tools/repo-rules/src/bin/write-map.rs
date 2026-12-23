@@ -1,5 +1,3 @@
-//! Writes `docs/map.md` again from the tree (`ryn_repo_rules::map`).
-
 use std::process::ExitCode;
 
 use ryn_repo_rules::{map, root};

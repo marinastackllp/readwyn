@@ -1,20 +1,11 @@
-//! The CPU work of the spine image atlas and of the cover images: the worker thread of the
-//! spines scales a spine image to its slot, paints the panel behind the title, takes the
-//! mean colour, and makes the mip levels, all in linear light. The Metal renderer and the
-//! renderer of Linux share this code.
-
 use crate::{
     SpineImage, SpineImageKind, Texture,
     tone_map::{srgb_decode, srgb_encode},
 };
 
-/// The mip levels of a slot stop at this width.
 pub(crate) const SMALLEST_MIP: u32 = 4;
-/// The offsets of the mip levels in an upload buffer are multiples of this.
 pub(crate) const ALIGN: u64 = 256;
 
-/// The byte offsets and sizes (offset, width, height) of the mip levels of one slot image of
-/// `bytes` bytes per pixel, from `w` × `h` down to a width of [`SMALLEST_MIP`].
 pub(crate) fn mip_layout(w: u32, h: u32, bytes: u32) -> Vec<(u64, u32, u32)> {
     let mut levels = Vec::new();
     let mut offset = 0u64;
@@ -36,26 +27,17 @@ pub(crate) fn layout_size(levels: &[(u64, u32, u32)], bytes: u32) -> u64 {
     o + (w as u64 * h as u64 * bytes as u64).div_ceil(ALIGN) * ALIGN
 }
 
-/// The panel behind the title reaches this far beyond the ink at the head and the tail, in
-/// millimetres of the spine.
 const PANEL_MARGIN_MM: f32 = 3.0;
-/// Blocks of text closer than this along the spine share one panel, in millimetres.
 const PANEL_GAP_MM: f32 = 8.0;
 
 pub(crate) struct SlotImage {
     pub kind: SpineImageKind,
-    /// The mean colour of the image in the slot, linear RGB: the far colour of the book
-    /// (beyond the slots of the atlas). The renderer sets it when the image comes, so the
-    /// spine does not change colour when it loses its slot.
+    /// Linear RGB: the far colour of the book. The renderer sets it when the image comes, so that
+    /// the spine does not change colour when it loses its slot.
     pub mean: [f32; 3],
     pub ink: [f32; 3],
 }
 
-/// Makes the image of a slot of `w` × `h` from a spine image: the image scaled to the slot,
-/// and over a ground with a panel, the panel behind the title (`coverage`: the title in the
-/// slot of the title atlas, `cw` × `ch` bytes; `height_mm`: the height of the spine).
-/// Writes level 0 and its mip levels (a box filter in linear light) into `out` at the
-/// offsets of `levels` (RGBA8 sRGB). `None`: the image has no pixels.
 pub(crate) fn write_slot_image(
     image: &SpineImage,
     coverage: Option<(&[u8], usize, usize)>,
@@ -68,8 +50,6 @@ pub(crate) fn write_slot_image(
     if let (SpineImageKind::Ground, Some(panel), Some((cov, cw, ch))) =
         (image.kind, image.panel, coverage)
     {
-        // A panel across the spine behind each block of text (the title, the surname),
-        // with a margin at the head and the tail of the block.
         let per_mm = ch as f32 / height_mm.max(1.0);
         let scale = h as f32 / ch as f32;
         let margin = PANEL_MARGIN_MM * per_mm * scale;
@@ -93,8 +73,6 @@ pub(crate) fn write_slot_image(
     })
 }
 
-/// The blocks of rows with ink of a title coverage (first and last row of each): rows of
-/// ink less than `gap` rows apart are one block.
 fn ink_blocks(coverage: &[u8], w: usize, h: usize, gap: usize) -> Vec<(usize, usize)> {
     let mut blocks: Vec<(usize, usize)> = Vec::new();
     for y in 0..h {
@@ -114,8 +92,6 @@ fn srgb_table() -> &'static [f32; 256] {
     TABLE.get_or_init(|| std::array::from_fn(|i| srgb_decode(i as f32 / 255.0)))
 }
 
-/// The image in linear RGB, scaled to `w` × `h`: an area average where it shrinks, a linear
-/// interpolation where it grows. `None`: the image has no pixels or the wrong length.
 fn scaled_linear(t: &Texture, w: usize, h: usize) -> Option<Vec<[f32; 3]>> {
     let (sw, sh) = (t.width as usize, t.height as usize);
     if sw == 0 || sh == 0 || t.rgba.len() != sw * sh * 4 || w == 0 || h == 0 {
@@ -165,7 +141,6 @@ fn scaled_linear(t: &Texture, w: usize, h: usize) -> Option<Vec<[f32; 3]>> {
     Some(out)
 }
 
-/// The source pixels and their weights for each of `dst` pixels from `src` pixels.
 fn weights(src: usize, dst: usize) -> Vec<Vec<(usize, f32)>> {
     let s = src as f32 / dst as f32;
     (0..dst)
@@ -231,9 +206,6 @@ fn write_mips_linear(
     }
 }
 
-/// The part of a cover image at its centre with the aspect ratio `aspect` (width / height)
-/// of the front board: the cover fills the board and is never stretched. An image with
-/// another layout stays as it is.
 pub(crate) fn crop_to_aspect(t: Texture, aspect: f32) -> Texture {
     let (w, h) = (t.width as usize, t.height as usize);
     if w == 0 || h == 0 || t.rgba.len() != w * h * 4 || aspect.is_nan() || aspect <= 0.0 {

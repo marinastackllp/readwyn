@@ -1,5 +1,3 @@
-//! `ryn-repair`: the detectors and the findings of the repair loop
-//! (`.claude/skills/repair/SKILL.md`). `tools/repair` starts it.
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
 use std::path::Path;
@@ -22,7 +20,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The value of the option `name`, and `args` without it.
 fn take(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> {
     let Some(at) = args.iter().position(|a| a == name) else {
         return Ok(None);
@@ -120,7 +117,6 @@ fn command(args: &[String]) -> Result<(), String> {
             let [id, commit] = args.as_slice() else {
                 return Err(usage());
             };
-            // The landing commit is in the checkout of the call: `tools/land` fetched it.
             let repo = std::env::current_dir().map_err(|e| e.to_string())?;
             let changes = |commit: &str| store::changes_of(&repo, commit);
             let finding = {
@@ -162,7 +158,6 @@ fn command(args: &[String]) -> Result<(), String> {
                 return Err(usage());
             };
             let decision = Decision::parse(words)?;
-            // A fix that another change landed is in the checkout of the call after a fetch.
             let repo = std::env::current_dir().map_err(|e| e.to_string())?;
             let finding = {
                 let _lock = store.lock()?;
@@ -177,8 +172,6 @@ fn command(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// `tools/repair clean`: the cleanup of the disk of the host (`ryn_repair::disk::clean`),
-/// and the record of its finding or its pass on the head of `origin/main`.
 fn clean(repo: &Path, store: &Store, dry_run: bool, now: &str) -> Result<(), String> {
     let findings = store.all()?;
     let cleanup = disk::with_host(repo, |host| {
@@ -217,8 +210,6 @@ fn clean(repo: &Path, store: &Store, dry_run: bool, now: &str) -> Result<(), Str
     Ok(())
 }
 
-/// The removal of the worktrees of `finding` if it ended (`disk::on_end`). A failure leaves
-/// them for the next `tools/repair clean`.
 fn remove_worktrees_of(finding: &Finding) {
     if disk::made_for(finding).is_none() {
         return;
@@ -246,7 +237,6 @@ fn one(args: &[String]) -> Result<String, String> {
     }
 }
 
-/// One line of `finding` (`Finding::row`), with the record of its carrier if it has one.
 fn row(store: &Store, finding: &Finding) -> Result<String, String> {
     let carrier = match finding.carried_by() {
         Some(id) => store.get(id)?,
@@ -255,8 +245,6 @@ fn row(store: &Store, finding: &Finding) -> Result<String, String> {
     Ok(finding.row(carrier.as_ref()))
 }
 
-/// The reminders of the findings that `finding` carries (`Store::reminders`): one line for
-/// each, if `finding` landed or ended with no landing.
 fn remind(store: &Store, finding: &Finding) -> Result<(), String> {
     for line in store.reminders(finding)? {
         say(&line);

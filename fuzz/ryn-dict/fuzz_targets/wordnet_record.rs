@@ -9,7 +9,6 @@ use rusqlite::{Connection, params};
 use ryn_dict::Dictionary;
 use ryn_dict::wordnet::{FORMAT, WordNet};
 
-/// The most records that the target puts into the index.
 const RECORDS: usize = 16;
 
 fn deflate(data: &[u8]) -> Vec<u8> {
@@ -20,10 +19,6 @@ fn deflate(data: &[u8]) -> Vec<u8> {
     encoder.finish().unwrap_or_default()
 }
 
-/// Writes an index of the current format at `path`, with each line of `data` as the
-/// deflated JSON of a record. The lines alternate between the keys "word" and "up", and
-/// between the classes "n" and "v". The whole input is also a record of "word" as it is,
-/// not deflated. The form "worded" leads to the word "word".
 fn write_index(path: &std::path::Path, data: &[u8]) -> rusqlite::Result<()> {
     let db = Connection::open(path)?;
     db.execute_batch(
@@ -55,12 +50,6 @@ fn write_index(path: &std::path::Path, data: &[u8]) -> rusqlite::Result<()> {
     Ok(())
 }
 
-// Input: the records of an index, as lines of JSON in the form that the index keeps
-// (`{"w": "word", "p": "v", "i": "wɜːd", "s": [{"t": "A sense.", "x": "An example."}],
-// "d": [{"w": "wording", "p": "n"}]}`). The target
-// writes an index of the current format with these records into one folder in the
-// temporary folder, which it overwrites on each run and never deletes, and looks the
-// words up. It checks that a damaged record of an index on disk gives no panic.
 fuzz_target!(|data: &[u8]| {
     let dir = std::env::temp_dir().join(format!(
         "ryn-dict-fuzz-{}-wordnet_record",

@@ -1,7 +1,5 @@
 use super::*;
 
-/// A fake `locales/`: English with every declared message, Tamil with one translated
-/// message, and German without a declared message.
 pub(crate) const EN: &[(&str, &str)] = &[
     ("shared.ftl", "-brand-name = Readwyn\n"),
     (
@@ -52,7 +50,6 @@ fn a_message_is_declared_in_english_and_in_each_language_whose_folder_has_it() {
 
 #[test]
 fn a_translation_that_does_not_format_is_left_out() {
-    // The Tamil folder has no term -brand-name: the system takes the English text.
     let ta: &[(&str, &str)] = &[("package.ftl", "package-name = { -brand-name }\n")];
     let catalog = Catalog::new(&[("en", EN), ("ta", ta)]).unwrap();
     assert_eq!(
@@ -61,7 +58,6 @@ fn a_translation_that_does_not_format_is_left_out() {
     );
 }
 
-/// The languages of the packages are the folders of `locales/` of the repository.
 #[test]
 fn the_languages_of_the_packages_are_the_folders_of_locales() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {
@@ -85,8 +81,6 @@ fn the_languages_of_the_packages_are_the_folders_of_locales() {
     assert_eq!(languages, folders);
 }
 
-/// Each declared message is in `locales/en/` and needs no argument other than `system`,
-/// on each system.
 #[test]
 fn each_declared_message_is_in_english_without_arguments() {
     let catalog = Catalog::new(&embedded()).unwrap();

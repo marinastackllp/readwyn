@@ -6,7 +6,6 @@ fuzz_target!(|data: &[u8]| {
     let Ok(wav) = ryn_parse::wav::Wav::parse(data) else {
         return;
     };
-    // A clip never holds more frames than the file, and never more than the limit.
     let frames = wav.frames();
     let clip = wav.clip(0, None);
     assert!(clip.len() <= frames);

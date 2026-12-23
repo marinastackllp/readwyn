@@ -5,8 +5,6 @@ use ryn_api::{FolderUse, PartialBackend};
 
 use super::*;
 
-/// A backend in or outside the App Sandbox, with the default location of a calibre
-/// library.
 struct Sandbox(bool);
 
 impl PartialBackend for Sandbox {
@@ -19,9 +17,6 @@ impl PartialBackend for Sandbox {
     }
 }
 
-/// Outside the App Sandbox, the sheet does not wait for a folder: it shows the field of
-/// the default location with "Choose another calibre library…" (`import-choose-name`,
-/// `Import.dc.html`). On Linux the journey `calibre-import` presses that button.
 #[test]
 fn outside_the_sandbox_the_form_does_not_wait_for_a_folder() {
     let form = import_form(&Sandbox(false));
@@ -30,9 +25,6 @@ fn outside_the_sandbox_the_form_does_not_wait_for_a_folder() {
     assert_eq!(form.source_path(), PathBuf::from("/home/u/Calibre Library"));
 }
 
-/// In the App Sandbox, the sheet waits until the user picks the folder: it shows
-/// "Choose calibre library…" (`import-sandbox-button`, `ImportSandbox.dc.html`). On macOS
-/// the journey `calibre-import` presses that button.
 #[test]
 fn in_the_sandbox_the_form_waits_for_a_folder() {
     let form = import_form(&Sandbox(true));
@@ -44,8 +36,6 @@ fn in_the_sandbox_the_form_waits_for_a_folder() {
     );
 }
 
-/// A backend in the App Sandbox that keeps each folder that the app remembers, with the
-/// access that the app asks for.
 #[derive(Default)]
 struct Remembered(Mutex<Vec<(PathBuf, FolderUse)>>);
 
@@ -60,8 +50,6 @@ impl PartialBackend for Remembered {
     }
 }
 
-/// The import only reads a calibre library, so the app keeps a read-only bookmark of it:
-/// the least access that the feature needs.
 #[test]
 fn the_calibre_library_of_the_import_gets_read_only_access() {
     let backend = Remembered::default();

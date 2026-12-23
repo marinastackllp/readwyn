@@ -1,19 +1,7 @@
-//! Text that fits its box: it wraps at spaces onto at most a number of lines, and the
-//! last line ends with "…" if the text goes on.
-//!
-//! GPUI cuts a line with "…" by the sum of the widths of its characters, each measured
-//! alone in the first face of the font. A script that needs another face or joins its
-//! characters (Tamil) then measures too wide, and a line that fits gets cut. GPUI also
-//! measures text on one line when a flex layout asks for its smallest width, so a text
-//! in a flex row does not shrink below its one-line width. This element measures each
-//! line as GPUI shapes it, and its smallest width is zero, or its widest word
-//! ([`FitText::keeps_words`]).
-//!
-//! A title of a card or a row wraps, and a long word gets smaller
-//! ([`FitText::shrinks_long_words`], down to 10 px; [`FitText::centres_lines`]). Do not use
-//! `.truncate()` or `text_ellipsis` for a text that a translation makes longer: they keep
-//! the width of the first layout and measure Tamil wrong. `TRUNCATIONS` of
-//! `tools/repo-rules/tests/sources.rs` counts them.
+//! GPUI cuts a line by the sum of the widths of its characters, each measured alone in the first
+//! face, so a script that joins its characters (Tamil) measures too wide.
+//! Do not use `.truncate()` or `text_ellipsis` for a text that a translation makes longer: they
+//! also keep the width of the first layout.
 
 use std::panic::Location;
 
@@ -27,12 +15,6 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub const ELLIPSIS: &str = "…";
 
-/// The lines of `text` in `width`: at most `max_lines`, wrapped at spaces, and the last
-/// line ends with "…" if the text goes on. One line is cut where the width ends; the last
-/// of several lines ends after its last whole word, as a browser's `-webkit-line-clamp`
-/// draws it. A word wider than `width` breaks between graphemes. The last line holds
-/// no grapheme alone after a break inside Japanese or Chinese text ([`keep_company`]).
-/// `measure` gives the width of a line.
 pub fn fit_lines(
     text: &str,
     width: f32,
@@ -64,12 +46,10 @@ pub fn fit_lines_indented(
             return lines;
         }
         if max_lines == 1 {
-            // One line fills its width, as `text-overflow: ellipsis` does.
             lines.push(cut(rest, width, measure));
             return lines;
         }
-        // A first word that fits a whole line but not the indented first line goes to the
-        // next line, as a browser breaks after an inline icon.
+        // The word goes to the next line whole, as a browser breaks after an inline icon.
         if lines.is_empty() && indent > 0. {
             let word = rest.split_whitespace().next().unwrap_or("");
             if !word.chars().any(line_break::breaks_between_characters)
@@ -82,9 +62,8 @@ pub fn fit_lines_indented(
         }
         let end = wrap_end(rest, &mut |end| measure(rest[..end].trim_end()) <= width);
         if lines.len() + 1 == max_lines {
-            // The last line keeps the words that wrap onto it and ends with the mark, as
-            // `-webkit-line-clamp` does: "Tomorrow, and…". A mark that does not fit cuts
-            // the line between graphemes.
+            // The last of several lines ends after its last whole word, as `-webkit-line-clamp`
+            // does.
             let line = rest[..end].trim_end();
             let marked = format!("{line}{ELLIPSIS}");
             lines.push(if measure(&marked) <= width {
@@ -101,12 +80,8 @@ pub fn fit_lines_indented(
     lines
 }
 
-/// The end of a line of `rest` that ends at `end`, so that the next line, if it is the
-/// last, does not hold one grapheme alone: a line of Japanese or Chinese may break between
-/// any two characters, and "ハイコントラス" / "ト" reads as a cut word. The line then ends
-/// at its break point before `end`, if the rest fits `next` px: "ハイコントラ" / "スト". A
-/// line that ends at a space keeps its end: the word after it is whole. GPUI's own wrap
-/// has no such rule: a short name that can wrap in a narrow box is a [`fit_text`].
+/// A last line with one grapheme alone reads as a cut word: "ハイコントラス" / "ト" becomes "ハイコントラ" /
+/// "スト".
 fn keep_company(rest: &str, end: usize, next: f32, measure: &mut dyn FnMut(&str) -> f32) -> usize {
     let after = &rest[end..];
     if rest[..end].ends_with(char::is_whitespace)
@@ -124,13 +99,8 @@ fn keep_company(rest: &str, end: usize, next: f32, measure: &mut dyn FnMut(&str)
     }
 }
 
-/// The places where a line of `text` may end: after each space (the space goes with the
-/// line), between two graphemes where Japanese or Chinese text may break, and after a
-/// hyphen before a letter (`ryn_text::line_break::breaks_between`). Korean breaks at its
-/// spaces. They grow.
 fn break_points(text: &str) -> Vec<usize> {
     let mut points = Vec::new();
-    // The last characters of the two graphemes before this one.
     let mut earlier: Option<char> = None;
     let mut previous: Option<char> = None;
     for (i, grapheme) in text.grapheme_indices(true) {
@@ -150,13 +120,8 @@ fn break_points(text: &str) -> Vec<usize> {
     points
 }
 
-/// The end of the first line of `text`: at the last break point (after a space, or next
-/// to a Chinese or Japanese character) where the line fits, or else after the
-/// last grapheme that fits (at least one). `fits` tells if the line `text[..end]`, without
-/// its last spaces, fits.
 pub fn wrap_end(text: &str, fits: &mut dyn FnMut(usize) -> bool) -> usize {
     let points = break_points(text);
-    // The widths grow with the end: the last point that fits by binary search.
     let fitting = points.partition_point(|&i| fits(i));
     if fitting > 0 {
         return points[fitting - 1];
@@ -169,12 +134,9 @@ pub fn wrap_end(text: &str, fits: &mut dyn FnMut(usize) -> bool) -> usize {
     ends[fitting.saturating_sub(1).min(ends.len() - 1)]
 }
 
-/// The lines that the paint draws in a box of `width` that the layout gave `layout_lines`
-/// lines. The box is as wide as the widest line, rounded up, but the layout rounds its
-/// left and its right edge to whole pixels: it can be up to 1 px narrower than that line,
-/// so the lines are measured in 1 px more. A text that is wider than the room by less
-/// than 1 px fits on fewer lines in that width than the layout gave it: it keeps the lines
-/// of the exact width, as the layout measured them.
+/// The layout rounds both edges of the box to whole pixels, so the box can be up to 1 px narrower
+/// than its widest line.
+/// A text that then fits on fewer lines than the layout gave it keeps the lines of the exact width.
 pub fn paint_lines(
     text: &str,
     width: f32,
@@ -191,9 +153,6 @@ pub fn paint_lines(
     }
 }
 
-/// The width of the widest part of `text` that a line never breaks inside
-/// (`ryn_text::line_break::unbreakable_parts`): the smallest width at which
-/// [`fit_lines`] breaks no word.
 pub fn widest_word(text: &str, measure: &mut dyn FnMut(&str) -> f32) -> f32 {
     line_break::unbreakable_parts(text)
         .into_iter()
@@ -214,9 +173,6 @@ fn cut(text: &str, width: f32, measure: &mut dyn FnMut(&str) -> f32) -> String {
     }
 }
 
-/// Text in the text style of its parent that fits its box on at most `max_lines` lines.
-/// The box is as wide as the widest line, and never wider than the room it has. With several
-/// lines, the last line ends after its last whole word, as `-webkit-line-clamp` draws it.
 pub fn fit_text(text: impl Into<SharedString>, max_lines: usize) -> FitText {
     FitText {
         text: text.into(),
@@ -240,56 +196,34 @@ pub struct FitText {
 }
 
 impl FitText {
-    /// Starts the first line `indent` px in, after an icon that the parent places there
-    /// (the kept book of `LibraryOffline.dc.html`). The next lines start at the edge.
     pub fn indent(mut self, indent: f32) -> FitText {
         self.indent = indent;
         self
     }
 
-    /// A text that wraps takes the whole width of its room, as a block of the boards does
-    /// (the chip of a value of `HealthMissingReview.dc.html`, `display: -webkit-box`). A
-    /// text on one line keeps the width of its line.
     pub fn fills_when_wrapped(mut self) -> FitText {
         self.fills_when_wrapped = true;
         self
     }
 
-    /// The smallest width of the text is its widest word ([`widest_word`]), as the
-    /// smallest width of a text of a browser (`min-width: auto`). A translation can have
-    /// a word wider than the column that English leaves it (Tamil): a flex row that wraps
-    /// (`flex_wrap`) then moves its next item, a button, to a line of its own, and the
-    /// column grows to the word, before the text breaks inside the word. The boxes
-    /// between the text and the row need no `min_w_0` for this: `min_w_0` sets the
-    /// smallest width to zero again. A word wider than the whole row runs past the row.
+    /// The smallest width is the widest word. A box with `min_w_0` between the text and its row
+    /// sets it to zero again.
     pub fn keeps_words(mut self) -> FitText {
         self.keeps_words = true;
         self
     }
 
-    /// Each line stands in the middle of the box (`text-align: center` of a board): a hint
-    /// that wraps (a translation) under a centred title. The offset of a line rounds down
-    /// to a whole pixel, so a text on one line, whose box is its width rounded up, keeps
-    /// the place of a text that is not centred: `text_center` of GPUI moved it by a fraction
-    /// of a pixel.
     pub fn centres_lines(mut self) -> FitText {
         self.centres_lines = true;
         self
     }
 
-    /// If a word is wider than the room, the text gets smaller until the word fits, but
-    /// not smaller than `least_size` px. The lines keep their height. For a column that
-    /// cannot grow and has no line for a button to move to (the library switcher in the
-    /// sidebar): a translation can have a word wider than the column (Tamil
-    /// "இறக்குமதிசெய்கிறது"). English words fit, and English keeps its size.
     pub fn shrinks_long_words(mut self, least_size: f32) -> FitText {
         self.least_size = Some(least_size);
         self
     }
 }
 
-/// The text style of `text` in `room` px: `style`, with a smaller font size if
-/// [`FitText::shrinks_long_words`] and the widest word is wider than `room`.
 fn style_in(
     window: &Window,
     style: &TextStyle,
@@ -309,8 +243,6 @@ fn style_in(
     style
 }
 
-/// The font size at which a word `widest` px wide at `size` fits `room`: `size` if it
-/// fits, else a smaller size in half pixels, but not smaller than `least`.
 pub fn size_for_words(size: f32, widest: f32, room: f32, least: f32) -> f32 {
     if widest <= room || widest <= 0. {
         return size;
@@ -318,15 +250,11 @@ pub fn size_for_words(size: f32, widest: f32, room: f32, least: f32) -> f32 {
     (((size * room / widest) * 2.).floor() / 2.).max(least)
 }
 
-/// The offset of a centred line `line` px wide in a box `room` px wide: half the room that
-/// is left, rounded down to a whole pixel ([`FitText::centres_lines`]).
+/// Rounded down, so that a text on one line, whose box is its width rounded up, keeps its place.
 pub fn centred_offset(room: f32, line: f32) -> f32 {
     ((room - line) / 2.).floor().max(0.)
 }
 
-/// The width of the box of a fitted text: its widest line, rounded up to a whole pixel,
-/// within `room`; the whole room for a text on more than one line that
-/// [`FitText::fills_when_wrapped`].
 fn box_width(widest: Pixels, room: Pixels, lines: usize, fills_when_wrapped: bool) -> Pixels {
     if fills_when_wrapped && lines > 1 {
         room
@@ -411,8 +339,7 @@ impl Element for FitText {
                     AvailableSpace::MinContent => Some(px(0.)),
                     AvailableSpace::MaxContent => None,
                 });
-                // A width is rounded up to a whole pixel, as GPUI rounds the width of a
-                // text: a chip or a column around this text is as wide as around a text.
+                // GPUI also rounds the width of a text up to a whole pixel.
                 let Some(room) = room else {
                     let width =
                         shape(window, &style, &text.replace(['\n', '\r'], " ")).width + px(indent);
@@ -451,8 +378,7 @@ impl Element for FitText {
             f32::from(bounds.size.width),
             self.least_size,
         );
-        // The layout made the box as high as its lines (`paint_lines`). A box that a flex
-        // row centres has edges at fractions of a pixel.
+        // A box that a flex row centres has edges at fractions of a pixel.
         let layout_lines = (bounds.size.height / window.line_height()).round() as usize;
         paint_lines(
             &self.text,
@@ -478,7 +404,6 @@ impl Element for FitText {
         cx: &mut App,
     ) {
         let line_height = window.line_height();
-        // A screen reader reads the whole text, also the part after the "…".
         window.a11y_text(&self.text, bounds);
         for (index, line) in lines.iter().enumerate() {
             let mut indent = px(if index == 0 { self.indent } else { 0. });

@@ -1,13 +1,3 @@
-//! "Send to device" converts and writes the books of a Kobo without the lock of the
-//! library: the list of the library, the book screen, and the writes of the reader answer
-//! while the send writes a book. The send records the paths after the writes, and keeps
-//! away a record that a call in the meantime made wrong.
-//!
-//! No file of the send can stall the write in a test: the send refuses a blob that is a
-//! named pipe (`crate::blobs`), and it reads the files of the device and the reading copy
-//! of a comic only if they are regular files. So the tests pause the send before the write
-//! of its book (`WRITE_PAUSE`), and call the library while the send waits.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -17,14 +7,11 @@ use ryn_api::{BookId, BookQuery, LibraryId};
 
 use crate::Core;
 
-/// How long a test waits for a step that must come. A regression fails the test, and does
-/// not hang it.
 const WAIT: Duration = Duration::from_secs(10);
 
-/// Piranesi: an EPUB of the standard library.
 const PIRANESI: BookId = BookId(7);
 
-/// The tests of this file share `WRITE_PAUSE`: one runs at a time.
+/// The tests of this file share `WRITE_PAUSE`.
 static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::const_mutex(());
 
 struct Fixture {
@@ -63,7 +50,6 @@ fn fixture() -> Fixture {
     }
 }
 
-/// Takes the pause away when the test ends, also when it fails.
 struct Unpause;
 
 impl Drop for Unpause {
@@ -72,8 +58,6 @@ impl Drop for Unpause {
     }
 }
 
-/// Pauses each send to `kobo` before the write of a book. The send sends on the returned
-/// receiver, then waits until the returned sender sends or drops.
 fn pause_before_write(kobo: &Path) -> (Unpause, mpsc::Receiver<()>, mpsc::Sender<()>) {
     let (entered_tx, entered_rx) = mpsc::channel();
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
@@ -125,7 +109,6 @@ fn the_library_answers_while_a_send_writes_a_book_to_the_kobo() {
                  so a slow conversion or a slow e-reader blocks every caller of the library"
             ),
         }
-        // The send still writes the book and records its path after the pause.
         assert_eq!(report.copied, [PIRANESI], "{report:?}");
         let recorded = core.book_device_paths(lib, PIRANESI).unwrap();
         assert_eq!(recorded.len(), 1, "{recorded:?}");
@@ -134,9 +117,6 @@ fn the_library_answers_while_a_send_writes_a_book_to_the_kobo() {
     drop(dir);
 }
 
-/// A "Forget" of the device while the send writes removes the records of the device: the
-/// send does not record its paths after it. The file stays on the Kobo, and the next send
-/// finds it by its bytes and records it.
 #[test]
 fn a_forget_of_the_device_while_the_send_writes_keeps_the_records_away() {
     let _one = ONE_AT_A_TIME.lock();

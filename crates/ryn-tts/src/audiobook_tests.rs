@@ -43,7 +43,6 @@ fn mark() -> Mark {
     }
 }
 
-/// The folder of an audiobook, which is there before a run starts.
 fn book_folder(dir: &tempfile::TempDir) -> Folder {
     let folder = Folder::new(dir.path().join("book"));
     std::fs::create_dir(folder.dir()).expect("folder");
@@ -111,7 +110,6 @@ fn a_stop_writes_no_manifest() {
     let (outcome, _, _) = run(&folder, None, &AtomicBool::new(true));
     assert!(matches!(outcome, Outcome::Stopped));
     assert!(manifest(&folder).is_none());
-    // Nothing was done: the book screen says nothing of a stopped run.
     assert_eq!(kept(&folder), None);
 }
 
@@ -121,7 +119,6 @@ fn the_real_time_factor_compares_speech_with_work() {
     assert!(rtf > KEEPS_UP, "{rtf}");
 }
 
-/// A voice that asks the run to stop after its first sentence.
 struct StopsAfterOne(Arc<AtomicBool>);
 
 impl Synth for StopsAfterOne {
@@ -153,7 +150,6 @@ fn a_stopped_run_keeps_its_voice_and_percent_until_the_audiobook_is_done() {
     })
     .expect("create");
     assert!(matches!(outcome, Outcome::Stopped));
-    // "Aa." is 3 of the 9 characters of the book.
     assert_eq!(
         kept(&folder),
         Some(Kept {
@@ -173,9 +169,7 @@ fn the_time_left_comes_from_the_speed_of_the_voice_in_this_run() {
     assert_eq!(progress.seconds_left(), None);
     progress.total.store(1000, Ordering::Relaxed);
     progress.done.store(100, Ordering::Relaxed);
-    // Files that were there count as done, but say nothing of the speed.
     assert_eq!(progress.seconds_left(), None);
-    // 50 characters in 2 s: the 900 characters left take 36 s.
     progress.spoken.store(50, Ordering::Relaxed);
     progress.spoken_ms.store(2000, Ordering::Relaxed);
     assert_eq!(progress.seconds_left(), Some(36));
@@ -207,11 +201,9 @@ fn a_run_measures_the_speech_of_the_voice_only() {
         progress: &progress,
     })
     .expect("create");
-    // "Bb." and "Cc." were spoken; "Aa." was in the folder.
     assert_eq!(progress.spoken.load(Ordering::Relaxed), 6);
 }
 
-/// A voice that fails to speak the texts of its list, and counts its calls.
 struct Fails(&'static [&'static str], Arc<AtomicUsize>);
 
 impl Synth for Fails {
@@ -224,7 +216,6 @@ impl Synth for Fails {
     }
 }
 
-/// A run of [`TwoChapters`] with a voice that fails to speak `fails`.
 fn run_failing(
     folder: &Folder,
     fails: &'static [&'static str],
@@ -266,8 +257,6 @@ fn one_sentence_that_does_not_speak_is_skipped_and_the_run_goes_on() {
 fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = book_folder(&dir);
-    // "Aa." is in the folder from an earlier run: two sentences in a row that fail after
-    // it do not fail the run.
     let bytes = audio::encode(&[0.1; 1200], &mark()).expect("encode");
     folder
         .put(&audio_key("Aa.", "v", "r"), &bytes)
@@ -288,9 +277,6 @@ fn a_voice_that_fails_sentence_after_sentence_fails_the_run() {
     assert!(manifest(&folder).is_none());
 }
 
-/// `audiobook.json` marks a complete audiobook. The app reads only the voice and the
-/// revision of it: the other fields are a note. A manifest that a later version writes
-/// without them, or with fields of its own, still marks the audiobook complete.
 #[test]
 fn a_manifest_with_only_the_voice_and_the_revision_marks_a_complete_audiobook() {
     let dir = tempfile::tempdir().expect("dir");
@@ -306,7 +292,6 @@ fn a_manifest_with_only_the_voice_and_the_revision_marks_a_complete_audiobook() 
     assert_eq!(kept(&folder), None);
 }
 
-/// The manifest holds what the app reads, and nothing else: the voice and the revision.
 #[test]
 fn the_manifest_holds_the_voice_and_the_revision() {
     let dir = tempfile::tempdir().expect("dir");

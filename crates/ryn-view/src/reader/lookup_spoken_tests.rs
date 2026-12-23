@@ -1,6 +1,3 @@
-//! What the Look up dialog says to a screen reader while Open English WordNet downloads, and its
-//! entry as one text.
-
 use ryn_api::{Derivative, Phrase};
 
 use super::*;
@@ -23,8 +20,6 @@ fn now() -> Timestamp {
     Timestamp::parse_rfc3339("2026-12-02T12:00:00Z").expect("a time")
 }
 
-/// The download says what it does, not only "Stop" and "2 percent". The second run of the
-/// bar starts again at 49 percent and says what it does too.
 #[test]
 fn the_download_names_its_button_and_each_run_of_its_bar() {
     let downloading = no_dictionary(
@@ -59,7 +54,6 @@ fn the_download_names_its_button_and_each_run_of_its_bar() {
         Some("Getting Open English WordNet ready")
     );
     assert_eq!(finishing.offer, None);
-    // The offer of the download says its label.
     let offered = no_dictionary(&[wordnet(DictionaryState::NotDownloaded)], "linux", now());
     assert_eq!(
         offered.spoken_label().as_deref(),
@@ -68,8 +62,6 @@ fn the_download_names_its_button_and_each_run_of_its_bar() {
     assert_eq!(offered.progress, None);
 }
 
-/// When the download ends, the Stop button that had the focus goes. While the app gets the
-/// dictionary ready, and once it is ready, the dialog keeps the focus.
 #[test]
 fn the_end_of_the_download_keeps_the_focus_in_the_dialog() {
     let finishing = no_dictionary(
@@ -100,9 +92,6 @@ fn sense(number: Option<u32>, label: Option<&str>, text: &str) -> Sense {
     }
 }
 
-/// The entry is one text in reading order. As loose lines in the order of their place, the
-/// lines below the scroll are missing, the parts of speech are lost, and the labels come
-/// before each sense.
 #[test]
 fn the_entry_is_one_text_in_reading_order() {
     let mut first = sense(
@@ -165,7 +154,6 @@ fn the_entry_is_one_text_in_reading_order() {
     );
 }
 
-/// The entry that holds a phrase follows the senses of the phrase.
 #[test]
 fn the_entry_that_holds_a_phrase_follows_it() {
     let entry = Entry {

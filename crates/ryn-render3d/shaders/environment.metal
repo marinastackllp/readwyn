@@ -1,6 +1,3 @@
-// The environment light: the prefiltered specular cube map and the diffuse irradiance cube
-// map, filtered once from the cube map that the renderer draws from the probe.
-
 #include "common.h"
 
 inline float2 hammersley(uint i, uint count) {
@@ -14,9 +11,6 @@ inline float3 tangent_to_world(float3 v, float3 n) {
   return t * v.x + b * v.y + n * v.z;
 }
 
-// The GGX-filtered light for one roughness, with the view along the normal. The samples
-// read a mip of the source whose texels match their solid angle, so that few samples give
-// a smooth result.
 fragment float4 prefilter_fragment(FullscreenOut in [[stage_in]],
                                    texturecube<float> source [[texture(TEX_SOURCE)]],
                                    constant FilterUniforms &u [[buffer(FRAG_POST)]]) {
@@ -51,8 +45,7 @@ fragment float4 prefilter_fragment(FullscreenOut in [[stage_in]],
   return float4(sum / max(weight, 1e-4), 1.0);
 }
 
-// The cosine-weighted mean of the light over the hemisphere around the normal: the
-// irradiance divided by π, so that the diffuse light is this value times the albedo.
+// The irradiance divided by π: the diffuse light is this value times the albedo.
 fragment float4 irradiance_fragment(FullscreenOut in [[stage_in]],
                                     texturecube<float> source [[texture(TEX_SOURCE)]],
                                     constant FilterUniforms &u [[buffer(FRAG_POST)]]) {

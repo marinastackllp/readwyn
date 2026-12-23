@@ -54,7 +54,6 @@ fn adds_an_epub_with_its_embedded_metadata_and_unicode_names() {
     );
     assert_eq!(book.word_count, Some(spec.word_count()));
     assert_eq!(book.page_count, Some(2));
-    // Embedded subjects are not tags.
     assert!(book.tags.is_empty());
     assert_eq!(report.added[0], BookId(1));
 }
@@ -107,7 +106,6 @@ fn check_files_gives_the_format_that_adding_reads() {
     let epub = env.file("dune.epub", &books::epub(&spec));
     let mobi = books::mobi(&spec, MobiCompression::PalmDoc);
     let azw3 = env.file("dune.azw3", &mobi);
-    // The magic bytes win over a wrong extension.
     let named_pdf = env.file("dune-mobi.pdf", &mobi);
     let oeb = env.file("dune.zip", &books::oeb(&spec));
     let docx = env.file("notes.docx", b"PK\x03\x04 not a book");
@@ -150,7 +148,6 @@ fn a_file_without_a_title_uses_its_file_name() {
 fn count_words_counts_locally_and_estimates_pages() {
     let env = Env::new();
     let lib = env.imported();
-    // Piranesi has no page count: the count gives it the estimate.
     assert_eq!(env.core.book(&lib, BookId(7)).unwrap().page_count, None);
     let report = env.core.count_words(&lib, BookId(7)).unwrap();
     let piranesi = env.core.book(&lib, BookId(7)).unwrap();
@@ -158,7 +155,6 @@ fn count_words_counts_locally_and_estimates_pages() {
     assert_eq!(piranesi.page_count, Some(report.pages));
     assert!(piranesi.page_count_estimated);
     let report = env.core.count_words(&lib, BookId(1)).unwrap();
-    // The Dune fixture has 2 chapters of 30 paragraphs of 25 words.
     assert_eq!(report.words, 1500);
     assert_eq!(report.pages, 6);
     assert_eq!(
@@ -170,14 +166,10 @@ fn count_words_counts_locally_and_estimates_pages() {
     assert_eq!(aram.words, 7);
 }
 
-/// "Count again" replaces only a page count that is missing or that is the estimate from
-/// the word count. A page count that came from calibre or that the user typed stays: the
-/// count gives only an estimate.
 #[test]
 fn count_words_keeps_a_page_count_that_is_not_an_estimate() {
     let env = Env::new();
     let lib = env.imported();
-    // Dune has the page count 412 from its calibre column "Pages".
     env.core.count_words(&lib, BookId(1)).unwrap();
     let dune = env.core.book(&lib, BookId(1)).unwrap();
     assert_eq!(dune.word_count, Some(1500));
@@ -188,7 +180,6 @@ fn count_words_keeps_a_page_count_that_is_not_an_estimate() {
     );
     assert!(!dune.page_count_estimated);
 
-    // Piranesi gets the estimate, then a page count that the user types.
     env.core.count_words(&lib, BookId(7)).unwrap();
     let edit = ryn_api::BookEdit {
         page_count: Some(Some(272)),
@@ -244,8 +235,6 @@ fn the_book_screen_gets_a_cover_thumbnail_of_its_size() {
     let tall = add("Tall", 1400, 2100);
     let small = add("Small", 600, 900);
 
-    // The book screen shows a 290-point cover. Its thumbnail covers a box of 580 x 870
-    // pixels (Retina scale), in the cache folder; the full cover stays the cover.
     let detail = env.core.book(&lib, tall).unwrap();
     let thumb = detail.row.thumb_path.clone().unwrap();
     assert!(
@@ -258,7 +247,6 @@ fn the_book_screen_gets_a_cover_thumbnail_of_its_size() {
     let rows = env.core.list_books(&lib, &Default::default()).unwrap();
     let listed = rows.iter().find(|r| r.id == tall).unwrap();
     assert_eq!(image_size(listed.thumb_path.as_ref().unwrap()), (320, 480));
-    // A cover less than 1.5 times the box is its own thumbnail.
     let detail = env.core.book(&lib, small).unwrap();
     assert_eq!(detail.row.thumb_path, detail.row.cover_path);
 }
@@ -289,9 +277,8 @@ fn a_new_core_trusts_the_known_thumbnails_while_their_folder_is_unchanged() {
     let large = thumb(&first, add[0]).unwrap();
     let folder = large.parent().unwrap().to_owned();
 
-    // A new process. Without the search permission of the folder, the core cannot
-    // check a file in it, but the folder keeps its modification time. Only the
-    // thumbnails that the first core saved can give the same paths.
+    // Without the search permission of the folder, the core cannot check a file in it, but the
+    // folder keeps its modification time.
     env.restart();
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o600)).unwrap();
     let again = env.core.list_books(&lib, &Default::default());
@@ -300,8 +287,6 @@ fn a_new_core_trusts_the_known_thumbnails_while_their_folder_is_unchanged() {
     assert_eq!(thumb(&again, add[0]).as_ref(), Some(&large));
     assert_eq!(thumb(&again, add[1]), thumb(&first, add[1]));
 
-    // If the folder changes, the core checks the files again: a deleted thumbnail is
-    // made again.
     env.restart();
     fs::remove_file(&large).unwrap();
     let rows = env.core.list_books(&lib, &Default::default()).unwrap();
@@ -330,8 +315,6 @@ fn the_library_list_gives_small_cover_thumbnails() {
     let rows = env.core.list_books(&lib, &Default::default()).unwrap();
     let row = |id: BookId| rows.iter().find(|r| r.id == id).unwrap();
 
-    // A large cover gets a thumbnail in the cache folder. The thumbnail covers a box of
-    // 320 x 480 pixels (a 160-point tile at Retina scale) and keeps the aspect ratio.
     let thumb = row(tall).thumb_path.clone().unwrap();
     assert!(
         thumb.starts_with(&env.paths.cache_root),
@@ -356,7 +339,6 @@ fn the_library_list_gives_small_cover_thumbnails() {
     assert_eq!(image_size(&thumb), (320, 480));
 }
 
-/// A MOBI book whose one PalmDOC text record is `text`, with the title "Zoo Book".
 fn palmdoc_mobi(text: &[u8], text_length: u32) -> Vec<u8> {
     let mut r0 = vec![0u8; 16 + 232];
     r0[0..2].copy_from_slice(&2u16.to_be_bytes());
@@ -394,9 +376,6 @@ fn palmdoc_mobi(text: &[u8], text_length: u32) -> Vec<u8> {
     out
 }
 
-/// A flood of PalmDOC back references: a MOBI book whose text
-/// does not decompress within its limits has no text that the reader can show, so "Add
-/// books" refuses it with a message. A sound book of the same form is added.
 #[test]
 fn a_mobi_book_whose_text_is_damaged_is_refused() {
     let env = Env::new();
@@ -420,9 +399,6 @@ fn a_mobi_book_whose_text_is_damaged_is_refused() {
     );
 }
 
-/// A MOBI book cut inside record 0,
-/// whose record list names records past the end of the file. "Add books" refuses it with
-/// the message of a damaged file, not with the bare error of the reader.
 #[test]
 fn a_mobi_book_cut_short_is_refused_with_the_message_of_a_damaged_file() {
     let env = Env::new();
@@ -445,9 +421,6 @@ fn a_mobi_book_cut_short_is_refused_with_the_message_of_a_damaged_file() {
     );
 }
 
-/// A JPEG image named `.pdf` is no book
-/// file. "Add books" refuses it with the message of a file that is no book, not with the
-/// error of the reader of PDF files.
 #[test]
 fn a_file_named_pdf_without_the_pdf_header_is_no_book_file() {
     let env = Env::new();

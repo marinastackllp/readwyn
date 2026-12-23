@@ -1,6 +1,3 @@
-//! A read of a file that fails with an error of the system gives no fact: the panel reads
-//! the file again later. A file that reads but is broken gives its fact.
-
 use super::*;
 
 fn blob(extension: &str) -> BlobRef {
@@ -53,9 +50,7 @@ fn a_text_that_does_not_read_gives_no_fact() {
     assert!(matches!(read(file, &missing), Read::Unread));
 }
 
-/// A cover that opens but whose read fails (a disk error) gives no fact: the panel must not
-/// keep "no size" for a cover that it could not read. The memory file of this process opens
-/// and is a regular file, and its read at the start fails with an error of the system.
+/// `/proc/<pid>/mem` opens as a regular file, and its read at the start fails.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_cover_whose_read_fails_gives_no_fact() {

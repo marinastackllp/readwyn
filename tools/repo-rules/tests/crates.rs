@@ -1,20 +1,11 @@
-//! The rules of the crates (`north-star.md`, rule 3): each crate of the workspace has one
-//! row in the table of `docs/information/architecture.md`, "The crates", with the crates of
-//! the workspace that it may depend on, and the dependencies point in one direction. The
-//! ratchets of `ryn-core` keep it from growing while the split moves its areas out, and the
-//! lists `CORE_JOIN` and `CORE_AREAS_STILL_INSIDE` name each of its modules (`ryn-core` only
-//! joins the areas).
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use ryn_repo_rules::crates::{self, HEADER, HEADING, Member, NONE, PATH, Row, crate_doc};
 use ryn_repo_rules::functions::functions;
 use ryn_repo_rules::{read, root, toml_of};
 
-/// Where an agent adds, changes, or removes a row.
 const WHERE: &str = "docs/information/architecture.md, \"The crates\"";
 
-/// The rows of the table and the members of the workspace.
 fn table_and_members() -> Option<(Vec<Row>, Vec<Member>)> {
     let root = root()?;
     let rows = crates::rows(&read(&root, PATH)).unwrap_or_else(|e| {
@@ -23,7 +14,6 @@ fn table_and_members() -> Option<(Vec<Row>, Vec<Member>)> {
     Some((rows, crates::workspace(&root)))
 }
 
-/// A cell of crates as the table writes it.
 fn cell(names: &BTreeSet<String>) -> String {
     if names.is_empty() {
         NONE.to_owned()
@@ -184,8 +174,6 @@ fn the_allowed_dependencies_point_in_one_direction() {
             )
         })
         .collect();
-    // The one edge of a crate to itself that the rules allow: a dev-dependency with the
-    // features `["test-support"]` of a crate of `TEST_SUPPORT` (`allowed_own_dependency`).
     let edges = crates::without_allowed_own_edges(edges, &manifests);
     if let Some(found) = crates::cycle(&edges) {
         panic!(
@@ -198,21 +186,12 @@ fn the_allowed_dependencies_point_in_one_direction() {
     }
 }
 
-/// The most production lines of `crates/ryn-core/src`: the lines of each `.rs` file whose
-/// name does not end in `_tests.rs`. `ryn-core` only joins the areas (rule 3 of
-/// `north-star.md`). The test fails only above the constant, so that two branches
-/// that change `ryn-core` do not change the same line. A change that lowers the count lowers
-/// the constant to it, rounded up to the next 500.
-const CORE_PRODUCTION_LINES: usize = 6_000;
+/// Lower this to the count, rounded up to the next 500: two branches then do not change the same
+/// line.
+const CORE_PRODUCTION_LINES: usize = 5_300;
 
-/// The most fields of the struct `Core` of `ryn-core`. The split of `ryn-core` moves the
-/// fields of each area to its crate. The test fails only above the constant. A step of the
-/// split that removes fields lowers the constant to the new count.
 const CORE_FIELDS: usize = 26;
 
-/// The modules of `crates/ryn-core/src` outside `calls/` and `hosts/` that join the areas,
-/// each with its reason. A module of the join orders the calls of two or more area crates,
-/// or holds what every area needs. The paths are relative to `crates/ryn-core/src`.
 const CORE_JOIN: &[(&str, &str)] = &[
     (
         "lib.rs",
@@ -253,48 +232,26 @@ const CORE_JOIN: &[(&str, &str)] = &[
     ),
 ];
 
-/// The modules of `crates/ryn-core/src` that hold an area that is still inside `ryn-core`,
-/// each with the step that moves it out. This list must be empty when step 8 of the split
-/// of `ryn-core` ends: then each module outside `calls/` and `hosts/` is in `CORE_JOIN`.
 const CORE_AREAS_STILL_INSIDE: &[(&str, &str)] = &[];
 
-/// The count of the entries of `CORE_AREAS_STILL_INSIDE`. The test fails above and below
-/// the constant: a new entry is never the answer, and a step that empties an entry lowers
-/// the constant to the new count. It is 0 when step 8 of the split of `ryn-core` ends.
 const CORE_AREAS_STILL_INSIDE_ENTRIES: usize = 0;
 
-/// The production lines of the modules of `crates/ryn-core/src` outside `calls/`, `hosts/`,
-/// and `lib.rs` (`crates::join_lines`). The test fails above and below the constant: a step
-/// that moves an area out of these modules writes its count here.
-const CORE_JOIN_LINES: usize = 1_934;
+const CORE_JOIN_LINES: usize = 1_604;
 
-/// The most lines of a function of the glue (`calls/`, `hosts/`) and of `lib.rs` that is
-/// not long: from the line of `fn` to the line of its closing brace, the unit of
-/// `ryn_repo_rules::functions`. 12 lines are one line of signature, 10 lines of
-/// body, and the closing brace.
 const LONG_FUNCTION_LINES: usize = 12;
 
-/// The functions with more than `LONG_FUNCTION_LINES` lines in each place of `ryn-core`
-/// that only joins: `calls/`, `hosts/`, and `lib.rs`. One constant for each place, so that
-/// an area that moves from one place to another raises a count. The test fails above and
-/// below each constant: a step that moves the rules of a function to its area writes the
-/// new count of the place here.
-const CALLS_LONG_BODIES: usize = 14;
+const CALLS_LONG_BODIES: usize = 13;
 const HOSTS_LONG_BODIES: usize = 3;
 const LIB_LONG_BODIES: usize = 13;
 
-/// The message of a ratchet that `count` broke: `count` is above `limit`.
 fn ratchet(what: &str, constant: &str, limit: usize, count: usize, grows: &str) -> String {
     format!(
         "{what}: {count}, more than {constant} ({limit}) of tools/repo-rules/tests/crates.rs. \
          {grows} Do not raise the constant. After a step of the split of ryn-core, lower the \
-         constant as its doc comment says."
+         constant to the count."
     )
 }
 
-/// The fault of a ratchet that holds the count exactly: `count` above `limit` (the
-/// message of [`ratchet`]), or below it (a step lowered the count: the message gives the
-/// number to write).
 fn exact_ratchet(
     what: &str,
     constant: &str,
@@ -395,14 +352,6 @@ fn ryn_core_keeps_its_join_lines_at_the_ratchet() {
     assert!(fault.is_none(), "{}", fault.unwrap_or_default());
 }
 
-/// The functions of the production files of `calls/`, of `hosts/`, and of `lib.rs` of
-/// `crates/ryn-core/src` with more than `LONG_FUNCTION_LINES` lines, counted by
-/// `ryn_repo_rules::functions`: each `fn` with a body (a method of an `impl` or a trait, a
-/// free function, a function inside a body or in a macro), from the line of `fn` to the line
-/// of its closing brace, without the items that only a test build has. Three holes stay: an
-/// area cut into functions of 12 lines or less (only `CORE_PRODUCTION_LINES` bounds their
-/// sum), a long closure in a `const` or a `static` (no `fn`), and a body that
-/// `#[rustfmt::skip]` keeps on few lines.
 #[test]
 fn the_functions_of_the_glue_and_of_lib_rs_delegate() {
     let Some(root) = root() else { return };

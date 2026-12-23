@@ -10,18 +10,11 @@ name = "ryn-repair"
 path = "src/main.rs"
 
 [dependencies]
-# The one home of a child program with a deadline (`ryn_api::child::run`).
 ryn-api.workspace = true
-# The short hash at the end of a long id of a finding.
 ryn-hash.workspace = true
-# The end of the process group of a command on a signal (kill(2)).
 libc.workspace = true
-# The steps of the gate of `tools/land` (`ryn_land::land::QUICK` and `GATE`), the program
-# `dc-lease`, and the signals (`ryn_land::signals`).
 ryn-land.workspace = true
-# The failed tests of a log of nextest or of `cargo test` (`ryn_test_rules::log`).
 ryn-test-rules.workspace = true
-# The noise of a run in an output (`ryn_repair::mark`).
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

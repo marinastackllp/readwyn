@@ -180,7 +180,7 @@ fn the_attached_notice_names_the_library() {
 
 #[test]
 fn file_urls_leave_the_list_and_other_urls_stay() {
-    // Paths of this system: a `file:` URL of Windows has a drive.
+    // A `file:` URL of Windows has a drive, so these are paths of this system.
     let a = std::env::temp_dir().join("a.epub");
     let b = std::env::temp_dir().join("b.epub");
     let mut urls = vec![

@@ -1,7 +1,3 @@
-//! An import job whose start fails: the new library of the call goes at once, and a
-//! library of the user stays. A new library that stayed with the mark of the import went at
-//! the next start, with the books that the user had added to it.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -9,9 +5,6 @@ use ryn_api::ImportInto;
 use ryn_api::calls::*;
 use support::Env;
 
-/// The library of the import does not open: a file is at the place of the folder of the
-/// caches. The call fails, the list has no new library, and no folder of it stays. When the
-/// fault is gone, an import gets the same name.
 #[test]
 fn an_import_job_whose_new_library_does_not_open_leaves_no_library() {
     let env = Env::new();
@@ -43,8 +36,6 @@ fn an_import_job_whose_new_library_does_not_open_leaves_no_library() {
     assert_eq!(libraries[0].name, "Calibre");
 }
 
-/// The start of an import into a library of the user fails, because the library runs a job:
-/// the library stays.
 #[test]
 fn an_import_job_that_does_not_start_keeps_a_library_of_the_user() {
     let env = Env::new();

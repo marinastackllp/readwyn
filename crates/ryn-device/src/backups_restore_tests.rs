@@ -10,7 +10,6 @@ struct Setup {
     backups: PathBuf,
 }
 
-/// A Kindle with an ID and two files, and a backup of the older content of both files.
 fn setup() -> Setup {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -39,7 +38,6 @@ fn the_list_gives_the_backups_with_their_files_newest_first() {
     fs::create_dir_all(&newer).unwrap();
     fs::write(newer.join("KoboReader.sqlite"), b"db").unwrap();
     fs::write(newer.join(crate::journal::JOURNAL), b"{}").unwrap();
-    // Not a backup: no file, or not a backup name.
     fs::create_dir_all(s.backups.join("2026-10-03T10-00-00Z/documents")).unwrap();
     fs::create_dir_all(s.backups.join("notes")).unwrap();
     fs::write(s.backups.join("notes/a.txt"), b"x").unwrap();
@@ -61,8 +59,6 @@ fn the_list_gives_the_backups_with_their_files_newest_first() {
     assert!(list_backups(&s.backups.join("missing")).unwrap().is_empty());
 }
 
-/// A restore puts the files of the backup back, and keeps what it replaced in a new backup
-/// of the device: the restore can be undone.
 #[test]
 fn a_restore_puts_the_files_back_and_backs_up_what_it_replaces() {
     let s = setup();
@@ -79,16 +75,13 @@ fn a_restore_puts_the_files_back_and_backs_up_what_it_replaces() {
         saved.file_name().unwrap().to_string_lossy(),
         "2026-11-18T11-06-40Z-kindle.1a2b3c4d"
     );
-    // Only the file that changed: the collections file holds the bytes of the backup.
     assert_eq!(fs::read(saved.join(MBP)).unwrap(), b"the position of today");
     assert!(!saved.join(COLLECTIONS).exists());
     assert!(!saved.join(crate::journal::JOURNAL).exists());
-    // A second restore changes nothing.
     assert_eq!(
         restore_files(&backup, &s.mount, &s.backups, at, |_| false).unwrap(),
         Restored::default()
     );
-    // The new backup undoes the restore.
     let undo = list_backups(&s.backups)
         .unwrap()
         .into_iter()
@@ -101,8 +94,6 @@ fn a_restore_puts_the_files_back_and_backs_up_what_it_replaces() {
     );
 }
 
-/// A file of the backup whose place on the e-reader holds a folder fails the restore before
-/// any write.
 #[test]
 fn a_restore_that_cannot_put_a_file_back_writes_nothing() {
     let s = setup();
@@ -118,8 +109,6 @@ fn a_restore_that_cannot_put_a_file_back_writes_nothing() {
     assert_eq!(list_backups(&s.backups).unwrap().len(), 1);
 }
 
-/// A restore that stops in the middle (the e-reader leaves) is finished by the journal:
-/// each file is as before the restore.
 #[test]
 fn a_restore_that_stops_goes_back_through_the_journal() {
     let s = setup();
@@ -129,7 +118,6 @@ fn a_restore_that_stops_goes_back_through_the_journal() {
     for path in &backup.files {
         let new = fs::read(backup.folder.join(path)).unwrap();
         let old = fs::read(s.mount.join(path)).ok();
-        // As the restore: a file with the bytes of the backup is no change.
         if old.as_deref() == Some(new.as_slice()) {
             continue;
         }
@@ -140,14 +128,12 @@ fn a_restore_that_stops_goes_back_through_the_journal() {
             new,
         });
     }
-    // A second file of the restore: a new file.
     changes.push(FileChange {
         path: "documents/My Clippings.txt".into(),
         temp: temp_of("documents/My Clippings.txt"),
         old: None,
         new: b"clippings".to_vec(),
     });
-    // The journal and the backup are saved, the first file is written, and the app stops.
     let folder = s.backups.join("2026-11-18T11-06-40Z-kindle.1a2b3c4d");
     crate::journal::begin(&s.mount, &folder, &changes).unwrap();
     fs::write(s.mount.join(MBP), &changes[0].new).unwrap();

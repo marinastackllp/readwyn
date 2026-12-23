@@ -1,6 +1,3 @@
-//! The glyphs of a TrueType font as owned shapes: read from `glyf`, decomposed into
-//! contours, and written back into `glyf` and `loca`.
-
 use write_fonts::from_obj::ToOwnedTable;
 use write_fonts::read::tables::glyf::CurvePoint;
 use write_fonts::read::tables::glyf::{Anchor, Glyph as ReadGlyph};
@@ -20,7 +17,7 @@ pub enum Shape {
     Composite(CompositeGlyph),
 }
 
-/// A decomposed contour: (x, y, on curve) for each point.
+/// (x, y, on curve) for each point.
 pub type Points = Vec<(f64, f64, bool)>;
 
 pub fn load(font: &FontRef) -> Result<Vec<Shape>> {
@@ -46,8 +43,6 @@ pub fn load(font: &FontRef) -> Result<Vec<Shape>> {
         .collect()
 }
 
-/// The contours of glyph `gid` with every component resolved into outlines, as the
-/// rasterizer draws them.
 pub fn decompose(shapes: &[Shape], gid: usize) -> Result<Vec<Points>> {
     decompose_at(shapes, gid, 0)
 }
@@ -111,7 +106,6 @@ fn decompose_at(shapes: &[Shape], gid: usize, depth: usize) -> Result<Vec<Points
     })
 }
 
-/// The bounding box of the points of `contours` (the control box, as `glyf` stores it).
 pub fn bounds(contours: &[Points]) -> Option<Bbox> {
     let mut points = contours.iter().flatten();
     let first = points.next()?;
@@ -130,8 +124,6 @@ pub fn bounds(contours: &[Points]) -> Option<Bbox> {
     })
 }
 
-/// Sets the bounding box of each glyph from its points; a composite gets the box of its
-/// resolved outline.
 pub fn recompute_bounds(shapes: &mut [Shape]) -> Result<()> {
     for gid in 0..shapes.len() {
         let bbox = match &shapes[gid] {
@@ -156,8 +148,6 @@ pub fn bbox(shape: &Shape) -> Option<Bbox> {
     }
 }
 
-/// A simple glyph of the decomposed `contours`, rounded to whole units, without
-/// instructions.
 pub fn simple_from(contours: &[Points]) -> Result<Shape> {
     if contours.iter().all(|c| c.is_empty()) {
         return Ok(Shape::Empty);

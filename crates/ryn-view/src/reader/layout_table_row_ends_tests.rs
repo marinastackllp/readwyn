@@ -1,9 +1,3 @@
-//! The layout of a table row ends, also for a line whose top is not a finite number.
-//!
-//! The view crate starts no thread, so this test has no time limit of its own: a regression
-//! hangs it. `crates/ryn-view/tests/table_cell_with_an_infinite_font_scale.rs` checks the
-//! same end through the public layout, with a time limit.
-
 use super::*;
 
 fn line(top: f32, height: f32) -> Line {

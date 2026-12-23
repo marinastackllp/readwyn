@@ -129,7 +129,6 @@ fn a_line_break_in_typed_text_is_the_return_key() {
     );
 }
 
-/// The words of `ryn-win-session do` of an action of a Windows seat, joined with spaces.
 fn win(action: &Action) -> String {
     windows_words(action).unwrap().join(" ")
 }
@@ -137,7 +136,6 @@ fn win(action: &Action) -> String {
 #[test]
 fn on_windows_a_click_moves_clicks_and_waits_before_the_screenshot() {
     let action = parse("click", &json!({"x": 10, "y": 20})).unwrap();
-    // The settle time of the action and 0.5 s, the shortest wait of a Linux seat.
     assert_eq!(win(&action), "move 10 20 click 1 pause 1.2");
 }
 
@@ -191,10 +189,8 @@ fn on_windows_a_scroll_turns_the_wheel_and_shift_turns_it_sideways() {
         .unwrap();
         win(&action)
     };
-    // Up is positive for the wheel of `do`.
     assert_eq!(scroll("down", 3), "move 100 200 scroll -3 pause 1.2");
     assert_eq!(scroll("up", 2), "move 100 200 scroll 2 pause 1.2");
-    // Shift with the wheel scrolls sideways: down is to the right.
     assert_eq!(
         scroll("right", 4),
         "move 100 200 keydown shift scroll -4 keyup shift pause 1.2"
@@ -222,8 +218,6 @@ fn on_windows_the_key_names_of_a_stranger_become_the_key_names_of_do() {
 
 #[test]
 fn on_windows_a_key_that_the_keyboard_of_do_has_not_is_refused() {
-    // `parse` takes any word as a key name of X11; the mapping of Windows refuses it, so
-    // the action costs nothing.
     let action = parse("key", &json!({"keys": "Menu"})).unwrap();
     assert!(windows_words(&action).is_err());
 }
@@ -237,8 +231,6 @@ fn on_windows_plain_text_is_typed_as_it_is_and_other_text_as_hex() {
         words("ab\ncd"),
         ["type", "ab", "key", "enter", "type", "cd", "pause", "1.2"]
     );
-    // A line of `cmd.exe` changes `%` and `"`, and its file of the session is ASCII: such a
-    // text goes as UTF-8 in hex.
     assert_eq!(
         words("Brontë 100%"),
         ["typehex", "42726f6e74c3ab2031303025", "pause", "1.2"]

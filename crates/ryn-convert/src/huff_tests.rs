@@ -1,8 +1,5 @@
 use super::*;
 
-/// A HUFF record whose codes all have `length` bits. Code `c` selects phrase
-/// `2^length - 1 - c`. With `length` 8, the cache gives the final length; otherwise
-/// the base table gives it.
 pub fn huff_record(length: u32) -> Vec<u8> {
     let mut r = b"HUFF".to_vec();
     r.extend_from_slice(&24u32.to_be_bytes());
@@ -19,7 +16,6 @@ pub fn huff_record(length: u32) -> Vec<u8> {
         r.extend_from_slice(&v.to_be_bytes());
     }
     for l in 1..=32u32 {
-        // Below `length`, the smallest code is out of reach, so the length grows.
         let (min, max) = if l < length {
             (1u32.checked_shl(l).unwrap_or(u32::MAX), 0)
         } else if l == length {
@@ -33,7 +29,6 @@ pub fn huff_record(length: u32) -> Vec<u8> {
     r
 }
 
-/// A CDIC record with these phrases. `true` marks final bytes.
 pub fn cdic_record(phrases: &[(&[u8], bool)]) -> Vec<u8> {
     let mut r = b"CDIC".to_vec();
     r.extend_from_slice(&16u32.to_be_bytes());
@@ -87,7 +82,6 @@ fn eight_bit_codes_select_final_phrases() {
 fn longer_codes_use_the_base_table() {
     let cdic = cdic_record(&[(b"a", true), (b"b", true), (b"c", true)]);
     let huff = Huff::new(&[&huff_record(12), &cdic]).unwrap();
-    // Three 12-bit codes fill 36 bits; the 4 padding bits are not a code.
     assert_eq!(huff.decompress(&pack(&[2, 0, 1], 12)).unwrap(), b"cab");
 }
 
@@ -108,7 +102,6 @@ fn a_phrase_that_refers_to_itself_is_corrupt() {
     let cdic = cdic_record(&[(&itself, false)]);
     let huff = Huff::new(&[&huff_record(8), &cdic]).unwrap();
     assert!(huff.decompress(&pack(&[0], 8)).is_err());
-    // A code that names a missing phrase.
     let cdic = cdic_record(&[(b"x", true)]);
     let huff = Huff::new(&[&huff_record(8), &cdic]).unwrap();
     assert!(huff.decompress(&pack(&[5], 8)).is_err());

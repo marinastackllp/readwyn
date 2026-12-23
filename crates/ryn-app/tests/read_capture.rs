@@ -1,15 +1,5 @@
-//! Opens books in the Readwyn reader, page by page, for the readability check of
-//! `docs/information/conversion.md`, "Check a converted book": each run's file is
-//! added to a library (the app converts it to EPUB 3), and the reader shows its converted
-//! EPUB 3 at about 15 % and 55 % of its text.
-//!
-//! Usage: `read-capture LIST`. Each line of LIST is `NAME<TAB>PATH`. For each page the
-//! binary prints `DISPLAY width height`, then `READY n NAME x y width height` with the
-//! bounds of the window content, and waits until `/tmp/ryn-read-ack` holds `n`. It prints
-//! `DONE` at the end.
-//!
-//! The binary opens a window. It runs only in the VM, through
-//! `tools/readwyn-vm read-capture`.
+//! `tools/vnc/src/read_capture.rs` reads the lines that this binary prints, and writes
+//! `/tmp/ryn-read-ack`.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -185,7 +175,6 @@ fn main() {
                             );
                         })
                         .unwrap();
-                    // The driver captures the screen, then acknowledges.
                     let ack = std::path::Path::new("/tmp/ryn-read-ack");
                     let started = Instant::now();
                     loop {

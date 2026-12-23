@@ -23,8 +23,6 @@ fn scratch(test: &str) -> PathBuf {
     dir
 }
 
-/// Imports a library that has only `columns` as custom columns. The books are the
-/// standard books without their custom values; `change` gives them new values.
 fn import_custom(
     test: &str,
     columns: Vec<CustomColumn>,
@@ -68,8 +66,6 @@ fn set(books: &mut [CalibreBook], id: i64, label: &str, value: CustomValue) {
 
 #[test]
 fn mut_a_date_shorter_than_ten_characters_is_unknown() {
-    // A calibre date shorter than `YYYY-MM-DD` is not a date. The check of the
-    // separator after the date must not read past the end of the text.
     assert_eq!(ryn_importer::parse_calibre_datetime("2024-05"), None);
     assert_eq!(ryn_importer::parse_calibre_datetime("2024"), None);
     assert_eq!(ryn_importer::parse_calibre_datetime("x"), None);
@@ -77,8 +73,6 @@ fn mut_a_date_shorter_than_ten_characters_is_unknown() {
 
 #[test]
 fn mut_a_date_with_a_multibyte_separator_is_unknown() {
-    // The character after the date is not a space and takes two bytes. The text is not a
-    // calibre date, and the parse must not cut the text inside the character.
     assert_eq!(
         ryn_importer::parse_calibre_datetime("2024-05-01\u{e9}12:00:00+00:00"),
         None
@@ -107,7 +101,6 @@ fn mut_a_bool_column_keeps_true_and_false() {
 
 #[test]
 fn mut_a_single_valued_text_column_holds_one_value() {
-    // A single-valued text column holds one value, so a page count in it is a number.
     let (_dir, store) = import_custom(
         "single_text",
         vec![CustomColumn::new("page_count", "Pages", "text", false)],
@@ -118,8 +111,6 @@ fn mut_a_single_valued_text_column_holds_one_value() {
 
 #[test]
 fn mut_a_list_text_column_with_one_value_stays_a_list() {
-    // A value of a multi-valued text column is a list, also with one entry. A list is not
-    // read as a number.
     let (_dir, store) = import_custom(
         "list_text",
         vec![CustomColumn::new("page_count", "Pages", "text", true)],
@@ -177,8 +168,6 @@ fn mut_a_non_text_column_with_two_values_keeps_both() {
 
 #[test]
 fn mut_a_non_text_column_with_one_value_is_that_value() {
-    // One value of a column that is not text is the value itself, not a list, also if
-    // the column is marked as multiple: a word count in it is a number.
     let (_dir, store) = import_custom(
         "enum_one",
         vec![CustomColumn::new(
@@ -195,7 +184,6 @@ fn mut_a_non_text_column_with_one_value_is_that_value() {
 #[test]
 fn mut_a_kobo_last_read_without_a_percentage_is_an_extra_field() {
     let mut books = calibre::standard_books();
-    // Emma has no Kobo percentage.
     set(
         &mut books,
         3,
@@ -209,13 +197,11 @@ fn mut_a_kobo_last_read_without_a_percentage_is_an_extra_field() {
         emma.extra.get("#kobo_last_read").map(String::as_str),
         Some("2024-02-03 04:05:06+00:00")
     );
-    // With a percentage, the date is the time of the progress record, not an extra field.
     let dune = detail(&store, 1);
     assert_eq!(dune.row.percent_read, Some(100.0));
     assert_eq!(dune.extra.get("#kobo_last_read"), None);
 }
 
-/// The extra field `key` of a book.
 fn extra<'a>(detail: &'a BookDetail, key: &str) -> Option<&'a str> {
     detail.extra.get(key).map(String::as_str)
 }
@@ -231,7 +217,6 @@ fn a_value_that_its_native_field_cannot_take_is_an_extra_field() {
     ];
     let columns = labels.map(|label| CustomColumn::new(label, label, "text", false));
     let texts = ["45%", "3 hours", "20 min", "1,024", "90 000 words"];
-    // Each number is out of the range of its field.
     let numbers = [("page_count", "4294967297"), ("word_count", "-1")];
     let (_dir, store) = import_custom("no_native_form", columns.to_vec(), |books| {
         for (label, text) in labels.into_iter().zip(texts) {
@@ -291,18 +276,13 @@ fn a_kobo_last_read_that_dates_no_progress_is_an_extra_field() {
             );
         }
     });
-    // The percentage is no number, so there is no progress record with the date.
     assert_eq!(extra(&detail(&store, 1), "#kobo_last_read"), Some(date));
-    // The progress record cannot take a text that is no date.
     let second = detail(&store, 2);
     assert_eq!(second.row.percent_read, Some(45.0));
     assert_eq!(extra(&second, "#kobo_last_read"), Some("last summer"));
-    // The date is the time of the progress record.
     assert_eq!(extra(&detail(&store, 3), "#kobo_last_read"), None);
 }
 
-/// The documented order of the records of one book: the book, metadata, files, reading
-/// data, then extra fields.
 fn category(event: &Event) -> u8 {
     match event {
         Event::BookAdded { .. } => 0,
@@ -344,8 +324,6 @@ fn events_of(dir: &Path, library: &ryn_importer::CalibreLibrary, id: u64) -> Vec
 #[test]
 fn mut_the_records_of_a_book_go_metadata_files_reading_extras() {
     let (dir, library) = open_standard("order");
-    // Dune has metadata, a page and a word count, a file, a cover, reading data, and
-    // extra fields.
     let events = events_of(&dir, &library, 1);
     let categories: Vec<u8> = events.iter().map(category).collect();
     assert_eq!(categories[0], 0, "{events:?}");
@@ -359,7 +337,6 @@ fn mut_the_records_of_a_book_go_metadata_files_reading_extras() {
         categories.windows(2).all(|w| w[0] <= w[1]),
         "the records are out of order: {categories:?}"
     );
-    // The page and word counts are metadata: they come before the files.
     let first_file = events
         .iter()
         .position(|e| matches!(e, Event::FormatAdded { .. }))
@@ -373,7 +350,6 @@ fn mut_the_records_of_a_book_go_metadata_files_reading_extras() {
         .position(|e| matches!(e, Event::WordCountSet { .. }))
         .unwrap();
     assert!(pages < first_file && words < first_file, "{events:?}");
-    // The calibre uuid is an extra field: it comes after the reading data.
     let uuid = events
         .iter()
         .position(|e| matches!(e, Event::ExtraSet { key, .. } if key == ryn_importer::CALIBRE_UUID))

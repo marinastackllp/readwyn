@@ -20,9 +20,6 @@ fn without_extra_variables_the_linux_start_is_as_before() {
     assert!(command.contains("--setenv=RYN_COMIC_PAGES=/tmp/comic-pages bash -c"));
 }
 
-/// The covers of the sample books are in the capture binary
-/// (`crates/ryn-ui/tests/capture/covers.rs`): no start names a folder of covers, so a
-/// capture cannot show another picture.
 #[test]
 fn no_start_names_a_folder_of_covers() {
     for linux in [true, false] {
@@ -39,7 +36,6 @@ fn the_extra_variables_are_the_words_of_ryn_capture_setenv() {
         ["LANG=de_DE.UTF-8", "LC_ALL=de_DE.UTF-8"]
     );
     assert!(extra_env(None).is_empty());
-    // A word without `=` is no variable.
     assert_eq!(extra_env(Some("LANG=x junk")), ["LANG=x"]);
 }
 
@@ -60,7 +56,6 @@ fn a_binary_that_starts_or_shows_its_bounds_is_no_stop() {
         binary_cannot_show("DISPLAY 1600 1200\nCONTENT 0 0 1280 800\n"),
         None
     );
-    // Another failure can go away with a new attempt.
     assert_eq!(
         binary_cannot_show("thread 'main' panicked at src/x.rs:1:1:\nno display\n"),
         None
@@ -71,7 +66,6 @@ fn screen(colour: [u8; 3]) -> RgbImage {
     RgbImage::from_pixel(64, 40, image::Rgb(colour))
 }
 
-/// The pointer of the system: some pixels of another colour at the same place.
 fn with_pointer(mut image: RgbImage, pixels: u32) -> RgbImage {
     for i in 0..pixels {
         image.put_pixel(i % 20, i / 20, image::Rgb([0, 0, 0]));
@@ -91,9 +85,6 @@ fn two_shots_differ_in_the_pixels_that_differ() {
     assert_eq!(differing_pixels(&desktop, &other_size), usize::MAX);
 }
 
-/// `edit-fetched` and `health-missing-none` of 2026-12-02 showed the desktop, and
-/// `library-sort-author` showed `library-on-device` but for the pointer: the shot still
-/// showed the frame from before the start of the binary.
 #[test]
 fn a_shot_that_still_shows_the_frame_before_the_start_is_stale() {
     let before = screen([90, 30, 60]);
@@ -106,12 +97,9 @@ fn a_shot_that_still_shows_the_frame_before_the_start_is_stale() {
 fn the_new_window_is_ready_when_the_next_shot_shows_the_same() {
     let before = screen([90, 30, 60]);
     let window = screen([250, 250, 250]);
-    // The first shot of the window has nothing to compare with.
     assert_eq!(judge(&before, None, &window), Shot::Moving);
-    // The frame before the start in the shot before: the window just came.
     assert_eq!(judge(&before, Some(&before), &window), Shot::Moving);
     assert_eq!(judge(&before, Some(&window), &window), Shot::Ready);
-    // A caret that blinks or the pointer does not keep the window from being ready.
     let caret = with_pointer(window.clone(), 18);
     assert_eq!(judge(&before, Some(&window), &caret), Shot::Ready);
 }
@@ -142,8 +130,6 @@ fn a_request_replaces_the_control_file_whole() {
     );
     assert_eq!(clear_request(4), "clear 4");
     let write = write_control("show 3 dark library-larger");
-    // The binary reads the file each 100 ms: a rename gives it the old line or the new
-    // one, never half a line.
     assert!(
         write.starts_with("printf '%s\\n' 'show 3 dark library-larger' >/tmp/capture.next.new"),
         "{write}"
@@ -162,15 +148,12 @@ fn the_wait_ends_at_a_marker_or_when_the_binary_is_gone() {
         "{wait}"
     );
     assert!(wait.contains("pgrep -x ryn-capture"), "{wait}");
-    // The log comes back for the outcome.
     assert!(
         wait.ends_with("cat /tmp/capture.log 2>/dev/null; true"),
         "{wait}"
     );
 }
 
-/// The log of one process that showed two screens: the second has a Settings window over
-/// the library window, and the window manager moved it once.
 const TWO_SCREENS: &str = "SHOW 1 light library\n\
     DISPLAY 1600 1200\n\
     CONTENT 0 77 1280 800\n\
@@ -195,7 +178,6 @@ fn a_ready_screen_gives_the_last_bounds_of_its_own_lines() {
             popover: Some("POPOVER 10 20 300 200".into()),
         }
     );
-    // The screen before has no popover: the line of the later screen is not its line.
     assert_eq!(
         outcome(TWO_SCREENS, 1),
         Outcome::Ready {
@@ -208,8 +190,6 @@ fn a_ready_screen_gives_the_last_bounds_of_its_own_lines() {
 
 #[test]
 fn the_bounds_of_the_screen_before_never_count() {
-    // The binary has begun screen 3 but is not ready: the bounds of screen 2 are no
-    // answer.
     let log = format!("{TWO_SCREENS}CLEARED 3\nSHOW 3 dark library\nDISPLAY 1600 1200\n");
     assert!(matches!(outcome(&log, 3), Outcome::NotReady(_)));
     assert!(matches!(outcome(TWO_SCREENS, 3), Outcome::NotReady(_)));
@@ -242,8 +222,6 @@ fn one_guest_command_checks_the_session() {
     assert!(!session_is_sound(""));
 }
 
-/// On 2026-12-04 two sessions of GNOME after a restart of gdm3 showed a black screen with
-/// the pointer of X: no window ever came, and each screen failed after 15 s.
 #[test]
 fn a_black_screen_without_windows_is_a_failed_session() {
     let mut black = RgbImage::from_pixel(1600, 1200, image::Rgb([0, 0, 0]));
@@ -251,7 +229,6 @@ fn a_black_screen_without_windows_is_a_failed_session() {
         black.put_pixel(1150 + i, 720, image::Rgb([255, 255, 255]));
     }
     assert!(session_is_black(&black));
-    // The desktop of GNOME has its wallpaper.
     let desktop = RgbImage::from_pixel(1600, 1200, image::Rgb([44, 0, 30]));
     assert!(!session_is_black(&desktop));
 }
@@ -260,7 +237,6 @@ fn a_black_screen_without_windows_is_a_failed_session() {
 fn the_pointer_waits_in_the_last_pixel_of_the_screen_outside_a_centred_window() {
     assert_eq!(parked_pointer(1600, 1200), (1599, 1199));
     let (x, y) = parked_pointer(1600, 1200);
-    // The capture of 1280 x 800 in the middle of the screen of 1600 x 1200.
     assert!(x >= 160 + 1280 || y >= 200 + 800);
     assert_eq!(parked_pointer(0, 0), (0, 0));
 }

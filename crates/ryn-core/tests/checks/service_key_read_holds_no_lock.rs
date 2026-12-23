@@ -1,10 +1,3 @@
-//! The read of a saved developer key again does not hold the set of the unread keys across
-//! the read of the secret store. The read asks the keychain, and macOS can show a prompt that
-//! waits for the user: meanwhile every other call of a reading service still answers.
-//!
-//! The test gives the core a secret store whose first read of the key after the start
-//! does not finish until the test lets it.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -21,8 +14,6 @@ use support::{Env, START};
 const KEY: &str = "goodreads.developer-key";
 const LONG: Duration = Duration::from_secs(10);
 
-/// A secret store whose reads of [`KEY`] fail until it is armed. Armed, the first read of
-/// [`KEY`] waits for a message of the test; the reads after it answer at once.
 struct PromptSecrets {
     inner: MemorySecrets,
     armed: AtomicBool,
@@ -37,7 +28,6 @@ impl SecretStore for PromptSecrets {
                 // Not UI text: the fault of a test store.
                 return Err("the store did not answer".to_owned());
             }
-            // The first read takes the channels: it waits, as for the prompt.
             let release = self.release.lock().take();
             if let Some(release) = release {
                 if let Some(entered) = self.entered.lock().take() {
@@ -60,7 +50,6 @@ impl SecretStore for PromptSecrets {
 
 #[test]
 fn a_service_call_answers_while_another_reads_the_saved_key() {
-    // The core of the test replaces the core of `Env` on its folders.
     let Env {
         dir,
         paths,
@@ -77,7 +66,6 @@ fn a_service_call_answers_while_another_reads_the_saved_key() {
         entered: Mutex::new(Some(entered_tx)),
         release: Mutex::new(Some(release_rx)),
     });
-    // The read at the start fails: the key is unread, and the next call reads it again.
     let core = Core::new(
         paths,
         Services {
@@ -97,8 +85,7 @@ fn a_service_call_answers_while_another_reads_the_saved_key() {
         },
     )
     .unwrap();
-    // If the test fails, the threads of the calls may never end: they get a core that
-    // lives for the rest of the test process.
+    // If the test fails, the threads of the calls may never end, so the core is leaked.
     let core: &'static Core = Box::leak(Box::new(core));
     secrets.armed.store(true, Ordering::SeqCst);
 

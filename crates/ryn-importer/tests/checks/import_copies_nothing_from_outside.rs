@@ -1,7 +1,3 @@
-//! The import must copy only files inside the calibre library folder. A
-//! crafted `metadata.db` (an absolute `books.path`) or a symbolic link in the library
-//! folder must not bring a file from outside into the Readwyn library.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -46,8 +42,6 @@ fn sec_import_copies_no_file_from_outside_the_library() {
     let linked = outside.join("id_rsa");
     fs::write(&linked, &secret_by_link).unwrap();
 
-    // (a) Book 1 (Dune, one EPUB): `books.path` is an absolute folder outside the
-    // library, and `data.name` names a file there.
     {
         let conn = rusqlite::Connection::open(source.join("metadata.db")).unwrap();
         conn.execute(
@@ -62,7 +56,6 @@ fn sec_import_copies_no_file_from_outside_the_library() {
         .unwrap();
     }
 
-    // (b) Book 3 (Emma): its EPUB is a symbolic link to a file outside the library.
     replace_with_link(
         &source.join("Jane Austen/Emma (3)/Emma - Jane Austen.epub"),
         &linked,
@@ -77,7 +70,6 @@ fn sec_import_copies_no_file_from_outside_the_library() {
     .unwrap();
     let result = ryn_importer::import_library(&source, &mut store);
     if result.is_err() {
-        // Refusing the crafted library as a whole is safe too.
         return;
     }
 

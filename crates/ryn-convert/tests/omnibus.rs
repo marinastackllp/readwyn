@@ -1,6 +1,3 @@
-//! EPUB merge and split: synthetic books for each rule, and
-//! the books of the corpus through `epubcheck`.
-
 mod support;
 
 use std::collections::BTreeMap;
@@ -111,7 +108,6 @@ fn a_merge_keeps_each_book_in_its_folder_and_stores_a_shared_image_once() {
     assert!(f.contains_key("book-2/OEBPS/text/chapter1.xhtml"));
     assert!(f.contains_key("book-1/OEBPS/styles/book.css"));
     assert!(f.contains_key("book-2/OEBPS/styles/book.css"));
-    // The image with the same bytes is stored once, and the second book points to it.
     assert!(f.contains_key("book-1/OEBPS/images/shared.png"));
     assert!(!f.contains_key("book-2/OEBPS/images/shared.png"));
     let chapter = text_of(&f, "book-2/OEBPS/text/chapter1.xhtml");
@@ -166,14 +162,12 @@ fn start_each_book_with_its_cover_adds_a_cover_page_without_text() {
         .map(|s| s.split('"').next().unwrap())
         .collect();
     assert_eq!(spine[0], "cover-page-1", "{opf}");
-    // The second book has no cover of its own and none was given: no cover page.
     assert!(!opf.contains("cover-page-2"), "{opf}");
     let page = text_of(&f, "cover-1.xhtml");
     assert!(
         page.contains("src=\"book-1/OEBPS/images/shared.png\""),
         "{page}"
     );
-    // The cover page adds no text.
     let text = canonical(&merged);
     assert_eq!(text, format!("{} {}", canonical(&a), canonical(&b)));
 }
@@ -212,7 +206,6 @@ fn a_merged_book_splits_back_into_its_books_with_the_same_text() {
     assert_eq!(parts.len(), 2);
     assert_eq!(canonical(&parts[0]), canonical(&a));
     assert_eq!(canonical(&parts[1]), canonical(&b));
-    // Each new book holds only the files that its documents use.
     let first = files(&parts[0]);
     assert!(
         first.keys().all(|k| !k.starts_with("book-2/")),
@@ -263,7 +256,6 @@ fn a_split_in_the_middle_of_a_document_repeats_the_open_parents() {
         (0, 3, "</section>".into()),
     ];
     let mut epub = ryn_fixtures::books::epub(&spec);
-    // The fixture's NCX points at chapters; a table of contents with the two IDs.
     let mut f = files(&epub);
     let ncx = "<?xml version=\"1.0\"?><ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\"><head/><docTitle><text>O</text></docTitle><navMap><navPoint id=\"a\" playOrder=\"1\"><navLabel><text>Book One</text></navLabel><content src=\"text/chapter1.xhtml#b1\"/></navPoint><navPoint id=\"b\" playOrder=\"2\"><navLabel><text>Book Two</text></navLabel><content src=\"text/chapter1.xhtml#b2\"/></navPoint></navMap></ncx>";
     f.insert("OEBPS/toc.ncx".into(), ncx.as_bytes().to_vec());
@@ -313,7 +305,6 @@ fn zip_files(files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
 #[test]
 fn two_entries_at_one_place_are_refused() {
     let (_, _, merged) = two_books(false);
-    // "First" and its "One" both start at the first document of the first book.
     let result = split(
         &merged,
         &SplitOptions {
@@ -336,12 +327,8 @@ fn two_entries_at_one_place_are_refused() {
     );
 }
 
-/// An `epubcheck` error without its place in the file: the code, the file in the book
-/// without the folder of a merged book, and the message.
 const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
 
-/// An EPUB 3 of one package file `OEBPS/content.opf` with these manifest items and spine,
-/// a navigation document with these entries (`href`, label), and the other files.
 fn epub3(
     title: &str,
     manifest: &str,
@@ -400,8 +387,6 @@ fn chapter(body_id: &str, heading: &str, body: &str) -> String {
 
 #[test]
 fn a_split_keeps_the_entries_and_links_that_point_to_the_body_of_a_chapter() {
-    // The table of contents points to the ID of each chapter's `body`, as some book
-    // makers write it.
     let ch1 = chapter(
         " id=\"c1\"",
         "Chapter One",
@@ -468,8 +453,6 @@ fn a_split_keeps_the_entries_and_links_that_point_to_the_body_of_a_chapter() {
 
 #[test]
 fn a_merge_and_a_split_keep_an_image_that_the_manifest_does_not_list() {
-    // The chapter of the first book shows `images/map.png`, which is in the archive but
-    // not in the manifest. The reader shows it, because it loads an image by its path.
     let with_map = chapter(
         "",
         "Chapter One",
@@ -534,7 +517,6 @@ fn a_merge_and_a_split_keep_an_image_that_the_manifest_does_not_list() {
         out.keys().collect::<Vec<_>>()
     );
 
-    // A split of the book keeps the image in the new book of its chapter.
     let parts = split(
         &island,
         &SplitOptions {
@@ -567,16 +549,14 @@ fn error_key(line: &str) -> String {
     };
     let (file, message) = rest.split_once("): ").unwrap_or((rest, ""));
     let file = file.rsplit_once('(').map_or(file, |(f, _)| f);
-    // The new book has its own navigation document and NCX, made from those of the
-    // source: an error of one of them is an error of the navigation.
+    // The new book has its own navigation document and NCX, made from those of the source.
     let lower = file.to_ascii_lowercase();
     let file = if lower.ends_with(".ncx") || lower.ends_with("nav.xhtml") {
         "the navigation"
     } else {
         file
     };
-    // `epubcheck` cuts each line at 400 characters, and a longer path leaves less of the
-    // message: compare the start of the message.
+    // `epubcheck` cuts each line at 400 characters, and a longer path leaves less of the message.
     let message: String = without_book_folders(message).chars().take(80).collect();
     format!("{code} {file} {message}")
         .split_whitespace()
@@ -602,8 +582,6 @@ fn without_book_folders(text: &str) -> String {
     out
 }
 
-/// The errors of `result` that no source book has in the same file: a merge or a split
-/// cannot repair a source book, but it must not add an error.
 fn new_errors(result: &[String], sources: &[&[u8]]) -> Vec<String> {
     let known: std::collections::HashSet<String> = sources
         .iter()
@@ -617,8 +595,6 @@ fn new_errors(result: &[String], sources: &[&[u8]]) -> Vec<String> {
         .collect()
 }
 
-/// The EPUB that Readwyn reads for a book of the corpus: an EPUB 3 original, else the
-/// converted EPUB 3.
 fn reading_epub(entry: &support::Entry) -> Option<(String, Vec<u8>)> {
     let bytes = entry.bytes();
     let kind = ryn_convert::classify(&bytes).ok()?;
@@ -636,8 +612,6 @@ fn reading_epub(entry: &support::Entry) -> Option<(String, Vec<u8>)> {
     Some((entry.title.clone(), conversion.epub))
 }
 
-/// The books of the corpus for merge and split: every source EPUB and EPUB 2 book, and
-/// the first book of each other row. `None` after a skip (`support::manifest`).
 fn corpus_books() -> Option<Vec<(String, Vec<u8>)>> {
     let mut entries: Vec<support::Entry> = Vec::new();
     let mut rows_seen = std::collections::HashSet::new();
@@ -664,7 +638,6 @@ fn merged_and_split_books_of_the_corpus_pass_epubcheck_and_keep_their_text() {
         return;
     };
     assert!(books.len() >= 25, "{} books", books.len());
-    // Pairs of books in order; the last pair takes the odd book too.
     let mut groups: Vec<Vec<usize>> = (0..books.len() / 2)
         .map(|i| vec![2 * i, 2 * i + 1])
         .collect();
@@ -757,8 +730,6 @@ fn books_of_the_corpus_split_at_their_entries_pass_epubcheck_and_keep_their_text
             Ok(o) => o,
             Err(e) => return vec![format!("{title}: outline: {e}")],
         };
-        // Up to 4 entries at distinct places after the first, so that most cuts fall in
-        // the middle of a document or at a later document.
         let mut seen = std::collections::HashSet::new();
         let chosen: Vec<usize> = entries
             .entries
@@ -806,7 +777,6 @@ fn books_of_the_corpus_split_at_their_entries_pass_epubcheck_and_keep_their_text
         }
         let source = canonical(epub);
         if !source.ends_with(&joined) {
-            // The first difference, counted from the end.
             let a: String = source.chars().rev().collect();
             let b: String = joined.chars().rev().collect();
             failures.push(format!(
@@ -822,12 +792,6 @@ fn books_of_the_corpus_split_at_their_entries_pass_epubcheck_and_keep_their_text
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Merge and split keep the table-of-contents entry of a chapter whose file name holds
-/// `#` (`C#.xhtml`, named `C%23.xhtml` in the package and the navigation document).
-///
-/// `Source` keeps each entry as a decoded `path#fragment`, so the path of such an entry
-/// is `OEBPS/C#.xhtml`. A cut at its first `#` would look for the file `OEBPS/C` and not
-/// find the chapter: the path ends at the first `#` before which a file of the book ends.
 mod hash_in_a_file_name {
 
     use std::io::Write;
@@ -861,8 +825,6 @@ mod hash_in_a_file_name {
         )
     }
 
-    /// An EPUB 3 with two chapters. The second chapter is the file `OEBPS/<second_file>`,
-    /// which the package and the navigation document name `<second_href>`.
     fn epub3(
         title: &str,
         uuid: &str,
@@ -934,7 +896,6 @@ mod hash_in_a_file_name {
         }
     }
 
-    /// The titles of the table of contents as Readwyn's reader shows them.
     fn reader_toc(epub: &[u8]) -> (Vec<String>, Vec<String>) {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let path = dir.path().join("book.epub");
@@ -948,7 +909,6 @@ mod hash_in_a_file_name {
     #[test]
     fn a_merge_keeps_the_contents_entry_of_a_chapter_whose_file_name_has_a_hash() {
         let source = learning_csharp();
-        // Precondition: the reader shows the entry in the source book.
         let (source_titles, _) = reader_toc(&source);
         assert!(
             source_titles.iter().any(|t| t == "Generics in C#"),
@@ -1051,10 +1011,6 @@ mod hash_in_a_file_name {
     }
 }
 
-/// "Merge into one book…" merges an EPUB 3 whose manifest lists one style sheet twice
-/// (two items, two IDs, one file). Readwyn's reader opens such a book, and the EPUB 2
-/// converter keeps one item for each file. One item for each manifest item would put the
-/// file twice in the merged archive, and `Package::write` would refuse the whole merge.
 mod a_file_that_the_manifest_lists_twice {
 
     use std::io::Write;
@@ -1081,8 +1037,6 @@ mod a_file_that_the_manifest_lists_twice {
 <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>"#;
 
-    /// An EPUB 3 with one chapter that uses `styles/book.css`. With `twice`, the manifest
-    /// lists the style sheet twice, with two IDs.
     fn epub3(title: &str, uuid: &str, text: &str, twice: bool) -> Vec<u8> {
         let second = if twice {
             "<item id=\"print-css\" href=\"styles/book.css\" media-type=\"text/css\"/>"
@@ -1157,7 +1111,6 @@ mod a_file_that_the_manifest_lists_twice {
             "The ship sailed on through the night.",
             false,
         );
-        // Precondition: Readwyn's reader opens the book with the twice-listed style sheet.
         assert!(
             chapter_text(&island, "ch1.xhtml").contains("map of the island"),
             "precondition: the reader opens the book"

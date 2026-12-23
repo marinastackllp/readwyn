@@ -1,8 +1,3 @@
-//! The books with reading data come from the indexes of the highlights, not from their
-//! rows (`super::WITH_DATA`): the rows of the highlights hold their text and
-//! its context, 23 MB in the test library of 10,000 books, and a first read of them took
-//! 83 ms in the VM.
-
 use tempfile::TempDir;
 
 use crate::cache::Cache;

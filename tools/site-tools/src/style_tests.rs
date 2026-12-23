@@ -173,7 +173,6 @@ fn a_go_live_at_of_another_form_is_reported() {
     }
 }
 
-/// `tools/site build` reads the field with a pattern of the shell, so the line has one form.
 #[test]
 fn a_go_live_at_that_the_build_cannot_read_is_reported() {
     for line in [

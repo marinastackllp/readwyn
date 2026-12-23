@@ -55,8 +55,6 @@ fn mut_the_firmware_needs_six_fields_and_a_numeric_version() {
 
 #[test]
 fn mut_a_database_that_fails_its_first_read_still_opens_read_only() {
-    // The read-write connection fails at its first read. The fallback is the read-only
-    // connection, which opens without a read; the error comes at the first query.
     let root = tempfile::tempdir().unwrap();
     let kobo = root.path().join("KOBOeReader/.kobo");
     fs::create_dir_all(&kobo).unwrap();
@@ -160,9 +158,8 @@ fn mut_a_changed_source_replaces_the_book_on_the_device() {
 
 #[test]
 fn mut_a_stale_partial_copy_does_not_stay_behind() {
-    // An interrupted copy left its temporary file: its name holds the ID of a process that
-    // no longer runs (above the limit of Linux and macOS). The next copy to the folder
-    // removes it.
+    // The name of the temporary file holds the ID of a process that no longer runs (above the limit
+    // of Linux and macOS).
     let (root, device) = m04_device(&[]);
     let source = root.path().join("source.epub");
     fs::write(&source, b"epub bytes").unwrap();
@@ -197,8 +194,6 @@ fn mut_a_file_title_drops_only_book_extensions() {
     assert_eq!(title("Books/Emma.kepub.epub"), "Emma");
 }
 
-/// A link on the device to a file of the Mac with the same bytes is no copy of the book: the
-/// comparison does not follow a link on the device.
 #[cfg(unix)]
 #[test]
 fn sec_a_link_on_the_device_is_never_the_same_content() {

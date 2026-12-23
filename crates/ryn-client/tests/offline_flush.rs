@@ -1,6 +1,3 @@
-//! The flush of the offline queue against the business logic of a server, with a stop
-//! at a chosen call: the app stops, or the answer of the server is lost.
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,13 +37,10 @@ fn core(paths: &Paths) -> Arc<Core> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
     None,
-    /// The server does call k, then the app stops before it hears the answer.
-    After(usize),
-    /// The server does call k, then the answer is lost (a network error).
-    AfterNet(usize),
+    StopAppAfter(usize),
+    LoseAnswerOf(usize),
 }
 
-/// The server, with a stop at one call.
 struct Stopper {
     core: Arc<Core>,
     calls: AtomicUsize,
@@ -67,8 +61,8 @@ impl Stopper {
         let mode = *self.mode.lock().unwrap();
         let result = f();
         match mode {
-            Mode::After(n) if n == k => panic!("the app stops after call {k}"),
-            Mode::AfterNet(n) if n == k => {
+            Mode::StopAppAfter(n) if n == k => panic!("the app stops after call {k}"),
+            Mode::LoseAnswerOf(n) if n == k => {
                 Err(ApiError::new(ErrorKind::Network, "the answer is lost"))
             }
             _ => result,
@@ -88,8 +82,6 @@ fn offline_at(dir: &Path) -> Offline {
     offline
 }
 
-/// A server with the standard library, and this Mac with a highlight and a note on it
-/// made offline in the kept copy of a book.
 struct Setup {
     _dir: tempfile::TempDir,
     core: Arc<Core>,
@@ -152,15 +144,13 @@ fn setup() -> Setup {
     }
 }
 
-/// The highlight reaches the server, and then the first flush stops in `mode`. The
-/// second flush runs through: the server has the highlight once, with its note.
 fn made_once(mode: Mode) {
     let s = setup();
     let first = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         offline_at(&s.offline_dir).flush(&Stopper::new(s.core.clone(), mode))
     }));
     match mode {
-        Mode::AfterNet(_) => assert_eq!(first.unwrap().unwrap_err().kind, ErrorKind::Network),
+        Mode::LoseAnswerOf(_) => assert_eq!(first.unwrap().unwrap_err().kind, ErrorKind::Network),
         _ => assert!(first.is_err()),
     }
     let offline = offline_at(&s.offline_dir);
@@ -180,22 +170,18 @@ fn made_once(mode: Mode) {
 
 #[test]
 fn a_highlight_whose_answer_was_lost_is_made_once() {
-    made_once(Mode::AfterNet(0));
+    made_once(Mode::LoseAnswerOf(0));
 }
 
 #[test]
 fn a_highlight_made_before_the_app_stopped_is_made_once() {
-    made_once(Mode::After(0));
+    made_once(Mode::StopAppAfter(0));
 }
 
-/// The flush ends the reading of a book whose reader stays open, and opens it on the
-/// server again; if that open fails (a second drop right after the flush), the next
-/// flush opens it.
 #[test]
 fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
     let s = setup();
     let offline = offline_at(&s.offline_dir);
-    // Clear the highlight and the note of the setup.
     offline
         .flush(&Stopper::new(s.core.clone(), Mode::None))
         .unwrap();
@@ -205,7 +191,6 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
         private: false,
     };
     offline.opened_on_server(&s.library, s.book, ebook);
-    // One page waits: the close of the reading goes before it.
     offline
         .queue_position(
             &s.library,
@@ -216,8 +201,8 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
             },
         )
         .unwrap();
-    // Calls: the close (0), the page (1), the open again (2), whose answer is lost.
-    let first = Stopper::new(s.core.clone(), Mode::AfterNet(2));
+    // Call 2 is the open again, after the close (0) and the page (1).
+    let first = Stopper::new(s.core.clone(), Mode::LoseAnswerOf(2));
     offline.flush(&first).unwrap();
     assert_eq!(first.calls.load(Ordering::SeqCst), 3);
     let second = Stopper::new(s.core.clone(), Mode::None);
@@ -232,8 +217,6 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
     assert_eq!(third.calls.load(Ordering::SeqCst), 0);
 }
 
-/// A bookmark made in the kept copy reaches the server once, also if the answer of the
-/// server is lost. The copy opens with it while it waits.
 #[test]
 fn a_bookmark_made_offline_reaches_the_server_once() {
     let s = setup();
@@ -264,14 +247,12 @@ fn a_bookmark_made_offline_reaches_the_server_once() {
     let again = offline.open_reader(&s.library, s.book).unwrap();
     assert_eq!(again.bookmarks, std::slice::from_ref(&made));
     offline.close_reader(&s.library, s.book);
-    // Each change of the queue is one call. The answer of the bookmark is lost, and the
-    // second flush sends it again.
     let call = offline
         .queued()
         .iter()
         .position(|change| matches!(change, Queued::Bookmark { .. }))
         .unwrap();
-    let first = Stopper::new(s.core.clone(), Mode::AfterNet(call));
+    let first = Stopper::new(s.core.clone(), Mode::LoseAnswerOf(call));
     assert_eq!(offline.flush(&first).unwrap_err().kind, ErrorKind::Network);
     assert_eq!(
         s.core.book(&s.library, s.book).unwrap().bookmarks,

@@ -11,13 +11,12 @@ fuzz_target!(|data: &[u8]| {
     let mut last_start = 0usize;
     while let Some(token) = tokenizer.next() {
         count += 1;
-        // Each token except an empty raw text after a start tag consumes at least one
-        // byte, so the number of tokens is bounded by the source length.
+        // Only an empty raw text after a start tag consumes no byte.
         assert!(count <= 2 * src.len() + 2, "the tokenizer does not advance");
         let range = tokenizer.token_range();
         assert!(range.start >= last_start, "token ranges go backwards");
         last_start = range.start;
-        // Callers slice the source with the range; it must lie on char boundaries.
+        // Callers slice the source with the range: it must lie on char boundaries.
         let _ = &src[range];
         match token {
             Token::Start { name, attrs, .. } => {

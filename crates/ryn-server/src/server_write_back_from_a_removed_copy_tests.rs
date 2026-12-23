@@ -1,15 +1,9 @@
-//! The write-back of a paired Mac reads "not found" of `GetFile` as a file that the sync
-//! removed from the e-reader. So a file of a device copy that the server itself removed must
-//! never be "not found": the write-back would delete the book from the e-reader.
-
 use super::server_upload_space_and_cleanup_tests::{call, on_disk, pair, server, upload_folder};
 use super::*;
 use ryn_api::SyncDirection;
 
 const BOOK: &str = "Frank Herbert/Dune.kepub.epub";
 
-/// Uploads the Kobo in `volumes` into the upload folder `dir` and previews a sync of it, as
-/// a paired Mac does. Gives the wire name of the copy.
 fn sync(server: &Arc<Server>, session: &Session, volumes: &Path, dir: &str) -> PathBuf {
     let device = upload_folder(server, session, volumes, dir).join("KOBOeReader");
     let preview = Call::PreviewDeviceSync {
@@ -23,7 +17,6 @@ fn sync(server: &Arc<Server>, session: &Session, volumes: &Path, dir: &str) -> P
     device
 }
 
-/// A folder with a Kobo that holds [`BOOK`].
 fn volumes(home: &Path) -> PathBuf {
     let volumes = home.join("volumes");
     let mount = volumes.join("KOBOeReader");
@@ -53,14 +46,12 @@ fn a_file_of_a_copy_that_a_later_sync_replaced_is_not_a_removed_file() {
     let session = pair(&server, Level::Reading);
     let volumes = volumes(dir.path());
 
-    // The write-back of the first sync knows its changes and starts to download them.
     let first = sync(&server, &session, &volumes, "one");
     fs::write(on_disk(&server, &first).join(BOOK), b"PK the new file").unwrap();
     match changes(&server, &session, &first) {
         Reply::Ok(value) => assert_eq!(value, serde_json::json!([BOOK])),
         other => panic!("the server gave no changes: {other:?}"),
     }
-    // A second sync of the same Mac replaces the copy before the download of the book.
     sync(&server, &session, &volumes, "two");
 
     let error = error_of_file(&server, &session, first.join(BOOK));

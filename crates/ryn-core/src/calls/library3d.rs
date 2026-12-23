@@ -1,5 +1,3 @@
-//! The area trait `Library3dCalls` of [`ryn_api::Backend`] for [`Core`].
-
 use crate::*;
 
 impl Library3dCalls for Core {

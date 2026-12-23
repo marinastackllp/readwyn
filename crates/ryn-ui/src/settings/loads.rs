@@ -1,5 +1,3 @@
-//! The calls of the Settings window to the backend, and the loads of its lists.
-
 use std::sync::atomic::Ordering;
 
 use gpui::Context;
@@ -8,16 +6,12 @@ use ryn_api::{ApiResult, Backend};
 use super::SettingsWindow;
 use crate::background;
 
-/// A load of a list: its name, and the method that starts it.
 pub(super) type Load = (
     &'static str,
     fn(&mut SettingsWindow, &mut Context<SettingsWindow>),
 );
 
 impl SettingsWindow {
-    /// Runs `work` on a background thread, then `done` on the main thread. An error shows
-    /// at the foot of the tab. A call that is a `load` runs once at a time
-    /// ([`ryn_view::settings::state::SettingsState::begin_load`]).
     pub(super) fn call<T: Send + 'static>(
         &mut self,
         load: Option<Load>,
@@ -53,7 +47,6 @@ impl SettingsWindow {
         .detach();
     }
 
-    /// Starts `load` for a poll, not for a change ([`ryn_view::settings::state::SettingsState::begin_load`]).
     pub(super) fn poll_load(
         &mut self,
         load: fn(&mut Self, &mut Context<Self>),
@@ -64,7 +57,6 @@ impl SettingsWindow {
         self.polling = false;
     }
 
-    /// The value of a call that worked. An error shows at the foot of the tab.
     pub(super) fn take_result<T>(&mut self, result: ApiResult<T>) -> Option<T> {
         match result {
             Ok(value) => Some(value),

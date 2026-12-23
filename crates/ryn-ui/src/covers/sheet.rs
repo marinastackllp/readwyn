@@ -1,8 +1,3 @@
-//! "Find better covers" on a selection of books: the button of the selection bar
-//! (`CoversSelection.dc.html`), the notice of the library while the run goes on and once
-//! it found covers (`CoversFindBetterRunning.dc.html`, `CoversFindBetterDone.dc.html`),
-//! and the review sheet (`CoversFindBetter.dc.html`). Nothing changes until "Replace".
-
 use ryn_api::{FoundCovers, Job};
 use ryn_view::covers::CoversJobEnd;
 use ryn_view::covers::{self as view, FindCovers};
@@ -14,9 +9,7 @@ pub const COVERS_CONTEXT: &str = "CoversReview";
 const SHEET_WIDTH: f32 = 640.0;
 const SHEET_TOP: f32 = 52.0;
 const SHEET_BOTTOM: f32 = 24.0;
-/// The width of a cover of the review (`.cv .th`).
 const THUMB: f32 = 44.0;
-/// The label column of "Left as they are" (`.lo`).
 const KEPT_COLUMN: f32 = 166.0;
 
 impl LibraryWindow {
@@ -132,8 +125,6 @@ impl LibraryWindow {
         .debug_selector(|| "covers-running-notice".into())
     }
 
-    /// Shows `run`: its notice, and its review if `run.reviewing`. The capture screens use
-    /// it.
     pub fn set_find_covers(
         &mut self,
         run: FindCovers,
@@ -242,8 +233,6 @@ impl LibraryWindow {
         )
     }
 
-    /// One change of the review (`.cv`): the checkbox, the current cover, the arrow, the
-    /// found cover, the title, the authors, and the sizes with the source.
     fn cover_change_row(
         &self,
         t: &Theme,
@@ -260,7 +249,6 @@ impl LibraryWindow {
         };
         let current = match &change.current {
             Some(path) => ui::cover(t, Some(path), THUMB, true),
-            // No cover now: an empty frame (`.th.blank`).
             None => sheet::blank_thumb(t, THUMB),
         };
         let (size, rest) = view::change_sizes(change);

@@ -1,16 +1,3 @@
-//! The disk of the host in the repair run: `tools/repair clean`, and the removal of the
-//! worktrees of a repair when it ends. The cleanup itself is `ryn_land::host_disk`; this
-//! module decides which worktrees the repair run made, from the records of the state
-//! folder, and makes the finding of the owner.
-//!
-//! The repair run makes two worktrees for each finding that it repairs: the repair subagent
-//! makes `~/.worktrees/readwyn/<id>` on the branch `repair/<id>` (the only branch that
-//! `tools/repair start` accepts), and the review subagent `~/.worktrees/readwyn/<id>-review`
-//! on `repair/<id>-review` (`crate::task`). They go when the finding ended: landed,
-//! confirmed, or escalated. A finding that is open or in repair keeps them: a later attempt
-//! continues in them. The paths and the branches come from the id of the finding
-//! (`host_disk::Made`), never from a text of a record.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -19,23 +6,16 @@ use ryn_land::host_disk::{self, Ended, Host, KIB_IN_GIB, LIMIT_GIB, Made, Worktr
 use crate::finding::{Decision, Finding, Kind, Observation, State};
 use crate::store::Pass;
 
-/// The detector and the name of the finding of a host disk under [`LIMIT_GIB`]:
-/// `host-disk-free-space-any`.
 pub const DETECTOR: &str = "host-disk";
 pub const NAME: &str = "free-space";
 
-/// The rows of each table of the finding.
 const ROWS: usize = 12;
 
-/// The longest run of one `du -sk`, and of all of them for one table.
 const DU_LIMIT: Duration = Duration::from_secs(120);
 const TABLE_LIMIT: Duration = Duration::from_secs(600);
 
-/// The longest run of one cleanup of `tools/repair`.
 const CLEAN_LIMIT: Duration = Duration::from_secs(1800);
 
-/// The worktrees that the repair run made for `finding`, if it ended ([`ended_why`]) and a
-/// repair started (an attempt on `repair/<id>`).
 pub fn made_for(finding: &Finding) -> Option<Made> {
     let why = ended_why(finding)?;
     let ended = match finding.state {
@@ -49,9 +29,6 @@ pub fn made_for(finding: &Finding) -> Option<Made> {
     Made::new(&finding.id, ended, &why)
 }
 
-/// Why the worktrees of `finding` go, or `None` while they stay: a finding that landed,
-/// that was confirmed, that was escalated, or that the owner kept ended. A landing that the
-/// owner named in an answer is no landing of a repair.
 pub fn ended_why(finding: &Finding) -> Option<String> {
     let named = match finding.answer.as_ref().map(|a| &a.decision) {
         Some(Decision::Landed(commit)) if !finding.landing_attempt() => Some(commit),
@@ -77,14 +54,10 @@ pub fn ended_why(finding: &Finding) -> Option<String> {
     }
 }
 
-/// The worktrees of each finding of `findings` that ended.
 pub fn ended(findings: &[Finding]) -> Vec<Made> {
     findings.iter().filter_map(made_for).collect()
 }
 
-/// The removal of the worktrees of `finding` on `host` when it ends (`tools/repair landed`
-/// and `escalate`), with one line for each worktree. A finding that did not end, or that had
-/// no repair, removes nothing. A worktree that stays waits for the next `tools/repair clean`.
 pub fn on_end(host: &Host, finding: &Finding) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(made) = made_for(finding) {
@@ -93,8 +66,6 @@ pub fn on_end(host: &Host, finding: &Finding) -> Vec<String> {
     lines
 }
 
-/// What a cleanup of the repair run did: its lines, and the outcome for the store (the
-/// finding of the owner, or its pass).
 #[derive(Debug, Default)]
 pub struct Cleanup {
     pub lines: Vec<String>,
@@ -102,13 +73,6 @@ pub struct Cleanup {
     pub passed: Vec<Pass>,
 }
 
-/// The cleanup of the repair run on `host`: the worktrees of the findings that ended, then,
-/// if the disk has less than `limit_kib` free, the build folders of the landed worktrees
-/// (`host_disk::clean_targets`, base `origin/main`). Under the limit after both rungs, it
-/// gives the finding of the owner, with the largest build folders of the worktrees (`du`)
-/// and the session folders of `sessions` (named only: no tool removes them). Above it, it
-/// gives the pass of that finding. A dry run removes nothing and records nothing: it names
-/// what each rung would remove.
 pub fn clean(
     host: &Host,
     findings: &[Finding],
@@ -206,7 +170,6 @@ pub fn clean(
     cleanup
 }
 
-/// The build folder of each worktree of `worktrees` that has one.
 fn targets(worktrees: &[Worktree]) -> Vec<PathBuf> {
     worktrees
         .iter()
@@ -215,7 +178,6 @@ fn targets(worktrees: &[Worktree]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The folders in `folder`, if it exists.
 fn children(folder: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -229,8 +191,6 @@ fn children(folder: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// The largest folders of `paths` by `du` (KiB), at most [`ROWS`], each `  N GiB PATH`. The
-/// measure stops after [`TABLE_LIMIT`], and the last row says how many it measured.
 fn table(paths: &[PathBuf], du: &dyn Fn(&Path) -> Option<u64>) -> Vec<String> {
     let start = Instant::now();
     let mut sizes: Vec<(u64, &PathBuf)> = Vec::new();
@@ -264,7 +224,6 @@ fn table(paths: &[PathBuf], du: &dyn Fn(&Path) -> Option<u64>) -> Vec<String> {
     rows
 }
 
-/// The size in KiB of `path` by `du -sk`, or `None` if it fails or passes [`DU_LIMIT`].
 pub fn du_kib(path: &Path) -> Option<u64> {
     let mut command = std::process::Command::new("du");
     command.arg("-sk").arg(path);
@@ -276,10 +235,7 @@ pub fn du_kib(path: &Path) -> Option<u64> {
         .ok()
 }
 
-/// The host of this user from the clone of `repo`: its main checkout, the roots of
-/// `host_disk::user_roots` (the first is the repair root), `/proc`, and the clock. `free`
-/// measures the disk of the main checkout. The cleanup stops at a signal or after
-/// [`CLEAN_LIMIT`]. Only `main.rs` calls it: a test makes its own [`Host`].
+/// Only `main.rs` calls this. A test makes its own [`Host`].
 pub fn with_host<T>(repo: &Path, run: impl FnOnce(&Host) -> T) -> Result<T, String> {
     let main = host_disk::main_checkout("git", repo)?;
     let roots = host_disk::user_roots()?;
@@ -300,14 +256,12 @@ pub fn with_host<T>(repo: &Path, run: impl FnOnce(&Host) -> T) -> Result<T, Stri
     Ok(run(&host))
 }
 
-/// The session folders of this user under `/tmp`: `/tmp/claude-<uid>`.
 pub fn session_folder() -> PathBuf {
     // SAFETY: getuid has no precondition and cannot fail.
     let uid = unsafe { libc::getuid() };
     Path::new("/tmp").join(format!("claude-{uid}"))
 }
 
-/// The limit of the host in KiB ([`LIMIT_GIB`]).
 pub const LIMIT_KIB: u64 = LIMIT_GIB * KIB_IN_GIB;
 
 #[cfg(test)]

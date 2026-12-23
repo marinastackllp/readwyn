@@ -24,7 +24,6 @@ fn a_run_gives_its_progress_until_it_ends() {
     assert_eq!(runs.get(&main), Some(progress(0, 12, AddStep::Reading)));
     run.report(progress(3, 12, AddStep::Converting));
     assert_eq!(runs.get(&main), Some(progress(3, 12, AddStep::Converting)));
-    // The run of one library is no progress of another library.
     assert_eq!(runs.get(&library("other")), None);
     drop(run);
     assert_eq!(runs.get(&main), None);
@@ -39,7 +38,6 @@ fn two_runs_in_one_library_add_up() {
     first.report(progress(5, 12, AddStep::Reading));
     second.report(progress(1, 3, AddStep::Converting));
     assert_eq!(runs.get(&main), Some(progress(6, 15, AddStep::Converting)));
-    // The end of a run removes its share only.
     drop(second);
     assert_eq!(runs.get(&main), Some(progress(5, 12, AddStep::Reading)));
     drop(first);

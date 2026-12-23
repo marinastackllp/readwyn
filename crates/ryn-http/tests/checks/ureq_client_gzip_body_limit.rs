@@ -10,8 +10,6 @@ use ryn_http::{HttpClient, Request, UreqClient};
 
 const LIMIT: usize = 64 * 1024 * 1024;
 
-/// A gzip body of about 72 KB that expands to 72 MB: 72 gzip members, each one MB of
-/// zeros. A gzip reader decodes concatenated members as one stream.
 fn bomb() -> (Vec<u8>, usize) {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
     encoder.write_all(&vec![0u8; 1024 * 1024]).unwrap();

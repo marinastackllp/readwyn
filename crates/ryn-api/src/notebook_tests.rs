@@ -32,7 +32,6 @@ fn annotation(
     }
 }
 
-/// An annotation without a page.
 fn plain(text: &str, note: Option<&str>, chapter: Option<&str>) -> Annotation {
     Annotation {
         page: None,
@@ -40,7 +39,6 @@ fn plain(text: &str, note: Option<&str>, chapter: Option<&str>) -> Annotation {
     }
 }
 
-/// An annotation without a page that is in this copy of the book: it has a context.
 fn in_copy(text: &str, note: Option<&str>, chapter: Option<&str>) -> Annotation {
     Annotation {
         context: Some(crate::AnnotationContext {
@@ -73,7 +71,6 @@ fn all_annotations_copy_with_the_book_and_chapter_headings() {
         in_copy("One.", Some("A note."), Some("Book One")),
         in_copy("Two.", None, Some("Book One")),
         in_copy("Three.", None, Some("Book Two")),
-        // In this copy, without a chapter title.
         in_copy("Four.", None, None),
     ];
     assert_eq!(
@@ -84,7 +81,6 @@ fn all_annotations_copy_with_the_book_and_chapter_headings() {
 
 #[test]
 fn copy_all_puts_the_highlights_that_are_not_in_this_copy_last_under_their_own_heading() {
-    // The cache can list a highlight of another edition before a chapter of the book.
     let all = [
         plain("Elsewhere.", None, None),
         in_copy("One.", None, Some("Book One")),
@@ -149,7 +145,6 @@ fn a_highlight_shows_in_the_book_at_its_anchor_or_its_chapter_progress() {
     });
     assert_eq!(place_in_book(&chapters, &lengths, &a, &[]), Some((1, 321)));
     assert_eq!(anchor_chapter(&chapters, &a), Some(1));
-    // An anchor in a chapter that the book does not have: the chapter progress.
     a.anchor.as_mut().unwrap().chapter = "text/z.xhtml".into();
     assert_eq!(place_in_book(&chapters, &lengths, &a, &[]), Some((1, 100)));
     assert_eq!(anchor_chapter(&chapters, &a), None);
@@ -173,7 +168,6 @@ fn a_highlight_shows_in_the_book_where_the_reader_places_it() {
         color: HighlightColor::Yellow,
         note: None,
     };
-    // The reader found the text of the highlight 4,000 characters further on.
     assert_eq!(
         place_in_book(
             &chapters,
@@ -183,7 +177,6 @@ fn a_highlight_shows_in_the_book_where_the_reader_places_it() {
         ),
         Some((1, 3_990))
     );
-    // The reader does not place it: the stored start.
     assert_eq!(
         place_in_book(&chapters, &lengths, &a, &[placed("b", 9)]),
         Some((1, 127))
@@ -320,7 +313,6 @@ fn plain_text_quotes_each_highlight_with_its_page() {
 #[test]
 fn a_saved_export_replaces_the_file_in_one_step_and_leaves_no_temporary_file() {
     let dir = tempfile::tempdir().unwrap();
-    // A temporary file of a save that a stopped process left (no process has this ID).
     let stale = dir.path().join(".Dune - Highlights.md.2147483000-1a.tmp");
     std::fs::write(&stale, b"half").unwrap();
     let file = dir.path().join("Dune - Highlights.md");
@@ -343,8 +335,6 @@ fn a_save_into_a_folder_that_is_gone_gives_the_message_of_the_fault() {
     assert_eq!(message, crate::fault::Fault::FolderGone.message());
 }
 
-/// A book with one highlight whose text and note hold markup and record breaks at the
-/// start of their lines, as a hostile device can write them.
 fn hostile() -> BookDetail {
     let mut detail = middlemarch();
     detail.annotations = vec![plain(
@@ -436,7 +426,6 @@ fn the_file_name_of_an_export_holds_only_characters_that_every_system_allows() {
 #[test]
 fn an_export_under_a_long_name_saves() {
     let dir = tempfile::tempdir().unwrap();
-    // 248 bytes: the file system allows 255.
     let chosen = dir.path().join(format!("{}.md", "a".repeat(245)));
     assert_eq!(save_export(&chosen, "# A\n"), Ok(()));
     assert_eq!(std::fs::read_to_string(&chosen).unwrap(), "# A\n");

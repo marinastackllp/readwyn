@@ -1,6 +1,3 @@
-//! The host of the tests of "Add books": a `TestHost` with the state of the area, and the
-//! files of a run.
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,13 +14,9 @@ use crate::books::SpineReader;
 use crate::import::{Hooks, Slot};
 use crate::{AddFields, AddHost};
 
-/// A `TestHost` with the state of "Add books". It knows no sync service, reads no spine image,
-/// and records the content hash of each comic that it keeps. Its job list and its list of
-/// libraries are empty, and it makes no library: the tests of "Add books" start no import.
 pub(crate) struct TestAddHost {
     pub(crate) host: TestHost,
     pub(crate) fields: AddFields,
-    /// The content hash of each comic of `AddHost::keep_comic`, in the order of the calls.
     pub(crate) comics: Mutex<Vec<String>>,
 }
 
@@ -123,12 +116,10 @@ impl AddHost for TestAddHost {
     }
 }
 
-/// A spine reader that finds no spine image.
 pub(crate) fn no_spine(_: &Path, _: Format) -> Option<SpinePreview> {
     None
 }
 
-/// The three files of a run (`ryn_fixtures::books::add_run_files`), each in the mode Check.
 pub(crate) fn three_files(folder: &Path) -> Vec<(PathBuf, AddMode)> {
     ryn_fixtures::books::add_run_files(folder)
         .into_iter()

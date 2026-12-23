@@ -1,53 +1,3 @@
-//! The background server on Linux: the tray icon, the notifications, and the start of
-//! the app.
-//!
-//! - The icon is a StatusNotifierItem with its menu over D-Bus (`ksni`): the tray of KDE,
-//!   and of GNOME with the AppIndicator extension. It shows while the setting "Show the
-//!   Readwyn icon in the system tray" is on, as the menu bar icon on macOS.
-//! - The notifications go to org.freedesktop.Notifications (`notify-rust`), with the
-//!   actions Deny and Allow.
-//! - The app with a window is a process of this binary without `--server` (`/proc`).
-//!
-//! If the session has no D-Bus, no tray, or no notification service, the server runs
-//! without it. The tray icon waits for a tray that starts after the server at login. A
-//! request without a notification service still shows in the app.
-//!
-//! The rules of the tray (`LinuxTray.dc.html`):
-//! - KDE shows the icon in its system tray. GNOME shows it with the AppIndicator extension,
-//!   which Ubuntu enables by default. The icon shows while Readwyn server is on and the
-//!   setting is on (`ServerConfig::menu_bar_icon`, the same setting as the menu bar icon).
-//! - The icon is the mark as a symbolic icon. The server writes `readwyn-symbolic.svg` to
-//!   `<cache>/icons` (`~/.cache/readwyn/icons`) and gives that folder as `IconThemePath`.
-//!   GNOME draws a `-symbolic` icon in the colour of the panel text, as macOS draws a
-//!   template image, and KDE colours its class `ColorScheme-Text`. A tray that does not find
-//!   the icon by its name draws the mark from pixels, in the text colour of the dark top
-//!   bar of the design (`#f2f3f5`).
-//! - A click on the icon opens the menu. The menu has the same items as on macOS, with the
-//!   green dot in the status line. GNOME draws the dot at the right end of the status line,
-//!   not at its start as the board shows. The menu reads the status each time the server
-//!   changes. An action of the menu runs on its own thread, because the tray waits for its
-//!   callback.
-//! - "Don’t show this icon" hides the icon, posts the notification "The system tray icon is
-//!   hidden" with "To show it again, open Settings › Other devices.", and opens the app at
-//!   `readwyn://server/menu-bar`.
-//!
-//! The notifications have the app name "Readwyn" and the icon and desktop entry
-//! `com.readwyn.Readwyn`. A request has the buttons Deny and Allow, in this order, with the
-//! same texts as on macOS. A click on the notification itself opens the app at
-//! `readwyn://server`. Allow and Deny answer only the request that the notification shows,
-//! as on macOS. `crate::waiters` gives the waiter of each request slot.
-//!
-//! The start of the app: the app with a window is a process of the user that runs the same
-//! executable as the server, without `--server`. The server finds it in `/proc`: the link
-//! `exe` (without the mark " (deleted)" of a binary that a new build replaced) and the
-//! arguments in `cmdline`. If the app runs, the server sets `ServerStatus::show`, as on
-//! macOS; "Open Readwyn" sets the URL `readwyn://`, for which the window shows no page and
-//! comes to the front. If the app does not run, the server starts the binary with
-//! `--open URL`, in a process group of its own, and the 10 s rule against a second instance
-//! applies too (`crate::agent`). On GNOME with Wayland, a window that the app activates
-//! without an activation token does not come to the front: GNOME shows the notification
-//! "“Other devices” is ready" instead of the window.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,21 +9,15 @@ use ryn_api::child::executable;
 use super::waiters::{Mailbox, Waiters};
 use super::*;
 
-/// The window reads a page from the status to come to the front: Linux has no
-/// activation of another process. An "Open Readwyn" without a page asks for this URL,
-/// which shows no page.
+/// Linux has no activation of another process: the window reads this URL from the status and comes
+/// to the front. It shows no page.
 pub const FRONT_URL: Option<&str> = Some("readwyn://");
 
-/// The name of the icon in the folder of `icon_dir`. A name that ends in `-symbolic`
-/// makes GNOME draw it in the colour of the panel text, as macOS draws a template image.
+/// GNOME draws an icon whose name ends in `-symbolic` in the colour of the panel text.
 const ICON_NAME: &str = "readwyn-symbolic";
 
-/// The desktop entry and the icon of the app, which the package installs.
 const APP_ID: &str = "com.readwyn.Readwyn";
 
-/// The processes of the app with a window: the processes of this user, other than `me`,
-/// whose executable is `exe`. A process with `--server`, `--cli`, or `--cli-host` has no
-/// window.
 fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
     use std::os::unix::fs::MetadataExt;
     let exe = executable(exe);
@@ -91,8 +35,6 @@ fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
             if executable(&std::fs::read_link(dir.join("exe")).ok()?) != exe {
                 return None;
             }
-            // The background server, a command of `readwyn-cli`, and its command host run
-            // the same executable without a window.
             let cmdline = std::fs::read(dir.join("cmdline")).ok()?;
             let windowless = cmdline
                 .split(|&b| b == 0)
@@ -104,8 +46,6 @@ fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
     pids
 }
 
-/// True if the app with a window runs: it then reads the page from the status of the
-/// server (`ServerStatus::show`) and comes to the front.
 pub fn activate_app() -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
@@ -115,13 +55,11 @@ pub fn activate_app() -> bool {
     !app_processes(Path::new("/proc"), &exe, uid, std::process::id()).is_empty()
 }
 
-/// Linux has no app bundle: `open_app` starts the binary itself.
 pub fn launch_app(_bundle: &Path, urls: &[String]) {
     launch_binary(urls);
 }
 
-/// Starts the app: the binary itself, with `--open URL` for each URL, in a process group
-/// of its own, so that it keeps running if this process stops.
+/// In a process group of its own, so that the app keeps running if this process stops.
 pub fn launch_binary(urls: &[String]) {
     use std::os::unix::process::CommandExt;
     let Ok(exe) = std::env::current_exe() else {
@@ -133,7 +71,7 @@ pub fn launch_binary(urls: &[String]) {
     }
     command.stdin(std::process::Stdio::null()).process_group(0);
     match command.spawn() {
-        // The app is a child of this process: wait for it, so that it leaves no zombie.
+        // Without the wait, the app leaves a zombie.
         Ok(mut child) => {
             std::thread::spawn(move || child.wait());
         }
@@ -142,10 +80,8 @@ pub fn launch_binary(urls: &[String]) {
 }
 
 static TRAY: Mutex<Option<ksni::blocking::Handle<ReadwynTray>>> = Mutex::new(None);
-/// True after the first error of the tray: the error shows once.
 static TRAY_FAILED: AtomicBool = AtomicBool::new(false);
 
-/// The StatusNotifierItem of the server. Its menu reads the status when it is built.
 struct ReadwynTray {
     icon_dir: Option<PathBuf>,
 }
@@ -176,8 +112,6 @@ impl ksni::Tray for ReadwynTray {
         }
     }
 
-    /// The mark as pixels, for a tray that does not find the icon by its name: in the
-    /// text colour of the dark top bar of the design.
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         [16, 22, 24, 32, 48]
             .into_iter()
@@ -204,14 +138,11 @@ impl ksni::Tray for ReadwynTray {
     }
 }
 
-/// The tray menu of `entries`. A tray has one menu for both mouse buttons, so the
-/// right-click menu of macOS has no counterpart: its item is in this menu.
 fn tray_menu(entries: Vec<MenuEntry>) -> Vec<ksni::MenuItem<ReadwynTray>> {
     use ksni::menu::StandardItem;
     entries
         .into_iter()
         .map(|entry| match entry {
-            // The status line of the design is in the text colour, with the green dot.
             MenuEntry::Status(label) => StandardItem {
                 label,
                 icon_data: live_dot_png(),
@@ -251,7 +182,6 @@ fn perform(action: MenuAction) {
             refresh();
             let (title, body) = super::hidden_notification();
             notify_text("hidden", title, body);
-            // The notification can be off: the app shows the setting too.
             super::open_app(Some("readwyn://server/menu-bar"));
         }
     }
@@ -271,8 +201,8 @@ fn icon_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
-/// The mark of the UI icons as a symbolic icon. GNOME fills its path with the colour of
-/// the panel text; KDE colours `ColorScheme-Text` with the text colour of its theme.
+/// GNOME fills the path with the colour of the panel text. KDE colours the class
+/// `ColorScheme-Text`.
 fn symbolic_svg() -> String {
     include_str!("../../ryn-ui/assets/icons/mark.svg").replacen(
         "<path fill=\"#000\"",
@@ -288,8 +218,7 @@ fn refresh() {
     let mut tray = TRAY.lock();
     match (show, tray.as_ref()) {
         (true, None) => {
-            // The tray of the desktop can start after this process at login: the item
-            // waits for it.
+            // The tray of the desktop can start after this process at login: the item waits for it.
             let item = ReadwynTray {
                 icon_dir: icon_dir(),
             }
@@ -304,7 +233,7 @@ fn refresh() {
                 }
             }
         }
-        // The menu reads the status anew.
+        // The empty update: the menu reads the status anew.
         (true, Some(handle)) => {
             handle.update(|_| {});
         }
@@ -316,8 +245,7 @@ fn refresh() {
     }
 }
 
-/// Follows the settings and the status on another thread: the change can come from a
-/// callback of the tray menu, which waits for it.
+/// On another thread: the change can come from a callback of the tray menu, which waits for it.
 pub fn refresh_on_main_thread() {
     std::thread::spawn(refresh);
 }
@@ -335,12 +263,10 @@ fn inside(points: &[(f64, f64)], x: f64, y: f64) -> bool {
     inside
 }
 
-/// The mark on a square of `side` pixels, as the UI icon places it on its 64-unit grid,
-/// in the colour `rgb`: ARGB32 in network byte order, with 4 × 4 samples per pixel.
+/// ARGB32 in network byte order.
 fn mark_argb(side: usize, rgb: [u8; 3]) -> Vec<u8> {
     let points: Vec<(f64, f64)> = mark_points()
         .into_iter()
-        // The UI icon moves the mark down 1.5 units to centre it.
         .map(|(x, y)| (x, y + 1.5))
         .collect();
     let scale = 64.0 / side as f64;
@@ -377,14 +303,12 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// A PNG of `width` × `height` RGBA pixels, without compression.
 fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let mut raw = Vec::new();
     for row in rgba.chunks(width as usize * 4) {
-        raw.push(0); // No filter.
+        raw.push(0);
         raw.extend_from_slice(row);
     }
-    // zlib: stored blocks, then the Adler-32 of the data.
     let mut zlib = vec![0x78, 0x01];
     let blocks: Vec<&[u8]> = raw.chunks(65_535).collect();
     for (index, block) in blocks.iter().enumerate() {
@@ -403,7 +327,7 @@ fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let mut header = Vec::new();
     header.extend_from_slice(&width.to_be_bytes());
     header.extend_from_slice(&height.to_be_bytes());
-    header.extend_from_slice(&[8, 6, 0, 0, 0]); // 8 bits, RGBA.
+    header.extend_from_slice(&[8, 6, 0, 0, 0]);
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     for (kind, data) in [
         (b"IHDR", header.as_slice()),
@@ -420,8 +344,6 @@ fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The green dot of the status line: 8 px in the middle of 16 px, the green of the
-/// design (`#28c840`).
 fn live_dot_png() -> Vec<u8> {
     let side = 16usize;
     let mut rgba = Vec::with_capacity(side * side * 4);
@@ -444,9 +366,8 @@ fn live_dot_png() -> Vec<u8> {
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
 
-/// The buttons of a request notification, as pairs of an action and its label. "default"
-/// is a click on the notification itself; the buttons show in this order. Deny and Allow
-/// carry the `key` of the request: a replaced notification has the same ID as the new one.
+/// Deny and Allow carry the `key` of the request: a replaced notification has the same ID as the
+/// new one.
 fn request_actions(key: &str) -> [String; 6] {
     [
         "default".to_owned(),
@@ -460,15 +381,8 @@ fn request_actions(key: &str) -> [String; 6] {
     ]
 }
 
-/// The waiters of the request notifications: one thread with one D-Bus connection for
-/// each request slot (`waiters.rs`). An entry leaves when its notification closes or gets
-/// an answer: the map holds only the notifications that show, also when peers on the
-/// network ask with many device IDs.
 static WAITERS: Mutex<Option<Waiters<Sender<Content>>>> = Mutex::new(None);
 
-/// What the notification of a request shows, and the request that its buttons answer:
-/// the kind, the ID of the device, and the key of the request (`pair_key`, `access_key`
-/// of agent.rs).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Content {
     kind: RequestKind,
@@ -491,8 +405,6 @@ impl Mailbox for Sender<Content> {
     }
 }
 
-/// The answer of an action of the notification service to a request notification, with the
-/// key of its request (`request_actions`): none if the notification closed without an action.
 fn answer_of_action(action: &str) -> Option<(Answer, Option<&str>)> {
     let (name, key) = match action.split_once(':') {
         Some((name, key)) => (name, Some(key)),
@@ -517,11 +429,6 @@ pub fn notify_text(_id: &str, title: &str, body: &str) {
     });
 }
 
-/// The notification of the request `key` of the device `id`, with Deny and Allow. Allow
-/// and Deny answer only the request `key`: if the device asked again, the app opens at
-/// Settings › Other devices (`answer_shown` of agent.rs). A new request of the same kind
-/// and device updates the notification of the waiter of that request, as macOS replaces
-/// it: it opens no D-Bus connection and starts no thread.
 pub fn notify_request(kind: RequestKind, id: &str, key: &str, title: &str, body: &str) {
     let slot = format!("{}-{id}", kind.as_str());
     let content = Content {
@@ -550,16 +457,12 @@ pub fn notify_request(kind: RequestKind, id: &str, key: &str, title: &str, body:
     }
 }
 
-/// The waiter of the request slot `slot`: it shows the notification of `content`, updates
-/// it with each mail, and answers the request with the action of the user. After an
-/// answer or a close, it goes on with the mail that came meanwhile, or it ends.
 fn wait(slot: &str, generation: u64, content: Content, mail: Receiver<Content>) {
     let result = zbus::block_on(async {
         let bus = RequestBus::open().await?;
         serve(slot, generation, content, &mail, bus, super::answer_shown).await
     });
     if let Err(error) = result {
-        // No D-Bus or no notification service: the request still shows in the app.
         eprintln!("The notification of a request failed ({error})");
         WAITERS
             .lock()
@@ -570,15 +473,10 @@ fn wait(slot: &str, generation: u64, content: Content, mail: Receiver<Content>) 
 
 enum Event {
     Mail(Content),
-    /// `replaced`: the user acted on the notification that the shown one replaced.
-    Action {
-        action: String,
-        replaced: bool,
-    },
+    Action { action: String, replaced: bool },
     Closed,
 }
 
-/// A notification that shows: its ID, and the position of the reply that gave the ID.
 #[derive(Clone, Copy)]
 struct Shown {
     id: u32,
@@ -599,7 +497,6 @@ async fn serve(
             async {
                 match mail.recv().await {
                     Ok(newer) => Ok(Event::Mail(newer)),
-                    // Only the entry of this waiter has the mailbox; it is gone.
                     // Not UI text: an error for developers.
                     Err(_) => Err(zbus::Error::Failure("the waiter left its slot".into())),
                 }
@@ -615,7 +512,6 @@ async fn serve(
             }
             Event::Action { action, replaced } => {
                 if let Some((answer, key)) = answer_of_action(&action) {
-                    // The answer runs `notify_requests`, which can post into this mailbox.
                     answer_shown(content.kind, &content.id, key, answer);
                 }
                 if replaced {
@@ -624,8 +520,6 @@ async fn serve(
             }
             Event::Closed => {}
         }
-        // The notification is done. The lock of the waiters makes sure that no mail
-        // comes between the check and the end.
         if WAITERS
             .lock()
             .get_or_insert_default()
@@ -637,13 +531,10 @@ async fn serve(
             return Ok(());
         };
         content = newest(newer, mail);
-        // The old notification closed: the service gives a new ID.
         shown = bus.notify(0, &content).await?;
     }
 }
 
-/// The newest of `content` and the mail that waits: a waiter shows only the request
-/// that waits now.
 fn newest(mut content: Content, mail: &Receiver<Content>) -> Content {
     while let Ok(newer) = mail.try_recv() {
         content = newer;
@@ -651,8 +542,6 @@ fn newest(mut content: Content, mail: &Receiver<Content>) -> Content {
     content
 }
 
-/// The D-Bus connection of a waiter, with the stream of the signals of the notification
-/// service. The match rules go to the bus once, when the waiter starts.
 struct RequestBus {
     connection: zbus::Connection,
     signals: zbus::MessageStream,
@@ -678,7 +567,6 @@ impl RequestBus {
         })
     }
 
-    /// Shows `content` in the notification `id`, or in a new notification if `id` is 0.
     async fn notify(&self, id: u32, content: &Content) -> zbus::Result<Shown> {
         let mut hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", APP_ID.into());
@@ -708,8 +596,8 @@ impl RequestBus {
         })
     }
 
-    /// The next event of `shown`. A signal from before its reply is of the notification that
-    /// it replaced: the close of that one is no event.
+    /// A signal from before the reply is of the notification that `shown` replaced: the close of
+    /// that one is no event.
     async fn event_of(&mut self, shown: Shown) -> zbus::Result<Event> {
         use futures_lite::StreamExt;
         while let Some(message) = self.signals.next().await {
@@ -743,8 +631,6 @@ impl RequestBus {
     }
 }
 
-/// Serves until the process ends: the server, the tray, and the notifications run on
-/// their own threads.
 pub fn run() -> ! {
     refresh();
     super::notify_requests();

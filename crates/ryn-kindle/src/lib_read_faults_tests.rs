@@ -1,11 +1,7 @@
-//! A file of the Kindle that the disk cannot read stops a sync with the fault: the plan
-//! never takes the file as empty. The fault here is a file without read permission.
-
 use super::*;
 use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 
-/// A classic Kindle with Dune, opened at its middle.
 fn device() -> (tempfile::TempDir, KindleDevice, KindleBook) {
     let root = tempfile::tempdir().unwrap();
     let mut book = KindleBook::new(
@@ -20,8 +16,6 @@ fn device() -> (tempfile::TempDir, KindleDevice, KindleBook) {
     (root, device, book)
 }
 
-/// Takes the read permission of `file` away. False if the file reads all the same (the
-/// tests run as root): the test then has nothing to show.
 #[cfg(unix)]
 fn unreadable(file: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -48,7 +42,6 @@ fn a_book_that_the_disk_cannot_read_stops_the_list_of_the_books() {
     }
     let error = device.list_books_checked().unwrap_err();
     assert!(error.fault().is_some(), "{error}");
-    // The read without a check takes the book as one without a header, as before.
     assert_eq!(device.list_books().len(), 1);
     readable(&file);
 }

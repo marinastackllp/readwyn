@@ -1,48 +1,27 @@
-//! The names of the controls: a message of `locales/<language>/` becomes a pattern of
-//! literal text and holes, so a change of the English words breaks no journey.
-//!
-//! - A `#` argument is a hole for a number. The pattern has the text of each plural form
-//!   of the message: the guest formats the message with sample numbers of each plural
-//!   category ([`SAMPLES`]), and with text, as the app does for a number that
-//!   `ryn_text::group_digits` formatted. The hole takes grouped digits ("1,204", "1.204",
-//!   "12,34,567").
-//! - A `*` argument is a hole for any text.
-//! - An argument can be a name: a message that the app puts into this one.
-//! - Each hole keeps the name of its argument, so a step can keep the text of a hole
-//!   (`keep`).
-
 use std::collections::BTreeMap;
 
 use ryn_text::{Arg, Texts};
 
 use crate::journey::{ArgValue, MessageName, Name, Result};
 
-/// One piece of a pattern.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
     Literal(String),
-    /// One or more ASCII digits, in groups: the name of its argument, if it has one.
     Number(Option<String>),
-    /// Any text, also none: the name of its argument, if it has one.
     Any(Option<String>),
 }
 
-/// The pattern of a name: a name matches if it matches one of the choices.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pattern {
     pub choices: Vec<Vec<Piece>>,
 }
 
-/// The numbers that the guest gives a `#` argument to get each plural form of the
-/// languages of `locales/`: 1 (one), 0 and 5 (zero, many in Polish), 2 and 22 (two, few),
-/// and 1000000 (many in French, Spanish, Italian, and Portuguese).
+/// One number for each plural category of the languages of `locales/`: 1 (one), 0 and 5 (zero, many
+/// in Polish), 2 and 22 (two, few), 1000000 (many in French, Spanish, Italian, and Portuguese).
 pub const SAMPLES: [u32; 6] = [0, 1, 2, 5, 22, 1_000_000];
 
-/// The numbers of the plural category of each sample in each language of `locales/`, in
-/// the order of [`SAMPLES`]: a sample whose digits the message already shows takes the
-/// first of them that it does not show. In "p. 2 of #", the sample 2 of `#` gives "p. 2 of
-/// 2", and the fixed 2 would become a hole: the sample 3 gives "p. 2 of 3". 0 and 1 have
-/// no other number of their category, so such a message has no form for them.
+/// In the order of [`SAMPLES`]: other numbers of the same plural category, for a message that
+/// already shows the digits of the sample ("p. 2 of #"). 0 and 1 have no other.
 const ALTERNATES: [&[u32]; 6] = [
     &[],
     &[],
@@ -52,17 +31,12 @@ const ALTERNATES: [&[u32]; 6] = [
     &[2_000_000, 3_000_000],
 ];
 
-/// The characters between the groups of digits of a number, in each language of
-/// `ryn_text::group_digits_in`, and a decimal point or comma.
+/// Each separator of `ryn_text::group_digits_in`, and a decimal point or comma.
 const GROUP_SEPARATORS: [char; 4] = [',', '.', '\u{00A0}', '\u{202F}'];
 
-/// The start of a hole in a formatted message: a character of the private use area that no
-/// message holds.
 const HOLE_START: char = '\u{F8F0}';
-/// The end of a hole.
 const HOLE_END: char = '\u{F8F1}';
 
-/// A hole of a message, before the format: the text of the hole, or a name to put there.
 #[derive(Clone)]
 enum Hole {
     Piece(Piece),
@@ -70,7 +44,6 @@ enum Hole {
 }
 
 impl Pattern {
-    /// The pattern of a literal text; with `part`, the name holds the text and more.
     pub fn literal(text: &str, part: bool) -> Pattern {
         let mut pieces = vec![Piece::Literal(text.to_owned())];
         if part {
@@ -82,12 +55,10 @@ impl Pattern {
         }
     }
 
-    /// True if `name` matches the whole pattern.
     pub fn matches(&self, name: &str) -> bool {
         self.captures(name).is_some()
     }
 
-    /// The text of each named hole, if `name` matches the pattern.
     pub fn captures(&self, name: &str) -> Option<BTreeMap<String, String>> {
         self.choices.iter().find_map(|pieces| {
             let mut kept = Vec::new();
@@ -96,7 +67,6 @@ impl Pattern {
     }
 }
 
-/// A name of a step, ready to match: its pattern, or the saved value that it names.
 pub fn resolve(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> Result<Pattern> {
     match name {
         Name::Message(message) => message_pattern(texts, message, saved),
@@ -119,9 +89,6 @@ pub fn resolve(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> 
     }
 }
 
-/// The text that a reader of a record expects: the message with `#` for a number and `…`
-/// for any text, for example `"p. # of #"`, or the saved value, for example
-/// `"p. 11 of 84" (saved "page")`.
 pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> String {
     match name {
         Name::Message(message) => {
@@ -163,15 +130,12 @@ pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> St
     }
 }
 
-/// Resolves each name of `journey` in `language`, with a stand-in for each saved value: a
-/// wrong message ID or a missing argument is an error here, before a VM runs.
 pub fn check_names(journey: &crate::journey::Journey, language: &str) -> Result<()> {
     let saved: BTreeMap<String, String> = journey
         .steps
         .iter()
         .chain(journey.faults.values().flat_map(|f| &f.recover))
         .flat_map(|s| s.saves())
-        // The steps of a journey on saved homes read the values of the record of the home.
         .chain(
             journey
                 .home
@@ -187,7 +151,6 @@ pub fn check_names(journey: &crate::journey::Journey, language: &str) -> Result<
     Ok(())
 }
 
-/// The pattern of a message in `texts` (see the module).
 fn message_pattern(
     texts: &Texts,
     name: &MessageName,
@@ -196,7 +159,6 @@ fn message_pattern(
     if !texts.has(&name.id) {
         return Err(format!("no message {:?}", name.id));
     }
-    // The holes, and for each `#` hole its values: a marker, or a sample number.
     let mut holes: Vec<Hole> = Vec::new();
     let mut fixed: Vec<(String, Arg<'static>)> = Vec::new();
     let mut numbers: Vec<(String, usize)> = Vec::new();
@@ -212,7 +174,7 @@ fn message_pattern(
                 fixed.push((key.clone(), marker()));
                 holes.push(Hole::Piece(Piece::Any(Some(key.clone()))));
             }
-            // A number selects the plural form, as the app passes it.
+            // A number selects the plural form.
             ArgValue::Text(v) => match v.parse::<f64>() {
                 Ok(n) => fixed.push((key.clone(), Arg::from(n))),
                 Err(_) => fixed.push((key.clone(), Arg::from(v.clone()))),
@@ -233,7 +195,8 @@ fn message_pattern(
         ),
     );
     let mut choices: Vec<Vec<Piece>> = Vec::new();
-    // Each `#` hole takes the marker or one of the samples: the product of the values.
+    // The marker stands for a number that the app passes as text (`ryn_text::group_digits`), each
+    // sample for a plural form.
     let options = numbers_of_holes.len() + 1;
     let combinations = options.pow(u32::try_from(numbers.len()).unwrap_or(u32::MAX));
     for mut index in 0..combinations {
@@ -273,9 +236,6 @@ fn message_pattern(
     Ok(Pattern { choices })
 }
 
-/// The pieces of a formatted message: its markers become their holes, and each digit run
-/// that is a sample becomes a number hole. A hole of a name gives one list of pieces for
-/// each choice of the name.
 fn pieces_of(
     text: &str,
     holes: &[Hole],
@@ -320,7 +280,6 @@ fn pieces_of(
     Ok(lists)
 }
 
-/// Takes the marker at `at` of `rest` into `lists` and gives the text after it.
 fn take_marker<'a>(
     rest: &'a str,
     at: usize,
@@ -357,10 +316,6 @@ fn take_marker<'a>(
     Ok(&after[end + HOLE_END.len_utf8()..])
 }
 
-/// The samples of the `#` holes of a message whose text without the samples is `text`:
-/// each of [`SAMPLES`], or its first alternate ([`ALTERNATES`]) if `text` shows its digits
-/// as a number of its own. The digits of a marker of a hole do not count. A sample with no
-/// free number is left out.
 fn samples_beside(text: &str) -> Vec<u32> {
     let mut plain = String::new();
     let mut in_marker = false;
@@ -387,7 +342,6 @@ fn samples_beside(text: &str) -> Vec<u32> {
         .collect()
 }
 
-/// The place of the first run of digits of `text` that is exactly `sample`.
 fn digit_run(text: &str, sample: &str) -> Option<usize> {
     let bytes = text.as_bytes();
     let mut from = 0;
@@ -434,8 +388,6 @@ fn matches_from(pieces: &[Piece], text: &str, kept: &mut Vec<(String, String)>) 
     }
 }
 
-/// The ends of each number at the start of `text`: runs of digits, joined by one group
-/// separator each.
 fn number_ends(text: &str) -> Vec<usize> {
     let mut ends = Vec::new();
     let mut chars = text.char_indices().peekable();
@@ -459,9 +411,6 @@ fn number_ends(text: &str) -> Vec<usize> {
     ends
 }
 
-/// The number of a text that a hole of a number took ("1,204", "1.204", "12.5"), as the
-/// language writes it: the separator of the groups of `language` goes, and the other mark
-/// is the decimal point.
 pub fn number_of(text: &str, language: &str) -> Option<f64> {
     let grouped = ryn_text::group_digits_in(language, 1000);
     let group = grouped.chars().find(|c| !c.is_ascii_digit());

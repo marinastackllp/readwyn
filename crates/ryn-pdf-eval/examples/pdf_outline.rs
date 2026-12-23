@@ -1,6 +1,3 @@
-//! Prints the outline of a PDF with its destinations and the first lines there:
-//! `cargo run -p ryn-pdf-eval --example pdf_outline -- BOOK.pdf`.
-
 fn main() {
     let path = std::env::args().nth(1).expect("a PDF");
     let doc = ryn_formats::pdf::PdfDocument::load(&std::fs::read(path).unwrap()).unwrap();

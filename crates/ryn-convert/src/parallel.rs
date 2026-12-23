@@ -1,14 +1,9 @@
-//! Work on several threads, with results in a fixed order, so the output does not
-//! depend on the timing of the threads.
-
 pub(crate) fn threads() -> usize {
     std::thread::available_parallelism()
         .map_or(4, |n| n.get())
         .min(16)
 }
 
-/// Maps `f` over `items` on several threads, in order. The threads take the items in
-/// small runs, so that many cheap items do not wait on each other.
 pub(crate) fn parallel_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
     let workers = threads().min(items.len());
     if workers <= 1 {
@@ -36,8 +31,6 @@ pub(crate) fn parallel_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + 
             .filter_map(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok())
             .collect();
         let own = work();
-        // A join fails only after a panic of `f`. The panic goes on in the caller, as it does
-        // on the path of one thread.
         handles
             .into_iter()
             .flat_map(|h| {
@@ -51,8 +44,6 @@ pub(crate) fn parallel_map<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + 
     parts.into_iter().flat_map(|(_, part)| part).collect()
 }
 
-/// Calls `f` with the index and each item of `items` on several threads, and returns
-/// the results in order. Each thread takes one run of consecutive items.
 pub(crate) fn parallel_map_mut<T: Send, U: Send>(
     items: &mut [T],
     f: impl Fn(usize, &mut T) -> U + Sync,
@@ -73,8 +64,6 @@ pub(crate) fn parallel_map_mut<T: Send, U: Send>(
                 })
             })
             .collect();
-        // A join fails only after a panic of `f`. The panic goes on in the caller, as it does
-        // on the path of one thread.
         handles
             .into_iter()
             .flat_map(|h| {

@@ -1,5 +1,3 @@
-//! EPUB merge and split through the Backend API.
-
 #[path = "../support/mod.rs"]
 mod support;
 

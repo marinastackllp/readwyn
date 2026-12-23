@@ -1,5 +1,3 @@
-//! The keys that the first match of a search names for a screen reader.
-
 use ryn_api::{BookMatch, MatchContext};
 
 use super::*;
@@ -22,8 +20,6 @@ fn context(text: &str) -> MatchContext {
     }
 }
 
-/// A find bar on "distance" with three matches, the first current, as the front end opens
-/// it: with the key of the next match.
 fn three() -> Find {
     let mut find = Find::new();
     find.query = "distance".into();
@@ -34,8 +30,6 @@ fn three() -> Find {
     find
 }
 
-/// The field says the first match and the key to the next one, and the first Return goes to
-/// the next match, not to match 1 again.
 #[test]
 fn a_match_that_the_page_does_not_show_yet_names_return_and_the_next_key() {
     let find = three();
@@ -81,8 +75,6 @@ fn a_single_match_names_only_return() {
     );
 }
 
-/// The first Return shows the match: the live status keeps its words, and says nothing
-/// again (the front end says the match itself).
 #[test]
 fn the_first_return_keeps_the_words_of_the_status() {
     let mut find = three();

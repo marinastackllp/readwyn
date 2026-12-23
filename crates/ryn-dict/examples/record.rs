@@ -1,16 +1,3 @@
-//! Records the parser fixtures from the dictionaries of this Mac.
-//!
-//! Usage: `record DIR [NAME=TERM]...`. For each term it writes `DIR/NAME.txt`, the text
-//! of `DCSCopyTextDefinition`, and `DIR/NAME.terms`, the answers of
-//! `DCSGetTermRangeInString` to the questions that the parser asks about that text.
-//! Without terms it records the fixtures of `tests/parse.rs`. The lookup of "gave up"
-//! asks for the definition of "give up", so `gave-up` records "give up".
-//!
-//! The fixtures are private files (`ryn_test_rules::private`): `DIR` is a folder of the clone
-//! of the private repository. Run it on the host for `crates/ryn-dict/tests/fixtures/ode`
-//! (Oxford Dictionary of English) and in the VM for `crates/ryn-dict/tests/fixtures/noad`
-//! (New Oxford American Dictionary).
-
 #[cfg(target_os = "macos")]
 fn main() {
     use ryn_dict::Lexicon;

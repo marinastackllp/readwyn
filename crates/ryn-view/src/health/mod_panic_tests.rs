@@ -50,7 +50,6 @@ fn health(groups: Vec<Vec<DuplicateBook>>) -> HealthState {
 
 #[test]
 fn a_duplicate_group_with_fewer_than_two_books_opens_no_merge_sheet() {
-    // A reply of a paired server can give a group without books.
     let mut state = health(vec![Vec::new(), vec![book(1)], vec![book(2), book(3)]]);
     assert!(!state.open_duplicate_merge(0));
     assert!(!state.open_duplicate_merge(1));

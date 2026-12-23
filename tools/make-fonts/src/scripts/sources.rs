@@ -1,5 +1,5 @@
-//! The sources of the fonts: the variable Noto fonts of github.com/google/fonts at one
-//! commit, each pinned by its SHA-256. All of them use the SIL Open Font License 1.1.
+//! The variable Noto fonts of github.com/google/fonts. All of them use the SIL Open Font License
+//! 1.1.
 
 use std::path::Path;
 
@@ -7,30 +7,22 @@ use ryn_text::Script;
 
 use crate::{Result, err};
 
-/// The commit of github.com/google/fonts that the sources come from.
 pub const GOOGLE_FONTS_COMMIT: &str = "06bfe0d62a98375cb09c942fa18e68bd32cff057";
 
-/// One variable font of google/fonts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Source {
     pub script: Script,
-    /// The family of the font, which the static faces keep.
     pub family: &'static str,
-    /// True for the face of the serif text of the design, false for the face of the UI.
     pub serif: bool,
-    /// The path of the font in google/fonts. SOURCE_DIR holds it under its file name.
     pub path: &'static str,
     pub sha256: &'static str,
 }
 
 impl Source {
-    /// The name of the file in SOURCE_DIR: the last part of its path.
     pub fn file_name(&self) -> &'static str {
         self.path.rsplit('/').next().unwrap_or(self.path)
     }
 
-    /// The folder of the font in google/fonts (`notosansjp`), which names its licence in
-    /// SOURCE_DIR (`OFL-notosansjp.txt`).
     pub fn folder(&self) -> &'static str {
         self.path.split('/').nth(1).unwrap_or(self.path)
     }
@@ -125,11 +117,6 @@ pub const SOURCES: &[Source] = &[
     ),
 ];
 
-/// The licence files of the app (`crates/ryn-ui/assets/fonts/`), each with the folders of
-/// google/fonts whose `OFL.txt` it is. The `OFL.txt` of the folders of one file are the
-/// same text: the Noto CJK sans fonts carry the licence of Adobe (with the Reserved Font
-/// Name "Source"), the Noto CJK serif fonts the licence of Google, and both Tamil fonts the
-/// licence of the Noto Project Authors.
 pub const LICENCES: &[(&str, &[&str])] = &[
     ("OFL-noto-tamil.txt", &["notosanstamil", "notoseriftamil"]),
     (
@@ -142,7 +129,6 @@ pub const LICENCES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The UI face of `script` (Sans), and its serif face.
 pub fn of(script: Script, serif: bool) -> Result<&'static Source> {
     SOURCES
         .iter()
@@ -150,7 +136,6 @@ pub fn of(script: Script, serif: bool) -> Result<&'static Source> {
         .ok_or_else(|| err(format!("no source for {script:?}")))
 }
 
-/// The bytes of `source` from `dir`, if they have its SHA-256.
 pub fn read(dir: &Path, source: &Source) -> Result<Vec<u8>> {
     let path = dir.join(source.file_name());
     let bytes =
@@ -166,8 +151,6 @@ pub fn read(dir: &Path, source: &Source) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// The text of each licence file of [`LICENCES`], from the `OFL-<folder>.txt` files of
-/// `dir`. The files of one licence must be the same text.
 pub fn licences(dir: &Path) -> Result<Vec<(&'static str, Vec<u8>)>> {
     let mut out = Vec::new();
     for (name, folders) in LICENCES {

@@ -1,7 +1,3 @@
-//! "Import from <e-reader>" (`ImportDevice.dc.html`): its ways in (the welcome page, the menu
-//! of "Add books", the Sync screen), the list with its ticks, the keys, the start, and the
-//! notice of its end.
-
 use crate::common;
 
 use common::*;
@@ -23,7 +19,6 @@ fn on_kobo(title: &str, cannot: Option<CannotImport>) -> DeviceImportBook {
     }
 }
 
-/// `fake` with a Kobo that has three books, one of them with copy protection.
 fn with_kobo(mut fake: Fake) -> Fake {
     fake.devices = vec![kobo()];
     fake.import_books = DeviceImportBooks {
@@ -37,7 +32,6 @@ fn with_kobo(mut fake: Fake) -> Fake {
     fake
 }
 
-/// The sheet over an empty library, from the welcome page.
 fn open_sheet(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -72,8 +66,6 @@ fn the_welcome_page_offers_the_import_only_with_an_e_reader() {
     assert!(node_named(vcx, Role::Button, TITLE).is_some());
 }
 
-/// The app cannot read the e-reader (it has no access yet): no way leads to a sheet that
-/// can only fail.
 #[test]
 fn an_e_reader_that_the_app_cannot_read_has_no_way() {
     let mut cx = TestAppContext::single();
@@ -97,7 +89,6 @@ fn the_sheet_lists_the_books_and_says_why_a_book_cannot_come_in() {
     );
     assert_eq!(check_box(vcx, "All books").toggled(), Some(Toggled::True));
     assert!(!button(vcx, "Import 2 books").is_disabled());
-    // The first focus is the list, on its first book.
     assert_eq!(focused(vcx), Some((Role::CheckBox, "Emma".to_owned())));
 }
 
@@ -117,7 +108,6 @@ fn the_keys_move_and_tick_and_the_import_gets_only_the_ticked_books() {
     settle(vcx);
     assert_eq!(check_box(vcx, "Persuasion").toggled(), Some(Toggled::False));
     assert_eq!(check_box(vcx, "All books").toggled(), Some(Toggled::Mixed));
-    // The heading is no stop, and the book under it takes no tick.
     press(vcx, "down");
     press(vcx, "space");
     settle(vcx);
@@ -143,8 +133,6 @@ fn escape_closes_the_sheet_and_nothing_comes_in() {
     assert!(imports.lock().unwrap().is_empty());
 }
 
-/// The disk is full at the first book: the library stays empty, and the welcome page says why.
-/// "Dismiss" closes the notice.
 #[test]
 fn an_import_that_brought_no_book_says_why_on_the_welcome_page() {
     let mut cx = TestAppContext::single();
@@ -166,7 +154,6 @@ fn an_import_that_brought_no_book_says_why_on_the_welcome_page() {
     assert!(!words.contains("The disk is full."), "{words}");
 }
 
-/// "All books" clears and sets every tick, and the import waits for one.
 #[test]
 fn all_books_clears_and_sets_every_tick() {
     let mut cx = TestAppContext::single();
@@ -212,7 +199,6 @@ fn the_sheet_with_many_books_fits_a_small_window() {
     assert!(f(sheet.bottom()) <= 640., "{sheet:?}");
     let start = bounds(vcx, "device-import-start");
     assert!(start.bottom() <= sheet.bottom(), "{start:?} in {sheet:?}");
-    // The rows are as wide as the list, and their facts are at its right edge.
     let list = bounds(vcx, "device-import-list");
     let (row, facts) = (
         bounds(vcx, "device-import-book 0"),
@@ -223,7 +209,6 @@ fn the_sheet_with_many_books_fits_a_small_window() {
         f(row.right() - facts.right()) <= 12.,
         "{facts:?} in {row:?}"
     );
-    // Only the rows of the view are drawn.
     assert!(vcx.debug_bounds("device-import-book 40").is_none());
 }
 
@@ -235,7 +220,6 @@ fn the_menu_of_add_books_opens_the_sheet() {
     assert!(node_named(vcx, Role::Dialog, TITLE).is_some());
 }
 
-/// Opens the sheet with the menu of the arrow beside "Add books".
 fn open_from_the_menu(vcx: &mut VisualTestContext) {
     let nodes = tree(vcx);
     let more = ryn_text::text!("library-add-books-more");
@@ -251,7 +235,6 @@ fn open_from_the_menu(vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-/// The row of the Sync screen about the books that the library does not have opens the sheet.
 #[test]
 fn the_sync_screen_opens_the_sheet() {
     let mut cx = TestAppContext::single();
@@ -267,7 +250,6 @@ fn the_sync_screen_opens_the_sheet() {
     assert!(node_named(vcx, Role::Dialog, TITLE).is_some());
 }
 
-/// The notice of the end: what came in, what did not and why, and the way to the new books.
 #[test]
 fn the_end_says_what_came_in_and_what_did_not() {
     let mut cx = TestAppContext::single();

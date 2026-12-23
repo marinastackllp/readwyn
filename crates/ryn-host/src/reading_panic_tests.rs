@@ -1,6 +1,3 @@
-//! A read of a hostile log can have the largest read number. A status change then records
-//! no new read: the next number does not exist, and the read of that number stays.
-
 use super::*;
 
 const BOOK: BookId = BookId(1);

@@ -1,6 +1,3 @@
-//! The package head of an EPUB ([`package_head`]): the entries that the metadata needs,
-//! and nothing of the text.
-
 use std::io::{Cursor, Write};
 
 use super::*;
@@ -12,8 +9,6 @@ const OPF: &str = r#"<package version="3.0" xmlns="http://www.idpf.org/2007/opf"
 </metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
 </manifest><spine><itemref idref="c1"/></spine></package>"#;
 
-/// An EPUB with `mimetype`, the container (named `container`), the package, a chapter of
-/// `text_len` bytes, and a picture.
 fn book(container: &str, text_len: usize) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =
@@ -74,4 +69,19 @@ fn the_container_matches_in_any_ascii_case() {
 #[test]
 fn a_file_that_is_no_zip_gives_an_error() {
     assert!(package_head(Cursor::new(b"not a zip at all".to_vec())).is_err());
+}
+
+#[test]
+fn a_container_that_is_a_link_counts_as_missing_as_in_the_book() {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    zip.add_symlink("META-INF/container.xml", "/etc/passwd", options)
+        .unwrap();
+    zip.start_file("OPS/book.opf", options).unwrap();
+    zip.write_all(OPF.as_bytes()).unwrap();
+    let book = zip.finish().unwrap().into_inner();
+    assert_eq!(metadata_of(&book).title.as_deref(), Some("The Long Road"));
+    let head = package_head(Cursor::new(book)).unwrap();
+    assert_eq!(names(&head), ["OPS/book.opf"]);
+    assert_eq!(metadata_of(&head).title.as_deref(), Some("The Long Road"));
 }

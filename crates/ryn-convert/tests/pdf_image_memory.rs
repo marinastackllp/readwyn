@@ -1,8 +1,5 @@
-//! The memory of the images of a PDF: an image of one pixel whose few bytes inflate to
-//! 200 MiB takes a small part of that, whatever its last filter is.
-//!
-//! The test binary counts the bytes that it allocates (`Counting`), so it holds this one
-//! test only: another test that runs at the same time would count too.
+//! The binary counts the bytes that it allocates, so it holds this one test only: another test at
+//! the same time would count too.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::Write;
@@ -11,8 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 
-/// The global allocator of this binary: the system allocator, and the bytes that are
-/// allocated now and at most.
 struct Counting;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
@@ -67,7 +62,6 @@ static ALLOCATOR: Counting = Counting;
 const PAYLOAD: usize = 200 << 20;
 const PEAK_LIMIT: usize = 100 << 20;
 
-/// `PAYLOAD` zeros, compressed twice with zlib.
 fn bomb() -> Vec<u8> {
     let inner = ZlibEncoder::new(Vec::new(), Compression::best());
     let mut outer = ZlibEncoder::new(inner, Compression::best());
@@ -78,8 +72,6 @@ fn bomb() -> Vec<u8> {
     outer.finish().unwrap().finish().unwrap()
 }
 
-/// A PDF of one page with a line of text and two images of one pixel. `image` holds the
-/// entries of the dictionary of each image, and object 8 is a soft mask for them.
 fn pdf(image: &str, bomb: &[u8]) -> Vec<u8> {
     let content = "BT /F1 12 Tf 72 720 Td (A page with small images) Tj ET\n\
                    q 100 0 0 100 72 400 cm /A Do Q q 100 0 0 100 300 400 cm /B Do Q";

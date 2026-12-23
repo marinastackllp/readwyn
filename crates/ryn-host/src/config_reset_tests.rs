@@ -1,6 +1,3 @@
-//! A reset of a file of the app that does not parse: the file goes aside byte for byte, and
-//! the fresh file takes its place.
-
 use super::*;
 
 fn at() -> ryn_api::Timestamp {
@@ -88,8 +85,6 @@ fn a_file_that_parses_or_is_missing_is_not_reset() {
     assert_eq!(names(dir.path()), ["server.json"]);
 }
 
-/// A failure in the middle of a reset (the write of the fresh file) leaves the damaged file
-/// at its place. Its copy beside it stays too: a reset never deletes the bytes of the user.
 #[test]
 fn a_failure_in_the_middle_of_a_reset_leaves_the_file_in_place() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,16 +102,12 @@ fn a_failure_in_the_middle_of_a_reset_leaves_the_file_in_place() {
     assert_eq!(fs::read(aside).unwrap(), DAMAGED);
 }
 
-/// The error of a file that does not parse carries its mark, so a front end can offer the
-/// reset without a look at the text, which depends on the language.
 #[test]
 fn the_error_of_a_file_that_does_not_parse_has_its_mark() {
     let error = unreadable_file_error(Path::new("/x/access.json"));
     assert_eq!(error.mark, Some(ryn_api::ErrorMark::FileDoesNotParse));
 }
 
-/// The file aside keeps the permissions of the file that did not parse: a file that only
-/// its owner reads stays so.
 #[cfg(unix)]
 #[test]
 fn the_file_aside_keeps_the_permissions_of_the_file() {

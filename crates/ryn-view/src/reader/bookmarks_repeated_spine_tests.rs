@@ -1,8 +1,3 @@
-//! A spine that lists one file twice: the app takes the first chapter of the file, as the
-//! core does (`ReaderBook::chapter_index`, `ryn_reader::ReaderDoc::chapter_index`). Before
-//! the fix, the app took the last chapter of the file for a bookmark and a highlight, and
-//! the first for the reading position.
-
 use ryn_api::{ReaderBook, ReaderSettings, Timestamp};
 
 use super::super::source::Source;

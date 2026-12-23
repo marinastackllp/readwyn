@@ -1,5 +1,3 @@
-//! The colours of the preview are the colours of Quire (`design/quire/tokens.json`).
-
 use std::path::Path;
 
 use ryn_quicklook::{Colours, colours};

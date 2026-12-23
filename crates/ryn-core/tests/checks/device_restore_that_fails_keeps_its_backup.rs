@@ -1,6 +1,3 @@
-//! A restore of a backup of an e-reader that fails keeps that backup, also the oldest of the
-//! backups that the prune keeps: the user can try again.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -18,11 +15,8 @@ use ryn_mtp::testing::{Rules, VirtualBus, VirtualDevice};
 use support::Env;
 
 const CLIPPINGS: &str = "documents/My Clippings.txt";
-/// The place of the test device on the bus.
 const PLACE: u64 = 1;
 
-/// As many backups as the prune keeps of the e-reader at `mount`, of the kind `kind`. `fill`
-/// writes the files of each backup into its folder. Gives the folder of the oldest one.
 fn backups_up_to_the_limit(env: &Env, mount: &Path, kind: &str, fill: impl Fn(&Path)) -> PathBuf {
     let id = ryn_device::identity::read_device_id(mount).expect("the sync wrote the ID");
     let suffix = device_suffix(kind, Some(&id));
@@ -39,7 +33,6 @@ fn name_of(folder: &Path) -> String {
     folder.file_name().unwrap().to_string_lossy().into_owned()
 }
 
-/// The percent read of the book on the Kobo.
 fn kobo_percent(database: &Path) -> i64 {
     Connection::open(database)
         .unwrap()
@@ -51,8 +44,6 @@ fn kobo_percent(database: &Path) -> i64 {
         .unwrap()
 }
 
-/// Another program holds the database of the Kobo, so the restore fails after it made its
-/// new backup.
 #[test]
 fn a_failed_restore_of_the_oldest_kobo_backup_keeps_it() {
     let env = Env::new();
@@ -92,15 +83,12 @@ fn a_failed_restore_of_the_oldest_kobo_backup_keeps_it() {
         "the failed restore removed the backup that it restores"
     );
 
-    // The new try works.
     env.core
         .restore_device_backup(&env.kobo(), &name_of(&oldest))
         .unwrap();
     assert_eq!(kobo_percent(&database), 30);
 }
 
-/// The Kindle leaves while the restore writes to it over MTP: the restore has put the files
-/// into the mirror, and the write-back fails.
 #[test]
 fn a_failed_restore_of_the_oldest_backup_of_an_mtp_kindle_keeps_it() {
     let env = Env::new();
@@ -134,7 +122,6 @@ fn a_failed_restore_of_the_oldest_backup_of_an_mtp_kindle_keeps_it() {
         "the failed restore removed the backup that it restores"
     );
 
-    // The Kindle connects again, and the new try works.
     assert!(env.core.detect_devices().unwrap().is_empty());
     bus.plug(kindle());
     let mount = env.core.detect_devices().unwrap().remove(0).mount_point;

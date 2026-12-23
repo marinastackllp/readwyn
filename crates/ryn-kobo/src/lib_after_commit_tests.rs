@@ -1,5 +1,3 @@
-//! A failed read-back check after the commit keeps the fault of its error.
-
 use super::*;
 
 #[test]

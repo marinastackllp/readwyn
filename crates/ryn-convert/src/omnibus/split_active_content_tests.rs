@@ -1,5 +1,3 @@
-//! The books of a split hold no script and no remote resource.
-
 use ryn_fixtures::books::{BookSpec, epub};
 
 use super::*;

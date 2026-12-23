@@ -51,7 +51,6 @@ fn the_bottom_edge_shows_the_footer_alone() {
 #[test]
 fn the_pointer_over_the_page_shows_no_bar() {
     let (mut full, now) = on();
-    // Over the room of the top bar, but not at the edge: the bar stays hidden.
     assert!(!full.pointer(30.0, HEIGHT, BARS, now));
     assert!(!full.shows_top());
 }
@@ -133,7 +132,6 @@ fn the_pointer_hides_when_it_rests_over_the_page() {
     assert!(full.tick(now + POINTER_REST));
     assert!(full.pointer_hidden());
     assert_eq!(full.deadline(), None);
-    // A move shows it again.
     assert!(full.pointer(401.0, HEIGHT, BARS, now + POINTER_REST * 2));
     assert!(!full.pointer_hidden());
 }
@@ -168,7 +166,6 @@ fn a_window_that_was_full_stays_full() {
 #[test]
 fn the_mode_waits_for_the_window_to_become_full() {
     let (mut full, _) = on();
-    // The window animates into full screen: it is not full in the first frames.
     assert!(!full.follow_window(false));
     assert!(full.on());
     assert!(!full.follow_window(true));
@@ -181,7 +178,6 @@ fn the_system_leaving_full_screen_ends_the_mode() {
     full.follow_window(true);
     assert!(full.follow_window(false));
     assert!(!full.on());
-    // The window is no longer full screen: nothing to toggle.
     assert_eq!(full.leave(false), WindowChange::Keep);
 }
 
@@ -192,9 +188,7 @@ fn the_full_screen_of_the_system_starts_the_mode() {
     assert!(full.follow_window(true));
     assert!(full.on());
     assert!(!full.shows_top() && !full.shows_bottom());
-    // The end of the mode ends the full screen of the window.
     assert_eq!(full.leave(true), WindowChange::Toggle);
-    // The window animates out of full screen: the mode does not start again.
     assert!(!full.follow_window(true));
     assert!(!full.follow_window(false));
     assert!(!full.on());
@@ -205,7 +199,6 @@ fn a_window_full_at_the_first_frame_keeps_the_bars() {
     let mut full = FullScreen::default();
     assert!(!full.follow_window(true));
     assert!(!full.on());
-    // The button hides the bars, and Escape keeps the window full.
     assert_eq!(full.toggle(true), WindowChange::Keep);
     assert_eq!(full.leave(true), WindowChange::Keep);
     assert!(!full.follow_window(true));

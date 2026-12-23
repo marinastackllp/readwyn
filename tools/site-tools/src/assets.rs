@@ -1,22 +1,3 @@
-//! The assets of the website in `site/static/`: `ryn-site assets MAC LINUX`.
-//!
-//! MAC and LINUX are the output folders of `tools/readwyn-vm capture` and
-//! `tools/readwyn-linux capture` (`<theme>-<screen>.png`, over the sample data of the design
-//! previews). The tool writes:
-//!
-//! - `css/tokens.css`: the colours, shadows, and radii of Quire as CSS variables, from
-//!   `crates/ryn-ui/assets/design/tokens.json`. Light is the default; dark follows
-//!   `prefers-color-scheme`. Cobalt is the accent.
-//! - `css/fonts.css` and `fonts/`: Geist and Literata from `crates/ryn-ui/assets/fonts`, as
-//!   WOFF2 with the Latin characters only, and their licences. Each URL carries a hash of its
-//!   file (the host caches the fonts for a year). `fonts.css` also has a fallback face for
-//!   each family, a local font with the metrics of the web font, so that the swap to the web
-//!   font moves no text.
-//! - `brand/`: the files of `design/brand/` that the pages use (`design/brand/README.md`).
-//! - `captures/{mac,linux}/<theme>-<screen>.webp`: the captures that the pages show.
-//!
-//! It needs `cwebp` and ImageMagick.
-
 use std::path::Path;
 use std::process::Command;
 
@@ -28,7 +9,6 @@ use skrifa::raw::types::{NameId, Tag};
 use skrifa::raw::{FontRef, TableProvider};
 use skrifa::{GlyphId, MetadataProvider};
 
-/// The screens that `site/templates/landing.html` shows.
 const MAC_SCREENS: &[&str] = &[
     "library",
     "library-list",
@@ -60,10 +40,6 @@ const MAC_SCREENS: &[&str] = &[
 ];
 const LINUX_SCREENS: &[&str] = &["library", "update-app"];
 
-/// The screens that the pages of the manual show (`site/content/help/`, the shortcode
-/// `shot`). A test checks that the list is the screens of the pages. `tools/site help`
-/// captures these screens in both themes and makes `site/static/captures/help/` again, so a
-/// change of the app makes every screenshot of the manual again with one command.
 pub const HELP_SCREENS: &[&str] = &[
     "added",
     "book",
@@ -153,7 +129,6 @@ pub const HELP_SCREENS: &[&str] = &[
 
 type Values = IndexMap<String, serde_json::Value>;
 
-/// The parts of `tokens.json` that the site uses, in the order of the file.
 #[derive(Deserialize)]
 struct Tokens {
     appearance: IndexMap<String, Values>,
@@ -243,7 +218,6 @@ fn tokens_css(json: &str) -> Result<String, String> {
     Ok(out.join("\n") + "\n")
 }
 
-/// The web faces: the family, the file name, the weight, and the style.
 const FONTS: &[(&str, &str, u16, &str)] = &[
     ("Geist", "Geist-Regular", 400, "normal"),
     ("Geist", "Geist-Medium", 500, "normal"),
@@ -255,22 +229,13 @@ const FONTS: &[(&str, &str, u16, &str)] = &[
     ("Literata", "Literata-Italic", 400, "italic"),
 ];
 
-/// The characters of the pages: ASCII, Latin-1 (for names with accents), the hair space,
-/// dashes, curly quotes, the ellipsis, and the single guillemets ("›"). A web font loads at
-/// top priority before the first paint, so each byte of it counts.
-/// If a page uses a new character, add it here. Otherwise the browser draws
-/// it in another font.
+/// If a page uses a new character, add it here. Otherwise the browser draws it in another font.
+/// Each byte counts: a web font loads before the first paint.
 const UNICODES: &str = "U+0020-007E,U+00A0-00FF,U+200A,U+2010-2027,U+2039-203A";
 
-/// The OpenType features that the pages use: kerning, ligatures, marks, small capitals
-/// (`font-variant-caps: all-small-caps`), and the figure styles (`tabular-nums`). If a page
-/// uses a new feature (for example a new small-caps label), add it here. Otherwise the
-/// browser draws it in another font.
+/// If a page uses a new feature, add it here. Otherwise the browser draws it in another font.
 const FEATURES: &str = "kern,liga,clig,calt,ccmp,locl,mark,mkmk,smcp,c2sc,tnum,lnum,pnum";
 
-/// The tables that a web face does not need: the legacy kerning (GPOS has it), the
-/// metadata, the digital signature, the bitmap and justification tables, the Graphite
-/// tables, and the tables of the hinting.
 const DROP_TABLES: &[&str] = &[
     "kern", "meta", "DSIG", "JSTF", "EBDT", "EBLC", "EBSC", "PCLT", "LTSH", "Feat", "Glat", "Gloc",
     "Silf", "Sill", "cvt ", "fpgm", "prep", "hdmx", "VDMX", "cvar",
@@ -284,9 +249,6 @@ fn tags(list: &str) -> IntSet<Tag> {
     set
 }
 
-/// The subset of a TrueType font for the site, as a TrueType font: the characters of
-/// `UNICODES`, the features of `FEATURES` for every script, the names 0 to 6 in English, no
-/// hinting, no glyph names, and no outline of `.notdef`.
 fn subset(ttf: &[u8]) -> Result<Vec<u8>, String> {
     let font = FontRef::new(ttf).map_err(|e| format!("{e}"))?;
     let unicodes = parse_unicodes(UNICODES).map_err(|e| format!("{e:?}"))?;
@@ -314,29 +276,19 @@ fn subset(ttf: &[u8]) -> Result<Vec<u8>, String> {
     subset_font(&font, &plan).map_err(|e| format!("{e:?}"))
 }
 
-/// The WOFF2 of a subset, with the encoder of Google (`woofwoof`). The subset comes from
-/// `skera`, the subsetter of fontations. A face is 10 KB (Geist) to 25 KB (Literata). Do not
-/// use `fontcull-klippa`, a fork of the older version of `skera`: it writes an Extension
-/// lookup without its Extension subtables, and Literata then lost its kerning in each
-/// browser while its feature list stayed.
 fn woff2(ttf: &[u8]) -> Result<Vec<u8>, String> {
     woofwoof::compress(ttf, "", 11, true).ok_or_else(|| "the WOFF2 encoder failed".to_string())
 }
 
-/// The first 10 hexadecimal digits of the SHA-256 of `bytes`.
 fn short_hash(bytes: &[u8]) -> String {
     ryn_hash::sha256_hex(bytes)[..10].to_owned()
 }
 
-/// English text of the kind the pages set: the width of this sample decides the size of a
-/// fallback face, so that a line breaks at about the same word in both fonts.
 const SAMPLE: &str = "Readwyn imports your calibre library in one step and opens EPUB, MOBI, AZW3, and PDF \
 in its own reader. Plug in your Kobo to sync your highlights, notes, and progress both \
 ways. Show your books as covers or as a list. Filter by status, shelf, author, series, \
 language, or format, and the search finds titles, authors, and series while you type.";
 
-/// The metrics of a font in em: the width of `SAMPLE`, and the ascent, the descent, and
-/// the line gap of `hhea` (the descent as a positive number).
 #[derive(Debug, PartialEq)]
 struct Metrics {
     advance: f64,
@@ -370,22 +322,10 @@ fn metrics(ttf: &[u8]) -> Result<Metrics, String> {
     })
 }
 
-/// For each face of a web font: the local font that stands in for it until it loads, and
-/// that font's file on macOS, to measure it. The fallback face scales the local font to the
-/// mean advance of the web face and gives it the vertical metrics of the web face, so that
-/// the swap moves no line. Each weight has its own fallback face: Literata Medium is wider
-/// than Literata Regular.
-///
-/// Linux often has no Georgia and no Arial. Liberation Sans has the advances of Arial, so the
-/// Geist faces name it after Arial. Liberation Serif has the advances of Times New Roman, so
-/// each Literata face has a second fallback family, "Literata fallback 2", from Times New
-/// Roman. `--font-book` names it after "Literata fallback". So one measurement on macOS gives
-/// the faces for both systems. If a fallback face is missing, the browser draws the headline
-/// in another font: the headline then breaks at other words, and the swap moves the story
-/// under it.
+/// Linux often has no Georgia and no Arial. Liberation Sans has the advances of Arial, and
+/// Liberation Serif those of Times New Roman, so one measurement on macOS gives the faces for both
+/// systems.
 const SUPPLEMENTAL: &str = "/System/Library/Fonts/Supplemental/";
-/// A fallback face: its family, the file name, the weight, and the style of the web face,
-/// the local names of the stand-in font, and its file in `SUPPLEMENTAL`.
 struct Fallback {
     face: &'static str,
     name: &'static str,
@@ -651,7 +591,6 @@ fn brand(repo: &Path, statics: &Path) -> Result<(), String> {
             .ok_or_else(|| format!("{rel}: no file name"))?;
         write(&dst.join(name), &read(&src)?)?;
     }
-    // The macOS app icon of the download page: 256 px, shown at 76 px.
     let icon = repo.join("design/brand/app-icon/cobalt/readwyn-cobalt-1024.png");
     let out = dst.join("readwyn-cobalt-256.png");
     run_tool(
@@ -666,7 +605,6 @@ fn brand(repo: &Path, statics: &Path) -> Result<(), String> {
     )
 }
 
-/// Converts the captures of `screens` in `folder` to WebP. Returns the missing captures.
 fn captures(
     statics: &Path,
     system: &str,
@@ -718,8 +656,6 @@ pub fn run(repo: &Path, mac: &Path, linux: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-/// `ryn-site help CAPTURES`: the screenshots of the manual, `captures/help/<theme>-<screen>.webp`,
-/// from a folder of VM captures with both themes.
 pub fn help(repo: &Path, folder: &Path) -> Result<bool, String> {
     let missing = captures(&repo.join("site/static"), "help", folder, HELP_SCREENS)?;
     if !missing.is_empty() {

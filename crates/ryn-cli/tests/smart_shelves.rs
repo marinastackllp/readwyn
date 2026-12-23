@@ -1,6 +1,3 @@
-//! The smart shelves through `readwyn-cli`: their rules as JSON, the preview, the save, the
-//! list of their books, and the deletion (the module doc of `crates/ryn-cli/src/smart.rs`).
-
 mod common;
 
 use common::{Home, moby};
@@ -17,7 +14,6 @@ fn with_input(text: &str) -> ryn_cli::Env {
     }
 }
 
-/// A home with Moby-Dick read and Emma not started.
 fn two_books(home: &Home) -> (u64, u64) {
     let moby = home.add(&moby());
     let emma = home.add(&BookSpec::new("Emma", "Jane Austen"));
@@ -66,13 +62,10 @@ fn rules_are_previewed_saved_shown_and_their_books_listed() {
     );
     let listed = home.run(&["books", "--smart-shelf", "Finished"]).json();
     assert_eq!(ids(&listed), vec![moby]);
-    // The smart shelf is in `shelves` too.
     let shelves = home.run(&["shelves"]).json();
     assert_eq!(shelves["smart_shelves"][0]["name"], "Finished");
 }
 
-/// The output of `smart-shelf show` goes back into `smart-shelf save`: an agent reads the
-/// rules, changes them, and saves them. A save of a name that exists changes that shelf.
 #[test]
 fn the_output_of_show_saves_back_with_a_change() {
     let home = Home::new();
@@ -145,7 +138,6 @@ fn a_rule_that_says_nothing_is_a_usage_error_that_names_the_choices() {
     assert_eq!(value.code, 2);
     assert_eq!(run(r#"{"rules":[]}"#).code, 2);
     assert_eq!(run("not json").code, 2);
-    // Without --rules, there is nothing to preview.
     assert_eq!(home.run(&["smart-shelf", "preview"]).code, 2);
 }
 

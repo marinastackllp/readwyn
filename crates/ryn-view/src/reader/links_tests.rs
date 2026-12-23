@@ -5,7 +5,6 @@ use crate::reader::layout::{LayoutConfig, Page, paginate};
 use ryn_api::{Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
 
 fn config() -> LayoutConfig {
-    // 10 px text: 5 px per character, 20 characters per line.
     LayoutConfig {
         width: 100.0,
         height: 1000.0,
@@ -24,7 +23,6 @@ fn target(chapter: u32, offset: u32, footnote: Option<&str>) -> LinkTarget {
     }
 }
 
-/// A run of `text` from `start` that links to `link`.
 fn linked(text: &str, start: u32, link: LinkTarget) -> Inline {
     let Inline::Text(run) = run(text, start) else {
         unreachable!("`run` makes a text run");
@@ -35,7 +33,6 @@ fn linked(text: &str, start: u32, link: LinkTarget) -> Inline {
     })
 }
 
-/// The first page of a chapter of one paragraph of `inlines`.
 fn page(inlines: Vec<Inline>) -> Page {
     let chapter = RenderChapter {
         length: 1000,
@@ -51,7 +48,6 @@ fn page(inlines: Vec<Inline>) -> Page {
 
 #[test]
 fn a_page_gives_its_links_in_reading_order_with_their_text() {
-    // "Go to the lamp room and back.1"
     let page = page(vec![
         run("Go to ", 0),
         linked("the lamp", 6, target(1, 40, None)),
@@ -64,7 +60,6 @@ fn a_page_gives_its_links_in_reading_order_with_their_text() {
         .map(|l| (l.text.as_str(), l.range.clone(), l.target.offset))
         .collect();
     assert_eq!(found, [("the lamp", 6..14, 40), ("1", 24..25, 900)]);
-    // Each link is on one line here: one box, as wide as its text.
     assert_eq!(links[0].rects.len(), 1);
     assert_eq!(links[0].rects[0].x, 30.0);
     assert_eq!(links[0].rects[0].width, 40.0);
@@ -72,7 +67,6 @@ fn a_page_gives_its_links_in_reading_order_with_their_text() {
 
 #[test]
 fn a_link_split_over_two_lines_is_one_link_with_a_box_on_each_line() {
-    // 20 characters a line: "the night watch" breaks after "night".
     let page = page(vec![
         run("Keeper to ", 0),
         linked("the night watch", 10, target(0, 500, None)),
@@ -120,7 +114,6 @@ fn return_on_a_footnote_reference_opens_its_note_at_the_reference() {
     );
 }
 
-/// A link that leaves the book: its address, and offset 0 (`LinkTarget::web`).
 fn web(address: &str) -> LinkTarget {
     LinkTarget {
         web: Some(address.to_owned()),
@@ -128,9 +121,6 @@ fn web(address: &str) -> LinkTarget {
     }
 }
 
-/// Two links that leave the book side by side, to the same address, are one link: one stop
-/// and one node, as a link that the lines split. Two links to other addresses stay two
-/// links, also side by side.
 #[test]
 fn adjacent_web_links_merge_only_with_the_same_address() {
     let same = page(vec![
@@ -159,7 +149,6 @@ fn adjacent_web_links_merge_only_with_the_same_address() {
                 0..4,
                 Some("https://example.org/moby".to_owned())
             ),
-            // The space is no part of the second link: the line gives it alone.
             (
                 "Dick".to_owned(),
                 5..9,

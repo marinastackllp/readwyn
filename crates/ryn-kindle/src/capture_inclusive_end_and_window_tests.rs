@@ -36,10 +36,6 @@ fn annotation(id: &str, position: String, text: &str) -> DeviceAnnotation {
 const DECOMPOSED: &str = "<html><head></head><body><p>Un cafe\u{301} noir.</p>\
     <mbp:pagebreak/><p>Le cafe\u{301} est bon. Fin.</p></body></html>";
 
-/// The Kindle range ends on the first byte of the last character (an inclusive end),
-/// so only the range one character longer holds the quote. The quote "cafe" covers the
-/// base letters of a decomposed "cafe\u{301}": the range lookup finds it, but the search
-/// for the nearest occurrence does not, because it matches only whole composed characters.
 #[test]
 fn mut_final_an_inclusive_end_finds_a_quote_that_only_the_range_gives() {
     let text = book(DECOMPOSED);
@@ -47,23 +43,17 @@ fn mut_final_an_inclusive_end_finds_a_quote_that_only_the_range_gives() {
     let start = DECOMPOSED.rfind(word).unwrap();
     assert_eq!(text.section_of(start as u64), Some(1));
     let (chapter, range) = text.section(1).unwrap();
-    // The byte of the `e`: the first byte of the last character of "cafe".
     let end = start + 3;
     let found = text.locate(chapter, &range, start as u64, Some(end as u64), "cafe");
     let found = found.expect("the inclusive end gives the range of the quote");
     assert_eq!(chapter.slice(found.clone()), "cafe");
     assert_eq!(chapter.chars()[found.end], '\u{301}');
-    // Without the range, the quote is not found: only the range lookup can give it.
     assert_eq!(
         text.locate(chapter, &range, start as u64, None, "cafe"),
         None
     );
 }
 
-/// The Kindle range starts on
-/// the space before the highlight, and an occurrence of the quote that starts one
-/// character before the space is as near to the start as the highlight. The range lookup
-/// gives the highlight; the nearest occurrence is the earlier one.
 #[test]
 fn mut_final_an_inclusive_end_takes_the_range_over_an_equally_near_occurrence() {
     let html = "<html><head></head><body><p>a a a</p></body></html>";
@@ -71,24 +61,17 @@ fn mut_final_an_inclusive_end_takes_the_range_over_an_equally_near_occurrence() 
     let (chapter, range) = text.section(0).unwrap();
     assert_eq!(chapter.text(), "a a a");
     let at = html.find("a a a").unwrap();
-    // The start is the space after the first "a"; the end is the first byte of the last
-    // "a" (an inclusive end).
     let (start, end) = (at + 1, at + 4);
     assert_eq!(chapter.position_at_byte(start), Some(1));
     assert_eq!(chapter.position_at_byte(end), Some(4));
     let found = text.locate(chapter, &range, start as u64, Some(end as u64), "a a");
     assert_eq!(found, Some(2..5));
-    // Without the end, the first of the two equally near occurrences.
     assert_eq!(
         text.locate(chapter, &range, start as u64, None, "a a"),
         Some(0..3)
     );
 }
 
-/// At the start of a section the
-/// window starts at 0. An occurrence that starts more than [`SEARCH_WINDOW`] characters
-/// after the position is outside the window, even though the characters that the search
-/// composes reach it.
 #[test]
 fn mut_final_without_an_end_an_occurrence_past_the_window_is_not_found() {
     let quote = "Fear is the mind-killer.";
@@ -117,8 +100,6 @@ fn mut_final_without_an_end_an_occurrence_past_the_window_is_not_found() {
     assert_eq!(found, place..place + n);
 }
 
-/// A clipping text found
-/// exactly [`MAX_PLACES`] times, with a ratio from a text found once, still gets a capture.
 #[test]
 fn mut_final_a_clipping_text_found_max_places_times_gets_a_capture() {
     use ryn_fixtures::books::{BookSpec, epub};

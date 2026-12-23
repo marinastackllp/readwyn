@@ -1,12 +1,5 @@
-//! The e-reader in the macOS VM: the copy of the image that the host made
-//! (`~/journeys-images/run/<image>.img`, [`super::stage`]). A disk of `tart run --disk`
-//! needs a new start of the VM, so the guest attaches the copy as a disk image instead.
-//!
-//! - A plug is `hdiutil attach -imagekey diskimage-class=CRawDiskImage`: Disk Arbitration
-//!   mounts the volume at `/Volumes/<label>`, as it mounts a USB drive.
-//! - An eject is `diskutil eject` of the disk, as Finder ejects a disk image: the unmount,
-//!   then the detach.
-//! - A pull is `diskutil unmount force`, then `hdiutil detach -force`.
+//! A disk of `tart run --disk` needs a new start of the VM, so the guest attaches the copy as a
+//! disk image.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,17 +11,13 @@ use crate::desktop::{CliAnswer, Desktop, run_cli};
 use crate::journey::Result;
 use crate::wait::{POLL, START_LIMIT, STEP_LIMIT, until};
 
-/// The deadline of a call of `hdiutil` or `diskutil`: an unmount first writes the
-/// buffered data.
+/// An unmount first writes the buffered data.
 const CALL_LIMIT: Duration = Duration::from_secs(120);
 
-/// The pause before the user ejects again a volume that the app holds busy.
 const EJECT_AGAIN: Duration = Duration::from_millis(500);
 
-/// The folder of the read of a check, outside `/Volumes`.
 const READ_FOLDER: &str = "ryn-journeys-device";
 
-/// An attached copy of the image: its whole disk and the mounts of its volumes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attached {
     pub disk: String,
@@ -36,12 +25,10 @@ pub struct Attached {
 }
 
 pub struct Ereader {
-    /// The copy of the image of this run.
     copy: PathBuf,
 }
 
 impl Ereader {
-    /// The copy of the run, not attached.
     pub fn prepare(image: &Image) -> Result<Ereader> {
         let copy = run_folder()?.join(format!("{}.img", image.name));
         if !copy.is_file() {
@@ -56,11 +43,8 @@ impl Ereader {
         Ok(Ereader { copy })
     }
 
-    /// The verb `connect`: attaches the copy, waits for the mount of Disk Arbitration, and
-    /// gives the app access to the volume if the app asks for it ([`super::access`]).
     pub fn connect(&mut self, desktop: &mut dyn Desktop) -> std::result::Result<String, Wrong> {
         if let Some(attached) = attached(&self.copy).map_err(Wrong::Machine)? {
-            // A copy that is still attached: the cable goes out and in again, as on Linux.
             detach(&attached.disk, false).map_err(Wrong::Machine)?;
         }
         let (said, mount) = plug(&self.copy).map_err(Wrong::Machine)?;
@@ -68,8 +52,6 @@ impl Ereader {
         Ok(format!("{said}{access}"))
     }
 
-    /// The verb `eject`: `diskutil eject` of the disk, as Finder does. While the app holds
-    /// the volume busy, the user ejects again ([`super::eject_again`]).
     pub fn eject(&mut self) -> std::result::Result<String, Wrong> {
         let plugged = attached(&self.copy)
             .map_err(Wrong::Machine)?
@@ -107,7 +89,6 @@ impl Ereader {
         ))
     }
 
-    /// The folder in `/Volumes` where Disk Arbitration mounted the copy, if it is attached.
     pub fn mount(&self) -> Result<Option<PathBuf>> {
         Ok(attached(&self.copy)?.and_then(|a| {
             a.mounts
@@ -117,8 +98,6 @@ impl Ereader {
         }))
     }
 
-    /// Gives `read` the root of the volume, read-only: through its mount if it is attached,
-    /// else through an attach of its own, read-only, outside `/Volumes`.
     pub fn read(
         &mut self,
         read: &mut dyn FnMut(&Path) -> std::result::Result<String, Wrong>,
@@ -156,15 +135,12 @@ impl Ereader {
     }
 }
 
-/// The folder of the copies of the runs.
 fn run_folder() -> Result<PathBuf> {
     let home = std::env::var_os("HOME").ok_or("no HOME")?;
     Ok(PathBuf::from(home).join(MAC_IMAGES).join("run"))
 }
 
-/// Attaches `copy` and waits for the mount of its volume in `/Volumes`. A volume that
-/// macOS mounted read-only after the check at the attach is mounted again (`tools/readwyn-vm
-/// kobo` does the same).
+/// macOS can mount the volume read-only after the check at the attach.
 fn plug(copy: &Path) -> Result<(String, PathBuf)> {
     let copy_text = copy.display().to_string();
     hdiutil(&[
@@ -191,7 +167,6 @@ fn plug(copy: &Path) -> Result<(String, PathBuf)> {
     Ok((format!("connected {device} at {}", mount.display()), mount))
 }
 
-/// True if the mount at `mount` is read-only.
 fn read_only(mount: &Path) -> Result<bool> {
     let answer = run_cli(Command::new("mount"), CALL_LIMIT)?;
     if answer.status != 0 {
@@ -204,7 +179,6 @@ fn read_only(mount: &Path) -> Result<bool> {
         .any(|l| l.contains(&needle) && l.contains("read-only")))
 }
 
-/// The attached copy `copy`, from `hdiutil info`.
 fn attached(copy: &Path) -> Result<Option<Attached>> {
     let mut command = Command::new("hdiutil");
     command.arg("info");
@@ -215,7 +189,6 @@ fn attached(copy: &Path) -> Result<Option<Attached>> {
     Ok(attached_in(&answer.stdout, copy))
 }
 
-/// The attached copy `copy` in the text of `hdiutil info`.
 pub fn attached_in(info: &str, copy: &Path) -> Option<Attached> {
     let wanted = copy.display().to_string();
     let mut found: Option<Attached> = None;
@@ -243,7 +216,6 @@ pub fn attached_in(info: &str, copy: &Path) -> Option<Attached> {
     found
 }
 
-/// `hdiutil detach` of a disk, with `-force` for a pull.
 fn detach(disk: &str, force: bool) -> Result<()> {
     if force {
         hdiutil(&["detach", "-force", disk])
@@ -278,7 +250,6 @@ fn failure(what: &str, answer: &CliAnswer) -> String {
     format!("{what}: status {}: {}", answer.status, answer.stderr.trim())
 }
 
-/// The copy of the run: the one image file in the folder of the runs.
 fn run_copy() -> Result<PathBuf> {
     let folder = run_folder()?;
     let copies: Vec<PathBuf> = std::fs::read_dir(&folder)
@@ -297,7 +268,6 @@ fn run_copy() -> Result<PathBuf> {
     }
 }
 
-/// The device side of the fault E ([`super::pull_out`]).
 pub fn pull_out() -> Result<String> {
     let copy = run_copy()?;
     let plugged = attached(&copy)?
@@ -322,12 +292,10 @@ pub fn pull_out() -> Result<String> {
     ))
 }
 
-/// [`super::plug_back_script`]: the attach of the copy of the run, as [`plug`] attaches it.
 pub fn plug_back_script() -> Result<String> {
     Ok(attach_script(&run_copy()?))
 }
 
-/// The script that attaches `copy` as a USB drive: Disk Arbitration mounts its volume.
 pub fn attach_script(copy: &Path) -> String {
     format!(
         "hdiutil attach -noautoopen -imagekey diskimage-class=CRawDiskImage {} >/dev/null\n",
@@ -335,7 +303,6 @@ pub fn attach_script(copy: &Path) -> String {
     )
 }
 
-/// [`super::plug_back`]: attaches the copy of the run again.
 pub fn plug_back() -> Result<String> {
     plug(&run_copy()?).map(|(said, _)| said)
 }

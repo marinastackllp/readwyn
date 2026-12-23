@@ -25,17 +25,13 @@ fn existing_blob_is_never_rewritten() {
     let again = store.put_bytes(b"same", "jpg").unwrap();
     assert_eq!(again, blob);
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), before);
-    // No temporary file stays behind.
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
-/// A blob folder that is a symbolic link can point at the blob folder of another
-/// library. The store deletes nothing through it.
 #[cfg(unix)]
 #[test]
 fn no_blob_is_deleted_through_a_linked_blob_folder() {
     let dir = tempfile::tempdir().unwrap();
-    // The blob store makes only its own folder, never the library folder above it.
     fs::create_dir(dir.path().join("other")).unwrap();
     let other = BlobStore::new(dir.path().join("other/blobs"));
     let blob = other

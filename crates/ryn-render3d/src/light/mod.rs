@@ -1,31 +1,3 @@
-//! Baked global illumination.
-//!
-//! The rooms do not change while the user walks, so the renderer bakes their light once:
-//! a light map for the static meshes, eight samples for each book, and a grid of
-//! irradiance probes for the moved book and for the meshes of [`MeshLighting::Probes`].
-//! A background thread unwraps the meshes, builds the ray-tracing hierarchy, and bakes on
-//! its own command queue in short chunks. The result goes into a cache file named
-//! by a hash of the scene, so that the next open of the same scene loads it.
-//!
-//! The result holds the daylight that bounces in the room, the softly darker corners, shelf
-//! backs, and undersides, the warm light near pale wood, the soft sun patches, the contact
-//! shadows, and at dusk the light of each lamp around it. The parts:
-//!
-//! - The light map, for the meshes of [`MeshLighting::LightMap`]: one HDR atlas. RGB: the
-//!   diffuse light of everything but the direct sun (the sky, the bounces, the lamps, the
-//!   emissive surfaces). A: the visibility of the sun, from 0 to 1, with soft edges.
-//! - The book samples, for each book in its place: a few samples of the same content on the
-//!   spine, the head, the covers, and the fore-edge ([`BOOK_SAMPLES`]; `smooth_book_samples`).
-//! - The irradiance probes, for the moved book, the markers of a moved book, and the meshes
-//!   of [`MeshLighting::Probes`]: a grid over the scene, at least
-//!   [`LightBake::probe_spacing`] apart. A probe has the light from six directions, without
-//!   the direct sun, and a validity. A probe inside a solid has the validity 0 and gives no
-//!   light.
-//! - The light level, for the exposure (`Renderer::light_level`).
-//!
-//! A frame with the baked light uses the shadow map for the surfaces that face the sun (the
-//! crisp shadows), the moved book, and the meshes of [`MeshLighting::Probes`].
-
 pub mod bvh;
 pub mod unwrap;
 
@@ -38,45 +10,30 @@ use ryn_parse::bytes::Cursor;
 use crate::math::{Aabb, Vec3, rotate};
 use crate::{BookInstance, ColorSpace, Lamp, Mesh, MeshLighting, Scene, Sun};
 
-/// The version of the bake: a change of the bake changes it, so that old cache files are
-/// not used.
+/// A change of the bake changes it, so that old cache files are not used.
 const BAKE_VERSION: u32 = 13;
 
-/// The samples of the baked light of one book (see `book_light` in `shaders/common.h`).
 pub const BOOK_SAMPLES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LightBake {
-    /// False: no bake; the light comes from the probe cube map and the shadow map.
     pub enabled: bool,
-    /// The folder of the cache files. `None`: no cache; each renderer bakes again.
     pub cache_dir: Option<PathBuf>,
-    /// The texels per metre of the light maps (a mesh can set its own).
     pub texels_per_metre: f32,
-    /// The largest light map in texels. If the meshes need more, all densities scale down.
+    /// If the meshes need more, all densities scale down.
     pub max_texels: u32,
-    /// The rays of each texel and probe direction in the first bounce; a book sample has
-    /// half as many. Each later bounce has half as many as the bounce before (at least 32):
-    /// its light is smoother.
+    /// The rays of each texel and probe direction in the first bounce; a book sample has half as
+    /// many. Each later bounce has half as many as the bounce before (at least 32).
     pub samples: u32,
     pub bounces: u32,
-    /// The share of the light of the bounces that the bake keeps (1: all, as the physics
-    /// gives it). Below 1, the direct light of the lamps stands out more against the fill
-    /// of the room, as a photographer keeps the fill low with flags.
     pub indirect: f32,
-    /// The shadow rays of each point toward the sun (and half as many toward each lamp).
     pub shadow_samples: u32,
-    /// The angular radius of the sun in radians: the softness of the sun's shadows.
+    /// In radians.
     pub sun_radius: f32,
-    /// The radius of a lamp in metres: the softness of the lamps' shadows.
     pub lamp_radius: f32,
-    /// The smallest distance between two irradiance probes in metres.
     pub probe_spacing: f32,
-    /// Use Metal ray tracing if the GPU has it; false: the software tracer of the renderer
-    /// (as on a GPU without ray tracing).
     pub hardware_ray_tracing: bool,
-    /// The steps of the edge-aware filter of the light map: step k reaches 2^(k+1) texels.
-    /// More steps smooth the noise of a fine light map (many texels per metre) further.
+    /// Step k reaches 2^(k+1) texels.
     pub denoise_steps: u32,
 }
 
@@ -102,33 +59,21 @@ impl Default for LightBake {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LightStatus {
-    /// No bake: [`LightBake::enabled`] is false.
     Off,
-    /// The bake runs; `progress` from 0 to 1.
-    Baking {
-        progress: f32,
-    },
-    Ready {
-        from_cache: bool,
-        millis: f64,
-    },
-    /// The bake failed; the renderer draws without it.
+    Baking { progress: f32 },
+    Ready { from_cache: bool, millis: f64 },
     Failed(String),
 }
 
-/// A material as the bake sees it: the mean colour of its textures, and whether it emits.
 #[derive(Clone, Debug)]
 pub(crate) struct BakeMaterial {
     pub albedo: [f32; 3],
     pub emissive: [f32; 3],
     pub double_sided: bool,
-    /// The material has its own light map: its meshes get no baked light map.
     pub own_light_map: bool,
-    /// A decal: the bake does not see it.
     pub decal: bool,
 }
 
-/// What the bake reads of the scene: a copy for the bake thread.
 #[derive(Clone, Debug)]
 pub(crate) struct BakeInput {
     pub meshes: Vec<Mesh>,
@@ -137,15 +82,12 @@ pub(crate) struct BakeInput {
     pub sun: Option<Sun>,
     pub lamps: Vec<Lamp>,
     pub sky: [f32; 3],
-    /// The sky by direction: zenith, horizon, ground. `None`: `sky` everywhere.
     pub sky_gradient: Option<crate::Sky>,
     pub interior: Vec<([f32; 3], [f32; 3])>,
-    /// The materials that the light level counts (empty: all).
     pub level_materials: Vec<usize>,
     pub config: LightBake,
 }
 
-/// The kind of baked light of each mesh: 0 none, 1 the light map, 2 the probes.
 pub(crate) const LIGHT_NONE: u32 = 0;
 pub(crate) const LIGHT_MAP: u32 = 1;
 pub(crate) const LIGHT_PROBES: u32 = 2;
@@ -160,8 +102,8 @@ impl BakeInput {
             .map(|m| {
                 let b = tex(m.base_color_texture);
                 let e = tex(m.emissive_texture);
-                // A metal has no diffuse light: it reflects in a lobe. The bake keeps a quarter
-                // of its colour for the light that a rough metal spreads.
+                // A metal has no diffuse light. The bake keeps a quarter of its colour for the
+                // light that a rough metal spreads.
                 let metal = (m.metalness * tex(m.orm_texture)[2]).clamp(0.0, 1.0);
                 let diffuse = 1.0 - 0.75 * metal;
                 BakeMaterial {
@@ -189,7 +131,6 @@ impl BakeInput {
         }
     }
 
-    /// True if the bake does not see the mesh: [`Mesh::bake_hidden`], or a decal.
     pub fn hidden(&self, m: &Mesh) -> bool {
         m.bake_hidden || self.materials.get(m.material).is_some_and(|x| x.decal)
     }
@@ -214,7 +155,7 @@ impl BakeInput {
             .collect()
     }
 
-    /// The hash of everything that changes the bake: the key of the cache file.
+    /// The key of the cache file: it covers everything that changes the bake.
     pub fn hash(&self) -> u128 {
         let mut h = Hasher::new();
         let c = &self.config;
@@ -322,7 +263,6 @@ impl BakeInput {
         b
     }
 
-    /// The grid of the irradiance probes: over the bounds, at most 32,768 probes.
     pub fn probe_grid(&self) -> ProbeLayout {
         let b = self.bounds();
         if b.is_empty() {
@@ -364,7 +304,6 @@ impl ProbeLayout {
     }
 }
 
-/// The directions of the six values of a probe: +x, -x, +y, -y, +z, -z.
 pub(crate) const PROBE_DIRECTIONS: [[f32; 3]; 6] = [
     [1.0, 0.0, 0.0],
     [-1.0, 0.0, 0.0],
@@ -374,10 +313,6 @@ pub(crate) const PROBE_DIRECTIONS: [[f32; 3]; 6] = [
     [0.0, 0.0, -1.0],
 ];
 
-/// The sample points of a book in its box (-0.5 to 0.5), with their normals: four on the
-/// spine from the tail to the head, the head, the front and the back cover near the spine
-/// and the head (the part that shows),
-/// and the fore-edge.
 pub(crate) const BOOK_POINTS: [([f32; 3], [f32; 3]); BOOK_SAMPLES] = [
     ([0.0, -0.4, 0.5], [0.0, 0.0, 1.0]),
     ([0.0, -0.133_333_33, 0.5], [0.0, 0.0, 1.0]),
@@ -403,40 +338,29 @@ pub(crate) fn book_point(b: &BookInstance, k: usize) -> ([f32; 3], [f32; 3]) {
     (p.to_array(), rotate(b.rotation, normal.into()).to_array())
 }
 
-/// The baked light as plain data: the cache file holds it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct BakedData {
     pub width: u32,
     pub height: u32,
-    /// RGBA half floats: rgb the diffuse light without the sun (irradiance / π), a the
-    /// sun's visibility.
+    /// RGBA half floats: rgb the diffuse light without the sun (irradiance / π), a the visibility
+    /// of the sun.
     pub atlas: Vec<u16>,
-    /// RGBA half floats, [`BOOK_SAMPLES`] for each book.
     pub books: Vec<u16>,
     pub probes: ProbeLayout,
-    /// RGBA half floats, six for each probe: rgb the light from a direction, a the
-    /// validity of the probe.
+    /// RGBA half floats, six for each probe: rgb the light from a direction, a the validity of the
+    /// probe.
     pub probe_data: Vec<u16>,
-    /// The median light of the light-mapped surfaces by area, the sun included: the radiance of a
-    /// white diffuse surface (luminance).
+    /// The median light of the light-mapped surfaces by area, the sun included, as the radiance of
+    /// a white diffuse surface.
     pub level: f32,
-    /// Half floats, one for each book: how far the surface under the book reaches in front of
-    /// its spine, in metres (0 to 0.032). The contact shadow covers that strip. A book over
-    /// the edge of a shelf has the reach 0: no shadow in the air.
+    /// Half floats, one for each book: how far the surface under the book reaches in front of its
+    /// spine, in metres (0 to 0.032). 0: no contact shadow in the air.
     pub contacts: Vec<u16>,
-    /// The light level of each box of [`crate::Scene::interior`], as `level` (0: no surface
-    /// of the box counts).
     pub room_levels: Vec<f32>,
 }
 
 const MAGIC: &[u8; 8] = b"RYNLIGHT";
 
-/// The cache file `light-<hash>.bin` in `dir`. The hash covers the version of the bake
-/// ([`BAKE_VERSION`]) and every input that changes the result. [`BakedData::save`] writes a
-/// new file beside the old one and renames it, so that a reader never sees half a file.
-/// [`BakedData::load`] does not use a file of another version, and the bake thread does not
-/// use a file with sizes that do not match the scene. The unwrap runs again on a cache hit
-/// (it is deterministic and fast). The bake does not.
 pub(crate) fn cache_path(dir: &Path, hash: u128) -> PathBuf {
     dir.join(format!("light-{hash:032x}.bin"))
 }
@@ -478,7 +402,7 @@ impl BakedData {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        // Write a new file, then rename it: a reader never sees half a file.
+        // A reader never sees half a file.
         let tmp = path.with_extension(format!("tmp{}", std::process::id()));
         std::fs::write(&tmp, &bytes)?;
         std::fs::rename(&tmp, path)
@@ -545,7 +469,6 @@ impl BakedData {
     }
 }
 
-/// The mean linear colour of a texture (a sample of at most about 65,000 pixels).
 fn mean_color(t: &crate::Texture) -> [f32; 3] {
     if let Some(c) = &t.compressed {
         return c.mean;
@@ -567,7 +490,6 @@ fn mean_color(t: &crate::Texture) -> [f32; 3] {
     sum.map(|s| (s / count.max(1.0)) as f32)
 }
 
-/// FNV-1a over 32-bit words in two lanes with different offsets: 128 bits.
 struct Hasher {
     a: u64,
     b: u64,
@@ -608,7 +530,6 @@ impl Hasher {
     }
 }
 
-/// A 32-bit float as a 16-bit float (round to nearest even).
 pub(crate) fn f32_to_f16(v: f32) -> u16 {
     let x = v.to_bits();
     let sign = ((x >> 16) & 0x8000) as u16;
@@ -665,12 +586,8 @@ pub(crate) fn f16_to_f32(h: u16) -> f32 {
     f32::from_bits(bits)
 }
 
-/// Mixes the light samples of each book (`BOOK_SAMPLES` for each, in the order of `books`)
-/// with those of the books beside it on its shelf: half its own, a quarter of each
-/// neighbour. A book sample has few rays, and the noise between them made neighbours on one
-/// shelf bright and dark at random; real books beside each other get about the same light.
-/// A neighbour is the book before or after in the order whose foot stands within 3 cm of the
-/// same height and whose centre is at most 2 cm farther than their two half thicknesses.
+/// A book sample has few rays: without the mix, its noise makes neighbours on one shelf bright and
+/// dark at random.
 pub(crate) fn smooth_book_samples(books: &[BookInstance], samples: &mut [[f32; 4]]) {
     let n = BOOK_SAMPLES;
     if samples.len() < books.len() * n {

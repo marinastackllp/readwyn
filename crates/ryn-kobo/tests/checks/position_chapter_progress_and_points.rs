@@ -183,14 +183,8 @@ fn mut_the_chapter_progress_is_the_start_over_the_chapter_length() {
     );
 }
 
-/// An EPUB highlight whose start point leads back to other text is refused, also when
-/// its end point leads back to the right place.
-///
-/// The chapter has text before `head` and a paragraph after `</html>`. The first text
-/// chunk of the paragraph after `</html>` gets the same point steps (`/1/1`) as the
-/// text before `head` and the newline after the XML declaration, so its start point
-/// `/1/1:0` leads back to the start of the chapter. Its end point `/1/1:11` is only in
-/// the paragraph and leads back to the right place.
+/// The text before `<head>` and the paragraph after `</html>` get the same point steps (`/1/1`), so
+/// the start point leads back to the start of the chapter.
 #[test]
 fn mut_a_start_point_that_leads_elsewhere_is_refused_alone() {
     let changed = epub_with_chapter(|html| {
@@ -201,7 +195,6 @@ fn mut_a_start_point_that_leads_elsewhere_is_refused_alone() {
     let books = device.read_books().unwrap();
     let mut placer = Placer::open(&device, &books[0], (&library, &["hash"][..])).unwrap();
 
-    // A highlight in the body is placed: the book and the database are good.
     let row = placer
         .bookmark(&highlight(
             &library,
@@ -231,7 +224,6 @@ fn mut_a_start_point_that_leads_elsewhere_is_refused_alone() {
             .unwrap();
         let start_point = ryn_formats::point_for(&html, start, false).unwrap();
         let end_point = ryn_formats::point_for(&html, end, true).unwrap();
-        // The precondition of the test: only the start point leads elsewhere.
         assert_ne!(
             ryn_formats::position_for_point(&html, &start_point),
             Some(start)

@@ -1,6 +1,3 @@
-//! A step of a landing: a command whose output goes to a log file, with a time limit, and
-//! a flag that stops it. A [`Watch`] ends the commands of its steps if `ryn-land` dies.
-
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Write;
@@ -10,16 +7,11 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// How a command ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
-    /// It exited with this status (`None`: a signal ended it).
     Exit(Option<i32>),
-    /// It passed its time limit, and was stopped.
     TimedOut,
-    /// The flag stopped it.
     Stopped,
-    /// It did not start.
     NoStart,
 }
 
@@ -39,7 +31,6 @@ impl End {
     }
 }
 
-/// The folder of the logs of the landing steps: `<git folder>/land`.
 pub struct Logs {
     pub dir: PathBuf,
 }
@@ -49,7 +40,6 @@ impl Logs {
         self.dir.join(format!("{name}.log"))
     }
 
-    /// A new, empty log file for `name`.
     pub fn create(&self, name: &str) -> Result<(PathBuf, File), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| format!("{}: {e}", self.dir.display()))?;
         let path = self.path(name);
@@ -58,15 +48,12 @@ impl Logs {
     }
 }
 
-/// A shell command: `sh -c TEXT`.
 pub fn shell(text: &str) -> Command {
     let mut command = Command::new("sh");
     command.args(["-c", text]);
     command
 }
 
-/// Runs `command` with its output (standard output and error) in `log`, and its input from
-/// `input` (or none). Stops it after `limit`, or when `stop` turns true.
 pub fn run(
     command: &mut Command,
     log: &File,
@@ -77,7 +64,6 @@ pub fn run(
     run_watched(command, log, input, limit, stop, None)
 }
 
-/// [`run`] under `watch`: if `ryn-land` dies while `command` runs, the watch ends it.
 pub fn run_watched(
     command: &mut Command,
     log: &File,
@@ -86,7 +72,6 @@ pub fn run_watched(
     stop: &AtomicBool,
     watch: Option<&Watch>,
 ) -> End {
-    // A stop that came before the step: the step does not start.
     if stop.load(Ordering::Relaxed) || crate::signals::signalled() {
         return End::Stopped;
     }
@@ -110,9 +95,6 @@ pub fn run_watched(
     }
 }
 
-/// [`run`] of `command` in a process group of its own: a time limit or a stop ends the
-/// whole group (SIGTERM, then SIGKILL after 10 s), so that no child of the command (a
-/// build, a `dc-lease claim`, a run under a lease) goes on after the step.
 pub fn run_group(command: &mut Command, log: &File, limit: Duration, stop: &AtomicBool) -> End {
     use std::os::unix::process::CommandExt;
     if stop.load(Ordering::Relaxed) || crate::signals::signalled() {
@@ -136,16 +118,9 @@ pub fn run_group(command: &mut Command, log: &File, limit: Duration, stop: &Atom
     }
 }
 
-/// [`run`] of a command that waits in a queue, in at most `waits` waits of `wait` each,
-/// under `watch` ([`run_watched`]).
-/// The command stays one process for all its waits, so that it keeps its place in the
-/// queue: a new wait starts no new command. `each(n)` runs at the start of wait `n`: for
-/// the first wait before the command starts. After the last wait, the command ends with
-/// [`End::TimedOut`]. Returns how the command ended and the wait in which it ended (1 if it
-/// did not start): the wait of the last pass (every 100 ms) that saw the command run. So a
-/// command that ends in the last 100 ms of wait k ends in wait k, also if the pass that sees
-/// its end comes after the border; one that ends after the border ends in wait k + 1 if a
-/// pass saw it run after the border.
+/// The returned wait is the wait of the last pass (every 100 ms) that saw the command run. So a
+/// command that ends in the last 100 ms of wait k ends in wait k, also if the pass that sees its
+/// end comes after the border.
 pub fn run_in_waits(
     command: &mut Command,
     log: &File,
@@ -188,8 +163,6 @@ pub fn run_in_waits(
     (end, current)
 }
 
-/// Waits until `deadline`, or until `stop` turns true or a signal comes: true if a stop or
-/// a signal ended the pause. It checks every 100 ms.
 pub fn pause_until(deadline: Instant, stop: &AtomicBool) -> bool {
     loop {
         if stop.load(Ordering::Relaxed) || crate::signals::signalled() {
@@ -203,7 +176,6 @@ pub fn pause_until(deadline: Instant, stop: &AtomicBool) -> bool {
     }
 }
 
-/// The wait (1 to `waits`) that `elapsed` falls in, with waits of `wait` each.
 pub fn wait_number(elapsed: Duration, wait: Duration, waits: u32) -> u32 {
     let whole = elapsed.as_millis() / wait.as_millis().max(1);
     u32::try_from(whole)
@@ -212,19 +184,14 @@ pub fn wait_number(elapsed: Duration, wait: Duration, waits: u32) -> u32 {
         .min(waits.max(1))
 }
 
-/// Waits for `child` until it ends, its time is over, or `stop` turns true.
 pub fn wait(child: Child, limit: Duration, stop: &AtomicBool) -> End {
     wait_with(child, limit, stop, false)
 }
 
-/// [`wait`]; with `group`, the end of a time limit or a stop ends the process group of
-/// `child`, whose leader it is.
 fn wait_with(child: Child, limit: Duration, stop: &AtomicBool, group: bool) -> End {
     wait_ticking(child, limit, stop, group, &mut |_| {})
 }
 
-/// [`wait_with`] that gives `tick` the time since the start at each pass (every 100 ms) in
-/// which `child` still runs: the end of `child` comes before the tick of its pass.
 fn wait_ticking(
     mut child: Child,
     limit: Duration,
@@ -253,17 +220,13 @@ fn wait_ticking(
     }
 }
 
-/// Ends `child`: SIGTERM, so that a wrapper (`dc-lease run`) can end its own command, and
-/// SIGKILL after 10 s. With `group`, both signals go to the process group of `child`, whose
-/// leader it is: its children end too, also after the end of `child`.
+/// SIGTERM first, so that a wrapper (`dc-lease run`) can end its own command.
 fn end_child(child: &mut Child, group: bool) {
     let Ok(pid) = i32::try_from(child.id()) else {
         let _ = child.kill();
         let _ = child.wait();
         return;
     };
-    // The group of a leader that this process did not wait for yet: its id names no other
-    // group.
     let target = if group { -pid } else { pid };
     // SAFETY: kill(2) with the id of a child process (or of its group) that this process
     // did not wait for yet: the id still names that child.
@@ -292,13 +255,7 @@ fn end_child(child: &mut Child, group: bool) {
     let _ = child.wait();
 }
 
-/// The script of a [`Watch`]. Its input has one line for each command of the watch: `+PID`
-/// when the command starts, in its own process group `PID`, and `-PID` after its end. The
-/// line `done` ends the watch in order. The end of the input without `done` means that
-/// `ryn-land` died (SIGKILL, abort): the kernel closes its end of the pipe. Then the watch
-/// sends SIGTERM to each group that still runs, SIGKILL to each group that is left after
-/// 10 s, and then runs its arguments: the release of the lease. Its own process group keeps
-/// out the signals of the terminal.
+/// The end of the input without `done` means that `ryn-land` died (SIGKILL, abort).
 const WATCH: &str = "trap '' HUP INT PIPE
 groups=
 while read -r line; do
@@ -321,27 +278,17 @@ done
 for g in $groups; do kill -KILL -\"$g\" 2>/dev/null; done
 [ $# -eq 0 ] || exec \"$@\" >/dev/null 2>&1";
 
-/// A watch process that ends the commands of its steps when `ryn-land` dies without its
-/// own cleanup: a SIGKILL or an abort runs no drop, so no SIGTERM of [`end_child`] and no
-/// release of a lease comes. Without it, a `dc-lease claim` would wait in the queue of the
-/// pool as an orphan, and could take the slot, until its idle limit. The owner found that
-/// fault.
-///
-/// The watch reads a pipe whose only writer is this process: the pipe is close-on-exec, so
-/// no other child holds it open after its `exec`. Limit: on Linux std makes the pipe
-/// close-on-exec in one step, but on Apple targets it sets the flag in a second step. A
-/// child that another thread starts between the two steps (a gate step that starts with
-/// the macOS check, `land.rs`) keeps the pipe open until it ends, and the watch then acts
-/// only after that end. Each command of the watch starts in a process group of its own
-/// ([`Watch::adopt`]). The drop of the watch ends it in order: it ends nothing.
+/// A SIGKILL or an abort of `ryn-land` runs no drop. Without the watch, a `dc-lease claim` would
+/// wait in the queue of the pool as an orphan until its idle limit.
+/// Limit: on Apple targets std makes the pipe close-on-exec in a second step. A child that another
+/// thread starts between the two steps keeps the pipe open, and the watch then acts only after the
+/// end of that child.
 pub struct Watch {
     input: Option<std::io::PipeWriter>,
     child: Child,
 }
 
 impl Watch {
-    /// Starts the watch. If `ryn-land` dies, the watch runs `after` (a program and its
-    /// arguments) after the end of the commands, with no input and no output.
     pub fn start<S: AsRef<OsStr>>(after: &[S]) -> Result<Watch, String> {
         use std::os::unix::process::CommandExt;
         let (reader, writer) = std::io::pipe().map_err(|e| format!("the watch: {e}"))?;
@@ -360,8 +307,8 @@ impl Watch {
         })
     }
 
-    /// Puts `command` under the watch: in a process group of its own, which the child
-    /// names to the watch before its `exec`. So a command that starts is always known.
+    /// The child names its process group to the watch before its `exec`, so a command that starts
+    /// is always known.
     fn adopt(&self, command: &mut Command) {
         use std::os::unix::process::CommandExt;
         let Some(fd) = self.input.as_ref().map(AsRawFd::as_raw_fd) else {
@@ -381,8 +328,7 @@ impl Watch {
         }
     }
 
-    /// Tells the watch that the command `pid` ended: its group id can name another group
-    /// later.
+    /// The group id of an ended command can name another group later.
     fn left(&self, pid: u32) {
         if let Some(mut input) = self.input.as_ref() {
             let _ = input.write_all(format!("-{pid}\n").as_bytes());
@@ -399,7 +345,7 @@ impl Drop for Watch {
     }
 }
 
-/// The line `MARK PID \n` in `line`, with no allocation: its length.
+/// With no allocation, for the `pre_exec` of [`Watch::adopt`].
 fn pid_line(mark: u8, pid: libc::pid_t, line: &mut [u8; 12]) -> usize {
     let mut digits = [0u8; 10];
     let mut n = pid.unsigned_abs();
@@ -420,7 +366,6 @@ fn pid_line(mark: u8, pid: libc::pid_t, line: &mut [u8; 12]) -> usize {
     count + 2
 }
 
-/// `wait` of `child`, and then the line of its end to `watch`.
 fn watch_wait(watch: Option<&Watch>, child: Child, wait: impl FnOnce(Child) -> End) -> End {
     let pid = child.id();
     let end = wait(child);
@@ -430,16 +375,13 @@ fn watch_wait(watch: Option<&Watch>, child: Child, wait: impl FnOnce(Child) -> E
     end
 }
 
-/// The time since `start` in whole seconds, at least 0.
 pub fn seconds(start: Instant) -> u64 {
     start.elapsed().as_secs()
 }
 
-/// The words of a line of a failure: a failed test, a panic, or an error of the compiler.
 const FAILED: [&str; 4] = [" FAIL [", "panicked at", "error[", "error: "];
 
-/// The report of a failed step from its log `text`: the lines of the failures (at most
-/// 30), then the last 40 lines. The end of the output of nextest is only its summary.
+/// The end of the output of nextest is only its summary, so the lines of the failures come first.
 pub fn report(text: &str) -> String {
     let failed: Vec<&str> = text
         .lines()
@@ -456,7 +398,6 @@ pub fn report(text: &str) -> String {
     out
 }
 
-/// The report of the failed step whose log is at `path` (`report`).
 pub fn report_of(path: &Path) -> String {
     report(&std::fs::read_to_string(path).unwrap_or_default())
 }

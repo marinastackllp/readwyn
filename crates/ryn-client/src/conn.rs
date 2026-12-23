@@ -1,5 +1,3 @@
-//! Connections to a server: the handshake, pairing, and a pool of open connections.
-
 use ryn_protocol::local::{
     SocketHandle, UnixStream, keep_alive, local_handle, peek_closed, tcp_handle,
 };
@@ -28,35 +26,23 @@ use serde_json::value::RawValue;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 
-/// How long a connection to another Mac may go without progress (no byte read or
-/// written) before this Mac checks that the other Mac still answers. A call that is
-/// slow on the other Mac (a chapter render, an import) waits as long as the check
-/// passes; each read or write of a large file makes progress all the time.
 #[cfg(not(test))]
 const STALL: Duration = Duration::from_secs(4);
 #[cfg(test)]
 const STALL: Duration = Duration::from_millis(300);
 
-/// How long the check may take: to connect, and to get the greeting.
 #[cfg(not(test))]
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 #[cfg(test)]
 const PROBE_TIMEOUT: Duration = Duration::from_millis(300);
 
-// The TCP keepalive of a connection to another Mac is `ryn_protocol::local::keep_alive`: the
-// check of a stalled connection ([`Watched`]) cannot tell that an open connection died
-// while the other Mac still takes new ones; the system notices it with these options.
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Endpoint {
-    /// The Unix socket of the server of this Mac.
     Socket(PathBuf),
-    /// The TCP address of the server of another Mac, `host:port`.
     Tcp(String),
 }
 
 impl Endpoint {
-    /// The endpoint for an address that the user typed: `host`, or `host:port`.
     pub fn tcp(address: &str) -> ApiResult<Endpoint> {
         let address = address.trim();
         if address.is_empty() {
@@ -73,7 +59,6 @@ impl Endpoint {
         Ok(Endpoint::Tcp(with_port))
     }
 
-    /// The address as the user sees it.
     pub fn address(&self) -> String {
         match self {
             Endpoint::Socket(path) => path.display().to_string(),
@@ -82,14 +67,12 @@ impl Endpoint {
     }
 }
 
-/// This Mac, as a server sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
     pub mac_id: String,
     pub mac_name: String,
 }
 
-/// What the server said at the end of a handshake that let this Mac in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Welcome {
     pub server_id: String,
@@ -97,13 +80,10 @@ pub struct Welcome {
     pub level: Level,
     pub server_version: String,
     pub server_platform: String,
-    /// The build of the server (`Greeting::build`). Empty for a server before the field.
     pub server_build: String,
-    /// The server runs without the app (`Greeting::headless`).
     pub headless: bool,
 }
 
-/// Why a connection did not open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     Unreachable(String),
@@ -112,24 +92,16 @@ pub enum Failure {
         message: String,
         server_id: String,
         server_name: String,
-        /// Set if this Mac closed the connection before it sent anything: the server
-        /// showed another key than the pinned key (`ryn_api::Connection::sent_nothing`).
         sent_nothing: bool,
-        /// The server ID of the pinned key that refused the server: Forget deletes that
-        /// pin (`ryn_api::Connection::refused_pin`). `None` for every other refusal.
         refused_pin: Option<String>,
     },
-    /// The request to pair waits for the owner of the server.
     Waiting {
         server_id: String,
         server_name: String,
     },
-    /// The server answered, and it does not know this Mac (or this Mac has no key for
-    /// it): this Mac pairs first, with a code or with a request.
     NeedsPairing {
         server_id: String,
         server_name: String,
-        /// The server runs without the app (`ryn-server`).
         headless: bool,
     },
 }
@@ -153,8 +125,6 @@ impl Failure {
 
 type Reader = BufReader<Source>;
 
-/// The read side of a connection, with a handle of its socket: [`Link::closed`] looks
-/// at the socket without reading from it.
 struct Source {
     read: Box<dyn Read + Send>,
     socket: SocketHandle,
@@ -177,9 +147,8 @@ impl Read for Source {
 
 #[derive(Debug)]
 pub enum CallError {
-    /// The call did not go out whole: the server cannot have done it.
     NotSent(io::Error),
-    /// The call went out, and no answer came: the server may have done it.
+    /// The server may have done the call.
     NoAnswer(io::Error),
 }
 
@@ -192,35 +161,25 @@ impl CallError {
 }
 type Writer = BufWriter<Box<dyn Write + Send>>;
 
-/// One open connection after the handshake.
 pub struct Link {
     read: Reader,
     write: Writer,
     pub welcome: Welcome,
 }
 
-/// A TCP stream to another Mac that waits while the other Mac answers. If the stream
-/// makes no progress for [`STALL`], this Mac checks with a new connection that the other
-/// Mac still answers ([`answers`]): it opens TLS and proves its key (`ServerProof`) within
-/// [`PROBE_TIMEOUT`]. If it does not, the read or the write fails with `TimedOut`, about
-/// 7 s after the last byte, the call fails with a network error, and the client closes its
-/// other idle connections to that Mac. A Mac that sleeps or leaves the network sends no
-/// reset, and without the check a read waits until the system drops the connection, which
-/// can take minutes.
+/// A Mac that sleeps or leaves the network sends no reset: without the check, a read can wait for
+/// minutes.
+/// The check cannot tell that an open connection died while the other Mac still takes new ones: the
+/// system notices it with `ryn_protocol::local::keep_alive`.
 struct Watched {
     stream: TcpStream,
     address: String,
-    /// The server ID and the key that the server proved at the start of this connection.
-    /// Once they are set, a check passes only if the server proves them again, so another
-    /// device at the address cannot hold the call open.
+    /// The check must see the same ID and key again: another device at the address must not hold
+    /// the call open.
     proven: Arc<OnceLock<(String, PublicKey)>>,
 }
 
 impl Watched {
-    /// After an error of the stream: `Ok` to try again, or the error. The end of the timeout
-    /// of a read or a write ([`ryn_protocol::local::is_read_timeout`]) tries again; another
-    /// error, for example a connection that the system dropped ([`keep_alive`]), ends the
-    /// call.
     fn stalled(&self, error: io::Error) -> io::Result<()> {
         if !ryn_protocol::local::is_read_timeout(&error) {
             return Err(error);
@@ -262,17 +221,12 @@ impl Write for Watched {
     }
 }
 
-/// A byte stream that reads and writes: the TCP stream under TLS.
 trait Duplex: Read + Write + Send {}
 
 impl<T: Read + Write + Send> Duplex for T {}
 
 type Tls = tls::Half<rustls::ClientConnection, Box<dyn Duplex>>;
 
-/// True if the server at `address` opens TLS and proves its key within
-/// [`PROBE_TIMEOUT`]. With `proven`, the proof must give that server ID and that key: the
-/// server that the connection proved, which is the pinned server of a paired Mac. The
-/// check sends no frame: it needs no [`Hello`].
 fn answers(address: &str, proven: Option<&(String, PublicKey)>) -> bool {
     match tcp(address, false) {
         Ok((stream, _)) => {
@@ -286,17 +240,12 @@ fn answers(address: &str, proven: Option<&(String, PublicKey)>) -> bool {
     }
 }
 
-/// What a check of the server's key before [`Hello`] says: go on, or the failure. It gets
-/// the [`ServerProof`] and whether its signatures are correct for the key of the TLS
-/// handshake. A check of a pinned server refuses a wrong signature as it refuses a wrong
-/// key; else a wrong signature fails as a device that is not Readwyn server.
+/// The `bool` is true if the signatures of the proof are correct for the key of the TLS handshake.
 pub type KeyCheck<'a> = &'a dyn Fn(&ServerProof, bool) -> Result<(), Failure>;
 
-/// The key of the server of a new TCP connection, from its [`ServerProof`].
 #[derive(Debug, Clone)]
 pub struct ServerKey {
     pub exporter: tls::Exporter,
-    /// The proof, whose key is the key of the TLS handshake.
     pub proof: ServerProof,
 }
 
@@ -304,8 +253,6 @@ fn not_the_paired_server(name: &str) -> String {
     text!("client-not-the-paired", name = name)
 }
 
-/// The failure of a connection to a server that is not the pinned server: the state of a
-/// refused connection.
 fn wrong_server(proof: &ServerProof, pinned_id: &str, name: &str) -> Failure {
     Failure::Refused {
         status: MacStatus::Denied,
@@ -317,32 +264,22 @@ fn wrong_server(proof: &ServerProof, pinned_id: &str, name: &str) -> Failure {
     }
 }
 
-/// The reason of the system (refused, timed out, no route) does not tell the user more
-/// than what to check.
 fn unreachable(address: &str) -> Failure {
     Failure::Unreachable(text!("client-cant-reach-address", address = address))
 }
 
-/// A name of an address that does not resolve: the network has no name service, which
-/// is the fault of a computer without its network.
 fn no_name() -> Failure {
     Failure::Unreachable(Fault::NetworkOffline.message())
 }
 
-/// A device that answered the TLS handshake with something that is not TLS, for example
-/// the web page of the portal of a hotel network.
 fn portal() -> Failure {
     Failure::Unreachable(Fault::NetworkPortal.message())
 }
 
-/// A device that answered, but not as Readwyn server of this version does (no TLS 1.3
-/// with `X25519MLKEM768`, no correct `ServerProof`, or a server ID that is not plain).
 fn not_readwyn(address: &str) -> Failure {
     Failure::Unreachable(text!("client-not-readwyn", address = address))
 }
 
-/// A TCP connection to `address`, with the timeouts of a watched connection or of a
-/// check, and the handle of its socket.
 fn tcp(address: &str, watch: bool) -> Result<(TcpStream, SocketHandle), Failure> {
     let addrs: Vec<_> = address.to_socket_addrs().map_err(|_| no_name())?.collect();
     let (connect, stall) = if watch {
@@ -353,7 +290,6 @@ fn tcp(address: &str, watch: bool) -> Result<(TcpStream, SocketHandle), Failure>
     for addr in addrs {
         if let Ok(stream) = TcpStream::connect_timeout(&addr, connect) {
             let _ = stream.set_nodelay(true);
-            // The timeouts belong to the socket: they apply to both clones.
             stream
                 .set_read_timeout(Some(stall))
                 .and_then(|()| stream.set_write_timeout(Some(stall)))
@@ -368,10 +304,6 @@ fn tcp(address: &str, watch: bool) -> Result<(TcpStream, SocketHandle), Failure>
     Err(unreachable(address))
 }
 
-/// The streams of a new connection. A TCP connection runs inside TLS 1.3: the client
-/// reads the [`ServerProof`] and runs `check` on it before it gives the streams, so this
-/// Mac sends no frame to a server whose key `check` refuses. A TCP connection is
-/// [`Watched`] if `watch` is set; else it fails after [`PROBE_TIMEOUT`] without progress.
 fn streams(
     endpoint: &Endpoint,
     watch: bool,
@@ -381,9 +313,6 @@ fn streams(
         Endpoint::Socket(path) => {
             let stream = UnixStream::connect(path)
                 .map_err(|e| Failure::Unreachable(format!("{}: {e}", path.display())))?;
-            // The server of this Mac runs as this user. A process of another user that
-            // listens at the path of the socket first is not the server: this Mac sends
-            // it nothing.
             if !ryn_protocol::local::peer_is_this_user(&stream) {
                 return Err(Failure::Unreachable(text!(
                     "client-socket-of-another-user",
@@ -443,8 +372,6 @@ fn streams(
     }
 }
 
-/// True if an error of the TLS handshake says that the other device answered with bytes
-/// that are not TLS, for example the web page of the portal of a hotel network.
 fn not_tls(error: &io::Error) -> bool {
     error
         .get_ref()
@@ -452,21 +379,16 @@ fn not_tls(error: &io::Error) -> bool {
         .is_some_and(|inner| matches!(inner, rustls::Error::InvalidMessage(_)))
 }
 
-/// A connection that ended in the handshake: the network lost it. The words of the system
-/// ("Connection reset by peer") do not tell the user more.
 fn io_failure(_: io::Error) -> Failure {
     Failure::Unreachable(Fault::NetworkLost.message())
 }
 
-/// The pinned key of a server: the public key that this Mac checks at each connection
-/// to it, and the name of the server for the message of a refused key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pinned {
     pub key: PublicKey,
     pub name: String,
 }
 
-/// The key of this Mac for one server, with the pinned key of that server.
 #[derive(Debug, Clone)]
 pub struct PairedKey {
     pub server_id: String,
@@ -474,8 +396,6 @@ pub struct PairedKey {
     pub pinned: Pinned,
 }
 
-/// A request to pair that waits: its pairing number, and the key of the server that
-/// took it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
     pub number: String,
@@ -483,8 +403,6 @@ pub struct Asked {
     pub pinned: Pinned,
 }
 
-/// A check before [`Hello`] that refuses a server whose ID has a pinned key, if the
-/// server shows another key. `pins` gives the pinned key of a server ID.
 pub fn pin_check(
     pins: &dyn Fn(&str) -> Option<Pinned>,
 ) -> impl Fn(&ServerProof, bool) -> Result<(), Failure> + '_ {
@@ -496,8 +414,6 @@ pub fn pin_check(
     }
 }
 
-/// A check before [`Hello`] that lets only the server `server_id` with the key `pinned`
-/// in, with the message `message` for any other server.
 pub fn only(
     server_id: &str,
     pinned: &Pinned,
@@ -536,18 +452,13 @@ fn greet(
         build: ryn_core::updates::build().to_owned(),
     };
     write_frame(&mut write, &hello, &[]).map_err(io_failure)?;
-    // The greeting comes before any pairing: a frame of the handshake, with no body.
     let (mut greeting, _) = read_handshake_frame::<Greeting>(&mut read).map_err(io_failure)?;
-    // The name of the server is a text that the user sees: the clean text rule
-    // applies. A name of only the characters that the rule removes gives the ID.
     greeting.server_name = ryn_parse::clean::clean_value(&greeting.server_name)
         .unwrap_or_else(|| greeting.server_id.clone());
     let same_id = key
         .as_ref()
         .is_none_or(|key| key.proof.server_id == greeting.server_id);
-    // `local` lets a Mac in without a key: the server of this Mac sends it only on its
-    // Unix socket, to the same user. A device that sends it over TCP is not Readwyn
-    // server, and gets no opening.
+    // `local` lets a Mac in without a key: a server sends it only on its Unix socket.
     let local_over_tcp = greeting.local && matches!(endpoint, Endpoint::Tcp(_));
     if !plain_server_id(&greeting.server_id) || !same_id || local_over_tcp {
         return Err(not_readwyn(&endpoint.address()));
@@ -555,21 +466,10 @@ fn greet(
     Ok((read, write, greeting, key))
 }
 
-/// The longest server ID that this Mac accepts in a greeting. A server ID is the device
-/// ID of the server's Mac: 32 hex digits (`ryn_core::config::device_id`). The limit
-/// leaves room for an ID of another form, and keeps the ID short in the Keychain names,
-/// `connection.json`, and the folders of `Offline/` and `Remote/`.
-/// The rule has one home, `ryn_protocol::wire::plain_id`, which the server also applies
-/// to the ID of a Mac that pairs.
+/// The longest server ID of a greeting. A device ID has 32 hex digits.
 #[cfg(test)]
 const MAX_SERVER_ID: usize = ryn_protocol::wire::MAX_ID;
 
-/// True if `id` can be the server ID of a greeting: 1 to `wire::MAX_ID` lower-case
-/// ASCII letters, digits, '-', or '_'. The ID goes into the Keychain name of the key and
-/// into paths of this Mac, so an ID with '/', '.', or another character is refused before
-/// this Mac uses it. An upper-case letter is refused too: on a volume that ignores letter
-/// case, the ID of a paired server in upper case would name the folders of that server in
-/// `Offline/` and `Remote/`, without its pin.
 fn plain_server_id(id: &str) -> bool {
     ryn_protocol::wire::plain_id(id)
 }
@@ -582,8 +482,6 @@ fn admission_failure(admission: Admission, greeting: &Greeting, address: &str) -
         },
         Admission::Refused { status, message } => Failure::Refused {
             status,
-            // The message of the other server is a text that the user sees, on one line:
-            // the clean text rule.
             message: ryn_api::system::of_this_device(ryn_parse::clean::clean_text(&message)),
             server_id: greeting.server_id.clone(),
             server_name: greeting.server_name.clone(),
@@ -633,10 +531,6 @@ fn step(
 }
 
 impl Link {
-    /// Opens a connection: through the Unix socket without a key, or through TCP with the
-    /// key that this Mac made when it paired. Over TCP with `key`, the server must show
-    /// the server ID and the pinned key of `key`; else the connection fails before this
-    /// Mac sends [`Hello`] ("This is not the … that this Mac paired with.").
     pub fn open(
         endpoint: &Endpoint,
         identity: &Identity,
@@ -687,7 +581,6 @@ impl Link {
                 MacStatus::Other => {
                     text!("client-bad-answer", name = greeting.server_name.as_str())
                 }
-                // Unknown, or paired while this Mac has no key for the server.
                 MacStatus::Unknown | MacStatus::Paired => {
                     return Err(Failure::NeedsPairing {
                         server_id: greeting.server_id,
@@ -708,10 +601,6 @@ impl Link {
         admit(read, write, greeting, &opening, &address)
     }
 
-    /// Pairs with the code that the server shows, with the new key `key`: CPace keyed by
-    /// the code, with the TLS exporter as its session identifier. `pins` gives the pinned
-    /// key of a server ID: a server whose ID has a pinned key must show that key. Gives the
-    /// link and the key of the server to pin.
     pub fn pair_with_code(
         endpoint: &Endpoint,
         identity: &Identity,
@@ -766,8 +655,6 @@ impl Link {
             other => return Err(admission_failure(other, &greeting, &address)),
         };
         if !proven {
-            // The other end knows no code of this pairing, or is not the server that
-            // signed the TLS channel: this Mac sends it no key.
             return Err(Failure::Refused {
                 status: MacStatus::Unknown,
                 message: text!(
@@ -803,10 +690,6 @@ impl Link {
         Ok((link, pinned))
     }
 
-    /// Asks the owner of the server to allow this Mac with the new key `key`. The answer
-    /// is [`Failure::Waiting`] with the pairing number if the request was made: the commit
-    /// and reveal of the pairing gives the number. `pins` gives the pinned key of a server
-    /// ID, as for [`Link::pair_with_code`].
     pub fn ask_to_pair(
         endpoint: &Endpoint,
         identity: &Identity,
@@ -876,8 +759,6 @@ impl Link {
         Ok((failure, asked))
     }
 
-    /// What the server knows about this Mac, without logging in. `check` runs on the key
-    /// of the server before this Mac sends [`Hello`] ([`pin_check`], [`only`]).
     pub fn status(
         endpoint: &Endpoint,
         identity: &Identity,
@@ -886,18 +767,13 @@ impl Link {
         greet(endpoint, identity, true, check).map(|(_, _, greeting, _)| greeting)
     }
 
-    /// Sends one call and reads its answer, whose value stays JSON text ([`RawReply`]).
     pub fn call(&mut self, call: &Call, body: &[u8]) -> Result<(RawReply, Vec<u8>), CallError> {
-        // A write that fails leaves the frame incomplete: the server reads whole frames
-        // only.
         write_frame(&mut self.write, call, body).map_err(CallError::NotSent)?;
         read_frame(&mut self.read).map_err(CallError::NoAnswer)
     }
 
-    /// Sends one call and reads its answer, as [`Link::call`], but an answer whose body
-    /// is announced longer than `max_body` bytes fails with `InvalidData` before this Mac
-    /// reads a byte of the body. The rest of that answer stays on the stream, so the
-    /// connection must not be used again.
+    /// After a body over the limit, do not use the connection again: the rest of the answer is
+    /// still on the stream.
     pub fn call_within(
         &mut self,
         call: &Call,
@@ -908,8 +784,6 @@ impl Link {
         read_frame_with_body_limit(&mut self.read, max_body).map_err(CallError::NoAnswer)
     }
 
-    /// True if the server closed this idle connection (or sent something that no call
-    /// asked for): a call on it would fail after it went out. The check reads nothing.
     pub fn closed(&self) -> bool {
         if !self.read.buffer().is_empty() {
             return true;
@@ -918,27 +792,20 @@ impl Link {
     }
 }
 
-/// How many connections a pool keeps open to one server at most: well under the
-/// handshakes that a server lets one address have waiting (32,
-/// `MAX_HANDSHAKES_PER_ADDRESS` of `ryn-server`). A call over the limit waits for a free
-/// connection. A check of a stalled call and the check of the connection open one short
-/// connection each outside that count.
+/// The most open connections to one server: well under the 32 waiting handshakes that it lets one
+/// address have (`MAX_HANDSHAKES_PER_ADDRESS`).
 const MAX_CONNECTIONS: usize = 16;
 
-/// Open connections to one server, for calls from several threads at once.
 pub struct Pool {
     endpoint: Endpoint,
     identity: Identity,
     key: Option<PairedKey>,
     idle: Mutex<Vec<Link>>,
     welcome: Mutex<Option<Welcome>>,
-    /// The calls that run now, each on its own connection: at most
-    /// [`MAX_CONNECTIONS`].
     busy: Mutex<usize>,
     free: Condvar,
 }
 
-/// A call's right to a connection of a [`Pool`]; it frees it when dropped.
 struct Slot<'a>(&'a Pool);
 
 impl Drop for Slot<'_> {
@@ -961,7 +828,6 @@ impl Pool {
         }
     }
 
-    /// Waits for a free connection.
     fn slot(&self) -> Slot<'_> {
         let mut busy = self.busy.lock();
         while *busy >= MAX_CONNECTIONS {
@@ -987,38 +853,24 @@ impl Pool {
         &self.endpoint
     }
 
-    /// The welcome of the last connection that opened.
     pub fn welcome(&self) -> Option<Welcome> {
         self.welcome.lock().clone()
     }
 
-    /// Opens a new connection now.
     pub fn open(&self) -> Result<Link, Failure> {
         let link = Link::open(&self.endpoint, &self.identity, self.key.as_ref())?;
         *self.welcome.lock() = Some(link.welcome.clone());
         Ok(link)
     }
 
-    /// Closes the idle connections.
     pub fn close(&self) {
         self.idle.lock().clear();
     }
 
-    /// Sends a call on an idle connection, or a new one. Before a call, the pool drops an
-    /// idle connection that the server closed. A call whose write failed goes again on a new
-    /// connection. A call that went out on a connection is not sent again when no answer
-    /// comes: it fails with a network error (`fault-network-lost`), because the server may
-    /// have done it. After a network error of the server on a
-    /// connection that the pool kept, the call goes again on a new connection, except a call
-    /// with the mark [`ryn_api::ErrorMark::LibrariesClosed`]: it may have done a part of its
-    /// work.
     pub fn call_raw(&self, call: &Call, body: &[u8]) -> ApiResult<(Box<RawValue>, Vec<u8>)> {
         self.call_raw_limited(call, body, None)
     }
 
-    /// Sends a call as [`Pool::call_raw`], but an answer whose body is announced longer
-    /// than `max_body` bytes fails before this Mac reads the body, and its connection
-    /// closes.
     pub fn call_raw_within(
         &self,
         call: &Call,
@@ -1028,18 +880,13 @@ impl Pool {
         self.call_raw_limited(call, body, Some(max_body))
     }
 
-    /// Sends a call: with `max_body`, as [`Pool::call_raw_within`]; without it, with the
-    /// body limit of the protocol, as [`Pool::call_raw`].
     fn call_raw_limited(
         &self,
         call: &Call,
         body: &[u8],
         max_body: Option<u64>,
     ) -> ApiResult<(Box<RawValue>, Vec<u8>)> {
-        // At most MAX_CONNECTIONS calls at once, so at most as many connections: the
-        // idle ones are those of calls that ended.
         let _slot = self.slot();
-        // An idle connection that the server closed meanwhile goes before the call.
         let reused = loop {
             match self.idle.lock().pop() {
                 Some(link) if link.closed() => continue,
@@ -1056,9 +903,6 @@ impl Pool {
                 None => link.call(call, body),
             };
             match answer {
-                // The server stopped since this connection opened: it may run again. A call
-                // that ran until the server gave up the libraries may have done a part of
-                // its work: it goes no second time.
                 Ok((RawReply::Err(error), _))
                     if error.kind == ErrorKind::Network
                         && error.mark != Some(ryn_api::ErrorMark::LibrariesClosed)
@@ -1082,9 +926,6 @@ impl Pool {
                     }
                     return result;
                 }
-                // A call that went out goes no second time: the server may have done it
-                // (a highlight, a status), and only its answer was lost. A call that did
-                // not go out whole goes on a new connection.
                 Err(CallError::NotSent(_)) if !fresh => {
                     link = self.open().map_err(Failure::into_error)?;
                     fresh = true;
@@ -1092,14 +933,12 @@ impl Pool {
                 Err(error) => {
                     let error = error.io();
                     if error.kind() == io::ErrorKind::TimedOut {
-                        // The other idle connections go to the same Mac: each would
-                        // wait for the check again.
+                        // The other idle connections go to the same Mac: each would wait for the
+                        // check again.
                         self.close();
                     }
-                    // The server closes the connections of a Mac that it removed, or when
-                    // Readwyn server turns off. A reused connection that it closed just
-                    // before the call ends without an answer. The call does not go again, but
-                    // a new handshake tells this Mac whether the server still lets it in.
+                    // The server closes the connections of a Mac that it removed. Only a new
+                    // handshake tells if it still lets this Mac in.
                     let closed = matches!(
                         error.kind(),
                         io::ErrorKind::UnexpectedEof
@@ -1114,30 +953,21 @@ impl Pool {
                             Err(refused) => return Err(refused.into_error()),
                         }
                     }
-                    // The words of the system ("Connection reset by peer") do not tell the
-                    // user more than the message of the fault.
                     return Err(Fault::NetworkLost.error());
                 }
             }
         }
     }
 
-    /// Sends a call whose answer is a value without a body: an answer that announces a
-    /// body fails before this Mac reads it.
     pub fn call<T: DeserializeOwned>(&self, call: Call) -> ApiResult<T> {
         let (value, _) = self.call_raw_within(&call, &[], 0)?;
         self.read_answer(value.get())
     }
 
-    /// The value of an answer whose JSON is `json`. An answer that this version cannot read
-    /// gives [`Pool::bad_answer`].
     pub fn read_answer<T: DeserializeOwned>(&self, json: &str) -> ApiResult<T> {
         serde_json::from_str(json).map_err(|error| self.bad_answer(&error))
     }
 
-    /// The error of an answer of the server that this version cannot read, for example an
-    /// answer of a newer version. The user reads the name of the server; the words of the
-    /// parser (`error`) go to the log of the app.
     pub fn bad_answer(&self, error: &dyn std::fmt::Display) -> ApiError {
         let name = self
             .welcome()
@@ -1165,7 +995,6 @@ mod conn_socket_peer_and_body_limit_tests;
 #[path = "conn_stall_check_needs_the_pinned_key_tests.rs"]
 mod conn_stall_check_needs_the_pinned_key_tests;
 
-/// The fake servers of the unit tests: TLS and a `ServerProof` with one key.
 #[cfg(test)]
 #[path = "conn_fake_tests.rs"]
 pub(crate) mod fake;

@@ -1,20 +1,9 @@
-//! A folder of a device that does not read is a fault of the device, never a folder
-//! without the name. A write, a removal, and a checked read stop with the fault; only the
-//! lenient lookups take the folder as empty. The fault is a folder of `test_faults`: root
-//! reads a folder without permission.
-
 use super::*;
 
-/// A book of the device in another letter case. A file system that compares names byte for
-/// byte (ext4) finds it only in the names of its folder. A file system that folds the
-/// letter case (APFS, NTFS) finds it at its joined path, and so needs no read of the folder.
 const OTHER_CASE: &str = "documents/Dune.mobi";
 
-/// A book that is not on the device. Only the names of its folder tell it, on every file
-/// system.
 const NOT_THERE: &str = "documents/Emma.mobi";
 
-/// A device with the book `documents/dune.mobi` and the folder `documents`.
 fn device() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let documents = root.path().join("documents");
@@ -28,15 +17,11 @@ fn is_fault(error: &DeviceError) -> bool {
     error.fault().is_some()
 }
 
-/// The joined path of [`OTHER_CASE`] if the file system of the device finds the book there
-/// (it folds the letter case), else `None`. Read it before the fault.
 fn found_at_joined_path(root: &Path) -> Option<PathBuf> {
     let joined = root.join(OTHER_CASE);
     joined.is_file().then_some(joined)
 }
 
-/// Checks a lookup of [`OTHER_CASE`] in the folder that does not read: the fault, or the
-/// book at its joined path on a file system that folds the letter case. Never a miss.
 fn assert_fault_or_joined(result: Result<Option<PathBuf>, DeviceError>, joined: &Option<PathBuf>) {
     match joined {
         Some(joined) => assert_eq!(result.unwrap(), Some(joined.clone())),
@@ -74,7 +59,6 @@ fn a_checked_lookup_stops_when_the_folder_does_not_read() {
     );
     let _fault = test_faults::fail_reads_of(&documents);
     for path in [OTHER_CASE, NOT_THERE] {
-        // The names that the volume stores come only from the folder, on every file system.
         let mut finder = FileFinder::new();
         assert!(is_fault(
             &finder.stored_checked(root.path(), path).unwrap_err()
@@ -88,7 +72,6 @@ fn a_checked_lookup_stops_when_the_folder_does_not_read() {
         &finder.find_checked(root.path(), NOT_THERE).unwrap_err()
     ));
     assert_fault_or_joined(finder.find_checked(root.path(), OTHER_CASE), &joined);
-    // The lenient lookups take the folder as one without the file, as before.
     for path in [OTHER_CASE, NOT_THERE] {
         assert_eq!(finder.stored(root.path(), path), None);
     }
@@ -122,7 +105,6 @@ fn the_files_beside_a_book_stop_when_the_folder_does_not_read() {
     assert!(is_fault(
         &folders.beside_checked(&book, &is_book, &mbp).unwrap_err()
     ));
-    // The lenient form finds nothing, as before.
     assert!(folders.all_beside(&book, &is_book, &mbp).is_empty());
 }
 

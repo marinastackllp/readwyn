@@ -1,6 +1,5 @@
 use super::*;
 
-/// A dictionary with entries for some words. Every word is a term.
 struct Fake {
     name: &'static str,
     words: &'static [&'static str],
@@ -112,12 +111,10 @@ fn a_lookup_opens_on_the_first_dictionary_in_the_order_that_has_the_word() {
     let lookup = d.look_up(text, 5).unwrap();
     assert_eq!(lookup.source, "macOS Dictionary");
     assert_eq!(lookup.sources, ["macOS Dictionary", "Downloaded"]);
-    // The first has no entry for "Casaubon": the next dictionary in the order has.
     let lookup = d.look_up(text, 14).unwrap();
     assert_eq!(lookup.source, "Downloaded");
     assert_eq!(lookup.sources, ["Downloaded", "macOS Dictionary"]);
     assert!(lookup.readings[0].entry.is_some());
-    // No available dictionary has "Dorothea": the lookup shows the first.
     let lookup = d.look_up(text, 26).unwrap();
     assert_eq!(lookup.source, "macOS Dictionary");
     assert!(lookup.readings[0].entry.is_none());

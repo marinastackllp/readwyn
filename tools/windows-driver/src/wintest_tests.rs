@@ -54,7 +54,6 @@ fn the_runner_goes_on_after_a_restart_and_reports_what_did_not_pass() {
         "{script}"
     );
     assert!(script.contains("WorkingDirectory = $package"), "{script}");
-    // The binaries find the private files of the tree (the test books) by this variable.
     assert!(
         script.contains(r"$env:READWYN_PRIVATE = 'C:\work\readwyn-private\0123'"),
         "{script}"
@@ -64,7 +63,6 @@ fn the_runner_goes_on_after_a_restart_and_reports_what_did_not_pass() {
         script.contains(&format!("WaitForExit({})", LIMIT_MINUTES * 60 * 1000)),
         "{script}"
     );
-    // A result goes to the file before the next binary starts.
     let add = script
         .find("Add-Content -Path $results -Value \"$label`t$status\"")
         .unwrap_or(usize::MAX);
@@ -88,9 +86,6 @@ fn the_label_is_the_file_name_without_exe() {
     );
 }
 
-/// `window` and `capture` of `ryn-ui` only print a skip line without their variables, and
-/// `capture` runs `capture` itself: a test run leaves them out. A target of the same name
-/// in another package stays.
 #[test]
 fn the_plan_leaves_out_the_window_tests_of_ryn_ui() {
     let ui = "/work/readwyn/crates/ryn-ui";
@@ -113,13 +108,11 @@ fn the_plan_leaves_out_the_window_tests_of_ryn_ui() {
 fn a_run_sets_require_all_and_writes_a_block_for_each_binary() {
     let script = runner_script(&[], "4", "");
     assert!(script.contains("$env:RYN_REQUIRE_ALL = \"1\""), "{script}");
-    // The result of a binary is its exit code, not a judgment of the script.
     assert!(script.contains("$status = \"$($p.ExitCode)\""), "{script}");
     assert!(script.contains(&format!("\"{BLOCK}$label\"")), "{script}");
     assert!(script.contains("\"EXIT:$status\""), "{script}");
     assert!(script.contains("skipped: "), "{script}");
     assert!(script.contains(VERDICT), "{script}");
-    // The human summary stays.
     assert!(script.contains("tests: $passed passed"), "{script}");
 }
 

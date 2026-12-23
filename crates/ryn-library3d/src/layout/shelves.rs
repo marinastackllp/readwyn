@@ -1,6 +1,3 @@
-//! Puts the books of the shelf order on shelves. The functions take shelves in reading
-//! order and give the place of each book: its shelf, its x along the shelf, and its lean.
-
 use std::ops::Range;
 
 use crate::capacity::{FILL, SHELF_LENGTH, footprint};
@@ -8,7 +5,6 @@ use crate::physical::{BookSize, ShelfJitter};
 
 use super::bay::{BAY_WIDTH, SIDE};
 
-/// The thickness of a bookend, with its gap.
 pub const BOOKEND: f64 = 0.014;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -17,7 +13,6 @@ pub struct ShelfRef {
     pub shelf: usize,
 }
 
-/// What the packing needs of one book.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Item {
     pub size: BookSize,
@@ -27,32 +22,27 @@ pub(crate) struct Item {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Placed {
     pub shelf: ShelfRef,
-    /// The middle of the footprint of the book, in bay-local x.
     pub x: f64,
     pub lean: f64,
     pub tight: bool,
 }
 
-/// A run of the shelf order that is one section, with the text of its label.
 #[derive(Debug, Clone)]
 pub(crate) struct SectionRun {
     pub text: String,
     pub range: Range<usize>,
 }
 
-/// A section as placed: its label and its books.
 #[derive(Debug, Clone)]
 pub(crate) struct PlacedSection {
     pub text: String,
     pub range: Range<usize>,
 }
 
-/// The length of shelf that a list of books takes with a small lean and an average gap.
 pub(crate) fn shelf_length(items: &[Item]) -> f64 {
     items.iter().map(|i| footprint(&i.size)).sum()
 }
 
-/// The whole shelves that a section takes, filled to `fill` of their length.
 pub(crate) fn section_shelves(items: &[Item], fill: f64) -> usize {
     ((shelf_length(items) / (SHELF_LENGTH * fill)) - 1e-9)
         .ceil()
@@ -65,7 +55,6 @@ fn tight_footprint(size: &BookSize) -> f64 {
     size.thickness + size.height * 0.5f64.to_radians().sin() + 0.0009
 }
 
-/// The place of one book whose free space starts at `cursor`, and the length it takes.
 fn place(item: &Item, shelf: ShelfRef, cursor: f64, tight: bool) -> (Placed, f64) {
     let lean = item.jitter.lean(tight);
     let footprint = item.size.thickness + item.size.height * lean.sin().abs();
@@ -84,19 +73,10 @@ fn place(item: &Item, shelf: ShelfRef, cursor: f64, tight: bool) -> (Placed, f64
 #[derive(Debug, Clone)]
 pub(crate) struct NookPacking {
     pub placed: Vec<Placed>,
-    /// The bookend after each section that has room for one: the shelf and the x of its
-    /// upright.
     pub bookends: Vec<(ShelfRef, f64)>,
-    /// The label of each section: the shelf, the x of its middle, the text.
     pub labels: Vec<(ShelfRef, f64, String)>,
 }
 
-/// The nook: each section shares a shelf with the one before it if it fits there with its
-/// spare space (25 % of its length, at least 7 cm); else it starts on the next shelf. A
-/// section longer than the rest of its shelf runs on to the next shelf. A tight layout
-/// (a nook that is nearly full) gives each section 1.2 cm of spare space, starts a
-/// section on the same shelf when its first book fits, and lets the books stand almost
-/// straight. `None` if the books do not fit.
 fn layout_nook(
     items: &[Item],
     sections: &[SectionRun],
@@ -165,8 +145,6 @@ fn layout_nook(
     })
 }
 
-/// The nook layout, tight if the books do not fit with the full spare space. `None` if
-/// they do not fit even then.
 pub(crate) fn pack_nook(
     items: &[Item],
     sections: &[SectionRun],
@@ -176,9 +154,6 @@ pub(crate) fn pack_nook(
         .or_else(|| layout_nook(items, sections, shelves, true))
 }
 
-/// A section on its own run of shelves. The books spread evenly over the shelves, so that
-/// each shelf keeps some room; the last shelf is about half full: the spare space at the
-/// end of the section.
 pub(crate) fn layout_run(items: &[Item], shelves: &[ShelfRef], out: &mut Vec<Placed>) {
     let total = shelf_length(items);
     let n = shelves.len();
@@ -204,8 +179,6 @@ pub(crate) fn layout_run(items: &[Item], shelves: &[ShelfRef], out: &mut Vec<Pla
     }
 }
 
-/// Sections that take whole shelves: each starts on a new shelf and spreads its books
-/// over its shelves ([`layout_run`]). `None` if the shelves run out.
 pub(crate) fn layout_shelf_sections(
     items: &[Item],
     sections: &[SectionRun],
@@ -231,7 +204,6 @@ pub(crate) fn layout_shelf_sections(
     Some((placed, parts))
 }
 
-/// The shelves of `bays` in reading order: bay by bay, each from the top shelf down.
 pub(crate) fn top_down(bays: impl IntoIterator<Item = (usize, usize)>) -> Vec<ShelfRef> {
     bays.into_iter()
         .flat_map(|(bay, shelves)| (0..shelves).rev().map(move |shelf| ShelfRef { bay, shelf }))

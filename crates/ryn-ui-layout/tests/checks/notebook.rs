@@ -1,9 +1,3 @@
-//! The notebook and its Words view: long titles, headwords, and terms stay in the
-//! column.
-//!
-//! The keyboard and a screen reader in the notebook: its views, the highlights, and My
-//! Words.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -26,7 +20,6 @@ fn fake_with_highlights() -> Fake {
     let mut row = row(1, LONG_TITLE, &["Kazuo Ishiguro"]);
     row.highlights = 2;
     let mut detail = detail(row);
-    // With a page, this copy of the book has the highlights: they show by chapter.
     detail.annotations = vec![
         highlight("a", &"A chapter title that goes on and on, ".repeat(4)),
         highlight("b", "Short"),
@@ -63,9 +56,6 @@ fn a_long_book_title_stays_in_the_book_list_and_the_header_in_the_column() {
     assert!(label.right() <= column.right(), "{label:?} in {column:?}");
 }
 
-/// 600 books with highlights: the book list builds only the books in view. A row keeps
-/// the width of the column less its padding and border, the pitch of 63 px (a row of
-/// 61 px and a gap of 2 px), and 12 px of padding at the top.
 #[test]
 fn a_long_book_list_builds_only_the_rows_in_view() {
     let mut cx = TestAppContext::single();
@@ -100,7 +90,6 @@ fn a_long_book_list_builds_only_the_rows_in_view() {
             && first.bottom() <= books.bottom(),
         "{first:?} in {books:?}"
     );
-    // 12 px of padding at each side and the border of 1 px at the right.
     assert!(
         (f(first.size.width) - (f(books.size.width) - 25.)).abs() < 0.5,
         "{first:?} in {books:?}"
@@ -118,7 +107,6 @@ fn a_long_book_list_builds_only_the_rows_in_view() {
     );
 
     let top = f(books.top());
-    // A row stays until it leaves the column: the last 6 px of the first row show here.
     scroll_books(vcx, books, 69.);
     let first = bounds(vcx, "notebook-book 1");
     assert!(
@@ -126,7 +114,6 @@ fn a_long_book_list_builds_only_the_rows_in_view() {
         "{first:?}"
     );
 
-    // The column ends 12 px under the last row, as in a plain scroll container.
     scroll_books(vcx, books, 63. * 600.);
     let last = bounds(vcx, "notebook-book 600");
     assert!(
@@ -248,7 +235,6 @@ fn a_long_headword_and_term_stay_in_the_words_column_with_the_date_visible() {
         .expect("the date is drawn");
     let count = bounds(vcx, "words-count");
     assert!(head.right() <= column.right(), "{head:?} in {column:?}");
-    // Clear of the caret: 20 px at the right of the head.
     assert!(
         f(headword.right()) <= f(head.right()) - 20.,
         "{headword:?} in {head:?}"
@@ -257,14 +243,11 @@ fn a_long_headword_and_term_stay_in_the_words_column_with_the_date_visible() {
     assert!(count.right() <= column.right(), "{count:?} in {column:?}");
 }
 
-/// `NotebookEdit.dc.html`: after a delete, with its Undo toast, the note editor of
-/// another highlight and its quote keep the width of the column.
 #[test]
 fn after_a_delete_the_note_editor_keeps_the_width_of_the_column() {
     let mut cx = TestAppContext::single();
     let fake = fake_with_highlights();
     for detail in fake.details.lock().unwrap().iter_mut() {
-        // Two highlights that this copy does not have ("Not found in this copy").
         for id in ["c", "d"] {
             let mut lost = highlight(id, "");
             lost.chapter_title = None;
@@ -304,9 +287,6 @@ fn after_a_delete_the_note_editor_keeps_the_width_of_the_column() {
     );
 }
 
-/// `NotebookEdit.dc.html`: the toast of a delete keeps its Undo after the highlights load
-/// again and after the note editor of another highlight opens. A call that ends while the
-/// toast shows, and gives no message of its own, does not make the toast a new one.
 #[test]
 fn the_toast_of_a_delete_keeps_its_undo_after_the_reload_and_another_editor() {
     let mut cx = TestAppContext::single();
@@ -358,8 +338,6 @@ fn building_the_highlights_again_keeps_the_open_note_editor_the_context_and_the_
         editor.update(cx, |input, cx| input.set_text("Not saved yet.", cx));
         v.hover_highlight(Some(1), cx);
     });
-    // The dialog of the same book builds again, as after a load of its details or a save
-    // of another note.
     update(&view, vcx, |v, w, cx| {
         v.set_book_tab(BookTab::Highlights, w, cx)
     });
@@ -371,8 +349,6 @@ fn building_the_highlights_again_keeps_the_open_note_editor_the_context_and_the_
     bounds(vcx, "highlight-context");
 }
 
-/// An empty My Words shows no books column: the page takes the full width
-/// (`NotebookWordsEmpty.dc.html`). With words, the column comes back.
 #[test]
 fn an_empty_my_words_has_no_books_column() {
     let mut cx = TestAppContext::single();
@@ -387,8 +363,6 @@ fn an_empty_my_words_has_no_books_column() {
         v.go(Screen::Notebook, cx);
         v.set_notebook_view(NotebookView::Words, cx);
     });
-    // `debug_bounds` keeps the bounds of the books column from the frames before the words
-    // loaded: the place of the page proves that the column is gone.
     let page = bounds(vcx, "notebook-page");
     let empty = view.read_with(vcx, |v, _| {
         v.state
@@ -409,9 +383,6 @@ fn an_empty_my_words_has_no_books_column() {
     );
 }
 
-// An empty My Words (NotebookWordsEmpty.dc.html).
-/// My Words without a word says that the words of an e-reader come with a sync, and "Go to
-/// Sync" opens the Sync page. The focus does not move to it by itself.
 #[test]
 fn an_empty_my_words_points_to_the_sync_page() {
     let mut cx = TestAppContext::single();
@@ -437,8 +408,6 @@ fn an_empty_my_words_points_to_the_sync_page() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Sync);
 }
 
-/// Two books, each with one saved word: "forlorn" from
-/// Great Expectations and "melancholy" from Walden. No dictionary has an entry.
 fn two_saved_words() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Great Expectations", &["Charles Dickens"])),
@@ -475,7 +444,6 @@ fn two_saved_words() -> Fake {
     fake
 }
 
-/// The Notebook, in the view My Words if `words`, with the tree for screen readers.
 fn open_notebook(
     cx: &mut TestAppContext,
     words: bool,
@@ -492,7 +460,6 @@ fn open_notebook(
     (view, vcx)
 }
 
-/// The Notebook with the highlights of `fake`, with the tree for screen readers.
 fn open_highlights(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -504,7 +471,6 @@ fn open_highlights(
     (view, vcx)
 }
 
-/// Opens the note editor of the highlight "The log book" from its "Edit note".
 fn open_tea_editor(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     tab_to_highlight(vcx, "The log book");
     assert!(
@@ -519,9 +485,6 @@ fn open_tea_editor(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     );
 }
 
-/// The views "Highlights" and "My Words" are one tab stop: the tab that has the focus is
-/// the view that shows, and the arrow keys show the other view and take the focus with
-/// them.
 #[test]
 fn the_views_of_the_notebook_are_one_tab_stop_that_the_arrows_move() {
     let mut cx = TestAppContext::single();
@@ -572,7 +535,6 @@ fn the_views_of_the_notebook_are_one_tab_stop_that_the_arrows_move() {
     );
 }
 
-/// A word is a list item with its headword as its name, and "Remove" says its word.
 #[test]
 fn a_word_says_its_headword_and_its_remove_says_which_word() {
     let mut cx = TestAppContext::single();
@@ -594,8 +556,6 @@ fn a_word_says_its_headword_and_its_remove_says_which_word() {
     );
 }
 
-/// In My Words, Shift-Tab is the reverse of Tab: from the next word, it reaches the
-/// "Remove" of the word before, also while the focus is not in that word.
 #[test]
 fn shift_tab_from_a_word_reaches_the_remove_of_the_word_before() {
     let mut cx = TestAppContext::single();
@@ -611,8 +571,6 @@ fn shift_tab_from_a_word_reaches_the_remove_of_the_word_before() {
     );
 }
 
-/// After "Remove", the focus goes to the word in the place of the removed one, and a live
-/// status says which word went. The focus does not fall to the window.
 #[test]
 fn after_remove_the_focus_goes_to_a_word_and_a_live_status_says_which_word_went() {
     let mut cx = TestAppContext::single();
@@ -624,8 +582,6 @@ fn after_remove_the_focus_goes_to_a_word_and_a_live_status_says_which_word_went(
     );
     press(vcx, "enter");
     settle(vcx);
-    // The fake removes the terms (`Fake::removed_words`): "melancholy" takes the place of
-    // "forlorn".
     assert_eq!(
         focused(vcx),
         Some((Role::ListItem, "melancholy".to_owned())),
@@ -639,8 +595,6 @@ fn after_remove_the_focus_goes_to_a_word_and_a_live_status_says_which_word_went(
     );
 }
 
-/// After a remove, the tab "My Words" counts the words that the view loaded, not the old
-/// count.
 #[test]
 fn the_tab_my_words_counts_the_words_that_show() {
     let mut cx = TestAppContext::single();
@@ -654,8 +608,6 @@ fn the_tab_my_words_counts_the_words_that_show() {
     assert_eq!(tab.as_deref(), Some("My Words 2"));
 }
 
-/// A highlight says its colour, its page in words, its note, and its place among the
-/// highlights. The first highlight also says the keys of the list.
 #[test]
 fn a_highlight_says_its_colour_its_page_its_note_and_its_place_in_the_list() {
     let mut cx = TestAppContext::single();
@@ -669,7 +621,6 @@ fn a_highlight_says_its_colour_its_page_its_note_and_its_place_in_the_list() {
              highlight to highlight, and Return goes to its actions."
         )
     );
-    // AccessKit counts the place from 0.
     assert_eq!(
         (node.position_in_set(), node.size_of_set()),
         (Some(0), Some(2))
@@ -683,8 +634,6 @@ fn a_highlight_says_its_colour_its_page_its_note_and_its_place_in_the_list() {
     );
 }
 
-/// Each action of a highlight says the start of its highlight, and "Delete highlight" says
-/// that the note goes too.
 #[test]
 fn the_actions_of_a_highlight_say_which_highlight_and_the_delete_says_its_note() {
     let mut cx = TestAppContext::single();
@@ -717,9 +666,6 @@ fn the_actions_of_a_highlight_say_which_highlight_and_the_delete_says_its_note()
     );
 }
 
-/// Opens the Notebook and presses, with a screen reader, the node of the row that starts
-/// with `row` and that `pick` takes by its name, while the row is at rest. True if the
-/// press deleted the highlight: the toast says the delete. `None` if `pick` takes no node.
 fn press_deletes(row: &str, pick: &dyn Fn(&str) -> bool) -> Option<bool> {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_highlights(&mut cx, highlights_fake());
@@ -737,13 +683,6 @@ fn press_deletes(row: &str, pick: &dyn Fn(&str) -> bool) -> Option<bool> {
     Some(said.is_some_and(|m| m.contains("deleted")))
 }
 
-/// A screen reader presses "Delete highlight" of a row at rest. The actions of the row are
-/// clear, and the page link of the row is drawn over them, but the link does not block the
-/// mouse: a click of the mouse there reaches the delete. The press deletes the highlight.
-/// A press of the row or of its note deletes nothing. Not checked here: a press
-/// of the page link, or of the clear "Add note" or "Edit note", deletes the highlight, as
-/// a click of the mouse there does (the clear actions under the link,
-/// `crates/ryn-ui/src/book/highlights.rs`).
 #[test]
 fn a_press_of_delete_on_a_row_at_rest_deletes_the_highlight_and_other_presses_do_not() {
     for row in ["Gulls", "The log book"] {
@@ -753,7 +692,6 @@ fn a_press_of_delete_on_a_row_at_rest_deletes_the_highlight_and_other_presses_do
             "the press of Delete highlight of {row:?} deletes it"
         );
     }
-    // The row has the name of its quote, and comes before the text of the quote.
     for (row, part) in [
         (
             "Gulls",
@@ -773,16 +711,11 @@ fn a_press_of_delete_on_a_row_at_rest_deletes_the_highlight_and_other_presses_do
     }
 }
 
-/// Shift-Tab is the reverse of Tab: from after the list, it reaches the actions of the last
-/// highlight, also while the focus is not in that highlight.
 #[test]
 fn shift_tab_from_after_the_list_reaches_the_actions_of_the_last_highlight() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_highlights(&mut cx, highlights_fake());
     tab_to_highlight(vcx, "Gulls");
-    // Each action names its highlight. No control comes after the list, so Tab after the
-    // last action goes round to the sidebar, whose stops are buttons too: the name, not
-    // the role, tells that the focus left the actions.
     assert!(
         press_until(vcx, "tab", 8, |_, n| !n.contains("Gulls settled on")),
         "Tab leaves the actions of the last highlight"
@@ -797,7 +730,6 @@ fn shift_tab_from_after_the_list_reaches_the_actions_of_the_last_highlight() {
     );
 }
 
-/// Escape closes the note editor without a save, and the focus goes back to the highlight.
 #[test]
 fn escape_closes_the_note_editor_and_the_focus_goes_back_to_the_highlight() {
     let mut cx = TestAppContext::single();
@@ -816,7 +748,6 @@ fn escape_closes_the_note_editor_and_the_focus_goes_back_to_the_highlight() {
     );
 }
 
-/// After Cancel, the focus goes back to the highlight, not to the window.
 #[test]
 fn cancel_gives_the_focus_back_to_the_highlight() {
     let mut cx = TestAppContext::single();
@@ -836,8 +767,6 @@ fn cancel_gives_the_focus_back_to_the_highlight() {
     );
 }
 
-/// After Save note, the focus goes back to the highlight, which says its note, and a live
-/// status says "Note saved.". The fake stores the note (`stored_highlights`).
 #[test]
 fn save_note_gives_the_focus_back_to_the_highlight_and_says_that_the_note_is_saved() {
     let mut cx = TestAppContext::single();
@@ -867,8 +796,6 @@ fn save_note_gives_the_focus_back_to_the_highlight_and_says_that_the_note_is_sav
     assert!(said.iter().any(|s| s == "Note saved."), "{said:?}");
 }
 
-/// After a delete, the focus goes to the highlight after it, and the toast says that the
-/// note went too. The fake deletes the highlight (`Fake::delete_highlight`).
 #[test]
 fn after_a_delete_the_focus_goes_to_the_next_highlight_and_the_toast_says_the_note() {
     let mut cx = TestAppContext::single();
@@ -894,8 +821,6 @@ fn after_a_delete_the_focus_goes_to_the_next_highlight_and_the_toast_says_the_no
     );
 }
 
-/// ↓ and ↑ move between the highlights, and the focus stays at the ends of the list.
-/// Without them, each highlight takes six Tab stops: its row and its five actions.
 #[test]
 fn the_arrow_keys_move_between_the_highlights() {
     let mut cx = TestAppContext::single();
@@ -939,7 +864,6 @@ fn return_on_a_highlight_gives_the_focus_to_its_first_action() {
     );
 }
 
-/// The Notebook on My Words, with the tree for screen readers.
 fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open_with(cx, two_saved_words());
     update(&view, vcx, |v, _, cx| {
@@ -950,8 +874,6 @@ fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     (view, vcx)
 }
 
-/// The words are a list of their own, so that Where Am I on a word says its place among the
-/// words.
 #[test]
 fn the_words_are_a_list_and_each_says_its_place() {
     let mut cx = TestAppContext::single();
@@ -962,7 +884,6 @@ fn the_words_are_a_list_and_each_says_its_place() {
     );
     let node = focused_node(vcx).expect("the focus");
     assert_eq!(node.role(), Role::ListItem);
-    // AccessKit counts the place from 0: the second of two.
     assert_eq!(
         (node.position_in_set(), node.size_of_set()),
         (Some(1), Some(2))
@@ -1000,8 +921,6 @@ fn the_arrow_keys_move_between_the_words() {
     assert_eq!(focused(vcx), Some((Role::ListItem, "forlorn".to_owned())));
 }
 
-/// Each book row of the Notebook is a toggle button, pressed while its book shows: the
-/// drawn choice alone says nothing to a screen reader.
 #[test]
 fn the_book_rows_of_the_notebook_say_which_one_is_chosen() {
     let mut cx = TestAppContext::single();
@@ -1017,7 +936,6 @@ fn the_book_rows_of_the_notebook_say_which_one_is_chosen() {
     assert_eq!(state("Walden"), Some(Toggled::False));
 }
 
-/// The menu of Export has a name. Without it, Orca says only "menu".
 #[test]
 fn the_export_menu_of_the_notebook_has_a_name() {
     let mut cx = TestAppContext::single();
@@ -1041,7 +959,6 @@ fn the_export_menu_of_the_notebook_has_a_name() {
     assert_eq!(menus, [Some(ryn_text::text!("notebook-export"))]);
 }
 
-/// A word says that a Remove button comes after it: its description says the key.
 #[test]
 fn a_word_says_that_tab_goes_to_its_remove_button() {
     let mut cx = TestAppContext::single();
@@ -1062,13 +979,10 @@ fn a_word_says_that_tab_goes_to_its_remove_button() {
     );
 }
 
-/// F1 in the Notebook says the keys of the Notebook, Remove among them, not the keys of the
-/// library.
 #[test]
 fn f1_in_the_notebook_says_the_keys_of_the_notebook() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, eliot_books());
-    // Return on Notebook of the sidebar: the tabs of the Notebook take the focus.
     update(&view, vcx, |v, window, cx| {
         v.open_place(Screen::Notebook, window, cx)
     });
@@ -1079,8 +993,6 @@ fn f1_in_the_notebook_says_the_keys_of_the_notebook() {
     assert!(!said.contains("opens the page of a book"), "{said:?}");
 }
 
-/// Return on Notebook of the sidebar gives the focus to the view that shows. Otherwise the
-/// reader needs seven Tabs through the sidebar to reach its views.
 #[test]
 fn return_on_notebook_of_the_sidebar_gives_the_focus_to_its_views() {
     let mut cx = TestAppContext::single();
@@ -1095,17 +1007,11 @@ fn return_on_notebook_of_the_sidebar_gives_the_focus_to_its_views() {
     );
 }
 
-/// The same on the Notebook.
 #[test]
 fn escape_on_the_notebook_shows_the_library() {
     escape_on_place_shows_the_library("Notebook");
 }
 
-/// A screen reader presses a control of a highlight at rest (no pointer, no focus in the
-/// row): the press does only the action of that control. The press of the page link
-/// "p. 2", "Add note", "Edit note", and "Show in book" keeps the highlight in the store;
-/// the press of "Delete highlight" deletes it. GPUI presses a control as a click at its middle
-/// (`Window::a11y_perform`), and the hidden actions of the row lie under the page link.
 #[test]
 fn a_press_of_a_control_of_a_highlight_at_rest_does_only_its_action() {
     let pressed = |control: &str| -> (Vec<String>, Vec<String>) {
@@ -1166,7 +1072,6 @@ fn a_press_of_a_control_of_a_highlight_at_rest_does_only_its_action() {
         presses,
         [
             (both.clone(), vec![]),
-            // "Gulls" is the highlight 1: its note editor opens.
             (both.clone(), vec!["1".to_owned()]),
             (both.clone(), vec!["0".to_owned()]),
             (both, vec![]),
@@ -1177,8 +1082,6 @@ fn a_press_of_a_control_of_a_highlight_at_rest_does_only_its_action() {
     );
 }
 
-/// The line with the book of a word is 20 px high, and the number of a sense has a column
-/// of 12 px with 8 px after it (`NotebookWords.dc.html`, `.wt` and `.full .s`).
 #[test]
 fn the_line_of_a_word_and_the_numbers_of_its_senses_are_those_of_the_board() {
     let mut cx = TestAppContext::single();

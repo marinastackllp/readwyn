@@ -1,26 +1,3 @@
-//! Writes synthetic fixtures to a folder.
-//!
-//! Usage:
-//! - `ryn-make-fixtures <folder>` writes the standard calibre library.
-//! - `ryn-make-fixtures --kobo <folder>` writes a Kobo device root that holds books of the
-//!   standard library, as calibre would have put them there.
-//! - `ryn-make-fixtures --structure-book <file>` writes the sample book of the structure of a
-//!   page (`ryn_fixtures::structure`), an EPUB 3. In the macOS VM, `tools/readwyn-vm deploy`
-//!   copies `/tmp/ryn-make-fixtures`: run `tart exec readwyn-vm /tmp/ryn-make-fixtures
-//!   --structure-book /tmp/structure.epub` and `tools/readwyn-vm check add-to "My library"
-//!   /tmp/structure.epub`. In a Linux VM, push the file and run `tools/readwyn-linux run
-//!   /tmp/readwyn /tmp/structure.epub`.
-//! - `ryn-make-fixtures --claims-books <folder>` writes the two sample books of the
-//!   accessibility claims (`ryn_fixtures::claims`): `with-claims.epub` and
-//!   `without-claims.epub`.
-//! - `ryn-make-fixtures --narration-book [--tone] [--aac | --mp3] <file>` writes the sample
-//!   book of read-along audio (`ryn_fixtures::narration`), an EPUB 3 with media overlays,
-//!   read by espeak-ng, or by a tone with `--tone` or without espeak-ng. Its audio is PCM
-//!   WAVE, or AAC in MP4 with `--aac`, or MP3 with `--mp3`. AAC needs `afconvert` (macOS),
-//!   and MP3 needs `lame`, for espeak-ng.
-//! - `ryn-make-fixtures --narration-audio <folder>` writes the tone of each chapter of that
-//!   book in AAC and in MP3: the files of `crates/ryn-fixtures/data/narration`.
-
 use std::path::{Path, PathBuf};
 
 use ryn_fixtures::calibre::standard_books;
@@ -33,7 +10,6 @@ fn kobo(folder: &Path) {
     let on_device = |id: i64| books.iter().find(|b| b.id == id).expect("a standard book");
     let mut device = Vec::new();
     let mut entries = Vec::new();
-    // Book ID, read status, percent, last read, time spent, rating.
     let reading = [
         (
             1,
@@ -57,8 +33,6 @@ fn kobo(folder: &Path) {
     ];
     for (id, status, percent, last_read, spent, rating) in reading {
         let book = on_device(id);
-        // calibre's default Kobo path: author sort/title - authors. Piranesi went over
-        // as a KEPUB.
         let extension = if id == 7 { "kepub.epub" } else { "epub" };
         let lpath = format!("{}/{}.{extension}", book.spec.authors[0], book.file_stem);
         let mut kobo = KoboBook::new(&lpath, &book.spec.title, &book.spec.authors[0]);
@@ -94,7 +68,6 @@ fn kobo(folder: &Path) {
             spice.created = "2025-04-02T08:00:00.000".to_owned();
             spice.start = Some(("kobo.1.2".into(), 0));
             spice.end = Some(("kobo.1.2".into(), 20));
-            // The device copy is a KEPUB, so the highlights have surrounding text.
             let mut spec =
                 ryn_fixtures::books::BookSpec::new(&book.spec.title, &book.spec.authors[0]);
             spec.chapters = vec![
@@ -111,9 +84,6 @@ fn kobo(folder: &Path) {
             kobo.highlights = vec![spice, litany];
         }
         if id == 7 {
-            // The KEPUB of the library's own EPUB, as Kobo or calibre makes it, with
-            // highlights at exact span positions. They anchor in the library EPUB, so the
-            // reader shows them in place.
             let spec = &book.spec;
             kobo.opf_folder = Some("OEBPS".into());
             kobo.file = Some(ryn_fixtures::books::kepub(spec, "OEBPS"));
@@ -129,7 +99,6 @@ fn kobo(folder: &Path) {
                 let end = text.chars().count() as u32;
                 (id, text, end)
             };
-            // One highlight in each colour of a Kobo Libra Colour (Color 0 to 3).
             let mut highlights = Vec::new();
             for (n, (paragraph, index, note, color)) in [
                 (0, 1, None, 0),
@@ -174,7 +143,6 @@ fn kobo(folder: &Path) {
             authors: book.spec.authors.clone(),
         });
     }
-    // A book that is not in the library.
     let mut stranger = KoboBook::new("Books/Someone - A Stranger.epub", "A Stranger", "Someone");
     stranger.read_status = 1;
     stranger.percent_read = 10;
@@ -195,9 +163,6 @@ fn kobo(folder: &Path) {
     );
 }
 
-/// Writes the sample book of read-along audio to `file`, with its audio in the format
-/// `audio`: read by espeak-ng (`READWYN_ESPEAK`, else `espeak-ng` on the `PATH`), or by a
-/// tone with `tone` or without espeak-ng.
 fn narration_book(file: &str, tone: bool, audio: ryn_fixtures::narration::Audio) {
     use ryn_fixtures::narration::{self, Voice};
     // A tool, not the app: it reads the variable in every build.
@@ -229,8 +194,6 @@ fn narration_book(file: &str, tone: bool, audio: ryn_fixtures::narration::Audio)
     }
 }
 
-/// Writes the tone of each chapter of the sample book of read-along audio in AAC (in MP4)
-/// and in MP3 to `folder`: the files of `crates/ryn-fixtures/data/narration`.
 fn narration_audio(folder: &Path) {
     use ryn_fixtures::narration::{self, Audio};
     std::fs::create_dir_all(folder).unwrap();

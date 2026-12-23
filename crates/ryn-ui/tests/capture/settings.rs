@@ -1,12 +1,9 @@
-//! The Settings window of the capture screens: its sample data and its tabs.
-
 use super::*;
 
 fn sample_date(date: &str) -> Timestamp {
     Timestamp::parse_rfc3339(&format!("{date}T12:00:00Z")).unwrap()
 }
 
-/// The libraries of `SettingsLibraries`.
 pub(crate) fn settings_libraries() -> Vec<LibraryInfo> {
     [
         ("home", "Home library"),
@@ -22,7 +19,6 @@ pub(crate) fn settings_libraries() -> Vec<LibraryInfo> {
     .collect()
 }
 
-/// The figures of the libraries of `SettingsLibraries`.
 pub(crate) fn settings_stats(library: &LibraryId) -> LibraryStats {
     match library.0.as_str() {
         "fiction" => LibraryStats {
@@ -53,7 +49,6 @@ pub(crate) fn settings_stats(library: &LibraryId) -> LibraryStats {
     }
 }
 
-/// The e-readers of `SettingsDevices`.
 pub(crate) fn settings_ereaders() -> Vec<KnownDevice> {
     vec![
         KnownDevice {
@@ -65,8 +60,6 @@ pub(crate) fn settings_ereaders() -> Vec<KnownDevice> {
             art: None,
             first_synced: sample_date("2024-03-14"),
             last_synced: Some(sample_date("2026-10-16")),
-            // The books synced: the Kobo holds 34, 3 of them not in the library
-            // (`SettingsDevices.dc.html`).
             books: 31,
             connected: Some(PathBuf::from("/Volumes/KOBOeReader")),
         },
@@ -85,11 +78,6 @@ pub(crate) fn settings_ereaders() -> Vec<KnownDevice> {
     ]
 }
 
-/// The screens of the backups under Settings › E-readers › Backups:
-/// settings-ereaders-backups (`SettingsDevicesBackups`), settings-ereaders-restore
-/// (`SettingsDevicesRestore`), settings-ereaders-restore-no-library
-/// (`SettingsDevicesRestoreNoLibrary`), and settings-ereaders-restored
-/// (`SettingsDevicesRestored`).
 pub(crate) fn backups_screen(screen: &str) -> bool {
     matches!(
         screen,
@@ -100,12 +88,8 @@ pub(crate) fn backups_screen(screen: &str) -> bool {
     )
 }
 
-/// The ID of the connected Kobo Clara 2E of the capture screens, and the device of its
-/// backups.
 const CLARA_ID: &str = "6f1d2c3a";
 
-/// The e-readers of `SettingsDevicesBackups`: the connected Kobo Clara 2E, and a Kindle 4
-/// that is not connected.
 pub(crate) fn backups_ereaders() -> Vec<KnownDevice> {
     let clara = KnownDevice {
         key: format!("kobo:{CLARA_ID}"),
@@ -126,16 +110,11 @@ pub(crate) fn backups_ereaders() -> Vec<KnownDevice> {
     vec![clara, kindle]
 }
 
-/// The name of a backup at `at`, as `ryn_device::backups::backup_name` gives it.
 fn backup_name(at: Timestamp, suffix: &str) -> (String, String) {
     let time = Timestamp(at.0 / 1000 * 1000).to_rfc3339().replace(':', "-");
     (format!("{time}{suffix}"), time)
 }
 
-/// The backups of `SettingsDevicesBackups`: seven of the Kobo Clara 2E, the newest of today
-/// and of yesterday, and one of the Kindle 4. After the restore of
-/// `SettingsDevicesRestored`, a new backup of a minute ago holds the database that the
-/// restore replaced.
 pub(crate) fn sample_backups(restored: bool) -> Vec<DeviceBackup> {
     const MINUTE: i64 = 60_000;
     let now = Timestamp::now().0;
@@ -187,8 +166,6 @@ pub(crate) fn sample_backups(restored: bool) -> Vec<DeviceBackup> {
     backups
 }
 
-/// The lookup screens without a ready dictionary: `LinuxReaderLookup` (no download yet)
-/// and the states of `LinuxLookupDownload`.
 pub(crate) fn no_dictionary_screen(screen: &str) -> bool {
     matches!(
         screen,
@@ -200,7 +177,6 @@ pub(crate) fn no_dictionary_screen(screen: &str) -> bool {
     )
 }
 
-/// The dictionaries of `SettingsReading` and the states of `SettingsWordNet`.
 pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
     let (state, kept, installed) = match screen {
         "settings-wordnet" => (
@@ -212,12 +188,9 @@ pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
             0,
             None,
         ),
-        // The entries of My Words come from a dictionary that is ready, so that a term
-        // without an entry has none in it ("vellichor" of `NotebookWords.dc.html`).
         "settings-wordnet-ready" | "notebook-words" | "notebook-words-long" => {
             (DictionaryState::Ready, 0, Some(sample_date("2026-12-14")))
         }
-        // The lookup popover while Open English WordNet downloads (`LinuxLookupDownload.dc.html`).
         "lookup-downloading" => (
             DictionaryState::Downloading {
                 done: 7_900_000,
@@ -255,7 +228,6 @@ pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
             7_900_000,
             None,
         ),
-        // The try has no answer of a server yet.
         "lookup-trying-again" | "settings-wordnet-trying-again" => (
             DictionaryState::Downloading {
                 done: 7_900_000,
@@ -267,7 +239,6 @@ pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
         ),
         _ => (DictionaryState::NotDownloaded, 0, None),
     };
-    // Only macOS has a system dictionary, as the backend says there.
     let system = ryn_api::system::MAC.then(|| DictionaryInfo {
         name: "macOS Dictionary".into(),
         state: DictionaryState::Ready,
@@ -305,10 +276,6 @@ pub(crate) fn settings_dictionaries(screen: &str) -> Vec<DictionaryInfo> {
         .collect()
 }
 
-/// The screens of Settings › Other devices › Reader apps: reader-apps
-/// (`SettingsReaderApps`), reader-apps-off, reader-apps-this-mac, reader-apps-server-off,
-/// reader-app-add (`OpdsAdd`), reader-app-added (`OpdsAdded`), and
-/// alert-remove-reader-app (`OpdsRemove`). The tab shows its end.
 fn reader_apps_screen(screen: &str) -> bool {
     screen.starts_with("reader-app") || screen == "alert-remove-reader-app"
 }
@@ -325,7 +292,6 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
         currently_reading: reading,
     };
     let this_mac = screen == "reader-apps-this-mac";
-    // A settings file that does not parse keeps the server off (`SettingsMacsDamaged`).
     let server_off = matches!(
         screen,
         "reader-apps-server-off"
@@ -379,13 +345,10 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
     }
 }
 
-/// The server of `SettingsMacs` (on, on the Wi-Fi) and `SettingsMacsOff`, and of the
-/// reader-apps screens.
 pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
     if screen == "settings-devices-end" {
         return settings_server("settings-devices");
     }
-    // `SettingsMacsPaused`: the Mac is on a network that the user did not share on.
     if screen == "settings-devices-paused" {
         let mut status = settings_server("settings-devices")?;
         status.network_paused = true;
@@ -394,8 +357,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         status.requests = 0;
         return Some(status);
     }
-    // `SettingsMacsDamaged` and its alert `SettingsMacsResetSettings`: server.json does not
-    // parse, so the server runs with the default settings (off).
     if matches!(
         screen,
         "settings-devices-damaged" | "settings-devices-reset"
@@ -405,8 +366,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         status.damaged = Some(DamagedFile::ServerSettings);
         return Some(status);
     }
-    // `SettingsMacsKeyDamaged` and its alert `SettingsMacsResetKey`: the stored key does not
-    // parse, so no device connects.
     if matches!(
         screen,
         "settings-devices-key-damaged" | "settings-devices-reset-key"
@@ -418,7 +377,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         status.requests = 0;
         return Some(status);
     }
-    // `SettingsMacsInApp`: Readwyn server is on, but it runs in the app only.
     if screen == "settings-devices-in-app" {
         let mut status = settings_server("settings-devices")?;
         status.background = false;
@@ -429,7 +387,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
             "reader-apps-server-off" => settings_server("settings-devices-off"),
             _ => settings_server("settings-devices"),
         }?;
-        // The boards of the reader apps show no request in the state line.
         status.requests = 0;
         if screen == "reader-apps-this-mac" {
             status.listen = ListenAddress::ThisMac;
@@ -447,7 +404,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
     Some(ServerStatus {
         enabled: on,
         running: true,
-        // `LinuxSettingsMacs.dc.html` names the computer by its host name.
         name: if !ryn_api::system::MAC && screen == "settings-devices" {
             "sid-desktop"
         } else {
@@ -471,7 +427,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
         }],
         connected_macs: if on { 2 } else { 0 },
         menu_bar_icon: true,
-        // `SettingsMacs` shows a request that waits: the state line counts it.
         requests: u32::from(screen == "settings-devices"),
         listen_error: None,
         show: None,
@@ -483,8 +438,6 @@ pub(crate) fn settings_server(screen: &str) -> Option<ServerStatus> {
     })
 }
 
-/// The paired devices of `SettingsMacs` and `SettingsMacsOff`, and of the reader-apps
-/// screens.
 pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
     if matches!(
         screen,
@@ -497,7 +450,6 @@ pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
         "settings-devices-key-damaged" | "settings-devices-reset-key"
     ) {
         let mut macs = settings_macs("settings-devices")?;
-        // No device connects with a key that does not parse, and no request waits.
         macs.requests.clear();
         for mac in &mut macs.macs {
             mac.connected = false;
@@ -548,7 +500,6 @@ pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
                 mac("old", "Old MacBook Pro", Level::Reading, false, 21 * day),
             ],
             access_requests: Vec::new(),
-            // `PairCodeLocked`: too many wrong codes closed the code.
             codes_closed: screen == "pair-code-locked",
         }
     } else {
@@ -564,30 +515,6 @@ pub(crate) fn settings_macs(screen: &str) -> Option<ConnectedMacs> {
     })
 }
 
-/// The tab of a screen of the Settings window, if SCREEN is one: settings (Appearance),
-/// settings-reading, settings-wordnet (the download), settings-wordnet-ready,
-/// settings-wordnet-error, settings-wordnet-trying-again, settings-libraries, settings-libraries-delete
-/// (`SettingsLibrariesDelete`), settings-3d (`Settings3d`, with the group Space),
-/// settings-reading-services (`SettingsReadingServices`), settings-libraries-no-key
-/// (`SettingsLibrariesServiceKey`, the tab Reading services), settings-service-key
-/// (`SettingsServiceKey`), settings-service-key-refused (`SettingsServiceKeyRefused`),
-/// settings-libraries-command-line (`SettingsLibrariesCommandLine`, scrolled to its end),
-/// settings-libraries-command-line-store (`SettingsLibrariesCommandLineStore`, scrolled to its
-/// end), settings-libraries-command-line-damaged (`SettingsLibrariesCommandLineDamaged`,
-/// scrolled to its end), settings-libraries-command-line-reset
-/// (`SettingsLibrariesCommandLineReset`), settings-ereaders, the screens of [`backups_screen`],
-/// settings-devices
-/// (`SettingsMacs`), settings-devices-end (`SettingsMacs` scrolled to its end),
-/// settings-devices-in-app (`SettingsMacsInApp`), settings-devices-paused
-/// (`SettingsMacsPaused`), settings-devices-off, settings-devices-damaged
-/// (`SettingsMacsDamaged`), settings-devices-reset (`SettingsMacsResetSettings`),
-/// settings-devices-key-damaged (`SettingsMacsKeyDamaged`), settings-devices-reset-key
-/// (`SettingsMacsResetKey`),
-/// settings-remote-read, settings-remote-guest, settings-remote-admin, pair-code (the
-/// sheet with its level menu open), pair-enter (`PairEnter`),
-/// pair-headless (`PairHeadless`), pair-waiting (`PairWaiting`), pair-code-locked
-/// (`PairCodeLocked`), pair-wrong-server (`PairWrongServer`), pair-forget-server
-/// (`PairForgetServer`), and alert-remove-device (`Alerts`).
 pub(crate) fn settings_tab(screen: &str) -> Option<ryn_view::settings::state::Tab> {
     use ryn_view::settings::state::Tab;
     Some(match screen {
@@ -660,7 +587,6 @@ pub(crate) async fn open_settings(
         let ready = settings
             .update(cx, |view, _, _| match view.tab {
                 Tab::Appearance | Tab::Accessibility => true,
-                // The group Space lists the libraries.
                 Tab::Library3d => !view.state.libraries.is_empty(),
                 Tab::Language => view.state.languages.setting.is_some(),
                 Tab::Reading => {
@@ -695,7 +621,6 @@ pub(crate) async fn open_settings(
             "settings-speak-picker-downloading" => {
                 view.open_speak_picker("en".into(), cx);
             }
-            // `SettingsSpeakPicker.dc.html` asks "Remove 64 MB?" in the row of Jenny.
             "settings-speak-picker" | "settings-speak-picker-remove" => {
                 let sheet = view.open_speak_picker("en".into(), cx);
                 sheet.update(cx, |sheet, cx| sheet.ask_removal("standard-jenny", cx));
@@ -780,7 +705,6 @@ pub(crate) async fn open_settings(
                 },
                 cx,
             ),
-            // `SettingsLibrariesDelete.dc.html`: "Delete…" of Kids, with its books and its size.
             "settings-libraries-delete" => view.ask(
                 Confirm::DeleteLibrary {
                     id: LibraryId("kids".into()),
@@ -790,8 +714,6 @@ pub(crate) async fn open_settings(
                 },
                 cx,
             ),
-            // `SettingsLanguageRemove.dc.html`: the app is in Tamil, and the system has no
-            // other font for it.
             "settings-language-remove" => {
                 view.state.languages.system_fonts.clear();
                 let question = view
@@ -808,10 +730,6 @@ pub(crate) async fn open_settings(
                     cx,
                 );
             }
-            // "Restore…" of the backup of 3 Dec, 20:19 on the Kobo Clara 2E: the alert of
-            // `SettingsDevicesRestore.dc.html`, without a library in the library window
-            // that of `SettingsDevicesRestoreNoLibrary.dc.html`, and after "Restore without
-            // syncing" the note of `SettingsDevicesRestored.dc.html`.
             "settings-ereaders-restore"
             | "settings-ereaders-restore-no-library"
             | "settings-ereaders-restored" => {
@@ -864,7 +782,7 @@ pub(crate) async fn open_settings(
                 | "settings-libraries-command-line-reset"
         )
     {
-        // The part is at the end of the tab: the tab scrolls to it once it is drawn.
+        // The tab can scroll to its end only after it is drawn.
         for _ in 0..10 {
             cx.background_executor()
                 .timer(Duration::from_millis(50))
@@ -885,7 +803,6 @@ pub(crate) async fn open_settings(
             | "settings-wordnet-trying-again"
     ) {
         if screen == "settings-wordnet-trying-again" {
-            // The press on "Try again" of `settings-wordnet-error`.
             settings
                 .update(cx, |view, _, cx| {
                     let state = &mut view.state;
@@ -897,10 +814,8 @@ pub(crate) async fn open_settings(
                 })
                 .unwrap();
         }
-        // The row of Open English WordNet shows its state: in a translation the tabs and the preview
-        // can put it under the end of the window. English shows it without a scroll. The
-        // scroll waits until the window keeps its height: the window takes the height of
-        // its tab after the first frames.
+        // In a translation, the row can be under the end of the window. The window takes the height
+        // of its tab only after the first frames.
         let mut last = None;
         for _ in 0..20 {
             cx.background_executor()

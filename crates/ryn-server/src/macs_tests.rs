@@ -15,8 +15,6 @@ fn macs() -> (tempfile::TempDir, Macs) {
     (dir, macs)
 }
 
-/// Pairs Mac `id` from `address` with `code`, as the server does after CPace: a
-/// code that is not the open code is a wrong proof of the address.
 pub(super) fn pair_from(
     macs: &mut Macs,
     code: &str,
@@ -125,7 +123,6 @@ fn fifty_wrong_codes_in_all_close_the_code_until_the_owner_makes_a_new_one() {
     let (_dir, mut macs) = macs();
     let (code, _) = macs.new_code(Level::Reading, T);
     let key = HybridKey::generate();
-    // 4 wrong codes from each address stay under the limit of one address.
     let mut n = 0;
     'outer: for a in 0..20 {
         for _ in 0..MAX_WRONG_CODES_PER_ADDRESS - 1 {
@@ -185,7 +182,6 @@ fn a_paired_mac_proves_its_key_at_each_connection() {
         macs.verify("b", &[2; 32], "server", &login(&stranger, 2, "b")),
         None
     );
-    // A right Ed25519 signature with a wrong ML-DSA-65 signature fails.
     let half = Signature {
         mldsa65: login(&stranger, 2, "b").mldsa65,
         ..signature.clone()
@@ -306,10 +302,28 @@ fn requests_to_pair_are_limited() {
 }
 
 #[test]
+fn a_request_of_a_full_address_replaces_its_oldest_one_also_if_every_place_is_taken() {
+    let (_dir, mut macs) = macs();
+    let key = HybridKey::generate().public();
+    let mut ask = |id: &str, address: &str, ms| macs.ask(id, "X", address, &key, "1", at(ms));
+    for i in 0..MAX_REQUESTS_PER_ADDRESS {
+        assert_eq!(ask(&format!("x{i}"), "10.0.0.1", 0), Asked::Waits);
+    }
+    for i in MAX_REQUESTS_PER_ADDRESS..MAX_REQUESTS {
+        let address = format!("10.0.1.{i}");
+        assert_eq!(ask(&format!("y{i}"), &address, 1), Asked::Waits);
+    }
+    assert_eq!(ask("new", "10.0.0.1", 2), Asked::Waits);
+    assert_eq!(macs.status("new", at(3)), MacStatus::Waiting);
+    assert_eq!(macs.status("x0", at(3)), MacStatus::Unknown);
+    assert_eq!(macs.status("x1", at(3)), MacStatus::Waiting);
+    assert_eq!(macs.request_count(at(3)), MAX_REQUESTS as u32);
+}
+
+#[test]
 fn the_last_place_is_for_an_address_without_a_request() {
     let (_dir, mut macs) = macs();
     let key = HybridKey::generate().public();
-    // 19 requests from addresses with 3, 3, ... and 1 request.
     for i in 0..MAX_REQUESTS - 1 {
         let address = format!("10.0.0.{}", i / MAX_REQUESTS_PER_ADDRESS);
         assert_eq!(
@@ -318,10 +332,8 @@ fn the_last_place_is_for_an_address_without_a_request() {
         );
     }
     assert_eq!(macs.request_count(T), (MAX_REQUESTS - 1) as u32);
-    // An address with 1 request does not get the last place.
     let busy = format!("10.0.0.{}", (MAX_REQUESTS - 2) / MAX_REQUESTS_PER_ADDRESS);
     assert_eq!(macs.ask("z", "Z", &busy, &key, "1", T), Asked::Full);
-    // An address without a request does.
     assert_eq!(
         macs.ask("b", "Mac B", "192.168.7.7", &key, "1", T),
         Asked::Waits
@@ -475,9 +487,6 @@ fn an_answer_to_a_shown_request_answers_only_that_request() {
         Asked::Waits
     );
     let shown = macs.list(T).requests[0].at;
-    // Another request of the same Mac ID with the same key, in the same millisecond,
-    // replaces it. It gets another `at`. (A request with another key does not replace
-    // it: `a_request_with_another_key_does_not_replace_a_waiting_request`.)
     let other = real.clone();
     assert_eq!(
         macs.ask("b", "Mac B", "192.168.1.66", &other.public(), "2", T),
@@ -532,7 +541,6 @@ fn an_answer_to_a_shown_access_request_gives_only_the_shown_level() {
         ErrorKind::Invalid
     );
     assert_eq!(macs.level("b"), Some(Level::Guest));
-    // The level must match too, not only the time.
     assert_eq!(
         macs.answer_access_shown("b", true, Level::Reading, pending.at, at(3))
             .unwrap_err()
@@ -551,8 +559,6 @@ fn an_answer_to_a_shown_access_request_gives_only_the_shown_level() {
 fn a_request_after_one_that_left_in_the_same_millisecond_gets_another_at() {
     let (_dir, mut macs) = macs();
     let key = HybridKey::generate().public();
-    // The owner sees the request of B, and denies it in Settings. B asks again in
-    // the same millisecond.
     assert_eq!(
         macs.ask("b", "Mac B", "192.168.1.31", &key, "1", T),
         Asked::Waits
@@ -572,8 +578,6 @@ fn a_request_after_one_that_left_in_the_same_millisecond_gets_another_at() {
         ErrorKind::Invalid
     );
     assert_eq!(macs.level("b"), None);
-    // C waits, the requests of its address drop it, and it asks again from another
-    // address, all in one millisecond.
     assert_eq!(
         macs.ask("c", "Mac C", "10.0.0.1", &key, "1", T),
         Asked::Waits
@@ -611,8 +615,6 @@ fn a_request_after_one_that_left_in_the_same_millisecond_gets_another_at() {
         ErrorKind::Invalid
     );
     assert_eq!(macs.status("c", T), MacStatus::Waiting);
-    // In a later millisecond a request gets that millisecond, and the old `at`
-    // values are no longer kept.
     assert_eq!(
         macs.ask("d", "Mac D", "10.0.0.3", &key, "1", at(5)),
         Asked::Waits

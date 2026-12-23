@@ -1,9 +1,3 @@
-//! A job that runs in the app when the user turns on "Readwyn server" goes on in the
-//! background server. The app stops the job and hands it over (`Core::close_all`). The core
-//! of the background server starts it again where it stopped when it takes the libraries
-//! (`Core::continue_handed_jobs`, which `Server::with_lock` calls). The list shows one job
-//! that goes on, and the job ends with the result of a job that ran without the switch.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -43,9 +37,6 @@ fn finished(core: &Core, id: JobId) -> Job {
     })
 }
 
-/// The user turns on "Readwyn server": the app gives up the libraries
-/// (`Client::hand_over_to_agent` calls `Core::close_all`), and the background server takes
-/// them with a core of its own on the same folders.
 fn switch(env: &Env) -> Core {
     env.core.close_all();
     let server = holder(env);
@@ -54,15 +45,12 @@ fn switch(env: &Env) -> Core {
     server
 }
 
-/// The core of the next process that takes the libraries (`Server::with_lock`): it undoes
-/// each import that did not end (`Core::hold_libraries`).
 fn holder(env: &Env) -> Core {
     let core = Env::core_with(&env.paths, &env.http, &env.secrets);
     core.hold_libraries();
     core
 }
 
-/// The job of `id` in the app shows as running after the hand-over: the job goes on.
 fn still_running_in_the_app(env: &Env, id: JobId) {
     assert_eq!(
         job_of(&env.core, id).state,
@@ -71,8 +59,6 @@ fn still_running_in_the_app(env: &Env, id: JobId) {
     );
 }
 
-/// `text` without the folder of the test and the ID of the library: two runs have two
-/// of each.
 fn without_home(env: &Env, lib: &LibraryId, text: String) -> String {
     text.replace(&env.dir.path().display().to_string(), "<test>")
         .replace(&lib.to_string(), "<library>")
@@ -91,7 +77,6 @@ fn books_of(core: &Core, lib: &LibraryId) -> Vec<(BookId, String)> {
 
 #[test]
 fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once() {
-    // The same import without the switch.
     let alone = Env::new();
     alone.calibre_library();
     let lib = alone.core.ensure_a_library().unwrap().unwrap();
@@ -104,7 +89,6 @@ fn an_import_through_the_switch_goes_on_in_the_server_and_brings_each_book_once(
     let expected_books = books_of(&alone.core, &lib.id);
     assert!(expected_books.len() > 2);
 
-    // The import brings one book, then the user turns on Readwyn server.
     let env = Env::new();
     env.calibre_library();
     let mine = env.core.ensure_a_library().unwrap().unwrap();
@@ -184,7 +168,6 @@ fn jpeg(width: u16, height: u16) -> Vec<u8> {
     books::cover_jpeg_sized([200, 120, 40], [20, 20, 80], width, height)
 }
 
-/// An imported library where every book has a 400 x 600 cover on Google Books.
 fn library_with_covers(env: &Env) -> (LibraryId, Vec<BookId>) {
     let lib = env.imported();
     env.core.set_cover_pace(Duration::ZERO);
@@ -203,7 +186,6 @@ fn sorted_requests(env: &Env) -> Vec<String> {
 
 #[test]
 fn find_better_covers_through_the_switch_goes_on_with_the_books_left() {
-    // The same run without the switch.
     let alone = Env::new();
     let (alone_lib, books) = library_with_covers(&alone);
     assert!(books.len() > 2);
@@ -213,7 +195,6 @@ fn find_better_covers_through_the_switch_goes_on_with_the_books_left() {
     expected.job = None;
     let expected_requests = sorted_requests(&alone);
 
-    // The run looks at one book, then the user turns on Readwyn server.
     let env = Env::new();
     let (lib, books) = library_with_covers(&env);
     env.core.hold_jobs(true);
@@ -245,7 +226,6 @@ fn find_better_covers_through_the_switch_goes_on_with_the_books_left() {
         "each book is looked up once"
     );
 
-    // The review of the run applies in the server.
     let first = found.changes[0].book;
     assert_eq!(server.apply_found_covers(job.id, &[first]).unwrap(), 1);
 }
@@ -259,7 +239,6 @@ fn added(env: &Env, lib: &LibraryId, spec: &BookSpec) -> BookId {
     report.added[0]
 }
 
-/// Three books without a cover and a description. Open Library knows only Emma.
 fn library_with_missing_details(env: &Env) -> LibraryId {
     let lib = env.core.create_library("Home").unwrap().id;
     env.core.set_cover_pace(Duration::ZERO);
@@ -292,7 +271,6 @@ fn library_with_missing_details(env: &Env) -> LibraryId {
 
 #[test]
 fn fetch_missing_details_through_the_switch_goes_on_with_the_books_left() {
-    // The same run without the switch.
     let alone = Env::new();
     let alone_lib = library_with_missing_details(&alone);
     let job = alone
@@ -306,7 +284,6 @@ fn fetch_missing_details_through_the_switch_goes_on_with_the_books_left() {
     assert_eq!(expected.changes.len(), 1, "{expected:?}");
     let expected_requests = sorted_requests(&alone);
 
-    // The run looks at one book, then the user turns on Readwyn server.
     let env = Env::new();
     let lib = library_with_missing_details(&env);
     env.core.hold_jobs(true);
@@ -339,10 +316,6 @@ fn fetch_missing_details_through_the_switch_goes_on_with_the_books_left() {
     );
 }
 
-/// The call `import_calibre` (`ryn-check`, or another Mac) runs its import on the thread
-/// of the call. It does not move: the call fails and leaves no library, and
-/// `Core::close_all` returns only after that, so nothing of the call writes after the
-/// process gave up the libraries.
 #[test]
 fn close_all_waits_for_the_import_of_an_import_calibre_call() {
     let env = Env::new();
@@ -359,7 +332,6 @@ fn close_all_waits_for_the_import_of_an_import_calibre_call() {
 
         env.core.close_all();
 
-        // The call removed its library before close_all returned.
         assert!(
             env.core.libraries().unwrap().is_empty(),
             "close_all returned while the import of the call still ran"
@@ -368,7 +340,6 @@ fn close_all_waits_for_the_import_of_an_import_calibre_call() {
     });
 }
 
-/// The data folder of the library `id`.
 fn data_folder(core: &Core, id: &LibraryId) -> std::path::PathBuf {
     core.libraries()
         .unwrap()
@@ -378,8 +349,6 @@ fn data_folder(core: &Core, id: &LibraryId) -> std::path::PathBuf {
         .expect("the library is in the list")
 }
 
-/// The mark of an import in the identity file of the library in `folder`, if any: the ID of
-/// the process of the import.
 fn import_mark(folder: &std::path::Path) -> Option<u64> {
     let bytes = std::fs::read(folder.join("library.json")).unwrap();
     let file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
@@ -389,7 +358,6 @@ fn import_mark(folder: &std::path::Path) -> Option<u64> {
         .then(|| file["importer"].as_u64().unwrap_or(0))
 }
 
-/// The ID of a process that no longer runs: a child process that ended.
 fn ended_process() -> u32 {
     let mut child = std::process::Command::new("true").spawn().unwrap();
     let pid = child.id();
@@ -397,8 +365,6 @@ fn ended_process() -> u32 {
     pid
 }
 
-/// An import into a new library that the app handed over and starts again in the server.
-/// The import brought one book.
 fn handed_new_import(env: &Env) -> (JobId, LibraryId) {
     env.calibre_library();
     env.core.hold_jobs(true);
@@ -414,9 +380,6 @@ fn handed_new_import(env: &Env) -> (JobId, LibraryId) {
     (job.id, job.library)
 }
 
-/// The process that handed an import over ends before the process that takes the
-/// libraries starts: the mark of the import names a process that no longer runs. The new
-/// core does not undo the import that waits in `jobs-to-continue.json`: it goes on there.
 #[test]
 fn an_import_that_waits_for_the_next_process_is_not_undone_at_its_start() {
     let env = Env::new();
@@ -442,9 +405,6 @@ fn an_import_that_waits_for_the_next_process_is_not_undone_at_its_start() {
     assert_eq!(import_mark(&folder), None);
 }
 
-/// A handed-over import that cannot start again in the next process (its calibre folder
-/// is gone) fails there, and its mark goes: the books that arrived stay, and the next
-/// start does not undo the import.
 #[test]
 fn a_handed_import_that_cannot_start_again_keeps_its_books() {
     let env = Env::new();
@@ -467,10 +427,7 @@ fn a_handed_import_that_cannot_start_again_keeps_its_books() {
     assert_eq!(books_of(&again, &lib).len(), 1);
 }
 
-/// A list of jobs that waits already and that does not read (a disk error) is never taken
-/// as no list: the hand-over keeps the list as it is, and the jobs of this process fail
-/// with the message of the fault instead of a move that would lose them. The memory file
-/// of this process opens, and its read fails with a disk error.
+/// `/proc/<pid>/mem` opens, and its read fails with a disk error.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_hand_over_stops_when_the_waiting_list_does_not_read() {
@@ -497,15 +454,9 @@ fn a_hand_over_stops_when_the_waiting_list_does_not_read() {
         Some(ryn_api::fault::Fault::DiskError.message().as_str())
     );
     assert!(list.symlink_metadata().unwrap().file_type().is_symlink());
-    // The imports of the list are not known: the server keeps every upload folder.
     assert!(env.core.handed_imports().is_err());
 }
 
-/// The list of the handed jobs does not read when the next process takes the libraries (a
-/// disk error): no job starts, the list stays, the new library of the import stays with
-/// its mark, and the list of the jobs shows the fault: a failed import job of that library
-/// with the message of the fault. The memory file of this process opens, and its read
-/// fails with a disk error.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_list_of_handed_jobs_that_does_not_read_shows_its_fault() {
@@ -543,11 +494,6 @@ fn a_list_of_handed_jobs_that_does_not_read_shows_its_fault() {
     assert!(import_mark(&folder).is_some());
 }
 
-/// The list of the handed jobs reads, but it neither goes nor becomes an empty list (its
-/// folder is read-only): no job starts, the list stays as it was, and the imports keep their
-/// marks, so the next process continues the jobs. The list of the jobs shows each job of the
-/// list as failed with the message of the fault, and a later start does not undo the
-/// import. Root writes into a read-only folder, so the test checks nothing as root.
 #[cfg(unix)]
 #[test]
 fn a_list_of_handed_jobs_that_neither_goes_nor_empties_shows_its_jobs_as_failed() {
@@ -601,11 +547,6 @@ fn a_list_of_handed_jobs_that_neither_goes_nor_empties_shows_its_jobs_as_failed(
     assert_eq!(import_mark(&folder), Some(u64::from(importer)));
 }
 
-/// A list of handed jobs that does not parse (a job of a newer version, or a damaged file)
-/// stays as it is: no job starts, the list is not removed, and each job of the list whose
-/// kind and library read shows as failed with the message of the file. The imports of the
-/// list are not known: the server keeps every upload folder, and a later start does not
-/// undo the import.
 #[test]
 fn a_list_of_handed_jobs_that_does_not_parse_stays() {
     a_list_of_a_newer_version_stays(|handed| {
@@ -613,9 +554,6 @@ fn a_list_of_handed_jobs_that_does_not_parse_stays() {
     });
 }
 
-/// A state, a kind, or a step of a job that this version does not know is a list of a
-/// newer version too: the answers of a newer server read such a job (`ryn_api::newer`), but
-/// the list stays as it is for the newer process that continues it.
 #[test]
 fn a_list_with_a_job_state_of_a_newer_version_stays() {
     a_list_of_a_newer_version_stays(|handed| {

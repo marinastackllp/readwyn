@@ -57,7 +57,6 @@ fn the_request_starts_at_the_place_of_the_spread() {
     assert_eq!(r.from.chapter, "b.xhtml");
     assert_eq!(r.from.offset, 42);
     assert!(!r.word);
-    // Listen from here: the word of the selection.
     assert!(request(&book(), &source, 1, 42, true).word);
     assert_eq!(r.language.as_deref(), Some("eng"));
     assert!(matches!(
@@ -93,7 +92,6 @@ fn the_page_follows_each_new_sentence_once() {
             previous: Some((0, 10..40))
         })
     );
-    // After a jump, the page follows the next sentence as at the start.
     listen.restart_follow();
     assert_eq!(
         listen.apply_state(playing(0, 41, 80)).map(|n| n.previous),
@@ -150,13 +148,10 @@ fn without_a_voice_the_offer_shows_and_its_download_starts_listening() {
 
 #[test]
 fn the_page_follows_a_new_sentence_only_if_the_reader_stayed_with_the_voice() {
-    // The page shows the new sentence: nothing to do.
     assert!(!follows(true, None));
     assert!(!follows(true, Some(false)));
-    // The start of listening, or the page showed the sentence before it.
     assert!(follows(false, None));
     assert!(follows(false, Some(true)));
-    // The reader turned away from the voice: the page stays.
     assert!(!follows(false, Some(false)));
 }
 
@@ -164,7 +159,6 @@ fn the_page_follows_a_new_sentence_only_if_the_reader_stayed_with_the_voice() {
 fn the_picker_of_the_reader_shows_the_language_of_the_offer_or_of_the_voice_or_of_the_book() {
     let mut listen = ReaderListen::default();
     assert_eq!(listen.picker_language(None), None);
-    // The narration plays and no voice reads: the language of the book.
     listen.apply_start(ListenStart::Narration);
     assert_eq!(listen.picker_language(Some("eng")).as_deref(), Some("en"));
     assert_eq!(listen.picker_language(Some("fr-CA")).as_deref(), Some("fr"));
@@ -187,7 +181,6 @@ fn the_highlight_is_the_word_that_plays() {
     state.word = Some(14..19);
     listen.apply_state(state);
     assert_eq!(listen.spoken_word(), Some((2, 14..19)));
-    // Before the voice names a word, nothing is marked.
     listen.apply_state(playing(2, 10, 40));
     assert_eq!(listen.spoken_word(), None);
     listen.close();
@@ -209,8 +202,6 @@ fn the_page_follows_each_new_word_of_a_sentence() {
         })
     );
     assert_eq!(listen.apply_state(first), None);
-    // A word near the end of a long sentence, on the next page: the page can turn
-    // before the next sentence starts.
     let mut later = playing(2, 10, 400);
     later.word = Some(380..386);
     assert_eq!(
@@ -221,7 +212,6 @@ fn the_page_follows_each_new_word_of_a_sentence() {
         })
     );
     assert_eq!(listen.spoken_place(), Some((2, 380..386)));
-    // Without a word, the sentence is the place.
     listen.apply_state(playing(2, 401, 420));
     assert_eq!(listen.spoken_place(), Some((2, 401..420)));
 }
@@ -243,7 +233,6 @@ fn the_mark_of_a_narration_is_the_whole_part_and_the_page_follows_each_part() {
     let mut listen = ReaderListen::default();
     listen.begin_open();
     listen.apply_start(ListenStart::Narration);
-    // The core gives the whole part as the word that plays.
     let part = |start: u32, end: u32| ListenState {
         word: Some(start..end),
         narration: true,
@@ -253,15 +242,12 @@ fn the_mark_of_a_narration_is_the_whole_part_and_the_page_follows_each_part() {
     let first = listen.apply_state(part(0, 19)).expect("a new place");
     assert_eq!(first.place, (0, 0..19));
     assert_eq!(listen.spoken_word(), Some((0, 0..19)));
-    // The same part again: nothing new to follow.
     assert_eq!(listen.apply_state(part(0, 19)), None);
     let next = listen.apply_state(part(20, 88)).expect("the next part");
     assert_eq!(next.place, (0, 20..88));
     assert_eq!(next.previous, Some((0, 0..19)));
 }
 
-/// The start of listening names the voice of the narration, not only "pressed", and says
-/// how to reach the player bar.
 #[test]
 fn the_start_of_listening_says_its_voice() {
     let narration = ListenState {
@@ -316,8 +302,6 @@ fn a_new_chapter_of_the_voice_says_its_title() {
     assert_eq!(spoken_chapter(&book, &start), None);
 }
 
-/// The name of the player bar says the chapter and the time left: no other control of the
-/// bar says them, and only flat review reads the line.
 #[test]
 fn the_player_bar_says_its_chapter_and_the_time_left() {
     let mut book = book();
@@ -344,7 +328,6 @@ fn the_player_bar_says_its_chapter_and_the_time_left() {
         spoken_player(&book, &state, None),
         "Listening, The Island Light"
     );
-    // Before a sentence plays, the bar names no chapter.
     let off = ListenState::default();
     assert_eq!(
         spoken_player(&book, &off, Some("The end of the book")),
@@ -353,21 +336,13 @@ fn the_player_bar_says_its_chapter_and_the_time_left() {
     assert_eq!(spoken_player(&book, &off, None), "Listening");
 }
 
-/// Listening starts at the start of the sentence at the top of the spread, and that
-/// sentence can start on the page before. The page waits for the voice: it does not turn
-/// back to the first word and forward again.
 #[test]
 fn the_page_waits_for_the_voice_in_a_sentence_that_goes_on_into_the_spread() {
-    // The spread shows 100..300 of the chapter. The voice reads the sentence 80..140,
-    // and its first words are on the page before.
     assert!(waits_for_voice(&(80..85), &(80..140), &(100..300)));
     assert!(waits_for_voice(&(95..100), &(80..140), &(100..300)));
-    // The sentence ends before the spread: the page goes to the voice.
     assert!(!waits_for_voice(&(40..45), &(40..90), &(100..300)));
     assert!(!waits_for_voice(&(40..45), &(40..100), &(100..300)));
-    // A word after the spread: the page turns to it.
     assert!(!waits_for_voice(&(310..315), &(280..320), &(100..300)));
-    // A word on the spread: nothing to wait for.
     assert!(!waits_for_voice(&(120..125), &(80..140), &(100..300)));
 }
 
@@ -384,8 +359,6 @@ fn emma() -> VoiceOption {
     }
 }
 
-/// The start of listening says the spoken name of the voice, with its accent ("Emma
-/// British"), as the voice menu does, not "Emma · Natural".
 #[test]
 fn the_start_of_listening_says_the_voice_with_its_accent() {
     let state = ListenState {
@@ -400,10 +373,6 @@ fn the_start_of_listening_says_the_voice_with_its_accent() {
     );
 }
 
-/// Return on a voice of the voice menu closes the menu before the reply of the backend. The
-/// choice changes the state at once, and a state that the reader asked for before the reply
-/// does not give the old voice back: otherwise the voice chip says the old voice
-/// "(Automatic)" first.
 #[test]
 fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     let mut listen = ReaderListen {
@@ -431,11 +400,9 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
         crate::listen::model::spoken_chip_label(&listen.state),
         "Emma, British, Natural"
     );
-    // A state asked for before the choice, or while it waits, is stale.
     assert!(!listen.poll_is_current(before));
     assert_eq!(listen.poll_mark(), None);
     assert!(!listen.poll_is_current(listen.poll_mark()));
-    // The reply of the choice is taken, and the next requests are current again.
     listen.apply_choice(ListenState {
         voice: Some(emma()),
         ..playing(0, 0, 10)
@@ -443,19 +410,14 @@ fn a_choice_of_the_voice_menu_names_the_new_voice_at_once() {
     let after = listen.poll_mark();
     assert!(after.is_some());
     assert!(listen.poll_is_current(after));
-    // A voice that the menu does not offer changes nothing.
     assert!(!listen.choose_voice("natural-george", true));
     assert!(listen.poll_is_current(after));
-    // A file is no book: its voice stays automatic.
     assert!(listen.choose_voice("natural-heart", false));
     assert!(listen.state.automatic);
     listen.choice_failed();
     assert!(listen.poll_mark().is_some());
 }
 
-/// One entry of the table of contents names no chapter. A book with one entry, "Start", for
-/// the whole text would otherwise make the bar say "Listening, Start, 9 h 5 min left in
-/// chapter".
 #[test]
 fn one_entry_of_the_contents_names_no_chapter() {
     let mut book = book();
@@ -472,9 +434,6 @@ fn one_entry_of_the_contents_names_no_chapter() {
     );
 }
 
-/// Book › Listen or Pause: it starts listening while the player bar is closed, as its
-/// name says; with the bar, it pauses or goes on; while the offer of a voice shows, it
-/// does nothing.
 #[test]
 fn listen_or_pause_starts_listening_while_the_bar_is_closed() {
     let mut listen = ReaderListen::default();
@@ -496,8 +455,6 @@ fn listen_or_pause_starts_listening_while_the_bar_is_closed() {
     assert_eq!(offered.play_pause(), PlayPause::Nothing);
 }
 
-/// While the book has an audiobook, the voice menu says that it plays only in its voice
-/// (`ReaderListeningVoiceAudiobook.dc.html`; finding M15 of the manual).
 #[test]
 fn the_voice_menu_says_that_the_audiobook_plays_only_in_its_voice() {
     let mut listen = ReaderListen::default();

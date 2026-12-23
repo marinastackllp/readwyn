@@ -1,8 +1,3 @@
-//! The faults of the computer at "Add books" and at the conversion of the books that have
-//! no conversion record: a file that does not read gives the message of its fault, and the
-//! library records nothing that a retry cannot undo. A conversion that stopped and its
-//! retry give the same book as a conversion without a stop.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,7 +8,6 @@ use ryn_api::{BookId, Format, LibraryId, Timestamp};
 use ryn_fixtures::books::{BookSpec, MobiCompression};
 use support::Env;
 
-/// A book of two chapters with British spellings, so that its text gives a voice.
 fn spec(title: &str) -> BookSpec {
     let mut spec = BookSpec::new(title, "Ada Brook");
     spec.chapters = vec![
@@ -23,8 +17,6 @@ fn spec(title: &str) -> BookSpec {
     spec
 }
 
-/// A library with one MOBI book that has no conversion record. The blob of the MOBI is written only with `with_blob`. Gives the library
-/// and the path of the blob.
 fn unconverted(env: &mut Env, with_blob: bool) -> (LibraryId, PathBuf, Vec<u8>) {
     let lib = env.core.create_library("Library").unwrap().id;
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
@@ -57,8 +49,6 @@ fn unconverted(env: &mut Env, with_blob: bool) -> (LibraryId, PathBuf, Vec<u8>) 
     (lib, path, mobi)
 }
 
-/// A book file that is gone when "Add books" reads it gives the message of the fault, not
-/// the raw text of the system.
 #[test]
 fn a_book_file_that_is_gone_gives_the_message_of_the_fault() {
     let env = Env::new();
@@ -76,9 +66,6 @@ fn a_book_file_that_is_gone_gives_the_message_of_the_fault() {
     }
 }
 
-/// An original that does not read is a fault of the computer, not a file that does not
-/// convert: the conversion stops with the message of the fault and records no failed
-/// conversion, so that a retry converts the book.
 #[test]
 fn an_original_that_does_not_read_is_converted_at_the_retry() {
     let mut env = Env::new();
@@ -94,9 +81,6 @@ fn an_original_that_does_not_read_is_converted_at_the_retry() {
     assert!(env.core.book(&lib, BookId(1)).unwrap().row.readable);
 }
 
-/// The conversion gives the book the voice of its converted text, as "Add books" does. A
-/// later look at the voice detects nothing new: a conversion that stopped and its retry
-/// give the same voice as a conversion without a stop.
 #[test]
 fn a_converted_book_has_the_voice_of_its_converted_text() {
     let mut env = Env::new();

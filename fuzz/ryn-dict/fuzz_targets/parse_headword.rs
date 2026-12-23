@@ -3,11 +3,6 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_dict::parse::headword;
 
-// Input: the flat text of a dictionary entry, as `DCSCopyTextDefinition` gives it. The
-// last byte also chooses how the stand-in dictionary answers the question "how long is
-// the term at the start of this text": a term of some words, no term, or a length that
-// need not fall on a character boundary or inside the text.
-
 fn end_of_words(text: &str, words: usize) -> usize {
     text.match_indices(' ')
         .nth(words.saturating_sub(1))

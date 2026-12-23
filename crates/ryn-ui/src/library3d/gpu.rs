@@ -1,16 +1,4 @@
-//! The renderer of the 3D library inside the window.
-//!
-//! On macOS, the view and the Metal frame encoder of the window share a [`Gpu`]. In its
-//! paint, the view takes the next pixel buffer of the ring, stores it with the camera and
-//! the moved books of the frame ([`Gpu::pending`]), and paints it with
-//! `Window::paint_surface`. Before the window draws the frame, the encoder renders the
-//! stored frame into that pixel buffer. The encoder runs while the window state is locked:
-//! it never calls into GPUI.
-//!
-//! On Linux, GPUI has no surface of its own and no frame encoder. In its paint, the view
-//! renders the frame into the next target of its own ring ([`Gpu::encode_linux`]) and
-//! starts the read of the target; it paints the last frame that the GPU completed as an
-//! image ([`Gpu::collect`]). The picture is one to three frames late.
+//! On macOS the encoder runs while the window state is locked: it must never call into GPUI.
 
 #[cfg(target_os = "macos")]
 use std::cell::RefCell;
@@ -45,7 +33,6 @@ type CommandBufferRef = metal::CommandBufferRef;
 #[cfg(not(target_os = "macos"))]
 type DeviceRef = ryn_render3d::Device;
 
-/// The command buffers of a frame for its whole GPU time.
 #[cfg(target_os = "macos")]
 type Span = Option<ryn_render3d::FrameSpan>;
 #[cfg(not(target_os = "macos"))]
@@ -53,41 +40,26 @@ type Span = ();
 #[cfg(not(target_os = "macos"))]
 type CommandBufferRef = ryn_render3d::CommandBufferRef;
 
-/// The time of the fade from the light without the bake to the baked light: the renderer
-/// mixes the light over 0.5 s, and the exposure follows it.
+/// The renderer mixes the baked light in over the same 0.5 s.
 const LIGHT_FADE: Duration = Duration::from_millis(500);
 
-/// The number of moved books whose cover the renderer keeps: 4, the last moved first. A
-/// book that the user takes out again uses the kept cover and does not call the backend
-/// (`Gpu::kept`). It is the number of covers that the renderer keeps (`MAX_COVERS` of
-/// `ryn_render3d`'s atlas).
+/// The same number as `MAX_COVERS` of the atlas of `ryn_render3d`.
 pub const KEPT_COVERS: usize = 4;
 
-/// The refresh rate that the adaptive quality (`Renderer::set_adaptive_quality`) follows
-/// if the screen of the window does not give its own (`native::refresh_rate`, from
-/// `NSScreen.maximumFramesPerSecond` on macOS): 60 Hz.
 pub const DEFAULT_REFRESH: f32 = 60.0;
 
 #[derive(Default)]
 pub struct Gpu {
-    /// A scene that waits for its renderer: the encoder makes the renderer with the
-    /// device of the window, and drops the renderer of the scene before.
     pub scene: Option<Scene>,
     pub texts: Option<Vec<SpineText>>,
     pub light: Option<Light>,
-    /// The folder of the light cache of the waiting scene (`ryn_scene3d::light_cache::folder`).
     pub cache_dir: Option<PathBuf>,
     pub book_updates: Vec<(u32, BookInstance)>,
     pub open_pages: Vec<(u32, Option<OpenPages>)>,
     pub covers: Vec<(u32, Texture)>,
-    /// The books that were moved last with the current renderer, the last one first, and
-    /// whether the renderer got a cover image for each. The renderer keeps the covers of
-    /// the last [`KEPT_COVERS`] moved books (`Renderer::set_cover`).
     kept: VecDeque<(u32, bool)>,
     pub spines: Option<Arc<dyn SpineImages>>,
     pub refresh_hz: Option<f32>,
-    /// The time when the user asked for the scene (the entry, or a new scheme): the start
-    /// of the times of the log.
     pub asked: Option<Instant>,
     pub renderer: Option<Renderer>,
     #[cfg(target_os = "macos")]
@@ -106,15 +78,9 @@ pub struct Gpu {
     spines_logged: bool,
     pub accent: [f32; 3],
     accent_sent: Option<[f32; 3]>,
-    /// The error of a renderer that cannot draw the scene: no GPU (on Linux, no Vulkan
-    /// device), no renderer, no target, or a frame that did not encode. The view reads it
-    /// at each render and shows the state "failed"
-    /// (`Library3dView::follow_renderer`). An error after which the renderer still draws
-    /// (the spine titles, the books changed in place) only goes to the log. A frame that
-    /// does not encode gives the error only after [`state::FAILED_FRAMES`] in a row
-    /// (`Gpu::frame_failed`).
+    /// Only an error after which the renderer cannot draw: the view then shows the state "failed".
+    /// Other errors only go to the log.
     pub error: Option<String>,
-    /// The frames that did not encode, in a row.
     frame_errors: state::FrameErrors,
     pub times: Option<FrameTimes>,
     pub snapshot: Option<PathBuf>,
@@ -130,22 +96,18 @@ pub struct Pending {
 #[derive(Default)]
 pub struct FrameTimes {
     last: Option<Instant>,
-    /// The time since the frame before, in milliseconds.
+    /// In milliseconds.
     pub intervals: Vec<f64>,
     pub states: Vec<&'static str>,
-    /// The CPU time of the encoder in each frame (`Renderer::encode_frame`), in
-    /// milliseconds.
+    /// In milliseconds.
     pub encode: Vec<f64>,
-    /// The GPU time of the 3D frame of each frame (by its index), in milliseconds. The
-    /// GPU gives it when the frame is done.
+    /// The index of the frame, and its milliseconds.
     pub gpu: Arc<Mutex<Vec<(usize, f64)>>>,
     pub size: (u32, u32),
     pub gpu_memory: u64,
 }
 
 impl FrameTimes {
-    /// The GPU time of each frame, in the order of the intervals (0 if the GPU has not
-    /// given it yet).
     pub fn gpu_times(&self) -> Vec<f64> {
         let mut out = vec![0.0; self.intervals.len()];
         for &(i, ms) in self.gpu.lock().iter() {
@@ -185,8 +147,8 @@ impl FrameTimes {
                 .copy();
                 command_buffer.add_completed_handler(&handler);
             }
-            // On Linux the time runs from the submission to the completion: it also counts
-            // the waits of the queue.
+            // On Linux the time runs from the submission to the completion: it also counts the
+            // waits of the queue.
             #[cfg(not(target_os = "macos"))]
             command_buffer.add_completed_handler(move |ms| {
                 sink.lock().push((index, ms));
@@ -198,7 +160,6 @@ impl FrameTimes {
     }
 }
 
-/// A pixel buffer that the completion handler of a command buffer reads on another thread.
 #[cfg(target_os = "macos")]
 struct SendBuffer(CVPixelBuffer);
 
@@ -230,9 +191,8 @@ fn save_when_done(command_buffer: &metal::CommandBufferRef, buffer: CVPixelBuffe
             bgra.extend_from_slice(line);
         }
         buffer.unlock_base_address(kCVPixelBufferLock_ReadOnly);
-        // The PNG is made on its own thread: the completion handlers of Metal run one
-        // after another, and a slow one delays the frames after it (a snapshot took
-        // 90 ms in the VM, and the run counted a missed frame).
+        // On its own thread: Metal runs the completion handlers one after another, and a slow one
+        // delays the next frames (90 ms in the VM).
         save_png(bgra, w as u32, h as u32, path.clone());
     })
     .copy();
@@ -319,12 +279,6 @@ impl Gpu {
                 .is_some_and(|r| r.has_cover_image(book))
     }
 
-    /// True when the light of the renderer is ready (or failed, or off) and its exposure
-    /// fade is over: the frames from now on are the frames of a visit.
-    /// True while the renderer has work for the next frames (`state::Motion::renderer`):
-    /// a scene that waits for its renderer, the bake of the light and its fade, the books,
-    /// the pages, and the covers that wait for a frame, the titles of the spines, a frame
-    /// to draw again after an error, and on Linux the frames in work.
     pub fn busy(&self) -> bool {
         let waits = self.scene.is_some()
             || !self.book_updates.is_empty()
@@ -382,11 +336,9 @@ impl Gpu {
                     && let Err(e) =
                         renderer.set_spine_texts(texts, fonts(), SpineAtlasConfig::default())
                 {
-                    // The scene shows without the spine titles.
                     eprintln!("3D library: the spine titles: {e}");
                 }
                 renderer.set_spine_images(self.spines.clone());
-                // The bake starts with the first frame.
                 renderer.set_light_bake(ryn_scene3d::light_bake(self.current_dir.clone()));
                 eprintln!(
                     "3D library: renderer of {} books in {:.0} ms ({} ms after the request)",
@@ -401,11 +353,8 @@ impl Gpu {
         }
     }
 
-    /// Follows the bake: when the light is ready, it logs the times, starts the exposure
-    /// fade, removes old cache files, and turns on the adaptive quality. The frames while
-    /// the light bakes share the GPU with the bake and are no measure of the frames to
-    /// come; the frames of the fade are, and the quality settles during the fade, before
-    /// the user walks.
+    /// The adaptive quality starts only after the bake: the bake shares the GPU, so its frames are
+    /// no measure of the later frames.
     fn follow_light(&mut self) {
         let Some(renderer) = self.renderer.as_mut() else {
             return;
@@ -427,8 +376,6 @@ impl Gpu {
                 ms(self.asked),
             );
             if let Some(dir) = self.current_dir.clone() {
-                // The cache file of this scene is the newest (written now) or one of the
-                // kept files (read now).
                 std::thread::spawn(move || {
                     ryn_scene3d::light_cache::prune(&dir, ryn_scene3d::light_cache::KEEP)
                 });
@@ -464,7 +411,6 @@ impl Gpu {
             let updates = std::mem::take(&mut self.book_updates);
             match renderer.update_books(&updates) {
                 Ok(()) => eprintln!("3D library: {} books changed in place", updates.len()),
-                // The scene shows the books as they were.
                 Err(e) => eprintln!("3D library: the books changed in place: {e}"),
             }
         }
@@ -512,7 +458,6 @@ impl Gpu {
                 if let Some(path) = self.snapshot.take() {
                     #[cfg(target_os = "macos")]
                     save_when_done(command_buffer, pending.buffer.clone(), path);
-                    // On Linux the read of the target gives the pixels (`Gpu::collect`).
                     #[cfg(not(target_os = "macos"))]
                     {
                         self.linux.snapshot = Some(path);
@@ -539,9 +484,6 @@ impl Gpu {
         self.follow_light();
     }
 
-    /// A frame did not encode. The error goes to the log, and the view draws the next
-    /// frame again. After [`state::FAILED_FRAMES`] in a row, the renderer has failed: the
-    /// view shows the state "failed" (`Gpu::error`).
     pub fn frame_failed(&mut self, error: String) {
         // Not UI text: a line of the log.
         eprintln!("3D library: a frame did not encode: {error}");
@@ -550,7 +492,6 @@ impl Gpu {
         }
     }
 
-    /// True after a frame that did not encode: the view asks for the next frame.
     pub fn retries_frame(&self) -> bool {
         self.frame_errors.retries()
     }
@@ -583,16 +524,11 @@ struct Linux {
     shown: Option<Arc<gpui::RenderImage>>,
 }
 
-/// The targets of the ring of Linux: the encoder renders into one while the GPU draws or
-/// reads the two others.
 #[cfg(not(target_os = "macos"))]
 const TARGETS: usize = 3;
 
 #[cfg(not(target_os = "macos"))]
 impl Gpu {
-    /// The next target for a view of `width` × `height` device pixels, or `None` while
-    /// every target has a frame in work: the encoder then skips the frame, so that the
-    /// frames do not pile up on a slow GPU. A new size makes new targets.
     pub fn next_buffer(&mut self, width: u32, height: u32) -> Option<Target> {
         let l = &mut self.linux;
         if l.size != (width, height) || l.targets.is_empty() {
@@ -649,9 +585,6 @@ impl Gpu {
         self.linux.queue = Some(queue);
     }
 
-    /// Takes the frames that the GPU completed, in their order: the last one becomes the
-    /// picture that shows. A snapshot of a recorded run saves its frame. The picture before
-    /// goes from the sprite atlas of `window`.
     pub fn collect(&mut self, window: &mut gpui::Window) {
         while let Some(&(index, _)) = self.linux.reads.front() {
             let Some(target) = self.linux.targets.get(index) else {

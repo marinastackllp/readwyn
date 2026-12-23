@@ -19,10 +19,7 @@ fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-// The example inputs from the Twitter OAuth 1.0a documentation, "Creating a
-// signature". These are public example values, not real credentials. The expected
-// signature was computed independently with Python `hmac` from the same inputs and
-// matches the documented value.
+// Public example values of the Twitter OAuth 1.0a documentation, not real credentials.
 const URL: &str = "https://api.twitter.com/1.1/statuses/update.json";
 const STATUS: &str = "Hello Ladies + Gentlemen, a signed OAuth request!";
 const KEYS: SigningKeys<'static> = SigningKeys {

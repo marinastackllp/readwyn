@@ -1,6 +1,3 @@
-//! A unique ID that two books of the Kindle share names neither of them: the ASIN or the
-//! title of the `BOOK_INFO` row decides.
-
 use std::fs;
 
 use ryn_fixtures::books::BookSpec;
@@ -17,7 +14,6 @@ fn a_word_of_a_book_whose_unique_id_another_book_shares_goes_to_its_book_by_the_
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
 
-    // Two books with the unique ID 1, for example book 1 of two libraries.
     write_kindle(
         &mount,
         &[
@@ -25,7 +21,6 @@ fn a_word_of_a_book_whose_unique_id_another_book_shares_goes_to_its_book_by_the_
             KindleBook::new(EMMA, BookSpec::new("Emma", "Jane Austen"), 1),
         ],
     );
-    // A Kindle of firmware 5 with the Vocabulary Builder: "sere" was looked up in Dune.
     fs::write(mount.join("system/version.txt"), b"Kindle 5.16.2.1.1\n").unwrap();
     fs::create_dir_all(mount.join("system/vocabulary")).unwrap();
     let conn = rusqlite::Connection::open(mount.join(VOCAB_DB)).unwrap();

@@ -3,7 +3,6 @@ use ryn_api::{ReadOutcome, ReadRecord, Timestamp};
 use super::super::tests::middlemarch;
 use super::*;
 
-/// 30\u{a0}May\u{a0}2026, at noon UTC.
 const MAY_30: Timestamp = Timestamp(1_780_142_400_000);
 
 fn read(number: u32, outcome: ReadOutcome, finished: Option<Timestamp>) -> ReadRecord {

@@ -1,8 +1,3 @@
-//! "Merge" of two duplicates gives the kept book the reading place of the copy that the
-//! user read, and the kept book then reads the file that the place belongs to.
-//! A kept book with an older MOBI would else read the converted MOBI, where the place of
-//! the EPUB is not.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -28,8 +23,6 @@ fn paragraphs() -> Vec<String> {
         .collect()
 }
 
-/// An EPUB 3 (the publisher's file of the book): one chapter with the paragraphs, a
-/// navigation document, and the ISBN.
 fn epub3(paragraphs: &[String]) -> Vec<u8> {
     let body: String = paragraphs.iter().map(|p| format!("<p>{p}</p>\n")).collect();
     let chapter = format!(
@@ -81,8 +74,6 @@ fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_r
     let lib = env.core.create_library("Home").unwrap().id;
     let text = paragraphs();
 
-    // 1. Long ago the user added the MOBI of the book. It converts to an EPUB 3. The user
-    // never read it.
     let mut spec = BookSpec::new("Dune", "Frank Herbert");
     spec.isbn = Some(ISBN.to_owned());
     spec.chapters = vec![text.clone()];
@@ -105,7 +96,6 @@ fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_r
         "setup: the MOBI has its converted EPUB 3"
     );
 
-    // 2. Later the user added the publisher's EPUB 3 as a book of its own.
     let report = env
         .core
         .add_books(&lib, &[env.file("dune.epub", &epub3(&text))])
@@ -129,7 +119,6 @@ fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_r
     assert_ne!(other, kept, "setup: two books");
     let _ = env.core.convert_library(&lib).unwrap();
 
-    // 3. The user reads the EPUB 3 far into its chapter.
     let reader = env.core.open_reader(&lib, other).unwrap();
     let place = ReadingPosition {
         chapter: reader.chapters[0].clone(),
@@ -138,7 +127,6 @@ fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_r
     env.core.set_reading_position(&lib, other, &place).unwrap();
     env.core.close_reader(&lib, other).unwrap();
 
-    // 4. Library health shows the two as duplicates. "Merge", keeping the first book.
     env.core
         .merge_duplicates(
             &lib,
@@ -156,7 +144,6 @@ fn a_merge_into_a_book_with_an_older_mobi_keeps_the_place_of_the_epub_that_was_r
         detail.files
     );
 
-    // 5. The user opens the kept book.
     let opened = env.core.open_reader(&lib, kept).unwrap();
     env.core.close_reader(&lib, kept).unwrap();
     assert_eq!(

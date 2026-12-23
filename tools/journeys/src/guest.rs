@@ -1,8 +1,3 @@
-//! The guest role: runs one journey in the VM as the desktop user, against a [`Desktop`].
-//! Each step waits for a condition of the tree, the process, or the files, with the
-//! deadline of the step. A run ends as [`Verdict::Pass`], [`Verdict::Fail`] (the app is
-//! wrong), or [`Verdict::NotRun`] (the machine is wrong), and writes its record.
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -22,21 +17,14 @@ use crate::text::{Pattern, number_of, resolve, shown};
 use crate::wait::{POLL, START_LIMIT, STEP_LIMIT, until};
 use crate::{books, files};
 
-/// The exit status of `readwyn-cli` for an action that the level does not allow
-/// (`crates/ryn-cli/src/lib.rs`, `status_of`).
 const FORBIDDEN: i32 = 5;
 
-/// The deadline of a whole journey or fault run.
 pub const JOURNEY_LIMIT: Duration = Duration::from_secs(600);
 
-/// The deadline of `host stop` at the end of a run and in [`Desktop::clear`].
 pub const HOST_STOP_LIMIT: Duration = Duration::from_secs(30);
 
-/// The time between two reads of the files of the libraries while a fault waits for a
-/// write.
 const WRITE_POLL: Duration = Duration::from_millis(1);
 
-/// The deadlines of a run: [`Limits::default`] has those of each run in a VM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     pub step: Duration,
@@ -54,29 +42,21 @@ impl Default for Limits {
     }
 }
 
-/// The saved homes of a run (`crate::home`): the home that the run starts on, and the
-/// folder where the run saves the home after its steps.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Homes {
-    /// `--home DIR`: a folder of [`crate::home::ARCHIVE`] and [`crate::home::RECORD`].
     pub load: Option<PathBuf>,
-    /// `--save-home DIR`.
     pub save: Option<PathBuf>,
 }
 
-/// The result of a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
-    /// Each step and each check held.
     Pass,
     /// The machine is wrong: the journey says nothing about the app.
     NotRun,
-    /// The app is wrong.
     Fail,
 }
 
 impl Verdict {
-    /// The word of the summary line and of `outcome.txt`.
     pub fn word(self) -> &'static str {
         match self {
             Verdict::Pass => "PASS",
@@ -85,7 +65,6 @@ impl Verdict {
         }
     }
 
-    /// The exit status of `ryn-journeys`: 0, 1 for a failure, 2 for a run that did not run.
     pub fn exit_status(self) -> u8 {
         match self {
             Verdict::Pass => 0,
@@ -94,8 +73,6 @@ impl Verdict {
         }
     }
 
-    /// The verdict of an exit status of the guest: another status is a machine that is
-    /// wrong.
     pub fn of_exit_status(status: i32) -> Verdict {
         match status {
             0 => Verdict::Pass,
@@ -104,7 +81,6 @@ impl Verdict {
         }
     }
 
-    /// The verdict of a line of `outcome.txt`.
     pub fn of_summary(line: &str) -> Option<Verdict> {
         [Verdict::Pass, Verdict::Fail, Verdict::NotRun]
             .into_iter()
@@ -112,19 +88,14 @@ impl Verdict {
     }
 }
 
-/// The result of one run of a journey.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Outcome {
     pub verdict: Verdict,
-    /// The name of the step that failed or could not run, and why.
     pub failure: Option<(String, String)>,
     pub took: Duration,
 }
 
 impl Outcome {
-    /// One line: `PASS <id> in <s> s`, or `FAIL <id> at step <name> in <s> s: <reason>`,
-    /// or `NOT RUN <id> at step <name> in <s> s: <reason>`. The host reads it from
-    /// `outcome.txt`.
     pub fn summary(&self, id: &str, fault: Option<&str>) -> String {
         let id = match fault {
             Some(fault) => format!("{id} with fault {fault}"),
@@ -135,18 +106,16 @@ impl Outcome {
         match &self.failure {
             None => format!("{word} {id} in {seconds:.1} s"),
             Some((step, reason)) => {
+                let reason = crate::batch::one_line(reason);
                 format!("{word} {id} at step {step:?} in {seconds:.1} s: {reason}")
             }
         }
     }
 }
 
-/// Why a run ends before its end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stop {
-    /// The app is wrong.
     Fail(String),
-    /// The machine is wrong.
     NotRun(String),
 }
 
@@ -162,7 +131,6 @@ impl From<&str> for Stop {
     }
 }
 
-/// A fault that failed fails the run, and a fault that came too late does not run it.
 impl From<NoFault> for Stop {
     fn from(no: NoFault) -> Stop {
         match no {
@@ -172,9 +140,6 @@ impl From<NoFault> for Stop {
     }
 }
 
-/// A verb or a check of the e-reader says whether the app or the machine is wrong: a
-/// `device_sql` that finds other rows fails the journey, and a desktop that does not mount
-/// the e-reader does not run it.
 impl From<crate::device::Wrong> for Stop {
     fn from(wrong: crate::device::Wrong) -> Stop {
         match wrong {
@@ -186,14 +151,10 @@ impl From<crate::device::Wrong> for Stop {
 
 type Done<T> = std::result::Result<T, Stop>;
 
-/// An error of the machine: the run ends as "not run".
 fn machine(reason: String) -> Stop {
     Stop::NotRun(reason)
 }
 
-/// Runs `journey`, or its fault run `fault`, from an empty home. The record goes to
-/// `record`. `language` is the language of the run: the language of the journey, or the
-/// one of `--language`.
 pub fn run(
     desktop: &mut dyn Desktop,
     journey: &Journey,
@@ -261,7 +222,6 @@ pub fn run(
     outcome
 }
 
-/// `text` with the mount of the connected e-reader in place of each `{device}`.
 fn with_device(text: &str, mount: &Path) -> String {
     text.replace("{device}", &mount.display().to_string())
 }
@@ -269,37 +229,24 @@ fn with_device(text: &str, mount: &Path) -> String {
 struct Runner<'a> {
     limits: Limits,
     homes: Homes,
-    /// The record of the saved home that the run started on.
     loaded: Option<crate::home::Saved>,
     desktop: &'a mut dyn Desktop,
     texts: &'static Texts,
     language: String,
-    /// The values that steps saved, by their key.
     saved: BTreeMap<String, String>,
-    /// The last tree that a step read.
     last_tree: Option<Node>,
-    /// The starts of the app so far: each start writes its own log.
     starts: usize,
-    /// The number of the last row of `steps.md`.
     number: usize,
-    /// Each log of the app, and the bytes of it that the scan of the errors read.
     logs: Vec<(PathBuf, u64)>,
-    /// The errors that the steps so far expect.
     allowed_alerts: Vec<Pattern>,
     allowed_logs: Vec<String>,
-    /// The first error of the app that no step expects, seen in a tree.
     unexpected: Option<String>,
     device: Option<Device>,
-    /// The other computer, for `{server}`, `{server-code}`, and the `server` checks.
     server: Option<crate::server::Server>,
-    /// The cut of `cut_network` and `restore_network`.
     network: Option<Network>,
     started: Instant,
 }
 
-/// The path of the file `file` of `open_file`: a file of the Downloads folder `downloads`,
-/// or the absolute path that a placeholder gave, for example a book on the e-reader
-/// (`{device}/Books/A.epub`).
 pub fn open_path(downloads: &Path, file: &str) -> PathBuf {
     if Path::new(file).is_absolute() {
         PathBuf::from(file)
@@ -308,8 +255,6 @@ pub fn open_path(downloads: &Path, file: &str) -> PathBuf {
     }
 }
 
-/// The folder of the volume at `mount` that a condition `device_write` watches: `path`
-/// of the volume, or the whole volume.
 pub fn device_folder(mount: &Path, path: Option<&str>) -> PathBuf {
     match path {
         Some(path) => mount.join(path),
@@ -317,18 +262,15 @@ pub fn device_folder(mount: &Path, path: Option<&str>) -> PathBuf {
     }
 }
 
-/// A control that a step found.
 struct Found {
     id: usize,
     name: String,
     captures: BTreeMap<String, String>,
 }
 
-/// Where the fault of a run happens.
 struct Planned<'j> {
     name: &'j str,
     fault: &'j Fault,
-    /// The index of its step.
     index: usize,
     during: bool,
     injector: Box<dyn Injector>,
@@ -391,8 +333,6 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// The answer of `readwyn-cli` to `args` as JSON. A call that fails is a fault of the
-    /// app.
     fn cli_json(&mut self, args: &[String], record: &Record) -> Done<serde_json::Value> {
         let answer = self.cli_answer(args, record, self.limits.step)?;
         if answer.status != 0 {
@@ -407,7 +347,6 @@ impl Runner<'_> {
             .map_err(|e| Stop::Fail(format!("readwyn-cli {}: {e}", args.join(" "))))
     }
 
-    /// The facts of the home now (`crate::home::facts`).
     fn facts(&mut self, record: &Record) -> Done<BTreeMap<String, serde_json::Value>> {
         let mut stop = None;
         let facts = crate::home::facts(&mut |args| {
@@ -426,8 +365,6 @@ impl Runner<'_> {
         }
     }
 
-    /// Compares the facts of the new build with the record of the saved home: each fact of
-    /// the record holds.
     fn compare(&mut self, saved: &crate::home::Saved, record: &Record) -> Done<String> {
         let now = self.facts(record)?;
         let found = crate::home::differences(&saved.facts, &now);
@@ -447,8 +384,7 @@ impl Runner<'_> {
         )))
     }
 
-    /// Saves the home of the app after the steps into `to` (`crate::home::save`). The
-    /// command host stops first: the archive holds no file that it writes.
+    /// The command host stops before the save, so that the archive holds no file that it writes.
     fn save_home(&mut self, to: &std::path::Path, record: &Record) -> Done<String> {
         let facts = self.facts(record)?;
         let version = self.cli_json(&["version".to_owned()], record)?;
@@ -474,7 +410,6 @@ impl Runner<'_> {
         ))
     }
 
-    /// The fault of the run, and its injector.
     fn plan<'j>(
         &self,
         journey: &'j Journey,
@@ -506,8 +441,6 @@ impl Runner<'_> {
         }))
     }
 
-    /// The empty home, the parts of the journey, and the books. An error: the machine is
-    /// wrong, or a part is not built.
     fn prepare(&mut self, journey: &Journey, planned: Option<&mut Planned<'_>>) -> Done<String> {
         self.desktop.clear().map_err(machine)?;
         let mut on = String::new();
@@ -568,7 +501,6 @@ impl Runner<'_> {
         Ok(format!("{on}{} books{calibre}", journey.books.len()))
     }
 
-    /// One row of `steps.md`.
     fn row(&mut self, record: &mut Record, name: &str, outcome: &Done<String>, begin: Instant) {
         self.number += 1;
         let outcome = match outcome {
@@ -579,7 +511,6 @@ impl Runner<'_> {
         record.step(self.number, name, &outcome, begin.elapsed());
     }
 
-    /// Runs one step with its row, and ends the run if it fails.
     fn run_step(
         &mut self,
         step: &Step,
@@ -598,7 +529,6 @@ impl Runner<'_> {
         outcome.map(|_| ()).map_err(|e| (step.name.clone(), e))
     }
 
-    /// One step: its verb, the scan of the errors, and its checks.
     fn step(&mut self, step: &Step, record: &Record) -> Done<String> {
         self.allow(step)?;
         let verb = self.verb(step, record);
@@ -620,7 +550,6 @@ impl Runner<'_> {
         Ok(parts.join("; "))
     }
 
-    /// The errors that the step expects, from now to the end of the journey.
     fn allow(&mut self, step: &Step) -> Done<()> {
         for expected in &step.errors {
             match expected {
@@ -708,14 +637,12 @@ impl Runner<'_> {
         })
     }
 
-    /// The cut of the network verbs, which `prepare` made.
     fn network(&mut self) -> Done<&mut Network> {
         self.network
             .as_mut()
             .ok_or_else(|| machine("the network verbs without the cut of prepare".into()))
     }
 
-    /// The deadline of a verb without a `limit`.
     fn default_limit(&self, verb: &Verb) -> Duration {
         match verb {
             Verb::Start {} | Verb::Quit {} | Verb::OpenFile { .. } => self.limits.start,
@@ -723,9 +650,8 @@ impl Runner<'_> {
         }
     }
 
-    /// The step of a fault `during` it: the action of its verb, the wait for the trigger,
-    /// and the fault. A verb that waits for the app (`quit`, `type`, `select`) only sends
-    /// its keys: the fault comes before the end of the wait.
+    /// `quit`, `type`, and `select` only send their keys here: the fault comes before the end of
+    /// their wait.
     fn step_with_fault(
         &mut self,
         step: &Step,
@@ -769,7 +695,6 @@ impl Runner<'_> {
             .when
             .as_ref()
             .ok_or("a fault during a step has a condition")?;
-        // The trigger, and the file whose write it saw.
         let (trigger, written) = match when {
             Trigger::Write { .. } => until(limit, WRITE_POLL, || {
                 let changed = watch
@@ -818,15 +743,6 @@ impl Runner<'_> {
         ))
     }
 
-    /// The recovery of a fault run, the same for each fault:
-    ///
-    /// 1. The fault ends (`heal`; for example D gives the disk room again).
-    /// 2. If the app still runs, the runner quits it and waits for its end.
-    /// 3. The runner starts the app and waits for the main window.
-    /// 4. The steps of `recover` run: they see the library and the book at the saved place.
-    /// 5. The runner quits the app.
-    /// 6. The checks of the steps before the fault, the checks of the fault, and the check
-    ///    of the files hold.
     fn recover(
         &mut self,
         journey: &Journey,
@@ -876,7 +792,6 @@ impl Runner<'_> {
             .map_err(|e| ("the errors of the app".to_owned(), e))
     }
 
-    /// One row of a phase of the recovery, and the end of the run if it fails.
     fn phase(
         &mut self,
         label: String,
@@ -899,8 +814,6 @@ impl Runner<'_> {
         // The app of the package that does not start is wrong: the run fails.
         self.desktop.start(&log).map_err(Stop::Fail)?;
         self.logs.push((log, 0));
-        // The main window that shows the libraries of the other computer has its own
-        // title: "Readwyn, libraries on …".
         let message = |id: &str, args: BTreeMap<String, crate::journey::ArgValue>| {
             Name::Message(crate::journey::MessageName {
                 id: id.into(),
@@ -966,7 +879,6 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// The tree of the app. Each read looks for an error of the app that no step expects.
     fn snapshot(&mut self) -> Result<Node> {
         let tree = self.desktop.snapshot()?;
         if self.unexpected.is_none() {
@@ -987,14 +899,11 @@ impl Runner<'_> {
         Ok(tree)
     }
 
-    /// The errors of the app since the last scan: an alert in a tree, and a line of a log
-    /// at the level `ERROR` or of a panic. Each must be one that a step expects.
     fn scan(&mut self) -> Done<()> {
         if self.desktop.running()
             && let Err(e) = self.snapshot()
         {
-            // A tree that the app does not serve is a reason of the next step, not of this
-            // scan.
+            // A tree that the app does not serve is a reason of the next step, not of this scan.
             let _ = e;
         }
         if let Some(error) = self.unexpected.take() {
@@ -1007,8 +916,7 @@ impl Runner<'_> {
             let start = usize::try_from(*read)
                 .unwrap_or(usize::MAX)
                 .min(bytes.len());
-            // Only whole lines: the end of a line that the app writes now waits for the next
-            // scan.
+            // Only whole lines: the end of a line that the app writes now waits for the next scan.
             let end = bytes[start..]
                 .iter()
                 .rposition(|b| *b == b'\n')
@@ -1028,7 +936,6 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// The scan at the end of a run: the logs, and no crash report.
     fn final_scan(&mut self) -> Done<()> {
         self.scan()?;
         let reports = self.desktop.folders().app.join("Crash Reports");
@@ -1043,9 +950,6 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// The patterns of the name and of the value of a target, and the saved value that the
-    /// name must differ from. An unknown message or saved value is an error at once, not
-    /// after the deadline.
     fn patterns(&self, target: &Target) -> Result<(Pattern, Option<Pattern>, Differs)> {
         let name = resolve(self.texts, &target.name, &self.saved)?;
         let value = match &target.value {
@@ -1075,7 +979,6 @@ impl Runner<'_> {
         Ok((name, value, unlike))
     }
 
-    /// The text of a target for a reason.
     fn describe(&self, target: &Target) -> String {
         let mut text = format!(
             "{} {}",
@@ -1130,8 +1033,6 @@ impl Runner<'_> {
         Ok(found)
     }
 
-    /// Waits until no control of the target is in a tree that the app served whole, with
-    /// its main window.
     fn wait_gone(&mut self, target: &Target, limit: Duration) -> Done<()> {
         let (name, value, unlike) = self.patterns(target)?;
         let described = self.describe(target);
@@ -1164,11 +1065,8 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// Waits until the control that has the focus holds the typed text in its value.
-    /// Waits until a text field has the focus, as a user waits for the caret before typing.
-    /// A press goes over the accessibility bus, and the keys go over the keyboard: the app
-    /// can take the keys before it handles the press, and the keys then reach another
-    /// control (on Linux, the page turned at each space of the text).
+    /// A press goes over the accessibility bus, and the keys go over the keyboard: the app can take
+    /// the keys before it handles the press.
     fn wait_field_focus(&mut self, limit: Duration) -> Done<()> {
         until(limit, POLL, || {
             let tree = self.snapshot()?;
@@ -1204,8 +1102,6 @@ impl Runner<'_> {
         Ok(format!("the value {value:?}"))
     }
 
-    /// Waits until no control holds `text` in its name or its value: the app took the text,
-    /// as the field of a pairing code does after its sixth digit.
     fn wait_cleared(&mut self, text: &str, limit: Duration) -> Done<String> {
         until(limit, POLL, || {
             let tree = self.snapshot()?;
@@ -1221,8 +1117,6 @@ impl Runner<'_> {
         Ok("the app took the text".to_owned())
     }
 
-    /// Waits until the control that has the focus has a selection, which matches `text` if
-    /// it is given.
     fn wait_selection(&mut self, text: Option<&Name>, limit: Duration) -> Done<String> {
         let pattern = match text {
             Some(name) => Some(resolve(self.texts, name, &self.saved)?),
@@ -1249,13 +1143,10 @@ impl Runner<'_> {
         Ok(format!("selected {selected:?}"))
     }
 
-    /// The arguments of a call, with its placeholders.
     fn cli_args(&self, call: &CliCall) -> Done<Vec<String>> {
         call.args.iter().map(|a| self.fill(a)).collect()
     }
 
-    /// `text` with its placeholders: `{downloads}`, `{device}` (the mount of the connected
-    /// e-reader), `{server}`, and `{server-code}` (a new pairing code at each use).
     fn fill(&self, text: &str) -> Done<String> {
         let downloads = self.desktop.folders().downloads.display().to_string();
         let mut filled = text.replace("{downloads}", &downloads);
@@ -1284,8 +1175,6 @@ impl Runner<'_> {
         Ok(filled)
     }
 
-    /// Runs `readwyn-cli` and writes the call into `cli.txt`. A program that does not
-    /// answer by `limit` fails the step: the app hangs.
     fn cli_answer(&mut self, args: &[String], record: &Record, limit: Duration) -> Done<CliAnswer> {
         // A `readwyn-cli` of the package that does not start is wrong: the run fails.
         let answer = self.desktop.cli(args, limit).map_err(Stop::Fail)?;
@@ -1322,8 +1211,6 @@ impl Runner<'_> {
         Ok(self.answer_holds(&answer, &call.expect)?)
     }
 
-    /// Runs `check` until it holds, each [`POLL`], for at most `limit`. A check that the
-    /// machine cannot run ends the wait at once.
     fn wait_check(&mut self, check: &Check, record: &Record, limit: Duration) -> Done<String> {
         let started = Instant::now();
         loop {
@@ -1341,7 +1228,6 @@ impl Runner<'_> {
         }
     }
 
-    /// Runs `readwyn-cli` until its answer holds, each [`POLL`], for at most `limit`.
     fn wait_cli(&mut self, call: &CliCall, record: &Record, limit: Duration) -> Done<String> {
         let args = self.cli_args(call)?;
         let started = Instant::now();
@@ -1377,9 +1263,8 @@ impl Runner<'_> {
                 let answer = self.cli_answer(&args, record, self.limits.start)?;
                 let library = match self.answer_holds(&answer, &[]) {
                     Ok(_) => String::new(),
-                    // The current library is on the other computer, and the level of this
-                    // computer there is below Admin: the other computer checks its own
-                    // files. The files of the app folder are checked above.
+                    // Below the level Admin, the other computer refuses the check of its library.
+                    // It checks its own files.
                     Err(_)
                         if self
                             .server
@@ -1446,7 +1331,6 @@ impl Runner<'_> {
         }
     }
 
-    /// The files of a failure: the tree, the screen, and the logs of the app folder.
     fn keep_failure(&mut self, record: &Record) {
         let tree = if self.desktop.running() {
             self.snapshot().ok().or_else(|| self.last_tree.clone())
@@ -1467,7 +1351,6 @@ impl Runner<'_> {
         record.copy(&app.join("Crash Reports"), "crash-reports");
     }
 
-    /// Ends the app if it still runs, stops the command host, and gives the system back.
     fn end(&mut self) {
         if self.desktop.running() {
             let _ = self.desktop.kill();
@@ -1485,16 +1368,13 @@ impl Runner<'_> {
     }
 }
 
-/// The saved values that a control differs from (`unlike` of a target).
 #[derive(Debug, Default)]
 struct Differs {
     name: Option<String>,
-    /// The argument of a hole and the text that the hole does not have.
     holes: Vec<(String, String)>,
 }
 
 impl Differs {
-    /// True if the control named `text`, which matches `pattern`, differs from each value.
     fn holds(&self, pattern: &Pattern, text: &str) -> bool {
         if self.name.as_deref() == Some(text) {
             return false;
@@ -1509,7 +1389,6 @@ impl Differs {
     }
 }
 
-/// The controls of `tree` that `target` names, in the order of a screen reader.
 fn matches<'t>(
     tree: &'t Node,
     target: &Target,
@@ -1528,8 +1407,6 @@ fn matches<'t>(
         .collect()
 }
 
-/// The one control of `tree` that `target` names: the `nth` match, or the only one. Two
-/// matches without `nth` are no control: the target is not clear.
 fn find(
     tree: &Node,
     target: &Target,
@@ -1560,7 +1437,6 @@ fn find(
     })
 }
 
-/// Checks the answer of `readwyn-cli`: the exit status 0 and each expected value.
 pub fn expect(
     answer: &CliAnswer,
     expects: &[Expect],
@@ -1582,7 +1458,6 @@ pub fn expect(
     holds(&json, expects, saved, language)
 }
 
-/// Checks each expected value of `json`.
 pub fn holds(
     json: &serde_json::Value,
     expects: &[Expect],
@@ -1623,8 +1498,6 @@ pub fn holds(
     Ok(seen.join(", "))
 }
 
-/// True if a JSON value is the text that a step saved: the same number as the language
-/// writes it ("1.204" is 1204 in German), or the same text.
 fn equals_saved(value: Option<&serde_json::Value>, text: &str, language: &str) -> bool {
     match value {
         Some(serde_json::Value::Number(n)) => match (n.as_f64(), number_of(text, language)) {

@@ -1,6 +1,5 @@
 use std::path::Path;
 
-/// How the server encodes a pixel (RFC 6143, 7.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelFormat {
     pub bits_per_pixel: u8,
@@ -16,8 +15,6 @@ pub struct PixelFormat {
 }
 
 impl PixelFormat {
-    /// The format that the client asks for: 32 bits, 8 bits of each colour, little
-    /// endian, red in bits 16 to 23. The bytes of a pixel are blue, green, red, unused.
     pub const BGRX: PixelFormat = PixelFormat {
         bits_per_pixel: 32,
         depth: 24,
@@ -65,7 +62,6 @@ impl PixelFormat {
         usize::from(self.bits_per_pixel).div_ceil(8)
     }
 
-    /// The red, green, and blue of one pixel, each from 0 to 255.
     pub fn rgb(self, pixel: &[u8]) -> [u8; 3] {
         let mut value: u32 = 0;
         if self.big_endian {
@@ -100,7 +96,6 @@ pub struct Rect {
     pub height: u16,
 }
 
-/// The copy of the screen: 8-bit RGB, row by row.
 #[derive(Clone, Debug)]
 pub struct Framebuffer {
     width: u16,
@@ -125,7 +120,6 @@ impl Framebuffer {
         self.height
     }
 
-    /// A new size (the pseudo-encoding DesktopSize). The screen starts black.
     pub fn resize(&mut self, width: u16, height: u16) {
         *self = Framebuffer::new(width, height);
     }
@@ -135,8 +129,6 @@ impl Framebuffer {
             && u32::from(rect.y) + u32::from(rect.height) <= u32::from(self.height)
     }
 
-    /// Writes the pixels of a Raw rectangle (RFC 6143, 7.7.1): `data` holds its rows,
-    /// each of `rect.width` pixels in `format`.
     pub fn put_raw(&mut self, rect: Rect, format: PixelFormat, data: &[u8]) {
         let bpp = format.bytes_per_pixel();
         let row_bytes = usize::from(rect.width) * bpp;
@@ -156,12 +148,9 @@ impl Framebuffer {
         }
     }
 
-    /// Copies a rectangle of the screen to `rect` (CopyRect, RFC 6143, 7.7.2). The source
-    /// and the target can overlap.
     pub fn copy_rect(&mut self, rect: Rect, source_x: u16, source_y: u16) {
         let width = usize::from(rect.width) * 3;
         let rows: Vec<usize> = (0..usize::from(rect.height)).collect();
-        // Rows in the order that keeps an overlapping source intact.
         let ordered: Box<dyn Iterator<Item = &usize>> = if source_y < rect.y {
             Box::new(rows.iter().rev())
         } else {
@@ -178,8 +167,6 @@ impl Framebuffer {
         (usize::from(y) * usize::from(self.width) + usize::from(x)) * 3
     }
 
-    /// True if every pixel is black. The tart VNC server of a Linux guest has sent such
-    /// a screen, and no update after it, for a session that showed windows.
     pub fn is_black(&self) -> bool {
         self.rgb.iter().all(|&v| v == 0)
     }
@@ -198,10 +185,7 @@ impl Framebuffer {
     }
 }
 
-/// True if at least 99 % of the pixels of `crop` are black (each channel 4 or less): the
-/// crop shows no window of the app, at most the mouse pointer. The black of a session
-/// without the window was (0, 0, 1) on 2026-12-02. The darkest theme of the app is far
-/// from black.
+/// A session without the window shows the mouse pointer on a black of (0, 0, 1).
 pub fn shows_no_window(crop: &image::RgbImage) -> bool {
     let total = crop.pixels().len();
     let black = crop

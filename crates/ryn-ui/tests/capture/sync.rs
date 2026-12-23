@@ -1,6 +1,3 @@
-//! The sample devices and syncs of the capture screens: the reviews of a device sync, the
-//! Kindle, the Kobo, and the Tolino, and the review of a sync with a reading service.
-
 use super::*;
 
 fn sync_row(id: u32, book: u64, title: &str, item: SyncItem, newer: bool) -> SyncRow {
@@ -16,14 +13,11 @@ fn sync_row(id: u32, book: u64, title: &str, item: SyncItem, newer: bool) -> Syn
     }
 }
 
-/// A progress with its estimated page in Middlemarch, as `ryn_device_sync::device_sync` words a
-/// value of the review: "22% · ~p. 196".
 fn progress_on_page(percent: u8, page: u32) -> String {
     let page = ryn_api::PageNumber::Estimated { page, of: 880 };
     format!("{} · {}", ryn_text::percent(percent), page.label())
 }
 
-/// A progress with the day of its reading: "62% · read 9 Oct 2026".
 fn progress_read_on(percent: u8, date: &str) -> String {
     ryn_text::text!(
         "core-sync-progress-read-on",
@@ -32,12 +26,10 @@ fn progress_read_on(percent: u8, date: &str) -> String {
     )
 }
 
-/// A time read: "6 h 55 min".
 fn time_read(hours: u32, minutes: u32) -> String {
     ryn_text::text!("core-sync-hours-minutes", hours = hours, minutes = minutes)
 }
 
-/// A book on the device that is not in the library (`SyncDeviceOnly`).
 pub(crate) fn device_book(
     title: &str,
     author: &str,
@@ -61,8 +53,6 @@ pub(crate) fn device_book(
     }
 }
 
-/// The preview of the review boards: `SyncReview` from the device, `SyncReviewTo` to
-/// it. `review-long` adds a highlight whose two notes are long.
 pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPreview {
     let field = |field, from: Option<String>, to: String| SyncItem::Field { field, from, to };
     let version = |note: Option<&str>, color| HighlightVersion {
@@ -79,8 +69,6 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
                 true,
             );
             rating.target_modified = Timestamp::parse_rfc3339("2026-10-09T10:00:00Z");
-            // The device is ahead on Middlemarch: Readwyn → Device moves it back
-            // (`SyncReviewTo`) until this progress comes in (`SyncDone`).
             let mut ahead = sync_row(
                 1,
                 1,
@@ -142,7 +130,6 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
                     6,
                     2,
                     "Tomorrow, and Tomorrow, and Tomorrow",
-                    // The value of the core: the progress and the day of the reading.
                     field(
                         SyncField::Progress,
                         Some(progress_read_on(62, "2026-10-09")),
@@ -283,7 +270,6 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
                 book: Some(BookId(5)),
                 book_title: "Piranesi".into(),
                 text: Some("The Beauty of the House is immeasurable.".into()),
-                // The reason of the core, in its sentence.
                 reason: ryn_text::text!(
                     "core-sync-no-place",
                     reason = ryn_text::text!("core-sync-no-epub")
@@ -291,8 +277,6 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
             },
         ],
     };
-    // `review-to-shelf`: a shelf with the name of a Kobo system collection stays in
-    // Readwyn, as `ryn_kobo::collections::system_collection_reason` says.
     if screen == "review-to-shelf" && direction == SyncDirection::ToDevice {
         left_out_rows.push(LeftOutRow {
             kind: LeftOutKind::Shelf,
@@ -316,8 +300,6 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
     }
 }
 
-/// The classic Kindle of `SyncKindle`: what `ryn_kindle::KindleDevice::unavailable` gives
-/// for firmware 1 to 4.
 pub(crate) fn kindle_info() -> DeviceInfo {
     let item = |feature, reason: &str| ryn_api::UnavailableFeature {
         feature,
@@ -356,14 +338,10 @@ pub(crate) fn kindle_info() -> DeviceInfo {
     }
 }
 
-/// The screens of `SyncKoboUnknownDatabase`: the top and the end of the Sync screen.
 pub(crate) fn kobo_unknown_screen(screen: &str) -> bool {
     matches!(screen, "sync-kobo-unknown" | "sync-kobo-unknown-end")
 }
 
-/// The Kobo Mini of `SyncKoboUnknownDatabase`: firmware 3.4 (database version 120), older
-/// than 3.19, so Readwyn writes nothing to its database. The list is what
-/// `ryn_kobo::KoboDevice::unavailable` gives for that database.
 pub(crate) fn kobo_mini_info() -> DeviceInfo {
     use ryn_api::DeviceFeature as F;
     let item = |feature, reason: &str| ryn_api::UnavailableFeature {
@@ -398,11 +376,8 @@ pub(crate) fn kobo_mini_info() -> DeviceInfo {
     }
 }
 
-/// The key of the Tolino of `SyncAndroidTolino`.
 pub(crate) const ANDROID_TOLINO_KEY: &str = "tolino:7b3e91c4";
 
-/// The Tolino of `SyncAndroidTolino`: a Tolino of the Android line, firmware 16.2.2 from
-/// `device.xml`, with the parts that it lacks (`crate::tolino::unavailable` of ryn-core).
 pub(crate) fn android_tolino_info() -> DeviceInfo {
     let item = |feature, reason: &str| ryn_api::UnavailableFeature {
         feature,
@@ -452,9 +427,6 @@ pub(crate) fn android_tolino_info() -> DeviceInfo {
     }
 }
 
-/// The Kindle of `SyncKindleMtp`: a Kindle that connects over MTP and hides `system/`, so
-/// the firmware version and My Words are not available. Its mount point is the folder of
-/// its mirror in the app folder.
 pub(crate) fn kindle_mtp_info() -> DeviceInfo {
     let item = |feature, reason: &str| ryn_api::UnavailableFeature {
         feature,
@@ -507,18 +479,13 @@ pub(crate) fn kindle_mtp_info() -> DeviceInfo {
     }
 }
 
-/// The folder of the mirror of the Kindle of `SyncKindleMtp`.
 pub(crate) const KINDLE_MTP_MOUNT: &str =
     "/home/reader/.local/share/readwyn/MTP devices/0000000000000001/Kindle";
 
-/// The screens of an MTP Kindle that Readwyn cannot read now: `SyncMtpBusy` and
-/// `SyncMtpHeld`.
 pub(crate) fn mtp_blocked_screen(screen: &str) -> bool {
     matches!(screen, "sync-mtp-busy" | "sync-mtp-held")
 }
 
-/// The Kindle of `SyncMtpBusy` (busy) or `SyncMtpHeld` (held by the file manager of Linux):
-/// Readwyn knows only its name, its connection, and its space.
 pub(crate) fn mtp_blocked_info(screen: &str) -> DeviceInfo {
     use ryn_api::{DeviceBlockReason, DeviceBlocked};
     let (reason, message) = if screen == "sync-mtp-busy" {
@@ -546,13 +513,10 @@ pub(crate) fn mtp_blocked_info(screen: &str) -> DeviceInfo {
     }
 }
 
-/// The screens of a Kindle: `SyncKindle`, `SyncKindleMtp`, `SyncKindleCollections`, and
-/// `SyncKindleCollectionsDone`.
 pub(crate) fn kindle_screen(screen: &str) -> bool {
     screen == "sync-kindle" || screen == "sync-kindle-mtp" || kindle_collections_screen(screen)
 }
 
-/// The mount point of the Kindle of a screen of `kindle_screen`.
 pub(crate) fn kindle_mount(screen: &str) -> PathBuf {
     if screen == "sync-kindle-mtp" {
         PathBuf::from(KINDLE_MTP_MOUNT)
@@ -568,8 +532,6 @@ pub(crate) fn kindle_collections_screen(screen: &str) -> bool {
     )
 }
 
-/// The review of `SyncKindleCollections.dc.html`: progress and shelves to a classic
-/// Kindle, with the restart notice.
 pub(crate) fn kindle_collections_preview(direction: SyncDirection) -> SyncPreview {
     let mut preview = design_preview("review", direction);
     preview.device_name = "Kindle".into();
@@ -621,7 +583,6 @@ pub(crate) fn kindle_collections_preview(direction: SyncDirection) -> SyncPrevie
     preview
 }
 
-/// The report of the sync of `SyncKindleCollectionsDone.dc.html`.
 pub(crate) fn kindle_collections_report() -> SyncReport {
     SyncReport {
         shelves_added: 4,
@@ -634,18 +595,10 @@ pub(crate) fn kindle_collections_report() -> SyncReport {
     }
 }
 
-/// The review of a sync with Goodreads of `SyncServiceReview.dc.html` and
-/// `SyncServiceReviewFrom.dc.html`. Each change stands in both tabs, and the direction that
-/// the sync picked starts with a tick: four books go to Goodreads (the capture unticks the
-/// rating of Piranesi and the whole of Persuasion), "Klara and the Sun" comes from
-/// Goodreads, and "The Remains of the Day" was removed from Goodreads (nothing ticked).
-/// Then the progress of two books, and one book left out.
 pub(crate) fn service_review_sample() -> ServiceSyncPreview {
     use ryn_api::{ServiceDirection, ServiceField, ServiceLink};
     const DAY: i64 = 86_400_000;
     let today = Timestamp::now().0.div_euclid(DAY) * DAY;
-    // A change of both directions between the state on Goodreads (`None`: not there) and
-    // the state in the library. `picked` is the direction that starts with a tick.
     let change = |book: u64,
                   title: &str,
                   goodreads: Option<ServiceBookState>,
@@ -760,7 +713,6 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
         Some(ServiceDirection::FromService),
     );
     klara.remote_updated = Some(Timestamp(today - 8 * DAY));
-    // On Goodreads at the last sync, and on no shelf there now.
     let read = state(Some(ReadingStatus::Read), Some(16));
     let mut remains = change(12, "The Remains of the Day", None, read.clone(), None);
     remains.from_service = Some(ServiceStateChange {
@@ -797,7 +749,6 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
     }
 }
 
-/// Piranesi at 43 %, with 30 % sent two days ago: a book of the group "Progress".
 pub(crate) fn service_progress_note() -> ryn_api::ServiceProgressNote {
     ryn_api::ServiceProgressNote {
         book: BookId(7),
@@ -810,9 +761,6 @@ pub(crate) fn service_progress_note() -> ryn_api::ServiceProgressNote {
     }
 }
 
-/// The report of the sync of `SyncServiceDone.dc.html`, a sync of the tab "Readwyn →
-/// Goodreads": Middlemarch, the shelf of Piranesi, and "Tomorrow, and Tomorrow, and
-/// Tomorrow" sent, and "Project Hail Mary" failed.
 pub(crate) fn service_sync_report_sample() -> ServiceSyncReport {
     let reviewed = service_review_sample().changes;
     let book = |n: u64| {
@@ -822,7 +770,6 @@ pub(crate) fn service_sync_report_sample() -> ServiceSyncReport {
             .cloned()
             .expect("a book of the review")
     };
-    // Each change that went to Goodreads.
     let sent = |n: u64| {
         let change = book(n);
         change
@@ -845,14 +792,8 @@ pub(crate) fn service_sync_report_sample() -> ServiceSyncReport {
     }
 }
 
-/// The whole review of Piranesi in the Goodreads export of `ImportGoodreadsReview`. The
-/// library has its first 300 characters, as a sync with Goodreads gives them.
 const PIRANESI_WHOLE: &str = "I don’t know how to describe this book without spoiling it, so I’ll just say: go in blind. It is short, strange and gentle. The House, with its endless halls of statues and its tides, is one of the most beautiful settings I have come across, and the narrator’s voice is so kind and so earnest that I fell for it on page one. The slow realisation of what is really going on is handled perfectly. Easily one of my favourite reads this year.";
 
-/// The plan of the Goodreads export of `ImportGoodreadsReview` (`goodreads-import-review`):
-/// Middlemarch found by ISBN, Piranesi by its Goodreads ID, Persuasion by its title and
-/// author with its rating not ticked, Klara and the Sun not ticked, and three books not
-/// imported. `ImportGoodreadsNothing` (`goodreads-import-nothing`) has no change.
 pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
     use ryn_api::{ServiceDirection, ServiceField, ServiceLink};
     let change =
@@ -881,7 +822,6 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
         ServiceBookState {
             status: Some(ReadingStatus::Read),
             rating: Some(17),
-            // 30 May 2019.
             read_at: Some(Timestamp(1_559_174_400_000)),
             ..ServiceBookState::default()
         },
@@ -973,8 +913,6 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
     }
 }
 
-/// The report of the import of the ticked changes of `goodreads_import_sample`
-/// (`ImportGoodreadsDone`): each ticked change came in.
 pub(crate) fn goodreads_import_report_sample(changes: &[ServiceChange]) -> ServiceSyncReport {
     ServiceSyncReport {
         pulled: changes.iter().map(|c| c.book).collect(),

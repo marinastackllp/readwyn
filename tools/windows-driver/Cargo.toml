@@ -11,21 +11,16 @@ path = "src/main.rs"
 
 [dependencies]
 ryn-hash.workspace = true
-# The names of the developer knobs that the driver gives the app and the tests.
 ryn-knobs.workspace = true
 flate2.workspace = true
-# The shared calls of the incus client (tools/incus).
 ryn-incus.workspace = true
-# The rule that reads the log of a test binary.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 tar.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-# The exit status of a closed pool of `dc-lease` (`ryn_land::lease::CLOSED`).
 ryn-land.workspace = true
-# The members of the workspace, for the test of `NOT_FOR_WINDOWS` (`ryn_repo_rules::members`).
 ryn-repo-rules.workspace = true
 
 [lints]

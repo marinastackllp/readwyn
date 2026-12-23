@@ -1,6 +1,3 @@
-//! A change on the book screen that takes the book out of the filters of the list keeps the
-//! book screen on its book: it never shows "Loading…" for good.
-
 use super::*;
 use crate::library::actions::RefreshReply;
 use ryn_api::{Format, ReadingStatus, StatusFilter, Timestamp};
@@ -43,7 +40,6 @@ fn reply(rows: Vec<BookRow>) -> RefreshReply {
 fn a_status_change_on_the_book_screen_keeps_its_book() {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));
-    // The library shows the tab "Currently reading".
     state.library.query.filter.status = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
     let asked = state.refresh_request().expect("a library is open");
     state.apply_refresh(
@@ -54,9 +50,6 @@ fn a_status_change_on_the_book_screen_keeps_its_book() {
         asked.generation,
     );
 
-    // The reader opens book 1, and marks it Read on the book screen. The front end
-    // (`LibraryWindow::change_book`) stores the status, then reloads the list
-    // (`refresh`): the book is no longer on the tab "Currently reading".
     state.open_book(BookId(1));
     assert_eq!(state.screen, Screen::Book);
     let asked = state.refresh_request().expect("a library is open");
@@ -65,8 +58,6 @@ fn a_status_change_on_the_book_screen_keeps_its_book() {
         asked.generation,
     );
 
-    // The book screen draws its body only for the selected book; otherwise it draws
-    // "Loading…" (`LibraryWindow::render_book`). Nothing loads the book again.
     assert!(
         state.screen != Screen::Book || state.book.selected == Some(BookId(1)),
         "the window still shows the book screen, but no book is selected \
@@ -87,17 +78,13 @@ fn a_status_change_on_the_book_screen_keeps_its_book() {
 fn a_book_taken_out_of_the_3d_library_survives_a_refresh() {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));
-    // The list of the library has a search: it shows only book 1.
     state.library.query.filter.text = Some("Austen".into());
     let asked = state.refresh_request().expect("a library is open");
     state.apply_refresh(reply(vec![row(1, None)]), asked.generation);
 
-    // In the 3D library, which shows every book, the reader takes out book 7 and its book
-    // screen opens (`ViewState::open_book_from_3d`).
     state.open_book_from_3d(BookId(7));
     assert_eq!(state.screen, Screen::Book);
 
-    // The reader gives the book a rating: the front end stores it and reloads the list.
     let asked = state.refresh_request().expect("a library is open");
     let follow_up = state.apply_refresh(reply(vec![row(1, None)]), asked.generation);
 

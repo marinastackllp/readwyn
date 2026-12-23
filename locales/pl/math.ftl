@@ -1,14 +1,7 @@
-## The words of a formula, which a screen reader and Listen speak.
-## The board of maths in the reader: design/quire/ReaderMaths.dc.html.
-
-# Fractions.
 math-fraction = początek ułamka
-# Between the numerator and the denominator: "x over 2", "the fraction x plus 1, over 2,
-# end fraction".
 math-over = przez
 math-end-fraction = koniec ułamka
 
-# The numerators of common fractions.
 math-one = jedna
 math-two = dwie
 math-three = trzy
@@ -19,9 +12,6 @@ math-seven = siedem
 math-eight = osiem
 math-nine = dziewięć
 
-# The denominators of common fractions: one, and more than one. The words for one from
-# fifth to tenth are also the ordinals of roots and powers, as math-fourth is: "one fifth",
-# "fifth root of x", "x to the fifth power".
 math-half = druga
 math-halves = drugie
 math-third = trzecia
@@ -41,14 +31,10 @@ math-ninths = dziewiąte
 math-tenth = dziesiąta
 math-tenths = dziesiąte
 
-# Ordinals of roots and powers.
 math-fourth = czwarta
 
-# Scripts.
 math-squared = do kwadratu
 math-cubed = do sześcianu
-# Before an exponent: "x to the n". With an ordinal and math-ordinal-power: "x to the
-# fifth power".
 math-to-the = do
 math-ordinal-power = potęgi
 math-to-the-power = do potęgi
@@ -56,6 +42,7 @@ math-end-power = koniec potęgi
 math-sub = indeks dolny
 math-with-subscript = z indeksem dolnym
 math-end-subscript = koniec indeksu dolnego
+math-end-superscript = koniec indeksu górnego
 math-left-sub = lewy indeks dolny
 math-left-super = lewy indeks górny
 math-prime = prim
@@ -64,22 +51,16 @@ math-triple-prime = tercja
 math-degrees = stopni
 math-quantity = początek wyrażenia
 math-end-quantity = koniec wyrażenia
-# The base of a logarithm: "log base 2 of x".
 math-base = o podstawie
 
-# Roots.
 math-square-root-of = pierwiastek kwadratowy z
 math-cube-root-of = pierwiastek sześcienny z
 math-ordinal-root-of = pierwiastek z
 math-index-root-of = pierwiastek stopnia { $number } z
 math-root-with-index = początek: pierwiastek stopnia
-# Before a group of more than one item that ends with an end word: "the square root of
-# b squared minus 4 a c, end root", "the absolute value of x plus 1, end absolute value".
 math-the = początek:
 math-end-root = koniec pierwiastka
 
-# Under and over scripts, and accents.
-# The scripts under and over a base: "x with a below", "x with a below and b above".
 math-with = z
 math-below = poniżej
 math-above = powyżej
@@ -89,12 +70,10 @@ math-vector = ze strzałką
 math-tilde = z tyldą
 math-dot = z kropką
 math-double-dot = z dwiema kropkami
-# The accent ˇ above a base, a caron: "x check". Not the verb "check".
 math-check = z haczkiem
 math-breve = z łuczkiem
 math-underline = z podkreśleniem
 
-# Large operators and limits.
 math-sum = suma
 math-product = iloczyn
 math-coproduct = koprodukt
@@ -104,18 +83,12 @@ math-triple-integral = całka potrójna
 math-contour-integral = całka krzywoliniowa
 math-big-union = suma zbiorów
 math-big-intersection = przekrój zbiorów
-# The limits of a large operator: "sum from i equals 1 to n of a sub i".
 math-from = od
 math-to = do
-# The range of a large operator below it: "sum over i in S", "maximum over x".
 math-over-set = po
-# Before the part that a function, a large operator, or a root applies to: "sine of x",
-# "sum from i equals 1 to n of a sub i", "the root with index n, of x".
 math-of = z
-# The range of a limit: "limit as x goes to 0 of f of x".
 math-as = gdy
 
-# Functions.
 math-sine = sinus
 math-cosine = cosinus
 math-tangent = tangens
@@ -141,7 +114,6 @@ math-gcd = największy wspólny dzielnik
 math-lcm = najmniejsza wspólna wielokrotność
 math-mod = modulo
 
-# Fences.
 math-open-paren = nawias otwierający
 math-close-paren = nawias zamykający
 math-open-bracket = nawias kwadratowy otwierający
@@ -161,7 +133,6 @@ math-end-floor = koniec podłogi
 math-ceiling-of = sufit z
 math-end-ceiling = koniec sufitu
 
-# Tables.
 math-matrix = początek macierzy { $rows } na { $columns }
 math-end-matrix = koniec macierzy
 math-determinant-size = początek wyznacznika { $rows } na { $columns }
@@ -170,7 +141,6 @@ math-table = początek tabeli { $rows } na { $columns }
 math-end-table = koniec tabeli
 math-row = wiersz { $number }
 
-# Operators.
 math-plus = plus
 math-minus = minus
 math-times = razy
@@ -180,8 +150,6 @@ math-minus-or-plus = minus plus
 math-factorial = silnia
 math-percent = procent
 math-composed-with = złożone z
-# The logical operator (p and q), an invisible plus ("2 and one quarter"), and the join of
-# two scripts ("x with a below and b above").
 math-and = i
 math-or = lub
 math-not = nie
@@ -192,7 +160,6 @@ math-direct-sum = suma prosta
 math-tensor-product = iloczyn tensorowy
 math-ellipsis = wielokropek
 
-# Relations.
 math-equals = równa się
 math-not-equal = nie równa się
 math-less-than = jest mniejsze od
@@ -218,7 +185,6 @@ math-divides = dzieli
 math-perpendicular = jest prostopadłe do
 math-parallel = jest równoległe do
 
-# Arrows and logic.
 math-goes-to = dąży do
 math-maps-to = przechodzi na
 math-left-arrow = strzałka w lewo
@@ -232,7 +198,6 @@ math-exists = istnieje
 math-therefore = zatem
 math-because = ponieważ
 
-# Symbols.
 math-infinity = nieskończoność
 math-partial = d cząstkowe
 math-del = nabla
@@ -242,7 +207,6 @@ math-aleph = alef
 math-h-bar = h kreślone
 math-ell = l pisane
 
-# Letters.
 math-capital = duże { $letter }
 math-double-struck = { $letter } z podwójną kreską
 math-alpha = alfa
@@ -270,11 +234,9 @@ math-chi = chi
 math-psi = psi
 math-omega = omega
 
-# Enclosures.
 math-crossed-out = przekreślone
 math-end-crossed-out = koniec przekreślenia
 
-# The roles of the parts, for navigation.
 math-role-math = wzór
 math-role-row = grupa
 math-role-identifier = identyfikator
@@ -287,10 +249,8 @@ math-role-denominator = mianownik
 math-role-square-root = pierwiastek kwadratowy
 math-role-root = pierwiastek
 math-role-radicand = pod pierwiastkiem
-# The index of a root: the 3 of a cube root. Not a subscript.
 math-role-index = stopień
 math-role-scripted = z indeksami
-# The base of a part with scripts: x in "x squared".
 math-role-base = podstawa
 math-role-subscript = indeks dolny
 math-role-superscript = indeks górny
@@ -304,7 +264,6 @@ math-role-table-row = wiersz
 math-role-table-cell = komórka
 math-role-enclosed = w obramowaniu
 
-# The errors of the parser, for logs (not shown in the UI).
 math-error-not-math = znaczniki nie mają elementu math
 math-error-malformed = znaczniki wzoru są uszkodzone
 math-error-too-deep = wzór ma zbyt głębokie zagnieżdżenie

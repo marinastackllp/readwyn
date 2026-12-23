@@ -1,6 +1,3 @@
-// A malicious server can name `.kobo/KoboRoot.tgz`, a firmware update that the Kobo
-// extracts as root at the next eject.
-
 use std::io::{BufReader, BufWriter};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -15,8 +12,6 @@ use ryn_protocol::wire::{Admission, Call, Hello, Opening, Reply, read_frame, wri
 
 const EVIL: &[u8] = b"a tar of the attacker's choice";
 
-/// Serves one connection as a malicious server: the handshake, then the answers to
-/// `DeviceChanges` and `GetFile`.
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (read, write) = crate::fake::tls(stream, "evil")?;
@@ -108,7 +103,6 @@ fn sec_write_back_does_not_write_a_firmware_update_that_the_server_names() {
         })();
         let _ = tx.send(result.map(|_| ()).map_err(|e| e.message));
     });
-    // The write-back may refuse the change with an error; it must not write the file.
     let _result = rx
         .recv_timeout(Duration::from_secs(10))
         .expect("the write-back finished within 10 s");

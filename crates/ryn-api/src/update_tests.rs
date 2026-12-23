@@ -26,7 +26,6 @@ fn versions_compare_by_number_not_by_text() {
     assert!(is_newer("0.1.1", "0.1.0"));
     assert!(!is_newer("0.1.0", "0.1.0"));
     assert!(!is_newer("0.1.0", "0.2.0"));
-    // A text that is not a version says nothing.
     assert!(!is_newer("0.2", "0.1.0"));
     assert!(!is_newer("0.2.0", ""));
 }

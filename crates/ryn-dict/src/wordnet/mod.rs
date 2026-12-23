@@ -1,28 +1,3 @@
-//! Open English WordNet for offline use. The app downloads the 2026 edition of Open
-//! English WordNet (WN-LMF XML, gzip), builds an index once, and looks words up in it on
-//! this computer.
-//!
-//! The lookup finds the words at a position as the other dictionaries do:
-//!
-//! - A phrase of two to four words around the position, longest first, is tried as the
-//!   page has it, then with each word in its base form ("gave up" → "give up"), then each
-//!   of these two forms with every possessive as "one's" and every reflexive pronoun as
-//!   "oneself" ("find their feet" → "find one's feet"). Only white space may separate the
-//!   words of a phrase.
-//! - The word at the position is the next reading if its headword differs from the
-//!   phrase. A word that the index has as written
-//!   ("found") shows its own entry first, and the entry of its base form ("find") as the
-//!   reading after it. A word that the index does not have ("gave") shows the entry of
-//!   its base form ("give"). A word with more than one base form ("leaves") has a reading
-//!   for each. My Words shows the first.
-//! - The base forms of a word: the headwords whose irregular form it is (the `Form`
-//!   elements of the file), then the forms of the rules of detachment of `morphy(7WN)`
-//!   that the index has in their part of speech ([`morphy`]).
-//! - A word in another case: a word with a capital first letter ("May" at the start of a
-//!   sentence) shows the lower-case entries first, then its own; other words show the
-//!   entries of their exact case if there are any, else the lower-case entries, else all
-//!   the entries of their key (`chosen`).
-
 mod entry;
 mod index;
 mod lmf;
@@ -46,31 +21,21 @@ use crate::{Dictionary, Offline};
 pub use index::FORMAT;
 use index::{Index, Record};
 
-/// The name of the dictionary, as the README of the project spells it. The data spells it
-/// "Open English Wordnet" (the attribute `label` of `Lexicon`).
+/// The README of the project spells the name so. The data spells it "Open English Wordnet".
 // Not UI text: the name of a dictionary or a licence, which the app stores and compares, or the name of a folder.
 pub const NAME: &str = "Open English WordNet";
 
-/// The file of the 2026 edition of Open English WordNet (WN-LMF XML, gzip) on the releases
-/// of the project, then the same file on the site of the project. Readwyn does not host
-/// the file. The download takes the first address that answers with the file: a server that
-/// the app cannot reach, a 404, or a 410 goes to the next one.
-///
-/// 1. GitHub answers with a redirect to its storage of release files
-///    (`storage_hosts` in `crates/ryn-host/src/downloads.rs`).
-/// 2. `https://en-word.net/downloads/` answers a `Range` request with 200 and the whole
-///    file, so a download from it starts again after a stop.
+/// GitHub redirects to its storage of release files (`storage_hosts` in
+/// `crates/ryn-host/src/downloads.rs`).
+/// `en-word.net` answers a `Range` request with 200 and the whole file, so a download from it
+/// starts again after a stop.
 pub const URLS: [&str; 2] = [
     "https://github.com/globalwordnet/english-wordnet/releases/download/2026-edition/english-wordnet-2026.xml.gz",
     "https://en-word.net/downloads/english-wordnet-2026.xml.gz",
 ];
 
-/// The size of the download, about (2026 edition: 11,306,835 bytes).
 pub const DOWNLOAD_SIZE: u64 = 11_400_000;
 
-/// The size of the index on this computer, about. The index of the 2026 edition measured
-/// 22.9 MB in the example build and 25.8 MB in the app on Linux in December 2026: the
-/// deflated records of the two builds differ in size.
 pub const DISK_SIZE: u64 = 26_000_000;
 
 // Not UI text: the name of a dictionary or a licence, which the app stores and compares, or the name of a folder.
@@ -81,17 +46,13 @@ const NOTICE_FILE: &str = "WNDB_License.txt";
 // Not UI text: the name of a dictionary or a licence, which the app stores and compares, or the name of a folder.
 const NOTICE_NAME: &str = "WordNet License";
 
-/// The WordNet License of Princeton University, as `WNDB_License.txt` of the tag
-/// `2026-edition` gives it, byte for byte. The licence asks that its notice goes with each
-/// copy of the database, also a copy for internal use, so the install writes it beside the
-/// index (`NOTICE_FILE`) before the build of the index, and the removal deletes it with the
-/// folder. The owner chose the kept text over a link to the text on GitHub: it works
-/// offline and keeps the notice with the copy.
+/// The licence asks that its notice goes with each copy of the database, also a copy for internal
+/// use.
 pub const NOTICE: &str = include_str!("WNDB_License.txt");
 const PARTIAL: &str = "download.part";
 
-/// The most base forms of one word that a lookup shows, so that a hostile file cannot fill the
-/// popover with readings. A word of the 2026 edition has at most 3 ("axes").
+/// A hostile file cannot fill the popover with readings. A word of the 2026 edition has at most 3
+/// ("axes").
 const BASES: usize = 8;
 
 const POSSESSIVES: &[&str] = &["my", "your", "his", "her", "its", "our", "their"];
@@ -106,24 +67,17 @@ const REFLEXIVES: &[&str] = &[
     "themselves",
 ];
 
-/// Open English WordNet on this computer. It is available once the app downloaded it.
 pub struct WordNet {
     folder: PathBuf,
     index: Mutex<Slot>,
 }
 
-/// The index of Open English WordNet in this process.
 struct Slot {
     index: Option<Index>,
-    /// The time of the last change of an index file that did not open (another format).
-    /// The file is not opened again until it changes.
     refused: Option<SystemTime>,
 }
 
 impl WordNet {
-    /// Open English WordNet with its data in `<dictionaries>/WordNet`. A folder of WordNet
-    /// that a stopped removal renamed goes now, and so does a temporary file of a build of
-    /// the index that a stopped process left.
     pub fn new(dictionaries: &Path) -> WordNet {
         sweep_removed(dictionaries);
         let folder = dictionaries.join(FOLDER);
@@ -142,15 +96,10 @@ impl WordNet {
         self.folder.join(FILE)
     }
 
-    /// The file of the WordNet License beside the index ([`NOTICE`]).
     fn notice_file(&self) -> PathBuf {
         self.folder.join(NOTICE_FILE)
     }
 
-    /// The lock of the index. A slot without an index opens `wordnet.db` if the file is
-    /// there now: another copy of the app installed Open English WordNet, or a folder that
-    /// went away came back. An index of another format is not opened again until the file
-    /// changes ([`Slot`]).
     fn slot(&self) -> MutexGuard<'_, Slot> {
         let mut slot = self.index.lock();
         if slot.index.is_none() {
@@ -171,16 +120,13 @@ impl WordNet {
         self.slot().index.as_ref().map(f)
     }
 
-    /// The folder of the dictionaries, above the folder of Open English WordNet.
     fn dictionaries(&self) -> Option<&Path> {
         self.folder.parent().filter(|p| !p.as_os_str().is_empty())
     }
 }
 
-/// Whether `name` in the folder of the dictionaries is a folder of WordNet that a
-/// removal renamed ([`fs_temp::temporary_name`]), and the process that renamed it no
-/// longer runs or is this process. This process holds the lock of the index while it
-/// removes, so its own renamed folder of an earlier removal is no longer in use.
+/// This process holds the lock of the index while it removes, so its own renamed folder of an
+/// earlier removal is no longer in use.
 fn removed_folder(name: &str) -> bool {
     let prefix = format!(".{FOLDER}.");
     name.starts_with(&prefix)
@@ -188,8 +134,6 @@ fn removed_folder(name: &str) -> bool {
             .is_some_and(|pid| pid == std::process::id() || !fs_temp::process_runs(pid))
 }
 
-/// Deletes the folders of WordNet in `dictionaries` that a removal renamed and did not
-/// delete: a kill, a power loss, or an error of the disk before the delete ended.
 fn sweep_removed(dictionaries: &Path) {
     let Ok(entries) = fs::read_dir(dictionaries) else {
         return;
@@ -202,7 +146,6 @@ fn sweep_removed(dictionaries: &Path) {
     }
 }
 
-/// The records of a word, in the order that the entry shows them.
 fn chosen(index: &Index, word: &str) -> Vec<Record> {
     let records = index.records(&word_key(word));
     let exact: Vec<Record> = records.iter().filter(|r| r.word == word).cloned().collect();
@@ -223,9 +166,6 @@ fn chosen(index: &Index, word: &str) -> Vec<Record> {
     }
 }
 
-/// The base forms of `word`, in order: the headwords whose irregular form it is, then the
-/// candidates of the rules of detachment that the index has in their part of speech
-/// ([`morphy`]). Without `word` itself, and without a word twice.
 fn bases(index: &Index, word: &str) -> Vec<String> {
     let key = word_key(word);
     let mut found: Vec<String> = Vec::new();
@@ -245,25 +185,20 @@ fn bases(index: &Index, word: &str) -> Vec<String> {
     found
 }
 
-/// The entry of a word or a phrase as the index has it.
 fn own_entry(index: &Index, term: &str) -> Option<Entry> {
     entry::entry(&chosen(index, term), NAME)
 }
 
-/// The entries of the base forms of `word`, in the order of [`bases`].
 fn base_entries(index: &Index, word: &str) -> impl Iterator<Item = Entry> {
     bases(index, word)
         .into_iter()
         .filter_map(|base| own_entry(index, &base))
 }
 
-/// The entry of a word or a phrase: its own entry, else the entry of its base form.
 fn entry_of(index: &Index, term: &str) -> Option<Entry> {
     own_entry(index, term).or_else(|| base_entries(index, term).next())
 }
 
-/// The base form of a word in a phrase: its first base form, else the word in lower case. A
-/// word with a capital first letter keeps it ("Hearts" → "Heart").
 fn base(index: &Index, word: &str) -> String {
     let base = bases(index, word)
         .into_iter()
@@ -278,8 +213,6 @@ fn base(index: &Index, word: &str) -> String {
     }
 }
 
-/// The forms of a phrase to look up, in order: as written, with the base form of each
-/// word, and both with possessives as "one's" and reflexives as "oneself".
 fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
     let base: Vec<String> = words.iter().map(|w| base(index, w)).collect();
     let general = |words: &[String]| -> Vec<String> {
@@ -307,7 +240,6 @@ fn phrase_forms(index: &Index, words: &[String]) -> Vec<String> {
     forms
 }
 
-/// The entry of a phrase: the first of its forms that the index has.
 fn phrase_entry(index: &Index, words: &[String]) -> Option<Entry> {
     phrase_forms(index, words)
         .into_iter()
@@ -373,7 +305,6 @@ impl Dictionary for WordNet {
     }
 
     fn entry(&self, term: &str) -> Option<Entry> {
-        // Every dictionary gives no entry for a term over the cap of words.
         if crate::lookup::too_long(term) {
             return None;
         }
@@ -444,8 +375,8 @@ impl Offline for WordNet {
     }
 
     fn install(&self, data: &mut dyn Read) -> Result<(), String> {
-        // Only the folder of WordNet: the folder of the dictionaries above it is never
-        // made here. If it is gone, the install fails.
+        // The folder of the dictionaries above is never made here. If it is gone, the install
+        // fails.
         if !self.folder.is_dir() {
             fs::create_dir(&self.folder).map_err(|e| {
                 ryn_api::fault::Fault::of_io(&self.folder, &e).map_or_else(
@@ -469,8 +400,6 @@ impl Offline for WordNet {
             )
         })?;
         let file = self.file();
-        // The build writes another file; the index stays open until the new one is in
-        // place.
         let built = index::build(data, &file);
         let mut slot = self.index.lock();
         match built {
@@ -486,30 +415,20 @@ impl Offline for WordNet {
         }
     }
 
-    /// Removes Open English WordNet in one durable step: the index, the kept bytes of a
-    /// download, and the license text. The folder of WordNet gets a temporary name beside
-    /// it ([`fs_temp::temporary_name`]), and the folder of the dictionaries is synced with a
-    /// check. Then the renamed folder is deleted. A stop leaves the dictionary whole or
-    /// gone, never a part of it. If the rename fails, the index stays open. If the sync
-    /// fails, the call fails: after a power loss, the dictionary can be there or gone. If
-    /// the folder above the folder of the dictionaries (the app folder) is gone, the call
-    /// fails (`fault-folder-gone`): the folder of WordNet went away with it, and comes back
-    /// with it (`above_gone`). A missing folder of WordNet under an app folder that is
-    /// there is no error: the dictionary is not on this computer.
+    /// The rename comes before the delete, so a stop leaves the dictionary whole or gone, never a
+    /// part of it.
     fn remove(&self) -> std::io::Result<()> {
         let mut slot = self.index.lock();
         let Some(dictionaries) = self.dictionaries() else {
             slot.index = None;
             return fs_retry::remove_dir_all(&self.folder).or_else(missing_is_removed);
         };
-        // The index closes before the rename: Windows does not rename a folder that holds
-        // an open file.
+        // Windows does not rename a folder that holds an open file.
         slot.index = None;
         let removed = dictionaries.join(fs_temp::temporary_name(FOLDER));
         match fs_retry::rename(&self.folder, &removed) {
             Ok(()) => {}
-            // No folder: Open English WordNet is not on this computer. The sync below makes an
-            // earlier removal durable.
+            // The sync below makes an earlier removal durable.
             Err(error)
                 if error.kind() == std::io::ErrorKind::NotFound && !above_gone(dictionaries) => {}
             Err(error) => {
@@ -523,8 +442,8 @@ impl Offline for WordNet {
     }
 }
 
-/// Whether the folder above `dictionaries` (the app folder) is gone. Then a missing folder
-/// of WordNet is a folder that went away, not a removed one.
+/// If the app folder is gone, a missing folder of WordNet went away with it and is not a removed
+/// one.
 fn above_gone(dictionaries: &Path) -> bool {
     dictionaries
         .parent()
@@ -532,7 +451,6 @@ fn above_gone(dictionaries: &Path) -> bool {
         .is_some_and(|above| !above.is_dir())
 }
 
-/// A folder that is missing has nothing to remove.
 fn missing_is_removed(error: std::io::Error) -> std::io::Result<()> {
     if error.kind() == std::io::ErrorKind::NotFound {
         Ok(())

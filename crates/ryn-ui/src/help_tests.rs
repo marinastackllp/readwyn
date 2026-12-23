@@ -22,8 +22,6 @@ fn the_help_menu_opens_the_manual_first_on_every_system() {
     }
 }
 
-/// Linux and Windows have no menu bar: the foot of Settings › Appearance has the button
-/// (`LinuxSettings.dc.html`, `WindowsSettings.dc.html`).
 #[test]
 fn the_button_of_settings_is_the_text_of_the_boards() {
     let boards = [
@@ -38,8 +36,6 @@ fn the_button_of_settings_is_the_text_of_the_boards() {
     }
 }
 
-/// F1 opens the window "Keyboard shortcuts" on Linux and Windows: its head has the button
-/// too (`LinuxKeyboardShortcuts.dc.html`).
 #[test]
 fn the_button_of_the_keyboard_shortcuts_is_the_text_of_the_boards() {
     let boards = [

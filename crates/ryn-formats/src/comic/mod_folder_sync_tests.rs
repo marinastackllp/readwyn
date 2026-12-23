@@ -1,12 +1,7 @@
-//! The copy of a comic says that it worked only when its rename reached the disk: an error
-//! of the sync of the folder after the rename fails the copy, as
-//! `ryn_api::fs_temp::replace` does.
-
 use super::*;
 use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// A CBZ with one page.
 fn one_page_cbz(dir: &Path) -> PathBuf {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options =
@@ -47,7 +42,6 @@ fn a_copy_whose_folder_does_not_sync_fails_with_the_io_error() {
     let out = dir.path().join("out.cbz");
     let result = write_cbz_synced(&path, Format::Cbz, &out, &Limits::DEFAULT, failed_sync);
     assert!(matches!(result, Err(FormatError::Io(_))), "{result:?}");
-    // The copy is whole: only the rename can be lost. No temporary file stays.
     assert_eq!(names(dir.path()), ["in.cbz", "out.cbz"]);
 }
 

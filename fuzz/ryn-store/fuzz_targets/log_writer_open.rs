@@ -1,9 +1,5 @@
 #![no_main]
 
-// The input is the content of two segments, `000001.jsonl` and `000002.jsonl`, separated
-// by the first NUL byte. Without a NUL byte, the second segment is empty. The writer
-// creates no file at open.
-
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

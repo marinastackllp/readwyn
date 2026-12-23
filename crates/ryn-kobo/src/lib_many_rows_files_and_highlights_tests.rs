@@ -1,6 +1,3 @@
-// Tests of `crates/ryn-kobo/src/lib.rs`: the work of a list of the device and of a
-// capture stays linear in the count of the rows, the files, and the highlights.
-
 use std::time::Duration;
 
 use ryn_api::{AnnotationKind, HighlightColor};
@@ -9,13 +6,8 @@ use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 
 use super::*;
 
-/// Runs `work` on a thread of its own, and gives its result if it took less than `budget` of
-/// CPU time (`ryn_test_rules::cpu`): each budget below is about ten times the CPU time of
-/// a quiet run under nextest in a work container (2026-12-18). The deadlines of the device
-/// connections of the work are raised on that thread ([`crate::write::TEST_TIME_LIMIT`]):
-/// `READ_TIME_LIMIT` (20 s) holds on the clock, and on 2026-12-18 the read of 100,001
-/// highlights took 28 s on a server with a load of 158, and the deadline stopped it
-/// ("interrupted").
+/// Each budget is about ten times the CPU time of a quiet run. `READ_TIME_LIMIT` holds on the
+/// clock, and a read on a busy server passed it, so it is raised here.
 fn within<T: Send + 'static>(
     budget: Duration,
     what: &str,
@@ -31,9 +23,6 @@ fn device_at(root: &Path) -> KoboDevice {
     detect(root).remove(0)
 }
 
-/// 100,000 table-of-contents headings after the one chapter of a book, and 100,000
-/// highlights in that chapter. A walk of the headings for each highlight takes 10^10 steps.
-/// The read took 3.2 s to 3.4 s of CPU time.
 #[test]
 fn fix_the_chapter_title_of_many_highlights_is_found_by_a_binary_search() {
     let root = tempfile::tempdir().unwrap();
@@ -77,9 +66,6 @@ fn fix_the_chapter_title_of_many_highlights_is_found_by_a_binary_search() {
     );
 }
 
-/// 20,000 book files without a database row, and a `metadata.calibre` of 300,000 entries
-/// whose last entry names one of the files. A search of the list for each file compares
-/// 6 x 10^9 entries. The list took 2.5 s to 2.6 s of CPU time.
 #[test]
 fn fix_the_titles_of_files_without_a_row_come_from_a_map_of_calibres_list() {
     let root = tempfile::tempdir().unwrap();
@@ -116,9 +102,6 @@ fn fix_the_titles_of_files_without_a_row_come_from_a_map_of_calibres_list() {
     assert_eq!(title("Books/Loose 8.epub").as_deref(), Some("Loose 8"));
 }
 
-/// An EPUB of one chapter of 20,000 paragraphs (about 0.9 MB) with a highlight at the start
-/// of each of 2,000 of them. A read of the chapter and two walks of it for each highlight
-/// take some minutes. The capture took 0.62 s to 0.63 s of CPU time.
 #[test]
 fn fix_the_capture_of_many_epub_highlights_reads_each_chapter_once() {
     let root = tempfile::tempdir().unwrap();

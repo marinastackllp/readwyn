@@ -1,9 +1,3 @@
-//! The small font of the names of a script: the Regular UI face, cut down to the characters
-//! that draw before the font of the script is on the computer (`ryn_text::chars_before_font`),
-//! under a family of the app's own (`Script::names_family`). The subset keeps the layout
-//! tables of the kept glyphs, so the letters of Tamil still form their conjuncts and
-//! place their signs.
-
 use std::collections::BTreeSet;
 
 use fontcull_klippa::{DEFAULT_LAYOUT_FEATURES, Plan, SubsetFlags, subset_font};
@@ -14,21 +8,16 @@ use ryn_text::Script;
 
 use crate::{Result, err, names};
 
-/// The tables that a small font does not need: hinting, the baselines, justification, the
-/// old kerning, the signature, and the vertical metrics (the names draw in horizontal lines
-/// only). The subsetter does not cut `vmtx`: it would keep the metrics of every glyph of
-/// the face, about 100 KB for a CJK face.
+/// The subsetter does not cut `vmtx`: it would keep the metrics of every glyph of the face, about
+/// 100 KB for a CJK face. The names draw in horizontal lines only.
 const DROPPED: [&[u8; 4]; 15] = [
     b"DSIG", b"BASE", b"JSTF", b"MATH", b"LTSH", b"PCLT", b"kern", b"morx", b"mort", b"kerx",
     b"VDMX", b"hdmx", b"vmtx", b"vhea", b"VORG",
 ];
 
-/// The names that the subset keeps before the rename: the copyright (0), the names of the
-/// face (1 to 6), and the licence (13, 14).
+/// The copyright (0), the names of the face (1 to 6), and the licence (13, 14).
 const NAME_IDS: [u16; 9] = [0, 1, 2, 3, 4, 5, 6, 13, 14];
 
-/// The small font of `script` from its Regular UI face `regular`, with the glyphs of
-/// `chars` and of the glyphs that their shaping reaches.
 pub fn make(regular: &[u8], script: Script, chars: &BTreeSet<char>) -> Result<Vec<u8>> {
     if chars.is_empty() {
         return Err(err(format!("no characters for {script:?}")));
@@ -68,7 +57,6 @@ pub fn make(regular: &[u8], script: Script, chars: &BTreeSet<char>) -> Result<Ve
     names::rename(&subset, script.names_family(), 400, false)
 }
 
-/// The name of the file of the small font of `script`: `<id>.ttf`.
 pub fn file_name(script: Script) -> String {
     format!("{}.ttf", script.id())
 }

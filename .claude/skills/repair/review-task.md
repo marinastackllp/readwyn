@@ -22,7 +22,7 @@ Make your own worktree from the main checkout:
 4. For a group, also run the commands of at least 3 findings of the group (all, if there are fewer), from different crates if the group has them. Each must pass.
 5. If the repair changes a layout number, a limit, or a parser, run your own sweep of the inputs: the tests of the author hold only the cases that the author thought of. Take each enum value. For a number, take the smallest and the largest value, each border, and one value on each side of it. Report the count of failed inputs, or why no sweep is possible.
 6. If the repair can write or delete files of the library or the device of a user, list each write and each delete that the diff can reach, with the check in the code that limits it. The review passes only if the code proves that none goes outside what the rules for user data allow.
-7. If the branch adds text to `docs/`, run `tools/land docs-review` in `{worktree}`, and do that task too. If you reject the text, the review fails.
+7. Run `tools/land docs-review` in `{worktree}`. If it prints a task, do that task too. If you reject the text, the review fails.
 
 Do not run `cargo fmt`, `cargo clippy`, or all the tests of a crate: the repair subagent ran them, and `tools/land` runs the full set.
 

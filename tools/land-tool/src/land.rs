@@ -1,5 +1,3 @@
-//! A landing: the turn, the merge of the remote `main`, the checks, and the push.
-
 use std::fs::File;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,13 +16,10 @@ use crate::{
     signals,
 };
 
-/// How many times a landing merges `main` again because it moved during the checks.
 const ATTEMPTS: usize = 3;
 
-/// The longest time of one step of the gate.
 const STEP_LIMIT: Duration = Duration::from_secs(60 * 60);
 
-/// The quick checks on this machine. `tools/repair` runs them on `main` too.
 pub const QUICK: [(&str, &[&str]); 2] = [
     (record::QUICK[0], &["cargo", "fmt", "--all", "--check"]),
     (
@@ -33,8 +28,6 @@ pub const QUICK: [(&str, &[&str]); 2] = [
     ),
 ];
 
-/// The full gate in a Linux work container. `tools/repair` runs it on `main` too. The step
-/// `nextest` leaves out the daily set (`crate::daily`).
 pub const GATE: [(&str, &[&str]); 4] = [
     (record::GATE[0], &["tools/readwyn-linux", "box", "sync"]),
     (
@@ -81,15 +74,12 @@ pub const GATE: [(&str, &[&str]); 4] = [
     ),
 ];
 
-/// A step to run: its name and its command, or a command of a test in its place.
 struct Plan {
     name: &'static str,
     command: Command,
     injected: Option<String>,
 }
 
-/// The steps of a list of checks, or one injected step if the test variable is set. Each
-/// step runs with `RYN_REQUIRE_ALL=1`: a test that skips fails the check.
 fn plans(variable: &str, name: &'static str, list: &[(&'static str, &[&str])]) -> Vec<Plan> {
     let mut plans: Vec<Plan> = if let Ok(text) = std::env::var(variable) {
         vec![Plan {
@@ -116,9 +106,6 @@ fn plans(variable: &str, name: &'static str, list: &[(&'static str, &[&str])]) -
     plans
 }
 
-/// Runs the steps one after the other in the tree of the landings, and stops at the first
-/// failure.
-/// Prints each step with its time, and a failure with the end of its output.
 fn run_steps(tree: &Git, logs: &Logs, plans: Vec<Plan>, stop: &AtomicBool) -> Vec<Check> {
     let mut checks = Vec::new();
     for mut plan in plans {
@@ -184,9 +171,6 @@ fn skipped(name: &str) -> Check {
     }
 }
 
-/// The macOS check, or the injected command of a test in its place. `closed` stays true
-/// for the later attempts of the landing after a check found the pool closed by the owner:
-/// they claim the pool no more, and record the same note.
 fn macos(tree: &Git, tip: &str, logs: &Logs, stop: &AtomicBool, closed: &AtomicBool) -> Check {
     if std::env::var(MACOS_VARIABLE).is_ok() {
         return run_steps(tree, logs, plans(MACOS_VARIABLE, "macos", &[]), stop)
@@ -231,11 +215,8 @@ fn macos(tree: &Git, tip: &str, logs: &Logs, stop: &AtomicBool, closed: &AtomicB
     }
 }
 
-/// The checks of the commit `tip`, in the tree of the landings at `tip`: the quick checks,
-/// then the gate, the journey, and the macOS check at the same time, unless the branch
-/// changes only documents. The journey starts after the step `sync` of the gate, so that
-/// the first claim of the work container of the tree is the claim of the gate. `closed` is
-/// the closed pool of the macOS VM in an earlier attempt (`macos`).
+/// The journey starts after the step `sync`, so that the first claim of the work container of the
+/// tree is the claim of the gate.
 fn checks(
     tree: &Git,
     logs: &Logs,
@@ -265,7 +246,6 @@ fn checks(
         if journey.is_some() {
             gate.extend(run_steps(tree, logs, rest, &stop));
         }
-        // A failed gate fails the landing: the journey and the macOS check stop.
         if gate.iter().any(|c| c.outcome == Outcome::Fail) {
             stop.store(true, Ordering::Relaxed);
         }
@@ -274,8 +254,6 @@ fn checks(
             let check = journey
                 .join()
                 .unwrap_or_else(|_| failed(record::JOURNEY, 0, None));
-            // A failed journey fails the landing: the macOS check stops, and does not wait
-            // for the VM.
             if check.outcome == Outcome::Fail {
                 stop.store(true, Ordering::Relaxed);
             }
@@ -289,7 +267,6 @@ fn checks(
     checks
 }
 
-/// The message of the landing commit: the branch, its commits, and the record.
 fn message(
     git: &Git,
     branch: &str,
@@ -325,14 +302,12 @@ fn message(
     text
 }
 
-/// The commit whose `tools/land` runs: `tools/land` names it in `RYN_LAND_TOOL`.
 fn tool() -> String {
     std::env::var(TOOL_VARIABLE).unwrap_or_else(|_| "unknown".to_owned())
 }
 
-/// True if the remote `remote` of `git` is a path of this machine: each address as the
-/// configuration writes it (`url`, `pushurl`), and each address that a push uses after the
-/// rewrites of `url.*.insteadOf` and `url.*.pushInsteadOf`.
+/// `url.*.insteadOf` and `url.*.pushInsteadOf` rewrite an address, so this reads each address as it
+/// is written and as a push uses it.
 fn local_remote(git: &Git, remote: &str) -> bool {
     let mut urls = Vec::new();
     for key in ["url", "pushurl"] {
@@ -347,15 +322,14 @@ fn local_remote(git: &Git, remote: &str) -> bool {
             .unwrap_or_default(),
     );
     if urls.is_empty() {
-        // Not a remote of the configuration: an address.
         urls.push(remote.to_owned());
     }
     urls.iter()
         .all(|url| url.starts_with('/') || url.starts_with("file://") || url.starts_with('.'))
 }
 
-/// Locks the checkout for one landing or one `check --macos`: the checkout is the holder of
-/// the turn, so a second command in it would share the turn, and end it at its own end.
+/// The checkout is the holder of the turn, so a second command in it would share the turn, and end
+/// it at its own end.
 fn lock_checkout(logs: &Logs) -> Result<File, String> {
     std::fs::create_dir_all(&logs.dir).map_err(|e| format!("{}: {e}", logs.dir.display()))?;
     let lock_path = logs.dir.join("lock");
@@ -370,13 +344,10 @@ fn lock_checkout(logs: &Logs) -> Result<File, String> {
     Ok(lock)
 }
 
-/// The base of the stop of a landing after a signal.
 fn stopped(shown: &str) -> String {
     format!("stopped by a signal: {shown} is as it was, and the branch too")
 }
 
-/// Merges `target` (at `base`) into the tree at `head`, and returns the merge, or `head` if
-/// it holds `base` already. A conflict aborts the merge and names the files.
 fn merge(tree: &Tree, head: &str, base: &str, branch: &str, shown: &str) -> Result<String, String> {
     tree.reset(head)?;
     if tree.git.ok(&["merge-base", "--is-ancestor", base, head]) {
@@ -407,9 +378,6 @@ fn merge(tree: &Tree, head: &str, base: &str, branch: &str, shown: &str) -> Resu
     tree.head()
 }
 
-/// Lands the branch of the checkout of the current folder.
-/// `worktree_roots`: the roots of the cleanup of the host disk (`host_disk::at_landing`);
-/// `main.rs` gives the roots of the user, a test its own.
 pub fn land(
     options: &Options,
     worktree_roots: &Result<Vec<std::path::PathBuf>, String>,
@@ -431,8 +399,6 @@ pub fn land(
             "the checkout has uncommitted changes: commit them, or set them aside".to_owned(),
         );
     }
-    // Before its push, a landing changes nothing of the clone: it names a missing or old
-    // hook, and stops at a hook that git does not run or that is another hook.
     let hook_path = hook::path(&git)?;
     match hook::state(&git)? {
         hook::State::Current => {}
@@ -451,16 +417,14 @@ pub fn land(
     let target = format!("refs/remotes/{}/{}", options.remote, options.branch);
     let shown = format!("{}/{}", options.remote, options.branch);
     let refspec = format!("+refs/heads/{}:{target}", options.branch);
-    // Before the turn: a branch without its review does not wait in the queue. A later
-    // `main` cannot change the additions of the branch.
+    // Before the turn: a branch without its review does not wait in the queue. A later `main`
+    // cannot change the additions of the branch.
     git.run(&["fetch", "-q", &options.remote, &refspec])?;
     let review = docs_review::check(&git, &target, &branch, &head)?;
     let start = Instant::now();
     println!("waiting for the turn ...");
     let turn = Turn::take(&git.dir)?;
     println!("turn ({} s)", step::seconds(start));
-    // One `df`; under the limit, the cleanup of the build folders of the landed worktrees.
-    // It never stops the landing.
     let disk = crate::host_disk::at_landing(&git.dir, worktree_roots);
     for line in &disk {
         println!("{line}");
@@ -484,7 +448,6 @@ pub fn land(
         }
         let documents = documents::documents_only(&tree.git, &base, &tip)?;
         let checks = checks(&tree.git, &logs, &tip, documents, &mac_closed);
-        // An injected check is a test of this crate: its checks are no landing.
         if !checks.iter().any(Check::injected) {
             crate::landings::append(&branch, &tip, &checks, &logs);
         }
@@ -497,7 +460,6 @@ pub fn land(
                 step::seconds(total)
             ));
         }
-        // The checks read the tree of the landings: it must still be the commit to push.
         let changes = tree.changes()?;
         if tree.head()? != tip || !changes.is_empty() {
             return Err(format!(
@@ -569,7 +531,6 @@ pub fn land(
                 "landed {landed} on {shown} ({} s in all, attempt {attempt})",
                 step::seconds(total)
             );
-            // The branch takes the checked merge, if it is still where the landing found it.
             if tip != head && git.ok(&["merge", "--ff-only", "-q", &tip]) {
                 println!("the branch {branch} is at the checked merge {tip}");
             } else if tip != head {
@@ -579,8 +540,6 @@ pub fn land(
             if let Err(e) = docs_review::forget(&git, &branch) {
                 println!("warning: the verdicts of the documents stay: {e}");
             }
-            // The hook goes in only after a push that passed: a landing that fails leaves
-            // the clone as it was.
             match hook::ensure(&git) {
                 Ok((path, true)) => println!("installed the pre-push hook {}", path.display()),
                 Ok((_, false)) => {}
@@ -606,8 +565,6 @@ pub fn land(
     ))
 }
 
-/// `tools/land check --macos`: the macOS check of the head of `main`, in its turn. Returns
-/// the outcome.
 pub fn check_macos(options: &Options) -> Result<Outcome, String> {
     signals::install();
     let git = Git::here()?;

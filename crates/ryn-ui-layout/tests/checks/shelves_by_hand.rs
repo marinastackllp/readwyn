@@ -1,7 +1,3 @@
-//! The pencil of a shelf by hand in the Shelf section, and its sheet with only the name
-//! (`LibraryFilter.dc.html`, `LibraryShelfEdit.dc.html`, `LibraryShelfNameTaken.dc.html`,
-//! `LibraryShelfDelete.dc.html`).
-
 use crate::common;
 
 use common::*;
@@ -11,7 +7,6 @@ use ryn_ui::window::Menu;
 use ryn_view::smart::SmartForm;
 use ryn_view::state::FacetKind;
 
-/// The sheet of the shelf by hand `shelf` with `name` typed in the Name field.
 fn typed(shelf: &str, name: &str) -> SmartForm {
     let mut form = SmartForm::of_hand_shelf(shelf);
     form.name = name.into();
@@ -36,7 +31,6 @@ fn a_shelf_by_hand_has_a_pencil_that_opens_its_sheet() {
     update(&view, vcx, |v, _, cx| v.edit_hand_shelf("Victorian", cx));
     let sheet = bounds(vcx, "smart-sheet");
     assert_eq!(f(sheet.size.width), 640.);
-    // Only the name: no rules and no panel.
     assert!(vcx.debug_bounds("smart-name").is_some());
     assert!(vcx.debug_bounds("smart-panel").is_none());
     assert!(vcx.debug_bounds("smart-rule 0").is_none());
@@ -47,6 +41,27 @@ fn a_shelf_by_hand_has_a_pencil_that_opens_its_sheet() {
         assert_eq!(form.title(), "Edit shelf");
         assert!(form.can_save(&v.state.library.facets));
     });
+}
+
+#[test]
+fn the_sheet_of_a_shelf_describes_the_kind_of_that_shelf() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, library());
+    update(&view, vcx, |v, _, cx| v.edit_hand_shelf("Victorian", cx));
+    let (_, dialog) = dialog_of_sheet(&tree(vcx));
+    assert_eq!(dialog.label(), Some("Edit shelf"));
+    assert_eq!(
+        dialog.description(),
+        Some(ryn_text::text!("smart-sheet-line-hand"))
+    );
+    update(&view, vcx, |v, _, cx| {
+        v.open_smart_form(SmartForm::default(), cx)
+    });
+    let (_, dialog) = dialog_of_sheet(&tree(vcx));
+    assert_eq!(
+        dialog.description(),
+        Some(ryn_text::text!("smart-sheet-line"))
+    );
 }
 
 #[test]

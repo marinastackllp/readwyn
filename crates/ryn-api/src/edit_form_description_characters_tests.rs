@@ -1,11 +1,6 @@
-//! A description that the user typed, or that "Fetch details" put into its field, shows
-//! again with each of its characters after a save.
-
 use super::EditValues;
 use crate::details::description_text;
 
-/// What the book page and the next Edit details show after a save of `typed` in the field
-/// "Description".
 fn shown_after_a_save(typed: &str) -> String {
     let values = EditValues {
         title: "Middlemarch".into(),

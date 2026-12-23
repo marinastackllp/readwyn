@@ -1,6 +1,3 @@
-//! The small controls: the status dot, the key hint, the checkbox, the switch, the radio
-//! button, the progress bar, the connected marker, and the rating stars.
-
 use gpui::{
     A11y, A11yNumber, Div, ElementId, FontWeight, InteractiveElement, ParentElement, Role,
     SharedString, Stateful, Styled, div, px,
@@ -12,7 +9,6 @@ use super::{OptionalChild, c};
 use crate::assets::{Icon, icon};
 use crate::theme::{Rgba, Theme};
 
-/// The colour of the dot of a reading status.
 pub fn status_dot(t: &Theme, status: ReadingStatus) -> Rgba {
     match status {
         ReadingStatus::CurrentlyReading => t.colors.accent_line,
@@ -22,10 +18,6 @@ pub fn status_dot(t: &Theme, status: ReadingStatus) -> Rgba {
     }
 }
 
-/// The shape of a reading status (`.stm`, `LibraryShapes.dc.html`), 12 × 12 px, in the
-/// colour of the status: the reading status shows a shape next to its colour. The
-/// strip under a cover always shows it; the list shows it while "Shapes, not only
-/// colours" is on. A screen reader hears the status in the words of its row.
 pub fn status_shape(t: &Theme, status: ReadingStatus) -> gpui::Svg {
     let (shape, color) = match status {
         ReadingStatus::CurrentlyReading => (Icon::StatusReading, t.colors.accent_line),
@@ -37,7 +29,6 @@ pub fn status_shape(t: &Theme, status: ReadingStatus) -> gpui::Svg {
     icon(shape, 12., c(color)).flex_none()
 }
 
-/// A key hint (`.kbd`).
 pub fn kbd(t: &Theme, text: &str) -> Div {
     div()
         .flex_none()
@@ -60,8 +51,6 @@ pub enum Check {
     Mixed,
 }
 
-/// A checkbox (`.cb`). It shows a bar when some of its rows are on. A screen reader hears
-/// a check box with its state.
 pub fn check(t: &Theme, state: Check) -> Div {
     let a11y = A11y::new(Role::CheckBox);
     let a11y = match state {
@@ -95,16 +84,12 @@ pub fn check(t: &Theme, state: Check) -> Div {
     }
 }
 
-/// A switch (`.sw`). A screen reader hears a switch with its state.
 pub fn switch(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     switch_track(t, id, on).cursor_pointer()
 }
 
-/// A switch that is off and takes no click, for example while its value loads
-/// (`.sw.inactive`). A screen reader hears it as off and unavailable. A browser fades the
-/// whole switch as one picture, so the knob covers its track. The opacity of GPUI fades
-/// each layer, and the track then shows through the knob. The knob
-/// therefore takes its faded colour over `win`, the ground of these switches.
+/// The opacity of GPUI fades each layer, and the track would show through the knob: the knob takes
+/// its faded colour over `win`, the ground of these switches.
 pub fn switch_inactive(t: &Theme, id: impl Into<ElementId>) -> Stateful<Div> {
     let knob = over(faded(SWITCH_KNOB), t.colors.win);
     let shadow = faded(SWITCH_SHADOW);
@@ -154,10 +139,6 @@ fn switch_drawn(
         )
 }
 
-/// A progress bar (`.bar`) whose node has the name `name` for a screen reader: what goes on
-/// ("Downloading Open English WordNet"). A bar without a name says only "2 percent", so no
-/// constructor makes a bar without a name: a bar that a screen reader must not hear is
-/// [`meter_hidden`].
 pub fn meter(t: &Theme, percent: f32, height: f32, name: impl Into<SharedString>) -> Div {
     meter_of(
         t,
@@ -167,9 +148,7 @@ pub fn meter(t: &Theme, percent: f32, height: f32, name: impl Into<SharedString>
     )
 }
 
-/// A progress bar (`.bar`) that is hidden from the tree for screen readers: another node
-/// already says its value (the name of its row, a text beside it, or a second bar of the
-/// same job). Orca said each change of the value of a second bar twice.
+/// For a bar whose value another node already says: Orca said each change of a second bar twice.
 pub fn meter_hidden(t: &Theme, percent: f32, height: f32) -> Div {
     meter_of(t, percent, height, A11y::new(Role::ProgressIndicator)).a11y_hidden()
 }
@@ -197,7 +176,6 @@ fn meter_of(t: &Theme, percent: f32, height: f32, a11y: A11y) -> Div {
         )
 }
 
-/// A connected marker (`.live`).
 pub fn live(t: &Theme, text: &str, size: f32) -> Div {
     div()
         .a11y(A11y::new(Role::Status))
@@ -216,17 +194,10 @@ pub fn live(t: &Theme, text: &str, size: f32) -> Div {
         .child(text.to_owned())
 }
 
-/// The width and height of the box of one rating star. The width is the pitch of
-/// the stars: a 14 px glyph and 2 px of letter-spacing. The box takes the click, the
-/// boxes touch, and every star has the same box, so a star in part does not move the others.
 pub const STAR_BOX: (f32, f32) = (16., 24.);
 
-/// The width of the glyph of one rating star.
 const STAR_GLYPH: f32 = 14.;
 
-/// One rating star in a box of [`STAR_BOX`]. A star in part is on from its left edge: a
-/// quarter, a half, or three quarters of the glyph. The 2 px of letter-spacing come before
-/// the glyph, so the last star ends at the end of the row.
 pub fn star(t: &Theme, fill: ryn_view::state::Star) -> Div {
     let (width, height) = STAR_BOX;
     let glyph = |colour: Rgba| {
@@ -269,16 +240,12 @@ pub fn star(t: &Theme, fill: ryn_view::state::Star) -> Div {
         )
 }
 
-/// The width of the five stars of [`stars_text`]. The width of the text "★★★★★" is not it.
 pub fn stars_width(size: f32) -> f32 {
     5. * size + 4. * STARS_GAP
 }
 
-/// A rating as a line of stars (`.star`). A star in part is as the stars of the Review
-/// tab draw it. Each star is the icon [`Icon::Star`], `size` px wide, 1 px apart (the
-/// `letter-spacing` of `.star`): the glyph ★ of the boards comes from a fallback font,
-/// about 10 px wide at 13 px on Linux and 13 px on macOS. A screen reader hears a picture
-/// with the rating in words. The stars of the review are one slider.
+/// Icons, not the glyph ★: it comes from a fallback font, about 10 px wide at 13 px on Linux and 13
+/// px on macOS.
 pub fn stars_text(t: &Theme, rating: Option<u8>, size: f32) -> Div {
     let glyph = |colour: Rgba| icon(Icon::Star, star_glyph(size), c(colour));
     let cell = || {
@@ -306,9 +273,6 @@ pub fn stars_text(t: &Theme, rating: Option<u8>, size: f32) -> Div {
         } else if !star.is_part() {
             cell().child(glyph(t.colors.ctrl_line))
         } else {
-            // The star in `ctrl-line` fills the cell; the star in `star` over it shows
-            // through the left part of the glyph only: the margin of the cell beside the
-            // glyph, and the share of the glyph that is on.
             let margin = (size - star_glyph(size)) / 2.;
             cell()
                 .debug_selector(|| "star-part-of".into())
@@ -339,16 +303,13 @@ pub fn stars_text(t: &Theme, rating: Option<u8>, size: f32) -> Div {
     d
 }
 
-/// The space between two stars of [`stars_text`]: the 1 px `letter-spacing` of `.star`.
 const STARS_GAP: f32 = 1.;
 
-/// The size of the icon of a star in a line of stars at `size` px: the ink of the glyph
-/// ★ fills about nine tenths of its em.
+/// The ink of the glyph ★ fills about nine tenths of its em.
 fn star_glyph(size: f32) -> f32 {
     (size * 0.9).round()
 }
 
-/// A choice of one (`.rd`). A screen reader hears a radio button with its state.
 pub fn radio(t: &Theme, on: bool) -> Div {
     let d = div()
         .a11y(A11y::new(Role::RadioButton).toggled(on))
@@ -369,12 +330,6 @@ pub fn radio(t: &Theme, on: bool) -> Div {
     }
 }
 
-/// A row of a list with a switch (`.swr`): the name, a line that explains it, an optional
-/// note on the setting of the system that the choice starts from (`.sysn`), and the
-/// switch at the right. The site adds the click, on the row. Settings › Accessibility and
-/// the first-run sheet share it (`SettingsAccessibility.dc.html`,
-/// `FirstRunAccessibility.dc.html`). A screen reader hears one switch: its name, its
-/// state, and its explanation as the description; the parts in it are hidden.
 pub fn switch_row(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -396,8 +351,6 @@ pub fn switch_row(
         .child(super::sm(t).child(text.to_owned()));
     if let Some(system) = system {
         tx = tx.child(
-            // The note wraps beside its icon: a translation can be longer than its line.
-            // The icon stays at the middle of the first line.
             div()
                 .flex()
                 .items_start()
@@ -410,8 +363,6 @@ pub fn switch_row(
                 .child(div().flex_1().min_w_0().child(system.to_owned())),
         );
     }
-    // The row is the switch for a screen reader: its name, its state, and its
-    // explanation (with the note of the system setting) as the description.
     let description = match system {
         Some(system) => ryn_text::join_sentences([text, system]),
         None => text.to_owned(),

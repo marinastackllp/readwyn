@@ -1,7 +1,5 @@
-//! The GPU work of the spine atlases and the covers on wgpu: upload buffers of the
-//! CPU, and writes through the queue: wgpu copies them before the commands of the next
-//! submission, in the order of the queue, so a frame that the GPU has not drawn yet still
-//! sees the slots of the time when it was submitted. The CPU work is `src/atlas.rs`.
+//! wgpu copies a write of the queue before the commands of the next submission, so a frame that is
+//! submitted already sees the old slots.
 
 use std::sync::Arc;
 
@@ -13,10 +11,8 @@ use super::{
 };
 use crate::{BookInstance, Error, atlas::LOOK_BYTES};
 
-/// What the worker thread holds to make cover textures.
 pub(crate) type WorkerDevice = Arc<Gpu>;
 
-/// The bytes of an image of the worker.
 pub(crate) type UploadBuffer = Vec<u8>;
 
 pub(crate) fn worker_device(device: &Device) -> WorkerDevice {
@@ -33,7 +29,6 @@ pub(crate) fn upload_buffer<R>(
     (bytes, r)
 }
 
-/// A cover texture with room for its mipmaps: level 0 is the image.
 pub(crate) fn cover_texture(
     gpu: &WorkerDevice,
     w: usize,
@@ -83,7 +78,6 @@ pub(crate) fn cover_texture(
     texture
 }
 
-/// The bytes of a texture of `w` × `h` pixels of `bytes` bytes with `levels` mip levels.
 fn texture_bytes(w: u32, h: u32, levels: usize, bytes: u32) -> u64 {
     (0..levels)
         .map(|l| (w as u64 >> l).max(1) * (h as u64 >> l).max(1) * bytes as u64)
@@ -113,7 +107,6 @@ fn atlas_texture(
     })
 }
 
-/// The R8 texture of the spine-title atlas and the bytes that it takes.
 pub(crate) fn title_atlas(device: &Device, w: u32, h: u32, levels: usize) -> (Texture, u64) {
     let texture = atlas_texture(
         device,
@@ -125,7 +118,6 @@ pub(crate) fn title_atlas(device: &Device, w: u32, h: u32, levels: usize) -> (Te
     (texture, texture_bytes(w, h, levels, 1))
 }
 
-/// The sRGB texture of the spine image atlas and the bytes that it takes.
 pub(crate) fn image_atlas(device: &Device, w: u32, h: u32, levels: usize) -> (Texture, u64) {
     let texture = atlas_texture(
         device,
@@ -156,8 +148,6 @@ impl<'a> Uploads<'a> {
         }
     }
 
-    /// Writes the mip levels of one slot image (`bytes` bytes per pixel) from `buffer` into
-    /// `texture` through the queue, with level 0 at `origin` in pixels.
     pub(crate) fn levels(
         &self,
         buffer: &UploadBuffer,
@@ -193,7 +183,6 @@ impl<'a> Uploads<'a> {
         }
     }
 
-    /// Writes the new `atlas_rect` of each book of `rects` into the book buffer.
     pub(crate) fn rects(&self, book_buffer: &Buffer, rects: &[(u32, [f32; 4])]) {
         let stride = size_of::<BookInstance>() as u64;
         let field = std::mem::offset_of!(BookInstance, atlas_rect) as u64;
@@ -203,8 +192,6 @@ impl<'a> Uploads<'a> {
         }
     }
 
-    /// Writes `LOOK_BYTES` of each book of `dirty` from `books` (as the GPU has them, in the
-    /// same order) into the book buffer.
     pub(crate) fn looks(&self, book_buffer: &Buffer, dirty: &[u32], books: &[BookInstance]) {
         let stride = size_of::<BookInstance>() as u64;
         let field = std::mem::offset_of!(BookInstance, color);

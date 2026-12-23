@@ -1,9 +1,3 @@
-//! The e-readers that connect over MTP, layer 1 of the MTP checks (layer 2 is the USB
-//! gadget of `tools/mtp-gadget`): a test device of each firmware band
-//! (`ryn_fixtures::mtp`) behind a real MTP session of the virtual device of `mtp-rs`
-//! (`ryn_mtp::testing`), with the rules of the band. The core finds the device, sends,
-//! removes, syncs, and writes back through its mirror.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -26,11 +20,8 @@ use support::Env;
 const DUNE: BookId = BookId(1);
 const EMMA: BookId = BookId(3);
 const EMMA_PATH: &str = "documents/Emma - Jane Austen.mobi";
-/// The place of the test device on the bus.
 const PLACE: u64 = 1;
 
-/// A test device of `band` on a virtual bus of the core of `env`. The folder of the device
-/// is `device`.
 struct Plugged {
     bus: VirtualBus,
     device: PathBuf,
@@ -57,7 +48,6 @@ fn plug_with(env: &Env, band: Band, change: impl FnOnce(&mut VirtualDevice)) -> 
     Plugged { bus, device }
 }
 
-/// The one device that the core finds over MTP.
 fn found(env: &Env) -> DeviceInfo {
     let devices = env.core.detect_devices().unwrap();
     let mtp: Vec<DeviceInfo> = devices
@@ -72,7 +62,6 @@ fn sync(env: &Env, lib: &ryn_api::LibraryId, mount: &Path, direction: SyncDirect
     env.sync_at(lib, mount, direction);
 }
 
-/// The names of the folder `folder` of the device that are temporary files of a write.
 fn temporary_files(folder: &Path) -> Vec<String> {
     fs::read_dir(folder)
         .unwrap()
@@ -96,7 +85,6 @@ fn an_mtp_kindle_of_each_band_is_found_with_what_it_lacks() {
         assert!(device.blocked.is_none(), "{name}");
         assert!(!device.needs_access, "{name}");
         assert_eq!(device.id, None, "{name}: no ID before the first sync");
-        // The space of the device, not of the disk of the mirror.
         assert_eq!(device.capacity_bytes, Some(8 << 30), "{name}");
         assert!(device.book_count.is_some_and(|n| n >= 2), "{name}");
         assert!(
@@ -118,8 +106,6 @@ fn an_mtp_kindle_of_each_band_is_found_with_what_it_lacks() {
             assert!(lacks(DeviceFeature::Firmware).is_none(), "{name}");
             assert!(lacks(DeviceFeature::MyWords).is_none(), "{name}");
         } else {
-            // Completion check 4 of the plan: the firmware version and My Words are not
-            // available, with the reason.
             assert_eq!(device.firmware, None, "{name}");
             for feature in [DeviceFeature::Firmware, DeviceFeature::MyWords] {
                 let reason = &lacks(feature).expect("listed").reason;
@@ -148,28 +134,23 @@ fn device_to_readwyn_brings_the_progress_and_the_highlight_of_each_band_and_writ
             .find(|a| a.text == fixtures::DUNE_HIGHLIGHT)
             .unwrap_or_else(|| panic!("{name}: no highlight in {:?}", detail.annotations));
         assert_eq!(highlight.source, "kindle", "{name}");
-        // A colour of firmware 5.18.1 and later comes in (the Kindles with a colour screen
-        // connect over MTP).
         let colour = if band == Band::Kindle5_20 {
             ryn_api::HighlightColor::Blue
         } else {
             ryn_api::HighlightColor::Yellow
         };
         assert_eq!(highlight.color, colour, "{name}");
-        // The progress of the last-read position of the KRDS files.
         let percent = detail
             .row
             .percent_read
             .unwrap_or_else(|| panic!("{name}: no progress"));
         assert!((49.0..=51.0).contains(&percent), "{name}: {percent}");
-        // The ID went to the device, and the device keeps its identity by it.
         let id = fs::read_to_string(plugged.device.join(".readwyn/device-id")).unwrap();
         let device = found(&env);
         assert_eq!(device.id.as_deref(), Some(id.trim()), "{name}");
         let known = env.core.known_devices().unwrap();
         assert_eq!(known.len(), 1, "{name}");
         assert_eq!(known[0].key, format!("kindle:{}", id.trim()), "{name}");
-        // A second preview finds nothing new.
         let again = env
             .core
             .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
@@ -204,7 +185,6 @@ fn a_book_goes_to_an_mtp_kindle_of_each_band_and_leaves_it_with_its_files() {
         env.core.remove_from_device(&lib, EMMA, &mount).unwrap();
         assert!(!plugged.device.join(EMMA_PATH).exists(), "{name}");
 
-        // Dune leaves with the files of its `.sdr` folder, and the folder.
         sync(&env, &lib, &mount, SyncDirection::FromDevice);
         env.core.remove_from_device(&lib, DUNE, &mount).unwrap();
         assert!(!plugged.device.join(fixtures::DUNE_PATH).exists(), "{name}");
@@ -215,7 +195,6 @@ fn a_book_goes_to_an_mtp_kindle_of_each_band_and_leaves_it_with_its_files() {
                 .exists(),
             "{name}"
         );
-        // The highlights stay in the library.
         let detail = env.core.book(&lib, DUNE).unwrap();
         assert!(!detail.annotations.is_empty(), "{name}");
     }
@@ -233,7 +212,6 @@ fn a_file_that_another_program_wrote_after_the_preview_is_not_overwritten_and_th
             .core
             .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
             .unwrap();
-        // Another computer gives the device its ID between the preview and the apply.
         let id_file = plugged.device.join(".readwyn/device-id");
         fs::create_dir_all(id_file.parent().unwrap()).unwrap();
         fs::write(&id_file, "4f0c2d36-0000-4000-8000-000000000001\n").unwrap();
@@ -280,7 +258,6 @@ fn a_busy_kindle_of_each_band_says_so_and_a_new_try_works() {
         let error = env.core.device_books(&lib).unwrap_err();
         assert_eq!(error.kind, ErrorKind::NotConnected, "{name}: {error:?}");
         assert!(error.message.contains("busy"), "{name}: {}", error.message);
-        // "Try again": the next check finds the device ready, and the call works.
         let device = found(&env);
         assert!(device.blocked.is_none(), "{name}: {:?}", device.blocked);
         let contents = env.core.device_books(&lib).unwrap();
@@ -288,8 +265,6 @@ fn a_busy_kindle_of_each_band_says_so_and_a_new_try_works() {
     }
 }
 
-/// A Kindle whose open fails as busy shows as busy, and the next check ("Try again") opens
-/// it again: the device works.
 #[test]
 fn a_kindle_whose_open_fails_as_busy_works_after_try_again() {
     let env = Env::new();
@@ -333,16 +308,12 @@ fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
         "{}",
         blocked.message
     );
-    // Readwyn stops no program: the other program lets go, and "Try again" finds the device.
     plugged.bus.hold(PLACE, false);
     let device = found(&env);
     assert!(device.blocked.is_none(), "{:?}", device.blocked);
     assert_eq!(device.kind, DeviceKind::Kindle);
 }
 
-/// A Kindle that is connected but that Readwyn cannot read now, while the alert of "Send to
-/// device again", "Remove from device", or "Restore" is open: the action gives the reason and
-/// the steps, not that the Kindle was disconnected, and it changes nothing on the Kindle.
 #[test]
 fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
     let env = Env::new();
@@ -370,7 +341,6 @@ fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
         },
         sync_first,
     };
-    // The Kindle connects again, and Readwyn cannot open its session.
     let connect_again = |block: &dyn Fn()| {
         plugged.bus.unplug(PLACE);
         assert!(env.core.detect_devices().unwrap().is_empty());
@@ -411,7 +381,6 @@ fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
         }
         assert_eq!(books(), before, "{reason}");
     }
-    // The other program lets go: the same request works.
     plugged.bus.hold(PLACE, false);
     plugged.bus.busy_at_open(PLACE, 0);
     remove_copy(&env.core, &request(false)).unwrap();
@@ -470,8 +439,6 @@ fn eject_ends_the_session_and_the_kindle_comes_back_when_it_connects_again() {
     assert_eq!(found(&env).mount_point, mount);
 }
 
-/// "Eject device" of a Kindle that another program holds: Readwyn lets it go, and the Sync
-/// screen no longer shows it (`SyncMtpHeld.dc.html`).
 #[test]
 fn a_kindle_that_another_program_holds_ejects() {
     let env = Env::new();
@@ -483,10 +450,6 @@ fn a_kindle_that_another_program_holds_ejects() {
     assert!(env.core.detect_devices().unwrap().is_empty());
 }
 
-/// An Android Tolino of line A4 over MTP is an e-reader as over USB mass storage.
-/// Its mirror holds the package head of each EPUB, so the book of the device that only the
-/// title of its package names takes the highlight of `notes.txt`, once. A send of a book of
-/// a shelf makes the folder of the shelf on the device, and a removal deletes the file there.
 #[test]
 fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt() {
     let env = Env::new();
@@ -499,7 +462,6 @@ fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt(
     let device = found(&env);
     assert_eq!(device.kind, DeviceKind::AndroidTolino);
     assert_eq!(device.firmware.as_deref(), Some("16.2.2"));
-    // The MTP device name gives the model, which the storage does not name.
     assert_eq!(device.model.as_deref(), Some("tolino"));
     assert!(
         device
@@ -513,7 +475,6 @@ fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt(
     assert!(!device.needs_access);
     let mount = device.mount_point;
 
-    // The book of the device is the library's Emma, by the title of its package.
     let contents = env.core.device_books(&lib).unwrap();
     assert!(contents.in_library.contains(&EMMA), "{contents:?}");
     let notes = fs::read(plugged.device.join("notes.txt")).unwrap();
@@ -552,7 +513,6 @@ fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt(
         "{:?}",
         again.rows
     );
-    // Readwyn never writes `notes.txt`, and the book of the device stays whole.
     assert_eq!(fs::read(plugged.device.join("notes.txt")).unwrap(), notes);
     let book = ryn_formats::read_metadata(
         &plugged.device.join(fixtures::TOLINO_BOOK),
@@ -588,8 +548,6 @@ fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt(
     assert!(env.core.detect_devices().unwrap().is_empty());
 }
 
-/// "Import from <e-reader>" over MTP: the mirror holds only a part of a book, so the import
-/// reads the whole file from the device, and it changes nothing there.
 #[test]
 fn the_books_of_an_mtp_device_come_in_whole() {
     for band in Band::KINDLE.into_iter().chain([Band::TolinoA4]) {
@@ -625,10 +583,6 @@ fn the_books_of_an_mtp_device_come_in_whole() {
     }
 }
 
-/// A refresh that stops at a fault of this computer leaves a mirror that is not the state of
-/// the Kindle. No call takes the difference for a change: a send and the apply of an earlier
-/// review write nothing to the Kindle, and the library stays as it was. After the fault, the
-/// same apply works.
 #[test]
 fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
     let env = Env::new();
@@ -648,8 +602,6 @@ fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
     };
     let highlights = || env.core.book(&lib, DUNE).unwrap().annotations;
     let (device, library) = (files_of(&plugged.device), highlights());
-    // A file at the place of the folder of the reading state of Dune: the files of the
-    // folder cannot come into the mirror.
     let sdr = mount.join("documents/Dune - Frank Herbert.sdr");
     fs::remove_dir_all(&sdr).unwrap();
     fs::write(&sdr, b"x").unwrap();
@@ -675,8 +627,6 @@ fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
     assert!(plugged.device.join(".readwyn/device-id").is_file());
 }
 
-/// "Remove from device" of a book whose Kindle leaves before the file goes: the book stays on
-/// the Kindle, and the library keeps its record, so a second removal finds the book.
 #[test]
 fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
     let env = Env::new();
@@ -706,9 +656,6 @@ fn a_removal_that_the_kindle_does_not_take_keeps_the_record_of_the_book() {
     assert_eq!(paths(), [""; 0]);
 }
 
-/// "Remove from device" of a book that a busy Kindle does not delete in time, or that the
-/// Kindle refuses to delete: the page of the book still shows the copy after the next check
-/// for devices, and a second removal takes it.
 #[test]
 fn a_removal_that_a_connected_kindle_does_not_take_can_run_again() {
     use ryn_mtp::MtpError;
@@ -734,7 +681,6 @@ fn a_removal_that_a_connected_kindle_does_not_take_can_run_again() {
     }
 }
 
-/// Every file below `folder`, with its bytes.
 fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     let mut out = std::collections::BTreeMap::new();
     let mut folders = vec![folder.to_owned()];

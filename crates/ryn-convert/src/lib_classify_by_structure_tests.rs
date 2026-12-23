@@ -1,7 +1,3 @@
-//! A MOBI 6 book whose file-version field claims KF8: version 0xFFFFFFFE, no skeleton
-//! index, no FDST. `classify` took it for a KF8 book, the KF8 converter found no skeleton
-//! index, and the book got no conversion.
-
 use super::*;
 use crate::mobi::NO_INDEX;
 use crate::mobi::tests::record0;

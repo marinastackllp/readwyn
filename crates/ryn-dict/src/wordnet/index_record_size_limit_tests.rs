@@ -1,6 +1,3 @@
-//! A record over the bound of a record: the build leaves it out and keeps the other entries, and a
-//! lookup does not read a stored record over the bound.
-
 use super::*;
 
 use crate::wordnet::test_files::lmf;
@@ -9,7 +6,6 @@ use crate::wordnet::test_files::lmf;
 fn sec_build_leaves_out_a_record_over_the_cap() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let path = dir.path().join("wordnet.db");
-    // "the" has 20 senses with a definition of 60 KB each: a record over 1 MB.
     let definition = "a".repeat(60 << 10);
     let mut entries =
         String::from(r#"<LexicalEntry id="the"><Lemma writtenForm="the" partOfSpeech="n"/>"#);

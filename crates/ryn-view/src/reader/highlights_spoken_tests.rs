@@ -1,5 +1,3 @@
-//! The text of a range as a screen reader hears it on the page: a formula is its words.
-
 use ryn_api::{Formula, Inline, RenderBlock, StyledRun, TextBlock};
 
 use super::*;
@@ -14,7 +12,6 @@ fn run(start: u32, text: &str, formula: Option<u32>) -> Inline {
     })
 }
 
-/// "of about d=3.57h kilometres.": the formula is offsets 9 to 16.
 fn chapter(description: Option<&str>) -> RenderChapter {
     RenderChapter {
         blocks: vec![RenderBlock::Text(TextBlock {
@@ -71,8 +68,6 @@ fn a_range_without_a_formula_is_its_text() {
     );
 }
 
-/// The menu of the selection quotes a formula as the page says it (the square root), not as
-/// "…of about d=3.57h kilometres.".
 #[test]
 fn the_menu_of_a_selection_quotes_a_formula_as_its_words() {
     let text = spoken_range_text(&chapter(None), 0..28);

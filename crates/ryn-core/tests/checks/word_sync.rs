@@ -43,8 +43,6 @@ fn book(path: &str, title: &str, author: &str, words: &[(&str, &str)]) -> KoboBo
     book
 }
 
-/// A Kobo with Dune, Emma, two Tamil books, and "Klara and the Sun" (not in the
-/// library), each with the words in `words` by path.
 fn kobo(env: &Env, words: &[(&str, &[(&str, &str)])]) {
     let words_of = |path: &str| {
         words
@@ -84,7 +82,6 @@ fn kobo(env: &Env, words: &[(&str, &[(&str, &str)])]) {
     );
 }
 
-/// The word rows of a preview as (book title, action, word).
 fn word_rows(preview: &SyncPreview, merge: bool) -> Vec<(String, SyncAction, String)> {
     let mut rows: Vec<(String, SyncAction, String)> = preview
         .rows
@@ -130,7 +127,6 @@ fn apply(env: &Env, lib: &LibraryId, preview: &SyncPreview, merge: bool) -> ryn_
         .unwrap()
 }
 
-/// The app's words as (term, book, date).
 fn my_words(env: &Env) -> Vec<(String, Option<BookId>, String)> {
     let mut words: Vec<(String, Option<BookId>, String)> = env
         .core
@@ -149,7 +145,6 @@ fn word(term: &str, book: BookId, date: &str) -> (String, Option<BookId>, String
     (term.to_owned(), Some(book), date.to_owned())
 }
 
-/// The device's `WordList` as (Text, VolumeId, DictSuffix).
 fn word_list(env: &Env) -> Vec<(String, String, String)> {
     let conn = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
     let mut stmt = conn
@@ -165,7 +160,6 @@ fn listed(text: &str, path: &str, suffix: &str) -> (String, String, String) {
     (text.to_owned(), volume(path), suffix.to_owned())
 }
 
-/// Saves a word in the app at a given date, through the log of My Words.
 fn save_at(env: &Env, lib: &LibraryId, term: &str, book: BookId) {
     env.core.save_word(term, lib, book).unwrap();
 }
@@ -243,7 +237,6 @@ fn device_words_of_library_books_come_to_my_words_and_the_others_are_named() {
 fn a_word_in_another_case_is_one_word_and_the_earlier_date_wins() {
     let env = Env::new();
     let lib = env.imported();
-    // The app saved "perfunctory" in Emma after the device saved "Perfunctory" in Dune.
     save_at(&env, &lib, "perfunctory", EMMA);
     kobo(
         &env,
@@ -358,8 +351,6 @@ fn replacing_deletes_the_target_words_of_synced_books_and_merging_keeps_them() {
     );
     apply(&env, &lib, &preview, true);
     assert_eq!(word_list(&env).len(), 3);
-    // Replace deletes the word of the synced book, and never "hauteur", whose book is
-    // not in the library.
     let preview = env
         .core
         .preview_device_sync(&lib, &env.kobo(), SyncDirection::ToDevice)
@@ -373,8 +364,6 @@ fn replacing_deletes_the_target_words_of_synced_books_and_merging_keeps_them() {
             listed("hauteur", KLARA_PATH, "-en"),
         ]
     );
-    // Device → Readwyn, replacing: the app's words of synced books become the device's.
-    // "solace" (its book is not on the device) stays.
     save_at(&env, &lib, "ephemeral", EMMA);
     let preview = env
         .core

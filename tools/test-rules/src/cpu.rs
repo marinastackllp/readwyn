@@ -1,52 +1,19 @@
-//! The measure of a test with a time budget: the CPU time of the work, not the time of the
-//! clock.
-//!
-//! The gate runs while the builds and the tests of other sessions use the same server. A
-//! test that compares the time of the clock with a budget measures that load too. Other
-//! processes do not add to the CPU time of the work, so a budget of CPU time fails only on
-//! the cost of the work.
-//!
-//! - [`within`] counts the CPU time of the whole process when nextest runs the test in a
-//!   process of its own: also the threads that the work starts (`ryn_convert::convert`
-//!   converts on a thread of its own, and some steps on many). `cargo test` runs the tests
-//!   of a binary as threads of one process, whose work would count too: there it counts
-//!   only the thread of the work, and misses the threads that the work starts. So without
-//!   nextest the budget holds on the clock too, as before the CPU measure: the Mac and the
-//!   Windows runs use `cargo test`, and a work on other threads still fails there if it is
-//!   slow.
-//! - A budget is a sum over the threads of the work: give it about ten times the CPU time
-//!   of a quiet run under nextest. The CPU time grows under load, because the threads of
-//!   other processes share the caches and the cores: at a load of about 100 on the server,
-//!   a work of 2.4 s took 10 s (2026-12-18). Give the work an input large enough that a
-//!   quadratic cost takes many times the budget.
-//! - A ratio of two sizes of a work that runs on one thread only measures each size with
-//!   [`thread_cpu_time`] or [`work_cpu_time`].
-//! - The comment of the test gives the CPU time of a quiet run and the budget.
+//! A budget of CPU time, because the load of other processes does not add to it.
+//! Give a work about ten times the CPU time of a quiet run under nextest: at a load of about 100, a
+//! work of 2.4 s took 10 s.
+//! `cargo test` runs the tests of a binary as threads of one process, so there only the thread of
+//! the work counts, and the budget holds on the clock too.
 
 use std::time::Duration;
 
-/// How many times its budget of CPU time the work of [`within`] may take on the clock
-/// before the test fails as a hang. On 2026-12-18 the T3 server had a load of 30 to 60 on
-/// 8 CPUs.
+/// The T3 server had a load of 30 to 60 on 8 CPUs.
 pub const CLOCK_FACTOR: u32 = 12;
 
-/// How often [`within`] reads the CPU time of the process while it waits for the work.
 const POLL: Duration = Duration::from_millis(50);
 
-/// The least time on the clock that [`within`] waits for a short budget: the start of a
-/// thread and the first pages of its memory can wait on a busy machine.
+/// The start of a thread and the first pages of its memory can wait on a busy machine.
 pub const LEAST_CLOCK: Duration = Duration::from_secs(60);
 
-/// Runs `work` on a thread of its own, and gives its result if it took less than `budget`
-/// of CPU time ([`work_cpu_time`]). A work that takes the budget or more fails the test,
-/// and the message names `what` and the CPU time. Under nextest, the wait reads the CPU
-/// time of the process every 50 ms, and fails the test as soon as the work passes its
-/// budget: a quadratic fault fails after its budget, not after it ends. A work that does not end
-/// within [`CLOCK_FACTOR`] times the budget on the clock (at least [`LEAST_CLOCK`]) fails
-/// the test as a hang. Without nextest, the thread measure misses the threads that the work
-/// starts, so a work that does not end within the budget on the clock fails too. The thread
-/// of a work that fails so goes on until the process ends. A panic of the work is the panic
-/// of the test.
 pub fn within<T: Send + 'static>(
     budget: Duration,
     what: &str,
@@ -55,7 +22,6 @@ pub fn within<T: Send + 'static>(
     within_on(std::thread::Builder::new(), budget, what, work)
 }
 
-/// [`within`] on a thread of `stack` bytes of stack, for a work that recurses deep.
 pub fn within_on_stack<T: Send + 'static>(
     stack: usize,
     budget: Duration,
@@ -77,8 +43,6 @@ fn within_on<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> T {
     let whole_process = process_per_test();
-    // Under nextest, the CPU time of the process before the work: the wait below fails a
-    // work as soon as it passes its budget, not only when it ends.
     let start = whole_process.then(process_cpu_time);
     let (sender, receiver) = std::sync::mpsc::channel();
     let thread = thread
@@ -116,7 +80,6 @@ fn within_on<T: Send + 'static>(
     };
     match received {
         Ok((out, cpu)) => {
-            // The log of the test shows how much of its budget the work took.
             eprintln!("{what}: {cpu:?} of CPU time of {of}, budget {budget:?}");
             assert!(
                 cpu < budget,
@@ -141,12 +104,8 @@ fn within_on<T: Send + 'static>(
     }
 }
 
-/// The cost so far, for a budget of a work on this thread: under nextest the CPU time of
-/// the process, also of the threads that the work starts (for example the helper
-/// connections of `ryn-store`, which read a list of 2,000 books or more on 3 threads);
-/// without nextest the time of the clock since the first call, because the measure of the
-/// thread would miss those threads. The difference of two calls is the cost of the work
-/// between them.
+/// Without nextest the clock, because the measure of the thread misses the threads that the work
+/// starts.
 pub fn spent() -> Duration {
     if process_per_test() {
         process_cpu_time()
@@ -156,20 +115,15 @@ pub fn spent() -> Duration {
     }
 }
 
-/// Runs `work` on this thread, and gives its result and its cost ([`spent`]). Use it where
-/// the work borrows from the test; else [`within`].
 pub fn measure<T>(work: impl FnOnce() -> T) -> (T, Duration) {
     let before = spent();
     let out = work();
     (out, spent().saturating_sub(before))
 }
 
-/// The least CPU time of the runs of [`per_run`].
 const PER_RUN_SUM: Duration = Duration::from_millis(250);
 
-/// The CPU time of one run of `work` on this thread, for a ratio of two sizes: the mean of
-/// as many runs as take 250 ms of CPU time or more, and at least 3. Windows counts the CPU
-/// time of a thread in ticks of about 15.6 ms, so one run of a few milliseconds can read 0;
+/// Windows counts the CPU time of a thread in ticks of about 15.6 ms: one short run can read 0, and
 /// a sum of 250 ms reads within a tenth.
 pub fn per_run(mut work: impl FnMut()) -> Duration {
     let start = thread_cpu_time();
@@ -184,8 +138,6 @@ pub fn per_run(mut work: impl FnMut()) -> Duration {
     }
 }
 
-/// The measure of [`within`]: [`process_cpu_time`] if nextest runs this test in a process
-/// of its own, else [`thread_cpu_time`].
 pub fn work_cpu_time() -> Duration {
     if process_per_test() {
         process_cpu_time()
@@ -194,18 +146,14 @@ pub fn work_cpu_time() -> Duration {
     }
 }
 
-/// True if this process runs one test only: nextest sets `NEXTEST_EXECUTION_MODE` to
-/// `process-per-test`.
 pub fn process_per_test() -> bool {
     std::env::var_os("NEXTEST_EXECUTION_MODE").is_some_and(|mode| mode == "process-per-test")
 }
 
-/// The CPU time that this thread used since its start.
 pub fn thread_cpu_time() -> Duration {
     imp::cpu_time(imp::THREAD)
 }
 
-/// The CPU time that the threads of this process used since its start.
 pub fn process_cpu_time() -> Duration {
     imp::cpu_time(imp::PROCESS)
 }
@@ -215,8 +163,7 @@ mod imp {
     use std::ffi::{c_int, c_long};
     use std::time::Duration;
 
-    // The crate has no dependencies (`lib.rs`), so it declares the one call of the C
-    // library that it needs. `time_t` is a `long` on Linux and macOS.
+    // `time_t` is a `long` on Linux and macOS.
     #[repr(C)]
     struct Timespec {
         tv_sec: c_long,
@@ -227,7 +174,6 @@ mod imp {
         fn clock_gettime(clock: c_int, time: *mut Timespec) -> c_int;
     }
 
-    /// `CLOCK_THREAD_CPUTIME_ID` and `CLOCK_PROCESS_CPUTIME_ID`.
     #[cfg(target_os = "macos")]
     pub const THREAD: c_int = 16;
     #[cfg(target_os = "macos")]
@@ -262,7 +208,6 @@ mod imp {
     }
 
     impl FileTime {
-        /// The time in units of 100 ns.
         fn ticks(&self) -> u64 {
             (u64::from(self.high) << 32) | u64::from(self.low)
         }

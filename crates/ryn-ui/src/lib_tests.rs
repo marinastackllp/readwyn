@@ -37,7 +37,6 @@ fn a_double_click_in_the_title_bar_strip_zooms_the_window() {
     assert!(!window::is_title_bar_double_click(40.0, 2));
 }
 
-/// The controls start 8 px into the 12 px padding of the sidebar (`.lights`).
 #[test]
 fn the_window_controls_sit_in_the_sidebar_strip() {
     assert_eq!(CONTROLS_INSET.0, 12.0 + 8.0);
@@ -47,13 +46,9 @@ fn the_window_controls_sit_in_the_sidebar_strip() {
     );
 }
 
-/// The system draws the window controls at their size under the zoom of Larger text, so
-/// their room at the start of a top bar is smaller in the units of the layout
-/// (`ReaderLarger200.dc.html`).
 #[test]
 fn the_room_of_the_window_controls_does_not_grow_with_the_zoom() {
     let controls = CONTROLS_INSET.0 + CONTROLS_SIZE.0;
-    // Only macOS draws the controls at the start of a bar: Windows and Linux leave 4 px.
     if !cfg!(target_os = "macos") {
         assert_eq!(window::bar_lead(2.0), window::bar_lead(1.0));
     } else {
@@ -79,7 +74,6 @@ fn the_3d_library_has_a_key_and_a_menu_only_where_the_system_has_it() {
         .iter()
         .any(|b| b.action().as_any().is::<EnterLibrary3d>());
     assert_eq!(enters, has);
-    // Quit, the search (⌘K and ⌘F), Settings, and the 3D library where it exists.
     assert_eq!(bindings.len(), if has { 5 } else { 4 });
     let menus = menus::menus();
     let names = menu_actions(&menus);
@@ -115,8 +109,6 @@ fn the_menu_bar_has_the_menus_of_the_plan() {
     );
 }
 
-/// Each command with a shortcut is in a menu. The text field keys are the system's own, and
-/// a few keys repeat a command of a menu in one window or sheet.
 #[test]
 fn every_command_with_a_shortcut_is_in_a_menu() {
     let names: Vec<String> = (1..=9).map(|i| format!("Library {i}")).collect();
@@ -132,12 +124,6 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
     bindings.extend(shortcuts::bindings());
     bindings.extend(library3d::bindings());
     bindings.extend(ui::menu_bindings());
-    // Escape closes what is open; Close (⌘W) of a window of its own; the cover keys of
-    // the edit sheet; Return and the arrow keys of the comic pages and of the colour dots
-    // of a highlight; the word keys and the line selection keys of the caret of a screen reader, the keys of the ends of a
-    // document (the menu items are the ends of the book), Escape on a bar and in the note editor
-    // of the reader,
-    // Escape in full screen, and the turns with → and ← of Linux, which keep the caret.
     let local = [
         "readwyn_ui::CloseMenu",
         "readwyn_ui::FirstMenuItem",
@@ -176,7 +162,6 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
         "readwyn_comic::ZoomOut",
         "readwyn_comic::ZoomToFit",
         "readwyn_comic::LeaveFullScreen",
-        // On macOS, the system item View › Enter Full Screen has the key ⌃⌘F.
         "readwyn_menu::ToggleFullScreen",
         "library3d::Leave",
     ];
@@ -188,8 +173,6 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
     assert!(missing.is_empty(), "not in a menu: {missing:?}");
 }
 
-/// ⌘F (Ctrl+F on Linux) goes to the search of the library, as ⌘K does: screen reader users
-/// press it first. In the reader, ⌘F of the reader finds in the book: its context is deeper.
 #[test]
 fn command_f_goes_to_the_search() {
     let keys: Vec<String> = app_bindings()

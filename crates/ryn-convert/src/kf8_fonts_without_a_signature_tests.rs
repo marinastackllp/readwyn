@@ -1,28 +1,20 @@
-//! A `FONT` record whose data is no font:
-//! eight records of a small zlib stream that inflates to 64 MiB of zeros each. The book
-//! keeps four of them as fonts within `MAX_FONTS_TOTAL` (256 MiB), and none of them is a
-//! font. The decoder must see that the data is no font from its first bytes, so that a
-//! record of zeros costs a few inflated bytes and the book keeps no fake font.
-
 use std::io::Write;
 
 use super::*;
 use crate::mobi::tests::record0;
 use crate::pdb::{Pdb, tests::pdb};
 
-/// A compressed `FONT` record (flags 1, no key) with the zlib stream `stream`.
 fn compressed_record(declared: u32, stream: &[u8]) -> Vec<u8> {
     let mut record = b"FONT".to_vec();
-    record.extend_from_slice(&declared.to_be_bytes()); // the size of the font
-    record.extend_from_slice(&1u32.to_be_bytes()); // the flags: compressed
-    record.extend_from_slice(&24u32.to_be_bytes()); // the offset of the data
-    record.extend_from_slice(&0u32.to_be_bytes()); // the length of the key
-    record.extend_from_slice(&24u32.to_be_bytes()); // the offset of the key
+    record.extend_from_slice(&declared.to_be_bytes());
+    record.extend_from_slice(&1u32.to_be_bytes());
+    record.extend_from_slice(&24u32.to_be_bytes());
+    record.extend_from_slice(&0u32.to_be_bytes());
+    record.extend_from_slice(&24u32.to_be_bytes());
     record.extend_from_slice(stream);
     record
 }
 
-/// A zlib stream of `len` zero bytes.
 fn zeros_stream(len: usize) -> Vec<u8> {
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
     let chunk = vec![0u8; 1 << 20];
@@ -35,7 +27,6 @@ fn zeros_stream(len: usize) -> Vec<u8> {
     z.finish().unwrap()
 }
 
-/// Builds a KF8 book whose resources, from record 2, are `resources`.
 fn book_with_resources(resources: &[Vec<u8>]) -> Vec<u8> {
     let text = b"<html><body><p>Zoo text.</p></body></html>";
     let fields: Vec<(usize, u32)> = vec![(0x24, 8), (0x6C, 2)];
@@ -86,7 +77,7 @@ fn sec_the_fonts_of_a_book_keep_no_record_that_is_no_font() {
 fn a_plain_record_without_a_font_signature_is_no_font() {
     let mut record = b"FONT".to_vec();
     record.extend_from_slice(&4u32.to_be_bytes());
-    record.extend_from_slice(&0u32.to_be_bytes()); // the flags: none
+    record.extend_from_slice(&0u32.to_be_bytes());
     record.extend_from_slice(&24u32.to_be_bytes());
     record.extend_from_slice(&0u32.to_be_bytes());
     record.extend_from_slice(&0u32.to_be_bytes());

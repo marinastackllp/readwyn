@@ -1,5 +1,3 @@
-//! The backend calls of the actions of the book screen and its highlights.
-
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
@@ -11,8 +9,6 @@ use super::dialog::AnnotationsRequest;
 use super::pending::{BookChange, FieldChangeRequest};
 use super::state::{BookTarget, DetailRequest, DeviceFilesRequest, NoteEdit};
 
-/// A book that is gone (removed here or on another Mac) gives `None`: it leaves its book
-/// screen.
 pub fn load_detail(
     backend: &dyn Backend,
     request: &DetailRequest,
@@ -25,10 +21,6 @@ pub fn load_detail(
     }
 }
 
-/// Sends a change of the rating, the status, a shelf, or the progress of a book, which
-/// the view shows before the reply ([`ViewState::begin_field_change`]).
-///
-/// [`ViewState::begin_field_change`]: crate::state::ViewState::begin_field_change
 pub fn send_field_change(backend: &dyn Backend, request: &FieldChangeRequest) -> ApiResult<()> {
     let target = &request.target;
     match &request.change {
@@ -63,8 +55,6 @@ pub fn fetch_metadata(backend: &dyn Backend, target: &BookTarget) -> ApiResult<S
     })
 }
 
-/// The words of a changed field of an edit or a fetch (`ryn_api::FetchReport`): the core
-/// names each field with a key, for example "page count" or "isbn identifier".
 pub(crate) fn field_words(field: &str) -> String {
     use ryn_text::text;
     // Not UI text: the keys of the fields; each arm gives the words of its key.
@@ -102,8 +92,6 @@ pub fn count_words(backend: &dyn Backend, target: &BookTarget) -> ApiResult<Stri
     ))
 }
 
-/// Removes the book: the change of the held toast of "Remove book", when the toast ends
-/// (`crate::library::removing`). The toast took the title from the state before.
 pub fn remove_book(backend: &dyn Backend, target: &BookTarget) -> ApiResult<()> {
     backend.remove_book(&target.library, target.book)
 }
@@ -112,7 +100,6 @@ pub fn send_to_device(backend: &dyn Backend, target: &BookTarget) -> ApiResult<S
     backend.send_to_device(&target.library, &[target.book])
 }
 
-/// Sends the book to the device at `mount`, and to no other device.
 pub fn send_to_mounted_device(
     backend: &dyn Backend,
     target: &BookTarget,
@@ -121,7 +108,6 @@ pub fn send_to_mounted_device(
     backend.send_to_mounted_device(&target.library, &[target.book], mount)
 }
 
-/// Changes the offline copy of the book. Returns the offline books of the library.
 pub fn set_available_offline(
     backend: &dyn Backend,
     target: &BookTarget,
@@ -131,12 +117,10 @@ pub fn set_available_offline(
     backend.offline_books(&target.library)
 }
 
-/// The file that the front end opens with the system.
 pub fn open_book(backend: &dyn Backend, target: &BookTarget) -> ApiResult<PathBuf> {
     backend.book_file(&target.library, target.book)
 }
 
-/// The file that the front end shows in the file manager.
 pub fn reveal_book_file(backend: &dyn Backend, target: &BookTarget) -> ApiResult<PathBuf> {
     backend.book_file(&target.library, target.book)
 }
@@ -180,9 +164,7 @@ pub fn set_review_spoilers(backend: &dyn Backend, target: &BookTarget, on: bool)
     backend.set_review_spoilers(&target.library, target.book, on)
 }
 
-/// The files of the book on the devices. With `remote`, the client asks the other Mac
-/// for the device paths of the book. While it cannot be reached, the banner of the
-/// library says so: the book shows no device files and no error.
+/// While the other Mac cannot be reached, the banner of the library says so already.
 pub fn load_device_files(
     backend: &dyn Backend,
     request: &DeviceFilesRequest,
@@ -202,9 +184,7 @@ pub fn remove_from_device(
     backend.remove_from_device(&target.library, target.book, mount)
 }
 
-/// The pages that the reader kept for the book of `target` in an earlier session. An
-/// error gives none: the Highlights tab then gives the estimate of the core, and says no
-/// error.
+/// After an error, the Highlights tab gives the estimate of the core.
 pub fn load_page_starts(
     backend: &dyn Backend,
     target: &BookTarget,
@@ -214,9 +194,7 @@ pub fn load_page_starts(
         .unwrap_or(None))
 }
 
-/// Keeps `starts` as the pages of the last layout of the reader for the book of `target`.
-/// An error changes nothing that the reader sees: the Highlights tab of a later session
-/// then gives the estimate of the core.
+/// After an error, the Highlights tab of a later session gives the estimate of the core.
 pub fn keep_page_starts(
     backend: &dyn Backend,
     target: &BookTarget,
@@ -226,10 +204,8 @@ pub fn keep_page_starts(
     Ok(())
 }
 
-/// The accessibility metadata of the book. A file that does not read (it is gone, or it is
-/// not a good EPUB) gives no metadata: the tab then shows the display without information
-/// ("No information is available"). A network error stays an error: it goes to the status
-/// bar, and the next look at the tab asks again.
+/// A file that does not read shows as a book without information. A network error stays, so that
+/// the next look at the tab asks again.
 pub fn load_accessibility(
     backend: &dyn Backend,
     target: &BookTarget,
@@ -251,7 +227,6 @@ pub fn load_accessibility(
 #[path = "actions_tests.rs"]
 mod tests;
 
-/// "Send progress to …": the backend sends the progress of the book to the service.
 pub fn send_service_progress(
     backend: &dyn Backend,
     request: &super::send_progress::SendProgressRequest,

@@ -1,8 +1,3 @@
-// Checks the data rules of the prototype without a browser:
-//   node prototypes/library-3d/check.mjs
-// The order check needs the owner's books in .design-cache/spines/data/books.json. The plans of
-// the four spaces (src/plan.js) are checked for 22 to 60,000 generated books.
-
 import { existsSync, readFileSync } from 'node:fs';
 import { generateBooks } from './src/generate.js';
 import { sortBooks, splitName } from './src/order.js';
@@ -18,7 +13,6 @@ const check = (ok, message) => {
   if (!ok) failures++;
 };
 
-// The generated books.
 const a = generateBooks();
 const b = generateBooks();
 check(a.length === 10000, 'the generator makes 10,000 books');
@@ -44,7 +38,6 @@ check(reading > 0 && reading < 20, `a few books are being read (${reading})`);
 for (const x of a) measure(x);
 check(a.every((x) => x.w > 0.002 && x.h <= 0.27 && x.h > 0.15), 'each book has a thickness and a height that fits a shelf');
 
-// The order of the owner's 22 books.
 const dataUrl = new URL('../../.design-cache/spines/data/books.json', import.meta.url);
 if (!existsSync(dataUrl)) {
   console.log('skip the order of the 22 books: .design-cache/spines/data/books.json is missing');
@@ -77,14 +70,10 @@ if (!existsSync(dataUrl)) {
   check(homeBays.length === 1 && homeBays[0] === 1 && home.placements[0].shelf.index === 6, 'the 22 books stand in the left middle bay of the home library, from shelf 7 down');
 }
 
-// --- The plans of the four spaces ---
-
 const PLANS = { nook: planNook, home: planHome, gallery: planGallery, hall: planHall };
 const EXPECTED_TIER = { 22: 'nook', 200: 'nook', 201: 'home', 600: 'home', 1200: 'home', 1201: 'gallery', 3000: 'gallery', 5000: 'gallery', 5001: 'hall', 10000: 'hall', 40000: 'hall', 60000: 'hall' };
 const DEG = Math.PI / 180;
 
-// Every book has one place, in the order of the books, and the places follow the reading order
-// of the shelves: shelf by shelf, left to right on each shelf. No book sticks out of its shelf.
 function checkPlaces(label, books, plan) {
   const ids = plan.placements.map((p) => p.book.id);
   check(ids.length === books.length && new Set(ids).size === books.length, `${label}: every book has one place (${ids.length})`);
@@ -152,7 +141,6 @@ for (const n of Object.keys(EXPECTED_TIER).map(Number)) {
     if (n === 40000) console.log(`note 40,000 books need ${plan.stockedRooms} rooms; ${plan.stockedRooms > 30 ? 'more than 30, so two floors' : 'one floor'}`);
     if (plan.floors > 1) {
       check(H.rise <= 0.18 && H.gallery >= 3, `${n} books: steps of ${(H.rise * 100).toFixed(0)} cm, galleries ${H.gallery} m wide`);
-      // A glide from the entrance to a room on the top floor, and back to the ground floor, goes by the stair.
       const top = plan.stocked.filter((r) => r.floor === plan.floors - 1).at(-1);
       const eye = 1.65;
       const up = hallPath(plan, [0, eye, 1.6], top, null, eye);

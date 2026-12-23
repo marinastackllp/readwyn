@@ -1,9 +1,3 @@
-//! The occlusion culling: the books and the models
-//! behind a wall are not drawn, those that a doorway shows are, and the picture does not
-//! change. Offscreen renders open no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     BookInstance, Camera, Frame, Image, LightBake, Material, Mesh, MeshLighting, Occlusion,
     Renderer, Scene, Settings,

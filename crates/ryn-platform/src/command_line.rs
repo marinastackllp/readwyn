@@ -1,7 +1,3 @@
-//! The command-line program `readwyn-cli` on the `PATH` of a Mac: the state of the link
-//! [`ryn_api::command_line::LINK`], and "Install…", which makes it with the password of an
-//! administrator.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -9,14 +5,11 @@ use ryn_api::command_line::LINK;
 use ryn_api::{ApiError, ApiResult, CommandLine, CommandLineState};
 use ryn_text::text;
 
-/// The name of the program in `Contents/Helpers/` of the app (`tools/make-app`).
 const PROGRAM: &str = "readwyn-cli";
 
-/// The password dialog of macOS waits for the user: the install ends after this time.
+/// The password dialog of macOS waits for the user.
 const INSTALL_DEADLINE: Duration = Duration::from_secs(10 * 60);
 
-/// `Contents/Helpers/readwyn-cli` of the app bundle that holds `exe`, if it is there. None for
-/// a program outside a bundle, for example a build of cargo.
 pub(crate) fn program_of(exe: &Path) -> Option<PathBuf> {
     let bundle = exe
         .ancestors()
@@ -25,8 +18,6 @@ pub(crate) fn program_of(exe: &Path) -> Option<PathBuf> {
     program.symlink_metadata().is_ok().then_some(program)
 }
 
-/// What is at `link`: a link to `program` (also through other links), nothing, or another
-/// file.
 pub(crate) fn state_of(link: &Path, program: &Path) -> CommandLineState {
     if link.symlink_metadata().is_err() {
         return CommandLineState::Missing;
@@ -37,8 +28,6 @@ pub(crate) fn state_of(link: &Path, program: &Path) -> CommandLineState {
     }
 }
 
-/// The program of this app and its link, or None outside a macOS app bundle: Linux,
-/// Windows, and a build of cargo show no group "Command line" in Settings › Libraries.
 pub fn status(sandboxed: bool) -> ApiResult<Option<CommandLine>> {
     if !cfg!(target_os = "macos") {
         return Ok(None);
@@ -59,12 +48,7 @@ fn of(program: PathBuf, sandboxed: bool) -> CommandLine {
     }
 }
 
-/// Makes the link with `osascript` ([`install_script`]): macOS shows its dialog for the
-/// password of an administrator. The script makes the folder (a new Mac with Apple silicon
-/// has no `/usr/local/bin`) and the link with `ln -sf`, so it also replaces an `other`
-/// link. A cancel of the dialog ([`cancelled`]) changes nothing and is no error. Another
-/// failure gives `core-command-line-install-failed`, which shows in the message line of the
-/// window. The install ends after `INSTALL_DEADLINE` (10 minutes).
+/// The script makes the folder too: a new Mac with Apple silicon has no `/usr/local/bin`.
 pub fn install(sandboxed: bool) -> ApiResult<CommandLine> {
     let Some(current) = status(sandboxed)? else {
         return Err(ApiError::invalid(text!("core-command-line-not-in-app")));
@@ -89,7 +73,6 @@ pub fn install(sandboxed: bool) -> ApiResult<CommandLine> {
     }
 }
 
-/// The AppleScript that makes the folder of `link` and the link to `program` as root.
 pub(crate) fn install_script(program: &Path, link: &Path) -> String {
     let folder = link.parent().unwrap_or(Path::new("/"));
     let shell = format!(
@@ -105,18 +88,14 @@ pub(crate) fn install_script(program: &Path, link: &Path) -> String {
     )
 }
 
-/// The text of an AppleScript string literal: `\` and `"` escaped.
 fn apple_string(text: &str) -> String {
     text.replace('\\', r"\\").replace('"', "\\\"")
 }
 
-/// True if `stderr` of `osascript` tells that the user cancelled the dialog: the error -128
-/// of AppleScript ("User canceled.").
 pub(crate) fn cancelled(stderr: &str) -> bool {
     stderr.contains("(-128)")
 }
 
-// The tests make links of Unix.
 #[cfg(all(test, unix))]
 #[path = "command_line_tests.rs"]
 mod tests;

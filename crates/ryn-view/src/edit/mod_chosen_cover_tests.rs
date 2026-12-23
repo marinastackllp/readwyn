@@ -1,6 +1,3 @@
-//! The last choice of the user stays in the edit sheet: a fetch does not replace it, and the
-//! sheet does not name a source for it.
-
 use super::tests::form;
 use super::*;
 use ryn_api::CoverOrigin;
@@ -33,15 +30,9 @@ fn fetch_metadata_keeps_the_cover_that_the_user_chose() {
     let mut form = form();
     let book = form.edit_book();
 
-    // "Change cover › Choose an image…": the backend reads the file, and the sheet takes
-    // it (`LibraryWindow::load_cover` → `EditForm::apply_cover`).
     assert!(form.apply_cover(chosen_cover(), None, &book));
     assert_eq!(form.cover, Some(Some(chosen_cover())));
 
-    // Then "Fetch details" in the sheet, to fill the description. The backend proposes a
-    // cover because the stored cover of the book is smaller (`lookup_metadata` of
-    // `ryn_details::found_details` compares only the stored cover: it does not know the
-    // image of the sheet).
     let lookup = MetadataLookup {
         sources_used: vec!["openlibrary".into()],
         description: Some("<p>A Midlands town.</p>".into()),
@@ -201,7 +192,6 @@ fn a_value_that_the_user_types_over_a_fetched_value_has_no_source() {
     assert_eq!(form.source(&Field::Pages), None);
     assert_eq!(form.source(&Field::Description), None);
 
-    // One fetched genre is left, so the save still keeps a value of the source.
     form.values.genres = vec!["Victorian".into(), "My genre".into()];
     assert_eq!(form.source(&Field::Genres), Some("Open Library"));
     assert_eq!(form.edit().unwrap().fetched_from, ["openlibrary"]);

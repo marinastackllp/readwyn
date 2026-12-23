@@ -1,6 +1,3 @@
-//! The names of the arrows of Stats for a screen reader: each says the period that it goes
-//! to, not only "Previous" and "Next".
-
 use super::*;
 
 #[test]

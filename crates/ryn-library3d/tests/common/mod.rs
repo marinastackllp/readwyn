@@ -1,7 +1,3 @@
-//! A deterministic sample library for the tests: the genre mix, the page counts, the
-//! authors, and the series of a large real library, after the generator of the
-//! prototype (`prototypes/library-3d/src/generate.js`). The same size gives the same books.
-
 #![allow(dead_code)]
 
 pub mod sweep;
@@ -9,9 +5,8 @@ pub mod sweep;
 use ryn_api::{BookId, Genre, Library3dBook, SeriesRef};
 use ryn_library3d::rng::Rng;
 
-/// The share of each genre (books out of about 10,000), the median page count, the
-/// spread of the page count (the sigma of a log-normal distribution), and the share of
-/// books in a series.
+/// The books out of about 10,000, the median page count, the sigma of its log-normal distribution,
+/// and the share of books in a series.
 const PROFILE: [(Genre, f64, f64, f64, f64); 26] = [
     (Genre::LiteraryFiction, 1450.0, 330.0, 0.35, 0.04),
     (Genre::HistoricalFiction, 470.0, 410.0, 0.3, 0.25),
@@ -190,8 +185,6 @@ pub fn sample_library(total: usize) -> Vec<Library3dBook> {
     books
 }
 
-/// The books with reading statuses, as a real library has them: about 30 % To read, 2 %
-/// Next up, 0.2 % being read, 2 % not finished, half read, the rest without a status.
 /// The values come from a generator of their own, so that the books stay the same.
 pub fn with_statuses(mut books: Vec<Library3dBook>) -> Vec<Library3dBook> {
     use ryn_api::ReadingStatus;

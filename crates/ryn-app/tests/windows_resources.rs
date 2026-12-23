@@ -1,8 +1,3 @@
-//! `readwyn.exe` carries the resources of `windows/app/readwyn.rc`: its icon and its
-//! manifest. Without the manifest, Windows does not start the program (0xC0000139: GPUI
-//! imports `TaskDialogIndirect`, which only the common controls of version 6 have). The
-//! resources come from `crates/ryn-app/build.rs` whenever the target is Windows, also in a
-//! build for Windows on Linux.
 #![cfg(windows)]
 
 use windows::Win32::Foundation::FreeLibrary;
@@ -15,8 +10,6 @@ use windows::core::{HSTRING, PCWSTR};
 
 const MANIFEST: &[u8] = include_bytes!("../../../windows/app/readwyn.manifest");
 
-/// The resource id 1, as `MAKEINTRESOURCE(1)` gives it: the id of the manifest of a
-/// program, and the id of the icon that GPUI loads for its windows.
 fn id_1() -> PCWSTR {
     PCWSTR(std::ptr::without_provenance(1))
 }

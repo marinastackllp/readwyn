@@ -6,24 +6,18 @@ publish.workspace = true
 license.workspace = true
 
 [lib]
-# The extension (`macos/preview/`) links the static library.
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# The knob `RYN_LANGUAGE`.
 ryn-knobs.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-formats.workspace = true
-# The clean text rule of a value of a file (`ryn_parse::clean`).
 ryn-parse.workspace = true
 
 [dev-dependencies]
-# The tests check the covers with the decoders of the formats that the extension reads by
-# their header (`ryn_formats::comic::image_size`).
 image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 libc.workspace = true
-# The private files: the books of the corpus.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

@@ -56,7 +56,6 @@ fn details() -> PackageDetails {
     }
 }
 
-/// The texts of the elements of `metadata` with the local name `name`.
 fn texts(opf: &str, name: &str) -> Vec<String> {
     let doc = parse_document(opf);
     doc.find("metadata")
@@ -79,9 +78,7 @@ fn an_epub_2_package_gets_the_details_and_keeps_the_rest() {
     assert!(out.contains(r#"<meta name="calibre:series" content="House &amp; Halls"/>"#));
     assert!(out.contains(r#"<meta name="calibre:series_index" content="2.5"/>"#));
     assert!(!out.contains("Old Series") && !out.contains("Old House"));
-    // An EPUB 2 package gets no EPUB 3 collection.
     assert!(!out.contains("belongs-to-collection"));
-    // The identifier, the cover, the comment, the manifest, and the spine stay.
     for kept in [
         r#"<dc:identifier id="uid">urn:uuid:1234</dc:identifier>"#,
         r#"<meta name="cover" content="cover-image"/>"#,
@@ -91,7 +88,6 @@ fn an_epub_2_package_gets_the_details_and_keeps_the_rest() {
     ] {
         assert!(out.contains(kept), "{kept} is lost:\n{out}");
     }
-    // The `dc` prefix is bound on `metadata`, so the new elements need no declaration.
     assert!(!out.contains("<dc:title xmlns:dc"));
     assert!(
         !out.contains("\n\n"),
@@ -104,7 +100,6 @@ fn an_epub_3_package_drops_the_refinements_of_the_replaced_elements() {
     let out = set_package_details(EPUB3, &details()).unwrap();
     assert_eq!(texts(&out, "title"), ["Piranesi: A Novel"]);
     assert!(!out.contains("#t1") && !out.contains("#c1") && !out.contains("#s1"));
-    // A contributor and its role stay.
     assert!(out.contains(r#"<dc:contributor id="c2">An Illustrator</dc:contributor>"#));
     assert!(
         out.contains(r##"<meta refines="#c2" property="role" scheme="marc:relators">ill</meta>"##)
@@ -116,7 +111,6 @@ fn an_epub_3_package_drops_the_refinements_of_the_replaced_elements() {
     assert!(
         out.contains(r##"<meta refines="#readwyn-series" property="group-position">2.5</meta>"##)
     );
-    // The reader of the library reads the details back.
     let (_dir, path) = write_epub(&out);
     let meta = crate::epub::read_metadata(&path).unwrap();
     assert_eq!(meta.title.as_deref(), Some("Piranesi: A Novel"));
@@ -180,7 +174,6 @@ fn a_whole_number_of_a_series_has_no_fraction() {
     assert_eq!(series_number_text(0.0), "0");
 }
 
-/// Writes an EPUB whose package file is `opf`. The folder lives as long as the guard.
 fn write_epub(opf: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     use std::io::Write;
     let dir = tempfile::tempdir().unwrap();

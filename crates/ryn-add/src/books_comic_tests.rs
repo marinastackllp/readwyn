@@ -1,6 +1,3 @@
-//! A comic that "Add books" adds keeps its page list once (`AddHost::keep_comic`), with the
-//! content hash of its stored archive.
-
 use ryn_host::Host;
 use ryn_host::add_files::AddMode;
 

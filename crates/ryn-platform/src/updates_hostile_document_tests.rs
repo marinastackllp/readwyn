@@ -1,6 +1,3 @@
-//! A hostile update document: the notice shows the version as the app reads it, a
-//! download page with markup gives no notice, and a document of another shape gives none.
-
 use super::*;
 use ryn_http::{FakeHttp, Method, Response};
 
@@ -62,8 +59,6 @@ fn sec_a_document_of_another_shape_has_no_notice() {
     );
 }
 
-/// A document over `DOCUMENT_BYTES` (a valid release with a download page of megabytes)
-/// gives no notice, and no part of it goes into the check file.
 #[test]
 fn sec_a_document_over_its_limit_has_no_notice_and_stays_out_of_the_check_file() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,3 @@
-//! A highlight of `My Clippings.txt` that the library has already, and that a later sync
-//! changes or finds in the EPUB: its words, its note, and its place stay together.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -11,8 +8,6 @@ use ryn_api::calls::*;
 use ryn_api::{Annotation, BookId, HighlightChange, LibraryId, SyncDirection};
 use support::Env;
 
-/// A library with the book Red Rising, and a Kindle of firmware 5 with the book as KFX,
-/// which Readwyn cannot read: its highlights come from `My Clippings.txt`.
 struct RedRising {
     env: Env,
     lib: LibraryId,
@@ -51,8 +46,6 @@ impl RedRising {
         }
     }
 
-    /// Writes the clippings (kind, location, text) to the Kindle, and applies Device →
-    /// Readwyn with merge on.
     fn sync(&self, clippings: &[(&str, &str, &str)]) {
         let file: String = clippings
             .iter()
@@ -70,7 +63,6 @@ impl RedRising {
             .sync_at(&self.lib, &self.mount, SyncDirection::FromDevice);
     }
 
-    /// The highlight of the library whose text starts with `start`.
     fn highlight(&self, start: &str) -> Annotation {
         let annotations = self
             .env
@@ -84,7 +76,6 @@ impl RedRising {
             .clone()
     }
 
-    /// Writes `note` in Readwyn, on the highlight whose text starts with `start`.
     fn write_note(&self, start: &str, note: &str) {
         let id = self.highlight(start).id;
         let change = HighlightChange::note(Some(note.into()));
@@ -93,7 +84,6 @@ impl RedRising {
             .unwrap();
     }
 
-    /// The text that the reader marks for the highlight `id` in chapter `chapter`.
     fn marked(&self, id: &str, chapter: u32) -> Option<String> {
         let core = &self.env.core;
         let placed = core.reader_chapter(&self.lib, self.book, chapter).unwrap();
@@ -108,7 +98,6 @@ impl RedRising {
     }
 }
 
-/// The user writes a note in Readwyn, and extends the highlight on the Kindle.
 #[test]
 fn the_new_words_of_a_highlight_come_in_and_its_note_of_the_library_stays() {
     let long = "I live for the dream that my children will be born free.";
@@ -124,8 +113,6 @@ fn the_new_words_of_a_highlight_come_in_and_its_note_of_the_library_stays() {
     assert_eq!(highlight.note.as_deref(), Some("Eo's dream."));
 }
 
-/// The book has the words twice, so the first sync finds no place for them. Then the user
-/// writes a note in Readwyn, and a second highlight on the Kindle gives the place.
 #[test]
 fn a_highlight_with_a_note_of_only_the_library_gets_its_place() {
     let red_rising = RedRising::new(&[
@@ -149,9 +136,7 @@ fn a_highlight_with_a_note_of_only_the_library_gets_its_place() {
 
 const ACROSS: &str = "Hope is a dangerous thing. It ends here.";
 
-/// The Kindle drops the space between two paragraphs. The book has the words twice, so the
-/// first sync finds no place for them; `later` brings a highlight that gives the place. The
-/// user can write the note `written` in Readwyn between the two syncs.
+/// The Kindle drops the space between two paragraphs.
 #[track_caller]
 fn marks_the_words_of_the_epub(written: Option<&str>, later: &[(&str, &str, &str)]) {
     let red_rising = RedRising::new(&[
@@ -235,7 +220,6 @@ fn a_highlight_shortened_to_words_that_the_book_repeats_keeps_its_place() {
     assert!(context.before.ends_with("I must not fear. "), "{context:?}");
 }
 
-/// The Kindle has another edition of the book, and its new words are not in the EPUB.
 #[test]
 fn a_highlight_with_new_words_that_the_book_does_not_have_loses_the_place_of_its_old_words() {
     let red_rising = RedRising::new(&[&[KILLER, "Break the chains."]]);

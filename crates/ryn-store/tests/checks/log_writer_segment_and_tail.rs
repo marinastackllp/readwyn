@@ -72,8 +72,6 @@ fn mut_a_log_root_that_is_a_file_is_an_error() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// A crash in the middle of a record of more than 64 KiB leaves no newline in the last
-/// 64 KiB of the segment. The writer reads further back and finds the last record.
 #[test]
 fn mut_a_partial_tail_longer_than_the_first_chunk_does_not_stop_a_writer() {
     let root = temp_root("long-tail");

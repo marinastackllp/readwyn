@@ -1,8 +1,3 @@
-//! The view state of the Sync screen and of the review sheet (`Sync.dc.html`,
-//! `SyncReview.dc.html`, `SyncReviewTo.dc.html`, `SyncDone.dc.html`,
-//! `SyncNoDevice.dc.html`, `SyncAccess.dc.html`, `SyncDeviceOnly.dc.html`): pure
-//! functions that turn the backend's sync types into the text of the screen.
-
 pub mod actions;
 pub mod service_review;
 pub mod state;
@@ -30,9 +25,6 @@ use ryn_api::{
 use crate::format::short_date_on_clock;
 use crate::state::{ago, day_month_year, percent, short_date};
 
-/// The last sync that applied in this session. A sync is between a device and a library:
-/// the direction cards show it only in its own library
-/// ([`crate::state::ViewState::applied_sync`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppliedSync {
     pub library: LibraryId,
@@ -41,8 +33,6 @@ pub struct AppliedSync {
     pub changes: usize,
     pub unticked: usize,
     pub at: Timestamp,
-    /// The books whose progress the apply brought forward from the device: Readwyn →
-    /// Device no longer moves them back.
     pub forward: Vec<String>,
 }
 
@@ -53,7 +43,6 @@ pub fn direction_title(direction: SyncDirection) -> &'static str {
     }
 }
 
-/// The names of the two directions: "Device → Readwyn" and "Readwyn → Device".
 fn direction_titles() -> [&'static str; 2] {
     [
         direction_title(SyncDirection::FromDevice),
@@ -61,17 +50,9 @@ fn direction_titles() -> [&'static str; 2] {
     ]
 }
 
-/// `text` with the name of each direction in it joined
-/// ([`ryn_api::text_units::joined_in`]): a line never breaks inside the name of a direction
-/// ("Device → Readwyn", "Readwyn → Device") that a sentence names, in each language. The
-/// no-break spaces beside "→" hold only the characters beside them: on 2026-12-16 Japanese
-/// broke "デバイ" / "ス → Readwyn", and Traditional Chinese "「裝" / "置 → Readwyn」". The
-/// rest of the sentence keeps its places of a break. Each translation names a direction in
-/// the words of `sync-rules-device-app` and `sync-rules-app-device`, and a new message that
-/// names a direction goes through this helper. English keeps plain spaces beside "→", so the
-/// helper changes no English text. The tests `each_direction_in_a_sentence_stays_whole` of
-/// `crates/ryn-view/tests/texts_in_japanese_w.rs` and `texts_in_traditional_chinese_w.rs`
-/// check each such message.
+/// The no-break spaces beside "→" are not enough: Japanese and Chinese break inside the words of
+/// the name.
+/// Each message that names a direction goes through this function.
 pub fn directions_whole(text: &str) -> String {
     direction_titles()
         .into_iter()
@@ -80,8 +61,6 @@ pub fn directions_whole(text: &str) -> String {
         })
 }
 
-/// [`directions_whole`] of a message without arguments, for the UI that keeps it as
-/// `&'static str` ([`DeviceOptionRow::hint`]).
 pub fn directions_whole_message(text: &'static str) -> &'static str {
     ryn_api::text_units::joined_in_message(text, &direction_titles())
 }
@@ -93,17 +72,12 @@ pub fn other(direction: SyncDirection) -> SyncDirection {
     }
 }
 
-/// The maker of the device ("Kobo", "Kindle"), or `sync-device` ("device") for a Kobo
-/// without a model name ([`named_maker`]).
 pub fn maker_of(device: &DeviceInfo) -> String {
     named_maker(device).unwrap_or_else(|| ryn_text::text!("sync-device").to_owned())
 }
 
-/// The maker of the device as a name ("Kobo", "Kindle"), or `None` for a Kobo without a
-/// model name. A text that says "this { $maker }" then takes its own message for "this
-/// device" (`sync-not-available-device`): each language writes "this device" in its own
-/// form. With the word `sync-device` in the place of a name, Traditional Chinese wrote
-/// "這台 裝置", with the space that it writes before a Latin name.
+/// `None`: take the message for "this device". With the word `sync-device` in the place of a name,
+/// Traditional Chinese writes "這台 裝置", with a wrong space.
 pub fn named_maker(device: &DeviceInfo) -> Option<String> {
     match device.kind {
         ryn_api::DeviceKind::Kindle => Some(ryn_text::text!("sync-rules-kindle").to_owned()),
@@ -124,9 +98,6 @@ pub fn unavailable_rows(device: &DeviceInfo) -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// The message of an MTP device that Readwyn cannot read now (`SyncMtpBusy.dc.html`,
-/// `SyncMtpHeld.dc.html`): the title, and the message of the backend with the steps. `None`
-/// for a device that Readwyn can read.
 pub fn blocked_message(device: &DeviceInfo) -> Option<(String, String)> {
     let blocked = device.blocked.as_ref()?;
     let maker = maker_of(device);
@@ -142,8 +113,6 @@ pub fn blocked_message(device: &DeviceInfo) -> Option<(String, String)> {
     Some((title, blocked.message.clone()))
 }
 
-/// The line of the device card of the sidebar for an MTP device that Readwyn cannot read
-/// now: "Connected · busy".
 pub fn blocked_card_line(blocked: &ryn_api::DeviceBlocked) -> String {
     match blocked.reason {
         ryn_api::DeviceBlockReason::Busy => ryn_text::text!("sync-rules-connected-busy"),
@@ -163,8 +132,6 @@ pub fn unavailable_title(device: &DeviceInfo) -> String {
     }
 }
 
-/// The note of the access to a device in the App Sandbox (`ImportSandbox.dc.html`): macOS
-/// asks the user to pick the device once.
 pub fn pick_once_text(device: &DeviceInfo) -> String {
     match named_maker(device) {
         Some(maker) => ryn_text::text!("sync-screen-pick-once", maker = maker),
@@ -176,14 +143,10 @@ pub fn changes_text(n: u32) -> String {
     ryn_text::text!("sync-changes", count = n)
 }
 
-/// The books of a count of changes: "in 1 book", "in 17 books" (`direction_count`).
 pub fn in_books_text(n: u32) -> String {
     ryn_text::text!("sync-in-books", count = n)
 }
 
-/// The count of a direction card, "245 changes in 17 books", and the place of the changes
-/// in it, which the card shows in bold. The count is one message: the words put the space
-/// between the changes and the books, or none ("8件の変更（3冊の本）").
 pub fn direction_count(changes: u32, books: u32) -> (String, std::ops::Range<usize>) {
     let changes = changes_text(changes);
     let line = ryn_text::text!(
@@ -197,17 +160,10 @@ pub fn direction_count(changes: u32, books: u32) -> (String, std::ops::Range<usi
     (line, bold)
 }
 
-/// The books that a known device synced with the libraries: "31 books synced". The count is
-/// not the count of the books on the device, which "1 book" alone seems to say
-/// (`SettingsDevices.dc.html`, `SyncNoDevice.dc.html`).
 pub fn books_synced(n: u32) -> String {
     ryn_text::text!("sync-books-synced", count = n)
 }
 
-/// The second line of "Sync" in the menu of the device card (`LibraryDeviceMenu.dc.html`):
-/// "Choose what to sync · 13 changes", with the changes of both directions, or "· up to
-/// date". Before the counts come, the line is "Choose what to sync". The dot stays on the
-/// line of the word before it (`ryn_api::text_units::dots_after_words`).
 pub fn device_menu_sync_line(counts: Option<SyncCounts>) -> String {
     match counts.map(|c| c.total()) {
         Some(0) => {
@@ -221,76 +177,35 @@ pub fn device_menu_sync_line(counts: Option<SyncCounts>) -> String {
     }
 }
 
-/// True if the toast of a send offers "Eject device" (`BookSentEject.dc.html`): the send
-/// copied a book and skipped none, and the device adds the book only after an eject.
 pub fn send_offers_eject(report: &ryn_api::SendReport) -> bool {
     report.skipped.is_empty() && !report.copied.is_empty()
 }
 
-/// What a direction card shows (`.dir`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectionCard {
     pub direction: SyncDirection,
     pub title: &'static str,
     pub text: String,
-    /// The changes of the direction. `None` while the app counts them.
     pub count: Option<ChangeCount>,
-    /// Up to date: the direction applied last in this session, or it has nothing to
-    /// change (`.dir.done`).
     pub done: bool,
-    /// The direction to run next: the other one after an apply, with changes. Its card
-    /// has an `accent` edge and the primary button.
     pub next: bool,
-    /// The direction carries nothing to this device: its text says why, its count is "No
-    /// changes", and its button is off (`SyncKoboUnknownDatabase.dc.html`).
     pub carries_nothing: bool,
-    /// No book is on both sides and nothing changes: the card says so, and is neither up to
-    /// date nor next (`SyncNoneShared.dc.html`).
     pub none_shared: bool,
     pub button: String,
-    /// False while the card cannot open a review: Readwyn → Device while the device still
-    /// adds the books that it got.
     pub enabled: bool,
 }
 
-/// What the direction cards need to know of the device and of the library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardFacts<'a> {
-    /// The maker of the device ("Kobo", "Kindle"), as [`maker_of`] gives it.
     pub maker: &'a str,
-    /// False for a device without a model name ([`named_maker`]): `maker` is then
-    /// `sync-device`, and a text that says "this { $maker }" takes its own message.
     pub known_maker: bool,
-    /// The kind of the device. Readwyn → Device of an Android Tolino carries no change: its
-    /// card tells that a send puts the books on the device.
     pub kind: ryn_api::DeviceKind,
-    /// What the device lacks ([`DeviceInfo::unavailable`]).
     pub lacks: &'a [DeviceFeature],
-    /// The name of the open library: a sync covers only this library.
     pub library: &'a str,
-    /// True while the device has book files that it has not added yet
-    /// ([`ryn_api::DeviceContents::adding_books`]). A Kobo then refuses a write.
     pub adding: bool,
-    /// True if no book of the open library is on the device
-    /// ([`state::SyncState::shares_no_book`]).
     pub shares_no_book: bool,
 }
 
-/// The two direction cards under "Choose what to sync" (`Sync.dc.html`). A card without
-/// changes is up to date, and it still says what it carries. Each card names the open
-/// library and what its direction brings, because a sync covers only that library, and
-/// counts its changes and books ([`direction_count`]); its button is "Review" with the
-/// count.
-///
-/// After a direction applies, its card says what it applied and how many changes stayed
-/// unticked, and has "Review again". The other card counts again, says so, and takes the
-/// primary button; after Device → Readwyn, it names the books whose progress or time read
-/// came forward ([`AppliedSync`]), so that the device no longer moves back. While a Kobo has
-/// book files that it has not added yet, and Readwyn → Device has changes, that card says to
-/// eject the Kobo, let it finish, and connect it again, and its button is off.
-///
-/// If no book is on both sides, a card without changes says so in place of "Up to date"
-/// (`SyncNoneShared.dc.html`).
 pub fn direction_cards(
     counts: Option<SyncCounts>,
     last: Option<&AppliedSync>,
@@ -301,8 +216,6 @@ pub fn direction_cards(
         let applied = last.filter(|l| l.direction == direction);
         let count = counts.map(|c| c.of(direction));
         let empty = count.is_some_and(|c| c.changes == 0);
-        // A device that takes nothing in this direction: the card says why, and is never up
-        // to date or next.
         let carries_nothing = applied.is_none()
             && ryn_api::devices::direction_carries(direction, facts.lacks).is_empty();
         let none_shared = facts.shares_no_book && !carries_nothing && applied.is_none() && empty;
@@ -311,7 +224,7 @@ pub fn direction_cards(
             && !carries_nothing
             && !none_shared
             && last.is_some_and(|l| l.direction != direction);
-        // A Kobo refuses a write while it adds books: the card says so first.
+        // A Kobo refuses a write while it adds books.
         let blocked = direction == SyncDirection::ToDevice
             && facts.adding
             && applied.is_none()
@@ -345,19 +258,12 @@ pub fn direction_cards(
     })
 }
 
-/// True if the Sync screen offers the library to send a first book (`SyncNoneShared.dc.html`):
-/// no book is on both sides, no direction has something to sync, and the library has books.
 pub fn offers_a_first_send(cards: &[DirectionCard], library_books: u32) -> bool {
     library_books > 0
         && cards.iter().any(|c| c.none_shared)
         && cards.iter().all(|c| c.none_shared || c.carries_nothing)
 }
 
-/// The direction whose review "Review changes" of the sidebar opens: the first card with
-/// changes to review, Device → Readwyn first. A card that still counts its changes counts
-/// as one with changes. A card that cannot open a review ([`DirectionCard::enabled`]) is
-/// left out. `None` if both cards are up to date or carry nothing: the Sync screen then
-/// shows alone.
 pub fn direction_to_review(cards: &[DirectionCard]) -> Option<SyncDirection> {
     cards
         .iter()
@@ -370,9 +276,6 @@ pub fn direction_to_review(cards: &[DirectionCard]) -> Option<SyncDirection> {
         .map(|card| card.direction)
 }
 
-/// The direction that the button "Review changes" of the device card opens while the
-/// Sync screen shows: the direction to run next if it has changes, else the first one
-/// with changes. `None` if no direction has changes.
 pub fn review_direction(
     counts: Option<SyncCounts>,
     last: Option<&AppliedSync>,
@@ -448,18 +351,13 @@ fn applied_text(applied: &AppliedSync, now: Timestamp) -> String {
     }
 }
 
-/// The device box of the Sync screen (`.well`): the name, the connection, and one line
-/// of facts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceWell {
     pub title: String,
     pub connection: String,
     pub facts: String,
-    /// The facts for a screen reader ([`device_spoken`]): the date of the first sync says
-    /// "synced with Readwyn since", not "syncing since". "syncing since 2 Dec 2026" sounds
-    /// like a sync that still runs, also right after "Applied 245 changes".
+    /// Not the drawn facts: spoken, "syncing since 2 Dec 2026" sounds like a sync that still runs.
     pub spoken_facts: String,
-    /// Which drawing to show (see [`DeviceInfo::art`]).
     pub art: Option<String>,
 }
 
@@ -471,14 +369,6 @@ pub fn device_name(
     device.shown_name(registered, known)
 }
 
-/// The device box of `device` (`Sync.dc.html`): its name ([`device_name`]), "Connected
-/// over USB", and one line: the books on the device, the free space, the short firmware
-/// version (4.41.23145 shows as 4.41), and the date of the first sync. A device that never
-/// synced has no date of a first sync. `registered` is the library's record of the device and
-/// `known` the server's, after the first sync. `waiting` counts the library books that
-/// went to the device and that the device adds only after the eject
-/// ([`ryn_api::DeviceContents::not_yet_added`]): the books on the device do not count
-/// them yet.
 pub fn device_well(
     device: &DeviceInfo,
     registered: Option<&RegisteredDevice>,
@@ -506,7 +396,6 @@ pub fn device_well(
     if let Some(free) = device.free_bytes {
         facts.push(ryn_text::text!("sync-free", size = free_text(free)));
     }
-    // Firmware 4.41.23145 shows as 4.41.
     if let Some(firmware) = &device.firmware {
         let short: Vec<&str> = firmware.split('.').take(2).collect();
         facts.push(ryn_text::text!("sync-firmware", version = short.join(".")));
@@ -541,9 +430,6 @@ pub fn free_text(bytes: u64) -> String {
     }
 }
 
-/// The line of the books that only the device has, with the name of the open library
-/// `library`, and the place of the count in it, which the screen shows in bold. The line is
-/// one message: the words put the space after the count, or none ("3冊がKobo…").
 pub fn device_only_head(
     count: usize,
     device: &str,
@@ -565,10 +451,6 @@ pub fn device_book_facts(book: &DeviceBookInfo) -> String {
     device_book_fact_parts(book).join(" · ")
 }
 
-/// A book that only the device has, as an item of its list says it to a screen reader:
-/// "Silas Marner, by George Eliot. EPUB, 2.0 MB, not opened". The facts have commas, not
-/// the middle dot of the screen. The books are items that the keyboard reaches, not loose
-/// texts.
 pub fn device_book_spoken(book: &DeviceBookInfo) -> String {
     let facts = ryn_text::join_list(device_book_fact_parts(book));
     match &book.author {
@@ -635,7 +517,6 @@ pub fn sync_time(at: Timestamp, now: Timestamp, offset: i64) -> String {
     }
 }
 
-/// [`sync_time`] in the middle of a line: "today, 14:02". Each language gives its own form.
 fn sync_time_in_line(at: Timestamp, now: Timestamp, offset: i64) -> String {
     match days_before(at, now, offset) {
         0 => ryn_text::text!("sync-today-at-in-line", time = clock(at, offset)),
@@ -644,10 +525,6 @@ fn sync_time_in_line(at: Timestamp, now: Timestamp, offset: i64) -> String {
     }
 }
 
-/// The day and the clock time of `at`, also on a day before yesterday: "Today, 14:02",
-/// "3 Dec, 20:19", "3 Dec 2025, 20:19". `in_line` gives the form in the middle of a sentence
-/// ("today, 14:02"). The backups of an e-reader in Settings show it: two backups of one day
-/// differ by their clock time.
 pub fn day_and_time(at: Timestamp, now: Timestamp, offset: i64, in_line: bool) -> String {
     match days_before(at, now, offset) {
         0 | 1 if in_line => sync_time_in_line(at, now, offset),
@@ -668,7 +545,6 @@ pub fn sync_day(at: Timestamp, now: Timestamp, offset: i64) -> String {
     }
 }
 
-/// The days from `at` to `now` by the clock of `offset`, as [`short_date_on_clock`] counts them.
 fn days_before(at: Timestamp, now: Timestamp, offset: i64) -> i64 {
     const DAY: i64 = 86_400_000;
     shift(now, offset).0.div_euclid(DAY) - shift(at, offset).0.div_euclid(DAY)
@@ -699,21 +575,15 @@ pub fn service_line(last_synced: Option<Timestamp>, now: Timestamp, offset: i64)
     }
 }
 
-/// A row of "Options for this device": the option, its title, its hint, and its switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceOptionRow {
     pub option: DeviceOption,
     pub title: &'static str,
     pub hint: &'static str,
     pub on: bool,
-    /// The switch takes a click. While the options of the device load, it is off and takes
-    /// no click ([`crate::sync::state::SyncState::shown_options`]).
     pub ready: bool,
 }
 
-/// The rows of "Options for this device", in order. The KEPUB option applies only to a
-/// Kobo, and the content type of a sent book only to a Kindle. `options` is `None` while
-/// the options of the device load.
 pub fn device_option_rows(
     device: &DeviceInfo,
     options: Option<DeviceOptions>,
@@ -763,15 +633,12 @@ pub fn device_option_rows(
         .collect()
 }
 
-/// The text of a row of "Reading services": the muted line and the label of its button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceRow {
     pub line: String,
     pub label: String,
 }
 
-/// The row of `service`. It has three states: connected, connecting (the user allows
-/// access in the browser), and not connected.
 pub fn service_row(
     service: &ServiceInfo,
     connecting: bool,
@@ -819,18 +686,12 @@ pub fn recent_row(record: &SyncRecord, now: Timestamp, offset: i64) -> (String, 
     (sync_time(record.at, now, offset), record.title(), result)
 }
 
-/// True if the change counts with the options `before` and `after` can differ. The backend
-/// counts with "Keep finished books" (Device → Readwyn counts no status, progress, or time
-/// of a finished book) and with the merge option (a highlight, note, or word that only the
-/// target has counts as no change), not with the KEPUB option.
+/// The backend counts with these two options only.
 pub fn counts_differ(before: DeviceOptions, after: DeviceOptions) -> bool {
     before.skip_finished_when_reopened != after.skip_finished_when_reopened
         || before.merge != after.merge
 }
 
-/// The line of the device card of the sidebar. `not_in_library` counts the books on the
-/// device that the open library does not have: a sync skips them, so a device with such
-/// books and no changes is not "up to date".
 pub fn device_card_line(
     needs_access: bool,
     counts: Option<SyncCounts>,
@@ -849,11 +710,6 @@ pub fn device_card_line(
     }
 }
 
-/// The line of the device card for a screen reader: [`device_card_line`], with the changes
-/// of each direction in place of their sum, "Connected · 4 changes from the Kindle, 1
-/// change to the Kindle". The card shows the sum of both directions, while the review opens
-/// on one direction with "Apply 4 changes": the spoken line says where the fifth change
-/// goes. `maker` is [`maker_of`] the device. `not_in_library` is as in [`device_card_line`].
 pub fn device_card_spoken(
     needs_access: bool,
     counts: Option<SyncCounts>,
@@ -879,8 +735,6 @@ pub fn device_card_spoken(
     ryn_text::text!("sync-connected-changes-spoken", changes = changes.as_str())
 }
 
-/// The button of the device card of the sidebar: "Review changes" while a direction has
-/// changes, else "Open Sync". Before the counts come, the card has changes to review.
 pub fn device_card_button(counts: Option<SyncCounts>) -> &'static str {
     match counts.map(|c| c.total()) {
         Some(0) => ryn_text::text!("window-device-open-sync"),
@@ -888,8 +742,6 @@ pub fn device_card_button(counts: Option<SyncCounts>) -> &'static str {
     }
 }
 
-/// The line of the device card of the sidebar without a device: the device that synced
-/// last and when, else the request to connect an e-reader.
 pub fn no_device_line(known: &[KnownDevice], now: Timestamp) -> String {
     ryn_api::devices::last_synced(known).map_or_else(
         || ryn_text::text!("sync-rules-connect-kobo-kindle-usb-cable").to_owned(),
@@ -906,15 +758,11 @@ fn target_place(direction: SyncDirection) -> &'static str {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowContent {
-    /// The target's value struck through, an arrow, and the new value on `accent-wash`.
-    /// `stars` draws the values as rating stars.
     Values {
         old: String,
         new: String,
         stars: bool,
     },
-    /// A highlight with its colour bar, and its note under it. A highlight that merging
-    /// keeps or that replacing deletes is in `ink-2`.
     Quote {
         text: String,
         color: HighlightColor,
@@ -922,7 +770,6 @@ pub enum RowContent {
         quiet: bool,
     },
     Note(String),
-    /// A word of My Words in the reader face; struck through when replacing deletes it.
     Word {
         word: String,
         struck: bool,
@@ -931,25 +778,17 @@ pub enum RowContent {
         name: String,
         tail: String,
     },
-    /// What merging keeps, in the reader face in `ink-2`.
     Kept(String),
-    /// What merging keeps, as a sentence in the UI face in `ink-2`.
     KeptNote(String),
-    /// One value: a new value on `accent-wash`, or an old value struck through. `stars`
-    /// draws the value as rating stars.
     Value {
         text: String,
         stars: bool,
         struck: bool,
     },
-    /// A review of a reading service in the reader face: the old text struck through in
-    /// `ink-2` over the new text.
     Review {
         old: Option<String>,
         new: Option<String>,
     },
-    /// The whole text of a review of which the library has only the start, in the reader
-    /// face, with a note under it (`ImportGoodreadsReview.dc.html`).
     WholeReview {
         text: String,
         note: String,
@@ -1073,17 +912,11 @@ fn shelf_place(direction: SyncDirection, maker: &str) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowHint {
-    /// After the values, in `ink-2`: "· changed here later, on 9 Oct".
     After(String),
-    /// Under the values, in `warn` with the alert icon.
     Warn(String),
-    /// Under the content, in `ink-2`.
     Under(String),
 }
 
-/// The hint of a review row. A row that moves the device back says so, and names Device →
-/// Readwyn as the way to keep the device value. A row whose target is newer shows the date
-/// of the later change.
 pub fn row_hint(
     row: &SyncRow,
     merge: bool,
@@ -1097,8 +930,6 @@ pub fn row_hint(
         let short = |v: &str| v.split(" · ").next().unwrap_or(v).to_owned();
         let to = short(to);
         let keep = from.as_deref().map(short).unwrap_or_default();
-        // The name of the direction stays whole: "デバイス → Readwyn" broke inside
-        // "デバイス".
         return Some(RowHint::Warn(directions_whole(&ryn_text::text!(
             "sync-moves-back",
             maker = maker,
@@ -1143,8 +974,6 @@ pub fn row_hint(
     None
 }
 
-/// The stars of a value of a review row such as "★★★¾☆": the full stars, the quarters of
-/// the star in part (0 if none), and the empty stars.
 pub fn stars(value: &str) -> (usize, u8, usize) {
     let filled = value.chars().filter(|c| *c == '★').count();
     let empty = value.chars().filter(|c| *c == '☆').count();
@@ -1180,9 +1009,6 @@ pub fn ticked_summary(on: usize, all: usize) -> String {
     ryn_text::text!("sync-ticked-of", on = on, all = all)
 }
 
-/// The rows under "Left out": the label and the reason. A word names itself, a book its
-/// title, and a highlight its book. A preview without structured rows gives its words
-/// and its notes.
 pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
     preview
         .left_out_rows
@@ -1209,11 +1035,6 @@ pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The toast after an applied sync: "Applied 7 changes to Kobo Clara 2E. The device
-/// database is backed up." The second sentence follows only a sync that wrote to the
-/// device; `backed_up` is then the kind of the device. A Kindle has files, not a database.
-/// `notice` is the sentence of [`ryn_api::SyncReport::notice`], last ("Restart the Kindle
-/// to see the collections.").
 pub fn applied_message(
     direction: SyncDirection,
     changes: usize,
@@ -1233,7 +1054,6 @@ pub fn applied_message(
     let backup = match backed_up {
         Some(ryn_api::DeviceKind::Kobo) => Some(ryn_text::text!("sync-backed-up-kobo")),
         Some(ryn_api::DeviceKind::Kindle) => Some(ryn_text::text!("sync-backed-up-kindle")),
-        // Readwyn writes nothing to an Android Tolino.
         Some(ryn_api::DeviceKind::AndroidTolino) | None => None,
     };
     if let Some(backup) = backup {
@@ -1247,19 +1067,14 @@ pub fn applied_message(
     message
 }
 
-/// The line under the title of the review sheet. `device` is the name of the device of
-/// the preview.
 pub fn review_subtitle(device: &str) -> String {
     ryn_text::text!("sync-review-subtitle", device = device)
 }
 
-/// The kind and the field of a change, as the review sheet shows them: "Update ·
-/// Progress".
 pub fn change_label(kind: ChangeKind, field: &str) -> String {
     format!("{} · {field}", kind.word())
 }
 
-/// The note under the quote of a highlight in the review sheet.
 pub fn quote_note_line(note: &str) -> String {
     ryn_text::text!("sync-quote-note", note = note)
 }
@@ -1268,12 +1083,6 @@ pub fn writing_alert_title(maker: &str) -> String {
     ryn_text::text!("sync-still-writing", maker = maker)
 }
 
-// What a screen reader hears beside the name of a control of the Sync screen and of the
-// review. A button that says only its verb ("Review", "Show", "Eject device") says in its
-// description what it acts on.
-
-/// The device of the device box, for the button "Eject device": "Kobo Libra Colour,
-/// Connected over USB. 22 books on the device · 28.8 GB free · firmware 4.45."
 pub fn device_spoken(well: &DeviceWell) -> String {
     if well.spoken_facts.is_empty() {
         ryn_text::text!(
@@ -1291,10 +1100,6 @@ pub fn device_spoken(well: &DeviceWell) -> String {
     }
 }
 
-/// What the merge option says to a screen reader after its name, on the Sync screen
-/// (`direction` is `None`) and in the review of `direction`: what On and Off do, in the
-/// words of the library and of the device (`maker`). The drawn hint says only what Off
-/// does, in the words "target" and "source", also while the option is on.
 pub fn merge_spoken(direction: Option<SyncDirection>, maker: &str) -> String {
     match direction {
         None => ryn_text::text!("sync-merge-spoken", maker = maker),
@@ -1307,35 +1112,20 @@ pub fn merge_spoken(direction: Option<SyncDirection>, maker: &str) -> String {
     }
 }
 
-/// What "Keep finished books" says to a screen reader after its name, on the Sync screen
-/// and in the review: what On and Off do, in the words of the library and of the device
-/// (`maker`). The drawn hint says what the option leaves out, and not whether that is On or
-/// Off: Merge, just before it, says both.
 pub fn keep_finished_spoken(maker: &str) -> String {
     ryn_text::text!("sync-keep-finished-spoken", maker = maker)
 }
 
-/// The kinds of the changes of a book of the review, with their count, in the order of
-/// their first change: "progress, 9 highlights, 6 notes". A change that merging keeps is
-/// none. With only "A Little Life, 17 changes", the reader goes through each change to
-/// learn what an apply brings.
 pub fn group_kinds_spoken(rows: &[&SyncRow], merge: bool) -> String {
     kinds_spoken(change_kinds(rows.iter().copied(), merge))
 }
 
-/// The kinds of all the changes of a review, for its tab: [`group_kinds_spoken`] of all its
-/// books, the most frequent kind first, "103 words, 92 highlights, 30 notes, …". With only
-/// "Device → Readwyn, 245 changes", the reader goes through the books one by one to learn
-/// whether the sync brings words. Empty if the review has no change.
 pub fn review_kinds_spoken(rows: &[SyncRow], merge: bool) -> String {
     let mut kinds = change_kinds(rows.iter(), merge);
-    // A stable sort: kinds of the same count keep the order of their first change.
     kinds.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     kinds_spoken(kinds)
 }
 
-/// The kinds of `rows` with their counts, in the order of their first change. A change
-/// that merging keeps is none.
 fn change_kinds<'a>(
     rows: impl Iterator<Item = &'a SyncRow>,
     merge: bool,
@@ -1355,7 +1145,6 @@ fn kinds_spoken(kinds: Vec<(ChangeWhat, u32)>) -> String {
     ryn_text::join_list(kinds.into_iter().map(|(what, count)| what.spoken(count)))
 }
 
-/// What a change of the review changes, as [`SyncRow::change`] names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ChangeWhat {
     Field(ryn_api::SyncField),
@@ -1416,9 +1205,6 @@ impl ChangeWhat {
     }
 }
 
-/// The name of the head of a book in the review with the kinds of its changes
-/// ([`group_kinds_spoken`]): "A Little Life, 17 changes: progress, 9 highlights, 6 notes".
-/// Without kinds, [`review_book_spoken`].
 pub fn review_book_line_spoken(title: &str, summary: &str, kinds: &str) -> String {
     if summary.is_empty() || kinds.is_empty() {
         return review_book_spoken(title, summary);
@@ -1431,8 +1217,6 @@ pub fn review_book_line_spoken(title: &str, summary: &str, kinds: &str) -> Strin
     )
 }
 
-/// The state and the text of a direction card, for its button: "245 changes in 17 books.
-/// Bring progress, highlights, notes and status from the Kobo into the library."
 pub fn direction_spoken(card: &DirectionCard) -> String {
     match (card.done, card.count) {
         _ if card.carries_nothing => {
@@ -1457,8 +1241,6 @@ pub fn direction_spoken(card: &DirectionCard) -> String {
     }
 }
 
-/// The name of a tab of the review: its direction and its changes, "Device → Readwyn, 245
-/// changes". Without a count, the direction alone.
 pub fn direction_tab_spoken(direction: SyncDirection, changes: Option<u32>) -> String {
     match changes {
         Some(changes) => ryn_text::text!(
@@ -1470,14 +1252,10 @@ pub fn direction_tab_spoken(direction: SyncDirection, changes: Option<u32>) -> S
     }
 }
 
-/// The books that only the device has, as one sentence, for the button that shows them:
-/// "1 book on Kobo Libra Colour is not in this library".
 pub fn device_only_spoken(count: usize, device: &str) -> String {
     ryn_text::text!("sync-device-only-spoken", count = count, device = device)
 }
 
-/// The name of the head of a book in the review: its title and what its line counts,
-/// "Middlemarch, 2 changes · 1 kept".
 pub fn review_book_spoken(title: &str, summary: &str) -> String {
     if summary.is_empty() {
         return title.to_owned();
@@ -1485,13 +1263,6 @@ pub fn review_book_spoken(title: &str, summary: &str) -> String {
     ryn_text::text!("sync-review-book-spoken", title = title, summary = summary)
 }
 
-/// The name of a change in the review: its field and its kind, what changes, and its hint,
-/// "Progress, changed: 18% to 22%, about page 196". The whole text of a highlight, which
-/// the sheet cuts after two lines. Stars are a count. The signs that the sheet shows short
-/// are words: "Add · Progress: None to 0% · ~p. 1" sounds like "dot" and "tilde p".
-/// A value that the target does not have yet ("None") is left out: the change says the new
-/// value. The kind is a word after the field, not the verb of the sheet: "Add Progress: 1%"
-/// sounds as if a progress was added, and "Progress" with its capital like a name.
 pub fn review_change_spoken(
     kind: ChangeKind,
     field: &str,
@@ -1570,8 +1341,6 @@ fn content_spoken(content: &RowContent) -> String {
             name = name.as_str(),
             tail = tail.as_str()
         ),
-        // The review of a sync with a reading service: the kind of the change says whether
-        // the value is new or goes.
         RowContent::Value { text, stars, .. } => {
             if *stars {
                 stars_spoken(text)
@@ -1592,19 +1361,13 @@ fn content_spoken(content: &RowContent) -> String {
     }
 }
 
-/// A value of a change as a screen reader says it: its parts with commas, not with the
-/// middle dot, and each page in words, "22%, about page 196" for "22% · ~p. 196".
+/// A screen reader says "dot" and "tilde p" for "· ~p.".
 fn value_spoken(value: &str) -> String {
     ryn_text::join_list(value.split(" · ").map(page_spoken))
 }
 
-/// A stand-in for the page in the pattern of a page label: no label holds it.
 const PAGE_MARK: char = '\u{E000}';
 
-/// A page label of the app as a screen reader says it: "~p. 196" (an estimated page) is
-/// "about page 196", "p. 12" (a printed page) is "page 12". Any other part stays. The
-/// patterns come from the messages of the labels ([`ryn_api::PageNumber::label`]), so a
-/// translation of a label still matches.
 fn page_spoken(part: &str) -> String {
     let mark = PAGE_MARK.to_string();
     let estimated = ryn_text::text!("annotation-page-estimated", page = mark.as_str());
@@ -1618,22 +1381,18 @@ fn page_spoken(part: &str) -> String {
     part.to_owned()
 }
 
-/// The text in `part` at the place of [`PAGE_MARK`] in `pattern`, if `part` is the pattern
-/// with a page in it.
 fn filled<'a>(pattern: &str, part: &'a str) -> Option<&'a str> {
     let (before, after) = pattern.split_once(PAGE_MARK)?;
     let page = part.strip_prefix(before)?.strip_suffix(after)?;
     (!page.is_empty() && !page.contains(char::is_whitespace)).then_some(page)
 }
 
-/// A rating as a screen reader says it: "4 stars", not the five star signs.
 fn stars_spoken(value: &str) -> String {
     let (filled, part, empty) = stars(value);
     if filled + empty == 0 && part == 0 {
         return value.to_owned();
     }
     if part > 0 {
-        // "3.75 of 5 stars".
         let quarters = (filled as u8).saturating_mul(ryn_api::rating::QUARTERS) + part;
         return crate::format::rating_words(Some(quarters));
     }

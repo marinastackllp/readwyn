@@ -1,7 +1,3 @@
-//! The scene of the 3D library on the layout of `ryn-library3d`: every book has one
-//! instance at its place, with its marker; the crosshair picks the book that it is on; a
-//! book taken out ends in the hand with its cover toward the user; day and dusk.
-
 use ryn_api::{BookId, Genre, Library3dBook, ReadingStatus, Rgb, SeriesRef};
 use ryn_library3d::Tier;
 use ryn_library3d::layout::{BayRole, LampKind, Pick, RoomKind, Spot};
@@ -196,10 +192,6 @@ fn the_light_of_the_scheme_is_day_or_dusk() {
     assert!(day.lamps.is_empty());
     let dusk = library.scene(Light::Dusk);
     assert!(dusk.sun.is_none());
-    // Every lamp of the layout (a floor lamp sends light down and up: two lamps), the
-    // picture lights over the prints on the walls, a shelf light over each bay (three spots
-    // along its bar), and a pendant over the middle of the room: the bake lights the room with all of them, and
-    // each frame adds the highlights of the nearest.
     assert!(!dusk.lamps.is_empty());
     let prints = library
         .layout
@@ -241,8 +233,6 @@ fn the_hall_has_pendants_along_its_middle_at_dusk() {
         .filter(|l| l.kind == LampKind::Floor)
         .count();
     let dusk = library.scene(Light::Dusk);
-    // The pendants that the builder adds: the lamps less those of the layout, the up light of
-    // each floor lamp, the picture lights, and the three spots of the shelf light of each bay.
     let added = dusk.lamps.len()
         - layout.architecture.lamps.len()
         - floor_lamps
@@ -307,14 +297,10 @@ fn the_corners_of_a_room_darken() {
     );
 }
 
-/// The layout, the search index, and the scene of 10,000 books stay in their budget of CPU
-/// time: a step that grows with the square of the books takes many times that.
 #[test]
 fn ten_thousand_books_build_quickly() {
     let list = books(10_000);
-    // The CPU time of the process (`ryn_test_rules::cpu`), with the threads of the work: it
-    // took 12 s in a debug build under nextest on 2026-12-18, so the budget is about ten
-    // times that. The clock measured the load of the server too.
+    // About ten times the CPU time of a debug build under nextest (12 s).
     let (scene, texts) = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(120),
         "the layout, the search index, and the scene of 10,000 books",
@@ -349,8 +335,6 @@ fn a_sign_of_the_grand_hall_is_picked_and_glides_into_its_room() {
     assert!(route.transition(start, false).duration() > 1.0);
 }
 
-/// The changes of a status after the reader go to the renderer in place
-/// (`Renderer::update_books`): the instance of each changed slot, nothing else.
 #[test]
 fn the_books_of_a_change_of_status_update_in_place() {
     let list = books(40);
@@ -368,9 +352,6 @@ fn the_books_of_a_change_of_status_update_in_place() {
     assert!(library.book_updates(&changed).is_empty());
 }
 
-/// The rooms, the bays, the furniture, and the objects on the shelves get a light map; the
-/// brass, the bulbs, the steel bookends, and the glass take the probes or no baked light; the
-/// glass, the contact shadows, and the brass plates on the walls are hidden from the bake.
 #[test]
 fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
     use ryn_render3d::MeshLighting;
@@ -394,8 +375,6 @@ fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
                 if ["brass", "steel", "bulb"].contains(&name) {
                     assert_eq!(mesh.lighting, MeshLighting::Probes, "{name}");
                 }
-                // The glass, the decals, and the thin brass plates on the walls (in the light
-                // map of the wall behind a plate, it made a warm glow around its edges).
                 if name.starts_with("glass") || m.decal || name == "plate" || name == "plate edge" {
                     assert!(mesh.bake_hidden, "{name}");
                     if name.starts_with("plate") {
@@ -411,8 +390,6 @@ fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
                 plates > 0 || library.layout.labels.is_empty(),
                 "{tier:?}: no plates"
             );
-            // The bays carry the contact shadows of the books: their map is finer than the
-            // map of the walls of a large room.
             let density = |n: &str| {
                 scene
                     .meshes
@@ -430,10 +407,6 @@ fn the_rooms_are_light_mapped_and_metal_glass_and_decals_are_not() {
     }
 }
 
-/// The exposure follows the light level of the bake, as a camera exposes for the walls
-/// (`ryn_scene3d::exposure`); dusk is darker, and its exposure follows the level only
-/// in part: the lamps have a fixed brightness, so a dark hall stays darker than a small room
-/// that its lamps fill with light.
 #[test]
 fn the_exposure_follows_the_light_level() {
     use ryn_scene3d::{DUSK_EXPOSURE, DUSK_KEY, DUSK_LEVEL_WEIGHT, exposure};
@@ -452,8 +425,6 @@ fn the_exposure_follows_the_light_level() {
     assert_eq!(exposure(Light::Day, Some(1e6)), ryn_scene3d::MIN_EXPOSURE);
 }
 
-/// The contact shadow of a piece of furniture on a rug lies on the top of the rug, not under
-/// it: a decal 1.5 mm over the floor is hidden by a rug of 1 cm.
 #[test]
 fn the_contact_shadows_on_a_rug_lie_on_the_rug() {
     use ryn_scene3d::build::scene_with_names;
@@ -504,8 +475,6 @@ fn the_contact_shadows_on_a_rug_lie_on_the_rug() {
     assert!(on_rug > 0, "a piece of furniture stands on the rug");
 }
 
-/// At dusk a pendant hangs over the foot of each flight of stairs: the foot of a stair was
-/// the darkest place of the grand hall.
 #[test]
 fn a_pendant_lights_the_foot_of_each_stair_at_dusk() {
     let library = Library3d::new(books(60_000), Tier::for_count(60_000));
@@ -525,8 +494,6 @@ fn a_pendant_lights_the_foot_of_each_stair_at_dusk() {
     }
 }
 
-/// The metering lifts the exposure of a dark room by some stops, and each shade, bulb, and
-/// globe burnt out to a flat white disc. Each material that glows at dusk has a pull.
 #[test]
 fn what_glows_at_dusk_keeps_its_falloff() {
     for n in [22, 600, 3_000, 10_000] {
@@ -534,7 +501,6 @@ fn what_glows_at_dusk_keeps_its_falloff() {
         let glows: Vec<_> = scene
             .materials
             .iter()
-            // Brighter than the panes of the windows without the photos.
             .filter(|m| m.view_panorama.is_none() && m.emissive.iter().any(|c| *c > 0.15))
             .collect();
         assert!(!glows.is_empty(), "{n}: nothing glows at dusk");
@@ -545,9 +511,6 @@ fn what_glows_at_dusk_keeps_its_falloff() {
     }
 }
 
-/// All light maps share one budget of texels. The faces that nobody sees and the small things
-/// of a large library took so many charts that the light of the walls was a blur, and in a
-/// hall of 60,000 books the charts did not fit: whole walls were black.
 #[test]
 fn the_light_map_of_a_hall_keeps_its_detail() {
     use ryn_render3d::MeshLighting;
@@ -568,10 +531,6 @@ fn the_light_map_of_a_hall_keeps_its_detail() {
     }
 }
 
-/// The bake traces the light of each lamp from its place. A bulb around that place, the
-/// glow disc under a shade, or an opal globe blocked the light of its own lamp in the bake:
-/// the floor lamps lit nothing under them, and the globes lit nothing at all. A ray from
-/// each lamp down along its cone leaves 0.15 m without meeting a surface that the bake sees.
 #[test]
 fn nothing_that_the_bake_sees_blocks_a_lamp() {
     use ryn_render3d::LampKind as K;
@@ -585,13 +544,11 @@ fn nothing_that_the_bake_sees_blocks_a_lamp() {
                 K::Spot { direction, .. } => direction,
                 K::Point => [0.0, -1.0, 0.0],
             };
-            // The light up through the open top of a shade: a closed shade (a brass dome)
-            // keeps it in, as it does in a room.
             if d[1] > 0.0 {
                 continue;
             }
-            // Four rays 0.4 rad off the axis of the lamp: the stem of a table lamp right
-            // under its bulb casts a small shadow onto its own foot, as in a room.
+            // Off the axis: the stem right under the bulb of a table lamp casts a small shadow onto
+            // its own foot, as in a room.
             let rays = [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]].map(|[x, z]| {
                 let (s, c) = 0.4f32.sin_cos();
                 [x * s, d[1] * c, z * s]

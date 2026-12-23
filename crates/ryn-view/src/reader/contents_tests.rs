@@ -123,7 +123,6 @@ fn the_target_comes_before_the_offset_that_shows() {
     let mut model = model(vec![entry_at(0, 0), entry_at(0, 50)]);
     assert_eq!(model.current_entry(Some(10)), Some(0));
     assert_eq!(model.current_entry(Some(60)), Some(1));
-    // Without an offset, the place is the start of the chapter.
     assert_eq!(model.current_entry(None), Some(0));
     model.place.target = Some(70);
     assert_eq!(model.current_entry(Some(10)), Some(1));
@@ -149,17 +148,12 @@ fn the_page_is_exact_in_a_chapter_that_is_laid_out() {
     assert_eq!(model.page_of(&counts, 1, 160), Some(4));
 }
 
-/// The counting keeps the start of each page of a chapter whose pages the reader drops:
-/// the page of a far place is exact, for a row of Contents, of Bookmarks, "Back to …",
-/// and "Go to page…".
 #[test]
 fn the_page_is_exact_in_a_far_chapter_that_the_counting_laid_out() {
     let mut model = model(vec![]);
     let counts = [Some(2), Some(4)];
     model.pages.counts.insert(0, 2);
     model.pages.counts.insert(1, 4);
-    // The text of the chapter is not spread evenly over its pages: an estimate from its
-    // length would give p. 3 for offset 15 and p. 6 for offset 150.
     model.pages.counted.insert(
         1,
         CountedChapter {
@@ -180,7 +174,6 @@ fn the_page_is_estimated_in_a_chapter_that_is_not_laid_out() {
     let mut model = model(vec![]);
     let counts = [Some(2), Some(4)];
     assert_eq!(model.page_of(&counts, 1, 100), Some(5));
-    // A layout in part gives no exact page.
     model.pages.layouts.insert(
         1,
         Arc::new(ChapterLayout {
@@ -216,8 +209,6 @@ fn the_panel_opens_the_branches_above_the_reading_place() {
     assert!(self::model(vec![]).opening_branches().is_empty());
 }
 
-/// Typing in "Find a chapter" filters the chapters and says how many entries it finds, the
-/// first, and the key that reaches them.
 #[test]
 fn the_filter_says_what_it_finds() {
     let toc = toc();

@@ -1,6 +1,3 @@
-//! The place where the reader opens an ebook after "Set" in the Details tab or a device
-//! sync moved its progress, and the start of a book read to its end.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -10,7 +7,6 @@ use support::Env;
 
 const PIRANESI: BookId = BookId(7);
 
-/// The whole percent of the book's text before `position`.
 fn percent_of(book: &ReaderBook, position: &ReadingPosition) -> u64 {
     let index = book
         .chapters
@@ -31,7 +27,6 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
     let env = Env::new();
     let lib = env.imported();
 
-    // The user reads a little in the reader: the stored place is near the start.
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let early = ReadingPosition {
         chapter: book.chapters[0].clone(),
@@ -44,15 +39,12 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
     let early_percent = percent_of(&book, &early);
     assert!(early_percent < 20, "the test needs an early place");
 
-    // "Set" in the Details tab: 80 %. A Kobo sync records progress the same way.
     env.core.record_progress(&lib, PIRANESI, 80.0).unwrap();
     assert_eq!(
         env.core.book(&lib, PIRANESI).unwrap().row.percent_read,
         Some(80.0)
     );
 
-    // The reader opens the book. "Moves your place without opening the book. The reader
-    // opens at the start of that page." (book-progress-note).
     let reopened = env.core.open_reader(&lib, PIRANESI).unwrap();
     let opened_at = reopened
         .position
@@ -65,7 +57,6 @@ fn set_progress_moves_the_place_where_the_reader_opens() {
          that Set in the Details tab gave"
     );
 
-    // The user turns one page from where the reader opened.
     let next = ReadingPosition {
         chapter: opened_at.chapter.clone(),
         offset: opened_at.offset + 1,
@@ -92,7 +83,6 @@ fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
     let env = Env::new();
     let lib = env.imported();
 
-    // The user reads into the last chapter of the book.
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert!(
         book.chapters.len() >= 2,
@@ -111,7 +101,6 @@ fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
         "the test needs progress well into the book, got {progress:?}"
     );
 
-    // The user goes back to the first page of the book and closes the book there.
     let start = ReadingPosition {
         chapter: book.chapters[0].clone(),
         offset: 0,
@@ -121,8 +110,6 @@ fn a_book_closed_on_its_first_page_opens_on_its_first_page() {
         .unwrap();
     env.core.close_reader(&lib, PIRANESI).unwrap();
 
-    // No device sync and no "Set" came in between: the reader opens where the user
-    // stopped.
     let reopened = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert_eq!(
         reopened.position,
@@ -137,7 +124,6 @@ fn after_set_a_return_to_the_stored_place_sticks() {
     let env = Env::new();
     let lib = env.imported();
 
-    // The stored place is on the first page; "Set" then gives 80 %.
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let start = ReadingPosition {
         chapter: book.chapters[0].clone(),
@@ -149,7 +135,6 @@ fn after_set_a_return_to_the_stored_place_sticks() {
     env.core.close_reader(&lib, PIRANESI).unwrap();
     env.core.record_progress(&lib, PIRANESI, 80.0).unwrap();
 
-    // The reader opens at 80 %; the user goes back to the first page and closes the book.
     let reopened = env.core.open_reader(&lib, PIRANESI).unwrap();
     assert_ne!(
         reopened.position,
@@ -184,8 +169,6 @@ fn set_of_the_shown_percent_moves_the_place_from_the_start_of_the_book() {
             .set_reading_position(&lib, PIRANESI, &position)
             .unwrap();
     };
-    // The user reads into the last chapter, goes back to the first page, and closes the
-    // book there: the page of the book still shows the progress.
     turn(book.chapters.last().unwrap());
     turn(&book.chapters[0]);
     env.core.close_reader(&lib, PIRANESI).unwrap();
@@ -204,14 +187,11 @@ fn set_of_the_shown_percent_moves_the_place_from_the_start_of_the_book() {
     );
 }
 
-/// "Read again": a book read to its end opens at its start, also with a stored place near
-/// its end.
 #[test]
 fn a_book_read_to_its_end_opens_at_its_start() {
     let env = Env::new();
     let lib = env.imported();
 
-    // The user reads into the last chapter, then marks the book Read: 100 %.
     let book = env.core.open_reader(&lib, PIRANESI).unwrap();
     let late = ReadingPosition {
         chapter: book.chapters.last().unwrap().clone(),
@@ -236,8 +216,6 @@ fn a_book_read_to_its_end_opens_at_its_start() {
     );
 }
 
-/// "Reading" in the status menu of a book read to its end starts the new read at 0 %:
-/// the progress goes to 0 %, and the reader opens at the start of the book.
 #[test]
 fn reading_again_from_the_status_menu_starts_at_zero() {
     let env = Env::new();

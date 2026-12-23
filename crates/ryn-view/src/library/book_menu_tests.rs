@@ -75,7 +75,6 @@ fn another_mac(state: &mut ViewState, level: Level, link: LinkState) {
     };
 }
 
-/// The library "a" with seven books on the library screen.
 fn library() -> ViewState {
     let mut state = ViewState::default();
     state.library.current = Some(LibraryId("a".into()));
@@ -96,7 +95,6 @@ fn a_right_click_selects_only_that_book_and_opens_its_menu_on_the_library() {
     assert_eq!(state.selection.len(), 1);
     assert!(state.selection.contains(BookId(5)));
     assert_eq!(state.selection_bar_count(), None);
-    // The library stays: the menu opens over it.
     assert_eq!(state.screen, Screen::Library);
     assert_eq!(state.book.selected, Some(BookId(5)));
     assert_eq!(state.book_target().map(|t| t.book), Some(BookId(5)));
@@ -109,17 +107,13 @@ fn a_right_click_on_a_book_of_a_selection_opens_the_menu_of_the_selection_bar() 
         state.selection.toggle(BookId(book));
     }
     assert_eq!(state.book_menu_of(BookId(3)), BookMenuOf::Selection);
-    // The selection stays as it is, and no book is picked.
     assert_eq!(state.selection.len(), 3);
     assert_eq!(state.book.picked, None);
-    // A book outside the selection: only that book.
     assert_eq!(state.book_menu_of(BookId(7)), BookMenuOf::Book(BookId(7)));
     assert_eq!(state.selection.len(), 1);
     assert!(state.selection.contains(BookId(7)));
 }
 
-/// "Available offline" hides one of two selected books: the list and the selection bar count
-/// one selected book.
 #[test]
 fn a_right_click_opens_the_menu_of_the_one_selected_book_that_shows() {
     let mut state = library();
@@ -132,7 +126,6 @@ fn a_right_click_opens_the_menu_of_the_one_selected_book_that_shows() {
     assert!(state.acts_on_book());
 }
 
-/// The same with the picked book: ⌘E edits the one selected book that shows.
 #[test]
 fn cmd_e_edits_the_picked_book_while_the_other_selected_books_are_hidden() {
     let mut state = library();
@@ -169,8 +162,6 @@ fn a_book_that_is_away_opens_no_menu() {
     assert_eq!(state.book_menu_of(BookId(4)), BookMenuOf::Book(BookId(4)));
 }
 
-/// A new shelf can take the book out of the list, and the page of a series shows books that
-/// the filters of the list leave out: the menu of a right click keeps its book.
 #[test]
 fn a_list_without_the_book_of_the_menu_keeps_the_book_and_its_details() {
     for screen in [Screen::Library, Screen::Series] {
@@ -193,7 +184,6 @@ fn a_list_without_the_book_of_the_menu_keeps_the_book_and_its_details() {
         assert_eq!(state.book.picked, Some(BookId(4)), "{screen:?}");
         let kept = state.book.detail.as_ref().map(|d| d.row.id);
         assert_eq!(kept, Some(BookId(4)), "{screen:?}");
-        // The check boxes of its shelves show the new shelves.
         assert_eq!(next.load_detail, Some(BookId(4)), "{screen:?}");
     }
 }
@@ -220,7 +210,6 @@ fn the_menu_starts_with_open_and_the_main_action_then_the_items_of_the_more_menu
         BookMenuItem::Open,
         BookMenuItem::Primary(PrimaryAction::ContinueReading),
     ];
-    // "Read privately" comes first in the "…" menu: it joins the group of the reads.
     expected.extend(more(state.book_more_actions(&reading)));
     assert_eq!(state.book_menu_items(&reading), expected);
     assert_eq!(expected[2], BookMenuItem::More(MoreAction::ReadPrivately));
@@ -245,7 +234,6 @@ fn a_book_without_an_epub_has_no_second_open_and_a_rule_before_the_more_items() 
     let mut expected = vec![BookMenuItem::Open, BookMenuItem::More(MoreAction::Rule)];
     expected.extend(more(state.book_more_actions(&pdf)));
     assert_eq!(items, expected);
-    // "Open in …" of the "…" items opens the file in another app, as the main button.
     assert!(items.contains(&BookMenuItem::More(MoreAction::OpenFile)));
 }
 
@@ -264,7 +252,6 @@ fn the_levels_hide_what_they_hide_in_the_more_menu() {
     ] {
         assert!(!items.contains(&BookMenuItem::More(admin)), "{admin:?}");
     }
-    // A Guest device has no "…" menu: "Open" and "Read privately" only.
     let mut guest = library();
     another_mac(&mut guest, Level::Guest, LinkState::Connected);
     assert_eq!(
@@ -279,7 +266,6 @@ fn the_levels_hide_what_they_hide_in_the_more_menu() {
 #[test]
 fn the_actions_act_on_the_picked_book_while_it_is_the_one_selected_book() {
     let mut state = library();
-    // The book of the last page stays selected on the library: Cmd+E does not edit it.
     state.book.selected = Some(BookId(1));
     state.book.detail = Some(detail(1, true, None));
     assert!(!state.acts_on_book());
@@ -288,28 +274,23 @@ fn the_actions_act_on_the_picked_book_while_it_is_the_one_selected_book() {
 
     state.book_menu_of(BookId(1));
     assert!(state.acts_on_book());
-    // ⌥⌘R and ⌘E act on the book of the menu, as its items do.
     assert!(state.can_read_privately());
     assert!(matches!(
         state.edit_target(),
         Some(crate::edit::EditTarget::One(_))
     ));
-    // A Cmd+click of a second book: the selection bar edits both.
     state.selection.toggle(BookId(2));
     assert!(!state.acts_on_book());
     assert!(matches!(
         state.edit_target(),
         Some(crate::edit::EditTarget::Many)
     ));
-    // Escape clears the selection: the picked book is no longer the target.
     state.selection.clear();
     assert!(!state.acts_on_book());
-    // A move to another place ends the pick.
     state.book_menu_of(BookId(1));
     state.go(Screen::Stats);
     state.go(Screen::Library);
     assert!(!state.acts_on_book());
-    // The book page acts on its book.
     state.open_book(BookId(1));
     assert!(state.acts_on_book());
 }

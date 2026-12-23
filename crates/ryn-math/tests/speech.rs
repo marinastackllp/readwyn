@@ -1,10 +1,5 @@
-//! The words of a formula (the speech style: the module doc of
-//! `crates/ryn-math/src/speech.rs`): one test for each rule, with MathML as a book has it and
-//! the words that a screen reader and Listen speak.
-
 use ryn_math::parse;
 
-/// The words of `<math>` with `inner` as its content.
 fn say(inner: &str) -> String {
     let source = format!("<math xmlns=\"http://www.w3.org/1998/Math/MathML\">{inner}</math>");
     parse(&source)
@@ -250,6 +245,14 @@ fn functions_say_of_their_argument() {
         "sine of open paren x plus 1 close paren",
     );
     check(
+        "<mi>sin</mi><mo>(</mo><mn>2</mn><mi>x</mi><mo>)</mo>",
+        "sine of open paren 2 x close paren",
+    );
+    check(
+        "<mi>a</mi><mo>(</mo><mi>b</mi><mi>c</mi><mo>)</mo>",
+        "a open paren b c close paren",
+    );
+    check(
         "<mi>f</mi><mo>&af;</mo><mo>(</mo><mi>x</mi><mo>)</mo>",
         "f of x",
     );
@@ -375,6 +378,15 @@ fn multiscripts_say_the_left_scripts_and_the_right_scripts() {
     check(
         "<mmultiscripts><mi>X</mi><mi>i</mi><mi>j</mi><mprescripts/><mi>a</mi><mi>b</mi></mmultiscripts>",
         "capital X left sub a left super b sub i to the j",
+    );
+    let long = "<mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow>";
+    check(
+        &format!("<mmultiscripts><mi>X</mi><mprescripts/>{long}<none/></mmultiscripts>"),
+        "capital X left sub a plus b, end subscript",
+    );
+    check(
+        &format!("<mmultiscripts><mi>X</mi><mprescripts/><none/>{long}</mmultiscripts>"),
+        "capital X left super a plus b, end superscript",
     );
     check(
         "<mmultiscripts><mi>R</mi><mi>i</mi><none/><none/><mi>j</mi></mmultiscripts>",

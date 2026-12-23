@@ -43,9 +43,6 @@ fn an_empty_label_names_no_volume() {
     assert_eq!(label_name("KOBOeReader"), Some("KOBOeReader".to_owned()));
 }
 
-/// A removable drive can be a device; a fixed drive only if it is on the USB bus (a
-/// Kobo or a Kindle whose media does not say "removable"); a drive of the network, a disc,
-/// and a RAM disk never. The bus is asked only for a fixed drive.
 #[test]
 fn a_device_drive_is_removable_or_a_fixed_drive_on_usb() {
     let asked = std::cell::Cell::new(0);

@@ -1,7 +1,3 @@
-//! The glue of `ryn-details`: `impl DetailsHost for Core`, the work of its jobs as a variant of
-//! `jobs::Work`, and the methods of `Core` that forward to the details and the covers of a book
-//! (`ryn_details`).
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -49,8 +45,6 @@ impl DetailsHost for Core {
     }
 }
 
-/// The work of a job of `ryn-details` as the variant of the same name of `jobs::Work`, so a
-/// handed job keeps its format (`hosts/jobs.rs`).
 impl From<DetailsWork> for Work {
     fn from(work: DetailsWork) -> Work {
         match work {
@@ -69,12 +63,10 @@ impl From<DetailsWork> for Work {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-details`.
     pub(crate) fn as_details(&self) -> &dyn DetailsHost {
         self
     }
 
-    /// The pace of the paced jobs for the tests (`ryn_details`).
     #[doc(hidden)]
     pub fn set_cover_pace(&self, pace: Duration) {
         self.as_details().set_cover_pace(pace);

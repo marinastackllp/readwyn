@@ -1,6 +1,3 @@
-//! The weight 500 of a book (`font-weight: 500`) reaches its runs as `RunStyle::medium`,
-//! as the chapter title of `.prose h2` draws. Bold wins over medium.
-
 use super::*;
 
 fn no_style_sheet(_: &str) -> Option<String> {
@@ -19,7 +16,6 @@ fn no_image(_: &str) -> Option<ImageInfo> {
     None
 }
 
-/// The text and the style of each run of `body`.
 fn runs(body: &str) -> Vec<(String, RunStyle)> {
     let resolver = Resolver {
         style_sheet: &no_style_sheet,

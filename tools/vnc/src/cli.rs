@@ -1,18 +1,3 @@
-//! `ryn-vnc`: the VNC client of the tart VMs.
-//!
-//! ```text
-//! ryn-vnc do SERVER PASSWORD ACTION...      one connection for the actions
-//! ryn-vnc serve SERVER PASSWORD SOCKET      hold one connection; prints "ready"
-//! ryn-vnc send SOCKET ACTION...             run actions over the held connection
-//! ryn-vnc capture VM SERVER PASSWORD OUT THEME:SCREEN...
-//! ryn-vnc read-capture VM SERVER PASSWORD OUT
-//! ryn-vnc monkey SOCKET LOG --seed N --area X,Y,W,H [--round R] [--seconds S] [--limit N] [--skip N] [--vm VM]
-//! ```
-//!
-//! SERVER is `HOST:PORT` (or `HOST::PORT`). The actions are those of
-//! `ryn_vnc::actions`: `move X Y`, `click N`, `mousedown N`, `mouseup N`, `key NAME`,
-//! `keydown NAME`, `keyup NAME`, `type TEXT`, `pause S`, `capture PATH`.
-
 use std::path::Path;
 use std::process::exit;
 use std::time::Duration;
@@ -46,7 +31,6 @@ fn connect(server: &str, password: &str) -> Client {
     }
 }
 
-/// Runs the words over the held connection at `socket` and exits with its answer.
 fn send(socket: &str, words: &[String]) -> ! {
     match hold::send(Path::new(socket), words) {
         Ok(answer) => {
@@ -135,8 +119,6 @@ pub fn main() {
     }
 }
 
-/// The options of `ryn-vnc monkey`: `--seed` and `--area` are required; `--seconds`
-/// (default 60), `--round` (0), `--limit`, `--skip` (0), and `--vm` are not.
 fn monkey_options(words: &[String]) -> Result<monkey::Options, String> {
     let mut seed = None;
     let mut area = None;

@@ -3,14 +3,8 @@
 use libfuzzer_sys::fuzz_target;
 use ryn_convert::fuzz_api::{pdf_png_encode, pdf_png_encode_indexed};
 
-// The PNG encoder of `pdf/png.rs` takes the decoded images of `ryn_formats::pdf`. The
-// input keeps to what that decoder gives: a width and a height of at least 1, 1 to 4
-// channels for pixels, and 1, 2, 4, or 8 bits with 1 or 3 palette channels for indexed
-// images. The pixel data can be shorter or longer than the size says. The size stays
-// small, so that a run does not spend its time on one large image.
-//
-// Bytes 0-1: width, 2-3: height, 4: the encoder, 5: channels and bits, then the
-// palette (indexed images) and the pixel data.
+// The input keeps to what the decoder of `ryn_formats::pdf` gives. The pixel data can be shorter or
+// longer than the size says.
 fuzz_target!(|data: &[u8]| {
     if data.len() < 6 {
         return;

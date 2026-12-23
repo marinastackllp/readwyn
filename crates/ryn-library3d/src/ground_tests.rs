@@ -71,7 +71,6 @@ fn an_empty_cover_has_no_ground() {
 
 #[test]
 fn the_ground_of_a_plain_strip_is_the_strip() {
-    // A cream strip with a navy band at the head, and a busy picture beside it.
     let navy = [24, 34, 82];
     let cream = [236, 228, 206];
     let rgb = cover(W, H, |x, y| {
@@ -87,7 +86,6 @@ fn the_ground_of_a_plain_strip_is_the_strip() {
         g.rgba.len(),
         (SPINE_IMAGE_WIDTH * SPINE_IMAGE_HEIGHT * 4) as usize
     );
-    // The band ends at 60 / 480 = 12.5 % of the height: row 64 of 512.
     for x in [0, 31, 63] {
         for y in [0, 30, 60] {
             assert!(
@@ -110,7 +108,6 @@ fn the_ground_of_a_plain_strip_is_the_strip() {
 
 #[test]
 fn a_large_plain_cover_is_plain_too() {
-    // The size of an average cover of the owner's library.
     let rgb = cover(705, 1073, |x, y| {
         if x < 42 {
             [200 - (y / 10) as u8, 40, 40]
@@ -123,7 +120,6 @@ fn a_large_plain_cover_is_plain_too() {
 
 #[test]
 fn the_ground_of_a_busy_cover_is_a_calm_column() {
-    // A red cover with dark speckles and a busy picture at its left edge.
     let red = [190, 30, 40];
     let rgb = cover(W, H, |x, y| {
         if x < 30 {
@@ -151,7 +147,6 @@ fn the_ground_of_a_busy_cover_is_a_calm_column() {
 
 #[test]
 fn the_column_follows_the_colours_from_the_head_to_the_tail() {
-    // A busy cover: blue in the upper half of the left quarter, ochre in the lower.
     let rgb = cover(W, H, |x, y| {
         if x < 80 && !noise(x, y).is_multiple_of(4) {
             if y < 240 {
@@ -167,7 +162,6 @@ fn the_column_follows_the_colours_from_the_head_to_the_tail() {
     assert!(!g.plain);
     assert!(near(pixel(&g, 32, 40), [30, 60, 160], 8));
     assert!(near(pixel(&g, 32, 470), [200, 150, 50], 8));
-    // The change is smooth: over more than 40 rows.
     let mid = pixel(&g, 32, 256);
     assert!(!near(mid, [30, 60, 160], 20) && !near(mid, [200, 150, 50], 20));
 }
@@ -186,8 +180,6 @@ fn the_ink_has_a_contrast_ratio_of_at_least_4_5() {
     ];
     for main in colours {
         for title in colours {
-            // A plain cover of `main` with a title block of `title` (8 % of the
-            // pixels).
             let rgb = cover(W, H, |x, y| {
                 if (60..260).contains(&x) && (100..160).contains(&y) {
                     title
@@ -214,7 +206,6 @@ fn the_ink_has_a_contrast_ratio_of_at_least_4_5() {
 
 #[test]
 fn the_ink_is_a_colour_of_the_cover() {
-    // A navy cover with a yellow title.
     let rgb = cover(W, H, |x, y| {
         if (60..260).contains(&x) && (100..160).contains(&y) {
             [240, 200, 40]
@@ -230,7 +221,6 @@ fn the_ink_is_a_colour_of_the_cover() {
         "{:?}",
         g.ink
     );
-    // Without a colour of the size of a title, the ink is off-white or near black.
     let rgb = cover(W, H, |_, _| [24, 34, 82]);
     assert_eq!(ground(W, H, &rgb).unwrap().ink, OFF_WHITE);
     let rgb = cover(W, H, |_, _| [236, 228, 206]);
@@ -239,7 +229,6 @@ fn the_ink_is_a_colour_of_the_cover() {
 
 #[test]
 fn a_busy_ground_under_the_title_gives_a_panel() {
-    // A plain strip of black and white bands across it, 64 rows each.
     let rgb = cover(W, H, |x, y| {
         if x < 19 {
             if (y / 64) % 2 == 0 {
@@ -265,8 +254,7 @@ fn a_busy_ground_under_the_title_gives_a_panel() {
 
 #[test]
 fn a_ground_where_no_ink_is_legible_gives_a_panel() {
-    // A dark grey head and a light grey tail: the luminance varies by 0.35 only, but
-    // no ink has a contrast of 3 to both halves.
+    // The luminance varies by 0.35 only, but no ink has a contrast of 3 to both halves.
     let rgb = cover(W, H, |x, y| {
         if x < 19 {
             if y < 240 {
@@ -291,9 +279,6 @@ fn the_contrast_ratio_follows_wcag() {
     assert!((contrast(Rgb(119, 119, 119), Rgb(255, 255, 255)) - 4.48).abs() < 0.01);
 }
 
-/// What the rules make of eight sample covers: for each, whether the ground is plain, the
-/// ink, the panel, and the mean colour and the spread of 16 bands of rows from the head to
-/// the tail.
 fn fingerprint() -> Vec<u8> {
     let plain = |x: u32, y: u32| {
         if x < W / 10 {
@@ -305,7 +290,6 @@ fn fingerprint() -> Vec<u8> {
     let bands = |_: u32, y: u32| {
         [[200, 180, 60], [30, 40, 120], [240, 240, 235], [10, 10, 10]][(y * 4 / H) as usize]
     };
-    // A strip of 7 % of the width, between the strip of the rules and a wider one.
     let narrow = |x: u32, y: u32| {
         if x * 100 < W * 7 {
             [90, 140, 70]
@@ -313,8 +297,6 @@ fn fingerprint() -> Vec<u8> {
             [230, (y % 200) as u8, 20]
         }
     };
-    // Two mid-tone strips: the ink of the most contrast is legible but not by much, or
-    // hardly legible.
     let mid = |x: u32, _: u32| {
         if x < W / 4 {
             [92, 90, 98]
@@ -329,7 +311,6 @@ fn fingerprint() -> Vec<u8> {
             [250, 140, 30]
         }
     };
-    // A speckled strip: a small step between neighbours, neither plain nor busy.
     let speckled = |x: u32, y: u32| {
         let d = (noise(x, y) % 24) as u8;
         if x < W / 4 {
@@ -338,7 +319,6 @@ fn fingerprint() -> Vec<u8> {
             [20, 20, 20]
         }
     };
-    // A dark title-like mark on a small share of a pale quarter.
     let marked = |x: u32, y: u32| {
         if x < W / 4 && noise(x, y) % 100 < 6 {
             [25, 30, 90]
@@ -375,7 +355,6 @@ fn fingerprint() -> Vec<u8> {
             let n = u64::from(rows * SPINE_IMAGE_WIDTH);
             let mean = sum.map(|s| s / n);
             out.extend(mean.map(|m| u8::try_from(m).unwrap_or(u8::MAX)));
-            // The spread of the band: the grain and the detail of the ground.
             let mut spread = 0u64;
             for y in band * rows..(band + 1) * rows {
                 for x in 0..SPINE_IMAGE_WIDTH {
@@ -391,9 +370,6 @@ fn fingerprint() -> Vec<u8> {
     out
 }
 
-/// The fingerprint of the rules at their version. A change of the rules changes the grounds
-/// that the cache of the spine images keeps: raise [`RULES_VERSION`], so that the cache makes
-/// every ground again, and then write the new fingerprint here with the new version.
 const PINNED: (u32, &[u8]) = (
     2,
     &[

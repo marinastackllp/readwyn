@@ -1,8 +1,3 @@
-//! The two directions of the review of a device sync: a direction that showed already shows
-//! again at once, with the ticks that the user changed, and without a new read of the
-//! device. Otherwise each arrow key on the tabs reads the device again, and a screen reader
-//! says "Reading the device" before the name of the tab.
-
 use std::path::PathBuf;
 
 use ryn_api::{HighlightColor, HighlightVersion, SyncItem};
@@ -52,7 +47,6 @@ fn a_direction_that_showed_shows_again_without_a_read_of_the_device() {
     let device = PathBuf::from("/Volumes/KOBOeReader");
     let mut sync = SyncState::default();
     sync.apply_preview(reply(1, SyncDirection::FromDevice), device.clone());
-    // The user unticks Emma, and goes to the other tab, which the device reads.
     sync.dialog
         .as_mut()
         .expect("the review is open")
@@ -63,7 +57,6 @@ fn a_direction_that_showed_shows_again_without_a_read_of_the_device() {
     );
     sync.apply_preview(reply(2, SyncDirection::ToDevice), device.clone());
 
-    // Back to Device → Readwyn: it shows at once, as the user left it.
     assert!(sync.show_kept_direction(SyncDirection::FromDevice));
     let shown = sync.dialog.as_ref().expect("the review is open");
     assert_eq!(shown.preview.direction, SyncDirection::FromDevice);
@@ -76,7 +69,6 @@ fn a_direction_that_showed_shows_again_without_a_read_of_the_device() {
         "no read of the device for the tab that shows"
     );
 
-    // And again to Readwyn → Device, which showed too.
     assert!(sync.show_kept_direction(SyncDirection::ToDevice));
     assert_eq!(
         sync.dialog.as_ref().map(|d| d.preview.id),
@@ -85,7 +77,6 @@ fn a_direction_that_showed_shows_again_without_a_read_of_the_device() {
     );
     assert!(sync.show_kept_direction(SyncDirection::FromDevice));
 
-    // "Apply" applies the preview that shows, with its ticks.
     let (apply, summary) = sync
         .apply_sync_request(Some(library))
         .expect("the review applies");
@@ -101,7 +92,6 @@ fn a_new_preview_of_the_direction_that_shows_keeps_the_other_direction() {
     sync.apply_preview(reply(1, SyncDirection::FromDevice), device.clone());
     sync.apply_preview(reply(2, SyncDirection::ToDevice), device.clone());
     assert!(sync.show_kept_direction(SyncDirection::FromDevice));
-    // "Keep finished books" reads Device → Readwyn again.
     sync.apply_preview(reply(3, SyncDirection::FromDevice), device.clone());
     assert!(sync.show_kept_direction(SyncDirection::ToDevice));
     assert_eq!(sync.dialog.as_ref().map(|d| d.preview.id), Some(2));
@@ -128,9 +118,6 @@ fn the_review_of_another_device_keeps_nothing() {
     assert_eq!(sync.dialog.as_ref().map(|d| d.preview.id), Some(2));
 }
 
-/// ← back to Device → Readwyn turns the tabs first, and the lines follow at the end of the
-/// turn. With the focus on the tab in the same update of the tree as its 245 lines, Orca
-/// names the tab only after the events of every line.
 #[test]
 fn the_tabs_turn_to_a_kept_direction_before_its_lines() {
     let device = PathBuf::from("/Volumes/KOBOeReader");
@@ -158,7 +145,6 @@ fn the_tabs_turn_to_a_kept_direction_before_its_lines() {
     assert_eq!(shown.turning, None);
     assert!(!sync.finish_turn(), "the turn ended");
 
-    // A turn that goes back before its end leaves the lines as they are.
     assert!(sync.turn_to_kept(SyncDirection::ToDevice));
     assert!(sync.turn_to_kept(SyncDirection::FromDevice));
     let shown = sync.dialog.as_ref().expect("the review is open");

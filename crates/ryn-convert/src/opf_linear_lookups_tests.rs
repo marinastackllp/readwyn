@@ -1,6 +1,5 @@
 use super::*;
 
-/// What `item_id` must give, by a search of the used IDs from 1.
 fn item_id_by_search(id: &str, used: &mut HashSet<String>) -> String {
     let mut out: String = id
         .trim()
@@ -138,8 +137,6 @@ fn hardening_end_tags_close_in_any_case_and_prefix() {
     assert!(doc.find("A").is_none());
 }
 
-/// An EPUB with the package version `version` and one more stored file whose bytes do
-/// not match its checksum: reading that file fails.
 fn epub_with_a_bad_extra_file(version: &str) -> Vec<u8> {
     use std::io::Write;
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -177,10 +174,6 @@ fn epub_with_a_bad_extra_file(version: &str) -> Vec<u8> {
     out
 }
 
-/// `classify` reads only the container and the package document. A file of the package
-/// that does not read does not make the book "not an EPUB". `convert` does not read a
-/// file that the manifest does not list (`read_listed`), so the book converts, and an
-/// EPUB 3 book needs no conversion.
 #[test]
 fn hardening_classify_reads_only_the_container_and_the_package_document() {
     let bad = epub_with_a_bad_extra_file("2.0");

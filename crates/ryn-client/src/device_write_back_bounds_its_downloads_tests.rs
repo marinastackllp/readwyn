@@ -1,6 +1,5 @@
 use super::*;
 
-/// A Kobo copy with an empty mount and copy folder under `base`.
 pub(super) fn kobo_copy(base: &Path) -> DeviceCopy {
     let mount = base.join("mount").join("KOBOeReader");
     let root = base.join("copies").join("x").join("device");
@@ -23,20 +22,13 @@ pub(super) fn kobo_copy(base: &Path) -> DeviceCopy {
     }
 }
 
-/// The answer of a fake server for a path of the server.
 type Answer<T> = Box<dyn Fn(&Path) -> T + Send + Sync>;
 
-/// The answers of a fake server of another Mac.
 struct Answers {
-    /// The changed paths of the copy at a path of the server.
     changed: Answer<Vec<String>>,
-    /// The body of the file at a path of the server.
     body: Answer<Vec<u8>>,
 }
 
-/// Serves one connection as the server of another Mac: the handshake, then the changes of
-/// `answers` for `DeviceChanges`, and its body for each `GetFile`, whose path goes to
-/// `asked`.
 fn serve(
     stream: std::net::TcpStream,
     answers: &Answers,
@@ -75,8 +67,6 @@ fn serve(
     }
 }
 
-/// A `Wired` of a fake server that names `changed`, each with the body `b"a book"`, and the
-/// receiver of the paths that the server was asked for.
 pub(super) fn wired_naming(changed: Vec<String>) -> (Wired, std::sync::mpsc::Receiver<PathBuf>) {
     wired_with(Answers {
         changed: Box::new(move |_| changed.clone()),
@@ -84,9 +74,6 @@ pub(super) fn wired_naming(changed: Vec<String>) -> (Wired, std::sync::mpsc::Rec
     })
 }
 
-/// A `Wired` of a fake server whose copies hold the changed files `files`: the path of the
-/// copy on the server, the relative path, and the new content of each. The server names them
-/// in the order of the paths, as `Server::device_changes` does.
 pub(super) fn wired_holding(files: Vec<(PathBuf, String, Vec<u8>)>) -> Wired {
     let mut names: Vec<(PathBuf, String)> = files
         .iter()
@@ -136,8 +123,6 @@ fn wired_with(answers: Answers) -> (Wired, std::sync::mpsc::Receiver<PathBuf>) {
     (Wired::local(pool), asked_rx)
 }
 
-/// The server names the changed paths, so it can name one path many times. The
-/// write-back downloads each path once.
 #[test]
 fn sec_the_write_back_downloads_each_named_path_once() {
     let base = tempfile::tempdir().unwrap();
@@ -151,20 +136,15 @@ fn sec_the_write_back_downloads_each_named_path_once() {
     );
 }
 
-/// The downloads of one write-back stop at their budget: the server names the count of
-/// the files and their sizes, so without the budget it could make this Mac hold any
-/// number of bytes.
 #[test]
 fn sec_the_downloads_of_a_write_back_stop_at_their_budget() {
     let base = tempfile::tempdir().unwrap();
     let staging = base.path().join("staging");
     let (wired, asked) = wired_naming(vec!["Books/A.epub".to_owned(), "Books/B.epub".to_owned()]);
     let server = PathBuf::from("/server/uploads/KOBOeReader");
-    // Each body has 6 bytes: the first fits the budget of 8 bytes, the second does not.
     let result = wired.device_changes(&server, &staging, 8, |_| true);
     assert!(result.is_err(), "{result:?}");
     assert!(asked.try_iter().count() <= 2);
-    // The bodies fit a budget of 12 bytes.
     let staging = base.path().join("staging-2");
     let changes = wired
         .device_changes(&server, &staging, 12, |_| true)
@@ -172,8 +152,6 @@ fn sec_the_downloads_of_a_write_back_stop_at_their_budget() {
     assert_eq!(changes.len(), 2);
 }
 
-/// The write-back keeps the downloaded bodies in a folder of files, not in memory, and
-/// removes the folder when it ends.
 #[test]
 fn the_write_back_leaves_no_downloaded_body_behind() {
     let base = tempfile::tempdir().unwrap();

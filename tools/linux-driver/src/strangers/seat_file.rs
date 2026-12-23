@@ -1,18 +1,4 @@
-//! The seat file of a stranger, `.strangers/seats/<CODE>.json`: the kind of the seat, its VM,
-//! the Incus remote of the VM, the folder of the record, and for a Linux seat the holder of
-//! its lease. `strangers seat` writes a Linux seat, `tools/readwyn-windows strangers seat` a
-//! Windows seat, and `start` of the MCP server, `strangers agent`, and `strangers free` read
-//! it.
-//!
-//! ```json
-//! {"kind": "windows", "vm": "readwyn-win-1", "remote": "<remote>", "out": "/…/record"}
-//! {"kind": "linux", "vm": "readwyn-stranger-2", "remote": "<remote>", "out": "/…/record", "holder": "seat-1"}
-//! ```
-//!
-//! A file without `kind` is a Linux seat: the seats before the Windows seats had none. A
-//! file without `remote` takes the remote of the strangers (`remote_of`). A file without
-//! `holder` holds no lease of the pool `readwyn-strangers`: a Windows seat, or a seat
-//! before the pool.
+//! `tools/readwyn-windows strangers seat` writes this file too, for a Windows seat.
 
 use std::path::PathBuf;
 
@@ -20,12 +6,9 @@ use serde_json::{Value, json};
 
 use crate::incus::Result;
 
-/// The system of the VM of a seat, which decides how an action reaches its screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// `xdotool` in the X11 session of a Linux VM.
     Linux,
-    /// `ryn-win-session do` in the desktop session of a Windows VM of the pool.
     Windows,
 }
 
@@ -44,13 +27,11 @@ pub struct SeatFile {
     pub vm: String,
     pub remote: Option<String>,
     pub out: PathBuf,
-    /// The holder of the lease of a Linux seat: a folder of `.strangers/holders/`.
     pub holder: Option<String>,
     pub freed: bool,
 }
 
 impl SeatFile {
-    /// The JSON of the file.
     pub fn to_json(&self) -> Value {
         let mut value = json!({
             "kind": self.kind.name(),
@@ -70,7 +51,6 @@ impl SeatFile {
     }
 }
 
-/// The seat of the bytes of a seat file.
 pub fn parse(bytes: &[u8]) -> Result<SeatFile> {
     let value: Value =
         serde_json::from_slice(bytes).map_err(|e| format!("the seat file is not JSON: {e}"))?;

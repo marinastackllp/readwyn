@@ -1,9 +1,3 @@
-//! The baked light: bounces, colour bleeding, corners,
-//! contact shadows, the cache, and determinism. Offscreen renders open no window, so these
-//! tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     BookInstance, Camera, Frame, Image, LightBake, LightStatus, Material, Mesh, MovedBook,
     Renderer, Scene, Settings,
@@ -158,8 +152,6 @@ fn the_share_of_the_indirect_light_scales_the_bounces_only() {
     );
 }
 
-/// An emissive panel lights the floor in the bake, unless its `bake_emission` is 0 (the glow
-/// under a shade, whose light a lamp of the scene gives).
 #[test]
 fn a_glow_without_bake_emission_lights_nothing() {
     let camera = top_camera();
@@ -349,9 +341,6 @@ fn a_book_darkens_the_shelf_at_its_foot() {
     );
 }
 
-/// A post of 3 cm on a light-mapped floor in the sun casts a crisp shadow with the baked
-/// light: the shadow map gives the visibility of the sun where it covers the surface, not
-/// the texels of the light map (12.5 cm here), which miss the post.
 #[test]
 fn a_thin_post_casts_a_sun_shadow_on_a_baked_floor() {
     let scene = Scene {
@@ -414,8 +403,6 @@ fn a_thin_post_casts_a_sun_shadow_on_a_baked_floor() {
     );
 }
 
-/// The edge of a sun patch is a soft ramp, not the stair steps of the texels of the shadow
-/// map: a roof edge at 30° to the texels of a coarse map (4 cm), seen from above.
 #[test]
 fn the_edge_of_a_sun_shadow_has_no_steps() {
     let (s, c) = 0.5f32.sin_cos();
@@ -498,9 +485,6 @@ fn the_edge_of_a_sun_shadow_has_no_steps() {
     assert!(worst < 0.08 * (hi - lo), "a step of {worst} in {}", hi - lo);
 }
 
-/// A probe-lit object in the shadow of a roof stays in the shadow when the adaptive quality
-/// turns the shadows off: the shadows off save the filter, not the shadow of the sun (a
-/// steel bookend inside a bay drew white in the frames with the shadows off).
 #[test]
 fn a_probe_lit_object_in_the_shade_stays_in_the_shade_without_the_shadow_filter() {
     let mut cube = Mesh::cuboid([0.0, 0.15, 0.0], [0.3, 0.3, 0.3], 1);
@@ -623,10 +607,6 @@ fn two_rooms_with_wall(lamp_z: f32, wall: f32) -> Scene {
     }
 }
 
-/// The lamps of a frame add their highlights without a shadow. A lamp behind a wall must
-/// not put its highlight on the floor of the room in front of the wall: a bright strip
-/// along the foot of a wall at dusk read as a light leak. The baked light shows that the
-/// lamp does not reach the floor.
 #[test]
 fn a_lamp_behind_a_wall_puts_no_highlight_on_the_floor_in_front_of_it() {
     let camera = Camera {
@@ -656,10 +636,6 @@ fn a_lamp_behind_a_wall_puts_no_highlight_on_the_floor_in_front_of_it() {
     );
 }
 
-/// The floor runs under the wall between a lit room and a dark one, in one chart of the
-/// light map. The texels under the wall lie inside a solid, and the bake fills them from
-/// the texels around them. The floor at the foot of the wall in the dark room must stay
-/// dark: a fill from the lit side drew a bright strip along the foot of a wall at dusk.
 #[test]
 fn the_light_of_a_lit_room_does_not_leak_under_the_wall_into_a_dark_room() {
     let camera = Camera {
@@ -705,8 +681,6 @@ fn table_scene() -> Scene {
     }
 }
 
-/// A grey hardcover of 0.24 × 0.16 m lying closed on the top of [`table_scene`] with its
-/// middle at (x, z): its front cover (+x) up, its head (+y) to -z, its spine (+z) to -x.
 fn lying_book(x: f32, z: f32) -> BookInstance {
     BookInstance {
         position: [x, 0.75 + 0.015 + 0.0015, z],
@@ -750,11 +724,6 @@ fn render_moved_with(
     image
 }
 
-/// A book that lies on a table takes the light of the table under it:
-/// where the pool of a lamp ends on the table, it ends on the book too,
-/// and the book in the pool is as bright as the table in the pool. The probes, 0.5 m
-/// apart, gave the book one even light: at dusk a cover under a lamp came out washed out,
-/// and another in the dark between two lamps.
 #[test]
 fn a_book_lying_on_a_table_takes_the_light_of_the_table_under_it() {
     use ryn_render3d::{Lamp, LampKind};
@@ -814,10 +783,6 @@ fn a_book_lying_on_a_table_takes_the_light_of_the_table_under_it() {
     );
 }
 
-/// A post on the table, and the sun from +x at 45°: the shadow of the post lies along -x
-/// on the top, over a book that lies there. Without the shadow filter (the lowest levels of
-/// the adaptive quality) the table takes the soft visibility of the bake: the book must
-/// take it too, not a hard dark shadow of the shadow map.
 #[test]
 fn a_book_lying_in_the_sun_has_the_shadows_of_the_table_under_it() {
     let mut scene = table_scene();
@@ -858,8 +823,6 @@ fn a_book_lying_in_the_sun_has_the_shadows_of_the_table_under_it() {
         quick(),
         "lying-sun-off",
     );
-    // The darkest share of the light across the shadow, on the book (x = 0.05) and on the
-    // table beyond the book (x = 0.15): 1 is no shadow.
     let darkest = |x: f32, y: f32| {
         let lit = lum(at(&image, &camera, [x, y, 0.1]));
         (-12..=12)
@@ -868,8 +831,6 @@ fn a_book_lying_in_the_sun_has_the_shadows_of_the_table_under_it() {
     };
     let book = darkest(0.05, 0.7815);
     let table = darkest(0.15, 0.75);
-    // The edges of the pages at the tail (+z, toward the camera) see the sunlit top in
-    // front of them: paper in the shade, not a dark band.
     let edge = lum(at(&image, &camera, [-0.03, 0.766, 0.1205]));
     let cover = lum(at(&image, &camera, [-0.03, 0.7815, 0.1]));
     eprintln!("the edges of the pages {edge}, the cover {cover}");
@@ -884,9 +845,6 @@ fn a_book_lying_in_the_sun_has_the_shadows_of_the_table_under_it() {
     );
 }
 
-/// The sun shadow on a book in the hand matches the softness of the light of the room:
-/// without the shadow filter (the room takes the soft visibility of the bake), it is not
-/// sharper than with the soft filter.
 #[test]
 fn the_sun_shadow_on_a_book_in_the_hand_is_soft_without_the_shadow_filter() {
     let mut scene = table_scene();
@@ -951,9 +909,6 @@ fn the_sun_shadow_on_a_book_in_the_hand_is_soft_without_the_shadow_filter() {
     );
 }
 
-/// A flat thing on a wall does not darken the wall around it, also where a texel of the light
-/// map is as wide as in the largest halls: the texels behind it, which no eye sees, take the
-/// light of the wall beside them. Without this, a dark halo stood around the pictures.
 #[test]
 fn a_picture_on_a_wall_has_no_dark_halo_in_a_coarse_light_map() {
     let camera = Camera {
@@ -977,9 +932,6 @@ fn a_picture_on_a_wall_has_no_dark_halo_in_a_coarse_light_map() {
     }
 }
 
-/// The thin faces of a dark room stay dark: at the edge of a far, thin face, the middle of a
-/// pixel lies outside the face, and the light map there is that of another face, here of the
-/// bright outer side of the room. Without the rule, bright dots stood along a dark rail.
 #[test]
 fn a_thin_face_takes_no_light_from_its_neighbours_in_the_light_map() {
     let mut room = Mesh::cuboid([0.0, -0.1, 0.0], [4.4, 0.2, 14.4], 0);

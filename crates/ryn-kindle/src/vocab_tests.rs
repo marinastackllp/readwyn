@@ -34,7 +34,6 @@ fn words_come_with_the_book_and_time_of_their_first_lookup() {
     assert_eq!(words.len(), 2);
     assert_eq!(words[0].text, "sere");
     assert_eq!(words[0].created, Some(Timestamp(100)));
-    // The book of `sere` is not on the device: no book.
     assert_eq!(words[0].book_key(), None);
     assert_eq!(words[1].text, "perfunctory");
     assert_eq!(words[1].created, Some(Timestamp(250)));
@@ -50,8 +49,6 @@ fn a_kindle_without_the_vocabulary_builder_has_no_words() {
     assert_eq!(device.read_words().unwrap(), None);
 }
 
-/// A mount reached through a linked folder above the device (`/var` on macOS is a link to
-/// `/private/var`): nothing on the device is a link, so the words come from it.
 #[cfg(unix)]
 #[test]
 fn the_words_of_a_kindle_reached_through_a_linked_folder_come_from_it() {

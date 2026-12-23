@@ -1,9 +1,5 @@
-//! A PDF document: its objects, its trailer, its page tree, and stream decoding.
-//!
-//! The reader does not trust the cross-reference table. It scans the file for
-//! `N G obj` headers and `trailer` dictionaries, and reads the objects inside object
-//! streams. This also reads files with a damaged or missing cross-reference table. If
-//! an object is defined twice, the later definition wins, as in an incremental update.
+//! The reader does not trust the cross-reference table: it scans the file for `N G obj` headers and
+//! `trailer` dictionaries. This also reads files with a damaged or missing table.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -15,77 +11,44 @@ use parking_lot::Mutex;
 use super::object::{Dict, Lexer, Object, Stream, Token, is_regular, is_whitespace};
 use crate::FormatError;
 
-/// The largest decoded stream that the reader accepts. Each filter that can make its
-/// output larger than its input (Flate, LZW, run length, ASCII85, and the predictors)
-/// stops with an error at this size.
+/// The largest decoded stream that the reader accepts.
 pub(crate) const MAX_STREAM_SIZE: u64 = 256 * 1024 * 1024;
-/// The bytes that the objects of all object streams of one document may take in their
-/// decoded data, together. Each object stream also gives at most as many bytes of
-/// objects as its decoded data holds, so that entries that point at one offset do not
-/// copy one object many times. Real object streams hold small dictionaries: the largest
-/// PDF of `corpus/` is 18 MB as a whole file.
+/// The bytes that the objects of all object streams of one document may take in their decoded data,
+/// together.
 const MAX_OBJECT_STREAM_BYTES: usize = 512 * 1024 * 1024;
-/// The bytes that the filters of all object streams of one document give together, at
-/// the load: 256 MiB. An object stream that gives no object (`/N` of 0 or less) does not
-/// decode. Each decoded byte costs time also when no object reads it, so a file of many
-/// small object streams that each inflate to `MAX_STREAM_SIZE` must not inflate each of
-/// them: 400 of them took 100 GB of inflation before the first page. The object streams
-/// of a real file decode to some megabytes; the largest PDF of `corpus/` has 18 MB.
+/// The bytes that the filters of all object streams of one document give together. Each decoded
+/// byte costs time, also if no object reads it.
 const MAX_OBJECT_STREAM_DECODED: u64 = 256 * 1024 * 1024;
-/// A dictionary of more keys than this gets an index of its keys for
-/// [`Document::entry`]. A smaller dictionary is searched key by key: a real resource
-/// dictionary names a few fonts and images.
+/// A dictionary of more keys than this gets an index of its keys for [`Document::entry`].
 const MAX_SCANNED_KEYS: usize = 32;
-/// The object scan of [`Document::load`] first parses each object only up to the next
-/// object header or `trailer` keyword. If that fails, it parses again without that end,
-/// for an object whose string holds such a keyword. The second parses that fail may
-/// read this many times the size of the file together, and at least
-/// `MIN_RETRY_SCAN` bytes: unterminated strings after many `obj` keywords then cannot
-/// make the scan quadratic.
+/// The second parses that fail may read this many times the size of the file together: unterminated
+/// strings after many `obj` keywords must not make the scan quadratic.
 const RETRY_SCAN_FACTOR: usize = 4;
-/// The smallest budget of the second parses of the object scan: 16 MiB. Only second
-/// parses that fail take from it; a second parse that succeeds reads its object once.
 const MIN_RETRY_SCAN: usize = 16 * 1024 * 1024;
-/// The bytes before an object header or a `trailer` keyword that the object scan of
-/// [`Document::load`] reads to find a comment mark on the same line: 256. A header
-/// after a `%` on its line is a part of a comment, not an object. A line of real
-/// files holds one header and a few keywords; the bound keeps the check of many
-/// headers on one long line linear.
+/// The bytes before a keyword that the object scan reads to find a `%` on its line. The bound keeps
+/// the check of many headers on one long line linear.
 const MAX_COMMENT_LOOKBACK: usize = 256;
-/// The bytes of zeros that a PNG predictor may add to pad a short last row to a whole
-/// row, beyond twice the input: 64 KiB. Real streams lose at most a few bytes of their
-/// last row. Without this bound, a row of 256 MiB (`/Columns` of 2^24) padded from one
-/// byte of input made 256 MiB of output and 768 MiB of buffers from an object of about
-/// 100 bytes.
+/// The zeros that a PNG predictor may add to a short last row, beyond twice the input. Without it,
+/// one byte of input with `/Columns` of 2^24 makes 256 MiB.
 const MAX_PREDICTOR_PADDING: usize = 64 * 1024;
-/// The deepest node of the page tree that the walk of the pages reads. A node below this
-/// depth is left out, with its pages. The walk is a recursion, and a recursion stays under
-/// a depth limit (`docs/information/security.md`, "A parser: limits, memory, and time").
+/// The deepest node of the page tree that the walk reads: the walk is a recursion.
 const MAX_PAGE_TREE_DEPTH: usize = 64;
 
 pub struct Document {
     objects: HashMap<u32, Object>,
-    /// The `Root`, `Info`, and `Encrypt` entries of the last trailer that has them.
     trailer: Dict,
-    /// The index of the keys of each large dictionary that [`Document::entry`] searched:
-    /// the position of the first entry of each key. The key is the address of the
-    /// dictionary, the address of its entries, and their count. The document does not
-    /// change after the load, so an address names one dictionary.
+    /// By the address of the dictionary, the address of its entries, and their count. The document
+    /// does not change after the load, so an address names one dictionary.
     key_indexes: Mutex<HashMap<(usize, usize, usize), Arc<KeyIndex>>>,
 }
 
-/// The position of the first entry of each key of a dictionary.
 type KeyIndex = HashMap<Vec<u8>, usize>;
 
-/// A page and the resources that it inherits from its ancestors.
 pub struct Page<'d> {
     pub dict: &'d Dict,
     pub resources: Option<&'d Dict>,
     pub id: Option<u32>,
-    /// The visible area of the page: the crop box, else the media box, as
-    /// `[x0, y0, x1, y1]` with `x0 < x1` and `y0 < y1`.
     pub area: Option<[f64; 4]>,
-    /// The rotation of the page, clockwise in degrees: 0, 90, 180, or 270.
     pub rotate: i64,
 }
 
@@ -97,11 +60,8 @@ struct Inherited<'d> {
     rotate: Option<i64>,
 }
 
-/// What the walk of the page tree read, by address in the document: each node and each
-/// `Kids` array is walked once. A direct dictionary has no object number, and nodes that
-/// share their `Kids` array would else double the walk at each level: 2^64 visits for a
-/// tree of three direct nodes. Two sets, because a direct node can
-/// have the address of the array that holds it.
+/// By address, because a direct dictionary has no object number. Two sets, because a direct node
+/// can have the address of the array that holds it.
 #[derive(Default)]
 struct Visited {
     nodes: HashSet<usize>,
@@ -123,12 +83,10 @@ fn too_large() -> FormatError {
 // Not UI text: an error of the reader of the file format, for developers.
 const ENCRYPTED: &str = "encrypted PDF";
 
-/// True if `error` is the error of a document with an `Encrypt` entry.
 pub(super) fn is_encrypted_error(error: &FormatError) -> bool {
     matches!(error, FormatError::Unsupported(message) if message == ENCRYPTED)
 }
 
-/// True if `error` is the error of a filter that stopped at its room: it gave all of it.
 fn is_too_large(error: &FormatError) -> bool {
     matches!(error, FormatError::Unsupported(message) if message.starts_with(TOO_LARGE))
 }
@@ -157,15 +115,12 @@ fn find(data: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     None
 }
 
-/// Returns true if a keyword at `start..end` stands alone (not inside a longer word).
 fn is_standalone(data: &[u8], start: usize, end: usize) -> bool {
     (start == 0 || !is_regular(data[start - 1])) && data.get(end).is_none_or(|&b| !is_regular(b))
 }
 
-/// Returns true if the byte at `at` is a part of a comment: a `%` outside a string
-/// comes before it on its line. The check reads back at most `MAX_COMMENT_LOOKBACK`
-/// bytes, and starts after the last `endstream` or `endobj` keyword of the line, so
-/// that the bytes of a stream without an end of line do not count.
+/// The check starts after the last `endstream` or `endobj` of the line: the bytes of a stream
+/// without an end of line do not count.
 fn in_comment(data: &[u8], at: usize) -> bool {
     let from = at.saturating_sub(MAX_COMMENT_LOOKBACK);
     let Some(before) = data.get(from..at) else {
@@ -175,8 +130,6 @@ fn in_comment(data: &[u8], at: usize) -> bool {
         .iter()
         .rposition(|&b| b == b'\n' || b == b'\r')
         .map_or(0, |p| p + 1);
-    // Most lines have no `%`: they need no search for the keywords. A file of 300,000
-    // headers on one line made each header read its 256 bytes back three times.
     if !before[line..].contains(&b'%') {
         return false;
     }
@@ -210,8 +163,6 @@ fn in_comment(data: &[u8], at: usize) -> bool {
     false
 }
 
-/// Reads the object number before an `obj` keyword at `at`: `<id> <generation> obj`.
-/// A header in a comment has no number.
 fn object_number_before(data: &[u8], at: usize) -> Option<u32> {
     let mut i = at;
     let skip = |i: &mut usize, test: fn(u8) -> bool| -> usize {
@@ -238,15 +189,9 @@ fn object_number_before(data: &[u8], at: usize) -> Option<u32> {
     std::str::from_utf8(&data[i..id_end]).ok()?.parse().ok()
 }
 
-/// Finds the ends of the first parse of the object scan: the next object header
-/// (`N G obj`) and the next `trailer` keyword. The scan asks with growing positions, so
-/// each search starts after the last result, and all searches together read the file
-/// about once.
 struct Boundaries<'a> {
     data: &'a [u8],
-    /// The position of the last search, and the header that it found.
     header: Option<(usize, Option<usize>)>,
-    /// The position of the last search, and the `trailer` keyword that it found.
     trailer: Option<(usize, Option<usize>)>,
 }
 
@@ -266,8 +211,6 @@ impl<'a> Boundaries<'a> {
         }
     }
 
-    /// The position of the `obj` keyword of the next object header at or after
-    /// `from`, or the end of the data.
     fn next_header(&mut self, from: usize) -> usize {
         if Self::is_stale(self.header, from) {
             let data = self.data;
@@ -285,8 +228,6 @@ impl<'a> Boundaries<'a> {
             .unwrap_or(self.data.len())
     }
 
-    /// The position of the next standalone `trailer` keyword at or after `from`, or
-    /// the end of the data.
     fn next_trailer(&mut self, from: usize) -> usize {
         if Self::is_stale(self.trailer, from) {
             let data = self.data;
@@ -305,10 +246,6 @@ impl<'a> Boundaries<'a> {
     }
 }
 
-/// Parses with `parse` from `start` up to `limit` first. If that fails before the end
-/// of the data, parses again up to the end of the data, while `retry_budget` lasts. A
-/// second parse that fails takes the bytes that it read from `retry_budget`. A parse
-/// returns the result and the position after it, or the position where it failed.
 fn parse_bounded<T>(
     data: &[u8],
     start: usize,
@@ -331,8 +268,6 @@ fn parse_bounded<T>(
     }
 }
 
-/// Parses the dictionary of a `trailer` keyword that ends before `start`, up to
-/// `limit`.
 fn parse_trailer(data: &[u8], start: usize, limit: usize) -> Result<(Dict, usize), usize> {
     let mut lexer = Lexer::new(&data[..limit], start);
     match lexer.parse_object() {
@@ -346,15 +281,12 @@ impl Document {
         Document::load_within(data, MAX_OBJECT_STREAM_DECODED)
     }
 
-    /// Loads a document whose object streams may decode to `object_stream_budget` bytes
-    /// together.
     fn load_within(data: &[u8], object_stream_budget: u64) -> Result<Document, FormatError> {
         if !super::has_header(data) {
             // Not UI text: an error of the reader of the file format, for developers.
             return Err(malformed("no %PDF header"));
         }
         let mut objects: HashMap<u32, Object> = HashMap::new();
-        // The file position of the definition of each number that `objects` keeps.
         let mut positions: HashMap<u32, usize> = HashMap::new();
         let mut object_streams: Vec<u32> = Vec::new();
         let mut trailers: Vec<Dict> = Vec::new();
@@ -433,11 +365,9 @@ impl Document {
         }
         let mut document = Document::new(objects, trailer);
 
-        // Objects in object streams. The position of an object in an object stream is
-        // the position of its object stream. Of two definitions of a number, the one
-        // later in the file wins, whether it is a direct object or in an object stream,
-        // as in an incremental update. Inside one object stream, the first entry of a
-        // number wins.
+        // Of two definitions of a number, the one later in the file wins, as in an incremental
+        // update: an object has the position of its object stream. Inside one object stream, the
+        // first entry wins.
         let mut compressed: HashMap<u32, (usize, Object)> = HashMap::new();
         let mut left = MAX_OBJECT_STREAM_BYTES;
         let mut decode_left = object_stream_budget;
@@ -477,12 +407,6 @@ impl Document {
         Ok(document)
     }
 
-    /// Reads the objects of an object stream into `out`. A number that `out` already
-    /// has is skipped, so the first entry of a number wins. The objects
-    /// read at most as many bytes as the decoded data holds, and at most `left` bytes;
-    /// `left` goes down by the bytes that they read. The filters of the stream give at
-    /// most `decode_left` bytes; `decode_left` goes down by the bytes that they gave. A
-    /// stream whose `/N` gives no object does not decode.
     fn read_object_stream(
         &self,
         stream: &Stream,
@@ -539,8 +463,6 @@ impl Document {
             let Some(start) = first.checked_add(offset).filter(|&s| s < data.len()) else {
                 continue;
             };
-            // An object that would read past the budget fails at its end, and the
-            // reading stops.
             let limit = start.saturating_add(budget).min(data.len());
             let mut lexer = Lexer::new(&data[..limit], start);
             let result = lexer.parse_object();
@@ -556,7 +478,6 @@ impl Document {
         *left -= budget_at_start - budget;
     }
 
-    /// Follows references. A missing object resolves to `null`.
     pub fn resolve<'d>(&'d self, mut object: &'d Object) -> &'d Object {
         for _ in 0..32 {
             match object {
@@ -570,8 +491,6 @@ impl Document {
         &Object::Null
     }
 
-    /// The object with this number, with references resolved. A missing object is
-    /// `null`.
     pub fn object(&self, id: u32) -> &Object {
         match self.objects.get(&id) {
             Some(object) => self.resolve(object),
@@ -584,7 +503,6 @@ impl Document {
         (*value != Object::Null).then_some(value)
     }
 
-    /// A document of these objects and this trailer.
     fn new(objects: HashMap<u32, Object>, trailer: Dict) -> Document {
         Document {
             objects,
@@ -593,11 +511,7 @@ impl Document {
         }
     }
 
-    /// The entry `key` of `dict`, unresolved, as [`Dict::get`] gives it: the first entry
-    /// of the key. `dict` must be a dictionary of this document. A dictionary of more
-    /// than [`MAX_SCANNED_KEYS`] keys gets an index of its keys at its first search, so
-    /// that each later search takes constant time: a content stream can name a resource
-    /// of a dictionary of 200,000 keys a million times.
+    /// `dict` must be a dictionary of this document.
     pub(super) fn entry<'d>(&'d self, dict: &'d Dict, key: &[u8]) -> Option<&'d Object> {
         if dict.0.len() <= MAX_SCANNED_KEYS {
             return dict.get(key);
@@ -615,8 +529,6 @@ impl Document {
                 for (position, (name, _)) in dict.0.iter().enumerate() {
                     index.entry(name.clone()).or_insert(position);
                 }
-                // Another thread can make the same index at the same time: the first
-                // copy stays.
                 self.key_indexes
                     .lock()
                     .entry(address)
@@ -635,8 +547,6 @@ impl Document {
         self.get(&self.trailer, key).and_then(Object::as_dict)
     }
 
-    /// Returns the document catalog. Without a trailer `Root`, the last object of type
-    /// `Catalog` is the catalog.
     pub fn catalog(&self) -> Option<&Dict> {
         self.trailer_dict(b"Root").or_else(|| {
             let mut ids: Vec<&u32> = self.objects.keys().collect();
@@ -652,8 +562,6 @@ impl Document {
         self.trailer_dict(b"Info")
     }
 
-    /// Returns the pages in page-tree order. Without a usable page tree, the pages are
-    /// all objects of type `Page`, in object number order.
     pub fn pages(&self) -> Vec<Page<'_>> {
         let mut pages = Vec::new();
         if let Some(root) = self.catalog().and_then(|c| c.get(b"Pages")) {
@@ -721,7 +629,6 @@ impl Document {
     fn page<'d>(&'d self, dict: &'d Dict, id: Option<u32>, inherited: Inherited<'d>) -> Page<'d> {
         let media = self.rectangle(inherited.media_box);
         let crop = self.rectangle(inherited.crop_box);
-        // The crop box is clipped to the media box.
         let area = match (crop, media) {
             (Some(c), Some(m)) => {
                 let r = [
@@ -799,24 +706,14 @@ impl Document {
         }
     }
 
-    /// The first image filter of a stream, by its full name: the filter of
-    /// [`Decoded::image_filter`], without a decode of the data before it.
     pub(super) fn image_filter(&self, dict: &Dict) -> Result<Option<&'static [u8]>, FormatError> {
         Ok(self.filters(dict)?.into_iter().find_map(image_filter_name))
     }
 
-    /// Decodes the data of a stream. Supports FlateDecode, LZWDecode (both with
-    /// predictors), ASCIIHexDecode, ASCII85Decode, and RunLengthDecode. An image filter
-    /// (DCTDecode, JPXDecode, CCITTFaxDecode, JBIG2Decode) is an error here: see
-    /// [`Document::decode_stream_parts`].
     pub fn decode_stream(&self, stream: &Stream) -> Result<Vec<u8>, FormatError> {
         self.decode_stream_within(stream, MAX_STREAM_SIZE, &mut 0)
     }
 
-    /// Decodes the data of a stream as [`Document::decode_stream`] does, with at most
-    /// `limit` bytes (and at most [`MAX_STREAM_SIZE`]) of output over all filters of the
-    /// chain. For a stream of which the reader needs only a few bytes. `spent` is as in
-    /// [`Document::decode_chain_adding`].
     pub(super) fn decode_stream_within(
         &self,
         stream: &Stream,
@@ -834,22 +731,15 @@ impl Document {
         }
     }
 
-    /// Decodes the data of a stream up to the first image filter. The result holds the
-    /// data before that filter, and the filter with its parameters. The outputs of all
-    /// filters of the chain together are at most [`MAX_STREAM_SIZE`] bytes, else the
-    /// result is an error: a chain of filters must not decode the limit at each step.
     pub fn decode_stream_parts(&self, stream: &Stream) -> Result<Decoded, FormatError> {
         self.decode_chain(stream, MAX_STREAM_SIZE)
     }
 
-    /// Decodes the data of a stream up to the first image filter, with at most `limit`
-    /// bytes of output over all filters of the chain.
     fn decode_chain(&self, stream: &Stream, limit: u64) -> Result<Decoded, FormatError> {
         self.decode_chain_counted(stream, limit, &mut 0)
     }
 
-    /// Decodes as [`Document::decode_chain`] does, with at most [`MAX_STREAM_SIZE`] bytes,
-    /// and adds the bytes that the filters gave to `spent`, also on an error.
+    /// `spent` grows also on an error.
     pub(super) fn decode_chain_adding(
         &self,
         stream: &Stream,
@@ -862,9 +752,7 @@ impl Document {
         decoded
     }
 
-    /// Decodes as [`Document::decode_chain`] does. `spent` gets the bytes that the filters
-    /// gave together, also on an error: a filter that stopped at its room gave all of it,
-    /// so `spent` is then `limit`.
+    /// `spent` gets the bytes that all filters of the chain gave together, also on an error.
     fn decode_chain_counted(
         &self,
         stream: &Stream,
@@ -882,12 +770,9 @@ impl Document {
             None => Vec::new(),
         };
         let mut data = stream.data.clone();
-        // `spent`: the bytes that the filters of the chain gave so far, never more than
-        // `limit`.
         for (index, filter) in filters.iter().enumerate() {
             let params = params.get(index).copied().flatten();
             let room = limit.saturating_sub(*spent);
-            // What the filter gave counts also if its predictor then fails.
             let mut given = 0;
             let predict = |out: Vec<u8>| {
                 given = u64::try_from(out.len()).unwrap_or(u64::MAX);
@@ -902,7 +787,6 @@ impl Document {
                         .unwrap_or(1);
                     lzw_decode(&data, early != 0, room).and_then(predict)
                 }
-                // The output is at most about half of the input; the check below counts it.
                 b"ASCIIHexDecode" | b"AHx" => Ok(ascii_hex_decode(&data)),
                 b"ASCII85Decode" | b"A85" => ascii85_decode(&data, room),
                 b"RunLengthDecode" | b"RL" => run_length_decode(&data, room),
@@ -942,7 +826,6 @@ impl Document {
         })
     }
 
-    /// Undoes the PNG or TIFF predictor of FlateDecode or LZWDecode data.
     fn predict(&self, params: Option<&Dict>, data: Vec<u8>) -> Result<Vec<u8>, FormatError> {
         let Some(params) = params else {
             return Ok(data);
@@ -963,7 +846,6 @@ impl Document {
     }
 }
 
-/// The full name of an image filter; `None` for another filter.
 fn image_filter_name(filter: &[u8]) -> Option<&'static [u8]> {
     match filter {
         b"DCTDecode" | b"DCT" => Some(b"DCTDecode"),
@@ -974,19 +856,11 @@ fn image_filter_name(filter: &[u8]) -> Option<&'static [u8]> {
     }
 }
 
-/// Stream data decoded up to an image filter.
 pub struct Decoded {
     pub data: Vec<u8>,
-    /// The image filter that is still to apply, and its parameters.
     pub image_filter: Option<(Vec<u8>, Option<Dict>)>,
 }
 
-/// Undoes a predictor: 2 is the TIFF predictor, 10 to 15 are the PNG predictors (each
-/// row then starts with its own predictor byte). If a row or the output would be larger
-/// than [`MAX_STREAM_SIZE`], the result is an error. A PNG predictor pads a short last
-/// row to a whole row only if the output then stays within twice the input and
-/// [`MAX_PREDICTOR_PADDING`]; else the last row keeps only the bytes that it has. The
-/// output is then always O(input), also for a huge row from a few bytes.
 pub fn unpredict(
     predictor: i64,
     colors: usize,
@@ -1033,16 +907,14 @@ pub fn unpredict(
     if exceeds_cap(row) || exceeds_cap(rows.saturating_mul(row)) {
         return Err(too_large());
     }
-    // With two rows or more, the first row is whole, so the padding of the last row is
-    // smaller than the input. Only a single short row can ask for much more.
     let pad = rows.saturating_mul(row)
         <= data
             .len()
             .saturating_mul(2)
             .saturating_add(MAX_PREDICTOR_PADDING);
     let mut out = Vec::with_capacity(data.len());
-    // The row above the first row is all zeros; a missing byte of `previous` is zero, so
-    // that no buffer of a whole row is allocated before the data shows a whole row.
+    // A missing byte is zero: no buffer of a whole row is allocated before the data shows a whole
+    // row.
     let mut previous: Vec<u8> = Vec::new();
     for chunk in data.chunks(row + 1) {
         let kind = chunk[0];
@@ -1089,8 +961,6 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
     }
 }
 
-/// Decodes LZW data with 9- to 12-bit codes, as PDF defines it. An output of more than
-/// `limit` bytes (at most [`MAX_STREAM_SIZE`]) is an error.
 fn lzw_decode(data: &[u8], early_change: bool, limit: u64) -> Result<Vec<u8>, FormatError> {
     let limit = limit.min(MAX_STREAM_SIZE);
     let mut out = Vec::new();
@@ -1152,8 +1022,6 @@ fn lzw_decode(data: &[u8], early_change: bool, limit: u64) -> Result<Vec<u8>, Fo
     Ok(out)
 }
 
-/// Decodes run-length data. An output of more than `limit` bytes (at most
-/// [`MAX_STREAM_SIZE`]) is an error.
 fn run_length_decode(data: &[u8], limit: u64) -> Result<Vec<u8>, FormatError> {
     let limit = limit.min(MAX_STREAM_SIZE);
     let mut out = Vec::new();
@@ -1187,9 +1055,7 @@ fn run_length_decode(data: &[u8], limit: u64) -> Result<Vec<u8>, FormatError> {
     Ok(out)
 }
 
-/// Parses an indirect object that starts after its `obj` keyword. The object itself
-/// must end before `limit`; the data of a stream may go on after it. Returns the object
-/// and the position after it, or the position where the parse failed.
+/// The object must end before `limit`; the data of a stream may go on after it.
 fn parse_indirect_object(
     data: &[u8],
     start: usize,
@@ -1249,14 +1115,12 @@ fn parse_indirect_object(
     Ok((Object::Stream(stream), next))
 }
 
-/// Reads at most `limit + 1` bytes, so that a caller sees an output over `limit`.
+/// One byte over `limit`, so that the caller sees an output that is too large.
 fn read_capped(reader: impl Read, out: &mut Vec<u8>, limit: u64) -> std::io::Result<usize> {
     reader.take(limit.saturating_add(1)).read_to_end(out)
 }
 
-/// Inflates zlib data. Falls back to raw deflate data. If the data breaks off, the
-/// bytes before the break are kept. An output of more than `limit` bytes (at most
-/// [`MAX_STREAM_SIZE`]) is an error.
+/// If the data breaks off, the bytes before the break are kept.
 fn inflate(data: &[u8], limit: u64) -> Result<Vec<u8>, FormatError> {
     let limit = limit.min(MAX_STREAM_SIZE);
     let mut out = Vec::new();
@@ -1296,8 +1160,6 @@ fn ascii_hex_decode(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Decodes ASCII85 data. An output of more than `limit` bytes (at most
-/// [`MAX_STREAM_SIZE`]) is an error.
 fn ascii85_decode(data: &[u8], limit: u64) -> Result<Vec<u8>, FormatError> {
     let limit = limit.min(MAX_STREAM_SIZE);
     let mut out = Vec::with_capacity(data.len() * 4 / 5);

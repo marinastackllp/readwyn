@@ -1,10 +1,4 @@
 #!/bin/bash
-# The detectors and the findings of the repair loop: tools/repair detect, list, show, task,
-# start, landed, failed, escalate, answer. tools/repair --help gives the commands. The
-# program is tools/repair-tool; .claude/skills/repair/SKILL.md gives the repair run.
-#
-# The program of this checkout runs. Its own target folder keeps it out of the lock of a
-# build that runs in the checkout.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"

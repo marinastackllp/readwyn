@@ -1,9 +1,3 @@
-//! The time zone of the computer, on every system: the Sync screen and the bookmarks give
-//! local times and days.
-//!
-//! This test sets `TZ` of its process, so it is the only test of its binary. Tokyo has no
-//! daylight saving time: its offset is 9 hours all year.
-
 use ryn_api::Timestamp;
 use ryn_ui::reader::bookmarks::date_text;
 
@@ -18,7 +12,6 @@ fn the_times_and_the_days_are_those_of_the_zone_of_the_computer() {
         "local_offset gives 0 outside macOS: the Sync screen says \"Today, 03:05\" for a \
          sync at 12:05 in Tokyo"
     );
-    // The evening of 15 June in Tokyo.
     let now = at("2026-06-15T11:00:00Z");
     assert_eq!(
         date_text(at("2026-06-15T01:00:00Z"), now),

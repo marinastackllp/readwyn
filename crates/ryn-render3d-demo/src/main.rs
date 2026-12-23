@@ -1,27 +1,4 @@
-//! A GPUI window that shows a small 3D room drawn by `ryn-render3d`, under a GPUI text
-//! label.
-//!
-//! Each frame, the view paints the next pixel buffer of a ring with
-//! `Window::paint_surface` and asks for the next animation frame. The Metal frame encoder of
-//! the window renders the scene into that pixel buffer, in the same command queue and
-//! before GPUI's own pass. The encoder logs the time between frames.
-//!
-//! The window opens only with `RENDER3D_DEMO_WINDOW=1`, so that a run on the host by
-//! mistake opens nothing: the window runs only in the VM
-//! (`docs/information/3d-library.md`, "Show the demo window in the macOS VM").
-//! `RENDER3D_DEMO_SECONDS=N` quits after N seconds and prints the frame times.
-//! `RENDER3D_DEMO_SKIP_3D=1` encodes no 3D work: the frame times of GPUI alone.
-//! `render3d-demo --offscreen OUT.png` renders the room without a window.
-//! `render3d-demo --bench W H [BOOKS]` renders frames of W × H without a window, one at a
-//! time. Without BOOKS, it renders 120 frames for each of four settings, and prints the GPU
-//! time of each setting: p50, p95, max, and the first frame. With BOOKS, the scene is a library
-//! of that many books with spine titles (`src/library.rs`), and the camera walks along a
-//! shelf.
-//! `render3d-demo --bake BOOKS` bakes the light of a library of that many books, day and
-//! dusk, and prints the time (`RYN_BAKE_LOG=1` prints the work of the bake,
-//! `RENDER3D_CACHE=DIR` uses a cache folder, `RENDER3D_SOFT=1` the software tracer).
-//! `render3d-demo --shots DIR` renders a library at 0.3 m, 1 m, and 3 m from its shelves,
-//! in daylight and at dusk, into PNG files.
+//! A GPUI window that shows a small 3D room drawn by `ryn-render3d`, under a GPUI text label.
 
 #[cfg(target_os = "macos")]
 mod library;
@@ -319,12 +296,10 @@ mod demo {
         renderer
             .set_spine_texts(texts, fonts(), SpineAtlasConfig::default())
             .expect("spine texts");
-        // The terracotta accent of Quire.
         renderer.set_accent([0.55, 0.16, 0.07]);
         renderer
     }
 
-    /// Renders the views of the visual check.
     fn shots(dir: &std::path::Path) {
         std::fs::create_dir_all(dir).expect("folder");
         let x = -0.45 + 0.03;
@@ -382,14 +357,11 @@ mod demo {
             ),
         ];
         for light in [Light::Day, Light::Dusk] {
-            // The sample room has one small window: a higher exposure gives the light of a
-            // room with more daylight.
             let settings = Settings {
                 exposure: if light == Light::Day { 1.7 } else { 1.2 },
                 ..Settings::default()
             };
             let mut renderer = library_renderer(1400, light, settings);
-            // Expose as a camera does: for the walls of the room.
             println!("light: {:?}", renderer.wait_for_light());
             if let Some(level) = renderer.light_level() {
                 let key = if light == Light::Day { 0.55 } else { 0.2 };

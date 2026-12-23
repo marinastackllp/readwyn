@@ -1,24 +1,5 @@
-//! Listening: a book read aloud from a place, sentence by sentence.
-//!
-//! - The voice gets one sentence, or one joined unit ([`crate::text::join_short`]), at a
-//!   time: in a text of two sentences, Pocket TTS can stop after the first one ("Hallo.")
-//!   and give silence for the rest. The example `make-samples` does the same.
-//! - A synthesis thread keeps about five pages ready ahead of the sentence that plays
-//!   ([`AHEAD_CHARS`]). It runs at low priority, so the UI stays smooth. It does not
-//!   convert the whole book first.
-//! - The audio of a sentence comes from the audiobook of the book if it has one, else
-//!   from the audio cache, else from the voice. New audio goes into the cache.
-//! - A feeder thread keeps the sentence that plays and the next one in the output, at
-//!   the speed of the listener. [`Narrator::state`] gives the sentence that plays, so the
-//!   reader highlights it and turns the page with it.
-//! - A new speed goes on from the place that played, stepped back to a quiet moment
-//!   (`quiet_before`). [`Narrator::seek`] and a start with [`Setup::word`] start at the
-//!   word of a place: the voice speaks the sentence from that word. The head of the
-//!   sentence at the cursor (`Head`) holds where its clip starts. A jump to another
-//!   place starts its sentence whole.
-//! - A sentence that the voice or the narration cannot speak is skipped with a note in the
-//!   log: it plays as a short silence. [`UNSPOKEN_IN_A_ROW`] sentences in a row that do
-//!   not speak fail listening.
+//! The voice gets one unit at a time: in a text of two sentences, Pocket TTS can stop after the
+//! first one and give silence for the rest.
 
 use ryn_text::text;
 use std::collections::HashMap;
@@ -39,41 +20,27 @@ use crate::text::{
     Sentence, audio_key, word_at, word_count, word_end_offset, word_offset, word_start,
 };
 
-/// The characters of text that the synthesis keeps ready ahead of the sentence that
-/// plays: about five pages.
-pub const AHEAD_CHARS: usize = 9_000;
+/// About five pages, as the manual says (site/content/help/listen-to-a-book.md).
+pub const AHEAD_SECONDS: f32 = 600.0;
 
-/// The sentences in a row that do not speak before listening and Create audiobook fail.
-/// One sentence that the voice or the narration cannot speak is skipped, with a note in
-/// the log. A voice that fails sentence after sentence speaks nothing: the error shows.
 pub const UNSPOKEN_IN_A_ROW: usize = 3;
 
-/// The pause after a sentence, after the last sentence of a paragraph, and after a
-/// heading, in seconds.
 pub const PAUSE_SENTENCE: f32 = 0.25;
 pub const PAUSE_PARAGRAPH: f32 = 0.55;
 pub const PAUSE_HEADING: f32 = 0.9;
 
-/// The seconds of speech for each character of text, before the voice has spoken: the
-/// estimate of the time left. Each sentence that the voice speaks corrects it.
 pub const SECONDS_PER_CHAR: f32 = 0.068;
 
-/// The weight of [`SECONDS_PER_CHAR`] in the estimate, in characters: about two
-/// sentences. One short sentence ("121.", which takes 0.4 s for each character) then
-/// hardly moves the estimate.
+/// So that one short sentence ("121.", 0.4 s for each character) hardly moves the estimate.
 const PRIOR_CHARS: f32 = 200.0;
 
-/// The characters that the voice speaks before its speed alone gives the time left, about
-/// six sentences. Until then the time left counts on [`SECONDS_PER_CHAR`]. On a long
-/// chapter that estimate moves by many minutes within seconds ("9 h 5 min", then "8 h 20
-/// min"), so a long time left waits ([`LONG_GUESS`]), and then counts on the speech alone.
+/// Before this, the time left of a long chapter moves by many minutes within seconds ("9 h 5 min",
+/// then "8 h 20 min").
 const MEASURED_CHARS: f32 = 600.0;
 
-/// The time left, in seconds, from which a guess waits for [`MEASURED_CHARS`]: half an
-/// hour. The error of a shorter guess is a minute or two.
+/// In seconds. The error of a shorter guess is a minute or two.
 const LONG_GUESS: f32 = 1800.0;
 
-/// The speech that the voice has made, for the estimate of the time left.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Spoken {
     seconds: f32,
@@ -86,9 +53,6 @@ impl Spoken {
         self.chars += chars as f32;
     }
 
-    /// The seconds for each character: all the speech so far, with [`SECONDS_PER_CHAR`]
-    /// for [`PRIOR_CHARS`] characters until the voice has spoken [`MEASURED_CHARS`], then
-    /// the speech alone.
     pub(crate) fn per_char(&self) -> f32 {
         if self.measured() {
             return self.seconds / self.chars;
@@ -96,14 +60,10 @@ impl Spoken {
         (self.seconds + SECONDS_PER_CHAR * PRIOR_CHARS) / (self.chars + PRIOR_CHARS)
     }
 
-    /// True once the voice has spoken [`MEASURED_CHARS`]: its speed gives the time left.
     pub(crate) fn measured(&self) -> bool {
         self.chars >= MEASURED_CHARS
     }
 
-    /// The time left in seconds (`seconds`, at speed 1) at `speed`. `None` for a long time
-    /// left ([`LONG_GUESS`]) while a part of it is a guess (`guessed`: a sentence without
-    /// audio yet) and the voice has not spoken enough to measure its speed.
     pub(crate) fn time_left(&self, seconds: f32, guessed: bool, speed: f32) -> Option<u32> {
         let left = seconds.max(0.0) / speed;
         if guessed && !self.measured() && left >= LONG_GUESS {
@@ -113,36 +73,27 @@ impl Spoken {
     }
 }
 
-/// The text of a book, chapter by chapter.
 pub trait Book: Send + Sync {
-    /// The sentences of chapter `chapter` (spine order). `None` after the last chapter.
+    /// `None` after the last chapter.
     fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String>;
 }
 
-/// The narration of a book with media overlays: the book's own audio for each sentence of
-/// [`Book::sentences`]. A sentence of a narrated book is one part of the narration (a `par`), so
-/// its clip plays whole and in order, with no pause after it: the recording has its own pauses.
-/// Back, Forward, a seek, and "Listen from here" move by parts.
+/// Each sentence of [`Book::sentences`] of a narrated book is one part of the narration (a `par`).
 pub trait Narration: Send + Sync {
-    /// The samples at [`RATE`] of the clip of sentence `index` of chapter `chapter`.
+    /// The samples are at [`RATE`].
     fn clip(&self, chapter: u32, index: usize) -> Result<Vec<f32>, String>;
 }
 
-/// Makes the voice. The synthesis thread calls it once, on its own thread.
 pub type Loader = Box<dyn FnOnce() -> Result<Box<dyn Synth>, TtsError> + Send>;
 
-/// The voice that reads the passages of one other language ([`Sentence::lang`]).
 pub struct OtherVoice {
     pub voice: String,
-    /// The audio stamp of its pack, for the keys of its audio.
     pub revision: String,
     pub mark: Mark,
-    /// The fewest words of a passage that it reads ([`crate::text::join_for_voices`]).
     pub min_words: usize,
     pub loader: Loader,
 }
 
-/// The identity of a voice in the keys and the tags of its audio.
 #[derive(Debug, Clone)]
 pub(crate) struct Speaker {
     pub(crate) voice: String,
@@ -150,15 +101,12 @@ pub(crate) struct Speaker {
     pub(crate) mark: Mark,
 }
 
-/// The voice of another language in [`Voices`].
 struct Other {
     speaker: Speaker,
     synth: Option<Box<dyn Synth>>,
     loader: Option<Loader>,
 }
 
-/// The voices of a run of listening or of Create audiobook: the voice of the book, and
-/// the voice of each other language ([`Setup::others`]), each made on its first sentence.
 pub(crate) struct Voices {
     synth: Option<Box<dyn Synth>>,
     loader: Option<Loader>,
@@ -189,14 +137,10 @@ impl Voices {
         }
     }
 
-    /// The voice of another language that reads a sentence of `lang`, if there is one.
-    /// `None`: the voice of the book reads it.
     pub(crate) fn speaker(&self, lang: Option<&str>) -> Option<&Speaker> {
         Some(&self.others.get(lang?)?.speaker)
     }
 
-    /// Makes the voice of the language `lang`, once. A voice that does not load leaves
-    /// the voices: the voice of the book reads its sentences. True: the voice is there.
     pub(crate) fn load(&mut self, lang: &str) -> bool {
         let Some(other) = self.others.get_mut(lang) else {
             return false;
@@ -223,9 +167,6 @@ impl Voices {
         }
     }
 
-    /// The voice that speaks a sentence of `lang`: the voice of that language after
-    /// [`Voices::load`], else the voice of the book, made on its first call. An error: the
-    /// voice of the book did not load.
     pub(crate) fn synth(&mut self, lang: Option<&str>) -> Result<&mut Box<dyn Synth>, String> {
         if let Some(other) = lang.and_then(|l| self.others.get_mut(l))
             && let Some(synth) = other.synth.as_mut()
@@ -245,14 +186,11 @@ impl Voices {
     }
 }
 
-/// What listening does now.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
-    /// The sentence to play is not ready yet.
     Preparing,
     Playing,
     Paused,
-    /// The book ended.
     Ended,
     Failed(String),
 }
@@ -260,52 +198,35 @@ pub enum Status {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NarratorState {
     pub status: Status,
-    /// The sentence that plays, or that plays next.
     pub sentence: Option<Sentence>,
-    /// An estimate of the seconds left in the chapter, at the speed.
     pub chapter_seconds_left: Option<u32>,
     pub speed: f32,
-    /// The word that plays: its canonical range in the chapter. An estimate.
     pub word: Option<Range<u32>>,
 }
 
-/// The place of a sentence: its chapter and its index in the chapter.
 type Pos = (u32, usize);
 
-/// Why a sentence has no audio.
 #[derive(Debug)]
 enum Unspoken {
-    /// The voice did not load: no sentence speaks.
     Voice(String),
-    /// The voice or the narration could not speak this sentence.
     Sentence(String),
 }
 
-/// Where the clip of the sentence at `pos` starts, if not at its first sample.
 #[derive(Debug, Clone, PartialEq)]
 struct Head {
     pos: Pos,
-    /// The samples (at [`RATE`]) of the audio of `pos` that the clip skips.
     samples: usize,
-    /// The text that the voice speaks for `pos`: the sentence from a word on. `None`:
-    /// the whole sentence.
     text: Option<String>,
 }
 
-/// The text that `head` wants spoken for `pos`. `None`: the whole sentence.
 fn head_text(head: Option<&Head>, pos: Pos) -> Option<&str> {
     head.filter(|h| h.pos == pos)
         .and_then(|h| h.text.as_deref())
 }
 
-/// The fewest words of a text that the voice speaks from a word on. A voice can say
-/// nothing, or a wrong word, for a text of a few words (Pocket TTS), so a place nearer
-/// the end of its sentence starts the whole sentence.
+/// A voice (Pocket TTS) can say nothing, or a wrong word, for a text of a few words.
 pub const MIN_HEAD_WORDS: usize = 4;
 
-/// The head of the sentence `sentence` at `pos` that starts at the word that holds
-/// `offset`. `None` for its first word, for an offset after it, and for a word with
-/// fewer than [`MIN_HEAD_WORDS`] words from it to the end.
 fn word_head(pos: Pos, sentence: &Sentence, offset: u32) -> Option<Head> {
     if offset >= sentence.end {
         return None;
@@ -319,34 +240,23 @@ fn word_head(pos: Pos, sentence: &Sentence, offset: u32) -> Option<Head> {
     })
 }
 
-/// Where listening starts and how it sounds.
 pub struct Setup {
     pub book: Arc<dyn Book>,
     pub chapter: u32,
-    /// The canonical offset in the chapter: listening starts at the sentence that holds
-    /// it, or the first one after it.
     pub offset: u32,
-    /// True: listening starts at the word that holds `offset`, not at the start of its
-    /// sentence.
     pub word: bool,
     pub voice: String,
-    /// The audio stamp of the pack (`catalog::Pack::audio_stamp`), for the keys of the
-    /// audio.
+    /// The audio stamp of the pack (`catalog::Pack::audio_stamp`).
     pub revision: String,
     pub mark: Mark,
     pub loader: Loader,
-    /// The voice of each other language that a ready voice reads, by its primary
-    /// language ("fr"). A passage of a language without an entry, or whose voice does not
-    /// load, is read by `voice`.
+    /// By the primary language ("fr").
     pub others: HashMap<String, OtherVoice>,
     pub cache: Option<Arc<AudioCache>>,
-    /// The audiobook of the book, with the audio stamp of its manifest: an audiobook of
-    /// an older front end still plays.
+    /// With the audio stamp of its manifest: an audiobook of an older front end still plays.
     pub audiobook: Option<(Arc<dyn Store>, String)>,
     pub output: Arc<dyn Output>,
     pub speed: f32,
-    /// The narration of the book: its clips play instead of the voice, and the mark covers
-    /// the whole sentence (the part of the narration) that plays. `None`: the voice reads.
     pub narration: Option<Arc<dyn Narration>>,
 }
 
@@ -354,19 +264,14 @@ struct Inner {
     chapters: HashMap<u32, Arc<Vec<Sentence>>>,
     cursor: Pos,
     audio: HashMap<Pos, Arc<Vec<f32>>>,
-    /// The clips in the output: their ids and places.
     pushed: Vec<(u64, Pos)>,
     next_id: u64,
     status: Status,
     speed: f32,
     stop: bool,
-    /// The speech so far, for the estimate of the time left.
     spoken: Spoken,
-    /// The first chapter after the last one, once it is known.
     end: Option<u32>,
-    /// Where the clip of the sentence at the cursor starts. A jump sets it or clears it.
     head: Option<Head>,
-    /// The count of the jumps: a clip made before a jump does not go into the output.
     jumps: u64,
 }
 
@@ -383,13 +288,11 @@ struct Shared {
     changed: Condvar,
 }
 
-/// A book that is read aloud. Dropping it stops the listening.
 pub struct Narrator {
     shared: Arc<Shared>,
     stopped: Arc<AtomicBool>,
 }
 
-/// Lowers the priority of this thread: synthesis gives way to the UI.
 pub fn background_priority() {
     #[cfg(target_os = "macos")]
     // SAFETY: the call changes the QoS class of the calling thread only.
@@ -413,7 +316,6 @@ pub fn background_priority() {
 }
 
 impl Shared {
-    /// The sentences of `chapter`, loaded on the first call.
     fn chapter(&self, chapter: u32) -> Result<Arc<Vec<Sentence>>, String> {
         if let Some(found) = self.inner.lock().chapters.get(&chapter) {
             return Ok(found.clone());
@@ -428,7 +330,6 @@ impl Shared {
         Ok(sentences)
     }
 
-    /// The place after `pos`, across chapters. `None` at the end of the book.
     fn next(&self, pos: Pos) -> Result<Option<Pos>, String> {
         let (mut chapter, mut index) = (pos.0, pos.1 + 1);
         loop {
@@ -443,7 +344,6 @@ impl Shared {
         }
     }
 
-    /// The place before `pos`, across chapters.
     fn previous(&self, pos: Pos) -> Result<Option<Pos>, String> {
         if pos.1 > 0 {
             return Ok(Some((pos.0, pos.1 - 1)));
@@ -463,12 +363,6 @@ impl Shared {
         self.inner.lock().chapters.get(&pos.0)?.get(pos.1).cloned()
     }
 
-    /// The audio at [`RATE`] of `sentence`, or of `partial` (the sentence from a word on)
-    /// if it is given: from the audiobook, the cache, or the voice.
-    ///
-    /// For a partial text, an audiobook that holds the whole sentence wins: the answer is
-    /// the whole audio, with the samples to skip, in proportion to the characters before
-    /// the word and stepped back to a quiet moment.
     fn audio_of(
         &self,
         pos: Pos,
@@ -478,8 +372,6 @@ impl Shared {
     ) -> Result<(Vec<f32>, Option<usize>), Unspoken> {
         if let Some(narration) = &self.narration {
             let pcm = narration.clip(pos.0, pos.1).map_err(Unspoken::Sentence)?;
-            // A start at a word skips the head of the clip in proportion to the
-            // characters before the word, stepped back to a quiet moment.
             let skip = partial.map(|part| {
                 let total = sentence.text.chars().count().max(1);
                 let skipped = total.saturating_sub(part.chars().count());
@@ -490,8 +382,6 @@ impl Shared {
             });
             return Ok((pcm, skip));
         }
-        // The voice of the language of a passage, if one is ready; else the voice of the
-        // book.
         let lang = sentence.lang.as_deref();
         let other = voices.speaker(lang).cloned();
         let book_voice = other.is_none();
@@ -500,8 +390,6 @@ impl Shared {
             revision: self.revision.clone(),
             mark: self.mark.clone(),
         });
-        // The audiobook keys the voice of the book with the stamp of its manifest, and the
-        // voice of another language with the stamp of its pack.
         let book_key = |text: &str, revision: &str| {
             if book_voice {
                 audio_key(text, &speaker.voice, revision)
@@ -537,8 +425,6 @@ impl Shared {
                 return Ok((pcm, None));
             }
         }
-        // The voice of the language does not load: the voice of the book reads the
-        // sentence, with its own keys.
         if let Some(lang) = lang.filter(|_| !book_voice)
             && !voices.load(lang)
         {
@@ -558,19 +444,18 @@ impl Shared {
         Ok((pcm, None))
     }
 
-    /// The next place within [`AHEAD_CHARS`] of the cursor that has no audio yet.
     fn wanted(&self) -> Result<Option<Pos>, String> {
         let mut pos = self.inner.lock().cursor;
-        let mut chars = 0;
+        let mut seconds = 0.0;
         loop {
-            let Some(sentence) = self.chapter(pos.0)?.get(pos.1).cloned() else {
+            if self.chapter(pos.0)?.get(pos.1).is_none() {
                 return Ok(None);
-            };
-            if !self.inner.lock().audio.contains_key(&pos) {
-                return Ok(Some(pos));
             }
-            chars += sentence.text.len();
-            if chars > AHEAD_CHARS {
+            let Some(samples) = self.inner.lock().audio.get(&pos).map(|pcm| pcm.len()) else {
+                return Ok(Some(pos));
+            };
+            seconds += samples as f32 / RATE as f32;
+            if seconds > AHEAD_SECONDS {
                 return Ok(None);
             }
             match self.next(pos)? {
@@ -582,7 +467,6 @@ impl Shared {
 
     fn synthesis(self: &Arc<Self>, mut voices: Voices) {
         background_priority();
-        // The sentences in a row that did not speak ([`UNSPOKEN_IN_A_ROW`]).
         let mut unspoken = 0;
         loop {
             if self.inner.lock().stop {
@@ -611,7 +495,7 @@ impl Shared {
                 Ok((pcm, skip)) => {
                     unspoken = 0;
                     let mut inner = self.inner.lock();
-                    // A jump changed the text wanted for `pos` while the voice spoke.
+                    // A jump can change the wanted text while the voice speaks.
                     if head_text(inner.head.as_ref(), pos) != partial.as_deref() {
                         continue;
                     }
@@ -622,7 +506,6 @@ impl Shared {
                     let seconds = pcm.len() as f32 / RATE as f32;
                     inner.spoken.add(seconds, spoken);
                     if let Some(samples) = skip {
-                        // The whole audio of an audiobook: the head skips its start.
                         inner.head = Some(Head {
                             pos,
                             samples,
@@ -630,7 +513,6 @@ impl Shared {
                         });
                     }
                     inner.audio.insert(pos, Arc::new(pcm));
-                    // Forget the audio far behind the cursor.
                     let cursor = inner.cursor;
                     inner.audio.retain(|p, _| {
                         p.0 + 1 >= cursor.0 && (p.0 > cursor.0 || p.1 + 50 >= cursor.1)
@@ -649,8 +531,7 @@ impl Shared {
                     if head_text(inner.head.as_ref(), pos) != partial.as_deref() {
                         continue;
                     }
-                    // A short silence in place of the sentence: an empty clip would not
-                    // play, and the cursor would not pass it.
+                    // An empty clip would not play, and the cursor would not pass it.
                     inner
                         .audio
                         .insert(pos, Arc::new(audio::silence(RATE, PAUSE_SENTENCE)));
@@ -664,7 +545,6 @@ impl Shared {
         }
     }
 
-    /// The pause after a sentence. A narration has none: the recording has its own.
     fn pause_after(&self, sentence: &Sentence) -> f32 {
         if self.narration.is_some() {
             0.0
@@ -684,8 +564,6 @@ impl Shared {
         }
     }
 
-    /// One turn of the feeder: the cursor follows the output, and the output holds the
-    /// cursor and the sentence after it.
     fn step(self: &Arc<Self>) {
         let queued = self.output.queued();
         let advance = {
@@ -755,7 +633,6 @@ impl Shared {
                 let clip = stretch(&clip, RATE, speed);
                 let clip = audio::resample(&clip, RATE, self.output.rate());
                 let mut inner = self.inner.lock();
-                // A jump since the turn began: the clip is of the old place or speed.
                 if inner.jumps != jumps {
                     return;
                 }
@@ -779,18 +656,11 @@ impl Shared {
         }
     }
 
-    /// Empties the output and starts again at `pos`, with the clip of `pos` from `head`
-    /// (`None`: from its start).
-    ///
-    /// The audio of a place whose wanted text changes goes: the partial audio of the old
-    /// head (a later return to that sentence speaks it whole), and the whole audio of a
-    /// sentence that the new head speaks from a word.
     fn jump(&self, pos: Pos, head: Option<Head>) {
         let mut inner = self.inner.lock();
         self.jump_locked(&mut inner, pos, head);
     }
 
-    /// [`Shared::jump`] with the lock held.
     fn jump_locked(&self, inner: &mut Inner, pos: Pos, head: Option<Head>) {
         let old = inner.head.take();
         for p in [old.as_ref(), head.as_ref()].into_iter().flatten() {
@@ -809,8 +679,6 @@ impl Shared {
         self.changed.notify_all();
     }
 
-    /// The samples (at [`RATE`]) of the audio of the cursor that played: the samples that
-    /// its head skips, and the part of its clip that the output played, at the speed.
     fn played_source(&self, inner: &Inner) -> usize {
         let cursor = inner.cursor;
         let skipped = inner
@@ -835,9 +703,6 @@ impl Shared {
         skipped + played as usize
     }
 
-    /// The sentence at the cursor, the text that its clip speaks (the head text, else the
-    /// sentence), the characters of the sentence before that text, and the part (0 to 1)
-    /// of its audio that played, less `lead` samples. Without audio, the part is 0.
     fn spoken<'a>(
         &self,
         inner: &'a Inner,
@@ -872,14 +737,12 @@ impl Shared {
         let word = self
             .spoken(&inner, 0)
             .map(|(sentence, text, before, part)| {
-                // A narration marks the whole part that plays: the book gives no word
-                // times.
+                // The book gives no word times.
                 if self.narration.is_some() {
                     return sentence.start..sentence.end;
                 }
                 let range = word_at(text, part);
                 let start = word_offset(sentence, before + range.start);
-                // A word of the words of a formula marks the whole formula.
                 let end = word_end_offset(sentence, before + range.end);
                 start..end.max(start)
             });
@@ -920,20 +783,13 @@ impl Shared {
     }
 }
 
-/// The seconds that [`Narrator::place`] steps back, in samples: 0.3 s, so the word that
-/// plays is not skipped.
+/// So that the word that plays is not skipped.
 const PLACE_LEAD: usize = RATE as usize * 3 / 10;
 
-/// The length of a window of the search for a quiet moment: 10 ms.
 const QUIET_WINDOW: usize = RATE as usize / 100;
 
-/// How far back a restart looks for a quiet moment: 0.4 s.
 const QUIET_REACH: usize = RATE as usize * 4 / 10;
 
-/// The sample of `pcm` (at [`RATE`]) where a restart near `at` begins, so that it does
-/// not cut a word: the middle of the window of [`QUIET_WINDOW`] with the least energy
-/// in the last [`QUIET_REACH`] before `at`. On a tie, the later window wins. Near the
-/// start of the audio, the start.
 fn quiet_before(pcm: &[f32], at: usize) -> usize {
     let at = at.min(pcm.len());
     if at < QUIET_WINDOW {
@@ -954,8 +810,6 @@ fn quiet_before(pcm: &[f32], at: usize) -> usize {
     best.1
 }
 
-/// The index of the sentence of `sentences` that holds `offset`, or the first one after
-/// it. The last one if `offset` is after them all.
 pub fn sentence_at(sentences: &[Sentence], offset: u32) -> usize {
     sentences
         .iter()
@@ -964,7 +818,6 @@ pub fn sentence_at(sentences: &[Sentence], offset: u32) -> usize {
 }
 
 impl Narrator {
-    /// Starts to read the book of `setup` aloud.
     pub fn start(setup: Setup) -> Narrator {
         let shared = Arc::new(Shared {
             book: setup.book,
@@ -992,7 +845,6 @@ impl Narrator {
             changed: Condvar::new(),
         });
         let stopped = Arc::new(AtomicBool::new(false));
-        // The place of the start, once its chapter is loaded.
         let start = shared.clone();
         let voices = Voices::new(setup.loader, setup.others);
         let (chapter, offset, word) = (setup.chapter, setup.offset, setup.word);
@@ -1039,16 +891,10 @@ impl Narrator {
         self.shared.state()
     }
 
-    /// The chapter and the canonical offset of the word that plays now: an estimate.
-    ///
-    /// The part of the audio of the sentence that played, less [`PLACE_LEAD`], gives the
-    /// word of the text that the clip speaks ([`word_at`]): its start is the place. With fewer than [`MIN_HEAD_WORDS`] words from it to the end, the place
-    /// is the start of the sentence. `None` before the chapter of the cursor is loaded.
     pub fn place(&self) -> Option<(u32, u32)> {
         let inner = self.shared.inner.lock();
         let (sentence, text, before, part) = self.shared.spoken(&inner, PLACE_LEAD)?;
         let mut word = before + word_at(text, part).start;
-        // Too few words from that word on: the sentence start.
         let rest: String = sentence.text.chars().skip(word).collect();
         if word_count(&rest) < MIN_HEAD_WORDS {
             word = 0;
@@ -1072,7 +918,6 @@ impl Narrator {
         }
     }
 
-    /// Goes to the next sentence.
     pub fn forward(&self) {
         let cursor = self.shared.inner.lock().cursor;
         if let Ok(Some(next)) = self.shared.next(cursor) {
@@ -1080,8 +925,6 @@ impl Narrator {
         }
     }
 
-    /// Goes back to the start of the sentence that plays if more than two seconds of it
-    /// played, else to the sentence before it.
     pub fn back(&self) {
         let (cursor, played) = {
             let inner = self.shared.inner.lock();
@@ -1101,8 +944,6 @@ impl Narrator {
         self.shared.jump(target.unwrap_or(cursor), None);
     }
 
-    /// Starts again at the word of `chapter` that holds `offset`: the voice speaks its
-    /// sentence from that word.
     pub fn seek(&self, chapter: u32, offset: u32) {
         if let Ok(sentences) = self.shared.chapter(chapter) {
             let pos = (chapter, sentence_at(&sentences, offset));
@@ -1111,8 +952,6 @@ impl Narrator {
         }
     }
 
-    /// Plays at `speed` from the place that played, stepped back to a quiet moment. The
-    /// audio of the sentence stays: the voice does not speak it again.
     pub fn set_speed(&self, speed: f32) {
         let mut inner = self.shared.inner.lock();
         let played = self.shared.played_source(&inner);

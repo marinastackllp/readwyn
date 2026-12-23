@@ -118,8 +118,6 @@ fn wordnet_downloads_and_then_answers_lookups() {
     assert_eq!(after.kept, 0);
     assert!(after.disk_size.unwrap() < 10_000_000);
     assert_eq!(source_of(&mac.core, "give"), Some(NAME.to_owned()));
-    // The index and the WordNet License beside it. The lock of a download stays
-    // beside the folder: a removal renames the folder.
     let mut names: Vec<String> = std::fs::read_dir(mac.folder.join("WordNet"))
         .unwrap()
         .flatten()
@@ -154,7 +152,6 @@ fn no_network() -> HttpError {
     HttpError::Transport("no route to the host".into())
 }
 
-/// A server that the app cannot reach gives way to the second address, as a 404 does.
 #[test]
 fn the_second_address_serves_when_the_first_cannot_be_reached() {
     let http = Arc::new(FakeHttp::new());
@@ -168,8 +165,6 @@ fn the_second_address_serves_when_the_first_cannot_be_reached() {
     assert_eq!(source_of(&mac.core, "give"), Some(NAME.to_owned()));
 }
 
-/// The file of the second address has the same checks: a web page is no dictionary. The
-/// same hosts rule holds too: the request allows redirects only to the hosts of its address.
 #[test]
 fn the_second_address_has_the_checks_of_the_first() {
     let http = Arc::new(FakeHttp::new());
@@ -187,8 +182,6 @@ fn the_second_address_has_the_checks_of_the_first() {
     assert_eq!(source_of(&mac.core, "give"), None);
 }
 
-/// Without a network, each address is asked once, and the reason is the network, also if one
-/// of the servers has the file no more.
 #[test]
 fn without_a_network_the_download_says_that_it_did_not_reach_the_server() {
     let http = Arc::new(FakeHttp::new());
@@ -224,15 +217,12 @@ fn a_download_that_is_not_a_wordnet_file_fails_and_keeps_nothing() {
     assert!(unknown.is_err());
 }
 
-/// A server that sends the first `cut` bytes and then loses the connection, and on the
-/// next request sends the rest from the range that the request asks for.
 struct Flaky {
     data: Vec<u8>,
     cut: usize,
     calls: Mutex<Vec<Option<String>>>,
 }
 
-/// A body that gives its bytes, then fails as a lost connection.
 struct Broken(io::Cursor<Vec<u8>>);
 
 impl Read for Broken {
@@ -322,7 +312,6 @@ fn a_failed_download_keeps_its_bytes_and_a_new_try_goes_on_from_them() {
     assert_eq!(source_of(&mac.core, "give"), Some(NAME.to_owned()));
 }
 
-/// A server whose body sends `first` bytes, then waits until the test lets it go on.
 struct Slow {
     data: Vec<u8>,
     first: usize,

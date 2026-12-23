@@ -12,9 +12,6 @@ fn string_bytes(objects: &[(u32, Object)]) -> usize {
 
 #[test]
 fn sec_object_stream_entries_at_one_offset_do_not_multiply_the_object() {
-    // An object stream of 10,000 entries, all "1 0": object 1 at offset 0. At First
-    // stands one literal string of 10 KB. The decoded data is about 50 KB. (A hostile
-    // file uses /N 1000000 and a string of 1 MB: about 1 TB of copies.)
     let entries = 10_000usize;
     let string_len = 10 * 1024;
     let mut data = Vec::new();

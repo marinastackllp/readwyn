@@ -1,11 +1,9 @@
 use super::*;
 
-/// One fixture at a time. A script that one test writes while another test starts a child
-/// can fail to run with "text file busy": the child holds the open file until its exec.
+/// A script that one test writes while another test starts a child can fail to run with "text file
+/// busy": the child holds the open file until its exec.
 static SERIAL: Mutex<()> = Mutex::new(());
 
-/// A temporary repository root with the folders `bin` (the fuzz binaries) and `runs` (the
-/// logs).
 struct Fixture {
     root: tempfile::TempDir,
     _serial: std::sync::MutexGuard<'static, ()>,
@@ -36,7 +34,6 @@ impl Fixture {
         self.root().join("runs")
     }
 
-    /// A fake fuzz binary: a shell script that runs `body`.
     #[cfg(unix)]
     fn binary(&self, t: &str, body: &str) {
         let path = self.bin().join(t);
@@ -69,7 +66,6 @@ fn a_target_without_a_binary_is_an_error() {
         err,
         "run-all: 1 target: 0 clean, 0 crashed, 1 without a binary, 0 errors"
     );
-    // The folders of the run are under the given root, not under the real fuzz/.
     assert!(fixture.root().join("fuzz/ryn-x/corpus/parse").is_dir());
     assert!(fixture.root().join("fuzz/ryn-x/artifacts/parse").is_dir());
 }
@@ -95,7 +91,6 @@ fn a_target_that_crashes_is_an_error() {
 #[test]
 fn a_target_that_writes_an_artifact_crashed_even_if_it_exits_with_0() {
     let fixture = Fixture::new();
-    // The script writes a file under the folder of -artifact_prefix=, as libFuzzer does.
     fixture.binary(
         "leak",
         r#"for a in "$@"; do

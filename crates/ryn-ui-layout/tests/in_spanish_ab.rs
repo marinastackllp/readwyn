@@ -1,11 +1,3 @@
-//! Settings › Libraries in Spanish: the fault AB1 of the second review of the check of the
-//! languages. A Spanish text is longer than English: the screen changes its layout, not
-//! the text. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own. Each test sets Spanish at its start: the call is a no-op
-//! after the first.
-//!
-//! The text of these tests is 0.6 em a letter.
-
 mod common;
 
 use std::sync::Arc;
@@ -32,12 +24,6 @@ fn date(day: &str) -> Timestamp {
     Timestamp::parse_rfc3339(&format!("{day}T12:00:00Z")).unwrap()
 }
 
-/// AB1: the buttons of a row of a library go to a line of their own before the text column
-/// beside them gets narrower than 128 px (`settings::libraries::TEXT_MIN`). Before, the
-/// buttons of the row Kids kept the line of the name while the column was as narrow as its
-/// widest word, "liberación:", and the line "Nada que liberar · última liberación: 14 ago"
-/// wrapped to one word a line. The rows of the capture `settings-libraries`, in each
-/// width of the window from 860 px to 1240 px.
 #[test]
 fn the_buttons_of_a_library_go_under_a_text_column_that_gets_too_narrow() {
     in_spanish();

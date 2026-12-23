@@ -1,10 +1,6 @@
-//! The codes of the language of a book: the two-letter codes of ISO 639-1 and the
-//! three-letter codes of ISO 639-2. The library stores the three-letter code of ISO
-//! 639-2/T, as calibre does, so the filter by language finds a book that a file names
-//! with a two-letter code ("pl", the BCP 47 tag of EPUB) and a book that the Language menu
-//! or a calibre import names "pol".
+//! The library stores the three-letter code of ISO 639-2/T, as calibre does. An EPUB names a
+//! language with a two-letter code.
 
-/// Each ISO 639-1 code with its ISO 639-2/T code, by the two-letter code.
 const CODES: [(&str, &str); 183] = [
     ("aa", "aar"),
     ("ab", "abk"),
@@ -191,8 +187,6 @@ const CODES: [(&str, &str); 183] = [
     ("zu", "zul"),
 ];
 
-/// Each ISO 639-2/B code that differs from its /T code, with the /T code. calibre and
-/// older books use some of them ("ger", "fre").
 const BIBLIOGRAPHIC: [(&str, &str); 20] = [
     ("alb", "sqi"),
     ("arm", "hye"),
@@ -216,7 +210,6 @@ const BIBLIOGRAPHIC: [(&str, &str); 20] = [
     ("wel", "cym"),
 ];
 
-/// The primary subtag of a language code, in lowercase: "pl" of "pl-PL", "pol" of " POL ".
 fn primary(code: &str) -> String {
     code.trim()
         .split(['-', '_'])
@@ -225,18 +218,10 @@ fn primary(code: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// True if `code` says that the language is not known: "und" of ISO 639-2, in any case and
-/// with any other subtag ("und-Latn").
 pub fn is_unknown(code: &str) -> bool {
     primary(code) == "und"
 }
 
-/// The code that the library stores for the language code `code` of a file, a menu, or
-/// an import: the ISO 639-2/T code of its primary subtag. "pl", "pl-PL", and "pol" give
-/// "pol"; "ger" gives "deu". A code that the tables do not know stays as its primary
-/// subtag in lowercase ("grc", "xx"). "Add books", an omnibus, Edit details, and the edit of
-/// many books store this code, and the calibre importer keeps the code of calibre, which is
-/// the same code. So the facet and the filter by language find a language under one code.
 pub fn three_letter(code: &str) -> String {
     let base = primary(code);
     CODES
@@ -246,8 +231,6 @@ pub fn three_letter(code: &str) -> String {
         .map_or(base, |(_, t)| (*t).to_owned())
 }
 
-/// The ISO 639-1 code of the three-letter code `code` (/T or /B, any case): "pl" for "pol",
-/// "de" for "ger". `None` for another code, also a two-letter one.
 pub fn two_letter(code: &str) -> Option<&'static str> {
     let code = code.to_ascii_lowercase();
     let terminology = BIBLIOGRAPHIC
@@ -260,9 +243,6 @@ pub fn two_letter(code: &str) -> Option<&'static str> {
         .map(|(two, _)| *two)
 }
 
-/// The two-letter code of a language name of a book: `de` for `de`, `de-DE`, `deu`, or
-/// `ger`. `None` for an empty or unknown code. Unlike [`two_letter`], it takes every form
-/// of a code.
 pub fn two_letter_of(language: &str) -> Option<String> {
     let primary = language
         .trim()
@@ -272,7 +252,6 @@ pub fn two_letter_of(language: &str) -> Option<String> {
         .to_lowercase();
     match primary.len() {
         2 => Some(primary),
-        // "nor" (Norwegian) gives "nb" (Bokmål), as "nob" does.
         3 if primary == "nor" => Some("nb".to_owned()),
         3 => two_letter(&primary).map(str::to_owned),
         _ => None,

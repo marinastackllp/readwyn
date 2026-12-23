@@ -102,7 +102,6 @@ fn a_book_that_is_not_on_the_service_adds_each_field() {
             struck: false
         }
     );
-    // The date read is a day: its UTC date, in each time zone.
     assert_eq!(
         rows[3].content,
         RowContent::Value {
@@ -111,7 +110,6 @@ fn a_book_that_is_not_on_the_service_adds_each_field() {
             struck: false
         }
     );
-    // The tab of the other direction has no row.
     assert!(rows_of_other_tab_are_empty());
 }
 
@@ -203,7 +201,6 @@ fn the_review_waits_for_its_preview_and_ignores_an_older_one() {
         review.subtitle(),
         "Goodreads · tick the changes to sync. Nothing is sent until you sync."
     );
-    // The preview of the first request comes after the second request: it is stale.
     view.apply_service_preview(ServicePreviewReply {
         seq: first.seq,
         outcome: Ok((
@@ -263,7 +260,6 @@ fn the_sync_takes_only_the_ticked_books() {
     let request = view
         .sync
         .open_service_review(library(), "goodreads".to_owned());
-    // Nothing to send while the sheet waits.
     assert!(view.sync.service_sync_request().is_none());
     let one = to_service(1, None, state(Some(ReadingStatus::Read), None));
     let two = from_service(2, state(None, Some(6)), state(None, Some(8)));
@@ -275,7 +271,6 @@ fn the_sync_takes_only_the_ticked_books() {
     assert_eq!(review.tab, ServiceTab::ToService);
     assert_eq!(review.tab_count(ServiceTab::ToService), 1);
     assert_eq!(review.tab_count(ServiceTab::FromService), 1);
-    // The counts and Sync cover only the open tab.
     assert_eq!(review.ticked_summary(), "1 of 1 change ticked");
     review.tab = ServiceTab::FromService;
     review.toggle_book(BookId(2));
@@ -392,7 +387,6 @@ fn services_that_another_window_changed_replace_the_list_and_end_a_finished_conn
     let mut view = view_with_goodreads();
     view.sync.services[0].connected = false;
     view.sync.connecting = Some("goodreads".to_owned());
-    // Settings › Reading services connected the account.
     let mut connected = view.sync.services.clone();
     connected[0].connected = true;
     view.sync.apply_services(connected.clone());
@@ -417,7 +411,6 @@ fn a_connection_that_waits_for_the_browser_stays_while_the_service_is_not_connec
     assert_eq!(view.sync.connecting.as_deref(), Some("goodreads"));
 }
 
-/// A review of three books (1 and 2 to the service, 3 from it), with book 2 not ticked.
 fn reviewed_three() -> ViewState {
     let mut view = view_with_goodreads();
     let request = view
@@ -450,13 +443,11 @@ fn while_the_sync_runs_the_sheet_stays_and_says_what_it_sends() {
     let review = view.sync.service_review.as_ref().expect("the sheet stays");
     assert!(review.is_syncing());
     assert_eq!(review.title(), "Syncing with Goodreads…");
-    // The sync sends the open tab, "Readwyn → Goodreads": book 3 waits in the other tab.
     assert_eq!(
         review.head_line(),
         "2 changes ticked · nothing else changes."
     );
     assert_eq!(review.syncing_line(), "Sending 1 book");
-    // Escape, Cancel, and a second Sync do nothing while the sync runs.
     assert!(!view.sync.close_service_review());
     assert!(view.sync.service_sync_request().is_none());
     assert!(view.sync.service_review.is_some());
@@ -483,7 +474,6 @@ fn the_end_of_the_sync_shows_its_summary_instead_of_a_notice() {
         [BookId(1)]
     );
     assert!(summary.received.is_empty());
-    // The unticked book of the synced tab is left out; book 3 of the other tab is not.
     assert_eq!(
         summary.left_out,
         [SummaryLeftOut {
@@ -497,7 +487,6 @@ fn the_end_of_the_sync_shows_its_summary_instead_of_a_notice() {
             )),
         }]
     );
-    // Done closes the sheet.
     assert!(view.sync.close_service_review());
 }
 
@@ -562,7 +551,6 @@ fn the_summary_names_a_changed_book_a_failed_book_and_a_failed_search() {
 fn without_the_sheet_the_end_of_the_sync_is_a_notice() {
     let mut view = reviewed_three();
     view.sync.service_sync_request().unwrap();
-    // A switch of the library closed the sheet while the sync ran.
     view.sync.service_review = None;
     view.apply_service_sync(ServiceSyncReport {
         pushed: vec![BookId(1)],
@@ -593,9 +581,6 @@ fn a_sync_that_fails_returns_to_the_review_with_the_error() {
     assert!(view.notices.is_error);
 }
 
-/// With nothing to sync, the note says that the shelves are the same. A book that the
-/// review left out (its ISBN search met a fault) was not compared: the note then speaks
-/// only of the other books, and the book shows with its reason.
 #[test]
 fn the_note_of_nothing_to_sync_speaks_only_of_the_other_books_when_a_book_is_left_out() {
     let mut view = view_with_goodreads();
@@ -643,8 +628,6 @@ fn the_note_of_nothing_to_sync_speaks_only_of_the_other_books_when_a_book_is_lef
     );
 }
 
-/// A book on currently-reading that gets the shelf "owned" and a rating, and a book that
-/// goes to "read" with its date read: Goodreads links the status and the date read.
 fn reviewed_parts() -> ViewState {
     let mut view = view_with_goodreads();
     let request = view
@@ -699,7 +682,6 @@ fn one_change_of_a_book_goes_without_the_others() {
     let first = &request.changes[0];
     assert_eq!(first.fields(ServiceDirection::ToService), [owned]);
     assert_eq!(first.to_service.as_ref().unwrap().after.rating, None);
-    // The summary names the rating that stayed back.
     view.apply_service_sync(ServiceSyncReport {
         pushed: vec![BookId(1), BookId(2)],
         done: request.changes.clone(),
@@ -721,7 +703,6 @@ fn the_tick_of_a_book_ticks_all_its_changes_or_none() {
     let mut view = reviewed_parts();
     let review = view.sync.service_review.as_mut().unwrap();
     review.toggle_change(BookId(1), &ServiceField::Rating);
-    // Some ticked: the tick of the book ticks them all.
     review.toggle_book(BookId(1));
     assert_eq!(review.book_tick(BookId(1)), BookTick::All);
     review.toggle_book(BookId(1));
@@ -824,7 +805,6 @@ fn each_change_stands_in_both_tabs_and_only_the_picked_direction_starts_ticked()
     let request = view
         .sync
         .open_service_review(library(), "goodreads".to_owned());
-    // The rating changed on both sides, and the sync picked the value of Goodreads.
     let mut both = from_service(1, state(None, Some(6)), state(None, Some(8)));
     both.to_service = Some(ServiceStateChange {
         before: Some(state(None, Some(8))),
@@ -836,13 +816,11 @@ fn each_change_stands_in_both_tabs_and_only_the_picked_direction_starts_ticked()
         outcome: Ok((preview(vec![both.clone()]), Vec::new())),
     });
     let review = view.sync.service_review.as_mut().unwrap();
-    // The tab with the ticked change opens first.
     assert_eq!(review.tab, ServiceTab::FromService);
     assert_eq!(review.tab_count(ServiceTab::ToService), 1);
     assert_eq!(review.ticked_summary(), "1 of 1 change ticked");
     review.tab = ServiceTab::ToService;
     assert_eq!(review.ticked_summary(), "0 of 1 change ticked");
-    // A tick in the other tab sends the value of Readwyn instead.
     review.toggle_book(BookId(1));
     let sync = view.sync.service_sync_request().unwrap();
     assert_eq!(sync.changes.len(), 1);

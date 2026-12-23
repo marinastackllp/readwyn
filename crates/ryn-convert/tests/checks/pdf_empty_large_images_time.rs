@@ -1,22 +1,10 @@
-// The safe behavior: the conversion time stays in proportion to the size of the file. A
-// PDF of some tens of kilobytes converts (or is refused, or drops its images) within
-// seconds.
-//
-// The test uses 400 gray images of 8192 x 8192 with empty streams, all drawn small on
-// one page: about 27 Gpx of declared pixels from a file of about 70 KB. The images are
-// gray at 8 bits and have no soft mask, so that each one holds only about 140 MB at a
-// time while it decodes.
-
 use std::sync::mpsc;
 use std::time::Duration;
 
 const IMAGES: usize = 400;
-/// The width and the height of each image (64 Mpx, the limit of one image).
+/// 64 Mpx, the limit of one image.
 const SIDE: usize = 8192;
 
-/// A PDF of one page that draws `IMAGES` image XObjects. Each image declares
-/// `SIDE` x `SIDE` 8-bit gray pixels and has an empty stream. Object 1 is the catalog,
-/// 2 the page tree, 3 the page, 4 its content, and 100, 101, ... the images.
 fn pdf_with_empty_large_images() -> Vec<u8> {
     let mut objects: Vec<(usize, String)> = Vec::new();
     objects.push((1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()));
@@ -72,7 +60,6 @@ fn sec_pdf_with_many_empty_large_images_converts_in_bounded_time() {
         let _ = tx.send(result);
     });
     match rx.recv_timeout(Duration::from_secs(10)) {
-        // A conversion or a refusal within the time is safe.
         Ok(_) => {}
         Err(mpsc::RecvTimeoutError::Timeout) => panic!(
             "the conversion of a PDF of {size} bytes with {IMAGES} empty image streams that \

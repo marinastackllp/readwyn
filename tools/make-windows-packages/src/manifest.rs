@@ -1,40 +1,24 @@
-//! The `AppxManifest.xml` of the package.
-
 use ryn_parse::escape::xml;
 
-/// The file types that open in Readwyn: those of the Linux menu entry
-/// (`linux/app/com.readwyn.Readwyn.desktop`). They show under Open with. The default app of
-/// the user does not change.
-pub const FILE_TYPES: [&str; 10] = [
-    ".epub", ".mobi", ".azw", ".azw3", ".pdf", ".cbz", ".cb7", ".cbt", ".pdb", ".oeb",
+pub const FILE_TYPES: [&str; 11] = [
+    ".epub", ".mobi", ".azw", ".azw3", ".prc", ".pdf", ".cbz", ".cb7", ".cbt", ".pdb", ".oeb",
 ];
 
-/// The id of the startup task of the background server (`crates/ryn-app/src/login_item.rs`).
+/// The same ID as in `crates/ryn-app/src/login_item.rs`.
 pub const STARTUP_TASK: &str = "ReadwynServer";
 
-/// What differs from one package to the next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
-    /// The name of the identity: the name that the Store reserved for the app.
     pub name: String,
-    /// The publisher of the identity: the subject of the certificate that signs it
-    /// (`CN=...`). The Store signs the package of the Store with its own.
     pub publisher: String,
     /// `MAJOR.MINOR.PATCH.0`: the Store keeps the fourth part for itself.
     pub version: String,
-    /// The port of the server, for the rule of the firewall.
     pub port: u16,
-    /// The line under the name.
     pub description: String,
-    /// The languages of the app: the folders of `locales/`, English first
-    /// (`ryn_language_declarations::Catalog::languages`).
+    /// English first: the first is the default language of the package.
     pub languages: Vec<String>,
 }
 
-/// The four-part version of a version of Cargo, with `revision` as its fourth part:
-/// `0.1.0` and 0 give `0.1.0.0`. A version with a suffix (`-beta`) or not three numbers
-/// gives `None`. A revision above 0 is a second build of one release (`--revision`), for
-/// example a check that a newer package installs over the old one.
 pub fn package_version_with(cargo: &str, revision: u16) -> Option<String> {
     let parts: Vec<&str> = cargo.split('.').collect();
     let numbers = parts.len() == 3
@@ -44,13 +28,8 @@ pub fn package_version_with(cargo: &str, revision: u16) -> Option<String> {
     numbers.then(|| format!("{}.{revision}", parts.join(".")))
 }
 
-/// The manifest. The app is a full-trust desktop app (`runFullTrust`). Its folders in
-/// `%LOCALAPPDATA%` are not virtualized (`unvirtualizedResources`,
-/// `FileSystemWriteVirtualization` off): the removal of the package keeps the libraries
-/// and the settings. The startup task starts `readwyn.exe --server` at login while the app
-/// turns it on. The alias `readwyn-cli.exe` puts the console program of the command line on
-/// the `Path` of the user. `<Resources>` declares each language of the app, the first as the
-/// default.
+/// The folders in `%LOCALAPPDATA%` are not virtualized, so that the removal of the package keeps
+/// the libraries and the settings.
 pub fn appx_manifest(p: &Package) -> String {
     let types: String = FILE_TYPES
         .iter()
@@ -139,13 +118,10 @@ pub fn appx_manifest(p: &Package) -> String {
     )
 }
 
-/// The framework package of the Visual C++ runtime for desktop apps, with its least
-/// version. `readwyn.exe` and `onnxruntime.dll` load `vcruntime140.dll`; the Store
-/// installs the framework with the app. The framework gives the C runtime to `readwyn.exe`
-/// and `readwyn-cli.exe`, also on a Windows without the Visual C++ runtime.
+/// `readwyn.exe` and `onnxruntime.dll` load `vcruntime140.dll`, which a Windows without the Visual
+/// C++ runtime does not have.
 pub const VCLIBS: (&str, &str) = ("Microsoft.VCLibs.140.00.UWPDesktop", "14.0.30704.0");
 
-/// The publisher of the frameworks of Microsoft.
 const MICROSOFT: &str =
     "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
 

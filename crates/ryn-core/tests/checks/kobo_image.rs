@@ -1,17 +1,5 @@
-//! My Words on a copy of the owner's Kobo image (`~/kobo/kobo.img`), with the owner's
-//! calibre library. The test is ignored: it runs only on request, with the image mounted.
-//!
-//! - `RYN_IMAGE_MOUNT_ROOT`: the folder that holds the mounted volume (for example
-//!   `/Volumes`). Reads only, so a read-only mount of the image on the host does.
-//! - `RYN_IMAGE_CALIBRE`: the calibre library that the books came from.
-//! - `RYN_IMAGE_WRITE=1`: also applies Device → Readwyn and Readwyn → Device. Only on a
-//!   clone of the image in the test VM (`tools/readwyn-vm kobo ~/kobo/kobo.img`).
-//!
-//! `cargo test -p ryn-core --test checks kobo_image:: -- --ignored --nocapture`
-//!
-//! To run it in the VM on a clone of the image, with the calibre library: start the VM with
-//! `RYN_VM_LIBRARY="$HOME/kobo/Calibre Library" tools/readwyn-vm kobo ~/kobo/kobo.img`, and
-//! copy the test binary into the guest.
+//! `RYN_IMAGE_WRITE=1` also writes to the device: only on a clone of the image in the test VM
+//! (`tools/readwyn-vm kobo ~/kobo/kobo.img`).
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -165,7 +153,6 @@ fn my_words_sync_with_the_kobo_image() {
         .iter()
         .find(|b| on_device.contains(&b.id))
         .expect("a library book is on the device");
-    // Every book of the owner's library is on the device: a new book is not.
     let file = env.file(
         "Not on the Kobo.epub",
         &ryn_fixtures::books::epub(&ryn_fixtures::books::BookSpec::new(

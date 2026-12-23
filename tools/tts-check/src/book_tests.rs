@@ -65,7 +65,6 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
          "heard": "chapter four", "seconds": 1.25, "error": null},
         {"book": "pg1", "chapter": 3, "text": "Gone.", "input": "Gone.",
          "heard": "", "seconds": 0.0, "error": "the voice failed"},
-        // pg10481: the name of a speaker before each of the speeches of a play.
         {"book": "pg1", "chapter": 3, "text": "JUHANI.", "input": "Juhani.",
          "heard": "juhani", "seconds": 0.5, "error": null},
         {"book": "pg1", "chapter": 3, "text": "JUHANI.", "input": "Juhani.",
@@ -91,7 +90,6 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
         out.get(&key).map(|q| q.iter().cloned().collect::<Vec<_>>()),
         Some(vec![old("00000.opus", "chapter four", 1.25)])
     );
-    // Each unit of a repeated key keeps its own heard words, in the order of the run.
     let name = (
         "pg1".to_owned(),
         3,
@@ -117,9 +115,7 @@ fn an_earlier_run_gives_the_heard_words_of_each_unit_without_an_error() {
 
 #[test]
 fn the_expected_words_follow_the_reading_of_a_book() {
-    // Pride and Prejudice, Project Gutenberg #1342.
     assert_eq!(expected("en-GB", "CHAPTER II."), words("chapter 2"));
-    // Trafalgar, Project Gutenberg #16961.
     assert_eq!(expected("es-ES", "D. Alonso"), words("don alonso"));
     assert_eq!(
         expected("en-GB", "He went home.[12]"),
@@ -151,7 +147,6 @@ fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
 
 #[test]
 fn the_lines_of_a_play_in_a_table_are_text_of_the_chapter() {
-    // R.U.R., Karel Čapek, Project Gutenberg #13083: the name and the line are cells.
     let cell = |text: &str| {
         vec![ryn_api::TextBlock {
             role: BlockRole::Paragraph,
@@ -224,9 +219,6 @@ fn a_run_of_another_voice_or_of_another_whisper_model_is_not_reused() {
     assert!(earlier(&path, "natural-george", "large-v3-turbo").is_ok());
 }
 
-/// The heard words that the units `now` (their text and their voice input) keep of a run
-/// of the units `before` (their text and their heard words; no heard words: the voice
-/// failed).
 fn kept_words(before: &[(&str, Option<&str>)], now: &[(&str, &str)]) -> Vec<Option<String>> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("units.json");
@@ -304,7 +296,6 @@ fn a_repeated_unit_keeps_its_own_words_after_one_that_failed() {
     assert_eq!(kept, [None, None, None, Some("d"), Some("second")]);
 }
 
-/// A voice that speaks each text but "Fails." as a short silence.
 struct ShortVoice;
 
 impl Synth for ShortVoice {
@@ -335,7 +326,6 @@ fn a_second_run_in_the_same_folder_leaves_each_unit_with_its_own_audio() {
     let json = serde_json::json!({"voice": "v", "whisper": "small", "units": units});
     std::fs::write(&path, json.to_string()).unwrap();
 
-    // A new rule splits the first unit into two.
     let now: Vec<Unit> = ["One,", "Fails.", "B.", "C.", "D.", "E."]
         .iter()
         .map(|text| Unit {
@@ -373,7 +363,6 @@ fn whisper_hears_all_the_audio_of_a_unit_of_more_than_30_seconds() {
             .map(|i| if i % 40 < 20 { 0.3 } else { -0.3 })
             .collect()
     };
-    // A breath of the voice at 24 s.
     let mut pcm = voice(24.0);
     pcm.extend(vec![0.0; second / 2]);
     pcm.extend(voice(20.5));

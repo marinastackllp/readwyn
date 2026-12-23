@@ -1,5 +1,3 @@
-//! The rules of a smart shelf over the cache, and the records of a smart shelf.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -42,7 +40,6 @@ fn added(id: u64, title: &str, author: &str, days_ago: i64) -> Event {
     }
 }
 
-/// Five books. "Blank" has no value in any field that can be without one.
 fn library(d: &Dirs) -> Store {
     let mut store = open(d);
     let blob = store.blobs().put_bytes(b"a book", "epub").unwrap();
@@ -87,7 +84,6 @@ fn library(d: &Dirs) -> Store {
         language(1, "eng"),
         language(2, "eng"),
         language(3, "fra"),
-        // Quarter stars: 4½ and 2 stars. A rule counts quarter stars too.
         rating(2, 18),
         rating(3, 8),
         read_at(2, 5),
@@ -152,7 +148,6 @@ fn any(rules: Vec<SmartRule>) -> SmartRules {
     }
 }
 
-/// Book 3 is the only book of the genre "fantasy".
 fn compile(rules: &SmartRules, now: Timestamp) -> SmartSql {
     smart_sql(rules, now, &|genre| {
         if genre == "fantasy" {
@@ -163,8 +158,6 @@ fn compile(rules: &SmartRules, now: Timestamp) -> SmartSql {
     })
 }
 
-/// The titles that `rules` match, by title. The count and the list of the same condition
-/// must agree.
 fn titles_at(store: &Store, rules: &SmartRules, now: Timestamp) -> Vec<String> {
     let sql = compile(rules, now);
     let filter = Filter {
@@ -203,7 +196,6 @@ fn each_field_and_condition_matches_as_the_document_says() {
     let d = dirs();
     let store = library(&d);
     let table: Vec<(SmartRule, &[&str])> = vec![
-        // A book without a status is not "To read", and it is not "Read" either.
         (
             rule(F::Status, C::Is, "to-read"),
             &["Emma", "Sanditon"] as &[&str],
@@ -217,7 +209,6 @@ fn each_field_and_condition_matches_as_the_document_says() {
             rule(F::Status, C::IsNot, NO_STATUS),
             &["Dune", "Emma", "Sanditon", "Villette"],
         ),
-        // A book without a page count is neither under nor over.
         (rule(F::Pages, C::IsUnder, "300"), &["Villette"]),
         (rule(F::Pages, C::IsOver, "300"), &["Dune"]),
         (rule(F::Language, C::Is, "eng"), &["Dune", "Emma"]),
@@ -225,7 +216,6 @@ fn each_field_and_condition_matches_as_the_document_says() {
             rule(F::Language, C::IsNot, "eng"),
             &["Blank", "Sanditon", "Villette"],
         ),
-        // Words ignore case and accents, as in the search of the library.
         (rule(F::Author, C::Is, "jane austen"), &["Emma", "Sanditon"]),
         (
             rule(F::Author, C::IsNot, "Jane Austen"),
@@ -240,7 +230,6 @@ fn each_field_and_condition_matches_as_the_document_says() {
             rule(F::Genre, C::IsNot, "fantasy"),
             &["Blank", "Dune", "Emma", "Sanditon"],
         ),
-        // A book without a rating has no rating to compare.
         (rule(F::Rating, C::Is, "18"), &["Dune"]),
         (rule(F::Rating, C::IsOver, "8"), &["Dune"]),
         (rule(F::Rating, C::IsUnder, "18"), &["Villette"]),
@@ -248,7 +237,6 @@ fn each_field_and_condition_matches_as_the_document_says() {
             rule(F::Rating, C::Never, ""),
             &["Blank", "Emma", "Sanditon"],
         ),
-        // A book that the reader never read has no date to compare.
         (rule(F::LastRead, C::InLastDays, "30"), &["Dune"]),
         (rule(F::LastRead, C::NotInLastDays, "30"), &["Villette"]),
         (
@@ -315,11 +303,9 @@ fn what_this_app_cannot_read_matches_no_book_and_never_every_book() {
     let unknown = [
         rule(F::Other("mood".into()), C::Is, "calm"),
         rule(F::Pages, C::Other("about".into()), "100"),
-        // A condition of another field.
         rule(F::Pages, C::Contains, "100"),
         rule(F::Status, C::IsNot, "paused"),
         rule(F::Rating, C::IsNot, "4"),
-        // Not complete.
         rule(F::Pages, C::IsOver, ""),
         rule(F::Pages, C::IsUnder, "many"),
         rule(F::Author, C::IsNot, "   "),
@@ -450,13 +436,11 @@ fn a_smart_shelf_joins_a_shelf_and_narrows_the_other_filters() {
         ..Filter::default()
     };
     assert_eq!(list(shelf.clone()), ["Dune"]);
-    // In the Shelf section, a book matches if it is on any chosen shelf.
     let with_shelf = Filter {
         shelves: vec!["Favourites".into()],
         ..shelf.clone()
     };
     assert_eq!(list(with_shelf.clone()), ["Dune", "Emma"]);
-    // A filter of another section narrows them.
     let narrowed = Filter {
         status: Some(StatusFilter::Is(ReadingStatus::ToRead)),
         ..with_shelf
@@ -532,7 +516,6 @@ fn names(store: &Store) -> Vec<String> {
     shelves.into_iter().map(|s| s.name).collect()
 }
 
-/// The log holds the smart shelves: the cache can go at any time.
 #[test]
 fn a_smart_shelf_survives_a_restart_a_rebuild_and_a_compaction() {
     let d = dirs();
@@ -544,7 +527,6 @@ fn a_smart_shelf_survives_a_restart_a_rebuild_and_a_compaction() {
             shelf_set("c", "Old name"),
             shelf_set("c", "New name"),
             Event::SmartShelfRemoved { id: "b".into() },
-            // The removed book makes the compaction rewrite the log.
             Event::BookRemoved { book: BookId(1) },
         ])
         .unwrap();
@@ -561,7 +543,6 @@ fn a_smart_shelf_survives_a_restart_a_rebuild_and_a_compaction() {
     let shelves = store.cache().smart_shelves().unwrap();
     assert_eq!(shelves[0].rules.rules[0].value, "to-read");
     drop(store);
-    // Without its cache file, the app makes the cache from the log.
     std::fs::rename(&d.cache, d.cache.with_extension("old")).unwrap();
     assert_eq!(names(&open(&d)), ["Kept", "New name"]);
 }

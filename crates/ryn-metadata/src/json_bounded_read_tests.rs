@@ -1,5 +1,3 @@
-//! The bounded read of a JSON answer.
-
 use super::*;
 
 #[test]
@@ -58,7 +56,6 @@ fn a_broken_answer_is_a_parse_error() {
     assert!(matches!(parse(b"{} {}"), Err(MetadataError::Parse(_))));
 }
 
-/// The kept values of `value`, itself included.
 fn count(value: &Value) -> usize {
     1 + match value {
         Value::Array(items) => items.iter().map(count).sum(),
@@ -69,14 +66,12 @@ fn count(value: &Value) -> usize {
 
 #[test]
 fn sec_lists_of_lists_within_the_item_and_depth_bounds_keep_at_most_the_values_of_an_answer() {
-    // 30 lists of 100 lists of 100 zeros: no list over `MAX_JSON_ITEMS`, four levels.
     let inner = format!("[{}0]", "0,".repeat(99));
     let middle = format!("[{}]", vec![inner.as_str(); 100].join(","));
     let outer = vec![middle.as_str(); 30].join(",");
     let body = format!(r#"{{"key":"/books/OL1M","title":"Zoo Book","covers":[{outer}]}}"#);
     let value = parse(body.as_bytes()).unwrap();
     assert!(count(&value) <= MAX_JSON_VALUES, "{}", count(&value));
-    // The fields before the long list stay.
     assert_eq!(value["key"], "/books/OL1M");
     assert_eq!(value["title"], "Zoo Book");
 }

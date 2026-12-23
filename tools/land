@@ -1,15 +1,6 @@
 #!/bin/bash
-# Lands the branch of this checkout on main: tools/land [--dry-run], tools/land check
-# [RANGE], tools/land check --macos, tools/land install. tools/land --help gives the
-# commands. The program is tools/land-tool; docs/information/process.md, "Land on main",
-# gives the rules.
-#
-# The program that runs is the one of origin/main, not the one of the branch: a branch
-# cannot land itself with its own rules. The script builds it once for each commit of
-# origin/main in a detached worktree of the clone (<git common folder>/land/tool), with its
-# own target folder, and keeps the binary in <git common folder>/land/bin. The program of
-# the checkout runs only for the first landing, before origin/main holds tools/land-tool,
-# and when the owner sets RYN_LAND_TOOL=checkout because the tool of origin/main is broken.
+# The program of origin/main runs, not the one of the branch: a branch cannot land itself with its
+# own rules.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
@@ -17,7 +8,6 @@ COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 LAND="$COMMON/land"
 mkdir -p "$LAND"
 
-# Runs the program of the checkout; $1 says why.
 checkout_tool() {
     RYN_LAND_TOOL="$(git rev-parse --short=12 HEAD) of the checkout ($1)"
     export RYN_LAND_TOOL
@@ -26,7 +16,6 @@ checkout_tool() {
     exec cargo run -q --release --target-dir target/land -p ryn-land -- "$@"
 }
 
-# The time of the last change of a file, in seconds (GNU stat, then BSD stat).
 changed_at() {
     stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"
 }
@@ -45,8 +34,6 @@ fi
 
 BIN="$LAND/bin/ryn-land-$MAIN"
 if [[ ! -x "$BIN" ]]; then
-    # One build at a time in each clone. A lock of a process that is gone is removed; so
-    # is a lock without a process id after 10 s (its process died before it wrote the id).
     LOCK="$LAND/tool.lock"
     until mkdir "$LOCK" 2>/dev/null; do
         pid="$(cat "$LOCK/pid" 2>/dev/null || true)"
@@ -83,8 +70,6 @@ EOF
         mkdir -p "$LAND/bin"
         cp "$LAND/tool-target/release/ryn-land" "$BIN.new"
         mv -f "$BIN.new" "$BIN"
-        # Keep the five newest binaries, and each binary that a landing used in the last
-        # two days.
         ls -t "$LAND/bin" | tail -n +6 | while read -r old; do
             if [[ -n "$(find "$LAND/bin/$old" -mtime +1 2>/dev/null)" ]]; then
                 rm -f "$LAND/bin/$old"

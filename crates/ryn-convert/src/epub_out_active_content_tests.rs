@@ -1,6 +1,3 @@
-//! Each book that `Package::write` writes goes through the rules of
-//! `ryn_formats::safe_markup`.
-
 use super::*;
 
 const SAFE: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>S</title><link rel=\"stylesheet\" href=\"../styles/a.css\"/></head><body><p>Safe <a href=\"c1.xhtml\">text</a>.</p></body></html>";
@@ -86,14 +83,12 @@ fn a_written_book_holds_no_script_and_no_remote_resource() {
         }
     }
     assert!(entry(&mut zip, "OEBPS/text/c1.xhtml").contains("<p>Text</p>"));
-    // A document that the rules do not change keeps its bytes.
     assert_eq!(entry(&mut zip, "OEBPS/text/c2.xhtml"), SAFE);
     let opf = entry(&mut zip, "OEBPS/content.opf");
     assert!(!opf.contains("scripted"), "{opf}");
     assert!(!opf.contains("remote-resources"), "{opf}");
 }
 
-/// The file `OEBPS/look.css` of a written book whose manifest calls it a chapter.
 fn chapter_named_as_a_style_sheet(data: &str) -> String {
     let package = Package {
         dir: "OEBPS/".into(),

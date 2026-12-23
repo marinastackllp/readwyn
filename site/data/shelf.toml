@@ -1,10 +1,5 @@
-# The books of the shelf at the top of the landing page (site/templates/landing.html). Books in
-# the public domain of the United States only, with the first line of each, checked against the text of Project
-# Gutenberg. A line that ends with … is cut. Every spine and cover
-# is drawn: no picture of a real cover.
-# `w` and `h` are the thickness and the height of the book in shelf units (--u of home.css).
-# `s` is the style of the spine: bands, block, plain, or dot. `art` is the drawing of the cover:
-# frame, circle, waves, hills, dots, sun, rings, arch, stripes, or stars.
+# Only books in the public domain of the United States. Check each first line against the text of
+# Project Gutenberg.
 
 [[books]]
 t = "Anna Karenina"

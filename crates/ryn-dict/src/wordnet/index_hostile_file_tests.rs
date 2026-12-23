@@ -1,11 +1,7 @@
-//! A hostile file: a file of more entries, synsets, senses, or text than its bounds fails the
-//! build and leaves no index, and an ID that repeats names one synset or one sense.
-
 use super::*;
 
 use crate::wordnet::test_files::{lmf, nouns};
 
-/// A file of `count` nouns.
 fn file(count: usize) -> String {
     let words: Vec<(String, String)> = (0..count)
         .map(|i| (format!("w{i}"), format!("the word {i}")))
@@ -21,8 +17,6 @@ fn fine(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The result of a build of `data` with `bounds` in a new folder, and the names in the
-/// folder after it.
 fn built(data: &str, bounds: Bounds) -> (Result<u64, String>, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wordnet.db");
@@ -42,7 +36,6 @@ fn sec_a_file_over_each_bound_of_its_counts_is_refused_without_an_index() {
         entries: 50,
         synsets: 50,
         rows: 50,
-        // "the word 0" to "the word 49".
         text: 10 * 10 + 40 * 11,
     };
     let (result, left) = built(&data, wide);
@@ -69,8 +62,6 @@ fn sec_a_file_over_each_bound_of_its_counts_is_refused_without_an_index() {
     }
 }
 
-/// The 2026 edition (136,018 entries, 107,535 synsets, 185,181 senses, 4,473 forms, and
-/// 73,518 `derivation` links) is far inside the bounds.
 #[test]
 fn the_real_file_is_far_inside_the_bounds_of_its_counts() {
     const { assert!(ENTRIES > 5 * 136_018) };
@@ -79,7 +70,6 @@ fn the_real_file_is_far_inside_the_bounds_of_its_counts() {
     const { assert!(TEXT > 5 * 21_717_825) };
 }
 
-/// The records of "zoo" in the index of a file that holds `body`.
 fn zoo(body: &str) -> Vec<Record> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wordnet.db");
@@ -125,7 +115,6 @@ fn sec_the_bound_of_the_text_counts_the_forms_and_the_derived_words() {
 <LexicalEntry id="keeper"><Lemma writtenForm="keeper" partOfSpeech="n"/><Sense id="keeper-1" synset="s"/></LexicalEntry>
 <Synset id="s"><Definition>a park</Definition></Synset>"#,
     );
-    // The form and its headword, the derived word and its part of speech, two definitions.
     let text: usize = ["zoos", "zoo", "keeper", "n", "a park", "a park"]
         .map(str::len)
         .iter()

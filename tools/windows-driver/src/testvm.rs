@@ -1,11 +1,5 @@
-//! The Windows VM of a lease (`READWYN_WIN_VM`): it runs what the build container built.
-//!
-//! - `fresh` makes the VM again from the image, with a sound device whose sound goes
-//!   nowhere.
-//! - `run` starts a command in the desktop session of the user that the image logs on: a
-//!   process of the agent has no visible desktop. A scheduled task with the logon type
-//!   Interactive runs it; its output goes to a file, and the driver waits for that file.
-//! - `vcredist` installs the Visual C++ runtime, which the programs of the builds need.
+//! A process of the agent has no visible desktop: `run` uses a scheduled task with the logon type
+//! Interactive.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -13,27 +7,19 @@ use std::time::{Duration, Instant};
 use crate::incus::{Incus, Result};
 use crate::{TREE, ps, scratch};
 
-/// The user that the image logs on.
 pub const USER: &str = "readwyn";
-/// The QEMU options of the sound device: Intel HDA with a back end that plays nothing. The
-/// device plays in real time, so a speech ends by itself, and no sound reaches the host.
+/// The device plays in real time, so a speech ends by itself, and no sound reaches the host.
 const SOUND: &str = "-audiodev none,id=ryn-audio -device ich9-intel-hda,id=ryn-hda -device hda-output,bus=ryn-hda.0,audiodev=ryn-audio";
-/// The size of a Windows VM: it runs the test binaries of the whole workspace, as the build
-/// VMs did with 12 vCPU and 16 GiB. With the 12 GiB of the profile `windows` and the page file
-/// of Windows (2.4 GB), a test run took all the memory of the VM and its agent stopped
-/// answering (2026-12-02). `prepare-test.ps1` sets a page file of 16 GB.
+/// With the 12 GiB of the profile `windows` and the page file of Windows (2.4 GB), a test run took
+/// all the memory, and the agent stopped answering.
 pub const LIMITS: [&str; 2] = ["limits.cpu=8", "limits.memory=16GiB"];
 
-/// The guest steps of a new test VM: no sleep, no lock screen, and no prompt of Windows on
-/// the screen of a check.
 const PREPARE: &str = include_str!("../guest/prepare-test.ps1");
 
-/// The Windows VM: [`crate::win_vm`].
 pub fn test_vm() -> String {
     crate::win_vm()
 }
 
-/// Makes the test VM again from the image.
 pub fn fresh(incus: &Incus) -> Result<i32> {
     let vm = test_vm();
     if incus.state(&vm).is_some() {
@@ -66,13 +52,10 @@ pub fn fresh(incus: &Incus) -> Result<i32> {
     Ok(0)
 }
 
-/// How long the start time of a new VM must stay the same before `fresh` ends.
 pub const STABLE: Duration = Duration::from_secs(4 * 60);
 
-/// How long the agent of a new VM can stay silent before `fresh` restarts the VM.
 pub const SILENT_FRESH: Duration = Duration::from_secs(4 * 60);
 
-/// What [`settle`] does after a look at a new VM.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Settle {
     Wait,
@@ -80,8 +63,6 @@ pub enum Settle {
     Restart,
 }
 
-/// The step of [`settle`]: `stable` is how long the start time stayed the same while the
-/// agent answered, and `silent` how long the agent did not answer (`None` if it answers).
 pub fn settle_step(stable: Duration, silent: Option<Duration>) -> Settle {
     match silent {
         Some(silent) if silent >= SILENT_FRESH => Settle::Restart,
@@ -91,12 +72,9 @@ pub fn settle_step(stable: Duration, silent: Option<Duration>) -> Settle {
     }
 }
 
-/// Waits until a new VM stops restarting itself. Windows ends its first start with a
-/// restart of its own a minute or two after the agent first answers (the event 1074 of
-/// `CloudExperienceHostBroker.exe`, "Reconfiguration"), and after it the agent can stay
-/// silent. A job that starts before that restart
-/// never runs. So `fresh` ends only when the start time of Windows stayed the same for
-/// [`STABLE`], and it restarts a VM whose agent stays silent for [`SILENT_FRESH`].
+/// Windows ends its first start with a restart of its own a minute or two after the agent first
+/// answers, and after it the agent can stay silent. A job that starts before that restart never
+/// runs.
 fn settle(incus: &Incus, vm: &str) -> Result<()> {
     let start = Instant::now();
     let mut boot: Option<String> = None;
@@ -134,7 +112,6 @@ fn settle(incus: &Incus, vm: &str) -> Result<()> {
     Err(format!("{vm} did not settle in 30 minutes"))
 }
 
-/// The start time of Windows in the VM, or `None` if the agent does not answer.
 fn boot_time(incus: &Incus, vm: &str) -> Option<String> {
     if !incus.answers(vm, Duration::from_secs(30)) {
         return None;
@@ -154,11 +131,8 @@ fn boot_time(incus: &Incus, vm: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// The folder of the packages in the test VM.
 pub const PACKAGE_DIR: &str = r"C:\work\package";
 
-/// The script of the test VM that trusts the test certificate of the packages, for the
-/// whole machine.
 pub fn trust_script() -> String {
     format!(
         r#"Import-Certificate -FilePath {PACKAGE_DIR}\readwyn-test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
@@ -166,8 +140,6 @@ exit 0"#
     )
 }
 
-/// Runs `command` (a line of `cmd.exe`) in the desktop session of the test VM, in the
-/// tree, and waits for it. Prints its output. Returns its exit status.
 pub fn run_in_session(incus: &Incus, vm: &str, command: &str, limit: Duration) -> Result<i32> {
     let id = run_id();
     let script = session_script(command, &id);
@@ -178,9 +150,7 @@ pub fn run_in_session(incus: &Incus, vm: &str, command: &str, limit: Duration) -
     wait_for_run(incus, vm, &id, limit)
 }
 
-/// The name of the files of a run: unique, so that a process that a run started and that
-/// still holds the files of its run (an app keeps the handle of the log) does not take the
-/// output of the next run.
+/// A process that an earlier run started can still hold the files of its run: the name is unique.
 fn run_id() -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -189,12 +159,9 @@ fn run_id() -> String {
     format!("{}-{now}", std::process::id())
 }
 
-/// The folder of the files of the runs in the test VM.
 const RUNS: &str = r"C:\work\runs";
 
-/// The script that starts `command` in the desktop session as the task `ryn-run`, with the
-/// files `C:\work\runs\<id>.cmd`, `.log`, and `.done`. A run that still goes on stops first:
-/// a task that runs does not start again.
+/// A task that runs does not start again: stop it first.
 pub fn session_script(command: &str, id: &str) -> String {
     format!(
         r#"$lines = @('@echo off', 'cd /d {tree}', ({command} + ' > {RUNS}\{id}.log 2>&1'), 'echo %errorlevel% > {RUNS}\{id}.done')
@@ -213,7 +180,6 @@ exit 0"#,
     )
 }
 
-/// Waits for the run `id` of `run_in_session`, prints its output, and returns its status.
 fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i32> {
     let done = scratch()?.join("run.done");
     let _ = std::fs::remove_file(&done);
@@ -241,9 +207,6 @@ fn wait_for_run(incus: &Incus, vm: &str, id: &str, limit: Duration) -> Result<i3
     status.ok_or_else(|| format!("the command did not end in {} s", limit.as_secs()))
 }
 
-/// The helper of the session in the VM: built in the container with the C runtime inside
-/// (`+crt-static`), so it runs in a VM without the Visual C++ runtime, as a check of the
-/// package needs. `push-test` and `capture` send it.
 pub fn helper() -> String {
     crate::xwin::vm_path(&format!(
         "{}/{}/debug/ryn-win-session.exe",
@@ -252,13 +215,9 @@ pub fn helper() -> String {
     ))
 }
 
-/// The installer of the Visual C++ runtime of Microsoft: the link that always gives the
-/// newest version for Visual Studio 2017 to 2026.
+/// This link always gives the newest version.
 pub const REDIST_URL: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
 
-/// The PowerShell lines that end the script with 1 unless Microsoft signed `file` (a path of
-/// the VM): a valid Authenticode signature whose certificate names the organisation
-/// Microsoft Corporation.
 pub fn microsoft_signed(file: &str) -> String {
     let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
     format!(
@@ -272,9 +231,7 @@ if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notm
     )
 }
 
-/// The script of the VM that downloads the installer of the runtime, checks that Microsoft
-/// signed it, and installs it. 3010 is a success that a restart completes; the runtime
-/// works without it.
+/// 3010 is a success that a restart completes; the runtime works without it.
 pub fn vcredist_script() -> String {
     format!(
         r#"$ErrorActionPreference = "Continue"
@@ -291,20 +248,16 @@ exit $p.ExitCode"#,
     )
 }
 
-/// The script of the VM that exits with 0 if the runtime is installed.
 pub const HAS_VCREDIST: &str = r#"$key = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
 if ((Get-ItemProperty -Path $key -ErrorAction SilentlyContinue).Installed -eq 1) { exit 0 }
 exit 1"#;
 
-/// `vcredist`: installs the Visual C++ runtime in the VM. The programs of the builds need
-/// it; the package gets it from the framework `Microsoft.VCLibs.140.00.UWPDesktop`.
 pub fn vcredist(incus: &Incus) -> Result<i32> {
     let vm = test_vm();
     crate::up(incus, &vm)?;
     incus.ps(&vm, &vcredist_script(), &scratch()?)
 }
 
-/// Installs the runtime in `vm` if it has none.
 pub fn ensure_vcredist(incus: &Incus, vm: &str) -> Result<()> {
     if incus.ps(vm, HAS_VCREDIST, &scratch()?)? == 0 {
         return Ok(());
@@ -316,7 +269,6 @@ pub fn ensure_vcredist(incus: &Incus, vm: &str) -> Result<()> {
     }
 }
 
-/// `shot PATH`: a capture of the screen of the test VM.
 pub fn shot(incus: &Incus, out: &Path) -> Result<i32> {
     let code = do_and_shot(incus, &test_vm(), &[], out, Duration::from_secs(60))?;
     if code == 0 {
@@ -325,8 +277,6 @@ pub fn shot(incus: &Incus, out: &Path) -> Result<i32> {
     Ok(code)
 }
 
-/// The command line of the session that runs the actions `words` of `ryn-win-session do`
-/// and then writes the screen to `file` of the VM.
 pub fn do_line(words: &[String], file: &str) -> String {
     let mut line = vec![helper(), "do".to_owned()];
     line.extend(words.iter().cloned());
@@ -334,10 +284,6 @@ pub fn do_line(words: &[String], file: &str) -> String {
     cmd_line(&line)
 }
 
-/// Runs the actions `words` of `ryn-win-session do` in the desktop session of `vm`, then
-/// takes a capture of the screen and copies it to `out` of this machine. Returns the status
-/// of the helper. Each capture is a new file of the VM: a capture that fails leaves no old
-/// file to pull.
 pub fn do_and_shot(
     incus: &Incus,
     vm: &str,
@@ -353,7 +299,6 @@ pub fn do_and_shot(
     Ok(code)
 }
 
-/// A command line of `cmd.exe`: each word in double quotes if it has a space or a quote.
 pub fn cmd_line(words: &[String]) -> String {
     words
         .iter()

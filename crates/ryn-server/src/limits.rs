@@ -1,7 +1,3 @@
-//! The limits of connections that have not signed in yet: on the protocol port before
-//! the handshake ends, and on the catalogue before a request of a reader app signs in.
-//! The comment of each constant gives its value and its reason.
-
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read};
@@ -13,15 +9,10 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use ryn_protocol::local::UnixStream;
 
-// The TCP keepalive of an accepted protocol connection is `ryn_protocol::local::keep_alive`,
-// with the timings of the client.
-
 pub trait Timeout {
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()>;
 
-    /// The time that each write of the stream may wait. Set it on the handle that writes:
-    /// Windows keeps it for each handle of a socket. A stream without writes has nothing to
-    /// set.
+    /// Set it on the handle that writes: Windows keeps it for each handle of a socket.
     fn set_write_timeout(&self, _timeout: Option<Duration>) -> io::Result<()> {
         Ok(())
     }
@@ -47,24 +38,17 @@ impl Timeout for UnixStream {
     }
 }
 
-/// A stream whose reads end at a deadline: each read waits only for the time that is
-/// left, so a peer that sends one byte at a time cannot hold the stream past it. After
-/// [`Deadline::clear`], reads wait without a limit.
+/// Each read waits only for the time that is left, so a peer that sends one byte at a time cannot
+/// hold the stream.
 pub struct Deadline<S> {
     stream: S,
     at: Cell<Option<Instant>>,
-    /// True while the stream has a read timeout of this wrapper.
     timed: Cell<bool>,
-    /// True while the stream has the read timeout [`WAKE`].
     waking: Cell<bool>,
 }
 
-/// The read timeout of a stream after its deadline, on Windows. A `shutdown` of the
-/// socket from another thread (the server closes the connections of a Mac that the owner
-/// removed) does not wake a `recv` that waits on Windows, as it does on Unix. With this
-/// timeout the read starts again each second, and a new `recv` of a socket that was shut
-/// down fails at once: the thread of the connection ends, and the cleanup of the last
-/// connection runs.
+/// On Windows, a `shutdown` from another thread does not wake a `recv` that waits. A new `recv`
+/// fails at once, so the read starts again each second.
 pub const WAKE: Option<Duration> = if cfg!(windows) {
     Some(Duration::from_secs(1))
 } else {
@@ -108,7 +92,6 @@ impl<S: Read + Timeout> Read for Deadline<S> {
                     self.waking.set(true);
                     self.timed.set(false);
                 }
-                // The end of the timeout is not the end of the read: it starts again.
                 loop {
                     match self.stream.read(buf) {
                         Err(e) if ryn_protocol::local::is_read_timeout(&e) => continue,
@@ -126,18 +109,6 @@ impl<S: Read + Timeout> Read for Deadline<S> {
     }
 }
 
-/// The connections that wait to sign in: at most `limit`, and at most `per_address` of
-/// one address. A new connection never waits behind them:
-///
-/// - If its address has `per_address` waiting connections, the oldest of them closes.
-/// - Else, if the gate is full, the oldest connection of the address with the most
-///   waiting connections closes.
-///
-/// So a device that holds or opens connections without signing in closes only its own
-/// connections while the gate has room. In a full gate, a client with `k` waiting
-/// connections loses one only if no other address has more than `k`: the other
-/// addresses then number at least `(limit - k) / k` (for a client with 1 waiting
-/// connection, `limit - 1`; with 4 of 32, 7).
 pub struct Gate {
     limit: usize,
     per_address: usize,
@@ -158,8 +129,6 @@ impl Waiting {
             .count()
     }
 
-    /// The address with the most waiting connections; of two with as many, the one
-    /// whose oldest connection waited longer.
     fn busiest(&self) -> Option<IpAddr> {
         let mut best: Option<(usize, IpAddr)> = None;
         for (_, address, _) in &self.streams {
@@ -171,8 +140,6 @@ impl Waiting {
         best.map(|(_, address)| address)
     }
 
-    /// Closes the connection of `address` that waited longest. Its thread reads the end
-    /// of the stream and ends.
     fn close_oldest_of(&mut self, address: IpAddr) {
         if let Some(at) = self.streams.iter().position(|(_, a, _)| *a == address) {
             let (_, _, stream) = self
@@ -184,8 +151,6 @@ impl Waiting {
     }
 }
 
-/// The place of one connection in a [`Gate`]. It leaves the gate when the connection
-/// signs in ([`Ticket::pass`]) or ends (drop).
 pub struct Ticket {
     gate: Arc<Gate>,
     id: u64,
@@ -200,8 +165,6 @@ impl Gate {
         })
     }
 
-    /// Adds `stream` to the connections that wait. `None` if the stream cannot be
-    /// copied: the caller drops it.
     pub fn admit(self: &Arc<Self>, stream: &TcpStream, address: IpAddr) -> Option<Ticket> {
         let copy = stream.try_clone().ok()?;
         let mut waiting = self.waiting.lock();
@@ -240,7 +203,6 @@ impl Gate {
 }
 
 impl Ticket {
-    /// The connection signed in: it leaves the gate, and no new connection closes it.
     pub fn pass(self) {}
 }
 
@@ -250,8 +212,6 @@ impl Drop for Ticket {
     }
 }
 
-/// One of at most `limit` places, counted in a shared counter. The place is free again
-/// when the value drops.
 pub struct Place {
     count: Arc<AtomicUsize>,
 }
@@ -274,8 +234,6 @@ impl Drop for Place {
     }
 }
 
-/// One of at most `limit` places of one key (for example a reader app), counted in a map
-/// that the keys share. The place is free again when the value drops.
 pub struct KeyPlace {
     counts: Arc<Mutex<HashMap<String, usize>>>,
     key: String,
@@ -316,13 +274,8 @@ impl Drop for KeyPlace {
     }
 }
 
-/// The writer of a session with another device: a write that waited `limit` and sent only a
-/// part of its bytes, or a write that failed, ends the writes. The socket gives each write
-/// at most `limit` (`SO_SNDTIMEO`), and a write returns a part only when it waited that
-/// long without room.
-/// Without this writer, `write_all` would wait `limit` again for each part: a peer that
-/// reads no answer held a connection for twice the limit and more.
-/// `None` lets each write wait: the app of this Mac.
+/// The socket limits each write (`SO_SNDTIMEO`), but `write_all` would wait `limit` again for each
+/// part that a slow peer takes.
 pub struct WriteStall<W> {
     inner: W,
     limit: Option<Duration>,
@@ -349,9 +302,8 @@ impl<W: io::Write> io::Write for WriteStall<W> {
             return Err(stalled());
         }
         let start = Instant::now();
-        // A failed write ends the writes too: TLS takes the bytes of an answer before it
-        // sends them, and drops the error of that send, so the next write would wait the
-        // whole limit again.
+        // TLS takes the bytes before it sends them and drops the error of that send, so the next
+        // write would wait the whole limit again.
         let written = match self.inner.write(buf) {
             Ok(written) => written,
             Err(error) => {
@@ -361,8 +313,7 @@ impl<W: io::Write> io::Write for WriteStall<W> {
                 return Err(error);
             }
         };
-        // The clock of the socket and this clock can differ by a little: nine tenths of the
-        // limit count as the limit.
+        // The clock of the socket and this clock can differ by a little.
         if written < buf.len()
             && self
                 .limit

@@ -2,8 +2,6 @@ use super::*;
 
 #[test]
 fn a_metal_reflects_little_diffuse_light_in_the_bake() {
-    // A brass plate on a wall lit the wall around it with a bright warm rim: the bake
-    // took its base colour as a diffuse albedo.
     let scene = Scene {
         materials: vec![
             crate::Material {
@@ -37,8 +35,6 @@ fn half_floats_round_trip() {
     assert_eq!(f32_to_f16(-2.0), 0xc000);
 }
 
-/// The samples of a book mix with those of the books beside it on the same shelf: the
-/// few rays of each book left neighbours of one shelf bright and dark at random.
 #[test]
 fn the_light_of_a_book_mixes_with_its_neighbours_on_the_shelf() {
     let book = |x: f32, y: f32| BookInstance {

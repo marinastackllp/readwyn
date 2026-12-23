@@ -1,7 +1,6 @@
 use super::*;
 use ryn_formats::ChapterText;
 
-/// The elements named `name` in `nodes`, counted without recursion.
 fn count_named(nodes: &[Node], name: &str) -> usize {
     let mut count = 0;
     let mut work: Vec<&Node> = nodes.iter().collect();
@@ -16,7 +15,6 @@ fn count_named(nodes: &[Node], name: &str) -> usize {
     count
 }
 
-/// `levels` unclosed `b` start tags, then `paragraphs` paragraphs inside the deepest one.
 fn formatting_around_blocks(levels: usize, paragraphs: usize) -> String {
     format!(
         "<body>{}{}</body>",
@@ -25,9 +23,6 @@ fn formatting_around_blocks(levels: usize, paragraphs: usize) -> String {
     )
 }
 
-/// Formatting copied into blocks: 1,000 nested `b`
-/// elements around 100,000 paragraphs gave a copy of each `b` in each paragraph, 10^8
-/// elements. The copies stay within `COPIES_PER_NODE` for each node of the document.
 #[test]
 fn sec_formatting_around_blocks_gets_a_bounded_count_of_copies() {
     const LEVELS: usize = 50;
@@ -45,7 +40,6 @@ fn sec_formatting_around_blocks_gets_a_bounded_count_of_copies() {
     assert_eq!(count_named(&cleaned.nodes, "p"), PARAGRAPHS);
 }
 
-/// The text and the gaps of the document stay after the copies run out.
 #[test]
 fn sec_the_text_stays_after_the_copies_run_out() {
     let html = formatting_around_blocks(50, 2_000);
@@ -64,7 +58,6 @@ fn sec_the_text_stays_after_the_copies_run_out() {
     );
 }
 
-/// A few levels of formatting around some blocks get a copy in each block, as before.
 #[test]
 fn a_short_document_keeps_the_formatting_of_each_block() {
     let (nodes, _) = take_head(parse(&formatting_around_blocks(3, 10)));
@@ -72,8 +65,6 @@ fn a_short_document_keeps_the_formatting_of_each_block() {
     assert_eq!(count_named(&cleaned.nodes, "b"), 3 * 10);
 }
 
-/// The ID of a split element stays where the element started, also after the copies
-/// run out.
 #[test]
 fn the_id_of_a_split_element_stays_after_the_copies_run_out() {
     let mut copies = Copies { left: 0 };

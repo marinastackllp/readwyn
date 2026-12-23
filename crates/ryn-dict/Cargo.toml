@@ -10,24 +10,18 @@ log.workspace = true
 ryn-text.workspace = true
 parking_lot.workspace = true
 ryn-api.workspace = true
-# `ryn_http::is_web_page`: a download that a portal of the network answered.
 ryn-http.workspace = true
-# The clean text rule of the text that an entry shows (`ryn_parse::clean`).
 ryn-parse.workspace = true
-# Open English WordNet for offline use: the WN-LMF XML file (gzip or plain) becomes an
-# SQLite index of deflated records.
 quick-xml.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rusqlite.workspace = true
 flate2.workspace = true
 
-# Dictionary Services (DCSGetTermRangeInString, DCSCopyTextDefinition) take CFStrings.
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation.workspace = true
 
 [dev-dependencies]
-# The skip of a test whose tool or resource is missing.
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

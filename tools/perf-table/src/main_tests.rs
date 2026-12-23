@@ -82,8 +82,6 @@ fn the_peak_rss_of_a_large_library_is_at_most_one_and_a_half_times_that_of_100_b
     assert!(run(451.0).ends_with("| **miss** |"), "{}", run(451.0));
 }
 
-/// The prose of `docs/engine/performance.md`: every line but the rows of the table and the line of
-/// the date.
 fn prose(text: &str) -> Vec<&str> {
     text.lines()
         .filter(|line| {

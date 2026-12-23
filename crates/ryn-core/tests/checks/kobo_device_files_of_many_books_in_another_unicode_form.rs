@@ -1,9 +1,3 @@
-//! The files of the recorded device paths of many books (`Core::device_files_of`, which a
-//! send through another Mac calls for all the books of the send) are found through one
-//! read of each folder (`ryn_device::files::FileFinder`): a large Kobo whose file names
-//! macOS wrote in NFD, on a file system that compares names byte for byte (a client on
-//! Linux or on Windows), does not make the lookup quadratic in the number of books.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -13,14 +7,11 @@ use std::time::Duration;
 
 use support::Env;
 
-/// The book files of the device, all in one folder.
 const ON_DEVICE: usize = 20_000;
 
-/// The recorded paths that the lookup finds.
 const LOOKED_UP: usize = 2_000;
 
-/// The time limit of the lookup in a debug build on the shared build server. A read of the
-/// folder of 20,000 names for each path took far longer there.
+/// A debug build that reads the folder again for each path takes far longer.
 const LIMIT: Duration = Duration::from_secs(60);
 
 #[test]

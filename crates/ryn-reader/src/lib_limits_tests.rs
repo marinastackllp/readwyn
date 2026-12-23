@@ -1,8 +1,3 @@
-//! The limits of the reader against a hostile book: lookups of the spine by a map, a
-//! table of contents of a bounded size and depth, a chapter that does not read, the style
-//! sheets read once for the book, an image folder that takes only images, and one budget
-//! for the notes of a chapter.
-
 use super::*;
 
 use std::io::Write;
@@ -10,12 +5,10 @@ use std::time::Duration;
 
 use ryn_api::toc::MAX_TOC_DEPTH;
 
-/// A manifest item of an XHTML document.
 fn item(id: &str, href: &str) -> String {
     format!(r#"<item id="{id}" href="{href}" media-type="application/xhtml+xml"/>"#)
 }
 
-/// Writes an EPUB of `entries` (with the package file `c.opf`) into `dir`.
 fn write_book(dir: &Path, entries: &[(String, Vec<u8>)]) -> PathBuf {
     let path = dir.join("book.epub");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
@@ -34,13 +27,10 @@ fn write_book(dir: &Path, entries: &[(String, Vec<u8>)]) -> PathBuf {
     path
 }
 
-/// A package of the documents `hrefs` in spine order, then `missing` itemrefs of items
-/// whose files the archive does not have, and the navigation document `nav.xhtml`.
 fn package(hrefs: &[String], missing: usize) -> Vec<u8> {
     package_of(hrefs, missing, &[])
 }
 
-/// [`package`], with the documents `after` in the spine after the missing ones.
 fn package_of(hrefs: &[String], missing: usize, after: &[String]) -> Vec<u8> {
     let mut manifest = String::from(
         r#"<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"#,
@@ -66,8 +56,6 @@ fn package_of(hrefs: &[String], missing: usize, after: &[String]) -> Vec<u8> {
 
 #[test]
 fn a_spine_of_missing_documents_takes_lookups_not_walks() {
-    // 1,000 chapters, then 10,000 itemrefs of missing files, then one last chapter. The
-    // navigation document and the first chapter link to the last chapter.
     const CHAPTERS: usize = 1_000;
     const MISSING: usize = 10_000;
     let dir = tempfile::tempdir().unwrap();
@@ -177,8 +165,6 @@ fn a_deep_table_of_contents_keeps_its_deepest_entries_on_the_last_level() {
     assert_eq!(entries[depth - 1].2, MAX_TOC_DEPTH - 1);
 }
 
-/// A book of `chapters` chapters that each link the style sheet `s.css`, and the image
-/// `zero.png` of zeros in the first chapter.
 fn styled_book(dir: &Path, chapters: usize) -> PathBuf {
     let hrefs: Vec<String> = (0..chapters).map(|i| format!("c{i}.xhtml")).collect();
     let mut entries = vec![("c.opf".to_owned(), package(&hrefs, 0))];
@@ -202,8 +188,6 @@ fn a_style_sheet_is_read_once_for_the_book() {
         doc.sheets.borrow().texts.get("s.css"),
         Some(&Some("p.x { text-indent: 2em }".to_owned()))
     );
-    // A later chapter takes the kept text: a sheet that the archive no longer gives
-    // would not read.
     doc.sheets.borrow_mut().texts.insert(
         "s.css".to_owned(),
         Some("p.x { text-indent: 3em }".to_owned()),
@@ -245,8 +229,6 @@ fn bytes_that_are_no_image_do_not_go_into_the_image_folder() {
 
 #[test]
 fn the_notes_of_a_chapter_share_one_budget() {
-    // 40,000 footnote references to one note whose 40,000 back links use all the steps
-    // of a note on each render.
     let dir = tempfile::tempdir().unwrap();
     let hrefs = vec!["a.xhtml".to_owned(), "n.xhtml".to_owned()];
     let mut chapter = String::from("<html><body><p>Start");

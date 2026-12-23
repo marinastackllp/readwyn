@@ -1,8 +1,4 @@
-// A `Backend` that forwards each call to `self.core`, through `self.hook` for the calls
-// that a flush of the offline queue makes (`send_queued`, and the open of a reader after
-// the flush) and for the reading calls. Included by `tests/offline_flush.rs`,
-// `tests/offline_highlight_sent_again.rs`, `tests/offline_change_sent_again.rs`, and
-// `tests/offline_refused.rs`.
+// Each call that a flush of the offline queue makes goes through `self.hook`.
 
 impl ryn_api::PartialBackend for Stopper {
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
@@ -166,14 +162,14 @@ impl ryn_api::PartialBackend for Stopper {
     fn set_reader_settings(&self, settings: ReaderSettings) -> ApiResult<()> {
         self.core.set_reader_settings(settings)
     }
-    fn reader_fonts(&self) -> ApiResult<Vec<ryn_api::AddedFont>> {
+    fn reader_fonts(&self) -> ApiResult<ryn_api::StoredFonts> {
         self.core.reader_fonts()
     }
-    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<ryn_api::AddedFont> {
+    fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<ryn_api::FontAdd> {
         self.core.add_reader_font(file)
     }
-    fn remove_reader_font(&self, id: u64) -> ApiResult<()> {
-        self.core.remove_reader_font(id)
+    fn remove_reader_font(&self, id: u64, only: Option<&[std::path::PathBuf]>) -> ApiResult<()> {
+        self.core.remove_reader_font(id, only)
     }
     fn appearance(&self) -> ApiResult<Appearance> {
         self.core.appearance()

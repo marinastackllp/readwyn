@@ -67,8 +67,6 @@ fn the_startup_task_starts_the_background_server() {
     );
 }
 
-/// The folder of an installed package is not on the `Path`, and a user cannot open it: the
-/// alias makes `readwyn-cli` a command of every terminal.
 #[test]
 fn the_alias_puts_the_command_line_program_on_the_path() {
     let text = appx_manifest(&sample());
@@ -97,7 +95,6 @@ fn a_cargo_version_gets_a_fourth_part_of_zero() {
     assert_eq!(package_version_with("70000.0.0", 0), None);
 }
 
-/// A second build of one release (a check of an update) gets a higher fourth part.
 #[test]
 fn a_revision_is_the_fourth_part_of_the_version() {
     assert_eq!(package_version_with("0.1.0", 0).as_deref(), Some("0.1.0.0"));
@@ -122,8 +119,6 @@ fn the_package_needs_the_visual_c_runtime_framework() {
     );
 }
 
-/// The package declares each language of the app (the folders of `locales/`), English
-/// first: the first is the default language of the package.
 #[test]
 fn the_manifest_declares_each_language_of_the_app() {
     let mut package = sample();
@@ -136,4 +131,20 @@ fn the_manifest_declares_each_language_of_the_app() {
         .filter_map(|n| n.attribute("Language"))
         .collect();
     assert_eq!(languages, ["en", "de", "pt-BR", "zh-Hans"]);
+}
+
+#[test]
+fn the_package_opens_the_same_book_files_as_the_linux_app() {
+    let mime = include_str!("../../../linux/app/com.readwyn.Readwyn.xml");
+    let doc = roxmltree::Document::parse(mime).unwrap();
+    let mut linux: Vec<&str> = doc
+        .descendants()
+        .filter_map(|n| n.attribute("pattern"))
+        .map(|glob| glob.trim_start_matches('*'))
+        .chain([".epub", ".pdf"])
+        .collect();
+    linux.sort_unstable();
+    let mut windows = FILE_TYPES.to_vec();
+    windows.sort_unstable();
+    assert_eq!(windows, linux);
 }

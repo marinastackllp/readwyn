@@ -39,7 +39,6 @@ fn a_broken_reference_in_a_book_stays_or_becomes_a_replacement_character() {
     );
     assert_eq!(html_to_text("<p>&#; a & b &amp c</p>"), "&#; a & b &amp c");
     assert_eq!(html_to_text("<p>&#+65;</p>"), "A");
-    // A name of 32 characters or more is no reference.
     let far = format!("&#{};", "0".repeat(30));
     assert_eq!(html_to_text(&format!("<p>{far}</p>")), "\u{FFFD}");
     let too_far = format!("&#{};", "0".repeat(31));

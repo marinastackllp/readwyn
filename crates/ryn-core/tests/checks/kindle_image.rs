@@ -1,16 +1,7 @@
-//! Every Kindle feature on a copy of the owner's Kindle image (`~/kindle/kindle.img`, a
-//! classic Kindle of firmware 1 to 4), with a library made from the books on the image.
-//! `docs/information/kindle.md`, "Tests on the Kindle image", gives the rules of a run. The
-//! test is ignored: it runs only on request, with the image mounted.
-//!
-//! - `RYN_IMAGE_MOUNT_ROOT`: the folder that holds the mounted volume (for example
-//!   `/Volumes`). Without `RYN_IMAGE_WRITE`, the test reads only, so a read-only mount of
-//!   the image on the host does.
-//! - `RYN_IMAGE_WRITE=1`: also applies both directions, sends a book, and removes it.
-//!   Only on a clone of the image in the test VM (`tools/readwyn-vm kindle
-//!   ~/kindle/kindle.img`).
-//!
 //! `cargo test -p ryn-core --test checks kindle_image:: -- --ignored --nocapture`
+//! `RYN_IMAGE_MOUNT_ROOT` is the folder that holds the mounted volume, for example `/Volumes`.
+//! Set `RYN_IMAGE_WRITE=1` only on a clone of the image in the test VM (`tools/readwyn-vm kindle
+//! ~/kindle/kindle.img`).
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -128,8 +119,6 @@ fn every_feature_with_the_kindle_image() {
     let added = env.core.add_books(&lib, &copies(&env, &books)).unwrap();
     println!("added {:?}", added.added.len());
 
-    // The books on the device, and the one that is not in the library (calibre's list
-    // on the image gives the titles).
     let contents = env.core.device_books(&lib).unwrap();
     println!("in library: {:?}", contents.in_library);
     for b in &contents.not_in_library {
@@ -298,11 +287,8 @@ fn every_feature_with_the_kindle_image() {
     assert!(!mount.join(&files[0].path).exists());
     println!("removed {}", files[0].path);
 
-    // Eject waits for a write to end, then ejects the volume. A disk of the test VM is not
-    // removable: `diskutil eject` unmounts it and then reports a failure, so the test ejects
-    // with `diskutil unmount`. On Linux the test keeps the eject of the app: udisks unmounts
-    // the volume that `tools/readwyn-linux kindle` mounted through it, and the power-off that
-    // a disk of the VM refuses does not count (`ryn_device_sync::eject::udisks_eject`).
+    // `diskutil eject` unmounts a disk of the test VM and then reports a failure, because the disk
+    // is not removable.
     if !cfg!(target_os = "linux") {
         env.core.set_ejector(Box::new(|mount| {
             let output = std::process::Command::new("/usr/sbin/diskutil")
@@ -340,8 +326,6 @@ fn collections_of(mount: &Path) -> serde_json::Value {
     serde_json::from_slice(&std::fs::read(mount.join("system/collections.json")).unwrap()).unwrap()
 }
 
-/// The ID of the book at `path` in the collections file: `#ASIN^EBOK` for a book from the
-/// Kindle store, else `*` and the SHA-1 of the full path.
 fn expected_item(mount: &Path, path: &str) -> String {
     use sha1::Digest;
     let header = ryn_kindle::header::read_header(&mount.join(path));
@@ -375,11 +359,6 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
-/// Readwyn → Device writes the collections of the library's shelves into a copy of the
-/// files of the owner's Kindle image. The image itself only gets read, so a read-only
-/// mount on the host does (`RYN_IMAGE_MOUNT_ROOT`, as above).
-///
-/// `cargo test -p ryn-core --test checks kindle_image::shelves -- --ignored --nocapture`
 #[test]
 #[ignore = "on request, the images of the owner: needs the Kindle image of the owner"]
 fn shelves_go_to_a_copy_of_the_kindle_image() {

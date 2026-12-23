@@ -1,9 +1,3 @@
-//! The room metering of the exposure: the light level of each
-//! room from the bake, and an exposure that follows the room of the view. Offscreen renders
-//! open no window, so these tests run on the host.
-//!
-//! Set `RYN_RENDER3D_OUT` to a folder to keep the images of the tests as PNG files.
-
 use ryn_render3d::{
     Camera, Frame, Image, Lamp, LampKind, LightBake, Material, Mesh, Renderer, Scene, Settings,
     tone_map::srgb_decode,
@@ -79,7 +73,6 @@ fn render(metering: f32, room_x: f32, name: &str) -> f32 {
     renderer.wait_for_light();
     let level = renderer.light_level().expect("a light level");
     renderer.set_settings(Settings {
-        // The dim room above the toe of the tone map, where the output follows the input.
         exposure: 0.5 / level,
         room_metering: metering,
         ambient_occlusion: false,
@@ -131,7 +124,6 @@ fn the_room_metering_brightens_a_dim_room_and_darkens_a_bright_room() {
         bright_metered < bright_plain / 1.3,
         "bright: {bright_metered} against {bright_plain}"
     );
-    // At most a factor of 2 (the shoulder of the tone map only flattens the change).
     assert!(
         bright_metered > 0.45 * bright_plain,
         "at most a factor of 2"
@@ -206,9 +198,6 @@ fn the_view_metering_exposes_a_dim_view_brighter_and_a_bright_view_darker() {
     assert!(f_dim <= 2.5 + 1e-3 && f_bright >= 0.25 - 1e-3);
 }
 
-/// A view far brighter than its key (a table in the pool of its lamp at dusk, filling the
-/// view of the seat) is exposed down by more than 2.5, at most by 4: at 1/2.5 the table was
-/// near white, and a purple cover on it lavender.
 #[test]
 fn a_view_far_brighter_than_its_key_is_exposed_down_by_up_to_four() {
     let (_, f) = render_view_metered_at(1.0, -2.0, 8.0, "view-very-bright");
@@ -218,9 +207,6 @@ fn a_view_far_brighter_than_its_key_is_exposed_down_by_up_to_four() {
 
 #[test]
 fn the_frames_of_a_window_meter_the_view_every_fourth_frame() {
-    // A pass of compute at the end of every frame gives the work of other processes on a
-    // busy GPU a place to come in; the exposure follows the view over 0.6 s, and a quarter of
-    // the frames is enough.
     let scene = two_rooms();
     let mut renderer = Renderer::with_default_device(
         &scene,
@@ -258,7 +244,6 @@ fn the_frames_of_a_window_meter_the_view_every_fourth_frame() {
         metered += stats.metered as u32;
     }
     assert_eq!(metered, 4);
-    // An offscreen render meters its frame.
     renderer
         .render_image(
             &Frame {

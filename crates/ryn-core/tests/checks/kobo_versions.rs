@@ -1,15 +1,3 @@
-//! A sync reads the `version` of the package of each book on the device (`2.0` or `3.0`)
-//! and maps highlight positions through the library file of that version.
-//!
-//! - Case 1: the library has the file of that version. The book's file group has the
-//!   EPUB 2 original and the converted EPUB 3, so a KEPUB made from either maps through
-//!   the file it was made from, and both give each highlight at the same text.
-//! - Case 2: the library does not have the file of that version. The chapters are matched
-//!   by their text, and the offsets carry over only through the text that both chapters
-//!   share at their start or at their end.
-//!
-//! "Send to device" sends a KEPUB made from the converted EPUB 3.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -42,7 +30,6 @@ fn spec() -> BookSpec {
     spec
 }
 
-/// The quotes of the highlights: `(chapter file, text)`.
 const QUOTES: [(&str, &str); 3] = [
     ("text/chapter1.xhtml", "Fear is the mind-killer."),
     ("text/chapter1.xhtml", "I will face my fear."),
@@ -63,7 +50,6 @@ fn kepub_of(path: &Path) -> Vec<u8> {
     ryn_kobo::kepubify::convert(path).unwrap()
 }
 
-/// The span position of `quote` in a chapter of a KEPUB: start and end span and offset.
 fn span_range(kepub: &Path, chapter: &str, quote: &str) -> ((String, u32), (String, u32)) {
     let book = ryn_formats::BookText::open(kepub).unwrap();
     let path = book
@@ -84,8 +70,6 @@ fn span_range(kepub: &Path, chapter: &str, quote: &str) -> ((String, u32), (Stri
     ((a, ao as u32), (b, bo as u32))
 }
 
-/// A device that holds `kepub` with a highlight at each quote. `chapters` maps the
-/// quote's chapter file to the file of the KEPUB.
 fn device_with(
     env: &Env,
     kepub: &[u8],
@@ -101,7 +85,6 @@ fn device_with(
     book.file = Some(kepub.to_vec());
     let file = env.dir.path().join("device-copy.kepub.epub");
     std::fs::write(&file, kepub).unwrap();
-    // Every chapter of the KEPUB, as the Kobo lists them once it opened the book.
     let spine = ryn_formats::BookText::open(&file).unwrap();
     book.chapters = spine
         .spine()
@@ -119,7 +102,6 @@ fn device_with(
     write_device(&env.kobo(), &[book]);
 }
 
-/// A placed highlight: the chapter, the start and end, and the text there.
 type Place = (String, u32, u32, String);
 
 fn placed(env: &Env, lib: &LibraryId, book: BookId) -> Vec<(String, Option<Place>)> {
@@ -175,8 +157,6 @@ fn a_kepub_of_the_epub2_and_one_of_the_epub3_place_each_highlight_at_the_same_te
         env.sync(&lib, SyncDirection::FromDevice);
         let detail = env.core.book(&lib, detail.row.id).unwrap();
         assert_eq!(detail.annotations.len(), QUOTES.len());
-        // Case 1: the positions map through the library file of the device book's
-        // version, so the anchor records that file.
         for a in &detail.annotations {
             let anchor = a.anchor.as_ref().unwrap();
             assert_eq!(anchor.book_hash, from.content_hash, "{variant}");
@@ -193,24 +173,30 @@ fn a_kepub_of_the_epub2_and_one_of_the_epub3_place_each_highlight_at_the_same_te
     );
 }
 
-/// Another edition of the book as an EPUB 2: the chapter files have other names, and
-/// chapter 1 has one more paragraph in its middle.
 fn other_edition() -> Vec<u8> {
     let mut spec = spec();
     spec.chapters[0].insert(2, "A paragraph that only this edition has.".into());
-    let epub = ryn_fixtures::books::epub(&spec);
+    renamed(
+        &ryn_fixtures::books::epub(&spec),
+        &[("text/chapter", "Text/part")],
+    )
+}
+
+fn renamed(epub: &[u8], names: &[(&str, &str)]) -> Vec<u8> {
+    let rename = |text: &str| {
+        names
+            .iter()
+            .fold(text.to_owned(), |text, (from, to)| text.replace(from, to))
+    };
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(epub)).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
-        let name = f.name().replace("text/chapter", "Text/part");
+        let name = rename(f.name());
         let mut data = Vec::new();
         f.read_to_end(&mut data).unwrap();
         if name.ends_with(".opf") || name.ends_with(".ncx") {
-            data = String::from_utf8(data)
-                .unwrap()
-                .replace("text/chapter", "Text/part")
-                .into_bytes();
+            data = rename(&String::from_utf8(data).unwrap()).into_bytes();
         }
         let method = if name == "mimetype" {
             zip::CompressionMethod::Stored
@@ -248,13 +234,9 @@ fn without_the_file_of_the_device_version_the_chapters_match_by_their_text() {
     let (lib, detail) = epub3_only_library(&env);
     let (_, kepub) = edition_kepub(&env);
     let quotes = [
-        // In the text that chapter 1 of both editions shares at its start.
         ("text/chapter1.xhtml", "Fear is the mind-killer."),
-        // In the paragraph that only the device's edition has.
         ("text/chapter1.xhtml", "only this edition has."),
-        // In the text that both share at the end.
         ("text/chapter1.xhtml", "I will face my fear."),
-        // Chapter 2 is the same in both.
         ("text/chapter2.xhtml", "The spice must flow."),
     ];
     let rename = |c: &str| c.replace("text/chapter", "Text/part");
@@ -294,7 +276,6 @@ where
     }
 }
 
-/// The `Bookmark` rows on the device: start and end container path and offset, and text.
 fn device_rows(env: &Env) -> Vec<(String, u32, String, u32, String)> {
     let conn = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
     let mut stmt = conn
@@ -362,8 +343,6 @@ fn a_mac_highlight_goes_to_an_epub2_kepub_through_the_epub2_file() {
     let (lib, detail) = library_with(&env, &ryn_fixtures::books::epub(&spec()));
     let book = detail.row.id;
     mac_highlight(&env, &lib, book, 0, "I will face my fear.");
-    // The highlight is anchored in the converted EPUB 3; the device has a KEPUB of the
-    // EPUB 2 original (case 1).
     let original = detail.converted_original().unwrap();
     let kepub = kepub_of(&original.path);
     device_with(&env, &kepub, &[], &|c| c.to_owned());
@@ -379,13 +358,85 @@ fn a_mac_highlight_goes_to_an_epub2_kepub_through_the_epub2_file() {
     );
 }
 
+const TWINS: [(&str, &str); 2] = [
+    ("text/chapter1.xhtml", "text/chap01.htm"),
+    ("text/chapter2.xhtml", "text/CHAP01.HTM"),
+];
+
+const HIDDEN: [(&str, &str); 1] = [("text/chapter2.xhtml", "text/chapter\u{200b}2.xhtml")];
+
+fn library_with_a_renamed_chapter(
+    env: &Env,
+    names: &[(&str, &str)],
+) -> (LibraryId, BookDetail, Vec<u8>) {
+    let epub = ryn_fixtures::books::epub(&spec());
+    let (lib, detail) = library_with(env, &renamed(&epub, names));
+    let paths = |path: &Path| ryn_formats::BookText::open(path).unwrap().spine().to_vec();
+    assert_ne!(
+        paths(&detail.converted_original().unwrap().path),
+        paths(&detail.reading_epub().unwrap().path),
+        "control: the conversion gives a chapter another path"
+    );
+    // `kepubify` gives a clean path too: another tool made this KEPUB and kept the paths.
+    let plain = env.dir.path().join("plain.epub");
+    std::fs::write(&plain, epub).unwrap();
+    let kepub = renamed(&kepub_of(&plain), names);
+    (lib, detail, kepub)
+}
+
+#[test]
+fn a_device_highlight_shows_in_its_chapter_when_the_conversion_renamed_the_chapter() {
+    for names in [&TWINS[..], &HIDDEN[..]] {
+        let env = Env::new();
+        let (lib, detail, kepub) = library_with_a_renamed_chapter(&env, names);
+        let book = detail.row.id;
+        let quotes = [
+            ("text/chapter1.xhtml", "I will face my fear."),
+            ("text/chapter2.xhtml", "The spice must flow."),
+        ];
+        device_with(&env, &kepub, &quotes, &|chapter| {
+            let name = names.iter().find(|(from, _)| *from == chapter);
+            name.map_or(chapter, |(_, to)| to).to_owned()
+        });
+        env.sync(&lib, SyncDirection::FromDevice);
+        let reader = env.core.open_reader(&lib, book).unwrap();
+        let shown = |index: u32| -> Vec<String> {
+            let chapter = env.core.reader_chapter(&lib, book, index).unwrap();
+            chapter.highlights.into_iter().map(|h| h.id).collect()
+        };
+        assert_eq!(shown(0), ["h0"], "{names:?} {:?}", reader.chapters);
+        assert_eq!(shown(1), ["h1"], "{names:?} {:?}", reader.chapters);
+    }
+}
+
+#[test]
+fn a_mac_highlight_goes_to_a_kepub_whose_chapter_the_conversion_renamed() {
+    for names in [&TWINS[..], &HIDDEN[..]] {
+        let env = Env::new();
+        let (lib, detail, kepub) = library_with_a_renamed_chapter(&env, names);
+        mac_highlight(&env, &lib, detail.row.id, 1, "The spice must flow.");
+        device_with(&env, &kepub, &[], &|c| c.to_owned());
+        env.sync(&lib, SyncDirection::ToDevice);
+        let rows = device_rows(&env);
+        assert_eq!(rows.len(), 1, "{names:?} {rows:?}");
+        let file = env
+            .kobo()
+            .join(format!("Books/{AUTHOR} - {TITLE}.kepub.epub"));
+        let chapter = names.last().unwrap().1;
+        assert_eq!(
+            text_at(&file, chapter, &rows[0]).as_deref(),
+            Some("The spice must flow."),
+            "{names:?}"
+        );
+    }
+}
+
 #[test]
 fn a_mac_highlight_goes_to_another_edition_through_the_chapter_with_its_text() {
     let env = Env::new();
     let (lib, detail) = epub3_only_library(&env);
     let book = detail.row.id;
     mac_highlight(&env, &lib, book, 0, "I will face my fear.");
-    // Case 2: the device has a KEPUB of another edition, an EPUB 2 with other file names.
     let (_, kepub) = edition_kepub(&env);
     device_with(&env, &kepub, &[], &|c| c.to_owned());
     env.sync(&lib, SyncDirection::ToDevice);
@@ -414,7 +465,6 @@ fn send_to_device_sends_a_kepub_of_the_converted_epub3() {
     .unwrap();
     let converted = detail.reading_epub().unwrap();
     assert!(converted.converted_from.is_some());
-    // The KEPUB has the details of the library in its package document.
     assert_eq!(
         support::entries_but_package(&sent),
         support::entries_but_package(&kepub_of(&converted.path))

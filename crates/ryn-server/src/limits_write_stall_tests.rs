@@ -1,13 +1,6 @@
-//! A peer that reads no answer ends its connection after one wait of
-//! `SESSION_WRITE_TIMEOUT`, not after one wait for each write of an answer.
-//! A Mac sent 100,000 Pings and read no answer; a write waited 15 s and sent a part, the
-//! next write waited 15 s more, and the connection stayed past 30 s.
-
 use super::*;
 use std::io::Write;
 
-/// A socket that takes one byte for each write, after `wait`: a write that waited for
-/// room and then sent a part.
 struct Slow {
     wait: Duration,
     taken: usize,
@@ -68,8 +61,6 @@ fn without_a_limit_each_write_waits() {
     assert_eq!(write.get_ref().taken, 10);
 }
 
-/// A socket whose write waits `wait` and then fails as the timeout of the socket does,
-/// without a byte sent.
 struct TimedOut {
     wait: Duration,
     calls: usize,
@@ -87,9 +78,6 @@ impl Write for TimedOut {
     }
 }
 
-/// TLS takes the bytes of an answer before it sends them, and an error of the send that
-/// follows does not reach the session: without this rule the next write waited the whole
-/// limit again.
 #[test]
 fn sec_after_a_failed_write_the_next_write_fails_at_once() {
     let limit = Duration::from_millis(100);

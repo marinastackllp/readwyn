@@ -95,7 +95,6 @@ fn the_checks_count_the_findings_of_every_check() {
     assert_eq!(state.check_total(), Some(7));
 }
 
-/// The library of another Mac, which reads the files when its own panel shows.
 fn another_mac(level: Level, headless: bool) -> Connection {
     Connection {
         target: Target::AnotherMac {
@@ -118,7 +117,6 @@ fn shows(unchecked: u32) -> crate::state::ViewState {
 fn the_reading_note_counts_the_files_left_while_this_mac_reads_them() {
     let mut state = shows(1204);
     let reading = Some("Reading the files of the library: 1,204 left.");
-    // This Mac holds the library: it reads the files while the panel shows.
     assert_eq!(state.files_note().as_deref(), reading);
     state.health.checking_files = true;
     assert_eq!(state.files_note().as_deref(), reading);
@@ -126,8 +124,6 @@ fn the_reading_note_counts_the_files_left_while_this_mac_reads_them() {
     assert_eq!(state.files_note(), None);
 }
 
-/// A user at the level Read, or any user of the library of another Mac, sees the files that
-/// are not read too: the checks of files leave them out (`HealthChecksNotRead.dc.html`).
 #[test]
 fn every_user_of_another_mac_sees_the_files_that_are_not_read() {
     for level in [Level::Reading, Level::Guest, Level::Admin] {
@@ -154,7 +150,6 @@ fn every_user_of_another_mac_sees_the_files_that_are_not_read() {
     }
 }
 
-/// `ryn-server` has no panel: the note names no place to open it.
 #[test]
 fn the_note_of_a_server_without_the_app_names_no_panel() {
     let mut state = shows(66);
@@ -172,9 +167,6 @@ fn the_note_waits_for_the_panel() {
     assert_eq!(state.files_note(), None);
 }
 
-/// Beside a check that reads the files, 0 shows as "–" while files are not read: a count of
-/// 0 never stands for "not checked". Another check, or a check with findings, shows its
-/// count.
 #[test]
 fn a_check_of_files_shows_no_zero_while_files_are_not_read() {
     let counts = |unchecked: u32| LibraryHealth {
@@ -273,7 +265,6 @@ fn add_sends_the_choices_to_the_library_of_the_add_of_the_review() {
     let other = LibraryId("other".into());
     let choices = review(true, &home, false).choices();
     let mut state = HealthState::default();
-    // Without a review, nothing happens.
     assert_eq!(state.add_review_step(), AddReviewStep::Nothing);
     state.review = Some(review(true, &home, false));
     assert_eq!(
@@ -292,7 +283,6 @@ fn add_sends_the_choices_to_the_library_of_the_add_of_the_review() {
             choices
         }
     );
-    // Every choice is a skip.
     state.review = Some(review(false, &other, true));
     assert_eq!(
         state.review.as_ref().map(|r| r.actions.clone()),
@@ -325,7 +315,6 @@ fn a_review_that_ends_while_another_shows_waits_for_it() {
         state.add_review_step(),
         AddReviewStep::File { library, .. } if library == other
     ));
-    // The waiting review shows next, and keeps its own library.
     assert_eq!(state.review.as_ref().map(|r| r.file), Some(false));
     assert!(matches!(
         state.add_review_step(),

@@ -1,5 +1,3 @@
-//! The materials of the 3D library as a download.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,9 +21,6 @@ fn bytes<'a>(files: impl Iterator<Item = &'a MaterialFile>) -> u64 {
     files.map(|f| f.size).sum()
 }
 
-/// Puts a file of the right size for each of `files` into the folder, with the note of a
-/// checked hash (`<file>.sha256`), as a download and its first check leave it. The bytes
-/// are zeros: the real files are not in the repository.
 fn put<'a>(folder: &str, files: impl Iterator<Item = &'a MaterialFile>) {
     for f in files {
         let path = std::path::Path::new(folder).join(f.path);
@@ -35,7 +30,6 @@ fn put<'a>(folder: &str, files: impl Iterator<Item = &'a MaterialFile>) {
     }
 }
 
-/// A file of the right size without the note is checked, and zeros are not the file.
 #[test]
 fn sec_a_file_of_the_right_size_with_other_bytes_is_missing() {
     let env = Env::new();
@@ -73,7 +67,6 @@ fn a_new_computer_has_no_materials_and_a_tier_needs_its_files() {
         "{}",
         m.folder
     );
-    // Without a tier: only the kept bytes.
     assert_eq!(
         env.core.library_3d_materials(None).expect("none").missing,
         0
@@ -154,8 +147,6 @@ fn remove_takes_the_files_and_the_yes_back() {
     assert!(!std::path::Path::new(&folder).exists());
 }
 
-/// If the app folder is gone (a disk that left), the materials in it went away and are not
-/// removed: the removal gives the message of the fault, and makes no folder.
 #[test]
 fn materials_in_an_app_folder_that_is_gone_give_the_message_of_the_fault() {
     let env = Env::new();
@@ -176,8 +167,6 @@ fn materials_in_an_app_folder_that_is_gone_give_the_message_of_the_fault() {
     assert!(!env.paths.app_support.exists());
 }
 
-/// A removal leaves nothing beside the folder of the materials: the renamed folder goes
-/// too (`ryn_api::fs_temp::remove_folder`).
 #[test]
 fn removed_materials_leave_no_renamed_folder() {
     let env = Env::new();
@@ -197,12 +186,9 @@ fn removed_materials_leave_no_renamed_folder() {
     assert!(renamed.is_empty(), "{renamed:?}");
 }
 
-/// A removal that a stop left after its rename goes at the next start; a folder of a process
-/// that runs stays.
 #[test]
 fn the_start_deletes_the_materials_that_a_stopped_removal_renamed() {
     let mut env = Env::new();
-    // A process ID that no process has.
     let stopped = env.paths.app_support.join(".3D Library.2147483000-1.tmp");
     std::fs::create_dir_all(stopped.join("nook")).expect("folder");
     std::fs::write(stopped.join("nook").join("a.bin"), b"a").expect("file");
@@ -210,8 +196,6 @@ fn the_start_deletes_the_materials_that_a_stopped_removal_renamed() {
     assert!(!stopped.exists());
 }
 
-/// A file of the materials that does not read: the state says why, the file is not silently
-/// missing.
 #[cfg(unix)]
 #[test]
 fn a_material_file_that_does_not_read_says_why() {
@@ -224,7 +208,6 @@ fn a_material_file_that_does_not_read_says_why() {
     let file = set().tier_files(Tier::Nook).next().expect("a file");
     let path = std::path::Path::new(&folder).join(file.path);
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
-    // A link to itself: each open of it fails.
     std::os::unix::fs::symlink(&path, &path).expect("link");
     let m = env.core.library_3d_materials(Some("nook")).expect("state");
     assert!(
@@ -234,7 +217,6 @@ fn a_material_file_that_does_not_read_says_why() {
     );
 }
 
-/// If the app folder is gone, the state of the materials says so.
 #[test]
 fn materials_in_an_app_folder_that_is_gone_say_why() {
     let env = Env::new();
@@ -248,8 +230,6 @@ fn materials_in_an_app_folder_that_is_gone_say_why() {
     );
 }
 
-/// Settings that do not read: the removal fails with the fault, and keeps the materials and
-/// the yes. Else the next start would find the yes without the materials.
 #[test]
 fn a_removal_with_settings_that_do_not_read_changes_nothing() {
     let env = Env::new();

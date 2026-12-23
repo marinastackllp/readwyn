@@ -15,7 +15,6 @@ fn device_word(text: &str, created: Option<i64>) -> DeviceWord {
     }
 }
 
-/// The text of the row that `earliest_by_key` keeps for `term`.
 fn kept(words: &[DeviceWord], term: &str) -> String {
     let map = earliest_by_key(words.iter());
     assert_eq!(map.len(), 1);
@@ -29,7 +28,6 @@ fn mut_earliest_by_key_keeps_the_row_with_the_earlier_date() {
         device_word("perfunctory", Some(100_000)),
     ];
     assert_eq!(kept(&words, "perfunctory"), "perfunctory");
-    // The order of the rows does not matter.
     let words = [
         device_word("perfunctory", Some(100_000)),
         device_word("Perfunctory", Some(200_000)),
@@ -53,7 +51,6 @@ fn mut_earliest_by_key_prefers_a_dated_row_to_an_undated_row() {
         device_word("perfunctory", Some(100_000)),
     ];
     assert_eq!(kept(&words, "perfunctory"), "perfunctory");
-    // An undated row never replaces a dated row.
     let words = [
         device_word("perfunctory", Some(100_000)),
         device_word("Perfunctory", None),
@@ -107,7 +104,6 @@ fn mut_to_device_an_app_word_saved_earlier_updates_the_device_word() {
         })
     );
 
-    // An app word saved later than the device word changes nothing.
     let later = [StoredWord {
         saved_at: Timestamp(3_000_000),
         ..app[0].clone()

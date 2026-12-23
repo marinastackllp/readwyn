@@ -1,8 +1,5 @@
-//! First-person movement through the 3D library, without a renderer.
-//!
-//! The axes are those of the scene: x and z on the floor, y up. A yaw of 0 looks along
-//! -z; a positive yaw turns to the left. All lengths are in metres, all times in seconds,
-//! all angles in radians.
+//! x and z on the floor, y up. A yaw of 0 looks along -z; a positive yaw turns to the left.
+//! Lengths are in metres, times in seconds, angles in radians.
 
 pub mod glide;
 pub mod player;
@@ -21,13 +18,9 @@ pub use world::{Rise, Solid, World};
 
 pub const RADIUS: f64 = 0.28;
 pub const HEIGHT: f64 = 1.8;
-/// The height of the eye above the feet.
 pub const EYE: f64 = 1.65;
-/// The vertical field of view of the camera of the 3D library, in degrees: natural, without
-/// a wide-angle stretch. The seated view of a place to read frames the table with it.
+/// Vertical. The seated view of a place to read frames the table with it.
 pub const VIEW_FOV_DEGREES: f64 = 55.0;
-/// A solid whose top is at most this far above the feet is a step: the player walks up
-/// onto it. A higher solid blocks.
 pub const STEP: f64 = 0.36;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -90,7 +83,6 @@ impl Mul<f64> for Vec3 {
     }
 }
 
-/// The shortest signed turn from angle `a` to angle `b`, in (-π, π].
 pub fn angle_delta(a: f64, b: f64) -> f64 {
     let d = (b - a).rem_euclid(std::f64::consts::TAU);
     if d > std::f64::consts::PI {
@@ -100,9 +92,8 @@ pub fn angle_delta(a: f64, b: f64) -> f64 {
     }
 }
 
-/// The step of a critically damped spring: the value `x` with the rate `v` moves toward
-/// `target` with the angular frequency `omega` for the time `h`. The exact solution: no
-/// overshoot, and the rate stays continuous when the target changes.
+/// The exact solution of a critically damped spring: no overshoot, and the rate stays continuous
+/// when the target changes.
 pub(crate) fn spring(x: f64, v: f64, target: f64, omega: f64, h: f64) -> (f64, f64) {
     let e = (-omega * h).exp();
     let d = x - target;

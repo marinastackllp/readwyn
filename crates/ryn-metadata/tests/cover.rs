@@ -25,7 +25,6 @@ fn detects_png_gif_and_webp() {
         (image::ImageFormat::Gif, "gif"),
         (image::ImageFormat::WebP, "webp"),
     ] {
-        // Noise, so that the body is larger than the smallest cover.
         let image = image::RgbaImage::from_fn(40, 60, |x, y| {
             let v = ((x * 7919 + y * 104_729) % 251) as u8;
             image::Rgba([v, v.wrapping_mul(3), v.wrapping_mul(7), 255])

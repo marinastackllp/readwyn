@@ -1,7 +1,3 @@
-//! A flush of the offline queue keeps a change that the other Mac could not store at that
-//! moment (an error of its disk): the change waits for the next flush, and the sidebar
-//! still counts it.
-
 use super::*;
 use ryn_api::HighlightColor;
 
@@ -49,8 +45,6 @@ fn a_highlight_stays_queued_while_the_other_mac_cannot_store_it() {
     let made_offline = highlight("local-1");
     offline.push(&made_offline).unwrap();
 
-    // The other Mac answers again, but its library cannot be written now: the volume of
-    // the library is away, or its disk is full. `ryn_host::store::append` gives `ErrorKind::Io`.
     let _ = offline.flush_with(&|_, _, _| {
         Err(ApiError::new(
             ErrorKind::Io,

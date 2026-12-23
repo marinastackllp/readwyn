@@ -1,8 +1,3 @@
-//! The offer of a font in the reader (`ReaderScriptOffer.dc.html`): a book in Tamil,
-//! Japanese, Chinese, or Korean, on a computer without a font for its script. The reader
-//! does not use the fonts that a book holds, so a book never has a font of its own. The
-//! offer shows once for a script, where the player bar of Listen shows.
-
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div, prelude::*, px};
 use ryn_api::Script;
 use ryn_view::languages::actions;
@@ -13,8 +8,6 @@ use crate::theme;
 use crate::ui;
 
 impl ReaderView {
-    /// Loads the language setting and the fonts of the scripts, and puts a new font in the
-    /// text system. It loads again while a font downloads.
     pub(super) fn load_script_fonts(&mut self, cx: &mut Context<Self>) {
         let counter = self.languages.load();
         self.call(cx, fonts::load, move |view, loaded, cx| {
@@ -30,7 +23,6 @@ impl ReaderView {
         });
     }
 
-    /// The offer, under the pages, when Listen does not show its bar.
     pub(super) fn render_script_offer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.model.listen.open {
             return None;
@@ -86,7 +78,6 @@ impl ReaderView {
             .bg(color(t.colors.panel))
             .shadow(theme::shadows(t.shadow.pop))
             .text_color(color(t.colors.ink))
-            // The text of the UI (13.5 px), not the larger text of the reader window.
             .text_size(px(13.5))
             .line_height(px(20.))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())

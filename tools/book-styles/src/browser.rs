@@ -1,13 +1,3 @@
-//! The page of the browser: each chapter of a book in headless Chrome, with the CSS of the
-//! book, in a column of the width of the view Scroll. A style sheet of the tool sets the
-//! font, the text size, the line spacing, and the colours of the reader, so that only the
-//! styles of the publisher differ.
-//!
-//! The tool drives one Chrome for all chapters over the DevTools protocol on a pipe
-//! (`--remote-debugging-pipe`): Chrome reads the commands on its file descriptor 3 and
-//! writes the answers on 4, each message ended by a NUL byte. The program is the Chrome of
-//! `tools/render-board`: `CHROME`, else `google-chrome`.
-
 use std::fs;
 use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
 use std::path::{Path, PathBuf};
@@ -22,17 +12,12 @@ use serde_json::{Value, json};
 
 use crate::readwyn::{self, FONT_SIZE, MAX_HEIGHT, WIDTH};
 
-/// The height of one screenshot: a taller page takes several.
 const SHOT: u32 = 4_000;
-/// The most elements of one chapter that the browser records.
 const MAX_ELEMENTS: usize = 20_000;
 const TIMEOUT: Duration = Duration::from_secs(90);
 
-/// One element of a chapter in the browser, with its box and the computed styles that the
-/// comparison reads. Lengths are in px.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Element {
-    /// The place of the element in the document order of `body`, from 1.
     pub i: usize,
     /// The index of the parent element, 0 for a child of `body`.
     pub p: usize,
@@ -41,7 +26,6 @@ pub struct Element {
     pub cls: String,
     #[serde(default)]
     pub ty: String,
-    /// False if the browser draws no box for the element.
     pub shown: bool,
     #[serde(default)]
     pub x: f32,
@@ -79,7 +63,6 @@ pub struct Element {
     pub transform: String,
     #[serde(default)]
     pub valign: String,
-    /// The widths of the top and the bottom borders.
     #[serde(default)]
     pub bt: f32,
     #[serde(default)]
@@ -88,25 +71,21 @@ pub struct Element {
     pub float: String,
     #[serde(default)]
     pub space: String,
-    /// The first shown text at or after the start of the element, and its top.
+    /// The first shown text at or after the start of the element.
     #[serde(default)]
     pub text: String,
-    /// The text of an element that the browser does not show.
     #[serde(default)]
     pub raw: String,
     #[serde(default)]
     pub text_y: Option<f32>,
 }
 
-/// What the tool records of one chapter in the browser.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     pub height: f32,
     pub elements: Vec<Element>,
 }
 
-/// The script that runs in the page after its load: it adds the style sheet of the tool,
-/// waits for the fonts, and gives the elements as JSON.
 const SCRIPT: &str = r#"(async () => {
   const XHTML = 'http://www.w3.org/1999/xhtml';
   const EPUB = 'http://www.idpf.org/2007/ops';
@@ -165,7 +144,6 @@ const SCRIPT: &str = r#"(async () => {
   return JSON.stringify({ height, elements });
 })()"#;
 
-/// The faces of Literata that the app bundles, with their weight and style.
 const FACES: [(&str, u32, &str); 6] = [
     ("Literata-Regular", 400, "normal"),
     ("Literata-Medium", 500, "normal"),
@@ -175,7 +153,6 @@ const FACES: [(&str, u32, &str); 6] = [
     ("Literata-BoldItalic", 700, "italic"),
 ];
 
-/// The style sheet of the tool: the typography of the reader, which a book does not set.
 pub fn user_css(fonts: &Path) -> String {
     let mut css = String::new();
     for (name, weight, style) in FACES {
@@ -202,7 +179,6 @@ pub fn user_css(fonts: &Path) -> String {
     css
 }
 
-/// The script of the page, with the style sheet of the tool.
 pub fn script(css: &str) -> String {
     let quoted = serde_json::to_string(css).unwrap_or_else(|_| "\"\"".to_owned());
     SCRIPT
@@ -210,13 +186,12 @@ pub fn script(css: &str) -> String {
         .replace("__MAX__", &MAX_ELEMENTS.to_string())
 }
 
-/// The Chrome of `tools/render-board`.
 pub fn program() -> String {
     std::env::var("CHROME").unwrap_or_else(|_| "google-chrome".to_owned())
 }
 
-/// Gives the child `commands` as its file descriptor 3 and `answers` as 4, where
-/// `--remote-debugging-pipe` reads and writes.
+/// `--remote-debugging-pipe` reads the commands on the file descriptor 3 and writes the answers on
+/// 4.
 #[cfg(unix)]
 fn hand_pipes(
     command: &mut Command,
@@ -242,14 +217,11 @@ fn hand_pipes(
     Ok(())
 }
 
-/// Windows gives a child no file descriptor 3 or 4, so the browser page runs on macOS
-/// and Linux only.
 #[cfg(not(unix))]
 fn hand_pipes(_: &mut Command, _: &PipeReader, _: &PipeWriter) -> Result<(), String> {
     Err("the browser page runs on macOS and Linux only".into())
 }
 
-/// Puts `fd` at file descriptor `to` in the child, without the close on exec.
 #[cfg(unix)]
 fn place_fd(fd: i32, to: i32) -> std::io::Result<()> {
     // SAFETY: `dup2` and `fcntl` only change the table of file descriptors of the child.
@@ -259,7 +231,6 @@ fn place_fd(fd: i32, to: i32) -> std::io::Result<()> {
     Ok(())
 }
 
-/// One headless Chrome, and its one tab.
 pub struct Chrome {
     child: Child,
     commands: PipeWriter,
@@ -389,8 +360,6 @@ impl Chrome {
         }
     }
 
-    /// Opens `page`, adds the style sheet of the tool, and gives the image of the column
-    /// and the record of the page.
     pub fn render(&mut self, page: &Path, script: &str) -> Result<(RgbaImage, Page), String> {
         self.events.clear();
         let url = format!("file://{}", page.display());
@@ -445,8 +414,6 @@ impl Drop for Chrome {
     }
 }
 
-/// Renders each chapter of the book in `out` (after [`readwyn::render_book`]) in the browser:
-/// `NNN.browser.png` and `NNN.browser.json`.
 pub fn render_book(chrome: &mut Chrome, out: &Path, script: &str) -> Result<(), String> {
     let record: readwyn::BookRecord = serde_json::from_str(
         &fs::read_to_string(out.join("chapters.json")).map_err(|e| e.to_string())?,

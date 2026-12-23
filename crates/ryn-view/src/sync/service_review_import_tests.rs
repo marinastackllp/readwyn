@@ -6,7 +6,6 @@ fn library() -> LibraryId {
     LibraryId("lib".to_owned())
 }
 
-/// A change of book `book` from the export: the library has `before`, the export `after`.
 fn change(book: u64, before: ServiceBookState, after: ServiceBookState) -> ServiceChange {
     ServiceChange {
         book: BookId(book),
@@ -32,7 +31,6 @@ fn read_with_rating(rating: u8) -> ServiceBookState {
     }
 }
 
-/// The sheet of an import of "Home library", with the file chosen.
 fn chosen() -> (ViewState, GoodreadsPreviewRequest) {
     let mut view = ViewState::default();
     view.sync
@@ -111,7 +109,6 @@ fn a_file_that_is_no_export_goes_back_to_the_start_with_the_reason() {
         Some("This file is not a Goodreads library export.")
     );
     assert_eq!(import.file_name, None);
-    // The next file starts again.
     assert!(
         view.sync
             .goodreads_preview_request(PathBuf::from("/d/other.csv"))
@@ -190,7 +187,6 @@ fn the_whole_review_of_a_cut_review_shows_alone_with_its_note() {
             ),
         }
     );
-    // The summary shows the review without the note.
     let rows = review.change_rows(&change, ServiceTab::FromService, false);
     assert_eq!(
         rows[0].content,
@@ -209,7 +205,6 @@ fn import_sends_the_export_with_the_ticked_changes_and_shows_the_summary() {
     ]);
     let review = view.sync.service_review.as_mut().unwrap();
     review.toggle_book(BookId(2));
-    // A sync request never carries an import.
     assert!(view.sync.service_sync_request().is_none());
     let request = view.sync.goodreads_import_request().unwrap();
     assert_eq!(&*request.export, "Book Id,Title\n");

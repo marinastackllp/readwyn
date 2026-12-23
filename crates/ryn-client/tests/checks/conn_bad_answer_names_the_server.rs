@@ -1,7 +1,3 @@
-// An answer that this version cannot read gives a message for the user that names the
-// other device, not the words of the JSON parser ("a bad answer: invalid type: …").
-// Developer text does not reach the UI.
-
 use std::io::{BufReader, BufWriter};
 use std::net::{TcpListener, TcpStream};
 
@@ -9,8 +5,6 @@ use ryn_client::conn::{Endpoint, Identity, Pool};
 use ryn_client::files;
 use ryn_protocol::wire::{Call, Hello, Opening, Reply, read_frame, write_frame};
 
-/// Lets the Mac in, then answers each call with a value that no call of this version
-/// gives: an object with a number where a web address is.
 fn serve(stream: TcpStream) -> std::io::Result<()> {
     let (read, write) = crate::fake::tls(stream, "odd")?;
     let mut read = BufReader::new(read);

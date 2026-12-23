@@ -80,8 +80,6 @@ fn env(opds: bool) -> Env {
     );
     let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
     let server = Server::with_lock(core, clock, lock, "Mac A".into()).unwrap();
-    // The listeners only: `start` is not called, so the Unix socket is off and
-    // `save_enabled` does not restart the listeners.
     server.restart_tcp();
     let library = server.core().libraries().unwrap()[0].id.clone();
     Env {
@@ -151,7 +149,6 @@ fn mut_a_removed_mac_loses_its_connection() {
     let env = env(false);
     let mut mac = pair(&env, "mac-b", Level::Reading);
     let _: () = mac.ok(Call::Ping);
-    // The removal closes the connection at once, also while it waits for a call.
     env.server.remove_mac("mac-b").unwrap();
     assert!(
         ends_within(&mut mac.stream.stream.sock, Duration::from_secs(3)),
@@ -164,7 +161,6 @@ fn mut_a_connection_of_an_earlier_key_ends_at_its_next_call() {
     let env = env(false);
     let mut old = pair(&env, "mac-b", Level::Reading);
     let _: () = old.ok(Call::Ping);
-    // The same Mac ID pairs again with another key.
     let mut new = pair(&env, "mac-b", Level::Reading);
     let _: () = new.ok(Call::Ping);
     let (reply, _) = old.call(&Call::Ping, &[]);
@@ -183,8 +179,6 @@ fn mut_a_paired_mac_gets_no_answer_after_readwyn_server_turns_off() {
     let env = env(false);
     let mut mac = pair(&env, "mac-b", Level::Admin);
     let _: () = mac.ok(Call::Ping);
-    // The setting only: the listeners stay as they are, and the connection of the Mac
-    // ends at once.
     env.server.save_enabled(false).unwrap();
     assert!(
         ends_within(&mut mac.stream.stream.sock, Duration::from_secs(3)),
@@ -253,8 +247,6 @@ fn local(server: &Arc<Server>) -> UnixStream {
     mine
 }
 
-/// One call of the app of this Mac, in a session of its own: an error of the kind
-/// `NotConnected` (a device that is not there) ends a session.
 fn local_call(server: &Arc<Server>, call: &Call, body: &[u8]) -> (Reply, Vec<u8>) {
     let mut stream = local(server);
     write_frame(&mut stream, call, body).unwrap();
@@ -380,8 +372,6 @@ fn mut_an_open_catalogue_connection_gets_503_after_readwyn_server_turns_off() {
     let ask = format!("GET /opds HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {token}\r\n\r\n");
     let mut stream = TcpStream::connect(address).unwrap();
     assert_eq!(read_status(&mut stream, &ask), Some(200));
-    // The setting only: the listener of the catalogue and its generation stay, so only
-    // the check of the settings can end the answers of this connection.
     env.server.save_enabled(false).unwrap();
     assert_eq!(env.server.opds_address(), Some(address));
     assert_eq!(read_status(&mut stream, &ask), Some(503));

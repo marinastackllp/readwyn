@@ -1,7 +1,5 @@
 use super::*;
 
-/// Each file of `design/quire/covers/` is a cover that this program draws: nobody puts a
-/// picture of the cover of a publisher there, and nobody edits a cover by hand.
 #[test]
 fn the_covers_are_the_committed_files() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {
@@ -29,8 +27,6 @@ fn each_cover_has_its_own_id() {
     assert_eq!(ids.len(), COVERS.len());
 }
 
-/// A line of a title or of an author never leaves the margins of the cover: a line that is
-/// too wide for its room gets a smaller size.
 #[test]
 fn a_long_line_gets_a_smaller_size() {
     let Some(root) = ryn_test_rules::tree::source_tree() else {

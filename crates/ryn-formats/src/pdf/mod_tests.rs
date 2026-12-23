@@ -26,7 +26,6 @@ fn a_title_loses_the_tex_code_that_a_tool_left_in_it() {
         Some("The Elements")
     );
     assert_eq!(title(r"\relax"), None);
-    // A plain title stays as it is, also with braces or an address alone.
     assert_eq!(
         title("Sets {and} Logic").as_deref(),
         Some("Sets {and} Logic")
@@ -52,7 +51,6 @@ fn an_author_in_the_form_last_first_is_one_author() {
     assert_eq!(split_authors("Austen, Jane"), ["Jane Austen"]);
     assert_eq!(split_authors("Austen, Jane, 1775-1817"), ["Jane Austen"]);
     assert_eq!(split_authors("Jane Austen, 1775-"), ["Jane Austen"]);
-    // More than one word before the comma, or another separator: more authors.
     assert_eq!(
         split_authors("Ursula K. Le Guin, Second Author"),
         ["Ursula K. Le Guin", "Second Author"]
@@ -106,7 +104,6 @@ fn a_last_first_name_keeps_its_suffix_at_the_end() {
         split_authors("Ann Lee, Jane Doe, Jr."),
         ["Ann Lee", "Jane Doe, Jr."]
     );
-    // "Ma" can be the last name of a third author.
     assert_eq!(split_authors("Chen, Li, Ma"), ["Chen", "Li", "Ma"]);
 }
 

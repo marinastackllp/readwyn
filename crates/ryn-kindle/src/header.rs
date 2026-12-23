@@ -1,34 +1,21 @@
-//! The facts of a book file that the list of the device's books needs: its title, its
-//! authors, its text length, its unique ID, and its ASIN. Only the Palm database header and
-//! record 0 are read, so a list of many books stays fast. The layout is the one of the
-//! MobileRead wiki pages "PDB" and "MOBI".
-
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use ryn_formats::palm::{self, Record0, ShortEntry};
 
-/// What record 0 of a MOBI or PalmDOC book tells.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BookHeader {
-    /// The full name of the MOBI header, else the Palm database name.
     pub title: Option<String>,
-    /// The EXTH authors (type 100).
     pub authors: Vec<String>,
-    /// The length of the uncompressed text, in bytes: the unit of the Kindle's positions.
+    /// In bytes of the uncompressed text: the unit of the Kindle's positions.
     pub text_length: u32,
     pub unique_id: Option<u32>,
-    /// The EXTH ASIN (type 113).
     pub asin: Option<String>,
-    /// The EXTH content type (type 501), for example `EBOK` or `PDOC`.
     pub cde_type: Option<String>,
-    /// The file version of the MOBI header: 6 and lower for MOBI 7, 8 for KF8.
     pub version: Option<u32>,
 }
 
-/// A decoded name or value of a book as the device list shows it: without the NUL
-/// characters and the spaces at its ends, in NFC.
 fn tidy(text: &str) -> String {
     ryn_device::nfc(text.trim_matches(char::from(0)).trim())
 }
@@ -36,12 +23,8 @@ fn tidy(text: &str) -> String {
 /// The most bytes of an ASIN or a content type that the header keeps.
 const MAX_KEY: usize = 64;
 
-/// True if `value` can name a book as an ASIN or a content type: 1 to [`MAX_KEY`] ASCII
-/// letters, digits, `-`, and `_`. An ASIN of the Kindle store has 10 letters and digits,
-/// a content type 4 letters, and the ASIN of a sent book can be a UUID. The items of
-/// `system/collections.json` join the ASIN and the type with `#` and `^`, and the
-/// collections and the vocabulary match a book by them, so a value with another character
-/// could name another item: the header keeps no such value, and the book goes by its path.
+/// `system/collections.json` joins the ASIN and the type with `#` and `^`, so a value with another
+/// character could name another item.
 fn is_key(value: &str) -> bool {
     (1..=MAX_KEY).contains(&value.len())
         && value
@@ -49,16 +32,10 @@ fn is_key(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Reads the header of the book at `path`. `None` for a file that is not a MOBI or
-/// PalmDOC book (a PDF, a text file, a KFX container), and for a file that the disk cannot
-/// read: [`read_header_checked`] tells it apart.
 pub fn read_header(path: &Path) -> Option<BookHeader> {
     read_header_checked(path).ok().flatten()
 }
 
-/// As [`read_header`], but a fault of the disk is an error, not "no header"
-/// ([`crate::no_data`]): a sync that read the book without its header would plan other
-/// changes.
 pub fn read_header_checked(path: &Path) -> io::Result<Option<BookHeader>> {
     let mut file = match File::open(path) {
         Ok(file) => file,

@@ -1,39 +1,20 @@
 //! Compares the captures of the screens with the last approved captures.
-//!
-//! A capture is a PNG file `<theme>-<screen>.png` of a folder that a capture command writes,
-//! for example `target/linux-box-captures/`. The approved captures are the files of the
-//! same names in another folder, by default `target/approved-captures/`. `compare` gives
-//! one [`Report`] for each capture, and writes a diff PNG for each changed screen, so an
-//! agent reads only the captures of the screens that changed.
-//!
-//! The approved captures stay out of git (`/target` of `.gitignore`): each holder of a
-//! checkout keeps its own. The defaults [`DEFAULT_THRESHOLD`] (16 of 255) and
-//! [`DEFAULT_MIN_PIXELS`] (8) let a small shift of the antialiasing pass; a change of one
-//! glyph changes more than 8 pixels. The diff PNG is the new capture with each changed pixel
-//! tinted red, and a red frame around the changed area.
+//! The default limits let a small shift of the antialiasing pass; a change of one glyph changes
+//! more than 8 pixels.
 
 use image::{Rgb, RgbImage, RgbaImage};
 use std::path::{Path, PathBuf};
 
-/// The default threshold: a pixel changed only if a channel differs by more than this.
 pub const DEFAULT_THRESHOLD: u8 = 16;
-/// The default count: a screen changed only if more than this number of pixels changed.
 pub const DEFAULT_MIN_PIXELS: u64 = 8;
 
-/// The red of the frame around the changed area.
 const RED: Rgb<u8> = Rgb([255, 0, 0]);
-/// The frame keeps this distance in pixels from the changed area.
 const MARGIN: u32 = 2;
-/// The width of the frame in pixels.
 const FRAME: u32 = 2;
 
-/// The limits of the noise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
-    /// A pixel changed only if a channel (red, green, blue, or alpha) differs by more than
-    /// this value.
     pub threshold: u8,
-    /// A screen changed only if more than this number of pixels changed.
     pub min_pixels: u64,
 }
 
@@ -46,7 +27,6 @@ impl Default for Options {
     }
 }
 
-/// The bounding box of the changed pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Area {
     pub x: u32,
@@ -55,19 +35,14 @@ pub struct Area {
     pub height: u32,
 }
 
-/// The result for one screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// No more than the allowed number of pixels changed.
     Same,
-    /// The approved folder has no capture of this name.
     New,
-    /// The two captures have other dimensions: (width, height) of each.
     Size {
         approved: (u32, u32),
         new: (u32, u32),
     },
-    /// The screen changed: the count of changed pixels, their bounding box, and the diff PNG.
     Changed {
         pixels: u64,
         area: Area,
@@ -75,28 +50,20 @@ pub enum Verdict {
     },
 }
 
-/// The report of one capture.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
-    /// The file name without `.png`, for example `dark-library`.
     pub name: String,
-    /// The new capture.
     pub path: PathBuf,
     pub verdict: Verdict,
 }
 
-/// The changed pixels of two captures of the same dimensions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub pixels: u64,
-    /// The bounding box of the changed pixels, or `None` if no pixel changed.
     pub area: Option<Area>,
-    /// One entry for each pixel, row by row: `true` if the pixel changed.
     pub mask: Vec<bool>,
 }
 
-/// Finds the pixels where a channel of `new` differs from `approved` by more than
-/// `threshold`. The two images have the same dimensions.
 pub fn changes(approved: &RgbaImage, new: &RgbaImage, threshold: u8) -> Change {
     let mut mask = Vec::with_capacity(new.as_raw().len() / 4);
     let mut pixels = 0;
@@ -124,7 +91,6 @@ pub fn changes(approved: &RgbaImage, new: &RgbaImage, threshold: u8) -> Change {
     Change { pixels, area, mask }
 }
 
-/// The new capture with the changed pixels tinted red and a red frame around the area.
 pub fn diff_image(new: &RgbaImage, change: &Change, area: Area) -> RgbImage {
     let mut out = RgbImage::from_fn(new.width(), new.height(), |x, y| {
         let p = new.get_pixel(x, y).0;
@@ -157,7 +123,6 @@ pub fn diff_image(new: &RgbaImage, change: &Change, area: Area) -> RgbImage {
     out
 }
 
-/// The PNG files directly in `folder`, by name without `.png`, sorted.
 fn captures(folder: &Path) -> Result<Vec<String>, String> {
     let entries = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let mut names = Vec::new();
@@ -181,9 +146,6 @@ fn open(path: &Path) -> Result<RgbaImage, String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Compares each capture of `new` with the capture of the same name in `approved`. Writes
-/// a diff PNG of each changed screen into `out`, and removes the old diff PNG of each
-/// screen that did not change. Returns one report for each capture, sorted by name.
 pub fn compare(
     approved: &Path,
     new: &Path,
@@ -241,7 +203,6 @@ pub fn compare(
     Ok(reports)
 }
 
-/// The line of a report. The line of a screen that differs ends with the PNG to read.
 pub fn line(report: &Report) -> String {
     let name = &report.name;
     match &report.verdict {
@@ -266,10 +227,6 @@ pub fn line(report: &Report) -> String {
     }
 }
 
-/// Copies the captures of `new` into `approved`, so that they become the last approved
-/// captures. `names` gives the captures, with or without `.png`; without names, every
-/// capture of `new`. If a name is not a capture of `new`, copies nothing. Returns the names
-/// of the copied captures.
 pub fn approve(new: &Path, approved: &Path, names: &[String]) -> Result<Vec<String>, String> {
     let all = captures(new)?;
     let chosen: Vec<String> = if names.is_empty() {

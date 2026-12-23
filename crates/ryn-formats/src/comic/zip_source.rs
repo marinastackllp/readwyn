@@ -1,14 +1,6 @@
-//! The file of a ZIP archive (a CBZ), as the reader of the archive reads it, and the
-//! repair of a false end of central directory record.
-//!
-//! The end record gives the offset of the central directory and the count of its
-//! entries. A damaged or crafted record can give an offset past the end of the file, or
-//! a count of 65,535 that asks for a ZIP64 record that the file does not have. The
-//! central directory still ends where the end record starts, so its true offset is the
-//! offset of the end record minus the size of the directory. If the archive does not
-//! open, [`open_archive`] walks the headers of the directory from there. If the walk
-//! reaches the end record exactly, the archive opens again with the true offset and
-//! count in place of the false ones. The repair allocates nothing by the false values.
+//! A damaged end record can give a false offset or count of the central directory. The directory
+//! still ends where the end record starts, so its true offset is the offset of the end record minus
+//! the size of the directory.
 
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
@@ -18,31 +10,22 @@ use ryn_parse::bytes::{le_u16, le_u32};
 
 use crate::FormatError;
 
-/// The signature of the end of central directory record.
 const END_SIGNATURE: &[u8] = b"PK\x05\x06";
 
-/// The signature of the locator of a ZIP64 end record, 20 bytes before the end record.
 const ZIP64_LOCATOR: &[u8] = b"PK\x06\x07";
 
-/// The signature of a header of the central directory.
 const CENTRAL_SIGNATURE: &[u8] = b"PK\x01\x02";
 
-/// The length of the end record without its comment.
 const END_LEN: u64 = 22;
 
-/// The length of a header of the central directory without its name, extra field, and
-/// comment.
 const CENTRAL_LEN: usize = 46;
 
 /// The most bytes of a central directory that the repair reads: about a million entries.
 const MAX_REPAIRED_DIRECTORY: u64 = 64 * 1024 * 1024;
 
-/// The bytes of a ZIP file, with the fields of its end record replaced by the repair.
 pub(crate) struct ZipSource {
     inner: BufReader<File>,
-    /// The position of the next byte that `inner` reads.
     pos: u64,
-    /// The offset in the file of the replaced bytes, and the bytes.
     patch: Option<(u64, Vec<u8>)>,
 }
 
@@ -85,13 +68,9 @@ fn malformed(error: impl std::fmt::Display) -> FormatError {
     FormatError::Malformed(format!("the ZIP archive does not open: {error}"))
 }
 
-/// Opens the ZIP archive at `path`. If it does not open, and its end record gives a false
-/// offset or count of the central directory, opens it with the true values.
 pub(crate) fn open_archive(path: &Path) -> Result<zip::ZipArchive<ZipSource>, FormatError> {
     let first = match zip::ZipArchive::new(ZipSource::new(File::open(path)?, None)) {
         Ok(archive) => return Ok(archive),
-        // An error of the system (a disk error) is a fault of the computer, not of the
-        // file: no repair (`super::archive::read_failed`).
         Err(zip::result::ZipError::Io(error)) if error.raw_os_error().is_some() => {
             return Err(FormatError::Io(error));
         }
@@ -104,9 +83,6 @@ pub(crate) fn open_archive(path: &Path) -> Result<zip::ZipArchive<ZipSource>, Fo
     zip::ZipArchive::new(ZipSource::new(file, Some(patch))).map_err(|_| malformed(first))
 }
 
-/// The bytes 8 to 20 of the end record with the true count and offset of the central
-/// directory, and the offset of these bytes in the file. `None` if the file has no end
-/// record, has a ZIP64 end record, or its directory does not end at the end record.
 fn repair(file: &mut File) -> Result<Option<(u64, Vec<u8>)>, FormatError> {
     let len = file.metadata()?.len();
     let tail_len = len.min(END_LEN + u64::from(u16::MAX));
@@ -114,7 +90,6 @@ fn repair(file: &mut File) -> Result<Option<(u64, Vec<u8>)>, FormatError> {
     let mut tail = Vec::with_capacity(tail_len as usize);
     file.by_ref().take(tail_len).read_to_end(&mut tail)?;
     let tail_start = len - tail_len;
-    // The last end record whose comment ends at the end of the file.
     let Some(at) = (0..tail.len().saturating_sub(END_LEN as usize - 1))
         .rev()
         .find(|&i| {
@@ -159,7 +134,6 @@ fn repair(file: &mut File) -> Result<Option<(u64, Vec<u8>)>, FormatError> {
     Ok(Some((end + 8, patch)))
 }
 
-/// The count of the headers of a central directory, if the headers fill it exactly.
 fn count_headers(directory: &[u8]) -> Option<usize> {
     let mut at = 0usize;
     let mut count = 0usize;

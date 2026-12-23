@@ -1,7 +1,3 @@
-//! The furniture of a scene: the reading tables, the benches, the armchairs, the side
-//! tables, the floor lamps, the rugs, the ladders, the lamps of the layout, and the models
-//! of the assets that they use.
-
 use super::*;
 
 impl Builder<'_> {
@@ -67,8 +63,6 @@ impl Builder<'_> {
         }
     }
 
-    /// An oak box in the frame of a piece of furniture: `centre` and `half` in its local
-    /// coordinates, the grain along its longest side.
     pub(super) fn wood_part(
         &mut self,
         f: &Frame,
@@ -79,8 +73,6 @@ impl Builder<'_> {
         self.wood_part_tinted(f, material, centre, half, [1.0; 3]);
     }
 
-    /// A box of wood as [`Self::wood_part`], its tone times `k`: [`WALNUT`] darkens the oak to
-    /// a walnut, in the same draw as the oak.
     pub(super) fn wood_part_tinted(
         &mut self,
         f: &Frame,
@@ -147,9 +139,6 @@ impl Builder<'_> {
                 });
             }
         }
-        // No contact shadow under the top: the light map holds its shade (16 texels a
-        // metre on the floor under a table of 1 m), and a dark patch on top of it took the
-        // floor under the table to black. The legs have their own.
         match seats {
             Seats::Benches => {
                 let mixed = hash(seed_of(p), 21) < 0.7;
@@ -197,9 +186,8 @@ impl Builder<'_> {
         self.bench_of(p, facing, s);
     }
 
-    /// A model of the assets at `at`, turned by `yaw`, `height` tall (or scaled by
-    /// `scale` if `height` is 0), standing on its lowest point. `parts` keeps only the parts
-    /// whose name passes. Gives the half size of its footprint, or None without the model.
+    /// `scale` counts only if `height` is 0. Gives the half size of the footprint, or None without
+    /// the model.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn model(
         &mut self,
@@ -220,12 +208,8 @@ impl Builder<'_> {
         self.model_framed(name, &Frame::yaw(at, yaw, 1.0), k, lighting, parts)
     }
 
-    /// A model of the assets in the frame `f` (its origin is where the middle of the foot of
-    /// the model goes; its axes are not scaled), scaled by `k`. Leaves out the parts of a
-    /// transparent material (the glass of a clock or a frame, the lenses of spectacles): the
-    /// renderer draws no transparency, and an opaque pane would hide what is behind it. The
-    /// textures of a model smaller than 35 cm are at most 512 pixels wide. Gives the half
-    /// size of its footprint, or None without the model.
+    /// Leaves out the parts of a transparent material: the renderer draws no transparency, and an
+    /// opaque pane hides what is behind it.
     pub(super) fn model_framed(
         &mut self,
         name: &str,
@@ -251,8 +235,6 @@ impl Builder<'_> {
         let (lo, hi) = model_bounds(name, parts)?;
         let centre = [(lo[0] + hi[0]) / 2.0, lo[1], (lo[2] + hi[2]) / 2.0];
         let at = f.origin;
-        // One view never shows the same model twice with the same turn and size: a turn that
-        // a thing of this model already has (within 2°, at the same size) turns a little on.
         let mut f = Frame { ..*f };
         for _ in 0..40 {
             let yaw = (-f.x.z).atan2(f.x.x);
@@ -283,7 +265,6 @@ impl Builder<'_> {
             origin: scaled.point([-centre[0], -centre[1], -centre[2]]),
             ..scaled
         };
-        // The textures of a small thing need fewer pixels.
         let extent = (0..3).map(|i| hi[i] - lo[i]).fold(0.0f32, f32::max) * k;
         let max = if extent < 0.35 { 512 } else { 1024 };
         for p in model.parts.iter().filter(|p| parts(&p.name)) {
@@ -333,7 +314,7 @@ impl Builder<'_> {
             Kind::Color
         };
         let orm = mm.metallic_roughness_texture.clone().map(|path| {
-            // Poly Haven's "arm" images hold the occlusion in red as well.
+            // The "arm" images of Poly Haven hold the occlusion in red as well.
             let occlusion = mm.occlusion_texture.clone().or_else(|| {
                 path.file_name()
                     .and_then(|n| n.to_str())
@@ -444,8 +425,6 @@ impl Builder<'_> {
             lathe(
                 mesh,
                 &f,
-                // A repeated point makes a crease (`lathe`): the rim of the base does not take
-                // the normal of its underside and the light of the floor below it.
                 &[
                     (0.0, 0.0),
                     (0.16, 0.0),
@@ -488,7 +467,6 @@ impl Builder<'_> {
                     &sf,
                     &[(0.2 * size, -0.04), (0.2 * size, 0.22)],
                     40,
-                    // The texture once from hem to hem (`shade_texture`).
                     0.26,
                     [1.0; 3],
                 );
@@ -529,9 +507,6 @@ impl Builder<'_> {
             }
         }
         if design != "floor lamp tripod" {
-            // The dark middle of the patch reaches the rim of the base: with the patch of the
-            // base itself (0.16 m, 0.45), the floor at the foot of the lamp was as light as
-            // the floor around it, and the lamp read as set on the floor, not standing on it.
             self.contacts.push(Contact {
                 centre: p,
                 half: [0.19, 0.19],
@@ -573,7 +548,8 @@ impl Builder<'_> {
             Material {
                 base_color: [1.0; 3],
                 base_color_texture: Some(texture),
-                // The weave of the photo is finer than the rug: no relief over the whole rug.
+                // The weave of the photo is finer than the rug: the relief would stretch over all
+                // of it.
                 normal_texture: None,
                 roughness: 0.97,
                 ..wool
@@ -672,7 +648,6 @@ impl Builder<'_> {
             }
             LampKind::Table => self.table_lamp(p),
             LampKind::Floor => {
-                // The floor lamp is a piece of furniture; its bulb glows under the shade.
                 let mesh = self.mesh(bulb, MeshLighting::Probes, 0.0, p);
                 let f = Frame::yaw(p, 0.0, 1.0);
                 lathe(

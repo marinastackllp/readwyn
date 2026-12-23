@@ -1,7 +1,5 @@
 use super::*;
 
-/// A text of `count` words that do not repeat in runs: each word comes from the
-/// index of a simple generator.
 pub(crate) fn prose(seed: u64, count: usize) -> String {
     const WORDS: [&str; 24] = [
         "river", "lamp", "stone", "quiet", "window", "harbour", "letter", "winter", "garden",
@@ -49,8 +47,6 @@ fn another_text_or_a_short_text_has_another_fingerprint() {
     assert_eq!(fingerprint(&prose(7, 999)), None);
 }
 
-/// A stored fingerprint stays valid: the hash of a run is the 64-bit FNV-1a of its words
-/// joined by one space.
 #[test]
 fn the_hash_of_a_run_is_the_fnv1a_of_its_words_joined_by_one_space() {
     assert_eq!(run_hash(&["a", "b"]), 0xe63f_9919_0483_3892);

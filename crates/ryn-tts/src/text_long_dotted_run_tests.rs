@@ -1,10 +1,3 @@
-//! The sentences of a long paragraph take linear time:
-//!
-//! - A long run of text without a space, with a full stop every few characters ("a.b.c.…",
-//!   a long dotted code): the check of an abbreviation before a full stop runs only for a
-//!   stop that a space follows.
-//! - A note mark after each letter ("a[1]a[1]…").
-
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
 
 use super::*;
@@ -12,7 +5,6 @@ use super::*;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// The sentences of a chapter of one paragraph of `text`, which must come in 10 s.
 fn sentences_in_time(text: String) -> Vec<Sentence> {
     let start: String = text.chars().take(8).collect();
     let chars = text.chars().count();

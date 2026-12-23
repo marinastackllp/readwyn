@@ -2,8 +2,6 @@ use ryn_api::{AnnotationKind, BookId, ReadOutcome, Timestamp};
 use ryn_store::StepClock;
 use ryn_store::{Event, StatsHighlight, StatsRead, StatsSession, Store};
 
-/// A library with one book that has time read, a finished read, and a highlight, and
-/// one book without reading data.
 fn library() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(
@@ -122,7 +120,6 @@ fn mut_stats_books_give_the_books_with_reading_data() {
     assert_eq!(books[0].title, "Dune");
     assert_eq!(books[0].authors, ["Frank Herbert"]);
     assert_eq!(books[0].time_spent, 60);
-    // A second call gives the same books: the temporary table of the IDs is emptied.
     assert_eq!(store.cache().stats_books().unwrap(), books);
 }
 

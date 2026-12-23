@@ -1,14 +1,3 @@
-//! The switch "Readwyn server" on: the app releases the lock of the libraries, and the
-//! background server takes it. From then on the background server is the one writer of
-//! the log of each library. While the app waits for the socket of the background server
-//! (up to 20 s), the window goes on with its calls. They must not write the log of a
-//! library from the app: the two writers would give the same sequence number to different
-//! records, and the cache skips the record of one of them.
-//!
-//! The background server runs in this process, as in `tests/switch.rs`. The agent waits in
-//! `register` until the test made a call of the window, as the real app does while the
-//! background server starts.
-
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -50,9 +39,6 @@ fn core(paths: &Paths) -> Arc<Core> {
     )
 }
 
-/// The background server, in this process, as `FakeAgent` of `tests/switch.rs`. Once it
-/// holds the libraries and listens, it tells the test, and `register` returns only when
-/// the test lets it: the app still waits for the socket meanwhile.
 struct SlowAgent {
     paths: Paths,
     server: Mutex<Option<Arc<Server>>>,
@@ -138,14 +124,11 @@ fn a_change_of_the_window_during_the_switch_does_not_make_a_second_writer_of_the
     assert!(books.len() >= 3, "the standard library has three books");
     let (first, second, third) = (books[0], books[1], books[2]);
 
-    // The user turns on Readwyn server in Settings. The switch runs off the window.
     let switching = std::thread::spawn({
         let client = client.clone();
         move || client.set_server_enabled(true)
     });
 
-    // The background server holds the libraries and writes in this library (a job that
-    // went on there after the hand-over, or a paired Mac).
     let background = started_rx
         .recv_timeout(Duration::from_secs(30))
         .expect("the background server starts");
@@ -158,16 +141,13 @@ fn a_change_of_the_window_during_the_switch_does_not_make_a_second_writer_of_the
         )
         .unwrap();
 
-    // The app still waits for the socket. The window saves a review meanwhile.
     client
         .set_review(&library, second, Some("Saved during the switch.".into()))
         .unwrap();
 
-    // The socket opens, and the switch ends.
     go_tx.send(()).unwrap();
     switching.join().unwrap().unwrap();
 
-    // The next review that the user saves goes to the background server.
     client
         .set_review(&library, third, Some("Saved after the switch.".into()))
         .unwrap();

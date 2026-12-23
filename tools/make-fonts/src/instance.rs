@@ -1,11 +1,3 @@
-//! A static instance of a variable TrueType font at one location of its axes, by the
-//! rules of the OpenType specification: `fvar` and `avar` normalize the location; `gvar`
-//! moves the points (with the inferred deltas of the points that a tuple does not list);
-//! `HVAR`, `VVAR`, and the phantom points give the metrics; `MVAR` the font-wide metrics;
-//! the item variation store of `GDEF` the values of `GPOS` and the caret values of `GDEF`;
-//! and the condition sets of the `GSUB` FeatureVariations the feature tables. `STAT`
-//! keeps its axes and the axis values of the location. The variation tables go.
-
 use write_fonts::from_obj::ToOwnedTable;
 use write_fonts::read::tables::glyf::Anchor;
 use write_fonts::read::types::{F2Dot14, GlyphId, Tag};
@@ -30,8 +22,6 @@ const VARIATION_TABLES: [Tag; 8] = [
     tag(b"STAT"),
 ];
 
-/// The user value of each axis of `font` at `location`: the value that `location` gives
-/// (clamped to the range of the axis), or the default of the axis.
 pub fn user_location(font: &FontRef, location: &[(Tag, f32)]) -> Result<Vec<(Tag, f32)>> {
     let fvar = font
         .fvar()
@@ -60,8 +50,6 @@ pub fn user_location(font: &FontRef, location: &[(Tag, f32)]) -> Result<Vec<(Tag
         .collect())
 }
 
-/// The normalized coordinates of `user` (one value for each axis, in the order of
-/// `fvar`), with the mapping of `avar`.
 pub fn normalize(data: &[u8], user: &[(Tag, f32)]) -> Result<Vec<F2Dot14>> {
     use skrifa::MetadataProvider;
     let font = skrifa::FontRef::new(data).map_err(|e| err(format!("not a font: {e}")))?;
@@ -69,11 +57,7 @@ pub fn normalize(data: &[u8], user: &[(Tag, f32)]) -> Result<Vec<F2Dot14>> {
     Ok(location.coords().to_vec())
 }
 
-/// Fills the deltas of the points of one contour that a tuple does not list: the
-/// "inferred deltas for un-referenced point numbers" of the `gvar` specification. Each
-/// coordinate of an unlisted point takes its delta from the nearest listed point before
-/// it and after it: interpolated if it lies between them, the delta of the nearer one if
-/// it lies outside. A contour without listed points gets no deltas.
+/// The "inferred deltas for un-referenced point numbers" of the `gvar` specification.
 pub fn infer_deltas(original: &[(f64, f64)], deltas: &mut [Option<(f64, f64)>]) {
     let n = original.len();
     let listed: Vec<usize> = (0..n).filter(|&i| deltas[i].is_some()).collect();
@@ -131,8 +115,6 @@ struct Metrics {
     tsb: i16,
 }
 
-/// The static instance of the variable font `data` at `location` (user values; an axis
-/// that `location` does not name stays at its default).
 pub fn instantiate(data: &[u8], location: &[(Tag, f32)]) -> Result<Vec<u8>> {
     let font = crate::sfnt::parse(data)?;
     let user = user_location(&font, location)?;
@@ -215,7 +197,6 @@ fn vary_glyphs(font: &FontRef, coords: &[F2Dot14], shapes: &mut [Shape]) -> Resu
             .unwrap_or(0.0);
         let bbox = outline::bbox(shape).unwrap_or_default();
         let (x_min, y_max) = (f64::from(bbox.x_min), f64::from(bbox.y_max));
-        // The four phantom points: the origin, the advance, the top, and the bottom.
         let mut phantom = [
             (x_min - lsb, 0.0),
             (x_min - lsb + advance, 0.0),
@@ -299,8 +280,8 @@ fn vary_glyphs(font: &FontRef, coords: &[F2Dot14], shapes: &mut [Shape]) -> Resu
                         .collect::<Result<_>>()?;
                     *contour = moved.into();
                 }
-                // The contours of a static instance can overlap, as those of the variable
-                // font: the flag tells the rasterizer of macOS so.
+                // The contours of a static instance can overlap: the flag tells the rasterizer of
+                // macOS so.
                 simple.overlaps = true;
             }
             Shape::Composite(composite) => {
@@ -323,9 +304,9 @@ fn vary_glyphs(font: &FontRef, coords: &[F2Dot14], shapes: &mut [Shape]) -> Resu
         }
         phantoms.push(phantom);
 
-        // The advances come from the phantom points of gvar, not from HVAR and VVAR: so
-        // the faces keep the advances of the earlier build with fontTools. The two disagree for a few composite glyphs of Literata (ldot,
-        // tcaron, uni1EF5), whose phantom points do not vary.
+        // The advances come from the phantom points of gvar, not from HVAR and VVAR. The two
+        // disagree for a few composite glyphs of Literata (ldot, tcaron, uni1EF5), whose phantom
+        // points do not vary.
         let new_advance = ot_round(phantom[1].0) - ot_round(phantom[0].0);
         let new_advance_v = ot_round(phantom[2].1) - ot_round(phantom[3].1);
         metrics.push(Metrics {
@@ -352,7 +333,6 @@ fn vary_glyphs(font: &FontRef, coords: &[F2Dot14], shapes: &mut [Shape]) -> Resu
     Ok(metrics)
 }
 
-/// The tables whose font-wide metrics `MVAR` varies, at `coords`.
 fn vary_metrics(
     font: &FontRef,
     coords: &[F2Dot14],

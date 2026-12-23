@@ -1,9 +1,5 @@
-//! A value of a record nested deeper than [`MAX_EVENT_DEPTH`] reads as `null`, so the
-//! record still reads and does not stop the library.
-
 use super::*;
 
-/// A smart shelf whose rule has a value of `depth` nested lists.
 fn deep_shelf(depth: usize) -> String {
     format!(
         r#"{{"type":"smart_shelf_set","id":"zoo-deep","name":"Deep","rules":{{"matching":"all","rules":[{{"field":"tag","condition":"contains","value":{}{}}}]}}}}"#,
@@ -34,9 +30,7 @@ fn a_value_within_the_depth_is_read_unchanged() {
 fn shallow_replaces_only_the_values_past_the_depth() {
     assert_eq!(shallow(r#"{"a":[[1],[2]]}"#, 2), r#"{"a":[null,null]}"#);
     assert_eq!(shallow(r#"{"a":[1,2]}"#, 2), r#"{"a":[1,2]}"#);
-    // A bracket inside a string is text, also after an escaped quote.
     let text = r#"{"a":"[[[\"]]]{","b":[{"c":1}]}"#;
     assert_eq!(shallow(text, 2), r#"{"a":"[[[\"]]]{","b":[null]}"#);
-    // A value that never ends is cut at the end of the text.
     assert_eq!(shallow(r#"{"a":[[[["#, 2), r#"{"a":[null"#);
 }

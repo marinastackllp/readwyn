@@ -1,9 +1,6 @@
-//! macOS: the eject of a volume through Disk Arbitration, in the process of Readwyn.
-//!
-//! Readwyn does not start `diskutil eject`. A child process inherits the App Sandbox of the
-//! app, and the sandbox denies `diskutil` its lookup of `com.apple.storagekitd`: `diskutil`
-//! then says "Failed to find disk" for a volume that is mounted. Disk Arbitration is the
-//! public service of macOS for the unmount and the eject of a disk.
+//! A child process inherits the App Sandbox, which denies `diskutil` its lookup of
+//! `com.apple.storagekitd`: `diskutil eject` then says "Failed to find disk" for a volume that is
+//! mounted.
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -18,14 +15,10 @@ use ryn_text::text;
 
 use super::{EJECT_DEADLINE, Failure, UNMOUNT_PAUSE, UNMOUNT_RETRIES, with_tries};
 
-/// The callback of `DADiskUnmount` and of `DADiskEject`: the disk, the dissenter (null if the
-/// request worked), and the context of the request.
 type DiskCallback = extern "C" fn(disk: CFTypeRef, dissenter: CFTypeRef, context: *mut c_void);
 
-/// `kDADiskUnmountOptionWhole`: the unmount of each volume of the whole disk.
 const UNMOUNT_WHOLE: u32 = 0x1;
 
-/// `kDADiskEjectOptionDefault`.
 const EJECT_DEFAULT: u32 = 0x0;
 
 #[link(name = "DiskArbitration", kind = "framework")]
@@ -44,13 +37,11 @@ unsafe extern "C" {
     fn DADissenterGetStatusString(dissenter: CFTypeRef) -> CFStringRef;
 }
 
-// libdispatch, in libSystem.
 unsafe extern "C" {
     fn dispatch_queue_create(label: *const std::ffi::c_char, attr: *const c_void) -> *mut c_void;
     fn dispatch_release(object: *mut c_void);
 }
 
-/// A Core Foundation object that this module made (create rule): released at the drop.
 struct Owned(CFTypeRef);
 
 impl Owned {
@@ -66,8 +57,6 @@ impl Drop for Owned {
     }
 }
 
-/// A session of Disk Arbitration. Its answers come on a queue of its own, so the wait does
-/// not need a run loop.
 struct Session {
     session: Owned,
     queue: *mut c_void,
@@ -99,8 +88,6 @@ impl Drop for Session {
     }
 }
 
-/// The answer of Disk Arbitration to one request: `None` if the request worked, else the
-/// status of the dissenter and its text.
 type Answer = Option<(i32, Option<String>)>;
 
 extern "C" fn answered(_disk: CFTypeRef, dissenter: CFTypeRef, context: *mut c_void) {
@@ -121,11 +108,10 @@ extern "C" fn answered(_disk: CFTypeRef, dissenter: CFTypeRef, context: *mut c_v
     let _ = sender.send(answer);
 }
 
-/// Sends one request with `call`, and waits for its answer at most [`EJECT_DEADLINE`].
 fn request(call: impl FnOnce(DiskCallback, *mut c_void)) -> Result<(), Failure> {
     let (sender, receiver) = mpsc::channel::<Answer>();
-    // The callback frees the box. If no answer comes before the session ends, the box stays:
-    // a few bytes, and never a callback with a freed context.
+    // The callback frees the box. If no answer comes, the box stays: a few bytes, and never a
+    // callback with a freed context.
     let context = Box::into_raw(Box::new(sender)).cast::<c_void>();
     call(answered, context);
     match receiver.recv_timeout(EJECT_DEADLINE) {
@@ -135,9 +121,6 @@ fn request(call: impl FnOnce(DiskCallback, *mut c_void)) -> Result<(), Failure> 
     }
 }
 
-/// Ejects the disk of the volume at `mount`: the unmount of each volume of the whole disk,
-/// then the eject of the disk, as the eject of the Finder does. A busy unmount tries again,
-/// as on Linux.
 pub(super) fn eject(mount: &Path) -> ApiResult<()> {
     let not_connected =
         || ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"));
@@ -152,8 +135,8 @@ pub(super) fn eject(mount: &Path) -> ApiResult<()> {
         DADiskCreateFromVolumePath(ptr::null(), session.session.0, url.as_concrete_TypeRef())
     })
     .ok_or_else(not_connected)?;
-    // The whole disk: a device with a partition table mounts a volume of a part of the disk,
-    // and the eject ejects the disk.
+    // A device with a partition table mounts a volume of a part of the disk, and the eject ejects
+    // the whole disk.
     // SAFETY: the volume is valid; the whole disk is a new object (copy rule).
     let whole = unsafe { DADiskCopyWholeDisk(volume.0) };
     let disk = Owned::new(whole).unwrap_or(volume);

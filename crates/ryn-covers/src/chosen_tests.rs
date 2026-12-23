@@ -21,11 +21,8 @@ fn a_tiff_webp_or_bmp_cover_becomes_a_png() {
     assert!(checked_image(b"not an image").is_err());
 }
 
-/// An Exif block whose one entry says that a quarter turn clockwise shows the image upright.
 const QUARTER_TURN: &[u8] = b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
 
-/// A photo of a phone held upright: stored on its side, red on the left and blue on the
-/// right, so it shows red at the top and blue at the bottom.
 fn photo_on_its_side(
     width: u32,
     height: u32,
@@ -51,8 +48,6 @@ fn turned_jpeg(width: u32, height: u32) -> Vec<u8> {
     })
 }
 
-/// Checks that the cover shows red at the top and blue at the bottom without its Exif data,
-/// as the window draws it.
 fn assert_upright(cover: &CoverImage) {
     let shown = image::load_from_memory(&cover.bytes).unwrap().to_rgb8();
     assert_eq!(shown.dimensions(), (cover.width, cover.height));
@@ -72,7 +67,6 @@ fn a_chosen_photo_with_an_exif_turn_becomes_an_upright_cover() {
     assert_eq!((cover.width, cover.height), (40, 60));
     assert_eq!(cover.extension, "jpg");
     assert_upright(&cover);
-    // The save checks the cover again: it must not turn a second time.
     let again = checked_image(&cover.bytes).unwrap();
     assert_eq!(again.bytes, cover.bytes);
 }

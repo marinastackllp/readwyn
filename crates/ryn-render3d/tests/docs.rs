@@ -1,14 +1,7 @@
-//! The documentation of the crate builds without a warning: each link of a doc comment
-//! names an item that rustdoc finds, and the documentation of a public item links to no
-//! private item. The check runs rustdoc of this system, so on macOS it also reads the
-//! comments of the Metal backend.
-
 use std::process::Command;
 
 #[test]
 fn the_documentation_of_the_crate_has_no_warning() {
-    // The check runs rustdoc with cargo, where the tests build. A VM runs the test
-    // binaries without cargo.
     if !std::path::Path::new(env!("CARGO")).exists() {
         ryn_test_rules::skip(&format!(
             "no cargo at {}: the check runs on the build machine",

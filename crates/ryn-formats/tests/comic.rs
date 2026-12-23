@@ -1,6 +1,3 @@
-//! The comic archive reader over the corpus in `corpus/comics/` of the private files (made
-//! by `tools/make-comics`; see `corpus/comics/README.md` there).
-
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -8,8 +5,6 @@ use ryn_api::{Format, ReadingDirection};
 use ryn_formats::comic::{self, Manga, ZipPages};
 use ryn_formats::{FormatError, detect_format, read_metadata};
 
-/// The folder `corpus/comics` of the private files (`ryn_test_rules::private`), or `None`
-/// after a skip if the private files are absent. The caller returns.
 fn comics() -> Option<PathBuf> {
     ryn_test_rules::private::file("corpus/comics")
 }
@@ -213,8 +208,6 @@ fn zip_pages_reads_entries_byte_identical() {
     ));
 }
 
-/// Checks that `out` holds the pages of `scan` in reading order with the bytes of
-/// `originals`, then the comic info, all stored.
 fn assert_cbz_copy(
     out: &Path,
     scan: &comic::ComicScan,
@@ -269,7 +262,6 @@ fn write_cbz_copies_a_cbz_and_a_cbt_byte_identical_in_reading_order() {
         None,
     );
 
-    // The broken page copies as it is.
     let broken = comics.join("broken-page.cbz");
     let out = dir.path().join("broken.cbz");
     comic::write_cbz(&broken, Format::Cbz, &out).unwrap();
@@ -284,7 +276,6 @@ fn write_cbz_copies_a_cbz_and_a_cbt_byte_identical_in_reading_order() {
         Some("ComicInfo.xml"),
     );
 
-    // Only the copies are in the folder: no temporary file stays.
     let mut files: Vec<String> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -343,7 +334,6 @@ fn write_cbz_copies_a_cb7_byte_identical_in_reading_order() {
     };
     let path = comics.join("night-train-to-kyoto-1.cb7");
     assert_eq!(detect_format(&path), Some(Format::Cb7));
-    // `7zz` gives the reference bytes of each entry.
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("night.cbz");
     comic::write_cbz(&path, Format::Cb7, &out).unwrap();
@@ -369,8 +359,7 @@ fn write_cbz_copies_a_cb7_byte_identical_in_reading_order() {
     assert_cbz_copy(&out, &scan, &originals, Some(info));
 }
 
-/// Makes a CB7 with `7zz` in `dir` from `files` (name, bytes). `7zz` stores the
-/// entries in byte order of their names. `None` if `7zz` is missing.
+/// `7zz` stores the entries in byte order of their names, not in the order of `files`.
 fn make_cb7(dir: &Path, files: &[(&str, &[u8])]) -> Option<PathBuf> {
     let src = dir.join("src");
     for (name, bytes) in files {
@@ -401,9 +390,6 @@ fn a_cb7_decodes_its_pages_out_of_stored_order_in_one_pass() {
     let small = broken.read("p01.jpg").unwrap();
     let wide = lantern.read("p06.jpg").unwrap();
     let info = br#"<ComicInfo><Pages><Page Image="1" Type="FrontCover"/></Pages></ComicInfo>"#;
-    // The stored order is p1, p10, p2: p10 decodes before its turn. `ComicInfo.xml`
-    // at the root comes first in the stored order; in a folder `zz/` it comes after the
-    // front cover `p2`, and the cover takes a second pass.
     for info_name in ["ComicInfo.xml", "zz/ComicInfo.xml"] {
         let dir = tempfile::tempdir().unwrap();
         let Some(path) = make_cb7(
@@ -450,7 +436,6 @@ fn a_cb7_decodes_its_pages_out_of_stored_order_in_one_pass() {
     }
 }
 
-/// A tiny JPEG with a SOF0 marker (1000 x 1500).
 fn tiny_jpeg() -> Vec<u8> {
     let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
     jpeg.extend(b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0");
@@ -468,7 +453,6 @@ fn a_chapter_folder_comes_before_a_folder_whose_name_adds_a_suffix() {
     let mut zip = zip::ZipWriter::new(file);
     let options =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    // One folder per chapter, with a bonus chapter 1.5, stored in reading order.
     let entries = [
         "Chapter 1/01.jpg",
         "Chapter 1/02.jpg",
@@ -483,15 +467,11 @@ fn a_chapter_folder_comes_before_a_folder_whose_name_adds_a_suffix() {
 
     let scan = comic::scan(&path, Format::Cbz).unwrap();
     assert_eq!(names(&scan), entries);
-    // The cover is the first page of the first chapter, not a page of the bonus chapter.
     assert_eq!(scan.pages[scan.cover_index].name, "Chapter 1/01.jpg");
 }
 
-/// Writes a CBZ of `pages` entries, each a tiny JPEG padded to `len` bytes, stored.
 fn write_large_cbz(path: &Path, pages: usize, len: usize) {
     let mut jpeg = tiny_jpeg();
-    // The coded data of the scan fills the page up to its end marker: a reader of a page
-    // stops at the end of its image (`ryn_formats::image_end`).
     jpeg.truncate(jpeg.len() - 2);
     jpeg.resize(len - 2, 0);
     jpeg.extend([0xFF, 0xD9]);
@@ -502,7 +482,6 @@ fn write_large_cbz(path: &Path, pages: usize, len: usize) {
     for i in 0..pages {
         zip.start_file(format!("Issue/page{i}.jpg"), options)
             .unwrap();
-        // A different byte per page, so that the pages differ.
         jpeg[len - 3] = i as u8;
         zip.write_all(&jpeg).unwrap();
     }
@@ -515,9 +494,6 @@ fn a_large_cbz_scans_fast() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("large.cbz");
     write_large_cbz(&path, 1000, 1_000_000);
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.36 s in a release build under
-    // nextest on 2026-12-18, so the budget is about ten times that. A scan that reads each
-    // page takes many times that.
     let (scan, bytes) = ryn_test_rules::cpu::within(
         std::time::Duration::from_secs(4),
         "a scan, an open, and one read of a 1 GB archive",

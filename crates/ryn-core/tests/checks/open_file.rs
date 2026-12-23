@@ -1,6 +1,3 @@
-//! A book file from the desktop through the Backend API: which library has the exact
-//! file, and a file outside every library, which leaves no trace in any library.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -285,7 +282,6 @@ fn a_file_outside_the_libraries_reads_and_finds_and_saves_nothing() {
         Vec::<PathBuf>::new(),
         "no image of the file in the cache of a library"
     );
-    // The copy has the name of the file, so that an add keeps the name.
     assert_eq!(file.copy.file_name().unwrap(), "loose.epub");
     assert!(file.copy.starts_with(opened_files(&env)));
     assert!(file.copy.is_file());
@@ -414,7 +410,6 @@ fn a_folder_a_pipe_and_a_missing_file_are_refused_at_once() {
     let error = env.core.open_file(&folder, None).unwrap_err();
     assert!(error.message.contains("folder"), "{}", error.message);
 
-    // A FIFO exists only on macOS and Linux.
     #[cfg(unix)]
     {
         let pipe = env.dir.path().join("pipe.epub");
@@ -507,8 +502,6 @@ fn a_chapter_of_a_file_that_is_not_open_is_an_error() {
     );
 }
 
-/// A Palm database of the
-/// Plucker reader is no book file, whatever its extension.
 #[test]
 fn a_palm_database_of_another_reader_is_no_book_file() {
     let env = Env::new();

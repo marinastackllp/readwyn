@@ -88,7 +88,6 @@ fn check_fails_a_part_more_than_one_below_its_baseline() {
     let baseline = json!({"a": scores(8, 8), "b": scores(8, 8)});
     let report = check(new.as_object().unwrap(), baseline.as_object().unwrap()).unwrap();
     assert_eq!(report.failures, vec!["b: light 6, baseline 8".to_string()]);
-    // a: 7 of 8 parts at 8; b: 6 of 8.
     assert_eq!(report.at_target, 13);
     assert_eq!(
         report.summary(2),
@@ -112,7 +111,6 @@ fn the_json_is_written_as_the_recorded_scores_are() {
     let path = root.join("crates/ryn-scene3d/realism/scores.json");
     let text = std::fs::read_to_string(path).unwrap();
     let value: Value = serde_json::from_str(&text).unwrap();
-    // The recorded file has no final line break: it was edited after `score` wrote it.
     assert_eq!(dumps(&value), text.trim_end_matches('\n'));
 }
 
@@ -180,7 +178,6 @@ fn a_shot_keeps_its_extension_in_the_folder() {
 fn ask_runs_the_cli_in_the_folder_and_reads_its_answer() {
     let dir = tempfile::tempdir().unwrap();
     let fake = dir.path().join("claude");
-    // The fake CLI answers with the folder that it runs in and the model that it got.
     ryn_test_rules::script::write(
         &fake,
         "#!/bin/sh\nfor a; do last=\"$a\"; done\n\
@@ -209,7 +206,6 @@ fn the_prompt_names_the_reference_sheet_and_the_shot() {
 
 #[test]
 fn the_judge_is_one_exact_model_and_the_usage_names_it() {
-    // A family name (`opus`) changes its model with each release: the name has a version.
     assert!(MODEL.starts_with("claude-") && MODEL.ends_with(|c: char| c.is_ascii_digit()));
     let main = include_str!("main.rs");
     assert!(main.contains(&format!("the pinned judge, {MODEL}")));

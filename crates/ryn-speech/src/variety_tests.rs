@@ -53,7 +53,6 @@ fn dense_australian_words_win_over_american_spelling() {
 
 #[test]
 fn a_few_australian_words_or_a_name_do_not_decide() {
-    // Two words are not dense, and "Ute" with a capital is a name.
     let text = prose(10, BRITISH) + " He drove the ute in the arvo. Ute Lemper sang. Ute came.";
     assert_eq!(text_only(&text), variety("en-GB", VoiceSource::Spelling));
 }
@@ -107,7 +106,6 @@ fn a_deliberate_language_tag_names_the_region() {
 
 #[test]
 fn american_spelling_wins_over_a_british_tag_and_a_british_isbn() {
-    // A US text with an en-GB tag (a tool default) and a UK reprint ISBN.
     let languages = ["en-GB".to_owned()];
     let isbns = ["9781473555921".to_owned()];
     let text = prose(10, AMERICAN);
@@ -139,12 +137,34 @@ fn an_australian_isbn_or_publisher_names_australia() {
 }
 
 #[test]
+fn only_a_first_published_line_names_a_country_other_than_the_united_states() {
+    let text = prose(10, AMERICAN) + " Her stories have been published in India.";
+    assert_eq!(text_only(&text), variety("en-US", VoiceSource::Spelling));
+    let text = String::from(
+        "Published in the United States of America. Published simultaneously in Canada. ",
+    ) + &prose(2, AMERICAN);
+    assert_eq!(text_only(&text), None);
+    let text = String::from("Published in the United States of America and in Canada by Knopf. ")
+        + &prose(2, AMERICAN);
+    let british_house = Evidence {
+        publisher: Some("Bloomsbury"),
+        text: &text,
+        ..Evidence::default()
+    };
+    assert_eq!(detect(&british_house), None);
+}
+
+#[test]
 fn a_first_published_line_names_the_country() {
     let text = String::from("First published in Australia by Text Publishing, 2019. ")
         + &prose(10, BRITISH);
     assert_eq!(text_only(&text), variety("en-AU", VoiceSource::Publisher));
     let text = String::from("First published in Great Britain in 1999. ") + &prose(2, BRITISH);
     assert_eq!(text_only(&text), variety("en-GB", VoiceSource::Publisher));
+    for space in ["\n", "\u{a0}"] {
+        let text = format!("First{space}published in Australia, 2019. ") + &prose(10, BRITISH);
+        assert_eq!(text_only(&text), variety("en-AU", VoiceSource::Publisher));
+    }
 }
 
 #[test]
@@ -160,13 +180,10 @@ fn a_canadian_publisher_on_british_house_style_does_not_count() {
 
 #[test]
 fn spelling_ignores_forms_that_both_varieties_share() {
-    // "honorary", "humorous", and "laborious" are spelled so in Britain too.
     let text = prose(30, "An honorary, humorous, laborious, vigorous man.");
     assert_eq!(text_only(&text), None);
 }
 
-/// An opening quote of dialogue comes at the start of the text, after white space, a dash,
-/// or a bracket, and before a letter. Another quote mark does not count.
 #[test]
 fn an_opening_quote_of_dialogue_follows_a_break_and_comes_before_a_letter() {
     let opening = [
@@ -192,7 +209,7 @@ fn an_opening_quote_of_dialogue_follows_a_break_and_comes_before_a_letter() {
         let counts = count(text);
         assert_eq!(counts.single_quotes + counts.double_quotes, 0, "{text:?}");
     }
-    // The rule does not know the word: the apostrophe of "'n'" after a space counts.
+    // The rule does not know the word: the apostrophe of "'n'" counts.
     assert_eq!(count("rock \u{2018}n\u{2019} roll").single_quotes, 1);
     let counts =
         count("\u{2018}One,\u{2019} she said. \u{201c}Two\u{201d} and \u{201c}three.\u{201d}");

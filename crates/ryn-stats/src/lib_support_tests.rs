@@ -8,8 +8,6 @@ use ryn_store::{SmartSql, StoredWord};
 
 use super::*;
 
-/// The host of the stats in a test: a [`TestHost`] with the state of the stats, the
-/// libraries of [`TestStatsHost::add_library`], no smart shelf, and no word of My Words.
 pub struct TestStatsHost {
     host: TestHost,
     fields: StatsFields,
@@ -20,7 +18,6 @@ pub struct TestStatsHost {
 ryn_host::forward_host!(TestStatsHost, host);
 
 impl TestStatsHost {
-    /// Adds a library with the name `name` and an empty store.
     pub fn add_library(&self, name: &str) -> LibraryId {
         let id = self.host.add_library(name);
         let info = self.host.library(&id).unwrap();
@@ -28,7 +25,6 @@ impl TestStatsHost {
         id
     }
 
-    /// The host as the stats see it.
     pub fn stats(&self) -> &dyn StatsHost {
         self
     }
@@ -60,7 +56,6 @@ impl StatsHost for TestStatsHost {
     }
 }
 
-/// A host of the stats over a temporary home, with the clock `clock` for its stores.
 pub fn host(clock: Arc<StepClock>) -> TestStatsHost {
     let mut host = TestHost::new();
     host.clock = clock;

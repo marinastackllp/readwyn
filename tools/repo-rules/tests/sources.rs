@@ -1,11 +1,7 @@
-//! The rules of the source files: the panic lint of the production code, the place of the
-//! tests, the window binaries, the feature folders, and the languages of the tools.
-
 use std::path::Path;
 
 use ryn_repo_rules::{const_value, dependency_tables, members, read, root, toml_of, tracked_files};
 
-/// The crates of `crates/` that are not production code.
 const NOT_PRODUCTION: [&str; 3] = [
     "crates/ryn-fixtures/",
     "crates/ryn-pdf-eval/",
@@ -42,14 +38,10 @@ fn each_root_of_the_production_code_warns_on_unwrap() {
     );
 }
 
-/// A file that may hold tests: `<stem>_tests.rs`, `<stem>_<what>_tests.rs`, or
-/// `src/bin/<x>/tests.rs`.
 fn is_test_file(path: &str) -> bool {
     path.ends_with("_tests.rs") || path.ends_with("/tests.rs")
 }
 
-/// The line numbers (from 1) of the tests in `source`: a `#[test]`, or a `mod` with a body
-/// under a `#[cfg(test)]` or a `#[cfg(all(test, ...))]`.
 fn tests_in(source: &str) -> Vec<usize> {
     let lines: Vec<&str> = source.lines().collect();
     let mut found = Vec::new();
@@ -99,8 +91,6 @@ fn no_test_is_in_a_production_source_file() {
     );
 }
 
-/// Panics unless the first statement of `main` in `source` returns if `variable` is not
-/// set.
 fn assert_main_starts_with_the_guard(path: &str, source: &str, variable: &str) {
     let (_, main) = source
         .split_once("\nfn main() {\n")
@@ -123,7 +113,6 @@ fn assert_main_starts_with_the_guard(path: &str, source: &str, variable: &str) {
 #[test]
 fn each_binary_that_opens_windows_opens_none_without_its_variable() {
     let Some(root) = root() else { return };
-    // The two targets of ryn-ui are checked by crates/ryn-ui/tests/boundary.rs.
     for path in [
         "crates/ryn-app/tests/perf.rs",
         "crates/ryn-app/tests/read_capture.rs",
@@ -166,11 +155,8 @@ fn each_feature_of_the_view_crate_has_its_folder_in_the_ui_crate() {
     );
 }
 
-/// The source files of another language that `tools/` keeps, with the reason.
-const OTHER_LANGUAGES: [(&str, &str); 1] = [
-    // A third writer of AZW3 is a Go library, run as a black box.
-    ("tools/leotaku-mobi/main.go", "the Go library under test"),
-];
+const OTHER_LANGUAGES: [(&str, &str); 1] =
+    [("tools/leotaku-mobi/main.go", "the Go library under test")];
 
 #[test]
 fn a_tool_is_a_rust_program() {
@@ -196,11 +182,8 @@ fn a_tool_is_a_rust_program() {
     );
 }
 
-/// The spellings of the UTF-8 byte order mark in Rust source, in lower case.
 const BYTE_ORDER_MARKS: [&str; 3] = [r"\xef\xbb\xbf", "0xef, 0xbb, 0xbf", r"\u{feff}"];
 
-/// The places of a byte order mark in the code lines of `source` (not in a comment, not the
-/// end of a range of characters).
 fn byte_order_marks_in(source: &str) -> Vec<usize> {
     source
         .lines()
@@ -235,21 +218,10 @@ fn the_byte_order_mark_has_one_home() {
     );
 }
 
-/// The number of fields of `pub struct NAME { ... }` in `source`, or `None` without it.
-/// The spellings of the invisible characters inside a word that `ryn_parse::chars` and
-/// `ryn_parse::clean` own (zero width space, word joiner), in lower case.
 const INVISIBLE_IN_A_WORD: [&str; 2] = [r"'\u{200b}'", r"'\u{2060}'"];
 
-/// The files outside `ryn-parse` that may name the word joiner: the rule of line breaks of
-/// `ryn-text` (a word joiner may neither start nor end a line). `ryn-text` depends on no
-/// crate of the workspace (`manifests.rs`), so it cannot use `ryn_parse::chars`, and the
-/// rule of line breaks is not a list of the invisible characters of a word.
 const LINE_BREAK_RULE: &str = "crates/ryn-text/src/line_break.rs";
 
-/// The invisible characters inside a word have one home: an ablation run of the soft
-/// hyphens of Find wrote its own list of them in `ryn-search`. The production code of the
-/// crates names them only in `ryn-parse`, and the word joiner also in the rule of line
-/// breaks (`LINE_BREAK_RULE`).
 #[test]
 fn the_invisible_characters_of_a_word_have_one_home() {
     let Some(root) = root() else { return };
@@ -332,13 +304,7 @@ fn the_count_of_fields_reads_only_the_fields() {
     assert_eq!(fields_of(source, "B"), None);
 }
 
-/// The files of `crates/ryn-ui/src` that were longer than 2,000 lines when the limit became a
-/// check, with their length then. Each one only gets shorter, and a file leaves the list when
-/// it is under the limit.
-const LONG_UI_FILES: [(&str, usize); 2] = [
-    ("crates/ryn-ui/src/edit/sheet.rs", 2040),
-    ("crates/ryn-ui/src/input.rs", 2151),
-];
+const LONG_UI_FILES: [(&str, usize); 1] = [("crates/ryn-ui/src/input.rs", 2028)];
 
 #[test]
 fn no_source_file_of_the_ui_crate_passes_2000_lines() {
@@ -376,8 +342,6 @@ fn no_source_file_of_the_ui_crate_passes_2000_lines() {
     );
 }
 
-/// The production files that called `thread::spawn` when the rule became a check, with the
-/// count of their calls then. A count only goes down, and a file leaves the list at zero.
 const SPAWNS: [(&str, usize); 7] = [
     ("crates/ryn-app/src/agent.rs", 2),
     ("crates/ryn-app/src/agent_linux.rs", 4),
@@ -388,7 +352,6 @@ const SPAWNS: [(&str, usize); 7] = [
     ("crates/ryn-ui/src/library3d/pages.rs", 1),
 ];
 
-/// The calls of `thread::spawn` in the code lines of `source`, not in a comment.
 fn spawns_in(source: &str) -> usize {
     source
         .lines()
@@ -439,7 +402,6 @@ fn a_spawn_in_a_comment_is_no_call() {
     );
 }
 
-/// The lines of `source` that are code, not a comment.
 fn code_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
     source
         .lines()
@@ -448,23 +410,17 @@ fn code_lines(source: &str) -> impl Iterator<Item = (usize, &str)> {
         .map(|(i, line)| (i + 1, line))
 }
 
-/// A file of test code: a test file of `src/` ([`is_test_file`]) or a file under `tests/`,
-/// in `crates/` or `tools/`.
 fn is_test_code(path: &str) -> bool {
     (path.starts_with("crates/") || path.starts_with("tools/"))
         && path.ends_with(".rs")
         && (is_test_file(path) || path.contains("/tests/"))
 }
 
-/// The test files that write a stand-in program without `ryn_test_rules::script`, each with
-/// its reason. A stale entry fails the rule.
 const OWN_STAND_INS: [(&str, &str); 1] = [(
     "tools/repo-rules/tests/sources.rs",
     "the test of this rule holds a planted old form as text",
 )];
 
-/// True if `line` sets a mode with an execute bit in Rust: `from_mode(0o755)`,
-/// `set_mode(&mut permissions, 0o700)`.
 fn sets_an_execute_bit(line: &str) -> bool {
     ["from_mode(", "set_mode("].iter().any(|call| {
         line.split(call).skip(1).any(|after| {
@@ -476,8 +432,6 @@ fn sets_an_execute_bit(line: &str) -> bool {
     })
 }
 
-/// The functions of `source`: the line of each `fn` and its code lines up to the next `fn`
-/// (the lines before the first `fn` are one more part).
 fn functions(source: &str) -> Vec<(usize, String)> {
     let mut out: Vec<(usize, String)> = Vec::new();
     for (number, line) in code_lines(source) {
@@ -497,8 +451,6 @@ fn functions(source: &str) -> Vec<(usize, String)> {
     out
 }
 
-/// The first argument of each call `call` in `text`, without `&` and spaces:
-/// `fs::write(\n &program, …)` gives `program`.
 fn first_arguments(text: &str, call: &str) -> Vec<String> {
     text.split(call)
         .skip(1)
@@ -509,17 +461,7 @@ fn first_arguments(text: &str, call: &str) -> Vec<String> {
         .collect()
 }
 
-/// The line of the `fn` with the common old form of a stand-in program in the test code
-/// `source`. In one function: a write of a file and an execute bit that the test sets on
-/// it (`fs::write(&x, …)` and `set_permissions(&x, …)`), a rewrite of a file that the
-/// function read (`read_to_string(&x)`, then `fs::write(&x, …)`) in a file with a script
-/// text (`"#!/`), or a copy of a program
-/// (`fs::copy` of `CARGO_BIN_EXE_…` or `current_exe()`). The rule does not see the rare
-/// forms: `OpenOptions::mode`, `Command::new("chmod")`, a mode in a `const` or on another
-/// line than its call, a `#[cfg(test)] fn` in a production file, a helper module, and a
-/// script text in another file.
 fn own_stand_in(source: &str) -> Option<usize> {
-    // A rewrite counts only in a file with a script text: a test rewrites many data files.
     let scripts = code_lines(source).any(|(_, line)| line.contains("\"#!/"));
     functions(source)
         .into_iter()
@@ -529,7 +471,6 @@ fn own_stand_in(source: &str) -> Option<usize> {
                 && first_arguments(text, "set_permissions(")
                     .iter()
                     .any(|path| written.contains(path));
-            // A read, then a write of the same path.
             let rewritten = scripts
                 && text.split("read_to_string(").skip(1).any(|after| {
                     let read = first_arguments(&format!("({after}"), "(");
@@ -588,17 +529,13 @@ fn the_old_form_of_a_stand_in_program_fails_and_the_home_passes() {
                       std::os::unix::fs::PermissionsExt::set_mode(&mut p, 0o700);\n    \
                       std::fs::set_permissions(path, p).unwrap();\n}\n";
     assert_eq!(own_stand_in(other_form), Some(1));
-    // The old texts of tools/linux-driver/src/strangers_tests.rs (a rewrite of a stand-in)
-    // and of tools/land-tool/tests/cli.rs (a copy of a program).
     let rewrite = "fn stand_in() {\n    ryn_test_rules::script::write(&program, \"#!/bin/sh\\n\");\n}\n\
                    fn a_claim() {\n    let script = std::fs::read_to_string(&program).unwrap();\n    \
                    std::fs::write(&program, claim_closed).unwrap();\n}\n";
     assert_eq!(own_stand_in(rewrite), Some(4));
-    // The rewrite of a data file, in a file without a script text.
     let data = "fn a_claim() {\n    let text = std::fs::read_to_string(&settings).unwrap();\n    \
                 std::fs::write(&settings, text).unwrap();\n}\n";
     assert_eq!(own_stand_in(data), None);
-    // A write of a script, then a read of it to check it, is no rewrite.
     let check = "fn keeps_a_hook() {\n    std::fs::write(&hook, \"#!/bin/sh\\nexit 0\\n\").unwrap();\n    \
                  assert_eq!(std::fs::read_to_string(&hook).unwrap(), \"x\");\n}\n";
     assert_eq!(own_stand_in(check), None);
@@ -610,17 +547,14 @@ fn the_old_form_of_a_stand_in_program_fails_and_the_home_passes() {
     let home = "fn stand_in() {\n    ryn_test_rules::script::write(&program, \"#!/bin/sh\\nexit 0\\n\");\n    \
                 ryn_test_rules::script::copy(&std::env::current_exe().unwrap(), &exe);\n}\n";
     assert_eq!(own_stand_in(home), None);
-    // A fault test that restores a folder to 755, beside a script in another function.
     let fault = "fn script() {\n    ryn_test_rules::script::write(&p, \"#!/bin/sh\\n\");\n}\n\
                  fn fault() {\n    std::fs::write(&file, \"x\").unwrap();\n    \
                  std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();\n}\n";
     assert_eq!(own_stand_in(fault), None);
-    // A copy of a data file is no copy of a program.
     assert_eq!(
         own_stand_in("fn f() {\n    std::fs::copy(&book, &to).unwrap();\n}\n"),
         None
     );
-    // A mode without an execute bit is no stand-in.
     assert!(!sets_an_execute_bit(
         "set_permissions(&f, Permissions::from_mode(0o644))"
     ));
@@ -658,8 +592,6 @@ fn each_tls_config_names_its_provider() {
     );
 }
 
-/// The name of the crate of a folder of `crates/` or of its fuzz crate in `fuzz/`, as a path
-/// of Rust (`ryn_formats`).
 fn crate_of(path: &str) -> Option<String> {
     let rest = path
         .strip_prefix("crates/")
@@ -668,7 +600,6 @@ fn crate_of(path: &str) -> Option<String> {
     Some(folder.replace('-', "_"))
 }
 
-/// The crates whose `fuzz_api` the code lines of `source` name (`ryn_formats::fuzz_api`).
 fn fuzz_apis_named(source: &str) -> Vec<String> {
     let mut named = Vec::new();
     for (_, line) in code_lines(source) {
@@ -753,8 +684,6 @@ fn each_shadow_comes_from_the_theme() {
     );
 }
 
-/// The path prompts of `ryn-ui`: each gives a start folder. A prompt without one is
-/// `directory: None`.
 #[test]
 fn each_path_prompt_has_a_start_folder() {
     let Some(root) = root() else { return };
@@ -778,8 +707,6 @@ fn each_path_prompt_has_a_start_folder() {
     );
 }
 
-/// The calls of `.truncate()` and `text_ellipsis` in `ryn-ui`, and their count in each file.
-/// The count only goes down: a new text that can be too long uses `fit::fit_text`.
 const TRUNCATIONS: [(&str, usize); 14] = [
     ("crates/ryn-ui/src/edit/sheet.rs", 3),
     ("crates/ryn-ui/src/health/screen.rs", 1),
@@ -797,7 +724,6 @@ const TRUNCATIONS: [(&str, usize); 14] = [
     ("crates/ryn-ui/src/window/sidebar.rs", 1),
 ];
 
-/// The calls of `.truncate()` and `text_ellipsis` in the code lines of `source`.
 fn truncations_in(source: &str) -> usize {
     code_lines(source)
         .map(|(_, line)| {
@@ -836,7 +762,6 @@ fn a_long_text_of_the_ui_fits_with_fit_text() {
     );
 }
 
-/// The names that the code of `source` joins to the app folder (`app_support.join("fonts")`).
 fn app_folder_names(source: &str) -> Vec<String> {
     let mut names = Vec::new();
     for (_, line) in code_lines(source) {
@@ -879,10 +804,6 @@ fn the_names_of_the_app_folder_come_from_the_joins() {
     );
 }
 
-/// The `Option` fields of the serde structs of `ryn-api` without
-/// `#[serde(default, skip_serializing_if = "Option::is_none")]`, and their count in each file.
-/// The count only goes down: a new field of reply data has both, so that an older peer keeps
-/// working.
 const OPTION_FIELDS_WITHOUT_DEFAULT: [(&str, usize); 31] = [
     ("crates/ryn-api/src/annotation.rs", 10),
     ("crates/ryn-api/src/appearance.rs", 7),
@@ -917,8 +838,6 @@ const OPTION_FIELDS_WITHOUT_DEFAULT: [(&str, usize); 31] = [
     ("crates/ryn-api/src/words.rs", 4),
 ];
 
-/// The `Option` fields of the structs that derive `Deserialize` in `source` that lack a
-/// `default` and a `skip_serializing_if` in their attributes.
 fn option_fields_without_default(source: &str) -> usize {
     let (mut count, mut inside, mut serde) = (0, false, false);
     let (mut pending, mut attributes) = (String::new(), String::new());
@@ -995,16 +914,11 @@ fn an_option_field_counts_only_in_a_serde_struct_and_without_its_defaults() {
     assert_eq!(option_fields_without_default(source), 1);
 }
 
-/// The direct opens of files in the device crates (`File::open`, `fs::read`), and their count
-/// in each file: files that the app wrote itself, or a source that is no file of a device.
-/// The count only goes down: a file of a device opens through `ryn_api::fs_open`, which
-/// follows no symbolic link and waits for no writer.
 const DIRECT_DEVICE_OPENS: [(&str, usize); 5] = [
     ("crates/ryn-device/src/journal.rs", 2),
     ("crates/ryn-kindle/src/header.rs", 1),
     ("crates/ryn-kobo/src/kepubify.rs", 1),
     ("crates/ryn-kobo/src/lib.rs", 2),
-    // The restore reads a backup on the Mac, which the app wrote itself.
     ("crates/ryn-kobo/src/write.rs", 1),
 ];
 
@@ -1056,10 +970,6 @@ fn a_file_of_a_device_opens_through_fs_open() {
     );
 }
 
-/// The case changes (`.to_lowercase()`, `.to_uppercase()`) of `ryn-ui` and `ryn-view`, and
-/// their count in each file. Most change the case of data: a key, an extension, a name to
-/// sort or to find. The count only goes down: the code does not change the case of a message,
-/// because another language writes its nouns with other capitals.
 const CASE_CHANGES: [(&str, usize); 16] = [
     ("crates/ryn-ui/src/book/default_app.rs", 2),
     ("crates/ryn-ui/src/keys.rs", 1),
@@ -1219,7 +1129,6 @@ fn a_test_beside_the_glob_of_gpui_names_the_test_of_rust() {
     );
 }
 
-/// The numbers of a shader or of Rust: each literal with a digit and a full stop.
 fn number_literals(code: &str) -> std::collections::BTreeSet<String> {
     code.split(|c: char| !(c.is_ascii_digit() || c == '.'))
         .filter(|w| w.contains('.') && w.starts_with(|c: char| c.is_ascii_digit()))
@@ -1231,7 +1140,6 @@ fn number_literals(code: &str) -> std::collections::BTreeSet<String> {
         .collect()
 }
 
-/// The text from `start` to the first line that is only `end`.
 fn block<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
     let Some(from) = text.find(start) else {
         return "";
@@ -1241,7 +1149,6 @@ fn block<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
     &rest[..to]
 }
 
-/// The scalar constants of the Metal shaders or of the WGSL shaders, by name.
 fn shader_constants(
     root: &Path,
     wgsl: bool,
@@ -1334,13 +1241,8 @@ fn the_shaders_of_metal_and_of_wgsl_agree_on_their_numbers() {
     );
 }
 
-/// The speech checks that move with a run of at least four Tab or Shift+Tab presses in one
-/// step. On 2026-12-05, 64 of the 86 checks that failed reached another control after a new
-/// Tab stop. A new check moves with a seek step, so this count only goes down: lower it
-/// when a check changes to a seek step.
 const COUNTED_TAB_PATHS: usize = 185;
 
-/// The longest run of Tab or Shift+Tab presses in the keys of one step.
 fn longest_tab_run(keys: &[serde_json::Value]) -> usize {
     let (mut longest, mut run) = (0, 0);
     for key in keys {
@@ -1389,7 +1291,6 @@ fn a_new_speech_check_seeks_its_control() {
     );
 }
 
-/// The Rust files under `folder` that are not test files (`<stem>_tests.rs`, `tests.rs`).
 fn source_files(root: &Path, folder: &str) -> Vec<String> {
     tracked_files(root)
         .into_iter()
@@ -1397,11 +1298,9 @@ fn source_files(root: &Path, folder: &str) -> Vec<String> {
         .collect()
 }
 
-/// The code lines of `source` outside its tests: not a comment, and not in an item under
-/// `#[cfg(test)]` (a function, or a module with a body).
 fn code_outside_tests(source: &str) -> Vec<(usize, &str)> {
     let mut lines = Vec::new();
-    // In a test item: the depth of its braces, once its body opened.
+    // The inner `None`: the body did not open. Else its brace depth.
     let mut in_test: Option<Option<usize>> = None;
     for (n, line) in code_lines(source) {
         if line.trim_start().starts_with("#[cfg(test)]") {
@@ -1493,7 +1392,6 @@ fn no_buffer_of_the_gpu_is_made_with_its_contents() {
     );
 }
 
-/// The calls of the function `name` in the code lines of `code` (`//` comments).
 fn calls_of(code: &str, name: &str) -> usize {
     let call = format!("{name}(");
     code.lines()
@@ -1556,8 +1454,6 @@ fn the_protocol_reads_no_frame_with_read_to_end() {
     );
 }
 
-/// The spellings of the bidi controls (U+202A to U+202E, U+2066 to U+2069) in Rust source,
-/// in lower case.
 const BIDI_CONTROLS: [&str; 9] = [
     r"\u{202a}",
     r"\u{202b}",
@@ -1672,7 +1568,6 @@ fn the_converter_runs_no_other_program() {
     );
 }
 
-/// The files of the limits of the protocol, the server, and the OPDS catalogue.
 #[test]
 fn each_limit_has_its_comment() {
     let Some(root) = root() else { return };
@@ -1712,14 +1607,10 @@ fn each_limit_has_its_comment() {
     );
 }
 
-/// The names of the variables that hold an error, in the code of the UI.
 const ERROR_NAMES: [&str; 6] = ["e", "err", "error", "io_error", "source", "cause"];
 
-/// The places in the code lines of `source` that make the text of an error:
-/// `e.to_string()`, and a `format!` that writes `{e}`.
 fn error_texts_in(source: &str) -> Vec<usize> {
     let lines: Vec<&str> = source.lines().collect();
-    // A line after the comment "Not UI text" makes words for the log or for developers.
     let marked = |number: usize| {
         number >= 2
             && lines[number - 2].trim_start().starts_with("//")
@@ -1784,11 +1675,6 @@ fn the_text_of_an_error_is_found_and_a_name_is_not() {
     assert_eq!(error_texts_in(source), [1, 2]);
 }
 
-/// The production files that read the environment, with the count of their reads and the
-/// reason. Each read is a need of the platform (the home folder, the folders of the desktop, the
-/// languages of the system), a log to standard error, or a feature that a user reads about. A
-/// variable for the checks and the debug runs is a knob of `ryn-knobs` instead, which a build
-/// that ships does not read (`crates/ryn-knobs/src/lib.rs`).
 const ENVIRONMENT_READS: [(&str, usize, &str); 19] = [
     (
         "crates/ryn-app/src/agent_linux.rs",
@@ -1884,22 +1770,14 @@ const ENVIRONMENT_READS: [(&str, usize, &str); 19] = [
     ),
 ];
 
-/// The reads of the environment in the code lines of `source`, not in a comment: each
-/// `env::var`, `env::var_os`, `env::vars`, and `env::vars_os`, as a call
-/// (`std::env::var_os("HOME")`) or by its name (`.and_then(std::env::var_os)`).
 fn environment_reads_in(source: &str) -> usize {
     code_lines(source)
         .map(|(_, line)| line.matches("env::var").count())
         .sum()
 }
 
-/// The functions of `std::env` that read the environment.
 const ENVIRONMENT_FUNCTIONS: [&str; 4] = ["var", "var_os", "vars", "vars_os"];
 
-/// The `use` statements of `source` that import a function of [`ENVIRONMENT_FUNCTIONS`]
-/// (`use std::env::var_os;`, `use std::env::{self, var};`), also over several lines. A read
-/// by the bare name of such an import is not `env::var...`, so the count of
-/// [`environment_reads_in`] would miss it.
 fn environment_imports_in(source: &str) -> Vec<String> {
     let code: Vec<&str> = code_lines(source).map(|(_, line)| line).collect();
     let code = code.join("\n");
@@ -2044,13 +1922,8 @@ fn each_knob_says_what_it_is_for() {
     );
 }
 
-/// The serde enums whose variants are names and not values, in snake_case as the names of
-/// fields: the calls of the protocol (`Call`, tag `call`) and the records of the library log
-/// (`Event`, tag `type`). Each other enum value on the wire and in a stored file is in
-/// kebab-case.
 const ENUMS_OF_NAMES: [&str; 2] = ["Call", "Event"];
 
-/// `item` without its visibility: `pub`, `pub(crate)`, `pub(super)`, or `pub(in path)`.
 fn without_visibility(item: &str) -> &str {
     let Some(rest) = item.strip_prefix("pub") else {
         return item;
@@ -2075,10 +1948,6 @@ fn is_kebab_case(value: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// The faults of the enum values of `source`: the name of each enum with a derive of serde
-/// that has no `rename_all = "kebab-case"` and is not untagged, each `rename` of a variant
-/// that is not in kebab-case, and each name of an `open_enum!` (`ryn_api::smart`) that is not
-/// in kebab-case.
 fn enum_values_not_in_kebab_case(source: &str) -> Vec<String> {
     let lines: Vec<&str> = source.lines().collect();
     let mut faults = Vec::new();
@@ -2186,18 +2055,11 @@ fn an_enum_value_out_of_kebab_case_is_found() {
     );
 }
 
-/// The text that takes the folder of the package of the build: `env!("CARGO_MANIFEST_DIR")`.
-/// The rules build it from two parts, so their own source does not hold it.
+/// Two parts, so that the source of this rule does not hold the text that it finds.
 fn build_path() -> String {
     ["env!(\"CARGO_", "MANIFEST_DIR\")"].concat()
 }
 
-/// The line numbers (from 1) of `source` that take the folder of the package of the build
-/// ([`build_path`]) outside a line comment: `env!`, then `(`, `[`, or `{`, then a string
-/// or a raw string (`r"`, `r#"`), then the name of the variable. Spaces and line breaks
-/// between them do not count, so `env! {"…"}` and a call across lines are found. The line
-/// of a place is the line of its `env!`. `std::env::var` of the name is no place: it reads
-/// the variable of the run.
 fn build_path_lines(source: &str) -> Vec<usize> {
     let name: Vec<char> = ["CARGO_", "MANIFEST_DIR"].concat().chars().collect();
     let code: Vec<(char, usize)> = source
@@ -2239,10 +2101,6 @@ fn build_path_lines(source: &str) -> Vec<usize> {
     lines
 }
 
-/// A tool of `tools/` finds the repository at run time (`ryn_test_rules::tree`), never with
-/// `env!("CARGO_MANIFEST_DIR")`: a `target/` that `git cow add` cloned keeps the binaries of
-/// another checkout, and cargo does not build them again. Such a binary acts on the tree of
-/// the other checkout.
 #[test]
 fn no_tool_takes_the_repository_from_the_path_of_its_build() {
     let Some(root) = root() else { return };
@@ -2269,15 +2127,10 @@ fn no_tool_takes_the_repository_from_the_path_of_its_build() {
     );
 }
 
-/// A file of tests: a file of [`is_test_file`], or a file in a folder `tests/` of a crate.
 fn is_a_test(path: &str) -> bool {
     is_test_file(path) || path.contains("/tests/")
 }
 
-/// The tests that still read the tree of their build: the file and its count of
-/// `env!("CARGO_MANIFEST_DIR")`. The reason: they were written before the rule, and each
-/// moves to `ryn_test_rules::tree` in a later change, one crate group at a time. The list
-/// only gets shorter: a new test, or a new place in a test of the list, fails the rule.
 const TESTS_ON_THE_TREE_OF_THE_BUILD: [(&str, usize); 32] = [
     ("crates/ryn-app/tests/bundle.rs", 3),
     ("crates/ryn-cli/tests/program.rs", 1),
@@ -2325,10 +2178,6 @@ const TESTS_ON_THE_TREE_OF_THE_BUILD: [(&str, usize); 32] = [
     ("crates/ryn-ui/tests/capture_fonts.rs", 1),
 ];
 
-/// A test finds the source tree at run time (`ryn_test_rules::tree::source_tree`), never
-/// with `env!("CARGO_MANIFEST_DIR")`: a `target/` that `git cow add` cloned keeps the test
-/// binaries of another checkout, and cargo does not build them again. Such a test reads the
-/// files of the other checkout, and passes or fails falsely.
 #[test]
 fn no_test_reads_the_tree_of_its_build() {
     let Some(root) = root() else { return };
@@ -2374,7 +2223,6 @@ fn no_test_reads_the_tree_of_its_build() {
 
 #[test]
 fn a_place_that_takes_the_path_of_the_build_is_found() {
-    // `NAME` stands for the name of the variable, so this source holds no place.
     let source = "\
 // env!(\"NAME\")
 let a = 1;
@@ -2407,15 +2255,11 @@ let p = env!(\"OTHER\");
     );
 }
 
-/// The homes of the trait `Clock` of `ryn-store`: the clock of the app and the clock of the
-/// tests.
 const CLOCK_HOMES: [&str; 2] = [
     "crates/ryn-store/src/store.rs",
     "crates/ryn-store/src/test_clock.rs",
 ];
 
-/// The other implementations of `Clock`: the file, the type, and the reason that it is not
-/// `ryn_store::StepClock`.
 const OTHER_CLOCKS: [(&str, &str, &str); 2] = [
     (
         "crates/ryn-core/src/hosts/reading_time_tests.rs",
@@ -2429,9 +2273,6 @@ const OTHER_CLOCKS: [(&str, &str, &str); 2] = [
     ),
 ];
 
-/// The line (from 1) and the type of each `impl Clock for Type` in `source`, with the trait
-/// named by a path or not (`impl ryn_store::Clock for Type`). `impl OAuthClock` and
-/// `impl PaceClock` are other traits.
 fn clock_impls(source: &str) -> Vec<(usize, String)> {
     let words: Vec<(usize, &str)> = source
         .lines()
@@ -2463,9 +2304,6 @@ fn clock_impls(source: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// The faults of the rule of the clocks over `files` (the path and the text of each `.rs`
-/// file): each `impl` of `Clock` outside `homes` and `others`, and each entry of `others`
-/// whose file has no `impl` of `Clock` for its type.
 fn clock_faults(
     files: &[(String, String)],
     homes: &[&str],
@@ -2501,8 +2339,6 @@ fn clock_faults(
     faults
 }
 
-/// The trait `Clock` has two homes: `SystemClock` and the clock of the tests,
-/// `ryn_store::StepClock`. The tests of five crates held 74 copies of the clock of the tests.
 #[test]
 fn the_clock_of_the_tests_has_one_home() {
     let Some(root) = root() else { return };
@@ -2522,7 +2358,6 @@ fn the_clock_of_the_tests_has_one_home() {
     );
 }
 
-/// A planted clock of a test, built so that this file has no such `impl` itself.
 fn planted_clock(trait_path: &str, ty: &str) -> String {
     format!("struct {ty}(i64);\n\nimpl {trait_path} for {ty} {{\n    fn now(&self) {{}}\n}}\n")
 }
@@ -2568,10 +2403,6 @@ fn a_stale_exception_breaks_the_rule_of_the_clocks() {
     assert!(faults[0].contains("names `OldClock`"), "{faults:?}");
 }
 
-/// The words that a test of the cleanup of the macOS VM (`ryn_land::macos::space`) never
-/// writes: the place of the VM, which only the three runners of `orchard ssh` make
-/// (`Where::vm_over_orchard_ssh`), and the temporary folders of the VM. A test runs the
-/// cleanup only in a stand-in folder (`Where::StandIn`).
 const NOT_IN_A_TEST_OF_THE_CLEANUP: [&str; 6] = [
     "vm_over_orchard_ssh",
     "OverOrchardSsh",
@@ -2581,7 +2412,6 @@ const NOT_IN_A_TEST_OF_THE_CLEANUP: [&str; 6] = [
     "DARWIN_USER_TEMP_DIR",
 ];
 
-/// The words of a file that uses the cleanup of the macOS VM.
 const USES_THE_CLEANUP: [&str; 5] = [
     "space::",
     "make_space",
@@ -2590,8 +2420,6 @@ const USES_THE_CLEANUP: [&str; 5] = [
     "Where::",
 ];
 
-/// The places `path:line word` of the words of `NOT_IN_A_TEST_OF_THE_CLEANUP` in `source`,
-/// if `source` uses the cleanup. The first three words count in each test file.
 fn vm_words_in_a_test(path: &str, source: &str) -> Vec<String> {
     let uses = USES_THE_CLEANUP.iter().any(|w| source.contains(w));
     let words = if uses {
@@ -2621,7 +2449,6 @@ fn no_test_runs_the_cleanup_of_the_macos_vm_outside_a_stand_in_folder() {
         .filter(|p| is_test_file(p) || p.contains("/tests/"))
         .flat_map(|p| vm_words_in_a_test(&p, &read(&root, &p)))
         .collect();
-    // The place of the VM: its home, and the three runners of `orchard ssh`.
     let makers: Vec<String> = tracked_files(&root)
         .into_iter()
         .filter(|p| p.ends_with(".rs") && p != this)
@@ -2656,15 +2483,11 @@ fn the_rule_of_the_cleanup_finds_the_place_of_the_vm_and_its_temporary_folders()
             "a_tests.rs:2 /private/tmp"
         ]
     );
-    // A test that does not use the cleanup may name `/private/tmp` (a socket path).
     assert!(vm_words_in_a_test("b.rs", "let t = \"/private/tmp/s\";\n").is_empty());
 }
 
-/// The functions of the cleanup of the host disk that reach the worktrees of the host: the
-/// roots of the user in the passwd database.
 const HOST_ROOT_CALLS: [&str; 3] = ["user_roots", "with_host", "at_landing"];
 
-/// The calls of [`HOST_ROOT_CALLS`] in `source`, outside comments.
 fn host_root_calls_in(source: &str) -> Vec<String> {
     code_lines(source)
         .flat_map(|(_, line)| {
@@ -2697,21 +2520,14 @@ fn no_test_reaches_the_worktrees_of_the_host() {
 
 #[test]
 fn a_call_of_the_host_roots_counts_only_outside_comments() {
-    // The text of the calls is built, so that this file names none of them.
     let [roots, host, _] = HOST_ROOT_CALLS;
     let source = format!("// {host}(x)\nlet r = ryn_land::host_disk::{roots}();\n");
     assert_eq!(host_root_calls_in(&source), [roots]);
     assert!(host_root_calls_in("fn on_host(x) {}\n").is_empty());
 }
 
-/// The files of the UI where each small button with a label comes from its one home,
-/// `ui::small_button` (`crates/ryn-ui/src/ui/button.rs`). The owner found the buttons of
-/// the highlights spelled out in full on 2026-12-18.
 const SMALL_BUTTON_FILES: [&str; 1] = ["crates/ryn-ui/src/book/highlights.rs"];
 
-/// The lines of `source` where a button spells out the small button of its helper:
-/// `button(..)`, then `.size(Size::Small)`, then `.label(..)`. A button whose comment just
-/// above it names `ui::small_button` draws another look, and the comment says what differs.
 fn spelled_out_small_buttons(source: &str) -> Vec<usize> {
     let lines: Vec<&str> = source.lines().map(str::trim).collect();
     let explained = |i: usize| {

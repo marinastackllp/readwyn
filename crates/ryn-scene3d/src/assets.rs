@@ -1,8 +1,3 @@
-//! The photo assets of the 3D library: CC0 textures, sky panoramas, and glTF models.
-//! `tools/fetch-library3d-assets` puts them into `.tools/library3d/` and checks each file.
-//! The app downloads the files that a library needs ([`use_folder`]). Without them the
-//! scene uses plain materials and simple shapes, and the log says so.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -12,21 +7,12 @@ use rayon::prelude::*;
 use ryn_parse::bytes::Cursor;
 use ryn_render3d::{ColorSpace, Texture};
 
-/// The folder that the app chose ([`use_folder`]): `None` while it chose none.
 static CHOSEN: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
 
-/// The folder of the assets: the knob `READWYN_LIBRARY3D_ASSETS`
-/// ([`ryn_knobs::LIBRARY3D_ASSETS`]), else the folder that the app chose
-/// ([`use_folder`]), else `.tools/library3d` of the checkout (tests, examples, and a debug
-/// run). `None` if there is none: the scene then uses plain materials and simple shapes.
 pub fn root() -> Option<PathBuf> {
     static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
     if let Some(chosen) = CHOSEN.lock().clone() {
-        if let Some(p) = ryn_knobs::LIBRARY3D_ASSETS.var_os() {
-            let p = PathBuf::from(p);
-            return p.is_dir().then_some(p);
-        }
-        return chosen;
+        return knob_folder().unwrap_or(chosen);
     }
     FOUND
         .get_or_init(|| {
@@ -42,17 +28,21 @@ pub fn root() -> Option<PathBuf> {
         .clone()
 }
 
-/// The app chooses the folder of the downloaded assets: `Some` when every file that the
-/// library needs is there, `None` for plain materials. After the first call, [`root`] no
-/// longer looks in the checkout. The knob `READWYN_LIBRARY3D_ASSETS` still wins.
+/// `None`: plain materials. After the first call, [`root`] does not look in the checkout.
 pub fn use_folder(folder: Option<PathBuf>) {
     *CHOSEN.lock() = Some(folder);
 }
 
+/// `Some(None)`: the knob names no folder. The paths of a [`crate::gltf::Model`] must be absolute.
+fn knob_folder() -> Option<Option<PathBuf>> {
+    let folder = PathBuf::from(ryn_knobs::LIBRARY3D_ASSETS.var_os()?);
+    let is_dir = folder.is_dir();
+    Some(is_dir.then(|| std::path::absolute(&folder).unwrap_or(folder)))
+}
+
 fn find_root() -> Option<PathBuf> {
-    if let Some(p) = ryn_knobs::LIBRARY3D_ASSETS.var_os() {
-        let p = PathBuf::from(p);
-        return p.is_dir().then_some(p);
+    if let Some(folder) = knob_folder() {
+        return folder;
     }
     let starts = [
         Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
@@ -71,48 +61,31 @@ fn find_root() -> Option<PathBuf> {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
-    /// A colour image (sRGB).
     Color,
-    /// A colour image whose dark background becomes transparent: leaves on black.
     ColorMasked,
-    /// Data: a normal map (linear).
     Linear,
-    /// The pattern of a photo without its colour: the luminance divided by its mean, times
-    /// 0.5, in a linear texture. `strength` (in hundredths) keeps that much of the pattern.
-    /// The material's base colour, times 2, gives the colour.
-    Detail { strength: u8 },
-    /// An ORM texture (occlusion, roughness, metalness) from a glTF metallic-roughness image
-    /// (G roughness, B metalness) and an optional occlusion image (R).
-    Orm { occlusion: Option<PathBuf> },
-    /// An ORM texture from a grey roughness image: occlusion 1, metalness 0.
+    /// The mean of the pattern is 0.5: the material's base colour, times 2, gives the colour.
+    /// `strength` is in hundredths.
+    Detail {
+        strength: u8,
+    },
+    Orm {
+        occlusion: Option<PathBuf>,
+    },
     Roughness,
-    /// An ORM texture of a metal from a grey roughness image: occlusion 1, metalness 1, so
-    /// that the metalness of the material is the metalness of the surface.
     MetalRoughness,
-    /// The image of the inner kind turned a quarter counter-clockwise: the grain of a veneer
-    /// photographed across the image then runs up it, as the planks of a floor need
-    /// (`Planks` of `ryn-render3d`). A normal map turns its normals with it.
     Turned(Box<Kind>),
-    /// Several veneers in one image: the file as `inner`, then each file of `more` as its own
-    /// kind, in upright strips of equal width side by side (across the grain), with a soft
-    /// seam between them. A colour strip takes most of the mean colour of the first file, so
-    /// that the planks of a floor that take their wood from different strips differ in figure,
-    /// not in tone. The planks of one floor then show the wood of several photos.
     Strips {
         inner: Box<Kind>,
         more: Vec<(PathBuf, Kind)>,
     },
 }
 
-/// A texture of the scene that the builder asks for: a file and its kind, at most `max`
-/// pixels wide (a power of two that halves the image), or an image that the builder made.
 enum Request {
     File { path: PathBuf, kind: Kind, max: u32 },
     Made(Texture),
 }
 
-/// The textures of one scene. The builder asks for textures as it goes ([`Textures::file`]);
-/// [`Textures::finish`] decodes them all at once, in parallel.
 #[derive(Default)]
 pub struct Textures {
     requests: Vec<Request>,
@@ -120,8 +93,6 @@ pub struct Textures {
 }
 
 impl Textures {
-    /// The index of the texture of the file `path` (relative to the asset root, or absolute)
-    /// as `kind`, at most `max` pixels wide.
     pub fn file(&mut self, path: impl AsRef<Path>, kind: Kind, max: u32) -> usize {
         let path = match root() {
             Some(r) => r.join(path),
@@ -153,8 +124,6 @@ impl Textures {
         self.requests.is_empty()
     }
 
-    /// Decodes every file. A file that does not decode gives a neutral texture of its kind,
-    /// and the log names it.
     pub fn finish(self) -> Vec<Texture> {
         self.requests
             .into_par_iter()
@@ -175,7 +144,6 @@ impl Textures {
     }
 }
 
-/// The texture of a kind that changes nothing: grey for colour, a flat normal, white ORM.
 fn neutral(kind: &Kind) -> Texture {
     if let Kind::Turned(inner) | Kind::Strips { inner, .. } = kind {
         return neutral(inner);
@@ -186,7 +154,6 @@ fn neutral(kind: &Kind) -> Texture {
         Kind::Detail { .. } => ([128, 128, 128, 255], ColorSpace::Linear),
         Kind::Orm { .. } | Kind::Roughness => ([255, 255, 0, 255], ColorSpace::Linear),
         Kind::MetalRoughness => ([255, 255, 255, 255], ColorSpace::Linear),
-        // The `if let` above returned for these two kinds.
         Kind::Turned(_) | Kind::Strips { .. } => unreachable!(),
     };
     Texture {
@@ -247,8 +214,6 @@ fn halve(img: &Rgba) -> Rgba {
     }
 }
 
-/// The image turned a quarter counter-clockwise: the texel at (x, y) goes to (y, W - 1 - x).
-/// A normal map (`normals`) turns its normals with it: +x of the image becomes +y (up).
 fn turned(img: Rgba, normals: bool) -> Rgba {
     let (w, h) = (img.width as usize, img.height as usize);
     let mut data = vec![0u8; w * h * 4];
@@ -306,7 +271,6 @@ fn decode(path: &Path, kind: &Kind, max: u32) -> Result<Texture, String> {
     match kind {
         Kind::Color | Kind::Linear | Kind::Turned(_) | Kind::Strips { .. } => {}
         Kind::ColorMasked => {
-            // The leaves of the photo models stand on black: the dark texels are cut away.
             for p in img.data.chunks_exact_mut(4) {
                 let m = p[0].max(p[1]).max(p[2]);
                 p[3] = if m < 14 { 0 } else { 255 };
@@ -359,16 +323,14 @@ fn decode(path: &Path, kind: &Kind, max: u32) -> Result<Texture, String> {
     })
 }
 
-/// The strips of `first` and `others` side by side (see [`Kind::Strips`]). Each image must be
-/// as large as the first; one that is not keeps the first in its strip.
 fn strips(first: &Texture, others: &[Texture], kind: &Kind) -> Vec<u8> {
     let mut kind = kind;
     while let Kind::Turned(inner) = kind {
         kind = inner;
     }
     let color = *kind == Kind::Color;
-    // The roughness of each strip is the roughness of the first: planks of one floor shine
-    // alike, and none reflects the windows much more than its neighbours.
+    // The planks of one floor shine alike, and none reflects the windows much more than its
+    // neighbours.
     let rough = *kind == Kind::Roughness;
     let (w, h) = (first.width as usize, first.height as usize);
     let n = others.len() + 1;
@@ -382,7 +344,6 @@ fn strips(first: &Texture, others: &[Texture], kind: &Kind) -> Vec<u8> {
         m.map(|v| v / (t.rgba.len() / 4).max(1) as f64)
     };
     let m0 = mean(first);
-    // A colour strip keeps a tenth of its own tone; a roughness strip none.
     let gains: Vec<[f64; 3]> = others
         .iter()
         .map(|t| {
@@ -405,9 +366,6 @@ fn strips(first: &Texture, others: &[Texture], kind: &Kind) -> Vec<u8> {
                 .map(|t| (t.width as usize == w && t.height as usize == h).then_some(t)),
         )
         .collect();
-    // A colour photo loses most of its broad tone (lighter and darker areas larger than a
-    // few centimetres), so that no plank comes out much lighter or darker than the others;
-    // the grain stays. The tone of the planks comes from `Planks::tone`.
     let broad: Vec<Option<Broad>> = images
         .iter()
         .map(|t| (color || rough).then(|| Broad::of(t.unwrap_or(first))))
@@ -455,7 +413,6 @@ struct Broad {
 
 impl Broad {
     const CELLS: usize = 16;
-    /// The share of the broad tone that stays.
     const KEEP: f64 = 0.25;
 
     fn of(t: &Texture) -> Broad {
@@ -514,9 +471,8 @@ pub fn model(name: &str) -> Option<&'static crate::gltf::Model> {
     if let Some(r) = RECORD.get() {
         r.lock().models.push(name.to_owned());
     }
-    // By the path of the file: the folder of the assets can change while the app runs
-    // ([`use_folder`]).
-    // A model that did not load is not kept: a download can bring it later.
+    // The folder of the assets can change while the app runs, and a download can bring a failed
+    // model later.
     static MODELS: OnceLock<Mutex<HashMap<PathBuf, &'static crate::gltf::Model>>> = OnceLock::new();
     let path = root()?.join(format!("models/{name}/{name}_1k.gltf"));
     let map = MODELS.get_or_init(Default::default);
@@ -537,8 +493,6 @@ pub fn model(name: &str) -> Option<&'static crate::gltf::Model> {
     }
 }
 
-/// What the scenes ask for while [`record`] is on: the textures (the input of [`pack`]) and
-/// the models.
 #[derive(Default)]
 struct Recorded {
     textures: Vec<(PathBuf, Kind, u32)>,
@@ -551,14 +505,12 @@ pub fn record() {
     let _ = RECORD.set(Default::default());
 }
 
-/// Forgets what the scenes asked for so far: the next scene records anew.
 pub fn clear_recorded() {
     if let Some(r) = RECORD.get() {
         *r.lock() = Recorded::default();
     }
 }
 
-/// The names of the models that the scenes asked for, sorted, each once.
 pub fn recorded_models() -> Vec<String> {
     let mut list = RECORD
         .get()
@@ -579,10 +531,6 @@ pub fn recorded() -> Vec<(PathBuf, Kind, u32)> {
     list
 }
 
-/// The files under `root` that a scene needs, as paths relative to `root` with `/`, sorted:
-/// for each texture of `textures`, its packed file (`packed`, macOS) or its source images
-/// (Linux); for each of `models`, its glTF file and its buffers. The glTF files must be
-/// under `root`: a model names its buffers there.
 pub fn needed_files(
     root: &Path,
     textures: &[(PathBuf, Kind, u32)],
@@ -639,12 +587,8 @@ pub fn needed_files(
 
 const PACKED_NAME: &str = "packed_path ends in the name of a file";
 
-/// The file of the compressed texture of `path` (under the asset root) as `kind`, at most
-/// `max` wide: `packed/<hash>.rwt` in the asset root. The hash covers the path relative to the
-/// root, the kind, and the size, so that the packed files of a checkout serve a bundle.
 pub fn packed_path(root: &Path, path: &Path, kind: &Kind, max: u32) -> PathBuf {
     let relative = |p: &Path| ryn_parse::path::slash_path(p.strip_prefix(root).unwrap_or(p));
-    // The kind names its occlusion image by its path relative to the root too.
     let kind = match kind {
         Kind::Orm { occlusion: Some(o) } => format!("Orm {{ occlusion: Some({:?}) }}", relative(o)),
         Kind::Strips { inner, more } => {
@@ -663,16 +607,10 @@ pub fn packed_path(root: &Path, path: &Path, kind: &Kind, max: u32) -> PathBuf {
 
 const PACKED_MAGIC: &[u8; 4] = b"RWT1";
 
-/// The version of the packing: a change of the encoding or of the decoding of a kind changes
-/// it, so that the packed files of another version are not used.
+/// Change it with the encoding or with the decoding of a kind.
 const PACK_VERSION: u32 = 3;
 
-/// Reads a packed texture: the magic, the width, the height, the colour space (0 sRGB, 1
-/// linear), the mean colour (3 floats), the number of levels, then each level as its length
-/// and its ASTC 4 × 4 blocks. All numbers little-endian 32 bits.
-///
-/// On Linux it reads nothing: most GPUs of Linux have no ASTC, so the scene decodes the
-/// source images.
+/// Most GPUs of Linux have no ASTC.
 fn read_packed(path: &Path, kind: &Kind, max: u32) -> Option<Texture> {
     if cfg!(not(target_os = "macos")) {
         return None;
@@ -706,9 +644,6 @@ fn read_packed(path: &Path, kind: &Kind, max: u32) -> Option<Texture> {
     })
 }
 
-/// Writes the texture `path` (under the asset root `source`) as `kind` (at most `max` wide)
-/// compressed into the packed folder of `out`, with its mipmaps down to 4 × 4 texels. The encoder is the ASTC encoder of
-/// macOS (ImageIO, through `sips`). Gives the size of the file.
 pub fn pack(
     source: &Path,
     out: &Path,
@@ -750,8 +685,8 @@ pub fn pack(
     loop {
         let png = work.join(format!("{stem}-{}.png", blocks.len()));
         let astc = work.join(format!("{stem}-{}.astc", blocks.len()));
-        // The ASTC files of `sips` hold the rows from the bottom up; Metal reads them from the
-        // top down. Write the image upside down so that the blocks come out the right way.
+        // The ASTC files of `sips` hold the rows from the bottom up; Metal reads them from the top
+        // down.
         let stride = level.width as usize * 4;
         let flipped: Vec<u8> = level
             .data
@@ -782,7 +717,6 @@ pub fn pack(
         let data = std::fs::read(&astc).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(&png);
         let _ = std::fs::remove_file(&astc);
-        // The .astc file: a header of 16 bytes, then the blocks.
         let expected = (level.width.div_ceil(4) * level.height.div_ceil(4)) as usize * 16;
         if data.len() != expected + 16 {
             return Err(format!(

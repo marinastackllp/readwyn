@@ -6,11 +6,9 @@ use crate::{StepClock, Store};
 
 const PERSON: &str = "5f0c7a3e9d2b4c1e8a6f1b2d3c4e5f60";
 
-/// The time of a record of an early build, and of a record after the formats of today.
 const EARLY: i64 = 1_796_000_000_000;
 const LATE: i64 = 1_798_000_000_000;
 
-/// A sealed line of the log with `event`, a JSON text.
 fn line(seq: u64, ts: i64, event: &str) -> String {
     let rec = format!(r#"{{"seq":{seq},"ts":{ts},"v":1,"by":"{PERSON}","event":{event}}}"#);
     let sum = crc32fast::hash(rec.as_bytes());
@@ -27,7 +25,6 @@ fn rated(id: i64, rating: &str) -> String {
     format!(r#"{{"type":"rating_set","book":{id},"rating":{rating},"at":{EARLY}}}"#)
 }
 
-/// A library with a log of `events`, each at `ts`, and the folders beside it.
 struct Library {
     _root: tempfile::TempDir,
     data: PathBuf,
@@ -56,7 +53,6 @@ impl Library {
         }
     }
 
-    /// Gives the library a cache of the schema `schema`.
     fn with_schema(self, schema: i64) -> Library {
         fs::create_dir_all(self.cache.parent().unwrap()).unwrap();
         let conn = rusqlite::Connection::open(&self.cache).unwrap();
@@ -72,7 +68,6 @@ impl Library {
         fs::read_to_string(self.data.join("log").join("000001.jsonl")).unwrap()
     }
 
-    /// The rating of book `id` in quarter stars, as the store of today reads it.
     fn rating(&self, id: u64) -> Option<u8> {
         let store = Store::open(&self.data, &self.cache, StepClock::at(LATE, 1), PERSON).unwrap();
         let detail = store.cache().book(BookId(id), store.blobs()).unwrap();
@@ -80,7 +75,6 @@ impl Library {
     }
 }
 
-/// The early form and the form of today of each record that changed.
 #[test]
 fn each_early_record_gets_the_form_of_today() {
     let blob = |ext: &str| format!("{}.{ext}", "b".repeat(64));
@@ -179,7 +173,6 @@ fn each_early_record_gets_the_form_of_today() {
             .unwrap_or_else(|| panic!("no conversion: {early}"));
         let (ts, event) = log::unsealed_event(&converted).unwrap();
         assert_eq!(ts, Timestamp(EARLY));
-        // Both as an event of today: the order of the keys is no part of a record.
         let expected: Event = serde_json::from_str(&today).unwrap();
         assert_eq!(
             serde_json::from_value::<Event>(event).unwrap(),
@@ -226,21 +219,18 @@ fn an_early_library_keeps_its_rating_and_a_whole_backup() {
     assert_eq!(copy("log/000001.jsonl"), before);
     assert_eq!(copy("blobs/a.epub"), "book");
     assert!(!backup.join(RUNNING).exists());
-    // The next open converts nothing, with the cache of today and without a cache.
     assert_eq!(library.upgrade(), None);
     cache::remove_cache_files(&library.cache).unwrap();
     assert_eq!(library.upgrade(), None);
     assert_eq!(library.rating(1), Some(16));
 }
 
-/// macOS deletes the caches of an app when the disk is almost full.
 #[test]
 fn an_early_library_without_a_cache_is_found_by_its_log() {
     let named = r#"{"type":"cover_set","book":1,"cover":null,"origin":"book_file"}"#.to_owned();
     let by_value = Library::new(LATE, &[book(1), rated(1, "8"), named]);
     assert!(by_value.upgrade().is_some());
     assert_eq!(by_value.rating(1), Some(16));
-    // An import from calibre: no value tells the build, only the date.
     let by_date = Library::new(EARLY, &[book(1), rated(1, "8")]);
     assert!(by_date.upgrade().is_some());
     assert_eq!(by_date.rating(1), Some(16));
@@ -262,8 +252,6 @@ fn a_library_of_today_does_not_change() {
     }
 }
 
-/// A process that stops after some segments: the next open converts from the backup, so no
-/// rating is converted twice.
 #[test]
 fn an_upgrade_that_stopped_goes_on_from_its_backup() {
     let library = Library::new(EARLY, &[book(1), rated(1, "4")]).with_schema(37);
@@ -274,8 +262,6 @@ fn an_upgrade_that_stopped_goes_on_from_its_backup() {
     assert_eq!(library.upgrade(), None);
 }
 
-/// A user puts the backup back and removes the cache: the library upgrades again, and the
-/// first backup stays.
 #[test]
 fn a_backup_that_exists_is_never_written_again() {
     let library = Library::new(EARLY, &[book(1), rated(1, "4")]).with_schema(37);
@@ -293,7 +279,6 @@ fn a_backup_that_exists_is_never_written_again() {
 fn a_backup_that_fails_leaves_the_library_as_it_was() {
     let library = Library::new(EARLY, &[book(1), rated(1, "8")]).with_schema(37);
     let before = library.log();
-    // A file in the place of the folder of the backups.
     fs::write(&library.backups, b"").unwrap();
     assert!(
         upgrade(&library.data, &library.cache, &library.backups, &|_| Ok(

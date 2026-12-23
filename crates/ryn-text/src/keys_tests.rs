@@ -17,8 +17,6 @@ fn linux_labels_name_ctrl() {
     }
 }
 
-/// The words of the keys come from the language of the messages: a journey in German
-/// names the keys of the German app.
 #[test]
 fn a_label_takes_the_words_of_its_language() {
     let german = crate::texts_of("de");

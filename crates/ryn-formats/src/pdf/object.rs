@@ -1,11 +1,8 @@
-//! PDF objects, and a lexer and parser for them.
-
-/// The maximum nesting depth of arrays and dictionaries.
+/// The nesting of arrays and dictionaries.
 const MAX_DEPTH: usize = 64;
-/// The operands of one operator of a content stream. A longer list is dropped.
+/// The operands of one operator of a content stream.
 pub const MAX_OPERANDS: usize = 4096;
-/// The items of all arrays and dictionaries in the operands of one operator. The items
-/// after it are left out. A real `TJ` array has at most some thousand.
+/// The items after it are left out. A real `TJ` array has at most some thousand.
 const MAX_OPERAND_ITEMS: usize = 1 << 18;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -22,14 +19,13 @@ pub enum Object {
     Ref(u32, u16),
 }
 
-/// A dictionary. Keys are names without the leading `/`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Dict(pub Vec<(Vec<u8>, Object)>);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stream {
     pub dict: Dict,
-    /// The raw (still encoded) stream data.
+    /// Still encoded.
     pub data: Vec<u8>,
 }
 
@@ -70,7 +66,6 @@ impl Object {
         }
     }
 
-    /// Returns the dictionary of a dictionary or a stream.
     pub fn as_dict(&self) -> Option<&Dict> {
         match self {
             Object::Dict(d) => Some(d),
@@ -97,7 +92,6 @@ pub enum Token<'a> {
     ArrayClose,
     DictOpen,
     DictClose,
-    /// An operator or another bare word, for example `obj`, `R`, or `Tj`.
     Keyword(&'a [u8]),
 }
 
@@ -122,7 +116,6 @@ pub fn is_regular(b: u8) -> bool {
 pub struct Lexer<'a> {
     pub data: &'a [u8],
     pub pos: usize,
-    /// The items of arrays and dictionaries that the lexer still keeps.
     items_left: usize,
 }
 
@@ -135,9 +128,6 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// Reads the operands before the next operator into `operands`, and returns the
-    /// operator: `None` at the end or at an unterminated string. More than `max` operands
-    /// are dropped.
     pub fn next_operator(&mut self, operands: &mut Vec<Object>, max: usize) -> Option<&'a [u8]> {
         operands.clear();
         self.items_left = MAX_OPERAND_ITEMS;
@@ -157,7 +147,6 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// Adds an item of an array or a dictionary to `items`, if the lexer still keeps one.
     pub fn keep_item<T>(&mut self, items: &mut Vec<T>, item: T) {
         if self.items_left > 0 {
             self.items_left -= 1;
@@ -165,7 +154,6 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// Skips whitespace and comments.
     pub fn skip_whitespace(&mut self) {
         while let Some(&b) = self.data.get(self.pos) {
             if is_whitespace(b) {
@@ -191,8 +179,6 @@ impl<'a> Lexer<'a> {
         &self.data[start..self.pos]
     }
 
-    /// Returns the next token, `None` at the end, or an error for an unterminated
-    /// string.
     pub fn next_token(&mut self) -> Option<Result<Token<'a>, ParseError>> {
         self.skip_whitespace();
         let &b = self.data.get(self.pos)?;
@@ -233,10 +219,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn literal_string(&mut self) -> Result<Vec<u8>, ParseError> {
-        // The current byte is `(`.
         self.pos += 1;
-        // A string without escapes, nested parentheses, or carriage returns is a copy of
-        // its bytes.
         let rest = &self.data[self.pos..];
         if let Some(end) = rest
             .iter()
@@ -263,7 +246,6 @@ impl<'a> Lexer<'a> {
                     out.push(b);
                 }
                 b'\r' => {
-                    // An end of line in a string is a line feed.
                     if self.data.get(self.pos) == Some(&b'\n') {
                         self.pos += 1;
                     }
@@ -294,7 +276,6 @@ impl<'a> Lexer<'a> {
                             out.push((value & 0xFF) as u8);
                         }
                         b'\r' => {
-                            // A line continuation.
                             if self.data.get(self.pos) == Some(&b'\n') {
                                 self.pos += 1;
                             }
@@ -310,7 +291,6 @@ impl<'a> Lexer<'a> {
     }
 
     fn hex_string(&mut self) -> Result<Vec<u8>, ParseError> {
-        // The current byte is `<`.
         self.pos += 1;
         let mut out = Vec::new();
         let mut high: Option<u8> = None;
@@ -333,8 +313,6 @@ impl<'a> Lexer<'a> {
         Err(ParseError)
     }
 
-    /// Parses one object. A bare keyword other than `true`, `false`, or `null` is an
-    /// error at the top level and `null` inside an array or a dictionary.
     pub fn parse_object(&mut self) -> Result<Object, ParseError> {
         let token = self.next_token().ok_or(ParseError)??;
         self.object_from(token, 0)
@@ -378,7 +356,6 @@ impl<'a> Lexer<'a> {
                             self.keep_item(&mut entries, (key, value));
                         }
                         Token::ArrayClose => return Err(ParseError),
-                        // A key that is not a name is skipped.
                         token => {
                             self.object_from(token, depth + 1)?;
                         }
@@ -394,7 +371,6 @@ impl<'a> Lexer<'a> {
         })
     }
 
-    /// Reads `G R` after the integer `n`, if it follows. Otherwise does not move.
     fn reference_after(&mut self, n: i64) -> Option<Object> {
         let start = self.pos;
         let result = (|| {
@@ -442,9 +418,8 @@ fn parse_number(word: &[u8]) -> Option<Token<'static>> {
     r.is_finite().then_some(Token::Real(r))
 }
 
-/// Parses a number of at most 15 digits with at most one point, without a string
-/// conversion. The value is the same as the standard parser gives: the digits and the
-/// power of ten are exact in an `f64`, so their quotient is correctly rounded.
+/// Up to 15 digits, the digits and the power of ten are exact in an `f64`, so the quotient equals
+/// the value of the standard parser.
 fn parse_plain_number(word: &[u8]) -> Option<Token<'static>> {
     const POWERS: [f64; 16] = [
         1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
@@ -460,8 +435,6 @@ fn parse_plain_number(word: &[u8]) -> Option<Token<'static>> {
     for (i, &b) in digits.iter().enumerate() {
         match b {
             b'0'..=b'9' => {
-                // More than 15 digits leave the fast path below, so a wrapped value is
-                // never used.
                 mantissa = mantissa.wrapping_mul(10).wrapping_add(u64::from(b - b'0'));
                 count += 1;
             }

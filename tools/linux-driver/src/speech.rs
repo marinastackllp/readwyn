@@ -1,11 +1,3 @@
-//! The speech checks (`docs/information/screen-reader-checks.md`, "Speech checks with Orca"):
-//! fixed keys in the real app in the VM `readwyn-robots` of the build server, and what Orca
-//! must say, must not say, or may say only once after each step. The VM has seats: seat N is
-//! the user robotN with its own X server, Orca, and app. A check starts from the start state
-//! of a task (a home, a device, a setup, the arguments of the app), sends its steps, and
-//! judges the speech of each step. A check uses no AI agent. The checks run only when the
-//! owner asks.
-
 mod checks;
 mod log;
 mod tasks;
@@ -22,49 +14,31 @@ use crate::{TREE, shell};
 use ryn_incus::Drive;
 use tasks::Task;
 
-// The instances of the server and the names in the VM keep the names of the robot users,
-// for which the VM was made
-// (`docs/information/screen-reader-checks.md`, "Decisions of the owner"): a new name would
-// need a new VM, new volumes, and new seats. They are only here and in the scripts of `guest/`.
+// The VM was made for the robot users and keeps their names: a new name would need a new VM, new
+// volumes, and new seats.
 
-/// The VM of the seats, if no lease names one (`READWYN_SPEECH_VM`).
 pub const VM: &str = "readwyn-robots";
-/// The build container, if no lease names one (`READWYN_SPEECH_BUILD`, `READWYN_LINUX_BUILD`).
 const BUILD: &str = "readwyn-robots-build";
-/// The volume that holds the binaries and the books of the homes: [`SHARE`] of the VM.
 pub const SHARE_VOLUME: &str = "readwyn-robots-share";
-/// The folder of [`SHARE_VOLUME`] in the VM.
 const SHARE: &str = "/opt/robots";
-/// The folder of the seats in the VM: the local binaries, the saved homes, the scripts, and
-/// the jobs. The jobs of the build container are there too.
 const LOCAL: &str = "/var/lib/robots";
 
-/// The user of seat N: `robotN`.
 pub fn seat_user(seat: u32) -> String {
     format!("robot{seat}")
 }
 
-/// The pool of `dc-lease` whose one slot is the VM of the seats.
 pub const SPEECH_POOL: &str = "readwyn-speech";
-/// The number of seats of the VM.
 pub const SEATS: u32 = 12;
-/// The checks, from the root of the repository.
 const CHECKS_FILE: &str = "tools/linux-driver/speech/checks.json";
-/// The start states of the checks, from the root of the repository.
 const TASKS_FILE: &str = "tools/linux-driver/speech/tasks.json";
-/// The record of the runs and the lock of the devices, from the root of the repository.
 const STATE_DIR: &str = "target/speech";
-/// The build in the build container before its copy into the VM.
 const STAGE: &str = "/tmp/speech-share";
 const SETUP: &str = include_str!("../guest/speech-setup.sh");
 const SEAT: &str = include_str!("../guest/speech-seat.sh");
 const HOMES: &str = include_str!("../guest/speech-homes.sh");
-/// The seat script in the VM.
 const SEAT_SCRIPT: &str = "/var/lib/robots/speech-seat.sh";
-/// The script of the homes in the VM.
 const HOMES_SCRIPT: &str = "/var/lib/robots/speech-homes.sh";
 
-/// The commands of `tools/readwyn-linux speech`.
 const COMMANDS: &[&str] = &[
     "setup", "build", "cargo", "homes", "tasks", "check", "stop", "down",
 ];
@@ -93,10 +67,6 @@ after each step. They run only when the owner asks.
   READWYN_SPEECH_VM names another VM, READWYN_SPEECH_BUILD another build container (default
   READWYN_LINUX_BUILD, the slot of the lease of a work container).";
 
-/// The pools whose lease a command needs, in the order of the claims: the work container
-/// first, as `tools/readwyn-linux box` does. `tools/readwyn-linux speech` reads them with
-/// `ryn-linux-box speech pools COMMAND...`. `build` compiles in a work container and then
-/// copies into the VM; `cargo` only compiles; `tasks` reads a file of this checkout.
 pub fn pools(args: &[String]) -> &'static [&'static str] {
     const WORK: &[&str] = &[crate::WORK_POOL];
     const VM_ONLY: &[&str] = &[SPEECH_POOL];
@@ -121,7 +91,6 @@ impl Seats {
         self.repo.join(STATE_DIR)
     }
 
-    /// Runs a command of the seat script in the VM and gives its standard output.
     fn seat(&self, seat: u32, words: &[&str]) -> Result<String> {
         let mut args = vec![seat.to_string()];
         args.extend(words.iter().map(|w| (*w).to_owned()));
@@ -130,9 +99,8 @@ impl Seats {
             .sh_output_retry(&self.vm, None, &script, repeatable(words))
     }
 
-    /// The JSON line of a `ryn-check` command of the seat that changes nothing (`books`,
-    /// `state`). A connection that the server cut can end with status 0 and no output: the
-    /// command runs again, up to three times.
+    /// A connection that the server cut can end with status 0 and no output, so the command runs
+    /// again.
     fn check_json(&self, seat: u32, words: &[&str]) -> Result<Value> {
         let mut args = vec!["check"];
         args.extend_from_slice(words);
@@ -155,10 +123,8 @@ impl Seats {
     }
 }
 
-/// True if a command of the seat script can run twice with the same effect, so that a
-/// command that a dropped connection cut can run again. The start of the app and a change of
-/// `ryn-check` must not run twice. A key, a text, and a wait carry the token of their step,
-/// and the seat sends them once.
+/// True if the command can run twice with the same effect. A key, a text, and a wait carry the
+/// token of their step, and the seat sends them once.
 pub fn repeatable(words: &[&str]) -> bool {
     match words.first().copied() {
         Some(
@@ -218,10 +184,7 @@ pub fn run(args: &[String]) -> Result<i32> {
     let config = crate::config()?;
     let seats = Seats {
         incus: Incus::new()?,
-        // The lease of `tools/readwyn-linux speech` sets `READWYN_SPEECH_VM` to its slot.
         vm: std::env::var("READWYN_SPEECH_VM").unwrap_or_else(|_| VM.into()),
-        // The build runs in a work container of the pool `readwyn-linux`: the lease of
-        // `tools/readwyn-linux speech build` sets `READWYN_LINUX_BUILD` to its slot.
         build: std::env::var("READWYN_SPEECH_BUILD")
             .or_else(|_| std::env::var("READWYN_LINUX_BUILD"))
             .unwrap_or_else(|_| BUILD.into()),
@@ -251,7 +214,6 @@ pub fn run(args: &[String]) -> Result<i32> {
             Ok(0)
         }
         "down" => {
-            // Run it after each run of the checks: the server belongs to no single project.
             for seat in 1..=SEATS {
                 let _ = seats.seat(seat, &["stop"]);
                 detach_device(&seats, seat);
@@ -271,11 +233,8 @@ pub fn run(args: &[String]) -> Result<i32> {
     }
 }
 
-/// The image of the VM of the seats: Ubuntu 24.04 LTS with GNOME, as the desktop VM.
 const VM_IMAGE: &str = "images:ubuntu/24.04/desktop";
 
-/// The VM (made if it is missing: 20 CPUs and 40 GiB for 12 seats), the seats in it, the
-/// seat script, the data of the homes, and the volume of the Kobo image.
 fn setup(seats: &Seats) -> Result<()> {
     let vm = &seats.vm;
     if seats.incus.state(vm).is_none() {
@@ -302,8 +261,6 @@ fn setup(seats: &Seats) -> Result<()> {
     kobo_volume(seats)
 }
 
-/// The calibre library of the Kobo image (`~/kobo/Calibre Library` of this Mac, or
-/// `READWYN_KOBO_DIR`), for the home `kobo`: `SHARE/data/calibre` of the VM.
 fn calibre_library(seats: &Seats) -> Result<()> {
     let have = seats.incus.sh_output_retry(
         &seats.vm,
@@ -349,8 +306,6 @@ fn calibre_library(seats: &Seats) -> Result<()> {
     Ok(())
 }
 
-/// The MOBI books of the Kindle image, for the home `kindle`: the volume `readwyn-kindle`
-/// is a disk of the VM for a moment, read-only, and its books go to `SHARE/data/kindle`.
 fn kindle_books(seats: &Seats) -> Result<()> {
     let have = seats.incus.sh_output_retry(
         &seats.vm,
@@ -393,9 +348,6 @@ fn kindle_books(seats: &Seats) -> Result<()> {
     result.map(|_| ())
 }
 
-/// The shared volume [`SHARE_VOLUME`] (the binaries and the books of the homes: [`SHARE`]
-/// of the VM), made or attached if it is missing. The build container gets no disk of it:
-/// the container is a slot of a pool, and the build reaches the VM by a copy (`build`).
 fn shared_disks(seats: &Seats) -> Result<()> {
     let pool = format!("{}:default", seats.incus.remote());
     let quiet = |args: &[&str]| {
@@ -418,7 +370,7 @@ fn shared_disks(seats: &Seats) -> Result<()> {
         ])?;
     }
     let full = seats.incus.name(&seats.vm);
-    // A dropped connection looks like a missing device: ask three times.
+    // A dropped connection looks like a missing device.
     if (0..3).any(|_| quiet(&["config", "device", "get", &full, "share", "source"])) {
         return Ok(());
     }
@@ -435,10 +387,9 @@ fn shared_disks(seats: &Seats) -> Result<()> {
     ])
 }
 
-/// Writes a text to a file of the VM.
 fn push_text(seats: &Seats, text: &str, path: &str) -> Result<()> {
-    // A new file under another name, then a rename: bash reads a script while it runs it,
-    // and a seat can run the old one now.
+    // A rename, not a write in place: bash reads a script while it runs it, and a seat can run the
+    // old one now.
     let new = format!("{path}.new");
     push_to(seats, &seats.vm, text, &new)?;
     seats
@@ -447,9 +398,7 @@ fn push_text(seats: &Seats, text: &str, path: &str) -> Result<()> {
         .map(|_| ())
 }
 
-/// Writes a text to a file of an instance.
 fn push_to(seats: &Seats, instance: &str, text: &str, path: &str) -> Result<()> {
-    // The loaded server can drop a connection: try three times.
     let mut result = Err(String::new());
     for attempt in 0..3 {
         if attempt > 0 {
@@ -488,11 +437,8 @@ fn push_text_once(seats: &Seats, instance: &str, text: &str, path: &str) -> Resu
     }
 }
 
-/// Runs a long script in an instance as the system unit `unit`, apart from the connection
-/// of `incus exec`, and waits for its end. The loaded server drops a long `incus exec`; this
-/// way only the short checks of the status go through the API, and a dropped check is tried
-/// again. If the unit still runs from an earlier call, the call waits for it. The output of
-/// the script is in `LOCAL/jobs/UNIT.log` of the instance.
+/// The loaded server drops a long `incus exec`, so the script runs as a system unit and only short
+/// checks of its status go through the API.
 fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<()> {
     let jobs = format!("{LOCAL}/jobs");
     let read = |script: &str| seats.incus.sh_output_retry(instance, None, script, true);
@@ -517,10 +463,9 @@ fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<(
             false,
         )?;
     }
-    // An empty answer is no status: a cut connection can give it, or the unit can be between
-    // its end and the write of its status. Six in a row are an error.
-    // The job goes on while the network is down: the poll waits up to 30 failed checks in a
-    // row (several minutes) before it gives up.
+    // An empty answer is no status: a cut connection can give it, or the unit is between its end
+    // and the write of its status.
+    // The job goes on while the network is down, so failed checks do not end the wait at once.
     let mut empty = 0;
     let mut failed = 0;
     loop {
@@ -549,12 +494,8 @@ fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<(
     }
 }
 
-/// The block volume `readwyn-kobo` with the Kobo image of the shared folder `/images` of
-/// the VM, made once. Each check with the Kobo connects a clone of it.
 fn kobo_volume(seats: &Seats) -> Result<()> {
     let pool = format!("{}:default", seats.incus.remote());
-    // The volume is complete only after its copy ended: the key `user.readwyn-complete`.
-    // A dropped connection looks like a missing mark: ask three times.
     let complete = (0..3).any(|_| {
         Command::new("incus")
             .args([
@@ -574,7 +515,6 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
     if complete {
         return Ok(());
     }
-    // A volume of a copy that did not end is made again.
     let vm = seats.incus.name(&seats.vm);
     for args in [
         vec!["config", "device", "remove", &vm, "kobo-upload"],
@@ -590,7 +530,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
     let size = seats
         .incus
         .sh_output_retry(&seats.vm, None, "stat -c %s /images/kobo.img", true)?;
-    // Incus can make a block volume a little smaller than its size: 64 MiB more hold the image.
+    // Incus can make a block volume a little smaller than its size.
     let mib = size.trim().parse::<u64>().map_err(|_| "the Kobo image")? / (1024 * 1024);
     seats.incus.run(&[
         "storage",
@@ -633,12 +573,8 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
     ])
 }
 
-/// The script that prints the disk of the Incus device NAME in the VM: the disk whose link
-/// in `/dev/disk/by-id` holds the serial `incus_NAME` that Incus gives it. It prints nothing
-/// for a disk that holds the root file system or a mounted partition, so that no write can
-/// go to a disk of the VM itself.
 pub fn disk_script(name: &str) -> String {
-    // Incus doubles each hyphen of the device name in the serial: `incus_kobo--upload`.
+    // Incus doubles each hyphen of the device name in the serial.
     let serial = name.replace('-', "--");
     format!(
         r#"set -u
@@ -658,7 +594,6 @@ echo "$disk"
     )
 }
 
-/// The disk of the Incus device `name`, after it shows in the VM (`disk_script`).
 fn device_disk(seats: &Seats, name: &str) -> Result<String> {
     for _ in 0..60 {
         let out = seats
@@ -675,10 +610,6 @@ fn device_disk(seats: &Seats, name: &str) -> Result<String> {
     Err(format!("the disk of {name} did not show in the VM"))
 }
 
-/// The script of `build` in the build container: the binaries of the seats and the books of
-/// the homes, in [`STAGE`]. The books come from the folder `corpus` of `private`, the folder
-/// of the private files in the build container ([`ryn_test_rules::private::work_folder`]). A line of
-/// `speech/downloads.txt` names a file of the private files.
 fn build_script(private: &str) -> String {
     format!(
         r#"set -euo pipefail
@@ -731,8 +662,6 @@ echo "build of the speech checks: done"
     )
 }
 
-/// Syncs the tree, builds the binaries of the seats in the build container, and copies them
-/// and the books of the homes into [`SHARE`] of the VM.
 fn build(seats: &Seats, config: &crate::Config) -> Result<i32> {
     let config = crate::Config {
         vm: seats.vm.clone(),
@@ -753,8 +682,6 @@ fn build(seats: &Seats, config: &crate::Config) -> Result<i32> {
     Ok(0)
 }
 
-/// What the copy of the build carries: the binaries and the books of the build ([`STAGE`]
-/// of the build container) into [`SHARE`] of the VM, open to each seat.
 fn build_files() -> crate::CopyFiles {
     crate::CopyFiles {
         from: STAGE.to_owned(),
@@ -764,17 +691,11 @@ fn build_files() -> crate::CopyFiles {
     }
 }
 
-/// Copies the build into the VM over the network of the server (`crate::copy_into_vm`): the
-/// VM takes the stream only if its sum is the sum of the container, and a failed copy runs
-/// again. The build container is a slot of a pool: a volume of the VM does not mount in it
-/// (the two have other ID maps).
+/// The volume of the VM does not mount in the build container: the two have other ID maps.
 fn copy_build(seats: &Seats) -> Result<()> {
     crate::copy_into_vm(&seats.incus, &seats.build, &seats.vm, None, &build_files())
 }
 
-/// ONNX Runtime of listening, where the app looks for it: `../lib/readwyn` from the program.
-/// It comes from `.tools/linux-sysroot/x86_64/onnxruntime/` of this checkout
-/// (`tools/fetch-linux-sysroot`; a worktree links the `.tools/` of the main checkout).
 fn onnx_runtime(seats: &Seats) -> Result<()> {
     let lib = seats
         .repo
@@ -802,9 +723,6 @@ fn onnx_runtime(seats: &Seats) -> Result<()> {
     ])
 }
 
-/// Copies the binaries of the shared volume to `LOCAL/bin` of the VM. A binary on virtiofs
-/// can fail to start ("Bad address") after the build replaced it; the seats run the local
-/// copy. rsync writes each file under a new name and renames it.
 fn local_bins(seats: &Seats) -> Result<()> {
     seats
         .incus
@@ -819,8 +737,6 @@ fn local_bins(seats: &Seats) -> Result<()> {
         .map(|_| ())
 }
 
-/// `cargo ARGS...`: syncs the tree to the build container and runs cargo there as a
-/// detached job, then prints its output. It changes no binary of the seats.
 fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> {
     if rest.is_empty() {
         return Err("usage: readwyn-linux speech cargo ARGS...".into());
@@ -837,7 +753,6 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
     crate::sync(&seats.incus, &config)?;
     let mut words = vec!["cargo".to_owned()];
     words.extend(rest.iter().cloned());
-    // A run of tests sets RYN_REQUIRE_ALL, as `box cargo` does.
     let words = crate::test_run_words(words);
     let script = format!(
         "export PATH=/root/.cargo/bin:$PATH\nexport CARGO_BUILD_JOBS=12\nulimit -n 65536\ncd {TREE}\n{}\n",
@@ -857,9 +772,7 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
     Ok(if result.is_ok() { 0 } else { 1 })
 }
 
-/// Makes the saved homes of the seats, all seats at the same time.
 fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
-    // `homes [SEAT...] [NAME...]`: a number is a seat, a word is a home; none is all.
     let (numbers, words): (Vec<&String>, Vec<&String>) = rest
         .iter()
         .partition(|w| w.chars().all(|c| c.is_ascii_digit()));
@@ -895,7 +808,7 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
             .map(|&seat| {
                 let names = &names;
                 scope.spawn(move || {
-                    // Eight connections at once make the server drop some: one each 3 s.
+                    // Eight connections at once make the server drop some.
                     std::thread::sleep(Duration::from_secs(3 * u64::from(seat)));
                     let result = detached(
                         seats,
@@ -919,7 +832,6 @@ fn homes(seats: &Seats, rest: &[String]) -> Result<i32> {
     Ok(if failed == 0 { 0 } else { 1 })
 }
 
-/// The books of the first library with books, as (title, ID).
 fn books(seats: &Seats, seat: u32) -> Result<Vec<(String, i64)>> {
     let line = seats.check_json(seat, &["books"])?;
     Ok(line["ok"]
@@ -932,7 +844,6 @@ fn books(seats: &Seats, seat: u32) -> Result<Vec<(String, i64)>> {
         .unwrap_or_default())
 }
 
-/// Runs `step` up to three times, 10 s apart, until it gives no error.
 fn retried<T>(mut step: impl FnMut() -> Result<T>) -> Result<T> {
     let mut last = None;
     for attempt in 0..3 {
@@ -947,8 +858,7 @@ fn retried<T>(mut step: impl FnMut() -> Result<T>) -> Result<T> {
     Err(last.unwrap_or_else(|| "no attempt".into()))
 }
 
-/// The name of the volume of the device clone of a seat, and of its device in the VM. The
-/// serial that Incus makes of the name of the device must stay under 20 characters for QEMU.
+/// QEMU refuses a serial of 20 characters, and Incus makes the serial from the name of the device.
 fn device_names(seat: u32) -> (String, String) {
     (
         format!("readwyn-robots-{seat}-device"),
@@ -956,8 +866,6 @@ fn device_names(seat: u32) -> (String, String) {
     )
 }
 
-/// The drive of a seat: a clone of the Kobo or the Kindle volume (`readwyn-<device>`),
-/// plugged into the VM as a USB disk (`ryn_incus::drive`).
 fn drive<'a>(seats: &'a Seats, seat: u32, device: &str) -> Drive<'a> {
     let (clone, name) = device_names(seat);
     Drive {
@@ -969,8 +877,6 @@ fn drive<'a>(seats: &'a Seats, seat: u32, device: &str) -> Drive<'a> {
     }
 }
 
-/// Connects a clone of the Kobo or the Kindle volume to the VM as a USB disk, and mounts it
-/// for the seat user. Returns the mount point.
 fn attach_device(seats: &Seats, seat: u32, device: &str) -> Result<String> {
     detach_device(seats, seat);
     let drive = drive(seats, seat, device);
@@ -980,9 +886,7 @@ fn attach_device(seats: &Seats, seat: u32, device: &str) -> Result<String> {
     Ok(mount.trim().to_owned())
 }
 
-/// A lock on this computer around each change of the devices of the VM: two seats that
-/// change the configuration of the VM at the same time make one change fail (seats 10 to 12,
-/// 2026-12-01). Held until the result is dropped.
+/// Two seats that change the configuration of the VM at the same time make one change fail.
 fn devices_lock(seats: &Seats) -> Result<std::fs::File> {
     let dir = seats.state_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -993,11 +897,9 @@ fn devices_lock(seats: &Seats) -> Result<std::fs::File> {
     Ok(lock)
 }
 
-/// Connects the clone of the device of a seat to the VM as a USB disk. Returns the disk.
 fn plug_device(seats: &Seats, drive: &Drive<'_>) -> Result<String> {
-    // A USB disk has the serial of its USB port, not the name of the Incus device: the new
-    // disk is the USB disk that was not there before. The lock keeps two seats from
-    // attaching at the same time.
+    // A USB disk has the serial of its USB port, not the name of the Incus device, so the new disk
+    // is the one that was not there before.
     let lock = devices_lock(seats)?;
     let before = usb_disks(seats)?;
     retried(|| drive.plug())?;
@@ -1006,7 +908,6 @@ fn plug_device(seats: &Seats, drive: &Drive<'_>) -> Result<String> {
     Ok(disk)
 }
 
-/// The USB disks of the VM.
 fn usb_disks(seats: &Seats) -> Result<Vec<String>> {
     let out = seats.incus.sh_output_retry(
         &seats.vm,
@@ -1017,12 +918,8 @@ fn usb_disks(seats: &Seats) -> Result<Vec<String>> {
     Ok(out.lines().map(str::to_owned).collect())
 }
 
-/// A shell function call that prints the link `/dev/disk/by-diskseq/N` of the disk that
-/// follows it, or nothing if the disk or the link is missing.
 const DISKSEQ_LINK: &str = "seqlink() { s=$(cat \"/sys/block/${1##*/}/diskseq\" 2>/dev/null) && [ -e \"/dev/disk/by-diskseq/$s\" ] && echo \"/dev/disk/by-diskseq/$s\"; }; seqlink";
 
-/// The USB disk that is not in `before`, after it shows in the VM. A disk with a mounted
-/// partition is refused: no write may go to a disk that something uses.
 fn new_usb_disk(seats: &Seats, before: &[String]) -> Result<String> {
     for _ in 0..60 {
         if let Some(disk) = usb_disks(seats)?.into_iter().find(|d| !before.contains(d)) {
@@ -1037,9 +934,8 @@ fn new_usb_disk(seats: &Seats, before: &[String]) -> Result<String> {
             if !used.trim().is_empty() {
                 return Err(format!("the new disk {disk} is mounted already"));
             }
-            // The name of a disk that the app turned off goes to the next new disk, also of
-            // another seat: the seat names its disk by its sequence number, which the
-            // kernel never gives again.
+            // The name of a disk that the app turned off goes to the next new disk, also of another
+            // seat. The kernel never gives a sequence number again.
             let seq = seats.incus.sh_output_retry(
                 &seats.vm,
                 None,
@@ -1058,8 +954,6 @@ fn new_usb_disk(seats: &Seats, before: &[String]) -> Result<String> {
     Err("the new USB disk did not show in the VM".into())
 }
 
-/// Takes the device clone of a seat away from the VM and deletes the clone. Nothing
-/// happens if the seat has none.
 fn detach_device(seats: &Seats, seat: u32) {
     let _lock = devices_lock(seats);
     // The volume of the drive does not count for a removal: only the device and the clone.
@@ -1074,20 +968,14 @@ fn now() -> String {
         .unwrap_or_default()
 }
 
-/// The seat of the other computer of a seat: a user with a headless server (`ryn-server`), for
-/// the start states with the home `peer`. Seat N+12 is the other computer of seat N.
 fn peer_seat(seat: u32) -> u32 {
     seat + SEATS
 }
 
-/// The port of the headless server of the other computer of a seat, and the port that the
-/// app of the seat listens on in a start state where the other computer asks to pair.
 fn peer_ports(seat: u32) -> (u32, u32) {
     (7400 + seat, 7300 + seat)
 }
 
-/// Starts the other computer of a seat from its saved home, and gives the values of its
-/// placeholders: `address`, `code` (a new pairing code with the level Read), and `port`.
 fn start_peer(seats: &Seats, seat: u32) -> Result<Vec<(String, String)>> {
     let other = peer_seat(seat);
     seats.seat(other, &["reset", "peerhome"])?;
@@ -1109,8 +997,6 @@ fn start_peer(seats: &Seats, seat: u32) -> Result<Vec<(String, String)>> {
     ])
 }
 
-/// Runs the commands of `after_start` as the other computer, after the app started: the
-/// request to pair that it sends. An error if its connection gave no pairing number.
 fn peer_after_start(
     seats: &Seats,
     seat: u32,
@@ -1145,22 +1031,13 @@ fn peer_after_start(
     }
 }
 
-/// A check that started on a seat.
 struct Started {
-    /// The start of the token of each step: the seat sends the keys of a token once, so
-    /// that the driver can send a step again after a cut connection.
     token: String,
-    /// The steps sent so far.
     steps: u64,
-    /// The count of the lines of speech before the next step.
     from: u64,
-    /// The transcript of the check: `target/speech/runs/RUN/ID.md`.
     transcript: PathBuf,
 }
 
-/// Starts a check on a seat for the run `run`, from the start state of its task: the home,
-/// the other computer, the device, the setup, and the app with its arguments. Writes the
-/// start of the transcript `RUN/ID.md` with what Orca said.
 fn begin(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<Started> {
     let task = seats
         .tasks()?
@@ -1176,7 +1053,6 @@ fn begin(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<S
         peer = start_peer(seats, seat)?;
     }
     let titles = books(seats, seat)?;
-    // The device connects before the setup, so that a setup command can use it.
     let mount = match task.device() {
         Some(device) => Some(attach_device(seats, seat, device)?),
         None => None,
@@ -1200,7 +1076,6 @@ fn begin(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<S
             return Err(format!("the setup of {} failed: {out}", task.id));
         }
     }
-    // No ryn-check may hold the libraries when the app starts.
     seats.seat(seat, &["as", "pkill", "-x", "ryn-check"]).ok();
     let args: Vec<String> = task
         .args
@@ -1244,7 +1119,6 @@ fn begin(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<S
     })
 }
 
-/// The texts that Orca said after the first `from` lines, and the new count of lines.
 fn speech_after(seats: &Seats, seat: u32, from: u64) -> Result<(Vec<String>, u64)> {
     let out = seats.seat(seat, &["speech", &from.to_string()])?;
     let lines = out.lines().count() as u64;
@@ -1263,8 +1137,6 @@ fn quote(texts: &[String]) -> String {
     }
 }
 
-/// Sends a step of a check (a key, a text, or a wait) and writes it into the transcript.
-/// Gives what Orca said after it.
 fn send(
     seats: &Seats,
     seat: u32,
@@ -1273,7 +1145,6 @@ fn send(
 ) -> Result<Vec<String>> {
     started.steps += 1;
     let token = format!("{}/{}", started.token, started.steps);
-    // The seat prints the speech since the last step: the lines after the first `from`.
     let from = started.from.to_string();
     let (out, done) = match action {
         checks::Action::Key(keys) => {
@@ -1309,9 +1180,6 @@ fn send(
     Ok(texts)
 }
 
-/// Sends the key of a seek step, one press at a time, until Orca says its target or the
-/// presses reach the most of the step. Writes the presses into the transcript, and gives
-/// all that Orca said.
 fn seek(
     seats: &Seats,
     seat: u32,
@@ -1323,7 +1191,6 @@ fn seek(
     let mut presses = 0;
     while presses < max {
         presses += 1;
-        // Each press is a call of its own, with a token of its own.
         let press = format!("{token}.{presses}");
         let from = started.from.to_string();
         let out = seats.seat(seat, &["key", &press, &from, key])?;
@@ -1346,11 +1213,6 @@ fn seek(
     Ok(all)
 }
 
-/// `check [--seats N] [--run RUN] [ID...]`: the checks of `CHECKS_FILE` (or the IDs) on
-/// seats 1 to N at the same time, each seat one check after another, each check from the
-/// start state of its task in `TASKS_FILE` ([`chosen`]). Exit status 0 only if every check
-/// passed. `target/speech/runs/RUN/ID.md` is the transcript of a check, and `ID.orca.txt` the
-/// log of Orca.
 fn run_checks(seats: &Seats, rest: &[String]) -> Result<i32> {
     let mut count = SEATS;
     let mut run = "checks".to_owned();
@@ -1373,7 +1235,6 @@ fn run_checks(seats: &Seats, rest: &[String]) -> Result<i32> {
     let json = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let all = chosen(checks::parse(&json)?, &ids)?;
     seats.incus.up(&seats.vm, Duration::from_secs(300))?;
-    // The checks use the seat script of this checkout.
     push_text(seats, SEAT, SEAT_SCRIPT)?;
     let results = seats
         .state_dir()
@@ -1417,9 +1278,6 @@ fn run_checks(seats: &Seats, rest: &[String]) -> Result<i32> {
     Ok(if failed == 0 { 0 } else { 1 })
 }
 
-/// The checks of a run: the checks of `ids`, or every check if `ids` is empty. A run that
-/// would run no check, or a check that judges nothing (no step names a text of `says`,
-/// `not`, or `once`), is an error: it would pass without a check.
 fn chosen(mut all: Vec<checks::Check>, ids: &[String]) -> Result<Vec<checks::Check>> {
     if let Some(missing) = ids.iter().find(|id| !all.iter().any(|c| &c.id == *id)) {
         return Err(format!("no check {missing}"));
@@ -1445,10 +1303,7 @@ fn chosen(mut all: Vec<checks::Check>, ids: &[String]) -> Result<Vec<checks::Che
     Ok(all)
 }
 
-/// Runs one check on a seat: the start from its start state, its steps, and the judgment
-/// of the speech of each step. Gives the faults; empty if the check passed.
 fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Result<Vec<String>> {
-    // A start that a cut connection broke runs again from the beginning.
     let mut started = begin(seats, seat, check, run);
     for _ in 0..2 {
         if started.is_ok() {
@@ -1480,11 +1335,7 @@ fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Resu
     Ok(faults)
 }
 
-/// Keeps the log of Orca of the check of a seat beside its transcript, and stops the app,
-/// Orca, the other computer, and the device of the seat.
 fn close(seats: &Seats, seat: u32, transcript: &Path) -> Result<()> {
-    // The log of Orca shows the key grabs and the active window of Orca around a key that
-    // reached the app.
     let _ = seats.incus.run(&[
         "file",
         "pull",

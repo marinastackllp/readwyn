@@ -12,7 +12,6 @@ fn finds_the_targets_of_filepos_links() {
 #[test]
 fn anchors_go_before_tags_and_after_page_breaks() {
     let text = b"<p>ab</p><mbp:pagebreak/><p>cd</p>";
-    // 2 is inside `<p>`; 9 is the page break; 29 is inside the text "cd".
     let out = insert_anchors(text, &[2, 9, 29].into_iter().collect());
     let out = String::from_utf8(out).unwrap();
     assert_eq!(

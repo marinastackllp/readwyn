@@ -1,7 +1,3 @@
-//! The drawings of reading devices that the device box shows. `ryn-make-brand devices`
-//! (`tools/make-brand`) writes them to `assets/devices`. The app draws them in the colours of
-//! the theme.
-
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -50,8 +46,7 @@ const DRAWINGS: &[(&str, &[u8])] = drawings!(
     "none",
 );
 
-/// Swaps red and blue in every `#rrggbb` colour. GPUI 0.2 uploads a rendered SVG image
-/// as RGBA where it reads BGRA, so it shows red and blue swapped; this undoes that.
+/// GPUI 0.2 uploads a rendered SVG image as RGBA where it reads BGRA. This swap undoes that.
 fn swap_red_and_blue(svg: &str) -> String {
     let mut out = String::with_capacity(svg.len());
     let mut rest = svg;
@@ -76,9 +71,6 @@ fn swap_red_and_blue(svg: &str) -> String {
     out
 }
 
-/// The colours of a drawing (`Sync.dc.html`, `SyncNoDevice.dc.html`): the body in
-/// `ctrl` with its edge and keys in `ink-2`, the screen in `win`, the text on the screen
-/// in `line`, and the outline of no device in `ctrl-line`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ArtColours {
     pub body: Rgba,
@@ -101,8 +93,6 @@ impl ArtColours {
     }
 }
 
-/// `svg` with the colours of `tools/make-brand/src/devices.rs` in `colours`. The colours of a
-/// colour page stay.
 fn recolour(svg: &str, colours: ArtColours) -> String {
     let hex = |colour: Rgba| format!("#{:06x}", colour >> 8);
     [
@@ -146,8 +136,6 @@ pub fn device_art(art: Option<&str>, colours: ArtColours) -> Arc<Image> {
     image(name, colours)
 }
 
-/// True if the drawing `art` has a grip at one side of its screen (`Grip` and `GripPlain`
-/// in `tools/make-brand/src/devices.rs`): the Kobo Forma, Libra, Sage, and Elipsa.
 pub fn has_grip(art: Option<&str>) -> bool {
     matches!(
         art,

@@ -1,10 +1,6 @@
-//! The place that the user reads ([`ReaderModel::reading_place`]): Listen and a search start
-//! there, also before the pages of the place are laid out.
-
 use super::*;
 use ryn_api::ReaderBook;
 
-/// A book of two chapters that opens at offset 40 of its second chapter.
 fn opened_at_a_place() -> ReaderModel {
     let book = ReaderBook {
         opened_from_device: None,

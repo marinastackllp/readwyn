@@ -1,7 +1,3 @@
-//! "Merge into one book…" and "Split into books…" keep the recorded narration of a book
-//! (EPUB 3 media overlays): each document keeps its SMIL file, each SMIL file its audio, and
-//! a new book holds only the narration of its own text.
-
 use std::io::{Read, Write};
 
 use ryn_convert::omnibus::{
@@ -38,7 +34,6 @@ fn merged(books: Vec<Vec<u8>>) -> Vec<u8> {
     merge(&books, &options).unwrap()
 }
 
-/// The book cut at its entries `entries`.
 fn parts(epub: &[u8], entries: &[usize]) -> Vec<Vec<u8>> {
     let parts = entries
         .iter()
@@ -50,7 +45,6 @@ fn parts(epub: &[u8], entries: &[usize]) -> Vec<Vec<u8>> {
     split(epub, &SplitOptions { parts }).unwrap()
 }
 
-/// The clips of the narration of `epub`, as the reader reads them.
 fn clips(epub: &[u8]) -> Vec<Clip> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("book.epub");
@@ -58,7 +52,6 @@ fn clips(epub: &[u8]) -> Vec<Clip> {
     ryn_formats::read_media_overlays(&path).unwrap()
 }
 
-/// `(document, fragment, audio)` of each clip.
 fn places(epub: &[u8]) -> Vec<(String, String, String)> {
     clips(epub)
         .into_iter()
@@ -82,8 +75,6 @@ fn text(epub: &[u8], name: &str) -> String {
     String::from_utf8(entry(epub, name)).unwrap()
 }
 
-/// An EPUB 3 book with a narration: `manifest`, `spine`, and `nav` as they stand in the
-/// package and the navigation document, and the files under `OEBPS/`.
 fn book(manifest: &str, spine: &str, nav: &str, files: &[(&str, String)]) -> Vec<u8> {
     let opf = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"uid\">urn:uuid:1</dc:identifier><dc:title>A book</dc:title><dc:language>en</dc:language><meta property=\"dcterms:modified\">2026-01-01T00:00:00Z</meta><meta property=\"media:duration\">6s</meta><meta property=\"media:duration\" refines=\"#ov\">6s</meta><meta property=\"media:active-class\">spoken</meta></metadata><manifest><item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/><item id=\"ov\" href=\"smil/book.smil\" media-type=\"application/smil+xml\"/>{manifest}</manifest><spine>{spine}</spine></package>"
@@ -120,7 +111,6 @@ fn smil(body: &str) -> String {
     )
 }
 
-/// A `par` of the text `text` with the clip from `begin` for two seconds of `audio`.
 fn par(text: &str, audio: &str, begin: u32) -> String {
     let end = begin + 2;
     format!(
@@ -147,8 +137,6 @@ fn a_merged_book_plays_the_narration_of_each_of_its_books() {
     for clip in &expected {
         assert!(names(&new).contains(&clip.audio), "{}", clip.audio);
     }
-    // EPUB 3 asks for the length of each SMIL file and of the book, and allows one name of
-    // the class of the active text.
     let opf = text(&new, "content.opf");
     assert_eq!(opf.matches("property=\"media:duration\"").count(), 5);
     assert_eq!(opf.matches("refines=\"#b2-mo1\"").count(), 1, "{opf}");
@@ -208,8 +196,6 @@ fn a_split_in_the_middle_of_a_chapter_cuts_its_narration_at_the_same_place() {
     };
     assert_eq!(places(&new[0]), [of("one"), of("p1")]);
     assert_eq!(places(&new[1]), [of("p2")]);
-    // No reference of the narration points to a text of the other book, and the length is
-    // the length of the clips that stay.
     let second = text(&new[1], "OEBPS/smil/book.smil");
     assert!(
         !second.contains("#one") && !second.contains("#p1"),
@@ -262,8 +248,6 @@ fn a_split_shares_the_narration_of_one_file_between_its_books() {
     }
 }
 
-/// A file name with a hidden letter gets a clean name in a new book, and the narration
-/// follows it.
 #[test]
 fn the_narration_follows_a_file_that_gets_a_clean_name() {
     let narration = smil(&format!(
@@ -296,7 +280,6 @@ fn the_narration_follows_a_file_that_gets_a_clean_name() {
     assert!(smil.contains("epub:textref=\"../ch1.xhtml\""), "{smil}");
 }
 
-/// The first page of a merged book goes if it shows only its cover. Its narration goes too.
 #[test]
 fn a_cover_page_that_goes_takes_its_narration() {
     let narration = smil(&format!(

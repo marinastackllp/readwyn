@@ -215,9 +215,6 @@ fn none(check: Check) -> Findings {
     }
 }
 
-/// While files are not read, a check that reads the files and found nothing never says
-/// "Nothing to fix.": the files that it did not read can still have findings
-/// (`HealthChecksNotRead.dc.html`).
 #[test]
 fn a_check_of_files_without_findings_says_nothing_to_fix_only_once_every_file_is_read() {
     for check in [Check::SmallCover, Check::BrokenEpub, Check::Drm] {
@@ -232,7 +229,6 @@ fn a_check_of_files_without_findings_says_nothing_to_fix_only_once_every_file_is
             "{check:?}"
         );
     }
-    // A check that reads no files says "Nothing to fix." while files are not read.
     for check in [Check::DidNotConvert, Check::Case, Check::MissingDetails] {
         assert_eq!(
             findings_line(check, &none(check), 66),
@@ -240,7 +236,6 @@ fn a_check_of_files_without_findings_says_nothing_to_fix_only_once_every_file_is
             "{check:?}"
         );
     }
-    // The ignored findings and the settled covers still follow.
     let mut ignored = none(Check::SmallCover);
     ignored.ignored = 2;
     ignored.settled = 1;
@@ -248,7 +243,6 @@ fn a_check_of_files_without_findings_says_nothing_to_fix_only_once_every_file_is
         findings_line(Check::SmallCover, &ignored, 66),
         "Nothing found in the files read so far. 2 ignored. 1 book has no taller cover."
     );
-    // A check with findings counts them, whatever is not read.
     let mut found = none(Check::BrokenEpub);
     found.total = 3;
     let line = findings_line(Check::BrokenEpub, &found, 66);

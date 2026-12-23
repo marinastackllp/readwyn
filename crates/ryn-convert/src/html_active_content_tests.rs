@@ -1,7 +1,3 @@
-//! The cleaner of the converters keeps no active content: the rules of
-//! `ryn_formats::safe_markup` hold for the HTML tree, for SVG and MathML, and for the HTML
-//! inside a `foreignObject`.
-
 use super::*;
 
 fn clean_html(html: &str) -> String {

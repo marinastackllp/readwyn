@@ -1,11 +1,3 @@
-//! The rules of the app for screen readers and for the keyboard, in the parts
-//! that no other test checks: the arrow keys on Grid and List, the focus after the last
-//! word of My Words goes, "Back to Stats", the drawn texts of the lines of a sync review,
-//! no busy status before a file chooser, the description of the tab 3D library, the arrow
-//! keys in Go to page, the ends of a list of check boxes, Dismiss of a toast, F1 in the
-//! reader, and the menu at a switch of the library. Each test checks what a screen reader
-//! hears or what a key does, in the tree for screen readers of a headless window.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -21,7 +13,6 @@ use ryn_ui::window::{LibraryWindow, Menu};
 use ryn_view::settings::state::Tab;
 use ryn_view::state::{Layout, NotebookView, Screen};
 
-/// Two books: Middlemarch and Persuasion.
 fn two() -> Fake {
     let mut books = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -31,7 +22,6 @@ fn two() -> Fake {
     books
 }
 
-/// A library window over `books`, with its tree for screen readers.
 fn open_fake(
     cx: &mut TestAppContext,
     books: Fake,
@@ -42,15 +32,12 @@ fn open_fake(
     (view, vcx)
 }
 
-/// The tree of the last frame, by id.
 fn tree(vcx: &mut VisualTestContext) -> HashMap<NodeId, Node> {
     vcx.update(|window, _| window.a11y_nodes())
         .into_iter()
         .collect()
 }
 
-/// The words of a node: its label, else its value, else the words of the labels in it,
-/// as a screen reader names a button from its contents.
 fn name(nodes: &HashMap<NodeId, Node>, node: &Node) -> String {
     if let Some(words) = node.label().or(node.value()) {
         return words.trim().to_owned();
@@ -64,12 +51,10 @@ fn name(nodes: &HashMap<NodeId, Node>, node: &Node) -> String {
         .join(" ")
 }
 
-/// The node that has the focus.
 fn focus_id(vcx: &mut VisualTestContext) -> Option<NodeId> {
     vcx.update(|window, _| window.a11y_focus())
 }
 
-/// The focused node: its role and its name.
 fn focused(vcx: &mut VisualTestContext) -> Option<(Role, String)> {
     let nodes = tree(vcx);
     let focus = focus_id(vcx)?;
@@ -77,14 +62,11 @@ fn focused(vcx: &mut VisualTestContext) -> Option<(Role, String)> {
     Some((node.role(), name(&nodes, node)))
 }
 
-/// Presses `key` and draws again.
 fn press(vcx: &mut VisualTestContext, key: &str) {
     vcx.simulate_keystrokes(key);
     settle(vcx);
 }
 
-/// Presses `key` until the focused node is one that `want` takes, at most `most` times.
-/// False if no press reached one.
 fn key_to(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -100,7 +82,6 @@ fn key_to(
     false
 }
 
-/// The ids of the nodes in the node `id`, not the node itself.
 fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     let mut found = Vec::new();
     let mut open: Vec<NodeId> = nodes
@@ -117,8 +98,6 @@ fn inside(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     found
 }
 
-/// Each name that a screen reader speaks as it shows: a named node that is live, or that
-/// is in a live node and does not turn it off.
 fn said(vcx: &mut VisualTestContext) -> Vec<String> {
     fn walk(nodes: &HashMap<NodeId, Node>, id: NodeId, live: bool, out: &mut Vec<String>) {
         let Some(node) = nodes.get(&id) else {
@@ -147,8 +126,6 @@ fn said(vcx: &mut VisualTestContext) -> Vec<String> {
     out
 }
 
-/// Line 305: a row of tabs is one tab stop, and the arrow keys show the tab after and take
-/// the focus with them. Right on Grid shows List, and List has the focus.
 #[test]
 fn right_on_grid_shows_the_list_and_takes_the_focus_to_list() {
     let mut cx = TestAppContext::single();
@@ -176,9 +153,6 @@ fn right_on_grid_shows_the_list_and_takes_the_focus_to_list() {
     );
 }
 
-/// Line 318: after a remove, the focus goes to the row in the place of the removed row,
-/// else to the last row, else to the tab of the list. The remove of the only word of My
-/// Words gives the focus to the tab "My Words".
 #[test]
 fn the_remove_of_the_only_word_gives_the_focus_to_the_tab_my_words() {
     let mut cx = TestAppContext::single();
@@ -227,7 +201,6 @@ fn the_remove_of_the_only_word_gives_the_focus_to_the_tab_my_words() {
     );
 }
 
-/// 2025: Walden finished.
 fn finished_walden() -> ReadingStats {
     ReadingStats {
         range: StatsRange::Year,
@@ -271,8 +244,6 @@ fn finished_walden() -> ReadingStats {
     }
 }
 
-/// Line 344: a screen that opens a book records where it came from, and Back says where it
-/// goes. A book that Stats opened has "Back to Stats".
 #[test]
 fn back_on_a_book_that_stats_opened_says_back_to_stats() {
     let mut cx = TestAppContext::single();
@@ -321,7 +292,6 @@ fn kobo() -> DeviceInfo {
     }
 }
 
-/// A Kobo connected, with Middlemarch on it.
 fn with_kobo(mut fake: Fake) -> Fake {
     fake.devices = vec![kobo()];
     fake.contents = Some(DeviceContents {
@@ -331,7 +301,6 @@ fn with_kobo(mut fake: Fake) -> Fake {
     fake
 }
 
-/// A change of the progress of Middlemarch, from the device.
 fn progress(id: u32) -> SyncRow {
     SyncRow {
         id,
@@ -349,8 +318,6 @@ fn progress(id: u32) -> SyncRow {
     }
 }
 
-/// Line 437: the lines of the sync review hide their drawn texts, so that Orca does not
-/// read each text after the name. No line holds a text node.
 #[test]
 fn the_lines_of_the_sync_review_hold_no_drawn_text() {
     let mut cx = TestAppContext::single();
@@ -402,9 +369,6 @@ fn the_lines_of_the_sync_review_hold_no_drawn_text() {
     }
 }
 
-/// Line 448: no busy status is said before a file chooser; the chooser and the save say
-/// each step. An export format of the Notebook says nothing but the opening of the chooser
-/// while the chooser of the system is open.
 #[test]
 fn an_export_of_the_notebook_says_no_busy_status_before_the_chooser() {
     let mut cx = TestAppContext::single();
@@ -437,8 +401,6 @@ fn an_export_of_the_notebook_says_no_busy_status_before_the_chooser() {
     settle(vcx);
 }
 
-/// Line 491: a tab says where a setting that the reader may look for there is instead. The
-/// tab 3D library says that its sound cues are in Accessibility.
 #[test]
 fn the_tab_3d_library_says_that_its_sound_cues_are_in_accessibility() {
     let mut cx = TestAppContext::single();
@@ -462,7 +424,6 @@ fn the_tab_3d_library_says_that_its_sound_cues_are_in_accessibility() {
     assert!(description.contains("in Accessibility"), "{description:?}");
 }
 
-/// The reader of a chapter of Middlemarch, with the tree for screen readers.
 fn open_middlemarch(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let chapter = chapter(PROSE, 10, vec![]);
     let book = reader_book("Middlemarch", &chapter, 3);
@@ -480,8 +441,6 @@ fn open_middlemarch(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Vis
     panic!("the chapter is not laid out");
 }
 
-/// Line 502: a dialog with the key context `ui::MENU_CONTEXT` alone keeps the arrow keys
-/// of its fields. Up and Down in the field of Go to page keep the focus in the field.
 #[test]
 fn up_and_down_in_go_to_page_keep_the_focus_in_the_field() {
     let mut cx = TestAppContext::single();
@@ -515,9 +474,6 @@ fn facet(value: &str, count: u32) -> FacetValue {
     }
 }
 
-/// Line 542: a list of check boxes in a dialog is one Tab stop: Up and Down move inside it,
-/// and past its ends to the control before or after. The authors of the Filter panel: Up on
-/// the first goes where Shift-Tab goes, and Down on the last goes where Tab goes.
 #[test]
 fn up_on_the_first_check_box_and_down_on_the_last_leave_the_list() {
     let mut cx = TestAppContext::single();
@@ -570,8 +526,6 @@ fn up_on_the_first_check_box_and_down_on_the_last_leave_the_list() {
     );
 }
 
-/// Line 570: Escape and Dismiss close a toast that offers the next step, and the focus goes
-/// back where it was. Return on Dismiss of the toast after a send.
 #[test]
 fn return_on_dismiss_of_the_toast_of_a_send_closes_it_and_gives_the_focus_back() {
     let mut cx = TestAppContext::single();
@@ -604,8 +558,6 @@ fn return_on_dismiss_of_the_toast_of_a_send_closes_it_and_gives_the_focus_back()
     assert_eq!(after, before, "the focus goes back where it was");
 }
 
-/// Line 572: the highlights of a book are reachable from the reader with ⇧⌘H, and F1 names
-/// the key.
 #[test]
 fn f1_in_the_reader_names_the_key_of_the_highlights() {
     let mut cx = TestAppContext::single();
@@ -624,7 +576,6 @@ fn f1_in_the_reader_names_the_key_of_the_highlights() {
     );
 }
 
-/// Line 432: a switch of the library closes an open menu.
 #[test]
 fn a_switch_of_the_library_closes_an_open_menu() {
     let mut cx = TestAppContext::single();
@@ -657,10 +608,6 @@ fn a_switch_of_the_library_closes_an_open_menu() {
     );
 }
 
-/// A key that opens a sheet moves the focus once. After Tab to a book of the library, ⌘E
-/// moved the focus three times: to the window, to "Continue reading" of the page of the
-/// book, and then to the field "Title" of Edit details. The focus goes from the book
-/// straight to "Title".
 #[test]
 fn command_e_on_a_book_of_the_library_moves_the_focus_once() {
     let mut cx = TestAppContext::single();

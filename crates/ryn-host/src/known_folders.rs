@@ -1,5 +1,3 @@
-//! The Known Folders of Windows (`SHGetKnownFolderPath`).
-
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -21,12 +19,10 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
     }
 }
 
-/// `%LOCALAPPDATA%` of the user: the app folders of Readwyn.
 pub fn local_app_data() -> Option<PathBuf> {
     known_folder(&FOLDERID_LocalAppData)
 }
 
-/// The profile folder of the user (`C:\Users\<name>`).
 pub fn profile() -> Option<PathBuf> {
     known_folder(&FOLDERID_Profile)
 }

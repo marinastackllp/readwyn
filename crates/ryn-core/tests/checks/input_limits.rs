@@ -1,7 +1,3 @@
-//! The limits on what a client or a device gives to the library, through the Backend
-//! API: the length of a review, of a shelf name, and of the chapter
-//! of a reading position, and the device collections that cannot be library shelves.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -17,7 +13,6 @@ const DUNE: BookId = BookId(1);
 const PIRANESI: BookId = BookId(7);
 const DUNE_PATH: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 
-/// The longest chapter of a reading position: the longest name in a ZIP archive.
 const MAX_POSITION_CHAPTER: usize = 65_535;
 
 #[test]
@@ -148,7 +143,6 @@ fn a_collection_that_cannot_be_a_shelf_does_not_stop_the_sync() {
         &[
             "Sci-fi".to_owned(),
             "c".repeat(MAX_SHELF_NAME + 1),
-            // An exclusive shelf is a status, not a shelf.
             "read".to_owned(),
         ],
     );

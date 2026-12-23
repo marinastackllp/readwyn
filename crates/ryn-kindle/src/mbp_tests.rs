@@ -1,6 +1,5 @@
 use super::*;
 
-/// An annotation header of the form of the Kindle's own, with `position`.
 fn ebar(position: u32, kind: u32, size: usize) -> Vec<u8> {
     let mut c = vec![0u8; size];
     c[0..4].copy_from_slice(b"EBAR");
@@ -19,8 +18,6 @@ fn words(values: &[u32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_be_bytes()).collect()
 }
 
-/// An `.mbp` file of these records (tag, content, unique ID), in the layout of the
-/// Kindle's files: the record list, 2 zero bytes, then the records.
 pub fn file(name: &str, records: &[(&[u8; 4], Vec<u8>, u32)], date: u32) -> Vec<u8> {
     let mut out = vec![0u8; 0x4E];
     out[..name.len()].copy_from_slice(name.as_bytes());
@@ -44,16 +41,12 @@ pub fn file(name: &str, records: &[(&[u8; 4], Vec<u8>, u32)], date: u32) -> Vec<
     out
 }
 
-/// The `BPAR` content of the Kindle's files: the last-read position and the ID of the
-/// annotation header of the last reading.
 pub fn bpar(last_read: u32, header_id: u32) -> Vec<u8> {
     let mut c = words(&[0xFFFF_FFFF, last_read, 7, header_id, 0xFFFF_FFFF, 0x7F]);
     c.resize(56, 0);
     c
 }
 
-/// A file with the last reading only, as the Kindle writes it for a book without
-/// annotations.
 pub fn last_read_only(position: u32, date: u32) -> Vec<u8> {
     file(
         "Dune_PAR",
@@ -82,8 +75,6 @@ fn highlights_and_notes_take_their_range_from_their_bkmk_records() {
             (b"BPAR", bpar(20_000, 9), 0),
             (b"DATA", ebar(24_000, 1, 144), 1),
             (b"DATA", text("Fear is the mind-killer."), 2),
-            // A note in the form of the Kindle's user's guide: a header, an empty
-            // record, the header again, an empty record, and the text.
             (b"DATA", ebar(37_118, 4, 144), 3),
             (b"DATA", Vec::new(), 4),
             (b"DATA", ebar(37_118, 4, 144), 5),
@@ -92,9 +83,7 @@ fn highlights_and_notes_take_their_range_from_their_bkmk_records() {
             (b"DATA", ebar(20_000, 2, 88), 9),
             (b"BKMK", words(&[23_946, 23_970, 24_000]), 10),
             (b"BKMK", words(&[37_132, 37_272, 37_118]), 11),
-            // A second record of the same position does not move it again.
             (b"BKMK", words(&[37_265, 37_272, 37_118]), 12),
-            // The marker of the last reading.
             (b"BKMK", words(&[20_000, 20_000, 20_000]), 13),
         ],
         1_600_000_000,
@@ -127,7 +116,6 @@ fn a_damaged_or_foreign_file_reads_what_it_can() {
     assert_eq!(read(b"not an mbp file"), None);
     let mut data = last_read_only(500, 1);
     data.truncate(data.len() - 10);
-    // The header record runs past the end: the last reading stays.
     assert_eq!(read(&data).unwrap().last_read, Some(500));
 }
 

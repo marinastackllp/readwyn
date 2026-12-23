@@ -1,10 +1,3 @@
-//! The import from calibre: the sheet "Import from calibre" (`Import.dc.html`,
-//! `ImportIntoLibrary.dc.html` for a library that has books, and `ImportSandbox.dc.html`
-//! for the App Sandbox build, where the user picks the folder first), and the watch of the
-//! jobs that runs while an import runs (`ImportProgress.dc.html`). The backend scans the
-//! folder, compares its books with a library that has books, and runs the import as a job;
-//! the window shows what the job says.
-
 use std::ops::Range;
 
 use gpui::{ElementId, ScrollStrategy, UniformListScrollHandle, uniform_list};
@@ -17,18 +10,11 @@ use crate::window::prelude::*;
 pub const IMPORT_CONTEXT: &str = "ImportSheet";
 
 const SHEET_WIDTH: f32 = 600.0;
-/// The space above the sheet (`.scrim` padding).
 const SHEET_TOP: f32 = 52.0;
-/// How long the live status says that the window shows the library of a started import.
 const IMPORT_SAID_FOR: std::time::Duration = std::time::Duration::from_secs(5);
-/// The height of an item of the list of books (`.books .bk` and `.books .hd`).
 const BOOK_ROW_HEIGHT: f32 = 50.0;
-/// The items that the list of books shows without a scroll: its `max-height` of 350 px.
 const BOOK_ROWS_SHOWN: usize = 7;
 
-/// What comes over from calibre (`.keep`), in the order of the board: left column first.
-/// In a library that has books, the books get new IDs (`new_ids`), so the identifiers come
-/// over without the book IDs (`ImportIntoLibrary.dc.html`).
 fn keep_list(new_ids: bool) -> [&'static str; 7] {
     [
         ryn_text::text!("import-keep-details"),
@@ -49,30 +35,19 @@ pub(crate) struct ImportSheet {
     form: ImportForm,
     name: Entity<TextInput>,
     focus: FocusHandle,
-    /// The sheet takes the keyboard focus once it knows whether "Import into" is a choice:
-    /// on the chosen choice of "Import into", else on the name of the new library. A focus
-    /// on the name field inside the choice makes Orca say "Import into panel. selected"
+    /// A focus on the name field inside the choice makes Orca say "Import into panel. selected"
     /// without the choice.
     focus_now: bool,
-    /// The choices of "Import into": one tab stop, on the chosen choice. The arrow keys
-    /// choose the next or the previous one.
     choice_focus: FocusHandle,
-    /// The name that the last scan gave the new library, if it changed the name: the
-    /// status of the scan says it. The name changed in silence.
     renamed: Option<String>,
-    /// The scroll of the list of books.
     books: UniformListScrollHandle,
 }
 
-/// An item of the list of books: a book of [`ImportForm::rows`], or the heading of the
-/// books that the library has.
 enum BookItem {
     Book(ImportRow),
     Have { library: String, count: usize },
 }
 
-/// The items of the list of books: the books that the library does not have, the heading,
-/// then the books that it has.
 fn book_items(form: &ImportForm) -> Vec<BookItem> {
     let rows = form.rows();
     let have = rows.iter().filter(|r| r.have).count();
@@ -94,11 +69,6 @@ fn book_items(form: &ImportForm) -> Vec<BookItem> {
 }
 
 impl LibraryWindow {
-    /// Opens the sheet on the calibre library at `source`, or at the default location.
-    /// In the App Sandbox without a source, the sheet waits for the user to pick the
-    /// folder. "Import from calibre…" opens it from the menu of the arrow of "Add books" in
-    /// the toolbar of the library, the library switcher, Settings › Libraries, the welcome
-    /// page, and the menu File.
     pub(crate) fn open_import(&mut self, source: Option<PathBuf>, cx: &mut Context<Self>) {
         if !self.state.is_admin() {
             return;
@@ -116,7 +86,6 @@ impl LibraryWindow {
         });
         cx.subscribe(&name, |this, _, event: &InputEvent, cx| match event {
             InputEvent::Submitted(_) => this.start_import(cx),
-            // "Import" is off while the name is the name of another library.
             InputEvent::Changed(_) => cx.notify(),
         })
         .detach();
@@ -162,7 +131,6 @@ impl LibraryWindow {
                         if let Some(name) = &sheet.renamed {
                             sheet.name.update(cx, |input, cx| input.set_text(name, cx));
                         }
-                        // The new books of the scan are compared with the chosen library.
                         view.compare_import_books(cx);
                     }
                     ScanApplied::Failed => {}
@@ -172,7 +140,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Loads the libraries of "Import into" with their numbers of books.
     fn count_import_libraries(&mut self, cx: &mut Context<Self>) {
         let libraries = self.state.import_libraries_request();
         self.call(
@@ -189,8 +156,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Compares the books of the scan with the library of the import, if the sheet lists
-    /// the books (`ImportIntoLibrary.dc.html`).
     fn compare_import_books(&mut self, cx: &mut Context<Self>) {
         let Some(sheet) = &mut self.import else {
             return;
@@ -217,8 +182,6 @@ impl LibraryWindow {
         );
     }
 
-    /// "Choose…": the folder chooser of the system opens at the default calibre library
-    /// location, and the user selects another calibre library folder.
     pub(crate) fn choose_import_folder(&mut self, cx: &mut Context<Self>) {
         if let Some(sheet) = &mut self.import {
             sheet.form.left_for_chooser = true;
@@ -238,8 +201,6 @@ impl LibraryWindow {
             };
             let Some(folder) = folders.pop() else { return };
             let _ = this.update(cx, |view, cx| {
-                // In the App Sandbox, the app keeps access to the folder that the user
-                // selected.
                 let remember = folder.clone();
                 view.call(
                     None,
@@ -266,7 +227,6 @@ impl LibraryWindow {
         }
     }
 
-    /// "Import into": `None` for a new library.
     fn set_import_into(&mut self, into: Option<LibraryId>, cx: &mut Context<Self>) {
         let Some(sheet) = &mut self.import else {
             return;
@@ -280,7 +240,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// A click on a book of the list ticks or clears it.
     fn toggle_import_book(&mut self, book: BookId, cx: &mut Context<Self>) {
         if let Some(sheet) = &mut self.import {
             sheet.form.toggle(book);
@@ -299,7 +258,6 @@ impl LibraryWindow {
         let Some(request) = sheet.form.start_request(&typed) else {
             return;
         };
-        // The window shows the library of the import.
         let stays = matches!(&request.into, ImportInto::Library(library)
             if !self.state.is_other_library(library));
         if !stays && self.asks_before_switch(cx) {
@@ -312,9 +270,8 @@ impl LibraryWindow {
             |view, job: Job, cx| {
                 view.import = None;
                 view.focus.focus_window = true;
-                // The import sheet can open over a sheet of the library that shows (from the
-                // menu File, or from Settings). Over the library of the import, "Delete
-                // shelf" or "Save" of that sheet would act on the wrong library.
+                // The import can start over a sheet of the library that shows. Over the new
+                // library, "Delete shelf" or "Save" of that sheet would act on the wrong library.
                 if view.library().as_ref() != Some(&job.library) {
                     view.close_library_sheets(cx);
                 }
@@ -329,10 +286,8 @@ impl LibraryWindow {
         );
     }
 
-    /// A live status of the window says `words` for a few seconds: the import started, and
-    /// the window shows the library that the books go into. The status goes after the
-    /// pause, so a later import that switches the library is a new status, which a screen
-    /// reader says.
+    /// The status goes after the pause, so that a screen reader says the same words again at a
+    /// later import.
     fn say_import_library(&mut self, words: &'static str, cx: &mut Context<Self>) {
         self.desk.announcement = Some(words);
         cx.notify();
@@ -348,7 +303,6 @@ impl LibraryWindow {
         .detach();
     }
 
-    /// "Stop import": the import stops after the current book.
     pub(crate) fn stop_job(&mut self, job: JobId, cx: &mut Context<Self>) {
         self.call(
             None,
@@ -358,9 +312,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Checks the jobs at the wait of [`ryn_view::import::jobs_wait`]. While the app is
-    /// hidden, the check waits; when the app shows again, it runs at once
-    /// (`crate::presence`).
     pub(crate) fn watch_jobs(&self, cx: &mut Context<Self>) -> Task<()> {
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
@@ -389,9 +340,6 @@ impl LibraryWindow {
         })
     }
 
-    /// Takes what the jobs watch or a quit (`window::quit`) found. A finished import shows
-    /// its toast and the libraries load again; while books arrive, the library loads its
-    /// books again. Returns true while an import runs.
     pub(crate) fn jobs_found(
         &mut self,
         found: JobsFound,
@@ -415,24 +363,17 @@ impl LibraryWindow {
         applied.running
     }
 
-    /// The sheet "Import from calibre" over the window (`.scrim` and `.sheet`).
     pub(crate) fn render_import(
         &mut self,
         t: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        // The first focus waits for the libraries of "Import into", which decide whether
-        // "Import into" is a choice, and for the answer of the scan, which
-        // gives the time that the dialog says (`ImportForm::takes_first_focus`).
         if let Some(sheet) = &mut self.import
             && sheet.focus_now
             && sheet.form.takes_first_focus()
         {
             sheet.focus_now = false;
-            // In the App Sandbox the sheet waits for a folder, and "Import into" is not
-            // there yet: the sheet itself takes the focus. With one target, the name of the
-            // new library takes it: there is no choice to make.
             if sheet.form.waits_for_folder() {
                 window.focus(&sheet.focus);
             } else if sheet.form.offers_a_choice() {
@@ -443,9 +384,8 @@ impl LibraryWindow {
         }
         let sheet = self.import.as_ref()?;
         let colors = &t.colors;
-        // The dialog says its title and its line as its name and its description, and the
-        // head is not read again. Otherwise Orca reads the whole sheet as one run when it
-        // opens.
+        // The dialog says the title and the subtitle. If the head is not hidden, Orca reads the
+        // whole sheet as one run when it opens.
         let head = sheet::head(
             t,
             ryn_text::text!("import-title"),
@@ -470,27 +410,21 @@ impl LibraryWindow {
                 ryn_text::text!("import-keep-using"),
             ),
         };
-        // What comes over and the notice under it are one text for a screen reader, in
-        // sentences: "What comes over: Book files and covers, …, MOBI, AZW3 and PDF
-        // converted to EPUB 3. The time shows after you choose the library. You can keep
-        // using …". Orca reads the loose texts of a dialog when it opens: as loose texts,
-        // the items and the notice are one run without a pause or a lead-in. The notice itself
-        // is hidden.
+        // Orca reads the loose texts of a dialog as one run without a pause, so these texts are one
+        // label in sentences.
         let spoken = ryn_text::text!(
             "import-sheet-spoken",
             keeps = ryn_view::import::keeps_spoken(&list),
             time = title.as_str(),
             using = text
         );
-        // After the folder chooser, the list is no text of the dialog: Orca presented the
-        // dialog again when the window was active again, and said the whole list before the
-        // focused control (`ImportForm::left_for_chooser`).
+        // After the folder chooser, Orca presents the dialog again and would say the whole list
+        // before the focused control.
         let keeps_a11y = if sheet.form.left_for_chooser {
             gpui::A11y::hidden()
         } else {
             gpui::A11y::labeled(gpui::Role::Label, spoken).plain()
         };
-        // `.keep`: two columns of the same width with a 20 px gap, and 6 px between the rows.
         let mut keeps = div().a11y(keeps_a11y).flex().flex_col().gap(px(6.));
         for (row, pair) in list.chunks(2).enumerate() {
             let mut line = div().a11y_hidden().flex().gap(px(20.));
@@ -506,12 +440,10 @@ impl LibraryWindow {
                         .gap(px(8.))
                         .text_size(px(13.))
                         .child(icon(Icon::Check, 13., c(colors.positive)))
-                        // A longer item wraps inside its column.
                         .child(div().flex_1().min_w_0().child(*keep)),
                 );
             }
             if pair.len() == 1 {
-                // The last row of an odd list keeps its item in the first column.
                 line = line.child(div().flex_1().min_w_0());
             }
             keeps = keeps.child(line);
@@ -577,9 +509,8 @@ impl LibraryWindow {
         let viewport = window.viewport_size();
         let width = sheet::width(window, SHEET_WIDTH);
         let height = f32::from(viewport.height) - SHEET_TOP - 24.;
-        // Until the first focus, the dialog is no tab trap. Otherwise the trap gives the
-        // focus to the name field in the first frame, before the scan answers, and Orca
-        // says the dialog without the time.
+        // Until the first focus, the dialog is no tab trap: the trap would focus the name field in
+        // the first frame, and Orca would say the dialog without the time.
         let dialog = if sheet.focus_now {
             sheet::waiting_panel(t, "import-sheet", || "import-sheet".into(), width)
         } else {
@@ -610,8 +541,6 @@ impl LibraryWindow {
         let colors = &t.colors;
         if sheet.form.waits_for_folder() {
             let home = std::env::var_os("HOME").map(PathBuf::from);
-            // The path is one unit in the note: a line does not break between "~" and
-            // "/" (`ryn_api::text_units::unbroken`).
             let default = ryn_api::text_units::unbroken(&home_relative(
                 &sheet.form.default_source,
                 home.as_deref(),
@@ -668,7 +597,6 @@ impl LibraryWindow {
                 ui::button("import-choose", Kind::Normal)
                     .label(ryn_text::text!("import-choose"))
                     .build(t)
-                    // The folder is no tab stop: the button says it.
                     .a11y(
                         gpui::A11y::labeled(
                             gpui::Role::Button,
@@ -712,9 +640,6 @@ impl LibraryWindow {
                     .child(library::scan_line(scan))
             })
         };
-        // A screen reader hears the end of the scan: what it found, and in which folder.
-        // The line shows no folder, and nothing else says it. Each line is a node of
-        // its own, so each is spoken as it shows; the text in it is not spoken again.
         let said = if sheet.form.scanning.is_some() {
             Some(ryn_text::text!("import-reading").to_owned())
         } else if let Some(error) = &sheet.form.error {
@@ -726,8 +651,6 @@ impl LibraryWindow {
                     line = library::scan_line(scan),
                     folder = path.as_str()
                 );
-                // A new folder can give the new library another name: the status says it,
-                // so that the name does not change in silence.
                 match &sheet.renamed {
                     Some(name) => ryn_text::text!(
                         "import-scan-renamed-spoken",
@@ -738,16 +661,13 @@ impl LibraryWindow {
                 }
             })
         };
-        // The line "Reading the library…" is not live: it shows with the sheet, and as a
-        // live line Orca says it before the name of the dialog. The end of the
-        // scan is live, and says what the scan found.
+        // "Reading the library…" shows with the sheet: as a live line, Orca says it before the name
+        // of the dialog.
         let live = if sheet.form.scanning.is_some() {
             gpui::Live::Off
         } else {
             gpui::Live::Polite
         };
-        // The status says the line, and the line is hidden from a screen reader: the
-        // dialog read it again, so "Found 8 books, 43 KB" was said twice.
         let was = was.map(|was| {
             let said = said.unwrap_or_default();
             div()
@@ -769,9 +689,6 @@ impl LibraryWindow {
         let name_focus = sheet.name.focus_handle(cx);
         let focused = name_focus.is_focused(window);
         if !sheet.form.offers_a_choice() {
-            // One target, a new library: the row is drawn as the choice of the board, and
-            // is a group named "Import into a new library" around the field of the name,
-            // not a radio group of one radio button.
             return div().flex().flex_col().child(
                 option(t, "import-into-new", true)
                     .a11y(gpui::A11y::labeled(
@@ -798,13 +715,9 @@ impl LibraryWindow {
                     ),
             );
         }
-        // A new library, or a library of the server.
         let choices = sheet.form.libraries.len() + 1;
-        // The choices are a radio group "Import into": a screen reader hears each choice
-        // and which is on. The group is one tab stop, on the chosen choice, and the arrow
-        // keys choose the next or the previous one. The row of a new library holds
-        // its name field, which Tab reaches after the row. Each choice says its place in its
-        // description: Orca 46 says the place of a radio button only on Where Am I.
+        // The description says the place too: Orca 46 says the place of a radio button only on
+        // Where Am I.
         let place = |index: usize| {
             ryn_text::text!("import-into-place-spoken", index = index, count = choices)
         };
@@ -873,7 +786,6 @@ impl LibraryWindow {
             new,
             &sheet.choice_focus,
         ));
-        // Each library of the server, the current library first, with its books.
         for (index, (library, books)) in sheet.form.libraries.iter().enumerate() {
             let on = sheet.form.into.as_ref() == Some(&library.id);
             let line = if *books == 0 {
@@ -881,7 +793,6 @@ impl LibraryWindow {
             } else {
                 ryn_view::format::books_text((*books).into())
             };
-            // The choice says its library and its books: "Travel, empty", "Home, 412 books".
             let spoken = if *books == 0 {
                 ryn_text::text!("import-into-empty-spoken", name = library.name.as_str())
             } else {
@@ -902,8 +813,7 @@ impl LibraryWindow {
                             .description(place(index + 2)),
                     )
                     .child(
-                        // The rest of the row: a width from its text alone can stay at
-                        // the width of one letter.
+                        // A width from the text alone can stay at the width of one letter.
                         div()
                             .flex()
                             .flex_col()
@@ -922,15 +832,10 @@ impl LibraryWindow {
         group
     }
 
-    /// The form of the open sheet "Import from calibre", for a test: the test backend has
-    /// no library to offer.
     pub fn import_form_mut(&mut self) -> Option<&mut ImportForm> {
         self.import.as_mut().map(|s| &mut s.form)
     }
 
-    /// The field "Books" of a library that has books (`ImportIntoLibrary.dc.html`): the
-    /// books that the library does not have first, highlighted and ticked, then the books
-    /// that it has, under their heading, not ticked. A click on a book ticks or clears it.
     fn import_books(&self, t: &Theme, sheet: &ImportSheet, cx: &mut Context<Self>) -> Div {
         let colors = &t.colors;
         let library = sheet.form.into_name().unwrap_or_default().to_owned();
@@ -984,7 +889,6 @@ impl LibraryWindow {
     }
 }
 
-/// An item of the list of books (`.books .bk` and `.books .hd`): 50 px high.
 fn book_item(
     t: &Theme,
     index: usize,
@@ -1014,8 +918,6 @@ fn book_item(
             div()
                 .id(("import-book", index))
                 .debug_selector(move || format!("import-book {index}"))
-                // The row is a check box for a screen reader: its title, its authors, and its
-                // tick. The drawn check and the texts are hidden from it.
                 .a11y(
                     gpui::A11y::labeled(gpui::Role::CheckBox, row.title.clone())
                         .description(row.authors.clone())
@@ -1062,8 +964,6 @@ fn book_item(
     }
 }
 
-/// A field of the sheet (`.fld`) with its label (`.lbl`). With `named`, the control under
-/// the label says it as its name, and the label is hidden from a screen reader.
 fn field(t: &Theme, label: &str, named: bool) -> Div {
     let label = ui::lbl(t, label, false);
     div()
@@ -1073,8 +973,6 @@ fn field(t: &Theme, label: &str, named: bool) -> Div {
         .child(if named { label.a11y_hidden() } else { label })
 }
 
-/// A choice of "Import into" (`.opt`): the radio, then its text. The row is the radio
-/// button for a screen reader: the drawn radio is hidden from it.
 fn option(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     sheet::option_shell(id).child(ui::radio(t, on).a11y_hidden())
 }

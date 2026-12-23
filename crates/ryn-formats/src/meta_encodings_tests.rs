@@ -1,6 +1,3 @@
-//! The encodings of a text file: UTF-16 without a byte order mark, a declared
-//! Windows-1251, invalid bytes beside valid UTF-8, and the byte order mark of UTF-32.
-
 use super::*;
 
 fn utf16le(text: &str) -> Vec<u8> {
@@ -40,9 +37,7 @@ fn the_byte_order_mark_of_utf32_is_not_the_mark_of_utf16() {
     let mut big = b"\0\0\xFE\xFF".to_vec();
     big.extend(utf32(text, true));
     assert_eq!(decode_text_file(&big), text);
-    // Without a mark, the `<?` of the declaration gives the form.
     assert_eq!(decode_text_file(&utf32(text, false)), text);
-    // UTF-16 with its mark stays UTF-16.
     let mut sixteen = b"\xFF\xFE".to_vec();
     sixteen.extend(utf16le("ab"));
     assert_eq!(decode_text_file(&sixteen), "ab");
@@ -54,7 +49,6 @@ fn a_declared_encoding_is_followed() {
     chapter.extend_from_slice(b"\xCF\xF0\xE8\xE2\xE5\xF2 \xEC\xE8\xF0");
     chapter.extend_from_slice(b"</p></body></html>");
     assert!(decode_text_file(&chapter).contains("<p>Привет мир</p>"));
-    // A charset of a `meta` element, without an XML declaration.
     let mut html = b"<html><head><meta charset='koi8-r'></head><body>".to_vec();
     html.extend_from_slice(b"\xF0\xD2\xC9\xD7\xC5\xD4");
     assert!(decode_text_file(&html).ends_with("<body>Привет"));
@@ -71,7 +65,6 @@ fn invalid_bytes_beside_valid_utf8_become_replacement_characters_only() {
         "{text}"
     );
     assert!(text.contains("Café \u{FFFD}"), "{text}");
-    // Without a declaration too.
     let mut bare = "Zoë ".as_bytes().to_vec();
     bare.push(0x80);
     assert_eq!(decode_text_file(&bare), "Zoë \u{FFFD}");
@@ -90,4 +83,40 @@ fn a_text_in_utf16_is_no_binary_document() {
     assert!(!is_binary_document(&utf16le(PACKAGE)));
     assert!(is_binary_document(b"BOOKMOBI\0\0\0\x01 and more"));
     assert!(!is_binary_document(b"<html><body>text</body></html>"));
+}
+
+#[test]
+fn a_text_that_goes_out_in_utf8_declares_it() {
+    let html = |encoding: &str| {
+        format!(
+            "<?xml version='1.0' encoding='{encoding}'?><html><head><meta charset=\"{encoding}\"/>\
+             </head><body><p>charset=koi8-r</p></body></html>"
+        )
+    };
+    assert_eq!(declare_utf8(&html("windows-1251")), html("utf-8"));
+    assert_eq!(declare_utf8(&html("UTF-8")), html("UTF-8"));
+    assert_eq!(
+        declare_utf8("@charset \"iso-8859-1\"; p { color: red; }"),
+        "@charset \"utf-8\"; p { color: red; }"
+    );
+    assert_eq!(declare_utf8("p { color: red; }"), "p { color: red; }");
+}
+
+#[test]
+fn many_meta_elements_get_their_declaration_in_time() {
+    let count = 3 << 16;
+    let html = "<meta charset=a>".repeat(count);
+    let budget = std::time::Duration::from_secs(3);
+    let out = ryn_test_rules::cpu::within(budget, "declare_utf8", move || declare_utf8(&html));
+    assert_eq!(out, "<meta charset=utf-8>".repeat(count));
+}
+
+#[test]
+fn declarations_inside_each_other_do_not_stop_the_change() {
+    assert_eq!(
+        declare_utf8("@charset \"<meta charset=koi8-r>\";"),
+        "@charset \"utf-8\";"
+    );
+    let late = "<?xml <meta charset=koi8-r> encoding='koi8-r'<p>é";
+    assert!(declare_utf8(late).ends_with("<p>é"));
 }

@@ -1,5 +1,3 @@
-//! Converts one file: `cargo run -p ryn-convert --example convert -- IN OUT`.
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (input, output) = (&args[1], &args[2]);

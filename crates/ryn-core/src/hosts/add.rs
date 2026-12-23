@@ -1,7 +1,3 @@
-//! The glue of `ryn-add`: `impl AddHost for Core`, the work of an import as a variant of
-//! `jobs::Work`, and `Core::as_add`, the way of the modules of `ryn-core` to "Add books" and to
-//! the import from calibre (`ryn_add`).
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -127,8 +123,6 @@ impl AddHost for Core {
     }
 }
 
-/// The work of an import as the variant of the same name of `jobs::Work`, so a handed import
-/// keeps its format (`hosts/jobs.rs`).
 impl From<ImportWork> for Work {
     fn from(work: ImportWork) -> Work {
         match work {
@@ -138,13 +132,11 @@ impl From<ImportWork> for Work {
 }
 
 impl Core {
-    /// `Core` as the host of `ryn-add`.
     pub(crate) fn as_add(&self) -> &dyn AddHost {
         self
     }
 }
 
-/// "Add books" reports its progress through `BookCalls::add_progress` of the core.
 #[cfg(test)]
 #[path = "add_progress_tests.rs"]
 mod progress_tests;

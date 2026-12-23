@@ -1,6 +1,3 @@
-//! The checks of this crate: fuzz regressions, security proofs, and mutation gaps. One
-//! binary for the crate, so that it links once.
-
 mod debug_texts_hide_secrets;
 mod goodreads_credentials_errors_and_reviews;
 mod goodreads_nested_auth_user_response;

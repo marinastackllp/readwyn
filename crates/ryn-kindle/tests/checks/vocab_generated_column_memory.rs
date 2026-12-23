@@ -15,7 +15,6 @@ fn scratch(test: &str) -> PathBuf {
     dir
 }
 
-/// The longest word that a real Vocabulary Builder can hold is far below this.
 const MAX_WORD: usize = 1 << 20;
 
 #[test]
@@ -53,7 +52,6 @@ fn sec_vocab_generated_column_does_not_amplify_memory() {
 
     let device = KindleDevice::at(&mount).expect("the folder is a Kindle");
     match device.read_words() {
-        // A safe reader refuses the database or the row.
         Err(_) | Ok(None) => {}
         Ok(Some(words)) => {
             for w in &words {

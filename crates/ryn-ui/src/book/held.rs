@@ -1,33 +1,19 @@
-//! The page of a book that a key on a book of the library opened only to hold a menu or a
-//! sheet ([`Held`]): `impl LibraryWindow` methods.
-
 use crate::window::prelude::*;
 
-/// A page that a key on a book of the library opened only to hold a menu or a sheet (the
-/// Menu key, ⌘E). ⌘E shows the page and its sheet in one frame
-/// ([`crate::book::screen::BookScreen::edit_waiting`]). When that menu or sheet closes, the
-/// library shows again, and the book has the focus: the focus fell to the first action of a
-/// page that the user never asked for, and nothing said that a page had opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Held {
     #[default]
     No,
-    /// The menu or the sheet opens once the first action of the page has the focus.
     Waiting,
-    /// The menu or the sheet shows.
     Open,
 }
 
 impl LibraryWindow {
-    /// A page that holds a menu or a sheet for a book of the library ([`Held`]): once that
-    /// menu or sheet has shown and the focus is back on the page, the library shows again
-    /// with the focus on the book.
     pub(super) fn watch_held(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.book.held == Held::No {
             return;
         }
         if self.reader.is_some() {
-            // "Read privately" opened the book: the page stays when the reader closes.
             self.book.held = Held::No;
             return;
         }
@@ -56,11 +42,8 @@ impl LibraryWindow {
         }
     }
 
-    /// ⌘E on a book of the library ([`crate::book::screen::BookScreen::edit_waiting`]): once
-    /// the detail of the book is loaded, its page shows and holds the sheet "Edit details",
-    /// in one frame. The focus goes from the book straight to the field Title. The page
-    /// showed first, and the focus went to the window and to the first action of the page
-    /// before the sheet took it: a screen reader said three moves for one key.
+    /// The page and its sheet show in one frame. Otherwise the focus visits the window and the
+    /// first action of the page, and a screen reader says three moves for one key.
     pub(crate) fn open_held_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(book) = self.book.edit_waiting else {
             return;
@@ -78,10 +61,7 @@ impl LibraryWindow {
         self.open_edit_of(&detail, window, cx);
     }
 
-    /// The menu or the sheet of a page that holds it for a book of the library
-    /// ([`Held::Open`]) closes: the library shows again in this frame, with the focus on the
-    /// book, so that the focus never visits the first action of the page. Returns false if
-    /// the page holds nothing: it stays.
+    /// Leaves the page in this frame, so that the focus never visits its first action.
     pub(crate) fn leave_held_page(&mut self, cx: &mut Context<Self>) -> bool {
         if self.book.held != Held::Open || self.reader.is_some() {
             return false;

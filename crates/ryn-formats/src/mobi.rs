@@ -1,9 +1,3 @@
-//! Reads MOBI (Mobipocket) files and plain PalmDOC files.
-//!
-//! Layout: a PalmDB header (78 bytes) and a record list. Record 0 holds the PalmDOC
-//! header (16 bytes), the MOBI header, the EXTH metadata block, and the full name. The
-//! text records follow record 0. Image records start at the first image index.
-
 use std::path::Path;
 
 use ryn_parse::bytes::be_u32;
@@ -30,15 +24,10 @@ pub fn extract_text(path: &Path) -> Result<String, FormatError> {
     Ok(html_to_text(&html))
 }
 
-/// The bytes of the text of the MOBI or PalmDOC book `data`, decompressed, not decoded:
-/// the text records of record 0 to the end-of-file record, without their trailing
-/// entries, cut at the text length of record 0.
 pub fn text_bytes(data: &[u8]) -> Result<Vec<u8>, FormatError> {
     Mobi::parse(data)?.raw_text()
 }
 
-/// The markup of the text of a MOBI book, decompressed and decoded, before
-/// [`extract_text`] takes the markup out: what a reader of the file gets.
 pub fn extract_markup(path: &Path) -> Result<String, FormatError> {
     let data = std::fs::read(path)?;
     let mobi = Mobi::parse(&data)?;
@@ -135,8 +124,6 @@ impl<'a> Mobi<'a> {
         Ok(meta)
     }
 
-    /// Returns the cover: the image at EXTH 201 (cover offset), else at EXTH 202
-    /// (thumbnail offset), counted from the first image record.
     fn cover(&self) -> Option<Cover> {
         let first_image = self.header.mobi.as_ref()?.first_image;
         if first_image == NO_INDEX {
@@ -148,8 +135,6 @@ impl<'a> Mobi<'a> {
                 return None;
             }
             let index = first_image.checked_add(offset)? as usize;
-            // An image that does not read, or that claims more pixels than a cover may
-            // have, is no cover: the book shows the placeholder.
             checked_cover(self.pdb.record(index)?.to_vec())
         })
     }
@@ -206,18 +191,6 @@ impl<'a> Mobi<'a> {
     }
 }
 
-/// Decompresses one PalmDOC (LZ77) text record.
-///
-/// Each input byte is one of these:
-/// - `0x00` or `0x09..=0x7F`: the byte itself.
-/// - `0x01..=0x08`: a count of literal bytes that follow.
-/// - `0x80..=0xBF`: the first of two bytes. The low 14 bits of the pair hold a
-///   distance back into the output (11 bits) and a length minus 3 (3 bits).
-/// - `0xC0..=0xFF`: a space, then the byte XOR `0x80`.
-///
-/// A record that gives more than [`MAX_RECORD_OUTPUT`] bytes is an error: a record of a
-/// real book gives at most its record size, and a crafted record of back references can
-/// give 5 bytes for each byte of the file.
 pub fn palmdoc_decompress(input: &[u8]) -> Result<Vec<u8>, FormatError> {
     // Not UI text: an error of the reader of the file format, for developers.
     let truncated = || FormatError::Malformed("truncated PalmDOC data".into());
@@ -257,7 +230,6 @@ pub fn palmdoc_decompress(input: &[u8]) -> Result<Vec<u8>, FormatError> {
             }
             _ => out.push(b),
         }
-        // One step writes at most 10 bytes, so the output never grows far past the limit.
         if out.len() > MAX_RECORD_OUTPUT {
             return Err(FormatError::Malformed(
                 // Not UI text: an error of the reader of the file format, for developers.
@@ -268,15 +240,10 @@ pub fn palmdoc_decompress(input: &[u8]) -> Result<Vec<u8>, FormatError> {
     Ok(out)
 }
 
-/// Returns the total size of the trailing entries at the end of a text record.
-/// `flags` is the extra data flags field of the MOBI header. Returns `None` if the
-/// entries do not fit in the record.
-///
-/// Bits 1 to 15 each mark an entry whose size (including the size bytes) is written at
-/// its end, backward: 7 bits per byte, and the byte with the high bit set comes first.
-/// The entry of the highest bit is last in the record. Bit 0 marks the multibyte
-/// entry, which is innermost: its last byte holds the count of its bytes minus 1 in the
-/// low two bits.
+/// The size of an entry, with its size bytes, stands at its end, backward: 7 bits per byte, and the
+/// byte with the high bit set comes first. The entry of the highest bit is last in the record.
+/// Bit 0 is the multibyte entry, the innermost one. Its last byte holds its size minus 1 in the low
+/// two bits.
 pub fn trailing_entries_size(record: &[u8], flags: u16) -> Option<usize> {
     let mut size = 0usize;
     for bit in (1..16).rev() {

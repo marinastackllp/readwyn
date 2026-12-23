@@ -1,6 +1,3 @@
-//! A highlight at the end of a book with the largest page count is on the last page: the
-//! page does not overflow past the count.
-
 use super::*;
 
 #[test]

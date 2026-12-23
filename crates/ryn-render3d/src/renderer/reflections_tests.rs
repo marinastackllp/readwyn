@@ -1,9 +1,5 @@
 use super::*;
 
-/// A room whose length is not a whole number of cells: the last cells stand out over its
-/// wall, and their centres lie outside the room. The floor at the foot of that wall takes
-/// its probe from such a cell; without a probe it took the one probe of the scene, and
-/// a bright strip of a far room ran along the foot of the wall.
 #[test]
 fn every_cell_that_overlaps_a_room_takes_its_probe() {
     let room = ([-4.5, 0.0, 0.0], [4.5, 5.8, 25.6]);
@@ -27,9 +23,6 @@ fn every_cell_that_overlaps_a_room_takes_its_probe() {
     }
 }
 
-/// Two parts of one room meet at a border, where the shaders blend their probes: without the
-/// blend, the tone of a long floor changed at a hard line. The probe of another room is no
-/// neighbour.
 #[test]
 fn the_probes_of_one_room_know_their_borders() {
     let room = ([0.0, 0.0, 0.0], [4.0, 3.0, 20.0]);

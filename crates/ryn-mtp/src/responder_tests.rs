@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
 
-/// An endless stream of chunks of 1 KiB, which counts the bytes that the reader took.
 fn endless(taken: Arc<AtomicU64>) -> impl Stream<Item = Result<Bytes, ()>> + Unpin {
     futures::stream::repeat_with(move || {
         taken.fetch_add(1024, Ordering::SeqCst);
@@ -11,8 +10,6 @@ fn endless(taken: Arc<AtomicU64>) -> impl Stream<Item = Result<Bytes, ()>> + Unp
     })
 }
 
-/// A device that sends without end: a whole read of a file of 10,000 bytes stops at the
-/// first chunk past the size, and holds no more than the size.
 #[test]
 fn a_whole_read_stops_one_chunk_after_the_size_that_the_device_gave() {
     let taken = Arc::new(AtomicU64::new(0));
@@ -22,8 +19,6 @@ fn a_whole_read_stops_one_chunk_after_the_size_that_the_device_gave() {
     assert_eq!(taken.load(Ordering::SeqCst), 10_240);
 }
 
-/// A range of a device without a partial read keeps only the bytes of the range, and stops
-/// at the first chunk that reaches its end.
 #[test]
 fn a_range_keeps_its_bytes_and_stops_at_its_end() {
     let taken = Arc::new(AtomicU64::new(0));
@@ -32,8 +27,6 @@ fn a_range_keeps_its_bytes_and_stops_at_its_end() {
     assert_eq!(taken.load(Ordering::SeqCst), 5 * 1024);
 }
 
-/// A file of the size that the device gave reads whole, also a file whose chunks end at
-/// the size.
 #[test]
 fn a_file_of_its_size_reads_whole() {
     let chunks = futures::stream::iter(vec![
@@ -49,14 +42,11 @@ fn a_file_of_its_size_reads_whole() {
     );
 }
 
-/// The bound of a job that writes, with the default call limit.
 const UNTIMED_WRITE: Bound = Bound {
     deadline: None,
     call: Duration::from_secs(20),
 };
 
-/// The storage of a virtual device whose folder holds `book.bin` with `bytes`, and the
-/// handle of the file.
 fn virtual_file(
     folder: &std::path::Path,
     bytes: &[u8],
@@ -76,10 +66,6 @@ fn virtual_file(
     (device, storage, handle)
 }
 
-/// A read of a range of a virtual device, with and without a partial read: the read keeps
-/// the bytes of its range. A download that sends more bytes than the read keeps (here a
-/// range of 3 MiB for a read of 64 KiB) stops at the end of the read: the read never holds
-/// a buffer of the length that the device names.
 #[test]
 fn a_range_read_keeps_its_range_and_stops_at_its_end() {
     let bytes: Vec<u8> = (0..3u32 << 20).map(|i| (i % 251) as u8).collect();
@@ -116,12 +102,9 @@ fn a_range_read_keeps_its_range_and_stops_at_its_end() {
     }
 }
 
-/// The bytes of the old file of the tests, and of the new file.
 const OLD: [u8; 1000] = [5u8; 1000];
 const NEW: [u8; 300] = [6u8; 300];
 
-/// A responder on a virtual device whose folder holds `documents/a.bin` ([`OLD`]), with the
-/// changes `adjust` to the device.
 fn open(
     folder: &std::path::Path,
     adjust: impl FnOnce(&mut mtp_rs::virtual_device::VirtualDeviceConfig),
@@ -140,7 +123,6 @@ fn open(
     MtpResponder::open(opener, Limits::default()).unwrap()
 }
 
-/// Runs `f` on the thread of the device of `responder`, where the seams of the tests are.
 fn on_thread<T: Send + 'static>(
     responder: &MtpResponder,
     f: impl FnOnce() -> T + Send + 'static,
@@ -151,7 +133,6 @@ fn on_thread<T: Send + 'static>(
         .unwrap()
 }
 
-/// Sets the limit of one request that reads no file in the session of `responder`.
 fn set_call(responder: &MtpResponder, call: Duration) {
     responder
         .worker
@@ -162,7 +143,6 @@ fn set_call(responder: &MtpResponder, call: Duration) {
         .unwrap();
 }
 
-/// The files of the folder `name` of the device, by name.
 fn files(folder: &std::path::Path, name: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
     match std::fs::read_dir(folder.join(name)) {
         Ok(entries) => entries
@@ -179,15 +159,10 @@ fn files(folder: &std::path::Path, name: &str) -> std::collections::BTreeMap<Str
     }
 }
 
-/// `name` with `bytes`, as [`files`] gives it.
 fn only(name: &str, bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
     std::collections::BTreeMap::from([(name.to_owned(), bytes.to_vec())])
 }
 
-/// With a limit of zero, each request that reads no file drops before it starts: the list
-/// of a folder, the space, and the start of a download (`GetObjectInfo`), which has the call
-/// limit and not the limit of the transfer. The transfer of a file in a job that writes
-/// has no limit.
 #[test]
 fn each_request_that_reads_no_file_has_the_call_limit() {
     let folder = tempfile::tempdir().unwrap();
@@ -198,7 +173,6 @@ fn each_request_that_reads_no_file_has_the_call_limit() {
 
     set_call(&responder, Limits::default().call);
     assert_eq!(responder.list("documents").unwrap().len(), 1);
-    // The listing is known now: only the download starts a request.
     set_call(&responder, Duration::ZERO);
     assert_eq!(responder.read("documents/a.bin", 1000), Err(MtpError::Busy));
     assert_eq!(
@@ -210,8 +184,6 @@ fn each_request_that_reads_no_file_has_the_call_limit() {
     assert_eq!(responder.read("documents/a.bin", 1000).unwrap(), OLD);
 }
 
-/// The listings of a job that writes have the call limit too: with a limit of zero, a write
-/// and a delete stop at their first listing with busy, before any change of the device.
 #[test]
 fn the_listings_of_a_write_job_have_the_call_limit() {
     let folder = tempfile::tempdir().unwrap();
@@ -230,8 +202,6 @@ fn the_listings_of_a_write_job_have_the_call_limit() {
     assert!(!folder.path().join("notes").exists());
 }
 
-/// One write job of the tests: what it does, the folder that it changes, and the files of
-/// that folder before and after it.
 struct Case {
     name: &'static str,
     renames: bool,
@@ -239,15 +209,9 @@ struct Case {
     run: fn(&mut MtpResponder) -> Result<(), MtpError>,
     before: std::collections::BTreeMap<String, Vec<u8>>,
     after: std::collections::BTreeMap<String, Vec<u8>>,
-    /// True if the job has a state between `before` and `after`.
     steps: bool,
 }
 
-/// A write job that stops at any of its requests that read no file (each listing step of
-/// the write, of the new folder, and of the delete): the caller gets busy, or no fault if
-/// the new file is in place, and the next list of the folder leaves the files before the
-/// job or after it. An upload, a rename, a
-/// delete, and a new folder never stop: no request of a write has a timer.
 #[test]
 fn a_write_job_that_stops_at_any_listing_leaves_the_state_before_or_after_it() {
     let cases = [
@@ -276,7 +240,6 @@ fn a_write_job_that_stops_at_any_listing_leaves_the_state_before_or_after_it() {
             run: |r| r.write("notes/n.bin", NEW.to_vec(), None),
             before: std::collections::BTreeMap::new(),
             after: only("n.bin", &NEW),
-            // A rename that stops deletes the upload at once: no file is left between.
             steps: false,
         },
         Case {
@@ -312,8 +275,6 @@ fn a_write_job_that_stops_at_any_listing_leaves_the_state_before_or_after_it() {
                 assert!(asks > 0, "{}: no listing", case.name);
                 break;
             }
-            // A write whose new file is in place gives no fault when the delete of the old
-            // file stops: the next list deletes it.
             assert!(
                 matches!(result, Ok(()) | Err(MtpError::Busy)),
                 "{} at ask {asks}: {result:?}",
@@ -321,7 +282,6 @@ fn a_write_job_that_stops_at_any_listing_leaves_the_state_before_or_after_it() {
             );
             let stopped = files(folder.path(), case.folder);
             between |= stopped != case.before && stopped != case.after;
-            // The next list ends the write that stopped.
             if responder.list(case.folder).is_err() {
                 assert_eq!(case.folder, "notes", "{} at ask {asks}", case.name);
             }
@@ -337,11 +297,6 @@ fn a_write_job_that_stops_at_any_listing_leaves_the_state_before_or_after_it() {
     }
 }
 
-/// The recovery of a write that stopped (in the list of its folder) stops at any of its
-/// requests that read no file: the list gives busy or the files of the device, and a later
-/// list ends the write. The two states: the old file
-/// under its kept name with the upload of the new file, and the whole copy of the new file
-/// beside the old file.
 #[test]
 fn a_recovery_that_stops_at_any_listing_ends_at_a_later_list() {
     let kept = crate::replace::kept_name("a.bin");
@@ -375,8 +330,6 @@ fn a_recovery_that_stops_at_any_listing_ends_at_a_later_list() {
                 break;
             }
             match result {
-                // A list that gives entries gives the files of the device now, without the
-                // files of a write: also a file that the recovery put back under its name.
                 Ok(entries) => {
                     let names: Vec<String> = entries.into_iter().map(|e| e.name).collect();
                     let on_device: Vec<String> = files(folder.path(), "documents")
@@ -397,10 +350,6 @@ fn a_recovery_that_stops_at_any_listing_ends_at_a_later_list() {
     }
 }
 
-/// After an upload that failed, the request that ends its edit runs before any other
-/// request: `mtp-rs` can hold the end of the edit of that upload for its next request, and a
-/// drop in the middle of that end would lose it (`Session::settle`). A write that succeeds
-/// has no such request.
 #[test]
 fn after_an_upload_that_failed_the_end_of_its_edit_runs_first() {
     let folder = tempfile::tempdir().unwrap();

@@ -4,28 +4,20 @@ use crate::svg::{MARK_H, MARK_PATH, MARK_W, MARK_X, MARK_Y, num, svg};
 
 pub const WORD: &str = "readwyn";
 pub const TRACKING_EM: f64 = -0.045;
-/// The lockup: the gap between the mark and the word, and the drop of the mark's tails
-/// below the baseline. Both are in ems of the wordmark.
 pub const GAP_EM: f64 = 0.18;
 pub const DROP_EM: f64 = 0.22;
-/// The size of the wordmark: 100 units to the em.
 pub const EM: f64 = 100.0;
 
-/// A box: x0, y0, x1, y1, with y down.
+/// x0, y0, x1, y1, with y down.
 pub type Bounds = (f64, f64, f64, f64);
 
-/// The outlines of the word, with the baseline at y = 0 and y down.
 pub struct Wordmark {
     pub path: String,
-    /// The tight box of the curves.
     pub bounds: Bounds,
-    /// The cap height, in ems.
+    /// In ems.
     pub cap: f64,
 }
 
-/// Writes the outline of one glyph as SVG path commands, through the transform
-/// (scale `s`, y flipped, moved by `dx`, `dy`), and grows the tight box of the curves.
-/// A line along an axis is `H` or `V`; the line that closes a contour is left to `Z`.
 struct Pen<'a> {
     out: &'a mut String,
     bounds: &'a mut Option<Bounds>,
@@ -35,8 +27,7 @@ struct Pen<'a> {
     start: (f64, f64),
     current: (f64, f64),
     pending: Option<(f64, f64)>,
-    /// Whether the last command was a move or a line straight after it: a line then needs
-    /// no letter (SVG repeats the move as a line).
+    /// After a move, SVG reads further points as lines without a letter.
     after_move: bool,
 }
 
@@ -56,7 +47,7 @@ impl Pen<'_> {
         b.3 = b.3.max(p.1);
     }
 
-    /// Writes the line that waits: it may be the closing line, which `Z` draws.
+    /// The line that waits can be the closing line, which `Z` draws.
     fn flush(&mut self) {
         if let Some(p) = self.pending.take() {
             self.write_line(p);
@@ -122,8 +113,8 @@ impl OutlineBuilder for Pen<'_> {
     }
 
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        // The fonts of this tool are TrueType fonts; their glyphs have no cubic curves. Draw
-        // one as two lines to the end point through the box of its control points.
+        // Draws a line to the end point, not the curve: the fonts of this tool are TrueType fonts,
+        // whose glyphs have no cubic curves.
         self.flush();
         for p in [self.map(x1, y1), self.map(x2, y2)] {
             self.grow(p);
@@ -144,8 +135,6 @@ impl OutlineBuilder for Pen<'_> {
     }
 }
 
-/// The parameter of the extremum of a quadratic curve in one coordinate, if it lies
-/// inside the curve.
 fn quad_extremum(p0: f64, p1: f64, p2: f64) -> Option<f64> {
     let d = p0 - 2.0 * p1 + p2;
     if d == 0.0 {
@@ -163,10 +152,6 @@ fn quad_at(p0: (f64, f64), p1: (f64, f64), p2: (f64, f64), t: f64) -> (f64, f64)
     )
 }
 
-/// Adds the outlines of `text` in `face` to `path`, with kerning and ligatures: `scale` units
-/// to one font unit, the baseline at y = 0 with y down, the pen at `x`, and `tracking` units
-/// after each glyph. Grows `bounds`, the tight box of the curves. Returns the pen after the
-/// last glyph and its tracking.
 pub fn outline(
     face: &rustybuzz::Face<'_>,
     text: &str,
@@ -202,8 +187,6 @@ pub fn outline(
     x
 }
 
-/// The word "readwyn" as outlines of `font` (Manrope Bold), 100 units to the em, with
-/// kerning and ligatures, and the letter spacing of `TRACKING_EM` after each glyph.
 pub fn wordmark(font: &[u8]) -> Result<Wordmark, String> {
     let face = rustybuzz::Face::from_slice(font, 0).ok_or("the wordmark font does not load")?;
     let upm = f64::from(face.units_per_em());
@@ -240,8 +223,6 @@ pub fn word_svg(word: &Wordmark, ink: &str) -> String {
     )
 }
 
-/// The lockup: the mark in `mark`, from the cap height to `DROP_EM` below the baseline,
-/// then the gap, then the word in `ink`.
 pub fn lockup_svg(word: &Wordmark, mark: &str, ink: &str) -> String {
     let (wx0, wy0, wx1, wy1) = word.bounds;
     let mark_h = (word.cap + DROP_EM) * EM;

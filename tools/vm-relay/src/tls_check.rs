@@ -1,27 +1,14 @@
-//! Reads the bytes that the relay captured (`RYN_RELAY_CAPTURE`) and tells what crossed
-//! the network: the TLS version, the key exchange group, and whether any frame of the
-//! Readwyn protocol is readable.
-//!
-//! Each connection of a capture is two files: `<n>-up.bin` (client to target) and
-//! `<n>-down.bin` (target to client). The check parses the TLS records of each
-//! direction. The ClientHello gives the offered groups and key shares; the ServerHello
-//! gives the chosen version (`supported_versions`) and the chosen group (`key_share`).
-//! Every record after the ServerHello must be encrypted: `application_data` (23), or the
-//! one `change_cipher_spec` (20) of the compatibility mode of TLS 1.3.
-//!
-//! A frame header of the protocol is JSON after a 4-byte length. The check looks for the
-//! field names of the handshake frames in clear in both directions.
+//! TLS 1.3 sends one `change_cipher_spec` (20) in clear in its compatibility mode, so the check
+//! allows it.
 
 use std::fmt;
 use std::path::Path;
 
 use ryn_parse::bytes::Cursor;
 
-/// TLS 1.3 in `supported_versions`.
 pub const TLS13: u16 = 0x0304;
 pub const X25519MLKEM768: u16 = 0x11ec;
 
-/// Field names of the frames of the protocol. One of them in clear is a readable frame.
 const FRAME_WORDS: [&str; 8] = [
     "\"mac_id\"",
     "\"server_id\"",
@@ -35,27 +22,17 @@ const FRAME_WORDS: [&str; 8] = [
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Connection {
-    /// The groups of `supported_groups` of the ClientHello.
     pub offered_groups: Vec<u16>,
-    /// The groups of the key shares of the ClientHello.
     pub client_shares: Vec<u16>,
-    /// The version that the ServerHello chose (`supported_versions`).
     pub version: Option<u16>,
-    /// The group of the key share of the ServerHello.
     pub group: Option<u16>,
-    /// The records after the ServerHello that are not encrypted.
     pub clear_records: usize,
-    /// The records after the ServerHello that are encrypted.
     pub sealed_records: usize,
-    /// The frame words that the capture shows in clear.
     pub readable_frames: Vec<String>,
-    /// A record that does not parse, or a hello that is missing.
     pub problems: Vec<String>,
 }
 
 impl Connection {
-    /// True if the connection is TLS 1.3 with `X25519MLKEM768` only, every record after
-    /// the ServerHello is encrypted, and no frame is readable.
     pub fn passes(&self) -> bool {
         self.version == Some(TLS13)
             && self.group == Some(X25519MLKEM768)
@@ -162,8 +139,6 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-/// The TLS records of one direction: (content type, fragment). A record cut off at the
-/// end of the capture ends the list.
 fn records(bytes: &[u8]) -> Result<Vec<(u8, &[u8])>, String> {
     let mut out = Vec::new();
     let mut at = 0;
@@ -182,19 +157,16 @@ fn records(bytes: &[u8]) -> Result<Vec<(u8, &[u8])>, String> {
     Ok(out)
 }
 
-/// The bytes of a vector with its length as one byte in front.
 fn vec8<'a>(r: &mut Cursor<'a>) -> Option<&'a [u8]> {
     let n = r.u8()? as usize;
     r.take(n)
 }
 
-/// The bytes of a vector with its length as two bytes in front.
 fn vec16<'a>(r: &mut Cursor<'a>) -> Option<&'a [u8]> {
     let n = r.be_u16()? as usize;
     r.take(n)
 }
 
-/// The extensions of a hello: (type, data).
 fn extensions(data: &[u8]) -> Vec<(u16, &[u8])> {
     let mut r = Cursor::new(data);
     let mut out = Vec::new();
@@ -213,10 +185,10 @@ fn u16s(data: &[u8]) -> Vec<u16> {
 fn client_hello(handshake: &[u8], found: &mut Connection) {
     let parsed = (|| {
         let mut r = Cursor::at(handshake, 4);
-        r.take(2 + 32)?; // legacy_version, random
-        vec8(&mut r)?; // legacy_session_id
-        vec16(&mut r)?; // cipher_suites
-        vec8(&mut r)?; // legacy_compression_methods
+        r.take(2 + 32)?;
+        vec8(&mut r)?;
+        vec16(&mut r)?;
+        vec8(&mut r)?;
         Some(extensions(vec16(&mut r)?))
     })();
     let Some(exts) = parsed else {
@@ -245,9 +217,9 @@ fn client_hello(handshake: &[u8], found: &mut Connection) {
 fn server_hello(handshake: &[u8], found: &mut Connection) {
     let parsed = (|| {
         let mut r = Cursor::at(handshake, 4);
-        r.take(2 + 32)?; // legacy_version, random
-        vec8(&mut r)?; // legacy_session_id_echo
-        r.take(2 + 1)?; // cipher_suite, legacy_compression_method
+        r.take(2 + 32)?;
+        vec8(&mut r)?;
+        r.take(2 + 1)?;
         Some(extensions(vec16(&mut r)?))
     })();
     let Some(exts) = parsed else {

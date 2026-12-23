@@ -1,6 +1,3 @@
-//! Prints the lines of PDF pages in reading order with their columns:
-//! `cargo run -p ryn-convert --example pdf_lines -- BOOK.pdf [FIRST [LAST]]`.
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let bytes = std::fs::read(&args[0]).expect("the PDF");

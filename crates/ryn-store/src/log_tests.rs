@@ -33,8 +33,6 @@ fn records_have_sequence_timestamp_and_checksum() {
     assert_eq!(record.event, title(1, "A"));
 }
 
-/// Each change belongs to a person. A record names its person after `v`; a record
-/// without a person does not read.
 #[test]
 fn a_record_names_the_person_who_made_the_change() {
     let line = encode_line(3, ts(5), "owner-1", &title(1, "A"));
@@ -106,8 +104,6 @@ fn each_launch_writes_a_new_segment_and_sequence_continues() {
     assert_eq!(seqs, [1, 2, 3, 4]);
 }
 
-/// A writer reads only the end of the newest segment: a large log costs no time or
-/// memory at each open. A damaged record in an older segment does not stop it.
 #[test]
 fn a_writer_reads_only_the_end_of_the_newest_segment() {
     let dir = tempfile::tempdir().unwrap();
@@ -133,8 +129,6 @@ fn a_writer_reads_only_the_end_of_the_newest_segment() {
     assert_eq!(records[0].seq, 5);
 }
 
-/// A newest segment with only a partial record (a crash during the first write of a
-/// launch) leaves the sequence where the segment before it ended.
 #[test]
 fn a_newest_segment_without_a_record_continues_from_the_one_before() {
     let dir = tempfile::tempdir().unwrap();
@@ -150,8 +144,6 @@ fn a_newest_segment_without_a_record_continues_from_the_one_before() {
     assert_eq!(records[0].seq, 3);
 }
 
-/// The log of a library is one folder: a later writer continues the numbers of the
-/// writer before it, also on another Mac, and the log reads no folder in it.
 #[test]
 fn the_log_is_one_folder_and_its_numbers_continue_across_writers() {
     let dir = tempfile::tempdir().unwrap();
@@ -159,7 +151,6 @@ fn the_log_is_one_folder_and_its_numbers_continue_across_writers() {
     a.append(ts(5), &[title(1, "A")]).unwrap();
     assert_eq!(a.segment_path(), dir.path().join("000001.jsonl"));
     drop(a);
-    // A folder in the log: the list leaves it out.
     let folder = dir.path().join("dev-b");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -168,8 +159,6 @@ fn the_log_is_one_folder_and_its_numbers_continue_across_writers() {
     )
     .unwrap();
     let mut b = SegmentWriter::open(dir.path(), "owner-1").unwrap();
-    // The new record is older than the record before it: the order is the order of
-    // `seq`, not of `ts`.
     let records = b.append(ts(1), &[title(1, "B")]).unwrap();
     assert_eq!(records[0].seq, 2);
     assert_eq!(b.segment_path(), dir.path().join("000002.jsonl"));
@@ -179,8 +168,6 @@ fn the_log_is_one_folder_and_its_numbers_continue_across_writers() {
     assert_eq!(titles, [title(1, "A"), title(1, "B")]);
 }
 
-/// The order of the log is the order of `seq`, also if the segments hold the numbers
-/// in another order. Records with the same number keep the order of the segments.
 #[test]
 fn the_records_of_the_log_are_in_the_order_of_seq() {
     let dir = tempfile::tempdir().unwrap();
@@ -216,13 +203,11 @@ fn the_records_of_the_log_are_in_the_order_of_seq() {
             (3, title(1, "C2")),
         ]
     );
-    // The offset of each line, for the cache to find the records after a length.
     let first = &segments[0];
     let line = encode_line(3, ts(1), "owner-1", &title(1, "C")).len() as u64;
     assert_eq!(first.offsets, [0, line]);
 }
 
-/// Segment 1,000,000 has seven digits: the list orders it after 999,999.
 #[test]
 fn segments_are_in_the_order_of_their_numbers() {
     let dir = tempfile::tempdir().unwrap();
@@ -237,8 +222,6 @@ fn segments_are_in_the_order_of_their_numbers() {
     assert_eq!(names, ["000002.jsonl", "999999.jsonl", "1000000.jsonl"]);
 }
 
-/// The writer gives the length of its segment after each append, for the cache to
-/// record what it applied.
 #[test]
 fn the_writer_gives_the_length_of_its_segment() {
     let dir = tempfile::tempdir().unwrap();
@@ -265,7 +248,6 @@ fn partial_last_record_is_discarded_and_the_file_is_unchanged() {
     writer.append(ts(1), &[title(1, "A")]).unwrap();
     let path = writer.segment_path().to_owned();
     drop(writer);
-    // A crash in the middle of the second write.
     let full = encode_line(2, ts(2), "owner-1", &title(1, "B"));
     let mut file = OpenOptions::new().append(true).open(&path).unwrap();
     file.write_all(&full.as_bytes()[..full.len() / 2]).unwrap();
@@ -277,7 +259,6 @@ fn partial_last_record_is_discarded_and_the_file_is_unchanged() {
     assert_eq!(segment.records.len(), 1);
     assert_eq!(fs::read(&path).unwrap(), damaged);
 
-    // The next launch reuses the discarded sequence number in a new segment.
     let mut next = SegmentWriter::open(dir.path(), "owner-1").unwrap();
     assert_eq!(next.append(ts(3), &[title(1, "C")]).unwrap()[0].seq, 2);
     assert_eq!(fs::read(&path).unwrap(), damaged);
@@ -320,8 +301,6 @@ fn newer_record_version_is_rejected() {
     assert!(decode_line(&line).unwrap_err().contains("version 99"));
 }
 
-/// The largest sequence number has no successor: the writer refuses the log at open,
-/// so that no later record wraps to a number that the cache already applied.
 #[test]
 fn a_writer_refuses_a_log_that_ends_at_the_largest_sequence_number() {
     let dir = tempfile::tempdir().unwrap();
@@ -356,8 +335,6 @@ fn an_append_past_the_largest_sequence_number_fails() {
     assert_eq!(writer.last_seq(), u64::MAX - 1);
 }
 
-/// A number from outside the newest segment raises the next number, a lower one
-/// changes nothing, and the largest number has no successor.
 #[test]
 fn a_writer_continues_after_a_higher_number_of_an_older_segment() {
     let dir = tempfile::tempdir().unwrap();
@@ -398,9 +375,6 @@ fn a_writer_refuses_a_log_that_ends_at_the_largest_segment_number() {
     ));
 }
 
-/// The log reads only regular files. A FIFO would make the open wait for ever; a link
-/// can point at `/dev/zero` or into another library. The writer numbers its segment
-/// after every entry, also after the ones that the list leaves out.
 #[cfg(unix)]
 #[test]
 fn the_log_leaves_out_links_and_entries_that_are_not_regular_files() {
@@ -433,7 +407,6 @@ fn the_log_leaves_out_links_and_entries_that_are_not_regular_files() {
     assert_eq!(writer.segment_path(), log.join("000005.jsonl"));
     assert_eq!(writer.append(ts(2), &[title(1, "B")]).unwrap()[0].seq, 2);
 
-    // The writer does not write through a link for the log folder.
     let link = dir.path().join("log-link");
     std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
     assert!(matches!(

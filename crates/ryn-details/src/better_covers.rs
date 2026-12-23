@@ -1,19 +1,3 @@
-//! High-resolution covers: which fetched cover a book gets, and "Find better covers" on a selection
-//! of books.
-//!
-//! A fetch never replaces a cover that the user chose. It replaces another cover only with a taller
-//! one. The record `cover_set` keeps the origin of each cover.
-//!
-//! "Find better covers" is a job. It asks the sources about one book at a time, at most 1 request
-//! per second to Open Library, and keeps each taller cover in the cache folder `found-covers`.
-//! Nothing changes in the library until the user applies the review.
-//!
-//! A search for a taller cover that every source answers, and that finds none for a small cover,
-//! settles the Small cover finding of that cover: the record `taller_cover_not_found` with the
-//! book, the cover blob, and the IDs of the sources that it asked (`settled`). A source that does
-//! not know the book answered. "Fetch a cover" of the finding and "Find better covers" write it,
-//! and ask the same sources.
-
 use ryn_text::text;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -32,15 +16,9 @@ use crate::found_details::query_of;
 use crate::jobs::{Slot, Work};
 use crate::{DetailsHost, StoreLock, append, lock_store, store_error};
 
-/// The time between two requests to Open Library during "Find better covers". The Covers
-/// API asks apps not to download in bulk.
+/// The Covers API of Open Library asks apps not to download in bulk.
 pub(crate) const PACE: Duration = Duration::from_secs(1);
 
-/// The size of the cover at `path`, from its header alone (`ryn_formats::raster`): the header
-/// reader of the `image` crate inflates the colour profile of a PNG. A file that is no image
-/// has no size, and a file that is gone from a folder that is there counts as no cover. Any
-/// other error of the read is a fault of the computer, and its error is the answer: a disk
-/// error never counts as a book without a cover.
 pub(crate) fn image_size(path: &Path) -> ApiResult<Option<CoverSize>> {
     match ryn_formats::raster::file_size(path) {
         Ok(size) => Ok(size.map(|(width, height)| CoverSize { width, height })),
@@ -74,16 +52,10 @@ impl Current {
         })
     }
 
-    /// True if the user chose the cover: no fetch replaces it.
     fn is_chosen(&self) -> bool {
         self.origin.as_ref().is_some_and(CoverOrigin::is_chosen)
     }
 
-    /// True if a fetch may give the book a cover of `height` pixels: the book has no
-    /// cover, or the cover is not the user's choice and the fetched cover is taller. A
-    /// cover that is no image or that is gone counts as no cover; a read error stops the
-    /// step before (`image_size`). A record without an origin counts as
-    /// not chosen.
     pub fn takes(&self, height: u32) -> bool {
         if self.path.is_none() {
             return true;
@@ -95,10 +67,6 @@ impl Current {
     }
 }
 
-/// The record that the search of `sources` found no taller cover for the current cover of `book`,
-/// if the cover is small: a cover of known size, less than `SMALL_COVER` (870) pixels high. A book
-/// without a cover, or with a cover that does not read or is not small, gets none: no finding needs
-/// it. A search without a source asked nothing and settles nothing.
 fn settled(book: BookId, current: &Current, sources: Vec<String>) -> Option<Event> {
     if sources.is_empty() || current.size?.height >= ryn_api::health::SMALL_COVER {
         return None;
@@ -117,8 +85,6 @@ fn settled(book: BookId, current: &Current, sources: Vec<String>) -> Option<Even
     })
 }
 
-/// Appends each record of `events` whose book still has the cover that the record names. A book
-/// whose cover changed while the sources answered, or that was removed since the search, gets none.
 fn append_settled(store: &mut Store, events: Vec<Event>) -> ApiResult<()> {
     let mut still = Vec::new();
     for event in events {
@@ -143,30 +109,19 @@ fn append_settled(store: &mut Store, events: Vec<Event>) -> ApiResult<()> {
 struct Run {
     library: LibraryId,
     found: FoundCovers,
-    /// For each found cover: its file in the cache, and the cover file of the book at the
-    /// time of the run. A book whose cover changed since keeps it.
     files: HashMap<BookId, (PathBuf, Option<PathBuf>)>,
 }
 
-/// The runs of "Find better covers" since the core started, by job.
 #[derive(Default)]
 pub(crate) struct Runs {
     runs: Mutex<HashMap<JobId, Arc<Mutex<Run>>>>,
-    /// The time between two requests to Open Library. Tests set it shorter.
     pace: Mutex<Option<Duration>>,
 }
 
-/// The folder of the found covers: `<cache>/found-covers`. Its files are named by their
-/// content hash, so a client of another Mac can keep a copy by path.
 pub fn found_folder(cache_root: &Path) -> PathBuf {
     cache_root.join("found-covers")
 }
 
-/// Keeps the found cover `bytes` in the folder of the found covers, and gives its file.
-/// The cache root stays: if it went away, the step fails with the message of the missing
-/// folder. The file goes through a temporary file of this process (`fs_temp::replace`):
-/// on an error it goes, and a file that a stopped process left goes with the sweep of the
-/// folder, here and at the start of the core. A fault of the computer gives its message.
 pub(crate) fn keep_found(cache_root: &Path, bytes: &[u8], extension: &str) -> ApiResult<PathBuf> {
     let folder = found_folder(cache_root);
     crate::config::make_folders(&folder, 1)?;
@@ -178,9 +133,6 @@ pub(crate) fn keep_found(cache_root: &Path, bytes: &[u8], extension: &str) -> Ap
     Ok(path)
 }
 
-/// The bytes of the found cover `file` ([`keep_found`]). A file that is gone (a clean-up of the
-/// cache) gives `None`: the review leaves out that cover and saves the rest. Any other error of
-/// the read is a fault of the computer, and its error is the answer.
 pub(crate) fn read_found(file: &Path) -> ApiResult<Option<Vec<u8>>> {
     match std::fs::read(file) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -189,7 +141,6 @@ pub(crate) fn read_found(file: &Path) -> ApiResult<Option<Vec<u8>>> {
     }
 }
 
-/// What a run needs of the core, without a borrow of it.
 struct Context {
     store: Arc<StoreLock>,
     sources: Vec<Arc<dyn ryn_metadata::MetadataSource>>,
@@ -197,7 +148,6 @@ struct Context {
     names: HashMap<String, String>,
     cache_root: PathBuf,
     thumbs: PathBuf,
-    /// The detail of a book (`DetailsHost::detail_reader`).
     detail: fn(&Store, BookId) -> ApiResult<BookDetail>,
 }
 
@@ -210,10 +160,6 @@ impl Context {
         self.sources.iter().map(|s| s.id().to_owned()).collect()
     }
 
-    /// Looks at one book: a change with the cover file of the book at this time, or the
-    /// title and the reason that its cover stays. If every source answered and none has a
-    /// taller cover, the record that settles the Small cover finding goes into `settle`.
-    /// A fault of the network gives [`Stay::Fault`].
     fn look(
         &self,
         book: BookId,
@@ -235,8 +181,6 @@ impl Context {
         let query = query_of(&detail, None);
         let (merged, errors) = ryn_metadata::fetch_each(&self.sources, self.http.as_ref(), &query)
             .map_err(|e| Stay::of_fetch(&e, &title, CoverKept::Failed))?;
-        // A whole answer without a taller cover settles the finding. A source that failed
-        // could have had one.
         let mut none_taller = || {
             if errors.is_empty() {
                 settle.extend(settled(book, &current, self.source_ids()));
@@ -286,13 +230,8 @@ fn failed(message: &str) -> CoverKept {
     CoverKept::Failed(message.to_owned())
 }
 
-/// Why a look of a paced job ("Find better covers", "Fetch missing details") at one book
-/// gives no change.
 pub(crate) enum Stay<R> {
-    /// The book stays as it is: its title and the reason `R`.
     Kept(String, R),
-    /// A fault of the network stopped the fetch. The run ends with the message of the
-    /// fault: the next books would fail the same way.
     Fault(ryn_api::fault::Fault),
 }
 
@@ -303,8 +242,6 @@ impl<R> From<(String, R)> for Stay<R> {
 }
 
 impl<R> Stay<R> {
-    /// The end of a look at the book `title` whose fetch failed with `error`: the fault of
-    /// the network, else the reason that `failed` makes of the words of the error.
     pub(crate) fn of_fetch(
         error: &ryn_metadata::MetadataError,
         title: &str,
@@ -317,16 +254,12 @@ impl<R> Stay<R> {
     }
 }
 
-/// Runs "Find better covers" on `books`, one at a time. It stops after the current book
-/// if the job is stopped. When it ends, it settles the Small cover finding of each book
-/// that no source had a taller cover for; that changes no cover, so it needs no review.
 fn run(slot: &Slot, context: &Context, books: &[BookId], start: usize, run: &Mutex<Run>) {
     let mut settle = Vec::new();
     let (state, message) = look_at_each(slot, context, books, start, run, &mut settle);
     let (state, message) = match lock_store(&context.store) {
         Ok(mut store) => {
-            // A failed write leaves the findings as they are: the covers that the run
-            // found stand.
+            // If the write fails, the found covers still stand.
             let _ = append_settled(&mut store, settle);
             (state, message)
         }
@@ -370,7 +303,6 @@ fn look_at_each(
                 title,
                 reason,
             }),
-            // The covers that the run found before the fault stay for the review.
             Err(Stay::Fault(fault)) => return (JobState::Failed, Some(fault.message())),
         }
         let done = index + 1;
@@ -385,24 +317,18 @@ fn look_at_each(
     (JobState::Done, None)
 }
 
-/// The metadata sources of a paced job ("Find better covers", "Fetch missing details"):
-/// they ask Open Library at most once each [`PACE`].
 pub(crate) struct Paced {
     pub sources: Vec<Arc<dyn ryn_metadata::MetadataSource>>,
     pub http: Arc<dyn ryn_http::HttpClient>,
-    /// The name of each source by its ID.
     pub names: HashMap<String, String>,
 }
 
 impl dyn DetailsHost + '_ {
-    /// Sets the time between two requests to Open Library during "Find better covers"
-    /// and "Fetch missing details". Tests use it to run without the wait.
     #[doc(hidden)]
     pub fn set_cover_pace(&self, pace: Duration) {
         *self.details_fields().found_covers.pace.lock() = Some(pace);
     }
 
-    /// The metadata sources of a paced job, over one paced HTTP client.
     pub(crate) fn paced(&self) -> Paced {
         let pace = self
             .details_fields()
@@ -445,8 +371,6 @@ impl dyn DetailsHost + '_ {
         Ok(job)
     }
 
-    /// Goes on with a run of "Find better covers" that another core handed over: after
-    /// the books that it looked at, with what it found.
     pub fn continue_find_covers(
         &self,
         slot: Arc<Slot>,
@@ -461,8 +385,6 @@ impl dyn DetailsHost + '_ {
         self.spawn_find_covers(slot, books, found, files)
     }
 
-    /// Runs "Find better covers" of `slot` on its own thread, from the book after the
-    /// books done (`Job::done`). The run can move to another core.
     fn spawn_find_covers(
         &self,
         slot: Arc<Slot>,
@@ -538,10 +460,6 @@ impl dyn DetailsHost + '_ {
         Ok(self.run_of(job)?.lock().found.clone())
     }
 
-    /// Stores the found covers of `books`. A book whose cover changed since the run keeps
-    /// its cover; a book removed since the run is left out. All covers go in one write. A
-    /// found cover that is stored and then not used (its book changed meanwhile) stays a
-    /// blob that no record names.
     pub fn apply_found(&self, job: JobId, books: &[BookId]) -> ApiResult<u32> {
         let run = self.run_of(job)?;
         let (library, picked) = {
@@ -565,9 +483,8 @@ impl dyn DetailsHost + '_ {
         if running {
             return Err(ApiError::invalid(text!("core-covers-wait")));
         }
-        // The found covers are read and stored as blobs without the library lock: the
-        // review can hold every book of the library. A book whose cover changed or that
-        // was removed is left out first, so that its found cover is not read.
+        // Read and store the covers without the library lock: the review can hold every book of the
+        // library.
         let (picked, blobs) = self.with_store(&library, |store| {
             let picked: Vec<_> = picked
                 .into_iter()
@@ -595,8 +512,7 @@ impl dyn DetailsHost + '_ {
             let mut events = Vec::new();
             let mut count = 0;
             for (book, at_start, blob, source) in stored {
-                // The cover may have changed while the found covers were stored: the cover
-                // that the other call set stays.
+                // The cover may have changed while the found covers were stored.
                 let Ok(detail) = self.detail(store, book) else {
                     continue;
                 };
@@ -624,13 +540,6 @@ impl dyn DetailsHost + '_ {
 }
 
 impl dyn DetailsHost + '_ {
-    /// "Fetch a cover" of a Small cover finding (`Backend::fetch_taller_cover`): the
-    /// tallest cover of every source, if it is taller than the current cover. Else, if
-    /// every source answered, the record that settles the finding, and `None`. It is one
-    /// fetch for one book, as "Fetch details", so it does not wait between requests.
-    ///
-    /// A cover that the user chose gives `None` without a request and without a record: the
-    /// Small cover check skips it, and `book cover ID --taller` stores what this call gives.
     /// The cover is read again after the fetch, because the user can choose one meanwhile.
     pub fn fetch_taller_cover_of(
         &self,

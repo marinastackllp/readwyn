@@ -1,10 +1,3 @@
-//! Lays out a chapter's render tree and divides it into pages.
-//!
-//! The layout breaks lines between words, as a book does. Each placed fragment keeps the
-//! canonical-text offsets of its characters, so the reader can show highlights, find the
-//! page of a reading position, and turn a click into an offset. The text measurements
-//! come from a [`Measure`], so the layout can run without a window in tests.
-
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -18,21 +11,17 @@ use ryn_api::{
     font_scale,
 };
 
-/// The font of a fragment, apart from the family and the size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct FragmentFont {
     pub bold: bool,
-    /// The weight 500. Never with `bold`: a run that is both is bold.
     pub medium: bool,
     pub italic: bool,
     pub monospace: bool,
-    /// The letter space of the book (`RunStyle::letter_space`), in hundredths of an em.
-    /// The measure and the painters add it to the letter space of [`Spacing`].
+    /// In hundredths of an em.
     pub letter_space: u8,
 }
 
 impl FragmentFont {
-    /// The font of a run of `style`.
     pub fn of(style: &RunStyle) -> FragmentFont {
         FragmentFont {
             bold: style.bold,
@@ -43,7 +32,6 @@ impl FragmentFont {
         }
     }
 
-    /// The font of a glyph run of a formula: without letter space.
     pub fn of_math(style: GlyphStyle) -> FragmentFont {
         FragmentFont {
             bold: style.bold,
@@ -53,27 +41,22 @@ impl FragmentFont {
     }
 }
 
-/// Text measurements. Sizes and positions are in pixels.
 pub trait Measure {
     fn width(&self, text: &str, font: FragmentFont, size: f32) -> f32;
     fn metrics(&self, font: FragmentFont, size: f32) -> (f32, f32);
     fn x_for_char(&self, text: &str, font: FragmentFont, size: f32, index: usize) -> f32;
     fn char_at_x(&self, text: &str, font: FragmentFont, size: f32, x: f32) -> usize;
 
-    /// The width of `text` without the extra space of [`Spacing`]: a formula draws its
-    /// glyphs without it.
+    /// Without the extra space of [`Spacing`]: a formula draws its glyphs without it.
     fn natural_width(&self, text: &str, font: FragmentFont, size: f32) -> f32 {
         self.width(text, font, size)
     }
 
-    /// The ink of `text`: how far it goes above the baseline and below it. `None` if the
-    /// measure does not know it. The drawing of a formula centres a large operator with it.
     fn ink(&self, _text: &str, _font: FragmentFont, _size: f32) -> Option<(f32, f32)> {
         None
     }
 }
 
-/// The measures of a formula ([`MathMeasure`]) from the measures of the reader.
 struct MathMeasures<'a>(&'a dyn Measure);
 
 impl MathMeasure for MathMeasures<'_> {
@@ -91,12 +74,9 @@ impl MathMeasure for MathMeasures<'_> {
     }
 }
 
-/// The formulas of a chapter, parsed once for its layout. A formula that does not parse
-/// is `None`: the reader shows its text.
 #[derive(Debug, Clone, Default)]
 pub struct Formulas {
     parsed: Vec<Option<ryn_api::math::Formula>>,
-    /// For each formula, true if it is a display formula (a block of its own).
     block: Vec<bool>,
 }
 
@@ -116,10 +96,8 @@ impl Formulas {
         self.parsed.get(usize::try_from(index?).ok()?)?.as_ref()
     }
 
-    /// The drawing of formula `index` with its text at `size`, no wider than `room`. A
-    /// formula wider than its column scales down to the width of the column. It does not
-    /// break at a relation: a formula keeps its form at each width, and a screen reader says
-    /// it once.
+    /// A wide formula scales down and does not break at a relation: it keeps its form at each
+    /// width, and a screen reader says it once.
     fn drawing(
         &self,
         index: Option<u32>,
@@ -136,11 +114,6 @@ impl Formulas {
         })
     }
 
-    /// True if `block` is a display formula alone: all its text is one formula with
-    /// `display="block"` that the reader draws. A display formula is a block of its own,
-    /// centred in the text column, with half a line above and below it, without the indent
-    /// of a paragraph. The text after it in its paragraph goes on without the indent of a
-    /// first line (`after_display` of `crates/ryn-reader/src/tree.rs`).
     fn is_display(&self, block: &TextBlock) -> bool {
         let mut formulas = block.inlines.iter().filter_map(|inline| match inline {
             Inline::Text(run) => Some(run.formula),
@@ -155,20 +128,9 @@ impl Formulas {
     }
 }
 
-/// The extra space of the text of a page, in ems of the size of each piece of text (so a
-/// heading has a wider space than the body text). It works as `letter-spacing` and
-/// `word-spacing` of CSS: the space follows each letter, and a space between words gets
-/// `word` too. Each character keeps its canonical-text offset: only the positions change.
-/// GPUI has no letter spacing, and a hair space would add characters to the text, while
-/// each character of a fragment is a character of the canonical text. So the extra space
-/// is no part of the text: it is a position.
-///
-/// A letter is a grapheme cluster, so a base letter and its accents stay together.
-/// Cursive and right-to-left scripts get no letter space (`has_letter_space`), but they
-/// still get the word space.
-///
-/// The spacing is part of `LayoutKey` (`crates/ryn-view/src/reader/model.rs`) and of the
-/// key of the remembered page counts, so a count of another spacing never shows.
+/// In ems of the size of each piece of text.
+/// GPUI has no letter spacing, and a hair space would add a character that the canonical text does
+/// not have. So the space is only a position.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Spacing {
     pub letter: f32,
@@ -185,9 +147,6 @@ impl Spacing {
         self == Spacing::NONE
     }
 
-    /// The spacing of a fragment of `font`: the letter space of the book
-    /// (`FragmentFont::letter_space`) on top of the step of the Text panel. The measure, the
-    /// canvas, and the page pictures use it.
     pub fn of(self, font: FragmentFont) -> Spacing {
         Spacing {
             letter: self.letter + f32::from(font.letter_space) / 100.0,
@@ -195,11 +154,7 @@ impl Spacing {
         }
     }
 
-    /// The space after each letter of `text` at `size` that has one: the byte where the
-    /// letter ends, and the space in pixels. A space or a no-break space also gets the word
-    /// space. The page pictures of the curl turns and the print get the same gaps: Core
-    /// Text gets them as `kCTKernAttributeName` on the last unit of each letter, and
-    /// cosmic-text as a shift of each glyph.
+    /// For each letter: the byte where it ends, and the space after it in pixels.
     pub fn gaps(self, text: &str, size: f32) -> Vec<(usize, f32)> {
         use unicode_segmentation::UnicodeSegmentation;
         if self.is_none() {
@@ -228,22 +183,16 @@ impl Spacing {
     }
 }
 
-/// False for a character of a cursive script, where a space would tear the letters of a
-/// word apart, and of the right-to-left scripts, whose glyphs do not run in the order of
-/// their characters.
+/// A space tears the letters of a cursive script apart, and the glyphs of a right-to-left script do
+/// not run in the order of their characters.
 fn has_letter_space(c: char) -> bool {
     !matches!(c,
-        '\u{0590}'..='\u{08ff}' // Hebrew, Arabic, Syriac, Thaana, N'Ko, Samaritan, Mandaic
-        | '\u{1800}'..='\u{18af}' // Mongolian
-        | '\u{fb1d}'..='\u{fdff}' // Hebrew and Arabic presentation forms
+        '\u{0590}'..='\u{08ff}'
+        | '\u{1800}'..='\u{18af}'
+        | '\u{fb1d}'..='\u{fdff}'
         | '\u{fe70}'..='\u{feff}')
 }
 
-/// A [`Measure`] with the extra space of [`Spacing`] in every width and position. The
-/// lines, the hit tests, the selection, and the marks of a page measure with it, so they
-/// agree with the page that the canvas paints. A fragment keeps its text and its
-/// canonical-text offset, so a highlight, a find match, and a saved place do not depend on
-/// the spacing.
 pub struct Spaced<M> {
     pub natural: M,
     pub spacing: Spacing,
@@ -309,52 +258,35 @@ impl<M: Measure> Measure for Spaced<M> {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LayoutConfig {
-    /// The width of the text column of one page.
     pub width: f32,
-    /// The height of the text column of one page.
     pub height: f32,
     pub font_size: f32,
-    /// The line height as a multiple of the text size.
+    /// A multiple of the text size.
     pub line_spacing: f32,
-    /// Break English words at the end of a line with a hyphen, as `hyphens: auto` of
-    /// the `.prose` of the design does.
     pub hyphenate: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fragment {
-    /// The text as it shows. Small capitals show lowercase letters as capitals.
     pub text: String,
-    /// The canonical-text offset of the first character. Each character of `text` is
-    /// one character of the canonical text.
+    /// The canonical-text offset of the first character. Each character of `text` is one character
+    /// of the canonical text.
     pub start: u32,
     pub x: f32,
     pub width: f32,
     pub size: f32,
     pub font: FragmentFont,
-    /// The vertical shift of the baseline: negative for superscript.
+    /// Negative for superscript.
     pub shift: f32,
     pub underline: bool,
     pub strikethrough: bool,
-    /// A line over the text (`RunStyle::overline`).
     pub overline: bool,
-    /// The target of the link of the fragment: the fragments of a run share the target of
-    /// the run (`StyledRun::link`).
     pub link: Option<Arc<LinkTarget>>,
-    /// The drawing of a formula. The fragment then holds the characters of the whole
-    /// formula, and its width is the width of the drawing. A formula is one unit of the
-    /// canonical text: a hit test on it gives its first character, and the nearest boundary
-    /// is its start or its end ([`Fragment::index_at`]). A selection, a highlight, a found
-    /// word, or a mark of Listen that touches a formula covers all of it. The page of a
-    /// reading position counts the formula as its characters.
+    /// The fragment holds the characters of the whole formula. A formula is one unit: a selection
+    /// or a highlight that touches it covers all of it.
     pub math: Option<Arc<MathBox>>,
-    /// A text of the style of the book (`StyledRun::before`, `StyledRun::after`, the
-    /// reading of ruby): no character of the canonical text. Only [`Line::generated`]
-    /// holds such fragments.
+    /// No character of the canonical text. Only [`Line::generated`] holds such fragments.
     pub generated: bool,
-    /// The reading of ruby over the fragment (`StyledRun::ruby`). The fragment is the
-    /// whole base. The line holds the reading as a generated fragment over it
-    /// ([`ruby_readings`]).
     pub ruby: Option<Arc<str>>,
 }
 
@@ -367,8 +299,6 @@ impl Fragment {
         self.start + self.chars()
     }
 
-    /// The x of the boundary before character `index`, from the start of the fragment. A
-    /// formula has two boundaries: its start (index 0) and its end (any other index).
     pub fn x_of(&self, index: usize, measure: &dyn Measure) -> f32 {
         if self.math.is_some() {
             return if index == 0 { 0.0 } else { self.width };
@@ -376,8 +306,6 @@ impl Fragment {
         measure.x_for_char(&self.text, self.font, self.size, index)
     }
 
-    /// The index of the character boundary nearest to `x` from the start of the fragment.
-    /// For a formula, its start or its end.
     pub fn index_at(&self, x: f32, measure: &dyn Measure) -> usize {
         if self.math.is_some() {
             return if x < self.width / 2.0 {
@@ -389,8 +317,6 @@ impl Fragment {
         measure.char_at_x(&self.text, self.font, self.size, x)
     }
 
-    /// The ascent and the descent of the fragment: of its drawing for a formula, else of
-    /// its font.
     pub fn extent(&self, measure: &dyn Measure) -> (f32, f32) {
         match &self.math {
             Some(math) => (math.ascent, math.descent),
@@ -404,9 +330,6 @@ pub struct Marker {
     pub text: String,
     pub x: f32,
     pub size: f32,
-    /// The label of a printed note ("1"): the page draws it in the UI face, weight 600,
-    /// in accent-ink (`ReaderFootnoteEnd.dc.html`, `.fnote .lb`). Else a marker of the
-    /// text (a list marker, the heading "Notes"), in the face and the ink of the text.
     pub note: bool,
 }
 
@@ -414,25 +337,15 @@ pub struct Marker {
 pub struct Line {
     pub top: f32,
     pub height: f32,
-    /// The baseline, from the top of the line.
+    /// From the top of the line.
     pub baseline: f32,
     pub fragments: Vec<Fragment>,
     pub marker: Option<Marker>,
-    /// The hyphen after the last fragment of a line that ends inside a word. It is no
-    /// character of the canonical text.
     pub hyphen: Option<Fragment>,
-    /// The texts of the style of the book on the line (`::before`, `::after`). They are
-    /// no characters of the canonical text: a hit test, a selection, and a screen reader
-    /// do not reach them. The page draws them as the other fragments.
     pub generated: Vec<Fragment>,
 }
 
 impl Line {
-    /// The width of the space after the fragment `index` that its lines cross: the line under,
-    /// through, or over the words of one run goes on over the space to the next word, if that
-    /// word has the same lines, the same shift, and the same link (a link of the contents has
-    /// one line, as in a browser). Else 0. The painters draw the lines of a fragment, then
-    /// this space.
     pub fn rule_gap(&self, index: usize) -> f32 {
         let (Some(this), Some(next)) = (self.fragments.get(index), self.fragments.get(index + 1))
         else {
@@ -455,10 +368,6 @@ impl Line {
         }
     }
 
-    /// True if this line ends with a hyphen of the layout inside a word that goes on at the
-    /// start of `next`, also when `next` is the first line of the next page. A screen reader
-    /// and the keys take the word whole on this line. A word that goes on in a formula or in
-    /// another link stays broken.
     pub fn breaks_word_into(&self, next: &Line) -> bool {
         let (Some(last), Some(first)) = (self.fragments.last(), next.fragments.first()) else {
             return false;
@@ -495,14 +404,11 @@ pub struct PlacedImage {
 pub struct Page {
     pub lines: Vec<Line>,
     pub images: Vec<PlacedImage>,
-    /// Horizontal rules and table borders.
     pub rules: Vec<Rect>,
-    /// The canonical-text offset where the page starts.
     pub start: u32,
-    /// The canonical-text offset where the page ends.
     pub end: u32,
-    /// The height of the page in the column of the view Scroll: its text, and the space
-    /// before the text of the next page. Pages put edge to edge are one column.
+    /// In the view Scroll: the text, and the space before the text of the next page. Pages put edge
+    /// to edge are one column.
     pub height: f32,
 }
 
@@ -512,11 +418,9 @@ impl Page {
     }
 }
 
-/// The pages of one chapter, or of its first part.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChapterLayout {
     pub pages: Vec<Arc<Page>>,
-    /// False while only the first pages are laid out (see [`Paginator`]).
     pub complete: bool,
 }
 
@@ -536,7 +440,6 @@ fn pages_have(pages: &[Arc<Page>], need: Need) -> bool {
 }
 
 impl ChapterLayout {
-    /// True if the layout has `need`: the whole chapter, or enough of its first pages.
     pub fn has(&self, need: Need) -> bool {
         self.complete || pages_have(&self.pages, need)
     }
@@ -546,11 +449,8 @@ impl ChapterLayout {
     }
 }
 
-/// The index of the page that holds `offset`, from the starts of the pages: the first page
-/// that starts at it, else the last page that starts before it. An offset before the first
-/// page is on the first page. Two pages start at one offset when the first of them has no
-/// text (a page of pictures at the start of a chapter): the place of that offset is the
-/// first of them.
+/// Two pages start at one offset if the first has no text (a page of pictures): the place of that
+/// offset is the first of them.
 pub fn page_holding(starts: impl Iterator<Item = u32>, offset: u32) -> usize {
     let mut before = None;
     for (index, start) in starts.enumerate() {
@@ -564,22 +464,17 @@ pub fn page_holding(starts: impl Iterator<Item = u32>, offset: u32) -> usize {
     before.unwrap_or(0)
 }
 
-/// An item of a block before line breaking.
 enum Token {
     Word(Vec<Fragment>),
     Space(f32),
     Break,
-    /// The end of a raised run (`RunStyle::drop`): the line ends, and the next line
-    /// starts at the x where this one ends.
     Drop,
 }
 
-/// The fragments of a run, split for small capitals. `size` is the run's size.
 fn run_fragments(text: &str, start: u32, size: f32, small_caps: bool) -> Vec<(String, u32, f32)> {
     if !small_caps {
         return vec![(text.to_owned(), start, size)];
     }
-    // A lowercase letter shows as a smaller capital, if it has a single capital form.
     let mut out: Vec<(String, u32, f32)> = Vec::new();
     for (i, c) in text.chars().enumerate() {
         let mut upper = c.to_uppercase();
@@ -596,8 +491,6 @@ fn run_fragments(text: &str, start: u32, size: f32, small_caps: bool) -> Vec<(St
     out
 }
 
-/// The text of `run` as the lines take it: white space of `RunStyle::keep_spaces` is a
-/// no-break space, and another tab is a space, where a line can break.
 fn laid_text(run: &StyledRun) -> Cow<'_, str> {
     const TABS: [char; 2] = ['\t', '\u{c}'];
     if run.style.keep_spaces {
@@ -609,9 +502,8 @@ fn laid_text(run: &StyledRun) -> Cow<'_, str> {
     }
 }
 
-/// The letter that `transform` shows for `c` (`text-transform`), if it has one letter of
-/// that case: the canonical text keeps one character for each shown one. `word_start` is
-/// true for the first letter of a word, which `Capitalize` shows in upper case.
+/// The canonical text has one character for each shown one, so a letter without a single letter of
+/// that case stays.
 fn transformed(c: char, transform: TextTransform, word_start: bool) -> char {
     fn single(c: char, mut letters: impl Iterator<Item = char>) -> char {
         match (letters.next(), letters.next()) {
@@ -619,7 +511,6 @@ fn transformed(c: char, transform: TextTransform, word_start: bool) -> char {
             _ => c,
         }
     }
-    // The text of the book, not a message of the UI: the style of the book changes its case.
     let upper = transform == TextTransform::Uppercase
         || (transform == TextTransform::Capitalize && word_start);
     if upper {
@@ -631,18 +522,13 @@ fn transformed(c: char, transform: TextTransform, word_start: bool) -> char {
     }
 }
 
-/// The room after a highlight with a note: the 12 px note mark and 2 px before it
-/// (`.nm`).
+/// The 12 px note mark and 2 px before it.
 pub const NOTE_MARK_ROOM: f32 = 14.0;
 
-/// The size of the reading of ruby, in parts of the size of its base.
 pub const RUBY_SCALE: f32 = 0.5;
 
-/// The space between a base of ruby and its reading, in parts of the size of the base.
 const RUBY_GAP: f32 = 0.05;
 
-/// The font and the size of the reading of ruby over `base`: the font of the base without
-/// the letter space of the book, at `RUBY_SCALE` of its size.
 fn ruby_font(base: &Fragment) -> (FragmentFont, f32) {
     let font = FragmentFont {
         letter_space: 0,
@@ -651,18 +537,7 @@ fn ruby_font(base: &Fragment) -> (FragmentFont, f32) {
     (font, base.size * RUBY_SCALE)
 }
 
-/// The fragments of the readings of ruby over the bases in `fragments` ([`Fragment::ruby`]):
-/// each centred over its base (its first fragment and the fragments of an empty reading
-/// after it) and inside the column from `left` to `right`, without the letter space of the
-/// book, with its descent `RUBY_GAP` above the highest ascent of the base. The fragments are
-/// generated: a hit test, a selection, a highlight, Find, Listen, and a screen reader do not
-/// reach them.
-///
-/// A decision of the owner: the reading stands over its base at half the size of the base
-/// ([`RUBY_SCALE`]), also where the book asks for it under the base (`ruby-position: under`).
-/// A line breaks before and after a base, never inside it, and grows to hold its readings.
-/// A reading wider than the column gets smaller to fit it. A base keeps the case and the
-/// small capitals of its runs. `rp` does not show.
+/// A reading stands over its base, also where the book has `ruby-position: under`.
 pub fn ruby_readings(
     fragments: &[Fragment],
     (left, right): (f32, f32),
@@ -684,7 +559,6 @@ pub fn ruby_readings(
         }
         let (font, mut size) = ruby_font(base);
         let mut width = measure.width(reading, font, size);
-        // A reading wider than the column gets smaller to fit it.
         if width > right - left && width > 0.0 {
             size *= (right - left).max(0.0) / width;
             width = measure.width(reading, font, size);
@@ -711,9 +585,6 @@ pub fn ruby_readings(
     out
 }
 
-/// The places in `chapter` that its footnote references point to, sorted: the start of the
-/// `aside` of each note that the chapter prints (`ReaderFootnoteEnd.dc.html`). The rule
-/// that `ryn-reader` puts before a group of printed notes is at such a place.
 pub fn note_places(chapter: &RenderChapter) -> Vec<u32> {
     fn targets(block: &TextBlock, index: u32, out: &mut Vec<u32>) {
         for inline in &block.inlines {
@@ -744,22 +615,17 @@ pub fn note_places(chapter: &RenderChapter) -> Vec<u32> {
     places
 }
 
-/// The size of the text of the boards (`.prose`), in px: a length of a board in px is that
-/// share of the size of the text of the page.
+/// In px of the design boards (`.prose`): a length of a board is that share of the size of the text
+/// of the page.
 const BOARD_TEXT: f32 = 19.0;
-/// The line of the text of the boards (`.prose`), as a multiple of its size.
 const BOARD_LEADING: f32 = 31.0 / 19.0;
-/// The line of a heading that is larger than the text (`.prose h2`: 24/32) and the line of
-/// a printed note (`.fnote`: 14.5/23), as shares of the line spacing of the text.
+/// On the boards, `.prose h2` is 24/32 and `.fnote` is 14.5/23.
 const HEADING_LEADING: f32 = (32.0 / 24.0) / BOARD_LEADING;
 const NOTE_LEADING: f32 = (23.0 / 14.5) / BOARD_LEADING;
-/// The least line of a heading, as a multiple of its size: with the line spacing Tight, the
-/// lines of a long heading stay apart.
+/// With the line spacing Tight, the lines of a long heading stay apart.
 const HEADING_LEADING_LEAST: f32 = 1.2;
 
-/// The head of the printed notes on the board `ReaderFootnoteEnd.dc.html`, in px of the
-/// board: the space before the rule, the width of the rule, the space under it, the size
-/// and the line of the heading "Notes", and the space under the heading.
+/// In px of the board `ReaderFootnoteEnd.dc.html`.
 const NOTES_SPACE_BEFORE: f32 = 28.0;
 const NOTES_RULE_WIDTH: f32 = 120.0;
 const NOTES_RULE_SPACE_AFTER: f32 = 12.0;
@@ -767,18 +633,12 @@ const NOTES_HEADING_SIZE: f32 = 14.5;
 const NOTES_HEADING_LINE: f32 = 23.0;
 const NOTES_HEADING_SPACE_AFTER: f32 = 6.0;
 
-/// The label of a printed note on the board `ReaderFootnoteEnd.dc.html`, in px of the
-/// board (`.fnote .lb`): 12 px.
+/// In px of the board (`.fnote .lb`).
 const NOTE_LABEL_SIZE: f32 = 12.0;
 
-/// The room of the label of a printed note, in ems of the text of the chapter: the margin
-/// that `ryn-reader` adds to a printed note for its label. The label is at the left of it.
+/// In ems of the text of the chapter: the margin that `ryn-reader` adds to a printed note.
 const NOTE_LABEL_ROOM: f32 = 1.4;
 
-/// The box of the accent wash on the lines of `page` that hold text of the canonical
-/// `range`, in a text column `width` wide: the note that "Go to the note" reached
-/// (`.fnote.go` of `ReaderFootnoteEnd.dc.html`), 6 px wider than the column on each side.
-/// `None` if no line of the page holds text of the range.
 pub fn wash_rect(page: &Page, range: &Range<u32>, width: f32) -> Option<Rect> {
     const PAD: f32 = 6.0;
     let mut lines = page.lines.iter().filter(|line| {
@@ -796,8 +656,6 @@ pub fn wash_rect(page: &Page, range: &Range<u32>, width: f32) -> Option<Rect> {
     })
 }
 
-/// The canonical offsets where a highlight with a note ends in `chapter`, sorted: the
-/// layout keeps room for a note mark there.
 pub fn note_ends(chapter: &RenderChapter) -> Vec<u32> {
     let mut ends: Vec<u32> = chapter
         .highlights
@@ -810,9 +668,6 @@ pub fn note_ends(chapter: &RenderChapter) -> Vec<u32> {
     ends
 }
 
-/// The fragment of `text` of `run` at `start`, in a block of text of `base` px: of the font,
-/// the size, the shift, the lines, and the link of the run. A generated fragment
-/// (`::before`, `::after`) has no lines and no link.
 fn text_fragment(
     run: &StyledRun,
     text: &str,
@@ -842,8 +697,6 @@ fn text_fragment(
     }
 }
 
-/// The shift of the baseline of a run of `style` in a block of text of `base` px:
-/// negative for a superscript.
 fn run_shift(style: &RunStyle, base: f32) -> f32 {
     if style.superscript {
         -0.4 * base
@@ -854,23 +707,9 @@ fn run_shift(style: &RunStyle, base: f32) -> f32 {
     }
 }
 
-/// The tokens of a text block: words of fragments, spaces, and line breaks. After the
-/// character before each offset of `notes`, the word gets an empty fragment
-/// [`NOTE_MARK_ROOM`] wide: the room of a note mark, which stays with its word.
-///
-/// The runs of a formula that `formulas` draws give one fragment with its drawing, no
-/// wider than `room`. The formula stays in its word: the punctuation around it does not
-/// break from it, and a word with a formula never breaks inside the formula. A formula
-/// that does not fit on the line starts the next line.
-///
-/// At each place where Japanese or Chinese breaks between its characters, the word ends
-/// and a space of no width follows: each character of Japanese or Chinese is then a word
-/// of its own, with its own fragment and its canonical-text offset. A justified line
-/// spreads its room over all its gaps, the spaces and these places, each the same share,
-/// as a browser does with `text-justify: auto`; the last line of a paragraph is not
-/// justified. The English hyphenation ([`hyphenates`]) and the spacing do not change: a
-/// run of Latin letters in a Japanese line is still one word, and it hyphenates in an
-/// English book.
+/// A place where Japanese or Chinese breaks between characters gives a space of no width: a
+/// justified line spreads its room over these places too, as a browser does with `text-justify:
+/// auto`.
 fn tokens(
     block: &TextBlock,
     base: f32,
@@ -881,10 +720,7 @@ fn tokens(
 ) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut word: Vec<Fragment> = Vec::new();
-    // The character before, for the breaks of Japanese and Chinese inside a word
-    // (`ryn_text::line_break`). `None` after a space, a line break, or a formula.
     let mut before: Option<char> = None;
-    // True in a raised run (`RunStyle::drop`).
     let mut dropping = false;
     let mut at = 0;
     while at < block.inlines.len() {
@@ -903,7 +739,6 @@ fn tokens(
             && first.formula.is_some()
             && formulas.get(first.formula).is_some()
         {
-            // The runs of the formula that follow each other in the text.
             let mut text = first.text.clone();
             let mut end = first.start + first.text.chars().count() as u32;
             while let Some(Inline::Text(next)) = block.inlines.get(at)
@@ -971,8 +806,6 @@ fn tokens(
         let scale = font_scale(style.scale);
         let size = base * scale;
         let shift = run_shift(&style, base);
-        // The text of the style of the book around the run (`::before`, `::after`) joins
-        // the word of the first and the last character of the run.
         let generated = |text: &str, start: u32| Fragment {
             text: text.to_owned(),
             start,
@@ -995,9 +828,6 @@ fn tokens(
         if let Some(reading) = run.ruby.as_deref().filter(|r| !r.is_empty())
             && let Some(first) = run.text.chars().next()
         {
-            // A base of ruby is one word that the line does not break: the run and the
-            // runs of an empty reading after it, with room at its sides for a reading wider
-            // than it.
             if before.is_some_and(|b| ryn_text::line_break::breaks_beside_cjk(b, first)) {
                 if !word.is_empty() {
                     tokens.push(Token::Word(std::mem::take(&mut word)));
@@ -1013,7 +843,6 @@ fn tokens(
                 at += 1;
             }
             let mut pieces = Vec::new();
-            // The base shows in the case and the small capitals of its runs.
             let mut letter_before = before;
             for (index, part) in group.iter().enumerate() {
                 let generated = |text: &str, start: u32| Fragment {
@@ -1058,8 +887,6 @@ fn tokens(
                 continue;
             };
             let (font, size) = ruby_font(head);
-            // The room at the sides of the base; a reading wider than the column keeps the
-            // base in it.
             let room = ((measure.width(reading, font, size) - width) / 2.0)
                 .min((room - width) / 2.0)
                 .max(0.0);
@@ -1124,10 +951,7 @@ fn tokens(
                 piece_start = run.start + i as u32 + 1;
                 before = None;
             } else {
-                // Japanese and Chinese break between characters, without a space: a word
-                // ends there, and a space of no width follows it. Justification then
-                // spreads the room of a line between these characters too. The break
-                // after a hyphen stays inside the word (`word_breaks`): justification
+                // The break after a hyphen stays inside the word (`word_breaks`): justification
                 // puts no room after a hyphen.
                 if before.is_some_and(|b| ryn_text::line_break::breaks_beside_cjk(b, c)) {
                     flush(&mut piece, piece_start, &mut word);
@@ -1136,8 +960,6 @@ fn tokens(
                     }
                     tokens.push(Token::Space(0.0));
                 }
-                // A word starts after a space, a break, or a mark that is no letter (an
-                // apostrophe stays inside its word).
                 let word_start =
                     before.is_none_or(|b| !(b.is_alphanumeric() || matches!(b, '\'' | '’')));
                 before = Some(c);
@@ -1192,8 +1014,6 @@ fn split_fragment(fragment: &Fragment, at: usize, measure: &dyn Measure) -> (Fra
     (first, second)
 }
 
-/// True if the reader hyphenates a book in `language`: English, the language of the
-/// patterns that the app has ("eng", "en", "en-GB").
 pub fn hyphenates(language: Option<&str>) -> bool {
     language.is_some_and(|l| {
         let l = l.to_ascii_lowercase();
@@ -1201,7 +1021,6 @@ pub fn hyphenates(language: Option<&str>) -> bool {
     })
 }
 
-/// The English hyphenation patterns (Knuth and Liang, TeX `hyph-en-us`).
 fn english() -> &'static hyphenation::Standard {
     use hyphenation::Load;
     static PATTERNS: std::sync::OnceLock<hyphenation::Standard> = std::sync::OnceLock::new();
@@ -1211,10 +1030,7 @@ fn english() -> &'static hyphenation::Standard {
     })
 }
 
-/// The places where `word` can break, as character indexes: after a hyphen inside the
-/// word, before a letter (`ryn_text::line_break::breaks_after_hyphen`), in every book;
-/// and between the syllables of the patterns if `hyphenate`. True if the break needs a
-/// hyphen.
+/// The character index of each break, and true if the break needs a hyphen.
 fn word_breaks(word: &[char], hyphenate: bool) -> Vec<(usize, bool)> {
     use hyphenation::Hyphenator;
     let mut breaks: Vec<(usize, bool)> = word
@@ -1225,8 +1041,6 @@ fn word_breaks(word: &[char], hyphenate: bool) -> Vec<(usize, bool)> {
         })
         .map(|(i, _)| (i + 2, false))
         .collect();
-    // The patterns break the letters of the word: without the punctuation around it,
-    // and only a word of letters.
     let first = word.iter().position(|c| c.is_alphabetic());
     let last = word.iter().rposition(|c| c.is_alphabetic());
     if let (Some(first), Some(last)) = (first, last)
@@ -1246,13 +1060,11 @@ fn word_breaks(word: &[char], hyphenate: bool) -> Vec<(usize, bool)> {
     breaks
 }
 
-/// The number of characters of `fragment` that fit in `room`: at least `least`, and
-/// fewer than all of them.
 fn head_chars(fragment: &Fragment, room: f32, least: usize, measure: &dyn Measure) -> usize {
     let mut at = measure
         .char_at_x(&fragment.text, fragment.font, fragment.size, room)
         .clamp(least, fragment.chars() as usize - 1);
-    // The nearest boundary can be past the room: the head must fit.
+    // The nearest boundary can be past the room.
     while at > least && measure.x_for_char(&fragment.text, fragment.font, fragment.size, at) > room
     {
         at -= 1;
@@ -1260,8 +1072,6 @@ fn head_chars(fragment: &Fragment, room: f32, least: usize, measure: &dyn Measur
     at
 }
 
-/// True if `word` is a plain word: letters, with apostrophes and hyphens inside, and
-/// punctuation around it. An address, a path, or a token with digits is not one.
 fn is_plain_word(word: &[char]) -> bool {
     let first = word.iter().position(|c| c.is_alphanumeric());
     let last = word.iter().rposition(|c| c.is_alphanumeric());
@@ -1296,9 +1106,6 @@ fn split_word(
     (head, tail)
 }
 
-/// The head of a word that fits in `room` with its hyphen, the rest of the word, and
-/// the hyphen, if the word can break there. `breaks` are the places of
-/// [`word_breaks`], as character indexes of `fragments`.
 fn hyphenate_word(
     fragments: &[Fragment],
     breaks: &[(usize, bool)],
@@ -1332,8 +1139,6 @@ struct LineBuild {
     hyphen: Option<Fragment>,
 }
 
-/// Lays out the lines of a text block in a column of `width`, from y = 0. The x
-/// positions start at `left`.
 pub fn layout_block(
     block: &TextBlock,
     left: f32,
@@ -1352,12 +1157,10 @@ pub fn layout_block(
     )
 }
 
-/// The width in px by which a word can pass the end of its line: a rounding of the widths
-/// of the layout, not room.
+/// For the rounding of the widths: a column exactly as wide as its widest word keeps the word
+/// whole.
 const FIT_SLACK: f32 = 0.01;
 
-/// The line spacing of `block`: a heading that is larger than the text has closer lines
-/// than the text (`HEADING_LEADING`).
 fn leading(block: &TextBlock, config: &LayoutConfig) -> f32 {
     let spacing = config.line_spacing;
     if matches!(block.role, BlockRole::Heading(_)) && block.scale > 1.0 {
@@ -1379,7 +1182,6 @@ fn layout_lines(
     let base = config.font_size * font_scale(block.scale);
     let em = base;
     let width = width.max(0.0);
-    // A display formula is centred, without the indent of its paragraph.
     let display = formulas.is_display(block);
     let align = if display {
         TextAlignment::Center
@@ -1387,8 +1189,6 @@ fn layout_lines(
         block.align
     };
     let text_indent = if display { 0.0 } else { block.text_indent };
-    // The runs where the book turns off the hyphenation of the reader (`hyphens: none`),
-    // as ranges of their characters.
     let unhyphenated: Vec<std::ops::Range<u32>> = block
         .inlines
         .iter()
@@ -1399,17 +1199,13 @@ fn layout_lines(
             _ => None,
         })
         .collect();
-    // At least 4 em of the column stay for the text, or the whole column if it is
-    // narrower: an indent never pushes the text out of its column. A box as wide as its
-    // text fits each line with its indent, so 1 em stays: the deep steps of a shaped poem
-    // keep their indents.
+    // An indent never pushes the text out of its column. A box as wide as its text fits each line
+    // with its indent, so 1 em is enough: the deep steps of a shaped poem keep their indents.
     let room = if block.shrink.is_some() { 1.0 } else { 4.0 };
     let least = (em * room).min(width).max(0.0);
     let indent = (block.margin_left * config.font_size).min(width - least);
     let indent_left = left + indent;
     let available = width - indent;
-    // A word fits its line up to a rounding of the widths: a column exactly as wide as its
-    // widest word keeps the word whole.
     let fits = available + FIT_SLACK;
     let first_indent = (text_indent * em).max(-indent).min(available - least);
     let regular = FragmentFont::default();
@@ -1433,7 +1229,6 @@ fn layout_lines(
         );
         lines.push((done, justify));
     };
-    // True if the last line that ended was ended by a break, and no word came after it.
     let mut after_break = false;
     for token in tokens(block, base, measure, notes, formulas, available) {
         after_break &= matches!(token, Token::Space(_) | Token::Break);
@@ -1460,15 +1255,11 @@ fn layout_lines(
                     && !fragments
                         .iter()
                         .any(|f| unhyphenated.iter().any(|run| run.contains(&f.start)));
-                // The places where the word can break, from the whole word, found only
-                // for a word that does not fit; `consumed` characters of it are placed.
                 let mut breaks: Option<Vec<(usize, bool)>> = None;
                 let mut consumed = 0;
                 let mut breaks_of_rest =
                     |fragments: &[Fragment], consumed: usize| -> Vec<(usize, bool)> {
                         let all = breaks.get_or_insert_with(|| {
-                            // A word with a formula does not break: the formula is one
-                            // unit, and its punctuation stays with it.
                             if fragments.iter().any(|f| f.math.is_some()) {
                                 return Vec::new();
                             }
@@ -1482,9 +1273,6 @@ fn layout_lines(
                             .collect()
                     };
                 if !line.fragments.is_empty() && line.x + pending_space + word_width > fits {
-                    // The head of the word ends the line, if it fits: after a hyphen of
-                    // the word in every book, or with a hyphen at a syllable of an
-                    // English book.
                     let room = available - line.x - pending_space;
                     if let Some((head, tail, hyphen)) =
                         hyphenate_word(&fragments, &breaks_of_rest(&fragments, 0), room, measure)
@@ -1509,8 +1297,6 @@ fn layout_lines(
                     line.x += pending_space;
                 }
                 pending_space = 0.0;
-                // A word wider than the whole line (in a narrow table cell) breaks at
-                // its syllables with a hyphen, as at the end of a line of text.
                 while hyphenate && line.x + fragments.iter().map(|f| f.width).sum::<f32>() > fits {
                     let room = available - line.x;
                     let rest = breaks_of_rest(&fragments, consumed);
@@ -1534,10 +1320,6 @@ fn layout_lines(
                     fragments = tail;
                     finish(&mut line, &mut lines, false);
                 }
-                // A word wider than the whole line is split between characters. In a
-                // hyphenated book, a split between two letters of a plain word ends with
-                // a hyphen. Another token (an address, a path, a number) breaks without
-                // one, after "/", ".", "-", "?", or "&" where one fits.
                 let word = line.words;
                 let plain = hyphenate && {
                     let chars: Vec<char> = fragments.iter().flat_map(|f| f.text.chars()).collect();
@@ -1547,7 +1329,6 @@ fn layout_lines(
                 {
                     let mut split_hyphen = None;
                     let mut split = false;
-                    // A formula never splits: it starts the next line if it does not fit.
                     if fragment.math.is_some()
                         && line.x + fragment.width > fits
                         && !line.fragments.is_empty()
@@ -1556,9 +1337,6 @@ fn layout_lines(
                         fragments.insert(0, fragment);
                         continue;
                     }
-                    // A fragment of one character that does not fit (a "-" of an address
-                    // in small capitals) goes to the next line, or the line breaks at an
-                    // earlier fragment of the word: it never runs out of the column.
                     let single = fragment.chars() == 1 && !line.fragments.is_empty();
                     if line.x + fragment.width > fits
                         && (fragment.chars() > 1 || single)
@@ -1574,8 +1352,6 @@ fn layout_lines(
                         };
                         let mut hyphen_width = None;
                         if plain && !single {
-                            // The room of the hyphen is kept only for a hyphen that is
-                            // drawn: between two letters.
                             let width = measure.width("-", fragment.font, fragment.size);
                             let mut head =
                                 head_chars(&fragment, (room - width).max(0.0), least, measure);
@@ -1600,9 +1376,8 @@ fn layout_lines(
                                     .next_back()
                                     .is_some_and(ryn_text::line_break::breaks_after_in_long_word)
                         }) {
-                            // The break is after an earlier fragment of the word: small
-                            // capitals make a fragment of each run of lower-case letters,
-                            // and a "/" is a fragment of its own.
+                            // Small capitals make a fragment of each run of lower-case letters, and
+                            // a "/" is a fragment of its own.
                             let moved: Vec<Fragment> =
                                 line.fragments.drain(back + 1..).map(|(f, _)| f).collect();
                             if let Some((last, _)) = line.fragments.last() {
@@ -1644,7 +1419,6 @@ fn layout_lines(
                         line.x += hyphen.width;
                         line.hyphen = Some(hyphen);
                     }
-                    // The rest of a split fragment starts the next line.
                     if split || (!fragments.is_empty() && line.x >= available) {
                         finish(&mut line, &mut lines, false);
                     }
@@ -1654,11 +1428,8 @@ fn layout_lines(
         }
     }
     finish(&mut line, &mut lines, false);
-    // An empty line between two breaks stays: a stanza break of `<br/><br/>`. A break at
-    // the end of a block is an empty line too: `ryn-reader` drops the last `br` of a block,
-    // so a break that stays is a `br` before it (`D<br/><br/>`). An empty last line that
-    // no break made goes: a block without text, or words that fill their last line. A
-    // block of no text with a marker (the markers of empty items of a list) keeps its line.
+    // `ryn-reader` drops the last `br` of a block, so a break that is still at the end is an empty
+    // line of the book (`D<br/><br/>`).
     let marker_alone = lines.len() == 1 && block.marker.is_some();
     let broken = after_break && lines.len() > 1;
     if !marker_alone && !broken && lines.last().is_some_and(|(l, _)| l.fragments.is_empty()) {
@@ -1680,8 +1451,6 @@ fn layout_lines(
         let mut height = biggest * leading;
         let scale = biggest / base;
         let mut baseline = (height - (ascent + descent) * scale) / 2.0 + ascent * scale;
-        // A line with a tall formula grows to hold it, with a gap of 0.05 em above and
-        // below the drawing. The other lines keep their height.
         let (math_ascent, math_descent) = build
             .fragments
             .iter()
@@ -1701,8 +1470,6 @@ fn layout_lines(
         let used = build.x;
         let extra = (available - used).max(0.0);
         let gaps = build.fragments.last().map_or(0, |(_, w)| *w);
-        // The last line, and a line before a forced break, take `align_last`
-        // (`text-align-last`); a justified block leaves them at the start.
         let last = !justify || index + 1 == count;
         let line_align = match (last && !display, block.align_last, align) {
             (true, Some(align_last), _) => align_last,
@@ -1729,8 +1496,6 @@ fn layout_lines(
             hyphen.x = fragments.last().map_or(hyphen.x, |f| f.x + f.width);
             hyphen
         });
-        // The readings of ruby stand over their bases. A line grows to hold them, as for a
-        // tall formula.
         let readings = ruby_readings(&fragments, (left, left + width), measure);
         let top = readings
             .iter()
@@ -1748,7 +1513,6 @@ fn layout_lines(
             .flatten()
             .map(|text| {
                 let width = measure.width(text, regular, base);
-                // The marker goes before its list item, which can be outside the block.
                 let edge = block.marker_indent.map_or(indent_left, |item| {
                     left + (item * config.font_size).clamp(0.0, indent.max(0.0))
                 });
@@ -1776,44 +1540,27 @@ fn layout_lines(
 struct Pager {
     config: LayoutConfig,
     notes: Vec<u32>,
-    /// The places of the printed notes of the chapter ([`note_places`]).
     note_places: Vec<u32>,
-    /// The end of the canonical range of the last block placed, if a block had one.
     placed_end: Option<u32>,
-    /// The scale of the text of the printed note that is placed: the blocks of that size
-    /// after its first block belong to it.
     note: Option<f32>,
-    /// The formulas of the chapter, parsed once.
     formulas: Arc<Formulas>,
     pages: Vec<Page>,
     y: f32,
-    /// The space after the last block, in pixels.
     after: f32,
-    /// The block that floats beside the next block (`TextBlock::float`).
     float: Option<Float>,
-    /// The page and the bottom of the float beside the block that is placed: if the text
-    /// of the block goes on to the next page, its page ends below the float.
     beside: Option<(usize, f32)>,
-    /// The pages that the [`Paginator`] took from `pages` (`Paginator::settle`).
     settled: usize,
-    /// True if the last block was a picture: a floating text block after it is its
-    /// caption, under it.
     after_picture: bool,
-    /// The blocks of each group of an element as wide as its text (`TextBlock::shrink`),
-    /// and the width of the widest line of the group, once measured.
     shrinks: HashMap<u32, (Vec<TextBlock>, Option<f32>)>,
 }
 
-/// A block that floats at a side of the page: the next block starts at its top, beside it.
 #[derive(Debug, Clone, Copy)]
 struct Float {
-    /// The count of pages when the float ended: the next block is beside it only on that
-    /// page.
+    /// The count of pages when the float ended: the next block is beside it only on that page.
     page: usize,
     top: f32,
     bottom: f32,
     side: BlockPlace,
-    /// The width that the float takes from its side, with its gap.
     room: f32,
 }
 
@@ -1837,17 +1584,13 @@ impl Pager {
         }
     }
 
-    /// The width of the widest line of the shrink group `group`, in pixels, with its left
-    /// margin and its indent ([`fit_column`]).
     fn shrink_width(&mut self, group: u32, measure: &dyn Measure) -> Option<f32> {
         let config = self.config;
         let (blocks, widest) = self.shrinks.get_mut(&group)?;
         Some(*widest.get_or_insert_with(|| cell_text_widths(blocks, &config, measure).1))
     }
 
-    /// True if `block` is a printed note with its label: a block with a marker whose text
-    /// is the first text after the place of a note, as `ryn-reader` prints an `aside` that
-    /// a footnote reference points to. The `aside` can start before its text.
+    /// The `aside` of a note can start before its text.
     fn prints_note(&self, block: &TextBlock) -> bool {
         let Some(start) = block.start() else {
             return false;
@@ -1865,7 +1608,6 @@ impl Pager {
             .expect("`new` adds a page, and only the end of the chapter empties the list")
     }
 
-    /// Starts a new page unless the current one is empty.
     fn new_page(&mut self) {
         if !self.page().is_empty() {
             self.close_page();
@@ -1875,13 +1617,10 @@ impl Pager {
         self.after = 0.0;
     }
 
-    /// The number of the page in progress in the chapter, from 1: it stays when the
-    /// [`Paginator`] takes the finished pages.
     fn page_number(&self) -> usize {
         self.settled + self.pages.len()
     }
 
-    /// Ends a float: the next content starts below it.
     fn clear_float(&mut self) {
         if let Some(float) = self.float.take()
             && float.page == self.page_number()
@@ -1901,7 +1640,6 @@ impl Pager {
         }
     }
 
-    /// Moves down by the larger of the space after the last block and `before`.
     fn space(&mut self, before: f32) {
         if !self.page().is_empty() {
             self.y += self.after.max(before);
@@ -1909,7 +1647,6 @@ impl Pager {
         self.after = 0.0;
     }
 
-    /// Makes room for `height`: a new page if it does not fit on this one.
     fn room(&mut self, height: f32) {
         if self.y + height > self.config.height + 0.5 && !self.page().is_empty() {
             self.new_page();
@@ -1939,24 +1676,17 @@ pub fn paginate(
     finish(pager.pages)
 }
 
-/// What a [`Paginator`] lays out before it stops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
-    /// At least this many finished pages.
     Pages(usize),
-    /// The page that holds this canonical-text offset, finished.
     Offset(u32),
     All,
 }
 
-/// Lays out a chapter a part at a time: the reader shows the first pages of a long
-/// chapter at once and lays out the rest later, a slice at a time.
 pub struct Paginator {
     chapter: std::sync::Arc<RenderChapter>,
     next: usize,
     pager: Pager,
-    /// The pages that no later block can change, with their offsets. A layout shares
-    /// them: a long chapter that grows a page at a time copies no page.
     done: Vec<Arc<Page>>,
     last_end: u32,
 }
@@ -1978,8 +1708,6 @@ impl Paginator {
         self.next >= self.chapter.blocks.len()
     }
 
-    /// Finishes the pages that no later block can change: all but the page in progress.
-    /// A last empty page goes.
     fn settle(&mut self) {
         let complete = self.is_complete();
         if complete {
@@ -1999,8 +1727,6 @@ impl Paginator {
         self.is_complete() || pages_have(&self.done, need)
     }
 
-    /// Lays out blocks until the layout has `need`, the chapter ends, or `deadline`
-    /// passes. It lays out one block at least.
     pub fn advance(
         &mut self,
         measure: &dyn Measure,
@@ -2022,7 +1748,6 @@ impl Paginator {
         }
     }
 
-    /// The finished pages so far: the whole chapter once it is complete.
     pub fn layout(&self) -> ChapterLayout {
         ChapterLayout {
             pages: self.done.clone(),
@@ -2031,14 +1756,8 @@ impl Paginator {
     }
 }
 
-/// The head of a group of printed notes, at the rule that `ryn-reader` puts before it
-/// (`ReaderFootnoteEnd.dc.html`): a short rule at the left of the column, and the heading
-/// "Notes", which is no text of the book: a line with no fragment, whose marker draws the
-/// heading. The rule, the heading, and the first line of the note keep together on a page.
-/// The heading (`reader-notes-heading`) has no canonical offset and no run for a screen
-/// reader, and it keeps the regular weight of the text face. The rule has the colour `line`
-/// of each rule of the page ([`Page::rules`]). A rule of the book (`hr`) elsewhere stays in
-/// the middle of the column.
+/// The heading "Notes" is no text of the book, so it is the marker of a line without fragments: it
+/// has no canonical offset.
 fn place_notes_head(pager: &mut Pager, measure: &dyn Measure, config: &LayoutConfig) {
     let unit = config.font_size / BOARD_TEXT;
     let size = NOTES_HEADING_SIZE * unit;
@@ -2078,9 +1797,6 @@ fn place_notes_head(pager: &mut Pager, measure: &dyn Measure, config: &LayoutCon
     pager.after = NOTES_HEADING_SPACE_AFTER * unit;
 }
 
-/// Makes the marker of the first line of a printed note its label
-/// (`ReaderFootnoteEnd.dc.html`, `.fnote .lb`): 12 px of the board in a text of 19 px, at
-/// the left of the room that `ryn-reader` keeps for it.
 fn label_note(first: &mut Line, block: &TextBlock, config: &LayoutConfig) {
     if let Some(marker) = &mut first.marker {
         let room = NOTE_LABEL_ROOM * config.font_size;
@@ -2103,11 +1819,8 @@ fn place_block(pager: &mut Pager, block: &RenderBlock, measure: &dyn Measure) {
     }
 }
 
-/// The column of a text block inside a column from `left`, `width` wide: without its right
-/// margin, and as wide as the width of the style of the book (`TextBlock::width`), in its
-/// place (`TextBlock::place`). The left margin stays in the block (`layout_lines`). At
-/// least 4 em stay for the text, or the whole column if it is narrower. A floating block
-/// (the number of a note, a label in a margin) keeps at least 1 em: it is narrow on purpose.
+/// A floating block (the number of a note, a label in a margin) is narrow on purpose, so 1 em is
+/// enough.
 pub fn block_column(block: &TextBlock, left: f32, width: f32, font_size: f32) -> (f32, f32) {
     let ems = if block.float.is_some() { 1.0 } else { 4.0 };
     let least = (font_size * ems).min(width).max(0.0);
@@ -2129,12 +1842,8 @@ pub fn block_column(block: &TextBlock, left: f32, width: f32, font_size: f32) ->
     (left + shift, used)
 }
 
-/// The x and the width of the column of a block of a shrink group (`TextBlock::shrink`) in
-/// a column at `left`, `width` wide: as [`block_column`], but as wide as `widest`, the
-/// widest line of the group with its left margin, and 1 px for the rounding of the
-/// measures. The `width` of the block is the most width. The blocks of one group get one
-/// column, whatever their left margins: a line of a poem with a larger indent stays in the
-/// box of the poem.
+/// One group gets one column, whatever the left margins of its blocks: a line of a poem with a
+/// larger indent stays in the box of the poem. The 1 px is for the rounding of the measures.
 pub fn fit_column(
     block: &TextBlock,
     left: f32,
@@ -2147,7 +1856,6 @@ pub fn fit_column(
         .max(0.0)
         .min((width - least).max(0.0));
     let inner = width - right;
-    // The indents of the blocks are in the box: its most width is of the element.
     let most = block.width.map_or(inner, |most| {
         most.resolve(font_size, width).max(least).min(inner)
     });
@@ -2161,8 +1869,6 @@ pub fn fit_column(
     (left + shift, used)
 }
 
-/// The blocks of each shrink group of `chapter` (`TextBlock::shrink`), without their right
-/// margins: the right margin is outside the column.
 fn shrink_groups(chapter: &RenderChapter) -> HashMap<u32, (Vec<TextBlock>, Option<f32>)> {
     let mut groups: HashMap<u32, (Vec<TextBlock>, Option<f32>)> = HashMap::new();
     for block in &chapter.blocks {
@@ -2178,10 +1884,6 @@ fn shrink_groups(chapter: &RenderChapter) -> HashMap<u32, (Vec<TextBlock>, Optio
     groups
 }
 
-/// The size of a picture in a column `width` wide, and its x: the size of its file, or the
-/// size that the style of the book gives (`ImageBlock::css_width`, `css_height`,
-/// `max_width`), in the column and in `max_height`. A picture keeps its proportions if the
-/// book gives one size or none. It goes to the centre, or to the side of its `float`.
 pub fn image_rect(image: &ImageBlock, width: f32, max_height: f32, em: f32) -> (f32, f32, f32) {
     let (w, h) = match (image.width, image.height) {
         (Some(w), Some(h)) if w > 0 && h > 0 => (w as f32, h as f32),
@@ -2240,8 +1942,8 @@ fn place_block_with(
     );
     match block {
         RenderBlock::Text(text) => {
-            // A floating text block after a picture is its caption: it goes under the
-            // picture, at its side, and the next block goes under both.
+            // A floating text block after a picture is its caption: it goes under the picture, and
+            // the next block goes under both.
             let floats = text.float.filter(|_| !after_picture);
             let (mut left, mut width) = match text
                 .shrink
@@ -2250,8 +1952,6 @@ fn place_block_with(
                 Some(widest) => fit_column(text, 0.0, config.width, em, widest),
                 None => block_column(text, 0.0, config.width, em),
             };
-            // The block after a float starts beside it: the float takes its room where it
-            // reaches into the block.
             let beside = pager.float.take().filter(|f| f.page == pager.page_number());
             if let Some(float) = beside {
                 let least = (em * 4.0).min(width);
@@ -2270,11 +1970,9 @@ fn place_block_with(
             }
             if text.float.is_some() {
                 if text.width.is_none() {
-                    // A float without a width is as wide as its text, at most half the page.
                     let (_, widest) = cell_text_widths(std::slice::from_ref(text), config, measure);
                     width = width.min(widest.max(em)).min(config.width / 2.0);
                 }
-                // A float goes to its side.
                 left = match text.float {
                     Some(BlockPlace::End) => config.width - width,
                     _ => 0.0,
@@ -2294,33 +1992,28 @@ fn place_block_with(
             }
             let mut lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
             let blank = |pager: &mut Pager| {
-                // The empty lines of the `br` elements before the block, at most a page.
                 if text.lines_before > 0 && !pager.page().is_empty() {
                     pager.y +=
                         (text.lines_before as f32 * config.line_spacing * em).min(config.height);
                 }
             };
             if lines.is_empty() {
-                // A block of no text holds the empty lines of the `br` elements before a
-                // picture, a rule, or a table (`<p><br/><br/></p>`): they are space above it.
+                // `ryn-reader` puts the `br` elements before a picture, a rule, or a table into a
+                // block of no text.
                 blank(pager);
                 return;
             }
             if prints_note {
                 label_note(&mut lines[0], text, config);
             }
-            // A display formula has half a line above and below it.
             let half_line = if formulas.is_display(text) {
                 config.line_spacing * em / 2.0
             } else {
                 0.0
             };
-            // The line at the side of a border joins the line of the block before it.
             let joined = (pager.pages.len(), pager.y);
             pager.space((text.space_before * em).max(half_line));
             blank(pager);
-            // A box at the top of a page keeps the space inside its top line, and the line
-            // stays on the page (`draw_border`), also if its first line goes to a new page.
             if text.border.top {
                 let inset = (text.border.pad_top * em).max(em * 0.25);
                 if let Some(line) = lines.first() {
@@ -2345,13 +2038,11 @@ fn place_block_with(
                 pager.y = pager.y.max(float.bottom);
             }
             if let Some(side) = floats {
-                // The next block starts at the top of the float, on its page.
                 let top = if pager.pages.len() == first.0 {
                     top
                 } else {
                     0.0
                 };
-                // The line at the bottom of a box is below its last line (`draw_border`).
                 let line_below = if text.border.bottom {
                     (text.border.pad_bottom * em).max(em * 0.25) + 1.0
                 } else {
@@ -2372,17 +2063,12 @@ fn place_block_with(
             }
             if !text.border.is_none() {
                 let indent = (text.margin_left * config.font_size).max(0.0);
-                // The left line is at the edge of the box of the border, if the block has a
-                // margin or a padding inside it; else 0.5 em left of the text. A box without
-                // lines at its sides has its top and bottom lines as wide as the box.
                 let edge = text.border.left_at.map_or(f32::MAX, |at| at.max(0.0) * em);
                 let room = if text.border.left || text.border.right {
                     em * 0.5
                 } else {
                     0.0
                 };
-                // The right line is at the right edge of the box, else 0.5 em right of
-                // the text.
                 let right = text
                     .border
                     .right_at
@@ -2395,7 +2081,6 @@ fn place_block_with(
             }
         }
         RenderBlock::Image(image) => {
-            // The picture is between its margins: at least 4 em stay for it.
             let least = (em * 4.0).min(config.width);
             let [left, right] = image.margins.unwrap_or_default().map(|m| m.max(0.0) * em);
             let left = left.min(config.width - least);
@@ -2424,13 +2109,10 @@ fn place_block_with(
             place_notes_head(pager, measure, config);
         }
         RenderBlock::Rule { width, space, .. } => {
-            // The space of the book (`margin` of an `hr`), else 0.8 em on each side.
             let [above, below] = space.map_or([0.8, 0.8], |s| s.map(|e| e.clamp(0.0, 10.0)));
             pager.space(em * above);
             pager.room(1.0);
             let y = pager.y;
-            // The rule of the reader is 40 % of the column, in its centre; a book can give
-            // another width.
             let width = width.map_or(config.width * 0.4, |w| {
                 w.resolve(em, config.width).clamp(1.0, config.width)
             });
@@ -2444,10 +2126,7 @@ fn place_block_with(
             pager.after = em * below;
         }
         RenderBlock::Table { rows, style, .. } => {
-            // A table of the style of a book takes the padding of the book (in the margins
-            // of its blocks) and the small padding of a browser; a table without a style of
-            // the book keeps the padding of the reader.
-            // A padding of the book replaces the small padding of a browser.
+            // The padding of a book is in the margins of the blocks of the cells already.
             let pad = if style.is_default() {
                 em * 0.4
             } else if style.padded {
@@ -2456,18 +2135,13 @@ fn place_block_with(
                 em * 0.1
             };
             let grid = table_grid(rows, style, config, measure, pad);
-            // A table without a style of the book, or of a style that gives no sides, draws a
-            // line above and below each row.
             let row_rules = match style.rules {
                 None => true,
                 Some(rules) => rules && style.edges.is_empty() && style.frame == 0,
             };
-            // The space of the book around the table, else the space of the reader.
             let [above, below] = style
                 .space
                 .map_or([0.6, 0.6], |space| space.map(|s| s.clamp(0.0, 16.0)));
-            // The sides of a box of a border around the table join the lines of the
-            // block before it (`draw_border`).
             let joined = (pager.pages.len(), pager.y);
             pager.space(em * above);
             if style.border.top {
@@ -2477,10 +2151,7 @@ fn place_block_with(
                 }
             }
             let first = (pager.pages.len(), pager.page().lines.len());
-            // A cell of a table of the style of a book keeps the space before its first
-            // block and after its last (the padding of the cell), as in a browser.
             let edges = !style.is_default();
-            // The lines of each cell and the end of its text.
             let mut cells: Vec<Vec<(Vec<Line>, f32)>> = rows
                 .iter()
                 .enumerate()
@@ -2491,8 +2162,6 @@ fn place_block_with(
                             let (x, width) = grid.cell(r, c);
                             let mut y = 0.0;
                             let mut lines: Vec<Line> = Vec::new();
-                            // The space between two blocks of a cell is the larger of the
-                            // space after the first and the space before the second.
                             let mut after: Option<f32> = None;
                             for block in blocks {
                                 let space = match after {
@@ -2518,7 +2187,6 @@ fn place_block_with(
                         .collect()
                 })
                 .collect();
-            // The count of rows of a cell (`rowspan`), inside the table.
             let down = |r: usize, c: usize| {
                 style
                     .row_spans
@@ -2529,7 +2197,6 @@ fn place_block_with(
             };
             let mut r = 0;
             while r < rows.len() {
-                // A band: a row, and the rows that its cells of more rows join to it.
                 let mut end = r + 1;
                 let mut k = r;
                 while k < end {
@@ -2538,8 +2205,6 @@ fn place_block_with(
                     }
                     k += 1;
                 }
-                // The height of each row is the height of its cells of one row; a cell of
-                // more rows that is taller than its rows makes the last of them taller.
                 let mut heights: Vec<f32> = (r..end)
                     .map(|k| {
                         cells[k]
@@ -2580,7 +2245,6 @@ fn place_block_with(
                     {
                         let rows_of = (k - r)..(k - r + down(k, c));
                         let span: f32 = heights[rows_of].iter().sum();
-                        // A cell of `vertical-align: middle` is centred in its rows.
                         let middle = style.middles.get(k).and_then(|m| m.get(c)) == Some(&true);
                         let shift = tops[k - r]
                             + if middle {
@@ -2605,8 +2269,6 @@ fn place_block_with(
                         }
                     }
                 }
-                // The sides of the table: its top above the first row, its bottom below
-                // the last.
                 let mut frame = style.frame & (TableStyle::LEFT | TableStyle::RIGHT);
                 if r == 0 {
                     frame |= style.frame & TableStyle::TOP;
@@ -2623,8 +2285,6 @@ fn place_block_with(
                         sides: frame,
                     });
                 }
-                // A band that fits on a page starts on a new page if it does not fit on
-                // this one. A taller band starts here and continues on the next pages.
                 if height <= config.height {
                     pager.room(height);
                 }
@@ -2639,8 +2299,6 @@ fn place_block_with(
                 r = end;
             }
             if !style.border.is_none() {
-                // The left line is at the edge of the box, else 0.5 em left of the table;
-                // the right line 0.5 em right of it.
                 let room = if style.border.left || style.border.right {
                     em * 0.5
                 } else {
@@ -2661,11 +2319,8 @@ fn place_block_with(
     }
 }
 
-/// Draws the lines of the border of a text block (`TextBlock::border`) on each page of its
-/// lines: from x `sides.0` to `sides.1`, a little above its first line and below its last.
-/// `first` is the page (a count of the pages) and the index of the first line of the block;
-/// the line at a side starts at `joined` (the end of the block before) if the block has
-/// no top line and starts on that page, so that the sides of the blocks of one border join.
+/// A line at a side starts at `joined`, the end of the block before, so that the sides of the
+/// blocks of one border join.
 fn draw_border(
     pager: &mut Pager,
     border: BlockBorder,
@@ -2683,8 +2338,7 @@ fn draw_border(
             continue;
         };
         let from = if count == first.0 { first.1 } else { 0 };
-        // The lines of a table are by cell, not from the top down: the highest top and
-        // the lowest bottom.
+        // The lines of a table are by cell, not from the top down.
         let Some((top, bottom)) = page
             .lines
             .get(from..)
@@ -2697,8 +2351,7 @@ fn draw_border(
         else {
             continue;
         };
-        // The first page that holds a line of the block: the first line can go to the
-        // next page.
+        // The first line of the block can go to the next page.
         let starts = !std::mem::replace(&mut started, true);
         let ends = count == last_page;
         let line_top = if starts && border.top {
@@ -2713,7 +2366,6 @@ fn draw_border(
         } else {
             bottom
         };
-        // A line above the top of the page starts at its top.
         let mut rect = |x: f32, y: f32, w: f32, h: f32| {
             page.rules.push(Rect {
                 x,
@@ -2738,17 +2390,14 @@ fn draw_border(
     }
 }
 
-/// The most columns of a table that the layout takes: a cell after them is in the last
-/// column. The cells of a hostile book can ask for many more.
+/// A cell after them is in the last column. The cells of a hostile book can ask for many more.
 const MAX_COLUMNS: usize = 1000;
 
-/// The columns of a table: the left edge of the table, the width of each column, and the
-/// first column and the count of columns of each cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableGrid {
     pub left: f32,
     pub widths: Vec<f32>,
-    /// For each cell of the rows: its first column and its count of columns.
+    /// For each cell: its first column and its count of columns.
     pub cells: Vec<Vec<(usize, usize)>>,
 }
 
@@ -2757,7 +2406,6 @@ impl TableGrid {
         self.widths.iter().sum()
     }
 
-    /// The x and the width of cell `c` of row `r`.
     pub fn cell(&self, r: usize, c: usize) -> (f32, f32) {
         let (first, count) = self
             .cells
@@ -2774,8 +2422,6 @@ impl TableGrid {
     }
 }
 
-/// The narrowest and the widest width of the text of the blocks of a cell, without its
-/// padding: its widest word, and its widest line without a break.
 fn cell_text_widths(
     blocks: &[TextBlock],
     config: &LayoutConfig,
@@ -2787,13 +2433,12 @@ fn cell_text_widths(
         let base = config.font_size * font_scale(block.scale);
         let right = block.margin_right.max(0.0) * config.font_size;
         let left = block.margin_left.max(0.0) * config.font_size;
-        // The first line starts at its indent, which can hang left of the margin.
         let first = (left + block.text_indent * base).max(0.0);
         let mut indent = first + right;
         let least_indent = left.min(first) + right;
         let mut line = 0.0f32;
-        // The width of the open part of a word: a word goes on in the next run if no
-        // space is between them (`<abbr>Mrs.</abbr>&#160;Elvsted`).
+        // A word goes on in the next run if no space is between them
+        // (`<abbr>Mrs.</abbr>&#160;Elvsted`).
         let mut part = 0.0f32;
         for inline in &block.inlines {
             let Inline::Text(run) = inline else {
@@ -2806,9 +2451,6 @@ fn cell_text_widths(
             let font = FragmentFont::of(&run.style);
             let size = base * font_scale(run.style.scale);
             let space = measure.width(" ", font, size);
-            // The text that the style of the book shows before and after the run (the em
-            // spaces of a left margin of a `span`) is on the line of the run: a part of the
-            // width of its first and its last word.
             let text = match (&run.before, &run.after) {
                 (None, None) => laid_text(run),
                 (before, after) => Cow::Owned(format!(
@@ -2823,8 +2465,6 @@ fn cell_text_widths(
                     line += space;
                     part = 0.0;
                 }
-                // A word can break after its hyphens, as in a browser, and between two
-                // characters of Japanese or Chinese (`ryn_text::line_break`).
                 for hyphened in word.split_inclusive(['-', '\u{2010}']) {
                     let mut start = 0;
                     let points = ryn_text::line_break::break_points(hyphened);
@@ -2847,8 +2487,6 @@ fn cell_text_widths(
     (narrowest, widest.max(narrowest))
 }
 
-/// The width of `word` of a run as the reader shows it: in the case of its
-/// `text-transform` and in its small capitals.
 fn shown_width(
     word: &str,
     style: &RunStyle,
@@ -2874,11 +2512,6 @@ fn shown_width(
         .sum()
 }
 
-/// The columns of a table in the column of the page, as a browser lays out a table of an
-/// automatic layout: a column of a width of the book takes it; the other columns share
-/// the rest by the widths of their text, each at least as wide as its widest word if the
-/// room allows. A table without a width is as wide as its text, at most the column of
-/// the page; it goes to its place (`TableStyle::place`).
 pub fn table_grid(
     rows: &[Vec<Vec<TextBlock>>],
     style: &TableStyle,
@@ -2887,7 +2520,6 @@ pub fn table_grid(
     pad: f32,
 ) -> TableGrid {
     let em = config.font_size;
-    // The margins of the table: at least 4 em stay for it.
     let least = (em * 4.0).min(config.width);
     let [margin_left, margin_right] = style.margins.unwrap_or_default().map(|m| m.max(0.0) * em);
     let margin_left = margin_left.min(config.width - least);
@@ -2907,8 +2539,6 @@ pub fn table_grid(
             .and_then(|row| row.get(c))
             .map_or(1, |s| (*s as usize).max(1))
     };
-    // The first column and the count of each cell, inside `MAX_COLUMNS`. A cell skips
-    // the columns that a cell of more rows above holds (`rowspan`).
     let mut held = vec![0usize; MAX_COLUMNS];
     let cells: Vec<Vec<(usize, usize)>> = rows
         .iter()
@@ -2949,7 +2579,6 @@ pub fn table_grid(
         .max()
         .unwrap_or(1)
         .max(1);
-    // A table without a style of the book: equal columns over the whole page.
     if *style == TableStyle::default() {
         return TableGrid {
             left: 0.0,
@@ -2972,7 +2601,6 @@ pub fn table_grid(
             widest[first] = widest[first].max(most + 2.0 * pad);
         }
     }
-    // A column of a width of the book is at least as wide as its widest word.
     let fixed: Vec<Option<f32>> = (0..columns)
         .map(|c| {
             style
@@ -2984,7 +2612,6 @@ pub fn table_grid(
         })
         .collect();
     let fixed_sum: f32 = fixed.iter().flatten().sum();
-    // The columns of a width of the book take at most the room of the table.
     let fixed_scale = if fixed_sum > room {
         room / fixed_sum
     } else {
@@ -3000,8 +2627,6 @@ pub fn table_grid(
         .collect();
     for &c in &auto {
         widths[c] = if most <= left_over {
-            // The text fits on one line: the column is as wide as it, and a table of a
-            // width shares the rest by the widths of the text.
             let extra = if table.is_some() && most > 0.0 {
                 (left_over - most) * widest[c] / most
             } else {
@@ -3021,7 +2646,6 @@ pub fn table_grid(
             left_over / auto.len() as f32
         };
     }
-    // A table of a width of the book, all of whose columns have a width, fills it.
     let sum: f32 = widths.iter().sum();
     if auto.is_empty() && table.is_some() && sum > 0.0 && sum < room {
         for w in &mut widths {
@@ -3043,9 +2667,6 @@ pub fn table_grid(
     }
 }
 
-/// A cell of a band of table rows whose sides have a line (`TableStyle::edges`), or the
-/// sides of the table: its x, its width, its top and its bottom from the top of the band,
-/// and its sides.
 #[derive(Debug, Clone, Copy)]
 struct CellBox {
     x: f32,
@@ -3055,9 +2676,6 @@ struct CellBox {
     sides: u8,
 }
 
-/// Draws the sides of `boxes` on the part of a band of rows that is on this page, from y
-/// `part.0` to `part.1`. The part starts at `from` of the band, and the parts before it
-/// drew the band up to `drawn`. Returns the end of the band that this part draws.
 fn draw_boxes(
     pager: &mut Pager,
     boxes: &[CellBox],
@@ -3103,10 +2721,6 @@ fn draw_boxes(
     to
 }
 
-/// Places one band of table rows: its `lines` with tops from the top of the band's
-/// content, between a rule above and a rule below if the table draws the lines of the
-/// reader, and the sides of its `boxes`. A band taller than the room on the page continues
-/// on the next pages, cut between lines: each part has its own rules.
 fn place_row(
     pager: &mut Pager,
     mut lines: Vec<Line>,
@@ -3116,7 +2730,6 @@ fn place_row(
     boxes: &[CellBox],
 ) {
     let limit = pager.config.height + 0.5;
-    // The rules of the row, from `x`, `width` wide: none if the book draws no lines.
     let rule = |pager: &mut Pager, y: f32| {
         if let Some((x, width)) = rules {
             pager.page().rules.push(Rect {
@@ -3127,14 +2740,11 @@ fn place_row(
             })
         }
     };
-    // The top of the row content that the part on this page starts at, and the end of
-    // the row content that the parts before drew.
     let mut from = 0.0;
     let mut drawn = f32::NEG_INFINITY;
     loop {
         let top = pager.y;
         let fits = |l: &Line| top + pad + (l.top - from) + l.height <= limit;
-        // The part ends at the first line, in any cell, that does not fit.
         let mut cut = lines
             .iter()
             .filter(|l| !fits(l))
@@ -3145,7 +2755,6 @@ fn place_row(
                 pager.new_page();
                 continue;
             }
-            // A line taller than a whole page: it goes on its own page.
             cut = lines
                 .iter()
                 .map(|l| l.top)
@@ -3155,9 +2764,8 @@ fn place_row(
         let (mut here, mut rest): (Vec<Line>, Vec<Line>) =
             lines.into_iter().partition(|l| l.top < cut);
         if here.is_empty() {
-            // No line is before the cut: a top that is not a finite number. The rest of
-            // the row goes on this page, so that each turn places a line and the row
-            // ends.
+            // No line is before the cut if a top is not a finite number. The rest goes on this
+            // page, so that the loop ends.
             here = std::mem::take(&mut rest);
         }
         rule(pager, top);
@@ -3189,13 +2797,8 @@ fn place_row(
     }
 }
 
-/// `page` with the offsets of the text it holds. It starts where its first text or image is, or
-/// where the last page of text ended (`last_end`). A page of pictures without text after a page of
-/// text starts where that page ended: a picture has the offset of the text after it
-/// (`ImageBlock::offset`), so the next page would start at the same offset, and the place of the
-/// picture page would show the page after it. Only a page of text moves `last_end` (and a page
-/// before the first page of text): after a run of picture pages, the text page keeps its own start.
-/// So the stored place of a picture page, and "Go to Page…" of its number, show the picture.
+/// A picture has the offset of the text after it (`ImageBlock::offset`). So a page of pictures
+/// starts where the last page of text ended: else its place would show the page after it.
 fn with_offsets(mut page: Page, last_end: &mut u32) -> Page {
     let text = page.lines.iter().any(|l| !l.fragments.is_empty());
     let starts = page
@@ -3211,7 +2814,6 @@ fn with_offsets(mut page: Page, last_end: &mut u32) -> Page {
         .map(Fragment::end)
         .chain(page.images.iter().map(|i| i.offset));
     page.start = match starts.min() {
-        // `last_end` is 0 before the first page of text.
         Some(first) if !text && *last_end > 0 => first.min(*last_end),
         Some(first) => first,
         None => *last_end,
@@ -3223,8 +2825,6 @@ fn with_offsets(mut page: Page, last_end: &mut u32) -> Page {
     page
 }
 
-/// The layout of a whole chapter: a last empty page goes, and each page knows the text it
-/// holds.
 fn finish(mut pages: Vec<Page>) -> ChapterLayout {
     if pages.len() > 1 && pages.last().is_some_and(Page::is_empty) {
         pages.pop();
@@ -3240,7 +2840,6 @@ fn finish(mut pages: Vec<Page>) -> ChapterLayout {
     }
 }
 
-/// The rectangles that cover the canonical-text `range` on a page, one for each line.
 pub fn range_rects(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Vec<Rect> {
     let mut rects = Vec::new();
     for line in &page.lines {
@@ -3256,7 +2855,6 @@ pub fn range_rects(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Vec
             let index = offset.clamp(f.start, f.end()) - f.start;
             f.x + f.x_of(index as usize, measure)
         };
-        // A range that starts or ends inside a formula covers the whole formula.
         let x0 = if first.math.is_some() {
             first.x
         } else {
@@ -3281,10 +2879,6 @@ pub fn range_rects(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Vec
 
 pub const NOTE_MARK_SIZE: f32 = 12.0;
 
-/// Where the note mark of a highlight with a note goes on a page: in the room that the
-/// layout keeps after the highlight's last character ([`NOTE_MARK_ROOM`]), 2 px after
-/// it, raised into the upper part of the letters as a superscript. `None` if the
-/// highlight does not end on the page.
 pub fn note_mark(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Option<Rect> {
     if range.end <= page.start || range.end > page.end {
         return None;
@@ -3298,9 +2892,6 @@ pub fn note_mark(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Optio
     })
 }
 
-/// The rectangles that cover the letters of the canonical-text `range` on a page, one
-/// for each line: from the ascent to the descent of the text, as a `mark` element's
-/// background covers it.
 pub fn text_rects(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Vec<Rect> {
     let mut rects = range_rects(page, range.clone(), measure);
     let lines = page.lines.iter().filter(|line| {
@@ -3321,17 +2912,14 @@ pub fn text_rects(page: &Page, range: Range<u32>, measure: &dyn Measure) -> Vec<
     rects
 }
 
-/// The canonical-text offset of the character under a point on a page, if the point is
-/// on a word. Between words and beside the text there is none.
 pub fn char_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
-    // The cells of a table row share their lines' y range: the x decides the cell.
+    // The cells of a table row share the y range of their lines: the x decides the cell.
     let f = page
         .lines
         .iter()
         .filter(|l| y >= l.top && y < l.top + l.height)
         .flat_map(|l| &l.fragments)
         .find(|f| x >= f.x && x < f.x + f.width)?;
-    // A formula is one unit: a point on it is on its first character.
     if f.math.is_some() {
         return Some(f.start);
     }
@@ -3343,10 +2931,7 @@ pub fn char_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32
     (index < f.chars() as usize).then(|| f.start + index as u32)
 }
 
-/// The canonical-text offset of the character boundary nearest to a point on a page, if
-/// the point is on a line of text.
 pub fn offset_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
-    // Of the lines at y (the cells of a table row share it), the one nearest to x.
     let distance = |l: &Line| {
         let first = l.fragments.first().map_or(0.0, |f| f.x);
         let last = l.fragments.last().map_or(0.0, |f| f.x + f.width);
@@ -3367,8 +2952,6 @@ pub fn offset_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u
     Some(fragment.start + (index as u32).min(fragment.chars()))
 }
 
-/// The canonical-text offset at `x` on the line of a page nearest to `y`, or `None` if
-/// the page has no text.
 pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
     let gap = |l: &Line| (l.top - y).max(y - l.top - l.height).max(0.0);
     let line = page
@@ -3379,9 +2962,6 @@ pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option
     offset_at(page, x, line.top + line.height / 2.0, measure)
 }
 
-/// Widens a canonical range to whole words: from the start of the word that holds its
-/// first character to the end of the word that holds its last character. A word is a
-/// run of fragments that touch, with no space between them.
 pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
     let mut fragments: Vec<&Fragment> = pages
         .iter()
@@ -3413,9 +2993,6 @@ pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
     start..end.max(start)
 }
 
-/// `range` without the characters at its ends that are neither letters nor digits: the
-/// comma after a word, the quotes around it. A range without a letter or a digit on the
-/// pages stays as it is.
 pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
     let mut chars: Vec<(u32, char)> = pages
         .iter()
@@ -3442,8 +3019,6 @@ pub fn link_at(page: &Page, x: f32, y: f32) -> Option<&LinkTarget> {
         .and_then(|f| f.link.as_deref())
 }
 
-/// The link fragment under a point on a page: its text ("1", "*"), and its box in the
-/// line. The footnote popover names the note after it and points at it.
 pub fn link_reference_at(page: &Page, x: f32, y: f32) -> Option<(String, Rect)> {
     page.lines
         .iter()

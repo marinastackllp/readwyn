@@ -1,5 +1,3 @@
-//! The first read of a large library
-//! (`crates/ryn-store/src/cache.rs`, module doc, "The first read of a library").
 use std::sync::Arc;
 
 use ryn_api::{BookId, Timestamp};
@@ -7,8 +5,6 @@ use ryn_api::{BookId, Timestamp};
 use super::*;
 use crate::{Event, Store, SystemClock};
 
-/// SQLite reads the cache file through a memory map: the first list of a library then
-/// costs no copy of each page into the page cache of the connection.
 #[test]
 fn the_cache_reads_its_file_through_a_memory_map() {
     let dir = tempfile::tempdir().unwrap();
@@ -20,9 +16,6 @@ fn the_cache_reads_its_file_through_a_memory_map() {
     assert_eq!(size, MMAP_BYTES);
 }
 
-/// The genre of a book needs only its chosen section, its genres, and its tags:
-/// `genre_rows` reads them without the other columns of `library_3d_rows`, and gives
-/// the same values.
 #[test]
 fn the_genre_rows_give_the_section_genres_and_tags_of_the_3d_rows() {
     let dir = tempfile::tempdir().unwrap();
@@ -105,9 +98,6 @@ fn highlight(book: u64, id: &str, note: Option<&str>) -> Event {
     }
 }
 
-/// The counts of highlights and notes and the readable flag come from one pass over each
-/// table in a long list (more than `FULL_SCAN_ROWS` books), and from the books of the
-/// list in a short one. Both give the same values.
 #[test]
 fn a_long_and_a_short_list_give_the_same_counts_and_readable_flag() {
     let dir = tempfile::tempdir().unwrap();
@@ -182,8 +172,6 @@ fn a_long_and_a_short_list_give_the_same_counts_and_readable_flag() {
     assert_eq!(values(&short), expected, "the short list");
 }
 
-/// The query of a list reads only the table of the books: no query for each book
-/// (`crates/ryn-store/src/cache.rs`, module doc, "The first read of a library").
 #[test]
 fn the_query_of_a_list_has_no_query_for_each_book() {
     let dir = tempfile::tempdir().unwrap();
@@ -205,10 +193,6 @@ fn the_query_of_a_list_has_no_query_for_each_book() {
     );
 }
 
-/// The app quits without a close of its caches, and the next open moves the write-ahead
-/// log into the database (`Cache::open`). SQLite moves the log at `WAL_PAGES` pages, not
-/// at the default 1,000 (4 MB): a log of 1.8 MB that a run left made the next first open
-/// of a library of 10,000 books take 24 ms in `readwyn-vm`, in place of 1 to 6 ms.
 #[test]
 fn the_cache_moves_its_log_into_the_database_at_a_small_size() {
     let dir = tempfile::tempdir().unwrap();
@@ -219,7 +203,6 @@ fn the_cache_moves_its_log_into_the_database_at_a_small_size() {
         .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))
         .unwrap();
     assert_eq!(pages, WAL_PAGES);
-    // Many writes leave at most about `WAL_PAGES` pages in the log after a stop.
     cache
         .conn
         .execute_batch("CREATE TABLE filler (x BLOB);")

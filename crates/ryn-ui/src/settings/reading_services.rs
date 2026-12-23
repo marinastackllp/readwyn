@@ -1,8 +1,3 @@
-//! Settings › Reading services: the reading services, for example Goodreads, with Connect…,
-//! Disconnect…, and the developer key of each service (`SettingsReadingServices.dc.html`,
-//! `SettingsLibrariesServiceKey.dc.html`). The sheet of the key is in `service_key.rs`. The
-//! sync with a service runs from the Sync screen.
-
 use super::*;
 
 impl SettingsWindow {
@@ -33,8 +28,6 @@ impl SettingsWindow {
             let mut text = row_text().child(service.name.clone());
             let id = |what: &str| SharedString::from(format!("service-{what}-{index}"));
             let step = state::service_step(&service, self.state.connecting.as_deref());
-            // "Developer key…" opens the sheet of the key (`SettingsReadingServices.dc.html`): a
-            // service that takes a key and has one.
             let key_button = (service.developer_key.takes_a_key()
                 && step != state::ServiceStep::NeedsKey)
                 .then(|| {
@@ -73,8 +66,6 @@ impl SettingsWindow {
                 }
                 state::ServiceStep::Connected(scope) => {
                     text = text.child(
-                        // `SettingsReadingServices.dc.html` wraps the scope of Goodreads to a
-                        // second line; a longer translation takes a third.
                         live_lines(t, scope, 3)
                             .debug_selector(move || format!("service-line-{index}")),
                     );

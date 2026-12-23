@@ -1,6 +1,3 @@
-//! The authors of year in review: each author of each book read in the year, finished
-//! or not, once.
-
 use super::super::figures::Facts;
 use super::super::figures::tests::{book, finish, session};
 use super::super::zone::Fixed;
@@ -28,8 +25,6 @@ fn authors_of(facts: &Facts) -> Option<ReviewAuthors> {
     .authors
 }
 
-/// 5 books by 4 authors: book 1 is not finished, book 2 has 2 authors, book 3 has the name
-/// of book 0 in other case and with spaces, and book 4 was read only in 2025.
 #[test]
 fn the_authors_are_counted_once_and_named_by_time() {
     let mut two = book("Book 2", "Ann Leckie");
@@ -55,7 +50,6 @@ fn the_authors_are_counted_once_and_named_by_time() {
     facts.sessions.push(session(4, "2025-03-20T20:00:00Z", 600));
     let authors = authors_of(&facts).expect("the year has authors");
     assert_eq!(authors.count, 4);
-    // Susanna Clarke has 60 minutes over 2 books, Ann Leckie and Ted Chiang 20 each.
     assert_eq!(
         authors.names,
         ["Kazuo Ishiguro", "Susanna Clarke", "Ann Leckie"]

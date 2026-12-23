@@ -1,49 +1,7 @@
-//! Writes highlights to the Kobo's `Bookmark` table, reading values to the `content` and
-//! `ratings` tables, words to the `WordList` table (My Words), and the details of a sent
-//! book to its `content` row ([`crate::send`]).
-//!
-//! The rows look like the rows that the Kobo writes itself for a KEPUB book (the private
-//! note `kobo-rows.md`). A new `Bookmark` row ([`NewBookmark`]) has these values:
-//!
-//! - `BookmarkID`: the ID of the library highlight (`NewBookmark::id`); the Kobo writes a
-//!   lowercase UUID. A hidden row with this ID shows again
-//!   ([`KoboDevice::write_annotations`]).
-//! - `VolumeID`: the book's `ContentID`, `file:///mnt/onboard/<path>.kepub.epub`.
-//! - `ContentID`: the chapter's `ContentID` of the `content` table, without `file://`:
-//!   `/mnt/onboard/<path>.kepub.epub!!<file>`.
-//! - `StartContainerPath` and `EndContainerPath`: `span#kobo\.<paragraph>\.<sentence>`.
-//!   `StartContainerChildIndex` and `EndContainerChildIndex`: `-99`.
-//! - `StartOffset` and `EndOffset`: the offset in the span, in UTF-16 units of the text as
-//!   an XML parser reads it ([`crate::kepub`], `ryn_formats::ChapterText::span_position`):
-//!   a CR LF of the file is one unit, and a CR of a character reference (`&#13;`) is a
-//!   unit.
-//! - `Text` and `Annotation`: the highlight text, and the note (NULL without a note).
-//! - `ExtraAnnotationData`, `Version`, `Creator`, `UUID`, `SyncTime`, and
-//!   `ContextString`: NULL.
-//! - `DateCreated`: the creation time of the highlight in the library, in UTC with
-//!   milliseconds and no zone ([`created_text`]). `DateModified`: the last change of the
-//!   highlight in the library, or its creation time without a change, in UTC with `Z`
-//!   (`2026-10-03T20:19:47Z`). The Kobo shows `DateModified` as the date of a highlight
-//!   in its list of annotations, so a row gets the time of the highlight, not the time
-//!   of the sync. A changed row ([`BookmarkChange`]) gets the last change of the
-//!   library's highlight.
-//! - `ChapterProgress`: the position in the chapter, 0 to 1.
-//! - `Hidden` and `Published`: the text `false` ([`crate::device_flag`]).
-//! - `UserID`: the `UserID` of the device's `user` table, the same in every row.
-//! - `Type`: `highlight` or `note`. `Color`: 0 to 3, through the mapping table of
-//!   [`crate::color`].
-//!
-//! An older firmware lacks some columns of `Bookmark` (`Columns`): the write and its
-//! checks use the columns that the table has. A hidden row of the same `BookmarkID`
-//! shows again with the values of the new row; a visible row of the same `BookmarkID`
-//! fails the write.
-//!
-//! Safety: before each write, the database is copied to a backup folder on the Mac. All
-//! changes run in one transaction. The rows are read back and checked before the commit
-//! and again after it; if the second check fails, the backup is put back. The write
-//! ends with a WAL checkpoint, so no `-wal` file stays on the device. Nothing is written
-//! while the Kobo still has book files that are not in its database (it is adding
-//! books).
+//! The rows look like the rows that the Kobo writes itself for a KEPUB book (the private note
+//! `kobo-rows.md`).
+//! `StartOffset` and `EndOffset` count UTF-16 units of the text of the span as an XML parser reads
+//! it: a CR LF of the file is one unit.
 
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
@@ -68,29 +26,23 @@ use crate::{KoboDevice, KoboError, color, io_error};
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewBookmark {
     pub id: String,
-    /// The book's `ContentID`, for example `file:///mnt/onboard/Books/A - B.kepub.epub`.
     pub volume_id: String,
-    /// The chapter's `ContentID`, as the `content` table has it.
     pub content_id: String,
-    /// The start and end container paths and offsets.
     pub start: (String, u32),
     pub end: (String, u32),
     pub text: String,
     pub note: Option<String>,
     pub chapter_progress: f64,
     pub created: Timestamp,
-    /// The last change of the highlight in the library, as `DateModified`. The Kobo
-    /// shows this date in the list of annotations.
+    /// The Kobo shows this date in its list of annotations, so it is the time of the highlight, not
+    /// of the sync.
     pub modified: Timestamp,
     pub color: HighlightColor,
 }
 
-/// What a change of a highlight does with its note on the Kobo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoteChange {
-    /// The note of the Kobo stays as it is.
     Keep,
-    /// The highlight gets this note, or none.
     Set(Option<String>),
 }
 
@@ -99,21 +51,18 @@ pub struct BookmarkChange {
     pub id: String,
     pub note: NoteChange,
     pub color: HighlightColor,
-    /// The last change of the highlight in the library, as `DateModified`. `None`
-    /// writes the time of the write.
+    /// `None` writes the time of the write.
     pub modified: Option<Timestamp>,
 }
 
-/// A change of the reading values of one book on the Kobo. `None` leaves a value.
+/// `None` leaves the value on the Kobo as it is.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BookChange {
-    /// The book's `ContentID`, for example `file:///mnt/onboard/Books/A - B.kepub.epub`.
     pub content_id: String,
     /// 0 unread, 1 reading, 2 finished.
     pub read_status: Option<i64>,
-    /// The percent read and the time of the last read.
     pub progress: Option<(u8, Option<Timestamp>)>,
-    /// Stars, 1 to 5.
+    /// Whole stars, 1 to 5.
     pub rating: Option<u8>,
     pub time_spent_seconds: Option<u64>,
 }
@@ -121,15 +70,11 @@ pub struct BookChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewWord {
     pub text: String,
-    /// The book's `ContentID`.
     pub volume_id: String,
-    /// `-en`, or `-<lang>-en` (see [`crate::words::dict_suffix`]).
     pub dict_suffix: String,
     pub created: Timestamp,
 }
 
-/// A new book and date of a word that the Kobo has: the row of `text`, its `Text` as the
-/// device has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WordChange {
     pub text: String,
@@ -145,14 +90,9 @@ pub struct DeviceWrite {
     pub books: Vec<BookChange>,
     pub word_inserts: Vec<NewWord>,
     pub word_updates: Vec<WordChange>,
-    /// The `Text` of each `WordList` row to delete.
     pub word_deletes: Vec<String>,
-    /// Books to put in collections. A collection that the device does not have is made.
     pub collection_adds: Vec<Membership>,
-    /// Books to take out of collections. The collection stays, also when it is empty.
     pub collection_removes: Vec<Membership>,
-    /// The details of books that a send gives the Kobo, with the sizes of their new files
-    /// ([`crate::send`]).
     pub details: Vec<DetailsChange>,
 }
 
@@ -170,12 +110,7 @@ impl DeviceWrite {
             && self.details.is_empty()
     }
 
-    /// The write without the changes of each table that exists but takes no write (a
-    /// view, a table that computes its values or lacks columns, or a table with a
-    /// trigger), and the parts that it leaves out. A trigger runs code of the device
-    /// database inside the write: a prepared database can make each change write
-    /// gigabytes. A table that does not exist stays in the write, which then fails as
-    /// before.
+    /// A table that does not exist stays in the write, which then fails.
     pub(crate) fn writable(&self, schema: &Schema) -> (DeviceWrite, Vec<Part>) {
         let mut out = self.clone();
         let mut left_out = Vec::new();
@@ -216,8 +151,6 @@ impl DeviceWrite {
                 || book.time_spent_seconds.is_some()
                 || book.rating.is_some()
         });
-        // The details of a sent book go into its `content` row. Without them, the send
-        // replaces the book file as a send of another content does (`crate::send`).
         if !schema.content.writable {
             leave_out(Part::ReadingValues, !out.details.is_empty());
             out.details.clear();
@@ -248,26 +181,20 @@ impl DeviceWrite {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WriteReport {
-    /// The copy of `KoboReader.sqlite` from before the write.
     pub backup: PathBuf,
     pub inserted: u32,
     pub updated: u32,
     pub deleted: u32,
-    /// Books whose reading values changed.
     pub books: u32,
-    /// Rows of `WordList` added, changed, and deleted.
     pub words_inserted: u32,
     pub words_updated: u32,
     pub words_deleted: u32,
-    /// Books put in and taken out of collections.
     pub collections_added: u32,
     pub collections_removed: u32,
-    /// The parts that the write left out, because their tables take no write
-    /// ([`DeviceWrite::writable`]).
     pub left_out: Vec<Part>,
 }
 
-/// `2026-10-03T20:19:47.911`: UTC, milliseconds, no zone, as `DateCreated`.
+/// UTC, milliseconds, no zone, as `DateCreated`.
 pub fn created_text(at: Timestamp) -> String {
     let d = at.to_datetime();
     format!(
@@ -286,17 +213,11 @@ fn kind(note: &Option<String>) -> &'static str {
     if note.is_some() { "note" } else { "highlight" }
 }
 
-/// A `Hidden` value that the device reads as true ([`crate::device_flag`]).
 fn hidden_sql() -> String {
     // Not UI text: a part of a statement of SQL.
     crate::device_flag_sql("Hidden")
 }
 
-/// The columns of the `Bookmark` table that some database versions lack: `UserID` and
-/// `SyncTime` from 98 (a Kobo that ran firmware 3.4.1 has no `SyncTime`), `Published` from
-/// 100, `ContextString` from 161 (firmware 4.24.15672), `Type` from 164 (firmware
-/// 4.29.18730), and `Color` from 175 (firmware 4.39.22801). The writer writes only the
-/// columns that the table has, as the reader reads only those.
 #[derive(Debug, Clone, Copy)]
 struct Columns {
     user: bool,
@@ -327,7 +248,6 @@ impl Columns {
         }
     }
 
-    /// The columns of a new row beyond the base layout, each with its value.
     fn new_row<'a>(
         self,
         user: &'a Option<String>,
@@ -356,7 +276,6 @@ impl Columns {
         out
     }
 
-    /// `Type` and `Color` with their values, if the table has them.
     fn kind_and_color<'a>(
         self,
         kind: &'a &'static str,
@@ -375,8 +294,6 @@ impl Columns {
     }
 }
 
-/// The row of a bookmark that the checks compare. `Type` and `Color` are `None` if the
-/// table has no such column.
 type CheckedRow = (
     String,
     String,
@@ -423,20 +340,6 @@ fn read_row(conn: &Connection, columns: Columns, id: &str) -> rusqlite::Result<O
     .optional()
 }
 
-/// Sets the reading values of one book in the `content` row of the book (`ContentType` 6)
-/// and in the `ratings` table, in the transaction of the `Bookmark` rows. The checks
-/// before and after the commit read them back ([`check`]), `ChapterIDBookmarked` too.
-///
-/// - Status: `ReadStatus` 0 unread, 1 reading, 2 finished. `FirstTimeReading` is the text
-///   `true` for unread, else `false`.
-/// - Progress: `___PercentRead` in whole percent (seen on firmware 4.38.23852; the form of
-///   the other versions is not confirmed), and `DateLastRead` in UTC with
-///   milliseconds and no zone ([`created_text`]). The place ([`Place`]) moves with it.
-/// - Time spent: `TimeSpentReading` in seconds. A database without `TimeSpentReading` (a
-///   Kobo that ran firmware 3.19, at every version up to 176) gets no time spent: the
-///   sync does not offer it ([`KoboDevice::unavailable`]).
-/// - Rating: `ratings.Rating` in stars 1 to 5, and `ratings.DateModified`, the write time
-///   in UTC with `Z` (`modified`).
 fn write_book_values(
     tx: &rusqlite::Transaction,
     layout: &Layout,
@@ -456,7 +359,6 @@ fn write_book_values(
     if let Some(status) = book.read_status {
         // Not UI text: a part of a statement of SQL.
         set("ReadStatus = ?2", &status)?;
-        // The Kobo marks a book that was never opened as a first-time read.
         set(
             // Not UI text: a part of a statement of SQL.
             "FirstTimeReading = ?2",
@@ -469,8 +371,8 @@ fn write_book_values(
             // Not UI text: a part of a statement of SQL.
             set("DateLastRead = ?2", &created_text(at))?;
         }
-        // The Kobo opens the book at `ChapterIDBookmarked`: without the place, the Kobo
-        // opens at the old place and writes its own progress again at the next page.
+        // The Kobo opens the book at `ChapterIDBookmarked`: without the place, it opens at the old
+        // place and writes its own progress again at the next page.
         if let Some(place) = place {
             // Not UI text: the names of a table and a column of the device database.
             if layout.has("content", "ChapterIDBookmarked") {
@@ -511,14 +413,10 @@ fn write_book_values(
     Ok(())
 }
 
-/// The reading values of a book that the checks compare: status, percent, last read,
-/// time spent, rating.
 type CheckedBook = (i64, i64, Option<String>, i64, Option<i64>);
 
-/// The reading values of a book that the checks compare. The `ratings` table is read only
-/// if `rated`: the write set a rating, so the table takes a write. A `ratings` table that
-/// is a view stays unread. A database without `TimeSpentReading` (a Kobo that ran firmware
-/// 3.19) gives no time spent.
+/// `rated`: the write set a rating, so the table takes a write. A `ratings` table that is a view
+/// stays unread.
 fn read_book(
     conn: &Connection,
     layout: &Layout,
@@ -563,8 +461,6 @@ fn read_book(
     .optional()
 }
 
-/// The book and the date of a `WordList` row. A table without `DateCreated` (database
-/// versions 133 to 137) gives an empty date.
 fn read_word(
     conn: &Connection,
     layout: &Layout,
@@ -720,8 +616,6 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
         }
     }
     if !write.collection_adds.is_empty() || !write.collection_removes.is_empty() {
-        // `read_memberships` gives the rows sorted: a binary search keeps the check of many
-        // collections linear in their count, times its logarithm.
         let members = collections::read_memberships(conn)?;
         for add in &write.collection_adds {
             if members.binary_search(add).is_err() {
@@ -742,19 +636,8 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
     Ok(())
 }
 
-/// Puts a book in a collection, and makes the collection if the device has none of that
-/// name. A deleted collection or row of that name is used again. `states` holds the state
-/// of each collection of the write (`collections::collection_states`): a collection that
-/// this write made or used again counts as there.
-///
-/// A new collection has the values of the collections that the device makes itself: its
-/// name as `Id`, `InternalName`, and `Name`, an empty `Type`, `_IsSynced` false (the cloud
-/// does not know it, so the next cloud sync keeps it), and `LastAccessed` if the table has
-/// it. `ShelfContent` names the collection by its `InternalName`. A name that the device
-/// keeps for a collection of its own ([`collections::is_system_collection`]) is refused.
-/// `taken` holds the names of the write that a row has as its `Id` or `InternalName`
-/// (`collections::taken_keys`): a new collection of such a name gets a new UUID as these
-/// keys.
+/// `_IsSynced` is false for a new collection: the cloud does not know it, so the next cloud sync
+/// keeps it.
 fn add_to_collection(
     tx: &rusqlite::Transaction,
     layout: &Layout,
@@ -770,7 +653,6 @@ fn add_to_collection(
     }
     let live = states.get(&member.collection).map(|state| state.live);
     if live != Some(true) {
-        // Only a collection with a deleted row is looked for by its name.
         let revived = if live == Some(false) {
             tx.execute(
                 "UPDATE Shelf SET _IsDeleted = 'false', _IsVisible = 'true', LastModified = ?2
@@ -780,11 +662,8 @@ fn add_to_collection(
         } else {
             0
         };
-        // A new collection takes its name as its `Id` and `InternalName`, as the
-        // collections that the device makes from the tags of books. If another collection
-        // has that `Id` or `InternalName` (a collection that the user renamed on the Kobo
-        // keeps both), the new one gets a new UUID: the books of the other collection stay
-        // in it, and the key of the table is not taken twice.
+        // A collection that the user renamed on the Kobo keeps its old `Id` and `InternalName`. A
+        // new collection of that old name gets a UUID, so the books of the other one stay in it.
         let internal = if revived > 0 {
             member.collection.clone()
         } else if taken.contains(&member.collection) {
@@ -830,9 +709,6 @@ fn add_to_collection(
     Ok(())
 }
 
-/// The `ShelfName` of the `ShelfContent` rows of the collection of `member`: the
-/// `InternalName` of the collection ([`collections::CollectionState::internal_name`]), or
-/// its name on the screen if the device has none.
 fn shelf_name(
     states: &HashMap<String, collections::CollectionState>,
     member: &Membership,
@@ -844,14 +720,10 @@ fn shelf_name(
 }
 
 impl KoboDevice {
-    /// True while the device has book files that are not in its database: the Kobo has
-    /// not added them yet.
     pub fn adding_books(&self) -> Result<bool, KoboError> {
         Ok(!self.books_being_added()?.is_empty())
     }
 
-    /// The device keys of the book files that are not in the database of the device, in
-    /// the order of their keys: the books that the Kobo has not added yet.
     pub fn books_being_added(&self) -> Result<Vec<String>, KoboError> {
         let mut keys: Vec<String> = self
             .list_books()?
@@ -863,8 +735,6 @@ impl KoboDevice {
         Ok(keys)
     }
 
-    /// The `ContentID` of the chapter of a book whose file inside the book is `entry`
-    /// (for example `OEBPS/text/chapter1.xhtml`), from the `content` table.
     pub fn chapter_content_id(
         &self,
         volume_id: &str,
@@ -875,7 +745,6 @@ impl KoboDevice {
             "SELECT ContentID FROM content
              WHERE ContentType = 9 AND BookID = ?1 AND octet_length(ContentID) <= ?2",
         )?;
-        // A `ContentID` that is not UTF-8 names no chapter that the write can use.
         let ids: Vec<String> = stmt
             .query_map(rusqlite::params![volume_id, crate::MAX_TEXT_BYTES], |r| {
                 Ok(crate::schema::exact(r.get_ref(0)?))
@@ -893,10 +762,7 @@ impl KoboDevice {
         }))
     }
 
-    /// The IDs of the visible `Bookmark` rows that [`KoboDevice::read_annotations`] leaves
-    /// out because a value is longer than [`crate::MAX_TEXT_BYTES`], each with the
-    /// `ContentID` of its book (`VolumeID`; empty if that value does not read). Such a
-    /// highlight is on the device: a sync does not take it as deleted there, and an insert
+    /// Such a highlight is on the device: a sync does not take it as deleted there, and an insert
     /// of its ID fails.
     pub fn highlights_over_limit(&self) -> Result<Vec<(String, String)>, KoboError> {
         let (conn, schema) = self.open_checked()?;
@@ -909,7 +775,6 @@ impl KoboDevice {
             // Not UI text: the name of a column of the device database.
             columns.push("Type");
         }
-        // SQLite gets the length from the record without loading the value.
         let long: Vec<String> = columns
             .iter()
             .map(|column| format!("octet_length({column}) > ?1"))
@@ -936,10 +801,8 @@ impl KoboDevice {
         self.open_for_reading()
     }
 
-    /// The tables of the device database for a guarded write, after `PRAGMA quick_check`:
-    /// a database whose pages do not check (for example two tables that share one
-    /// B-tree, so that a write into one changes the other) is refused with
-    /// `kobo-damaged-write`, and nothing is written.
+    /// In a database whose pages do not check, two tables can share one B-tree: a write into one
+    /// then changes the other.
     fn checked_for_writing(&self) -> Result<Schema, KoboError> {
         let (conn, schema) = self.open_checked()?;
         pages_check(conn.query_row("PRAGMA quick_check(1)", [], |r| {
@@ -948,14 +811,6 @@ impl KoboDevice {
         Ok(schema)
     }
 
-    /// Makes a copy of the database (and its `-wal` and `-journal` files, if they are not
-    /// empty: [`crate::files::DATABASE_CHANGES`]) in a new folder under `backup_root`, then
-    /// removes the oldest Kobo backups beyond [`ryn_device::backups::KEEP_BACKUPS`]. A file of
-    /// these that is not a regular file or that is larger than [`MAX_BACKUP_FILE`] is
-    /// refused, and nothing is written. The files go into a staging folder, which takes its
-    /// time name in one rename when they are durable
-    /// (`ryn_device::backups::publish_backup`). If a copy fails (a file that grew past the
-    /// limit during the copy) or the rename fails, the staging folder goes ([`copy_backup`]).
     fn backup(&self, backup_root: &Path, at: Timestamp) -> Result<PathBuf, KoboError> {
         let database = self.checked_database()?;
         check_backup_file(&database)?;
@@ -966,21 +821,12 @@ impl KoboDevice {
                 continue;
             };
             check_backup_file(&path)?;
-            // An empty `-wal` file holds no change (a stopped open of the database can leave
-            // one): the backup leaves it out.
             if metadata.len() > 0 {
                 changes.push((path, name));
             }
         }
-        // The backup is durable before the first write to the e-reader: a power loss after
-        // the write keeps it whole. The folders are new names in `backup_root` and in the app
-        // folder: both folders sync.
-        // A folder above the app folder that is gone is never made again. The backup is on
-        // the Mac: an error of its files gives the fault of the Mac, never of the e-reader
-        // (`ryn_device::mac_error`).
-        // The files go into a staging folder, and one rename gives it its time name: a stop
-        // never leaves a database without its `-wal` file under a time name
-        // (`ryn_device::backups::publish_backup`).
+        // The backup is durable before the first write to the e-reader: a power loss after the
+        // write keeps it whole.
         let staging =
             ryn_device::backups::new_staging_folder(backup_root).map_err(mac_error(backup_root))?;
         let mut files = vec![(database.clone(), staging.join(crate::files::DATABASE_NAME))];
@@ -1001,17 +847,10 @@ impl KoboDevice {
         // `kobo-backups` can be a new name in the app folder.
         let app = backup_root.parent().unwrap_or(backup_root);
         ryn_api::fs_temp::sync_folder_checked(app).map_err(mac_error(app))?;
-        // A failed sync of the prune stops the sync before its first write to the Kobo.
         prune_backups(backup_root, &suffix, &folder).map_err(mac_error(backup_root))?;
         Ok(folder.join(crate::files::DATABASE_NAME))
     }
 
-    /// Writes highlights to the device in one transaction, after a backup, and checks the
-    /// rows. `now` is the modification time of the changed rows.
-    ///
-    /// First the layout of the database must be one that Readwyn knows
-    /// ([`KoboDevice::check_layout`]): else the write makes no backup, changes nothing, and
-    /// fails with [`KoboError::UnknownLayout`], whose text names the reason.
     pub fn write_annotations(
         &self,
         write: &DeviceWrite,
@@ -1026,18 +865,15 @@ impl KoboDevice {
         self.write_after_checks(write, backup_root, now)
     }
 
-    /// The write of [`KoboDevice::write_annotations`] after its checks of the layout and of
-    /// the books that the Kobo is still adding ("Safe writes", rules 0 and 4). The caller
-    /// makes both checks.
+    /// The caller first checks the layout and the books that the Kobo is still adding, as
+    /// [`KoboDevice::write_annotations`] does.
     pub(crate) fn write_after_checks(
         &self,
         write: &DeviceWrite,
         backup_root: &Path,
         now: Timestamp,
     ) -> Result<WriteReport, KoboError> {
-        // The database is checked before the backup: a damaged database is refused, so
-        // the write makes it no worse and no copy of it lands in the backups. The changes
-        // of each table that takes no write are left out.
+        // The check comes before the backup: no copy of a damaged database lands in the backups.
         let schema = self.checked_for_writing()?;
         let (write, left_out) = write.writable(&schema);
         let write = &write;
@@ -1047,7 +883,6 @@ impl KoboDevice {
         stops::reached(Step::BackedUp)?;
         let result = self.write_checked(write, &places, now);
         if let Err(error) = result {
-            // A failed check after the commit puts the backup back.
             if matches!(&error, KoboError::AfterCommit(_)) {
                 self.restore(&backup)?;
             }
@@ -1077,14 +912,9 @@ impl KoboDevice {
         let database = self.checked_database()?;
         ryn_device::database::check_journal(&database, damaged)?;
         let mut conn = Connection::open(database)?;
-        // A trigger or a view of the device database runs inside the statements of the
-        // write. The deadline interrupts them, and the transaction rolls back.
         let deadline = Deadline::start(&conn, WRITE_TIME_LIMIT);
         let schema = Schema::read(&conn)?;
         let layout = Layout::read(&conn)?;
-        // The `UserID` of the `user` row, or none on a device without a user: the rows of
-        // the table can be of an account that left the device. Only a table that reads is
-        // read, and only a value of UTF-8 of at most `MAX_TEXT_BYTES` bytes counts.
         // Not UI text: the name of a table of the device database.
         let user: Option<String> = if layout.has_table("user") && schema.user.readable {
             conn.query_row(
@@ -1119,10 +949,8 @@ impl KoboDevice {
                 &new_modified,
             ];
             let numbers = (base.len() + 1..).map(|n| format!("?{n}"));
-            // A hidden row reads as deleted, so the library adds its highlight again: the
-            // row takes the library's values and is shown again, with no second row. Its
-            // `UUID`, `Version`, `Creator`, `SyncTime`, `Published`, and `ContextString`
-            // stay. A visible row of the same `BookmarkID` fails the `INSERT` below.
+            // A hidden row reads as deleted, so the library adds its highlight again: the row is
+            // shown again, with no second row.
             let mut again: Vec<(&str, &dyn ToSql)> = Vec::new();
             if columns.user {
                 // Not UI text: a part of a statement of SQL.
@@ -1223,7 +1051,6 @@ impl KoboDevice {
         for change in &write.details {
             crate::send::write_details(&tx, &layout, change)?;
         }
-        // `WordList.DateCreated` exists from database version 138.
         // Not UI text: the names of a table and a column of the device database.
         let dated = layout.has("WordList", "DateCreated");
         for word in &write.word_inserts {
@@ -1268,9 +1095,6 @@ impl KoboDevice {
         for text in &write.word_deletes {
             tx.execute("DELETE FROM WordList WHERE Text = ?1", [text])?;
         }
-        // The layout check of `write_annotations` makes sure that the collection tables
-        // exist: every database version from 51 on has them. The check below stays as a
-        // second guard.
         if (!write.collection_adds.is_empty() || !write.collection_removes.is_empty())
             && !schema.collections().exists
         {
@@ -1278,8 +1102,6 @@ impl KoboDevice {
                 text!("kobo-lacks-collections").to_owned(),
             ));
         }
-        // One scan of `Shelf` gives the state and the `InternalName` of each collection of
-        // the write ([`collections::collection_states`]).
         let names: HashSet<&str> = write
             .collection_adds
             .iter()
@@ -1305,21 +1127,17 @@ impl KoboDevice {
         stops::reached(Step::Written)?;
         tx.commit()?;
         stops::reached(Step::Committed)?;
-        // Fold the WAL into the database file, so the Kobo finds no `-wal` file.
         let _: rusqlite::Result<(i64, i64, i64)> =
             conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             });
-        // The deadline ends before the connection closes: the close folds the WAL into
-        // the database file, and an interrupt must not stop it.
+        // The deadline ends before the connection closes: the close folds the WAL into the database
+        // file, and an interrupt must not stop it.
         drop(deadline);
         drop(conn);
         stops::reached(Step::CheckedOut)?;
-        // The second check reads the database file as the Kobo will. A read-write
-        // connection closes last: SQLite then removes the WAL files (a read-only
+        // A read-write connection closes last: SQLite then removes the WAL files (a read-only
         // connection cannot).
-        // A `-journal` file that names a super-journal fails the check after the commit:
-        // the backup goes back, and its restore removes the journal.
         let database = self.checked_database()?;
         ryn_device::database::check_journal(&database, || {
             KoboError::AfterCommit(Box::new(damaged()))
@@ -1331,21 +1149,16 @@ impl KoboDevice {
             .map_err(|e| KoboError::AfterCommit(Box::new(e)));
         drop(reread_deadline);
         drop(reread);
-        // The commit removed the journal of SQLite, and the close removed the WAL files.
-        // SQLite does not sync the folder after a removal: a power loss could bring the
-        // journal back, and the next open would roll the sync back. The folder syncs before
-        // the sync counts as done.
+        // SQLite does not sync the folder after it removes the journal: a power loss could bring
+        // the journal back, and the next open would roll the sync back.
         let folder = self.mount.join(crate::files::FOLDER);
         ryn_api::fs_temp::sync_folder_checked(&folder).map_err(crate::io_error(&folder))?;
         checked
     }
 }
 
-/// The most book files that a message of the books that the Kobo is still adding names.
 const NAMED_FILES: usize = 5;
 
-/// The book files `files` of the device that the Kobo has not added yet, as a message
-/// names them: the first [`NAMED_FILES`] keys, then `…` if there are more.
 pub fn adding_list(files: &[String]) -> String {
     let mut list = files
         .iter()
@@ -1359,8 +1172,6 @@ pub fn adding_list(files: &[String]) -> String {
     list
 }
 
-/// The error of a write that waits for the Kobo to add the books `files`. The message
-/// names the files, so the user can find a file that the Kobo never adds.
 pub(crate) fn still_adding(files: &[String], highlights: bool) -> KoboError {
     let list = adding_list(files);
     let count = files.len();
@@ -1379,29 +1190,17 @@ pub(crate) fn still_adding(files: &[String], highlights: bool) -> KoboError {
     })
 }
 
-/// The place where the Kobo opens a book: the `ContentID` of a chapter row, and the share
-/// of the chapter before the place (0 to 1).
-///
-/// The Kobo writes the place (`ChapterIDBookmarked`) and the progress together when the
-/// reader turns a page. If a write changed only `___PercentRead`, the Kobo would open the
-/// book at its old place and write the progress of that place again at the next page. So
-/// progress to a Kobo also moves the place. `ChapterIDBookmarked` gets the `ContentID` of
-/// the chapter row, with no position in the chapter, so the Kobo opens the chapter at its
-/// start; `CurrentChapterProgress` (from database version 77) gets the share. For an
-/// Adobe-rendered EPUB, `ChapterIDBookmarked` holds an Adobe location (firmware 4.17 and
-/// later), which Readwyn does not make. The form follows the private note `kobo-rows.md`;
-/// no device confirmed it.
+/// Only for a KEPUB: for an Adobe-rendered EPUB, `ChapterIDBookmarked` holds an Adobe location
+/// (firmware 4.17 and later), which Readwyn does not make.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Place {
     chapter: String,
     share: f64,
 }
 
-/// The place of each book of a write whose progress changes, by the `ContentID` of the book.
 pub(crate) type Places = HashMap<String, Place>;
 
 impl KoboDevice {
-    /// The places of the books of `write` whose progress changes ([`KoboDevice::place_at`]).
     fn places(&self, write: &DeviceWrite) -> Places {
         write
             .books
@@ -1414,11 +1213,6 @@ impl KoboDevice {
             .collect()
     }
 
-    /// The place at `percent` of the book `content_id` on the device: the chapter at that
-    /// share of the text of the KEPUB on the device, and the share of the chapter, as
-    /// Readwyn counts the progress (`ryn_api::reading_place::place_at_share`). `None` for a
-    /// book that is not a KEPUB, a file that is not there or does not read, or a chapter
-    /// without a row: the write then sets the progress and keeps the place.
     fn place_at(&self, content_id: &str, percent: u8) -> Option<Place> {
         let (path, on_card) = crate::raw_place(content_id)?;
         if !path.to_ascii_lowercase().ends_with(".kepub.epub")
@@ -1431,7 +1225,6 @@ impl KoboDevice {
         } else {
             self.mount.as_path()
         };
-        // The finder never goes through a symbolic link.
         let file = ryn_device::files::FileFinder::new().find(root, path)?;
         if !fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
             return None;
@@ -1457,16 +1250,8 @@ impl KoboDevice {
         })
     }
 
-    /// Puts the backup `backup` of a guarded write (a `KoboReader.sqlite` of
-    /// `kobo-backups/`) back in the place of the device database: the state before the
-    /// write. The backup goes to a temporary file beside the database. Then the changes in
-    /// the `-wal` or `-journal` file of the device database go into that database, and the
-    /// `-wal`, `-shm`, and `-journal` files go ([`KoboDevice::fold_and_remove_journals`]):
-    /// SQLite would put their pages over the database of the backup. Then the temporary
-    /// file syncs, and one rename puts it in place (`ryn_device::files::commit`). A stop
-    /// before the rename keeps the database of the write, and a stop after it the database
-    /// of the backup. A backup with a `-wal` or `-journal` file is folded into one file on
-    /// the Mac first ([`fold_backup`]), so the committed changes of the Kobo come back too.
+    /// The `-wal`, `-shm`, and `-journal` files go before the rename: SQLite would put their pages
+    /// over the database of the backup.
     pub(crate) fn restore(&self, backup: &Path) -> Result<(), KoboError> {
         let database = self.checked_database()?;
         let folded = fold_backup(backup)?;
@@ -1501,22 +1286,17 @@ impl KoboDevice {
         stops::reached(Step::RestoreRenamed)
     }
 
-    /// [`KoboDevice::fold_and_remove_journals`] for a caller that puts another database in
-    /// place of the device database, after its backup: the write-back of a sync through
-    /// another Mac (`ryn_client::device`). The device then holds its committed state in the
-    /// database file until the new database comes.
+    /// Only for a caller that has a backup and puts another database in place of the device
+    /// database.
     pub fn fold_journals(&self) -> Result<(), KoboError> {
         let database = self.checked_database()?;
         self.fold_and_remove_journals(&database)
     }
 
-    /// Puts the changes in the `-wal` or `-journal` file of the device database `database`
-    /// into it, removes its `-wal`, `-shm`, and `-journal` files, and syncs the folder: the
-    /// removal is on the disk before the caller renames another database into place.
-    ///
-    /// A database that is too damaged to take the changes only loses the files: the backup
-    /// of the caller holds the database with these files. After each other error (a
-    /// disk error, another program that holds the database), the files stay.
+    /// The folder syncs last: the removal is on the disk before the caller renames another database
+    /// into place.
+    /// A database that is too damaged to take the changes only loses the files: the backup of the
+    /// caller holds them.
     fn fold_and_remove_journals(&self, database: &Path) -> Result<(), KoboError> {
         let beside = |suffix: &str| {
             let mut name = database.as_os_str().to_owned();
@@ -1528,7 +1308,6 @@ impl KoboDevice {
             .any(|suffix| fs::symlink_metadata(beside(suffix)).is_ok_and(|m| m.len() > 0));
         if has_changes {
             match fold_in_place(database) {
-                // The error of a damaged database.
                 Ok(()) | Err(KoboError::Invalid(_)) => {}
                 Err(error) => return Err(error),
             }
@@ -1547,28 +1326,12 @@ impl KoboDevice {
 }
 
 impl KoboDevice {
-    /// The suffix of the names of the backups of this Kobo: the start of its ID
-    /// (`ryn_device::backups::device_suffix`). The backups of each Kobo stay apart. A Kobo
-    /// without an ID gets no suffix.
     pub fn backup_suffix(&self) -> String {
         ryn_device::backups::device_suffix("", self.device_id().as_deref())
     }
 
-    /// Puts the database of the backup folder `backup` back on the Kobo.
-    /// A Kobo backup holds `KoboReader.sqlite`, and its `-wal` or `-journal` file if the
-    /// file was not empty. The caller checks that the backup is of this Kobo. The steps:
-    ///
-    /// 1. The files of the backup go to a temporary folder of the Mac, and the changes of
-    ///    the `-wal` or `-journal` file go into the copy ([`copy_of_backup`]). A backup
-    ///    database that is damaged or that is not a Kobo database is refused with
-    ///    `kobo-damaged-backup`, and nothing is written.
-    /// 2. The database of the Kobo goes to a new backup ([`KoboDevice::backup`]): a restore
-    ///    of that backup undoes the restore. The database of the Kobo needs no check: a
-    ///    restore can replace a damaged database.
-    /// 3. The journal files of SQLite go, and the copy replaces the database of the Kobo
-    ///    through a temporary file, a sync, and a rename ([`KoboDevice::restore`]).
-    ///
-    /// The answer is the folder of the new backup.
+    /// The caller checks that the backup is of this Kobo. The database of the Kobo needs no check:
+    /// a restore can replace a damaged database.
     pub fn restore_backup(
         &self,
         backup: &Path,
@@ -1576,8 +1339,7 @@ impl KoboDevice {
         at: Timestamp,
     ) -> Result<PathBuf, KoboError> {
         let damaged = || KoboError::Invalid(text!("kobo-damaged-backup").to_owned());
-        // The copy comes first: the prune of the new backup can remove the folder of
-        // `backup`.
+        // The copy comes first: the prune of the new backup can remove the folder of `backup`.
         let copy =
             copy_of_backup(&backup.join(crate::files::DATABASE_NAME)).map_err(
                 |error| match error {
@@ -1614,9 +1376,6 @@ impl KoboDevice {
     }
 }
 
-/// The backup `backup` with the changes of its `-wal` or `-journal` file in one database file
-/// ([`copy_of_backup`]). `None` if the backup has no such file: the database file of the
-/// backup holds each change.
 fn fold_backup(backup: &Path) -> Result<Option<tempfile::TempDir>, KoboError> {
     let has_changes = crate::files::DATABASE_CHANGES
         .iter()
@@ -1627,13 +1386,6 @@ fn fold_backup(backup: &Path) -> Result<Option<tempfile::TempDir>, KoboError> {
     copy_of_backup(backup).map(Some)
 }
 
-/// A copy of the backup database `backup`, and of its `-wal` and `-journal` files if it has
-/// them, in a new temporary folder of the Mac. SQLite puts the changes of the `-wal` file into
-/// the copy of the database, `KoboReader.sqlite` in the folder, or rolls the copy back with
-/// the `-journal` file. A `-journal` file that names a super-journal is refused: after the
-/// rollback, SQLite would delete the file of that name. A file that is not a regular file or
-/// that is larger than [`MAX_BACKUP_FILE`] is refused. An error of a file of the Mac is a
-/// fault of the Mac.
 fn copy_of_backup(backup: &Path) -> Result<tempfile::TempDir, KoboError> {
     let temp = std::env::temp_dir();
     let folder = tempfile::tempdir().map_err(mac_error(&temp))?;
@@ -1664,15 +1416,11 @@ fn copy_of_backup(backup: &Path) -> Result<tempfile::TempDir, KoboError> {
         conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
             r.get::<_, i64>(0)
         })?;
-        // The close of the last connection removes the `-wal` file of the copy.
         drop(conn);
     }
     Ok(folder)
 }
 
-/// Puts the changes in the `-wal` file of the device database `database` into the database
-/// file with a checkpoint, or rolls the database back with its `-journal` file, as the next
-/// open by the Kobo does. The error of a damaged database is [`damaged`].
 fn fold_in_place(database: &Path) -> Result<(), KoboError> {
     ryn_device::database::check_journal(database, damaged)?;
     let folded = Connection::open(database).and_then(|conn| {
@@ -1682,7 +1430,6 @@ fn fold_in_place(database: &Path) -> Result<(), KoboError> {
     });
     match folded {
         Ok(0) => Ok(()),
-        // Another program holds the database: the `-wal` file keeps its changes.
         Ok(_) => Err(KoboError::Database(rusqlite::Error::SqliteFailure(
             rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
             None,
@@ -1695,15 +1442,10 @@ fn fold_in_place(database: &Path) -> Result<(), KoboError> {
     }
 }
 
-/// The error of a device database that a write refuses: `kobo-damaged-write`. A
-/// `-journal` file that names a super-journal is such a database: after a rollback of the
-/// journal, SQLite would delete the file of that name (`ryn_device::database`).
 fn damaged() -> KoboError {
     KoboError::Invalid(text!("kobo-damaged-write").to_owned())
 }
 
-/// The result of `PRAGMA quick_check(1)` of the device database before a write: its first
-/// row, or the error of the check.
 pub(crate) fn pages_check(first: rusqlite::Result<Option<String>>) -> Result<(), KoboError> {
     if first.map_err(damage_or)?.as_deref() != Some("ok") {
         return Err(damaged());
@@ -1711,9 +1453,6 @@ pub(crate) fn pages_check(first: rusqlite::Result<Option<String>>) -> Result<(),
     Ok(())
 }
 
-/// The error `error` of SQLite on the device database: [`damaged`] only for an error that
-/// tells of damage. A disk error keeps its fault, and a check that ran past its time limit
-/// is a database that does not read.
 fn damage_or(error: rusqlite::Error) -> KoboError {
     match &error {
         rusqlite::Error::SqliteFailure(e, _)
@@ -1728,28 +1467,17 @@ fn damage_or(error: rusqlite::Error) -> KoboError {
     }
 }
 
-/// The longest time that one connection of a guarded write may run its statements: 5
-/// seconds. A real write changes some hundred rows by their keys and takes well under a
-/// second, also over USB. A trigger or a view of a prepared device database can run
-/// without end inside the write; the deadline interrupts it, the transaction rolls back,
-/// and the write ends with an error, so the device is no longer marked as written to and
-/// eject works.
+/// A real write takes well under a second, also over USB. A trigger or a view of a prepared device
+/// database can run without end.
 const WRITE_TIME_LIMIT: Duration = Duration::from_secs(5);
 
-/// The largest device database, and the largest `-wal` file, that a guarded write copies
-/// to the Mac before it writes: 1 GiB. The database of a real Kobo is a few MB (6 MB on a
-/// Kobo with highlights in colour). The limit bounds the disk space of one backup.
+/// It bounds the disk space of one backup. The database of a real Kobo has a few MB.
 pub const MAX_BACKUP_FILE: u64 = 1 << 30;
 
-/// The error of a file or a folder of the Mac in a step of the Kobo (a backup in
-/// `kobo-backups`): the message of the fault of the Mac (`ryn_device::mac_error`), never a
-/// fault of the e-reader.
 pub(crate) fn mac_error(path: &Path) -> impl FnOnce(std::io::Error) -> KoboError + '_ {
     move |error| KoboError::from(ryn_device::mac_error(path)(error))
 }
 
-/// A reader that remembers whether a read failed: a copy tells a read error of its source
-/// from a write error of its target.
 struct Watched<R> {
     inner: R,
     failed: bool,
@@ -1765,14 +1493,7 @@ impl<R: std::io::Read> std::io::Read for Watched<R> {
     }
 }
 
-/// Copies `from` (a file of the Kobo) to `to` (a file of the Mac) through a temporary file
-/// beside `to`, then syncs the file and its folder (`ryn_device::files::write_through`): a
-/// stopped copy leaves no partial backup. A read error of `from` is an error of the Kobo. An
-/// error of the temporary file, of `to`, or of their folder is a fault of the Mac.
 pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<(), KoboError> {
-    // The open does not follow a link or wait for a pipe
-    // (`ryn_device::files::open_device_file`). If another entry than a regular file took the
-    // place of the file after its check, the error is the message of that check.
     let file = ryn_device::files::open_device_file(from).map_err(|error| {
         if fs::symlink_metadata(from).is_ok_and(|m| !m.is_file()) {
             not_a_file(from)
@@ -1780,17 +1501,12 @@ pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<(), KoboError> {
             io_error(from)(error)
         }
     })?;
-    // The file can grow after its check: the size of the open file is checked again, and
-    // the copy reads at most the limit.
     if file.metadata().map_err(io_error(from))?.len() > MAX_BACKUP_FILE {
         return Err(too_large(from, MAX_BACKUP_FILE));
     }
     copy_durably_from(file, from, to, MAX_BACKUP_FILE)
 }
 
-/// [`copy_durably`] from the open file `file` of `from`, which must hold at most `limit`
-/// bytes. If more bytes come, the copy fails with the message of a file that is too large,
-/// and no backup stays.
 fn copy_durably_from(
     file: impl std::io::Read,
     from: &Path,
@@ -1829,10 +1545,6 @@ fn copy_durably_from(
     }
 }
 
-/// Refuses a file to back up that is not a regular file or that is larger than
-/// [`MAX_BACKUP_FILE`]. The check does not follow a symbolic link: a link is refused, so
-/// a link to a device file such as `/dev/zero` cannot make the copy endless, and a link
-/// to a file of the Mac is neither copied nor written over by a restore.
 pub(crate) fn check_backup_file(path: &Path) -> Result<(), KoboError> {
     let meta = fs::symlink_metadata(path).map_err(io_error(path))?;
     if !meta.is_file() {
@@ -1844,7 +1556,6 @@ pub(crate) fn check_backup_file(path: &Path) -> Result<(), KoboError> {
     Ok(())
 }
 
-/// The error of a file to back up that is not a regular file.
 fn not_a_file(path: &Path) -> KoboError {
     KoboError::Invalid(text!(
         "kobo-not-a-file-write",
@@ -1852,7 +1563,6 @@ fn not_a_file(path: &Path) -> KoboError {
     ))
 }
 
-/// The error of a file to back up that is larger than `limit` bytes.
 fn too_large(path: &Path, limit: u64) -> KoboError {
     KoboError::Invalid(text!(
         "kobo-too-large-write",
@@ -1861,9 +1571,6 @@ fn too_large(path: &Path, limit: u64) -> KoboError {
     ))
 }
 
-/// Interrupts every statement of a connection after a time limit, until it drops. The
-/// guarded write ([`WRITE_TIME_LIMIT`]) and each connection for reading
-/// ([`crate::READ_TIME_LIMIT`]) use it.
 pub(crate) struct Deadline {
     stop: Arc<(Mutex<bool>, Condvar)>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -1885,8 +1592,8 @@ impl Deadline {
                 while !*stopped {
                     let now = Instant::now();
                     let wait = if now >= end {
-                        // Again and again: SQLite drops an interrupt that comes between
-                        // two statements.
+                        // Again and again: SQLite drops an interrupt that comes between two
+                        // statements.
                         handle.interrupt();
                         Duration::from_millis(50)
                     } else {
@@ -1902,10 +1609,6 @@ impl Deadline {
 
 #[cfg(test)]
 thread_local! {
-    /// A test sets it on its own thread: each [`Deadline`] that starts on that thread has
-    /// this limit in place of [`WRITE_TIME_LIMIT`] or [`crate::READ_TIME_LIMIT`]. A test of a
-    /// large read or write measures the CPU time of the work (`ryn_test_rules::cpu`), and
-    /// the limit on the clock must not stop the work on a busy server.
     pub(crate) static TEST_TIME_LIMIT: std::cell::Cell<Option<Duration>> =
         const { std::cell::Cell::new(None) };
 }
@@ -1961,9 +1664,6 @@ mod restore_backup_tests;
 #[path = "write_backup_holds_the_journal_tests.rs"]
 mod backup_holds_the_journal_tests;
 
-/// Copies each file `(from, to)` of one backup into its staging folder `folder`
-/// ([`copy_durably`]). If a copy fails, the folder goes before the error returns: a backup
-/// without all its files (a database without its `-wal` file) does not match the device.
 fn copy_backup(folder: &Path, files: &[(PathBuf, PathBuf)]) -> Result<(), KoboError> {
     for (from, to) in files {
         if let Err(error) = copy_durably(from, to) {

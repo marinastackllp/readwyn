@@ -1,8 +1,5 @@
-// The full-screen passes: the tone map of the HDR render into the BGRA8 output.
-
 #include "common.h"
 
-// One triangle that covers the target. `uv` is (0, 0) at the top left.
 vertex FullscreenOut fullscreen_vertex(uint vid [[vertex_id]]) {
   float2 p = float2(float((vid << 1) & 2), float(vid & 2));
   FullscreenOut out;
@@ -11,8 +8,8 @@ vertex FullscreenOut fullscreen_vertex(uint vid [[vertex_id]]) {
   return out;
 }
 
-// The Khronos PBR Neutral tone map, with a toe that keeps the hue: the offset of the darkest
-// channel comes off the brightest channel, and the same share off the others.
+// The Khronos PBR Neutral tone map, with a toe that keeps the hue: each channel loses the same
+// share.
 inline float3 neutral(float3 c) {
   const float start = 0.8 - 0.04;
   const float desaturation = 0.15;
@@ -31,13 +28,11 @@ inline float3 neutral(float3 c) {
   return mix(c, float3(new_peak), g);
 }
 
-// The ACES filmic fit of Narkowicz.
 inline float3 aces(float3 x) {
   x = max(x, 0.0);
   return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
 }
 
-// AgX; the same as `tone_map::agx` on the CPU.
 inline float3 agx(float3 color) {
   const float3x3 srgb_to_2020 = float3x3(float3(0.6274, 0.0691, 0.0164), float3(0.3293, 0.9195, 0.0880),
                                          float3(0.0433, 0.0113, 0.8956));
@@ -65,8 +60,6 @@ inline float grain_hash(float2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-// The exposure, the white balance, the vignette, the curve, the contrast and the colour of
-// the grade, and the grain. `uv` is the place in the picture, `pixel` the output pixel.
 inline float3 develop(float3 hdr, float2 uv, float2 pixel, constant PostUniforms &p) {
   float3 c = hdr * p.params.x * p.white.rgb;
   if (p.grade.z > 0.0) {
@@ -76,7 +69,6 @@ inline float3 develop(float3 hdr, float2 uv, float2 pixel, constant PostUniforms
   }
   c = p.params.y < 0.5 ? neutral(c) : (p.params.y < 1.5 ? aces(c) : agx(c));
   float l = dot(c, float3(0.2126, 0.7152, 0.0722));
-  // The shadows of a photograph are less saturated than its middle tones.
   float sat = p.grade.y * mix(p.tone.x, 1.0, smoothstep(0.0, 0.12, l));
   c = max(l + (c - l) * sat, 0.0);
   c = pow(c, float3(p.grade.x));
@@ -92,9 +84,8 @@ inline float3 srgb_encode(float3 c) {
   return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308);
 }
 
-// The Mitchell-Netravali cubic (B = C = 1/3) at a distance x from a texel: sharp, with
-// little ringing. A Catmull-Rom cubic rang at edges: a dark side 18 % darker and a bright
-// side 3 % brighter along an edge, the halo of a sharpened picture.
+// The Mitchell-Netravali cubic (B = C = 1/3). A Catmull-Rom cubic rings: along an edge, a dark side
+// is 18 % darker and a bright side 3 % brighter.
 inline float2 mitchell(float2 x) {
   x = abs(x);
   float2 x2 = x * x;
@@ -104,12 +95,8 @@ inline float2 mitchell(float2 x) {
   return select(select(float2(0.0), far, x < 2.0), near, x < 1.0);
 }
 
-// A Mitchell-Netravali (bicubic) sample of the render area of `t`: five bilinear samples.
-// `area` is the part of the texture that the render scale drew (0 to 1); the samples stay
-// in it. The 3 × 3 bilinear samples of the cubic would be exact; the four corners weigh at
-// most 0.06 × 0.06 each, so the five others, scaled to their sum, give the same picture
-// at little more than half the cost. The weights are the polynomials of `mitchell` at the
-// four texels, in Horner form.
+// Five bilinear samples of the nine of the cubic: the four corners weigh at most 0.06 × 0.06 each
+// and cost almost half the time.
 inline float3 sample_area(texture2d<float> t, float2 uv, float2 area, bool bilinear) {
   constexpr sampler s(filter::linear, address::clamp_to_edge);
   float2 size = float2(t.get_width(), t.get_height());
@@ -120,15 +107,11 @@ inline float3 sample_area(texture2d<float> t, float2 uv, float2 area, bool bilin
     return t.sample(s, uv).rgb;
   }
   if (bilinear) {
-    // Below the render scale 0.5 (the lowest levels of the adaptive quality): one bilinear
-    // sample. The cubic of five samples costs about 0.5 ms more at 5K, where a frame of
-    // these levels takes 4 to 5 ms.
     return t.sample(s, clamp(uv * area, lo, hi)).rgb;
   }
   float2 pos = uv * area * size;
   float2 tc = floor(pos - 0.5) + 0.5;
   float2 f = pos - tc;
-  // mitchell(1 + f), mitchell(f), mitchell(1 - f), mitchell(2 - f).
   float2 h = 1.0 + f, g = 1.0 - f, e = 2.0 - f;
   float2 w0 = (h * (h * (-7.0 / 3.0 * h + 12.0) - 20.0) + 32.0 / 3.0) / 6.0;
   float2 w1 = (f * f * (7.0 * f - 12.0) + 16.0 / 3.0) / 6.0;
@@ -147,7 +130,6 @@ inline float3 sample_area(texture2d<float> t, float2 uv, float2 area, bool bilin
   return max(r / sum, 0.0);
 }
 
-// The tone map of the HDR picture into the output; params.zw: the render area.
 fragment float4 tone_map_fragment(FullscreenOut in [[stage_in]],
                                   texture2d<float> hdr [[texture(TEX_SOURCE)]],
                                   constant PostUniforms &p [[buffer(FRAG_POST)]]) {
@@ -155,7 +137,6 @@ fragment float4 tone_map_fragment(FullscreenOut in [[stage_in]],
   return float4(srgb_encode(c), 1.0);
 }
 
-// The upscale of the tone-mapped picture of a render scale below 1 into the output.
 fragment float4 upscale_fragment(FullscreenOut in [[stage_in]],
                                  texture2d<float> picture [[texture(TEX_SOURCE)]],
                                  constant PostUniforms &p [[buffer(FRAG_POST)]]) {
@@ -166,10 +147,8 @@ struct TileToneMapOut {
   float4 color [[color(1)]];
 };
 
-// The tone map at the end of the scene pass on an Apple GPU: each sample of the HDR colour
-// in tile memory, tone-mapped into the output sample, which the pass then resolves. The
-// samples never leave the tile memory, and an edge between a bright and a dark surface
-// resolves after the tone map, so that it stays smooth.
+// Runs for each sample: an edge between a bright and a dark surface resolves after the tone map, so
+// that it stays smooth.
 fragment TileToneMapOut tone_map_tile_fragment(FullscreenOut in [[stage_in]],
                                                float4 hdr [[color(0)]],
                                                uint sample [[sample_id]],
@@ -181,16 +160,10 @@ fragment TileToneMapOut tone_map_tile_fragment(FullscreenOut in [[stage_in]],
   return out;
 }
 
-// The lens: the glow of the bright parts (bloom), the colour
-// fringes toward the edges (lateral chromatic aberration), and a slight barrel distortion,
-// as the lens of a camera shows them.
-
 inline float3 srgb_decode(float3 c) {
   return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
 }
 
-// The first step of the bloom: the bright parts of the tone-mapped picture, at a quarter of
-// its size. Four bilinear samples cover the 4 × 4 texels of each output texel.
 fragment float4 bloom_bright_fragment(FullscreenOut in [[stage_in]],
                                       texture2d<float> source [[texture(TEX_SOURCE)]],
                                       constant PostUniforms &p [[buffer(FRAG_POST)]]) {
@@ -202,14 +175,12 @@ fragment float4 bloom_bright_fragment(FullscreenOut in [[stage_in]],
   for (int k = 0; k < 4; k++) {
     float2 o = float2((k & 1) ? 1.0 : -1.0, (k & 2) ? 1.0 : -1.0) * t;
     float3 c = srgb_decode(source.sample(s, clamp(uv + o, t, hi)).rgb);
-    // A soft knee: the parts near white glow, the mid tones do not.
     float peak = max(c.r, max(c.g, c.b));
     sum += c * smoothstep(0.45, 0.95, peak);
   }
   return float4(sum * 0.25, 1.0);
 }
 
-// A step down the bloom chain: half the size, four bilinear samples (a 4 × 4 box).
 fragment float4 bloom_down_fragment(FullscreenOut in [[stage_in]],
                                     texture2d<float> source [[texture(TEX_SOURCE)]],
                                     constant PostUniforms &p [[buffer(FRAG_POST)]]) {
@@ -225,8 +196,6 @@ fragment float4 bloom_down_fragment(FullscreenOut in [[stage_in]],
   return float4(sum * 0.25, 1.0);
 }
 
-// A step up the bloom chain: a 3 × 3 tent of the smaller level, added (blending) to the
-// larger level, so that the glow has a narrow core and a wide halo.
 fragment float4 bloom_up_fragment(FullscreenOut in [[stage_in]],
                                   texture2d<float> source [[texture(TEX_SOURCE)]],
                                   constant PostUniforms &p [[buffer(FRAG_POST)]]) {
@@ -244,10 +213,6 @@ fragment float4 bloom_up_fragment(FullscreenOut in [[stage_in]],
   return float4(sum / 16.0, 1.0);
 }
 
-// The place in the picture that the lens shows at `uv` of the output, for a colour of
-// `spread` (the chromatic aberration: red a little larger than green, blue a little
-// smaller). The barrel distortion moves the points toward the edges outward; the zoom keeps
-// the corners in the frame.
 inline float2 lens_uv(float2 uv, constant PostUniforms &p, float spread) {
   float2 q = uv - 0.5;
   float2 qa = float2(q.x * p.white.w, q.y);
@@ -256,8 +221,6 @@ inline float2 lens_uv(float2 uv, constant PostUniforms &p, float spread) {
   return 0.5 + q * k;
 }
 
-// The lens over the tone-mapped picture into the output, and the upscale of a render scale
-// below 1. params.zw: the render area of the picture.
 fragment float4 lens_fragment(FullscreenOut in [[stage_in]],
                               texture2d<float> picture [[texture(TEX_SOURCE)]],
                               texture2d<float> bloom [[texture(TEX_SOURCE + 1)]],
@@ -265,17 +228,11 @@ fragment float4 lens_fragment(FullscreenOut in [[stage_in]],
   float2 area = p.params.zw;
   float2 size = float2(picture.get_width(), picture.get_height()) * area;
   float ca = p.lens.y;
-  // Without a distortion and colour fringes, the lens shows the picture where it is.
   bool plain = ca == 0.0 && p.lens.z == 0.0;
   float2 g_uv = plain ? in.uv : lens_uv(in.uv, p, 0.0);
   float3 c;
-  // Near the middle the fringe is less than a third of a pixel: one sample.
-  // A larger red picture samples nearer the middle.
   float2 r_uv = plain ? g_uv : lens_uv(in.uv, p, -ca);
   if (p.tone.y > 0.0 && all(area >= 0.9999)) {
-    // The softness of a real lens: four samples half the softness from the point, each a
-    // bilinear mix of four pixels. With it the lens takes no colour fringes. Below the
-    // full render scale the upscale is soft enough.
     float2 d = p.tone.y * 0.5 / float2(picture.get_width(), picture.get_height());
     c = 0.25 * (sample_area(picture, g_uv + float2(-d.x, -d.y), area, false) +
                 sample_area(picture, g_uv + float2(d.x, -d.y), area, false) +
@@ -298,10 +255,7 @@ fragment float4 lens_fragment(FullscreenOut in [[stage_in]],
   return float4(saturate(c), 1.0);
 }
 
-// The metering of the view: the centre-weighted mean of the
-// log luminance of the picture, over a grid of 32 × 18 samples (one threadgroup, a thread for
-// each sample), without the exposure of the frame. p.x: the exposure of the frame, p.yz:
-// the area of the picture (0 to 1).
+// p.x: the exposure of the frame, p.yz: the area of the picture (0 to 1).
 kernel void meter_kernel(texture2d<float> picture [[texture(0)]], device float *out [[buffer(0)]],
                          constant float4 &p [[buffer(1)]], uint2 tid [[thread_position_in_threadgroup]],
                          uint index [[thread_index_in_threadgroup]]) {

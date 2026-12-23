@@ -1,7 +1,3 @@
-//! The devices of the Sync screen and of Settings › E-readers: the facts of a connected
-//! device, the devices that synced with the libraries, their names and options, the
-//! applied syncs, the book file on a device, and eject.
-
 use ryn_text::text;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,16 +16,12 @@ use crate::{DeviceSync, config, store_error};
 
 pub type Ejector = Box<dyn Fn(&Path) -> ApiResult<()> + Send + Sync>;
 
-/// The ejector that the core keeps: an eject takes a copy, so it runs without the lock.
 pub(crate) type SharedEjector = std::sync::Arc<dyn Fn(&Path) -> ApiResult<()> + Send + Sync>;
 
-/// How long eject waits for a write to the device to end.
 const EJECT_WAIT: Duration = Duration::from_secs(30);
 
 pub use ryn_device::files::SYNCED_FILES;
 
-/// The drawing of a device from its key and its model name, for a device that is not
-/// connected.
 fn art_of_model(key: &str, model: Option<&str>) -> Option<String> {
     if ryn_api::DeviceKind::of_key(key) == ryn_api::DeviceKind::Kindle {
         return Some("kindle".to_owned());
@@ -42,8 +34,6 @@ fn modified(path: &Path) -> Option<Timestamp> {
     ryn_host::timestamp(time)
 }
 
-/// The name of a registered device: its own name, else its model, else its volume. The
-/// name gets the clean text rule (`ryn_parse::clean`): a device and its files give it.
 fn device_name(device: &ryn_store::RegisteredDevice) -> String {
     let name = device
         .name
@@ -53,8 +43,6 @@ fn device_name(device: &ryn_store::RegisteredDevice) -> String {
     clean_text(&name).trim().to_owned()
 }
 
-/// The title of a book on a device, under the clean text rule (`ryn_parse::clean`). A title
-/// of only removed characters gives the name of the file at `path`.
 pub(crate) fn book_title(title: &str, path: &str) -> String {
     clean_value(title)
         .or_else(|| {
@@ -72,7 +60,6 @@ impl DeviceSync<'_> {
         let id = device.device_id();
         let space = device.space();
         let mut info = DeviceInfo {
-            // The device gives its model and its name: they get the clean text rule.
             model: device.model().as_deref().and_then(clean_value),
             firmware: device.firmware(),
             art: device.art(),
@@ -94,15 +81,12 @@ impl DeviceSync<'_> {
         info
     }
 
-    /// The connected e-readers that Readwyn supports: the volumes, then the mirrors of the
-    /// MTP Kindles (`crate::mtp`).
     pub fn ereaders(&self) -> Vec<Ereader> {
         let mut found = ereader::detect_in(&self.host.paths().mount_roots);
         found.extend(self.mtp_ereaders());
         found
     }
 
-    /// The first connected e-reader, for a call that names none.
     pub fn first_ereader(&self) -> ApiResult<Ereader> {
         self.ereaders()
             .into_iter()
@@ -110,7 +94,6 @@ impl DeviceSync<'_> {
             .ok_or_else(|| ApiError::new(ErrorKind::NotConnected, text!("core-no-device")))
     }
 
-    /// The connected devices with an ID, by device key.
     fn connected_by_key(&self) -> BTreeMap<String, Ereader> {
         self.ereaders()
             .into_iter()
@@ -118,9 +101,6 @@ impl DeviceSync<'_> {
             .collect()
     }
 
-    /// Runs `f` with the store of a library. `None` if the library does not open or read, or
-    /// if its folder is gone (a disk that is not connected). A fault of the computer is the
-    /// error, and so is a library that another process holds: its records are not known then.
     pub(crate) fn with_store_that_opens<T>(
         &self,
         library: &LibraryId,
@@ -139,7 +119,6 @@ impl DeviceSync<'_> {
         }
     }
 
-    /// Every device of every library that opens, merged by key.
     pub fn known_devices_of_libraries(&self) -> ApiResult<Vec<KnownDevice>> {
         let mut known: Vec<KnownDevice> = Vec::new();
         for library in self.host.libraries()? {
@@ -190,7 +169,6 @@ impl DeviceSync<'_> {
         }
     }
 
-    /// Appends `event` to every library that registered the device `key`.
     fn to_libraries_of(&self, key: &str, event: Event) -> ApiResult<()> {
         let mut found = false;
         for library in self.host.libraries()? {
@@ -225,12 +203,8 @@ impl DeviceSync<'_> {
         )
     }
 
-    /// Forgets the e-reader `key`: its options in `settings.json` first, then its records in
-    /// each library that knows it. A `settings.json` that does not read or does not take the
-    /// change (another program holds it) fails the step before a library changes. If the
-    /// libraries do not take the record, the options come back, so that the step changes
-    /// nothing. The books and the reading data that came from the e-reader stay, and its next
-    /// sync or send registers it again.
+    /// The options go first: a `settings.json` that does not take the change fails the step before
+    /// a library changes.
     pub fn forget_device_in_libraries(&self, key: &str) -> ApiResult<()> {
         let options = config::Settings::update(self.host.paths(), |settings| {
             settings.readable()?;
@@ -260,7 +234,6 @@ impl DeviceSync<'_> {
     }
 
     pub fn set_options_for(&self, key: &str, options: DeviceOptions) -> ApiResult<()> {
-        // The key in a JSON pointer (RFC 6901).
         let group = format!("/devices/{}", key.replace('~', "~0").replace('/', "~1"));
         config::Settings::update_set(self.host.paths(), &[group], |settings| {
             settings.devices.insert(key.to_owned(), options);
@@ -287,8 +260,6 @@ impl DeviceSync<'_> {
         })
     }
 
-    /// The last applied syncs of a library, with the names of their devices and
-    /// services.
     pub fn recent_syncs_of(&self, library: &LibraryId, limit: u32) -> ApiResult<Vec<SyncRecord>> {
         let services: BTreeMap<String, String> = self
             .host
@@ -323,7 +294,6 @@ impl DeviceSync<'_> {
         })
     }
 
-    /// The recorded device paths of a book: the device key and the path.
     pub fn book_device_paths(
         &self,
         library: &LibraryId,
@@ -344,23 +314,12 @@ impl DeviceSync<'_> {
         })
     }
 
-    /// The files of the recorded device paths `paths` (key, path, device name) on the
-    /// devices connected to this Mac, on the device and on its card, as the FAT volume finds
-    /// them: in any Unicode form and in any letter case. One finder for all the paths: each
-    /// folder of a device is read once, also for many paths.
-    ///
-    /// A folder or a file of a device that does not read counts as no file here: the list
-    /// only shows the files. A step that decides from the list (a send, a removal) takes
-    /// [`DeviceSync::device_files_of_checked`].
+    /// A folder or a file that does not read counts as no file, so only a list for the user takes
+    /// this. A step that decides from the files takes [`DeviceSync::device_files_of_checked`].
     pub fn device_files_of(&self, paths: &[(String, String, String)]) -> Vec<DeviceFile> {
         self.device_files_with(paths, false).unwrap_or_default()
     }
 
-    /// [`DeviceSync::device_files_of`], and the fault of a folder or a file of a device that
-    /// does not read: a send never writes a book again whose file it could not see, and a
-    /// removal never drops the record of a file that stays. The copy of a device for another
-    /// server takes it too, so the copy never leaves out a book whose folder did not read: the
-    /// server would write the book again as a new book.
     pub fn device_files_of_checked(
         &self,
         paths: &[(String, String, String)],
@@ -368,9 +327,6 @@ impl DeviceSync<'_> {
         self.device_files_with(paths, true)
     }
 
-    /// The files of [`DeviceSync::device_files_of`]. With `checked`, a fault of a device stops
-    /// the list with its message ([`crate::fault_probe::refine_device`]); without it, the
-    /// file counts as not there.
     fn device_files_with(
         &self,
         paths: &[(String, String, String)],
@@ -413,8 +369,6 @@ impl DeviceSync<'_> {
         Ok(out)
     }
 
-    /// Deletes the file of a book from the device at `mount` (a mounted device, or a
-    /// copy that another Mac uploaded), and the record of its path.
     pub fn remove_from_device_at(
         &self,
         library: &LibraryId,
@@ -446,8 +400,6 @@ impl DeviceSync<'_> {
                 .device_path(book, &key)
                 .map_err(store_error)?
                 .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
-            // A file that is gone already is the end of a removal that stopped before the
-            // record of its path: the record goes now.
             device.remove_book(&path, journal.as_deref())?;
             ryn_host::store::append(
                 store,
@@ -460,8 +412,6 @@ impl DeviceSync<'_> {
         })
     }
 
-    /// The folder of the journal of a removal from `device`: only a Kindle keeps one. A removal
-    /// that stopped after its book went finishes first: the files beside the book go.
     pub(crate) fn removal_journal(&self, device: &Ereader) -> ApiResult<Option<PathBuf>> {
         if !matches!(device, Ereader::Kindle(_)) {
             return Ok(None);
@@ -470,11 +420,9 @@ impl DeviceSync<'_> {
         Ok(Some(self.host.paths().app_support.join("kobo-backups")))
     }
 
-    /// Ejects the device at `mount` after a write to it ends. An Android Tolino adds the
-    /// books that a send wrote only after the computer lets go of it.
     pub fn eject(&self, mount: &Path) -> ApiResult<()> {
-        // An MTP device that Readwyn cannot read now (busy, held by another program) is no
-        // e-reader of the list, and ejects too: Readwyn lets it go.
+        // An MTP device that Readwyn cannot read now (busy, held by another program) is not in the
+        // list of the e-readers, and ejects too.
         if self.holds_mtp_mirror(mount) && !self.ereaders().iter().any(|d| d.mount() == mount) {
             return self.mtp_eject(mount);
         }
@@ -487,32 +435,26 @@ impl DeviceSync<'_> {
         if !ryn_device::facts::wait_until_idle(mount, EJECT_WAIT) {
             return Err(ApiError::other(text!("core-device-still-writing")));
         }
-        // An MTP device: "Eject" ends the session; the system has no volume to eject.
         if self.holds_mtp_mirror(mount) {
             return self.mtp_eject(mount);
         }
-        // The program runs without the lock: an eject that hangs does not stop the eject
-        // of another device.
+        // The eject runs without the lock: one that hangs does not stop the eject of another
+        // device.
         let ejector = self.host.device_sync_fields().ejector.lock().clone();
         ejector(mount)
     }
 
-    /// Uses `ejector` in place of the eject of the system (`eject::system_eject`), for tests.
     pub fn set_ejector(&self, ejector: Ejector) {
         *self.host.device_sync_fields().ejector.lock() = std::sync::Arc::from(ejector);
     }
 
     pub fn backups_folder(&self) -> ApiResult<PathBuf> {
         let folder = self.host.paths().app_support.join("kobo-backups");
-        // Only the backup folder: an app folder that is gone is never made again
-        // (`docs/information/storage.md`, "Handle a fault").
+        // Only the backup folder: an app folder that is gone is never made again.
         ryn_api::fs_temp::make_folders(&folder, 1).map_err(|e| config::io_error(&folder, e))?;
         Ok(folder)
     }
 
-    /// The backups of the e-readers on this Mac, the newest first
-    /// (`ryn_device::backups::list_backups`). A folder of a kind that this version does not
-    /// know is left out.
     pub fn device_backups_of(&self) -> ApiResult<Vec<DeviceBackup>> {
         let root = self.host.paths().app_support.join("kobo-backups");
         let backups =
@@ -531,15 +473,6 @@ impl DeviceSync<'_> {
             .collect())
     }
 
-    /// Puts the files of the backup `name` back on the e-reader at `mount`
-    /// (`ryn_device::backups::restore_files`). The backup must be of the kind of the
-    /// e-reader, and of this e-reader if its name gives a device. The files that the restore
-    /// replaces go to a new backup first, so a restore of that backup undoes the restore.
-    /// A Kobo backup holds the database of the Kobo: it goes back through a temporary
-    /// file, a sync, and a rename (`ryn_kobo::KoboDevice::restore_backup`). A file of
-    /// `vocab.db` of a Kindle never goes back: the report names it in `left_out`. On an MTP
-    /// device, the restore writes the mirror, and the write-back then writes the device. The
-    /// backup stays, also if the restore fails (`ryn_device::backups::keep_during_restore`).
     pub fn restore_device_backup_at(&self, mount: &Path, name: &str) -> ApiResult<RestoreReport> {
         let root = self.backups_folder()?;
         let backup = ryn_device::backups::list_backups(&root)
@@ -547,10 +480,8 @@ impl DeviceSync<'_> {
             .into_iter()
             .find(|b| b.name == name)
             .ok_or_else(|| ApiError::not_found(text!("core-backup-not-found")))?;
-        // Until the write-back to an MTP device is done: a restore that fails keeps its backup.
         let _kept = ryn_device::backups::keep_during_restore(&backup.folder);
         let kind = backup_kind(&backup.kind);
-        // One write at a time: a sync does not write while the restore writes.
         let _turn = self.host.device_sync_fields().device_sync_turn.lock();
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
@@ -564,7 +495,6 @@ impl DeviceSync<'_> {
                 return Err(ApiError::invalid(text!("core-backup-other-device")));
             }
         }
-        // A write that stopped goes back first: the restore reads the files after it.
         self.finish_stopped_writes(&device)?;
         let name_of =
             |folder: PathBuf| folder.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -579,7 +509,6 @@ impl DeviceSync<'_> {
                     left_out: Vec::new(),
                 }),
             _ => {
-                // Readwyn never writes a file of `vocab.db` to a Kindle.
                 let kindle = matches!(device, ereader::Ereader::Kindle(_));
                 let leave_out = |path: &str| kindle && ryn_kindle::vocab::is_vocab_file(path);
                 ryn_device::backups::restore_files(
@@ -602,7 +531,6 @@ impl DeviceSync<'_> {
     }
 }
 
-/// The kind of e-reader of a backup kind (`ryn_device::backups::BackupName::kind`).
 fn backup_kind(kind: &str) -> Option<DeviceKind> {
     match kind {
         "" => Some(DeviceKind::Kobo),

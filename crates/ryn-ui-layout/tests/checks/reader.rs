@@ -1,6 +1,3 @@
-//! The reader: its chrome, popovers, and panels stay in the window and take their own
-//! input.
-
 use crate::common;
 
 use std::cell::Cell;
@@ -32,7 +29,6 @@ fn centre(b: Bounds<Pixels>) -> gpui::Point<Pixels> {
     )
 }
 
-/// Three notches of a mouse wheel at `at`: enough to turn a page.
 fn wheel(vcx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     vcx.simulate_event(ScrollWheelEvent {
         position: at,
@@ -48,7 +44,6 @@ fn the_reader_opens_headless() {
     let mut cx = TestAppContext::single();
     let (book, chapter) = book("Middlemarch");
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    // The first frame lays out the pages that show; the counting lays out the rest.
     count_until(&view, vcx, "the chapter", |r| r.page_count(0).is_some());
     let pages = read_reader(&view, vcx, |r| r.layout(0).unwrap().pages.len());
     assert!(pages > 4, "{pages} pages");
@@ -76,8 +71,6 @@ fn a_long_footnote_stays_in_the_window_and_scrolls() {
     assert!(overflow > 100., "the note scrolls: {overflow}");
 }
 
-/// The link of a footnote takes the width of its words, at the left of the popover
-/// (`ReaderLight`).
 #[test]
 fn the_link_of_a_footnote_stays_at_the_left_of_the_popover() {
     let mut cx = TestAppContext::single();
@@ -253,9 +246,6 @@ fn note_editor<'a>(
     (view, vcx)
 }
 
-/// With a note of one line, the note field is 92 px high (`.inp.area`), with and
-/// without the keyboard focus. The focus changes the colour of its 1 px edge and adds a
-/// ring outside it, so the text stays where it is.
 #[test]
 fn a_one_line_note_has_a_field_of_92_px_and_its_text_stays_with_the_focus() {
     let mut cx = TestAppContext::single();
@@ -275,7 +265,6 @@ fn a_one_line_note_has_a_field_of_92_px_and_its_text_stays_with_the_focus() {
             .expect("the caret is drawn")
     };
     let focused = caret(vcx);
-    // The 1 px edge and 5 px of padding.
     assert_eq!(
         f(focused.top()) - f(field.top()),
         6.,
@@ -345,7 +334,6 @@ fn a_page_turn_closes_the_lookup_and_stops_its_speech() {
     let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
     for jump in [false, true] {
         update_reader(&view, vcx, |r, _, cx| r.look_up_at(1, cx));
-        // The fake speech ends at once: the popover speaks until a stop.
         update_reader(&view, vcx, |r, _, _| {
             r.model.marks.lookup.as_mut().unwrap().speaking = true
         });
@@ -375,7 +363,6 @@ fn a_long_running_head_stays_in_the_text_column() {
         "Book II · Chapter 20 · In which Dorothea, newly married, finds Rome a city of history"
             .into();
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
-    // The second page of the first spread has the running head.
     let head = bounds(vcx, "running-head 1");
     let spread = bounds(vcx, "reader-spread");
     let (left, top) = read_reader(&view, vcx, |r| r.text_origin(1280., 1).unwrap());
@@ -391,8 +378,6 @@ fn a_long_running_head_stays_in_the_text_column() {
     assert!(head.top() >= spread.top() && f(head.bottom()) < top);
 }
 
-/// The shortcut of Find opens the find bar with the focus in its field, so the words that
-/// the user types go into the field.
 #[test]
 fn the_shortcut_of_find_puts_the_focus_in_the_field() {
     let mut cx = TestAppContext::single();
@@ -416,8 +401,6 @@ fn the_shortcut_of_find_puts_the_focus_in_the_field() {
     assert!(focused, "the field has the focus");
 }
 
-/// The find bar takes the middle of the top bar and never goes over the buttons of the
-/// right part, also with the caption buttons of Windows at the end of the bar.
 #[test]
 fn the_find_bar_stays_clear_of_the_buttons_of_the_top_bar() {
     for windows in [false, true] {
@@ -455,14 +438,12 @@ fn a_long_book_title_stays_on_one_toolbar_line() {
     let shown = bounds(vcx, "reader-title");
     let contents = bounds(vcx, "reader-contents");
     let settings = bounds(vcx, "reader-settings");
-    // One line of 13 px text.
     assert!(f(shown.size.height) < 2. * 13., "{shown:?}");
     assert!(f(shown.bottom()) <= TOOLBAR_HEIGHT, "{shown:?}");
     assert!(
         shown.right() <= contents.left(),
         "{shown:?} reaches {contents:?}"
     );
-    // Contents and Text stay in the window, before the 16 px padding of the top bar.
     assert!(
         contents.right() <= settings.left(),
         "{contents:?}, {settings:?}"
@@ -470,9 +451,6 @@ fn a_long_book_title_stays_on_one_toolbar_line() {
     assert!(f(settings.right()) <= 960. - 16., "{settings:?}");
 }
 
-/// The buttons of the right part keep their width (`ReaderFind.dc.html`,
-/// `ReaderBars.dc.html`): the find bar and a long chapter path take only the room that is
-/// left, and never go under Contents.
 #[test]
 fn the_middle_of_the_top_bar_never_goes_under_its_buttons() {
     for width in [960., 1024., 1216., 1280.] {
@@ -525,7 +503,6 @@ fn the_first_level_of_the_text_panel_shows_only_the_basic_choices() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = text_panel(&mut cx);
     let panel = bounds(vcx, "reader-panel");
-    // Five page colours (`ReaderHighContrast.dc.html`): the panel is 360 px wide.
     assert_eq!(f(panel.size.width), 360.);
     for (group, count) in [("Page", 5), ("Style", 4)] {
         let tiles: Vec<_> = (0..count)
@@ -574,7 +551,6 @@ fn only_one_row_of_customize_is_open_at_a_time() {
     assert!(drawn(vcx, "reader-font-help".into()));
 
     click(vcx, "reader-row Spacing".into());
-    // `debug_bounds` keeps the bounds of a row that closed: the view state tells.
     assert_eq!(
         read_reader(&view, vcx, |r| r.panels.text_row),
         Some(TextRow::Spacing)
@@ -643,7 +619,6 @@ fn sepia_colours_the_reader() {
     assert_eq!(theme.colors.panel, 0xfbf6eaff);
 }
 
-/// The page follows Stronger contrast until the user chooses a page colour.
 #[test]
 fn stronger_contrast_makes_the_page_high_contrast_until_a_colour_is_chosen() {
     let mut cx = TestAppContext::single();
@@ -677,8 +652,6 @@ fn spacing_lays_the_book_out_again_and_keeps_the_place_and_fresh_page_counts() {
     count_until(&view, vcx, "the first count", done);
     let plain = read_reader(&view, vcx, |r| r.page_count(0).unwrap());
     update_reader(&view, vcx, |r, _, cx| r.go_to(0, 5000, cx));
-    // After a jump, a new layout shows the spread that holds the offset of the jump
-    // (`ReaderModel::kept_offset`), not the start of the page before it.
     let before = 5000;
 
     update_reader(&view, vcx, |r, _, cx| {
@@ -795,9 +768,6 @@ fn a_long_dictionary_name_keeps_save_in_the_lookup() {
     assert!(save.left() >= card.left(), "{save:?} in {card:?}");
 }
 
-/// The text at the left of the foot (the dictionary, or "Settings › Reading › Look up")
-/// has all the room up to Listen but the 8 px gap of `.lk-f`
-/// (`LinuxLookupDownload.dc.html`): a wider face of the UI still shows the path whole.
 #[test]
 fn the_text_of_the_lookup_foot_has_the_room_up_to_listen() {
     let mut cx = TestAppContext::single();
@@ -813,9 +783,6 @@ fn the_text_of_the_lookup_foot_has_the_room_up_to_listen() {
     assert!((gap - 8.).abs() < 0.5, "{source:?} then {listen:?}");
 }
 
-/// Without a ready dictionary (Linux before the download of Open English WordNet), the lookup shows
-/// the word, the offer of the download, and Save, and no tabs
-/// (`LinuxReaderLookup.dc.html`).
 #[test]
 fn without_a_ready_dictionary_the_lookup_offers_the_download() {
     let mut cx = TestAppContext::single();
@@ -870,8 +837,6 @@ fn without_a_ready_dictionary_the_lookup_offers_the_download() {
     assert!(vcx.debug_bounds("lookup-credit").is_none());
 }
 
-/// A step that stopped shows its whole message in the toast of the reader, over the
-/// footer: the message says what to do, so no part of it is cut (`ReaderError.dc.html`).
 #[test]
 fn a_long_failure_shows_whole_in_the_toast_over_the_footer() {
     for (width, height) in [(960., 640.), (1280., 800.)] {
@@ -888,8 +853,6 @@ fn a_long_failure_shows_whole_in_the_toast_over_the_footer() {
             cx.notify();
         });
         let toast = bounds(vcx, "reader-toast");
-        // The message wraps: more than one line of 20 px, and the toast stays in the
-        // window, over the footer.
         assert!(f(toast.size.height) > 40., "at {width}: {toast:?}");
         assert!(f(toast.top()) >= 0., "at {width}: {toast:?}");
         assert!(
@@ -904,7 +867,6 @@ fn a_long_failure_shows_whole_in_the_toast_over_the_footer() {
     }
 }
 
-/// The footer spans the window, 40 px from each edge (`.rfoot`).
 #[test]
 fn the_footer_spans_the_window() {
     let mut cx = TestAppContext::single();
@@ -923,9 +885,6 @@ fn the_footer_spans_the_window() {
     }
 }
 
-/// The footer of `Reader.dc.html` is 62 px high: the line under the track holds the small
-/// button of the page (28 px), and 16 px of padding stay under it. The sheet ends 4 px
-/// over the footer.
 #[test]
 fn the_page_button_fits_the_line_of_the_footer() {
     let mut cx = TestAppContext::single();
@@ -949,10 +908,6 @@ fn the_page_button_fits_the_line_of_the_footer() {
     assert_eq!(f(spread.bottom()), 800. - FOOTER_HEIGHT - 4.);
 }
 
-/// The percent of the footer stays midway between the page and the end of the line, with
-/// a `.grow` on each side (`Reader.dc.html`). The page is a button 10 px past the start
-/// of the line; it takes its room in the line. Without an end, the percent stays in the
-/// middle of the line (`ReaderListening.dc.html`).
 #[test]
 fn the_percent_of_the_footer_stays_between_the_page_and_the_end() {
     let mut cx = TestAppContext::single();
@@ -962,8 +917,6 @@ fn the_percent_of_the_footer_stays_between_the_page_and_the_end() {
     count_until(&view, vcx, "the chapter", |r| {
         r.model.page_total().is_some()
     });
-    // A private book always ends the footer with its saved place (the address of a link
-    // goes when the pointer moves).
     update_reader(&view, vcx, |r, _, cx| {
         r.model.doc.private = true;
         cx.notify();
@@ -977,7 +930,6 @@ fn the_percent_of_the_footer_stays_between_the_page_and_the_end() {
         (f(centre(percent).x) - middle).abs() < 1.,
         "{percent:?} between {button:?} and {end:?}"
     );
-    // On the last spread the footer has no time left.
     update_reader(&view, vcx, |r, _, cx| {
         r.model.doc.private = false;
         r.go_to(0, length - 1, cx);
@@ -1002,7 +954,6 @@ fn a_click_on_a_note_mark_opens_the_highlight() {
         40,
         vec![PlacedHighlight {
             id: "h".into(),
-            // "deeply moved" on the first page.
             start: 166,
             end: 178,
             color: HighlightColor::Blue,
@@ -1012,7 +963,7 @@ fn a_click_on_a_note_mark_opens_the_highlight() {
     let book = reader_book("Middlemarch", &chapter, 1);
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, 1280., 800.);
     let mark = bounds(vcx, "note-mark 0 0");
-    // The top-right part of the mark, above the line of the word.
+    // The top-right part of the mark is above the line of the word.
     let at = point(mark.right() - px(3.), mark.top() + px(3.));
     vcx.simulate_click(at, Modifiers::none());
     settle(vcx);
@@ -1027,10 +978,6 @@ fn a_click_on_a_note_mark_opens_the_highlight() {
     assert_eq!((page, turning), (0, false));
 }
 
-/// The loads of a chapter after a change of its highlights can end in another order
-/// than their reads of the backend. The reader keeps the chapter of the latest read: a
-/// note saved last keeps its note mark (the window test `reader_checks` waited in vain
-/// for one).
 #[test]
 fn the_reader_keeps_the_chapter_of_the_latest_read() {
     let mut cx = TestAppContext::single();
@@ -1067,9 +1014,6 @@ fn the_reader_keeps_the_chapter_of_the_latest_read() {
     assert_eq!(marks, ["a", "b"]);
 }
 
-/// An entry of Open English WordNet shows the credit of its licence in the foot of the lookup,
-/// over Save. While the term is spoken, a line beside the speak button says so
-/// ("Speaking, English (UK)": `lookup::speaking_text`).
 #[test]
 fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
     let mut cx = TestAppContext::single();
@@ -1107,7 +1051,6 @@ fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
         "{credit:?} in {card:?}"
     );
     assert!(credit.bottom() <= save.top(), "{credit:?} over {save:?}");
-    // The fake speech ends at once: the popover speaks until a stop.
     update_reader(&view, vcx, |r, _, cx| r.toggle_speech(cx));
     update_reader(&view, vcx, |r, _, cx| {
         r.model.marks.lookup.as_mut().unwrap().speaking = true;
@@ -1121,9 +1064,6 @@ fn a_wordnet_entry_shows_its_credit_and_the_speech_a_line() {
     assert_eq!(text, Some(Some(true)), "the speaking line shows");
 }
 
-/// An entry without a pronunciation (a phrase) has its speak button on the line of the
-/// headword, 6 px after it (`ReaderLookup.dc.html`). The button stood under the headword and
-/// touched it (2026-12-22). A headword as wide as the popover keeps the button inside it.
 #[test]
 fn the_speak_button_of_a_phrase_follows_the_headword_on_its_line() {
     for (headword, long) in [
@@ -1194,7 +1134,6 @@ fn full_count(
     })
 }
 
-/// Moves the clock on in steps of 4 ms, without a frame, until `done`.
 fn count_until(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -1215,15 +1154,10 @@ fn counted(r: &ReaderView, chapters: u32) -> usize {
     (0..chapters).filter(|&c| r.page_count(c).is_some()).count()
 }
 
-/// The page counts of the whole book come in the background, without a frame for each
-/// slice of the counting: the reader draws again only when the page numbers that it
-/// shows change. The counts are those of a layout of each chapter at once, and a new
-/// size during the counting counts again for the new size.
 #[test]
 fn the_page_counts_come_without_a_frame_for_each_slice() {
     const CHAPTERS: u32 = 30;
     let mut cx = TestAppContext::single();
-    // Each chapter needs many slices of 6 ms.
     let chapter = chapter(PROSE, 300, vec![]);
     let book = book_of_chapters(&chapter, CHAPTERS as usize);
     let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter.clone(), 1280., 800.);
@@ -1308,7 +1242,6 @@ fn a_chapter_that_fails_to_load_shows_its_error_while_the_book_is_counted() {
     );
 }
 
-/// A book that closes counts no more, also while something still holds the view.
 #[test]
 fn a_closed_book_counts_no_more() {
     const CHAPTERS: u32 = 30;
@@ -1331,10 +1264,6 @@ fn a_closed_book_counts_no_more() {
     assert_eq!(reader.read_with(vcx, |r, _| counted(r, CHAPTERS)), at_close);
 }
 
-/// The offer of a voice (`ReaderListenOffer.dc.html`) is taller than the player bar: its
-/// note takes two lines. In English it does not cover the text of the page: its top is at
-/// the bottom of the text or under it, and it stays in the window. For a taller offer the
-/// pages keep more room under their text (`in_german_w24.rs`).
 #[test]
 fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear() {
     use ryn_view::listen::reader::ListenOffer;
@@ -1371,9 +1300,6 @@ fn the_offer_of_a_voice_leaves_the_text_of_the_page_clear() {
     }
 }
 
-/// Without window controls at the end of the bar, the find bar (the field, the arrows,
-/// and Done) is in the middle of the window, as on `ReaderFind.dc.html`: the right part
-/// of the bar keeps only the room of its buttons.
 #[test]
 fn the_find_bar_is_in_the_middle_of_the_window() {
     let mut cx = TestAppContext::single();
@@ -1387,9 +1313,6 @@ fn the_find_bar_is_in_the_middle_of_the_window() {
     assert!((middle - 640.).abs() <= 1., "{field:?} … {done:?}");
 }
 
-/// The speed chip and the voice chip of the player bar stand 4 px apart: the gap of
-/// `.plr`, with nothing between them (`ReaderListening.dc.html`). In the Linux captures
-/// of 2026-12-02 a spacer of 4 px stood between them, and the gap was 12 px.
 #[test]
 fn the_speed_and_the_voice_of_the_player_stand_4_px_apart() {
     let mut cx = TestAppContext::single();
@@ -1408,8 +1331,6 @@ fn the_speed_and_the_voice_of_the_player_stand_4_px_apart() {
         4.,
         "{speed:?} {voice:?}"
     );
-    // The thin lines of the bar (`.vsep`): 18 px high, with 4 px at each side besides the
-    // gap of 4 px. The last one stands after the voice.
     let line = bounds(vcx, "vsep");
     let left = bounds(vcx, "listen-left");
     assert_eq!((f(line.size.width), f(line.size.height)), (1., 18.));
@@ -1417,8 +1338,6 @@ fn the_speed_and_the_voice_of_the_player_stand_4_px_apart() {
     assert_eq!(f(left.left()) - f(line.right()), 8., "{line:?} {left:?}");
 }
 
-/// The bar over marked text in private reading (`ReaderPrivate.dc.html`): the thin line
-/// stands 8 px after the text of 12.5 px. Before, it stood 14 px after a text of 12 px.
 #[test]
 fn the_line_of_the_private_bar_stands_8_px_after_its_text() {
     let mut cx = TestAppContext::single();
@@ -1436,15 +1355,9 @@ fn the_line_of_the_private_bar_stands_8_px_after_its_text() {
     let line = bounds(vcx, "vsep");
     assert_eq!(f(text.size.height), 17., "{text:?}");
     assert_eq!(f(line.left()) - f(text.right()), 8., "{text:?} {line:?}");
-    // The text starts 12 px in the bar: 5 px of the bar, and 7 px of its own.
     assert_eq!(f(text.left()) - f(card.left()), 5., "{text:?} in {card:?}");
 }
 
-/// The selection toolbar stays over the text column of its page, 6 px past its edges at
-/// most (`ReaderSelect.dc.html`): its place takes the width that it draws. A selection at
-/// the end of the right page puts the toolbar against the right edge of the column. In
-/// the Linux captures of 2026-12-02 the toolbar placed itself with 310 px and drew about
-/// 354 px, so it ran 12 px past the column.
 #[test]
 fn the_selection_toolbar_stays_over_the_text_column() {
     let mut cx = TestAppContext::single();
@@ -1467,8 +1380,6 @@ fn the_selection_toolbar_stays_over_the_text_column() {
     );
 }
 
-/// The popover of a highlight stands at the left edge of the text column and under the
-/// paragraph of its highlight (`Reader.dc.html`), so it covers no more of the paragraph.
 #[test]
 fn the_highlight_popover_stands_under_its_paragraph_at_the_column() {
     let mut cx = TestAppContext::single();
@@ -1477,7 +1388,6 @@ fn the_highlight_popover_stands_under_its_paragraph_at_the_column() {
         40,
         vec![PlacedHighlight {
             id: "h".into(),
-            // "deeply moved" on the first page.
             start: 166,
             end: 178,
             color: HighlightColor::Pink,
@@ -1501,10 +1411,6 @@ fn the_highlight_popover_stands_under_its_paragraph_at_the_column() {
     assert!((f(card.left()) - left).abs() < 0.5, "{card:?} at {left}");
 }
 
-/// Each row of the result list fills the list, and its place ends at the right edge of
-/// the row (`ReaderFind.dc.html`: `<span class="grow">` before the place). In the Linux
-/// captures of 2026-12-02 a row with one short line of context took the width of its
-/// text, and its place ("p. 202", "32%") stood just after the chapter.
 #[test]
 fn the_place_of_a_short_match_ends_at_the_right_edge_of_its_row() {
     let mut cx = TestAppContext::single();
@@ -1550,8 +1456,6 @@ fn the_place_of_a_short_match_ends_at_the_right_edge_of_its_row() {
     );
 }
 
-/// Opens the find bar on `contexts`, one match for each, the first one current, with the
-/// result list open.
 fn find_list(
     contexts: Vec<MatchContext>,
 ) -> impl FnOnce(&mut ReaderView, &mut gpui::Window, &mut gpui::Context<ReaderView>) {
@@ -1583,11 +1487,6 @@ fn match_context(before: &str, after: &str) -> MatchContext {
     }
 }
 
-/// Each row of the result list is as high as its one or two lines of context
-/// (`ReaderFind.dc.html`: `.frw` fits its text): 8 px of padding, the 20 px chapter line
-/// (12 px text in the line of `.rd-win`), 2 px, 21 px for each line, and 8 px. The list ends 6 px after its last row. In the
-/// Linux captures of 2026-12-02 each row was 76 px, and a row of one line had an empty
-/// line under it.
 #[test]
 fn a_row_of_the_result_list_is_as_high_as_its_lines() {
     let mut cx = TestAppContext::single();
@@ -1617,8 +1516,6 @@ fn a_row_of_the_result_list_is_as_high_as_its_lines() {
     );
 }
 
-/// The result list shows whole rows: a long list of one-line rows ends after the last row
-/// that fits in 470 px with the count line and the padding, not in the middle of a row.
 #[test]
 fn a_long_result_list_ends_after_a_whole_row() {
     let mut cx = TestAppContext::single();
@@ -1632,13 +1529,10 @@ fn a_long_result_list_ends_after_a_whole_row() {
     settle(vcx);
     let list = bounds(vcx, "find-list");
     let first = bounds(vcx, "find-row 0");
-    // 7 rows of 59 px fit in 470 px with 38 px of the count line and the padding.
     assert_eq!(f(list.bottom()) - 6., f(first.top()) + 7. * 59., "{list:?}");
     assert!(f(list.size.height) <= 470., "{list:?}");
 }
 
-/// The result list opens on the current match: its row shows whole in the list, also far
-/// down a long list.
 #[test]
 fn the_result_list_opens_on_the_row_of_the_current_match() {
     let mut cx = TestAppContext::single();
@@ -1675,10 +1569,6 @@ fn the_result_list_opens_on_the_row_of_the_current_match() {
     );
 }
 
-/// The note editor stands 6 px under the paragraph of its highlight
-/// (`ReaderNote.dc.html`: `margin-top: 6px`), where the popover of the highlight stands
-/// 8 px under it (`Reader.dc.html`). In the Linux captures of 2026-12-02 the editor stood
-/// 8 px under it.
 #[test]
 fn the_note_editor_stands_6_px_under_the_paragraph() {
     let mut cx = TestAppContext::single();
@@ -1714,10 +1604,6 @@ fn the_note_editor_stands_6_px_under_the_paragraph() {
     );
 }
 
-/// A link inside the book keeps the place before it, as a search does:
-/// the footer offers "Back to", and Back (⌘[, Alt+←) shows the place again and does
-/// not close the book. Before, a link kept no place, and Back closed the book (finding M17
-/// of the manual).
 #[test]
 fn a_link_inside_the_book_keeps_the_place_to_go_back_to() {
     let mut cx = TestAppContext::single();
@@ -1746,9 +1632,6 @@ fn a_link_inside_the_book_keeps_the_place_to_go_back_to() {
     assert_eq!(read_reader(&view, vcx, |r| r.back_place()), None);
 }
 
-/// The test platform has no fonts of the system: the tiles of Georgia, Palatino, Charter,
-/// Avenir, and Helvetica say "Not on this computer" in place of "Aa", inside the tile and
-/// at its height (`LinuxReaderFonts.dc.html`). The fonts of the app have their "Aa".
 #[test]
 fn the_tile_of_a_font_that_the_computer_lacks_says_so() {
     let mut cx = TestAppContext::single();
@@ -1775,8 +1658,6 @@ fn the_tile_of_a_font_that_the_computer_lacks_says_so() {
     }
 }
 
-/// The menu of a right click on the page is 270 px wide (`ReaderMenu.dc.html`). Before, it
-/// was 300 px.
 #[test]
 fn the_menu_of_a_right_click_is_270_px_wide() {
     let mut cx = TestAppContext::single();

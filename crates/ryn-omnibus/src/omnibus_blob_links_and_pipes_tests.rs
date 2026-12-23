@@ -1,6 +1,3 @@
-//! A merge and a split do not read an EPUB blob that is a link, a named pipe, or a device
-//! (a library folder that another device wrote).
-
 use super::*;
 
 #[test]

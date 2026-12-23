@@ -4,7 +4,6 @@ fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-/// The panic of a test on macOS, as `macos-tests` keeps it.
 const PANIC: &str = "\
 ---- store::tests::a_kept_finding_stays stdout ----
 
@@ -23,7 +22,6 @@ fn the_mark_holds_each_line_once_sorted_and_without_empty_lines() {
 
 #[test]
 fn a_commit_of_7_to_40_hex_characters_is_masked_and_a_number_or_a_word_stays() {
-    // `land-check` names commits with 10 characters.
     for (old, new) in [
         ("c194f09", "a92ff84"),
         ("99ac9100e0", "d6a91990d1"),
@@ -39,7 +37,6 @@ fn a_commit_of_7_to_40_hex_characters_is_masked_and_a_number_or_a_word_stays() {
             "macOS not checked: # the tests of ryn-land"
         );
     }
-    // A number of 7 digits and a word of hex letters are no commit.
     assert_eq!(mark_line("left: 1234567"), "left: 1234567");
     assert_ne!(mark_line("left: 1234567"), mark_line("left: 1234568"));
     assert_eq!(mark_line("the word facade"), "the word facade");
@@ -55,7 +52,6 @@ fn ansi_codes_a_session_id_and_a_temporary_folder_are_masked() {
         mark_line("session 7016915f-f8f7-4300-aff6-cc3c13017bc2 ended"),
         mark_line("session 4f79fcbf-ee56-4e6e-8b7a-a363066077ed ended")
     );
-    // A session id in a path does not end the path.
     let scratch = |root: &str| {
         mark_line(&format!(
             "see {root}/-home-ubuntu--t3-worktrees-readwyn-sid-b0381ba9-7f788bbd273973d2/\
@@ -132,7 +128,6 @@ fn a_relative_path_and_an_absolute_path_of_one_file_give_the_same_line() {
         mark_line("panicked at crates/ryn-ui/src/shell.rs:12:5:"),
         "panicked at crates/ryn-ui/src/shell.rs:#:"
     );
-    // Words with one slash stay as they are.
     assert_eq!(mark_line("8/10 passed and/or"), "8/10 passed and/or");
 }
 
@@ -194,7 +189,6 @@ fn each_form_of_a_fault_line_carries_the_fault() {
     }
 }
 
-/// The output of a failed test with a header and a panic, as `macos-tests` keeps it.
 fn test_output() -> Vec<String> {
     lines(&format!("Compiling ryn-repair\nrunning 212 tests\n{PANIC}"))
 }
@@ -223,17 +217,14 @@ fn a_shorter_cut_and_the_noise_of_a_run_show_only_the_kept_fault() {
 #[test]
 fn a_longer_window_with_a_fault_line_that_the_owner_did_not_see_is_another_fault() {
     let output = test_output();
-    // The owner saw the output from the panic on; the new window also shows the header.
     let at = output
         .iter()
         .position(|l| l.contains("panicked at"))
         .expect("panic");
     assert!(!shows_only(&output[at..], &output));
-    // A longer window with lines that carry no fault is the same fault.
     assert!(shows_only(&output[2..], &output));
 }
 
-/// `new` must not stay kept when the owner kept `PANIC`: each row is a case of the review.
 fn escalates(new: &str) {
     assert!(!shows_only(&lines(PANIC), &lines(new)), "{new}");
 }
@@ -300,7 +291,6 @@ fn a_new_diff_or_a_panic_after_a_fmt_check_is_another_fault() {
 #[test]
 fn an_empty_output_or_one_with_only_lines_without_a_fault_is_another_fault() {
     escalates("");
-    // Three lines of the old output that carry no fault: the fault changed its form.
     escalates("Compiling ryn-repair\nrunning 212 tests\nnote: run with `RUST_BACKTRACE=1`");
 }
 
@@ -308,22 +298,17 @@ fn an_empty_output_or_one_with_only_lines_without_a_fault_is_another_fault() {
 fn without_a_fault_line_that_the_owner_saw_the_whole_marks_decide() {
     let saw = lines("the disk has 3 GiB free\nunder the limit\nthe largest folders: a, b");
     assert!(fault_lines(&saw).is_empty());
-    // Within what the owner saw, also with the noise of a run: kept.
     assert!(shows_only(&saw, &saw[1..]));
     assert!(shows_only(&saw, &lines("under the limit\x1b[0m")));
-    // A line that the owner did not see: another fault.
     let more = lines("the disk has 3 GiB free\nunder the limit\nthe largest folders: a, b, c");
     assert!(!shows_only(&saw, &more));
     let changed = lines("the disk has 2 GiB free\nunder the limit");
     assert!(!shows_only(&saw, &changed));
-    // A fault line that the owner did not see, and an empty output: another fault.
     assert!(!shows_only(
         &saw,
         &lines("under the limit\nerror: the disk is full")
     ));
     assert!(!shows_only(&saw, &[]));
-    // A fault line whose mark is a line that the owner saw: the word of the fault is in a
-    // folder that the mark drops.
     let log = lines("the log is /home/u/logs/run.txt");
     let failed = lines("the log is /tmp/FAILED-runs/logs/run.txt");
     assert_eq!(mark(&log), mark(&failed));
@@ -331,8 +316,6 @@ fn without_a_fault_line_that_the_owner_saw_the_whole_marks_decide() {
     assert!(!shows_only(&saw, &lines("\n  \n")));
 }
 
-/// The log of a failed test of the gate under nextest (`parse_tests.rs`), with the progress
-/// counter `counter`, the time `seconds`, and the thread id `thread`.
 fn nextest_log(counter: &str, seconds: &str, thread: &str) -> String {
     format!(
         "\
@@ -363,13 +346,11 @@ fn the_progress_counter_of_nextest_is_noise_and_the_name_of_the_test_is_not() {
         "ryn-hash tests::known",
     );
     assert_eq!(mark_line(&saw[0]), "FAIL [# s] (#/#) ryn-hash tests::known");
-    // The next run: 4 more tests in the tree, another order, time, and thread.
     let again = gate(
         &nextest_log("3530/10871", "10.031", "9"),
         "ryn-hash tests::known",
     );
     assert!(shows_only(&saw, &again));
-    // Another test with the same counter is another fault.
     let other = vec!["FAIL [   0.029s] ( 3526/10867) ryn-hash tests::parts".to_owned()];
     assert!(!shows_only(&saw, &other));
 }
@@ -419,7 +400,6 @@ fn the_same_panic_in_a_file_of_the_same_name_in_another_crate_is_another_fault()
         &panic("vendor/gpui/src/window.rs"),
         &panic("vendor/blade/src/window.rs")
     ));
-    // Another tree is still no other fault.
     assert!(shows_only(
         &saw,
         &panic("/home/ubuntu/.worktrees/readwyn/x/crates/ryn-a/src/lib.rs")
@@ -428,15 +408,12 @@ fn the_same_panic_in_a_file_of_the_same_name_in_another_crate_is_another_fault()
         &saw,
         &panic("/Users/admin/readwyn-check/tree/crates/ryn-a/src/lib.rs")
     ));
-    // The last root part decides: a tree under a folder `tools/` is still no other fault.
     assert!(shows_only(
         &saw,
         &panic("/home/ubuntu/.worktrees/readwyn/tools/crates/ryn-a/src/lib.rs")
     ));
 }
 
-/// One real output form of each detector (from the code and its tests), as two runs of one
-/// fault with the noise that the detector has: `(detector, first run, second run)`.
 const RUNS: [(&str, &str, &str); 8] = [
     (
         "gate (clippy, a step: diagnostics)",
@@ -516,10 +493,6 @@ fn the_same_fault_of_each_detector_stays_kept_through_the_noise_of_its_runs() {
     }
 }
 
-/// A known limit, the finding `owner-repair-kept-unstable-landings-finding-comes-back-each-landing-any`:
-/// the output of `landings` is the list of its landings in 7 days, with no line of a fault, so
-/// the whole marks decide. A run that only drops an old landing stays kept; a run with a new
-/// landing of the test goes back to the owner.
 #[test]
 fn a_kept_finding_of_landings_comes_back_with_each_new_landing_a_known_limit() {
     let landing = |at: &str, branch: &str, tip: &str| {
@@ -532,7 +505,6 @@ fn a_kept_finding_of_landings_comes_back_with_each_new_landing_a_known_limit() {
     assert!(shows_only(&saw, std::slice::from_ref(&b)));
     assert!(!shows_only(&saw, &[a, b.clone(), c.clone()]));
     assert!(!shows_only(&saw, &[b, c]));
-    // The same for the late journey `gate` of `landings`: each landing is a line.
     let journey = |at: &str, branch: &str, tip: &str| {
         format!("2026-12-{at}:00:00Z sid/{branch} {tip}: journey pass: on the second run")
     };

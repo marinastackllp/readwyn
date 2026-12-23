@@ -16,7 +16,6 @@ fn page(start: u32, end: u32) -> Arc<Page> {
     })
 }
 
-/// A reader with two pages of spread, and a book of one chapter that is not laid out.
 fn reader() -> ReaderModel {
     let mut model = ReaderModel::new(
         Source::Library(LibraryId("a".into())),

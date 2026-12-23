@@ -2,11 +2,7 @@ use std::time::Duration;
 
 use ryn_formats::{point_for, position_for_point};
 
-/// A chapter with 100,000 nested `span` elements around 100,000 characters (about
-/// 1.4 MB). A walk that copies the steps of every open element for each character copies
-/// about 1e10 steps, and the compare of `position_for_point` reads about as many again. A
-/// quiet run takes 2.6 s of CPU time. The budget of 30 s is about 10 times that: a budget
-/// of 10 s failed in the gate of a loaded server.
+/// A quiet run takes 2.6 s of CPU time. A budget of 10 s failed on a loaded server.
 #[test]
 fn sec_kobo_points_of_a_deeply_nested_chapter_finish_in_time() {
     let depth = 100_000;
@@ -28,7 +24,6 @@ fn sec_kobo_points_of_a_deeply_nested_chapter_finish_in_time() {
         Duration::from_secs(30),
         "the Kobo points of a chapter of 100,000 nested elements and 100,000 characters",
         move || {
-            // The sync of one highlight: the start and the end point, and the way back.
             let start = point_for(&html, 0, false);
             let end = point_for(&html, count, true);
             let back = (

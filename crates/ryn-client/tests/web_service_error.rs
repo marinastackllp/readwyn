@@ -1,11 +1,3 @@
-//! An error of a web service on the other Mac (Open Library and Google Books do not answer)
-//! is no lost connection to the other Mac: the app does not say "Can’t reach Mac A." while
-//! Mac A answers every call.
-//!
-//! Two Macs in one process, as `crates/ryn-client/tests/two_macs.rs`: Mac A holds the
-//! library and has the two metadata sources; the web answers each request of Mac A with
-//! HTTP 500. Mac B is paired at the Admin level over TCP on 127.0.0.1.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -25,8 +17,6 @@ struct Mac {
     http: Arc<ryn_http::FakeHttp>,
 }
 
-/// A core with the metadata sources of the app (Open Library, then Google Books), over
-/// the fake web `http`.
 fn core(paths: &Paths, http: &Arc<ryn_http::FakeHttp>) -> Arc<Core> {
     let http = http.clone();
     Arc::new(
@@ -138,24 +128,18 @@ fn a_web_error_on_the_other_mac_is_not_a_lost_connection() {
     let (library, book) = a.library_with_books();
     b.pair_with(&a, Level::Admin);
 
-    // Open Library and Google Books are down: every request of Mac A gets HTTP 500.
     a.http.on(
         ryn_http::Method::Get,
         "https://",
         ryn_http::Response::new(500, "down"),
     );
 
-    // On Mac B, "Fetch details" on the book screen of a book of Mac A.
     let error = b.client.fetch_metadata(&library, book).unwrap_err();
-    // The fetch fails: that is right, the sources did not answer. The error is the error of
-    // the sources, not of the connection to Mac A (`ErrorKind::Network`).
     assert_eq!(error.kind, ErrorKind::Other, "{error:?}");
 
-    // Mac A answered the call, and still answers.
     assert!(a.server.holds_libraries());
     assert!(a.client.list_books(&library, &BookQuery::default()).is_ok());
 
-    // The connection of Mac B to Mac A is still up.
     let connection = b.client.connection().unwrap();
     assert_eq!(
         connection.state,
@@ -167,14 +151,10 @@ fn a_web_error_on_the_other_mac_is_not_a_lost_connection() {
     );
 }
 
-/// The same error kind, on a Mac that shows its own libraries and has no other Mac: a
-/// failed "Readwyn â Goodreads" says that "the other Mac" (on Linux "the other
-/// computer") cannot be reached, in place of the error of Goodreads.
 #[test]
 fn a_goodreads_error_does_not_blame_another_mac() {
     let a = Mac::new("Mac A");
     let library = a.client.libraries().unwrap()[0].id.clone();
-    // Goodreads is connected, and Goodreads answers HTTP 500.
     a.server
         .core()
         .secrets()
@@ -200,6 +180,5 @@ fn a_goodreads_error_does_not_blame_another_mac() {
          libraries and is connected to no other Mac",
         error.message
     );
-    // The message gives the words of the app, not the status of the service.
     assert!(error.message.contains("Goodreads"), "{error:?}");
 }

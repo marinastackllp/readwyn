@@ -1,10 +1,3 @@
-// The home library, the size after the nook (about 200 to 1,200 books): a room whose north wall is
-// built-in shelving of pale wood, from the floor to a high ceiling, with a library ladder on a brass
-// rail. A high window in the east wall, an armchair, a reading lamp, and a small side table. The
-// sections run from the left bay to the right bay, each bay from shelf 7 down; the 6 lower bays
-// fill first, the upper tier only when they are full; with few books, the books stand in the 4
-// middle bays (src/plan.js). The shelves without books hold a few objects.
-
 import * as THREE from 'three';
 import { BoxBuilder, addPortal } from './geometry.js';
 import { Bay, BAY, realBay, bindPlan } from './bay.js';
@@ -24,16 +17,14 @@ import { bakeFloorAO, applyFloorAO } from './bake.js';
 
 const ROOM = HOME_ROOM;
 const BAYS = 6;
-// The high window in the east wall: z range and y range.
 const WIN = { z0: -1.5, z1: 1.1, y0: 2.0, y1: 2.95 };
 
 export function buildHome({ books, mats, renderer }) {
   const group = new THREE.Group();
   const world = homeWorld();
-  const T = 0.2; // wall thickness
-  const TE = 0.12; // the east wall is thinner, so that the sun reaches far into the room
+  const T = 0.2;
+  const TE = 0.12; // Thinner than T, so that the sun reaches far into the room.
 
-  // Floor, with darker edges along the walls.
   const floorB = new BoxBuilder({ texMetres: mats.floorMetres });
   const edgeAO = (p) => {
     const d = Math.min(p.x - ROOM.x0, ROOM.x1 - p.x, p.z - ROOM.z0, ROOM.z1 - p.z);
@@ -44,7 +35,6 @@ export function buildHome({ books, mats, renderer }) {
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Walls and ceiling, with soft occlusion into the corners.
   const wallAO = (p) => {
     const dx = Math.min(Math.abs(p.x - ROOM.x0), Math.abs(ROOM.x1 - p.x));
     const dz = Math.min(Math.abs(p.z - ROOM.z0), Math.abs(ROOM.z1 - p.z));
@@ -55,7 +45,6 @@ export function buildHome({ books, mats, renderer }) {
   const wallB = new BoxBuilder({ texMetres: 2 });
   const wallOpts = { ao: wallAO, seg: [14, 12, 14] };
   const E = ROOM.x1;
-  // East wall, with the opening of the window.
   wallB.addBox([E, 0, ROOM.z0 - T], [E + TE, ROOM.h, WIN.z0], wallOpts);
   wallB.addBox([E, 0, WIN.z1], [E + TE, ROOM.h, ROOM.z1 + T], wallOpts);
   wallB.addBox([E, 0, WIN.z0], [E + TE, WIN.y0, WIN.z1], wallOpts);
@@ -64,15 +53,12 @@ export function buildHome({ books, mats, renderer }) {
   wallB.addBox([ROOM.x0 - T, 0, ROOM.z0 - T], [ROOM.x0, ROOM.h, ROOM.z1 + T], wallOpts);
   wallB.addBox([ROOM.x0, 0, ROOM.z1], [ROOM.x1, ROOM.h, ROOM.z1 + T], wallOpts);
   wallB.addBox([ROOM.x0 - T, ROOM.h, ROOM.z0 - T], [ROOM.x1 + T, ROOM.h + 0.1, ROOM.z1 + T], wallOpts);
-  // The window opening, where the light of the sky comes in (src/gi.js).
   addPortal([E + TE, WIN.y0, WIN.z0], [0, 0, WIN.z1 - WIN.z0], [0, WIN.y1 - WIN.y0, 0], [1, 0, 0]);
   const walls = new THREE.Mesh(wallB.build(), mats.plaster);
   walls.castShadow = true;
   walls.receiveShadow = true;
   group.add(walls);
 
-  // Painted skirting boards, a door frame, a radiator under the window, sockets, a switch, ceiling
-  // lights, and a smoke detector (src/details.js); the window in oak.
   const paintB = new BoxBuilder({ texMetres: 1 });
   skirting(paintB, ROOM.x0, ROOM.z1, -2.12, ROOM.z1, [0, -1]);
   skirting(paintB, -1.08, ROOM.z1, ROOM.x1, ROOM.z1, [0, -1]);
@@ -114,7 +100,6 @@ export function buildHome({ books, mats, renderer }) {
   sky.position.set(E + 1.4, 2.6, -0.2);
   group.add(sky);
 
-  // The shelving wall: six bays, the end panels, and an upper tier of open shelves up to the ceiling.
   const x0 = -(BAYS * BAY.width) / 2;
   const front = ROOM.z0 + BAY.depth;
   const bays = [];
@@ -126,7 +111,6 @@ export function buildHome({ books, mats, renderer }) {
   for (const [a, b] of [[ROOM.x0, x0], [-x0, ROOM.x1]]) {
     woodB.addBox([a, 0, ROOM.z0], [b, ROOM.h, front], { grain: 'y', seg: [1, 8, 2] });
   }
-  // The upper tier: open shelves above the bays, with a cornice at the ceiling.
   const tierY = BAY.height;
   const tierShelves = [tierY + 0.4, tierY + 0.8];
   const tierAO = (p) => (p.z < front - 0.05 ? 0.78 : 1);
@@ -142,7 +126,6 @@ export function buildHome({ books, mats, renderer }) {
   caseMesh.receiveShadow = true;
   group.add(caseMesh);
 
-  // A library ladder that hooks on a brass rail along the shelving.
   const railY = 2.38;
   const railZ = front + 0.07;
   const railMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, -2 * x0, 16), mats.brass);
@@ -175,7 +158,6 @@ export function buildHome({ books, mats, renderer }) {
   ladder.rotation.x = -tilt;
   group.add(ladder);
 
-  // The books, by the plan of the home library.
   const layout = planHome(books);
   layout.bays.forEach((pb, k) => (pb.real = bays[k]));
   layout.tierBays.forEach((pb, k) => realBay(pb, [x0 + k * BAY.width, HOME_TIER.base, front], [1, 0, 0], [0, 0, 1]));
@@ -198,7 +180,6 @@ export function buildHome({ books, mats, renderer }) {
     group.add(plate);
   }
 
-  // The shelves without books hold a few objects, so that the wall looks styled.
   const picker = new PropPicker(books.length + 2);
   const M = hasModels();
   const decor = new Decor(mats, picker);
@@ -206,7 +187,6 @@ export function buildHome({ books, mats, renderer }) {
     const shelves = used.get(bay);
     decor.dressBay(bay, 101 + k * 7, shelves ? 'light' : 'full', shelves ? [...shelves] : []);
   });
-  // A small object at the end of each section, where its last shelf has room.
   layout.sections.forEach((sec, k) => {
     const last = sec.placements[sec.placements.length - 1];
     const end = last.x + last.book.w / 2;
@@ -221,7 +201,6 @@ export function buildHome({ books, mats, renderer }) {
     group.add(v);
   });
   group.add(decor.build());
-  // The upper tier: a few vases, out of reach, where it holds no books.
   for (let k = 0; k < BAYS; k++) {
     const cx = x0 + (k + 0.5) * BAY.width;
     const level = 1 + (k % 2);
@@ -236,7 +215,6 @@ export function buildHome({ books, mats, renderer }) {
     group.add(v);
   }
 
-  // The armchair by the window, the lamp, the side table, and the rug.
   if (M) {
     group.add(picker.armchair(new THREE.Vector3(1.75, 0, 0.35), -2.25));
   } else {
@@ -270,7 +248,6 @@ export function buildHome({ books, mats, renderer }) {
   const r = rug(mats, 2.8, 2.0, { x: 0.7, z: 0.2 });
   group.add(r);
 
-  // A tall plant, a large print on the west wall, and a plain oak door in the south wall.
   if (M) group.add(picker.plant(new THREE.Vector3(-2.5, 0, 1.9), 1.3));
   else {
     const bigPlant = plant(mats, 3.2, 21);
@@ -290,7 +267,6 @@ export function buildHome({ books, mats, renderer }) {
   handle.position.set(-1.25, 1.0, ROOM.z1 - 0.05);
   group.add(handle);
 
-  // Lights: daylight through the high window, a soft fill, and the reading lamp.
   const sun = new THREE.DirectionalLight(0xfff6ea, 6.0);
   sun.position.set(9.0, 9.5, 1.8);
   sun.target.position.set(0.2, 0, -0.6);
@@ -309,14 +285,12 @@ export function buildHome({ books, mats, renderer }) {
   const hemi = new THREE.HemisphereLight(0xe8eef5, 0xcdb59a, 0.18);
   group.add(hemi);
 
-  // The view in front of a book, for the search glide: around the furniture (src/views.js).
   const viewFor = (i, camPos) => {
     const p = layout.placements[i];
     const target = new THREE.Vector3(...bookSet.centres.slice(i * 3, i * 3 + 3));
     return { points: roomGlidePath(world, camPos, settleView(world, roomBookPath(p)).at(-1)), target };
   };
 
-  // The baked occlusion of the floor and the rug.
   const rect = { x0: ROOM.x0, x1: ROOM.x1, z0: ROOM.z0, z1: ROOM.z1 };
   const floorAO = bakeFloorAO(renderer, group, rect, { floorY: 0, topY: ROOM.h - 0.12, texelsPerMetre: 80, radius: 0.45 });
   applyFloorAO(floor, floorAO, rect);

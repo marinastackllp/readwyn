@@ -68,8 +68,6 @@ fn every_key_has_its_drawing_and_others_get_the_generic_one() {
     }
 }
 
-/// A grip makes the body wider than a slab of the same height. A new model with a grip
-/// needs its key in `has_grip`.
 #[test]
 fn the_models_with_a_grip_are_the_wide_ones() {
     for (name, svg) in DRAWINGS

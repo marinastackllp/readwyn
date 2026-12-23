@@ -1,11 +1,3 @@
-//! The book page and the library with a device in German: the faults Z2 and Z6 of the first
-//! review of the other languages. A German text is longer than English: each screen
-//! changes its layout, not the text. The language of a process is set once, before its
-//! first text, so these tests have a binary of their own. Each test sets German at its
-//! start: the call is a no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter.
-
 mod common;
 
 use std::path::PathBuf;
@@ -28,9 +20,6 @@ fn in_german() {
     );
 }
 
-/// Z2: the two actions of a ready audiobook ("In der Leseansicht anhören", "Entfernen …")
-/// stay in the cover column: "Entfernen …" wraps under the first action, and its text lines
-/// up with the text above it, as the text of the first action does.
 #[test]
 fn the_actions_of_an_audiobook_stay_in_the_cover_column() {
     in_german();
@@ -77,9 +66,6 @@ fn the_actions_of_an_audiobook_stay_in_the_cover_column() {
     );
 }
 
-/// Z6: the send button over a cover says where the book goes ("An Kobo senden"): a label
-/// that does not fit one line wraps to a second line, and the button grows up over the
-/// cover.
 #[test]
 fn the_send_button_over_a_cover_names_the_device() {
     in_german();

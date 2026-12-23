@@ -1,6 +1,5 @@
 use super::*;
 
-/// A journey of `steps` (JSON objects), with `extra` keys of the journey.
 fn journey(steps: &str, extra: &str) -> Result<Journey> {
     Journey::parse(&format!(
         r#"{{"id": "j", "about": "A test.", "steps": [{steps}]{extra}}}"#
@@ -337,8 +336,6 @@ fn a_cut_of_the_network_needs_the_other_computer_and_ends_once() {
     let cut = r#"{"name": "cut", "cut_network": {}}"#;
     let restore = r#"{"name": "restore", "restore_network": {}}"#;
     let quit = r#"{"name": "quit", "quit": {}}"#;
-    // The cut holds over a quit and a start, and a step can restore it while the app is
-    // closed.
     let held = journey(
         &format!(r#"{OPEN}, {cut}, {quit}, {{"name": "again", "start": {{}}}}, {restore}"#),
         SERVER,
@@ -371,8 +368,6 @@ fn a_cut_of_the_network_needs_the_other_computer_and_ends_once() {
 
 const KOBO: &str = r#", "device": {"image": "kobo-libra-colour"}"#;
 
-/// The steps of a send: the app starts, the e-reader connects, a press sends, and the
-/// e-reader goes out.
 fn send_steps() -> String {
     format!(
         r#"{OPEN}, {{"name": "connect", "connect": {{}}}}, {{"name": "send", "press": {{"role": "menuitem", "name": {{"id": "book-send"}}}}}}, {{"name": "eject", "eject": {{}}}}, {{"name": "after", "key": {{"keys": "right"}}}}"#
@@ -401,7 +396,6 @@ fn a_fault_can_come_at_a_write_on_the_connected_e_reader() {
         .is_ok()
     );
     let error = |fault: &str| journey(&send_steps(), &faults(fault)).unwrap_err();
-    // During the connect, the e-reader is not connected yet; after the eject, no more.
     let e = error(r#"{"kind": "K", "during": "connect", "when": {"device_write": {}}}"#);
     assert!(e.contains("not connected during \"connect\""), "{e}");
     let e = error(r#"{"kind": "K", "during": "after", "when": {"device_write": {}}}"#);
@@ -441,14 +435,12 @@ fn a_fault_e_comes_while_the_e_reader_is_connected() {
         "E can come at a write of the library too"
     );
     let error = |fault: &str| journey(&send_steps(), &faults(fault)).unwrap_err();
-    // Before the connect, and after the eject.
     for step in ["start", "after"] {
         let e = error(&format!(r#"{{"kind": "E", "after": "{step}"}}"#));
         assert!(e.contains("the e-reader is not connected after"), "{e}");
     }
     let e = error(r#"{"kind": "E", "during": "connect", "when": {"write": {}}}"#);
     assert!(e.contains("not connected during \"connect\""), "{e}");
-    // The message of E is a message of `locales/`.
     let e = error(r#"{"kind": "E", "after": "send", "message": "no-such-message"}"#);
     assert!(e.contains("no-such-message"), "{e}");
     assert!(
@@ -483,7 +475,6 @@ fn the_placeholder_device_names_a_file_of_the_connected_e_reader() {
             "{file}: {e}"
         );
     }
-    // Before the connect, the e-reader has no mount.
     let before = format!(
         r#"{OPEN}, {{"name": "list", "cli": {{"args": ["book", "add", "{{device}}/a.epub"]}}}}, {{"name": "connect", "connect": {{}}}}"#
     );
@@ -552,7 +543,6 @@ fn a_wait_reads_the_other_computer_or_the_queue() {
     );
 }
 
-/// A keys name names the keys of a shortcut: without keys it is an error of the file.
 #[test]
 fn a_keys_name_has_keys() {
     let empty = journey(
@@ -571,7 +561,6 @@ fn a_keys_name_has_keys() {
     assert!(keys.is_ok(), "{keys:?}");
 }
 
-/// `calibre` names one folder of the Downloads folder, which no book has as its name.
 #[test]
 fn the_calibre_library_is_one_folder_of_the_downloads_folder() {
     let ok = journey(OPEN, r#", "calibre": "Calibre Library""#).unwrap();
@@ -591,11 +580,8 @@ fn the_calibre_library_is_one_folder_of_the_downloads_folder() {
     );
 }
 
-/// The check of each file of the volume of an e-reader: each path except the folders that
-/// macOS writes on each volume that it mounts.
 const EACH_FILE: &str = "SELECT path FROM files WHERE path NOT LIKE '.Spotlight-V100/%' AND path NOT LIKE '.fseventsd/%' ORDER BY path";
 
-/// The journeys with an e-reader that do not yet list each file of the volume.
 const LISTS_NOT_EACH_FILE: [&str; 2] = ["device-smoke", "device-smoke-kindle"];
 
 fn lists_each_file(checks: &[Check]) -> bool {
@@ -604,9 +590,6 @@ fn lists_each_file(checks: &[Check]) -> bool {
         .any(|c| matches!(c, Check::DeviceSql { sql, .. } if sql == EACH_FILE))
 }
 
-/// The e-reader gets no extra files: the normal run and each fault run of a journey with an
-/// e-reader list each file of the volume, so an extra file outside the expected folders
-/// fails the run.
 #[test]
 fn each_run_with_an_e_reader_lists_each_file_of_the_volume() {
     for path in crate::journey_files().unwrap() {
@@ -629,7 +612,6 @@ fn each_run_with_an_e_reader_lists_each_file_of_the_volume() {
     }
 }
 
-/// The id of the message that names a target, if a message names it.
 fn message_id(target: &Target) -> Option<&str> {
     match &target.name {
         Name::Message(message) => Some(&message.id),
@@ -637,8 +619,6 @@ fn message_id(target: &Target) -> Option<&str> {
     }
 }
 
-/// The first step that wants the page of the footer as a button while the footer offers
-/// the way back after a jump to a chapter.
 fn page_button_during_the_way_back(steps: &[Step]) -> Option<&str> {
     let mut way_back = false;
     for step in steps {
@@ -664,10 +644,6 @@ fn page_button_during_the_way_back(steps: &[Step]) -> Option<&str> {
     None
 }
 
-/// While the footer offers "Back to p. 1" and "Stay here", its page is text, not the
-/// button of "Go to page" (`design/quire/ReaderBackAfterJump.dc.html`). The test
-/// `the_page_of_the_footer_is_text_while_the_way_back_shows` of `ryn-ui-layout` holds the
-/// app to it.
 #[test]
 fn no_journey_wants_the_page_button_while_the_way_back_shows() {
     for path in crate::journey_files().unwrap() {

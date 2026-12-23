@@ -1,9 +1,3 @@
-//! The folder of the findings: `~/.local/state/readwyn-repair/` (`RYN_REPAIR_DIR` gives
-//! another). `open/` holds the findings in the states `open`, `in repair`, and `landed`;
-//! `closed/` the findings in the states `confirmed` and `kept`; `escalated/` the findings
-//! that wait for the owner. Each finding is the file `<id>.json`. `inbox/` takes the faults
-//! that the owner writes in free text.
-
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -12,21 +6,14 @@ use crate::mark::{mark_line, shows_only};
 
 use crate::finding::{Answer, Attempt, Cause, Decision, Finding, Kind, Observation, State};
 
-/// The folders of the findings.
 pub const FOLDERS: [&str; 3] = ["open", "closed", "escalated"];
 
-/// The most attempts of a repair for one finding after the last answer of the owner. After
-/// them, the finding is escalated.
 pub const ATTEMPTS: usize = 2;
 
-/// The file of the state folder that stops the repairs: `tools/repair start` refuses
-/// each finding while it exists. The detectors still run.
 pub const STOP: &str = "STOP";
 
-/// The variable that names another state folder, for the tests and the proofs.
 pub const DIR_VARIABLE: &str = "RYN_REPAIR_DIR";
 
-/// The state folder: `RYN_REPAIR_DIR`, else `~/.local/state/readwyn-repair`.
 pub fn default_dir() -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os(DIR_VARIABLE) {
         return Ok(PathBuf::from(dir));
@@ -35,8 +22,6 @@ pub fn default_dir() -> Result<PathBuf, String> {
     Ok(Path::new(&home).join(".local/state/readwyn-repair"))
 }
 
-/// The tests that a run of a detector passed: each record of the detector and the system
-/// whose name the run names, or every record of the detector and the system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pass {
     pub detector: String,
@@ -47,15 +32,8 @@ pub struct Pass {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Names {
     These(Vec<String>),
-    /// The run checked every name of the detector: a record that it did not find passed.
     All,
-    /// Every name but these: the run checked each name of the detector, and did not pass
-    /// these names. A record of one of these names stays as it is.
     Except(Vec<String>),
-    /// The test binaries that the run built and ran to their end
-    /// (`ryn_test_rules::log::ended_binaries`): a record of a test of one of them
-    /// (`ryn_test_rules::log::binary_of`) that the run did not find passed, also if the run
-    /// did not name the test, because the test is ignored or gone.
     Binaries(Vec<String>),
 }
 
@@ -106,38 +84,28 @@ impl Pass {
             }
     }
 
-    /// True if the pass holds `finding` by its name, not only by its test binary.
     fn by_name(&self, finding: &Finding) -> bool {
         self.holds(finding) && !matches!(self.names, Names::Binaries(_))
     }
 }
 
-/// What the detectors of one `tools/repair detect` found and passed.
 #[derive(Debug, Default)]
 pub struct Run {
-    /// The checked commit.
     pub main: String,
-    /// The time of the run, in UTC.
     pub now: String,
     pub found: Vec<Observation>,
     pub passed: Vec<Pass>,
 }
 
-/// The ids that a run changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     pub new: Vec<String>,
     pub again: Vec<String>,
-    /// A landed repair whose fault came back: the attempt failed.
     pub failed_repairs: Vec<String>,
     pub confirmed: Vec<String>,
-    /// A landing that the owner named in an answer, whose fault came back: no attempt failed.
     pub named_landings: Vec<String>,
-    /// A kept finding found again with the fault that the owner saw: it stays kept.
     pub kept: Vec<String>,
-    /// A kept finding found again with another fault: it goes back to the owner.
     pub kept_changed: Vec<String>,
-    /// A carried finding that a run confirmed, as `ID (carried by X)`: no answer is needed.
     pub carried_confirmed: Vec<String>,
 }
 
@@ -154,9 +122,6 @@ impl Tally {
     }
 }
 
-/// The detectors whose findings are always of the class "escalate"
-/// (`.claude/skills/repair/SKILL.md`, "The classes"): no rule decides them, so no repair
-/// starts for them.
 const OWNER_DECIDES: [&str; 1] = ["co-change"];
 
 pub struct Store {
@@ -164,7 +129,6 @@ pub struct Store {
 }
 
 impl Store {
-    /// The store in `dir`, with its folders.
     pub fn open(dir: &Path) -> Result<Store, String> {
         for folder in FOLDERS.iter().chain(&["inbox", "logs"]) {
             let path = dir.join(folder);
@@ -175,7 +139,6 @@ impl Store {
         })
     }
 
-    /// The lock of the store: one writer at a time. It ends with the file.
     pub fn lock(&self) -> Result<File, String> {
         let path = self.dir.join("store.lock");
         let file = File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -188,7 +151,6 @@ impl Store {
         self.dir.join(folder).join(format!("{id}.json"))
     }
 
-    /// Every finding, in the order of the folders and the ids.
     pub fn all(&self) -> Result<Vec<Finding>, String> {
         let mut all = Vec::new();
         for folder in FOLDERS {
@@ -217,7 +179,6 @@ impl Store {
         Ok(None)
     }
 
-    /// Writes `finding` into the folder of its state, and removes it from the other folders.
     pub fn save(&self, finding: &Finding) -> Result<(), String> {
         let folder = finding.state.folder();
         let path = self.path(folder, &finding.id);
@@ -234,8 +195,7 @@ impl Store {
         Ok(())
     }
 
-    /// Records a run of the detectors. `contains(landing, main)` is true if the commit
-    /// `main` holds the commit `landing`.
+    /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`.
     pub fn record(
         &self,
         run: &Run,
@@ -289,15 +249,11 @@ impl Store {
         Ok(tally)
     }
 
-    /// Loads the finding `id`, or names the error.
     pub fn need(&self, id: &str) -> Result<Finding, String> {
         self.get(id)?
             .ok_or_else(|| format!("no finding {id} in {}", self.dir.display()))
     }
 
-    /// The start of a repair of `id` on `branch`: the state `in repair`. Refuses a second
-    /// repair of one finding, a third attempt after the last answer of the owner, a finding of
-    /// a detector of `OWNER_DECIDES`, and each repair while the file `STOP` exists.
     pub fn start(&self, id: &str, branch: &str, now: &str) -> Result<Finding, String> {
         let stop = self.dir.join(STOP);
         if stop.exists() {
@@ -351,9 +307,6 @@ impl Store {
         Ok(finding)
     }
 
-    /// The landing of the repair of `id`: the state `landed`. A finding of `owner` lands
-    /// only with the test and the note of [`person_found`]: `changes` gives the changes of
-    /// the landing commit.
     pub fn landed(
         &self,
         id: &str,
@@ -377,7 +330,6 @@ impl Store {
         Ok(finding)
     }
 
-    /// A repair of `id` that ended without a landing: the state `open` again.
     pub fn failed(&self, id: &str, why: &str, now: &str) -> Result<Finding, String> {
         let mut finding = self.in_repair(id)?;
         finding.state = State::Open;
@@ -391,7 +343,6 @@ impl Store {
         Ok(finding)
     }
 
-    /// Moves `id` to `escalated/` with the question to the owner and its options.
     pub fn escalate(
         &self,
         id: &str,
@@ -409,12 +360,6 @@ impl Store {
         Ok(finding)
     }
 
-    /// Records the answer of the owner to the escalated finding `id`: `text` word for word in
-    /// `notes` with the question and the options, which leave their fields, and the result of
-    /// `decision`. `carried` changes no state: the finding stays escalated. `repo` checks
-    /// the commit of `landed COMMIT`: it is on `origin/main`, the run of the last find did not
-    /// hold it, and for a finding of `owner` it changes a test (the first half of
-    /// [`person_found`]; the note line is not demanded, because the commit cannot change).
     pub fn answer(
         &self,
         id: &str,
@@ -460,7 +405,7 @@ impl Store {
                 if carrier == id {
                     return Err(format!("{id} cannot carry itself"));
                 }
-                // No chains: a carrier is never carried, so a reminder names the end.
+                // No chains: a reminder must name the end.
                 let record = self.need(carrier)?;
                 if let (State::Escalated, Some(end)) = (record.state, record.carried_by()) {
                     return Err(if end == id {
@@ -506,7 +451,6 @@ impl Store {
         Ok(finding)
     }
 
-    /// The escalated findings whose answer of the owner is `carried carrier`.
     pub fn carried_by(&self, carrier: &str) -> Result<Vec<Finding>, String> {
         Ok(self
             .all()?
@@ -515,10 +459,6 @@ impl Store {
             .collect())
     }
 
-    /// One line for each finding that `carrier` carries, if the orchestrator must act now:
-    /// the command of the answer if `carrier` landed, or a new question to the owner if it
-    /// ended without a landing (escalated, kept, or at the limit of its attempts). No line
-    /// while `carrier` is open or in repair. The tool changes no record here.
     pub fn reminders(&self, carrier: &Finding) -> Result<Vec<String>, String> {
         let ended = match (carrier.state, &carrier.landing) {
             (State::Landed | State::Confirmed, Some(landing)) => Ended::Landed(landing.clone()),
@@ -553,8 +493,6 @@ impl Store {
         Ok(lines.collect())
     }
 
-    /// The reminders of each carrier of an escalated finding: the lines of [`Store::reminders`]
-    /// for `tools/repair detect`.
     pub fn all_reminders(&self) -> Result<Vec<String>, String> {
         let mut carriers: Vec<String> = self
             .all()?
@@ -583,16 +521,13 @@ impl Store {
     }
 }
 
-/// How a carrier ended, for [`Store::reminders`].
 enum Ended {
     Landed(String),
-    /// How it ended, and true if the carried findings go to the owner with the question of
-    /// the carrier (else with their own last question).
+    /// How it ended, and true if the carried findings go to the owner with the question of the
+    /// carrier, else with their own.
     Without(&'static str, bool),
 }
 
-/// Sends `finding` to the owner with `question` and `options`. Its last answer ends: the
-/// question is new.
 fn to_owner(finding: &mut Finding, question: &str, options: Vec<String>) {
     finding.state = State::Escalated;
     finding.question = Some(question.to_owned());
@@ -631,14 +566,11 @@ fn new_finding(id: &str, seen: &Observation, run: &Run) -> Finding {
     }
 }
 
-/// The changes of a landing commit against its first parent.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Changes {
-    /// Each changed file, relative to the root of the repository.
     pub files: Vec<String>,
 }
 
-/// The changes of `commit` in the repository `repo`.
 pub fn changes_of(repo: &Path, commit: &str) -> Result<Changes, String> {
     let parent = format!("{commit}^1");
     let files = crate::detect::git(repo, &["diff", "--name-only", &parent, commit])?;
@@ -647,17 +579,13 @@ pub fn changes_of(repo: &Path, commit: &str) -> Result<Changes, String> {
     })
 }
 
-/// The git facts that `tools/repair answer` checks, in the checkout of the call.
 pub trait Repo {
-    /// The full commit of `commit`, if `origin/main` holds it.
     fn on_main(&self, commit: &str) -> Result<String, String>;
-    /// True if the commit `of` holds `commit`. False if `of` is no known commit.
+    /// True if the commit `of` holds `commit`. False also if `of` is no known commit.
     fn holds(&self, of: &str, commit: &str) -> bool;
-    /// The changes of `commit` against its first parent.
     fn changes(&self, commit: &str) -> Result<Changes, String>;
 }
 
-/// The [`Repo`] of a git checkout.
 pub struct Git<'a>(pub &'a Path);
 
 impl Repo for Git<'_> {
@@ -674,10 +602,8 @@ impl Repo for Git<'_> {
     }
 }
 
-/// The full commit of the fix `commit` that the owner names for `finding`, or why it cannot be
-/// the fix: it is not on `origin/main`; the run of the last find already held it (so a date
-/// is no help: a fix that a fast-forward landed keeps its old date); or `finding` is of
-/// `owner` and the commit changes no test.
+/// A date does not show if the last find held the fix: a fix that a fast-forward landed keeps its
+/// old date.
 fn fix_of(finding: &Finding, commit: &str, repo: &dyn Repo) -> Result<String, String> {
     let id = &finding.id;
     let full = repo.on_main(commit)?;
@@ -696,8 +622,6 @@ fn fix_of(finding: &Finding, commit: &str, repo: &dyn Repo) -> Result<String, St
     Ok(full)
 }
 
-/// The full commit of `commit` in the repository `repo`, if `origin/main` holds it: the check
-/// of the answer `landed COMMIT`.
 pub fn on_main(repo: &Path, commit: &str) -> Result<String, String> {
     let full = crate::detect::git(
         repo,
@@ -713,8 +637,6 @@ pub fn on_main(repo: &Path, commit: &str) -> Result<String, String> {
     Ok(full)
 }
 
-/// True for a file of tests: a file `*_tests.rs`, a file of a folder `tests/`, or a journey
-/// file.
 fn is_test(path: &str) -> bool {
     path.ends_with("_tests.rs")
         || path.starts_with("tests/")
@@ -722,17 +644,13 @@ fn is_test(path: &str) -> bool {
         || path.starts_with("tools/journeys/journeys/")
 }
 
-/// What a fix of a fault that a person found changes ([`person_found`]).
 const TEST_NEED: &str = "a test at the lowest level that can find the fault (a file *_tests.rs, \
 a file of tests/, or a journey file)";
 
-/// True if `changes` change a file of tests.
 fn has_test(changes: &Changes) -> bool {
     changes.files.iter().any(|file| is_test(file))
 }
 
-/// The rule of a fault that a person finds (`docs/information/process.md`, "Make a change"):
-/// the landing `commit` of the repair of the finding `id` changes a test.
 pub fn person_found(id: &str, commit: &str, changes: &Changes) -> Result<(), String> {
     if has_test(changes) {
         return Ok(());
@@ -742,10 +660,6 @@ pub fn person_found(id: &str, commit: &str, changes: &Changes) -> Result<(), Str
     ))
 }
 
-/// A finding that a run found again. A landed repair failed; a confirmed finding opens
-/// again; an escalated finding stays with the owner; a kept finding stays kept while the
-/// [`mark`] of its fault is the mark of the fault that the owner saw, else it goes back to the
-/// owner.
 fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
     finding.found += 1;
     finding.kind = seen.kind;
@@ -809,15 +723,9 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
     finding
 }
 
-/// The most lines of each side of a changed fault in the question to the owner.
 const CHANGED_LINES: usize = 3;
 
-/// A kept finding found again. A finding of the kind `not-run` stays kept while its `cause`
-/// is the cause that the owner saw (the owner kept a check that does not run, not one text).
-/// A finding of the kind `fault` stays kept while its output shows only the fault that the
-/// owner saw ([`shows_only`]; the `command` does not count: it is the way to show the fault).
-/// Else it goes back to `escalated/` with the changed lines in the question, and the whole
-/// output that the owner kept in the note.
+/// For `not-run`, only the `cause` counts: the owner kept a check that does not run, not one text.
 fn kept_again(finding: &mut Finding, now: &str, main: &str) {
     let Some(answer) = &finding.answer else {
         return;
@@ -881,16 +789,10 @@ fn kept_again(finding: &mut Finding, now: &str, main: &str) {
     );
 }
 
-/// The detectors that cannot run a finding again: `owner`, whose free text no detector runs
-/// again, and whose inbox file is used up. A pass of such a detector confirms only a landed
-/// finding whose landing the checked commit holds and a finding of the kind `not-run`, and
-/// changes no other finding: the test
-/// that [`person_found`] demands is the check of the fix, and each landing runs it.
+/// No detector runs the free text of `owner` again, so its pass confirms only a landed or a
+/// `not-run` finding.
 const NO_RERUN: [&str; 1] = ["owner"];
 
-/// A finding whose detector ran and did not find it. Returns true if it is confirmed now:
-/// a landed repair whose landing `main` holds, a detector that runs again, or a fault that
-/// passed with no repair. An unstable test is confirmed only after a repair.
 fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> bool) -> bool {
     if NO_RERUN.contains(&finding.detector.as_str())
         && finding.state != State::Landed
@@ -900,7 +802,6 @@ fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> boo
     }
     let now = &run.now;
     let main = &run.main;
-    // A commit that does not hold the landing says nothing of a landed finding.
     if finding.state == State::Landed
         && finding.kind != Kind::NotRun
         && !finding
@@ -911,7 +812,6 @@ fn passed(finding: &mut Finding, run: &Run, contains: &dyn Fn(&str, &str) -> boo
         return false;
     }
     finding.last_passed = Some(format!("{main} at {now}"));
-    // Only the pass of its test binary holds the finding: the run did not name the test.
     let unnamed = if run.passed.iter().any(|p| p.by_name(finding)) {
         ""
     } else {

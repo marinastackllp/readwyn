@@ -1,11 +1,3 @@
-// The scene passes: static meshes, the instanced books, the markers, the contact shadows,
-// the decals, their shadow-map passes, and the depth of the screen-space occlusion. The
-// translation of shaders/scene.metal and of the lighting of shaders/common.h.
-//
-// One pipeline layout serves every pipeline of this file (src/wgpu_backend/gpu.rs,
-// `SceneLayouts`): group 0 the values of the pass, group 1 the material and its textures,
-// group 2 the geometry of the draw.
-
 @group(0) @binding(0) var<uniform> frame: FrameUniforms;
 @group(0) @binding(1) var<uniform> lamps: Lamps;
 @group(0) @binding(2) var shadow_map: texture_depth_2d;
@@ -20,25 +12,15 @@
 @group(0) @binding(11) var<storage, read> book_light_data: array<vec2<u32>>;
 @group(0) @binding(12) var<storage, read> probe_data: array<vec2<u32>>;
 @group(0) @binding(13) var<uniform> book_u: BookUniforms;
-// filter::linear, mip_filter::linear, address::repeat, max_anisotropy(8).
 @group(0) @binding(14) var s_aniso8: sampler;
-// The same with max_anisotropy(2).
 @group(0) @binding(15) var s_aniso2: sampler;
-// filter::linear, mip_filter::linear, address::repeat.
 @group(0) @binding(16) var s_repeat: sampler;
-// filter::linear, address::clamp_to_edge, no mipmaps (level 0).
 @group(0) @binding(17) var s_clamp: sampler;
-// filter::nearest, address::clamp_to_edge.
 @group(0) @binding(18) var s_nearest: sampler;
-// The comparison of the shadow map: linear, clamp_to_edge, less_equal.
 @group(0) @binding(19) var s_shadow: sampler_comparison;
-// The cube maps: filter::linear, mip_filter::linear.
 @group(0) @binding(20) var s_cube: sampler;
-// filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(4).
 @group(0) @binding(21) var s_clamp_aniso4: sampler;
-// filter::linear, mip_filter::linear, address::clamp_to_edge.
 @group(0) @binding(22) var s_clamp_mip: sampler;
-// The spine image atlas.
 @group(0) @binding(23) var spine_images: texture_2d<f32>;
 
 @group(1) @binding(0) var<uniform> material: MaterialUniforms;
@@ -50,28 +32,21 @@
 @group(1) @binding(6) var cover_map: texture_2d<f32>;
 @group(1) @binding(7) var page_map: texture_2d<f32>;
 
-// BookMeshVertex of src/book_mesh.rs (64 bytes): the position in mm is anchor × size +
-// (dot(x, s), dot(y, s), dot(z, s)) for the shape s of the book.
 struct BookMeshVertex {
   ax: f32, ay: f32, az: f32,
-  face: u32, // the face of the box (0 to 5) + the part × 8
+  face: u32,
   x: vec4<f32>,
   y: vec4<f32>,
   z: vec4<f32>,
 }
 
-// Binding 0 of the geometry group is free: the meshes read their vertices as attributes
-// (`MeshIn`).
-// BookInstance of src/scene.rs: six vec4 for each book.
 @group(2) @binding(1) var<storage, read> books: array<vec4<f32>>;
 @group(2) @binding(2) var<uniform> draw: BookDraw;
 @group(2) @binding(3) var<storage, read> markers: array<u32>;
-// One half float for each book.
 @group(2) @binding(4) var<storage, read> contacts: array<u32>;
 @group(2) @binding(5) var<storage, read> book_mesh: array<BookMeshVertex>;
 @group(2) @binding(6) var<storage, read> book_list: array<u32>;
 
-// A book instance, read from six aligned vec4 loads.
 struct Book {
   position: vec3<f32>,
   occlusion: f32,
@@ -108,9 +83,6 @@ fn book_at(i: u32) -> Book {
 fn draw_light_shift() -> vec3<f32> {
   return vec3<f32>(draw.light_shift_x, draw.light_shift_y, draw.light_shift_z);
 }
-
-// ---------------------------------------------------------------------------------------
-// The lighting (shaders/common.h).
 
 struct SurfaceParams {
   position: vec3<f32>,
@@ -162,9 +134,6 @@ fn surface_defaults() -> SurfaceParams {
   return s;
 }
 
-// The screen-space occlusion at the fragment `pos`: the blurred occlusion of the
-// half-resolution pass, upsampled with the weights of the four nearest texels by their
-// distance.
 fn ssao_apply(sp: ptr<function, SurfaceParams>, pos: vec4<f32>) {
   if (frame.ao.x <= 0.0) {
     return;
@@ -177,7 +146,6 @@ fn ssao_apply(sp: ptr<function, SurfaceParams>, pos: vec4<f32>) {
     let q = uv * size - 0.5;
     let fr = fract(q);
     let c = (floor(q) + 1.0) / size;
-    // Gather order: (0, 1), (1, 1), (1, 0), (0, 0) of the 2 × 2 texels.
     let occ = textureGather(0, ao_map, s_nearest, c);
     let dist = textureGather(1, ao_map, s_nearest, c);
     let sun = textureGather(2, ao_map, s_nearest, c);
@@ -193,7 +161,6 @@ fn ssao_apply(sp: ptr<function, SurfaceParams>, pos: vec4<f32>) {
   (*sp).sun_contact = saturate(a.y);
 }
 
-// Specular anti-aliasing (the normal variance of Kaplanyan et al., 2016).
 fn specular_aa(s: ptr<function, SurfaceParams>) {
   let dx = dpdx((*s).normal);
   let dy = dpdy((*s).normal);
@@ -203,9 +170,6 @@ fn specular_aa(s: ptr<function, SurfaceParams>) {
   (*s).roughness = sqrt(sqrt(saturate(a * a + widen)));
 }
 
-// The baked light of a book face at `local` (the position in the box, -0.5 to 0.5). The
-// samples: 0 to 3 on the spine (+z) from the tail to the head, 4 the head (+y), 5 the
-// front cover (+x), 6 the back cover (-x), 7 the fore-edge (-z) and the tail.
 fn book_light(book: u32, face: u32, local: vec3<f32>) -> vec4<f32> {
   let base = book * BOOK_LIGHT_SAMPLES;
   switch (face) {
@@ -221,7 +185,6 @@ fn book_light(book: u32, face: u32, local: vec3<f32>) -> vec4<f32> {
   }
 }
 
-// The light of the probes at `p` for the normal `n` (irradiance / π).
 fn probe_light(g: ProbeGrid, p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
   if (g.dims.x == 0u) {
     return vec3<f32>(0.0);
@@ -256,8 +219,6 @@ fn shadow_tap(uv: vec2<f32>, depth: f32) -> f32 {
   return textureSampleCompareLevel(shadow_map, s_shadow, uv, depth);
 }
 
-// 1 where the sun reaches the point, 0 in full shadow (see `sun_visibility` in
-// shaders/common.h).
 fn sun_visibility(position: vec3<f32>, normal: vec3<f32>, fast: bool, outside: f32, needed: bool,
                   few: bool) -> f32 {
   var mode = select(frame.shadow.x, min(frame.shadow.x, 1.0), fast);
@@ -294,7 +255,6 @@ fn sun_visibility(position: vec3<f32>, normal: vec3<f32>, fast: bool, outside: f
   return select(sum / 16.0, sum / 20.0, few);
 }
 
-// The visibility of the sun on a book in the hand.
 fn held_sun_visibility(position: vec3<f32>, normal: vec3<f32>) -> f32 {
   if (frame.shadow.y <= 0.0) {
     return 1.0;
@@ -321,7 +281,6 @@ fn held_sun_visibility(position: vec3<f32>, normal: vec3<f32>) -> f32 {
   return sum / 20.0;
 }
 
-// The colour of a surface lit by the sun, the lamps, and the environment.
 fn shade_one(s: SurfaceParams) -> vec3<f32> {
   let n = s.normal;
   let v = normalize(frame.camera_position.xyz - s.position);
@@ -412,8 +371,6 @@ fn shade_one(s: SurfaceParams) -> vec3<f32> {
   return color;
 }
 
-// `shade_one`, and while the baked light fades in (`frame.gi.y` below 1), mixed with the
-// light without the bake.
 fn shade(s: SurfaceParams) -> vec3<f32> {
   var c = shade_one(s);
   if (s.baked && frame.gi.y < 0.999) {
@@ -426,7 +383,6 @@ fn shade(s: SurfaceParams) -> vec3<f32> {
   return c;
 }
 
-// The reflection of one probe (see shaders/common.h).
 fn probe_reflection(s: ptr<function, SurfaceParams>, r: vec3<f32>, slice: u32) -> vec4<f32> {
   let pr = refl_probes[slice];
   let inv = 1.0 / select(r, vec3<f32>(1e-6), abs(r) < vec3<f32>(1e-6));
@@ -440,8 +396,6 @@ fn probe_reflection(s: ptr<function, SurfaceParams>, r: vec3<f32>, slice: u32) -
   return vec4<f32>(specular, luminance(around));
 }
 
-// The reflection of the probes of the room (see shaders/common.h): near the border of two
-// parts of one room, their probes blend.
 const PROBE_BLEND: f32 = 1.5;
 fn local_reflection(s: ptr<function, SurfaceParams>, v: vec3<f32>) -> bool {
   if (frame.refl.w <= 0.0) {
@@ -485,16 +439,14 @@ struct MeshOut {
   @location(0) world: vec3<f32>,
   @location(1) normal: vec3<f32>,
   @location(2) uv: vec2<f32>,
-  // Inside the triangle, as in Metal: no dots on a thin rail and on the bands of a spine.
   @location(3) @interpolate(perspective, centroid) uv2: vec2<f32>,
   @location(4) color: vec3<f32>,
   @location(5) @interpolate(perspective, centroid) tint: vec3<f32>,
   @location(6) edge: vec4<f32>,
 }
 
-// A vertex of a mesh: `MeshVertex` of src/gpu.rs as the attributes of the vertex buffer
-// (`MESH_VERTEX_LAYOUT` of src/wgpu_backend/gpu.rs). Metal reads it from a buffer; a storage
-// binding of all vertices can be larger than a GPU of Linux binds.
+// Attributes, not a storage buffer: a binding of all vertices can be larger than a GPU of Linux
+// binds.
 struct MeshIn {
   @location(0) position: vec3<f32>,
   @location(1) normal: vec3<f32>,
@@ -530,9 +482,6 @@ fn hash21(p: vec2<f32>) -> f32 {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-// The normal from a tangent-space normal map, with the derivatives of the position and the
-// texture coordinates given. The y of the screen grows downward in wgpu as in Metal: the
-// frame of the usual formula (y up) turns around.
 fn perturb_normal_d(n: vec3<f32>, dp1: vec3<f32>, dp2: vec3<f32>, duv1: vec2<f32>, duv2: vec2<f32>,
                     map: vec3<f32>, scale: f32) -> vec3<f32> {
   let dp2perp = cross(dp2, n);
@@ -548,7 +497,6 @@ fn perturb_normal_d(n: vec3<f32>, dp1: vec3<f32>, dp2: vec3<f32>, duv1: vec2<f32
   return normalize(t * inv * m.x - b * inv * m.y + n * m.z);
 }
 
-// A floor of planks.
 struct Plank {
   uv: vec2<f32>,
   tint: vec3<f32>,
@@ -587,9 +535,7 @@ fn plank_at(fu: vec2<f32>) -> Plank {
   return pl;
 }
 
-// The rounded edges of a face.
 fn bevel_normal(n: vec3<f32>, p: vec3<f32>, edge: vec4<f32>, radius: f32) -> vec3<f32> {
-  // The derivatives first, in uniform control flow.
   let dp1 = dpdx(p);
   let dp2 = dpdy(p);
   let duv1 = dpdx(edge.xy);
@@ -624,7 +570,6 @@ fn bevel_normal(n: vec3<f32>, p: vec3<f32>, edge: vec4<f32>, radius: f32) -> vec
   return normalize(n + (ta * sa * wa + tb * sb * wb) * 1.1);
 }
 
-// A cubic B-spline sample of the light map from four bilinear taps.
 fn light_map_sample(uv: vec2<f32>) -> vec4<f32> {
   let size = vec2<f32>(textureDimensions(light_map, 0));
   let p = uv * size - 0.5;
@@ -646,14 +591,11 @@ fn light_map_sample(uv: vec2<f32>) -> vec4<f32> {
                  g1.x * textureSampleLevel(light_map, s_clamp, vec2<f32>(h1.x, h1.y), 0.0));
 }
 
-// See shaders/scene.metal.
 fn glow_pull(m: MaterialUniforms) -> f32 {
   if (m.kinds.z != 0u) { return 1.0; }
   return min(1.0, m.planks.x / max(luminance(m.emissive.rgb) * frame.env.w, 1e-6));
 }
 
-// The surface of a mesh. `cutout`: the material cuts away the fragments whose alpha is below
-// its cutoff (leaves).
 fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
   let m = material;
   var n = normalize(in.normal);
@@ -679,7 +621,6 @@ fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
   if (cutout && base.a < m.extra.y) {
     discard;
   }
-  // The derivatives of the normal map come first, in uniform control flow.
   let dp1 = dpdx(in.world);
   let dp2 = dpdy(in.world);
   if (m.maps.x != 0u) {
@@ -701,7 +642,6 @@ fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
   s.albedo = m.base_color.rgb * base.rgb * tint * groove;
   s.roughness = saturate(m.params.x * orm.g * rough_factor);
   if (m.emissive.w > 0.0 && frame.gi.z > 0.5) {
-    // Large-scale variation.
     let an = abs(normalize(in.normal));
     var wp: vec2<f32>;
     if (an.y > max(an.x, an.z)) {
@@ -718,7 +658,6 @@ fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
   }
   s.metalness = m.params.y * orm.b;
   if (m.kinds.y != 0u) {
-    // The view out of a window: a panorama far away, by the direction from the camera.
     let d = normalize(in.world - frame.camera_position.xyz);
     let c = cos(m.extra.z);
     let sn = sin(m.extra.z);
@@ -743,7 +682,6 @@ fn mesh_shade(in: MeshOut, front: bool, cutout: bool) -> vec4<f32> {
   let lm_size = vec2<f32>(textureDimensions(light_map, 0));
   let lm_texels = fwidth(in.uv2 * lm_size);
   if (frame.gi.x > 0.5 && m.maps.w == 1u) {
-    // The baked light map: the diffuse light without the sun, and the sun's visibility.
     var e: vec4<f32>;
     if (max(lm_texels.x, lm_texels.y) > 0.25) {
       e = textureSampleLevel(light_map, s_clamp, in.uv2, 0.0);
@@ -790,18 +728,12 @@ fn mesh_cutout_fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @loc
   return mesh_shade(in, front, true);
 }
 
-// A decal: the colour under it times mix(1, base colour, the red
-// channel of its texture times the red tint of its vertices).
 @fragment
 fn decal_fragment(in: MeshOut) -> @location(0) vec4<f32> {
   let k = saturate(textureSample(base_map, s_clamp_mip, in.uv).r * in.tint.r);
   return vec4<f32>(mix(vec3<f32>(1.0), material.base_color.rgb, k), 1.0);
 }
 
-// ---------------------------------------------------------------------------------------
-// The books: one unit box, instanced. Each face is two triangles of the 36 vertices.
-
-// For each face (+z, -z, +x, -x, +y, -y): a corner, and the two edges from it.
 const FACE_CORNER = array<vec3<f32>, 6>(vec3<f32>(-0.5, -0.5, 0.5), vec3<f32>(0.5, -0.5, -0.5),
                                         vec3<f32>(0.5, -0.5, 0.5), vec3<f32>(-0.5, -0.5, -0.5),
                                         vec3<f32>(-0.5, 0.5, 0.5), vec3<f32>(-0.5, -0.5, -0.5));
@@ -816,13 +748,11 @@ const QUAD_CORNER = array<vec2<f32>, 6>(vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0)
 
 struct BookOut {
   @builtin(position) position: vec4<f32>,
-  // The position in the box, from -0.5 to 0.5 on each axis.
   @location(0) local: vec3<f32>,
   @location(1) @interpolate(flat) index: u32,
   @location(2) @interpolate(flat) face: u32,
 }
 
-// The parts of the book mesh (src/book_mesh.rs, `part`).
 const PART_BOX: u32 = 0u;
 const PART_SPINE: u32 = 1u;
 const PART_CAP: u32 = 2u;
@@ -835,7 +765,6 @@ const PART_LEAF: u32 = 8u;
 const PART_READ_LEAF: u32 = 9u;
 const PART_READ_PAGES: u32 = 10u;
 
-// BookDraw::page: what the leaves of an open book show from the page map.
 const PAGE_TITLE: u32 = 1u;
 const PAGE_SPREAD: u32 = 2u;
 const PAGE_LEFT: u32 = 4u;
@@ -843,7 +772,6 @@ const PAGE_LEFT: u32 = 4u;
 fn style_hard(s: u32) -> bool { return ((s >> 6u) & 1u) != 0u; }
 fn style_flat_back(s: u32) -> bool { return ((s >> 14u) & 1u) != 0u; }
 
-// The shape of a book in mm (as BookShape::of in src/book_mesh.rs).
 fn book_shape(style: u32, size_mm: vec3<f32>) -> vec4<f32> {
   let t = size_mm.x;
   let d = size_mm.z;
@@ -857,7 +785,6 @@ fn book_shape(style: u32, size_mm: vec3<f32>) -> vec4<f32> {
   return vec4<f32>(min(s.x, t * 0.25), min(s.y, d * 0.03), min(s.z, d * 0.05), min(s.w, t * 0.18));
 }
 
-// The open book, in mm from the centre of the book.
 struct OpenShape {
   angle: f32,
   hinge: f32,
@@ -940,7 +867,6 @@ fn open_local(part: u32, mm: vec3<f32>, o: OpenShape, local: ptr<function, vec3<
   return true;
 }
 
-// What the book shader knows about one fragment of a book.
 struct BookIn {
   world: vec3<f32>,
   normal: vec3<f32>,
@@ -994,7 +920,6 @@ fn book_in(out: BookOut) -> BookIn {
   return in;
 }
 
-// The depth of a book in the hand.
 const HAND_DEPTH: f32 = 0.02;
 fn in_hand(position: vec4<f32>) -> vec4<f32> {
   var p = position;
@@ -1020,8 +945,6 @@ fn is_hidden(index: u32) -> bool {
   return false;
 }
 
-// The level of detail of the book mesh: the full shape nearer than MESH_NEAR metres, the box
-// beyond MESH_FAR (renderer.rs, MESH_DISTANCE).
 const MESH_NEAR: f32 = 3.0;
 const MESH_FAR: f32 = 4.5;
 
@@ -1056,7 +979,6 @@ fn book_vertex(@builtin(vertex_index) vid: u32, @builtin(instance_index) instanc
   let turned = board_local(local, mm, o, board);
   let world = b.position + quat_rotate(b.rotation, turned * size);
   out.position = in_hand(frame.view_proj * vec4<f32>(world, 1.0));
-  // A moved book is drawn by its own draw: here it collapses to a point and draws nothing.
   if (is_hidden(iid) || !placed) {
     out.position = vec4<f32>(0.0, 0.0, -1.0, 1.0);
   }
@@ -1075,9 +997,6 @@ fn book_shadow_vertex(@builtin(vertex_index) vid: u32, @builtin(instance_index) 
   return frame.view_proj * vec4<f32>(world, 1.0);
 }
 
-// ---------------------------------------------------------------------------------------
-// The spine shader. Lengths are in millimetres of the book.
-
 fn style_bands(s: u32) -> u32 { return s & 7u; }
 fn style_material(s: u32) -> u32 { return (s >> 4u) & 3u; }
 fn style_jacket(s: u32) -> bool { return ((s >> 7u) & 1u) != 0u; }
@@ -1086,9 +1005,7 @@ fn style_ink(s: u32) -> u32 { return (s >> 9u) & 3u; }
 fn style_wear(s: u32) -> f32 { return f32((s >> 16u) & 15u) / 15.0; }
 fn style_fade(s: u32) -> f32 { return f32((s >> 20u) & 15u) / 15.0; }
 fn style_seed(s: u32) -> u32 { return s >> 24u; }
-// The kind of the spine image (bits 3 and 15): 0 none, 1 a ground, 2 printed.
 fn style_image(s: u32) -> u32 { return ((s >> 3u) & 1u) | ((s >> 14u) & 2u); }
-// The bit of BookInstance::flags of a spine without text: no print blocks far away.
 const FLAG_NO_PRINT: u32 = 4u;
 
 fn hash_u(x0: u32) -> u32 {
@@ -1105,23 +1022,19 @@ fn rand01(seed: u32, salt: u32) -> f32 {
   return f32(hash_u(seed * 0x9e3779b9u + salt * 0x85ebca6bu + 1u) >> 8u) * (1.0 / 16777216.0);
 }
 
-// Value noise in [0, 1) from the noise texture. One unit of `p` is one texel.
 fn vnoise(p: vec2<f32>, seed: u32) -> f32 {
   let offset = fract(vec2<f32>(f32(seed) * 0.6180339, f32(seed) * 0.7548777)) * 256.0;
   return textureSample(noise_map, s_repeat, (p + offset) * (1.0 / 256.0)).r;
 }
 
-// 1 inside [a, b], 0 outside, with an edge of one pixel (`fw` mm).
 fn band01(x: f32, a: f32, b: f32, fw: f32) -> f32 {
   return saturate((x - a) / fw + 0.5) * saturate((b - x) / fw + 0.5);
 }
 
-// The weight of a detail with a period of `period` mm.
 fn detail(period: f32, fw: f32) -> f32 {
   return saturate((period / fw - 2.0) * 0.5);
 }
 
-// The bands of a spine style; `rib_slope` is the slope of the raised bands along the spine.
 fn spine_bands(bands: u32, from_bottom: f32, from_top: f32, h: f32, fw: f32, rib_slope: ptr<function, f32>) -> f32 {
   var band = 0.0;
   *rib_slope = 0.0;
@@ -1146,7 +1059,6 @@ fn spine_bands(bands: u32, from_bottom: f32, from_top: f32, h: f32, fw: f32, rib
   return saturate(band);
 }
 
-// The lengths at the head and the tail that the bands take (as src/spine.rs, band_margins).
 fn band_margins(bands: u32, h: f32) -> vec2<f32> {
   switch (bands) {
     case 1u: { return vec2<f32>(17.0, 17.0); }
@@ -1158,7 +1070,6 @@ fn band_margins(bands: u32, h: f32) -> vec2<f32> {
   }
 }
 
-// The ink of the title: the band colour, off-white, near black, or gold.
 fn ink_color(ink: u32, band: vec3<f32>) -> vec3<f32> {
   switch (ink) {
     case 1u: { return vec3<f32>(0.86, 0.82, 0.72); }
@@ -1168,14 +1079,12 @@ fn ink_color(ink: u32, band: vec3<f32>) -> vec3<f32> {
   }
 }
 
-// The tone of the paper of the pages: white to cream, yellower with wear.
 fn page_tone(seed: u32, wear: f32) -> vec3<f32> {
   let t = rand01(seed, 21u);
   let c = mix(vec3<f32>(0.80, 0.78, 0.72), vec3<f32>(0.78, 0.70, 0.55), t * t);
   return mix(c, vec3<f32>(0.68, 0.57, 0.39), wear * 0.45);
 }
 
-// The grain of a cover material at `p` (mm on the face).
 fn cover_grain(kind: u32, p: vec2<f32>, fw: f32, seed: u32, albedo: ptr<function, vec3<f32>>,
                rough: ptr<function, f32>, slope: ptr<function, vec2<f32>>) {
   if (kind == 1u) {
@@ -1206,7 +1115,6 @@ fn cover_grain(kind: u32, p: vec2<f32>, fw: f32, seed: u32, albedo: ptr<function
   }
 }
 
-// The texture of a block of pages, seen on its edges.
 fn pages_texture(across: f32, along: f32, fw: f32, seed: u32, tone0: vec3<f32>) -> vec3<f32> {
   let tone = tone0 * (0.96 + 0.08 * vnoise(vec2<f32>(across * 0.3, along * 0.04), seed + 71u));
   if (fw >= 2.5) {
@@ -1227,8 +1135,6 @@ const PAPERS = array<vec3<f32>, 5>(vec3<f32>(0.30, 0.05, 0.04), vec3<f32>(0.05, 
                                    vec3<f32>(0.06, 0.15, 0.08), vec3<f32>(0.50, 0.34, 0.11),
                                    vec3<f32>(0.22, 0.25, 0.28));
 
-// The surface of a book at one fragment (see `book_surface` in shaders/scene.metal). `spine`
-// is true for the pipeline of the spine faces, false for the other five faces.
 fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
   let st = in.style;
   let bands = style_bands(st);
@@ -1276,8 +1182,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
   if (spine) {
     let from_top = H - m.y;
     let r = in.atlas_rect;
-    // The spine image: the albedo, without bands, faded into the far colour of the book
-    // over the last metre of the atlas.
     let image = style_image(st);
     var rib_slope = 0.0;
     var band = 0.0;
@@ -1302,7 +1206,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
     let grey = dot(albedo, vec3<f32>(0.3, 0.55, 0.15));
     albedo = mix(albedo, grey * 0.85 + 0.06 + albedo * 0.25, faded);
 
-    // The title: none over a printed image, which has its own.
     let print = image != 2u;
     if (r.x >= 0.0 && print) {
       let auv = vec2<f32>(mix(r.x, r.z, in.local.x + 0.5), mix(r.y, r.w, 0.5 - in.local.y));
@@ -1317,8 +1220,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
         rough = mix(rough, 0.28, c);
       }
     } else if (r.x < 0.0 && print && (in.flags & FLAG_NO_PRINT) == 0u) {
-      // The print of a far spine: the title as a broken strip of words, and the author as a
-      // short block at the tail.
       let mg = band_margins(bands, H);
       let end = H - mg.y - 6.0 - 22.0 * step(13.0, W);
       let strip = band01(abs(m.x - W * 0.5), -1.0, W * 0.18, fw) *
@@ -1368,7 +1269,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
       albedo = mix(albedo, vec3<f32>(0.75, 0.73, 0.68), chip);
     }
 
-    // The normal of the outline of the spine (src/book_mesh.rs).
     let half_w = max(W * 0.5 - shp.w, 0.1);
     let xm = in.local.x * W;
     var bend = atan(2.0 * shp.z * clamp(xm, -half_w, half_w) / (half_w * half_w));
@@ -1492,7 +1392,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
     albedo = mix(in.band_color, vec3<f32>(0.78, 0.74, 0.64), stripes * detail(1.1, fw)) * 0.8;
     ao *= 0.6;
   } else if (in.part == PART_BOX && (face >= 4u || face == 1u)) {
-    // The head, the tail, and the fore-edge of a far box.
     let fore = face == 1u;
     let tb = select(0.35, 2.4, hard);
     let over = select(0.0, 3.0, hard);
@@ -1569,7 +1468,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
       }
     }
   } else {
-    // The covers: a little darker than the spine.
     cover_grain(kind, uv, fw, seed, &albedo, &rough, &slope);
     albedo *= 0.94;
     var from_spine = uv.x;
@@ -1594,7 +1492,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
     albedo = mix(albedo, vec3<f32>(0.55, 0.52, 0.47) * (0.5 + dot(base, vec3<f32>(0.5))), rubbed * 0.6);
   }
 
-  // The fine relief tilts the normal against its slope, along the tangents of the face.
   {
     var tu = vec3<f32>(1.0, 0.0, 0.0);
     if (face == 1u) {
@@ -1608,7 +1505,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
     nl -= tu * slope.x + tv * slope.y;
   }
 
-  // Softened edges of the box.
   {
     let r = select(0.6, 1.1, hard);
     let de = detail(r * 3.0, fw) * 1.2;
@@ -1625,7 +1521,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
     nl = normalize(nl + t * keep);
   }
 
-  // The contact shadow where the book stands.
   if (in.moved == 0u) {
     ao *= mix(0.45, 1.0, smoothstep(0.0, 14.0, m.y));
     if (face == 5u) {
@@ -1644,7 +1539,6 @@ fn book_surface(in: BookIn, spine: bool) -> SurfaceParams {
   return s;
 }
 
-// A shoulder for the light of a book (see `book_shoulder` in shaders/scene.metal).
 fn book_shoulder(c: vec3<f32>) -> vec3<f32> {
   let k = select(1.0, frame.env.w, frame.env.w > 0.0);
   let l = luminance(c) * k;
@@ -1655,7 +1549,6 @@ fn book_shoulder(c: vec3<f32>) -> vec3<f32> {
   return c * ((3.0 + x / (1.0 + x / 3.0)) / l);
 }
 
-// The baked light of a book: its own samples in its place, the probes when it is moved.
 fn book_baked_light(s: ptr<function, SurfaceParams>, in: BookIn) {
   if (frame.gi.x < 0.5) {
     (*s).occlusion *= in.occlusion;
@@ -1697,7 +1590,6 @@ fn book_baked_light(s: ptr<function, SurfaceParams>, in: BookIn) {
       l = mix(l, max(l, top.rgb * 0.55), exp(-from_spine / 35.0));
     }
     if (in.face == 2u || in.face == 3u) {
-      // A side: the part near the head or the spine sees the room, as the head does.
       let in_mm = vec2<f32>(0.5 - in.local.z, 0.5 - in.local.y) * in.size.zy * 1000.0;
       let open = exp(-min(in_mm.x, in_mm.y) / 60.0);
       l = max(l, book_light(in.index, 4u, in.local).rgb * 0.5 * open);
@@ -1747,14 +1639,10 @@ fn book_fragment(out: BookOut) -> @location(0) vec4<f32> {
   return vec4<f32>(book_shoulder(shade(s)), 1.0);
 }
 
-// ---------------------------------------------------------------------------------------
-// The markers: paper slips that stick out of the head, and ribbons that hang below the book.
-
 struct MarkerOut {
   @builtin(position) position: vec4<f32>,
   @location(0) world: vec3<f32>,
   @location(1) normal: vec3<f32>,
-  // x: across the ribbon (-0.5 to 0.5); y: mm from the lower end of the box.
   @location(2) box_: vec2<f32>,
   @location(3) @interpolate(flat) kind: u32,
   @location(4) @interpolate(flat) part: u32,
@@ -1765,7 +1653,6 @@ struct MarkerOut {
   @location(9) @interpolate(flat) light_shift: vec3<f32>,
 }
 
-// The box of part `part` of the marker of a book, in the frame of the book (metres).
 struct MarkerBox {
   exists: bool,
   centre: vec3<f32>,
@@ -1918,7 +1805,6 @@ fn marker_fragment(in: MarkerOut, @builtin(front_facing) front: bool) -> @locati
     }
   }
   if (in.kind == 1u) {
-    // A satin ribbon, its end cut in a V.
     if (in.part == 0u && in.box_.y < 4.0 * (1.0 - 2.0 * abs(in.box_.x))) {
       discard;
     }
@@ -1941,9 +1827,6 @@ fn marker_fragment(in: MarkerOut, @builtin(front_facing) front: bool) -> @locati
   }
   return vec4<f32>(shade(s), 1.0);
 }
-
-// ---------------------------------------------------------------------------------------
-// The contact shadows of the books in their places (see shaders/scene.metal).
 
 struct ContactOut {
   @builtin(position) position: vec4<f32>,
@@ -2008,10 +1891,6 @@ fn contact_fragment(in: ContactOut) -> @location(0) vec4<f32> {
   let shade_ = 0.6 * exp(-dist / 5.0) * saturate((in.reach - dz) / 4.0);
   return vec4<f32>(vec3<f32>(1.0 - shade_), 1.0);
 }
-
-// ---------------------------------------------------------------------------------------
-// The depth pass of the screen-space occlusion (shaders/ao.metal): the distance along the
-// view axis of each pixel.
 
 @fragment
 fn ao_depth_fragment(@builtin(position) pos: vec4<f32>) -> @location(0) f32 {

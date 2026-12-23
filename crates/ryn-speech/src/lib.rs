@@ -1,14 +1,4 @@
 //! Speaks a looked-up term aloud: how it sounds.
-//!
-//! A [`Speaker`] is the speech of the system: it knows its voices, starts and stops a
-//! text, and tells if it still speaks. [`Speech`] does the rest for every speaker: it
-//! chooses the voice for the language of the book, falls back to the system default
-//! voice, and waits until the speech ends or a stop comes. On the Mac, the speaker is the
-//! macOS system speech ([`macos`]). On Linux, it is speech-dispatcher, the speech service
-//! of the system ([`linux`]). On Windows, it is `Windows.Media.SpeechSynthesis`
-//! ([`windows`]). All work with no network.
-//!
-//! The crate has no UI dependency.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -27,34 +17,24 @@ pub mod windows;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Voice {
-    /// The identifier that [`Speaker::start`] takes.
     pub id: String,
-    /// The language of the voice as a BCP 47 tag, for example "fr-FR".
     pub language: String,
 }
 
 pub trait Speaker: Send + Sync {
     fn voices(&self) -> Vec<Voice>;
 
-    /// The voice that the system chooses for `language`, a BCP 47 tag such as "fr" or
-    /// "en-GB". `None` if the system has no voice for that language.
     fn voice_for(&self, language: &str) -> Option<Voice>;
 
-    /// The language of the system default voice, as a BCP 47 tag.
     fn default_language(&self) -> Option<String>;
 
-    /// Starts to speak `text` in voice `voice` (an identifier of [`Voice::id`]), or in
-    /// the system default voice if `voice` is `None`. It stops the text that it speaks.
     fn start(&self, text: &str, voice: Option<&str>);
 
-    /// Stops the speech now. Without speech, it does nothing.
     fn stop(&self);
 
-    /// True from [`Speaker::start`] until the speech ends or stops.
     fn is_speaking(&self) -> bool;
 }
 
-/// A speaker without voices that says nothing, for a system without speech.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Silent;
 
@@ -80,8 +60,6 @@ impl Speaker for Silent {
     }
 }
 
-/// The speech of this computer: the macOS system speech, speech-dispatcher on Linux, the
-/// speech of Windows, or [`Silent`] on other systems.
 pub fn system() -> Arc<dyn Speaker> {
     #[cfg(target_os = "macos")]
     {
@@ -103,7 +81,6 @@ pub fn system() -> Arc<dyn Speaker> {
 
 const POLL: Duration = Duration::from_millis(25);
 
-/// A BCP 47 tag in its usual case, with a hyphen: "en_au" → "en-AU", "EN" → "en".
 pub fn normalize_tag(tag: &str) -> String {
     let mut parts = tag.trim().split(['-', '_']);
     let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
@@ -117,7 +94,6 @@ fn has_region(tag: &str) -> bool {
     normalize_tag(tag).contains('-')
 }
 
-/// True if two BCP 47 tags name the same language: "en", "en-GB", and "en_US" do.
 pub fn same_language(a: &str, b: &str) -> bool {
     fn primary(tag: &str) -> String {
         tag.trim()
@@ -130,11 +106,8 @@ pub fn same_language(a: &str, b: &str) -> bool {
     !a.is_empty() && a == b
 }
 
-/// Speaks one text at a time with a [`Speaker`].
 pub struct Speech {
     speaker: Arc<dyn Speaker>,
-    /// The number of the current turn. A new speech or a stop starts a new turn, and the
-    /// speech of an older turn returns.
     turn: Mutex<u64>,
     changed: Condvar,
 }
@@ -148,13 +121,7 @@ impl Speech {
         }
     }
 
-    /// The voice for a text in `language`. `None` means the system default voice: for a
-    /// text without a language, for a language or a region that the default voice speaks,
-    /// and for a language or a region that the system has no voice for.
-    ///
-    /// A tag with a region ("en-AU") gets a voice of exactly that region, also if the
-    /// default voice speaks another region of the language. A tag without a region ("en")
-    /// gets the default voice if it speaks the language.
+    /// `None` means the system default voice.
     pub fn voice_for(&self, language: Option<&str>) -> Option<Voice> {
         let language = language.map(str::trim).filter(|l| !l.is_empty())?;
         let default = self.speaker.default_language();
@@ -163,8 +130,7 @@ impl Speech {
             if default.is_some_and(|d| normalize_tag(&d) == tag) {
                 return None;
             }
-            // The system may answer with a voice of another region: that is no voice for
-            // this region.
+            // The system can answer with a voice of another region.
             return self
                 .speaker
                 .voice_for(&tag)
@@ -176,9 +142,6 @@ impl Speech {
         self.speaker.voice_for(language)
     }
 
-    /// Speaks `text` in `language` (see [`Speech::voice_for`]). It returns when the
-    /// speech ends, when [`Speech::stop`] stops it, or when a new speech starts. A new
-    /// speech stops the one that goes on.
     pub fn speak(&self, text: &str, language: Option<&str>) {
         let voice = self.voice_for(language);
         let mut turn = self.turn.lock();
@@ -192,8 +155,6 @@ impl Speech {
         }
     }
 
-    /// True if this computer has a voice of exactly `tag` ("en-AU"): a voice of another
-    /// region of the language does not count.
     pub fn has_voice(&self, tag: &str) -> bool {
         let tag = normalize_tag(tag);
         self.speaker
@@ -202,8 +163,6 @@ impl Speech {
             .any(|v| normalize_tag(&v.language) == tag)
     }
 
-    /// The regions of `language` ("en") that this computer has a voice for, as sorted
-    /// BCP 47 tags: "en-AU", "en-GB", "en-US".
     pub fn varieties(&self, language: &str) -> Vec<String> {
         let mut tags: Vec<String> = self
             .speaker
@@ -225,8 +184,6 @@ impl Speech {
     }
 }
 
-/// A speaker for tests: it records what it starts and stops, and speaks until a test
-/// ends the speech or [`Speaker::stop`] stops it.
 #[derive(Debug, Default)]
 pub struct FakeSpeaker {
     pub voices: Vec<Voice>,
@@ -242,8 +199,6 @@ struct FakeState {
 }
 
 impl FakeSpeaker {
-    /// A fake with one voice for each `(id, language)` and the default voice in
-    /// `default_language`.
     pub fn new(voices: &[(&str, &str)], default_language: &str) -> FakeSpeaker {
         FakeSpeaker {
             voices: voices
@@ -258,7 +213,6 @@ impl FakeSpeaker {
         }
     }
 
-    /// Each text that the fake started, with its voice identifier.
     pub fn started(&self) -> Vec<(String, Option<String>)> {
         self.state.lock().started.clone()
     }
@@ -267,7 +221,6 @@ impl FakeSpeaker {
         self.state.lock().stops
     }
 
-    /// Ends the speech, as when the last word was said.
     pub fn finish(&self) {
         self.state.lock().speaking = false;
     }

@@ -1,27 +1,14 @@
-//! The plan of `ryn-windows linux sync`: which files of the source tree go to the build
-//! container, and which files the container removes.
-//!
-//! The container keeps the list of the SHA-256 sums of the files that it has
-//! (`/work/readwyn.sums`). The driver reads it, compares it with the sums of the files of
-//! the checkout, and sends only the files whose sum changed, in one tar file.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The path of each file of the tree (with `/`), and the hex SHA-256 of its bytes.
 pub type Sums = BTreeMap<String, String>;
 
-/// What a sync does.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    /// The files that are new or changed.
     pub send: Vec<String>,
-    /// The files that the VM has and the tree no longer has.
     pub remove: Vec<String>,
 }
 
-/// Reads a list of sums: one line `<sha256> <path>` for each file. A line of another
-/// form is left out, so a damaged list only makes the sync send more.
 pub fn parse_sums(text: &str) -> Sums {
     let mut sums = Sums::new();
     for line in text.lines() {
@@ -35,7 +22,6 @@ pub fn parse_sums(text: &str) -> Sums {
     sums
 }
 
-/// Writes a list of sums in the form that `parse_sums` reads.
 pub fn render_sums(sums: &Sums) -> String {
     let mut out = String::new();
     for (path, sum) in sums {
@@ -47,7 +33,6 @@ pub fn render_sums(sums: &Sums) -> String {
     out
 }
 
-/// Compares the sums of the VM (`old`) with the sums of the tree (`new`).
 pub fn plan(old: &Sums, new: &Sums) -> Plan {
     let send = new
         .iter()
@@ -62,14 +47,11 @@ pub fn plan(old: &Sums, new: &Sums) -> Plan {
     Plan { send, remove }
 }
 
-/// The SHA-256 of a file, in hex. A symbolic link gives the sum of its target, as the
-/// tar file holds the target.
 pub fn file_sum(path: &Path) -> std::io::Result<String> {
     ryn_hash::sha256_hex_of(std::fs::File::open(path)?)
 }
 
-/// The files of the tree, from the output of `git ls-files -z`: each path that is a
-/// file. Git lists a removed file that is not yet staged: such a path is left out.
+/// Git also lists a removed file that is not yet staged.
 pub fn tree_files(root: &Path, ls_files: &[u8]) -> Vec<String> {
     ls_files
         .split(|b| *b == 0)
@@ -80,16 +62,12 @@ pub fn tree_files(root: &Path, ls_files: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// The cache of the conversion tests, outside git.
 pub const CACHE: &str = "target/ryn-convert-cache";
 
-/// The files of the cache that a VM needs: the outputs of the writers of MOBI files, their
-/// versions, and the results of epubcheck. The conversion tests take them from the Mac,
-/// because the VMs do not have these tools. The other files of the cache (about 600 MB of
-/// converted books) are outputs that the tests write again.
+/// The VMs do not have the writers of MOBI files and epubcheck, so they get their results. The
+/// tests write the other files of the cache (about 600 MB) again.
 const CACHE_PREFIXES: [&str; 2] = ["writer-", "epubcheck-"];
 
-/// The files of [`CACHE`] that a VM needs, as paths relative to `root`.
 pub fn cache_files(root: &Path) -> Vec<String> {
     folder_files(root, CACHE)
         .into_iter()
@@ -101,8 +79,6 @@ pub fn cache_files(root: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The files below `folder` of `root`, as paths relative to `root` with `/`. A folder that
-/// does not exist gives none.
 pub fn folder_files(root: &Path, folder: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut stack = vec![root.join(folder)];
