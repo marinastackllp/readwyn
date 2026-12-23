@@ -398,6 +398,15 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
             i += 1;
             continue;
         };
+        // A quotation mark can hang to the left of the edge of the lines.
+        let edge = beside
+            .iter()
+            .map(|&j| &fragments[j])
+            .filter(|f| f.baseline <= bottom)
+            .filter(|f| f.pieces[0].text.starts_with(char::is_alphanumeric))
+            .map(|f| f.x0)
+            .fold(fragments[first].x0, f64::min);
+        let is_word = fragments[first].x0 - edge > ryn_formats::pdf::WORD_GAP * body;
         let mut cap = fragments.remove(i);
         let adjust = |j: usize| if j > i { j - 1 } else { j };
         for piece in &mut cap.pieces {
@@ -407,7 +416,7 @@ fn merge_drop_caps(mut fragments: Vec<Fragment>, checks: &mut usize) -> Vec<Frag
         let target = &mut fragments[adjust(first)];
         let mut pieces = cap.pieces;
         if let Some(p) = target.pieces.first_mut() {
-            p.space_before = false;
+            p.space_before = is_word;
         }
         pieces.append(&mut target.pieces);
         target.pieces = pieces;

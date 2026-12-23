@@ -187,3 +187,29 @@ fn a_drop_cap_joins_the_first_word_if_the_words_beside_it_are_slightly_higher() 
         ["The old", "by sea", "and slept in the long evening"]
     );
 }
+
+#[test]
+fn a_drop_cap_that_is_a_word_keeps_the_space_after_it() {
+    let opening = |first_x0: f64, second: &str, second_x0: f64| {
+        let lines = lines_of(vec![
+            span("I", 50.0, 60.0, 124.0, 36.0),
+            span("was born in the year", first_x0, 180.0, 100.0, 10.0),
+            span(second, second_x0, 180.0, 112.0, 10.0),
+            span("in the city of York", 62.0, 180.0, 124.0, 10.0),
+            span("of a good family there", 50.0, 180.0, 136.0, 10.0),
+        ]);
+        texts(&lines)[0].clone()
+    };
+    assert_eq!(
+        opening(66.0, "sixteen hundred and", 62.0),
+        "I was born in the year"
+    );
+    assert_eq!(
+        opening(62.0, "sixteen hundred and", 62.0),
+        "Iwas born in the year"
+    );
+    assert_eq!(
+        opening(62.0, "\u{201c}York,\u{201d} he said", 60.0),
+        "Iwas born in the year"
+    );
+}
