@@ -318,6 +318,19 @@ fn one_line_css(css: &str) -> Cow<'_, str> {
     }
 }
 
+/// The CSS with a space in place of each comment.
+pub fn without_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        (_, end) = css_token(css, start);
+        let token = css.get(start..end).unwrap_or_default();
+        out.push_str(if token.starts_with("/*") { " " } else { token });
+    }
+    out
+}
+
 /// Splits the declarations of a `style` attribute or a rule at each `;` outside brackets.
 pub fn split_declarations(css: &str) -> Vec<&str> {
     let mut parts = Vec::new();

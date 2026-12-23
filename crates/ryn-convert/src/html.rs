@@ -28,7 +28,8 @@
 use std::collections::{HashMap, HashSet};
 
 use ryn_formats::safe_markup::{
-    Action, UrlUse, clean_attribute, element_action, safe_declaration, safe_url, split_declarations,
+    Action, UrlUse, clean_attribute, element_action, safe_declaration, safe_url,
+    split_declarations, without_comments,
 };
 use ryn_formats::{Token, Tokenizer, local_name};
 use ryn_parse::escape;
@@ -1883,7 +1884,7 @@ fn font_style(e: &Element, style: &mut Vec<String>) {
 /// Keeps the CSS declarations of a `style` attribute that are well formed.
 pub fn clean_declarations(css: &str) -> String {
     let mut out: Vec<String> = Vec::new();
-    for declaration in split_declarations(css) {
+    for declaration in split_declarations(&without_comments(css)) {
         let Some((property, value)) = declaration.split_once(':') else {
             continue;
         };

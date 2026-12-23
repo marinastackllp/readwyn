@@ -3,6 +3,8 @@
 //! whose braces balance, and drops text outside rules. The declarations stay as they
 //! are; the canonical text does not depend on CSS.
 
+use ryn_formats::safe_markup::{split_declarations, without_comments};
+
 pub fn clean(css: &str) -> String {
     clean_with(css, &|_| true)
 }
@@ -42,13 +44,13 @@ fn clean_rules(chars: &[char], keep_url: &dyn Fn(&str) -> bool, depth: usize, ou
         }
         match c {
             '{' => {
-                let Some(end) = block_end(chars, i) else {
+                let Some((end, nested)) = block_end(chars, i) else {
                     // An unclosed block: the rest is dropped.
                     break;
                 };
                 let selector = clean_prelude(&prelude);
                 if !selector.is_empty() {
-                    clean_block(&selector, &chars[i + 1..end], keep_url, depth, out);
+                    clean_block(&selector, &chars[i + 1..end], nested, keep_url, depth, out);
                 }
                 prelude.clear();
                 i = end + 1;
@@ -82,9 +84,10 @@ fn find(chars: &[char], from: usize, needle: &str) -> Option<usize> {
 }
 
 /// The index of the brace that closes the block opened at `open`, with strings and
-/// comments skipped.
-fn block_end(chars: &[char], open: usize) -> Option<usize> {
+/// comments skipped, and whether the block holds nested blocks.
+fn block_end(chars: &[char], open: usize) -> Option<(usize, bool)> {
     let mut depth = 0usize;
+    let mut nested = false;
     let mut i = open;
     let mut quote: Option<char> = None;
     while i < chars.len() {
@@ -106,11 +109,14 @@ fn block_end(chars: &[char], open: usize) -> Option<usize> {
         }
         match c {
             '"' | '\'' => quote = Some(c),
-            '{' => depth += 1,
+            '{' => {
+                nested |= depth > 0;
+                depth += 1;
+            }
             '}' => {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(i);
+                    return Some((i, nested));
                 }
             }
             _ => {}
@@ -142,16 +148,17 @@ fn clean_prelude(prelude: &str) -> String {
 
 /// A block with its selector, written to `out`: nested blocks (for `@media`) are cleaned
 /// like a style sheet; a declaration block keeps its declarations. `inner` is the text
-/// between the braces, and `depth` the nesting of the rules around the block. A block
-/// with nested blocks deeper than [`MAX_DEPTH`] is dropped.
+/// between the braces, `nested` whether it holds nested blocks, and `depth` the nesting of
+/// the rules around the block. A block with nested blocks deeper than [`MAX_DEPTH`] is dropped.
 fn clean_block(
     selector: &str,
     inner: &[char],
+    nested: bool,
     keep_url: &dyn Fn(&str) -> bool,
     depth: usize,
     out: &mut String,
 ) {
-    if inner.contains(&'{') {
+    if nested {
         if depth + 1 >= MAX_DEPTH {
             return;
         }
@@ -163,7 +170,7 @@ fn clean_block(
         let inner: String = inner.iter().collect();
         out.push_str(selector);
         out.push_str(" {");
-        for declaration in ryn_formats::safe_markup::split_declarations(&inner) {
+        for declaration in split_declarations(&without_comments(&inner)) {
             let d = declaration.trim();
             let d = d.trim_end_matches(';').trim();
             if d.is_empty() || d.starts_with("//") {
