@@ -1,9 +1,7 @@
-//! The pronunciation data that a download of voices takes.
 //! `cargo run -p espeak-build -- site` writes this file: do not edit it.
 
 use crate::catalog::PackFile;
 
-/// A file of the data: its name in the folder of a pack, and its address.
 macro_rules! pronunciation_file {
     ($path:literal, $size:literal, $sha:literal) => {
         PackFile {
@@ -15,7 +13,6 @@ macro_rules! pronunciation_file {
     };
 }
 
-/// Every file of the data on readwyn.com.
 pub(crate) const FILES: &[PackFile] = &[
     pronunciation_file!(
         "us_gold.json",

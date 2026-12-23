@@ -17,8 +17,7 @@ pub struct Entry {
 }
 
 const HEADER: &str = "\
-//! The pinned files of the Readwyn font of each script. `ryn-make-fonts scripts publish`
-//! writes this file: do not edit it by hand.
+//! `ryn-make-fonts scripts publish` writes this file: do not edit it by hand.
 ";
 
 /// The Rust source of the table of `entries`, formatted as `cargo fmt` formats it.

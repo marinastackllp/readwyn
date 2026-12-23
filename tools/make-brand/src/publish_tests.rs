@@ -41,7 +41,7 @@ fn the_table_is_rust_that_rustfmt_keeps() {
         "    IconFile {{\n        accent: \"mint\",\n        size: 1672920,\n        sha256: \"{}\",\n    }},\n",
         "ab".repeat(32)
     )));
-    assert!(text.starts_with("//! The accent icons on readwyn.com"));
+    assert!(text.starts_with("//! `cargo run --release -p ryn-make-brand"));
     assert!(text.ends_with("];\n"));
 }
 

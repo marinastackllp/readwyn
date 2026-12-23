@@ -80,9 +80,7 @@ fn run() -> Result<(), String> {
 /// catalog, in the order of the catalog.
 fn write_list(crate_dir: &Path, samples: &Path) -> Result<(), String> {
     let mut list = String::from(
-        "//! The clips of the voices that ship with the app. `cargo run -p ryn-tts --example\n\
-         //! make-samples` writes this file: do not edit it.\n\n\
-         /// The clips, by voice.\n\
+        "//! `cargo run -p ryn-tts --example make-samples` writes this file: do not edit it.\n\n\
          pub(crate) const CLIPS: &[(&str, &[u8])] = &[\n",
     );
     for voice in catalog::voices() {

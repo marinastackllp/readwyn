@@ -74,10 +74,8 @@ pub fn publish(sources: &[(String, PathBuf)], site_static: &Path) -> Result<Vec<
 pub fn catalog_source(entries: &[Entry]) -> String {
     let base = format!("https://readwyn.com/{SITE_FOLDER}/");
     let mut s = format!(
-        "//! The pronunciation data that a download of voices takes.\n\
-         //! `cargo run -p espeak-build -- site` writes this file: do not edit it.\n\n\
+        "//! `cargo run -p espeak-build -- site` writes this file: do not edit it.\n\n\
          use crate::catalog::PackFile;\n\n\
-         /// A file of the data: its name in the folder of a pack, and its address.\n\
          macro_rules! pronunciation_file {{\n    \
          ($path:literal, $size:literal, $sha:literal) => {{\n        \
          PackFile {{\n            \
@@ -88,7 +86,6 @@ pub fn catalog_source(entries: &[Entry]) -> String {
          }}\n    \
          }};\n\
          }}\n\n\
-         /// Every file of the data on readwyn.com.\n\
          pub(crate) const FILES: &[PackFile] = &[\n"
     );
     for e in entries {

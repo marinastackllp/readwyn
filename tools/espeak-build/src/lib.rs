@@ -541,10 +541,8 @@ pub fn publish(out: &Path, site_static: &Path) -> Result<Vec<Entry>, String> {
 pub fn catalog_source(entries: &[Entry]) -> String {
     let base = format!("https://readwyn.com/{}/", site_folder());
     let mut s = format!(
-        "//! The data of espeak-ng {VERSION} that a download of voices takes.\n\
-         //! `cargo run -p espeak-build -- site` writes this file: do not edit it.\n\n\
+        "//! `cargo run -p espeak-build -- site` writes this file: do not edit it.\n\n\
          use crate::catalog::PackFile;\n\n\
-         /// A file of the data: its name in the folder of a pack, and its address.\n\
          macro_rules! espeak_file {{\n    \
          ($path:literal, $size:literal, $sha:literal) => {{\n        \
          PackFile {{\n            \
@@ -555,7 +553,6 @@ pub fn catalog_source(entries: &[Entry]) -> String {
          }}\n    \
          }};\n\
          }}\n\n\
-         /// Every file of the data on readwyn.com.\n\
          pub(crate) const FILES: &[PackFile] = &[\n"
     );
     for e in entries {
@@ -564,13 +561,12 @@ pub fn catalog_source(entries: &[Entry]) -> String {
             e.path, e.size, e.sha256
         ));
     }
-    s.push_str("];\n\n/// The files of every download.\npub(crate) const SHARED: &[&str] = &[\n");
+    s.push_str("];\n\npub(crate) const SHARED: &[&str] = &[\n");
     for path in SHARED {
         s.push_str(&format!("    \"{path}\",\n"));
     }
     s.push_str(
-        "];\n\n/// The files of each language, besides [`SHARED`].\n\
-         pub(crate) const LANGUAGES: &[(&str, &[&str])] = &[\n",
+        "];\n\npub(crate) const LANGUAGES: &[(&str, &[&str])] = &[\n",
     );
     for (tag, own) in LANGUAGES {
         let list: Vec<String> = own.iter().map(|f| format!("\"{f}\"")).collect();

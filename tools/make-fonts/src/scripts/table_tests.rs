@@ -39,5 +39,5 @@ pub(crate) const FILES: &[FontFile] = &[
         "ab".repeat(32)
     );
     assert!(text.ends_with(&expected), "{text}");
-    assert!(text.starts_with("//! The pinned files"));
+    assert!(text.starts_with("//! `ryn-make-fonts scripts publish` writes"));
 }

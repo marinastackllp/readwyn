@@ -41,9 +41,7 @@ pub struct Published {
 /// The Rust source of the table of `icons`.
 pub fn table(icons: &[Published]) -> String {
     let mut out = String::from(
-        "//! The accent icons on readwyn.com: the `Assets.car`\n\
-         //! of each accent but Cobalt. Each icon is about 1.6 MB.\n\
-         //! `cargo run --release -p ryn-make-brand -- publish-icons OUT` writes this file: do not edit it.\n\n\
+        "//! `cargo run --release -p ryn-make-brand -- publish-icons OUT` writes this file: do not edit it.\n\n\
          use crate::accent_icons::IconFile;\n\n\
          pub(crate) const ICONS: &[IconFile] = &[\n",
     );
