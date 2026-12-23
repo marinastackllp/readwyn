@@ -66,6 +66,7 @@ filter = """
 | (binary_id(ryn-host) & test(=fault_probe::tests::a_file_without_the_right_to_write_is_the_fault))
 | (binary_id(ryn-host) & test(=fault_probe::tests::a_read_only_e_reader_says_so))
 | (binary_id(ryn-importer) & test(=source_faults_tests::fault_a_book_file_without_permission_gives_the_message_of_the_fault))
+| (binary_id(ryn-importer) & test(=source_faults_tests::fault_a_calibre_library_without_permission_gives_the_message_of_the_fault))
 | (binary_id(ryn-kindle) & test(=read_faults_tests::a_book_that_the_disk_cannot_read_stops_the_list_of_the_books))
 | (binary_id(ryn-kindle) & test(=read_faults_tests::a_calibre_list_that_the_disk_cannot_read_stops_the_list_of_the_books))
 | (binary_id(ryn-kindle) & test(=read_faults_tests::a_reading_state_that_the_disk_cannot_read_stops_the_read_of_the_state))

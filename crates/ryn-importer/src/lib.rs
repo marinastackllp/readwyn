@@ -1209,11 +1209,19 @@ pub struct CalibreLibrary {
 
 impl CalibreLibrary {
     pub fn open(source: &Path) -> Result<CalibreLibrary, ImportError> {
-        let root = std::fs::canonicalize(source)
-            .map_err(|_| ImportError::NotALibrary(source.to_owned()))?;
-        let LibraryFile::File { path: db, .. } = library_file(&root, &source.join("metadata.db"))
-        else {
-            return Err(ImportError::NotALibrary(source.to_owned()));
+        let not_opened = |path: &Path, error: io::Error| match Fault::of_io(path, &error) {
+            None | Some(Fault::FileGone | Fault::FolderGone) => {
+                ImportError::NotALibrary(source.to_owned())
+            }
+            Some(fault) => ImportError::Fault(fault),
+        };
+        let root = std::fs::canonicalize(source).map_err(|error| not_opened(source, error))?;
+        let database = source.join("metadata.db");
+        let LibraryFile::File { path: db, .. } = library_file(&root, &database) else {
+            return Err(match std::fs::metadata(&database) {
+                Ok(_) => ImportError::NotALibrary(source.to_owned()),
+                Err(error) => not_opened(&database, error),
+            });
         };
         let (conn, left_out) = open_read_only(&db)?;
         CalibreLibrary::read(source, root, conn, &left_out)

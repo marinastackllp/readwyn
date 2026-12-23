@@ -140,6 +140,37 @@ fn fault_a_book_file_without_permission_gives_the_message_of_the_fault() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn fault_a_calibre_library_without_permission_gives_the_message_of_the_fault() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, source) = library();
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let fault = || {
+        CalibreLibrary::open(&source)
+            .err()
+            .expect("a library without permission opened")
+            .fault()
+    };
+    let database = source.join("metadata.db");
+    set_mode(&database, 0o000);
+    if std::fs::File::open(&database).is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who reads a file without permission");
+        return;
+    }
+    let of_database = fault();
+    set_mode(&database, 0o600);
+    set_mode(&source, 0o000);
+    let of_folder = fault();
+    set_mode(&source, 0o700);
+    assert_eq!(
+        (of_database, of_folder),
+        (Some(Fault::NoAccess), Some(Fault::NoAccess))
+    );
+}
+
 #[test]
 fn fault_an_error_of_sqlite_gives_the_fault_of_the_store() {
     let error = |code| {
