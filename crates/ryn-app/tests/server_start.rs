@@ -1,6 +1,6 @@
-//! A background server that cannot start (`readwyn --server`, `docs/engine/server.md`, "The
-//! background server"): it ends with status 0, so the launch agent does not start it again
-//! every 10 s, and the reason is in its log, `server.log` of the app folder.
+//! A background server that cannot start (`readwyn --server`): it ends with status 0, so
+//! the launch agent does not start it again every 10 s, and the reason is in its log,
+//! `server.log` of the app folder.
 //!
 //! Linux only: the test runs the program in a home of its own, and the D-Bus address names
 //! no bus, as on a computer without a desktop session.

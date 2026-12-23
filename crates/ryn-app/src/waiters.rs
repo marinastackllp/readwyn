@@ -5,7 +5,7 @@
 //! notification of the same slot goes to the mailbox of its waiter, which updates the
 //! notification that it shows: it opens no D-Bus connection and starts no thread. So a
 //! peer on the network that asks again and again with one device ID keeps one thread and
-//! one connection (docs/security.md).
+//! one connection.
 //!
 //! This file holds only the bookkeeping, without D-Bus, so that its tests run on every
 //! system.

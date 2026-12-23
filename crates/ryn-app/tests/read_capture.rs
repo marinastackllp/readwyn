@@ -1,7 +1,7 @@
 //! Opens books in the Readwyn reader, page by page, for the readability check of
-//! `docs/conversion/ebook.md` section 4.1: each run's file is added to a library
-//! (the app converts it to EPUB 3), and the reader shows its converted EPUB 3 at about
-//! 15 % and 55 % of its text.
+//! `docs/information/conversion.md`, "Check a converted book": each run's file is
+//! added to a library (the app converts it to EPUB 3), and the reader shows its converted
+//! EPUB 3 at about 15 % and 55 % of its text.
 //!
 //! Usage: `read-capture LIST`. Each line of LIST is `NAME<TAB>PATH`. For each page the
 //! binary prints `DISPLAY width height`, then `READY n NAME x y width height` with the

@@ -466,7 +466,7 @@ fn request_actions() -> [&'static str; 6] {
 /// The waiters of the request notifications: one thread with one D-Bus connection for
 /// each request slot (`waiters.rs`). An entry leaves when its notification closes or gets
 /// an answer: the map holds only the notifications that show, also when peers on the
-/// network ask with many device IDs (docs/security.md).
+/// network ask with many device IDs.
 static WAITERS: Mutex<Option<Waiters<Sender<Content>>>> = Mutex::new(None);
 
 /// What the notification of a request shows, and the request that its buttons answer:

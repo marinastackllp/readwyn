@@ -1,6 +1,5 @@
 //! The system opens each book format with the app: the document types of `macos/Info.plist`
-//! and the MIME types of the desktop entry cover every extension that the app reads
-//! (`docs/reading/reader.md`, "A book file from the desktop").
+//! and the MIME types of the desktop entry cover every extension that the app reads.
 
 use ryn_api::Format;
 
@@ -40,8 +39,7 @@ fn the_app_claims_every_extension_that_it_reads_and_no_zip_file() {
     assert!(!MIME.contains("*.zip"));
 }
 
-/// `docs/reading/reader.md`, "Quick Look": the extension previews each imported type, and PDF stays
-/// with the system.
+/// The Quick Look extension previews each imported type, and PDF stays with the system.
 #[test]
 fn the_quick_look_extension_covers_each_imported_type_and_no_pdf() {
     for part in PLIST.split("<key>UTTypeIdentifier</key>").skip(1) {

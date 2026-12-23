@@ -2,7 +2,7 @@
 //! manifest. Without the manifest, Windows does not start the program (0xC0000139: GPUI
 //! imports `TaskDialogIndirect`, which only the common controls of version 6 have). The
 //! resources come from `crates/ryn-app/build.rs` whenever the target is Windows, also in a
-//! build for Windows on Linux (`docs/platforms/windows.md`, "Builds").
+//! build for Windows on Linux.
 #![cfg(windows)]
 
 use windows::Win32::Foundation::FreeLibrary;

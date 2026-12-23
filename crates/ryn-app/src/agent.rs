@@ -80,8 +80,7 @@ struct State {
     /// The requests that wait and that a notification showed already: for each kind and
     /// device ID, the key (`pair_key`, `access_key`) of the request that the notification
     /// shows. Only the requests that still wait stay in it: a peer on the network creates
-    /// requests to pair, so a map that kept every request would grow without a bound
-    /// (docs/security.md).
+    /// requests to pair, so a map that kept every request would grow without a bound.
     notified: Mutex<Notified>,
 }
 
@@ -136,9 +135,8 @@ fn open_app_at(urls: &[String], starts_at: bool) {
 }
 
 /// In the App Sandbox, the system gave this process the access to the files of `urls`, not
-/// the app. A security-scoped bookmark in the shared container gives it to the app
-/// (`docs/engine/server.md`, "The App Sandbox"). The app only reads such a file: the
-/// bookmark is read-only. Outside the sandbox, nothing happens.
+/// the app. A security-scoped bookmark in the shared container gives it to the app. The app
+/// only reads such a file: the bookmark is read-only. Outside the sandbox, nothing happens.
 #[cfg(target_os = "macos")]
 fn share_files(urls: &[String]) {
     let Some(state) = STATE.get() else { return };
@@ -228,7 +226,7 @@ fn right_click_entries() -> Vec<MenuEntry> {
 
 /// The title and the body of the notification of a request to pair, with its pairing
 /// number: the owner allows the request only if the device that asks shows the same
-/// number (`docs/engine/server.md`, "Pairing"). Allow gives the default level of a pairing.
+/// number. Allow gives the default level of a pairing.
 fn pair_notification(name: &str, number: &str) -> (String, String) {
     (
         ryn_text::text!("agent-pair-title", name = name),
@@ -343,7 +341,7 @@ fn shown_request(macs: &ConnectedMacs, kind: RequestKind, id: &str, shown: Optio
 /// an access request): the server refuses an answer to a request that another request
 /// replaced. If the request that waits now is another one (the device asked again, or
 /// another device asked with the same ID), the app opens at Settings › Other devices,
-/// which shows the request that waits now (docs/security.md).
+/// which shows the request that waits now.
 fn answer_shown(kind: RequestKind, id: &str, shown: Option<&str>, answer: Answer) {
     let Some(state) = STATE.get() else { return };
     let allow = match answer {
@@ -542,8 +540,8 @@ pub fn run(home: &Path) -> ! {
     // The app gives the libraries up just before it starts this process. At login, the
     // app can hold them if macOS opened it first: this process takes them when the app
     // quits.
-    // The command host of `readwyn-cli` gives up the libraries when it is asked
-    // (`docs/engine/cli.md`, "The command host"): this process asks every 5 s while it waits.
+    // The command host of `readwyn-cli` gives up the libraries when it is asked: this
+    // process asks every 5 s while it waits.
     let identity = ryn_client::Identity {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),

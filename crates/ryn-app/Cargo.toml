@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [features]
 # A release build that reads the developer knobs, for a check that runs a release build with a
-# knob (`docs/build-and-test.md`, "The developer knobs"). A build that ships never turns it on.
+# knob. A build that ships never turns it on.
 knobs = ["ryn-knobs/on"]
 
 [dependencies]
@@ -97,9 +97,9 @@ test = false
 name = "bundle"
 path = "tests/bundle.rs"
 
-# The Linux packages of the desktop app (`tools/make-linux-packages app`, docs/platforms/linux.md,
-# "Packages"). The GPU driver, the Secret Service, and the speech service come from the
-# system: the packages do not bundle them.
+# The Linux packages of the desktop app (`tools/make-linux-packages app`). The GPU driver,
+# the Secret Service, and the speech service come from the system: the packages do not
+# bundle them.
 [package.metadata.deb]
 name = "readwyn"
 maintainer = "Readwyn <packages@readwyn.com>"
@@ -111,16 +111,14 @@ depends = "libc6 (>= 2.35), libxkbcommon0, libxkbcommon-x11-0, libxcb1, libfontc
 recommends = "speech-dispatcher, mesa-vulkan-drivers, shared-mime-info"
 assets = [
     ["target/release/readwyn", "usr/bin/", "755"],
-    # The command-line program of crates/ryn-cli-launcher: it runs `readwyn --cli`
-    # (docs/engine/cli.md, "The program").
+    # The command-line program of crates/ryn-cli-launcher: it runs `readwyn --cli`.
     ["target/release/readwyn-cli", "usr/bin/", "755"],
     # The menu entry and the AppStream metadata in each language of locales/, written by
     # tools/make-linux-packages from linux/app/ (tools/language-declarations).
     ["../../target/linux-packages/app/com.readwyn.Readwyn.desktop", "usr/share/applications/", "644"],
     ["../../target/linux-packages/app/com.readwyn.Readwyn.metainfo.xml", "usr/share/metainfo/", "644"],
     ["../../linux/app/com.readwyn.Readwyn.xml", "usr/share/mime/packages/", "644"],
-    # The rule that opens the MTP e-readers to the user at the seat (docs/platforms/linux.md,
-    # "E-readers that connect over MTP").
+    # The rule that opens the MTP e-readers to the user at the seat.
     ["../../linux/app/60-readwyn-mtp.rules", "usr/lib/udev/rules.d/", "644"],
     # The Cobalt icon in the hicolor theme (design/brand/linux/, made by tools/make-brand).
     ["../../design/brand/linux/readwyn.svg", "usr/share/icons/hicolor/scalable/apps/com.readwyn.Readwyn.svg", "644"],
@@ -138,14 +136,15 @@ assets = [
     ["../../crates/ryn-ui/assets/fonts/OFL-atkinsonhyperlegible.txt", "usr/share/doc/readwyn/fonts/", "644"],
     ["../../crates/ryn-ui/assets/fonts/OFL-geist.txt", "usr/share/doc/readwyn/fonts/", "644"],
     ["../../crates/ryn-ui/assets/fonts/OFL-lexend.txt", "usr/share/doc/readwyn/fonts/", "644"],
-    # ONNX Runtime for listening (docs/reading/listening.md, "Linux"), staged for each
-    # architecture by tools/make-linux-packages from .tools/linux-sysroot.
+    # ONNX Runtime for listening, staged for each architecture by tools/make-linux-packages
+    # from .tools/linux-sysroot.
     ["../../target/linux-packages/onnxruntime/libonnxruntime.so", "usr/lib/readwyn/", "644"],
     ["../../target/linux-packages/onnxruntime/LICENSE", "usr/share/doc/readwyn/onnxruntime/", "644"],
     ["../../target/linux-packages/onnxruntime/ThirdPartyNotices.txt", "usr/share/doc/readwyn/onnxruntime/", "644"],
-    # espeak-ng for listening (GPL-3.0, a separate program; docs/reading/listening.md, "Text to
-    # sounds"), built for each architecture by tools/espeak-build and staged by
-    # tools/make-linux-packages. Its data comes with each download of voices.
+    # espeak-ng for listening (GPL-3.0, a separate program; docs/information/listening.md,
+    # "Downloads, licences, and the clean room"), built for each architecture by
+    # tools/espeak-build and staged by tools/make-linux-packages. Its data comes with each
+    # download of voices.
     ["../../target/linux-packages/espeak-ng/espeak-ng", "usr/lib/readwyn/", "755"],
     ["../../target/linux-packages/espeak-ng/COPYING", "usr/share/doc/readwyn/espeak-ng/", "644"],
     ["../../target/linux-packages/espeak-ng/SOURCE.txt", "usr/share/doc/readwyn/espeak-ng/", "644"],
