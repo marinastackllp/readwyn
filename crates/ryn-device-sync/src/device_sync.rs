@@ -5,7 +5,9 @@
 //! The core keeps the plan: the last plan of each direction of one device and library, so
 //! that the review can show the other direction again without a new read of the device.
 //! `DeviceSync::apply_sync` applies the rows that the user left checked, and then forgets every
-//! plan: an apply changes the device, so the plan of the other direction is out of date.
+//! plan: an apply changes the device, so the plan of the other direction is out of date. If a
+//! checked row would replace or delete a value of the library that changed after the preview,
+//! the apply writes no row and gives `core-sync-out-of-date` ([`changed_after_review`]).
 //!
 //! Each device has an identity: the UUID in `.readwyn/device-id`, and the device key
 //! `kobo:<uuid>` in the log. A device without the file gets a new UUID when a sync
@@ -23,9 +25,9 @@ use std::path::{Path, PathBuf};
 use ryn_api::DeviceFeature;
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, BookId, ChangeCount, DeviceOptions, Format,
-    HighlightColor, HighlightVersion, LeftOutKind, LeftOutRow, LibraryId, SyncAction, SyncChoices,
-    SyncCounts, SyncDirection, SyncField, SyncItem, SyncNotice, SyncPreview, SyncReport, SyncRow,
-    Timestamp,
+    HighlightColor, HighlightVersion, LeftOutKind, LeftOutRow, LibraryId, ReadingStatus,
+    SyncAction, SyncChoices, SyncCounts, SyncDirection, SyncField, SyncItem, SyncNotice,
+    SyncPreview, SyncReport, SyncRow, Timestamp,
 };
 use ryn_device::Membership;
 use ryn_device::files::{FatFolders, FileFinder};
@@ -83,23 +85,28 @@ enum Action {
     RemoveFromLibrary {
         id: String,
     },
+    // `was` is the value of the library that the plan read ([`changed_after_review`]).
     LibraryStatus {
         state: ReadState,
         at: Timestamp,
+        was: Option<ReadingStatus>,
     },
     LibraryProgress {
         percent: u8,
         at: Timestamp,
         rest_estimate: Option<u64>,
+        was: (Option<f32>, Option<Timestamp>),
     },
     LibraryRating {
         /// In quarter stars.
         quarters: u8,
         at: Timestamp,
+        was: Option<u8>,
     },
     LibraryTimeSpent {
         seconds: u64,
         at: Timestamp,
+        was: Option<u64>,
     },
     /// The book goes into a library shelf (`on`) or leaves it.
     LibraryShelf {
@@ -1369,6 +1376,7 @@ impl BookPlanner<'_> {
                         SyncDirection::FromDevice => Action::LibraryStatus {
                             state: to,
                             at: device_time,
+                            was: state.status,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             read_status: Some(to.to_device()),
@@ -1396,6 +1404,7 @@ impl BookPlanner<'_> {
                             percent: to.percent,
                             at: to.last_read.unwrap_or(self.now),
                             rest_estimate: device_book.rest_estimate_seconds,
+                            was: (state.percent_read, state.last_read),
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             progress: Some((to.percent, to.last_read)),
@@ -1423,6 +1432,7 @@ impl BookPlanner<'_> {
                                 .and_then(|(_, at)| at)
                                 .or(device_book.last_read)
                                 .unwrap_or(self.now),
+                            was: state.rating,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             rating: Some(to),
@@ -1453,6 +1463,7 @@ impl BookPlanner<'_> {
                         SyncDirection::FromDevice => Action::LibraryTimeSpent {
                             seconds: to,
                             at: device_time,
+                            was: state.time_spent,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             time_spent_seconds: Some(to),
@@ -2129,11 +2140,16 @@ impl DeviceSync<'_> {
         // with one records itself after the write (`docs/devices/kobo.md`, "A sync that stops").
         let writes_device = !write.is_empty();
         ryn_host::with_store(self.host, library, |store| {
+            let mut states = HashMap::new();
+            for (row, action) in &chosen {
+                if changed_after_review(store, &mut states, row, action)? {
+                    return Err(ApiError::invalid(text!("core-sync-out-of-date")));
+                }
+            }
             let mut events = pending.housekeeping.clone();
             let captures = captured_events(self.host, store, &pending.captures, &places)?;
             report.contexts_captured += captures.len() as u32;
             events.extend(captures);
-            let mut states = HashMap::new();
             let mut shelves = HashMap::new();
             for (row, action) in &chosen {
                 let found = library_events(
@@ -2274,6 +2290,56 @@ pub fn finish_stopped_writes_at_start(paths: &crate::config::Paths) {
     }
 }
 
+/// True if the library has another value than the review showed for this row, and the apply
+/// of the row would replace or delete it: the user changed a highlight or a reading value
+/// while the review was open, for example on a paired computer. The user approved the
+/// change of the value that the row showed, so the apply is out of date and writes nothing.
+/// A highlight that is gone has nothing to lose. A shelf row and a word row say all that
+/// they change: the book on the shelf, and the word.
+fn changed_after_review(
+    store: &Store,
+    states: &mut HashMap<BookId, ryn_store::ReadingState>,
+    row: &SyncRow,
+    action: &Action,
+) -> ApiResult<bool> {
+    let highlight = |id: &str| -> ApiResult<bool> {
+        let (SyncItem::AddHighlight { version: shown, .. }
+        | SyncItem::UpdateHighlight { from: shown, .. }
+        | SyncItem::TargetOnlyHighlight { version: shown, .. }) = &row.item
+        else {
+            return Ok(false);
+        };
+        let current = store
+            .cache()
+            .annotation(row.book, id)
+            .map_err(store_error)?;
+        Ok(current.is_some_and(|a| version(&a.note, a.color) != *shown))
+    };
+    match action {
+        Action::AddToLibrary { annotation, .. } | Action::UpdateInLibrary { annotation, .. } => {
+            highlight(&annotation.id)
+        }
+        Action::RemoveFromLibrary { id } => highlight(id),
+        Action::LibraryStatus { was, .. } => Ok(state_of(store, states, row.book)?.status != *was),
+        Action::LibraryProgress { was, .. } => {
+            let state = state_of(store, states, row.book)?;
+            Ok((state.percent_read, state.last_read) != *was)
+        }
+        Action::LibraryRating { was, .. } => Ok(state_of(store, states, row.book)?.rating != *was),
+        Action::LibraryTimeSpent { was, .. } => {
+            Ok(state_of(store, states, row.book)?.time_spent != *was)
+        }
+        Action::LibraryShelf { .. }
+        | Action::Insert(_)
+        | Action::UpdateOnDevice(_)
+        | Action::DeleteOnDevice(_)
+        | Action::DeviceValues(_)
+        | Action::CollectionAdd(_)
+        | Action::CollectionRemove(_)
+        | Action::Word(_) => Ok(false),
+    }
+}
+
 /// The records of the library for the row `action` of `book`. `states` holds the reading
 /// state of each book with the records of the rows before this one: all rows go in one
 /// append, and a later row (a rating after a finished read) reads the state as the rows
@@ -2341,7 +2407,7 @@ fn library_events(
                 id: id.clone(),
             }]
         }
-        Action::LibraryStatus { state, at } => {
+        Action::LibraryStatus { state, at, .. } => {
             report.values_set += 1;
             let current = &*state_of(store, states, book)?;
             reading::status_events(book, current, Some(state.to_library()), *at)
@@ -2350,6 +2416,7 @@ fn library_events(
             percent,
             at,
             rest_estimate,
+            ..
         } => {
             report.values_set += 1;
             let mut events = vec![Event::ProgressRecorded {
@@ -2367,13 +2434,13 @@ fn library_events(
             }
             events
         }
-        Action::LibraryRating { quarters, at } => {
+        Action::LibraryRating { quarters, at, .. } => {
             report.values_set += 1;
             // After the status row: a finished read takes the rating of the device.
             let current = &*state_of(store, states, book)?;
             reading::rating_events(book, current, Some(*quarters), *at)?
         }
-        Action::LibraryTimeSpent { seconds, at } => {
+        Action::LibraryTimeSpent { seconds, at, .. } => {
             report.values_set += 1;
             vec![Event::TimeSpentRecorded {
                 book,
