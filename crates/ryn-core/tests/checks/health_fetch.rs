@@ -276,6 +276,68 @@ fn a_field_that_got_a_value_since_the_run_keeps_it() {
     );
 }
 
+/// A found cover whose file is gone (a clean-up of the cache) is left out: "Save" stores the
+/// other ticked fields of its book, and each ticked field of the other books.
+#[test]
+fn applying_the_review_saves_the_other_fields_and_books_when_one_cover_file_is_gone() {
+    let env = Env::new();
+    let l = library(&env);
+    // The unknown book gets a cover of its own: the found covers are files named by their content.
+    let edition = serde_json::json!({
+        "key": "/books/OL3M",
+        "isbn_13": [UNKNOWN_ISBN],
+        "covers": [9],
+    });
+    env.http.on(
+        Method::Get,
+        &format!("https://openlibrary.org/isbn/{UNKNOWN_ISBN}.json"),
+        Response::ok(edition.to_string()),
+    );
+    env.http.on(
+        Method::Get,
+        "https://covers.openlibrary.org/b/id/9.jpg",
+        Response::ok(jpeg(500, 750)),
+    );
+    let job = env
+        .core
+        .start_health_fetch(&l.lib, Check::MissingDetails)
+        .unwrap();
+    finished(&env, job.id);
+    let found = env.core.found_details(job.id).unwrap();
+    let cover_of = |book: BookId| {
+        let change = found.changes.iter().find(|c| c.book == book).unwrap();
+        change
+            .fields
+            .iter()
+            .find_map(|f| match &f.value {
+                FoundValue::Cover { file, .. } => Some(file.clone()),
+                _ => None,
+            })
+            .expect("a found cover")
+    };
+    assert_ne!(cover_of(l.emma), cover_of(l.unknown));
+    std::fs::remove_file(cover_of(l.emma)).unwrap();
+
+    let picks = [
+        (l.emma, DetailField::Cover),
+        (l.emma, DetailField::Description),
+        (l.unknown, DetailField::Cover),
+    ]
+    .map(|(book, field)| FieldPick { book, field });
+    let stored = env.core.apply_found_details(job.id, &picks).unwrap();
+
+    assert_eq!(stored, 2, "the description of Emma and the other cover");
+    let emma = env.core.book(&l.lib, l.emma).unwrap();
+    assert_eq!(
+        emma.description.as_deref(),
+        Some("<p>Matchmaking in Highbury.</p>")
+    );
+    assert_eq!(emma.row.cover_path, None, "its found cover is gone");
+    let other = env.core.book(&l.lib, l.unknown).unwrap();
+    let cover = other.row.cover_path.expect("the found cover");
+    assert_eq!(image::image_dimensions(&cover).unwrap(), (500, 750));
+}
+
 #[test]
 fn the_bulk_fetch_of_small_cover_takes_the_books_of_its_findings_that_are_not_ignored() {
     let env = Env::new();

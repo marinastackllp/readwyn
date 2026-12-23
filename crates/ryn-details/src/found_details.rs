@@ -27,7 +27,7 @@ use ryn_api::{
 };
 use ryn_store::{Event, Store};
 
-use crate::better_covers::{self, Paced, Stay, keep_found};
+use crate::better_covers::{self, Paced, Stay, keep_found, read_found};
 use crate::jobs::{Slot, Work};
 use crate::{DetailsHost, StoreLock, append, details, fetch_errors, lock_store, store_error};
 
@@ -240,13 +240,15 @@ fn run(
 }
 
 /// The found cover of `change`, checked: the bytes of its file in the cache folder, with
-/// the origin of its source. A change without a found cover gives `None`. This reads and
-/// decodes the file, so it runs without the library lock.
+/// the origin of its source. A change without a found cover, or whose file is gone
+/// ([`read_found`]), gives `None`. This reads and decodes the file, so it runs without the
+/// library lock.
 fn found_cover(change: &DetailsChange) -> ApiResult<Option<CoverImage>> {
     for found in &change.fields {
         if let (FoundValue::Cover { file, .. }, DetailField::Cover) = (&found.value, found.field) {
-            // A found cover is in the cache folder: a fault of the disk gives its message.
-            let bytes = std::fs::read(file).map_err(|e| crate::config::io_error(file, e))?;
+            let Some(bytes) = read_found(file)? else {
+                return Ok(None);
+            };
             let image = ryn_covers::checked_image(&bytes)?;
             return Ok(Some(CoverImage {
                 origin: CoverOrigin::Fetched(found.source.clone()),
@@ -377,7 +379,8 @@ impl dyn DetailsHost + '_ {
     }
 
     /// Stores the ticked fields of the run, in one write. A field that got a value since
-    /// the run keeps it; a book removed since the run is left out.
+    /// the run keeps it; a book removed since the run is left out, and so is a cover whose
+    /// file is gone.
     pub fn apply_found_details_of(&self, job: JobId, picks: &[FieldPick]) -> ApiResult<u32> {
         let run = self.details_run(job)?;
         let running = self
@@ -433,8 +436,8 @@ impl dyn DetailsHost + '_ {
                 let Some(row) = rows.get(&change.book.0) else {
                     continue;
                 };
-                // A cover that got missing only after the covers were stored has no blob: it
-                // stays out of this write.
+                // A cover whose file is gone, or that got missing only after the covers were
+                // stored, has no blob: it stays out of this write.
                 let cover = covers.get(&change.book).cloned();
                 let fields: Vec<DetailField> = fields
                     .iter()

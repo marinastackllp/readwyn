@@ -335,14 +335,13 @@ Device → Readwyn also stores, for each highlight, its anchor, its context, its
 
 - The sync finds the highlight in the book's KEPUB on the device, at the `koboSpan` position and offsets of the `Bookmark` row. The text at that position must equal the highlight text exactly, else the highlight gets none of these.
 - The anchor is the position of the highlight in the library's EPUB, in the canonical text of the chapter, which is the same for an EPUB and for its KEPUB. If the two chapters differ, the offsets carry over only through the text that both share at their start or at their end. The EPUB's text at the anchor must equal the highlight text, or the highlight has no anchor. `docs/storage.md`, "Highlight anchors", gives the fields and the placement rules.
-- `Annotation::is_unplaced` (`crates/ryn-api/src/notebook.rs`) gives an unplaced highlight. A sync Device → Readwyn captures again each stored highlight of the device whose capture has no location, and writes its new context, anchor, and location, if the sync does not change that highlight otherwise (the comments of `BookPlanner::plan` and `captured_events`, `crates/ryn-device-sync/src/device_sync.rs`).
+- `Annotation::is_unplaced` (`crates/ryn-api/src/notebook.rs`) gives an unplaced highlight. A sync Device → Readwyn captures again each stored highlight of the device whose capture has no location, and writes its new context, anchor, and location, if the sync does not change that highlight otherwise (the comments of `BookPlanner::plan`, `captured_events`, and `StoredCapture`, `crates/ryn-device-sync/src/device_sync.rs`).
 - The context is the paragraph before, the paragraph of the highlight, and the paragraph after, with the footnotes that it cites (`NotebookContext.dc.html`).
 - The page is the printed page from the page list of the book, else an estimate from the page count, else a percentage (`crates/ryn-formats/src/booktext.rs`; `crates/ryn-view/src/book/highlights.rs`, `ReaderLayoutPages`).
-- The comment on the captures in `BookPlanner::plan` and the doc comment of `StoredCapture` (`crates/ryn-device-sync/src/device_sync.rs`) give the highlights that a sync captures, and the apply of a capture.
 
 ### The Notebook and the Highlights tab
 
-The Highlights tab of the book screen and the Notebook show the highlights in reading order, grouped by chapter, each with its page (`Notebook.dc.html`, `BookHighlights.dc.html`). The Notebook has the views "Highlights" and "My Words" (row 17), a search, the books with highlights at the left, and the highlights of one book at the right. Both have colour chips, "Copy all", and "Export". `crates/ryn-ui/src/notebook/screen.rs`, `crates/ryn-ui/src/book/highlights.rs`, `crates/ryn-view/src/book/highlights.rs`, and `crates/ryn-view/src/notebook/state.rs` give the parts.
+The Highlights tab of the book screen and the Notebook show the highlights in reading order, grouped by chapter, each with its page (`Notebook.dc.html`, `BookHighlights.dc.html`). The Notebook has the views "Highlights" and "My Words" (row 17), a search, the books with highlights at the left, and the highlights of one book at the right. Both have colour chips, "Copy all", and "Export".
 
 A highlight that has no anchor, no page, and no context is not in this copy of the book (another edition). It shows last, under "Not found in this copy", without "Show context" and "Show in book". "Copy all" and "Export" also put it last.
 
@@ -351,8 +350,8 @@ A highlight that has no anchor, no page, and no context is not in this copy of t
 Under the pointer, a highlight shows "Copy", "Add note" (or "Edit note"), the colour, "Show context", "Show in book", and Delete (`BookHighlightsColour.dc.html`, `NotebookEdit.dc.html`, `NotebookContext.dc.html`).
 
 - "Add note" and a click on a note open the note editor in place. Return saves, Shift+Return starts a new line, an empty note removes the note, and "Cancel" keeps the note as it was (`crates/ryn-ui/src/book/actions.rs`, `carry_items`, `cancel_annotation_edit`).
-- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`).
-- A note, a colour, or a delete that the user makes in the reader shows in the Notebook when the reader closes.
+- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`). A toast of a failed Undo keeps "Undo".
+- A note, a colour, or a delete made in the reader shows in the Notebook when the reader closes.
 
 ### Search and export
 

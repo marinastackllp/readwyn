@@ -990,18 +990,27 @@ impl LibraryWindow {
         self.open_in_notebook(book, window, cx);
     }
 
+    /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
+    /// the toast says why and keeps Undo, as the toast of the reader does.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
         let Some(undo) = self.state.book.take_undo() else {
             return;
         };
         self.dismiss_message(cx);
-        self.call(
+        let restore = undo.clone();
+        self.call_result(
             Some(ryn_text::text!("book-restoring-highlight")),
             cx,
             move |backend| {
-                ryn_view::book::actions::undo_delete(backend, &undo.target, &undo.annotation)
+                ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
             },
-            |view, (), cx| view.reload_annotations(cx),
+            move |view, result, cx| match result {
+                Ok(()) => view.reload_annotations(cx),
+                Err(error) => {
+                    view.error(error.message, cx);
+                    view.state.book.offer_undo(undo, view.desk.message_seq);
+                }
+            },
         );
     }
 
