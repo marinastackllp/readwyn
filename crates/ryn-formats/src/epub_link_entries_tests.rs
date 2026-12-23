@@ -66,7 +66,7 @@ fn the_text_of_a_book_holds_no_target_of_a_link() {
 fn the_cover_is_no_link() {
     let file = file_of(&linked_book());
     let mut book = Book::open(file.path()).unwrap();
-    assert!(book.cover().is_none());
+    assert!(book.cover().unwrap().is_none());
 }
 
 #[test]

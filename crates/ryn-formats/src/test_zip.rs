@@ -1,4 +1,5 @@
-use std::io::Write;
+use std::io::{Cursor, Error, Read, Result, Seek, SeekFrom, Write};
+use std::ops::Range;
 
 pub const CONTAINER: &[u8] = b"<container><rootfiles><rootfile full-path=\"OPS/content.opf\" \
       media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
@@ -58,4 +59,26 @@ pub fn set_declared_size(bytes: &mut [u8], name: &str, size: u32) {
         found, 2,
         "the local header and the central entry of the name"
     );
+}
+
+pub struct FailingRange {
+    pub bytes: Cursor<Vec<u8>>,
+    pub range: Range<u64>,
+    pub faults: usize,
+}
+
+impl Read for FailingRange {
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
+        if self.faults > 0 && self.range.contains(&self.bytes.position()) {
+            self.faults -= 1;
+            return Err(Error::from_raw_os_error(5));
+        }
+        self.bytes.read(buf)
+    }
+}
+
+impl Seek for FailingRange {
+    fn seek(&mut self, to: SeekFrom) -> Result<u64> {
+        self.bytes.seek(to)
+    }
 }
