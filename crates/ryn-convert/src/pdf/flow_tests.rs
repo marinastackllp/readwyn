@@ -19,7 +19,8 @@ fn line(text: &str, x0: f64, x1: f64, baseline: f64, size: f64) -> Line {
             face: Arc::new(FontFace::default()),
             script: Script::Normal,
             space_before: false,
-            link: None,
+            starts: Vec::new(),
+            links: Vec::new(),
         }],
         column: 0,
         column_x0: 0.0,
@@ -459,4 +460,290 @@ fn large_page_numbers_go() {
     // The number of the chapter at the top of each page.
     let pages = numbered_pages(&[("3", 14.0, "7"), ("3", 14.0, "8"), ("3", 14.0, "9")]);
     assert_eq!(left_texts(pages), [["the end"]; 3]);
+}
+
+#[test]
+fn chinese_and_japanese_lines_join_without_a_space() {
+    for (lines, joined) in [
+        (
+            ["他生活在中华人民共", "和国的首都"],
+            "他生活在中华人民共和国的首都",
+        ),
+        (["東京に行きまし", "た。"], "東京に行きました。"),
+        (["他说：“你好。”", "然后走了"], "他说：“你好。”然后走了"),
+        (["他想了想……", "“走吧”"], "他想了想……“走吧”"),
+        (["他是约翰·", "史密斯先生"], "他是约翰·史密斯先生"),
+        (["나는 학교에", "갔다"], "나는 학교에 갔다"),
+        (["the word “home”", "家 is"], "the word “home” 家 is"),
+        (["他在 Berlin", "工作"], "他在 Berlin 工作"),
+    ] {
+        assert_eq!(paragraph(&lines), joined);
+    }
+}
+
+/// The text of a book of these pages, each with 20 full lines, of which the last (the
+/// first) line is the given one, and the marks of its page numbers.
+fn text_over_pages(pages: &[(&str, &str, &[&str])]) -> String {
+    let markers: Vec<Vec<String>> = pages
+        .iter()
+        .map(|(_, _, marks)| marks.iter().map(|m| (*m).to_owned()).collect())
+        .collect();
+    let pages = pages
+        .iter()
+        .enumerate()
+        .map(|(p, (first, last, _))| {
+            let mut page = text_page(last);
+            page[0].pieces[0].text = (*first).into();
+            for line in &mut page {
+                line.page = p;
+            }
+            page
+        })
+        .collect();
+    let blocks = blocks(pages, &[], &markers, 10.0);
+    assert_eq!(blocks.len(), 1);
+    let runs = runs(&blocks[0], &dictionary(&blocks));
+    runs.into_iter().map(|run| run.text).collect()
+}
+
+#[test]
+fn a_page_number_in_brackets_stands_after_a_word_split_over_the_pages() {
+    for (last, first, joined) in [
+        (
+            "it was a beauti-",
+            "ful day",
+            "it was a beautiful [15] day ",
+        ),
+        (
+            "the war of 1914–",
+            "1918 was",
+            "the war of 1914–1918 [15] was ",
+        ),
+        ("it was a beauti-", "ful", "it was a beautiful [15] "),
+        ("it was a nice", "day", "it was a nice [15] day "),
+        ("and he came –", "he went", "and he came – [15] he went "),
+    ] {
+        let text = text_over_pages(&[("a", last, &["[15]"]), (first, "end", &[])]);
+        assert!(text.contains(joined), "{text}");
+    }
+    let text = text_over_pages(&[
+        ("a", "a beauti-", &["[15]", "[16]"]),
+        ("ful day", "the end-", &["[17]"]),
+    ]);
+    assert!(text.contains("a beautiful [15] [16] day "), "{text}");
+    assert!(text.ends_with("the end- [17]"), "{text}");
+}
+
+#[test]
+fn a_link_keeps_its_words_beside_a_page_number_in_brackets() {
+    let mut pages = vec![text_page("a beauti-"), text_page("the end")];
+    for line in &mut pages[1] {
+        line.page = 1;
+    }
+    let piece = &mut pages[1][0].pieces[0];
+    piece.text = "ful day at sea".into();
+    piece.links = vec![(0..3, 1), (4..10, 2)];
+    let blocks = blocks(pages, &[], &[vec!["[15]".to_owned()]], 10.0);
+    let runs = runs(&blocks[0], &dictionary(&blocks));
+    let linked: Vec<(&str, usize)> = runs
+        .iter()
+        .filter_map(|run| Some((run.text.as_str(), run.link?)))
+        .collect();
+    assert_eq!(linked, [("ful", 1), ("day at", 2)]);
+}
+
+#[test]
+fn the_page_numbers_of_a_page_without_text_keep_their_order() {
+    let mut pages = vec![text_page("a beauti-"), Vec::new(), text_page("the end")];
+    pages[2][0].pieces[0].text = "ful day".into();
+    for line in &mut pages[2] {
+        line.page = 2;
+    }
+    let markers = ["[15]", "[16]", "[17]"].map(|m| vec![m.to_owned()]);
+    let blocks = blocks(pages, &[], &markers, 10.0);
+    let dictionary = dictionary(&blocks);
+    let runs = blocks.iter().flat_map(|b| runs(b, &dictionary));
+    let text: String = runs.map(|run| run.text).collect();
+    assert!(text.contains("a beautiful [15] [16] day "), "{text}");
+    assert!(text.ends_with("the end [17]"), "{text}");
+}
+
+#[test]
+fn the_only_text_of_a_page_is_no_running_header() {
+    let sentences = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight",
+    ]
+    .map(|n| format!("Here sat animal number {n}."));
+    // Pages with one sentence and a page number.
+    let page = |n: usize, text: &str| {
+        vec![
+            line(text, 50.0, 350.0, 100.0, 14.0),
+            line(&n.to_string(), 195.0, 205.0, 580.0, 9.0),
+        ]
+    };
+    let pages = sentences.iter().zip(1..).map(|(s, n)| page(n, s)).collect();
+    assert_eq!(left_texts(pages), sentences.each_ref().map(|s| [s.clone()]));
+    // Pages with a sentence at the top and at the bottom.
+    let pages = sentences
+        .iter()
+        .map(|s| {
+            vec![
+                line(s, 50.0, 350.0, 50.0, 14.0),
+                line(&format!("{s} It ran."), 50.0, 350.0, 500.0, 14.0),
+            ]
+        })
+        .collect();
+    let both = sentences
+        .each_ref()
+        .map(|s| [s.clone(), format!("{s} It ran.")]);
+    assert_eq!(left_texts(pages), both);
+}
+
+#[test]
+fn a_running_header_that_differs_on_each_page_goes() {
+    let titles = ["aa", "bb", "ee", "ff", "gg", "hh"];
+    let mut pages: Vec<Vec<Line>> = titles
+        .iter()
+        .map(|title| {
+            let mut page = text_page("the end");
+            page.insert(0, line(title, 50.0, 150.0, 60.0, 10.0));
+            page
+        })
+        .collect();
+    let mut left = vec![vec!["the end".to_owned()]; 6];
+    // Pages with a plate: the header and a caption.
+    for title in ["jj", "kk", "nn", "oo", "pp", "qq", "rr", "ss", "tt", "uu"] {
+        pages.push(vec![
+            line(title, 50.0, 150.0, 60.0, 10.0),
+            line("The caption of a plate.", 50.0, 250.0, 400.0, 10.0),
+        ]);
+        left.push(vec!["The caption of a plate.".to_owned()]);
+    }
+    assert_eq!(left_texts(pages), left);
+}
+
+/// The text of a book whose pages have these numbers in the left margin, or in the right
+/// one after a ">", one at every second line.
+fn text_beside_numbers(pages: &[&[&str]]) -> String {
+    let pages = pages
+        .iter()
+        .enumerate()
+        .map(|(p, numbers)| {
+            let mut page = text_page("the end");
+            for line in &mut page {
+                line.page = p;
+            }
+            for (line, number) in page.iter_mut().step_by(2).zip(*numbers) {
+                let mut piece = line.pieces[0].clone();
+                if let Some(number) = number.strip_prefix('>') {
+                    piece.text = number.into();
+                    piece.space_before = true;
+                    (piece.x0, piece.x1) = (360.0, 380.0);
+                    line.pieces.push(piece);
+                    line.x1 = 380.0;
+                } else {
+                    piece.text = (*number).into();
+                    (piece.x0, piece.x1) = (20.0, 40.0);
+                    line.pieces[0].space_before = true;
+                    line.pieces.insert(0, piece);
+                    line.x0 = 20.0;
+                }
+            }
+            page
+        })
+        .collect();
+    let blocks = blocks(pages, &[], &[], 10.0);
+    let texts = blocks.iter().flat_map(|b| b.lines.iter().map(Line::text));
+    texts.collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn only_page_numbers_go_from_the_margin() {
+    let pages: [&[&[&str]]; 3] = [
+        &[&["[12]"], &[">[13]"], &[], &[], &["[14]", ">[15]"]],
+        &[&["12"], &[">13"], &["14"]],
+        &[&[">[xi]"], &[">[xii]"]],
+    ];
+    for pages in pages {
+        let text = text_beside_numbers(pages);
+        assert!(
+            !text.contains(|c: char| c == '[' || c.is_numeric()),
+            "{text}"
+        );
+    }
+    let lists: [&[&[&str]]; 5] = [
+        &[&["[1]", "[2]", "[3]"], &["[4]", "[5]"]],
+        &[&["[12]", "[13]"]],
+        &[&["1."], &["2."], &["3."]],
+        &[&["(1)", "(2)"], &["(3)"]],
+        &[
+            &["[1]", "[2]", "[3]", "[4]"],
+            &["[5]", "[6]", "[7]", "[8]"],
+            &["[9]"],
+        ],
+    ];
+    for pages in lists {
+        let text = text_beside_numbers(pages);
+        for number in pages.iter().copied().flatten() {
+            assert!(text.contains(&format!("{number} text")), "{number}: {text}");
+        }
+    }
+}
+
+#[test]
+fn a_compound_that_breaks_at_a_later_hyphen_keeps_it() {
+    let dict = Dictionary(vec![HashSet::from(["mother-in-law".to_owned()])]);
+    assert_eq!(
+        join_hyphen("his mother-in-", "law, came", &dict).as_deref(),
+        Some("his mother-in-")
+    );
+    let dict = Dictionary(vec![["day-to-day", "today"].map(str::to_owned).into()]);
+    assert_eq!(
+        join_hyphen("his day-to-", "day life", &dict).as_deref(),
+        Some("his day-to-")
+    );
+    for (lines, joined) in [
+        (
+            ["the state of the art in a state-of-", "the-art house"],
+            "the state of the art in a state-of-the-art house",
+        ),
+        (
+            ["a jack-in-the-box is a jack-", "in-the-box always"],
+            "a jack-in-the-box is a jack-in-the-box always",
+        ),
+        // The last part is the first half of a split word.
+        (
+            ["with confidence and self-confi-", "dence he went"],
+            "with confidence and self-confidence he went",
+        ),
+        (
+            ["a man of great self-confi-", "dence he was"],
+            "a man of great self-confidence he was",
+        ),
+        (
+            ["today he went day by day, his day-to-", "day to him"],
+            "today he went day by day, his day-to-day to him",
+        ),
+        (
+            ["he formed an informed man in a well-in-", "formed way"],
+            "he formed an informed man in a well-informed way",
+        ),
+        // One letter between two hyphens is no half of a split word.
+        (
+            ["une telle chose, demanda-t-", "elle encore"],
+            "une telle chose, demanda-t-elle encore",
+        ),
+        (["he sat vis-a-", "vis to her"], "he sat vis-a-vis to her"),
+        (
+            ["il se demanda-", "t-il encore"],
+            "il se demanda-t-il encore",
+        ),
+        // Two hyphens are a dash.
+        (
+            ["he left with me and came--with-", "out me"],
+            "he left with me and came--without me",
+        ),
+    ] {
+        assert_eq!(paragraph(&lines), joined);
+    }
 }

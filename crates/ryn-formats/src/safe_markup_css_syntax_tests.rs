@@ -109,3 +109,29 @@ fn a_cut_url_leaves_no_new_url_behind() {
         assert!(matches!(again, Cow::Borrowed(_)), "{out:?} gives {again:?}");
     }
 }
+
+#[test]
+fn each_value_of_an_animation_is_read_alone() {
+    let hidden = "<animate attributeName=\"fill\" values=\"'x;url(http://zoo.invalid/x.png);y'\"/>";
+    assert_eq!(
+        clean_document(hidden, "a.svg"),
+        "<animate attributeName=\"fill\"/>"
+    );
+    let safe = "<animate attributeName=\"fill\" values=\"red; url(#a);blue\"/>";
+    assert_eq!(clean_document(safe, "a.svg"), safe);
+}
+
+#[test]
+fn an_image_set_takes_no_url_from_another_place() {
+    for css in [
+        "p{--a:\"http://zoo.invalid/x.png\";background:image-set(var(--a) 1x)}",
+        "p{--a:\"http://zoo.invalid/x.png\";background:-webkit-image-set(\"b.png\" 1x, V\\61r(--a) 2x)}",
+        "p{background:image-set(attr(data-a) 1x)}",
+        "@function --f(){result:\"http://zoo.invalid/x.png\"}p{background:image-set(--f() 1x)}",
+    ] {
+        let out = clean_css(css, "a.css");
+        assert!(!out.contains("image-set"), "{css:?} gives {out:?}");
+    }
+    let safe = "p{--a:\"/\";--b:url(b.png);background:var(--b);color:var(--c)}q{background:image-set(\"b.png\" 1x)}";
+    assert_eq!(clean_css(safe, "a.css"), safe);
+}

@@ -273,7 +273,7 @@ pub fn book_text(text: &str, tag: &str) -> String {
 
 /// The marks of bold of a plain text, "=" at the start and at the end of words
 /// ("=Российская Федерация="): espeak-ng reads them as "equals". "=" between two spaces
-/// or inside a word ("2 = 2", "a=b") stays.
+/// or inside a word or a formula ("2 = 2", "a=b", "f(x)=-1") stays.
 fn bold_marks(text: &str) -> String {
     if !text.contains('=') {
         return text.to_owned();
@@ -281,21 +281,43 @@ fn bold_marks(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
     let edge = |c: Option<&char>| c.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation());
-    chars
-        .iter()
-        .enumerate()
-        .filter(|&(i, &c)| {
-            let before = i.checked_sub(1).and_then(|b| chars.get(b));
-            let after = chars.get(i + 1);
-            // A closing mark can follow the stop of its text ("скота.= Как").
-            let end = |c: Option<&char>| {
-                c.is_some_and(|c| word(Some(c)) || matches!(c, '.' | '!' | '?' | '…' | '»' | ')'))
-            };
-            let mark = c == '=' && ((edge(before) && word(after)) || (end(before) && edge(after)));
-            !mark
+    let starts = |before: &[char]| {
+        before
+            .last()
+            .is_none_or(|c| c.is_whitespace() || "([{«“„".contains(*c))
+            || before.ends_with(&['-', '-'])
+    };
+    let ends = |after: &[char]| {
+        after.first().is_none_or(|c| {
+            c.is_whitespace() || (".,;:!?)]}\"'»”_".contains(*c) && !word(after.get(1)))
         })
-        .map(|(_, &c)| c)
-        .collect()
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut open = false;
+    for (i, &c) in chars.iter().enumerate() {
+        let (before, after) = (&chars[..i], &chars[i + 1..]);
+        if c == '=' {
+            let opens = word(after.first())
+                && match before {
+                    [rest @ .., '"' | '\'' | '_'] => starts(rest),
+                    _ => starts(before),
+                };
+            // A closing mark can follow the stop of its text ("скота.= Как"). Its opening
+            // mark can be in the sentence before, which `text` does not have.
+            let closes = before.last().is_some_and(|c| {
+                (c.is_alphanumeric() || ".!?…»)".contains(*c))
+                    && (ends(after)
+                        || after.starts_with(&['-', '-'])
+                        || ((open || ".?…»".contains(*c)) && edge(after.first())))
+            });
+            if opens || closes {
+                open = opens;
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// The IPA of espeak-ng for a Russian `clause`, with two faults of espeak-ng 1.52
@@ -509,19 +531,28 @@ fn russian_words(text: &str) -> String {
         if has_latin
             && latin.chars().count() >= 2
             && let Some(value) = ryn_parse::roman::roman(&latin)
+            // "CD", "XL", and "DVI" are abbreviations; "LXX" and "MCMXVII" are not.
+            && (value < 40 || latin.len() > 3 || (latin.len() == 3 && value < 100))
         {
             out.push_str(&value.to_string());
             continue;
         }
         out.push_str(&word);
         // A note mark: one or two digits glued to a word in lower case, before a space, a
-        // mark, or the end.
-        if word.chars().last().is_some_and(char::is_lowercase) {
+        // mark, or the end. The digit of a Latin word ("mp3") or of a unit ("м2") is none.
+        let latin_word = word.chars().all(|c| c.is_ascii_alphabetic());
+        if word.chars().last().is_some_and(char::is_lowercase) && !latin_word {
             let mut end = i;
             while chars.get(end).is_some_and(char::is_ascii_digit) {
                 end += 1;
             }
-            if (1..=2).contains(&(end - i)) && chars.get(end).is_none_or(|c| !c.is_alphanumeric()) {
+            // Not UI text: the Russian units that have a square or a cube.
+            let unit = ["м", "км", "дм", "см", "мм", "с", "сек"].contains(&word.as_str())
+                && matches!(chars[i..end], ['2' | '3']);
+            if (1..=2).contains(&(end - i))
+                && !unit
+                && chars.get(end).is_none_or(|c| !c.is_alphanumeric())
+            {
                 i = end;
             }
         }
@@ -754,12 +785,19 @@ fn replace(
     out
 }
 
-/// English: "St." before a name is "Saint" ("at St. James's"); after a name it is the
-/// street ("Baker St."), as misaki reads it. The ligatures "œ" and "æ" are two letters
-/// ("Phœnicians", "Cæsar"): misaki drops them.
+/// English: "St." before a name is "Saint" ("at St. James's"); after a name it is "Street"
+/// ("Baker St.", "42nd St."), which espeak-ng reads as "saint". Between two names ("Augustine St.
+/// Clare") it stays. The ligatures "œ" and "æ" are two letters ("Cæsar"): misaki drops them.
 fn english(text: &str) -> String {
     // Not UI text: the letters of a ligature of English, which the voice reads.
     const LIGATURES: [(char, &str); 4] = [('œ', "oe"), ('Œ', "Oe"), ('æ', "ae"), ('Æ', "Ae")];
+    // Not UI text: English words that start a sentence and are no name of a saint.
+    const STARTERS: [&str; 48] = [
+        "A", "After", "All", "An", "And", "As", "At", "But", "By", "For", "From", "He", "Her",
+        "His", "How", "I", "If", "In", "It", "Its", "My", "No", "Now", "On", "Our", "She", "So",
+        "That", "The", "Their", "Then", "There", "These", "They", "This", "Those", "To", "We",
+        "What", "When", "Where", "While", "Who", "Why", "With", "Yes", "You", "Your",
+    ];
     let text = LIGATURES
         .iter()
         .fold(text.to_owned(), |text, (from, to)| text.replace(*from, to));
@@ -767,13 +805,35 @@ fn english(text: &str) -> String {
     let words = word_ranges(&chars);
     let mut changes = Vec::new();
     for (k, word) in words.iter().enumerate() {
-        let after_name = k.checked_sub(1).is_some_and(|j| {
-            chars[words[j].start].is_uppercase() && chars[words[j].end..word.start] == [' ']
-        });
-        let before_name = chars.get(word.end) == Some(&'.')
-            && chars.get(word.end + 1) == Some(&' ')
-            && chars.get(word.end + 2).is_some_and(|c| c.is_uppercase());
-        if chars[word.clone()] == ['S', 't'] && before_name && !after_name {
+        if chars[word.clone()] != ['S', 't'] {
+            continue;
+        }
+        let before = k
+            .checked_sub(1)
+            .map(|j| words[j].start)
+            .filter(|_| chars[words[k - 1].end..word.start] == [' ']);
+        let after_name = before.is_some_and(|b| chars[b].is_uppercase());
+        let after_number = before.is_some_and(|b| b > 0 && chars[b - 1].is_ascii_digit());
+        let dot = chars.get(word.end) == Some(&'.');
+        let rest = &chars[word.end + usize::from(dot)..];
+        let next = match rest {
+            [c, next @ ..] if c.is_whitespace() => next,
+            _ => rest,
+        };
+        let capital = next.first().is_some_and(|c| c.is_uppercase());
+        let next_word: String = next.iter().take_while(|c| c.is_alphabetic()).collect();
+        let sentence = dot && STARTERS.contains(&next_word.as_str());
+        let glued = rest
+            .first()
+            .is_some_and(|c| c.is_alphanumeric() || *c == '-');
+        if (after_name || after_number) && !glued && (!capital || sentence) {
+            let ends_sentence = sentence
+                || next
+                    .first()
+                    .is_none_or(|c| matches!(c, '"' | '\'' | '”' | '’' | '“' | '‘'));
+            // Not UI text: the word that the voice speaks for an abbreviation of English.
+            changes.push((k, "Street", usize::from(dot && !ends_sentence)));
+        } else if dot && rest.first() == Some(&' ') && capital && !after_name {
             // Not UI text: the word that the voice speaks for an abbreviation of English.
             changes.push((k, "Saint", 1));
         }
@@ -1488,8 +1548,25 @@ fn capitals(text: &str) -> String {
     let upper = |r: &std::ops::Range<usize>| {
         letters(r).count() >= 2 && letters(r).all(|c| c.is_uppercase()) && !numeral(r)
     };
-    // Two words in capitals in one sentence: no end of a sentence between them, except
-    // the full stop of a title ("MRS. BENNET").
+    // The text around `a` and `b`, up to a quotation mark, has no small letter ("“YES,
+    // SIR,” he said"): its commas are no marks of a list of abbreviations.
+    let quote = |i: usize| {
+        let letter = |i: Option<usize>| {
+            i.and_then(|i| chars.get(i))
+                .is_some_and(|c| c.is_alphabetic())
+        };
+        "\"“”„«»".contains(chars[i])
+            || ("'‘’".contains(chars[i]) && !(letter(i.checked_sub(1)) && letter(Some(i + 1))))
+    };
+    let all_capitals = |a: &std::ops::Range<usize>, b: &std::ops::Range<usize>| {
+        let start = (0..a.start).rev().find(|&i| quote(i)).unwrap_or(0);
+        let end = (b.end..chars.len())
+            .find(|&i| quote(i))
+            .unwrap_or(chars.len());
+        !chars[start..end].iter().any(|c| c.is_lowercase())
+    };
+    // Two words in capitals in one sentence: no end of a sentence and no mark of a list
+    // ("the US, UK") between them, except after a title ("MRS. BENNET").
     let title = |r: &std::ops::Range<usize>| {
         let word: String = chars[r.clone()].iter().collect::<String>().to_lowercase();
         matches!(word.as_str(), "mr" | "mrs" | "ms" | "dr" | "st")
@@ -1500,7 +1577,7 @@ fn capitals(text: &str) -> String {
             && (title(a)
                 || !chars[a.end..b.start]
                     .iter()
-                    .any(|c| matches!(c, '.' | '!' | '?')))
+                    .any(|c| ".!?/".contains(*c) || (",;&()–".contains(*c) && !all_capitals(a, b))))
     };
     let mut out = chars.clone();
     for (k, word) in words.iter().enumerate() {

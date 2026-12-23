@@ -786,23 +786,44 @@ impl Document {
         }
     }
 
+    fn filters<'d>(&'d self, dict: &'d Dict) -> Result<Vec<&'d [u8]>, FormatError> {
+        match self.get(dict, b"Filter") {
+            None => Ok(Vec::new()),
+            Some(Object::Name(name)) => Ok(vec![name.as_slice()]),
+            Some(Object::Array(items)) => Ok(items
+                .iter()
+                .filter_map(|item| self.resolve(item).as_name())
+                .collect()),
+            // Not UI text: an error of the reader of the file format, for developers.
+            Some(_) => Err(malformed("a stream filter is not a name")),
+        }
+    }
+
+    /// The first image filter of a stream, by its full name: the filter of
+    /// [`Decoded::image_filter`], without a decode of the data before it.
+    pub(super) fn image_filter(&self, dict: &Dict) -> Result<Option<&'static [u8]>, FormatError> {
+        Ok(self.filters(dict)?.into_iter().find_map(image_filter_name))
+    }
+
     /// Decodes the data of a stream. Supports FlateDecode, LZWDecode (both with
     /// predictors), ASCIIHexDecode, ASCII85Decode, and RunLengthDecode. An image filter
     /// (DCTDecode, JPXDecode, CCITTFaxDecode, JBIG2Decode) is an error here: see
     /// [`Document::decode_stream_parts`].
     pub fn decode_stream(&self, stream: &Stream) -> Result<Vec<u8>, FormatError> {
-        self.decode_stream_within(stream, MAX_STREAM_SIZE)
+        self.decode_stream_within(stream, MAX_STREAM_SIZE, &mut 0)
     }
 
     /// Decodes the data of a stream as [`Document::decode_stream`] does, with at most
     /// `limit` bytes (and at most [`MAX_STREAM_SIZE`]) of output over all filters of the
-    /// chain. For a stream of which the reader needs only a few bytes.
+    /// chain. For a stream of which the reader needs only a few bytes. `spent` is as in
+    /// [`Document::decode_chain_adding`].
     pub(super) fn decode_stream_within(
         &self,
         stream: &Stream,
         limit: u64,
+        spent: &mut u64,
     ) -> Result<Vec<u8>, FormatError> {
-        let decoded = self.decode_chain(stream, limit.min(MAX_STREAM_SIZE))?;
+        let decoded = self.decode_chain_adding(stream, limit, spent)?;
         match decoded.image_filter {
             None => Ok(decoded.data),
             Some((name, _)) => Err(FormatError::Unsupported(format!(
@@ -827,6 +848,20 @@ impl Document {
         self.decode_chain_counted(stream, limit, &mut 0)
     }
 
+    /// Decodes as [`Document::decode_chain`] does, with at most [`MAX_STREAM_SIZE`] bytes,
+    /// and adds the bytes that the filters gave to `spent`, also on an error.
+    pub(super) fn decode_chain_adding(
+        &self,
+        stream: &Stream,
+        limit: u64,
+        spent: &mut u64,
+    ) -> Result<Decoded, FormatError> {
+        let mut given = 0;
+        let decoded = self.decode_chain_counted(stream, limit.min(MAX_STREAM_SIZE), &mut given);
+        *spent = spent.saturating_add(given);
+        decoded
+    }
+
     /// Decodes as [`Document::decode_chain`] does. `spent` gets the bytes that the filters
     /// gave together, also on an error: a filter that stopped at its room gave all of it,
     /// so `spent` is then `limit`.
@@ -837,16 +872,7 @@ impl Document {
         spent: &mut u64,
     ) -> Result<Decoded, FormatError> {
         *spent = 0;
-        let filters: Vec<&[u8]> = match self.get(&stream.dict, b"Filter") {
-            None => Vec::new(),
-            Some(Object::Name(name)) => vec![name.as_slice()],
-            Some(Object::Array(items)) => items
-                .iter()
-                .filter_map(|item| self.resolve(item).as_name())
-                .collect(),
-            // Not UI text: an error of the reader of the file format, for developers.
-            Some(_) => return Err(malformed("a stream filter is not a name")),
-        };
+        let filters = self.filters(&stream.dict)?;
         let params: Vec<Option<&Dict>> = match self
             .get(&stream.dict, b"DecodeParms")
             .or_else(|| self.get(&stream.dict, b"DP"))
@@ -861,34 +887,32 @@ impl Document {
         for (index, filter) in filters.iter().enumerate() {
             let params = params.get(index).copied().flatten();
             let room = limit.saturating_sub(*spent);
+            // What the filter gave counts also if its predictor then fails.
+            let mut given = 0;
+            let predict = |out: Vec<u8>| {
+                given = u64::try_from(out.len()).unwrap_or(u64::MAX);
+                self.predict(params, out)
+            };
             let step = match *filter {
-                b"FlateDecode" | b"Fl" => {
-                    inflate(&data, room).and_then(|out| self.predict(params, out))
-                }
+                b"FlateDecode" | b"Fl" => inflate(&data, room).and_then(predict),
                 b"LZWDecode" | b"LZW" => {
                     let early = params
                         .and_then(|p| self.get(p, b"EarlyChange"))
                         .and_then(Object::as_int)
                         .unwrap_or(1);
-                    lzw_decode(&data, early != 0, room).and_then(|out| self.predict(params, out))
+                    lzw_decode(&data, early != 0, room).and_then(predict)
                 }
                 // The output is at most about half of the input; the check below counts it.
                 b"ASCIIHexDecode" | b"AHx" => Ok(ascii_hex_decode(&data)),
                 b"ASCII85Decode" | b"A85" => ascii85_decode(&data, room),
                 b"RunLengthDecode" | b"RL" => run_length_decode(&data, room),
-                b"DCTDecode" | b"DCT" | b"JPXDecode" | b"CCITTFaxDecode" | b"CCF"
-                | b"JBIG2Decode" => {
-                    let name: &[u8] = match *filter {
-                        b"DCT" => b"DCTDecode",
-                        b"CCF" => b"CCITTFaxDecode",
-                        other => other,
-                    };
-                    return Ok(Decoded {
-                        data,
-                        image_filter: Some((name.to_vec(), params.cloned())),
-                    });
-                }
                 other => {
+                    if let Some(name) = image_filter_name(other) {
+                        return Ok(Decoded {
+                            data,
+                            image_filter: Some((name.to_vec(), params.cloned())),
+                        });
+                    }
                     return Err(FormatError::Unsupported(format!(
                         // Not UI text: an error of the reader of the file format, for developers.
                         "PDF filter {}",
@@ -899,9 +923,11 @@ impl Document {
             data = match step {
                 Ok(out) => out,
                 Err(error) => {
-                    if is_too_large(&error) {
-                        *spent = limit;
-                    }
+                    *spent = if is_too_large(&error) {
+                        limit
+                    } else {
+                        spent.saturating_add(given)
+                    };
                     return Err(error);
                 }
             };
@@ -934,6 +960,17 @@ impl Document {
         let bits = int(b"BitsPerComponent", 8).clamp(1, 16) as usize;
         let columns = int(b"Columns", 1).clamp(1, 1 << 24) as usize;
         unpredict(predictor, colors, bits, columns, data)
+    }
+}
+
+/// The full name of an image filter; `None` for another filter.
+fn image_filter_name(filter: &[u8]) -> Option<&'static [u8]> {
+    match filter {
+        b"DCTDecode" | b"DCT" => Some(b"DCTDecode"),
+        b"JPXDecode" => Some(b"JPXDecode"),
+        b"CCITTFaxDecode" | b"CCF" => Some(b"CCITTFaxDecode"),
+        b"JBIG2Decode" => Some(b"JBIG2Decode"),
+        _ => None,
     }
 }
 

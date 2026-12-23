@@ -303,3 +303,212 @@ fn a_chapter_number_alone_at_the_top_of_a_page_is_a_heading() {
         assert!(!text.contains('7') && !text.contains("10"), "{text}");
     }
 }
+
+/// The labels of the table of contents of the navigation document, each with its depth.
+fn contents(epub: &[u8]) -> Vec<(usize, String)> {
+    let nav = String::from_utf8(read_zip(epub, "nav.xhtml")[0].1.clone()).unwrap();
+    let start = nav.find("epub:type=\"toc\"").expect("a table of contents");
+    let toc = &nav[start..start + nav[start..].find("</nav>").unwrap()];
+    let mut depth = 0;
+    let mut out = Vec::new();
+    for tag in toc.split('<') {
+        if tag.starts_with("ol") {
+            depth += 1;
+        } else if tag.starts_with("/ol") {
+            depth -= 1;
+        } else if tag.starts_with("a ") {
+            out.push((depth, tag.split_once('>').unwrap().1.to_owned()));
+        }
+    }
+    out
+}
+
+#[test]
+fn an_outline_entry_without_a_destination_keeps_its_place_above_its_children() {
+    let pages: Vec<String> = (1..=3)
+        .map(|n| {
+            line("F1", 20.0, 40.0, 520.0, &format!("Chapter {n}"))
+                + &body(&["The text of the chapter."], 480.0)
+        })
+        .collect();
+    let outline = "<< /First 31 0 R /Last 36 0 R >>\nendobj\n\
+        31 0 obj\n<< /Title (Part One) /Next 33 0 R /First 32 0 R /Dest [10 0 R /XYZ 0 540 0] >>\nendobj\n\
+        32 0 obj\n<< /Title (Chapter 1) /Dest [10 0 R /XYZ 0 540 0] >>\nendobj\n\
+        33 0 obj\n<< /Title (Part Two) /Next 36 0 R /First 34 0 R >>\nendobj\n\
+        34 0 obj\n<< /Title (Chapter 2) /Next 35 0 R /Dest [11 0 R /XYZ 0 540 0] >>\nendobj\n\
+        35 0 obj\n<< /Title (Chapter 3) /Dest [12 0 R /XYZ 0 540 0] >>\nendobj\n\
+        36 0 obj\n<< /Title (Nowhere) /First 37 0 R /Dest (missing) >>\nendobj\n\
+        37 0 obj\n<< /Title (Nowhere else) >>";
+    let conversion = convert(&pdf(&pages, &[], Some(outline))).unwrap();
+    let toc = contents(&conversion.epub);
+    let toc: Vec<(usize, &str)> = toc.iter().map(|(d, l)| (*d, l.as_str())).collect();
+    assert_eq!(
+        toc,
+        [
+            (1, "Part One"),
+            (2, "Chapter 1"),
+            (1, "Part Two"),
+            (2, "Chapter 2"),
+            (2, "Chapter 3"),
+        ]
+    );
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let text = &structure.inspection.text;
+    let part_two = structure.inspection.toc[2].1;
+    assert!(
+        text.chars()
+            .skip(part_two)
+            .collect::<String>()
+            .starts_with("Chapter 2"),
+        "{text}"
+    );
+}
+
+/// The address and the text of each link in the chapters of a converted PDF.
+fn web_links(epub: &[u8]) -> Vec<(String, String)> {
+    read_zip(epub, ".xhtml")
+        .iter()
+        .filter(|(name, _)| name.contains("part"))
+        .flat_map(|(_, data)| {
+            let chapter = std::str::from_utf8(data).unwrap();
+            chapter
+                .split("<a href=\"https://example.com/")
+                .skip(1)
+                .map(|rest| {
+                    let (address, rest) = rest.split_once("\">").unwrap();
+                    let text = rest.split_once("</a>").unwrap().0;
+                    (address.to_owned(), text.to_owned())
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[test]
+fn a_link_covers_only_the_words_under_its_rectangle() {
+    // Each character is 5 points wide. The lines start at x = 40.
+    let mut page = String::new();
+    let mut annots = String::new();
+    let mut expected = Vec::new();
+    let mut add = |y: f64, text: &str, operators: &str, links: &[(&str, f64, f64)]| {
+        page.push_str(&format!(
+            "BT /F1 10 Tf {operators} 40 {y} Td ({text}) Tj ET\n"
+        ));
+        for (linked, x0, x1) in links {
+            let address = expected.len().to_string();
+            annots.push_str(&format!(
+                "<< /Type /Annot /Subtype /Link /Rect [{x0} {} {x1} {}] \
+                 /A << /S /URI /URI (https://example.com/{address}) >> >> ",
+                y - 3.0,
+                y + 9.0
+            ));
+            expected.push((address, (*linked).to_owned()));
+        }
+    };
+    add(
+        520.0,
+        "See chapter one for the details of this method.",
+        "",
+        &[("chapter one", 60.0, 115.0)],
+    );
+    add(
+        480.0,
+        "Abbey, 23, 45, 67",
+        "",
+        &[
+            ("23", 75.0, 85.0),
+            ("45", 95.0, 105.0),
+            ("67", 115.0, 125.0),
+        ],
+    );
+    add(
+        440.0,
+        "It is in two notes [12,13].",
+        "",
+        &[("12", 140.0, 150.0), ("13", 155.0, 165.0)],
+    );
+    add(
+        400.0,
+        "Wide spaces stand apart",
+        "10 Tw",
+        &[("stand", 120.0, 145.0)],
+    );
+    // A rectangle with a border of 1 point, in a line of another font.
+    page.push_str(&line("F1", 10.0, 40.0, 360.0, "The"));
+    page.push_str(&line("F2", 10.0, 60.0, 360.0, "last chapter, too"));
+    annots.push_str(
+        "<< /Type /Annot /Subtype /Link /Rect [84 357 121 369] \
+         /A << /S /URI /URI (https://example.com/last) >> >>",
+    );
+    expected.push(("last".to_owned(), "<i>chapter</i>".to_owned()));
+    let conversion = convert(&pdf(&[page], &[&annots], None)).unwrap();
+    assert_eq!(web_links(&conversion.epub), expected);
+}
+
+/// The text of the book that the conversion of these pages gives.
+fn converted_text(pages: &[String]) -> String {
+    let conversion = convert(&pdf(pages, &[], None)).unwrap();
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    structure.inspection.text
+}
+
+#[test]
+fn a_book_with_one_sentence_on_each_page_keeps_its_text() {
+    let animals = ["cat", "dog", "cow", "hen", "fox", "owl", "bee", "ant"];
+    let sentences = animals.map(|animal| format!("Here we see the {animal} at home."));
+    let pages: Vec<String> = sentences
+        .iter()
+        .zip(1..)
+        .map(|(sentence, number)| {
+            line("F1", 14.0, 40.0, 500.0, sentence)
+                + &line("F1", 9.0, 180.0, 20.0, &number.to_string())
+        })
+        .collect();
+    let text = converted_text(&pages);
+    for sentence in &sentences {
+        assert!(text.contains(sentence), "{sentence}: {text}");
+    }
+}
+
+#[test]
+fn a_list_keeps_the_numbers_that_hang_left_of_its_text() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll";
+    for numbers in [["1.", "2.", "3.", "4."], ["[12]", "[13]", "[14]", "[15]"]] {
+        let mut page = String::new();
+        for (i, number) in (0u8..).zip(numbers) {
+            let top = 540.0 - 36.0 * f64::from(i);
+            page.push_str(&line("F2", 10.0, 36.0, top, number));
+            for k in 0..3u8 {
+                page.push_str(&line("F1", 10.0, 60.0, top - 12.0 * f64::from(k), full));
+            }
+        }
+        let text = converted_text(&[page]);
+        for number in numbers {
+            assert!(text.contains(&format!("{number} aaaa")), "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_chinese_heading_of_two_lines_has_no_space_in_the_table_of_contents() {
+    let full = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn";
+    let page = line("F2", 20.0, 40.0, 540.0, &"abcd".repeat(8))
+        + &line("F2", 20.0, 40.0, 516.0, "efg")
+        + &body(&[full; 12], 470.0);
+    let file = String::from_utf8_lossy(&pdf(&[page], &[], None)).replace(
+        "/Times-Italic /FirstChar 32 /LastChar 255",
+        "/Times-Italic /FirstChar 32 /LastChar 255 /ToUnicode 40 0 R",
+    );
+    // The letters "a" to "g" of the second font show 中华人民共和国.
+    let map = "1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar \
+               <61> <4E2D> <62> <534E> <63> <4EBA> <64> <6C11> <65> <5171> <66> <548C> \
+               <67> <56FD> endbfchar";
+    let map = format!(
+        "40 0 obj\n<< /Length {} >>\nstream\n{map}\nendstream\nendobj\ntrailer",
+        map.len()
+    );
+    let conversion = convert(file.replace("trailer", &map).as_bytes()).unwrap();
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    let toc = &structure.inspection.toc;
+    assert_eq!(toc[0].0, "中华人民".repeat(8) + "共和国");
+}

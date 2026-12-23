@@ -198,6 +198,30 @@ fn a_run_of_words_in_capitals_is_read_as_words() {
 }
 
 #[test]
+fn abbreviations_in_a_list_keep_their_capitals() {
+    for text in [
+        "Troops from the US, UK and France",
+        "the FBI, CIA and police",
+        "HIV/AIDS",
+        "the WHO (UN)",
+    ] {
+        assert_eq!(book_text(text, "en-US"), text);
+    }
+    assert_eq!(book_text("the US & UK", "en-US"), "the US and UK");
+    // A sentence or a quotation in capitals is no list.
+    assert_eq!(book_text("OH, GOD, HELP ME.", "en-US"), "Oh, God, Help Me.");
+    assert_eq!(
+        book_text("‘YES, SIR,’ he said to the FBI, CIA", "en-US"),
+        "‘Yes, Sir,’ he said to the FBI, CIA"
+    );
+    let p = for_kokoro("en-US").expect("phonemizer");
+    let s = p
+        .phonemes(&book_text("the US, UK and France", "en-US"))
+        .expect("phonemes");
+    assert!(s.contains("jˌuˈɛs"), "{s}");
+}
+
+#[test]
 fn a_word_in_capitals_with_an_apostrophe_is_one_word() {
     // A Child's History of England, Project Gutenberg #699: the title page.
     assert_eq!(
@@ -228,8 +252,34 @@ fn st_before_a_name_is_saint() {
         book_text("his presentation at St. James's had made him", "en-GB"),
         "his presentation at Saint James's had made him"
     );
-    let text = "He lived in Baker St. Then he left. Stop.";
-    assert_eq!(book_text(text, "en-GB"), text);
+    // Uncle Tom's Cabin, Project Gutenberg #203: a name before a saint is no street.
+    for text in ["Augustine St. Clare was rich.", "At St. James's"] {
+        assert!(!book_text(text, "en-GB").contains("Street"), "{text}");
+    }
+}
+
+#[test]
+fn st_after_the_name_of_a_street_is_street() {
+    for (text, spoken) in [
+        (
+            "He lived in Baker St. Then he left.",
+            "He lived in Baker Street. Then he left.",
+        ),
+        ("at 221 Baker St., London", "at 221 Baker Street, London"),
+        ("Baker St. is quiet.", "Baker Street is quiet."),
+        (
+            "on 42nd St. and in Wall St",
+            "on 42nd Street and in Wall Street",
+        ),
+        ("“I live in Baker St.”", "“I live in Baker Street.”"),
+    ] {
+        assert_eq!(book_text(text, "en-GB"), spoken);
+    }
+    let p = for_kokoro("en-GB").expect("phonemizer");
+    let s = p
+        .phonemes(&book_text("He lived in Baker St.", "en-GB"))
+        .expect("phonemes");
+    assert!(s.contains("stɹˈit") || s.contains("stɹˈiːt"), "{s}");
 }
 
 #[test]
@@ -620,6 +670,61 @@ fn the_bold_marks_of_a_plain_text_are_not_read() {
     assert_eq!(
         book_text("if =x= is 2 = 2 and a=b", "en-US"),
         "if x is 2 = 2 and a=b"
+    );
+}
+
+#[test]
+fn the_equals_sign_of_a_formula_stays() {
+    for text in [
+        "If f(x)=2 then x=-1.",
+        "y=(a+b), z=[1], y'=2",
+        "x >=5 and x=.5",
+        "a=\"b\"",
+    ] {
+        assert_eq!(book_text(text, "en-GB"), text);
+    }
+    assert_eq!(
+        book_text("(=Alma=), \"=Alma=\" and =Alma=--a soul", "en-GB"),
+        "(Alma), \"Alma\" and Alma--a soul"
+    );
+    // The opening mark is in the sentence before.
+    assert_eq!(
+        book_text("Subject and Predicate.=--Every one", "en-GB"),
+        "Subject and Predicate.--Every one"
+    );
+    assert_eq!(
+        book_text("--=The Fox.=--Once, x!=-1", "en-GB"),
+        "--The Fox.--Once, x!=-1"
+    );
+}
+
+#[test]
+fn a_latin_abbreviation_of_numeral_letters_in_russian_stays() {
+    for text in [
+        "Он купил новый CD и CD-диск",
+        "Он читал DC Comics и отправил CV",
+        "размер XL и кабель DVI",
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), text);
+    }
+    assert_eq!(
+        book_text("Москва, MCMXVII, на странице XLII и LXX", "ru-RU"),
+        "Москва, 1917, на странице 42 и 70"
+    );
+}
+
+#[test]
+fn the_digit_of_a_unit_in_russian_is_no_note_mark() {
+    for text in [
+        "Площадь участка 50 м2, объём 5 м3.",
+        "100 км2 и 30 см2, 9,8 м/с2",
+        "файл mp3",
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), text);
+    }
+    assert_eq!(
+        book_text("длиной 50 м5, по географии2", "ru-RU"),
+        "длиной 50 м, по географии"
     );
 }
 

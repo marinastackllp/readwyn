@@ -5,7 +5,7 @@ fn decode(source: &str) -> Result<PdfImage, FormatError> {
     let Object::Stream(stream) = doc.resolve(&Object::Ref(1, 0)).clone() else {
         panic!("a stream");
     };
-    doc.image(&stream)
+    doc.image(&stream, &mut 0)
 }
 
 #[test]
@@ -134,4 +134,76 @@ fn writes_indexed_colors() {
     let mut out = Vec::new();
     ColorSpace::Cmyk.write(&[0, 255, 255, 0], &mut out);
     assert_eq!(out, [255, 0, 0]);
+}
+
+/// LZW data of `data` that repeats nothing: each byte is a code, of 12 bits after the
+/// first 1,800 bytes. An encoder gives nearly this for a photo with noise.
+fn lzw_of_noise(data: &[u8]) -> Vec<u8> {
+    let (mut out, mut buffer, mut count) = (Vec::new(), 0u32, 0);
+    let mut table = 258;
+    for (i, &byte) in data.iter().enumerate() {
+        // The width that the decoder takes before this code (`EarlyChange` 1).
+        let width = match table + 1 {
+            2048.. => 12,
+            1024.. => 11,
+            512.. => 10,
+            _ => 9,
+        };
+        buffer = buffer << width | u32::from(byte);
+        count += width;
+        while count >= 8 {
+            count -= 8;
+            out.push((buffer >> count) as u8);
+        }
+        if i > 0 && table < 4096 {
+            table += 1;
+        }
+    }
+    if count > 0 {
+        out.push((buffer << (8 - count)) as u8);
+    }
+    out
+}
+
+fn ascii85(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for group in data.chunks(4) {
+        let mut bytes = [0; 4];
+        bytes[..group.len()].copy_from_slice(group);
+        let value = u32::from_be_bytes(bytes);
+        let digits = [52_200_625, 614_125, 7_225, 85, 1].map(|place| (value / place % 85) as u8);
+        out.extend(digits[..group.len() + 1].iter().map(|digit| digit + b'!'));
+    }
+    out.extend_from_slice(b"~>");
+    out
+}
+
+#[test]
+fn a_photo_whose_lzw_data_is_larger_than_its_pixels_decodes() {
+    const SIDE: usize = 1600;
+    let mut state = 7u32;
+    let pixels: Vec<u8> = (0..SIDE * SIDE)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
+        .collect();
+    let data = ascii85(&lzw_of_noise(&pixels));
+    let mut file = format!(
+        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width {SIDE} /Height {SIDE} \
+         /BitsPerComponent 8 /ColorSpace /DeviceGray \
+         /Filter [/ASCII85Decode /LZWDecode] /Length {} >>\nstream\n",
+        data.len()
+    )
+    .into_bytes();
+    file.extend_from_slice(&data);
+    file.extend_from_slice(b"\nendstream endobj\n");
+    let doc = Document::load(&file).unwrap();
+    let Object::Stream(stream) = doc.resolve(&Object::Ref(1, 0)) else {
+        panic!("object 1 must load as a stream");
+    };
+    let Ok(PdfImage::Pixels { data, .. }) = doc.image(stream, &mut 0) else {
+        panic!("the image must decode");
+    };
+    assert!(data == pixels, "the pixels differ");
 }

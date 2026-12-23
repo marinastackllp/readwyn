@@ -251,6 +251,28 @@ fn is_attribute_name(name: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
+/// The use of the URL in the attribute `name` of the element `element` (local names), if the
+/// attribute holds a URL.
+fn url_use(element: &str, name: &str) -> Option<UrlUse> {
+    match name {
+        "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
+        "cite" | "longdesc" => Some(UrlUse::Link),
+        "href" | "src" | "poster" | "background" | "data" | "codebase" | "classid" | "archive"
+        | "lowsrc" | "dynsrc" | "manifest" | "icon" | "profile" | "usemap" => {
+            Some(UrlUse::Resource)
+        }
+        _ => None,
+    }
+}
+
+/// Whether a rule reads the attribute `name` of the element `element` (local names) as CSS, a
+/// URL, or the name of an attribute. The value of another attribute is text.
+fn is_read_by_a_rule(element: &str, name: &str) -> bool {
+    matches!(name, "style" | "attributename")
+        || URL_VALUES.contains(&name)
+        || url_use(element, name).is_some()
+}
+
 /// The value that the attribute `name` of the element `element` (a local name) keeps, or
 /// `None` if the attribute goes. `value` is decoded. `folder` is the folder of the
 /// document in the book, if the caller knows it.
@@ -288,19 +310,12 @@ pub fn clean_attribute<'v>(
     }
     if URL_VALUES.contains(&local.as_str()) {
         let css = one_line_css(value);
-        let safe = !names_a_script(value) && matches!(clean_css_in(&css, folder), Cow::Borrowed(_));
-        return safe.then_some(css);
+        let safe = |css: &str| matches!(clean_css_in(css, folder), Cow::Borrowed(_));
+        // SVG splits `values` at each `;`, also in a string.
+        let each_safe = local != "values" || css.split(';').all(safe);
+        return (!names_a_script(value) && each_safe && safe(&css)).then_some(css);
     }
-    let kind = match local.as_str() {
-        "href" if matches!(element, "a" | "area") => Some(UrlUse::Link),
-        "cite" | "longdesc" => Some(UrlUse::Link),
-        "href" | "src" | "poster" | "background" | "data" | "codebase" | "classid" | "archive"
-        | "lowsrc" | "dynsrc" | "manifest" | "icon" | "profile" | "usemap" => {
-            Some(UrlUse::Resource)
-        }
-        _ => None,
-    };
-    let safe = match kind {
+    let safe = match url_use(element, &local) {
         Some(kind) => safe_url(value, folder, kind),
         None => !names_a_script(value),
     };
@@ -569,6 +584,12 @@ fn holds_urls(name: &str) -> bool {
     matches!(name, "url" | "image") || name.ends_with("image-set") || name.ends_with("cross-fade")
 }
 
+/// Whether the CSS function `name` (in lowercase) gives a value that stands in another place.
+/// The value can be the string of a URL.
+fn takes_a_value(name: &str) -> bool {
+    matches!(name, "var" | "attr" | "inherit") || name.starts_with("--")
+}
+
 /// The outermost open function of [`holds_urls`], while [`clean_css_in`] reads it.
 struct UrlFunction {
     start: usize,
@@ -613,6 +634,7 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
             CssToken::Function(name) => {
                 if let Some(function) = &mut open {
                     function.depth += 1;
+                    function.unsafe_url |= takes_a_value(&name);
                 } else if holds_urls(&name) {
                     open = Some(UrlFunction {
                         start,
@@ -661,9 +683,10 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
 
 /// A style sheet of the book file `path` without its unsafe URLs: each `url(...)`,
 /// `image(...)`, `image-set(...)`, or `cross-fade(...)` with a URL that [`safe_url`]
-/// does not allow as a resource goes, and so does the string of an `@import`. The
-/// declaration or the rule that held it then no longer parses, so the reading system
-/// skips it. A sheet with only safe URLs stays as it is.
+/// does not allow as a resource, or with a value from another place (`var(...)`), goes,
+/// and so does the string of an `@import`. The declaration or the rule that held it then
+/// no longer parses, so the reading system skips it. A sheet with only safe URLs stays as
+/// it is.
 pub fn clean_css<'a>(css: &'a str, path: &str) -> Cow<'a, str> {
     clean_css_in(css, Some(folder_of(path)))
 }
@@ -757,16 +780,30 @@ struct Open {
     unwrapped: bool,
 }
 
+fn write_attribute(name: &str, value: &str, out: &mut String) {
+    out.push(' ');
+    out.push_str(name);
+    out.push_str("=\"");
+    escape::write_attr(value, out);
+    out.push('"');
+}
+
+/// The attribute at the start of `source`, up to its closing quote, or `None` if its value has
+/// no quotes.
+fn quoted_attribute<'s>(source: &'s str, name: &str) -> Option<&'s str> {
+    let value = source.get(name.len()..)?.trim_ascii_start();
+    let value = value.strip_prefix('=')?.trim_ascii_start();
+    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let after = value.get(1..)?.split_once(quote)?.1;
+    source.get(..source.len() - after.len())
+}
+
 /// Writes a start tag with the attributes `attrs`.
 fn start_tag(name: &str, attrs: &[(&str, Cow<'_, str>)], self_closing: bool, out: &mut String) {
     out.push('<');
     out.push_str(name);
     for (n, v) in attrs {
-        out.push(' ');
-        out.push_str(n);
-        out.push_str("=\"");
-        escape::write_attr(v, out);
-        out.push('"');
+        write_attribute(n, v, out);
     }
     out.push_str(if self_closing { "/>" } else { ">" });
 }
@@ -839,6 +876,101 @@ fn clean_gap(gap: &str, out: &mut String) {
     }
 }
 
+/// An HTML parser ends a comment also at `--!>`, an XML parser does not.
+fn only_plain_comments(gap: &str) -> bool {
+    gap.split_inclusive("-->").all(|comment| {
+        comment
+            .strip_prefix("<!--")
+            .and_then(|rest| rest.strip_suffix("-->"))
+            .is_some_and(|body| !body.contains("--!>"))
+    })
+}
+
+/// Whether an HTML parser can read a reference of `raw` otherwise than [`entities::decode`]:
+/// it knows more names, and it needs no `;` (`&#114l(;` starts with an `r`).
+fn has_unknown_reference(raw: &str) -> bool {
+    raw.split('&').skip(1).any(|after| {
+        if !after.starts_with(|c: char| c == '#' || c.is_ascii_alphabetic()) {
+            return false;
+        }
+        let Some((name, _)) = after.split_once(';') else {
+            return true;
+        };
+        let malformed = name.strip_prefix('#').is_some_and(|number| !match number
+            .strip_prefix(['x', 'X'])
+        {
+            Some(hex) => !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            None => number.bytes().all(|b| b.is_ascii_digit()),
+        });
+        let reference = format!("&{name};");
+        malformed || entities::decode(&reference) == reference
+    })
+}
+
+/// The text of the content of a `style` element as an XML parser reads it, or `None` if an
+/// HTML parser can find another text in an SVG image, where it decodes the content too.
+fn style_text(content: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut tokens = Tokenizer::new(content);
+    let mut read = 0;
+    while let Some(token) = tokens.next() {
+        let range = tokens.token_range();
+        let gap = content.get(read..range.start)?;
+        read = range.end;
+        let raw = content.get(range)?;
+        let Token::Text(part) = token else {
+            return None;
+        };
+        let plain = if raw.starts_with("<![CDATA[") {
+            raw.ends_with("]]>")
+        } else {
+            !has_unknown_reference(raw)
+        };
+        if !plain || !only_plain_comments(gap) {
+            return None;
+        }
+        text.push_str(&part);
+    }
+    only_plain_comments(content.get(read..)?).then_some(text)
+}
+
+/// Writes the content of a `style` element, which must be safe with its markup decoded (XML)
+/// and as it is (HTML). `prefixed`: an HTML parser reads the content as markup (`svg:style`).
+fn clean_style(content: &str, folder: &str, prefixed: bool, out: &mut String) {
+    let safe = |css: &str| matches!(clean_css_in(css, Some(folder)), Cow::Borrowed(_));
+    let text = style_text(content);
+    // An HTML parser ends a CDATA section at its first `>`, so a `<` in it can start a tag.
+    let markup_in_cdata =
+        |text: &str| prefixed && content.contains("<![CDATA[") && text.contains('<');
+    if let Some(text) = &text
+        && !markup_in_cdata(text)
+        && safe(content)
+        && safe(text)
+    {
+        out.push_str(content);
+        return;
+    }
+    // An old book has its rules in a comment, which an HTML parser reads as CSS.
+    let text = text
+        .filter(|text| !text.trim().is_empty())
+        .unwrap_or_else(|| entities::decode(content));
+    let mut written = String::new();
+    escape::write_style(&clean_css_in(&text, Some(folder)), &mut written);
+    // The escapes change what an HTML parser reads. Only a crafted sheet is unsafe there.
+    if safe(&written) {
+        out.push_str(&written);
+    }
+}
+
+/// An open `svg:style`, whose content the tokenizer gives as markup.
+struct PrefixedStyle {
+    /// Its place in the stack.
+    at: usize,
+    out_tag: usize,
+    out_content: usize,
+    src_content: usize,
+}
+
 /// Cleans an XHTML or SVG document of the book file `path` (its path in the book) with
 /// the rules of this module, and keeps every other byte.
 ///
@@ -847,8 +979,7 @@ fn clean_gap(gap: &str, out: &mut String) {
 ///   canonical text.
 /// - [`clean_attribute`] decides each attribute. A start tag with a changed attribute is
 ///   written again; another start tag keeps its bytes.
-/// - The content of a `style` element goes through [`clean_css`]. It must be safe when it
-///   is read with its references decoded (XML) and as it is (HTML).
+/// - [`clean_style`] decides the content of a `style` element.
 /// - A `link` that loses its `href` goes.
 /// - A CDATA section that holds `<` becomes escaped text: an HTML parser ends a CDATA
 ///   section at its first `>`.
@@ -864,12 +995,14 @@ pub fn clean_document(src: &str, path: &str) -> String {
     let mut open: HashMap<String, usize> = HashMap::new();
     // The place in `stack` of the element that goes with its content.
     let mut removing: Option<usize> = None;
+    let mut style: Option<PrefixedStyle> = None;
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();
         if removing.is_none() {
             clean_gap(src.get(copied..range.start).unwrap_or_default(), &mut out);
         }
         copied = range.end;
+        let start = range.start;
         let raw = src.get(range).unwrap_or_default();
         match token {
             Token::Start {
@@ -879,8 +1012,11 @@ pub fn clean_document(src: &str, path: &str) -> String {
             } => {
                 let local = local_name(name);
                 let void = self_closing || VOID.contains(&local.as_str());
+                let prefixed_style = local == "style" && name.contains(':');
                 let action = if removing.is_some() {
                     Action::Remove
+                } else if prefixed_style && style.is_some() {
+                    Action::Unwrap
                 } else {
                     element_action(&local, attrs.iter().map(|(n, v)| (*n, v.as_str())))
                 };
@@ -894,31 +1030,58 @@ pub fn clean_document(src: &str, path: &str) -> String {
                         unwrapped: action == Action::Unwrap,
                     });
                 }
-                if action != Action::Keep {
+                // After `<style/>`, an HTML parser reads the text of the page as CSS.
+                if action != Action::Keep || (self_closing && name.eq_ignore_ascii_case("style")) {
                     continue;
                 }
                 // The tokenizer drops the later attributes, so nothing checked them.
                 let mut changed = attrs.len() >= MAX_TAG_ATTRIBUTES;
-                let mut kept: Vec<(&str, Cow<'_, str>)> = Vec::with_capacity(attrs.len());
-                for (n, v) in &attrs {
-                    match clean_attribute(&local, n, v, Some(folder)) {
-                        Some(value) => {
-                            changed |= matches!(value, Cow::Owned(_));
-                            kept.push((*n, value));
-                        }
-                        None => changed = true,
+                let mut tag = format!("<{name}");
+                let mut has_href = false;
+                // Each name of an attribute is a part of `raw`.
+                let offset = |i: usize| {
+                    attrs.get(i).map_or(raw.len(), |(n, _)| {
+                        n.as_ptr() as usize - raw.as_ptr() as usize
+                    })
+                };
+                for (i, (n, v)) in attrs.iter().enumerate() {
+                    let source = raw.get(offset(i)..offset(i + 1)).unwrap_or_default();
+                    let Some(value) = clean_attribute(&local, n, v, Some(folder)) else {
+                        changed = true;
+                        continue;
+                    };
+                    let attribute = local_name(n);
+                    has_href |= attribute == "href";
+                    if is_read_by_a_rule(&local, &attribute) {
+                        changed |= matches!(value, Cow::Owned(_)) || has_unknown_reference(source);
+                        write_attribute(n, &value, &mut tag);
+                    } else if let Some(source) = quoted_attribute(source, n) {
+                        // The source keeps the names of letters that the app does not know.
+                        tag.push(' ');
+                        tag.push_str(source);
+                    } else {
+                        write_attribute(n, &value, &mut tag);
                     }
                 }
                 let had_href = attrs.iter().any(|(n, _)| local_name(n) == "href");
-                let has_href = kept.iter().any(|(n, _)| local_name(n) == "href");
                 if local == "link" && had_href && !has_href {
                     // A `link` that lost its target goes. It is void, so nothing is open.
                     continue;
                 }
+                let out_tag = out.len();
                 if changed {
-                    start_tag(name, &kept, self_closing, &mut out);
+                    out.push_str(&tag);
+                    out.push_str(if self_closing { "/>" } else { ">" });
                 } else {
                     out.push_str(raw);
+                }
+                if prefixed_style && !void {
+                    style = Some(PrefixedStyle {
+                        at: stack.len() - 1,
+                        out_tag,
+                        out_content: out.len(),
+                        src_content: copied,
+                    });
                 }
             }
             Token::End { name } => {
@@ -948,6 +1111,16 @@ pub fn clean_document(src: &str, path: &str) -> String {
                     }
                     None => {}
                 }
+                if let Some(style) = style.take_if(|s| at <= s.at) {
+                    if at == style.at {
+                        let content = src.get(style.src_content..start).unwrap_or_default();
+                        out.truncate(style.out_content);
+                        clean_style(content, folder, true, &mut out);
+                    } else {
+                        // Without its end tag, it holds the text of the book.
+                        out.replace_range(style.out_tag..style.out_content, "");
+                    }
+                }
                 if !unwrapped {
                     out.push_str(raw);
                 }
@@ -956,46 +1129,25 @@ pub fn clean_document(src: &str, path: &str) -> String {
                 if removing.is_some() {
                     continue;
                 }
-                let in_style = stack.last().is_some_and(|o| o.name == "style");
-                let cleaned = if in_style {
-                    clean_css_in(&text, Some(folder))
-                } else {
-                    Cow::Borrowed(text.as_str())
-                };
-                let cdata_with_markup = raw.starts_with("<![CDATA[") && text.contains('<');
-                if matches!(cleaned, Cow::Owned(_)) || cdata_with_markup {
-                    escape::write_text(&cleaned, &mut out);
+                if raw.starts_with("<![CDATA[") && text.contains('<') {
+                    escape::write_text(&text, &mut out);
                 } else {
                     out.push_str(raw);
                 }
             }
+            // The content of a `style` element: a `script` always goes.
             Token::Raw(content) => {
-                if removing.is_some() {
-                    continue;
-                }
-                // The content of a `style` element (a `script` always goes). An XML
-                // parser decodes its references, an HTML parser does not: both readings
-                // must be safe.
-                let decoded = entities::decode(content);
-                let raw_safe = matches!(clean_css_in(content, Some(folder)), Cow::Borrowed(_));
-                let decoded_safe = matches!(clean_css_in(&decoded, Some(folder)), Cow::Borrowed(_));
-                if raw_safe && decoded_safe {
-                    out.push_str(content);
-                } else {
-                    let cleaned = clean_css_in(&decoded, Some(folder));
-                    for c in cleaned.chars() {
-                        match c {
-                            '&' => out.push_str("&amp;"),
-                            '<' => out.push_str("&lt;"),
-                            c => out.push(c),
-                        }
-                    }
+                if removing.is_none() {
+                    clean_style(content, folder, false, &mut out);
                 }
             }
         }
     }
     if removing.is_none() {
         clean_gap(src.get(copied..).unwrap_or_default(), &mut out);
+    }
+    if let Some(style) = style {
+        out.replace_range(style.out_tag..style.out_content, "");
     }
     out
 }
@@ -1126,3 +1278,7 @@ mod package_tests;
 #[cfg(test)]
 #[path = "safe_markup_css_syntax_tests.rs"]
 mod css_syntax_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_style_text_tests.rs"]
+mod style_text_tests;

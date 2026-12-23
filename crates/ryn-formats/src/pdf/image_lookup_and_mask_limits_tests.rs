@@ -56,7 +56,7 @@ fn first_colour(table: &[u8]) -> Vec<u8> {
         ),
     ]);
     let doc = Document::load(&file).unwrap();
-    match doc.image(&stream_of(&doc, 1)).unwrap() {
+    match doc.image(&stream_of(&doc, 1), &mut 0).unwrap() {
         PdfImage::Indexed { palette, .. } => palette[..3].to_vec(),
         other => panic!("an indexed image, not {other:?}"),
     }
@@ -108,7 +108,7 @@ fn sec_soft_mask_of_another_size_does_not_decode_for_each_image() {
         let image = stream_of(&doc, 1);
         let mut last = None;
         for _ in 0..100 {
-            last = Some(doc.image(&image).unwrap());
+            last = Some(doc.image(&image, &mut 0).unwrap());
         }
         let _ = sender.send(last);
     });

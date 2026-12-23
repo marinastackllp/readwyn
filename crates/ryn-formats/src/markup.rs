@@ -74,8 +74,20 @@ impl<'a> Tokenizer<'a> {
 
     fn raw_text(&mut self, end_name: &str) -> Token<'a> {
         let rest = self.rest();
+        let bytes = rest.as_bytes();
         let needle = format!("</{end_name}");
-        let len = find_ascii_ci(rest.as_bytes(), needle.as_bytes()).unwrap_or(rest.len());
+        let mut len = 0;
+        while let Some(at) = find_ascii_ci(&bytes[len..], needle.as_bytes()) {
+            len += at;
+            let after = len + needle.len();
+            // `</stylex` ends no `style`.
+            if bytes.get(after).is_none_or(|&b| is_tag_delimiter(b)) {
+                self.pos += len;
+                return Token::Raw(&rest[..len]);
+            }
+            len = after;
+        }
+        let len = rest.len();
         self.pos += len;
         Token::Raw(&rest[..len])
     }

@@ -59,7 +59,7 @@ const STYLE_PATH: &str = "styles/pdf.css";
 // The budgets of the images of one conversion. A small hostile PDF
 // can declare thousands of large images with empty streams (the decoder pads each to
 // its declared size), or a chain of filters that inflates a few bytes into hundreds of
-// megabytes of "JPEG" data. In the PDFs of `corpus/pdf/`, the decoded images hold at
+// megabytes of image data. In the PDFs of `corpus/pdf/`, the decoded images hold at
 // most 288 Mpx in one book and at most 72 px for each byte of the file, and a JPEG holds
 // at most 0.7 bytes a pixel. Each budget is far above that.
 
@@ -89,18 +89,17 @@ const IMAGE_PIXELS_PER_BYTE: u64 = 2048;
 const MIN_IMAGE_BYTES: u64 = 1 << 30;
 /// ...and this many bytes for each byte of the file.
 const IMAGE_BYTES_PER_BYTE: u64 = 8;
-/// A JPEG that passes through holds at most the larger of this many bytes...
-const MIN_JPEG_LIMIT: u64 = 8 << 20;
-/// ...and this many bytes for each pixel of its declared size.
-const JPEG_BYTES_PER_PIXEL: u64 = 8;
+/// The decoded data of a pixel that counts in the pixel budget only: the bytes of a CMYK
+/// pixel. The data above that counts in the byte budget.
+const DATA_BYTES_PER_PIXEL: u64 = 4;
 
-/// The most rectangle tests that the search for the links of the pieces of one page
-/// makes. A piece tests only the links at its height, in the order
+/// The most rectangle tests that the search for the links of the words of one page
+/// makes. A word tests only the links at its height, in the order
 /// of the page, and stops at the first link that covers it. On a real page a few links
-/// share a height, so even an index page of thousands of pieces and links needs some
+/// share a height, so even an index page of thousands of words and links needs some
 /// tens of thousands of tests. A hostile page can hold up to 500,000 link annotations
-/// (the limit of the PDF reader) at one height that cover no piece, and spans without a
-/// limit; after this many tests the rest of the pieces of the page get no link.
+/// (the limit of the PDF reader) at one height that cover no word, and spans without a
+/// limit; after this many tests the rest of the words of the page get no link.
 const MAX_LINK_CHECKS: usize = 20_000_000;
 
 pub(crate) struct Converted {
@@ -303,14 +302,10 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
 
     let outline = document.outline();
     let block_index = BlockIndex::new(&blocks);
-    let mut toc_targets: Vec<(usize, String, usize)> = Vec::new();
-    flatten(
-        &outline,
-        0,
-        &mut toc_targets_builder(&block_index, &mut toc_targets),
-    );
-    for &(depth, ref title, block) in &toc_targets {
-        promote_heading(&mut blocks[block], title, depth);
+    let mut toc_targets: Vec<TocTarget> = Vec::new();
+    collect_toc_targets(&outline, 0, &block_index, &mut toc_targets);
+    for target in toc_targets.iter().filter(|t| !t.borrowed) {
+        promote_heading(&mut blocks[target.block], &target.title, target.depth);
     }
 
     let dictionary = flow::dictionary(&blocks);
@@ -325,7 +320,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             blocks
                 .iter()
                 .filter(|b| matches!(b.kind, Kind::Heading(_)))
-                .map(|b| b.lines.iter().map(Line::text).collect::<Vec<_>>().join(" "))
+                .map(|b| flow::block_text(b, &dictionary))
                 // The number of a chapter is not the title of the book.
                 .find(|text| !flow::is_page_number(text))
         })
@@ -336,8 +331,8 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     // Chapter starts: the targets of top-level outline entries, else the top headings.
     let mut starts: HashSet<usize> = toc_targets
         .iter()
-        .filter(|t| t.0 == 0)
-        .map(|t| t.2)
+        .filter(|t| t.depth == 0)
+        .map(|t| t.block)
         .collect();
     if starts.is_empty() {
         let top = blocks
@@ -391,7 +386,7 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             LinkTarget::Uri(_) => None,
         })
         .collect();
-    let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.2).collect();
+    let mut anchored: HashSet<usize> = toc_targets.iter().map(|t| t.block).collect();
     anchored.extend(link_blocks.iter().flatten().copied());
     // Without an outline, the table of contents points to the top headings.
     if toc_targets.is_empty() {
@@ -516,22 +511,27 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     let mut toc: Vec<TocEntry> = Vec::new();
     if !toc_targets.is_empty() {
         let mut stack: Vec<(usize, TocEntry)> = Vec::new();
-        for (depth, label, block) in &toc_targets {
+        for target in &toc_targets {
             // The label of the outline gets the clean text rule.
             let entry = TocEntry {
-                label: ryn_parse::clean::clean_value(label).unwrap_or_else(|| "—".to_owned()),
-                href: format!("{}#{}", chapter_path(chapter_of[*block]), anchor(*block)),
+                label: ryn_parse::clean::clean_value(&target.title)
+                    .unwrap_or_else(|| "—".to_owned()),
+                href: format!(
+                    "{}#{}",
+                    chapter_path(chapter_of[target.block]),
+                    anchor(target.block)
+                ),
                 children: Vec::new(),
             };
             while let Some((d, _)) = stack.last() {
-                if *d >= *depth {
+                if *d >= target.depth {
                     let (_, done) = stack.pop().expect("`stack.last()` just gave an entry");
                     attach(&mut stack, &mut toc, done);
                 } else {
                     break;
                 }
             }
-            stack.push((*depth, entry));
+            stack.push((target.depth, entry));
         }
         while let Some((_, done)) = stack.pop() {
             attach(&mut stack, &mut toc, done);
@@ -541,14 +541,8 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
             if let Kind::Heading(level) = block.kind
                 && level <= 2
             {
-                let label = block
-                    .lines
-                    .iter()
-                    .map(Line::text)
-                    .collect::<Vec<_>>()
-                    .join(" ");
                 toc.push(TocEntry {
-                    label,
+                    label: flow::block_text(block, &dictionary),
                     href: format!("{}#{}", chapter_path(chapter_of[i]), anchor(i)),
                     children: Vec::new(),
                 });
@@ -620,32 +614,27 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     Ok(Converted { book, notes })
 }
 
-/// Finds the link annotation of each piece of the lines of a page: the first link of the
-/// page whose rectangle, made larger by 1 point on the left and right and 2 points on
-/// the top and bottom, covers the middle of the piece. `first` is the index of the first
-/// link of the page in the link list of the document.
+/// Finds the words of the lines of a page that each link annotation covers. A word, or a
+/// punctuation mark, gets the first link of the page whose rectangle covers its middle.
+/// For a word, the rectangle is larger by 1 point on the left and right. For both, it is
+/// larger by 2 points on the top and bottom. `first` is the index of the first link of the
+/// page in the link list of the document.
 ///
 /// The pieces go in the order of their height, and a sweep keeps the set of the links at
-/// that height, so that a piece does not test every link of the page. False if the page
-/// went over [`MAX_LINK_CHECKS`]: then the pieces after the limit get no link.
+/// that height, so that a word does not test every link of the page. False if the page
+/// went over [`MAX_LINK_CHECKS`]: then the words after the limit get no link.
 fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
-    if links.is_empty() {
-        return true;
+    // The pieces with their height. A piece whose height is not a number is in no
+    // rectangle.
+    let mut points: Vec<(f64, Vec<f32>, &mut Piece)> = Vec::new();
+    for piece in lines.iter_mut().flat_map(|line| line.pieces.iter_mut()) {
+        let starts = std::mem::take(&mut piece.starts);
+        let cy = piece.baseline - piece.size * 0.3;
+        if !links.is_empty() && !cy.is_nan() {
+            points.push((cy, starts, piece));
+        }
     }
-    // The middle of each piece, by its height. A piece whose height is not a number is in
-    // no rectangle.
-    let mut points: Vec<(f64, f64, &mut Piece)> = lines
-        .iter_mut()
-        .flat_map(|line| line.pieces.iter_mut())
-        .filter_map(|piece| {
-            let (cx, cy) = (
-                (piece.x0 + piece.x1) / 2.0,
-                piece.baseline - piece.size * 0.3,
-            );
-            (!cy.is_nan()).then_some((cx, cy, piece))
-        })
-        .collect();
-    points.sort_by(|a, b| a.1.total_cmp(&b.1));
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
     // The lower and the upper edge of the larger rectangle of each link. A link with an
     // edge that is not a number covers no piece.
     let usable: Vec<usize> = (0..links.len())
@@ -662,7 +651,7 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
     let mut active: BTreeSet<usize> = BTreeSet::new();
     let (mut next_start, mut next_end) = (0, 0);
     let mut checks = 0usize;
-    for (cx, cy, piece) in points {
+    for (cy, letters, piece) in points {
         while next_start < starts.len() && starts[next_start].0 <= cy {
             let k = starts[next_start].1;
             if cy <= links[k].y1 + 2.0 {
@@ -674,21 +663,66 @@ fn link_pieces(lines: &mut [Line], links: &[PageLink], first: usize) -> bool {
             active.remove(&ends[next_end].1);
             next_end += 1;
         }
-        let mut found = None;
-        for &k in &active {
-            checks += 1;
-            if checks > MAX_LINK_CHECKS {
-                return false;
+        if active.is_empty() {
+            continue;
+        }
+        let mut chars = piece.text.char_indices().zip(&letters).peekable();
+        while let Some(((start, c), &x0)) = chars.next() {
+            if c.is_whitespace() {
+                continue;
             }
-            let l = &links[k];
-            if cx >= l.x0 - 1.0 && cx <= l.x1 + 1.0 && cy >= l.y0 - 2.0 && cy <= l.y1 + 2.0 {
-                found = Some(first + k);
-                break;
+            let alone = stands_alone(c);
+            let mut end = start + c.len_utf8();
+            while !alone
+                && let Some(((at, c), _)) =
+                    chars.next_if(|((_, c), _)| !c.is_whitespace() && !stands_alone(*c))
+            {
+                end = at + c.len_utf8();
+            }
+            let x1 = chars.peek().map_or(piece.x1, |(_, x)| f64::from(**x));
+            let cx = (f64::from(x0) + x1) / 2.0;
+            // A rectangle often has a border of 1 point: with the margin, it would reach
+            // the middle of a comma beside it.
+            let margin = if alone { 0.0 } else { 1.0 };
+            let mut found = None;
+            for &k in &active {
+                checks += 1;
+                if checks > MAX_LINK_CHECKS {
+                    return false;
+                }
+                let l = &links[k];
+                if cx >= l.x0 - margin
+                    && cx <= l.x1 + margin
+                    && cy >= l.y0 - 2.0
+                    && cy <= l.y1 + 2.0
+                {
+                    found = Some(first + k);
+                    break;
+                }
+            }
+            let Some(link) = found else {
+                continue;
+            };
+            match piece.links.last_mut() {
+                Some((part, last))
+                    if *last == link && piece.text[part.end..start].trim().is_empty() =>
+                {
+                    part.end = end;
+                }
+                _ => piece.links.push((start..end, link)),
             }
         }
-        piece.link = found;
     }
     true
+}
+
+/// True for a character that a link can cover without the characters beside it: a
+/// punctuation mark ("[12,13]" can hold two links), and a character of a script that
+/// writes no spaces.
+fn stands_alone(c: char) -> bool {
+    c.is_ascii_punctuation()
+        || ('\u{2010}'..='\u{2027}').contains(&c)
+        || ryn_text::line_break::breaks_between_characters(c)
 }
 
 /// An image after its decoding: its file, or the reason that it has none, and the
@@ -698,82 +732,53 @@ struct DecodedImage {
     file: Result<(Vec<u8>, &'static str), String>,
     /// The pixels that the decoder made (not counted for a JPEG).
     pixels: u64,
-    /// The bytes of JPEG data that the decoder read out of the filters.
-    jpeg_bytes: u64,
+    /// The bytes that the filters gave above [`DATA_BYTES_PER_PIXEL`] for each of `pixels`.
+    data_bytes: u64,
 }
 
 /// Decodes one image and makes it a file: a JPEG stays as it is, another image becomes a
-/// PNG. A JPEG with far more data than its declared size can hold (the output of a
-/// chain of filters, not a real JPEG) gets no file.
+/// PNG.
 fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) -> DecodedImage {
-    let image = match document.image(page, source) {
-        Ok(image) => image,
-        Err(e) => {
-            return DecodedImage {
-                file: Err(e.to_string()),
-                pixels: 0,
-                jpeg_bytes: 0,
-            };
-        }
-    };
-    match image {
-        PdfImage::Jpeg {
-            data,
-            width,
-            height,
-            ..
-        } => {
-            let read = data.len() as u64;
-            let limit = MIN_JPEG_LIMIT
-                .max(JPEG_BYTES_PER_PIXEL.saturating_mul(u64::from(width) * u64::from(height)));
-            let file = if read > limit {
-                Err(format!(
-                    // Not UI text: a detail of the converter, for developers.
-                    "its JPEG data ({read} bytes) is too large for an image of \
-                     {width} x {height} pixels"
-                ))
-            } else {
-                Ok((data, "jpg"))
-            };
-            DecodedImage {
-                file,
-                pixels: 0,
-                jpeg_bytes: read,
-            }
-        }
-        PdfImage::Pixels {
+    let mut spent = 0;
+    let (file, pixels) = match document.image_counted(page, source, &mut spent) {
+        Err(e) => (Err(e.to_string()), 0),
+        Ok(PdfImage::Jpeg { data, .. }) => (Ok((data, "jpg")), 0),
+        Ok(PdfImage::Pixels {
             width,
             height,
             channels,
             data,
-        } => DecodedImage {
-            file: Ok((png::encode(width, height, channels, &data), "png")),
+        }) => (
+            Ok((png::encode(width, height, channels, &data), "png")),
             // An alpha channel came from a soft mask or a stencil mask, which the decoder
             // made too.
-            pixels: u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
-            jpeg_bytes: 0,
-        },
-        PdfImage::Indexed {
+            u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
+        ),
+        Ok(PdfImage::Indexed {
             width,
             height,
             bits,
             channels,
             palette,
             data,
-        } => DecodedImage {
-            file: Ok((
+        }) => (
+            Ok((
                 png::encode_indexed(width, height, bits, channels, &palette, &data),
                 "png",
             )),
-            pixels: u64::from(width) * u64::from(height),
-            jpeg_bytes: 0,
-        },
+            u64::from(width) * u64::from(height),
+        ),
+    };
+    DecodedImage {
+        file,
+        pixels,
+        data_bytes: spent.saturating_sub(DATA_BYTES_PER_PIXEL * pixels),
     }
 }
 
 /// Decodes the images of `keys` in parallel, in runs of `IMAGE_RUN`, within the
 /// budgets of one conversion of a file of `file_size` bytes. After a run, if the
-/// decoded pixels or the JPEG data that was read reach their budget, the images of the
+/// decoded pixels or the data of the filters reach their budget, the images of the
 /// later runs get no file. An image whose file would take the kept bytes over their
 /// budget gets no file either. The budgets apply in the order of the images, so the
 /// result does not depend on the number of threads.
@@ -784,18 +789,32 @@ fn decode_images(
     file_size: usize,
 ) -> Vec<Result<(Vec<u8>, &'static str), String>> {
     let file_size = file_size as u64;
-    let pixel_budget = MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size));
-    let byte_budget = MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size));
+    decode_images_within(
+        document,
+        pages,
+        keys,
+        MIN_IMAGE_PIXELS.max(IMAGE_PIXELS_PER_BYTE.saturating_mul(file_size)),
+        MIN_IMAGE_BYTES.max(IMAGE_BYTES_PER_BYTE.saturating_mul(file_size)),
+    )
+}
+
+fn decode_images_within(
+    document: &PdfDocument,
+    pages: &[PdfPage],
+    keys: &[(usize, ImageSource)],
+    pixel_budget: u64,
+    byte_budget: u64,
+) -> Vec<Result<(Vec<u8>, &'static str), String>> {
     let over = || OVER_LIMIT.to_owned();
     let mut pixels = 0u64;
-    let mut jpeg_bytes = 0u64;
+    let mut data_bytes = 0u64;
     let mut kept = 0u64;
     let mut files = 0usize;
     let mut out = Vec::with_capacity(keys.len());
     for run in image_runs(keys, |(page, source)| {
         document.image_pixels(&pages[*page], source)
     }) {
-        if pixels >= pixel_budget || jpeg_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
+        if pixels >= pixel_budget || data_bytes >= byte_budget || files >= MAX_IMAGE_FILES {
             out.extend(run.iter().map(|_| Err(over())));
             continue;
         }
@@ -804,7 +823,7 @@ fn decode_images(
         });
         for image in decoded {
             pixels = pixels.saturating_add(image.pixels);
-            jpeg_bytes = jpeg_bytes.saturating_add(image.jpeg_bytes);
+            data_bytes = data_bytes.saturating_add(image.data_bytes);
             out.push(match image.file {
                 Ok((bytes, extension)) => {
                     let size = bytes.len() as u64;
@@ -1010,7 +1029,14 @@ impl BlockIndex {
     fn new(blocks: &[Block]) -> BlockIndex {
         let mut by_page: BTreeMap<usize, (Vec<usize>, Vec<f64>)> = BTreeMap::new();
         for (i, b) in blocks.iter().enumerate() {
-            let bottom = b.lines.last().map_or(b.top, |l| l.baseline);
+            // The later lines of a paragraph can be on the next page or in the next column.
+            let bottom = b
+                .lines
+                .iter()
+                .filter(|l| l.page == b.page)
+                .map(|l| l.baseline)
+                .reduce(f64::max)
+                .unwrap_or(b.top);
             let (indices, reach) = by_page.entry(b.page).or_default();
             // `f64::max` keeps the other value if one is not a number.
             let lowest = reach
@@ -1072,25 +1098,43 @@ impl BlockIndex {
     }
 }
 
-/// Collects the outline entries with a destination: `(depth, title, block)`.
-fn toc_targets_builder<'a>(
-    blocks: &'a BlockIndex,
-    out: &'a mut Vec<(usize, String, usize)>,
-) -> impl FnMut(usize, &OutlineItem) + 'a {
-    move |depth, item| {
-        if let Some(d) = &item.destination
-            && let Some(block) = blocks.block_at(d)
-        {
-            out.push((depth, item.title.clone(), block));
-        }
-    }
+/// An outline entry and the block that it opens.
+struct TocTarget {
+    depth: usize,
+    title: String,
+    block: usize,
+    /// The entry has no block of its own: `block` is that of its first descendant with one.
+    borrowed: bool,
 }
 
-fn flatten(items: &[OutlineItem], depth: usize, visit: &mut dyn FnMut(usize, &OutlineItem)) {
+/// Collects the outline entries in reading order, and returns the first block that one of
+/// them opens. An entry without a block, whose descendants have none either, is left out.
+fn collect_toc_targets(
+    items: &[OutlineItem],
+    depth: usize,
+    blocks: &BlockIndex,
+    out: &mut Vec<TocTarget>,
+) -> Option<usize> {
+    let mut first = None;
     for item in items {
-        visit(depth, item);
-        flatten(&item.children, depth + 1, visit);
+        let own = item.destination.as_ref().and_then(|d| blocks.block_at(d));
+        let place = out.len();
+        let below = collect_toc_targets(&item.children, depth + 1, blocks, out);
+        let Some(block) = own.or(below) else {
+            continue;
+        };
+        out.insert(
+            place,
+            TocTarget {
+                depth,
+                title: item.title.clone(),
+                block,
+                borrowed: own.is_none(),
+            },
+        );
+        first = first.or(Some(block));
     }
+    first
 }
 
 /// Makes the block at an outline destination a heading if its text equals the outline

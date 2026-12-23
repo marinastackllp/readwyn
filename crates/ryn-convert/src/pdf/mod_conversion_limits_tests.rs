@@ -114,6 +114,47 @@ fn block_index_finds_the_block_that_a_scan_finds() {
     }
 }
 
+fn line(page: usize, column: usize, baseline: f64) -> Line {
+    Line {
+        page,
+        x0: 0.0,
+        x1: 100.0,
+        baseline,
+        size: 10.0,
+        pieces: Vec::new(),
+        column,
+        column_x0: 0.0,
+        column_x1: 100.0,
+    }
+}
+
+#[test]
+fn a_destination_finds_a_paragraph_that_goes_on_in_the_next_page_or_column() {
+    let paragraph = |top: f64, lines: Vec<Line>| Block {
+        lines,
+        ..block(0, top)
+    };
+    for (page, column) in [(1, 0), (0, 1)] {
+        let blocks = [
+            paragraph(632.0, vec![line(0, 0, 640.0)]),
+            paragraph(650.0, vec![line(0, 0, 658.0), line(page, column, 100.0)]),
+            Block {
+                page,
+                ..paragraph(120.0, vec![line(page, column, 128.0)])
+            },
+        ];
+        let destination = Destination {
+            page: 0,
+            top: Some(650.0),
+        };
+        assert_eq!(
+            BlockIndex::new(&blocks).block_at(&destination),
+            Some(1),
+            "the paragraph goes on in column {column} of page {page}"
+        );
+    }
+}
+
 #[test]
 fn sec_block_search_of_many_links_is_fast() {
     // 100,000 blocks and 500,000 links to the last page (the limit of the links of the
@@ -297,4 +338,65 @@ fn sec_a_lang_that_is_no_language_code_is_left_out() {
     for chapter in &converted.book.chapters {
         assert_eq!(chapter.doc.lang, None);
     }
+}
+
+/// The images of one conversion with the byte budget `byte_budget`: 40 images of `side` x
+/// `side` pixels in colour, each with a stream of `bytes` zeros and the PNG or TIFF
+/// predictor `predictor`. True for an image over the limit of the conversion, false for
+/// one that got a file or an error of its own.
+fn over_limit(side: usize, bytes: usize, predictor: u8, byte_budget: u64) -> Vec<bool> {
+    use std::io::Write;
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder.write_all(&vec![0; bytes]).unwrap();
+    let hex: String = encoder
+        .finish()
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let mut objects = vec![
+        (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
+        (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned()),
+        (
+            3,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned(),
+        ),
+    ];
+    let ids = 10..50;
+    for id in ids.clone() {
+        objects.push((
+            id,
+            stream(
+                &format!(
+                    "/Subtype /Image /Width {side} /Height {side} /ColorSpace /DeviceRGB \
+                     /BitsPerComponent 8 /Filter [/ASCIIHexDecode /FlateDecode] \
+                     /DecodeParms [null << /Predictor {predictor} >>]"
+                ),
+                &hex,
+            ),
+        ));
+    }
+    let document = PdfDocument::load(&pdf(&objects, None)).unwrap();
+    let pages = document.pages(1);
+    let keys: Vec<(usize, ImageSource)> = ids
+        .map(|id| (0, ImageSource::XObject(u32::try_from(id).unwrap())))
+        .collect();
+    decode_images_within(&document, &pages, &keys, MIN_IMAGE_PIXELS, byte_budget)
+        .iter()
+        .map(|image| image.as_ref().is_err_and(|e| e == OVER_LIMIT))
+        .collect()
+}
+
+#[test]
+fn sec_the_data_that_images_inflate_past_their_pixels_has_a_budget() {
+    // The first images have too much data. The next have a predictor that no PDF has, so
+    // they fail after the filter gave its data.
+    for (side, bytes, predictor) in [(1, 2 << 20, 1), (512, 512 * 512 * 3, 5)] {
+        let over = over_limit(side, bytes, predictor, 4 << 20);
+        assert!(!over[0]);
+        assert!(over[IMAGE_RUN..].iter().all(|&over| over), "{over:?}");
+    }
+    // The data of the pixels counts in the budget of the pixels only: 40 images of 768 KiB.
+    let real = over_limit(512, 512 * 512 * 3, 1, 4 << 20);
+    assert!(real.iter().all(|&over| !over), "{real:?}");
 }

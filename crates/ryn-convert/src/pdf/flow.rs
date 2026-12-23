@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use ryn_parse::roman::roman;
+use ryn_text::line_break::breaks_between_characters;
 
 use super::layout::{Line, Piece, Script};
 
@@ -220,7 +221,8 @@ impl Numbers {
 ///   digits) is at about the same height on at least two other pages, one of them at
 ///   most two pages away, and the line sits apart from the text or holds a number.
 /// - The first (last) line of a page goes if it sits apart from the text below (above)
-///   it and at least two fifths of the pages have such a line at the same height.
+///   it, at least two fifths of the full pages (ten lines or more) have such a line at
+///   the same height, and other text stays on the page.
 /// - A line larger than the body text stays (it is a heading), unless it is a page
 ///   number.
 ///
@@ -330,7 +332,12 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
         let gap = (next - line.baseline).abs();
         gap > 1.9 * line.size.max(6.0) && gap > 1.3 * typical
     };
+    let is_full = |lines: &[Line]| lines.len() >= 10;
     let page_apart = crate::parallel::parallel_map(pages, |lines| {
+        // On a page of few lines (a picture book), such a line is the text.
+        if !is_full(lines) {
+            return Vec::new();
+        }
         let mut ends: Vec<(usize, End)> = candidates(lines);
         ends.truncate(lines.len().min(4));
         ends.into_iter()
@@ -341,7 +348,7 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
     for key in page_apart.into_iter().flatten() {
         *apart.entry(key).or_default() += 1;
     }
-    let total = pages.len();
+    let total = pages.iter().filter(|lines| is_full(lines)).count();
     // Each page decides on its own lines.
     crate::parallel::parallel_map_mut(pages, |p, lines| {
         let mut markers = Vec::new();
@@ -349,6 +356,7 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
         // a page number line).
         for _ in 0..2 {
             let mut remove = HashSet::new();
+            let mut by_height = Vec::new();
             for (i, end) in candidates(lines) {
                 let line = &lines[i];
                 let text = line.text();
@@ -396,8 +404,16 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
                         .filter_map(|h| apart.get(&(h, end)))
                         .sum();
                     if n * 5 >= total * 2 && text.chars().count() <= 80 {
-                        remove.insert(i);
+                        by_height.push(i);
                     }
+                }
+            }
+            for i in by_height {
+                let text_stays = lines.iter().enumerate().any(|(j, line)| {
+                    j != i && !remove.contains(&j) && !is_page_number(&line.text())
+                });
+                if text_stays {
+                    remove.insert(i);
                 }
             }
             if remove.is_empty() {
@@ -530,24 +546,77 @@ fn ends_sentence(text: &str) -> bool {
     t.ends_with(['.', '!', '?', ':', '…', '。'])
 }
 
-/// Removes page numbers set in the margin beside the text (for example "[12]" at the
-/// end of the line where page 12 of a printed edition starts): a piece outside the
-/// edges of its column that is only a page number.
-fn strip_margin_numbers(lines: &mut Vec<Line>, edges: &HashMap<(usize, i64), (f64, f64)>) {
+/// The value of a piece outside the edges of its column that can be a page number set in
+/// the margin beside the text (for example "[12]" at the end of the line where page 12 of
+/// a printed edition starts), and whether it is right of the text. "1." and "(3)" are the
+/// numbers of a list or a note.
+fn margin_number(line: &Line, piece: &Piece, (left, right): (f64, f64)) -> Option<(i64, bool)> {
+    let is_right = piece.x0 > right + 0.3 * line.size;
+    let outside = is_right || piece.x1 < left - 0.3 * line.size;
+    let text = piece.text.trim();
+    let of_list = text.ends_with('.') || text.contains(['(', ')']);
+    let beside = line.pieces.len() > 1 || is_bracketed(text);
+    if !outside || of_list || !beside {
+        return None;
+    }
+    Some((page_number(text)?, is_right))
+}
+
+/// The page numbers in the margin of each page. The numbers of a list or a bibliography can
+/// stand there too, so a page number is one of at most three on its page, and the page
+/// before or after it with such numbers has one that goes on with the count. The numbers of
+/// a list stand only on the left, so one of the page numbers must be on the right.
+fn margin_page_numbers(numbers: &[Vec<(i64, bool)>]) -> Vec<Vec<i64>> {
+    let mut any_right = false;
+    let mut out = vec![Vec::new(); numbers.len()];
+    let sparse: Vec<usize> = (0..numbers.len())
+        .filter(|&p| (1..=3).contains(&numbers[p].len()))
+        .collect();
+    for pair in sparse.windows(2) {
+        let (p, q) = (pair[0], pair[1]);
+        let most = (q - p) as i64 + 2;
+        for &(a, a_right) in &numbers[p] {
+            for &(b, b_right) in &numbers[q] {
+                if (1..=most).contains(&(b - a)) {
+                    any_right |= a_right || b_right;
+                    out[p].push(a);
+                    out[q].push(b);
+                }
+            }
+        }
+    }
+    if !any_right {
+        out.iter_mut().for_each(Vec::clear);
+    }
+    out
+}
+
+/// Removes these page numbers from the margins of a page.
+fn strip_margin_numbers(
+    lines: &mut Vec<Line>,
+    edges: &HashMap<(usize, i64), (f64, f64)>,
+    page_numbers: &[i64],
+) {
+    if page_numbers.is_empty() {
+        return;
+    }
     for line in lines.iter_mut() {
-        let Some(&(left, right)) = edges.get(&(line.column, line.column_x0.round() as i64)) else {
+        let Some(&edge) = edges.get(&(line.column, line.column_x0.round() as i64)) else {
             continue;
         };
-        let size = line.size;
-        let before = line.pieces.len();
-        line.pieces.retain(|p| {
-            let outside = p.x0 > right + 0.3 * size || p.x1 < left - 0.3 * size;
-            !(outside && is_page_number(&p.text))
-        });
-        if line.pieces.len() != before && !line.pieces.is_empty() {
-            line.pieces[0].space_before = false;
-            line.x0 = line.pieces.iter().map(|p| p.x0).fold(f64::MAX, f64::min);
-            line.x1 = line.pieces.iter().map(|p| p.x1).fold(f64::MIN, f64::max);
+        let keep: Vec<bool> = line
+            .pieces
+            .iter()
+            .map(|p| margin_number(line, p, edge).is_none_or(|(n, _)| !page_numbers.contains(&n)))
+            .collect();
+        if keep.contains(&false) {
+            let mut keep = keep.into_iter();
+            line.pieces.retain(|_| keep.next() == Some(true));
+            if let Some(first) = line.pieces.first_mut() {
+                first.space_before = false;
+                line.x0 = line.pieces.iter().map(|p| p.x0).fold(f64::MAX, f64::min);
+                line.x1 = line.pieces.iter().map(|p| p.x1).fold(f64::MIN, f64::max);
+            }
         }
     }
     lines.retain(|l| !l.pieces.is_empty());
@@ -562,10 +631,27 @@ pub fn blocks(
 ) -> Vec<Block> {
     // The pages are independent until the lines join into blocks, so these steps run
     // on several threads.
+    let (edges, numbers): (Vec<_>, Vec<_>) = crate::parallel::parallel_map(&pages, |lines| {
+        let edges = column_edges(lines, body);
+        let numbers: Vec<(i64, bool)> = lines
+            .iter()
+            .filter_map(|line| {
+                let edge = *edges.get(&(line.column, line.column_x0.round() as i64))?;
+                Some((line, edge))
+            })
+            .flat_map(|(line, edge)| {
+                let pieces = line.pieces.iter();
+                pieces.filter_map(move |piece| margin_number(line, piece, edge))
+            })
+            .collect();
+        (edges, numbers)
+    })
+    .into_iter()
+    .unzip();
+    let page_numbers = margin_page_numbers(&numbers);
     let edges: Vec<HashMap<(usize, i64), (f64, f64)>> =
-        crate::parallel::parallel_map_mut(&mut pages, |_, lines| {
-            let edges = column_edges(lines, body);
-            strip_margin_numbers(lines, &edges);
+        crate::parallel::parallel_map_mut(&mut pages, |p, lines| {
+            strip_margin_numbers(lines, &edges[p], &page_numbers[p]);
             column_edges(lines, body)
         });
     let spacing = line_spacing(&pages, body);
@@ -737,6 +823,9 @@ pub fn blocks(
     // Images and footnotes wait until the paragraph that runs on from the end of a page
     // ends, so that they do not split it.
     let mut deferred: Vec<Block> = Vec::new();
+    // The page numbers in brackets, with the block and the line of the last text before
+    // them.
+    let mut page_ends: Vec<(usize, usize, Vec<String>)> = Vec::new();
     // The images of each page, in the order of the list. One pass over the list: a PDF
     // can place an image millions of times and have hundreds of thousands of pages.
     // An image of a page that the document does not have is left out.
@@ -788,23 +877,18 @@ pub fn blocks(
                     .push(line);
             }
         }
-        // The page numbers in brackets of this page go at the page break: after the
-        // last text of the page.
-        for marker in markers.get(p).into_iter().flatten() {
-            if let Some(line) = out
-                .iter_mut()
-                .rev()
-                .find(|b| matches!(b.kind, Kind::Paragraph | Kind::Heading(_)))
-                .and_then(|b| b.lines.last_mut())
-                && let Some(last) = line.pieces.last()
-            {
-                let mut piece = last.clone();
-                piece.text = marker.clone();
-                piece.space_before = true;
-                piece.script = Script::Normal;
-                piece.link = None;
-                piece.x0 = last.x1;
-                line.pieces.push(piece);
+        if let Some(markers) = markers.get(p).filter(|m| !m.is_empty())
+            && let Some(block) = out
+                .iter()
+                .rposition(|b| matches!(b.kind, Kind::Paragraph | Kind::Heading(_)))
+        {
+            let line = out[block].lines.len() - 1;
+            match page_ends.last_mut() {
+                // A page without text, for example a plate.
+                Some((b, l, before)) if (*b, *l) == (block, line) => {
+                    before.extend_from_slice(markers)
+                }
+                _ => page_ends.push((block, line, markers.clone())),
             }
         }
         for image in pending_images {
@@ -837,8 +921,72 @@ pub fn blocks(
         }
     }
     out.append(&mut deferred);
+    for (block, line, markers) in page_ends {
+        insert_markers(&mut out[block].lines[line..], &markers);
+    }
     mark_headings(&mut out, body, spacing);
     out
+}
+
+/// Puts the page numbers in brackets of a page at the page break: after the first of these
+/// lines, the last one of the page, or after the word that it splits.
+fn insert_markers(lines: &mut [Line], markers: &[String]) {
+    let split = lines.len() > 1 && may_split_word(&lines[0].text());
+    let pieces = &mut lines[usize::from(split)].pieces;
+    let at = if split {
+        first_word_end(pieces)
+    } else {
+        pieces.len()
+    };
+    let Some(last) = at.checked_sub(1).and_then(|i| pieces.get(i)) else {
+        return;
+    };
+    let mut marker = last.clone();
+    marker.space_before = true;
+    marker.script = Script::Normal;
+    marker.links = Vec::new();
+    marker.x0 = last.x1;
+    let new = markers.iter().map(|text| Piece {
+        text: text.clone(),
+        ..marker.clone()
+    });
+    pieces.splice(at..at, new);
+}
+
+/// The index of the first piece after the first word of a line. A piece that goes on after
+/// that word becomes two pieces.
+fn first_word_end(pieces: &mut Vec<Piece>) -> usize {
+    for i in 0..pieces.len() {
+        if i > 0 && pieces[i].space_before {
+            return i;
+        }
+        let piece = &mut pieces[i];
+        let start = piece.text.len() - piece.text.trim_start().len();
+        let Some(length) = piece.text[start..].find(char::is_whitespace) else {
+            continue;
+        };
+        let end = start + length;
+        let mut rest = piece.clone();
+        rest.text = piece.text[end..].trim_start().to_owned();
+        let cut = piece.text.len() - rest.text.len();
+        for (part, _) in &mut rest.links {
+            *part = part.start.saturating_sub(cut)..part.end.saturating_sub(cut);
+        }
+        rest.links.retain(|(part, _)| !part.is_empty());
+        rest.space_before = true;
+        rest.x0 += (piece.x1 - piece.x0) * end as f64 / piece.text.len() as f64;
+        piece.x1 = rest.x0;
+        piece.text.truncate(end);
+        for (part, _) in &mut piece.links {
+            *part = part.start..part.end.min(end);
+        }
+        piece.links.retain(|(part, _)| !part.is_empty());
+        if !rest.text.is_empty() {
+            pieces.insert(i + 1, rest);
+        }
+        return i + 1;
+    }
+    pieces.len()
 }
 
 /// Whether a line starts with a note marker: a superscript, a number, or a reference
@@ -1334,24 +1482,49 @@ fn part_words(blocks: &[Block]) -> HashSet<String> {
 /// The runs of a block: its lines joined with spaces, hyphenated words joined.
 pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
-    let push = |out: &mut Vec<Run>, text: &str, piece: &Piece| match out.last_mut() {
-        Some(last)
-            if last.bold == piece.face.bold
-                && last.italic == piece.face.italic
-                && last.mono == piece.face.monospace
-                && last.script == piece.script
-                && last.link == piece.link =>
-        {
-            last.text.push_str(text)
+    let push = |out: &mut Vec<Run>, text: &str, piece: &Piece, link: Option<usize>| {
+        if text.is_empty() {
+            return;
         }
-        _ => out.push(Run {
-            text: text.to_owned(),
-            bold: piece.face.bold,
-            italic: piece.face.italic,
-            mono: piece.face.monospace,
-            script: piece.script,
-            link: piece.link,
-        }),
+        match out.last_mut() {
+            Some(last)
+                if last.bold == piece.face.bold
+                    && last.italic == piece.face.italic
+                    && last.mono == piece.face.monospace
+                    && last.script == piece.script
+                    && last.link == link =>
+            {
+                last.text.push_str(text)
+            }
+            _ => out.push(Run {
+                text: text.to_owned(),
+                bold: piece.face.bold,
+                italic: piece.face.italic,
+                mono: piece.face.monospace,
+                script: piece.script,
+                link,
+            }),
+        }
+    };
+    // `text` is the text of the piece, or the start of it.
+    let push_piece = |out: &mut Vec<Run>, text: &str, piece: &Piece| {
+        let mut at = 0;
+        for (part, link) in &piece.links {
+            let (start, end) = (part.start.min(text.len()), part.end.min(text.len()));
+            push(out, &text[at..start], piece, None);
+            push(out, &text[start..end], piece, Some(*link));
+            at = end;
+        }
+        push(out, &text[at..], piece, None);
+    };
+    // A space between two pieces is in a link only if the link goes on after it.
+    let push_space = |out: &mut Vec<Run>, piece: &Piece, next: Option<&Piece>| {
+        let goes_on = next
+            .and_then(|next| next.links.first())
+            .filter(|(part, _)| part.start == 0)
+            .map(|(_, link)| *link);
+        let link = out.last().and_then(|run| run.link);
+        push(out, " ", piece, link.filter(|_| link == goes_on));
     };
     for (i, line) in block.lines.iter().enumerate() {
         let next = block.lines.get(i + 1);
@@ -1359,29 +1532,29 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
         let line_start = out.last().map_or(0, |run| run.text.len());
         for (k, piece) in line.pieces.iter().enumerate() {
             if piece.space_before && k > 0 {
-                push(&mut out, " ", piece);
+                push_space(&mut out, piece, Some(piece));
             }
             let text = piece.text.as_str();
             let last_piece = k + 1 == line.pieces.len();
             if last_piece && let Some(next) = next {
                 // Only a line that ends with a hyphen needs the text of the next line.
-                let joined = if ends_with_hyphen(text) || text.trim_end().ends_with('–') {
+                let joined = if may_split_word(text) {
                     join_hyphen(text, &next.text(), dictionary)
                 } else {
                     None
                 };
                 match joined {
-                    Some(joined) => push(&mut out, &joined, piece),
+                    Some(joined) => push_piece(&mut out, &joined, piece),
                     None => {
-                        push(&mut out, text, piece);
-                        if !text.ends_with(['—', '\u{AD}']) {
-                            push(&mut out, " ", piece);
+                        push_piece(&mut out, text, piece);
+                        if !text.ends_with(['—', '\u{AD}']) && !joins_without_space(line, next) {
+                            push_space(&mut out, piece, next.pieces.first());
                         }
                     }
                 }
                 continue;
             }
-            push(&mut out, text, piece);
+            push_piece(&mut out, text, piece);
         }
         if is_leader_line(&line.text()) {
             for (k, run) in out.iter_mut().enumerate().skip(last_run) {
@@ -1409,6 +1582,29 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
     out
 }
 
+/// The text of a block, as `runs` joins it.
+pub fn block_text(block: &Block, dictionary: &Dictionary) -> String {
+    let runs = runs(block, dictionary).into_iter();
+    runs.map(|run| run.text).collect()
+}
+
+/// Whether two lines join without a space: both sides are Chinese or Japanese. Chinese uses
+/// the quotation marks, the ellipsis, the dash, and the middle dot of Latin text, so the
+/// character beside them decides.
+fn joins_without_space(line: &Line, next: &Line) -> bool {
+    fn text(line: &Line) -> impl DoubleEndedIterator<Item = char> {
+        let pieces = line.pieces.iter();
+        let normal = pieces.filter(|p| p.script == Script::Normal);
+        let chars = normal.flat_map(|p| p.text.chars());
+        chars
+            .filter(|c| !c.is_whitespace() && !matches!(c, '“' | '”' | '‘' | '’' | '…' | '—' | '·'))
+    }
+    text(line)
+        .next_back()
+        .is_some_and(breaks_between_characters)
+        && text(next).next().is_some_and(breaks_between_characters)
+}
+
 /// The characters that can end a line as a hyphen. Some fonts draw the hyphen as a minus
 /// sign or a non-breaking hyphen.
 const HYPHENS: [char; 6] = ['-', '‐', '\u{2011}', '\u{2212}', '\u{AD}', '¬'];
@@ -1417,13 +1613,25 @@ fn ends_with_hyphen(text: &str) -> bool {
     text.trim_end().ends_with(HYPHENS)
 }
 
+/// Whether the word at the end of a line can go on in the next line.
+fn may_split_word(text: &str) -> bool {
+    let text = text.trim_end();
+    text.strip_suffix(HYPHENS)
+        .or_else(|| text.strip_suffix('–'))
+        .is_some_and(|stem| stem.ends_with(char::is_alphanumeric))
+}
+
 /// If `text` ends with a hyphen that splits a word over the line end, returns `text`
 /// with the hyphen removed (or kept, for a compound) and no space after it. The hyphen
 /// stays if the book writes the hyphenated form and not the joined form elsewhere, if
 /// the next part starts with a capital letter and the book does not write the joined
 /// form, or if both parts are words of the book with at least two letters and the joined
-/// form is not. The hyphen of a number ("1914-|1918", "COVID-|19", "20th-|century") and
-/// the en dash between two numbers stay too.
+/// form is not. If the word has an earlier hyphen ("mother-in-|law"), it is enough that
+/// its last part is such a word, and "day-to-|day" keeps its hyphen beside "today". A part
+/// of one letter between two hyphens keeps both ("vis-a-|vis", "demanda-|t-il"), if the
+/// book does not write the whole word without the hyphen. The hyphen of a number
+/// ("1914-|1918", "COVID-|19", "20th-|century") and the en dash between two numbers stay
+/// too.
 fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String> {
     let trimmed = text.trim_end();
     let next = next.trim_start();
@@ -1447,21 +1655,22 @@ fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String
             .is_some_and(|w| w.starts_with(char::is_numeric));
         return (!open).then(|| trimmed.to_owned());
     }
-    let last_word: String = stem
-        .rsplit(|c: char| c.is_whitespace())
+    let last_token = stem
+        .rsplit(char::is_whitespace)
         .next()
         .unwrap_or("")
-        .chars()
-        .filter(|c| c.is_alphabetic())
-        .collect();
+        .trim_start_matches(|c: char| !c.is_alphanumeric());
+    let inner = ['-', '‐', '\u{2011}', '\u{2212}'];
+    let (start, last_part) = last_token.rsplit_once(inner).unwrap_or(("", last_token));
+    // The two hyphens of "came--with" are a dash.
+    let earlier_hyphen = start.ends_with(char::is_alphanumeric);
+    let last_word: String = last_part.chars().filter(|c| c.is_alphabetic()).collect();
     let before = stem.chars().last()?;
     if !before.is_alphabetic() || last_word.is_empty() {
         return None;
     }
-    let next_word: String = next
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
+    let next_token = next.split_whitespace().next().unwrap_or("");
+    let next_word: String = next_token
         .chars()
         .take_while(|c| c.is_alphabetic())
         .collect();
@@ -1469,26 +1678,32 @@ fn join_hyphen(text: &str, next: &str, dictionary: &Dictionary) -> Option<String
     if trimmed.ends_with('\u{AD}') {
         return Some(stem.to_owned());
     }
-    let joined = format!("{last_word}{next_word}").to_lowercase();
-    let hyphenated = format!("{last_word}-{next_word}").to_lowercase();
-    if dictionary.contains(&hyphenated) && !dictionary.contains(&joined) {
-        return Some(trimmed.to_owned());
-    }
-    if first.is_uppercase() && !dictionary.contains(&joined) {
-        // A compound with a capital: "Anglo-|Saxon".
-        return Some(trimmed.to_owned());
-    }
-    if !dictionary.contains(&joined)
-        && last_word.chars().count() >= 2
-        && next_word.chars().count() >= 2
-        && dictionary.contains(&last_word.to_lowercase())
-        && dictionary.contains(&next_word.to_lowercase())
-    {
-        // Two words of the book that the book never writes as one: a compound,
-        // "self-|assured".
-        return Some(trimmed.to_owned());
-    }
-    Some(stem.to_owned())
+    let next_token = next_token.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let written =
+        |a: &str, link: &str, b: &str| dictionary.contains(&format!("{a}{link}{b}").to_lowercase());
+    let is_word = |word: &str| word.chars().count() >= 2 && written(word, "", "");
+    let one_letter = |word: &str| word.chars().count() == 1;
+    let letter_between = (earlier_hyphen && one_letter(&last_word))
+        || (one_letter(&next_word)
+            && next_token[next_word.len()..]
+                .strip_prefix(inner)
+                .is_some_and(|rest| rest.starts_with(char::is_alphabetic)));
+    let compound = if written(last_token, "", next_token) {
+        false
+    } else if letter_between || written(last_token, "-", next_token) {
+        true
+    } else if written(&last_word, "", &next_word) {
+        let next_word = next_word.to_lowercase();
+        start
+            .split(inner)
+            .any(|part| part.to_lowercase() == next_word)
+    } else {
+        // "Anglo-|Saxon", "self-|assured".
+        written(&last_word, "-", &next_word)
+            || first.is_uppercase()
+            || (is_word(&last_word) && (earlier_hyphen || is_word(&next_word)))
+    };
+    Some(if compound { trimmed } else { stem }.to_owned())
 }
 
 #[cfg(test)]
