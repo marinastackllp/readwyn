@@ -560,3 +560,157 @@ fn a_binomial_coefficient_says_choose_and_no_fraction() {
         "five halves",
     );
 }
+
+fn bars(formula: &str) -> String {
+    formula
+        .chars()
+        .filter(|c| *c != ' ')
+        .map(|c| match c {
+            c if c.is_alphabetic() => format!("<mi>{c}</mi>"),
+            c if c.is_ascii_digit() => format!("<mn>{c}</mn>"),
+            '<' => "<mo>&lt;</mo>".to_owned(),
+            c => format!("<mo>{c}</mo>"),
+        })
+        .collect()
+}
+
+#[test]
+fn a_bar_with_nothing_before_it_to_enclose_opens_a_group() {
+    for (formula, words) in [
+        (
+            "|x + |y||",
+            "the absolute value of x plus absolute value of y, end absolute value",
+        ),
+        (
+            "||x||",
+            "the absolute value of absolute value of x, end absolute value",
+        ),
+        (
+            "||x| - |y||",
+            "the absolute value of absolute value of x minus absolute value of y, end absolute value",
+        ),
+        (
+            "|x / |y||",
+            "the absolute value of x divided by absolute value of y, end absolute value",
+        ),
+        (
+            "\u{2016}x + \u{2016}y\u{2016}\u{2016}",
+            "the norm of x plus norm of y, end norm",
+        ),
+        ("|x||y|", "absolute value of x absolute value of y"),
+        (
+            "|x - \u{B7}|",
+            "the absolute value of x minus times, end absolute value",
+        ),
+        (
+            "|\u{B7}|",
+            "the absolute value of times, end absolute value",
+        ),
+        (
+            "|n!|",
+            "the absolute value of n factorial, end absolute value",
+        ),
+        (
+            "|z*| = 1",
+            "the absolute value of z times, end absolute value, equals 1",
+        ),
+    ] {
+        check(&bars(formula), words);
+    }
+    check(
+        "<mo>|</mo><mi>ln</mi><mo>|</mo><mi>x</mi><mo>|</mo><mo>|</mo>",
+        "the absolute value of natural log of absolute value of x, end absolute value",
+    );
+}
+
+#[test]
+fn a_bar_without_a_partner_says_its_name() {
+    for (formula, words) in [
+        ("P||Q", "capital P vertical bar vertical bar capital Q"),
+        (
+            "D(P||Q)",
+            "capital D open paren capital P vertical bar vertical bar capital Q close paren",
+        ),
+        (
+            "{x | |x| < 1}",
+            "open brace x vertical bar absolute value of x is less than 1 close brace",
+        ),
+        (
+            "{x \u{2223} \u{2223}x\u{2223} < 1}",
+            "open brace x vertical bar absolute value of x is less than 1 close brace",
+        ),
+        (
+            "(|0\u{27E9} + |1\u{27E9})",
+            "open paren vertical bar 0 close angle bracket plus vertical bar 1 close angle bracket close paren",
+        ),
+        ("{x \u{2223} y}", "open brace x vertical bar y close brace"),
+    ] {
+        check(&bars(formula), words);
+    }
+}
+
+#[test]
+fn a_bar_in_a_closed_bracket_has_no_partner_after_the_bracket() {
+    for (formula, words) in [
+        (
+            "D(P||Q) \u{2265} 2|P - Q|",
+            "capital D open paren capital P vertical bar vertical bar capital Q close paren is greater than or equal to 2 the absolute value of capital P minus capital Q, end absolute value",
+        ),
+        (
+            "(a||b)c|d|",
+            "open paren a vertical bar vertical bar b close paren c absolute value of d",
+        ),
+        (
+            "[a||b)c|d|",
+            "open bracket a vertical bar vertical bar b close paren c absolute value of d",
+        ),
+        (
+            "(|0\u{27E9}\u{27E8}0|)c|d|",
+            "open paren vertical bar 0 close angle bracket open angle bracket 0 vertical bar close paren c absolute value of d",
+        ),
+        (
+            "\u{27E8}0| + |1\u{27E9} = c|d|",
+            "open angle bracket 0 vertical bar plus vertical bar 1 close angle bracket equals c absolute value of d",
+        ),
+        (
+            "|\u{27E8}a|b\u{27E9}|",
+            "the absolute value of open angle bracket a vertical bar b close angle bracket, end absolute value",
+        ),
+        (
+            "|\u{27E8}a, |0\u{27E9}\u{27E9}|",
+            "the absolute value of open angle bracket a, vertical bar 0 close angle bracket close angle bracket, end absolute value",
+        ),
+    ] {
+        check(&bars(formula), words);
+    }
+}
+
+#[test]
+fn a_bar_with_a_wrong_form_pairs_by_its_place() {
+    let bar = |form: &str| format!("<mo form=\"{form}\">|</mo>");
+    let (open, close) = (bar("prefix"), bar("postfix"));
+    let sum = "<mi>x</mi><mo>+</mo><mi>y</mi>";
+    for form in [&open, &close] {
+        check(
+            &format!("{form}{sum}{form}"),
+            "the absolute value of x plus y, end absolute value",
+        );
+    }
+    check(
+        &format!("<mrow>{open}{close}</mrow><mi>x</mi><mrow>{open}{close}</mrow>"),
+        "vertical bar vertical bar x vertical bar vertical bar",
+    );
+    let middle = |bar: &str| {
+        say(&format!(
+            "<mo>(</mo><mi>x</mi><mo form=\"infix\">{bar}</mo><mi>y</mi><mo>)</mo>"
+        ))
+    };
+    assert_eq!(
+        middle("\u{2225}"),
+        "open paren x double vertical bar y close paren"
+    );
+    assert_eq!(
+        middle("\u{2223}"),
+        "open paren x vertical bar y close paren"
+    );
+}

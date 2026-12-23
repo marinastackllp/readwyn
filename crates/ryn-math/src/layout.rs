@@ -217,7 +217,7 @@ impl Ctx {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub(crate) enum Class {
     Ordinary,
     Binary,
     Relation,
@@ -283,7 +283,7 @@ pub(crate) fn has_bar(fraction: &Node) -> bool {
     })
 }
 
-fn class(node: &Node) -> Class {
+pub(crate) fn class(node: &Node) -> Class {
     let node = core(node);
     match node.kind {
         Kind::Operator => operator_class(&node.text),

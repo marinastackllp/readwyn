@@ -139,7 +139,7 @@ fn item_part(item: &Item<'_>, depth: usize) -> Option<Part> {
         return None;
     }
     match item {
-        Item::Node(node) => Some(node_part(node, words, depth)),
+        Item::Node(node) | Item::Fence(node) => Some(node_part(node, words, depth)),
         Item::Fenced(fenced) if let Some(stack) = fenced.binomial() => Some(Part {
             role: Role::Fenced,
             words,

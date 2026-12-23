@@ -176,3 +176,45 @@ fn a_binomial_coefficient_has_its_two_items_and_no_fraction() {
         ]
     );
 }
+
+#[test]
+fn bars_in_bars_are_a_group_in_a_group() {
+    let x = "<mo>|</mo><mi>x</mi><mo>|</mo>";
+    let part = parts(&format!("<mo>|</mo><mi>y</mi><mo>+</mo>{x}<mo>|</mo>"));
+    assert_eq!(
+        outline(&part),
+        [
+            "Math: the absolute value of y plus absolute value of x, end absolute value",
+            "  Fenced: the absolute value of y plus absolute value of x, end absolute value",
+            "    Identifier: y",
+            "    Operator: plus",
+            "    Fenced: absolute value of x",
+            "      Identifier: x",
+        ]
+    );
+}
+
+#[test]
+fn a_bar_without_a_partner_stays_in_the_group_of_its_bracket() {
+    let bracket = "<mo>(</mo><mi>a</mi><mo>|</mo><mi>b</mi><mo>)</mo>";
+    assert_eq!(
+        outline(&parts(bracket)),
+        [
+            "Math: open paren a vertical bar b close paren",
+            "  Fenced: open paren a vertical bar b close paren",
+            "    Identifier: a",
+            "    Operator: vertical bar",
+            "    Identifier: b",
+        ]
+    );
+    let ket = "<mo>(</mo><mo>|</mo><mn>0</mn><mo>&#x27E9;</mo><mo>)</mo>";
+    assert_eq!(
+        outline(&parts(ket)),
+        [
+            "Math: open paren vertical bar 0 close angle bracket close paren",
+            "  Fenced: open paren vertical bar 0 close angle bracket close paren",
+            "    Fenced: vertical bar 0 close angle bracket",
+            "      Number: 0",
+        ]
+    );
+}

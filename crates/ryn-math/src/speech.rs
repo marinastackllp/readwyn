@@ -6,7 +6,7 @@ use std::slice;
 use ryn_text::Texts;
 
 use crate::intent::{self, Intent};
-use crate::layout;
+use crate::layout::{self, Class};
 use crate::names;
 use crate::symbols::{self, Fence, Operator, Pause};
 use crate::tree::{Kind, Node};
@@ -149,6 +149,8 @@ pub(crate) fn item_text(item: &Item<'_>) -> String {
 #[derive(Debug)]
 pub(crate) enum Item<'a> {
     Node(&'a Node),
+    /// A fence without a partner in a closed bracket. As a `Node`, "∣" says "divides".
+    Fence(&'a Node),
     Fenced(Fenced<'a>),
 }
 
@@ -197,31 +199,136 @@ pub(crate) fn ignorable(node: &Node) -> bool {
     ) || (node.kind == Kind::Operator && node.text.is_empty())
 }
 
-pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
-    struct Frame<'a> {
-        open: Option<&'a Node>,
-        items: Vec<Item<'a>>,
+fn operator_word(node: &Node) -> Option<Word> {
+    if node.kind != Kind::Operator {
+        return None;
     }
+    match symbols::single(&node.text).and_then(symbols::operator)? {
+        Operator::Word(word) => Some(word),
+        Operator::Pause(_) | Operator::Silent => None,
+    }
+}
+
+fn is_sign(node: &Node) -> bool {
+    matches!(
+        operator_word(node),
+        Some(Word::Plus | Word::Minus | Word::PlusOrMinus | Word::MinusOrPlus)
+    )
+}
+
+fn needs_operand(items: &[Item<'_>]) -> bool {
+    let (before, last) = match items {
+        [] => return true,
+        [.., Item::Fenced(_) | Item::Fence(_)] => return false,
+        [before @ .., Item::Node(last)] => (before, unwrap(last)),
+    };
+    let ends_operand = |item: &Item<'_>| match item {
+        Item::Fenced(_) | Item::Fence(_) => true,
+        Item::Node(node) => {
+            matches!(layout::class(node), Class::Ordinary | Class::Close)
+                && operator_word(node) != Some(Word::DividedBy)
+        }
+    };
+    match layout::class(last) {
+        // A "·" without a left operand is a placeholder, as in |·| and |x - ·|.
+        Class::Binary => is_sign(last) || before.last().is_some_and(ends_operand),
+        Class::Relation
+        | Class::Punctuation
+        | Class::LargeOperator
+        | Class::Function
+        | Class::Invisible => true,
+        Class::Ordinary => operator_word(last) == Some(Word::DividedBy),
+        Class::Open | Class::Close | Class::Bar => false,
+    }
+}
+
+fn starts_operand(node: &Node) -> bool {
+    match layout::class(node) {
+        Class::Relation | Class::Punctuation | Class::Close => false,
+        Class::Binary => operator_word(node) == Some(Word::Minus),
+        _ => true,
+    }
+}
+
+struct Frame<'a> {
+    open: Option<&'a Node>,
+    items: Vec<Item<'a>>,
+}
+
+impl Frame<'_> {
+    fn fence(&self) -> Option<Fence> {
+        self.open.and_then(|open| symbols::fence(&open.text))
+    }
+
+    fn opens_with(&self, word: Word) -> bool {
+        self.open
+            .and_then(|open| symbols::single(&open.text))
+            .and_then(symbols::fence_word)
+            == Some(word)
+    }
+}
+
+fn frame_of_close(stack: &[Frame<'_>], close: &Node) -> Option<usize> {
+    let top = stack.len().checked_sub(1).filter(|top| *top > 0)?;
+    let is_bar = |at: usize| stack[at].fence() == Some(Fence::Both);
+    let is_angle = |at: usize| stack[at].opens_with(Word::OpenAngle);
+    if !is_bar(top) {
+        return Some(top);
+    }
+    let mut brackets = (1..top).rev().filter(|at| !is_bar(*at));
+    let bracket =
+        if symbols::single(&close.text).and_then(symbols::fence_word) == Some(Word::CloseAngle) {
+            brackets.next().filter(|at| {
+                let ket = *at + 1 == top && needs_operand(&stack[*at].items);
+                is_angle(*at) && !ket
+            })
+        } else {
+            brackets.find(|at| !(is_angle(*at) && is_bar(*at + 1)))
+        };
+    Some(bracket.unwrap_or(top))
+}
+
+fn leave_open<'a>(stack: &mut Vec<Frame<'a>>, keep: usize, item: fn(&'a Node) -> Item<'a>) {
+    while stack.len() > keep {
+        if let Some(frame) = stack.pop()
+            && let Some(parent) = stack.last_mut()
+        {
+            parent.items.extend(frame.open.map(item));
+            parent.items.extend(frame.items);
+        }
+    }
+}
+
+pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
     let mut stack = vec![Frame {
         open: None,
         items: Vec::new(),
     }];
-    for child in children.iter().filter(|child| !ignorable(child)) {
+    let mut children = children.iter().filter(|child| !ignorable(child)).peekable();
+    while let Some(child) = children.next() {
         let fence = (child.kind == Kind::Operator)
             .then(|| symbols::fence(&child.text))
             .flatten();
         let room = stack.len() <= MAX_FENCE_NESTING;
-        let top_open = stack
-            .last()
-            .and_then(|frame| frame.open)
-            .map(|open| open.text.as_str());
         let closes = match fence {
-            Some(Fence::Close) => stack.len() > 1,
-            Some(Fence::Both) => top_open == Some(child.text.as_str()),
-            _ => false,
+            Some(Fence::Close) => frame_of_close(&stack, child),
+            // No use of the attribute `form`: pandoc writes "postfix" on both bars of \|x\|, and
+            // "prefix" on both bars of \bigl|x\bigr|.
+            Some(Fence::Both) => {
+                let operand_follows = children.peek().is_some_and(|next| starts_operand(next));
+                stack
+                    .last()
+                    .filter(|top| {
+                        top.open.is_some_and(|open| open.text == child.text)
+                            && !top.items.is_empty()
+                            && !(operand_follows && needs_operand(&top.items))
+                    })
+                    .map(|_| stack.len() - 1)
+            }
+            _ => None,
         };
-        let opens = !closes && room && matches!(fence, Some(Fence::Open | Fence::Both));
-        if closes {
+        if let Some(at) = closes {
+            leave_open(&mut stack, at + 1, Item::Fence);
             if let Some(frame) = stack.pop()
                 && let (Some(open), Some(parent)) = (frame.open, stack.last_mut())
             {
@@ -231,7 +338,7 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
                     inner: frame.items,
                 }));
             }
-        } else if opens {
+        } else if room && matches!(fence, Some(Fence::Open | Fence::Both)) {
             stack.push(Frame {
                 open: Some(child),
                 items: Vec::new(),
@@ -240,14 +347,7 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
             frame.items.push(Item::Node(child));
         }
     }
-    while stack.len() > 1 {
-        if let Some(frame) = stack.pop()
-            && let Some(parent) = stack.last_mut()
-        {
-            parent.items.extend(frame.open.map(Item::Node));
-            parent.items.extend(frame.items);
-        }
-    }
+    leave_open(&mut stack, 1, Item::Node);
     stack.pop().map(|frame| frame.items).unwrap_or_default()
 }
 
@@ -399,6 +499,7 @@ fn row_words(children: &[Node], ctx: Ctx, out: &mut Out) {
 fn item_words(item: &Item<'_>, ctx: Ctx, out: &mut Out) {
     match item {
         Item::Node(node) => node_words(node, ctx, out),
+        Item::Fence(node) => fence_words(node, out),
         Item::Fenced(fenced) => fenced_words(fenced, ctx.deeper(), out),
     }
 }
@@ -406,6 +507,7 @@ fn item_words(item: &Item<'_>, ctx: Ctx, out: &mut Out) {
 fn is_operand(item: &Item<'_>) -> bool {
     match item {
         Item::Fenced(_) => true,
+        Item::Fence(_) => false,
         Item::Node(node) => unwrap(node).kind != Kind::Operator,
     }
 }
@@ -425,7 +527,7 @@ fn is_simple_list(items: &[Item<'_>]) -> bool {
                         .and_then(symbols::operator)
                         .is_some_and(|op| op == Operator::Pause(Pause::Comma))
             }
-            Item::Fenced(_) => false,
+            Item::Fence(_) | Item::Fenced(_) => false,
         })
 }
 
