@@ -10,6 +10,9 @@
 //! - A group of duplicates has no stored ID. Its ID is the ID of its first book, and
 //!   `duplicates merge` takes the ID of any book of the group, so the ID stays valid after
 //!   another group changes.
+//! - A book can be in more than one group: with one book by the ISBN, and with another by the
+//!   title. Then two groups can have the same ID, so `duplicates merge` refuses the ID of
+//!   such a book and names the `book merge` of each group.
 
 use ryn_api::health::{BookMerge, Check, DuplicateGroup, Finding, FixChange, FixRequest};
 use ryn_api::{BookId, Format, LibraryId};
@@ -52,7 +55,8 @@ fn finding(check: Check, finding: &Finding) -> Value {
 }
 
 /// A group of duplicates. Its ID is the ID of its first book: the book that a merge keeps
-/// by default, as in the merge sheet of the window.
+/// by default, as in the merge sheet of the window. Two groups with the same first book have
+/// the same ID ([`group_of`]).
 fn group(group: &DuplicateGroup) -> Value {
     json!({
         "id": group.books.first().map(|b| b.row.id.0),
@@ -283,21 +287,43 @@ pub(crate) fn book_merge(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     merge(ctx, keep, others)
 }
 
+/// The books of the one group that has the book `wanted`. A book of more than one group does
+/// not say which group the user means, and a merge removes books: a usage error that names the
+/// command of each group.
+fn group_of(groups: &[DuplicateGroup], wanted: BookId) -> CliResult<Vec<BookId>> {
+    let mut found: Vec<Vec<BookId>> = groups
+        .iter()
+        .map(|g| g.books.iter().map(|b| b.row.id).collect::<Vec<_>>())
+        .filter(|books| books.contains(&wanted))
+        .collect();
+    if found.len() > 1 {
+        let commands: Vec<String> = found
+            .iter()
+            .map(|books| {
+                let ids: Vec<String> = books.iter().map(|b| b.0.to_string()).collect();
+                format!("`{PROGRAM} book merge {}`", ids.join(" "))
+            })
+            .collect();
+        return Err(CliError::usage(format!(
+            "the book {} is in {} groups of duplicates. Merge the books of one group, the book to keep first: {}",
+            wanted.0,
+            found.len(),
+            commands.join(" or ")
+        )));
+    }
+    found.pop().ok_or_else(|| {
+        CliError::not_found(format!(
+            "no group of duplicates has the book {}. `{PROGRAM} duplicates` lists them.",
+            wanted.0
+        ))
+    })
+}
+
 pub(crate) fn duplicates_merge(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let wanted = ctx.book(0)?;
     let health = ctx.api()?.library_health(&library.id)?;
-    let group = health
-        .duplicates
-        .iter()
-        .find(|g| g.books.iter().any(|b| b.row.id == wanted))
-        .ok_or_else(|| {
-            CliError::not_found(format!(
-                "no group of duplicates has the book {}. `{PROGRAM} duplicates` lists them.",
-                wanted.0
-            ))
-        })?;
-    let books: Vec<BookId> = group.books.iter().map(|b| b.row.id).collect();
+    let books = group_of(&health.duplicates, wanted)?;
     let keep = match ctx.book_option("--keep")? {
         Some(keep) if books.contains(&keep) => keep,
         Some(keep) => {
