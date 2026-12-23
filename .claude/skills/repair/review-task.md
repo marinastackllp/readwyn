@@ -1,41 +1,62 @@
-# Review the repair of the finding {id} (attempt {attempt})
+# Review the repair of the finding {id}
 
-You are a review subagent of the repair run of Readwyn (`.claude/skills/repair/SKILL.md`). You did not write the repair. Do the work yourself: start no subagents, and change no file of the repair.
+You review one repair of Readwyn. You are not its author. Review alone, start no subagent, and never edit the repair: you only report its faults. This is the review of attempt {attempt}.
 
-## The finding
-
-The record is `{record}`:
+The orchestrator gives you the head commit of the branch `{branch}`. The repair worktree is `{worktree}`. The record of the finding is `{record}`:
 
 ```json
 {json}
 ```
 
-The orchestrator gives you the branch `{branch}` and its head commit.
+The orchestrator can name other findings of the same cause (a group).
+
+Make your own worktree from the main checkout:
+
+`git cow add -b {review_branch} {review_worktree} <head commit>`
 
 ## The review
 
-1. Make your own worktree of the head commit from the main checkout: `git cow add -b {review_branch} {review_worktree} <head commit>`. The branch of the repair stays in the worktree of the repair.
-2. Read the diff: `git diff origin/main...<head commit>`.
-3. Find the rule that states what is right (a document, a test, a design board, or the code). Check the diff against it:
-   - The diff fixes the cause, not the symptom.
-   - The diff changes no feature beyond the rule.
-   - A new test fails without the fix and passes with it: revert the fix in your worktree, run the test, and see it fail.
-   - No test or journey is softer or deleted. No limit of `tools/repo-rules` is higher. No design board and no protected text of a document changed.
-   - For an unstable test: the commit message gives the cause, and a higher limit or a retry comes with a measurement.
-   - A **look change** is a change of a value in a design board (`design/`), or of a size, a gap, a position, a color, or a text of the UI. If the diff makes a look change that no design board and no document states, the review fails: the repair subagent stops and reports, and the orchestrator escalates the finding.
-   - If the diff changes a layout number, a limit, or a parser, do not trust the cases of the tests. Run the whole range of the inputs (a sweep: for example each window size of a range, each length, each form of the input), and give the count of the inputs that fail. The sweep has at least: each value of an enum; for a number, each border, one value each side of each border, and the smallest and the largest value. If a sweep is not possible, say why. The tests of a repair cover only the cases that its author chose, so a repair can pass them and still fail other inputs.
-   - If the diff writes or deletes the data of a device or of the library of a user, prove from the code that no path writes or deletes outside what the rule allows (`docs/process.md`, "The data of the user"): name each write and each delete that the diff can reach, and the check that limits it.
-4. Run the command of the record again on the head commit: `{command}`. Start a command of a wrapper, `dc-lease`, or `cargo run -p ryn-journeys` as a background task. It must pass. For an unstable test, run it 5 times.
-5. If the orchestrator names other findings of the same cause (a group), run the command of at least 3 findings of the group on the head commit, from different crates if the group has them. Each must pass. If the group has fewer than 3 findings, run each one.
-6. Do not run `cargo fmt`, `cargo clippy`, or all the tests of a crate: the repair subagent ran them, and `tools/land` runs the full set.
+1. Name the rule that decides the correct behavior: a document, a test, a design board, or the code. The repair must remove the cause of the fault, not only its visible effect. It must change no behavior that this rule does not demand.
+2. Prove each new test: take the fix out in your worktree and see the test fail, then see it pass with the fix.
+3. Run the command of the finding on the head commit: `{command}`. It must pass. For an unstable test, run it 5 times.
+4. For a group, also run the commands of at least 3 findings of the group (all, if there are fewer), from different crates if the group has them. Each must pass.
+5. If the repair changes a layout number, a limit, or a parser, run your own sweep of the inputs: the tests of the author hold only the cases that the author thought of. Take each enum value. For a number, take the smallest and the largest value, each border, and one value on each side of it. Report the count of failed inputs, or why no sweep is possible.
+6. If the repair can write or delete files of the library or the device of a user, list each write and each delete that the diff can reach, with the check in the code that limits it. The review passes only if the code proves that none goes outside what the rules for user data allow.
 
-{person_found}## Other faults
+Do not run `cargo fmt`, `cargo clippy`, or all the tests of a crate: the repair subagent ran them, and `tools/land` runs the full set.
 
-If you find a fault that your task does not cover (another test, another feature, another file of `main`), do not fix it, and do not search for more. Name it in your report under the heading "Other faults", in one of two lists:
+The review fails if the repair does one of these:
 
-- **Repair**: the fault can lose or change the data of a user or of a device (write "data loss" first), a user of the app can meet it, or it lets a check, a review, or a landing pass that must fail. Give what is wrong, the file and the line, the command or the steps that show it, and the rule that it breaks. The orchestrator records each one as a finding.
-- **Later**: each other fault, for example a wrong comment, an unclear message of a tool, or a tool that stops when it could go on. Give one line: what is wrong, and the file and the line. The orchestrator writes it into the list for the owner. No repair starts for it.
+- It deletes or weakens a test or a journey.
+- It raises a limit in `tools/repo-rules`.
+- It changes a board in `design/`, or a dated decision of the owner in a document.
+- It decides a look: it changes a size, a gap, a position, a color, or a text of the UI, and no board or document states the new value.
+- It repairs an unstable test, and the commit message does not state the cause. A retry or a higher time limit also needs a measurement which shows that the load of the machine is the cause.
+- It puts details of a build server (address, host name, access) into code, documents, or commit messages. The repository is public.
 
-## Report
+Fail a review only for a fault that you can show: a broken rule, an input that fails, or a command that fails. A preference for another form of the code is not a fault.
 
-Start with one line: `REVIEW PASSED` or `REVIEW FAILED`. A review fails only for a fault that you can show: a rule that the diff breaks, an input that fails, or a command that fails. A wish for another form is no fault. Then each fault that you found, with the file, the line, and the rule that it breaks; the result of the command of the record and of each finding of the group; the other faults; and each check with its real result. Release each lease of your worktree (`dc-lease release POOL --repo <your worktree>`) and remove your worktree with `git cow remove --warm <your worktree>` from the main checkout.
+{person_found}## The shared host
+
+- Start a wrapper script (`tools/readwyn-*`), `dc-lease`, or `cargo run -p ryn-journeys` as a background task: each can wait for a free slot.
+- Never end a process by name or pattern (`pkill -f`, `killall`). End only a PID that you checked and that belongs to your worktree.
+- Never stop or delete a VM or a container that another session has under a lease.
+- Never read or change the actual library or the stored secrets of a person.
+
+At the end, release each lease of your worktree with `dc-lease release POOL --repo {review_worktree}`. Then run `git cow remove --warm {review_worktree}` in the main checkout.
+
+## Other faults
+
+Report each fault outside the task under the heading "Other faults", in one of two lists:
+
+- **Repair**: the fault can lose or change the data of a user or of a device, a user of the app can meet it, or it lets a check, a review, or a landing pass that must fail. Give the fault, the file and line, the steps that show it, and the broken rule. If it can lose data, write "data loss" first. The orchestrator records each one as a finding.
+- **Later**: each other fault, in one line with the file and line. No repair starts for it.
+
+## The report
+
+The first line is `REVIEW PASSED` or `REVIEW FAILED`. Then give:
+
+- each fault, with the file, the line, and the broken rule
+- the result of the command of the finding, and of each finding of the group that you ran
+- the real result of each check
+- "Other faults"
