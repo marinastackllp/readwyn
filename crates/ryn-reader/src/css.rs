@@ -1131,7 +1131,8 @@ impl Stylesheet {
                 .map(|body| parse_declarations(&body))
                 .filter(|d| *d != Declarations::default());
             if declarations != Declarations::default() || important.is_some() {
-                for (selector, pseudo) in prelude.split(',').filter_map(selector::parse_with_pseudo)
+                for (selector, pseudo) in
+                    split_css(prelude, b',').filter_map(selector::parse_with_pseudo)
                 {
                     if self.count >= MAX_RULES {
                         return;

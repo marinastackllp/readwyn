@@ -353,3 +353,26 @@ fn a_mark_of_css_inside_a_string_or_a_url_ends_nothing() {
         assert_eq!(sheet.declarations_in(&ancestry).bold, Some(true), "{text}");
     }
 }
+
+#[test]
+fn a_comma_inside_a_selector_makes_no_rule_of_its_own() {
+    let mut sheet = Stylesheet::default();
+    sheet.add(
+        ".web-only :is(h2, p, div) { display: none }\n\
+         p:not(.first, .noindent, .center) { text-indent: 1.5em }\n\
+         [title=\"a, p, b\"] { font-weight: bold }\n\
+         [title=a, p, b] { font-weight: bold }\n\
+         h1, h2 { font-style: italic }",
+    );
+    assert_eq!(sheet.declarations("p", &[]), Declarations::default());
+    assert_eq!(
+        sheet.declarations("p", &["noindent"]),
+        Declarations::default()
+    );
+    for tag in ["h1", "h2"] {
+        assert_eq!(sheet.declarations(tag, &[]).italic, Some(true), "{tag}");
+    }
+    let mut ancestry = Ancestry::default();
+    ancestry.open("q", &[("title", "a, p, b".to_owned())]);
+    assert_eq!(sheet.declarations_in(&ancestry).bold, Some(true));
+}

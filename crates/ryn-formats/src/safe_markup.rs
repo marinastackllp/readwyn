@@ -315,8 +315,8 @@ pub fn split_css(css: &str, separator: u8) -> impl Iterator<Item = &str> {
         let mut depth = 0usize;
         for (at, mark) in marks.by_ref() {
             match mark {
-                b'(' => depth += 1,
-                b')' => depth = depth.saturating_sub(1),
+                b'(' | b'[' => depth += 1,
+                b')' | b']' => depth = depth.saturating_sub(1),
                 _ if mark == separator && depth == 0 => {
                     next = Some(at + 1);
                     return css.get(start..at);

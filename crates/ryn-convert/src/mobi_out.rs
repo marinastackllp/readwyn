@@ -651,7 +651,7 @@ fn parse_rules(css: &str, rules: &mut Vec<Rule>, limit: usize) -> Result<(), Con
         if !prelude.starts_with('@') {
             let props = Props::parse(block);
             if props != Props::default() {
-                for selector in prelude.split(',') {
+                for selector in split_css(prelude, b',') {
                     if let Some((tag, class)) = simple_selector(selector.trim()) {
                         if rules.len() >= limit {
                             return Err(too_many_rules());

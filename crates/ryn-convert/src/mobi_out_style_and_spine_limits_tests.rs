@@ -124,6 +124,17 @@ fn a_mark_of_css_inside_a_string_ends_nothing() {
 }
 
 #[test]
+fn a_comma_inside_a_selector_makes_no_rule_of_its_own() {
+    let sheets = [(
+        "a.css",
+        ".note :is(h2, p, div){font-weight:bold} h1, p.y{font-style:italic}",
+    )];
+    let (out, _) = written(&sheets, &link("a.css"), r#"<p>x</p><p class="y">z</p>"#);
+    assert!(out.contains("<p>x</p>"), "{out}");
+    assert!(out.contains("<p><i>z</i></p>"), "{out}");
+}
+
+#[test]
 fn case_variants_of_a_sheet_count_once() {
     let sheets = [("s.css", ".c1{font-weight:bold} .c2{font-style:italic}")];
     let head = format!(
