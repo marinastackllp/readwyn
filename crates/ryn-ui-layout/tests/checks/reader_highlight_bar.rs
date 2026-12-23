@@ -255,3 +255,87 @@ fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
         "the highlight stays"
     );
 }
+
+/// Opens the note editor of the highlight "left", or of a new highlight that "Add note" of a
+/// selection makes, and types `text` into it.
+fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, new: bool, text: &str) {
+    if new {
+        update_reader(view, vcx, |r, _, cx| r.select(5..19, cx));
+    } else {
+        open_bar(view, vcx, "left");
+    }
+    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
+    update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
+}
+
+/// Cancel and Escape drop a text of the note editor. A press beside the editor, a turn of the
+/// page, a jump, Find, and Back store it
+/// (`owner-data-loss-note-editor-of-the-reader-drops-a-typed-note-any`). The note of a
+/// highlight that "Add note" made is kept with its highlight.
+#[test]
+fn only_cancel_and_escape_drop_a_typed_note() {
+    type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let ways: [(&str, bool, Way); 10] = [
+        ("press beside", true, |_, vcx| {
+            let spread = bounds(vcx, "reader-spread");
+            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            vcx.simulate_click(at, gpui::Modifiers::none());
+        }),
+        ("right-click beside", true, |_, vcx| {
+            let spread = bounds(vcx, "reader-spread");
+            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            vcx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        }),
+        ("button of the next page", true, |_, vcx| {
+            click_on(vcx, "reader-next")
+        }),
+        ("page turn", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.next_page(cx))
+        }),
+        ("jump", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.go_to(0, 11000, cx))
+        }),
+        ("find", true, |view, vcx| {
+            update_reader(view, vcx, |r, window, cx| r.open_find(window, cx))
+        }),
+        ("back button", true, |_, vcx| click_on(vcx, "reader-close")),
+        ("Go > Back", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.back(cx))
+        }),
+        ("Cancel", false, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.cancel_note(cx))
+        }),
+        ("Escape", false, |_, vcx| press(vcx, "escape")),
+    ];
+    for (way, keeps, end) in ways {
+        for new in [false, true] {
+            let mut cx = TestAppContext::single();
+            let backend = annotated_middlemarch(if new {
+                vec![]
+            } else {
+                vec![anchored("left", 5, 19, HighlightColor::Yellow)]
+            });
+            let details = backend.details.clone();
+            let (view, vcx) = open_highlighted(&mut cx, backend);
+            type_a_note(&view, vcx, new, "Read this again");
+            assert!(bar_drawn(vcx), "{way}, new: {new}");
+            end(&view, vcx);
+            settle(vcx);
+            let editing = read_reader(&view, vcx, |r| {
+                r.model.marks.popover.as_ref().is_some_and(|p| p.editing)
+            });
+            assert!(!editing, "{way}, new: {new}: the editor closes");
+            let notes: Vec<_> = details.lock().unwrap()[0]
+                .annotations
+                .iter()
+                .map(|a| a.note.clone())
+                .collect();
+            let expected = match (keeps, new) {
+                (true, _) => vec![Some("Read this again".to_owned())],
+                (false, false) => vec![None],
+                (false, true) => vec![],
+            };
+            assert_eq!(notes, expected, "{way}, new: {new}");
+        }
+    }
+}

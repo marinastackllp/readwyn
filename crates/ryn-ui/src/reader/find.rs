@@ -332,7 +332,7 @@ impl ReaderView {
         if self.model.place.back_to.is_some() {
             self.go_back(cx);
         } else {
-            self.close(cx);
+            self.close_by_back(cx);
         }
     }
 

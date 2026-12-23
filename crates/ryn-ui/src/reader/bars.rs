@@ -234,7 +234,7 @@ impl ReaderView {
             .on_click(cx.listener(|view, _, _, cx| {
                 view.popovers.footnote = None;
                 view.panels.panel = None;
-                view.close(cx)
+                view.close_by_back(cx)
             }));
         let lead = chrome.bar_lead(window.zoom());
         let left = bar::bar_left(crate::chrome::claim(back), lead, back_least);

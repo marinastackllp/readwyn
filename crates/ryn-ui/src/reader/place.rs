@@ -317,7 +317,19 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Closes the open popover or panel. If none is open, closes the book.
+    /// The back button and Go › Back: [`Self::close`], but a text that the user typed in the
+    /// note editor is stored, and the book stays open.
+    pub(super) fn close_by_back(&mut self, cx: &mut Context<Self>) {
+        if self.store_typed_note(cx) {
+            self.note.focus_pages = true;
+            cx.notify();
+        } else {
+            self.close(cx);
+        }
+    }
+
+    /// Escape on the page: closes the open popover or panel. If none is open, closes the
+    /// book.
     pub fn close(&mut self, cx: &mut Context<Self>) {
         if !self.close_open(cx) {
             self.close_book(cx);
@@ -352,7 +364,7 @@ impl ReaderView {
         // The menu of a chip of the player bar (the voice or the speed) closes first.
         if self.popovers.listen_menu.take().is_some()
             || self.panels.panel.take().is_some()
-            || self.close_popovers(cx)
+            || self.drop_popovers(cx)
             || self.model.marks.selection.take().is_some()
             || self.escape_find(cx)
             || self.close_add_menu(cx)
