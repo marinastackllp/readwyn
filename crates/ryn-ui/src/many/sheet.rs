@@ -214,8 +214,7 @@ impl LibraryWindow {
             self.desk.menu = None;
             cx.notify();
         } else if modifiers.shift {
-            let order = self.state.shown_order();
-            self.state.selection.extend_to(book, &order);
+            self.state.extend_selection_to(book);
             self.many.cleared = None;
             self.desk.menu = None;
             cx.notify();

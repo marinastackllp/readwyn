@@ -19,16 +19,17 @@ fn cmd_click_adds_a_book_and_takes_it_out_again() {
 #[test]
 fn shift_click_selects_from_the_last_selected_book_in_the_order_of_the_list() {
     let order = ids(&[9, 4, 7, 1, 8, 2]);
+    let rows: Vec<Vec<BookId>> = order.iter().map(|&book| vec![book]).collect();
     let mut selection = Selection::default();
     selection.toggle(BookId(4));
-    selection.extend_to(BookId(8), &order);
+    selection.extend_to(BookId(8), &rows);
     assert_eq!(selection.in_order(&order), ids(&[4, 7, 1, 8]));
     selection.clear();
     selection.toggle(BookId(2));
-    selection.extend_to(BookId(1), &order);
+    selection.extend_to(BookId(1), &rows);
     assert_eq!(selection.in_order(&order), ids(&[1, 8, 2]));
     selection.clear();
-    selection.extend_to(BookId(7), &order);
+    selection.extend_to(BookId(7), &rows);
     assert_eq!(selection.in_order(&order), ids(&[7]));
 }
 

@@ -77,17 +77,19 @@ impl Selection {
         self.end_hint_at_two();
     }
 
-    /// Shift+click: selects the books from the last selected book to `book`, in the
-    /// order of the list (`order`). Without a start, it selects `book`.
-    pub fn extend_to(&mut self, book: BookId, order: &[BookId]) {
-        let at = |id: BookId| order.iter().position(|b| *b == id);
+    /// Shift+click: selects the rows from the last selected book to `book`, in the order
+    /// of the list. `rows` holds the books of each row: the row of a series has more than
+    /// one. Without a start, it selects the row of `book`.
+    pub fn extend_to(&mut self, book: BookId, rows: &[Vec<BookId>]) {
+        let at = |id: BookId| rows.iter().position(|row| row.contains(&id));
         match (self.anchor.and_then(at), at(book)) {
             (Some(from), Some(to)) => {
                 let (a, b) = if from <= to { (from, to) } else { (to, from) };
-                self.books.extend(&order[a..=b]);
+                self.books.extend(rows[a..=b].iter().flatten());
             }
-            _ => {
+            (_, to) => {
                 self.books.insert(book);
+                self.books.extend(to.iter().flat_map(|&to| &rows[to]));
                 self.anchor = Some(book);
             }
         }

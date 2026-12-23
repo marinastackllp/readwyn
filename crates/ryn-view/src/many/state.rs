@@ -137,6 +137,13 @@ impl ViewState {
             .collect()
     }
 
+    /// Shift+click on `book`, or on the row of a series that stands at `book`
+    /// ([`super::Selection::extend_to`]).
+    pub fn extend_selection_to(&mut self, book: BookId) {
+        let rows: Vec<Vec<BookId>> = self.visible_rows().iter().map(|r| r.book_ids()).collect();
+        self.selection.extend_to(book, &rows);
+    }
+
     pub fn selected_rows(&self) -> Vec<&BookRow> {
         ryn_api::book_rows(&self.library.rows)
             .filter(|r| self.selection.contains(r.id) && self.row_visible(r.id))
