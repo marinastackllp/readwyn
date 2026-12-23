@@ -175,6 +175,7 @@ fn a_change_that_reached_the_server_is_not_sent_again_after_a_stop() {
         library: library(),
         book: BookId(1),
         status: Some(ReadingStatus::Read),
+        at: None,
     };
     let position = Queued::Position {
         library: library(),
@@ -480,9 +481,9 @@ fn a_change_of_a_highlight_in_the_queue_keeps_only_its_fields() {
     );
 }
 
-/// A queued page turn and a queued progress hold the time of the change, so the server
-/// keeps a newer place. A line of a newer version with a field that this version does not
-/// know still reads.
+/// A queued page turn, a queued progress, and a queued status hold the time of the change,
+/// so the server keeps a newer place. A line of a newer version with a field that this
+/// version does not know still reads.
 #[test]
 fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
     let dir = tempfile::tempdir().unwrap();
@@ -507,6 +508,9 @@ fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
         .queue_position(&library(), BookId(1), &place)
         .unwrap();
     offline.queue_progress(&library(), BookId(1), 50.0).unwrap();
+    offline
+        .queue_status(&library(), BookId(1), Some(ReadingStatus::Read))
+        .unwrap();
     let after = ryn_api::Timestamp::now();
     let queued = offline.read_queued().unwrap();
     assert_eq!(queued[0].at(), Some(ryn_api::Timestamp(1_800_000_000_000)));
@@ -515,21 +519,22 @@ fn a_queued_page_turn_holds_its_time_and_a_line_of_a_newer_version_reads() {
         .filter(|change| {
             matches!(change, Queued::Position { position, .. } if *position == place)
                 || matches!(change, Queued::Progress { percent, .. } if *percent == 50.0)
+                || matches!(change, Queued::Status { .. })
         })
         .map(|change| change.at().expect("the change holds its time"))
         .collect();
-    assert_eq!(dated.len(), 2, "{queued:?}");
+    assert_eq!(dated.len(), 3, "{queued:?}");
     assert!(
         dated.iter().all(|at| (before..=after).contains(at)),
         "{dated:?}"
     );
 }
 
-/// A page turn that the client sent online without a time and whose answer was lost joins
-/// the queue with the mark of the send, also with the time that the queue gives it: the
-/// server does not apply it twice.
+/// A page turn or a status that the client sent online without a time and whose answer was
+/// lost joins the queue with the mark of the send, also with the time that the queue gives
+/// it: the server does not apply it twice.
 #[test]
-fn a_lost_page_turn_keeps_its_mark_in_the_queue_with_a_time() {
+fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
     let dir = tempfile::tempdir().unwrap();
     let offline = offline(dir.path());
     let place = ReadingPosition {
@@ -547,14 +552,26 @@ fn a_lost_page_turn_keeps_its_mark_in_the_queue_with_a_time() {
             offline.queue_position(&library(), BookId(1), &place)
         })
         .unwrap();
+    let read = Some(ReadingStatus::Read);
+    let sent = Queued::Status {
+        library: library(),
+        book: BookId(1),
+        status: read,
+        at: None,
+    };
+    offline
+        .queue_lost(&sent, "lost-status", || {
+            offline.queue_status(&library(), BookId(1), read)
+        })
+        .unwrap();
     let marks = Mutex::new(Vec::new());
     offline
         .flush_with(&|change, mark, _| {
-            if matches!(change, Queued::Position { .. }) {
+            if matches!(change, Queued::Position { .. } | Queued::Status { .. }) {
                 marks.lock().unwrap().push(mark.to_owned());
             }
             Ok(None)
         })
         .unwrap();
-    assert_eq!(*marks.lock().unwrap(), ["lost-mark"]);
+    assert_eq!(*marks.lock().unwrap(), ["lost-mark", "lost-status"]);
 }

@@ -1875,10 +1875,12 @@ impl ReadingCalls for Client {
         status: Option<ReadingStatus>,
     ) -> ApiResult<()> {
         self.change_once(
+            // Without a time, as in `record_progress`.
             Queued::Status {
                 library: library.clone(),
                 book,
                 status,
+                at: None,
             },
             |b| b.set_status(library, book, status),
             || self.offline.queue_status(library, book, status),

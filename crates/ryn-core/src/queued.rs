@@ -95,8 +95,8 @@ impl Core {
     /// Applies `change` with the call of its kind, for the reading sessions of `owner`.
     fn apply_queued(&self, owner: &SessionOwner, change: &Queued) -> ApiResult<()> {
         match change {
-            // A page turn and a progress keep their time: the server keeps a newer place
-            // (`reading::has_newer_place`).
+            // A page turn, a progress, and a status keep their time: the server keeps a
+            // newer place (`reading::has_newer_place`).
             Queued::Position {
                 library,
                 book,
@@ -113,7 +113,10 @@ impl Core {
                 library,
                 book,
                 status,
-            } => self.set_status(library, *book, *status),
+                at,
+            } => self.with_store(library, |store| {
+                crate::reading::set_app_status(store, *book, *status, *at)
+            }),
             Queued::Highlight {
                 library,
                 book,

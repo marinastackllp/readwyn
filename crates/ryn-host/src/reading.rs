@@ -151,6 +151,40 @@ pub fn app_status_events(
     events
 }
 
+/// Sets the status of `book` as the user does it in the app ([`app_status_events`]).
+/// `changed` is the time of a change that another Mac queued offline (`Queued::Status`).
+/// The progress and the read that the status brings take that time, at most the time of
+/// now: the pages that the user read after the change are newer. If the book has a newer
+/// place or progress, that progress stays. A read that started after the change ends at
+/// its start, never before it. Without a time, the status is of now.
+pub fn set_app_status(
+    store: &mut ryn_store::Store,
+    book: BookId,
+    status: Option<ReadingStatus>,
+    changed: Option<Timestamp>,
+) -> ApiResult<()> {
+    let state = crate::store::reading_state(store, book)?;
+    let now = store.now();
+    let at = changed.map_or(now, |changed| changed.min(now));
+    let mut events = app_status_events(book, &state, status, at);
+    if let Some(changed) = changed {
+        let newer_place = has_newer_place(store, book, changed)?;
+        events.retain_mut(|event| match event {
+            Event::ProgressRecorded { .. } => !newer_place,
+            Event::ReadSet {
+                started: Some(started),
+                finished: Some(finished),
+                ..
+            } => {
+                *finished = (*finished).max(*started);
+                true
+            }
+            _ => true,
+        });
+    }
+    crate::store::append(store, events)
+}
+
 /// The shelf name as the library keeps it, or an error if `shelf` cannot be a shelf: a
 /// blank name, a name longer than [`MAX_SHELF_NAME`], or the name of an exclusive shelf
 /// (a status). The name gets the clean text rule (`ryn_parse::clean`), so a
@@ -357,8 +391,8 @@ pub fn progress_events(
 }
 
 /// True if `book` has a place or a progress that is newer than `than`: the time of a
-/// change that another Mac queued offline (`Queued::Position`, `Queued::Progress`). The
-/// server keeps the newer place.
+/// change that another Mac queued offline (`Queued::Position`, `Queued::Progress`,
+/// `Queued::Status`). The server keeps the newer place.
 pub fn has_newer_place(store: &ryn_store::Store, book: BookId, than: Timestamp) -> ApiResult<bool> {
     let place_at = store
         .cache()
