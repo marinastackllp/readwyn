@@ -220,7 +220,8 @@ impl Numbers {
 ///   digits) is at about the same height on at least two other pages, one of them at
 ///   most two pages away, and the line sits apart from the text or holds a number.
 /// - The first (last) line of a page goes if it sits apart from the text below (above)
-///   it and at least two fifths of the pages have such a line at the same height.
+///   it, at least two fifths of the full pages (ten lines or more) have such a line at
+///   the same height, and other text stays on the page.
 /// - A line larger than the body text stays (it is a heading), unless it is a page
 ///   number.
 ///
@@ -330,7 +331,12 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
         let gap = (next - line.baseline).abs();
         gap > 1.9 * line.size.max(6.0) && gap > 1.3 * typical
     };
+    let is_full = |lines: &[Line]| lines.len() >= 10;
     let page_apart = crate::parallel::parallel_map(pages, |lines| {
+        // On a page of few lines (a picture book), such a line is the text.
+        if !is_full(lines) {
+            return Vec::new();
+        }
         let mut ends: Vec<(usize, End)> = candidates(lines);
         ends.truncate(lines.len().min(4));
         ends.into_iter()
@@ -341,7 +347,7 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
     for key in page_apart.into_iter().flatten() {
         *apart.entry(key).or_default() += 1;
     }
-    let total = pages.len();
+    let total = pages.iter().filter(|lines| is_full(lines)).count();
     // Each page decides on its own lines.
     crate::parallel::parallel_map_mut(pages, |p, lines| {
         let mut markers = Vec::new();
@@ -349,6 +355,7 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
         // a page number line).
         for _ in 0..2 {
             let mut remove = HashSet::new();
+            let mut by_height = Vec::new();
             for (i, end) in candidates(lines) {
                 let line = &lines[i];
                 let text = line.text();
@@ -396,8 +403,16 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
                         .filter_map(|h| apart.get(&(h, end)))
                         .sum();
                     if n * 5 >= total * 2 && text.chars().count() <= 80 {
-                        remove.insert(i);
+                        by_height.push(i);
                     }
+                }
+            }
+            for i in by_height {
+                let text_stays = lines.iter().enumerate().any(|(j, line)| {
+                    j != i && !remove.contains(&j) && !is_page_number(&line.text())
+                });
+                if text_stays {
+                    remove.insert(i);
                 }
             }
             if remove.is_empty() {

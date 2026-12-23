@@ -444,3 +444,28 @@ fn a_link_covers_only_the_words_under_its_rectangle() {
     let conversion = convert(&pdf(&[page], &[&annots], None)).unwrap();
     assert_eq!(web_links(&conversion.epub), expected);
 }
+
+/// The text of the book that the conversion of these pages gives.
+fn converted_text(pages: &[String]) -> String {
+    let conversion = convert(&pdf(pages, &[], None)).unwrap();
+    let structure = inspect::epub_structure(&conversion.epub).unwrap();
+    structure.inspection.text
+}
+
+#[test]
+fn a_book_with_one_sentence_on_each_page_keeps_its_text() {
+    let animals = ["cat", "dog", "cow", "hen", "fox", "owl", "bee", "ant"];
+    let sentences = animals.map(|animal| format!("Here we see the {animal} at home."));
+    let pages: Vec<String> = sentences
+        .iter()
+        .zip(1..)
+        .map(|(sentence, number)| {
+            line("F1", 14.0, 40.0, 500.0, sentence)
+                + &line("F1", 9.0, 180.0, 20.0, &number.to_string())
+        })
+        .collect();
+    let text = converted_text(&pages);
+    for sentence in &sentences {
+        assert!(text.contains(sentence), "{sentence}: {text}");
+    }
+}

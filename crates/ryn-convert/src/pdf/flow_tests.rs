@@ -461,3 +461,57 @@ fn large_page_numbers_go() {
     let pages = numbered_pages(&[("3", 14.0, "7"), ("3", 14.0, "8"), ("3", 14.0, "9")]);
     assert_eq!(left_texts(pages), [["the end"]; 3]);
 }
+
+#[test]
+fn the_only_text_of_a_page_is_no_running_header() {
+    let sentences = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight",
+    ]
+    .map(|n| format!("Here sat animal number {n}."));
+    // Pages with one sentence and a page number.
+    let page = |n: usize, text: &str| {
+        vec![
+            line(text, 50.0, 350.0, 100.0, 14.0),
+            line(&n.to_string(), 195.0, 205.0, 580.0, 9.0),
+        ]
+    };
+    let pages = sentences.iter().zip(1..).map(|(s, n)| page(n, s)).collect();
+    assert_eq!(left_texts(pages), sentences.each_ref().map(|s| [s.clone()]));
+    // Pages with a sentence at the top and at the bottom.
+    let pages = sentences
+        .iter()
+        .map(|s| {
+            vec![
+                line(s, 50.0, 350.0, 50.0, 14.0),
+                line(&format!("{s} It ran."), 50.0, 350.0, 500.0, 14.0),
+            ]
+        })
+        .collect();
+    let both = sentences
+        .each_ref()
+        .map(|s| [s.clone(), format!("{s} It ran.")]);
+    assert_eq!(left_texts(pages), both);
+}
+
+#[test]
+fn a_running_header_that_differs_on_each_page_goes() {
+    let titles = ["aa", "bb", "ee", "ff", "gg", "hh"];
+    let mut pages: Vec<Vec<Line>> = titles
+        .iter()
+        .map(|title| {
+            let mut page = text_page("the end");
+            page.insert(0, line(title, 50.0, 150.0, 60.0, 10.0));
+            page
+        })
+        .collect();
+    let mut left = vec![vec!["the end".to_owned()]; 6];
+    // Pages with a plate: the header and a caption.
+    for title in ["jj", "kk", "nn", "oo", "pp", "qq", "rr", "ss", "tt", "uu"] {
+        pages.push(vec![
+            line(title, 50.0, 150.0, 60.0, 10.0),
+            line("The caption of a plate.", 50.0, 250.0, 400.0, 10.0),
+        ]);
+        left.push(vec!["The caption of a plate.".to_owned()]);
+    }
+    assert_eq!(left_texts(pages), left);
+}
