@@ -1,7 +1,7 @@
 //! The disk of the host in the repair run: `tools/repair clean`, and the removal of the
-//! worktrees of a repair when it ends (`docs/process.md`, "The disk of the host"). The
-//! cleanup itself is `ryn_land::host_disk`; this module decides which worktrees the repair
-//! run made, from the records of the state folder, and makes the finding of the owner.
+//! worktrees of a repair when it ends. The cleanup itself is `ryn_land::host_disk`; this
+//! module decides which worktrees the repair run made, from the records of the state
+//! folder, and makes the finding of the owner.
 //!
 //! The repair run makes two worktrees for each finding that it repairs: the repair subagent
 //! makes `~/.worktrees/readwyn/<id>` on the branch `repair/<id>` (the only branch that
