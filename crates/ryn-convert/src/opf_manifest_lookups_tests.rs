@@ -116,3 +116,54 @@ fn a_cover_with_two_ids_is_the_cover_under_each_id() {
     let cover = package.cover.as_deref().expect("the book keeps its cover");
     assert_eq!(href(&package, cover), "cover.jpg");
 }
+
+#[test]
+fn a_page_and_an_image_with_one_id_are_the_first_page_and_the_cover() {
+    let cover_page = r#"<item id="cover" href="cover.html" media-type="application/xhtml+xml"/>"#;
+    let image = r#"<item id="cover" href="cover.jpg" media-type="image/jpeg"/>"#;
+    for shared in [
+        format!("{cover_page}{image}"),
+        format!("{image}{cover_page}"),
+    ] {
+        let package = converted(
+            Kind::Epub2,
+            &epub2_opf(
+                r#"<meta name="cover" content="cover"/>"#,
+                &format!("{shared}{CHAPTER_ITEMS}"),
+                r#"<spine><itemref idref="cover"/><itemref idref="c1"/></spine>"#,
+            ),
+            &[("OEBPS/cover.html", &page("<p>The cover.</p>"))],
+        );
+        assert_eq!(spine(&package), ["cover.html", "ch1.html"], "{shared}");
+        let cover = package.cover.as_deref().expect("the book keeps its cover");
+        assert_eq!(href(&package, cover), "cover.jpg", "{shared}");
+    }
+}
+
+#[test]
+fn an_itemref_names_the_first_of_two_chapters_with_one_id() {
+    let package = converted(
+        Kind::Epub2,
+        &epub2_opf(
+            "",
+            &CHAPTER_ITEMS.replace("\"c2\"", "\"c1\""),
+            r#"<spine><itemref idref="c1"/></spine>"#,
+        ),
+        &[],
+    );
+    assert_eq!(spine(&package), ["ch1.html"]);
+}
+
+#[test]
+fn an_id_with_a_space_at_its_end_keeps_its_chapter() {
+    let package = converted(
+        Kind::Epub2,
+        &epub2_opf(
+            "",
+            &CHAPTER_ITEMS.replace("\"c2\"", "\"c2 \""),
+            r#"<spine><itemref idref="c1"/><itemref idref="c2 "/></spine>"#,
+        ),
+        &[],
+    );
+    assert_eq!(spine(&package), ["ch1.html", "ch2.html"]);
+}

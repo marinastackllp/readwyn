@@ -832,6 +832,33 @@ struct SourceItem {
     fallback: Option<String>,
 }
 
+/// The new ID of each item by its ID in the manifest. If items share an ID, the first one
+/// counts. A page and its image can share an ID by mistake, so the spine takes the first
+/// page of an ID, and the cover its first image.
+#[derive(Default)]
+struct ItemIds {
+    item: HashMap<String, String>,
+    page: HashMap<String, String>,
+    image: HashMap<String, String>,
+}
+
+impl ItemIds {
+    fn add(&mut self, old: &str, new: &str, media_type: &str) {
+        let page = matches!(media_type, "application/xhtml+xml" | "image/svg+xml");
+        let maps = [
+            (&mut self.item, true),
+            (&mut self.page, page),
+            (&mut self.image, media_type.starts_with("image/")),
+        ];
+        for (map, holds) in maps {
+            if holds {
+                map.entry(old.trim().to_owned())
+                    .or_insert_with(|| new.to_owned());
+            }
+        }
+    }
+}
+
 fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
     let package = opf.find("package");
     let uid_id = package
@@ -1167,11 +1194,11 @@ pub fn convert_noting(
 
     let paths = Paths::new(&files);
     let mut used_ids = UsedIds::default();
-    let mut id_map: HashMap<String, String> = HashMap::new();
+    let mut ids = ItemIds::default();
     let mut items: Vec<SourceItem> = Vec::new();
     let mut seen_paths = HashSet::new();
-    // The new ID of the item of each file: a manifest can list a file under many IDs.
-    let mut id_of_file: HashMap<&str, String> = HashMap::new();
+    // The index in `items` of each file: a manifest can list a file under many IDs.
+    let mut item_of_file: HashMap<&str, usize> = HashMap::new();
     // The paths of the converted book in ASCII lowercase: the paths of the archive, and
     // the new path of each twin.
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
@@ -1198,10 +1225,11 @@ pub fn convert_noting(
             let Some((actual, data)) = paths.get(&files, &full) else {
                 continue;
             };
-            let old_id = e.attr("id").unwrap_or_default().to_owned();
+            let old_id = e.attr("id").unwrap_or_default();
             if !seen_paths.insert(actual.clone()) {
-                if let Some(id) = id_of_file.get(actual.as_str()) {
-                    id_map.entry(old_id).or_insert_with(|| id.clone());
+                if let Some(&index) = item_of_file.get(actual.as_str()) {
+                    let item: &SourceItem = &items[index];
+                    ids.add(old_id, &item.id, &item.media_type);
                 }
                 continue;
             }
@@ -1247,9 +1275,9 @@ pub fn convert_noting(
             } else {
                 declared.clone()
             };
-            let id = item_id(&old_id, &mut used_ids);
-            id_map.insert(old_id, id.clone());
-            id_of_file.insert(actual, id.clone());
+            let id = item_id(old_id, &mut used_ids);
+            ids.add(old_id, &id, &media);
+            item_of_file.insert(actual, items.len());
             items.push(SourceItem {
                 id,
                 full: actual.clone(),
@@ -1384,7 +1412,7 @@ pub fn convert_noting(
             s.descendants()
                 .into_iter()
                 .filter(|e| e.is_local("itemref"))
-                .filter_map(|r| id_map.get(r.attr("idref")?.trim()))
+                .filter_map(|r| ids.page.get(r.attr("idref")?.trim()))
                 .filter_map(|id| items_by_id.get(id.as_str()).copied())
                 .filter(|i| i.media_type == "application/xhtml+xml")
                 .map(|i| i.full.clone())
@@ -1519,19 +1547,17 @@ pub fn convert_noting(
         .find(|(n, _)| n.eq_ignore_ascii_case("cover"))
         .map(|(_, c)| c.trim())
         .and_then(|cover| {
-            let mut images = items.iter().filter(|i| i.media_type.starts_with("image/"));
-            let by_id = id_map
-                .get(cover)
-                .and_then(|id| images.clone().find(|i| &i.id == id));
-            by_id
-                .or_else(|| {
-                    images.find(|i| {
+            ids.image.get(cover).cloned().or_else(|| {
+                items
+                    .iter()
+                    .filter(|i| i.media_type.starts_with("image/"))
+                    .find(|i| {
                         i.full == cover
                             || i.full == resolve_href(&dir, cover)
                             || i.full.ends_with(&format!("/{cover}"))
                     })
-                })
-                .map(|i| i.id.clone())
+                    .map(|i| i.id.clone())
+            })
         });
     for item in &items {
         let (data, properties) = match converted_docs.remove(&item.full) {
@@ -1563,7 +1589,7 @@ pub fn convert_noting(
         let fallback = item
             .fallback
             .as_ref()
-            .and_then(|f| id_map.get(f))
+            .and_then(|f| ids.item.get(f))
             .filter(|f| *f != &item.id)
             .cloned();
         package_items.push(Item {
@@ -1581,24 +1607,15 @@ pub fn convert_noting(
 
     let mut spine = Vec::new();
     if let Some(s) = spine_el {
-        // The item IDs are unique (`item_id`), so a map finds the same item as a search.
-        let package_by_id: HashMap<&str, &Item> =
-            package_items.iter().map(|i| (i.id.as_str(), i)).collect();
         let mut in_spine: HashSet<&str> = HashSet::new();
         for r in s
             .descendants()
             .into_iter()
             .filter(|e| e.is_local("itemref"))
         {
-            let Some(idref) = r.attr("idref").and_then(|i| id_map.get(i.trim())) else {
+            let Some(idref) = r.attr("idref").and_then(|i| ids.page.get(i.trim())) else {
                 continue;
             };
-            let Some(item) = package_by_id.get(idref.as_str()) else {
-                continue;
-            };
-            if item.media_type != "application/xhtml+xml" && item.media_type != "image/svg+xml" {
-                continue;
-            }
             if !in_spine.insert(idref.as_str()) {
                 continue;
             }
