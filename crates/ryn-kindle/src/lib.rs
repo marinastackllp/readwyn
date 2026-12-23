@@ -1369,9 +1369,10 @@ impl KindleDevice {
     /// beside it (`ryn_device::journal::remove_files`). With `backup_root` (the folder
     /// `kobo-backups` of the app), a journal of the removal stays on the Mac until the end.
     /// If the removal stops after the book went, the next start of the app or the next
-    /// step on the Kindle removes the files beside it (`docs/devices/kindle.md`, "A sync that
-    /// stops"). Each folder that changed is synced before the answer, so a power loss does
-    /// not bring the files back.
+    /// step on the Kindle removes the files beside it that did not change since then: the
+    /// `.sdr` folder can hold the highlights of a later book of the same name
+    /// (`docs/devices/kindle.md`, "A sync that stops"). Each folder that
+    /// changed is synced before the answer, so a power loss does not bring the files back.
     pub fn remove_book_noted(
         &self,
         key: &str,
