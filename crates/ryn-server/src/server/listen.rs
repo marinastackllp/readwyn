@@ -7,9 +7,17 @@ impl Server {
     /// Starts the Unix socket and the TCP port.
     pub fn start(self: &Arc<Self>) -> ApiResult<()> {
         self.start_unix()?;
-        self.restart_tcp();
+        self.open_ports();
         self.watch_networks();
         Ok(())
+    }
+
+    /// Opens the ports with settings that this process has just read. The networks come
+    /// first: the next check of the watch can be 5 s away, and a port would be open until
+    /// then on a network that the user did not share on.
+    pub(super) fn open_ports(self: &Arc<Self>) {
+        self.check_networks();
+        self.restart_tcp();
     }
 
     /// Stops the listeners. Open connections end when their Mac closes them.

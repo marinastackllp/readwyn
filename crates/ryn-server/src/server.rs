@@ -1413,7 +1413,7 @@ impl Server {
         let value = self.write_config(&mut config, &set, change)?;
         drop(config);
         if ran_with_defaults && self.unix.lock().is_some() {
-            self.restart_tcp();
+            self.open_ports();
         }
         Ok(value)
     }
@@ -1440,6 +1440,16 @@ impl Server {
         }
         self.changed();
         Ok(())
+    }
+
+    /// Stores that Readwyn server is on again, for the background server that starts next.
+    /// This is no choice of the user: the shared networks stay as they are, and no port
+    /// opens here.
+    pub fn turn_on_again(&self) -> ApiResult<()> {
+        let mut config = self.config.lock();
+        self.write_config(&mut config, &["/enabled".to_owned()], |config| {
+            config.enabled = true;
+        })
     }
 
     /// Stores the setting "Readwyn server". The app's hook starts or stops the

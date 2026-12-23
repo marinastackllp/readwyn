@@ -446,3 +446,59 @@ fn the_app_starts_a_background_server_of_another_build_again() {
         agent.server.lock().unwrap().as_ref().unwrap()
     ));
 }
+
+/// Sharing pauses on a network that the user did not share on. The start of a background
+/// server of another build again is no choice of the user: sharing stays paused there.
+#[test]
+fn a_restart_of_the_background_server_shares_on_no_new_network() {
+    if ryn_server::network_marks::attached().is_empty() {
+        ryn_test_rules::skip("this computer is on no network: the test does not run");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::for_home(&dir.path().join("home"));
+    let home = vec!["the network at home".to_owned()];
+    ServerConfig {
+        enabled: true,
+        listen: ryn_api::ListenAddress::AllNetworks,
+        port: 0,
+        shared_networks: home.clone(),
+        ..ServerConfig::default()
+    }
+    .save(&paths.app_support)
+    .unwrap();
+    let agent = Arc::new(FakeAgent {
+        paths: paths.clone(),
+        server: Mutex::new(None),
+    });
+    agent.register().unwrap();
+    let old = agent.server.lock().unwrap().clone().unwrap();
+    old.set_build("0.0.9+older");
+    old.check_networks();
+    assert!(old.network_paused(), "this network is not the one at home");
+    let core = core(&paths);
+    let identity = Identity {
+        mac_id: core.device_id().to_owned(),
+        mac_name: "Mac A".into(),
+    };
+    let wired = ryn_client::running_server(&core, &identity).expect("the background server runs");
+    let client = Client::new(
+        core,
+        Host::Socket(wired),
+        identity,
+        Arc::new(MemorySecrets::default()),
+        agent.clone(),
+    );
+    assert!(client.restart_server_of_another_build().unwrap());
+    assert_eq!(
+        ServerConfig::load(&paths.app_support).shared_networks,
+        home,
+        "the user shared on no other network"
+    );
+    let status = client.server_status().unwrap();
+    assert!(status.enabled);
+    assert!(status.network_paused, "sharing stays paused");
+    assert!(status.addresses.is_empty(), "{:?}", status.addresses);
+    let new = agent.server.lock().unwrap().clone().unwrap();
+    assert_eq!(new.tcp_address(), None, "no other device can connect");
+}
