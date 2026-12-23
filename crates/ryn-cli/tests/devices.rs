@@ -239,6 +239,35 @@ fn a_book_sent_to_the_e_reader_is_removed_from_it_with_yes() {
     assert_eq!(on_device["in_library"], json!([]));
 }
 
+#[test]
+fn a_book_that_is_not_on_the_e_reader_does_not_stop_the_removal_of_the_others() {
+    let home = Home::new();
+    write_device(&home.kobo(), &[]);
+    let ids: Vec<u64> = ["Emma", "Persuasion", "Mansfield Park"]
+        .iter()
+        .map(|title| home.add(&BookSpec::new(title, "Jane Austen")))
+        .collect();
+    let args: Vec<String> = ids.iter().map(u64::to_string).collect();
+    home.run(&["device", "send", &args[0], &args[2]]).json();
+
+    let remove = ["device", "remove", &args[0], &args[1], &args[2], "--yes"];
+    let removed = home.run(&remove);
+    let on_device = home.run(&["device", "books"]).json();
+    assert_eq!(on_device["in_library"], json!([]), "{}", removed.stderr);
+    let removed = removed.json();
+    assert_eq!(removed["removed"], json!([ids[0], ids[2]]));
+    assert_eq!(removed["failed"].as_array().unwrap().len(), 1, "{removed}");
+    assert_eq!(removed["failed"][0]["book"], ids[1]);
+    assert!(removed["failed"][0]["reason"].is_string(), "{removed}");
+
+    // No file was deleted: the command fails, and its error names each book.
+    let again = home.run(&remove);
+    assert_eq!(again.code, 3, "{}", again.stdout);
+    for id in &args {
+        assert!(again.stderr.contains(id), "{id}: {}", again.stderr);
+    }
+}
+
 /// `--device` names the e-reader of the send, also if another one comes first in the order
 /// of the mount points.
 #[test]

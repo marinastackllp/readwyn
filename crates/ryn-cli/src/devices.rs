@@ -14,7 +14,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::{Duration, Instant};
 
-use ryn_api::{ErrorKind, KnownDevice, ServiceKey, SyncChoices, SyncDirection, SyncRow};
+use ryn_api::{ApiError, ErrorKind, KnownDevice, ServiceKey, SyncChoices, SyncDirection, SyncRow};
 use serde_json::{Value, json};
 
 use crate::books::{add_action, add_report, decide};
@@ -185,12 +185,35 @@ pub(crate) fn remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let books = ctx.books_from(0)?;
     ctx.require_yes("removal from the e-reader")?;
     let api = ctx.api()?;
+    let mut removed = Vec::new();
+    let mut failed: Vec<(u64, ApiError)> = Vec::new();
     for book in &books {
-        api.remove_from_device(&library.id, *book, &device.mount_point)?;
+        // The e-reader is gone: no later book can work.
+        let gone = failed
+            .last()
+            .filter(|(_, error)| error.kind == ErrorKind::NotConnected);
+        let result = match gone {
+            Some((_, error)) => Err(error.clone()),
+            None => api.remove_from_device(&library.id, *book, &device.mount_point),
+        };
+        match result {
+            Ok(()) => removed.push(book.0),
+            Err(error) => failed.push((book.0, error)),
+        }
+    }
+    if let (true, Some((_, first))) = (removed.is_empty(), failed.first()) {
+        let reasons: Vec<String> = failed
+            .iter()
+            .map(|(book, error)| format!("book {book}: {}", error.message))
+            .collect();
+        return Err(ApiError::new(first.kind, reasons.join(" ")).into());
     }
     Ok(Output::Json(json!({
         "device": device.mount_point,
-        "removed": books.iter().map(|b| b.0).collect::<Vec<_>>(),
+        "removed": removed,
+        "failed": failed.iter()
+            .map(|(book, error)| json!({ "book": book, "reason": error.message }))
+            .collect::<Vec<_>>(),
     })))
 }
 

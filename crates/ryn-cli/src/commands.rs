@@ -1293,7 +1293,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["device", "remove"],
         args: "ID...",
-        summary: "Deletes the files of books from the e-reader. The books stay in the library.",
+        summary: "Deletes the files of books from the e-reader. The books stay in the library. A book that cannot be removed is in `failed`, with the reason, and the other books still go.",
         options: &[DEVICE, YES],
         run: devices::remove,
     },
