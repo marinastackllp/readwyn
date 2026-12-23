@@ -7,6 +7,8 @@ pub mod tree;
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod mac;
+#[cfg(any(target_os = "macos", test))]
+mod mac_tree;
 #[cfg(target_os = "linux")]
 pub mod x11;
 

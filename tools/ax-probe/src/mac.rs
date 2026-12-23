@@ -8,7 +8,8 @@ use core_foundation::base::{CFType, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::string::{CFString, CFStringRef};
 
-use crate::tree::{Node, Rect, is_document, mac_role};
+use crate::mac_tree::{Failure, Source, name_of, read_app};
+use crate::tree::{Node, Rect};
 
 type AxRef = CFTypeRef;
 
@@ -235,6 +236,7 @@ fn post_system_key(spec: &str) -> bool {
     true
 }
 
+#[derive(Clone)]
 struct Element(CFType);
 
 impl Element {
@@ -266,7 +268,7 @@ impl Element {
         Some(unsafe { CFType::wrap_under_create_rule(value) })
     }
 
-    fn checked(&self, name: &str) -> Result<Option<CFType>, i32> {
+    fn checked(&self, name: &'static str) -> Result<Option<CFType>, Failure> {
         /// `kAXErrorAttributeUnsupported` and `kAXErrorNoValue`.
         const NO_VALUE: [i32; 2] = [-25205, -25212];
         let key = CFString::new(name);
@@ -283,7 +285,10 @@ impl Element {
             return Ok(None);
         }
         if status != 0 {
-            return Err(status);
+            return Err(Failure {
+                attribute: name,
+                status,
+            });
         }
         if value.is_null() {
             return Ok(None);
@@ -292,42 +297,12 @@ impl Element {
         Ok(Some(unsafe { CFType::wrap_under_create_rule(value) }))
     }
 
-    fn checked_elements(&self, name: &str) -> Result<Vec<Element>, i32> {
-        let Some(value) = self.checked(name)? else {
-            return Ok(Vec::new());
-        };
-        let Some(array) = value.downcast::<CFArray>() else {
-            return Ok(Vec::new());
-        };
-        Ok(array
-            .iter()
-            .filter(|item| !item.is_null())
-            // SAFETY: each item of the array is a valid CF object that the array retains.
-            .map(|item| Element(unsafe { CFType::wrap_under_get_rule(*item) }))
-            .collect())
-    }
-
     fn string(&self, name: &str) -> String {
-        match self.attribute(name) {
-            Some(value) => {
-                if let Some(s) = value.downcast::<CFString>() {
-                    s.to_string()
-                } else if let Some(b) = value.downcast::<CFBoolean>() {
-                    bool::from(b).to_string()
-                } else if let Some(n) = value.downcast::<core_foundation::number::CFNumber>() {
-                    n.to_f64().map(|n| n.to_string()).unwrap_or_default()
-                } else {
-                    String::new()
-                }
-            }
-            None => String::new(),
-        }
+        self.attribute(name).map(text_of).unwrap_or_default()
     }
 
     fn flag(&self, name: &str) -> Option<bool> {
-        self.attribute(name)
-            .and_then(|v| v.downcast::<CFBoolean>())
-            .map(bool::from)
+        self.attribute(name).and_then(bool_of)
     }
 
     fn children(&self) -> Vec<Element> {
@@ -335,18 +310,7 @@ impl Element {
     }
 
     fn elements(&self, name: &str) -> Vec<Element> {
-        let Some(value) = self.attribute(name) else {
-            return Vec::new();
-        };
-        let Some(array) = value.downcast::<CFArray>() else {
-            return Vec::new();
-        };
-        array
-            .iter()
-            .filter(|item| !item.is_null())
-            // SAFETY: each item of the array is a valid CF object that the array retains.
-            .map(|item| Element(unsafe { CFType::wrap_under_get_rule(*item) }))
-            .collect()
+        self.attribute(name).map(elements_of).unwrap_or_default()
     }
 
     fn element(&self, name: &str) -> Option<Element> {
@@ -437,16 +401,7 @@ impl Element {
     }
 
     fn frame(&self) -> Option<(f64, f64, f64, f64)> {
-        let mut point = [0f64; 2];
-        let mut size = [0f64; 2];
-        let position = self.attribute("AXPosition")?;
-        let extent = self.attribute("AXSize")?;
-        // SAFETY: AXPosition holds a CGPoint (type 1) and AXSize a CGSize (type 2).
-        let ok = unsafe {
-            AXValueGetValue(position.as_CFTypeRef(), 1, point.as_mut_ptr().cast())
-                && AXValueGetValue(extent.as_CFTypeRef(), 2, size.as_mut_ptr().cast())
-        };
-        ok.then_some((point[0], point[1], size[0], size[1]))
+        frame_of(&self.attribute("AXPosition")?, &self.attribute("AXSize")?)
     }
 
     fn press(&self) -> bool {
@@ -499,18 +454,8 @@ impl Element {
     }
 
     fn name(&self) -> String {
-        let title = self.string("AXTitle");
-        if !title.is_empty() {
-            return title;
-        }
-        let description = self.string("AXDescription");
-        if !description.is_empty() {
-            return description;
-        }
-        if self.role() == "AXStaticText" {
-            return self.string("AXValue");
-        }
-        String::new()
+        let Ok(name) = name_of(|a| Ok::<_, std::convert::Infallible>(self.string(a)));
+        name
     }
 
     fn line(&self) -> String {
@@ -543,6 +488,77 @@ impl Element {
         }
         line
     }
+}
+
+impl Source for Element {
+    fn text(&self, attribute: &'static str) -> Result<String, Failure> {
+        Ok(self.checked(attribute)?.map(text_of).unwrap_or_default())
+    }
+
+    fn flag(&self, attribute: &'static str) -> Result<Option<bool>, Failure> {
+        Ok(self.checked(attribute)?.and_then(bool_of))
+    }
+
+    fn bounds(&self) -> Result<Option<Rect>, Failure> {
+        let (Some(position), Some(extent)) = (self.checked("AXPosition")?, self.checked("AXSize")?)
+        else {
+            return Ok(None);
+        };
+        Ok(
+            frame_of(&position, &extent).map(|(x, y, width, height)| Rect {
+                x,
+                y,
+                width,
+                height,
+            }),
+        )
+    }
+
+    fn elements(&self, attribute: &'static str) -> Result<Vec<Element>, Failure> {
+        Ok(self
+            .checked(attribute)?
+            .map(elements_of)
+            .unwrap_or_default())
+    }
+}
+
+fn text_of(value: CFType) -> String {
+    if let Some(s) = value.downcast::<CFString>() {
+        s.to_string()
+    } else if let Some(b) = value.downcast::<CFBoolean>() {
+        bool::from(b).to_string()
+    } else if let Some(n) = value.downcast::<core_foundation::number::CFNumber>() {
+        n.to_f64().map(|n| n.to_string()).unwrap_or_default()
+    } else {
+        String::new()
+    }
+}
+
+fn bool_of(value: CFType) -> Option<bool> {
+    value.downcast::<CFBoolean>().map(bool::from)
+}
+
+fn elements_of(value: CFType) -> Vec<Element> {
+    let Some(array) = value.downcast::<CFArray>() else {
+        return Vec::new();
+    };
+    array
+        .iter()
+        .filter(|item| !item.is_null())
+        // SAFETY: each item of the array is a valid CF object that the array retains.
+        .map(|item| Element(unsafe { CFType::wrap_under_get_rule(*item) }))
+        .collect()
+}
+
+fn frame_of(position: &CFType, extent: &CFType) -> Option<(f64, f64, f64, f64)> {
+    let mut point = [0f64; 2];
+    let mut size = [0f64; 2];
+    // SAFETY: AXPosition holds a CGPoint (type 1) and AXSize a CGSize (type 2).
+    let ok = unsafe {
+        AXValueGetValue(position.as_CFTypeRef(), 1, point.as_mut_ptr().cast())
+            && AXValueGetValue(extent.as_CFTypeRef(), 2, size.as_mut_ptr().cast())
+    };
+    ok.then_some((point[0], point[1], size[0], size[1]))
 }
 
 const CONTROLS: [&str; 12] = [
@@ -1074,8 +1090,6 @@ fn search_result_element(item: &CFType) -> Option<Element> {
     Some(Element(unsafe { CFType::wrap_under_get_rule(*value) }))
 }
 
-const MAX_DEPTH: usize = 64;
-
 pub struct App {
     pid: i32,
     app: Element,
@@ -1100,20 +1114,7 @@ impl App {
     /// text: with one, a wait until a control is gone would pass too early.
     pub fn snapshot(&self) -> Result<Node, String> {
         let mut elements = Vec::new();
-        self.app
-            .checked("AXRole")
-            .map_err(|status| format!("the app does not answer: AXRole failed ({status})"))?;
-        let mut root = node_of(&self.app, &mut elements);
-        root.active = self.app.flag("AXFrontmost") == Some(true);
-        let windows = self
-            .app
-            .checked_elements("AXWindows")
-            .map_err(|status| format!("the app does not answer: AXWindows failed ({status})"))?;
-        for window in windows {
-            if let Some(node) = read_node(&window, 1, &mut elements)? {
-                root.children.push(node);
-            }
-        }
+        let root = read_app(&self.app, &mut elements)?;
         *self.elements.borrow_mut() = elements;
         Ok(root)
     }
@@ -1218,61 +1219,4 @@ fn post_text(pid: Option<i32>, text: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-fn node_of(element: &Element, elements: &mut Vec<Element>) -> Node {
-    let id = elements.len();
-    elements.push(Element(element.0.clone()));
-    let native_role = element.role();
-    let subrole = element.string("AXSubrole");
-    let name = element.name();
-    let value = element.string("AXValue");
-    let description = element.string("AXDescription");
-    Node {
-        id,
-        role: mac_role(&native_role, &subrole),
-        native_role,
-        name,
-        value,
-        description,
-        focused: element.flag("AXFocused") == Some(true),
-        enabled: element.flag("AXEnabled") != Some(false),
-        active: element.flag("AXMain") == Some(true),
-        bounds: element.frame().map(|(x, y, width, height)| Rect {
-            x,
-            y,
-            width,
-            height,
-        }),
-        children: Vec::new(),
-    }
-}
-
-const AX_ERROR_GONE: i32 = -25202;
-
-fn read_node(
-    element: &Element,
-    depth: usize,
-    elements: &mut Vec<Element>,
-) -> Result<Option<Node>, String> {
-    match element.checked("AXRole") {
-        Err(AX_ERROR_GONE) => return Ok(None),
-        Err(status) => return Err(format!("AXRole failed ({status})")),
-        Ok(_) => {}
-    }
-    let mut node = node_of(element, elements);
-    if is_document(&node.role) || depth >= MAX_DEPTH {
-        return Ok(Some(node));
-    }
-    let children = match element.checked_elements("AXChildren") {
-        Err(AX_ERROR_GONE) => return Ok(None),
-        Err(status) => return Err(format!("AXChildren of {} failed ({status})", node.role)),
-        Ok(children) => children,
-    };
-    for child in children {
-        if let Some(child) = read_node(&child, depth + 1, elements)? {
-            node.children.push(child);
-        }
-    }
-    Ok(Some(node))
 }
