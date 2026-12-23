@@ -190,7 +190,7 @@ fn the_footer_counts_the_books_on_the_device() {
     let mut form = form();
     form.device = Some("Kobo".into());
     form.on_device = 3;
-    form.tags.names.push("To sort".into());
+    form.publisher = "Norton".into();
     assert_eq!(
         form.summary_parts(),
         (

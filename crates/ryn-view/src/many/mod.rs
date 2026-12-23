@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use ryn_api::details::{parse_pubdate, pubdate_text};
-use ryn_api::{BookId, BooksDetails, BooksEdit, Genre, LibraryId, NamesChange, Shared};
+use ryn_api::edit_form::EditField;
+use ryn_api::{BookId, BooksDetails, BooksEdit, DeviceKind, Genre, LibraryId, NamesChange, Shared};
 
 use crate::edit::SectionItem;
 use crate::state::grouped;
@@ -280,6 +281,21 @@ impl ManyField {
         ManyField::Section,
     ];
 
+    /// The same field in the sheet of one book.
+    fn of_one(self) -> EditField {
+        match self {
+            ManyField::Authors => EditField::Authors,
+            ManyField::Series => EditField::Series,
+            ManyField::Number => EditField::Number,
+            ManyField::Publisher => EditField::Publisher,
+            ManyField::Published => EditField::Published,
+            ManyField::Language => EditField::Language,
+            ManyField::Genres => EditField::Genres,
+            ManyField::Tags => EditField::Tags,
+            ManyField::Section => EditField::Section,
+        }
+    }
+
     fn name(self) -> (&'static str, bool) {
         match self {
             ManyField::Authors => (text!("many-field-authors"), true),
@@ -345,8 +361,11 @@ pub struct ManyForm {
     pub titles: Vec<String>,
     pub covers: Vec<Option<PathBuf>>,
     pub shared: BooksDetails,
+    /// The books on the connected e-reader, without the comics: a send gives an e-reader no
+    /// details of a comic.
     pub on_device: usize,
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub order: String,
     pub authors: Names,
     pub genres: Names,
@@ -438,6 +457,7 @@ impl ManyForm {
             section: None,
             on_device: 0,
             device: None,
+            device_kind: DeviceKind::default(),
             order,
             shared,
         }
@@ -755,14 +775,20 @@ impl ManyForm {
         }
     }
 
-    /// The footer: the count of the changes and, if some books are on the connected device,
-    /// how many, and that they keep the old details until the user sends them again.
+    /// The footer: the count of the changes and, if a send gives the connected device a
+    /// changed field of some books, how many books are on it, and that they keep the old
+    /// details until the user sends them again.
     pub fn summary_parts(&self) -> (String, Option<String>) {
         let count = text!("many-changes", count = self.changes());
         let note = self
             .device
             .as_ref()
             .filter(|_| self.on_device > 0)
+            .filter(|_| {
+                ManyField::ALL
+                    .iter()
+                    .any(|f| f.of_one().goes_to(self.device_kind) && self.changed(*f))
+            })
             .map(|kind| {
                 text!(
                     "many-on-device",

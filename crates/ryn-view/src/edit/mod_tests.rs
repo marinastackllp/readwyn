@@ -3,7 +3,7 @@ use ryn_api::SeriesRef;
 use ryn_api::{BookRow, BookSection, Genre, SpeakLanguage, Timestamp, VoiceOption, VoiceQuality};
 use std::collections::BTreeMap;
 
-fn middlemarch() -> BookDetail {
+pub(super) fn middlemarch() -> BookDetail {
     BookDetail {
         spine: None,
         file_spine: false,

@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use ryn_api::details::{description_text, pubdate_text, series_index_text};
 use ryn_api::{
-    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, EditReport, Family,
-    FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
+    BookDetail, BookEdit, BookId, BookVoice, CoverImage, CoverSource, DeviceKind, EditReport,
+    Family, FetchQuery, Genre, LibraryId, MetadataLookup, SpeakLanguage, SpineInfo, SpineOrigin,
     SpinePreview, SpineSource, VoiceOption, VoiceSource,
 };
 
@@ -51,7 +51,10 @@ pub struct EditForm {
     /// A new cover, or `Some(None)` to remove the cover. `None` keeps the stored cover.
     pub cover: Option<Option<CoverImage>>,
     pub pages_estimated: bool,
+    /// The connected e-reader that holds the book, by its label. `None` also for a comic: a
+    /// send gives an e-reader no details of it.
     pub device: Option<String>,
+    pub device_kind: DeviceKind,
     pub voice_auto: Option<String>,
     pub voice_source: Option<VoiceSource>,
     /// The voices of the book's language that read books aloud, once the backend
@@ -417,6 +420,7 @@ impl EditForm {
             cover: None,
             pages_estimated: detail.page_count_estimated,
             device,
+            device_kind: DeviceKind::default(),
             voice_auto: detail.voice.automatic.clone(),
             voice_source: detail.voice.source,
             listen: None,
@@ -841,13 +845,20 @@ impl EditForm {
         None
     }
 
+    /// The e-reader that keeps old details after the save until the book goes to it again.
+    fn outdated_device(&self) -> Option<&str> {
+        self.device.as_deref().filter(|_| {
+            self.fields()
+                .iter()
+                .any(|f| f.goes_to(self.device_kind) && self.changed(f))
+        })
+    }
+
     pub fn summary(&self) -> String {
         let changes = self.changes();
-        match &self.device {
-            Some(kind) if changes > 0 => {
-                text!("edit-summary-device", count = changes, kind = kind.as_str())
-            }
-            _ => text!("edit-summary", count = changes),
+        match self.outdated_device() {
+            Some(kind) => text!("edit-summary-device", count = changes, kind = kind),
+            None => text!("edit-summary", count = changes),
         }
     }
 
@@ -856,15 +867,10 @@ impl EditForm {
     }
 
     pub fn summary_parts(&self) -> (String, Option<String>) {
-        let changes = self.changes();
-        let count = text!("edit-changes", count = changes);
-        if changes == 0 {
-            return (count, None);
-        }
+        let count = text!("edit-changes", count = self.changes());
         let note = self
-            .device
-            .as_ref()
-            .map(|kind| text!("edit-device-keeps", kind = kind.as_str()));
+            .outdated_device()
+            .map(|kind| text!("edit-device-keeps", kind = kind));
         (count, note)
     }
 
@@ -1513,28 +1519,31 @@ impl ViewState {
 
     /// The form of the edit sheet for `detail`, a book of the current library. It is `None`
     /// below the Admin level and without a library. A book on the connected device names
-    /// the device.
+    /// the device, except a comic ([`EditForm::device`]).
     pub fn edit_form(&self, detail: &BookDetail) -> Option<EditForm> {
         if !self.is_admin() {
             return None;
         }
         let library = self.library.current.clone()?;
-        let device = self
-            .sync
-            .on_device(detail.row.id)
+        let device = (self.sync.on_device(detail.row.id) && detail.comic_file().is_none())
             .then(|| crate::state::device_label(self.sync.device()));
         let description = detail
             .description
             .as_deref()
             .map(description_text)
             .unwrap_or_default();
-        Some(EditForm::new(library, detail, &description, device))
+        let mut form = EditForm::new(library, detail, &description, device);
+        form.device_kind = self.sync.device().map(|d| d.kind).unwrap_or_default();
+        Some(form)
     }
 }
 
 #[cfg(test)]
 #[path = "mod_chosen_cover_tests.rs"]
 mod chosen_cover_tests;
+#[cfg(test)]
+#[path = "mod_device_note_tests.rs"]
+mod device_note_tests;
 #[cfg(test)]
 #[path = "mod_empty_title_tests.rs"]
 mod empty_title_tests;

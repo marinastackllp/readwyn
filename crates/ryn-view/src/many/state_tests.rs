@@ -365,3 +365,53 @@ fn no_selection_left_the_list_without_a_bar_before() {
     assert!(!state.selection_left_the_list(1));
     assert!(!state.selection_left_the_list(0));
 }
+
+#[test]
+fn the_footer_names_the_device_only_for_a_change_that_a_send_carries() {
+    use crate::many::ManyField;
+    let sheet = |kind: ryn_api::DeviceKind, formats: [Format; 2]| {
+        let mut state = state_with_books();
+        for (row, format) in state.library.rows.iter_mut().zip(formats) {
+            row.formats = vec![format];
+        }
+        state.sync.set_devices(vec![ryn_api::DeviceInfo {
+            name: "E-reader".into(),
+            model: Some(format!("{} Model", kind.maker())),
+            kind,
+            ..Default::default()
+        }]);
+        state.sync.device_contents = Some(ryn_api::DeviceContents {
+            in_library: vec![BookId(1), BookId(2)],
+            ..Default::default()
+        });
+        state.selection.toggle(BookId(1));
+        state.selection.toggle(BookId(2));
+        let (_, draft) = state.open_edit_many_request().unwrap();
+        draft.apply_open_edit_many(shared())
+    };
+    let books = [Format::Epub, Format::Epub];
+
+    let mut form = sheet(ryn_api::DeviceKind::Kobo, books);
+    form.set_mode(ManyField::Tags, crate::many::Mode::Add);
+    form.tags.names.push("To sort".into());
+    form.published = "1871".into();
+    assert_eq!(form.changes(), 2);
+    assert_eq!(form.summary_parts().1, None);
+    form.series = "Classics".into();
+    assert_eq!(
+        form.summary_parts().1.as_deref(),
+        Some(
+            "2 of these books are on your Kobo. They keep the old details until you send them again."
+        )
+    );
+
+    let mut form = sheet(ryn_api::DeviceKind::Kindle, books);
+    form.series = "Classics".into();
+    assert_eq!(form.summary_parts().1, None);
+    form.authors.names.push("George Eliot".into());
+    assert!(form.summary_parts().1.is_some());
+
+    let mut form = sheet(ryn_api::DeviceKind::Kobo, [Format::Cbz, Format::Cbz]);
+    form.series = "Classics".into();
+    assert_eq!(form.summary_parts().1, None);
+}

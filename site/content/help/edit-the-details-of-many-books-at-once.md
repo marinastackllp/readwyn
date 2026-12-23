@@ -39,7 +39,7 @@ Readwyn saves all the books in one step. If one book fails, no book changes, and
 
 ## Books on your Kobo or Kindle
 
-If some books are on your e-reader, the foot of the sheet says so: "3 of these books are on your Kobo. They keep the old details until you send them again." [Send these books to the e-reader](@/help/send-a-book-to-your-kobo-or-kindle.md) again to update them there.
+If some books are on your e-reader and you change a detail that a send gives it, the foot of the sheet says so: "3 of these books are on your Kobo. They keep the old details until you send them again." [Send these books to the e-reader](@/help/send-a-book-to-your-kobo-or-kindle.md) again to update them there. [Correct the details of a book](@/help/correct-the-details-of-a-book.md) names these details.
 
 ## What this sheet does not do
 
