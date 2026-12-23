@@ -139,7 +139,7 @@ fn rows_change_and_go_and_a_failed_write_changes_nothing() {
     let write = DeviceWrite {
         updates: vec![BookmarkChange {
             id: "kobo-1".into(),
-            note: Some("Now a note.".into()),
+            note: NoteChange::Set(Some("Now a note.".into())),
             color: HighlightColor::Pink,
             modified: Some(Timestamp(1_790_000_150_000)),
         }],
@@ -322,7 +322,7 @@ fn highlights_are_written_on_a_firmware_without_type_and_color() {
         inserts: vec![new_bookmark(&device, "mac-1")],
         updates: vec![BookmarkChange {
             id: "kobo-1".into(),
-            note: Some("Now a note.".into()),
+            note: NoteChange::Set(Some("Now a note.".into())),
             color: HighlightColor::Pink,
             modified: Some(Timestamp(1_790_000_150_000)),
         }],

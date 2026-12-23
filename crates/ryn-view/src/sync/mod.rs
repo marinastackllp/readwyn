@@ -977,7 +977,19 @@ pub fn row_content(
             note: ryn_api::notebook::clean_note(version.note.clone()),
             quiet: false,
         },
-        SyncItem::UpdateHighlight { from, to, .. } if from.note != to.note => {
+        SyncItem::UpdateHighlight { text, from, .. }
+            if row.action(merge) == ryn_api::SyncAction::Keep =>
+        {
+            RowContent::Quote {
+                text: text.clone(),
+                color: from.color,
+                note: ryn_api::notebook::clean_note(from.note.clone()),
+                quiet: true,
+            }
+        }
+        SyncItem::UpdateHighlight { from, to, .. }
+            if from.note != to.note && !ryn_api::keeps_note(&from.note, &to.note, merge) =>
+        {
             match (ryn_api::has_note(&from.note), &to.note) {
                 (false, Some(note)) => RowContent::Note(ryn_text::quoted(note)),
                 _ => RowContent::Values {
@@ -1094,7 +1106,9 @@ pub fn row_hint(
             keep = keep
         ))));
     }
-    if row.target_newer {
+    let kept_note = matches!(row.item, SyncItem::UpdateHighlight { .. })
+        && row.action(merge) == ryn_api::SyncAction::Keep;
+    if row.target_newer && !kept_note {
         let side = match direction {
             SyncDirection::FromDevice => ryn_text::text!("sync-here").to_owned(),
             SyncDirection::ToDevice => ryn_text::text!("sync-on-maker", maker = maker),
@@ -1120,7 +1134,7 @@ pub fn row_hint(
             SyncDirection::ToDevice => ryn_text::text!("sync-not-in-app", maker = maker),
         }));
     }
-    if target_only && matches!(row.item, SyncItem::TargetOnlyHighlight { .. }) {
+    if kept_note || matches!(row.item, SyncItem::TargetOnlyHighlight { .. }) {
         return Some(RowHint::Under(ryn_text::text!(
             "sync-highlight-stays",
             place = target_place(direction)
@@ -1328,7 +1342,7 @@ fn change_kinds<'a>(
 ) -> Vec<(ChangeWhat, u32)> {
     let mut kinds: Vec<(ChangeWhat, u32)> = Vec::new();
     for row in rows.filter(|r| r.action(merge) != ryn_api::SyncAction::Keep) {
-        let what = ChangeWhat::of(&row.item);
+        let what = ChangeWhat::of(&row.item, merge);
         match kinds.iter_mut().find(|(w, _)| *w == what) {
             Some((_, count)) => *count += 1,
             None => kinds.push((what, 1)),
@@ -1354,7 +1368,7 @@ enum ChangeWhat {
 }
 
 impl ChangeWhat {
-    fn of(item: &SyncItem) -> ChangeWhat {
+    fn of(item: &SyncItem, merge: bool) -> ChangeWhat {
         match item {
             SyncItem::AddHighlight { version, .. } if ryn_api::has_note(&version.note) => {
                 ChangeWhat::Note
@@ -1362,7 +1376,11 @@ impl ChangeWhat {
             SyncItem::AddHighlight { .. } | SyncItem::TargetOnlyHighlight { .. } => {
                 ChangeWhat::Highlight
             }
-            SyncItem::UpdateHighlight { from, to, .. } if from.note != to.note => ChangeWhat::Note,
+            SyncItem::UpdateHighlight { from, to, .. }
+                if from.note != to.note && !ryn_api::keeps_note(&from.note, &to.note, merge) =>
+            {
+                ChangeWhat::Note
+            }
             SyncItem::UpdateHighlight { .. } => ChangeWhat::Colour,
             SyncItem::UpdateHighlightDate { .. } => ChangeWhat::Date,
             SyncItem::AddWord { .. }

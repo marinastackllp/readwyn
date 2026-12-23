@@ -6,8 +6,8 @@ use std::path::Path;
 use rusqlite::Connection;
 use ryn_api::calls::*;
 use ryn_api::{
-    BookId, HighlightColor, LibraryId, NewHighlight, SyncAction, SyncChoices, SyncDirection,
-    SyncItem,
+    BookId, HighlightChange, HighlightColor, LibraryId, NewHighlight, SyncAction, SyncChoices,
+    SyncDirection, SyncItem,
 };
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use support::Env;
@@ -745,4 +745,75 @@ fn nothing_goes_to_the_device_while_it_adds_books() {
     let report = env.sync(&lib, SyncDirection::ToDevice);
     assert_eq!(report.highlights_added, 1);
     assert!(Path::new(&report.backup.unwrap()).is_file());
+}
+
+/// The highlight `kobo-1` of Piranesi on the Kobo and in the library, on both sides without
+/// a note.
+fn kobo_1_on_both_sides(env: &Env) -> LibraryId {
+    let lib = env.imported();
+    piranesi_at(&env.kobo(), "kobo-1", (0, 1), 1);
+    env.sync(&lib, SyncDirection::FromDevice);
+    lib
+}
+
+fn change_in_library(env: &Env, lib: &LibraryId, change: &HighlightChange) {
+    env.core
+        .update_highlight(lib, PIRANESI, "kobo-1", change)
+        .unwrap();
+}
+
+/// Sets values of the row of `kobo-1` on the Kobo, with a later time of its last change.
+fn change_on_kobo(env: &Env, set: &str) {
+    let sql = format!(
+        "UPDATE Bookmark SET {set}, DateModified = '2031-01-01T00:00:00Z'
+         WHERE BookmarkID = 'kobo-1'"
+    );
+    assert_eq!(kobo_db(env).execute(&sql, []).unwrap(), 1);
+}
+
+/// The actions of the rows that change a highlight that both sides have.
+fn updates(env: &Env, lib: &LibraryId, direction: SyncDirection, merge: bool) -> Vec<SyncAction> {
+    let preview = env.preview(lib, direction);
+    let rows = preview.rows.iter();
+    rows.filter(|r| matches!(r.item, SyncItem::UpdateHighlight { .. }))
+        .map(|r| r.action(merge))
+        .collect()
+}
+
+#[test]
+fn a_note_that_only_the_library_has_stays_when_the_sync_merges() {
+    let env = Env::new();
+    let lib = kobo_1_on_both_sides(&env);
+    change_in_library(&env, &lib, &HighlightChange::note(Some("Mine.".into())));
+    change_on_kobo(&env, "Color = 2");
+
+    env.sync(&lib, SyncDirection::FromDevice);
+
+    let highlight = library_note(&env, &lib, "kobo-1").unwrap();
+    assert_eq!(highlight.note.as_deref(), Some("Mine."));
+    assert_eq!(highlight.kind, ryn_api::AnnotationKind::Note);
+    assert_eq!(highlight.color, HighlightColor::Blue);
+    // Now only the note differs: merging changes nothing, and replacing deletes the note.
+    let left = |merge| updates(&env, &lib, SyncDirection::FromDevice, merge);
+    assert_eq!(left(true), [SyncAction::Keep]);
+    assert_eq!(left(false), [SyncAction::Update]);
+    env.sync_replacing(&lib);
+    assert_eq!(library_note(&env, &lib, "kobo-1").unwrap().note, None);
+}
+
+#[test]
+fn a_note_that_only_the_kobo_has_stays_when_the_sync_merges() {
+    let env = Env::new();
+    let lib = kobo_1_on_both_sides(&env);
+    change_on_kobo(&env, "Annotation = 'On the Kobo.', Type = 'note'");
+    change_in_library(&env, &lib, &HighlightChange::color(HighlightColor::Green));
+
+    env.sync(&lib, SyncDirection::ToDevice);
+
+    let (_, note, color, _, _) = row(&env, "kobo-1").unwrap();
+    assert_eq!((note.as_deref(), color), (Some("On the Kobo."), 3));
+    let left = |merge| updates(&env, &lib, SyncDirection::ToDevice, merge);
+    assert_eq!(left(true), [SyncAction::Keep]);
+    env.sync_with(&lib, &env.kobo(), SyncDirection::ToDevice, false);
+    assert_eq!(row(&env, "kobo-1").unwrap().1, None);
 }
