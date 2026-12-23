@@ -41,14 +41,14 @@ impl SyncField {
 }
 
 /// The note and the colour of a highlight on one side.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct HighlightVersion {
     pub note: Option<String>,
     pub color: HighlightColor,
 }
 
 /// What one row of a sync preview changes on the target.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SyncItem {
     /// The source's highlight goes to the target.

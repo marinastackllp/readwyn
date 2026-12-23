@@ -1,13 +1,13 @@
 //! The state of the Sync screen and of the review sheet.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
     ApiError, BookId, BookRow, DeviceContents, DeviceInfo, DeviceOptions, ErrorKind,
     KindleContentType, KnownDevice, LibraryId, OnDeviceConnect, RegisteredDevice, ServiceInfo,
-    ServiceSyncReport, SyncAction, SyncChoices, SyncCounts, SyncDirection, SyncPreview, SyncRecord,
-    SyncReport, SyncRow, Timestamp,
+    ServiceSyncReport, SyncAction, SyncChoices, SyncCounts, SyncDirection, SyncItem, SyncPreview,
+    SyncRecord, SyncReport, SyncRow, Timestamp,
 };
 
 use crate::asks::Asks;
@@ -1465,6 +1465,17 @@ pub struct SyncDialog {
     pub turning: Option<SyncDirection>,
 }
 
+/// The IDs of the equal rows of `preview`: the rows of one book with one item, in the order
+/// of the preview. A map, because a device book can have very many highlights
+/// (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+fn equal_rows(preview: &SyncPreview) -> HashMap<(BookId, &SyncItem), Vec<u32>> {
+    let mut equal: HashMap<_, Vec<u32>> = HashMap::new();
+    for row in &preview.rows {
+        equal.entry((row.book, &row.item)).or_default().push(row.id);
+    }
+    equal
+}
+
 impl SyncDialog {
     /// The review of `preview`. A row whose target is newer, and progress that moves the
     /// device back, start unticked.
@@ -1526,22 +1537,30 @@ impl SyncDialog {
     /// The backend numbers the rows of each preview anew, and a new preview can leave rows
     /// out, so a row takes the tick of the row of `open` with the same book and the same
     /// item. A row that `open` does not have keeps its default.
+    ///
+    /// Two highlights of one book with the same words, note, and colour give two equal
+    /// rows. Each preview has the highlights in the same order, so the first of the equal
+    /// rows takes the tick of the first one of `open`, the second that of the second one,
+    /// and so on. If the two reviews do not have the same number of them, nothing says
+    /// which row is which: all of them are unticked if one of `open` was, so "Apply"
+    /// deletes no highlight that the user chose to keep.
     pub fn keep_choices_of(&mut self, open: &SyncDialog) {
         self.merge = open.merge;
-        for row in &self.preview.rows {
-            let before = open
-                .preview
-                .rows
-                .iter()
-                .find(|r| r.book == row.book && r.item == row.item);
-            match before {
-                Some(before) if open.is_checked(before.id) => {
-                    self.unchecked.remove(&row.id);
+        let earlier = equal_rows(&open.preview);
+        for (key, rows) in equal_rows(&self.preview) {
+            let Some(earlier) = earlier.get(&key) else {
+                continue;
+            };
+            if earlier.len() == rows.len() {
+                for (row, before) in rows.into_iter().zip(earlier) {
+                    if open.is_checked(*before) {
+                        self.unchecked.remove(&row);
+                    } else {
+                        self.unchecked.insert(row);
+                    }
                 }
-                Some(_) => {
-                    self.unchecked.insert(row.id);
-                }
-                None => {}
+            } else if earlier.iter().any(|before| !open.is_checked(*before)) {
+                self.unchecked.extend(rows);
             }
         }
     }
@@ -1789,6 +1808,9 @@ pub fn apply_label(count: usize) -> String {
 #[cfg(test)]
 #[path = "state_card_hints_tests.rs"]
 mod card_hints_tests;
+#[cfg(test)]
+#[path = "state_equal_rows_tests.rs"]
+mod equal_rows_tests;
 #[cfg(test)]
 #[path = "state_keep_merge_tests.rs"]
 mod keep_merge_tests;
