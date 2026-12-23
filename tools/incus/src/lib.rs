@@ -7,9 +7,8 @@
 //! speech checks, the strangers, and the journeys.
 //!
 //! The client names each instance with the remote of `READWYN_INCUS_REMOTE`, which the lease
-//! of a pool sets (`docs/platforms/vm-linux.md`,
-//! "The build server: the connection and the leases"), else with the default remote of the
-//! client (`incus remote get-default`), so it holds no detail of the server.
+//! of a pool sets, else with the default remote of the client (`incus remote get-default`),
+//! so it holds no detail of the server.
 
 pub mod drive;
 

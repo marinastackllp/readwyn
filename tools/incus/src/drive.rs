@@ -218,9 +218,9 @@ pub fn not_found(stderr: &str) -> bool {
     stderr.to_ascii_lowercase().contains("not found")
 }
 
-/// Runs a step up to three times: the Incus API can drop a call (`docs/platforms/vm-linux.md`,
-/// "The Incus API can drop a call"). `done` says whether the step already happened, so that
-/// a call that worked but lost its answer does not run twice.
+/// Runs a step up to three times: the Incus API can drop a call. `done` says whether
+/// the step already happened, so that a call that worked but lost its answer does not run
+/// twice.
 pub fn again(what: &str, done: impl Fn() -> bool, step: impl Fn() -> Result<()>) -> Result<()> {
     let mut last = String::new();
     for attempt in 0..3 {
