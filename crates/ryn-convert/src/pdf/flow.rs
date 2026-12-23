@@ -822,6 +822,9 @@ pub fn blocks(
     // Images and footnotes wait until the paragraph that runs on from the end of a page
     // ends, so that they do not split it.
     let mut deferred: Vec<Block> = Vec::new();
+    // The page numbers in brackets, with the block and the line of the last text before
+    // them.
+    let mut page_ends: Vec<(usize, usize, Vec<String>)> = Vec::new();
     // The images of each page, in the order of the list. One pass over the list: a PDF
     // can place an image millions of times and have hundreds of thousands of pages.
     // An image of a page that the document does not have is left out.
@@ -873,23 +876,18 @@ pub fn blocks(
                     .push(line);
             }
         }
-        // The page numbers in brackets of this page go at the page break: after the
-        // last text of the page.
-        for marker in markers.get(p).into_iter().flatten() {
-            if let Some(line) = out
-                .iter_mut()
-                .rev()
-                .find(|b| matches!(b.kind, Kind::Paragraph | Kind::Heading(_)))
-                .and_then(|b| b.lines.last_mut())
-                && let Some(last) = line.pieces.last()
-            {
-                let mut piece = last.clone();
-                piece.text = marker.clone();
-                piece.space_before = true;
-                piece.script = Script::Normal;
-                piece.links = Vec::new();
-                piece.x0 = last.x1;
-                line.pieces.push(piece);
+        if let Some(markers) = markers.get(p).filter(|m| !m.is_empty())
+            && let Some(block) = out
+                .iter()
+                .rposition(|b| matches!(b.kind, Kind::Paragraph | Kind::Heading(_)))
+        {
+            let line = out[block].lines.len() - 1;
+            match page_ends.last_mut() {
+                // A page without text, for example a plate.
+                Some((b, l, before)) if (*b, *l) == (block, line) => {
+                    before.extend_from_slice(markers)
+                }
+                _ => page_ends.push((block, line, markers.clone())),
             }
         }
         for image in pending_images {
@@ -922,8 +920,72 @@ pub fn blocks(
         }
     }
     out.append(&mut deferred);
+    for (block, line, markers) in page_ends {
+        insert_markers(&mut out[block].lines[line..], &markers);
+    }
     mark_headings(&mut out, body, spacing);
     out
+}
+
+/// Puts the page numbers in brackets of a page at the page break: after the first of these
+/// lines, the last one of the page, or after the word that it splits.
+fn insert_markers(lines: &mut [Line], markers: &[String]) {
+    let split = lines.len() > 1 && may_split_word(&lines[0].text());
+    let pieces = &mut lines[usize::from(split)].pieces;
+    let at = if split {
+        first_word_end(pieces)
+    } else {
+        pieces.len()
+    };
+    let Some(last) = at.checked_sub(1).and_then(|i| pieces.get(i)) else {
+        return;
+    };
+    let mut marker = last.clone();
+    marker.space_before = true;
+    marker.script = Script::Normal;
+    marker.links = Vec::new();
+    marker.x0 = last.x1;
+    let new = markers.iter().map(|text| Piece {
+        text: text.clone(),
+        ..marker.clone()
+    });
+    pieces.splice(at..at, new);
+}
+
+/// The index of the first piece after the first word of a line. A piece that goes on after
+/// that word becomes two pieces.
+fn first_word_end(pieces: &mut Vec<Piece>) -> usize {
+    for i in 0..pieces.len() {
+        if i > 0 && pieces[i].space_before {
+            return i;
+        }
+        let piece = &mut pieces[i];
+        let start = piece.text.len() - piece.text.trim_start().len();
+        let Some(length) = piece.text[start..].find(char::is_whitespace) else {
+            continue;
+        };
+        let end = start + length;
+        let mut rest = piece.clone();
+        rest.text = piece.text[end..].trim_start().to_owned();
+        let cut = piece.text.len() - rest.text.len();
+        for (part, _) in &mut rest.links {
+            *part = part.start.saturating_sub(cut)..part.end.saturating_sub(cut);
+        }
+        rest.links.retain(|(part, _)| !part.is_empty());
+        rest.space_before = true;
+        rest.x0 += (piece.x1 - piece.x0) * end as f64 / piece.text.len() as f64;
+        piece.x1 = rest.x0;
+        piece.text.truncate(end);
+        for (part, _) in &mut piece.links {
+            *part = part.start..part.end.min(end);
+        }
+        piece.links.retain(|(part, _)| !part.is_empty());
+        if !rest.text.is_empty() {
+            pieces.insert(i + 1, rest);
+        }
+        return i + 1;
+    }
+    pieces.len()
 }
 
 /// Whether a line starts with a note marker: a superscript, a number, or a reference
@@ -1475,7 +1537,7 @@ pub fn runs(block: &Block, dictionary: &Dictionary) -> Vec<Run> {
             let last_piece = k + 1 == line.pieces.len();
             if last_piece && let Some(next) = next {
                 // Only a line that ends with a hyphen needs the text of the next line.
-                let joined = if ends_with_hyphen(text) || text.trim_end().ends_with('–') {
+                let joined = if may_split_word(text) {
                     join_hyphen(text, &next.text(), dictionary)
                 } else {
                     None
@@ -1525,6 +1587,14 @@ const HYPHENS: [char; 6] = ['-', '‐', '\u{2011}', '\u{2212}', '\u{AD}', '¬'];
 
 fn ends_with_hyphen(text: &str) -> bool {
     text.trim_end().ends_with(HYPHENS)
+}
+
+/// Whether the word at the end of a line can go on in the next line.
+fn may_split_word(text: &str) -> bool {
+    let text = text.trim_end();
+    text.strip_suffix(HYPHENS)
+        .or_else(|| text.strip_suffix('–'))
+        .is_some_and(|stem| stem.ends_with(char::is_alphanumeric))
 }
 
 /// If `text` ends with a hyphen that splits a word over the line end, returns `text`

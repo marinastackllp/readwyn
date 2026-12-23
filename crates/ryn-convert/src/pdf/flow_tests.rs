@@ -462,6 +462,93 @@ fn large_page_numbers_go() {
     assert_eq!(left_texts(pages), [["the end"]; 3]);
 }
 
+/// The text of a book of these pages, each with 20 full lines, of which the last (the
+/// first) line is the given one, and the marks of its page numbers.
+fn text_over_pages(pages: &[(&str, &str, &[&str])]) -> String {
+    let markers: Vec<Vec<String>> = pages
+        .iter()
+        .map(|(_, _, marks)| marks.iter().map(|m| (*m).to_owned()).collect())
+        .collect();
+    let pages = pages
+        .iter()
+        .enumerate()
+        .map(|(p, (first, last, _))| {
+            let mut page = text_page(last);
+            page[0].pieces[0].text = (*first).into();
+            for line in &mut page {
+                line.page = p;
+            }
+            page
+        })
+        .collect();
+    let blocks = blocks(pages, &[], &markers, 10.0);
+    assert_eq!(blocks.len(), 1);
+    let runs = runs(&blocks[0], &dictionary(&blocks));
+    runs.into_iter().map(|run| run.text).collect()
+}
+
+#[test]
+fn a_page_number_in_brackets_stands_after_a_word_split_over_the_pages() {
+    for (last, first, joined) in [
+        (
+            "it was a beauti-",
+            "ful day",
+            "it was a beautiful [15] day ",
+        ),
+        (
+            "the war of 1914–",
+            "1918 was",
+            "the war of 1914–1918 [15] was ",
+        ),
+        ("it was a beauti-", "ful", "it was a beautiful [15] "),
+        ("it was a nice", "day", "it was a nice [15] day "),
+        ("and he came –", "he went", "and he came – [15] he went "),
+    ] {
+        let text = text_over_pages(&[("a", last, &["[15]"]), (first, "end", &[])]);
+        assert!(text.contains(joined), "{text}");
+    }
+    let text = text_over_pages(&[
+        ("a", "a beauti-", &["[15]", "[16]"]),
+        ("ful day", "the end-", &["[17]"]),
+    ]);
+    assert!(text.contains("a beautiful [15] [16] day "), "{text}");
+    assert!(text.ends_with("the end- [17]"), "{text}");
+}
+
+#[test]
+fn a_link_keeps_its_words_beside_a_page_number_in_brackets() {
+    let mut pages = vec![text_page("a beauti-"), text_page("the end")];
+    for line in &mut pages[1] {
+        line.page = 1;
+    }
+    let piece = &mut pages[1][0].pieces[0];
+    piece.text = "ful day at sea".into();
+    piece.links = vec![(0..3, 1), (4..10, 2)];
+    let blocks = blocks(pages, &[], &[vec!["[15]".to_owned()]], 10.0);
+    let runs = runs(&blocks[0], &dictionary(&blocks));
+    let linked: Vec<(&str, usize)> = runs
+        .iter()
+        .filter_map(|run| Some((run.text.as_str(), run.link?)))
+        .collect();
+    assert_eq!(linked, [("ful", 1), ("day at", 2)]);
+}
+
+#[test]
+fn the_page_numbers_of_a_page_without_text_keep_their_order() {
+    let mut pages = vec![text_page("a beauti-"), Vec::new(), text_page("the end")];
+    pages[2][0].pieces[0].text = "ful day".into();
+    for line in &mut pages[2] {
+        line.page = 2;
+    }
+    let markers = ["[15]", "[16]", "[17]"].map(|m| vec![m.to_owned()]);
+    let blocks = blocks(pages, &[], &markers, 10.0);
+    let dictionary = dictionary(&blocks);
+    let runs = blocks.iter().flat_map(|b| runs(b, &dictionary));
+    let text: String = runs.map(|run| run.text).collect();
+    assert!(text.contains("a beautiful [15] [16] day "), "{text}");
+    assert!(text.ends_with("the end [17]"), "{text}");
+}
+
 #[test]
 fn the_only_text_of_a_page_is_no_running_header() {
     let sentences = [
