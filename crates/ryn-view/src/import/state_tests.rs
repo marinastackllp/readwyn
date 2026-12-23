@@ -41,6 +41,7 @@ fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 

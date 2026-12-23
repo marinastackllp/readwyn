@@ -188,6 +188,95 @@ import-sandbox-note = { $system ->
 }
 import-sandbox-button = Choisir la bibliothèque calibre…
 
+### Import from an e-reader: crates/ryn-view/src/import/device.rs, and the boards
+### ImportDevice*.dc.html and WelcomeDevice.dc.html. "device" is the name of the e-reader:
+### "Kobo Clara 2E".
+
+# The title of the sheet, and the way on the welcome page.
+import-device-title = Importer depuis { $device }
+# The item of the menu of "Add books".
+import-device-menu = Importer depuis { $device }…
+# The line under import-device-title on the welcome page.
+import-device-welcome-line = Copie ses livres dans cette bibliothèque. La liseuse reste telle quelle.
+import-device-subtitle = { -brand-name } copie les livres. La liseuse reste telle quelle.
+# The label of the list.
+import-device-books = Livres
+# While the app reads the list of the books from the e-reader.
+import-device-reading = Lecture de la liseuse…
+# Under the label "Books": the count of the books that the library does not have.
+import-device-new = { $count ->
+    [one] { $count } livre de la liseuse n’est pas dans « { $library } ».
+    [many] { $count } livres de la liseuse ne sont pas dans « { $library } ».
+   *[other] { $count } livres de la liseuse ne sont pas dans « { $library } ».
+}
+# After import-device-new, if the library has some of the books.
+import-device-have = { $count ->
+    [one] { $count } autre y est déjà.
+    [many] { $count } autres y sont déjà.
+   *[other] { $count } autres y sont déjà.
+}
+# The check box that ticks every book, or none.
+import-device-all = Tous les livres
+# At the right of import-device-all: "3 of 4 chosen".
+import-device-chosen = { $chosen } sur { $total } choisis
+# The heading over the books that cannot come in, with their count.
+import-device-cannot = Ces livres ne peuvent pas être importés · { $count }
+# Why a book cannot come in, at the right of its row.
+import-device-protected = Protégé contre la copie
+import-device-cloud = Seulement dans le cloud, pas sur la liseuse
+# "format" is the extension of the file: "TXT".
+import-device-format = { -brand-name } ne lit pas les fichiers { $format }
+import-device-gone = Son fichier n’est plus sur la liseuse
+import-device-damaged = Son fichier est endommagé
+# How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
+import-device-read = lu à { $percent }
+import-device-finished = terminé
+import-device-not-opened = non ouvert
+# A row for a screen reader, after its title: "by Jane Austen. 1.1 MB, 62% read". "facts"
+# also holds a reason: "by Andy Weir. Has copy protection".
+import-device-row-spoken = par { $author }. { $facts }
+# The notice under the list, and under it, when the sheet offers books.
+import-device-sync = Votre progression, vos surlignages et vos notes arrivent avec une synchronisation.
+import-device-sync-offer = Quand les livres sont là, { -brand-name } vous la propose.
+# The sheet when the library has every book of the e-reader.
+import-device-none = Tous les livres de { $device } sont déjà dans « { $library } ».
+# The sheet when the e-reader has no book.
+import-device-no-books = Il n’y a aucun livre sur { $device }.
+import-device-cancel = Annuler
+import-device-done = Terminé
+# The title of the import in the sidebar while it runs.
+import-device-running = Importation depuis { $device }
+# The notice in the library while the import runs, under its bar.
+import-device-note = Laissez { $device } branché. Vous pouvez lire pendant l’importation.
+# The notice after the import. "books" is a count: "10 books".
+import-device-imported = Importation depuis { $device } terminée : { $books } dans « { $library } ».
+import-device-imported-none = Aucun nouveau livre n’est arrivé de { $device }.
+import-device-left-out = { $count ->
+    [one] { $count } livre n’a pas été importé.
+    [many] { $count } livres n’ont pas été importés.
+   *[other] { $count } livres n’ont pas été importés.
+}
+# A book that did not come in, and why, under import-device-left-out.
+import-device-why-protected = « { $title } » : protégé contre la copie
+import-device-why-cloud = « { $title } » : seulement dans le cloud, pas sur la liseuse
+import-device-why-format = « { $title } » : { -brand-name } ne lit pas les fichiers { $format }
+import-device-why-gone = « { $title } » : son fichier n’est plus sur la liseuse
+import-device-why-damaged = « { $title } » : le fichier est endommagé
+import-device-more = { $count ->
+    [one] { $count } autre livre n’a pas été importé.
+    [many] { $count } autres livres n’ont pas été importés.
+   *[other] { $count } autres livres n’ont pas été importés.
+}
+# The buttons of the notice.
+import-device-show = Afficher les nouveaux livres
+import-device-bring = Récupérer la progression et les surlignages…
+# The notice after a fault. The message of the fault follows import-device-stopped, for
+# example "The disk is full. Make space on the disk, then try again."
+import-device-unplugged = L’importation s’est arrêtée : la liseuse a été déconnectée.
+import-device-stopped = L’importation s’est arrêtée.
+import-device-connect-again = { $done } sur { $books } sont dans « { $library } ». Branchez la liseuse et importez de nouveau pour récupérer le reste.
+import-device-again = { $done } sur { $books } sont dans « { $library } ». Importez de nouveau pour récupérer le reste.
+
 ### "Import from Goodreads": crates/ryn-view/src/sync/service_review.rs,
 ### crates/ryn-ui/src/sync/goodreads_import.rs, and the boards ImportGoodreads*.dc.html.
 

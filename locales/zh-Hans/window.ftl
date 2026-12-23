@@ -128,6 +128,8 @@ window-importing-calibre = 正在从 calibre 导入
 # in the app (QuitWhileImporting.dc.html). The text counts the books that arrived and names
 # their library.
 window-quit-importing-title = 要停止从 calibre 导入并退出吗？
+# The same question for an import from an e-reader.
+window-quit-importing-device-title = 要停止从 { $device } 导入并退出吗？
 window-quit-importing-text = { $count ->
    *[other] 导入会在当前图书完成后停止。已导入的 { $count } 本书会保留在“{ $library }”中。
 }

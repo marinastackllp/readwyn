@@ -19,6 +19,7 @@ fn import(id: u64, state: JobState) -> Job {
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     }
 }
 

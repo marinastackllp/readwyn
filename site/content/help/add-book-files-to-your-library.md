@@ -18,7 +18,7 @@ Do this when you have book files on your computer, for example in your Downloads
 
 {{<plate screen="added" alt="The library after an add: the two new books come first, the line Sorted by date added, newest first, shows beside Filter and Sort, and the message says Added 2 books to Home library. 1 file skipped." caption="New books come first, with a ring around each one." system="help" w={1280} h={800} />}}
 
-The small arrow next to "Add books" opens a menu with the same "Choose files…", with "Import from calibre…", and with "Import from Goodreads…" (see [Import your reviews and shelves from Goodreads](@/help/import-your-reviews-and-shelves-from-goodreads.md)). On a Mac, File › Add Books… does the same as the button. Windows and Linux have no menu bar: use the button or Ctrl+O.
+The small arrow next to "Add books" opens a menu with the same "Choose files…", with "Import from calibre…", and with "Import from Goodreads…" (see [Import your reviews and shelves from Goodreads](@/help/import-your-reviews-and-shelves-from-goodreads.md)). While an e-reader is connected, the menu also has [the import of its books](@/help/bring-the-books-on-your-e-reader-into-readwyn.md). On a Mac, File › Add Books… does the same as the button. Windows and Linux have no menu bar: use the button or Ctrl+O.
 
 ## What you see after the add
 

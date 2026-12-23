@@ -438,10 +438,19 @@ pub(crate) fn set_up_screen(
             view.load_server(cx);
             view.open_intro(intro, cx);
         }
-        "welcome" | "import-progress" | "pair-request" => {
+        "welcome"
+        | "welcome-device"
+        | "import-progress"
+        | "import-device-running"
+        | "pair-request" => {
             view.load_server(cx);
         }
         "import" | "import-sandbox" => view.import_calibre(None, cx),
+        "import-device" | "import-device-empty" => view.open_device_import(None, cx),
+        "import-device-done" | "import-device-stopped" | "welcome-import-stopped" => {
+            device_import::show_end(view, screen);
+            cx.notify();
+        }
         "added" => {
             let report = AddReport {
                 added: ADDED.to_vec(),

@@ -57,6 +57,7 @@ fn import(state: JobState, done: u32, total: u32) -> Job {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 

@@ -5,6 +5,7 @@
 use crate::common;
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use common::*;
 use gpui::accesskit::{NodeId, Role, Toggled};
@@ -593,4 +594,60 @@ fn the_first_highlight_of_the_tab_says_open_in_notebook() {
             .is_some_and(|d| d.contains("Open in Notebook")),
         "{row:?}"
     );
+}
+
+/// An Undo that fails says why and keeps Undo, in the Notebook and on the page of a book: the
+/// deleted highlight and its note come back when the user tries again. The message waits for
+/// the user (`docs/process.md`, "The data of the user").
+#[test]
+fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
+    for screen in [Screen::Notebook, Screen::Book] {
+        let mut cx = TestAppContext::single();
+        let mut noted = anchored("tea", 5, 19, HighlightColor::Pink);
+        noted.note = Some("Ask about the tea".into());
+        let backend = annotated_middlemarch(vec![noted.clone()]);
+        let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+        let stored = || details.lock().unwrap()[0].annotations.clone();
+        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        if screen == Screen::Notebook {
+            update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+        } else {
+            update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+            update(&view, vcx, |v, window, cx| {
+                v.set_book_tab(BookTab::Highlights, window, cx)
+            });
+        }
+        settle(vcx);
+        view.read_with(vcx, |v, _| assert_eq!(v.state.screen, screen));
+        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        assert!(stored().is_empty(), "{screen:?}: the delete");
+
+        *fails.lock().unwrap() = true;
+        for attempt in 1..=2 {
+            click_on(vcx, "undo-delete");
+            vcx.executor().advance_clock(Duration::from_secs(20));
+            settle(vcx);
+            view.read_with(vcx, |v, _| {
+                let notices = &v.state.notices;
+                assert_eq!(
+                    (notices.message.as_deref(), notices.is_error),
+                    (Some("The other computer is offline."), true),
+                    "{screen:?}, attempt {attempt}"
+                );
+            });
+            assert!(
+                find_node(vcx, Role::Button, "Undo").is_some(),
+                "{screen:?}, attempt {attempt}: the toast keeps Undo"
+            );
+        }
+
+        *fails.lock().unwrap() = false;
+        click_on(vcx, "undo-delete");
+        assert_eq!(stored(), vec![noted], "{screen:?}: the same highlight");
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.notices.message, None, "{screen:?}")
+        });
+        assert!(find_node(vcx, Role::Button, "Undo").is_none(), "{screen:?}");
+    }
 }

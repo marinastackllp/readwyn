@@ -279,7 +279,7 @@ impl LibraryWindow {
                 headline: view::running_headline(job),
                 now: view::running_now(job),
                 percent: job.percent.into(),
-                note: view::running_note(),
+                note: view::running_note().into(),
                 stop: ("details-stop", ryn_text::text!("health-fetch-stop")),
             },
             self.state
