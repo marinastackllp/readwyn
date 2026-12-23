@@ -271,8 +271,9 @@ impl LibraryWindow {
         self.open_book_menu_in_place(book, crate::book::screen::InPlace::Stats(tile), cx);
     }
 
-    fn open_stats_filter(&mut self, kind: FacetKind, value: String, cx: &mut Context<Self>) {
-        self.nav(cx, |s| s.library_with(kind, &value));
+    fn open_stats_filter(&mut self, filter: impl FnOnce(&mut ViewState), cx: &mut Context<Self>) {
+        self.nav(cx, filter);
+        self.empty_search_field(cx);
         if self.state.screen == Screen::Library {
             self.desk.book_cursor = None;
             self.book.focus_books = true;
@@ -679,15 +680,8 @@ impl LibraryWindow {
                     .build(t)
                     .on_focus_within(self.reveal(place, cx))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.nav(cx, |s| {
-                            s.library_with_status(StatusFilter::Is(ReadingStatus::Read))
-                        });
-                        if this.state.screen == Screen::Library {
-                            this.desk.book_cursor = None;
-                            this.book.focus_books = true;
-                        }
-                        this.refresh(cx);
-                        cx.notify();
+                        let read = StatusFilter::Is(ReadingStatus::Read);
+                        this.open_stats_filter(|s| s.library_with_status(read), cx)
                     })),
             );
         }
@@ -1045,7 +1039,7 @@ impl LibraryWindow {
             .cursor_pointer()
             .hover(|s| s.bg(c(colors.hover)))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.open_stats_filter(kind, key.clone(), cx)
+                this.open_stats_filter(|s| s.library_with(kind, &key), cx)
             }))
             .child(
                 div()

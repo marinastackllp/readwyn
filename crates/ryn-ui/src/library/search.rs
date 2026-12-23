@@ -326,9 +326,7 @@ impl LibraryWindow {
             None => {}
             Some(ryn_view::library::SearchPicked::Book(book)) => self.select_book(book, cx),
             Some(ryn_view::library::SearchPicked::Filter) => {
-                self.inputs
-                    .search
-                    .update(cx, |input, cx| input.set_text("", cx));
+                self.empty_search_field(cx);
                 self.desk.book_cursor = None;
                 self.book.focus_books = true;
                 self.refresh(cx);
@@ -336,10 +334,14 @@ impl LibraryWindow {
         }
     }
 
-    fn clear_search(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn empty_search_field(&mut self, cx: &mut Context<Self>) {
         self.inputs
             .search
             .update(cx, |input, cx| input.set_text("", cx));
+    }
+
+    fn clear_search(&mut self, cx: &mut Context<Self>) {
+        self.empty_search_field(cx);
         self.state.library.clear_search();
         self.refresh(cx);
     }

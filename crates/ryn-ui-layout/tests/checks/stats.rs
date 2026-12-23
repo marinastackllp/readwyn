@@ -2357,3 +2357,45 @@ fn a_new_rating_from_the_menu_over_stats_changes_the_average_rating() {
         "{tile}"
     );
 }
+
+fn search_then_stats(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 2000.);
+    update(&view, vcx, |v, _, cx| v.type_search("dune", cx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+    settle(vcx);
+    (view, vcx)
+}
+
+fn shows_no_search(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    view.read_with(vcx, |v, cx| {
+        assert_eq!(v.state.screen, Screen::Library);
+        assert_eq!(v.state.library.query.filter.text, None);
+        assert_eq!(v.search_text(cx), "", "the field says a search that is off");
+    });
+}
+
+#[test]
+fn a_row_of_a_top_list_empties_the_search_field_with_the_search() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = search_then_stats(&mut cx, fake());
+    click_on(vcx, "stats-top-name 0-0");
+    shows_no_search(&view, vcx);
+}
+
+#[test]
+fn all_finished_books_empties_the_search_field_with_the_search() {
+    let mut cx = TestAppContext::single();
+    let mut fake = fake();
+    if let Some(stats) = &mut fake.stats {
+        stats.finished_count = 30;
+    }
+    let (view, vcx) = search_then_stats(&mut cx, fake);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    press_button(vcx, "All finished books");
+    settle(vcx);
+    shows_no_search(&view, vcx);
+}
