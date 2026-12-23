@@ -415,7 +415,8 @@ The server and the client keep these files (`docs/engine/server.md`). None of th
     <library id>/rows.json, details/
     <library id>/books/<book>/book.epub, detail.json, position.json, for-reader
     <library id>/books/<book>/images-<16 hex>/   # the images of one EPUB, named from its content hashes
-    queue.jsonl                    # the changes that wait for the server, each with a unique ID (its mark); a page turn and a progress hold the time of the change (`at`)
+    queue.jsonl                    # the changes that wait for the server, each with a unique ID (its mark)
+    queue.lock, flush.lock         # the locks of the queue and of a whole flush
     sent                           # the ID of the last change that the flush sent
     ids.json                       # the map from a local highlight ID to the ID on the server
   kobo-backups/                    # the backups of every reading device before a write: a Kobo database

@@ -166,6 +166,25 @@ pub fn replace(path: &Path, contents: &[u8]) -> io::Result<()> {
     sync_folder_checked(parent)
 }
 
+/// Takes the lock of the lock file `path`, which it makes if it is missing, and waits while
+/// another process holds it. The lock goes when the file drops, also at a stop of the
+/// process. A file that several processes change through [`replace`] has its lock in a file
+/// of its own beside it: the rename puts a new file at the path, and the lock of the old
+/// file would not hold the new one.
+///
+/// `None` if the lock file does not open (its folder is gone, a disk that is full or
+/// read-only) or the file system has no locks: the caller goes on with the lock of its own
+/// process only, and its write gives its own fault. The lock file never makes a folder.
+pub fn hold_lock(path: &Path) -> Option<fs::File> {
+    fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .ok()
+        .filter(|file| file.lock().is_ok())
+}
+
 /// Writes `contents` to `path`, a file that the user chose in a save dialog. It goes in one
 /// step through [`replace`] where it can. The App Sandbox of macOS lets the app write the
 /// chosen file only, not a temporary file beside it: if [`replace`] has no permission, the

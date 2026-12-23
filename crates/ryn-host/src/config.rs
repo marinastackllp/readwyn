@@ -833,9 +833,8 @@ fn settings_lock_path(paths: &Paths) -> PathBuf {
 /// Both go when the value drops.
 pub(crate) struct SettingsLock {
     _threads: parking_lot::MutexGuard<'static, ()>,
-    // `None` if the lock file does not open (the app folder is gone, a disk that is full or
-    // read-only) or the file system has no locks: the change goes on with the lock of this
-    // process only, and the save gives its own fault.
+    // `None` if there is no lock (`ryn_api::fs_temp::hold_lock`): the change goes on with the
+    // lock of this process only, and the save gives its own fault.
     _file: Option<fs::File>,
 }
 
@@ -843,17 +842,9 @@ impl SettingsLock {
     pub(crate) fn take(paths: &Paths) -> SettingsLock {
         static THREADS: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
         let threads = THREADS.lock();
-        // The lock file never makes a folder: in a folder that is gone, the open fails.
-        let file = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(settings_lock_path(paths))
-            .ok()
-            .filter(|file| file.lock().is_ok());
         SettingsLock {
             _threads: threads,
-            _file: file,
+            _file: ryn_api::fs_temp::hold_lock(&settings_lock_path(paths)),
         }
     }
 }
