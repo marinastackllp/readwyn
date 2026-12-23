@@ -1,7 +1,7 @@
 //! A queued change that the server refuses for good leaves the queue, and the flush gives
 //! it back: the app loads its book again from the server and names the book in one toast.
 //! A refused change of a flush that stops with a network error is not lost: the next flush
-//! gives it.
+//! gives it. A library that the server cannot open refuses nothing: its changes wait.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,6 +15,9 @@ use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_server::{LibraryLock, Server, ServerConfig};
 use ryn_store::StepClock;
+
+/// The file of the log of a store that names an unfinished compaction.
+const COMMIT_FILE: &str = "compaction.commit";
 
 fn core(paths: &Paths) -> Arc<Core> {
     let http = Arc::new(ryn_http::FakeHttp::new());
@@ -185,6 +188,135 @@ fn a_refused_change_of_a_flush_that_stopped_comes_with_the_next_flush() {
         "the change that the server refused before the network error is lost"
     );
     assert!(offline.queued().is_empty());
+}
+
+/// A highlight with a note that waits in the queue of `offline`.
+fn queue_note(s: &Setup, offline: &Offline) -> Annotation {
+    let rows = s.core.list_books(&s.library, &BookQuery::default());
+    let book = rows.unwrap().into_iter().find(|r| r.readable).unwrap().id;
+    let detail = s.core.book(&s.library, book).unwrap();
+    let file = s.core.book_file(&s.library, book).unwrap();
+    offline
+        .keep_book(&s.library, &detail, &file, false)
+        .unwrap();
+    let reader = offline.open_reader(&s.library, book).unwrap();
+    let made = (0..reader.chapters.len() as u32)
+        .find_map(|chapter| {
+            let new = NewHighlight {
+                chapter,
+                start: 0,
+                end: 20,
+                color: HighlightColor::Yellow,
+                note: Some("Written on the train.".into()),
+            };
+            offline.queue_highlight(&s.library, book, &new).ok()
+        })
+        .expect("a chapter with text");
+    offline.close_reader(&s.library, book);
+    made
+}
+
+/// Changes `file` with `damage`, and flushes to a server that starts with it: nothing leaves
+/// the queue. Then the old file comes back, and the flush to a new server goes.
+fn flush_around_a_damaged_file(
+    s: &Setup,
+    offline: &Offline,
+    file: &Path,
+    damage: impl Fn(Option<&[u8]>) -> Vec<u8>,
+) -> Arc<Core> {
+    let paths = Paths::for_home(&s.dir.join("home"));
+    let before = std::fs::read(file).ok();
+    // The close of a reading names no data of the library: it can go.
+    let waiting = || {
+        let mut changes = offline.queued();
+        changes.retain(|change| !matches!(change, Queued::Close { .. }));
+        changes
+    };
+    let queued = waiting();
+    std::fs::write(file, damage(before.as_deref())).unwrap();
+
+    let stopped = offline.flush(&*core(&paths));
+
+    assert!(stopped.is_err(), "the flush went on: {stopped:?}");
+    assert_eq!(waiting(), queued, "a change left the queue");
+    assert!(offline.take_refused().is_empty());
+
+    match before {
+        Some(before) => std::fs::write(file, before).unwrap(),
+        None => std::fs::remove_file(file).unwrap(),
+    }
+    let again = core(&paths);
+    assert!(offline.flush(&*again).unwrap().is_empty());
+    assert!(offline.queued().is_empty());
+    again
+}
+
+fn assert_note_arrived(s: &Setup, server: &Core, made: &Annotation) {
+    let rows = server.list_books(&s.library, &BookQuery::default());
+    let notes: Vec<Annotation> = rows
+        .unwrap()
+        .into_iter()
+        .flat_map(|row| server.book(&s.library, row.id).unwrap().annotations)
+        .filter(|a| a.id == made.id)
+        .collect();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].note.as_deref(), Some("Written on the train."));
+}
+
+/// The server cannot read the entry of the library in its list of libraries. The library is
+/// not gone: a newer version of the app, or a repaired list, opens it again.
+#[test]
+fn a_change_waits_while_the_server_cannot_read_the_entry_of_its_library() {
+    for lost_keys in [&["data_folder"][..], &["data_folder", "id"][..]] {
+        let s = setup();
+        let offline = offline_at(&s.dir);
+        let made = queue_note(&s, &offline);
+        let list = Paths::for_home(&s.dir.join("home")).registry_file();
+
+        let server = flush_around_a_damaged_file(&s, &offline, &list, |bytes| {
+            let mut list: serde_json::Value = serde_json::from_slice(bytes.unwrap()).unwrap();
+            for entry in list["libraries"].as_array_mut().unwrap() {
+                for key in lost_keys {
+                    entry.as_object_mut().unwrap().remove(*key);
+                }
+            }
+            serde_json::to_vec(&list).unwrap()
+        });
+
+        assert_note_arrived(&s, &server, &made);
+    }
+}
+
+#[test]
+fn a_change_waits_while_the_library_on_the_server_does_not_open() {
+    let s = setup();
+    let offline = offline_at(&s.dir);
+    let made = queue_note(&s, &offline);
+    let libraries = s.core.libraries().unwrap();
+    let commit = libraries[0].data_folder.join("log").join(COMMIT_FILE);
+
+    let server = flush_around_a_damaged_file(&s, &offline, &commit, |_| b"{".to_vec());
+
+    assert_note_arrived(&s, &server, &made);
+}
+
+#[test]
+fn a_saved_word_waits_while_my_words_on_the_server_does_not_open() {
+    let s = setup();
+    let offline = offline_at(&s.dir);
+    s.core.save_word("umbral", &s.library, s.books.0).unwrap();
+    offline
+        .queue_word("forlornness", &s.library, s.books.0)
+        .unwrap();
+    let words = Paths::for_home(&s.dir.join("home")).words_folder();
+
+    let server =
+        flush_around_a_damaged_file(&s, &offline, &words.join("log").join(COMMIT_FILE), |_| {
+            b"{".to_vec()
+        });
+
+    let saved = server.words_saved(&["forlornness".to_owned()]).unwrap();
+    assert_eq!(saved, [true]);
 }
 
 struct Mac {
