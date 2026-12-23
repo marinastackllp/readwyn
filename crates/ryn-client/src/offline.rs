@@ -1213,8 +1213,26 @@ impl Offline {
         Ok(())
     }
 
-    /// Marks `position` in the copy of the book and keeps the bookmark in the queue. A comic
-    /// has no copy and no text: a page of the comic that reads from the server is its place.
+    /// A new bookmark of a page of a comic that the reader shows from the server: a comic has no
+    /// copy and no text. `None` for a book.
+    pub fn comic_bookmark(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        position: &ReadingPosition,
+    ) -> Option<Bookmark> {
+        let reading = self.reading.lock();
+        let comic = reading.get(&(library.clone(), book))?.comic;
+        comic.then(|| Bookmark {
+            id: uuid::Uuid::new_v4().hyphenated().to_string(),
+            position: position.clone(),
+            title: None,
+            text: String::new(),
+            created: ryn_api::Timestamp::now(),
+        })
+    }
+
+    /// Marks `position` in the copy of the book and keeps the bookmark in the queue.
     ///
     /// A bookmark of a book that reads from its copy is made on this Mac, with its ID and
     /// its time, from the text of the copy. A copy opens with the bookmarks of its kept
@@ -1228,20 +1246,7 @@ impl Offline {
         book: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<Bookmark> {
-        let comic = self
-            .reading
-            .lock()
-            .get(&(library.clone(), book))
-            .is_some_and(|reading| reading.comic);
-        let bookmark = if comic {
-            Bookmark {
-                id: uuid::Uuid::new_v4().hyphenated().to_string(),
-                position: position.clone(),
-                title: None,
-                text: String::new(),
-                created: ryn_api::Timestamp::now(),
-            }
-        } else {
+        let bookmark = {
             let open = self.open.lock();
             let open = open
                 .as_ref()
@@ -1260,12 +1265,21 @@ impl Offline {
                     ApiError::invalid(format!("the book has no chapter {}", position.chapter))
                 })?
         };
+        self.queue_made_bookmark(library, book, &bookmark)?;
+        Ok(bookmark)
+    }
+
+    pub fn queue_made_bookmark(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        bookmark: &Bookmark,
+    ) -> ApiResult<()> {
         self.push(&Queued::Bookmark {
             library: library.clone(),
             book,
             bookmark: bookmark.clone(),
-        })?;
-        Ok(bookmark)
+        })
     }
 
     pub fn queue_bookmark_removal(

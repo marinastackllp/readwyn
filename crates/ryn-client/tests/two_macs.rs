@@ -2,6 +2,7 @@
 //! TCP on 127.0.0.1. These tests check the pairing, the levels, and the offline rules
 //! through the Backend that the UI calls.
 
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -175,6 +176,8 @@ enum Road {
     Cut,
     /// Each connection waits at the relay, which tells the sender that it came.
     Held(std::sync::mpsc::Sender<()>),
+    /// Each call reaches Mac A, and the connection ends at the answer, also an open one.
+    AnswersLost,
 }
 
 /// The network between two Macs: a TCP relay in front of Mac A, whose road the test opens,
@@ -196,10 +199,11 @@ impl Relay {
             held: Arc::default(),
         };
         let (to, road, held) = (relay.to.clone(), relay.road.clone(), relay.held.clone());
+        let passes = road.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
                 match &*road.lock().unwrap() {
-                    Road::Open => forward(stream, &to),
+                    Road::Open | Road::AnswersLost => forward(stream, &to, &passes),
                     Road::Cut => drop(stream),
                     Road::Held(came) => {
                         held.lock().unwrap().push(stream);
@@ -218,6 +222,10 @@ impl Relay {
         comes
     }
 
+    fn lose_answers(&self) {
+        *self.road.lock().unwrap() = Road::AnswersLost;
+    }
+
     /// Ends the held connections, and each new one.
     fn cut(&self) {
         *self.road.lock().unwrap() = Road::Cut;
@@ -233,21 +241,30 @@ impl Relay {
     /// Lets the held connections through.
     fn release(&self) {
         for stream in self.held.lock().unwrap().drain(..) {
-            forward(stream, &self.to);
+            forward(stream, &self.to, &self.road);
         }
     }
 }
 
-/// Copies the bytes of `near` to a new connection to `to`, and back.
-fn forward(near: TcpStream, to: &str) {
+/// Copies the bytes of `near` to a new connection to `to`, and back while `road` loses no
+/// answers.
+fn forward(near: TcpStream, to: &str, road: &Arc<std::sync::Mutex<Road>>) {
     let Ok(far) = TcpStream::connect(to) else {
         return;
     };
     let (near_read, far_read) = (near.try_clone().unwrap(), far.try_clone().unwrap());
-    for (mut from, mut into) in [(near_read, far), (far_read, near)] {
+    for (mut from, mut into, answers) in [(near_read, far, false), (far_read, near, true)] {
+        let road = road.clone();
         std::thread::spawn(move || {
-            let _ = std::io::copy(&mut from, &mut into);
+            let mut bytes = [0; 8192];
+            while let Ok(read @ 1..) = from.read(&mut bytes) {
+                let lost = answers && matches!(*road.lock().unwrap(), Road::AnswersLost);
+                if lost || into.write_all(&bytes[..read]).is_err() {
+                    break;
+                }
+            }
             let _ = into.shutdown(Shutdown::Both);
+            let _ = from.shutdown(Shutdown::Both);
         });
     }
 }
@@ -2478,6 +2495,39 @@ fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(b.client.pending_changes().unwrap().books, 2);
     let comic = b.client.open_comic(&library, book).unwrap();
     assert_eq!(comic.position.as_ref(), Some(&turned));
+}
+
+/// Mac A stores the bookmark of a page, and its answer is lost: the bookmark that waits on
+/// Mac B is the same one.
+#[test]
+fn a_page_of_a_comic_has_one_bookmark_after_the_answer_of_the_other_mac_was_lost() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Comics").unwrap().id;
+    let file = a.paths.home.join("Panels.cbz");
+    std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    let relay = Relay::before(&a);
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    b.client.connect_to(&relay.address).unwrap();
+    b.client.pair_with_code(&code.code).unwrap();
+    let comic = b.client.open_comic(&library, book).unwrap();
+
+    relay.lose_answers();
+    let made = b
+        .client
+        .add_bookmark(&library, book, &comic.position_of(2))
+        .unwrap();
+    let on_a = || a.client.book(&library, book).unwrap().bookmarks;
+    assert_eq!(on_a().len(), 1, "Mac A stored the bookmark");
+    assert_eq!(b.client.pending_changes().unwrap().bookmarks, 1);
+
+    relay.open();
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.pending_changes().unwrap().bookmarks, 0);
+    assert_eq!(on_a(), std::slice::from_ref(&made));
+    b.client.remove_bookmark(&library, book, &made.id).unwrap();
+    assert_eq!(on_a(), []);
 }
 
 /// The books of the list of `query`, and for the row of a series its books.

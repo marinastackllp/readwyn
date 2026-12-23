@@ -1184,8 +1184,9 @@ impl Client {
 
     /// A change that has the form of a queued change, in its order with the changes that
     /// wait ([`Client::change`]): a page turn, a progress, the status of one book, a change
-    /// or a delete of a highlight, the removal of a bookmark, a saved word, and the close of
-    /// a reading. A new highlight, a new bookmark, and the status of several books go with
+    /// or a delete of a highlight, a bookmark of a comic, the removal of a bookmark, a saved
+    /// word, and the close of a reading. A new highlight, a new bookmark of a book, and the
+    /// status of several books go with
     /// their own calls. To another Mac, it goes as the flush sends a queued
     /// change: with a mark ([`OfflineCalls::send_queued`]). If its answer is lost, the
     /// server may have applied it: it waits in the queue with the same mark, so the server
@@ -2454,6 +2455,22 @@ impl ReaderCalls for Client {
     ) -> ApiResult<ryn_api::Bookmark> {
         if self.offline.is_open(library, book) {
             return self.offline.queue_bookmark(library, book, position);
+        }
+        // The bookmark of a page is made here, so a send whose answer was lost and the change
+        // that waits in the queue are one bookmark.
+        if self.remote_wired().is_some()
+            && let Some(bookmark) = self.offline.comic_bookmark(library, book, position)
+        {
+            self.change_once(
+                Queued::Bookmark {
+                    library: library.clone(),
+                    book,
+                    bookmark: bookmark.clone(),
+                },
+                |b| b.put_bookmark(library, book, &bookmark),
+                || self.offline.queue_made_bookmark(library, book, &bookmark),
+            )?;
+            return Ok(bookmark);
         }
         self.change(
             |b| {
