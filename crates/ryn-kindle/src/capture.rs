@@ -12,7 +12,9 @@ use ryn_device::Capture;
 use ryn_device::DeviceAnnotation;
 use ryn_formats::{BookText, ChapterText, make_anchor, palm};
 use ryn_parse::clean::is_unseen;
+use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
+use unicode_segmentation::UnicodeSegmentation;
 
 const SEARCH_WINDOW: usize = 200;
 
@@ -22,6 +24,11 @@ const MAX_DECOMPOSITION: usize = 4;
 /// The most places compared for one clipping. A real highlight is found a few times; a crafted file
 /// of short texts would cost clippings x places.
 const MAX_PLACES: usize = 1_000;
+
+/// A location of a Kindle gives a place only roughly. Within this share of the book and these
+/// characters of the nearest match, a whole word wins over a part of a word.
+const NEAR_SHARE: f64 = 0.01;
+const NEAR_CHARS: f64 = 300.0;
 
 /// The most clippings of one book: each searches the whole book. Years of reading give some 4,000
 /// for all books.
@@ -557,7 +564,8 @@ struct Squeezed<'a> {
     origins: Vec<Range<usize>>,
 }
 
-type Places<'a> = Vec<(&'a Squeezed<'a>, Range<usize>)>;
+type Place<'a> = (&'a Squeezed<'a>, Range<usize>);
+type Places<'a> = Vec<Place<'a>>;
 
 impl Squeezed<'_> {
     fn ranges(&self, needle: &str) -> impl Iterator<Item = Range<usize>> {
@@ -586,8 +594,77 @@ fn places<'a>(chapters: &'a [Squeezed<'a>], needle: &str, limit: usize) -> Place
         .collect()
 }
 
+/// Korean writes a particle, and Japanese the next word in Katakana, directly after a word. The
+/// number of a footnote or of a verse also touches a word.
+fn is_word_edge(chapter: &ChapterText, at: usize) -> bool {
+    let (before, after) = chapter.chars().split_at(at);
+    let mut before = before.iter().rev();
+    let last = before.find(|c| !is_unseen(**c) && !is_combining_mark(**c));
+    let next = after.iter().find(|c| !is_unseen(**c));
+    let (Some(&last), Some(&next)) = (last, next) else {
+        return true;
+    };
+    let korean = |c| matches!(c, '\u{1100}'..='\u{11FF}' | '\u{AC00}'..='\u{D7A3}');
+    !last.is_alphanumeric()
+        || !(next.is_alphanumeric() || is_combining_mark(next))
+        || last.is_numeric() != next.is_numeric()
+        || korean(last)
+        || korean(next)
+        || matches!(next, '\u{30A1}'..='\u{30FA}')
+        || String::from_iter([last, next])
+            .split_word_bounds()
+            .nth(1)
+            .is_some()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Misfit {
+    part_of_a_word: bool,
+    other_spaces: bool,
+}
+
+fn misfit((squeezed, range): &Place, clipping: &str) -> Misfit {
+    let chapter = squeezed.chapter;
+    let words = |text: &str| text.split_whitespace().count();
+    Misfit {
+        part_of_a_word: !is_word_edge(chapter, range.start) || !is_word_edge(chapter, range.end),
+        other_spaces: words(&chapter.slice(range.clone())) != words(clipping),
+    }
+}
+
+fn only_best<'a>(places: Places<'a>, clipping: &str) -> Option<Place<'a>> {
+    let mut ranked: Vec<(Misfit, Place)> = places
+        .into_iter()
+        .map(|place| (misfit(&place, clipping), place))
+        .collect();
+    let best = ranked.iter().map(|(misfit, _)| *misfit).min()?;
+    ranked.retain(|(misfit, _)| *misfit == best);
+    match ranked.len() {
+        1 => ranked.pop().map(|(_, place)| place),
+        _ => None,
+    }
+}
+
 fn fraction(chapter: &Squeezed<'_>, range: &Range<usize>, total: usize) -> f64 {
     (chapter.offset + range.start) as f64 / total.max(1) as f64
+}
+
+fn nearest_place<'a>(
+    places: Places<'a>,
+    clipping: &str,
+    expected: f64,
+    total: usize,
+) -> Option<Place<'a>> {
+    let distance = |(squeezed, range): &Place| (fraction(squeezed, range, total) - expected).abs();
+    let nearest = places.iter().map(distance).min_by(f64::total_cmp)?;
+    let reach = nearest + NEAR_SHARE + NEAR_CHARS / total.max(1) as f64;
+    places
+        .into_iter()
+        .map(|place| (distance(&place), place))
+        .filter(|(distance, _)| *distance <= reach)
+        .map(|(distance, place)| (misfit(&place, clipping), distance, place))
+        .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(_, _, place)| place)
 }
 
 /// A clipping can lose the space between two paragraphs (`course.Ultimately`), so the search
@@ -682,9 +759,12 @@ pub fn capture_by_text_near(
             .iter()
             .find(|c| std::ptr::eq(c.chapter, document))?;
         let shares_text = |r: &Range<usize>| r.start < was.end && was.start < r.end;
-        let shared = chapter.ranges(needle).filter(shares_text);
-        let range = shared.min_by_key(|r| r.start.abs_diff(was.start))?;
-        Some((chapter, range))
+        chapter
+            .ranges(needle)
+            .filter(shares_text)
+            .take(MAX_PLACES)
+            .map(|range| (chapter, range))
+            .min_by_key(|place| (misfit(place, &a.text), place.1.start.abs_diff(was.start)))
     };
     wanted
         .iter()
@@ -695,15 +775,17 @@ pub fn capture_by_text_near(
                 [only] => only.clone(),
                 _ if let Some(place) = near(a, needle) => place,
                 _ => {
-                    let expected = f64::from(crate::clippings::location_of(a)?) * ratio?;
                     let many = places(&chapters, needle, MAX_PLACES + 1);
                     if many.len() > MAX_PLACES {
                         return None;
                     }
-                    many.into_iter()
-                        .map(|p| ((fraction(p.0, &p.1, total) - expected).abs(), p))
-                        .min_by(|x, y| x.0.total_cmp(&y.0))?
-                        .1
+                    let location = crate::clippings::location_of(a);
+                    match location.zip(ratio) {
+                        Some((location, ratio)) => {
+                            nearest_place(many, &a.text, f64::from(location) * ratio, total)?
+                        }
+                        None => only_best(many, &a.text)?,
+                    }
                 }
             };
             let Squeezed { path, chapter, .. } = *squeezed;

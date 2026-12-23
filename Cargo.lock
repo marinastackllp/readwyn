@@ -7736,6 +7736,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]
