@@ -1309,16 +1309,18 @@ impl ReviewDraft {
 
     /// Takes the stored review of `book` of `library`. Returns the text for the field, or
     /// `None` if the field keeps its text: the user changed the review of this book and the
-    /// save waits, or the field already shows the stored text (the reload after a save). A
-    /// text of the book that did not save yet comes back instead of the stored review, and
-    /// its save waits still.
+    /// save waits, or the field already shows the stored text (the reload after a save). The
+    /// library stores a review without the white space around it, so that white space is no
+    /// difference. A text of the book that did not save yet comes back instead of the stored
+    /// review, and its save waits still.
     pub fn load(
         &mut self,
         library: Option<LibraryId>,
         book: BookId,
         stored: &str,
     ) -> Option<String> {
-        if self.is_for(library.as_ref(), book) && (self.dirty || self.saved == stored) {
+        let shown = self.saved.trim() == stored.trim();
+        if self.is_for(library.as_ref(), book) && (self.dirty || shown) {
             return None;
         }
         let unsaved = library
