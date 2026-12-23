@@ -24,7 +24,7 @@ fn decoded_entry(entry: &str) -> String {
     String::from_utf8_lossy(&ryn_parse::percent::decode_signed(entry)).into_owned()
 }
 
-fn chapter_path<'a>(book: &'a BookText, entry: &str) -> Option<&'a str> {
+pub(crate) fn chapter_path<'a>(book: &'a BookText, entry: &str) -> Option<&'a str> {
     book.chapter_path(entry)
         .or_else(|| book.chapter_path(&decoded_entry(entry)))
 }

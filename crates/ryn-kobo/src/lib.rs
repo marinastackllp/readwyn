@@ -1172,7 +1172,7 @@ impl KoboDevice {
                 .as_ref()
                 .and_then(Option::as_ref)
                 .map(|(text, hash)| (text, *hash));
-            let points = epub_points(&file, &list)?;
+            let points = epub_points(&file, &kepub_book, &list)?;
             for (annotation, points) in list.iter().zip(points) {
                 if let Some(capture) = kepub::capture_at(&kepub_book, library, annotation, points) {
                     captures.insert(annotation.id.clone(), capture);
@@ -1185,13 +1185,16 @@ impl KoboDevice {
 
 fn epub_points(
     file: &Path,
+    book: &ryn_formats::BookText,
     list: &[&DeviceAnnotation],
 ) -> Result<Vec<Option<kepub::PointPositions>>, KoboError> {
     let mut found: Vec<Option<kepub::PointPositions>> = vec![None; list.len()];
     let mut by_entry: HashMap<&str, Vec<usize>> = HashMap::new();
     for (at, annotation) in list.iter().enumerate() {
-        if let (Some(_), Some(entry)) = (&annotation.points, &annotation.chapter_entry) {
-            by_entry.entry(entry.as_str()).or_default().push(at);
+        if let (Some(_), Some(entry)) = (&annotation.points, &annotation.chapter_entry)
+            && let Some(path) = kepub::chapter_path(book, entry)
+        {
+            by_entry.entry(path).or_default().push(at);
         }
     }
     if by_entry.is_empty() {

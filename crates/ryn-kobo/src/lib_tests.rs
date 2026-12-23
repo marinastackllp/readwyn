@@ -726,6 +726,60 @@ fn captures_come_from_the_kepub_on_the_device() {
     assert_eq!(anchor.end - anchor.start, 24);
 }
 
+fn with_the_chapter_renamed(epub: Vec<u8>, name: &str, href: &str) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let mut from = zip::ZipArchive::new(Cursor::new(epub)).unwrap();
+    let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..from.len() {
+        let mut entry = from.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        let entry_name = entry.name().replace("chapter1.xhtml", name);
+        to.start_file(entry_name, ryn_fixtures::zip_options())
+            .unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        to.write_all(text.replace("chapter1.xhtml", href).as_bytes())
+            .unwrap();
+    }
+    to.finish().unwrap().into_inner()
+}
+
+#[test]
+fn an_epub_highlight_anchors_with_each_form_of_the_chapter_name() {
+    let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![vec!["I must not fear. Fear is the mind-killer.".into()]];
+    let epub = with_the_chapter_renamed(
+        ryn_fixtures::books::epub(&spec),
+        "p\u{e8}re chapter.xhtml",
+        "p%C3%A8re%20chapter.xhtml",
+    );
+    let quote = "Fear is the mind-killer.";
+    let mut book = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    book.file = Some(epub.clone());
+    book.highlights = vec![KoboHighlight::new("h", "ch1.xhtml", quote, None)];
+    let (root, device) = device_with(&[book]);
+    let library = root.path().join("library.epub");
+    fs::write(&library, epub).unwrap();
+    for name in [
+        "p\u{e8}re chapter.xhtml",
+        "p%C3%A8re%20chapter.xhtml",
+        "pe\u{300}re chapter.xhtml",
+    ] {
+        let path = |offset: usize| format!("OEBPS/text/{name}#point(/1/4/2/1:{offset})");
+        Connection::open(device.database())
+            .unwrap()
+            .execute(
+                "UPDATE Bookmark SET StartContainerPath = ?1, EndContainerPath = ?2",
+                [path(17), path(41)],
+            )
+            .unwrap();
+        let found = device.read_annotations().unwrap();
+        let captures = device.capture(&[&found[0]], Some((&library, "hash")));
+        let anchor = captures.get("h").and_then(|c| c.anchor.as_ref());
+        assert_eq!(anchor.map(|a| (a.start, a.end)), Some((17, 41)), "{name}");
+    }
+}
+
 #[test]
 fn a_missing_or_broken_book_file_gives_no_context() {
     let mut book = annotated_book();
