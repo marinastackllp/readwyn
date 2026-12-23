@@ -229,6 +229,7 @@ impl LibraryWindow {
             ),
             // Escape closes the overlay of a drop (`import/file_drop.rs`).
             Self::drop_escape(window, cx),
+            Self::omnibus_focus_lost(window, cx),
             cx.subscribe(
                 &inputs.search,
                 |this, _, event: &InputEvent, cx| match event {
