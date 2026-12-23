@@ -14,6 +14,9 @@ use super::super::model::LayoutKey;
 use super::super::source::Source;
 use super::*;
 
+/// The height of a line of [`column_of`].
+const LINE: f32 = 15.0;
+
 /// A paragraph of `lines` lines at `start`.
 fn text(lines: usize, start: u32) -> RenderBlock {
     let words: TextBlock = paragraph(&"four ".repeat(4 * lines), start);
@@ -132,6 +135,22 @@ fn press_twice(model: &mut ReaderModel) -> (String, u32, Vec<f32>) {
     (position.chapter, position.offset, ribbons)
 }
 
+#[test]
+fn a_jump_to_a_short_last_chapter_marks_the_line_at_the_top_of_the_view() {
+    let mut model = column_of(vec![vec![text(60, 0)], vec![text(1, 0)]], 300.0);
+    go(&mut model, 1, 0, 0.0);
+    assert_eq!(
+        model.place.spread.chapter, 0,
+        "the end of the chapter before fills the view"
+    );
+    let (chapter, offset, ribbons) = press_twice(&mut model);
+    assert_eq!(chapter, "c0.xhtml");
+    assert!(offset > 0, "not the start of the chapter before");
+    assert!(
+        matches!(ribbons[..], [top] if (-0.5..LINE).contains(&top)),
+        "{ribbons:?}"
+    );
+}
 #[test]
 fn a_place_inside_a_picture_marks_the_line_after_it() {
     let blocks = vec![text(1, 0), picture(20), text(60, 20)];

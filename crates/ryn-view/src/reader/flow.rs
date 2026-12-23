@@ -506,6 +506,10 @@ impl ReaderModel {
         if self.place.target.is_none() {
             self.fill_column(height, measure);
             let filled = self.column().filled(self.column_place(), height);
+            if filled.chapter != self.place.spread.chapter {
+                // `anchor` is an offset of the chapter of the spread.
+                self.place.anchor = None;
+            }
             self.set_column_place(filled);
         }
         let strips = self
