@@ -264,6 +264,34 @@ fn a_row_does_not_find_a_book_of_its_series_with_another_subtitle() {
 }
 
 #[test]
+fn a_comic_is_found_by_its_isbn_and_by_its_title_and_author() {
+    let comic = |id, title: &str| HealthRow {
+        formats: vec![Format::Cbz],
+        ..row(id, title, "Brian K. Vaughan")
+    };
+    let mut by_isbn = comic(1, "Saga #1");
+    by_isbn
+        .identifiers
+        .insert("isbn".into(), "9781607066019".into());
+    let rows = vec![by_isbn, comic(2, "Pride of Baghdad")];
+    let candidates = (1..=2)
+        .map(|b| candidate(b, &ReadingState::default()))
+        .collect();
+    let export_row = |id, title| export_row(id, title, "Brian K. Vaughan", read_with(16, "Fine."));
+    let mut saga = export_row("15704307", "Saga, Volume 1 (Saga, #1)");
+    saga.isbn13 = Some("9781607066019".into());
+    let export = vec![saga, export_row("105712", "Pride of Baghdad")];
+    let plan = plan(&rows, candidates, export, SCHEME);
+    assert_eq!(
+        found_by(&plan),
+        [
+            (BookId(1), "15704307".into(), ImportFoundBy::Isbn),
+            (BookId(2), "105712".into(), ImportFoundBy::TitleAndAuthor),
+        ]
+    );
+}
+
+#[test]
 fn a_value_that_the_library_lacks_starts_with_a_tick() {
     let state = ReadingState::default();
     let mut export = read_with(17, "A whole review.");

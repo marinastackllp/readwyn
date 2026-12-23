@@ -4,8 +4,7 @@
 //! Each row of the export finds at most one book of the library (`find`):
 //!
 //! 1. By the Goodreads ID: the identifier `goodreads` of the book.
-//! 2. By the ISBN: the same edition in the match index of Library Health
-//!    (`MatchIndex::find_every`, "Same edition").
+//! 2. By the ISBN: the same edition (`MatchIndex::find_every`, "Same edition").
 //! 3. By the title without the series and an author: another edition of the same book
 //!    ("Same book, other edition"). Two titles with different subtitles are two books.
 //!
@@ -44,7 +43,7 @@ use ryn_text::text;
 
 use crate::sync::{self, Candidate};
 use ryn_host::zone::Zone;
-use ryn_match::duplicates::{self, Facts, MatchIndex};
+use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
 use ryn_match::names;
 
 /// The books of the export, read from `export`. A text that is no export is
@@ -221,6 +220,23 @@ pub(crate) fn plan(
     }
 }
 
+/// The keys of a book of the library or of a row of the export. A comic has them too: the
+/// export does not say which of its rows are comics.
+fn keys(title: &str, authors: &[String], language: Option<&str>, isbn: Option<&str>) -> Keys {
+    duplicates::keys(&Facts {
+        title,
+        authors,
+        language,
+        isbn,
+        edition: None,
+        work_id: None,
+        print: None,
+        series: None,
+        volume: None,
+        comic: false,
+    })
+}
+
 /// The books of the library by the values that a row of the export finds them by.
 struct Books<'a> {
     by_id: HashMap<&'a str, Vec<BookId>>,
@@ -231,14 +247,18 @@ struct Books<'a> {
 impl<'a> Books<'a> {
     fn new(rows: &'a [HealthRow], scheme: &str) -> Books<'a> {
         let mut by_id: HashMap<&str, Vec<BookId>> = HashMap::new();
+        let mut index = MatchIndex::default();
         for row in rows {
             if let Some(id) = row.identifiers.get(scheme) {
                 by_id.entry(id.as_str()).or_default().push(row.id);
             }
+            let language = row.languages.first().map(String::as_str);
+            let isbn = row.identifiers.get("isbn").map(String::as_str);
+            index.insert(row.id, &keys(&row.title, &row.authors, language, isbn));
         }
         Books {
             by_id,
-            index: MatchIndex::new(rows),
+            index,
             subtitles: rows
                 .iter()
                 .filter_map(|row| Some((row.id, subtitle(&row.title)?)))
@@ -263,18 +283,7 @@ fn find(library: &Books<'_>, book: &RemoteBook) -> Match {
     let first: Vec<String> = book.authors.iter().take(1).cloned().collect();
     let mut found: Option<(Vec<BookId>, ImportFoundBy)> = None;
     for authors in [&first, &book.authors] {
-        let keys = duplicates::keys(&Facts {
-            title,
-            authors,
-            language: None,
-            isbn: book.isbn13.as_deref(),
-            edition: None,
-            work_id: None,
-            print: None,
-            series: None,
-            volume: None,
-            comic: false,
-        });
+        let keys = keys(title, authors, None, book.isbn13.as_deref());
         let Some((books, strength)) = library.index.find_every(&keys) else {
             continue;
         };
