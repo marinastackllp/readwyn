@@ -943,3 +943,38 @@ fn not_duplicates_offers_undo_in_its_toast() {
     assert_eq!(*undone.lock().unwrap(), vec![vec![BookId(1), BookId(2)]]);
     view.read_with(vcx, |v, _| assert!(v.state.health.undo.is_none()));
 }
+
+/// "Add as a new book" of the review shows every book of the library, so the search ends:
+/// its text also leaves the search field.
+#[test]
+fn a_new_book_of_the_review_empties_the_search_field() {
+    let mut cx = TestAppContext::single();
+    let fake = panel();
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        added: vec![BookId(9)],
+        ..AddReport::default()
+    }));
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.type_search("persuasion", cx));
+    let report = AddReport {
+        review: vec![AddMatch {
+            path: "/in/Persuasion.epub".into(),
+            title: "Persuasion".into(),
+            authors: vec!["Jane Austen".into()],
+            format: Format::Epub,
+            book: row(1, "Persuasion", &["Jane Austen"]),
+            strength: MatchStrength::OtherEdition,
+            can_add_to: false,
+        }],
+        ..AddReport::default()
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.open_add_review(&report, cx);
+        v.choose_add_action(0, AddAction::NewBook, cx);
+    });
+    update(&view, vcx, |v, _, cx| v.apply_add_review(cx));
+    view.read_with(vcx, |v, cx| {
+        assert_eq!(v.state.library.query.filter.text, None);
+        assert_eq!(v.search_text(cx), "", "the field shows no ended search");
+    });
+}

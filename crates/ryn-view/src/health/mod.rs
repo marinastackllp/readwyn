@@ -188,6 +188,8 @@ impl ReviewSaved {
 /// What the front end does after [`ViewState::apply_add_review`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddReviewApplied {
+    /// The search ended: the search field empties.
+    pub clear_search: bool,
     /// The library loads again.
     pub refresh: bool,
 }
@@ -725,10 +727,12 @@ impl ViewState {
                 files = files
             )),
         };
+        let clear_search = !report.added.is_empty();
         if let Some(message) = message {
-            if report.added.is_empty() {
+            if !clear_search {
                 self.notices.info(message);
             } else {
+                self.library.extras.search_open = false;
                 self.show_added(report.added.clone(), message);
             }
         }
@@ -743,7 +747,10 @@ impl ViewState {
                 reason = reason.as_str()
             ));
         }
-        AddReviewApplied { refresh: true }
+        AddReviewApplied {
+            clear_search,
+            refresh: true,
+        }
     }
 }
 

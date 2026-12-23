@@ -499,7 +499,13 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::health::actions::apply_add_review(backend, &library, &choices),
             |view, report, cx| {
-                if view.state.apply_add_review(&report).refresh {
+                let applied = view.state.apply_add_review(&report);
+                if applied.clear_search {
+                    view.inputs
+                        .search
+                        .update(cx, |input, cx| input.set_text("", cx));
+                }
+                if applied.refresh {
                     view.refresh(cx);
                 }
             },
