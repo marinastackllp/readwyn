@@ -436,7 +436,8 @@ pub(crate) fn bookmark_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let book = ctx.book(0)?;
     let api = ctx.api()?;
     let id = ctx.arg(1);
-    // Without that computer, the bookmarks of the copy count, with the changes that wait.
+    // Without the server of another computer, the bookmarks of the local copy count, with the
+    // changes that wait.
     let _ = send_waiting_changes(api);
     if !api
         .book(&library.id, book)?

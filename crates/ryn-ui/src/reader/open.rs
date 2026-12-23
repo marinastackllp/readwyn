@@ -103,8 +103,6 @@ impl LibraryWindow {
         });
     }
 
-    /// `close` runs first: the list of the library and the markers of the 3D library read what it
-    /// stores.
     fn reader_closed(&mut self, close: &PendingClose, cx: &mut Context<Self>) {
         let closed = self.state.close_reader();
         if closed.back_to_3d {

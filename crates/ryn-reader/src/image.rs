@@ -32,7 +32,6 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-/// Bytes of another kind, for example zeros, must not go into the image folder.
 pub fn is_image(bytes: &[u8]) -> bool {
     is_picture(bytes) || ryn_formats::svg::is_svg(bytes)
 }

@@ -21,7 +21,6 @@ pub struct AnnotationContext {
 pub struct Footnote {
     pub label: String,
     pub text: String,
-    /// `None` if the place is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<LabelPlace>,
 }

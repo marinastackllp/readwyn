@@ -1,6 +1,5 @@
 use crate::{BookId, LibraryId};
 
-/// The link names the library, because two libraries can have the same file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookLink {
     pub library: LibraryId,
