@@ -527,10 +527,15 @@ impl Book {
             .map(|item| item.href.clone())
     }
 
+    /// The full path of the NCX that the spine names, else of the first one of the manifest.
     pub fn ncx_document(&self) -> Option<String> {
-        self.items
+        let mut ncx = self
+            .items
             .iter()
-            .find(|item| item.media_type == "application/x-dtbncx+xml")
+            .filter(|item| item.media_type == "application/x-dtbncx+xml");
+        let toc = self.opf.find("spine").and_then(|spine| spine.attr("toc"));
+        toc.and_then(|toc| ncx.clone().find(|item| item.id.trim() == toc.trim()))
+            .or_else(|| ncx.next())
             .map(|item| item.href.clone())
     }
 

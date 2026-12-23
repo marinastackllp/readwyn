@@ -167,3 +167,34 @@ fn an_id_with_a_space_at_its_end_keeps_its_chapter() {
     );
     assert_eq!(spine(&package), ["ch1.html", "ch2.html"]);
 }
+
+#[test]
+fn the_table_of_contents_comes_from_the_ncx_that_the_spine_names() {
+    let new = r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#;
+    let old = r#"<item id="old" href="old.ncx" media-type="application/x-dtbncx+xml"/>"#;
+    let current = [("One", "ch1.html"), ("Two", "ch2.html")];
+    for (items, toc_attribute) in [
+        (format!("{new}{old}"), r#" toc="ncx""#),
+        (format!("{old}{new}"), r#" toc=" ncx ""#),
+        // Without a right name, the first NCX of the manifest counts.
+        (format!("{new}{old}"), ""),
+        (format!("{new}{old}"), r#" toc="gone""#),
+        (format!("{new}{old}"), r#" toc="c1""#),
+    ] {
+        let package = converted(
+            Kind::Epub2,
+            &epub2_opf(
+                "",
+                &format!("{CHAPTER_ITEMS}{items}"),
+                &format!(
+                    r#"<spine{toc_attribute}><itemref idref="c1"/><itemref idref="c2"/></spine>"#
+                ),
+            ),
+            &[
+                ("OEBPS/toc.ncx", &ncx(&current)),
+                ("OEBPS/old.ncx", &ncx(&[("Old", "ch1.html")])),
+            ],
+        );
+        assert_eq!(toc(&package), current, "{items} {toc_attribute}");
+    }
+}

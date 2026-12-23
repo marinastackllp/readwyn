@@ -1210,7 +1210,7 @@ pub fn convert_noting(
         taken.insert(own.to_ascii_lowercase());
         kept.insert(own.to_ascii_lowercase());
     }
-    let mut ncx_full = None;
+    let mut first_ncx = None;
     if let Some(manifest) = opf.find("manifest") {
         // An unclosed `item` tag of a package written by hand holds the next items: each
         // item of the manifest counts, at any depth.
@@ -1253,7 +1253,7 @@ pub fn convert_noting(
                     .iter()
                     .any(|x| lower.ends_with(x));
             let media = if declared == "application/x-dtbncx+xml" || lower.ends_with(".ncx") {
-                ncx_full = Some(actual.clone());
+                first_ncx.get_or_insert(actual);
                 continue;
             } else if document && ryn_formats::is_binary_document(data) {
                 // A document that holds an image, an archive, or other binary bytes is
@@ -1304,19 +1304,19 @@ pub fn convert_noting(
         .filter(|i| i.out != i.full)
         .map(|i| (i.full.as_str(), i.out.as_str()))
         .collect();
-    // The NCX that the spine names, if the manifest gave none.
     let spine_el = opf.find("spine");
-    if ncx_full.is_none()
-        && let Some(toc_id) = spine_el.and_then(|s| s.attr("toc"))
-        && let Some(manifest) = opf.find("manifest")
-        && let Some(item) = manifest
-            .descendants()
-            .into_iter()
-            .find(|e| e.is_local("item") && e.attr("id") == Some(toc_id))
-        && let Some(href) = item.attr("href")
-    {
-        ncx_full = Some(href_path(&dir, href.trim()));
-    }
+    let named_ncx = spine_el
+        .and_then(|s| s.attr("toc"))
+        .zip(opf.find("manifest"))
+        .and_then(|(toc_id, manifest)| {
+            manifest
+                .descendants()
+                .into_iter()
+                .filter(|e| e.is_local("item"))
+                .filter(|e| e.attr("id").map(str::trim) == Some(toc_id.trim()))
+                .find_map(|e| paths.get(&files, &item_path(&dir, e.attr("href")?)?))
+        })
+        .map(|(path, _)| path);
 
     let mut converted: Vec<Converted> = Vec::new();
     // The tokens that the documents of the book may still parse (`MAX_BOOK_NODES`).
@@ -1677,12 +1677,18 @@ pub fn convert_noting(
     }
     let mut toc = Vec::new();
     let mut page_list = Vec::new();
-    if let Some(ncx) = ncx_full.as_ref().and_then(|p| lookup(&files, p)) {
-        let doc = xml::parse(&decode_text_file(ncx.1));
+    // The NCX that the spine names, else the first one of the manifest. The spine can name
+    // another file by mistake: that one holds no list of an NCX.
+    let ncx = [named_ncx, first_ncx]
+        .into_iter()
+        .flatten()
+        .map(|path| (path, xml::parse(&decode_text_file(&files[path]))))
+        .find(|(_, doc)| doc.find("navmap").is_some() || doc.find("pagetarget").is_some());
+    if let Some((path, doc)) = ncx {
         let mut left = MAX_TOC_ENTRIES;
-        toc = fix_entries(ncx_entries(&doc, ncx.0), &fix_entry, &mut left);
+        toc = fix_entries(ncx_entries(&doc, path), &fix_entry, &mut left);
         // The page list keeps at most as many entries as the table of contents.
-        page_list = ncx_pages(&doc, ncx.0)
+        page_list = ncx_pages(&doc, path)
             .into_iter()
             .filter_map(|(label, href)| Some((label, percent::decode(&fix_entry(&href)?))))
             .take(MAX_TOC_ENTRIES)

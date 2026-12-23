@@ -185,3 +185,23 @@ fn a_language_that_is_no_language_code_is_left_out() {
     let meta = crate::read_metadata(file.path(), crate::Format::Oeb).unwrap();
     assert_eq!(meta.languages, vec!["en".to_owned()]);
 }
+
+#[test]
+fn the_ncx_is_the_one_that_the_spine_names() {
+    let ncx = r#"<item id="old" href="old.ncx" media-type="application/x-dtbncx+xml"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#;
+    let opf = String::from_utf8(package("", ncx)).unwrap();
+    for (attribute, expected) in [
+        (r#"<spine toc="ncx">"#, "toc.ncx"),
+        ("<spine>", "old.ncx"),
+        (r#"<spine toc="c0">"#, "old.ncx"),
+    ] {
+        let opf = opf.replace("<spine>", attribute);
+        let file = oeb_file(&[("book.opf", opf.as_bytes()), ("chap01.htm", CHAPTER)]);
+        let book = Book::open(file.path()).unwrap();
+        assert_eq!(
+            book.ncx_document().as_deref(),
+            Some(expected),
+            "{attribute}"
+        );
+    }
+}
