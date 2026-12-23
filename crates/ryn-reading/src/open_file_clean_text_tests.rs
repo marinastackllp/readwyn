@@ -1,6 +1,3 @@
-//! The name and the title of a file from the desktop get the clean text rule
-//! (`ryn_parse::clean`).
-
 use super::*;
 
 #[test]

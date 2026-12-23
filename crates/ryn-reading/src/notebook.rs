@@ -1,5 +1,3 @@
-//! The Notebook search in the highlights and notes of a library.
-
 use std::collections::{BTreeMap, HashSet};
 
 use ryn_api::notebook::{check_query, matches_query};
@@ -10,7 +8,6 @@ use ryn_host::store::store_error;
 use crate::ReadingHost;
 
 impl dyn ReadingHost + '_ {
-    /// The highlights and notes whose text or note holds `query`, by book in title order.
     pub fn find_highlights(
         &self,
         library: &LibraryId,
@@ -19,13 +16,7 @@ impl dyn ReadingHost + '_ {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
-        // The query comes from a client, and `matches_query` compares it at each place of
-        // each text: the cost of a search is the size of the texts times the length of the
-        // query, while the store lock is held. A query over the limit is refused before
-        // the lock is taken.
         check_query(query)?;
-        // A fold keeps the number of characters (`ryn_search::fold`), so a
-        // text with fewer characters than the query cannot hold it, and is not compared.
         let query_chars = query.chars().count();
         let holds = |text: &str| text.chars().count() >= query_chars && matches_query(text, query);
         self.with_store(library, |store| {

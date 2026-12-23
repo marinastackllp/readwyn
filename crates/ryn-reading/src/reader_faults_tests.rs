@@ -1,6 +1,3 @@
-// A fault of the disk while the reader reads a book file gives the message of the fault,
-// not the words of the system and not "the file is damaged".
-
 use super::*;
 
 use ryn_formats::FormatError;

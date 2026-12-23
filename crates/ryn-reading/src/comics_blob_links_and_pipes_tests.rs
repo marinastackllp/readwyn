@@ -1,7 +1,3 @@
-//! A comic blob of a library folder that another device wrote can be a link, a named pipe,
-//! or a device: the core does not read it to make the
-//! page list or the reading copy.
-
 use super::*;
 
 fn scan(format: Format) -> ComicScan {
