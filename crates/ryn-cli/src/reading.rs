@@ -362,7 +362,7 @@ pub(crate) fn highlight_delete(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         .find(|a| a.id == id)
         .ok_or_else(|| CliError::not_found(format!("the book {} has no highlight {id}", book.0)))?;
     api.delete_highlight(&library.id, book, id)?;
-    Ok(Output::Json(
+    Ok(Output::OnlyCopy(
         json!({ "book": book.0, "deleted": json::value(&annotation) }),
     ))
 }

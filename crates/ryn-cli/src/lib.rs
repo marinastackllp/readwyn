@@ -159,6 +159,9 @@ pub(crate) enum Output {
     /// JSON with lists: each pointer (RFC 6901) names an array of the value whose items
     /// `--fields` narrows and `--jsonl` prints one on each line. `""` is the value itself.
     List(Value, &'static [&'static str]),
+    /// JSON with the only copy of something that the command deleted. If the standard output
+    /// does not take it, the standard error gets it.
+    OnlyCopy(Value),
     /// Bytes as they are: the image of `comic page --out -`.
     Bytes(Vec<u8>),
 }
@@ -424,30 +427,52 @@ fn execute(
         args::Action::Help(_) => Ok(output),
     });
     match printed {
-        Ok(Output::Json(value)) | Ok(Output::List(value, _)) => {
+        Ok(output) => print(output, pretty, out, err),
+        Err(error) => report(err, &error),
+    }
+}
+
+/// Prints `output` and returns the exit status. An output that cannot be written, as on a full
+/// disk, is an error of the kind `io`: a script must not take a cut file for the answer. A
+/// closed pipe (`| head`) is no error, except for [`Output::OnlyCopy`].
+fn print(output: Output, pretty: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let only_copy = matches!(output, Output::OnlyCopy(_));
+    let bytes = match output {
+        Output::Json(value) | Output::List(value, _) | Output::OnlyCopy(value) => {
             let text = if pretty {
                 serde_json::to_string_pretty(&value)
             } else {
                 serde_json::to_string(&value)
             };
-            let _ = writeln!(out, "{}", text.unwrap_or_default());
-            0
+            (text.unwrap_or_default() + "\n").into_bytes()
         }
-        Ok(Output::Bytes(bytes)) => {
-            let _ = out.write_all(&bytes);
-            let _ = out.flush();
-            0
-        }
-        Ok(Output::Text(text)) => {
-            let _ = out.write_all(text.as_bytes());
+        Output::Bytes(bytes) => bytes,
+        Output::Text(mut text) => {
             // An empty list of `--jsonl` prints nothing.
             if !text.is_empty() && !text.ends_with('\n') {
-                let _ = writeln!(out);
+                text.push('\n');
             }
-            0
+            text.into_bytes()
         }
-        Err(error) => report(err, &error),
+    };
+    let Err(error) = out.write_all(&bytes).and_then(|()| out.flush()) else {
+        return 0;
+    };
+    if error.kind() == std::io::ErrorKind::BrokenPipe && !only_copy {
+        return 0;
     }
+    let mut message = format!("the command ran, but its output cannot be written: {error}");
+    if only_copy {
+        let _ = err.write_all(&bytes);
+        message.push_str(". The output is before this error");
+    }
+    report(
+        err,
+        &CliError {
+            kind: "io",
+            message,
+        },
+    )
 }
 
 /// Prints `error` as JSON on the standard error and returns its exit status.
