@@ -279,25 +279,38 @@ fn library_file(root: &Path, path: &Path) -> LibraryFile {
     }
 }
 
+/// calibre makes a folder for the author and a folder for the book. A crafted `books.path` can have
+/// 131,000 parts, and each part costs a search of a folder.
+const MAX_PATH_PARTS: usize = 32;
+
 /// calibre stores a name in NFC, but a library that a Mac copied can hold it in NFD, or the other
 /// way.
 fn in_other_form(path: &Path) -> Option<PathBuf> {
-    if path.exists() {
-        return Some(path.to_owned());
+    let mut missing = Vec::new();
+    let mut found = None;
+    for part in path.ancestors().take(MAX_PATH_PARTS) {
+        if part.exists() {
+            found = Some(part.to_owned());
+            break;
+        }
+        missing.push(part.file_name()?);
     }
-    let parent = in_other_form(path.parent()?)?;
-    let wanted: String = path.file_name()?.to_str()?.nfc().collect();
-    let mut matches = std::fs::read_dir(&parent).ok()?.flatten().filter(|entry| {
-        entry
-            .file_name()
-            .to_str()
-            .is_some_and(|name| name.nfc().eq(wanted.chars()))
-    });
-    let found = matches.next()?;
-    if matches.next().is_some() {
-        return None;
+    let mut found = found?;
+    for name in missing.into_iter().rev() {
+        let wanted: String = name.to_str()?.nfc().collect();
+        let mut matches = std::fs::read_dir(&found).ok()?.flatten().filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.nfc().eq(wanted.chars()))
+        });
+        let entry = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        found.push(entry.file_name());
     }
-    Some(parent.join(found.file_name()))
+    Some(found)
 }
 
 fn read_capped(path: &Path, cap: u64) -> io::Result<Option<Vec<u8>>> {
@@ -2001,6 +2014,10 @@ mod library_in_use_tests;
 #[cfg(test)]
 #[path = "lib_faults_during_the_scan_tests.rs"]
 mod faults_during_the_scan_tests;
+
+#[cfg(test)]
+#[path = "lib_long_book_path_tests.rs"]
+mod long_book_path_tests;
 
 #[cfg(test)]
 #[path = "lib_bare_bracket_tests.rs"]
