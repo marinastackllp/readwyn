@@ -2281,9 +2281,18 @@ impl Client {
         // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
         const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
         // The page turns of an earlier offline reading go before a new reading session
-        // starts. If they cannot go, the book opens from its copy.
-        let _ = self.queue_sent();
+        // starts. If they cannot go, the book opens from its copy: the server does not know
+        // its place, its highlights, and its bookmarks yet. Without a copy, it opens on the
+        // server, at the place of the last page turn that waits.
+        let sent = self.queue_sent();
         let remote = self.remote_wired().is_some();
+        if remote
+            && !sent
+            && self.offline.reading_waits(library, book)
+            && let Ok(reader) = self.offline.open_reader(library, book)
+        {
+            return Ok(reader);
+        }
         let result = self.lib(|b| {
             if private {
                 b.open_reader_privately(library, book)
@@ -2295,7 +2304,11 @@ impl Client {
         // Mac the user reads the fault of the call.
         let from_copy = goes_to_queue(remote, &result);
         match result {
-            Ok(reader) => {
+            Ok(mut reader) => {
+                if !sent && let Some(place) = self.offline.queued_position(library, book) {
+                    reader.position = Some(place);
+                    reader.opened_from_device = None;
+                }
                 let reading = OpenReading {
                     comic: false,
                     private,
@@ -2338,15 +2351,19 @@ impl Client {
         private: bool,
     ) -> ApiResult<ryn_api::ComicBook> {
         // A comic reads from the server only: the offline copy of a book is an EPUB.
-        // The page turns that wait go before a new reading session starts.
-        let _ = self.queue_sent();
-        let comic = self.lib(|b| {
+        // The page turns that wait go before a new reading session starts. If they cannot
+        // go, the comic opens at the last one.
+        let sent = self.queue_sent();
+        let mut comic = self.lib(|b| {
             if private {
                 b.open_comic_privately(library, book)
             } else {
                 b.open_comic(library, book)
             }
         })?;
+        if !sent && let Some(place) = self.offline.queued_position(library, book) {
+            comic.position = Some(place);
+        }
         let reading = OpenReading {
             comic: true,
             private,

@@ -2162,6 +2162,108 @@ fn a_status_set_while_the_other_mac_is_away_waits_and_reaches_it() {
     );
 }
 
+/// The disk of one library is away when Mac A comes back, so a change of that library stops
+/// the queue. A page turn of another library waits behind it: the book opens there, from
+/// its copy, or from the server if this Mac has no copy.
+#[test]
+fn a_book_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (away, away_book) = a.library_with_books();
+    let library = a.client.create_library("Here").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Two Chapters", "Ann Author");
+    spec.chapters = vec![vec!["The first.".into()], vec!["The second.".into()]];
+    let file = a.paths.home.join("Two Chapters.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let address = a.address();
+    a.server.release();
+
+    b.client
+        .set_status(&away, away_book, Some(ReadingStatus::DidNotFinish))
+        .unwrap();
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let turned = ReadingPosition {
+        chapter: reader.chapters.last().unwrap().clone(),
+        offset: 1,
+    };
+    b.client
+        .set_reading_position(&library, book, &turned)
+        .unwrap();
+    b.client.close_reader(&library, book).unwrap();
+
+    let folder = data_folder(&a, &away);
+    std::fs::rename(&folder, folder.with_extension("away")).unwrap();
+    let _again = restart(&a, &address);
+    assert_eq!(
+        b.client.check_connection().unwrap().state,
+        LinkState::Connected
+    );
+    assert_eq!(b.client.pending_changes().unwrap().books, 2);
+
+    let reader = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(reader.position.as_ref(), Some(&turned));
+    b.client.close_reader(&library, book).unwrap();
+
+    b.client
+        .set_available_offline(&library, book, false)
+        .unwrap();
+    let reader = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(reader.position.as_ref(), Some(&turned));
+    b.client.close_reader(&library, book).unwrap();
+
+    // A copy that this Mac makes now also opens there.
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let reader = b.client.open_reader(&library, book).unwrap();
+    assert_eq!(reader.position.as_ref(), Some(&turned));
+}
+
+/// As for a book: a comic opens at its page turn that waits, not at the older page of the
+/// server.
+#[test]
+fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (away, away_book) = a.library_with_books();
+    let library = a.client.create_library("Comics").unwrap().id;
+    let file = a.paths.home.join("Panels.cbz");
+    std::fs::write(&file, ryn_fixtures::books::cbz("Panels", "Ann Author", 4)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    let turned = b.client.open_comic(&library, book).unwrap().position_of(2);
+    let address = a.address();
+    a.server.release();
+
+    b.client
+        .set_status(&away, away_book, Some(ReadingStatus::DidNotFinish))
+        .unwrap();
+    b.client
+        .set_reading_position(&library, book, &turned)
+        .unwrap();
+    b.client.close_reader(&library, book).unwrap();
+
+    let folder = data_folder(&a, &away);
+    std::fs::rename(&folder, folder.with_extension("away")).unwrap();
+    let _again = restart(&a, &address);
+    b.client.check_connection().unwrap();
+    assert_eq!(b.client.pending_changes().unwrap().books, 2);
+    let comic = b.client.open_comic(&library, book).unwrap();
+    assert_eq!(comic.position.as_ref(), Some(&turned));
+}
+
+/// The folder of `library` on the disk of `mac`.
+fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
+    let libraries = mac.server.core().libraries().unwrap();
+    let found = libraries.into_iter().find(|l| l.id == *library);
+    found.unwrap().data_folder
+}
+
 /// "Continue" of a stopped audiobook while the other Mac is away: without the language and
 /// the voice of the book, the app knows no voice for it. The audio so far stays.
 #[test]
