@@ -1413,15 +1413,9 @@ struct EntryNames {
 }
 
 impl EntryNames {
-    fn read(path: &Path) -> EntryNames {
+    fn of(book: &Book) -> EntryNames {
         let mut names = EntryNames::default();
-        let Ok(file) = std::fs::File::open(path) else {
-            return names;
-        };
-        let Ok(archive) = zip::ZipArchive::new(std::io::BufReader::new(file)) else {
-            return names;
-        };
-        for name in archive.file_names() {
+        for name in book.file_names() {
             names.exact.insert(name.to_owned());
             names
                 .folded
@@ -1442,8 +1436,20 @@ impl EntryNames {
     }
 }
 
+/// Damage of the entry gives `None`.
+fn unless_damaged(
+    read: Result<Option<Vec<u8>>, FormatError>,
+) -> Result<Option<Vec<u8>>, FormatError> {
+    match read {
+        Err(FormatError::Io(error)) => Err(FormatError::Io(error)),
+        read => Ok(read.ok().flatten()),
+    }
+}
+
+type OpenEntries<'a> = &'a (dyn Fn() -> Result<Book, FormatError> + Sync);
+
 fn parse_documents(
-    path: &Path,
+    open: OpenEntries,
     documents: &[String],
     file_text: bool,
 ) -> Result<HashMap<String, ChapterText>, FormatError> {
@@ -1452,25 +1458,31 @@ fn parse_documents(
     } else {
         MAX_BOOK_TEXT_BYTES
     };
-    parse_documents_within(path, documents, file_text, limit as u64)
+    parse_documents_within(open, documents, file_text, limit as u64)
 }
 
 fn parse_documents_within(
-    path: &Path,
+    open: OpenEntries,
     documents: &[String],
     file_text: bool,
     limit: u64,
 ) -> Result<HashMap<String, ChapterText>, FormatError> {
     let next = AtomicUsize::new(0);
     let read = AtomicU64::new(0);
-    let too_large = AtomicBool::new(false);
+    let stop = AtomicBool::new(false);
+    let failure = Mutex::new(None);
+    let fail = |error: FormatError| {
+        failure.lock().get_or_insert(error);
+        stop.store(true, Ordering::Relaxed);
+    };
     let chapters = Mutex::new(HashMap::new());
     let work = || {
-        let Ok(mut book) = Book::open_entries(path) else {
-            return;
+        let mut book = match open() {
+            Ok(book) => book,
+            Err(error) => return fail(error),
         };
         loop {
-            if too_large.load(Ordering::Relaxed) {
+            if stop.load(Ordering::Relaxed) {
                 return;
             }
             let Some(href) = documents.get(next.fetch_add(1, Ordering::Relaxed)) else {
@@ -1480,10 +1492,16 @@ fn parse_documents_within(
             let result = book.read_entry_charged(href, MAX_ENTRY_SIZE, &mut budget);
             let before = read.fetch_add(budget.spent(), Ordering::Relaxed);
             if budget.is_spent() || before.saturating_add(budget.spent()) > limit {
-                too_large.store(true, Ordering::Relaxed);
-                return;
+                return fail(FormatError::Unsupported(format!(
+                    // Not UI text: an error of the reader of the file format, for developers.
+                    "the documents of the book have more than {limit} bytes"
+                )));
             }
-            if let Ok(Some(bytes)) = result
+            let bytes = match unless_damaged(result) {
+                Ok(bytes) => bytes,
+                Err(error) => return fail(error),
+            };
+            if let Some(bytes) = bytes
                 && !crate::meta::is_binary_document(&bytes)
             {
                 let html = decode_text_file(&bytes);
@@ -1507,13 +1525,10 @@ fn parse_documents_within(
             work();
         });
     }
-    if too_large.load(Ordering::Relaxed) {
-        return Err(FormatError::Unsupported(format!(
-            // Not UI text: an error of the reader of the file format, for developers.
-            "the documents of the book have more than {limit} bytes"
-        )));
+    match failure.into_inner() {
+        Some(error) => Err(error),
+        None => Ok(chapters.into_inner()),
     }
-    Ok(chapters.into_inner())
 }
 
 fn directory(path: &str) -> &str {
@@ -1636,21 +1651,21 @@ fn ncx_page_list(src: &str) -> Vec<(String, String)> {
 
 impl BookText {
     pub fn open_for_reading(path: &Path) -> Result<BookText, FormatError> {
-        BookText::read(path, false)
+        BookText::read(&|| Book::open_entries(path), false)
     }
 
     pub fn open(path: &Path) -> Result<BookText, FormatError> {
-        BookText::read(path, true)
+        BookText::read(&|| Book::open_entries(path), true)
     }
 
-    fn read(path: &Path, file_text: bool) -> Result<BookText, FormatError> {
-        let mut book = Book::open(path)?;
+    fn read(open: OpenEntries, file_text: bool) -> Result<BookText, FormatError> {
+        let mut book = open()?.with_package()?;
         let spine = book.spine_documents();
         let mut hrefs = book.html_documents();
         hrefs.extend(spine.iter().cloned());
         // `Book::read_entry` ignores the ASCII case, so many paths can name one large entry. Read
         // and keep each entry once.
-        let entries = EntryNames::read(path);
+        let entries = EntryNames::of(&book);
         let mut documents = Vec::new();
         let mut aliases = HashMap::new();
         let mut alias_names = Vec::new();
@@ -1667,7 +1682,7 @@ impl BookText {
                 documents.push(href);
             }
         }
-        let chapters = parse_documents(path, &documents, file_text)?;
+        let chapters = parse_documents(open, &documents, file_text)?;
         let mut chapter_names: Vec<String> = documents
             .into_iter()
             .filter(|d| chapters.contains_key(d))
@@ -1706,7 +1721,7 @@ impl BookText {
 
         let mut list = Vec::new();
         if let Some(nav) = book.nav_document()
-            && let Ok(Some(bytes)) = book.read_entry(&nav)
+            && let Some(bytes) = unless_damaged(book.read_entry(&nav))?
         {
             list = nav_page_list(&decode_text_file(&bytes))
                 .into_iter()
@@ -1715,7 +1730,7 @@ impl BookText {
         }
         if list.is_empty()
             && let Some(ncx) = book.ncx_document()
-            && let Ok(Some(bytes)) = book.read_entry(&ncx)
+            && let Some(bytes) = unless_damaged(book.read_entry(&ncx))?
         {
             list = ncx_page_list(&decode_text_file(&bytes))
                 .into_iter()
@@ -1870,3 +1885,7 @@ mod booktext_file_text_budget_tests;
 #[cfg(test)]
 #[path = "booktext_formulas_tests.rs"]
 mod booktext_formulas_tests;
+
+#[cfg(test)]
+#[path = "booktext_read_faults_tests.rs"]
+mod booktext_read_faults_tests;

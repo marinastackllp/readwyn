@@ -42,12 +42,13 @@ fn the_documents_that_fail_count_against_the_budget() {
     let mut bytes = stored_zip(&entries);
     break_checksums(&mut bytes, BROKEN);
     let file = file_of(&bytes);
+    let open = || Book::open_entries(file.path());
     let documents: Vec<String> = hrefs.iter().map(|h| format!("OPS/{h}")).collect();
     assert!(matches!(
-        parse_documents_within(file.path(), &documents, false, 5_000),
+        parse_documents_within(&open, &documents, false, 5_000),
         Err(FormatError::Unsupported(_))
     ));
-    let parsed = parse_documents_within(file.path(), &documents, false, 100_000).unwrap();
+    let parsed = parse_documents_within(&open, &documents, false, 100_000).unwrap();
     assert!(parsed.is_empty());
 }
 

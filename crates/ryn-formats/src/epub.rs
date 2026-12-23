@@ -160,7 +160,7 @@ impl Item {
     }
 }
 
-trait Source: Read + Seek + Send + Sync {}
+pub(crate) trait Source: Read + Seek + Send + Sync {}
 
 impl<T: Read + Seek + Send + Sync> Source for T {}
 
@@ -194,7 +194,7 @@ impl Book {
         Book::entries_of(Box::new(BufReader::new(File::open(path)?)))
     }
 
-    fn entries_of(source: Box<dyn Source>) -> Result<Book, FormatError> {
+    pub(crate) fn entries_of(source: Box<dyn Source>) -> Result<Book, FormatError> {
         let archive = open_zip(source).map_err(zip_error)?;
         Ok(Book {
             archive,
@@ -213,7 +213,7 @@ impl Book {
         Book::entries_of(Box::new(Cursor::new(bytes)))?.with_package()
     }
 
-    fn with_package(mut self) -> Result<Book, FormatError> {
+    pub(crate) fn with_package(mut self) -> Result<Book, FormatError> {
         let book = &mut self;
         let opf_path = book.opf_path()?;
         let opf_bytes = book
@@ -346,6 +346,10 @@ impl Book {
             folded
         });
         folded.get(&name.to_ascii_lowercase()).copied()
+    }
+
+    pub(crate) fn file_names(&self) -> impl Iterator<Item = &str> {
+        self.archive.file_names()
     }
 
     pub(crate) fn package(&self) -> &Element {
