@@ -8451,6 +8451,7 @@ dependencies = [
  "ryn-api",
  "ryn-hash",
  "ryn-knobs",
+ "ryn-parse",
  "ryn-test-rules",
  "ryn-text",
  "safetensors 0.7.0",

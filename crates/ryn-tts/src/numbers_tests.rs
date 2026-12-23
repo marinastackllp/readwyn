@@ -84,20 +84,6 @@ fn a_mark_that_is_not_part_of_a_number_stays() {
 }
 
 #[test]
-fn a_roman_numeral_has_its_value_only_in_its_standard_form() {
-    assert_eq!(roman("XIV"), Some(14));
-    assert_eq!(roman("VIII"), Some(8));
-    assert_eq!(roman("MDCCCXLII"), Some(1842));
-    assert_eq!(roman("I"), Some(1));
-    assert_eq!(roman("IIII"), None);
-    assert_eq!(roman("IL"), None);
-    assert_eq!(roman("CIVIL"), None);
-    assert_eq!(roman("xiv"), None);
-    assert_eq!(roman("Xiv"), None);
-    assert_eq!(roman(""), None);
-}
-
-#[test]
 fn a_roman_numeral_after_the_word_of_a_chapter_reads_as_a_number() {
     // Pride and Prejudice, Project Gutenberg #1342.
     assert_eq!(roman_numerals("CHAPTER XIV.", "en-US"), "CHAPTER 14.");

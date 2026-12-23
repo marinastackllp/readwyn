@@ -5,6 +5,8 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
+use ryn_parse::roman::roman;
+
 use super::layout::{Line, Piece, Script};
 
 #[derive(Debug, Clone)]
@@ -93,57 +95,140 @@ fn furniture_key(text: &str) -> String {
 
 /// A Roman numeral in one case.
 fn is_roman(word: &str) -> bool {
-    !word.is_empty()
-        && (word.chars().all(|c| "ivxlcdm".contains(c))
-            || word.chars().all(|c| "IVXLCDM".contains(c)))
+    roman(word).is_some() || lower_roman(word).is_some()
+}
+
+/// The value of a Roman numeral in small letters.
+fn lower_roman(word: &str) -> Option<u64> {
+    let lower = word.chars().all(|c| c.is_ascii_lowercase());
+    lower.then(|| roman(&word.to_uppercase())).flatten()
 }
 
 /// A line that is only a page number: digits or a Roman numeral, maybe with dashes,
 /// brackets, or the word "page".
 pub fn is_page_number(text: &str) -> bool {
-    let core: String = text
-        .chars()
-        .filter(|c| {
-            !matches!(
-                c,
-                '-' | '–' | '—' | '[' | ']' | '(' | ')' | '.' | ' ' | '|' | '·' | '•'
-            )
-        })
-        .collect();
+    page_number(text).is_some()
+}
+
+/// The value of a line that is only a page number.
+fn page_number(text: &str) -> Option<i64> {
+    const MARKS: [char; 12] = ['-', '–', '—', '[', ']', '(', ')', '.', ' ', '|', '·', '•'];
+    let core = text.trim_matches(MARKS);
     // Not UI text: the words of a page header, data that the converter reads.
     let rest = ["Page", "page", "PAGE", "Seite", "p", "S"]
         .iter()
         .find_map(|p| {
             core.strip_prefix(p)
+                .map(|r| r.trim_start_matches(MARKS))
                 .filter(|r| r.starts_with(|c: char| c.is_ascii_digit()))
         })
-        .unwrap_or(&core);
+        .unwrap_or(core);
+    if rest.len() > 8 {
+        return None;
+    }
+    if rest.chars().all(|c| c.is_ascii_digit()) {
+        return rest.parse().ok();
+    }
     // A Roman numeral in capitals alone is more often a chapter number than a page
     // number; books number their front matter in small Roman numerals.
-    let lower_roman = is_roman(rest) && rest.chars().all(|c| c.is_lowercase());
-    !rest.is_empty() && rest.len() <= 8 && (rest.chars().all(|c| c.is_ascii_digit()) || lower_roman)
+    lower_roman(rest).and_then(|n| i64::try_from(n).ok())
+}
+
+/// The first or the last line of a page.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum End {
+    Top,
+    Bottom,
+}
+
+/// A line at the top or the bottom of a page that is only a number.
+struct Number {
+    value: i64,
+    end: End,
+    baseline: f64,
+    size: f64,
+}
+
+/// The numbers at the top and the bottom of each page.
+struct Numbers {
+    pages: Vec<Vec<Number>>,
+    /// The size of the body text.
+    body: f64,
+}
+
+impl Numbers {
+    /// Whether a page at most two pages away has a number for which `test` is true. The
+    /// first argument of `test` is the distance to that page.
+    fn near(&self, page: usize, test: impl Fn(i64, &Number) -> bool) -> bool {
+        [-2isize, -1, 1, 2].into_iter().any(|distance| {
+            page.checked_add_signed(distance)
+                .and_then(|q| self.pages.get(q))
+                .is_some_and(|numbers| numbers.iter().any(|m| test(distance as i64, m)))
+        })
+    }
+
+    fn same_place(&self, a: &Number, b: &Number) -> bool {
+        a.end == b.end && (a.baseline - b.baseline).abs() <= self.body
+    }
+
+    /// Whether the number goes up by one with each page at the same place, as a page
+    /// number does.
+    fn counts_here(&self, page: usize, n: &Number) -> bool {
+        self.near(page, |distance, m| {
+            m.value - n.value == distance && self.same_place(m, n)
+        })
+    }
+
+    /// The same as `counts_here`, also for a number of the same size at another place: the
+    /// first page of a chapter often has its page number there.
+    fn counts(&self, page: usize, n: &Number) -> bool {
+        self.near(page, |distance, m| {
+            m.value - n.value == distance
+                && (self.same_place(m, n) || (m.size - n.size).abs() <= 0.05 * n.size)
+        })
+    }
+
+    /// Whether the number is a page number, or a number that repeats at the head or the
+    /// foot of the pages. `apart` tells whether the line sits apart from the text.
+    fn is_furniture(&self, page: usize, n: &Number, apart: bool) -> bool {
+        let large = |n: &Number| n.size > 1.12 * self.body;
+        let repeats = || self.near(page, |_, m| m.value == n.value && self.same_place(m, n));
+        // Whether the page number is at another place of the page.
+        let numbered = || {
+            let mut others = self.pages[page].iter().filter(|m| !self.same_place(m, n));
+            others.any(|m| !large(m) && self.counts(page, m))
+        };
+        if large(n) {
+            repeats() || (self.counts(page, n) && !numbered())
+        } else if apart {
+            n.end == End::Bottom || repeats() || self.counts_here(page, n) || !numbered()
+        } else {
+            self.counts_here(page, n)
+        }
+    }
 }
 
 /// Removes running headers, running footers, and page numbers. Returns the page numbers
 /// in brackets of each page: they go back into the text at the page break.
 ///
-/// - The first or last line of a page that is only a page number goes.
+/// - The first or last line of a page that is only a number goes if it sits apart from
+///   the text, or if the numbers of the nearby pages show that it is a page number. A
+///   number larger than the body text goes only in the second case. A number at the top
+///   that does not count the pages stays if the page has its page number at another
+///   place: it is the number of a chapter.
 /// - The first or last line of a page goes if a line with the same text (without
 ///   digits) is at about the same height on at least two other pages, one of them at
 ///   most two pages away, and the line sits apart from the text or holds a number.
 /// - The first (last) line of a page goes if it sits apart from the text below (above)
 ///   it and at least two fifths of the pages have such a line at the same height.
 /// - A line larger than the body text stays (it is a heading), unless it is a page
-///   number. Each page gets two passes, for headers of two lines.
+///   number.
+///
+/// Each page gets two passes, for headers of two lines.
 pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
     // A running header is not larger than the body text; a chapter title at the top of
     // a page often is.
     let body = body_size(pages);
-    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-    enum End {
-        Top,
-        Bottom,
-    }
     let candidates = |lines: &[Line]| -> Vec<(usize, End)> {
         let n = lines.len();
         let mut out = Vec::new();
@@ -159,6 +244,28 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
             }
         }
         out
+    };
+    let is_end = |lines: &[Line], i: usize, end: End| match end {
+        End::Top => lines.iter().all(|l| l.baseline >= lines[i].baseline - 0.5),
+        End::Bottom => lines.iter().all(|l| l.baseline <= lines[i].baseline + 0.5),
+    };
+    let number = |lines: &[Line], i: usize, end: End| -> Option<Number> {
+        let line = &lines[i];
+        // On a page of two lines, both are candidates for the top.
+        let last = is_end(lines, i, End::Bottom) && !is_end(lines, i, End::Top);
+        Some(Number {
+            value: page_number(&line.text())?,
+            end: if last { End::Bottom } else { end },
+            baseline: line.baseline,
+            size: line.size,
+        })
+    };
+    let numbers = Numbers {
+        pages: crate::parallel::parallel_map(pages, |lines| {
+            let ends = candidates(lines).into_iter();
+            ends.filter_map(|(i, end)| number(lines, i, end)).collect()
+        }),
+        body,
     };
     // Repeated text at a height.
     let mut seen: HashMap<(String, i64, End), HashSet<usize>> = HashMap::new();
@@ -227,13 +334,7 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
         let mut ends: Vec<(usize, End)> = candidates(lines);
         ends.truncate(lines.len().min(4));
         ends.into_iter()
-            .filter(|&(i, end)| {
-                let first_or_last = match end {
-                    End::Top => lines.iter().all(|l| l.baseline >= lines[i].baseline - 0.5),
-                    End::Bottom => lines.iter().all(|l| l.baseline <= lines[i].baseline + 0.5),
-                };
-                first_or_last && isolated(lines, i, end)
-            })
+            .filter(|&(i, end)| is_end(lines, i, end) && isolated(lines, i, end))
             .map(|(i, end)| ((lines[i].baseline / 3.0).round() as i64, end))
             .collect::<Vec<_>>()
     });
@@ -251,19 +352,20 @@ pub fn remove_furniture(pages: &mut [Vec<Line>]) -> Vec<Vec<String>> {
             for (i, end) in candidates(lines) {
                 let line = &lines[i];
                 let text = line.text();
+                let number = number(lines, i, end);
+                let end = number.as_ref().map_or(end, |n| n.end);
                 // Only the outermost line of each end can go in this pass.
-                let extreme = match end {
-                    End::Top => lines.iter().all(|l| l.baseline >= line.baseline - 0.5),
-                    End::Bottom => lines.iter().all(|l| l.baseline <= line.baseline + 0.5),
-                };
-                if !extreme {
+                if !is_end(lines, i, end) {
                     continue;
                 }
-                if is_page_number(&text) {
+                if let Some(number) = number {
+                    let alone = is_end(lines, i, End::Top) && is_end(lines, i, End::Bottom);
                     if is_bracketed(&text) {
                         markers.push(text.trim().to_owned());
+                        remove.insert(i);
+                    } else if numbers.is_furniture(p, &number, alone || isolated(lines, i, end)) {
+                        remove.insert(i);
                     }
-                    remove.insert(i);
                     continue;
                 }
                 if line.size > 1.12 * body {
@@ -1058,7 +1160,8 @@ fn breaks_between(
 }
 
 /// Marks headings. A short block is a heading in each of these cases:
-/// - It has a larger size and does not end in `,` or `;`. It needs no space around it.
+/// - It has a larger size and does not end in `,` or `;`. It needs space around it only
+///   if it is a number without letters.
 /// - It is bold, has space above it, and does not end in `,` or `;`.
 /// - It is centered in capitals and has space above it.
 /// - It is one line in capitals with space above and below it, and its text occurs fewer
@@ -1093,7 +1196,8 @@ fn mark_headings(blocks: &mut [Block], body: f64, spacing: f64) {
             .join(" ");
         let letters = text.chars().filter(|c| c.is_alphabetic()).count();
         let words = text.split_whitespace().count();
-        if letters == 0 || words > 24 {
+        let number = letters == 0 && is_page_number(&text);
+        if (letters == 0 && !number) || words > 24 {
             return None;
         }
         let size = block.lines.iter().map(|l| l.size).fold(0.0, f64::max);
@@ -1121,7 +1225,7 @@ fn mark_headings(blocks: &mut [Block], body: f64, spacing: f64) {
                     > 1.6 * spacing
         });
         let once = block.lines.len() > 1 || repeats.get(&first.text()).is_none_or(|&n| n < 3);
-        let heading = (larger && !ends_like_text)
+        let heading = (larger && !ends_like_text && (!number || (space_above && space_below)))
             || (bold && words <= 12 && space_above && !ends_like_text && block.lines.len() <= 2)
             || (caps
                 && centered

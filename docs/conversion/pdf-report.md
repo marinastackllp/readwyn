@@ -6,10 +6,10 @@ This file compares Readwyn's PDF to EPUB 3 conversion with the calibre baseline 
 
 | Measure | Readwyn | Baseline | Condition |
 |---|---|---|---|
-| Total word error rate (%) | 9.15 | 36.81 | Readwyn ≤ baseline: met |
-| Total word error rate (%) without the books where calibre gave no book (pg31552) | 8.68 | 10.37 | (for information) |
-| Mean paragraph-break F1 (50 books) | 0.753 | 0.587 | Readwyn ≥ baseline: met |
-| Mean heading recall (42 books) | 0.912 | 0.145 | Readwyn ≥ baseline: met |
+| Total word error rate (%) | 9.12 | 36.81 | Readwyn ≤ baseline: met |
+| Total word error rate (%) without the books where calibre gave no book (pg31552) | 8.67 | 10.37 | (for information) |
+| Mean paragraph-break F1 (50 books) | 0.754 | 0.587 | Readwyn ≥ baseline: met |
+| Mean heading recall (42 books) | 0.913 | 0.145 | Readwyn ≥ baseline: met |
 | Mean TOC coverage (28 books) | 0.990 | 0.727 | Readwyn ≥ baseline: met |
 | Mean image coverage (25 books) | 1.000 | 0.859 | Readwyn ≥ baseline: met |
 | Books with a word error rate ≤ baseline | 47 of 50 | | At least 45: met |

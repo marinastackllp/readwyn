@@ -116,10 +116,18 @@ fn brackets_mark_page_numbers_of_the_printed_book() {
 
 #[test]
 fn recognizes_page_numbers() {
-    for t in ["12", "- 12 -", "[xiv]", "Page 7", "(3)", "iv"] {
+    for t in ["12", "- 12 -", "[xiv]", "Page 7", "p. 7", "(3)", "iv"] {
         assert!(is_page_number(t), "{t}");
     }
-    for t in ["Chapter 1", "12 men", "Mix", "IV"] {
+    for t in [
+        "Chapter 1",
+        "12 men",
+        "Mix",
+        "IV",
+        "ill.",
+        "vivid.",
+        "12 34 56",
+    ] {
         assert!(!is_page_number(t), "{t}");
     }
 }
@@ -320,4 +328,135 @@ fn the_leader_dots_of_a_table_row_go() {
             ["Preface", number]
         );
     }
+}
+
+/// A page of 20 lines of text, 12 points apart, whose last line holds `last`.
+fn text_page(last: &str) -> Vec<Line> {
+    (0..20)
+        .map(|i| {
+            let text = if i == 19 { last } else { "text of the page" };
+            line(text, 50.0, 350.0, 100.0 + 12.0 * f64::from(i), 10.0)
+        })
+        .collect()
+}
+
+/// The texts that `remove_furniture` leaves of each page, without the lines of
+/// `text_page` that say nothing.
+fn left_texts(mut pages: Vec<Vec<Line>>) -> Vec<Vec<String>> {
+    remove_furniture(&mut pages);
+    pages
+        .iter()
+        .map(|lines| {
+            let texts = lines.iter().map(Line::text);
+            texts.filter(|t| t != "text of the page").collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_short_last_line_of_the_text_is_no_page_number() {
+    for last in ["1865.", "ill.", "civil.", "12 34 56"] {
+        let mut page = text_page(last);
+        assert_eq!(left_texts(vec![page.clone()]), [[last]]);
+        page.push(line("12", 195.0, 205.0, 368.0, 10.0));
+        assert_eq!(left_texts(vec![page]), [[last]]);
+    }
+    // The same at the top of a page.
+    let mut page = text_page("the end");
+    page[0].pieces[0].text = "1865.".into();
+    assert_eq!(left_texts(vec![page]), [["1865.", "the end"]]);
+}
+
+#[test]
+fn page_numbers_close_to_the_text_go() {
+    let pages = (12..15)
+        .map(|n| {
+            let mut page = text_page("the end");
+            page.push(line(&n.to_string(), 195.0, 205.0, 342.0, 10.0));
+            page
+        })
+        .collect();
+    assert_eq!(left_texts(pages), [["the end"]; 3]);
+}
+
+/// The pages of a book: for each, the number at the top with its size, and the number at
+/// the foot.
+fn numbered_pages(numbers: &[(&str, f64, &str)]) -> Vec<Vec<Line>> {
+    numbers
+        .iter()
+        .map(|&(top, size, foot)| {
+            let mut page = text_page("the end");
+            if !top.is_empty() {
+                page.insert(0, line(top, 195.0, 205.0, 60.0, size));
+            }
+            if !foot.is_empty() {
+                page.push(line(foot, 195.0, 205.0, 368.0, 9.0));
+            }
+            page
+        })
+        .collect()
+}
+
+#[test]
+fn a_chapter_number_at_the_top_of_a_page_stays() {
+    for size in [10.0, 20.0] {
+        let pages = numbered_pages(&[
+            ("1", size, "7"),
+            ("", size, "8"),
+            ("2", size, "9"),
+            ("", size, "10"),
+        ]);
+        assert_eq!(
+            left_texts(pages),
+            [
+                vec!["1", "the end"],
+                vec!["the end"],
+                vec!["2", "the end"],
+                vec!["the end"]
+            ]
+        );
+    }
+    // Chapter 1 starts on page 1, and the page numbers have the size of the text.
+    let mut pages = numbered_pages(&[("1", 10.0, "1"), ("", 10.0, "2"), ("", 10.0, "3")]);
+    for page in &mut pages {
+        page.last_mut().unwrap().size = 10.0;
+    }
+    assert_eq!(
+        left_texts(pages),
+        [vec!["1", "the end"], vec!["the end"], vec!["the end"]]
+    );
+    // The page number stands above the number of the chapter.
+    for size in [10.0, 20.0] {
+        let mut pages = numbered_pages(&[("1", size, ""), ("", size, ""), ("", size, "")]);
+        for (page, number) in pages.iter_mut().zip(["7", "8", "9"]) {
+            page.insert(0, line(number, 195.0, 205.0, 30.0, 10.0));
+        }
+        assert_eq!(
+            left_texts(pages),
+            [vec!["1", "the end"], vec!["the end"], vec!["the end"]]
+        );
+    }
+    // A chapter on each page, as in a book of poems.
+    let pages = numbered_pages(&[("1", 20.0, "7"), ("2", 20.0, "8"), ("3", 20.0, "9")]);
+    assert_eq!(
+        left_texts(pages),
+        [["1", "the end"], ["2", "the end"], ["3", "the end"]]
+    );
+    // A page that holds only the number of a part and the page number.
+    let mut pages = numbered_pages(&[("", 20.0, "6"), ("1", 20.0, "7"), ("", 20.0, "8")]);
+    pages[1].retain(|l| ["1", "7"].contains(&l.text().as_str()));
+    assert_eq!(left_texts(pages), [["the end"], ["1"], ["the end"]]);
+}
+
+#[test]
+fn large_page_numbers_go() {
+    let pages = numbered_pages(&[("7", 14.0, ""), ("8", 14.0, ""), ("9", 14.0, "")]);
+    assert_eq!(left_texts(pages), [["the end"]; 3]);
+    // The first page of a chapter has its page number at the foot.
+    let mut pages = numbered_pages(&[("7", 14.0, ""), ("", 14.0, "8"), ("9", 14.0, "")]);
+    pages[1].last_mut().unwrap().size = 14.0;
+    assert_eq!(left_texts(pages), [["the end"]; 3]);
+    // The number of the chapter at the top of each page.
+    let pages = numbered_pages(&[("3", 14.0, "7"), ("3", 14.0, "8"), ("3", 14.0, "9")]);
+    assert_eq!(left_texts(pages), [["the end"]; 3]);
 }
