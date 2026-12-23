@@ -290,11 +290,25 @@ pub fn name_case(text: &str) -> String {
     out
 }
 
+fn ends_a_number(before: &str, rest: &str) -> bool {
+    let ending = rest
+        .split(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default();
+    before
+        .trim_end_matches(is_apostrophe)
+        .ends_with(|c: char| c.is_ascii_digit())
+        && matches!(ending, "st" | "nd" | "rd" | "th" | "s")
+}
+
 fn capitalize(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     let mut done = false;
-    for c in word.chars() {
+    for (at, c) in word.char_indices() {
         if !done && c.is_alphabetic() {
+            if ends_a_number(&word[..at], &word[at..]) {
+                return word.to_owned();
+            }
             out.extend(c.to_uppercase());
             done = true;
         } else {

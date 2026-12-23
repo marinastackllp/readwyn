@@ -18,7 +18,7 @@ Some books come with titles such as "MIDDLEMARCH" or "the remains of the day". T
 
 ## The capitals that Readwyn gives
 
-- A title gets a capital at the start of each word. The small words "a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to", "up", and "via" stay in lower case, except as the first word, the last word, and the word after a ":".
+- A title gets a capital at the start of each word. The small words "a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to", "up", and "via" stay in lower case, except as the first word, the last word, and the word after a ":". The letters after a number, as in "5th" and "1960s", stay in lower case.
 - An author gets a capital after a space, a "-", a "'", and a ".".
 
 The rule does not know names such as "McEwan" or "de Beauvoir". Untick such a change, and correct the name with "Edit details" on the page of the book.

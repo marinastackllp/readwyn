@@ -178,3 +178,17 @@ fn an_acronym_beside_a_script_without_case_is_not_a_text_in_one_case() {
     }
     assert_eq!(one_case("MIDDLEMARCH 必知"), Some(OneCase::Upper));
 }
+
+#[test]
+fn the_letters_after_a_number_stay_small() {
+    assert_eq!(title_case("1ST TO DIE"), "1st to Die");
+    assert_eq!(title_case("2nd chance"), "2nd Chance");
+    assert_eq!(title_case("the 5th wave"), "The 5th Wave");
+    assert_eq!(
+        title_case("(the 21st-century) mind"),
+        "(The 21st-century) Mind"
+    );
+    assert_eq!(title_case("3D PRINTING"), "3D Printing");
+    assert_eq!(title_case("the swinging 1960s"), "The Swinging 1960s");
+    assert_eq!(title_case("1984'S LEGACY"), "1984's Legacy");
+}
