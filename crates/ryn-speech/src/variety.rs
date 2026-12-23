@@ -1,7 +1,7 @@
 use ryn_api::VoiceSource;
 
 /// A book detected with an older version is detected again.
-pub const RULES: u32 = 1;
+pub const RULES: u32 = 2;
 
 #[derive(Debug, Clone, Default)]
 pub struct Evidence<'a> {
@@ -417,6 +417,9 @@ fn first_published(text: &str) -> Vec<&'static str> {
     let mut found = Vec::new();
     let mut from = 0;
     while let Some(at) = lower[from..].find("published ") {
+        let first = lower[..from + at]
+            .strip_suffix(char::is_whitespace)
+            .is_some_and(|before| before.trim_end().ends_with("first"));
         let start = from + at + "published ".len();
         let tail = &lower[start..];
         let end = tail
@@ -425,6 +428,10 @@ fn first_published(text: &str) -> Vec<&'static str> {
             .map_or(tail.len(), |(i, _)| i);
         let sentence = &tail[..end];
         for (name, variety) in COUNTRIES {
+            // A plain line of the United States keeps `detect` from a British publisher or ISBN.
+            if !first && *variety != "en-US" {
+                continue;
+            }
             // Not UI text: a phrase of the text of a book, data that the choice reads.
             let phrase = format!("in {name}");
             if let Some(pos) = sentence.find(&phrase) {

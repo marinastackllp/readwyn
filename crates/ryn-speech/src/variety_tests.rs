@@ -137,12 +137,34 @@ fn an_australian_isbn_or_publisher_names_australia() {
 }
 
 #[test]
+fn only_a_first_published_line_names_a_country_other_than_the_united_states() {
+    let text = prose(10, AMERICAN) + " Her stories have been published in India.";
+    assert_eq!(text_only(&text), variety("en-US", VoiceSource::Spelling));
+    let text = String::from(
+        "Published in the United States of America. Published simultaneously in Canada. ",
+    ) + &prose(2, AMERICAN);
+    assert_eq!(text_only(&text), None);
+    let text = String::from("Published in the United States of America and in Canada by Knopf. ")
+        + &prose(2, AMERICAN);
+    let british_house = Evidence {
+        publisher: Some("Bloomsbury"),
+        text: &text,
+        ..Evidence::default()
+    };
+    assert_eq!(detect(&british_house), None);
+}
+
+#[test]
 fn a_first_published_line_names_the_country() {
     let text = String::from("First published in Australia by Text Publishing, 2019. ")
         + &prose(10, BRITISH);
     assert_eq!(text_only(&text), variety("en-AU", VoiceSource::Publisher));
     let text = String::from("First published in Great Britain in 1999. ") + &prose(2, BRITISH);
     assert_eq!(text_only(&text), variety("en-GB", VoiceSource::Publisher));
+    for space in ["\n", "\u{a0}"] {
+        let text = format!("First{space}published in Australia, 2019. ") + &prose(10, BRITISH);
+        assert_eq!(text_only(&text), variety("en-AU", VoiceSource::Publisher));
+    }
 }
 
 #[test]
