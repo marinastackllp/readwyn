@@ -11,7 +11,8 @@ use ryn_api::health::{
     AddAction, AddChoice, BookMerge, Check, FixField, FixRequest, MatchStrength,
 };
 use ryn_api::{
-    BookEdit, BookId, BookQuery, Format, HighlightColor, LibraryId, NewHighlight, ReadingStatus,
+    BookEdit, BookId, BookQuery, ErrorKind, Format, HighlightColor, LibraryId, NewHighlight,
+    ReadingStatus,
 };
 use ryn_fixtures::books::{self, BookSpec, MobiCompression};
 use support::Env;
@@ -348,6 +349,32 @@ fn a_merge_of_two_files_of_one_format_keeps_the_chosen_file() {
         .find(|f| f.converted_from.is_none())
         .unwrap();
     assert_eq!(original.content_hash, chosen);
+}
+
+/// The kept book has only a PDF, and the other book has the only EPUB. A merge that takes the
+/// EPUB from the kept book is an error, and nothing changes.
+#[test]
+fn a_merge_that_takes_a_file_from_a_kept_book_without_it_is_refused() {
+    let env = Env::new();
+    let lib = library(&env);
+    let persuasion = spec("Persuasion", "Jane Austen", 11);
+    let kept = add(&env, &lib, "a.pdf", &books::pdf(&persuasion)).added[0];
+    let other = added(&env, &lib, "b.epub", &spec("Emma", "Jane Austen", 12));
+    for (format, book) in [
+        (Format::Epub, kept),
+        (Format::Pdf, other),
+        (Format::Epub, BookId(999)),
+    ] {
+        let merge = BookMerge {
+            keep: kept,
+            others: vec![other],
+            files: vec![(format, book)],
+        };
+        let result = env.core.merge_duplicates(&lib, &merge);
+        assert_eq!(count(&env, &lib), 2, "{merge:?} removed a book");
+        let error = result.expect_err("the merge has no such file");
+        assert_eq!(error.kind, ErrorKind::Invalid, "{merge:?}: {error}");
+    }
 }
 
 fn calibre_twins(env: &Env) -> PathBuf {

@@ -350,9 +350,33 @@ pub(crate) fn plan(
     })
 }
 
+/// The file of `format` that the book `from` of the merge has.
+fn file_of<'a>(
+    kept: &'a Part,
+    others: &'a [Part],
+    format: Format,
+    from: BookId,
+) -> ApiResult<&'a StoredFormat> {
+    std::iter::once(kept)
+        .chain(others)
+        .find(|p| p.detail.row.id == from)
+        // Not UI text: an error for developers: the app offers the action only with the books it needs.
+        .ok_or_else(|| ApiError::invalid(format!("book {from} is not in the merge")))?
+        .formats
+        .iter()
+        .find(|f| f.format == format)
+        // Not UI text: an error for developers: the app offers the action only with the books it needs.
+        .ok_or_else(|| ApiError::invalid(format!("book {from} has no {format} file")))
+}
+
 pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiResult<Vec<Event>> {
     let keep = merge.keep;
     let (kept, others) = parts(host, store, keep, &merge.others)?;
+    // Each chosen file exists, also a file of the kept book. The merge removes the other
+    // books, so a choice of a file that the kept book does not have would lose their file.
+    for (format, from) in &merge.files {
+        file_of(&kept, &others, *format, *from)?;
+    }
     let now = store.now();
     let mut events = Vec::new();
     // Formats: the kept book keeps its own file of a format unless the user chose the
@@ -385,17 +409,7 @@ pub(crate) fn events(host: &dyn Host, store: &Store, merge: &BookMerge) -> ApiRe
             continue;
         }
         moved.push((format, from));
-        let source = others
-            .iter()
-            .find(|p| p.detail.row.id == from)
-            // Not UI text: an error for developers: the app offers the action only with the books it needs.
-            .ok_or_else(|| ApiError::invalid(format!("book {from} is not in the merge")))?;
-        let file = source
-            .formats
-            .iter()
-            .find(|f| f.format == format)
-            // Not UI text: an error for developers: the app offers the action only with the books it needs.
-            .ok_or_else(|| ApiError::invalid(format!("book {from} has no {format} file")))?;
+        let file = file_of(&kept, &others, format, from)?;
         if kept.formats.iter().any(|f| f.format == format) {
             events.push(Event::FormatRemoved { book: keep, format });
         }

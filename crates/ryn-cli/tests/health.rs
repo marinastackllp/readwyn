@@ -163,6 +163,53 @@ fn book_merge_keeps_the_first_book_and_removes_the_others() {
     );
 }
 
+/// The user can name the kept book for a format that only the other book has. The merge
+/// removes the other book, so it would remove the only file of the format.
+#[test]
+fn a_merge_that_takes_a_file_from_a_book_without_it_is_refused_and_keeps_each_book() {
+    let home = Home::new();
+    let with_pdf = home.dir.path().join("moby.pdf");
+    std::fs::write(&with_pdf, ryn_fixtures::books::pdf(&moby())).unwrap();
+    let pdf = home.run(&["book", "add", path(&with_pdf)]).json()["added"][0]
+        .as_u64()
+        .unwrap();
+    let with_epub = home.book_file(&moby());
+    let epub = home
+        .run(&["book", "add", path(&with_epub), "--if-matched", "new"])
+        .json()["added"][0]
+        .as_u64()
+        .unwrap();
+    let (keep, other) = (pdf.to_string(), epub.to_string());
+    // The kept book has no EPUB, the other book has no PDF, and the third ID is in no merge.
+    for file in [
+        format!("epub={pdf}"),
+        format!("pdf={epub}"),
+        "epub=999".to_owned(),
+    ] {
+        for apply in [&["--apply"][..], &[]] {
+            let mut args = vec!["book", "merge", &keep, &other, "--file", &file];
+            args.extend(apply);
+            let refused = home.run(&args);
+            assert_eq!(
+                home.run(&["books"]).json()["total"],
+                2,
+                "{args:?} removed a book: {}",
+                refused.stdout
+            );
+            assert_eq!(refused.code, 2, "{args:?}: {}", refused.stdout);
+        }
+    }
+    let file = format!("epub={epub}");
+    home.run(&["book", "merge", &keep, &other, "--file", &file, "--apply"])
+        .json();
+    let kept = home.run(&["book", "show", &keep]).json();
+    let formats = kept["formats"].to_string().to_lowercase();
+    assert!(
+        formats.contains("epub") && formats.contains("pdf"),
+        "{kept}"
+    );
+}
+
 #[test]
 fn books_that_are_no_duplicates_never_match_until_unignored() {
     let home = Home::new();

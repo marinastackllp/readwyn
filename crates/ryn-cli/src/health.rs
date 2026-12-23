@@ -262,6 +262,17 @@ fn merge(ctx: &Ctx<'_>, keep: BookId, others: Vec<BookId>) -> CliResult<Output> 
     let api = ctx.api()?;
     let plan = api.merge_plan(&library.id, keep, &others)?;
     let files = chosen_files(ctx)?;
+    for (format, book) in &files {
+        let mut has = plan.formats.iter().filter(|f| f.format == *format);
+        if !has.any(|f| f.files.iter().any(|file| file.book == *book)) {
+            return Err(CliError::usage(format!(
+                "--file {}={}: the merge has no {format} file of the book {}",
+                format.extension(),
+                book.0,
+                book.0
+            )));
+        }
+    }
     let apply = ctx.flag("--apply");
     if apply {
         let merge = BookMerge {
