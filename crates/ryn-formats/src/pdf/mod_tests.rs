@@ -38,6 +38,23 @@ fn a_title_loses_the_tex_code_that_a_tool_left_in_it() {
 }
 
 #[test]
+fn a_title_keeps_the_windows_path_that_a_tool_left_in_it() {
+    let title = |t: &str| title_without_tex(t.to_owned());
+    for path in [
+        r"Microsoft Word - C:\Books\Emma.doc",
+        r"c:\Books\Emma.doc",
+        r"\\server\Books\Emma.doc",
+        r"Microsoft Word - \\server\Books\Emma.doc",
+    ] {
+        assert_eq!(title(path).as_deref(), Some(path));
+    }
+    assert_eq!(
+        title(r"The Elements:\texorpdfstring{x}{y}").as_deref(),
+        Some("The Elements")
+    );
+}
+
+#[test]
 fn the_metadata_of_a_pdf_has_no_tex_code_in_the_title() {
     let pdf = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n\
         2 0 obj << /Title (Plays: 1856 {protect edef U00{U00 }let enc@update) >> endobj\n\
