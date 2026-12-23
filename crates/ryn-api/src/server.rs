@@ -739,13 +739,17 @@ impl Connection {
         self.effective_level().is_admin() && !self.shows_another_mac()
     }
 
-    /// True if this connection shows another server than `before`: a new server, a server
-    /// that can be reached again, or the libraries of this Mac again after the other Mac
-    /// refused this Mac.
+    /// True if this connection shows the libraries of another server than `before`: a new
+    /// server, or the libraries of this Mac again after the other Mac refused this Mac. The
+    /// same server that can be reached again is no other server ([`Self::is_back_since`]).
     pub fn is_other_server_than(&self, before: &Connection) -> bool {
-        before.target != self.target
-            || before.shows_another_mac() != self.shows_another_mac()
-            || (before.state != LinkState::Connected && self.state == LinkState::Connected)
+        before.target != self.target || before.shows_another_mac() != self.shows_another_mac()
+    }
+
+    /// True if the server can be reached now, and could not be at `before`: its libraries
+    /// can have changed in between.
+    pub fn is_back_since(&self, before: &Connection) -> bool {
+        before.state != LinkState::Connected && self.state == LinkState::Connected
     }
 
     /// True if tick number `tick` of a poll that ticks each `tick_seconds` checks the link

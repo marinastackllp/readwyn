@@ -49,6 +49,8 @@ impl LibraryWindow {
         if follow_up.other_server {
             // The books of another server are other books (`many/sheet.rs`).
             self.clear_many_books();
+        }
+        if follow_up.load_libraries {
             self.reload_libraries(cx);
         }
         shared::publish(Change::Connection(self.state.server.connection.clone()), cx);
