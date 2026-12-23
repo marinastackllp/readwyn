@@ -570,39 +570,6 @@ impl TextInput {
         cx.notify();
     }
 
-    /// The text and the selection now: a step of the history.
-    fn snapshot(&self) -> undo::Snapshot {
-        undo::Snapshot {
-            text: self.content.to_string(),
-            selection: self.selected_range.clone(),
-        }
-    }
-
-    /// Edit › Undo and ⌘Z: the field goes back to the text and the selection before its
-    /// last step. The field has the handler only while it has a step to undo, so the menu
-    /// shows Undo enabled only then.
-    fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(before) = self.history.undo(self.snapshot()) {
-            self.restore(before, cx);
-        }
-    }
-
-    /// Edit › Redo and ⇧⌘Z: the field does again the last step that Undo took back.
-    fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(after) = self.history.redo(self.snapshot()) {
-            self.restore(after, cx);
-        }
-    }
-
-    fn restore(&mut self, step: undo::Snapshot, cx: &mut Context<Self>) {
-        self.selected_range = kept_range(&step.text, step.selection);
-        self.content = step.text.into();
-        self.selection_reversed = false;
-        self.marked_range = None;
-        self.goal_x = None;
-        self.changed(cx);
-    }
-
     fn changed(&mut self, cx: &mut Context<Self>) {
         cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();
@@ -1539,6 +1506,9 @@ impl EntityInputHandler for TextInput {
             self.marked_range.as_ref(),
             &self.selected_range,
         );
+        if self.changes_nothing(&range, new_text) {
+            return;
+        }
         // The text of an input method recorded its step when it started.
         if self.marked_range.is_none() {
             let before = self.snapshot();
@@ -1574,6 +1544,9 @@ impl EntityInputHandler for TextInput {
             self.marked_range.as_ref(),
             &self.selected_range,
         );
+        if self.changes_nothing(&range, new_text) {
+            return;
+        }
         if self.marked_range.is_none() {
             self.history.record_step(self.snapshot());
         }

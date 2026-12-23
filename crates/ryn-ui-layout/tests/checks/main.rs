@@ -82,6 +82,7 @@ mod smart_shelves;
 mod snapshots;
 mod stats;
 mod sync;
+mod text_field_undo;
 mod text_fields;
 mod timers;
 mod toast;
