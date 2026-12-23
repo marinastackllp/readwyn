@@ -127,6 +127,9 @@ impl LibraryWindow {
             }
             // The library window made this change: it shows its devices already.
             Change::Devices(_) => {}
+            Change::HighlightUndone { undo, error } => {
+                self.undo_ended_after_close(undo.clone(), error.as_deref(), cx)
+            }
             Change::Server => self.load_server(cx),
             // Settings › Reading services connected or disconnected an account, or changed a
             // developer key: the Sync screen shows the services as they are now.

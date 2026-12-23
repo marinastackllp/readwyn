@@ -175,7 +175,7 @@ fn a_new_bookmark_ends_the_wait_and_goes_to_the_list() {
     model.apply_add_bookmark(Ok(mark(100)));
     assert!(!model.marks.bookmark_busy);
     assert_eq!(model.doc.book.bookmarks.len(), 1);
-    assert_eq!(model.doc.notice, None);
+    assert_eq!(model.doc.notices.shown(), None);
 }
 
 #[test]
@@ -186,8 +186,8 @@ fn a_failed_bookmark_ends_the_wait_and_shows_the_error() {
     assert!(!model.marks.bookmark_busy);
     assert!(model.doc.book.bookmarks.is_empty());
     assert_eq!(
-        model.doc.notice,
-        Some(crate::reader::source::Notice::failure("full"))
+        model.doc.notices.shown(),
+        Some(&crate::reader::source::Notice::failure("full"))
     );
 }
 
@@ -223,8 +223,8 @@ fn a_failed_removal_keeps_the_list_and_shows_the_error() {
     assert!(!model.marks.bookmark_busy);
     assert_eq!(model.doc.book.bookmarks.len(), 1);
     assert_eq!(
-        model.doc.notice,
-        Some(crate::reader::source::Notice::failure("gone wrong"))
+        model.doc.notices.shown(),
+        Some(&crate::reader::source::Notice::failure("gone wrong"))
     );
 }
 

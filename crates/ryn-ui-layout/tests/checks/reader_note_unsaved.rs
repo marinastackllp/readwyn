@@ -82,7 +82,7 @@ fn editor(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<S
 
 fn reader_message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
     read_reader(view, vcx, |r| {
-        r.model.doc.notice.as_ref().map(|n| n.text.clone())
+        r.model.doc.notices.shown().map(|n| n.text.clone())
     })
 }
 
@@ -355,5 +355,51 @@ fn cancel_of_the_first_note_after_a_failure_removes_its_highlight() {
             let left = offline.details.lock().unwrap()[0].annotations.len();
             assert_eq!(left, usize::from(!new), "escape: {escape}, new: {new}");
         }
+    }
+}
+
+/// The book closes with the Undo of a deleted highlight in its toast and a typed note whose
+/// store fails: the window says the error until the user closes it, and then offers the Undo.
+/// The close stores the note, or "Save note" did and the book closes before the store ends.
+#[test]
+fn a_failed_store_at_the_close_keeps_the_undo_of_a_delete() {
+    for saved in [false, true] {
+        let mut cx = TestAppContext::single();
+        let gulls = anchored("gulls", 40, 60, HighlightColor::Pink);
+        let mut annotations = left();
+        annotations.push(gulls.clone());
+        let (view, vcx, offline) = Offline::open(&mut cx, annotations);
+        let placed = read_reader(&view, vcx, |r| {
+            r.model.pages.chapters[&0].highlights[1].clone()
+        });
+        update_reader(&view, vcx, |r, _, cx| {
+            r.open_highlight(&placed, cx);
+            r.delete_highlight(cx);
+        });
+        edit(&view, vcx);
+        type_note(&view, vcx, TYPED);
+        update_reader(&view, vcx, |r, _, cx| {
+            if saved {
+                r.save_note(cx);
+            }
+            r.close_book(cx);
+        });
+        vcx.executor()
+            .advance_clock(std::time::Duration::from_secs(20));
+        settle(vcx);
+        let message = |vcx: &mut VisualTestContext| {
+            view.read_with(vcx, |v, _| v.state.notices.message.clone())
+        };
+        assert_eq!(message(vcx).as_deref(), Some(OFFLINE), "saved: {saved}");
+        assert!(find_node(vcx, Role::Button, "Undo").is_none());
+        click_on(vcx, "toast-dismiss");
+        assert_eq!(message(vcx).as_deref(), Some("Highlight deleted."));
+        click_on(vcx, "undo-delete");
+        let stored = offline.details.lock().unwrap()[0].annotations.clone();
+        assert_eq!(stored.last(), Some(&gulls));
+        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        settle(vcx);
+        edit(&view, vcx);
+        assert_eq!(editor(&view, vcx).as_deref(), Some(TYPED), "the text stays");
     }
 }

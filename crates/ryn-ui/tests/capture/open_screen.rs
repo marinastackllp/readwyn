@@ -1286,7 +1286,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                                         ),
                                     }
                                 });
-                                r.model.doc.notice = Some(
+                                r.model.doc.notices.show(
                                     ryn_view::reader::source::Notice::highlight_deleted(undo, at),
                                 );
                             }
@@ -1309,8 +1309,7 @@ async fn open_reader_screen(cx: &mut AsyncApp, window: WindowHandle<LibraryWindo
                             }
                             "reader-error-long" => {
                                 // A real message of a fault after a long title.
-                                r.model.doc.notice =
-                                    Some(ryn_view::reader::source::Notice::failure(
+                                r.model.doc.notices.show(ryn_view::reader::source::Notice::failure(
                                         ryn_text::text!(
                                             "book-progress-not-saved",
                                             title = "Middlemarch: A Study of Provincial Life",

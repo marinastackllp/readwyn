@@ -778,3 +778,30 @@ fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
     click_on(vcx, "toast-dismiss");
     assert_eq!(toast(vcx), (None, false), "the user gave up the Undo");
 }
+
+/// A delete in the window without a failure: its Undo ends after the time of its toast, also
+/// if a book opens over the toast.
+#[test]
+fn the_undo_of_a_delete_ends_after_its_time_under_a_reader() {
+    for screen in [Screen::Notebook, Screen::Book] {
+        let mut cx = TestAppContext::single();
+        let mut backend = annotated_middlemarch(two_highlights());
+        let chapter = chapter(PROSE, 40, Vec::new());
+        backend.reader = Some((reader_book("Middlemarch", &chapter, 1), chapter));
+        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        go_to_highlights(&view, vcx, screen);
+        update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+        let toast = |vcx: &mut VisualTestContext| {
+            view.read_with(vcx, |v, _| v.state.notices.message.clone())
+        };
+        assert_eq!(toast(vcx).as_deref(), Some("Highlight deleted."));
+        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        assert!(view.read_with(vcx, |v, _| v.reader.is_some()), "{screen:?}");
+        vcx.executor().advance_clock(Duration::from_secs(6));
+        settle(vcx);
+        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+        assert_eq!(toast(vcx), None, "{screen:?}");
+        assert!(view.read_with(vcx, |v, _| v.state.book.pending_undos.is_empty()));
+    }
+}

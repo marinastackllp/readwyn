@@ -804,6 +804,7 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
+            Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             // Settings shows the change when the library window publishes
             // `Change::CurrentLibrary`.

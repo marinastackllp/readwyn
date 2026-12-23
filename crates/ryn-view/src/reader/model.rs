@@ -18,7 +18,7 @@ use super::folio;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Paginator, Spacing};
 use super::lookup::LookupPopover;
-use super::source::{Notice, OutsideFile, Source};
+use super::source::{Notices, OutsideFile, Source};
 use super::turn::Direction;
 use crate::asks::Asks;
 
@@ -51,7 +51,7 @@ pub struct ReaderDoc {
     pub source: Source,
     /// The bar of a book file outside every library. The reader then reads privately.
     pub file: Option<OutsideFile>,
-    pub notice: Option<Notice>,
+    pub notices: Notices,
     /// The file that became a book of a library. Its copy goes when the reader closes: a
     /// chapter that the reader asked for before the add still reads from it.
     pub spent_file: Option<FileId>,
@@ -324,12 +324,12 @@ impl ReaderModel {
         }
         let saved = book.position.clone();
         // A book that opens at the place of a sync of a device says so (`docs/reading/reader.md`).
-        let notice = super::source::device_place_notice(book.opened_from_device);
+        let notices = super::source::device_place_notice(book.opened_from_device).into();
         ReaderModel {
             doc: ReaderDoc {
                 source,
                 file: None,
-                notice,
+                notices,
                 spent_file: None,
                 book,
                 settings,

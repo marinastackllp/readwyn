@@ -854,9 +854,12 @@ fn a_long_failure_shows_whole_in_the_toast_over_the_footer() {
         let (book, chapter) = book("Middlemarch");
         let (view, vcx) = open_reader(&mut cx, middlemarch(), book, chapter, width, height);
         update_reader(&view, vcx, |r, _, cx| {
-            r.model.doc.notice = Some(ryn_view::reader::source::Notice::failure(
-                "The book could not be read: ".to_owned() + &"a long reason ".repeat(22),
-            ));
+            r.model
+                .doc
+                .notices
+                .show(ryn_view::reader::source::Notice::failure(
+                    "The book could not be read: ".to_owned() + &"a long reason ".repeat(22),
+                ));
             cx.notify();
         });
         let toast = bounds(vcx, "reader-toast");
@@ -1265,7 +1268,7 @@ fn a_chapter_that_fails_to_load_shows_its_error_while_the_book_is_counted() {
         counted(r, CHAPTERS) == CHAPTERS as usize - 1
     });
     let (missing, notice) = read_reader(&view, vcx, |r| {
-        (r.page_count(7), r.model.doc.notice.clone())
+        (r.page_count(7), r.model.doc.notices.shown().cloned())
     });
     assert_eq!(missing, None);
     assert_eq!(
