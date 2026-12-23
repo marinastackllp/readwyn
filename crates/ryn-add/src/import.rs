@@ -515,12 +515,37 @@ impl dyn AddHost + '_ {
         let source = self.calibre_source(source)?;
         let calibre = open_calibre(&source)?;
         let (library, offset) = self.import_target(into)?;
-        let store = self.store(&library.id)?;
         let plan = ImportPlan::new(offset, skip);
+        self.start_import_job(&library.id, calibre, source, plan)
+            .map_err(|error| match into {
+                ImportInto::NewLibrary(_) => self.undo_new_library(&library.id, error),
+                ImportInto::Library(_) => error,
+            })
+    }
+
+    /// The steps of [`Self::begin_import`] after its library is there.
+    fn start_import_job(
+        &self,
+        library: &LibraryId,
+        calibre: CalibreLibrary,
+        source: PathBuf,
+        plan: ImportPlan,
+    ) -> ApiResult<Job> {
+        let store = self.store(library)?;
         reserve_calibre_ids(&store, &calibre, &plan)?;
-        let slot = self.add_job(JobKind::Import, &library.id, plan.count(&calibre))?;
+        let slot = self.add_job(JobKind::Import, library, plan.count(&calibre))?;
         let at = self.clock().now();
         self.spawn_import(slot, store, calibre, source, at, plan)
+    }
+
+    /// Removes the new library `library` of an import that failed with `error`, and gives the
+    /// error for the user. A library that stayed with its mark would go at the next start,
+    /// with the books that the user added to it meanwhile (`undo_unfinished_imports`).
+    fn undo_new_library(&self, library: &LibraryId, error: ApiError) -> ApiError {
+        // The probe of the folders runs before the removal: a removed folder looks gone.
+        let error = self.refine_store_error(library, error);
+        self.remove_unfinished_library(library);
+        error
     }
 
     /// Runs the import of `slot` on its own thread. The job can move to another core.
@@ -612,11 +637,7 @@ impl dyn AddHost + '_ {
         });
         let (store, slot) = match ready {
             Ok(ready) => ready,
-            Err(error) => {
-                let error = self.refine_store_error(&library.id, error);
-                self.remove_unfinished_library(&library.id);
-                return Err(error);
-            }
+            Err(error) => return Err(self.undo_new_library(&library.id, error)),
         };
         // The call ends its job when it returns, also after the removal of the library.
         let _running = OnCaller(slot.clone());
@@ -646,16 +667,10 @@ impl dyn AddHost + '_ {
         });
         let job = slot.snapshot();
         if job.state != JobState::Done {
-            // The probe of the folders runs before the removal: a removed folder looks gone.
-            let error = self.refine_store_error(
-                &library.id,
-                ApiError::other(
-                    job.message
-                        .unwrap_or_else(|| text!("core-import-stopped").into()),
-                ),
-            );
-            self.remove_unfinished_library(&library.id);
-            return Err(error);
+            let message = job
+                .message
+                .unwrap_or_else(|| text!("core-import-stopped").into());
+            return Err(self.undo_new_library(&library.id, ApiError::other(message)));
         }
         Ok(ImportReport {
             library,

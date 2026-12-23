@@ -62,6 +62,7 @@ mod highlights_selection_end_and_progress;
 mod import_faults;
 mod import_into_a_library_with_books;
 mod import_problem_books;
+mod import_start_that_fails_leaves_no_library;
 mod import_while_adding;
 mod input_limits;
 mod jobs;
