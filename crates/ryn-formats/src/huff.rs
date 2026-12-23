@@ -7,6 +7,7 @@ use ryn_parse::bytes::{be_u16, be_u32};
 use crate::FormatError;
 use crate::palm::{Header, MAX_RECORD_OUTPUT};
 
+/// The decoder recurses into a phrase inside a phrase, so a deeper file would overflow the stack.
 const MAX_DEPTH: usize = 32;
 
 /// A real dictionary keeps a few megabytes at most.
