@@ -65,7 +65,7 @@ mod details {
         book_file_cover, edit_events, edit_events_with_cover, store_cover,
     };
 }
-use ryn_device_sync::device_sync;
+use ryn_device_sync::{device_import, device_sync};
 /// The e-readers of this computer: `ryn_device_sync::devices` at its old path.
 pub mod devices {
     pub use ryn_device_sync::devices::SYNCED_FILES;
@@ -421,6 +421,8 @@ impl Core {
         // A copy of a book file from the desktop whose write stopped (`open_file`).
         open_file::sweep_opened_files(&paths.cache_root);
         listening::sweep_removed(&paths.audiobooks_folder());
+        // The copies and the covers of an import from an e-reader (`device_import`).
+        ryn_api::fs_temp::sweep_folders(&paths.cache_root.join(device_import::STAGING_FOLDER));
         // A dismissal of crash reports whose removal stopped (`crash::finish_dismissal`).
         crash::finish_dismissal(&paths.crash_reports_folder());
         // A sync to an e-reader that stopped in the middle goes back before the app reads

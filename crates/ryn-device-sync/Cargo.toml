@@ -15,6 +15,7 @@ test-support = []
 log.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
+ryn-covers.workspace = true
 # The folders, the settings, and the stores of the app, and `Host`.
 ryn-host.workspace = true
 ryn-parse.workspace = true

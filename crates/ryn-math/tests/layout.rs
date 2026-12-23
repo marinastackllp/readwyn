@@ -1,8 +1,9 @@
 //! The drawing of a formula without a window (`docs/engine/maths.md`, "The drawing").
 
 use ryn_math::layout::{
-    AXIS, FRACTION_GAP, FRACTION_OVERHANG, GlyphStyle, INLINE_FRACTION_SCALE, Item, MathBox,
-    MathMeasure, RULE, SCRIPT_SCALE, SUBSCRIPT_DROP, SUPERSCRIPT_RAISE, layout,
+    AXIS, FRACTION_GAP, FRACTION_OVERHANG, GlyphStyle, INLINE_FRACTION_SCALE, Item, LIMIT_GAP,
+    MathBox, MathMeasure, RULE, SCRIPT_SCALE, SUBSCRIPT_DROP, SUM_LIMIT_GAP, SUPERSCRIPT_RAISE,
+    layout,
 };
 
 /// Each character is half an em wide. The ascent is 0.8 em and the descent 0.2 em, so a
@@ -253,6 +254,100 @@ fn a_sum_in_a_display_formula_is_twice_the_text_with_its_limits_below_and_above(
     let sum = glyph(&b, "\u{2211}");
     assert!(near(sum.3, SIZE));
     assert!(glyph(&b, "n").1 >= sum.1 + 0.5 * SIZE);
+}
+
+/// The ink of Literata above and below the baseline, in em.
+fn literata(c: char) -> (f32, f32) {
+    match c {
+        '\u{2211}' | '\u{220F}' => (0.71, 0.15),
+        'n' => (0.52, 0.0),
+        'i' | 'k' => (0.75, 0.0),
+        'p' => (0.52, 0.22),
+        '1' => (0.72, 0.0),
+        '=' => (0.42, -0.18),
+        '\u{2212}' => (0.34, -0.27),
+        _ => panic!("no ink of {c:?}"),
+    }
+}
+
+/// A measure that knows the ink of each character, as Core Text does.
+struct Inked;
+
+impl MathMeasure for Inked {
+    fn width(&self, text: &str, style: GlyphStyle, size: f32) -> f32 {
+        Fake.width(text, style, size)
+    }
+
+    fn metrics(&self, _style: GlyphStyle, size: f32) -> (f32, f32) {
+        (size * 1.18, size * 0.31)
+    }
+
+    fn ink(&self, text: &str, _style: GlyphStyle, size: f32) -> Option<(f32, f32)> {
+        let (above, below) = literata(text.chars().next()?);
+        Some((above * size, below * size))
+    }
+}
+
+/// The metrics of Literata without its ink, as the text systems of Linux and Windows give.
+struct NoInk;
+
+impl MathMeasure for NoInk {
+    fn width(&self, text: &str, style: GlyphStyle, size: f32) -> f32 {
+        Fake.width(text, style, size)
+    }
+
+    fn metrics(&self, style: GlyphStyle, size: f32) -> (f32, f32) {
+        Inked.metrics(style, size)
+    }
+}
+
+/// The gap over a sum sign and the gap under it are equal, from ink to ink, whatever the
+/// letters of the limits (`ReaderMaths.dc.html`).
+#[test]
+fn the_limits_of_a_sum_and_of_a_product_have_equal_gaps_of_ink() {
+    for measure in [&Inked as &dyn MathMeasure, &NoInk] {
+        for sign in ["\u{2211}", "\u{220F}"] {
+            for (over, under) in [("n", "k"), ("p", "n"), ("1", "p")] {
+                let source = format!(
+                    "<math display=\"block\"><munderover><mo>{sign}</mo>\
+                     <mrow><mi>{under}</mi><mo>=</mo><mn>1</mn></mrow>\
+                     <mi>{over}</mi></munderover></math>"
+                );
+                let formula = ryn_math::parse(&source).expect("a formula");
+                let b = layout(&formula, SIZE, measure);
+                // The top and the foot of the ink of a token, y down.
+                let ink = |g: &(&str, f32, f32, f32, GlyphStyle)| {
+                    let (above, below) = literata(g.0.chars().next().unwrap());
+                    (g.2 - above * g.3, g.2 + below * g.3)
+                };
+                // The sign comes first, then its limit above, then its limit below.
+                let glyphs = glyphs(&b);
+                let (sign, over_ink) = (ink(&glyphs[0]), ink(&glyphs[1]));
+                let under_top = glyphs[2..]
+                    .iter()
+                    .map(|g| ink(g).0)
+                    .fold(f32::MAX, f32::min);
+                let (gap_over, gap_under) = (sign.0 - over_ink.1, under_top - sign.1);
+                let gap = SUM_LIMIT_GAP * SIZE;
+                assert!(
+                    near(gap_over, gap) && near(gap_under, gap),
+                    "{over} over {under}: {gap_over} over the sign, {gap_under} under it"
+                );
+            }
+        }
+    }
+}
+
+/// `lim` keeps the height of its letters: its script stands under the box of the word.
+#[test]
+fn the_script_under_lim_stands_under_the_box_of_the_word() {
+    let b = draw("<math display=\"block\"><munder><mi>lim</mi><mi>n</mi></munder></math>");
+    let (lim, n) = (glyph(&b, "lim"), glyph(&b, "n"));
+    let ascent = 0.8 * SIZE * SCRIPT_SCALE;
+    assert!(
+        near(n.2 - lim.2, (0.2 + LIMIT_GAP) * SIZE + ascent),
+        "{n:?}"
+    );
 }
 
 #[test]

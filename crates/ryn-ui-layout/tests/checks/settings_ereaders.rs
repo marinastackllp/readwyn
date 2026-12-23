@@ -442,6 +442,40 @@ fn clara_backup(time: &str) -> DeviceBackup {
     }
 }
 
+/// The dot before "Connected" is drawn, 5 px on each system (`SettingsDevices.dc.html`), in
+/// the row of the e-reader and at the head of its backups. A screen reader hears the word
+/// and no sign.
+#[test]
+fn the_dot_before_connected_is_drawn_and_not_spoken() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = with_backups(&mut cx);
+    view.update_in(vcx, |v, _, cx| {
+        v.state.ereaders[0].connected = Some("/kobo".into());
+        // The last row drawn is the row of the connected one.
+        v.state.ereaders.reverse();
+        cx.notify();
+    });
+    settle(vcx);
+    let name = bounds(vcx, "ereader-name");
+    assert_eq!(
+        f(name.size.height),
+        20.,
+        "the mark keeps the height of the line"
+    );
+    let (mark, dot) = (bounds(vcx, "ereader-connected"), bounds(vcx, "live-dot"));
+    assert_eq!((f(dot.size.width), f(dot.size.height)), (5., 5.));
+    assert_eq!(f(dot.center().y), f(mark.center().y), "{dot:?} in {mark:?}");
+    // The dot, the gap of 6 px, and the nine letters of 0.6 em at 12.5 px.
+    let width = 5. + 6. + 9. * 0.6 * 12.5;
+    assert!((f(mark.size.width) - width).abs() < 1., "{mark:?}");
+    let nodes = tree(vcx);
+    let connected = read_texts(&nodes, "Connected");
+    assert_eq!(connected, ["Connected"], "at the head of the backups");
+    assert!(read_texts(&nodes, "\u{25CF}").is_empty());
+    let rename = description_of(&nodes, Role::Button, "Rename Kobo Clara 2E…");
+    assert!(rename.contains("connected"), "{rename:?}");
+}
+
 /// Settings › E-readers with the backups of `SettingsDevicesBackups.dc.html`: four of the
 /// connected Kobo Clara 2E, and one of the Kindle 4, which is not connected. The times are
 /// at noon UTC, so the day is the same in each time zone of the test computer.

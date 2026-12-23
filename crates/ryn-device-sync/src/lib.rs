@@ -20,6 +20,7 @@ use ryn_host::Host;
 use ryn_reader::ReaderDoc;
 use ryn_store::{Event, Store, StoredWord};
 
+pub mod device_import;
 pub mod device_sync;
 pub mod devices;
 pub mod eject;
@@ -57,6 +58,8 @@ pub struct DeviceSyncFields {
     pub(crate) ejector: Mutex<devices::SharedEjector>,
     /// The e-readers that connect over MTP, with their mirrors in the app folder (`mtp`).
     pub(crate) mtp: ryn_mtp::Devices,
+    /// The folder of the covers that the list of an import shows (`device_import`).
+    pub(crate) import_covers: std::sync::OnceLock<PathBuf>,
 }
 
 impl DeviceSyncFields {
@@ -69,6 +72,7 @@ impl DeviceSyncFields {
             next_preview: AtomicU64::new(1),
             ejector: Mutex::new(ejector),
             mtp,
+            import_covers: std::sync::OnceLock::new(),
         }
     }
 
@@ -130,6 +134,9 @@ pub trait DeviceSyncHost: Host {
     fn device_options(&self) -> ApiResult<DeviceOptions>;
     /// The options of the device with the key `key` (`SyncCalls::device_options_for`).
     fn device_options_for(&self, key: &str) -> ApiResult<DeviceOptions>;
+    /// A new running job of an import of `total` books into `library`, which the call runs on
+    /// its own thread (`Jobs::add_on_caller` of `ryn-core`).
+    fn import_job(&self, library: &LibraryId, total: u32) -> ApiResult<Arc<device_import::Slot>>;
     /// The ID and the name of each reading service of the app (`Services::sync_services`).
     fn sync_services(&self) -> Vec<(String, String)>;
 }

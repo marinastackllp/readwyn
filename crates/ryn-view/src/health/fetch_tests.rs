@@ -114,6 +114,7 @@ fn the_notice_counts_the_found_details_and_the_books_that_stay() {
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     };
     assert_eq!(
         running_headline(&job),
@@ -215,6 +216,7 @@ fn fetch_job(id: u64, kind: JobKind, state: ryn_api::JobState) -> Job {
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     }
 }
 

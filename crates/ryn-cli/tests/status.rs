@@ -34,6 +34,7 @@ impl PartialBackend for Fake {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         }])
     }
 }

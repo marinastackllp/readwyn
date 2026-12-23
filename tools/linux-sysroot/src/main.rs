@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use ryn_fetch_linux_sysroot::{
-    PACKAGES, arch_name, download, fetch_with, onnxruntime_files, onnxruntime_release,
+    PACKAGES, agent, arch_name, download, fetch_with, onnxruntime_files, onnxruntime_release,
 };
 
 fn main() {
@@ -30,7 +30,7 @@ fn main() {
     if arches.is_empty() {
         arches = vec!["x86_64".into(), "aarch64".into()];
     }
-    let agent = ureq::Agent::new_with_defaults();
+    let agent = agent();
     for arch in &arches {
         match fetch_with(arch_name(arch), &root, &PACKAGES, |url| {
             download(&agent, url)

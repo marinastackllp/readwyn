@@ -12,6 +12,18 @@ use ryn_view::settings::backups::{self, BackupRow};
 
 use super::*;
 
+/// "Connected" beside the name of an e-reader, in green after a dot of 5 px
+/// (`SettingsDevices.dc.html`).
+fn connected_mark(t: &Theme) -> Div {
+    let text = ryn_text::text!("settings-ereaders-connected");
+    let mut mark = live_line_as(t, text, None, 1, 5.)
+        .debug_selector(|| "ereader-connected".into())
+        .text_color(c(t.colors.positive));
+    // The baseline of the mark is the foot of its dot: the middle of the line of the name.
+    mark.style().align_self = Some(gpui::AlignItems::Center);
+    mark
+}
+
 impl SettingsWindow {
     pub(super) fn render_ereaders(
         &mut self,
@@ -128,18 +140,13 @@ impl SettingsWindow {
             // and then again as the description of Rename.
             text = text.child(
                 div()
+                    .debug_selector(|| "ereader-name".into())
                     .a11y_hidden()
                     .flex()
                     .items_baseline()
                     .gap(px(8.))
                     .child(device.name.clone())
-                    .when(device.connected.is_some(), |d| {
-                        d.child(
-                            ui::sm(t)
-                                .text_color(c(t.colors.positive))
-                                .child(ryn_text::text!("settings-ereaders-connected")),
-                        )
-                    }),
+                    .when(device.connected.is_some(), |d| d.child(connected_mark(t))),
             );
         }
         text = text.child(ui::sm(t).a11y_hidden().child(state::ereader_line(device)));
@@ -394,11 +401,7 @@ impl SettingsWindow {
                     .child(group.name.clone()),
             );
             if group.connected {
-                name = name.child(
-                    ui::sm(t)
-                        .text_color(c(t.colors.positive))
-                        .child(ryn_text::text!("settings-ereaders-connected")),
-                );
+                name = name.child(connected_mark(t));
             }
             if let Some(line) = group.line {
                 name = name.child(ui::sm(t).child(line));

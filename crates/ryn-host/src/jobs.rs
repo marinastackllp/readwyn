@@ -5,7 +5,8 @@
 
 use std::sync::Arc;
 
-use ryn_api::{ApiResult, Job, JobState};
+use ryn_api::{ApiResult, Job, JobKind, JobState, LibraryId};
+use serde::Deserialize;
 
 /// One job of the list of the host, its stop request, and its thread (`jobs::Slot` of
 /// `ryn-core`). `W` is the work of the area: what a job needs to start again in another core.
@@ -98,4 +99,43 @@ impl<W: 'static> Drop for OnCaller<W> {
     fn drop(&mut self) {
         self.0.end_on_caller();
     }
+}
+
+/// A job of `jobs-to-continue.json` as it is: a kind, a state, or a step of a newer version
+/// fails the read of the list. A [`Job`] of an answer reads such values as `Other` or as no
+/// step ([`ryn_api::newer`]), but a list of a newer version stays as it is for the newer
+/// process that continues it (`docs/storage.md`, "Readwyn server").
+pub fn strict_job<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Job, D::Error> {
+    use serde::de::Error;
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let job: Job = serde_json::from_value(value.clone()).map_err(D::Error::custom)?;
+    let newer_step = job.step.is_none() && value.get("step").is_some_and(|step| !step.is_null());
+    if job.kind == JobKind::Other || job.state == JobState::Other || newer_step {
+        // Not UI text: the error of a parser, for the log.
+        return Err(D::Error::custom("a job of a newer version"));
+    }
+    Ok(job)
+}
+
+/// The kind and the library of each job of a list of handed jobs (`bytes`) that does not
+/// parse as a whole, for each job whose kind and library read. A list that is no JSON array
+/// gives none.
+pub fn listed_jobs(bytes: &[u8]) -> Vec<(JobKind, LibraryId)> {
+    #[derive(Deserialize)]
+    struct Head {
+        kind: JobKind,
+        library: LibraryId,
+    }
+    #[derive(Deserialize)]
+    struct Listed {
+        job: Head,
+    }
+    serde_json::from_slice::<Vec<serde_json::Value>>(bytes)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|value| serde_json::from_value::<Listed>(value).ok())
+        // A kind of a newer version is no kind that this version reads.
+        .filter(|listed| listed.job.kind != JobKind::Other)
+        .map(|listed| (listed.job.kind, listed.job.library))
+        .collect()
 }

@@ -75,13 +75,7 @@ impl<'a> Section<'a> {
     /// an error.
     pub fn text_within(&self, limit: usize) -> Result<Vec<u8>, ConvertError> {
         let header = &self.header;
-        if header.encryption != 0 {
-            return Err(ConvertError::Drm);
-        }
-        if let Some(mobi) = &header.mobi
-            && mobi.drm_offset != NO_INDEX
-            && mobi.drm_count > 0
-        {
+        if header.is_protected() {
             return Err(ConvertError::Drm);
         }
         let huff = match header.compression {

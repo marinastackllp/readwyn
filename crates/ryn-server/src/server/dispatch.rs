@@ -459,6 +459,8 @@ impl Server {
             Call::StartImport { source, into, skip } => {
                 reply(core.start_import(source, &into, &skip))
             }
+            Call::Jobs => reply(core.jobs()),
+            Call::StopJob { job } => reply(core.stop_job(job)),
             Call::ListBooks { library, query } => reply(core.list_books(&library, &query)),
             Call::SeriesPage { library, series } => reply(core.series_page(&library, &series)),
             Call::PreviewSmartShelf { library, rules } => {
