@@ -1,6 +1,3 @@
-//! The pages of the OPDS catalogue of the server. A reader app reads a feed one page at a
-//! time, so a page reads only the books that it shows, also in a library of 60,000 books.
-
 use ryn_api::{ApiResult, BookDetail, BookQuery, LibraryId};
 
 use ryn_covers as covers;
@@ -10,14 +7,10 @@ use crate::LibraryListHost;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CataloguePage {
-    /// The books that the query matches, on every page.
     pub total: u32,
-    /// The books of the page, in the order of the query. Each has its grid thumbnail in
-    /// `row.thumb_path`.
     pub books: Vec<BookDetail>,
 }
 
-/// A list of names that the catalogue shows, each with its number of books.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatalogueNames {
     Authors,
@@ -26,8 +19,6 @@ pub enum CatalogueNames {
 }
 
 impl dyn LibraryListHost + '_ {
-    /// The authors, the series, or the shelves of `library`, in byte order, each with
-    /// its number of books.
     pub fn catalogue_names(
         &self,
         library: &LibraryId,
@@ -73,7 +64,6 @@ impl dyn LibraryListHost + '_ {
                 .map_err(store_error)?;
             let mut books = Vec::with_capacity(rows.len());
             for row in rows {
-                // A book removed between the two reads leaves the page.
                 if let Some(detail) = store
                     .cache()
                     .book(row.id, store.blobs())

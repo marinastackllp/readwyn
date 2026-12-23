@@ -1,7 +1,3 @@
-//! Smart shelves: the calls of the core. The store holds the records and turns rules into
-//! SQL. The core gives the store the time and the books of each genre, because the primary
-//! genres are not in the cache.
-
 use ryn_text::text;
 use std::collections::HashMap;
 
@@ -20,14 +16,12 @@ use crate::LibraryListHost;
 
 const HOUR: i64 = 3_600_000;
 
-/// The smart shelves of a library with their counts, at a store version and a time.
 type Counted = (u64, Timestamp, Vec<SmartShelf>);
 
 #[derive(Default)]
 pub(crate) struct KnownSmartShelves(Mutex<HashMap<LibraryId, Counted>>);
 
-/// The time that the rules of a date count from: the start of the hour. So each query of
-/// one hour has the same answer, and the count of the Filter menu can stay for that hour.
+/// Each query of one hour has the same answer, so the counts can stay for that hour.
 fn rule_time(now: Timestamp) -> Timestamp {
     Timestamp(now.0 - now.0.rem_euclid(HOUR))
 }
@@ -36,8 +30,7 @@ fn name_is_taken() -> ApiError {
     ApiError::invalid(text!("core-smart-shelf-exists"))
 }
 
-/// The trimmed name of a smart shelf. A smart shelf reaches no reading service, so a
-/// status name is a good name for it.
+/// A smart shelf reaches no reading service, so a status name is a good name for it.
 fn check_name(name: &str) -> ApiResult<&str> {
     let name = name.trim();
     if name.is_empty() {
@@ -49,7 +42,7 @@ fn check_name(name: &str) -> ApiResult<&str> {
     Ok(name)
 }
 
-/// Refuses rules beyond the limits. A rule of a newer app can have any text.
+/// A rule of a newer app can have any text.
 fn check_size(rules: &SmartRules) -> ApiResult<()> {
     let long = |text: &str| text.len() > MAX_SMART_VALUE;
     let too_long = rules
@@ -87,8 +80,7 @@ impl dyn LibraryListHost + '_ {
         Ok(rules.iter().map(|r| smart_sql(r, now, &books_of)).collect())
     }
 
-    /// The condition of the smart shelves that `filter` chooses. `None`: it chooses none.
-    /// An ID that the library does not have adds nothing, and matches no book.
+    /// An ID that the library does not have matches no book.
     pub fn chosen_smart_sql(
         &self,
         library: &LibraryId,
@@ -112,8 +104,6 @@ impl dyn LibraryListHost + '_ {
         )))
     }
 
-    /// The smart shelves of `library` by name, with their counts now. The counts stay while
-    /// the library does not change, in one hour.
     pub fn counted_smart_shelves(&self, library: &LibraryId) -> ApiResult<Vec<SmartShelf>> {
         let (version, now, mut shelves) = self.with_store(library, |store| {
             let shelves = store.cache().smart_shelves().map_err(store_error)?;
@@ -158,7 +148,6 @@ impl dyn LibraryListHost + '_ {
                 .smart_preview(&sql, store.blobs())
                 .map_err(store_error)
         })?;
-        // Outside the store lock, as for each list.
         covers::add_thumbnails(
             &self.paths().cover_thumbs(library, covers::GRID),
             ryn_api::book_rows_mut(&mut books),
@@ -229,9 +218,6 @@ impl dyn LibraryListHost + '_ {
     }
 }
 
-/// Refuses a new shelf by hand with the name of a smart shelf: a book joins a smart
-/// shelf by its rules, and the reader could not tell the two apart. `set_shelf`,
-/// `set_books_shelf`, and a rename of a shelf call it.
 pub fn check_not_smart(store: &Store, shelf: &str) -> ApiResult<()> {
     let key = name_key(shelf);
     let shelves = store.cache().smart_shelves().map_err(store_error)?;
