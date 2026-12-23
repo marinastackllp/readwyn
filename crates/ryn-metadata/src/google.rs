@@ -1,20 +1,3 @@
-//! The Google Books metadata source.
-//!
-//! The source sends one request to the volumes API: `q=isbn:<isbn>` if the query has an
-//! ISBN, else `q=intitle:<title>+inauthor:<first author>`. It reads `items[0]`.
-//!
-//! A search gives only the small covers (`thumbnail`, `smallThumbnail`). The request for
-//! the one volume that the search found gives `extraLarge` and `large` for some volumes,
-//! so the source sends it after the search. If that request fails (for example HTTP 429
-//! when the shared quota is used up), the source keeps the covers of the search and
-//! reports the failure in `FetchedMetadata::cover_error`. A volume that is not found
-//! (404) is no failure. A fault of the network (`MetadataError::net_fault`) fails the
-//! source.
-//!
-//! Genres come from `volumeInfo.categories`. A category such as
-//! `"Fiction / Science Fiction / General"` is split on `" / "`. The source drops the
-//! value `"General"` and duplicates.
-
 use std::sync::Arc;
 
 use ryn_http::HttpClient;
@@ -34,8 +17,6 @@ pub struct GoogleBooksSource {
 }
 
 impl GoogleBooksSource {
-    /// `api_key` is optional. The API works without a key, at a lower quota. A blank key
-    /// counts as no key.
     pub fn new(http: Arc<dyn HttpClient>, api_key: Option<String>) -> Self {
         let api_key = api_key
             .map(|k| k.trim().to_owned())
@@ -43,8 +24,6 @@ impl GoogleBooksSource {
         GoogleBooksSource { http, api_key }
     }
 
-    /// `url` with the API key, if the source has one. `first` tells if `url` has no query
-    /// yet.
     fn keyed(&self, mut url: String, first: bool) -> String {
         if let Some(key) = &self.api_key {
             let sep = if first { '?' } else { '&' };
@@ -53,16 +32,13 @@ impl GoogleBooksSource {
         url
     }
 
-    /// The `extraLarge` and `large` cover URLs of the volume `id`, the largest first.
-    /// Empty if the volume is not found (404) or has neither; an error if the request
-    /// fails. A link that [`clean_cover_url`] refuses is left out.
+    /// A search gives only the small covers.
     fn large_covers(&self, id: &str) -> Result<Vec<String>, MetadataError> {
         let url = self.keyed(format!("{VOLUMES}/{}", percent::encode(id)), true);
         let Some(response) = get_found(self.http.as_ref(), &url)? else {
             return Ok(Vec::new());
         };
         let json = parse_json(&response)?;
-        // The large covers of another volume are covers of another book.
         if json["id"].as_str() != Some(id) {
             return Ok(Vec::new());
         }
@@ -74,7 +50,6 @@ impl GoogleBooksSource {
             .collect())
     }
 
-    /// The volumes URL for `query`, or `None` if the query has no ISBN and no title.
     fn url(&self, query: &LookupQuery) -> Option<String> {
         let isbn = query
             .identifiers
@@ -134,7 +109,6 @@ impl MetadataSource for GoogleBooksSource {
         };
         let mut metadata = parse_volume(item);
         if let Some(id) = metadata.identifiers.get("google").cloned() {
-            // A fault of the network fails the source: the next requests fail too.
             let mut urls = match self.large_covers(&id) {
                 Ok(urls) => urls,
                 Err(error) if error.net_fault().is_some() => return Err(error),
@@ -156,10 +130,6 @@ impl MetadataSource for GoogleBooksSource {
 
 fn parse_volume(item: &Value) -> FetchedMetadata {
     let info = &item["volumeInfo"];
-    // Google sends the description as HTML: only the tags of plain formatting stay, so no
-    // script, event attribute, form, link, or address of the answer reaches the library.
-    // The read of the answer cut a long description (`json.rs`), and the HTML has at most
-    // `MAX_DESCRIPTION_BYTES`.
     let description = non_empty_str(&info["description"])
         .map(|html| {
             use ryn_parse::markup::{MAX_DESCRIPTION_BYTES, cut_markup, plain_formatting};
@@ -203,8 +173,6 @@ fn parse_volume(item: &Value) -> FetchedMetadata {
     metadata
 }
 
-/// The first valid ISBN-13 of `industryIdentifiers`, else the first valid ISBN-10
-/// ([`checked_isbn`]). The read of the answer keeps a bounded number of identifiers.
 fn isbn(identifiers: &Value) -> Option<String> {
     let of_type = |wanted: &str| {
         identifiers
@@ -216,8 +184,6 @@ fn isbn(identifiers: &Value) -> Option<String> {
     of_type("ISBN_13").or_else(|| of_type("ISBN_10"))
 }
 
-/// Whether `id` is a volume ID of Google Books: 1 to 64 ASCII letters, digits, `-`, and
-/// `_`. The ID goes into the path of the request for the large covers.
 fn is_volume_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
@@ -225,20 +191,14 @@ fn is_volume_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The host of the cover images of Google Books, and the paths of an image on it.
 const COVER_HOST: &str = "books.google.com";
 const COVER_PATHS: [&str; 2] = ["/books/content", "/books/publisher/content"];
 
-/// The host of Google Books on `googleusercontent.com`. The other hosts under that name
-/// hold the files of users (Google Drive, photos), so a link to them is no cover of Google
-/// Books.
+/// The other hosts under `googleusercontent.com` hold the files of users (Google Drive, photos).
 const CONTENT_HOST: &str = "books.googleusercontent.com";
 
-/// Whether a cover link of Google Books may go to `host` (lowercase) and `path`. The cover
-/// link comes from the response, so a hostile answer could point the app at a computer of
-/// the local network, at this computer, at a file of another user, or at another path of
-/// the host. Only the image paths of Google's cover hosts are fetched, without a dot
-/// segment.
+/// The link comes from the answer: a hostile one could point the app at this computer, the local
+/// network, or another path of the host.
 fn is_cover_link(host: &str, path: &str) -> bool {
     let dotted = path.split('/').any(|segment| {
         let segment = segment.to_ascii_lowercase().replace("%2e", ".");
@@ -256,9 +216,7 @@ fn is_cover_link(host: &str, path: &str) -> bool {
     }
 }
 
-/// Uses https and removes the `edge=curl` parameter, which draws a page curl on the cover.
-/// Returns `None` for a link that is not http or https (in any case) to an image path of
-/// Google's cover hosts ([`is_cover_link`]), or that names a user or a port.
+/// `edge=curl` draws a page curl on the cover.
 fn clean_cover_url(url: &str) -> Option<String> {
     let (scheme, rest) = url.trim().split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {

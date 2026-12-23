@@ -79,7 +79,6 @@ fn open_library_wins_for_description_genres_and_cover() {
     assert_eq!(cover.extension, "jpg");
     assert_eq!(cover.bytes, open_library_jpeg);
     assert_eq!(merged.identifiers["openlibrary"], "OL22597282M");
-    // The work of the edition: two editions of one work are one book (Library health).
     assert!(merged.identifiers["openlibrary_work"].starts_with("OL"));
     assert!(merged.identifiers["openlibrary_work"].ends_with('W'));
     assert_eq!(merged.identifiers["goodreads"], "53732");
@@ -93,8 +92,6 @@ fn open_library_wins_for_description_genres_and_cover() {
     assert_eq!(source("cover"), Some("openlibrary"));
     assert_eq!(source("isbn identifier"), Some("openlibrary"));
     assert_eq!(source("google identifier"), Some("google"));
-    // The cover of each source is downloaded; of two covers of the same height, the
-    // cover of the first source wins.
     assert_eq!(http.requests_to(Method::Get, GOOGLE_COVER).len(), 1);
 }
 
@@ -161,7 +158,6 @@ fn all_sources_failing_is_an_error() {
 #[test]
 fn no_source_knowing_the_book_is_an_empty_result() {
     let http = Arc::new(FakeHttp::new());
-    // No routes: every request gets 404.
     let (merged, errors) = fetch_all(&sources(&http), http.as_ref(), &dune_by_isbn()).unwrap();
     assert!(errors.is_empty());
     assert_eq!(merged.description, None);
@@ -210,7 +206,6 @@ fn later_sources_get_the_identifiers_that_earlier_sources_found() {
 
     let (merged, _) = fetch_all(&sources(&http), http.as_ref(), &query).unwrap();
 
-    // Open Library found the ISBN, so Google Books searches by ISBN, not by title.
     let google = http.requests_to(Method::Get, VOLUMES_URL);
     assert_eq!(google.len(), 1);
     assert_eq!(google[0].url, format!("{VOLUMES_URL}isbn:9780441172719"));

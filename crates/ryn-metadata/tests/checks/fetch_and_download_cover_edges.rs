@@ -9,7 +9,6 @@ use ryn_metadata::{
 const COVER_URL: &str = "https://images.example.test/mut-m18.jpg";
 const VOLUMES_URL: &str = "https://www.googleapis.com/books/v1/volumes?q=";
 
-/// No sources: no source failed, so the result is an empty `Merged` without errors.
 #[test]
 fn mut_fetch_all_without_sources_is_an_empty_result() {
     let http = FakeHttp::new();
@@ -23,9 +22,6 @@ fn mut_fetch_all_without_sources_is_an_empty_result() {
     assert!(http.requests().is_empty());
 }
 
-/// A real JPEG of exactly `len` bytes: a small encoded image, padded with a comment
-/// segment (COM) before the end of the image. The size of the image is in the headers
-/// before the scan, so the comment does not change it.
 fn jpeg_of_len(len: usize) -> Vec<u8> {
     let image = image::RgbImage::from_pixel(8, 12, image::Rgb([200, 120, 40]));
     let mut encoded = std::io::Cursor::new(Vec::new());
@@ -37,7 +33,6 @@ fn jpeg_of_len(len: usize) -> Vec<u8> {
         encoded.starts_with(b"\xFF\xD8\xFF") && encoded.ends_with(b"\xFF\xD9"),
         "the encoder writes a whole JPEG"
     );
-    // The segment is the marker (2 bytes), the length (2 bytes), and the comment.
     let pad = len
         .checked_sub(encoded.len())
         .filter(|&pad| pad >= 4)
@@ -53,7 +48,6 @@ fn jpeg_of_len(len: usize) -> Vec<u8> {
     body
 }
 
-/// A body of exactly `MIN_COVER_BYTES` is large enough. One byte less is not.
 #[test]
 fn mut_download_cover_accepts_a_body_of_exactly_the_minimum_size() {
     let body = jpeg_of_len(MIN_COVER_BYTES);
@@ -79,7 +73,6 @@ fn mut_download_cover_accepts_a_body_of_exactly_the_minimum_size() {
     );
 }
 
-/// WebP needs both "RIFF" at 0 and "WEBP" at 8. One of the two is not enough.
 #[test]
 fn mut_download_cover_needs_riff_and_webp_for_webp() {
     let cases: [&[u8]; 2] = [b"RIFF\0\0\0\0WAVE", b"JUNK\0\0\0\0WEBP"];

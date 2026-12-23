@@ -1,14 +1,3 @@
-// A cover over the cap is stored as a JPEG, and a transparent part becomes white: each
-// colour channel `c` with the alpha `a` becomes `(c * a + 255 * (255 - a)) / 255`. For a
-// grey of 200 at the alpha 64 that is 50 + 191 = 241. The surviving mutants give:
-//
-// - `/` with `*` (the division by 255): 191 (the result taken modulo 256).
-// - `*` with `+` in `c * a`: 192.
-// - `-` with `+` in `255 - a`: 369, stored as 113.
-//
-// A pixel that is fully opaque or fully transparent, or a channel of 0 or 255, gives the
-// same value under the first mutant, so the test needs a part alpha and a mid grey.
-
 use ryn_metadata::{Cover, MAX_COVER_SIDE, cap_cover};
 
 fn png_rgba(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
@@ -20,9 +9,6 @@ fn png_rgba(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
     encoded.into_inner()
 }
 
-/// A part-transparent grey cover over the cap becomes the grey on white, at the size of
-/// the cap. The JPEG and the Lanczos filter move a flat colour by a few levels only; the
-/// mutants move it by 49 levels or more.
 #[test]
 fn mut_a_part_transparent_cover_over_the_cap_is_backed_with_white() {
     let capped = cap_cover(Cover {

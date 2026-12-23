@@ -58,12 +58,9 @@ fn looks_up_the_edition_by_isbn_and_reads_its_work() {
     assert_eq!(metadata.source, "openlibrary");
     assert_eq!(metadata.identifiers["openlibrary"], "OL22597282M");
     assert_eq!(metadata.identifiers["isbn"], "9780441172719");
-    // The first Goodreads ID of the edition, for "Open in Goodreads".
     assert_eq!(metadata.identifiers["goodreads"], "53732");
     assert!(!metadata.identifiers.contains_key("librarything"));
     assert_eq!(metadata.page_count, Some(535));
-    // The first real cover of the edition (-1 is no cover): the original upload, then
-    // the large size if the original does not download.
     assert_eq!(
         metadata.cover_urls,
         [
@@ -101,8 +98,6 @@ fn the_description_of_the_work_becomes_html_without_the_catalogue_notes() {
         .unwrap()
         .unwrap();
 
-    // Paragraphs at blank lines, a line break within one, escaped text, and nothing
-    // after the rule of dashes ("Also contained in:").
     assert_eq!(
         metadata.description.as_deref(),
         Some(
@@ -128,8 +123,6 @@ fn a_plain_string_description_is_read_too() {
     assert!(metadata.genres.is_empty());
 }
 
-/// The description of a work in Markdown, as Open Library gives some (Walden): the text of
-/// each link stays, the definition of a reference link goes, and the marks of emphasis go.
 #[test]
 fn a_markdown_description_keeps_only_its_words() {
     let http = Arc::new(FakeHttp::new());
@@ -163,8 +156,6 @@ fn genres_are_the_subjects_of_the_work_without_catalogue_terms() {
         .unwrap()
         .unwrap();
 
-    // Dropped: places in parentheses, headings with subdivisions, machine tags, lists and
-    // awards, reading formats, and a spelling of a genre that came before. At most five.
     assert_eq!(
         metadata.genres,
         [
@@ -177,8 +168,6 @@ fn genres_are_the_subjects_of_the_work_without_catalogue_terms() {
     );
 }
 
-/// Subjects of the work of Great Expectations: a subject that the genre table of Readwyn does
-/// not know is a term of the catalogue, not a genre.
 #[test]
 fn a_subject_that_the_genre_table_does_not_know_is_no_genre() {
     let http = Arc::new(FakeHttp::new());
@@ -219,7 +208,6 @@ fn an_edition_id_is_used_before_the_isbn() {
 #[test]
 fn an_unknown_isbn_is_no_book() {
     let http = Arc::new(FakeHttp::new());
-    // No routes: every request gets 404.
     let result = source(&http)
         .fetch(&query(
             "Dune",
@@ -228,7 +216,6 @@ fn an_unknown_isbn_is_no_book() {
         ))
         .unwrap();
     assert_eq!(result, None);
-    // The ISBN decides: the source does not fall back to the title.
     assert_eq!(
         urls(&http),
         ["https://openlibrary.org/isbn/0000000000.json"]
@@ -283,11 +270,9 @@ fn a_search_result_without_an_edition_gives_the_work_and_its_cover() {
         .unwrap()
         .unwrap();
 
-    // The series suffix of the result title does not stop the match.
     assert_eq!(urls(&http)[1..], [WORK_URL]);
     assert!(!metadata.identifiers.contains_key("openlibrary"));
     assert!(!metadata.identifiers.contains_key("isbn"));
-    // The median of the editions is no page count of this edition.
     assert_eq!(metadata.page_count, None);
     assert!(metadata.description.is_some());
     assert_eq!(

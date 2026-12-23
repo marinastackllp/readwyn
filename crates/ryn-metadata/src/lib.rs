@@ -1,19 +1,6 @@
 //! Metadata sources: Open Library and Google Books.
-//!
-//! A source fetches the description, page count, genres, and cover URLs of a book. Genres
-//! go in a genre field. This crate has no tags field, because the app does not add tags
-//! automatically.
-//!
-//! No source reads the web pages of Goodreads: its Terms of Use forbid data mining, robots,
-//! and the collection of book listings and descriptions. The link "Open in Goodreads" of
-//! the Details tab only opens the page in the browser (`ryn_api::facts::identifier_link`).
-//!
-//! A fetch ([`fetch_each`]) takes the tallest cover of the sources and scales it down to
-//! the cap [`MAX_COVER_SIDE`] ([`cap_cover`]). It gives each failure as a [`SourceError`]:
-//! the caller gives its words.
-//!
-//! Every network call goes through [`ryn_http::HttpClient`] and names the app in the
-//! `User-Agent` header ([`user_agent`]). Tests use [`ryn_http::FakeHttp`].
+//! No source reads the web pages of Goodreads: its Terms of Use forbid robots, data mining, and the
+//! collection of book listings and descriptions.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -33,8 +20,6 @@ mod open_library;
 pub use google::GoogleBooksSource;
 pub use open_library::OpenLibrarySource;
 
-/// The `User-Agent` header of every request: `Readwyn/<version> (https://readwyn.com)`.
-/// Open Library asks each app to name itself and a contact.
 pub fn user_agent() -> String {
     format!(
         "Readwyn/{} (https://readwyn.com)",
@@ -42,8 +27,6 @@ pub fn user_agent() -> String {
     )
 }
 
-/// What to look up. The keys of `identifiers` are source ids such as `"openlibrary"` and
-/// `"google"`, and `"isbn"`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LookupQuery {
     pub title: String,
@@ -53,31 +36,17 @@ pub struct LookupQuery {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FetchedMetadata {
-    /// The id of the source, for example `"openlibrary"`.
     pub source: String,
-    /// The identifiers that the source found, for example the Open Library edition ID and
-    /// the ISBN.
     pub identifiers: BTreeMap<String, String>,
     pub description: Option<String>,
     pub page_count: Option<u32>,
     pub genres: Vec<String>,
-    /// The URLs of the cover of the book, the largest first. Each URL is the fallback of
-    /// the URL before it: the fetch downloads the first URL that gives an image.
+    /// The largest first: the fetch takes the first URL that gives an image.
     pub cover_urls: Vec<String>,
-    /// The error of a request for more cover URLs that failed: the source then gives
-    /// only the covers that it had without it. [`fetch_all`] reports it as a cover error
-    /// of the source, so that a caller can tell a whole answer from a partial one.
     pub cover_error: Option<MetadataError>,
 }
 
 impl FetchedMetadata {
-    /// The answer under the clean text rule (`ryn_parse::clean`): the genres and the values
-    /// of the identifiers. A value of only such characters goes. The description is text of
-    /// the book, and keeps its lines.
-    ///
-    /// A genre also goes if it has no letter and no digit (for example a lone combining
-    /// mark, which looks empty), or if it is longer than [`MAX_GENRE_CHARS`]. Of two genres
-    /// that differ only in case, the first stays.
     pub fn cleaned(self) -> FetchedMetadata {
         use ryn_parse::clean::clean_value;
         let mut seen = std::collections::HashSet::new();
@@ -103,13 +72,6 @@ impl FetchedMetadata {
     }
 }
 
-/// Plain text as the HTML of a description: each `<`, `>`, and `&` is escaped, so no part
-/// of the text becomes markup. A blank line starts a paragraph, and a line break stays one.
-/// `None` for a text without words.
-///
-/// The HTML has at most `ryn_parse::markup::MAX_DESCRIPTION_BYTES` (1 MiB): a longer text
-/// is cut first (`ryn_parse::cut::cut_text`), and HTML that its escapes make longer is cut
-/// too (`ryn_parse::markup::cut_markup`). Each cut ends in "…".
 pub fn text_html(text: &str) -> Option<String> {
     use ryn_parse::markup::{MAX_DESCRIPTION_BYTES, cut_markup};
     let text = ryn_parse::cut::cut_text(text, MAX_DESCRIPTION_BYTES);
@@ -133,21 +95,14 @@ pub fn text_html(text: &str) -> Option<String> {
     (!html.is_empty()).then(|| cut_markup(&html, MAX_DESCRIPTION_BYTES))
 }
 
-/// The longest genre of an answer that a source keeps, in characters. A longer one is left
-/// out: a genre is a short label. The longest category of Google Books
-/// that the code records, "Juvenile Fiction / Science & Technology", has 38 characters.
+/// In characters. A longer genre is left out. The longest known category of Google Books has 38.
 pub const MAX_GENRE_CHARS: usize = 100;
 
-/// The most genres that a source gives. The subjects of a work of Open Library run to
-/// hundreds, and a hostile answer of Google Books can have any number of categories.
+/// A work of Open Library can have hundreds of subjects.
 pub(crate) const MAX_GENRES: usize = 5;
 
-/// An ISBN of an answer ([`ryn_formats::checked_isbn`]). The check runs on the value as the
-/// source sends it.
 pub(crate) use ryn_formats::checked_isbn;
 
-/// The ID of a book of a reading service (Goodreads) in an answer: 1 to 20 ASCII digits.
-/// The sync sends it in its requests, so another form is left out.
 pub(crate) fn service_id(value: &str) -> Option<String> {
     let id = value.trim_matches(' ');
     ((1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_owned())
@@ -156,7 +111,6 @@ pub(crate) fn service_id(value: &str) -> Option<String> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cover {
     pub bytes: Vec<u8>,
-    /// `"jpg"`, `"png"`, `"gif"`, or `"webp"`. The magic bytes of the body decide it.
     pub extension: String,
     pub width: u32,
     pub height: u32,
@@ -164,12 +118,8 @@ pub struct Cover {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MetadataError {
-    /// A request failed, and the failure is not a fault of the network.
     #[error("network error: {0}")]
     Network(String),
-    /// A fault of the network stopped a request: the connection dropped or was too slow,
-    /// a name did not resolve, or a portal answered with a web page. `detail` is for
-    /// developers; the core gives the user the message of the fault.
     #[error("network error: {detail}")]
     Net { fault: NetFault, detail: String },
     #[error("HTTP status {0}")]
@@ -179,7 +129,6 @@ pub enum MetadataError {
 }
 
 impl MetadataError {
-    /// The fault of the network that stopped the fetch, if it was one.
     pub fn net_fault(&self) -> Option<NetFault> {
         match self {
             MetadataError::Net { fault, .. } => Some(*fault),
@@ -188,16 +137,10 @@ impl MetadataError {
     }
 }
 
-/// The failure of one source in [`fetch_each`]: of its lookup, or of a cover that it
-/// gave. The caller gives the words of the UI (`ryn-core`); the [`std::fmt::Display`]
-/// form is the line for developers that [`fetch_all`] gives.
 #[derive(Debug)]
 pub struct SourceError {
-    /// The id of the source, for example `"google"`.
     pub source: &'static str,
-    /// The name of the source, for example `"Google Books"`.
     pub name: &'static str,
-    /// `true` if the lookup of the source answered and only a cover of it failed.
     pub cover: bool,
     pub error: MetadataError,
 }
@@ -212,7 +155,6 @@ impl std::fmt::Display for SourceError {
     }
 }
 
-/// The error of a request that failed: a fault of the network keeps its kind.
 fn network(error: HttpError) -> MetadataError {
     match error {
         HttpError::Net { fault, detail } => MetadataError::Net { fault, detail },
@@ -220,8 +162,6 @@ fn network(error: HttpError) -> MetadataError {
     }
 }
 
-/// The error of an answer with status `status` outside 2xx. Status 511 (Network
-/// Authentication Required) is the answer of a portal.
 fn status_error(status: u16) -> MetadataError {
     match status {
         511 => portal(),
@@ -229,7 +169,6 @@ fn status_error(status: u16) -> MetadataError {
     }
 }
 
-/// The error of an answer of a portal of the network.
 fn portal() -> MetadataError {
     MetadataError::Net {
         fault: NetFault::Portal,
@@ -239,14 +178,10 @@ fn portal() -> MetadataError {
 }
 
 pub trait MetadataSource: Send + Sync {
-    /// The stable id of the source, for example `"openlibrary"`. [`FetchedMetadata::source`]
-    /// holds this value.
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
-    /// Looks up a book. `Ok(None)` means that the source does not know the book.
+    /// `Ok(None)`: the source does not know the book.
     fn fetch(&self, query: &LookupQuery) -> Result<Option<FetchedMetadata>, MetadataError>;
-    /// The same source, sending its requests through `http`. "Find better covers" sends
-    /// the requests of a run through a [`Paced`] client.
     fn with_http(&self, http: Arc<dyn HttpClient>) -> Arc<dyn MetadataSource>;
 }
 
@@ -256,39 +191,13 @@ pub struct Merged {
     pub page_count: Option<u32>,
     pub genres: Vec<String>,
     pub cover: Option<Cover>,
-    /// The identifiers that the sources found. For each key, the first source wins.
     pub identifiers: BTreeMap<String, String>,
-    /// The ids of the sources that returned metadata, in query order.
     pub sources_used: Vec<String>,
-    /// The id of the source of each value, by field: `description`, `pages`, `genres`,
-    /// `cover`, and `<scheme> identifier` (for example `isbn identifier`).
     pub field_sources: BTreeMap<String, String>,
 }
 
-/// Queries every source in order; first source with a value wins per field (sources are
-/// given in preference order: Open Library first, then Google Books); genres come from the
-/// first source that has any. A failing source is skipped, and its error recorded.
-///
-/// The cover: the fetch downloads one cover of each source, the first of its
-/// [`FetchedMetadata::cover_urls`] that gives an image that decodes and scales down to the
-/// cap ([`cap_cover`]). The tallest of these covers, by its height before the cap, wins;
-/// of two covers of the same height, the cover of the earlier source wins.
-///
-/// The errors are in query order. A source whose lookup fails gives one error. A source
-/// whose every cover URL fails gives one cover error, of its last URL. A source that could
-/// not get all its cover URLs ([`FetchedMetadata::cover_error`]) gives a cover error too.
-/// A source that does not know the
-/// book (`Ok(None)`) does not fail: it is neither in [`Merged::sources_used`] nor in the
-/// errors.
-///
-/// A fault of the network ([`MetadataError::net_fault`]) ends the fetch at once: the
-/// function returns that error, of a source or of a cover, and no half of the answer. The
-/// network that dropped one request fails the next ones too, and a caller must not change
-/// a book with the values of only some sources.
-///
-/// A later source gets the identifiers that earlier sources found, if `query` does not
-/// already have them. For example, Google Books searches by the ISBN that Open Library
-/// found, not by the title.
+/// A fault of the network ends the fetch with an error: a caller must not change a book with the
+/// values of only some sources.
 pub fn fetch_each(
     sources: &[Arc<dyn MetadataSource>],
     http: &dyn HttpClient,
@@ -302,7 +211,6 @@ pub fn fetch_each(
     for source in sources {
         match source.fetch(&query) {
             Ok(Some(metadata)) => {
-                // What a source answers is a text that the user sees.
                 let metadata = metadata.cleaned();
                 for (key, value) in &metadata.identifiers {
                     query
@@ -356,7 +264,7 @@ pub fn fetch_each(
         cover: true,
         error,
     };
-    // The height of each cover as it shows, before the cap, with the cover as stored.
+    // The height is the one before the cap.
     let mut tallest: Option<(u32, Cover, &str)> = None;
     for (id, name, metadata) in &found {
         let (id, name) = (*id, *name);
@@ -365,8 +273,7 @@ pub fn fetch_each(
         }
         let mut last_error = None;
         for url in &metadata.cover_urls {
-            // A cover counts only if it decodes: a header can claim a size that its data
-            // does not have, so the tallest header alone could win with no cover at all.
+            // Decode before the comparison: a header can claim a size that its data does not have.
             let stored = download_cover(http, url).and_then(|cover| {
                 let height = cover.height;
                 cap_cover(cover).map(|cover| (height, cover))
@@ -396,10 +303,6 @@ pub fn fetch_each(
     Ok((merged, errors))
 }
 
-/// [`fetch_each`], with each error as a line for developers, such as
-/// `"Open Library: HTTP status 500"` or `"Open Library cover: parse error: ..."`
-/// (`examples/cover_sizes.rs`). If every source fails, the function returns the error of
-/// the first source. A fault of the network returns its error, as [`fetch_each`] does.
 pub fn fetch_all(
     sources: &[Arc<dyn MetadataSource>],
     http: &dyn HttpClient,
@@ -418,26 +321,19 @@ pub fn fetch_all(
     Ok((merged, lines))
 }
 
-/// The longest side of a stored cover, in pixels. A fetched cover that is higher or wider
-/// is scaled down ([`cap_cover`]).
+/// The longest side of a stored cover, in pixels. A larger cover is scaled down.
 pub const MAX_COVER_SIDE: u32 = 1200;
 
-/// The longest side of a fetched cover that [`cap_cover`] decodes, in pixels. A longer side
-/// is refused before the decode. The largest cover image of the corpus
-/// is 2560 × 4093, and its largest image of any kind is 5000 × 1826.
+/// In pixels. A fetched cover with a longer side is refused before the decode. The largest cover of
+/// the corpus is 2560 × 4093.
 pub const MAX_SOURCE_SIDE: u32 = 10_000;
 
-/// The most bytes that a fetched cover may take when it decodes in full, by its header
-/// (`ryn_formats::raster::decoded_bytes`): 64 MiB, for example 4096 × 4096 pixels in RGBA.
-/// A cover over the cap that takes more decodes at a reduced size if its format allows it
-/// (a JPEG at 1/2, 1/4, or 1/8 of its size, a PNG row by row), and is refused otherwise
-/// ([`cap_cover`]). The largest cover of the corpus takes 42 MB.
+/// A cover that takes more memory decodes at a reduced size, or is refused. The largest cover of
+/// the corpus takes 42 MB.
 pub const MAX_DECODE_BYTES: u64 = 64 << 20;
 
 const CAP_QUALITY: u8 = 88;
 
-/// The orientation that the image asks for (EXIF), and its size as it shows: a quarter
-/// turn swaps the sides.
 fn orientation_and_size(bytes: &[u8]) -> Option<(image::metadata::Orientation, u32, u32)> {
     use image::ImageDecoder;
     use image::metadata::Orientation;
@@ -462,32 +358,11 @@ fn orientation_and_size(bytes: &[u8]) -> Option<(image::metadata::Orientation, u
     })
 }
 
-/// The size of an image as it shows, with its EXIF orientation: width and height.
 pub fn upright_size(bytes: &[u8]) -> Option<(u32, u32)> {
     orientation_and_size(bytes).map(|(_, width, height)| (width, height))
 }
 
-/// The cover as Readwyn stores it, by one rule for every fetch:
-///
-/// - A cover with a side over [`MAX_SOURCE_SIDE`], or with more pixels than
-///   `ryn_formats::MAX_COVER_PIXELS`, is refused by its header, before the decode. A JPEG
-///   with more than [`MAX_JPEG_SCANS`] scans is refused before the decode too.
-/// - Every cover decodes first: a cover whose data does not decode is refused, so the fetch
-///   takes the next cover. The decode is the checked decode of `ryn_formats::raster`. A
-///   cover inside the cap, or one that takes at most [`MAX_DECODE_BYTES`] by its header,
-///   decodes in full. A larger cover over the cap decodes at a reduced size near the size
-///   that it is stored at: a JPEG at 1/2, 1/4, or 1/8 of its size, a PNG row by row
-///   (`ryn_formats::raster::decode_within`). A larger cover of another format is refused.
-/// - A JPEG or PNG inside the cap, shown as stored, keeps its bytes up to the end of its
-///   image (the JPEG end marker, the PNG `IEND` chunk): bytes after it, for example a whole
-///   EPUB, never reach the library.
-/// - Another cover inside the cap (a GIF, a WebP, or a JPEG or PNG without a clean end)
-///   becomes a PNG, as a chosen cover does.
-/// - A cover over the cap is scaled down so that no side is longer than
-///   [`MAX_COVER_SIDE`], and stored as a JPEG. The aspect ratio stays. A transparent part
-///   of the image becomes white.
-/// - A cover with an EXIF turn is stored upright, as a JPEG: the app draws covers without
-///   the EXIF orientation.
+/// A cover with an EXIF turn is stored upright: the app draws covers without the EXIF orientation.
 pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
     use image::ImageFormat;
     use image::metadata::Orientation;
@@ -512,8 +387,6 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
     let format = raster::header(&cover.bytes).ok_or_else(undecodable)?.format;
     let upright = orientation == Orientation::NoTransforms;
     let inside = width.max(height) <= MAX_COVER_SIDE;
-    // The end of the image in the bytes, if the format has a clean end. Another format
-    // becomes a PNG below.
     let end = match image_end(&cover.bytes) {
         ImageEnd::TooManyScans => {
             return Err(MetadataError::Parse(format!(
@@ -526,7 +399,6 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
         }
         _ => None,
     };
-    // The size of the stored cover, as it shows.
     let (stored_width, stored_height) = if inside {
         (width, height)
     } else {
@@ -579,7 +451,6 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
         });
     }
     let (width, height) = (stored_width, stored_height);
-    // A reduced decode can give a picture of a few pixels less than the stored size.
     let small = if (decoded.width(), decoded.height()) == (width, height) {
         decoded.into_rgba8()
     } else {
@@ -606,13 +477,9 @@ pub fn cap_cover(cover: Cover) -> Result<Cover, MetadataError> {
     })
 }
 
-/// An HTTP client that sends at most one request per interval to Open Library
-/// (`openlibrary.org` and its subdomains, for example `covers.openlibrary.org`). The
-/// Covers API asks apps not to download in bulk. A request to another host does not
-/// wait.
+/// The Covers API asks apps not to download in bulk.
 pub struct Paced {
     inner: Arc<dyn HttpClient>,
-    /// The pace of the requests to Open Library.
     pace: ryn_http::Pace,
 }
 
@@ -624,7 +491,6 @@ impl Paced {
         }
     }
 
-    /// A client whose pace reads and waits with `clock` ([`ryn_http::PaceClock`]).
     pub fn with_clock(
         inner: Arc<dyn HttpClient>,
         interval: Duration,
@@ -656,14 +522,9 @@ impl HttpClient for Paced {
     }
 }
 
-/// The smallest body that [`download_cover`] accepts as a cover. Smaller bodies are
-/// placeholders or errors.
+/// A smaller body is a placeholder or an error, not a cover.
 pub const MIN_COVER_BYTES: usize = 1000;
 
-/// Downloads a cover image. The function rejects a body that is smaller than
-/// [`MIN_COVER_BYTES`] or that is not a JPEG, PNG, GIF, or WebP image with a size. A web
-/// page instead of the image is the answer of a portal of the network
-/// ([`NetFault::Portal`]).
 pub fn download_cover(http: &dyn HttpClient, url: &str) -> Result<Cover, MetadataError> {
     let response = send_get(http, url, cover_hosts(url))?;
     if !response.is_success() {
@@ -682,7 +543,6 @@ pub fn download_cover(http: &dyn HttpClient, url: &str) -> Result<Cover, Metadat
     // Not UI text: an error of a metadata source, for developers.
     let not_an_image = || MetadataError::Parse(format!("the body at {url} is not an image"));
     let extension = image_extension(&response.body).ok_or_else(not_an_image)?;
-    // The size as the cover shows: the tallest cover wins by it.
     let (width, height) = upright_size(&response.body).ok_or_else(not_an_image)?;
     Ok(Cover {
         bytes: response.body,
@@ -692,8 +552,6 @@ pub fn download_cover(http: &dyn HttpClient, url: &str) -> Result<Cover, Metadat
     })
 }
 
-/// The file extension that the magic bytes of `bytes` give, or `None` if `bytes` is not
-/// a JPEG, PNG, GIF, or WebP image.
 fn image_extension(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\xFF\xD8\xFF") {
         Some("jpg")
@@ -708,8 +566,6 @@ fn image_extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Sends a GET request for a source. Status 404 gives `Ok(None)`. Another status outside
-/// 2xx gives [`MetadataError::Status`].
 fn get_found(
     http: &dyn HttpClient,
     url: &str,
@@ -722,9 +578,6 @@ fn get_found(
     }
 }
 
-/// The answer as a bounded tree of the fields that the sources read (`json.rs`). A web page
-/// instead of the JSON is the answer of a portal of the network ([`NetFault::Portal`]), not
-/// an error of the source.
 fn parse_json(response: &ryn_http::Response) -> Result<serde_json::Value, MetadataError> {
     if response.is_web_page() {
         return Err(portal());
@@ -732,7 +585,6 @@ fn parse_json(response: &ryn_http::Response) -> Result<serde_json::Value, Metada
     json::parse(&response.body)
 }
 
-/// The trimmed string value of `value`, or `None` if `value` is not a non-empty string.
 fn non_empty_str(value: &serde_json::Value) -> Option<String> {
     value
         .as_str()
@@ -748,11 +600,6 @@ fn page_count(value: &serde_json::Value) -> Option<u32> {
         .and_then(|n| u32::try_from(n).ok())
 }
 
-/// Sends a GET request that names the app ([`user_agent`]). A redirect of the request goes
-/// only to the host of `url` and the hosts of `hosts` (`ryn_http::Redirects::Within`): an
-/// answer of a source comes from the source. A failed request becomes
-/// [`MetadataError::Net`] for a fault of the network, else [`MetadataError::Network`]. The
-/// caller checks the status.
 fn send_get(
     http: &dyn HttpClient,
     url: &str,
@@ -764,9 +611,7 @@ fn send_get(
     http.send(&request).map_err(network)
 }
 
-/// The hosts besides its own that a redirect of a cover at `url` may go to: Open Library
-/// keeps its covers on the hosts of archive.org, and Google Books on
-/// `books.googleusercontent.com`. Another cover host has none.
+/// Open Library redirects its covers to hosts of archive.org.
 fn cover_hosts(url: &str) -> &'static [&'static str] {
     if url.starts_with("https://covers.openlibrary.org/") {
         &[".archive.org"]

@@ -1,8 +1,3 @@
-//! The Google Books cover URL comes from the volumes response. A hostile response must not
-//! make the app send a GET request to the LAN or to loopback, or fetch the cover over plain
-//! HTTP: every request that `fetch_all` sends for a Google Books result goes over https to
-//! a Google host.
-
 use std::sync::Arc;
 
 use ryn_http::{FakeHttp, Method, Response};
@@ -29,8 +24,6 @@ fn is_google_https(url: &str) -> bool {
         || host.ends_with(".googleusercontent.com")
 }
 
-/// Runs `fetch_all` with only Google Books, where the volumes response gives `thumbnail`
-/// as the cover link. Returns the URLs of every request.
 fn requests_for_thumbnail(thumbnail: &str) -> Vec<String> {
     let body = serde_json::json!({
         "items": [{
@@ -44,7 +37,6 @@ fn requests_for_thumbnail(thumbnail: &str) -> Vec<String> {
     .to_string();
     let http = Arc::new(FakeHttp::new());
     http.on(Method::Get, VOLUMES_URL, Response::ok(body));
-    // An image body for any other URL, so that a request that goes out also succeeds.
     let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0];
     jpeg.resize(4096, 0);
     http.on(Method::Get, "HTTP://", Response::ok(jpeg.clone()));

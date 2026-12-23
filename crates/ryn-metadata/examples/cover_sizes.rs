@@ -1,13 +1,3 @@
-//! Measures the size of the covers that a fetch stores: the tallest cover of Open Library
-//! and Google Books, capped at `MAX_COVER_SIDE`.
-//!
-//! `cargo run --release -p ryn-metadata --example cover_sizes -- CORPUS` asks the sources
-//! about each title of `CORPUS/manifest.json`, with the title and the first author of the
-//! book file. CORPUS is the folder `corpus` of the private files:
-//! `"$(tools/private-files path)/corpus"`. It sends at most 1 request per second to any
-//! host, and names the app in the `User-Agent` header. `GOOGLE_BOOKS_API_KEY` is optional.
-//! It prints one line per book, then the mean and the median size of a stored cover.
-
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

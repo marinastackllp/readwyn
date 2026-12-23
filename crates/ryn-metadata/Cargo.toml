@@ -7,14 +7,10 @@ license.workspace = true
 
 [dependencies]
 image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
-# The check of an ISBN of an answer (`is_valid_isbn`, `normalize_isbn`).
 ryn-formats.workspace = true
 ryn-http.workspace = true
-# The genre table of Readwyn (`genre-terms.txt`): a subject of Open Library is a genre only
-# if the table knows it.
 ryn-library3d.workspace = true
 ryn-parse.workspace = true
-# The bounded read of a JSON answer (`json.rs`).
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
