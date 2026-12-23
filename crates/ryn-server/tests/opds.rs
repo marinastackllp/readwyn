@@ -758,6 +758,49 @@ fn a_server_with_more_libraries_lists_them_at_the_root() {
     assert_eq!(comics.title, "Comics");
 }
 
+fn make_unreadable(env: &Env, library: &ryn_api::LibraryInfo) {
+    std::fs::write(
+        library.data_folder.join("library.json"),
+        r#"{"format":9999}"#,
+    )
+    .unwrap();
+    env.core().close_all();
+    assert!(
+        env.core()
+            .catalogue_count(&library.id, &ryn_api::Filter::default())
+            .is_err()
+    );
+}
+
+#[test]
+fn a_library_that_does_not_open_keeps_the_other_libraries_in_the_catalogue() {
+    let env = env();
+    env.add(&spec("Emma", "Jane Austen"));
+    let comics = env.core().create_library("Comics").unwrap();
+    make_unreadable(&env, &comics);
+    let new = env.server.add_reader_app("Boox", false).unwrap();
+    let auth = (new.app.user.as_str(), new.password.as_str());
+    let root = check_feed(&get(env.address(), "/opds", auth), NAVIGATION);
+    assert_eq!(root.titles(), ["My library", "Comics"]);
+    assert_eq!(root.entry("My library").content, "1 book");
+    assert_eq!(root.entry("Comics").content, "");
+    let library = follow(&env, auth, root.entry("My library").link("subsection"));
+    let all = follow(&env, auth, library.entry("All books").link("subsection"));
+    assert_eq!(all.titles(), ["Emma"]);
+}
+
+#[test]
+fn a_catalogue_whose_libraries_all_do_not_open_is_an_error_and_not_a_list() {
+    let env = env();
+    env.core().create_library("Comics").unwrap();
+    for library in env.core().libraries().unwrap() {
+        make_unreadable(&env, &library);
+    }
+    let new = env.server.add_reader_app("Boox", false).unwrap();
+    let auth = (new.app.user.as_str(), new.password.as_str());
+    assert_eq!(get(env.address(), "/opds", auth).status, 500);
+}
+
 #[test]
 fn the_catalogue_listens_only_while_both_settings_are_on() {
     let env = env();
