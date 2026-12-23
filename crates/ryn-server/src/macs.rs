@@ -404,25 +404,23 @@ impl Macs {
             return Asked::Full;
         }
         let again = self.requests.iter().any(|r| r.id == id);
-        self.requests.retain(|r| r.id != id);
         let from_address = self
             .requests
             .iter()
-            .filter(|r| r.address == address)
+            .filter(|r| r.id != id && r.address == address)
             .count();
-        if from_address >= MAX_REQUESTS_PER_ADDRESS
-            && let Some(oldest) = self.requests.iter().position(|r| r.address == address)
-        {
-            self.requests.remove(oldest);
-        }
-        let has_request = self.requests.iter().any(|r| r.address == address);
-        let places = if has_request {
+        let replaces = from_address >= MAX_REQUESTS_PER_ADDRESS;
+        let places = if from_address > 0 {
             MAX_REQUESTS - 1
         } else {
             MAX_REQUESTS
         };
-        if !again && self.requests.len() >= places {
+        if !again && !replaces && self.requests.len() >= places {
             return Asked::Full;
+        }
+        self.requests.retain(|r| r.id != id);
+        if replaces && let Some(oldest) = self.requests.iter().position(|r| r.address == address) {
+            self.requests.remove(oldest);
         }
         self.denied.remove(id);
         if self.asks == 0 {

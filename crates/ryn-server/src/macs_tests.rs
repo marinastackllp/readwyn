@@ -302,6 +302,25 @@ fn requests_to_pair_are_limited() {
 }
 
 #[test]
+fn a_request_of_a_full_address_replaces_its_oldest_one_also_if_every_place_is_taken() {
+    let (_dir, mut macs) = macs();
+    let key = HybridKey::generate().public();
+    let mut ask = |id: &str, address: &str, ms| macs.ask(id, "X", address, &key, "1", at(ms));
+    for i in 0..MAX_REQUESTS_PER_ADDRESS {
+        assert_eq!(ask(&format!("x{i}"), "10.0.0.1", 0), Asked::Waits);
+    }
+    for i in MAX_REQUESTS_PER_ADDRESS..MAX_REQUESTS {
+        let address = format!("10.0.1.{i}");
+        assert_eq!(ask(&format!("y{i}"), &address, 1), Asked::Waits);
+    }
+    assert_eq!(ask("new", "10.0.0.1", 2), Asked::Waits);
+    assert_eq!(macs.status("new", at(3)), MacStatus::Waiting);
+    assert_eq!(macs.status("x0", at(3)), MacStatus::Unknown);
+    assert_eq!(macs.status("x1", at(3)), MacStatus::Waiting);
+    assert_eq!(macs.request_count(at(3)), MAX_REQUESTS as u32);
+}
+
+#[test]
 fn the_last_place_is_for_an_address_without_a_request() {
     let (_dir, mut macs) = macs();
     let key = HybridKey::generate().public();
