@@ -2,7 +2,10 @@
 //! ([`SettingsState`]), and the lines that its rows show. Each free function is pure. The
 //! backend decides; these functions only word what it gives.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::server::size_label;
@@ -1152,6 +1155,14 @@ pub enum TickLoad {
     Language,
 }
 
+/// A load that runs ([`SettingsState::begin_load`]).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunningLoad {
+    /// The work began to read: a change after this is perhaps not in its reply.
+    reads: Arc<AtomicBool>,
+    stale: bool,
+}
+
 /// The state of the Settings window that every front end shares.
 #[derive(Debug, Clone)]
 pub struct SettingsState {
@@ -1224,8 +1235,8 @@ pub struct SettingsState {
     pub choosing_another: bool,
     /// The port that the port field shows, so a reload does not overwrite a typed port.
     pub port_shown: Option<u16>,
-    /// The polls that run now: a poll does not start again before it ends.
-    pub polls: HashSet<&'static str>,
+    /// The loads that run now ([`SettingsState::begin_load`]).
+    pub(crate) loads: HashMap<&'static str, RunningLoad>,
     pub ticks: u64,
 }
 
@@ -1276,13 +1287,43 @@ impl Default for SettingsState {
             message: None,
             choosing_another: false,
             port_shown: None,
-            polls: HashSet::new(),
+            loads: HashMap::new(),
             ticks: 0,
         }
     }
 }
 
 impl SettingsState {
+    /// Starts the load `name`, and gives the mark that its work sets before it reads. `None`
+    /// while the load runs: a load that a change asked (`after_change`) runs after it if it
+    /// reads already, and a load of a poll waits for the next poll. Else a load that takes
+    /// longer than the time between two polls would never show its reply.
+    pub fn begin_load(
+        &mut self,
+        name: &'static str,
+        after_change: bool,
+    ) -> Option<Arc<AtomicBool>> {
+        match self.loads.entry(name) {
+            Entry::Vacant(load) => Some(load.insert(RunningLoad::default()).reads.clone()),
+            Entry::Occupied(mut load) => {
+                let load = load.get_mut();
+                load.stale |= after_change && load.reads.load(Ordering::SeqCst);
+                None
+            }
+        }
+    }
+
+    /// True while the load `name` runs.
+    pub fn load_runs(&self, name: &'static str) -> bool {
+        self.loads.contains_key(name)
+    }
+
+    /// Ends the load `name`. True if its reply is stale: the front end leaves the reply out
+    /// and starts the load again.
+    pub fn end_load(&mut self, name: &'static str) -> bool {
+        self.loads.remove(name).is_some_and(|load| load.stale)
+    }
+
     /// The tab that the window shows for a wanted `tab`: a tab that the level hides gives
     /// way to Other devices.
     pub fn shown_tab(&self, tab: Tab) -> Tab {

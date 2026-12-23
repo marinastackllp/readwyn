@@ -862,7 +862,7 @@ impl SettingsWindow {
 
     pub(super) fn load_libraries(&mut self, cx: &mut Context<Self>) {
         self.call(
-            Some("libraries"),
+            Some(("libraries", Self::load_libraries)),
             cx,
             settings_actions::load_libraries,
             |view, reply, _| view.state.apply_libraries(reply),
@@ -876,12 +876,12 @@ impl SettingsWindow {
             return;
         }
         self.call(
-            Some("libraries-version"),
+            Some(("libraries-version", Self::check_libraries)),
             cx,
             |backend| Ok(settings_actions::load_libraries_version(backend)),
             |view, version, cx| {
                 if view.state.libraries_changed(version) {
-                    view.load_libraries(cx);
+                    view.poll_load(Self::load_libraries, cx);
                 }
             },
         );
