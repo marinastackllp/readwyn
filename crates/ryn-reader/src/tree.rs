@@ -720,14 +720,14 @@ impl<'a> Builder<'a> {
                 || declarations.invisible == Some(true))
                 && !note)
             || ryn_formats::hidden_by_markup(name, attrs, in_math);
-        let table_part = self.table_depth == 1 && TABLE_PARTS.contains(&name);
+        let in_table_part = self.table_depth > 0 && TABLE_PARTS.contains(&name);
+        let table_part = in_table_part && self.table_depth == 1;
         let starts_math = name == "math" && !in_math && !hidden;
         let display_math = starts_math
             && attribute(attrs, "display").is_some_and(|d| d.eq_ignore_ascii_case("block"));
-        let keeps_layout = table_part
+        let keeps_layout = in_table_part
             || display_math
             || in_math
-            || self.table_depth > 0 && TABLE_PARTS.contains(&name)
             || matches!(
                 name,
                 "html"
@@ -747,7 +747,7 @@ impl<'a> Builder<'a> {
         let block = match declarations.display {
             Some(Display::Block | Display::InlineBlock) if !keeps_layout => true,
             Some(Display::Inline) if !keeps_layout => false,
-            _ => BLOCK_TAGS.contains(&name) || table_part || display_math,
+            _ => BLOCK_TAGS.contains(&name) || in_table_part || display_math,
         };
         let lang = attribute(attrs, "xml:lang")
             .or_else(|| attribute(attrs, "lang"))
@@ -900,6 +900,9 @@ impl<'a> Builder<'a> {
         }
         if let Some(hyphens) = declarations.hyphens {
             run.no_hyphenation = !hyphens;
+        }
+        if in_table_part && !table_part {
+            declarations.padding_top = None;
         }
         if block {
             let base = if declarations.font_root == Some(true) {

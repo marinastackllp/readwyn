@@ -275,3 +275,56 @@ fn a_decorative_image_keeps_its_empty_description() {
         .collect();
     assert_eq!(alts, [Some("A hall"), Some(""), None]);
 }
+
+#[test]
+fn the_cells_of_a_table_in_a_cell_are_separate_texts() {
+    let built = chapter(
+        "<html><head><style>td { padding: 0.25em }</style></head><body><p>Before</p>\
+         <table><tr><td>Costs<table><tbody><tr><th>Price</th><td>10</td></tr>\
+         <tr><td>Tax</td><td>2</td></tr></tbody></table>Paid</td><td>Next</td></tr></table>\
+         </body></html>",
+    );
+    let RenderBlock::Table { rows, .. } = &built.blocks[1] else {
+        panic!("a table: {:?}", built.blocks);
+    };
+    let cells: Vec<Vec<String>> = rows[0]
+        .iter()
+        .map(|cell| {
+            cell.iter()
+                .map(|block| {
+                    block
+                        .inlines
+                        .iter()
+                        .map(|i| match i {
+                            Inline::Text(run) => run.text.as_str(),
+                            Inline::LineBreak => "|",
+                        })
+                        .collect()
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        cells,
+        [
+            vec!["Costs", "Price", "10", "Tax", "2", "Paid"],
+            vec!["Next"]
+        ]
+    );
+    assert_eq!(texts(&built.blocks)[0].space_after, 0.6);
+}
+
+#[test]
+fn the_padding_of_empty_cells_of_a_table_in_a_cell_does_not_add_up() {
+    let space = |cells: &str| {
+        let built = chapter(&format!(
+            "<html><head><style>td {{ padding: 0.25em }} p {{ margin: 0 }}</style></head><body>\
+             <table><tr><td>A<table><tr>{cells}</tr></table></td></tr></table><p>Two.</p>\
+             </body></html>"
+        ));
+        let texts = texts(&built.blocks);
+        texts.last().expect("a block").space_before
+    };
+    assert_eq!(space(&"<td></td>".repeat(4)), space("<td></td>"));
+}
