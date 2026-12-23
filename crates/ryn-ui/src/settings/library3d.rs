@@ -272,9 +272,14 @@ impl SettingsWindow {
                 list_row(t, index == 0)
                     .child(logo)
                     .child(
-                        row_text()
-                            .child(library.name.clone())
-                            .child(ui::sm(t).tnum().child(state::tier_line(&stored, books))),
+                        row_text().child(library.name.clone()).child(
+                            match self.state.stats_unread.get(&library.id) {
+                                Some(message) => ui::sm(t)
+                                    .text_color(c(t.colors.negative))
+                                    .child(message.clone()),
+                                None => ui::sm(t).tnum().child(state::tier_line(&stored, books)),
+                            },
+                        ),
                     )
                     .child(anchor(button, menu, 32.)),
             );

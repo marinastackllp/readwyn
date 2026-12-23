@@ -18,6 +18,9 @@ use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
 pub struct LibrariesReply {
     pub libraries: Vec<LibraryInfo>,
     pub stats: HashMap<LibraryId, LibraryStats>,
+    /// The message of each library whose figures do not read, for example a library that a
+    /// newer version of the app made.
+    pub stats_unread: HashMap<LibraryId, String>,
     pub jobs: Vec<Job>,
     /// The command-line program of this app on a Mac (Settings › Libraries › Command line).
     pub command_line: Option<ryn_api::CommandLine>,
@@ -87,19 +90,27 @@ pub fn load_reader_fonts(backend: &dyn Backend) -> ApiResult<Vec<AddedFont>> {
     backend.reader_fonts()
 }
 
-/// Reads the libraries with their figures and the jobs. A library without figures stays
-/// out of `stats`.
+/// Reads the libraries with their figures and the jobs.
 pub fn load_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
     // The version comes first: a change after it gives another version at the next check.
     let version = load_libraries_version(backend);
     let libraries = backend.libraries()?;
-    let stats = libraries
-        .iter()
-        .filter_map(|l| Some((l.id.clone(), backend.library_stats(&l.id).ok()?)))
-        .collect::<HashMap<_, _>>();
+    let mut stats = HashMap::new();
+    let mut stats_unread = HashMap::new();
+    for LibraryInfo { id, .. } in &libraries {
+        match backend.library_stats(id) {
+            Ok(figures) => {
+                stats.insert(id.clone(), figures);
+            }
+            Err(error) => {
+                stats_unread.insert(id.clone(), error.message);
+            }
+        }
+    }
     Ok(LibrariesReply {
         libraries,
         stats,
+        stats_unread,
         jobs: backend.jobs().unwrap_or_default(),
         // The group is a help, not a part of the libraries: an error hides it.
         command_line: backend.command_line().unwrap_or_default(),

@@ -1199,6 +1199,9 @@ pub struct SettingsState {
     /// The version of the list that `libraries` holds.
     pub(crate) libraries_version: Option<u64>,
     pub stats: HashMap<LibraryId, LibraryStats>,
+    /// The message of each library whose figures do not read: its row shows it in place of
+    /// the figures (`SettingsLibrariesUnread.dc.html`).
+    pub stats_unread: HashMap<LibraryId, String>,
     pub jobs: Vec<Job>,
     pub services: Vec<ServiceInfo>,
     /// Settings › Libraries › Command line, on a Mac.
@@ -1261,6 +1264,7 @@ impl Default for SettingsState {
             unread_libraries: Vec::new(),
             libraries_version: None,
             stats: HashMap::new(),
+            stats_unread: HashMap::new(),
             jobs: Vec::new(),
             services: Vec::new(),
             command_line: Default::default(),
@@ -1480,6 +1484,7 @@ impl SettingsState {
         self.unread_libraries = reply.unread;
         self.libraries_version = reply.version;
         self.stats = reply.stats;
+        self.stats_unread = reply.stats_unread;
         self.jobs = reply.jobs;
         self.command_line.apply(reply.command_line);
         self.command_line
