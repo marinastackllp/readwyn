@@ -108,10 +108,11 @@ impl EmbeddedMetadata {
             // Last" (`ryn_parse::names`).
             authors: ryn_parse::names::shown_authors(list(self.authors)),
             // A language that is no language code is left out: the writers put it into
-            // attributes and MOBI records (`meta::is_language_code`).
+            // attributes and MOBI records (`meta::is_language_code`). `und` is no language.
             languages: list(self.languages)
                 .into_iter()
                 .filter(|language| meta::is_language_code(language))
+                .filter(|language| !ryn_api::language_code::is_unknown(language))
                 .collect(),
             identifiers: self
                 .identifiers

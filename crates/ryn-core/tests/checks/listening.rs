@@ -60,19 +60,23 @@ fn english(env: &Env) -> ryn_api::SpeakLanguage {
 }
 
 fn request(env: &Env, lib: &ryn_api::LibraryId) -> ListenRequest {
-    let book = env.core.open_reader(lib, PIRANESI).unwrap();
+    request_of(env, lib, PIRANESI)
+}
+
+fn request_of(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> ListenRequest {
+    let opened = env.core.open_reader(lib, book).unwrap();
     ListenRequest {
         source: ListenSource::Book {
             library: lib.clone(),
-            book: PIRANESI,
+            book,
         },
         from: ReadingPosition {
-            chapter: book.chapters[0].clone(),
+            chapter: opened.chapters[0].clone(),
             offset: 0,
         },
         word: false,
-        chapters: book.chapters,
-        language: book.language,
+        chapters: opened.chapters,
+        language: opened.language,
     }
 }
 
@@ -112,6 +116,23 @@ fn without_a_voice_the_row_and_the_reader_offer_the_natural_download() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn a_book_whose_file_does_not_know_its_language_reads_aloud_as_a_book_without_one() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = "und".to_owned();
+    let file = env.file("harbour.epub", &ryn_fixtures::books::epub(&spec));
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let row = env.core.book(&lib, book).unwrap().row;
+    let started = env.core.listen(&request_of(&env, &lib, book)).unwrap();
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert!(matches!(started, ListenStart::Started(_)), "{started:?}");
+    assert_eq!(row.languages, Vec::<String>::new());
 }
 
 #[test]
