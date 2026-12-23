@@ -1098,7 +1098,9 @@ impl BookPlanner<'_> {
         // reading data when it is opened again on the device.
         if self.direction == SyncDirection::FromDevice
             && self.skip_finished
-            && state.percent_read.is_some_and(|p| p >= 100.0)
+            && state
+                .percent_read
+                .map_or(state.status == Some(ReadingStatus::Read), |p| p >= 100.0)
         {
             changes.retain(|c| {
                 !matches!(

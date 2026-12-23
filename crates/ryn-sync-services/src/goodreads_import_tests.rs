@@ -341,6 +341,36 @@ fn a_read_book_without_a_date_read_gets_a_finish_without_a_day() {
 }
 
 #[test]
+fn a_read_without_a_day_leaves_the_day_of_the_progress() {
+    let progress = |state: &ReadingState| -> Vec<(f32, Timestamp)> {
+        let found = found(state, read_with(16, "Fine."));
+        import_events(
+            &found,
+            &[ServiceField::Status],
+            state,
+            SCHEME,
+            SCHEME,
+            NOW,
+            &Fixed(0),
+        )
+        .unwrap()
+        .iter()
+        .filter_map(|e| match e {
+            Event::ProgressRecorded { percent, at, .. } => Some((*percent, *at)),
+            _ => None,
+        })
+        .collect()
+    };
+    assert_eq!(progress(&ReadingState::default()), []);
+    let begun = ReadingState {
+        percent_read: Some(42.0),
+        progress_at: Some(MARCH_7),
+        ..ReadingState::default()
+    };
+    assert_eq!(progress(&begun), [(100.0, MARCH_7)]);
+}
+
+#[test]
 fn a_date_read_finishes_the_read_on_its_day() {
     let state = ReadingState::default();
     let mut export = read_with(16, "Fine.");

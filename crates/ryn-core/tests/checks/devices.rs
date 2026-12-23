@@ -445,6 +445,57 @@ fn each_device_has_its_options_and_the_mac_has_a_connect_action() {
 }
 
 #[test]
+fn a_read_book_without_progress_that_is_opened_again_on_the_device_stays_finished() {
+    let env = Env::new();
+    let lib = env.imported();
+    let piranesi = BookId(7);
+    env.core.set_status(&lib, piranesi, None).unwrap();
+    // Goodreads gives no date read, so the book gets the status without a progress.
+    let export = "Book Id,Title,Author,Additional Authors,ISBN,ISBN13,My Rating,Date Read,\
+                  Bookshelves,Exclusive Shelf,My Review,Spoiler\n\
+                  50202953,Piranesi,Susanna Clarke,,,,5.0,,,read,,\n";
+    let changes = env
+        .core
+        .preview_goodreads_import(&lib, export)
+        .unwrap()
+        .changes;
+    env.core.import_goodreads(&lib, export, &changes).unwrap();
+    let mut book = KoboBook::new(
+        "Books/Susanna Clarke - Piranesi.epub",
+        "Piranesi",
+        "Susanna Clarke",
+    );
+    book.read_status = 1;
+    book.percent_read = 5;
+    book.date_last_read = Some("2026-01-01T10:00:00Z".into());
+    write_device(&env.kobo(), &[book]);
+    let reading_rows = |skip_finished_when_reopened| {
+        let options = ryn_api::DeviceOptions {
+            skip_finished_when_reopened,
+            ..env.core.device_options().unwrap()
+        };
+        env.core
+            .preview_device_sync_with(&lib, &env.kobo(), SyncDirection::FromDevice, &options)
+            .unwrap()
+            .rows
+            .iter()
+            .filter(|r| {
+                r.book == piranesi
+                    && matches!(
+                        r.item,
+                        SyncItem::Field {
+                            field: SyncField::Status | SyncField::Progress,
+                            ..
+                        }
+                    )
+            })
+            .count()
+    };
+    assert_eq!(reading_rows(false), 2);
+    assert_eq!(reading_rows(true), 0);
+}
+
+#[test]
 fn the_book_file_on_the_device_can_be_removed() {
     let env = Env::new();
     let lib = env.imported();
