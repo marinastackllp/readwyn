@@ -1,8 +1,8 @@
 //! The sheets, the buttons, and the alerts in Tamil: the faults V14 to V18 of the third
-//! review (`docs/ui/text.md`, "The check of the screens in each language"). A Tamil text is
-//! longer than English: each screen changes its layout, not the text. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
-//! Each test sets Tamil at its start: the call is a no-op after the first.
+//! review. A Tamil text is longer than English: each screen changes its layout, not the
+//! text. The language of a process is set once, before its first text, so these tests
+//! have a binary of their own. Each test sets Tamil at its start: the call is a no-op
+//! after the first.
 //!
 //! The text of these tests is 0.6 em a letter, and each letter and vowel sign of Tamil
 //! counts: a Tamil text is wider here than with a real face.

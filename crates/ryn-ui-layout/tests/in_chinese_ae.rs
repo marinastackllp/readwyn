@@ -1,8 +1,7 @@
 //! The review of added books in Simplified Chinese, the fault AE2 of the fourth review of
-//! the other languages (`docs/ui/text.md`, "The check of the screens in each language").
-//! The language of a process is set once, before its first text, so these tests have a
-//! binary of their own. Each test sets Simplified Chinese at its start: the call is a no-op
-//! after the first.
+//! the other languages. The language of a process is set once, before its first text, so
+//! these tests have a binary of their own. Each test sets Simplified Chinese at its
+//! start: the call is a no-op after the first.
 
 mod common;
 

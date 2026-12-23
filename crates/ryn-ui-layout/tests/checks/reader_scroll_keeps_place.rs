@@ -1,6 +1,6 @@
-//! The way back in the view Scroll (`docs/reading/search.md`, "Behavior"): a match or a row
-//! of the contents puts its line at the top of the view, so each move of the column keeps
-//! the place before it, also if the page of the line shows in part already.
+//! The way back in the view Scroll: a match or a row of the contents puts its line at the
+//! top of the view, so each move of the column keeps the place before it, also if the page
+//! of the line shows in part already.
 
 use std::sync::Mutex;
 

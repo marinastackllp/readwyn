@@ -1377,8 +1377,7 @@ pub fn open(
     width: f32,
     height: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    // The 3D library draws no scene: its parts show the same with a GPU and without one
-    // (`docs/library/3d.md`, "When the 3D library cannot open").
+    // The 3D library draws no scene: its parts show the same with a GPU and without one.
     ryn_ui::library3d::draw_no_scene();
     cx.update(|cx| {
         ryn_ui::install(cx);
@@ -1424,8 +1423,7 @@ pub fn swipe(vcx: &mut VisualTestContext, dy: f32) {
 /// How many window controls (Minimize, Maximize, Close) the last frame drew. The test
 /// window of GPUI has server decorations on Linux and macOS: it draws none there. On
 /// Windows it draws the three caption buttons, and each is a Tab stop after the controls
-/// of the top bar (`docs/ui/accessibility.md`, `docs/platforms/windows.md`, "Windows"). A test that
-/// counts the Tab presses over a top bar adds this number.
+/// of the top bar. A test that counts the Tab presses over a top bar adds this number.
 pub fn window_controls_drawn(vcx: &mut VisualTestContext) -> usize {
     ["window-minimize", "window-maximize", "window-close"]
         .into_iter()

@@ -13,6 +13,7 @@
 //! there than in Noto Sans Tamil, so a test can pass without its fix. A fault that only the
 //! real font shows (a wrong weight, a glyph, the height of the lines, the form of a mark, a
 //! line break of Japanese, Chinese, or Korean) needs a capture in the language
-//! (`tools/readwyn-linux box capture --language ta`, `docs/platforms/vm-linux.md`).
+//! (`tools/readwyn-linux box capture --language ta`; `docs/information/text.md`,
+//! "Check the screens of a language").
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]

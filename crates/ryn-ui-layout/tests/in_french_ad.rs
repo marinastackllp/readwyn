@@ -1,8 +1,7 @@
-//! The merge sheet in French: the fault AD1 of the third review of the other languages
-//! (`docs/ui/text.md`, "The check of the screens in each language"). A French text is
-//! longer than English: each screen changes its layout, not the text. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
-//! Each test sets French at its start: the call is a no-op after the first.
+//! The merge sheet in French: the fault AD1 of the third review of the other languages. A
+//! French text is longer than English: each screen changes its layout, not the text. The
+//! language of a process is set once, before its first text, so these tests have a binary
+//! of their own. Each test sets French at its start: the call is a no-op after the first.
 //!
 //! The text of these tests is 0.6 em a letter.
 

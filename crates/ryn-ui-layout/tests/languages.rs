@@ -47,7 +47,7 @@ fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
     let welcome = vcx.debug_bounds("welcome").expect("the first run");
     let offer = vcx.debug_bounds("language-offer").expect("the offer");
     // The offer is the first part of the column of the welcome page, not the offer of an
-    // earlier frame of the grid (`docs/ui/gpui.md`, "Stale debug bounds").
+    // earlier frame of the grid (`docs/information/interface.md`, "Write a layout test").
     assert!(
         offer.left() >= welcome.left()
             && offer.right() <= welcome.right()

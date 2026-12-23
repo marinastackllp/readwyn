@@ -53,8 +53,7 @@ fn a_shape_is_kept_while_it_is_used_and_goes_after_three_preparations_without_us
 /// A turn to the next spread lays out the pages up to the spread after it
 /// (`spread_need`). The preparation between frames lays them out first, so the first
 /// frame of the turn paginates nothing. It starts `PREPARE_DELAY` after the frame that
-/// asked for it: the frame that shows a new spread does not wait for it (`docs/reading/reader.md`,
-/// "The shapes of the pages").
+/// asked for it: the frame that shows a new spread does not wait for it.
 #[test]
 fn the_preparation_lays_out_the_pages_that_a_turn_to_the_next_spread_needs() {
     let mut cx = TestAppContext::single();
@@ -85,9 +84,8 @@ fn the_preparation_lays_out_the_pages_that_a_turn_to_the_next_spread_needs() {
 
 /// A spread at the end of a chapter: the next spread is in the next chapter. The
 /// preparation asks for that chapter, and lays it out when it arrives, so the first frame
-/// of the turn into it paginates nothing (`docs/reading/reader.md`, "The shapes of the
-/// pages"). The counting of the pages starts at chapter 0: it reaches chapter 301 much
-/// later.
+/// of the turn into it paginates nothing. The counting of the pages starts at
+/// chapter 0: it reaches chapter 301 much later.
 #[test]
 fn the_preparation_lays_out_the_next_chapter_at_the_end_of_a_chapter() {
     let mut cx = TestAppContext::single();

@@ -1,8 +1,7 @@
 //! Edit details and the guest card in Japanese, the faults AC1 and AC3 of the second review
-//! of the other languages (`docs/ui/text.md`, "The check of the screens in each language").
-//! The language of a process is set once, before its first text, so these tests have a
-//! binary of their own. Each test sets Japanese at its start: the call is a no-op after the
-//! first.
+//! of the other languages. The language of a process is set once, before its first text,
+//! so these tests have a binary of their own. Each test sets Japanese at its start: the
+//! call is a no-op after the first.
 
 mod common;
 

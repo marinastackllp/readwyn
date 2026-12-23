@@ -1,7 +1,7 @@
 //! The reader, the Notebook, the stats, and the language chips in Tamil, round 3 of the
-//! review (`docs/ui/text.md`, "The check of the screens in each language"): a Tamil text is
-//! longer than English, and each screen changes its layout to hold it. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
+//! review: a Tamil text is longer than English, and each screen changes its layout to
+//! hold it. The language of a process is set once, before its first text, so these tests
+//! have a binary of their own.
 //!
 //! The text of these tests is 0.6 em a character (`common::FAKE_TEXT_EXCESS`): a Tamil
 //! word of many characters is wide here as it is wide on the screen.

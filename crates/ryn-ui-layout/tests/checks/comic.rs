@@ -1,4 +1,4 @@
-//! The page reader of a comic (`docs/reading/comics.md`): where the pages go, the turn of the
+//! The page reader of a comic: where the pages go, the turn of the
 //! pages in the reading direction, the placeholder of a corrupt page, and the place that
 //! it stores.
 //!
@@ -152,7 +152,7 @@ fn a_wide_page_shows_alone_and_the_last_page_is_the_end(cx: &mut TestAppContext)
     }
     let wide = drawn(vcx, 5).expect("the spread shows");
     // Debug bounds can stay from an earlier frame: the view state proves that the
-    // spread shows alone (`docs/ui/gpui.md`, "Stale debug bounds").
+    // spread shows alone.
     assert_eq!(
         update_comic(&view, vcx, |c, w, _| c.spread(f(w.viewport_size().width))),
         Some(ryn_view::comic::layout::Spread { first: 5, last: 5 })

@@ -1,7 +1,6 @@
 //! The toolbar of the library and its row of controls: the line after an add beside the
-//! controls (`LibraryAdded.dc.html`), a click on a control over the open Filter panel
-//! (`docs/ui/components.md`, "The panels of the toolbar"), and the arrow of "Add books"
-//! with its menu (`LibraryAddMenu.dc.html`).
+//! controls (`LibraryAdded.dc.html`), a click on a control over the open Filter panel, and
+//! the arrow of "Add books" with its menu (`LibraryAddMenu.dc.html`).
 
 use crate::common;
 

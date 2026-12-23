@@ -1,8 +1,7 @@
-//! Settings › Libraries in German, the fault Y7 of the review of German (`docs/ui/text.md`,
-//! "The check of the screens in each language"): "· jetzt geöffnet" after the name of the
-//! open library wraps under the name, and its line started with the separator dot. The dot
-//! stays on the line of the name (`docs/ui/text.md`, "Line breaks"). The language of a
-//! process is set once, before its first text, so this test has a binary of its own.
+//! Settings › Libraries in German, the fault Y7 of the review of German: "· jetzt
+//! geöffnet" after the name of the open library wraps under the name, and its line
+//! started with the separator dot. The dot stays on the line of the name. The language of
+//! a process is set once, before its first text, so this test has a binary of its own.
 
 mod common;
 

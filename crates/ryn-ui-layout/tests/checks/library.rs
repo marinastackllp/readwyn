@@ -99,7 +99,7 @@ fn the_view_buttons_are_36_px_wide_as_the_seg_items_of_the_boards() {
     let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     let mut buttons = vec![bounds(vcx, "layout-grid"), bounds(vcx, "layout-list")];
-    // Linux has no 3D library and no button for it (`docs/platforms/linux.md`).
+    // A system without the 3D library (`library3d::AVAILABLE`) has no button for it.
     if let Some(enter) = vcx.debug_bounds("enter-library-3d") {
         buttons.push(enter);
     }

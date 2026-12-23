@@ -1,8 +1,8 @@
-//! The name of a page colour in Japanese: the fault W14 of the Windows captures
-//! (`docs/ui/text.md`, "The check of the screens in each language"). The fonts of Windows
-//! have other widths than the fonts of Linux, so the test takes the widths of each. The
-//! language of a process is set once, before its first text, so these tests have a binary
-//! of their own. Each test sets Japanese at its start: the call is a no-op after the first.
+//! The name of a page colour in Japanese: the fault W14 of the Windows captures. The
+//! fonts of Windows have other widths than the fonts of Linux, so the test takes the
+//! widths of each. The language of a process is set once, before its first text, so these
+//! tests have a binary of their own. Each test sets Japanese at its start: the call is a
+//! no-op after the first.
 
 use ryn_text::text;
 

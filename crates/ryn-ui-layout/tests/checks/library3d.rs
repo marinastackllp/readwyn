@@ -656,8 +656,8 @@ fn pump(
 
 /// "Read" opens the reader at once, in the background, while the user carries the book to
 /// the table: the window lays out the spread that the reader shows first and paints its
-/// pages for the open book (`docs/library/3d.md`, "Reading at a table"). The reader that
-/// then shows is that reader, on that spread: the book opens once.
+/// pages for the open book. The reader that then shows is that reader, on that
+/// spread: the book opens once.
 #[test]
 fn read_prepares_the_reader_and_the_open_book_shows_its_first_spread() {
     let fake = fake();

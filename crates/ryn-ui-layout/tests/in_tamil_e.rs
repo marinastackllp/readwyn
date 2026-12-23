@@ -1,7 +1,6 @@
-//! The texts of group E of the Tamil review (`docs/ui/text.md`, "The check of the screens
-//! in each language"): words that the code wrote in English. The language of a process is
-//! set once, before its first text, so these tests have a binary of their own. Each test
-//! sets Tamil at its start: the call is a no-op after the first.
+//! The texts of group E of the Tamil review: words that the code wrote in English. The
+//! language of a process is set once, before its first text, so these tests have a binary
+//! of their own. Each test sets Tamil at its start: the call is a no-op after the first.
 
 use ryn_api::ReviewCard;
 use ryn_view::stats::{CardVisual, card_visual};

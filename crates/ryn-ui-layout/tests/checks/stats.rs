@@ -1,6 +1,6 @@
-//! Stats and year in review (`docs/reading/stats.md`): the place in the sidebar, the
-//! sections of Stats inside the page, the range and the scope of the query, the story and
-//! its keys, and the card of the library.
+//! Stats and year in review: the place in the sidebar, the sections of Stats inside the
+//! page, the range and the scope of the query, the story and its keys, and the card of the
+//! library.
 //!
 //! The keyboard and a screen reader in Stats: the sections, the ranges, the top lists, and
 //! the year in review.
@@ -290,7 +290,7 @@ fn stats_counts_again_for_another_library() {
 }
 
 /// In the scope All libraries, Stats lists the years of the current library, and a year
-/// opens the story of that library (`docs/reading/stats.md`, "The years").
+/// opens the story of that library.
 #[test]
 fn all_libraries_list_and_open_the_years_of_the_current_library() {
     let mut cx = TestAppContext::single();
@@ -564,8 +564,7 @@ fn fake_summary(covers: u64) -> Fake {
 }
 
 /// The summary card of a year of 27 books or more: its 27 covers and its six figures fit
-/// the card of 640 px and the lowest card of 480 px, in 3 rows of 9 centred on the card
-/// (`docs/reading/stats.md`, "The grid of the summary").
+/// the card of 640 px and the lowest card of 480 px, in 3 rows of 9 centred on the card.
 #[test]
 fn twenty_seven_covers_fit_the_summary_card_at_640_and_at_480() {
     for (window_h, card_h) in [(800., 640.), (600., 480.)] {
@@ -603,8 +602,7 @@ fn twenty_seven_covers_fit_the_summary_card_at_640_and_at_480() {
 }
 
 /// The summary card with 9 covers: the grid is centred between the last label of the
-/// figures and the mark, and across the card (`docs/reading/stats.md`, "The grid of the
-/// summary").
+/// figures and the mark, and across the card.
 #[test]
 fn the_summary_grid_is_centred_between_the_figures_and_the_mark() {
     let mut cx = TestAppContext::single();
@@ -622,8 +620,7 @@ fn the_summary_grid_is_centred_between_the_figures_and_the_mark() {
 }
 
 /// The grid of the card of the top author starts at the left edge of the words, and ends
-/// at the bottom of its room, 14 px over the place of the card (`docs/reading/stats.md`,
-/// "The grid of a card").
+/// at the bottom of its room, 14 px over the place of the card.
 #[test]
 fn the_grid_of_the_top_author_sits_at_the_left_and_at_the_bottom() {
     let mut cx = TestAppContext::single();
@@ -663,8 +660,7 @@ fn the_grid_of_the_top_author_sits_at_the_left_and_at_the_bottom() {
 }
 
 /// The last card has "Copy image" and "Save as image…" side by side on every system,
-/// over the line of keys (`YearReviewSummary.dc.html`, `docs/reading/stats.md`, "Year in
-/// review").
+/// over the line of keys (`YearReviewSummary.dc.html`).
 #[test]
 fn the_last_card_offers_copy_image_and_save_as_image() {
     let mut cx = TestAppContext::single();
@@ -692,7 +688,7 @@ fn the_last_card_offers_copy_image_and_save_as_image() {
 
 /// A figure of the summary card that does not fit its column wraps to more lines, and its
 /// label moves down under it: the top genre "Historical fiction" and a long author show
-/// in full, not cut (`docs/reading/stats.md`, "The cards").
+/// in full, not cut.
 #[test]
 fn a_long_top_genre_and_author_wrap_on_the_summary_card() {
     const VALUES: [&str; 6] = [
@@ -779,9 +775,8 @@ fn wait(vcx: &mut VisualTestContext, ms: u64) {
     settle(vcx);
 }
 
-/// The story plays by itself (`docs/reading/stats.md`, "The story plays"): after 10 seconds
-/// of the clock of the test, the next card shows. A paused story does not move, and the
-/// last card stays.
+/// The story plays by itself: after 10 seconds of the clock of the test, the next card
+/// shows. A paused story does not move, and the last card stays.
 #[test]
 fn the_story_plays_by_itself_and_a_pause_stops_it() {
     let mut cx = TestAppContext::single();
@@ -828,9 +823,9 @@ fn the_story_plays_by_itself_and_a_pause_stops_it() {
 }
 
 /// Play and pause, and the music pill, sit over the top right of the card, with their names
-/// and keys for a screen reader (`docs/reading/stats.md`, "The music pill"). A click on them
-/// neither turns the card nor holds the story. The pill opens under the pointer and shows
-/// the song. The last card has only the pill: the story has stopped, the music plays on.
+/// and keys for a screen reader. A click on them neither turns the card nor holds the
+/// story. The pill opens under the pointer and shows the song. The last card has only the
+/// pill: the story has stopped, the music plays on.
 #[test]
 fn the_controls_of_the_story_sit_over_the_card_and_press_with_their_keys() {
     let mut cx = TestAppContext::single();
@@ -1056,8 +1051,7 @@ fn season_card(year: i32, closed: bool) -> ReviewTeaser {
 /// In December, the season of the card, the sidebar has the row "Your 2026 in books" at its
 /// bottom, over the device card (the owner, 2026-12-07). It is a button for the keyboard
 /// and a screen reader. A click opens the story of the year of the current library, and
-/// the row stays after the card of the library closes (`docs/reading/stats.md`, "The
-/// years").
+/// the row stays after the card of the library closes.
 #[test]
 fn in_december_the_sidebar_has_the_row_of_the_year_over_the_device_card() {
     let mut cx = TestAppContext::single();

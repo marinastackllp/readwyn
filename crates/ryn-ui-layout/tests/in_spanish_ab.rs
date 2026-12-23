@@ -1,8 +1,8 @@
 //! Settings › Libraries in Spanish: the fault AB1 of the second review of the check of the
-//! languages (`docs/ui/text.md`, "The check of the screens in each language"). A Spanish
-//! text is longer than English: the screen changes its layout, not the text. The language
-//! of a process is set once, before its first text, so these tests have a binary of their
-//! own. Each test sets Spanish at its start: the call is a no-op after the first.
+//! languages. A Spanish text is longer than English: the screen changes its layout, not
+//! the text. The language of a process is set once, before its first text, so these tests
+//! have a binary of their own. Each test sets Spanish at its start: the call is a no-op
+//! after the first.
 //!
 //! The text of these tests is 0.6 em a letter.
 

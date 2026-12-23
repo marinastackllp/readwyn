@@ -1,4 +1,4 @@
-//! The rules that the robots showed (`docs/ui/accessibility.md`, "The robots"), in the parts
+//! The rules of the app for screen readers and for the keyboard, in the parts
 //! that no other test checks: the arrow keys on Grid and List, the focus after the last
 //! word of My Words goes, "Back to Stats", the drawn texts of the lines of a sync review,
 //! no busy status before a file chooser, the description of the tab 3D library, the arrow

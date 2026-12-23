@@ -389,12 +389,11 @@ fn total_of(line: &str) -> &str {
     line.rsplit(" of ").next().unwrap_or_default()
 }
 
-/// Where the column of the closed panel fits right of the panel, the page keeps it
-/// (`docs/reading/reader.md`, "The pages and the turn buttons"). At 1100 px with one page
-/// always, the room beside the panel is narrower than the page of the column, so the page
-/// stands at the right of the window. The page line keeps its total when the panel opens,
-/// and the page that a row names is the page that the reader shows after the choice of
-/// that row.
+/// Where the column of the closed panel fits right of the panel, the page keeps it.
+/// At 1100 px with one page always, the room beside the panel is narrower than the page of
+/// the column, so the page stands at the right of the window. The page line keeps its total
+/// when the panel opens, and the page that a row names is the page that the reader shows
+/// after the choice of that row.
 #[test]
 fn a_row_of_the_contents_names_the_page_that_shows_after_the_choice() {
     let mut cx = TestAppContext::single();
@@ -423,8 +422,7 @@ fn a_row_of_the_contents_names_the_page_that_shows_after_the_choice() {
 /// window of the macOS desktop VM, with Narrow margins), the page beside the panel has a
 /// narrower column, and no text lies under the panel. While the panel is open, the page
 /// line and the rows give the pages of that layout: a row names the page that the page
-/// line gives for that place while the panel is open, never a page of the closed panel
-/// (`docs/reading/reader.md`, "The pages and the turn buttons").
+/// line gives for that place while the panel is open, never a page of the closed panel.
 #[test]
 fn a_column_that_does_not_fit_right_of_the_contents_is_narrower_and_beside_it() {
     let mut cx = TestAppContext::single();

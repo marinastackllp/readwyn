@@ -34,8 +34,7 @@ impl Render for Line {
 
 /// A label that is wider than the room beside the bar wraps in that room. On 2026-12-02
 /// the label of the bare text kept one line and ran past its column ("Compacting · 40%"
-/// of the Linux capture `settings-libraries`; `docs/ui/gpui.md`, "Text that sizes its
-/// parent").
+/// of the Linux capture `settings-libraries`).
 #[test]
 fn a_long_label_wraps_beside_the_bar_in_its_column() {
     let mut cx = TestAppContext::single();

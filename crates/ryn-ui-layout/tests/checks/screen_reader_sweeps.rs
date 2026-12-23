@@ -1,4 +1,4 @@
-//! The rules that the robots showed (`docs/ui/accessibility.md`, "The robots"), in the parts
+//! The rules of the app for screen readers and for the keyboard, in the parts
 //! that no other test checks. Two sweeps hold a rule on every node of many screens: every
 //! menu has a name, and no description is so like its name that Orca drops it. The other
 //! tests check one rule each: "Selection cleared" after Clear, Shift-Tab and a click on a

@@ -1,9 +1,8 @@
 //! The book page and the library with a device in German: the faults Z2 and Z6 of the first
-//! review of the other languages (`docs/ui/text.md`, "The check of the screens in each
-//! language"). A German text is longer than English: each screen changes its layout, not
-//! the text. The language of a process is set once, before its first text, so these tests
-//! have a binary of their own. Each test sets German at its start: the call is a no-op
-//! after the first.
+//! review of the other languages. A German text is longer than English: each screen
+//! changes its layout, not the text. The language of a process is set once, before its
+//! first text, so these tests have a binary of their own. Each test sets German at its
+//! start: the call is a no-op after the first.
 //!
 //! The text of these tests is 0.6 em a letter.
 

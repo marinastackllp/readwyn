@@ -388,8 +388,7 @@ fn an_empty_my_words_has_no_books_column() {
         v.set_notebook_view(NotebookView::Words, cx);
     });
     // `debug_bounds` keeps the bounds of the books column from the frames before the words
-    // loaded (`docs/ui/gpui.md`, "Stale debug bounds"): the place of the page proves that the
-    // column is gone.
+    // loaded: the place of the page proves that the column is gone.
     let page = bounds(vcx, "notebook-page");
     let empty = view.read_with(vcx, |v, _| {
         v.state

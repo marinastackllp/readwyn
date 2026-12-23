@@ -1,7 +1,6 @@
 //! A bulk fetch of Library health that a fault of the network ends: the error shows, and
-//! the notice offers the review of what the run found before the fault
-//! (`docs/library/health.md`, "Bulk fetches"). The window dropped the run with the error, so
-//! a search of an hour started again from the first book.
+//! the notice offers the review of what the run found before the fault. The window dropped
+//! the run with the error, so a search of an hour started again from the first book.
 
 use crate::common;
 

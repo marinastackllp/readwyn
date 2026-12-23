@@ -1,7 +1,7 @@
 //! The screens of the library, Stats, Sync, Settings, the smart shelves, and the series in
-//! Tamil (`docs/ui/text.md`, "The check of the screens in each language"). A Tamil text is
-//! longer than English: each screen changes its layout, not the text. The language of a
-//! process is set once, before its first text, so these tests have a binary of their own.
+//! Tamil. A Tamil text is longer than English: each screen changes its layout, not the
+//! text. The language of a process is set once, before its first text, so these tests
+//! have a binary of their own.
 //!
 //! The text of these tests is 0.6 em a letter (`common::FAKE_TEXT_EXCESS`), and each
 //! letter and vowel sign of Tamil counts: a Tamil text is wider here than with a real face.

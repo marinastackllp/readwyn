@@ -1689,8 +1689,8 @@ fn the_note_editor_stands_6_px_under_the_paragraph() {
     );
 }
 
-/// A link inside the book keeps the place before it, as a search does (`docs/reading/search.md`,
-/// §3): the footer offers "Back to", and Back (⌘[, Alt+←) shows the place again and does
+/// A link inside the book keeps the place before it, as a search does:
+/// the footer offers "Back to", and Back (⌘[, Alt+←) shows the place again and does
 /// not close the book. Before, a link kept no place, and Back closed the book (finding M17
 /// of the manual).
 #[test]

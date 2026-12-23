@@ -1,5 +1,5 @@
-//! A book file from the desktop in the window (`docs/reading/reader.md`, "A book file from the
-//! desktop"): the bar of a file, what it saves, the add, the review, and the toast.
+//! A book file from the desktop in the window: the bar of a file, what it saves, the
+//! add, the review, and the toast.
 //!
 //! A screen reader on the toast of the reader.
 
@@ -590,7 +590,7 @@ fn the_window_offers_the_undo(
 }
 
 /// "Add to that book" opens the book in a new reader if the book has a place of its own. The
-/// Undo that the old reader kept goes to the window (`docs/process.md`, "The data of the user").
+/// Undo that the old reader kept goes to the window.
 #[test]
 fn an_add_that_opens_a_new_reader_keeps_the_undo_of_the_old_one() {
     for (words, notices) in kept_undos() {
