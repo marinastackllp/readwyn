@@ -1410,7 +1410,11 @@ impl Cleaner {
             } else {
                 self.has_mathml = true;
             }
-            out.push(Node::Element(self.foreign(e, &name)));
+            let mut root = self.foreign(e);
+            if uses_prefix(&root, "xlink:") && root.attr("xmlns:xlink").is_none() {
+                root.set_attr("xmlns:xlink", "http://www.w3.org/1999/xlink");
+            }
+            out.push(Node::Element(root));
             return;
         }
         let children = std::mem::take(&mut e.children);
@@ -1550,7 +1554,7 @@ impl Cleaner {
         out.push(Node::Element(clean));
     }
 
-    fn foreign(&mut self, mut e: Element, root: &str) -> Element {
+    fn foreign(&mut self, mut e: Element) -> Element {
         e.foreign = true;
         if let Some(id) = e.attr("id").map(str::to_owned) {
             match self.take_id(&id) {
@@ -1580,8 +1584,8 @@ impl Cleaner {
                     let attrs = c.attrs.iter().map(|(n, v)| (n.as_str(), v.as_str()));
                     match element_action(&c.name, attrs) {
                         Action::Remove => {}
-                        Action::Unwrap => kept.extend(self.foreign(c, root).children),
-                        Action::Keep => kept.push(Node::Element(self.foreign(c, root))),
+                        Action::Unwrap => kept.extend(self.foreign(c).children),
+                        Action::Keep => kept.push(Node::Element(self.foreign(c))),
                     }
                 }
                 Node::Text(t) => kept.push(Node::Text(xml_text(&t))),
@@ -1589,17 +1593,21 @@ impl Cleaner {
             }
         }
         e.children = kept;
-        // The root names its namespace.
-        if e.name == root && !e.raw_name.contains(':') {
-            let ns = if root == "svg" {
-                "http://www.w3.org/2000/svg"
-            } else {
-                "http://www.w3.org/1998/Math/MathML"
-            };
-            e.set_attr("xmlns", ns);
-            if root == "svg" && uses_prefix(&e, "xlink:") && e.attr("xmlns:xlink").is_none() {
-                e.set_attr("xmlns:xlink", "http://www.w3.org/1999/xlink");
+        // Each drawing and each formula names its namespace, also one inside the other.
+        let ns = match e.name.as_str() {
+            "svg" => "http://www.w3.org/2000/svg",
+            "math" => "http://www.w3.org/1998/Math/MathML",
+            _ => return e,
+        };
+        match e.raw_name.split_once(':') {
+            Some((prefix, _)) => {
+                // Not UI text: an attribute of the converted book.
+                let declaration = format!("xmlns:{prefix}");
+                if e.attr(&declaration).is_none() {
+                    e.set_attr(&declaration, ns);
+                }
             }
+            None => e.set_attr("xmlns", ns),
         }
         e
     }

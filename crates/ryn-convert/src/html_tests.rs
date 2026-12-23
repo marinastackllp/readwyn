@@ -258,3 +258,51 @@ fn an_alternate_style_sheet_is_left_out() {
         assert_eq!(take_head(parse(&html)).1.stylesheets, ["day.css"]);
     }
 }
+
+/// The prefixes of the names of the document that no element around them declares.
+fn unbound_prefixes(xhtml: &str) -> Vec<String> {
+    fn walk(nodes: &[Node], declared: &[String], out: &mut Vec<String>) {
+        for node in nodes {
+            let Node::Element(e) = node else { continue };
+            let mut declared = declared.to_vec();
+            declared.extend(
+                e.attrs
+                    .iter()
+                    .filter_map(|(n, _)| n.strip_prefix("xmlns:").map(str::to_owned)),
+            );
+            let names = e.attrs.iter().map(|(n, _)| n).chain([&e.raw_name]);
+            for (prefix, _) in names.filter_map(|n| n.split_once(':')) {
+                if !matches!(prefix, "xmlns" | "xml") && !declared.iter().any(|d| d == prefix) {
+                    out.push(prefix.to_owned());
+                }
+            }
+            walk(&e.children, &declared, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&parse(xhtml), &[], &mut out);
+    out
+}
+
+#[test]
+fn a_formula_and_a_drawing_declare_their_prefix() {
+    let out = clean_html(
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:m=\"http://www.w3.org/1998/Math/MathML\" \
+         xmlns:svg=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><body>\
+         <p>So <m:math><m:mi xlink:href=\"#a\">x</m:mi></m:math></p>\
+         <svg:svg><svg:image xlink:href=\"a.jpg\"/><svg:foreignObject><m:math><m:mi>y</m:mi></m:math>\
+         </svg:foreignObject></svg:svg></body></html>",
+    );
+    assert!(out.contains("<m:mi>y</m:mi>"), "{out}");
+    assert_eq!(unbound_prefixes(&out), Vec::<String>::new(), "{out}");
+    assert_eq!(
+        out.matches("xmlns:m=\"http://www.w3.org/1998/Math/MathML\"")
+            .count(),
+        2,
+        "{out}"
+    );
+    assert!(
+        out.contains("<svg:svg xmlns:svg=\"http://www.w3.org/2000/svg\""),
+        "{out}"
+    );
+}
