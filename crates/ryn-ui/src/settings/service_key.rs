@@ -156,7 +156,7 @@ impl SettingsWindow {
                 .flex()
                 .flex_col()
                 .child(ui::lbl(t, label, false))
-                .child(field(t, input, window, cx))
+                .child(field(t, input, window, cx).tnum())
         };
         let mut body = div()
             .flex()

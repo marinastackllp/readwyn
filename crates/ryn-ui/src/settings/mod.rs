@@ -40,7 +40,7 @@ use crate::listen::picker::{PickerEvent, VoicePickerSheet};
 use crate::shared::{self, Change};
 use crate::sheet;
 use crate::theme::{self, Theme};
-use crate::ui::{self, Kind, Size, c};
+use crate::ui::{self, Kind, Size, TextStyled, c};
 
 pub(crate) mod accessibility;
 mod appearance;

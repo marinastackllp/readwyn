@@ -28,8 +28,17 @@ fn a_fitted_icon_keeps_the_size_of_a_small_button() {
             .size(Size::Small)
             .icon(Icon::Close)
     };
-    assert_eq!(small().alone_icon_size(), 16.);
+    assert_eq!(small().alone_icon_size(), 15.);
     assert_eq!(small().fitted_icon().alone_icon_size(), 13.);
+}
+
+/// The icon of a button without a label is 15 px on the boards, and the dots of a menu
+/// button are 16 px (`Book.dc.html`, `Sync.dc.html`).
+#[core::prelude::v1::test]
+fn the_dots_of_a_menu_button_are_larger_than_another_icon_alone() {
+    let alone = |icon| button("alone", Kind::Ghost).icon(icon).alone_icon_size();
+    assert_eq!(alone(Icon::Plus), 15.);
+    assert_eq!(alone(Icon::More), 16.);
 }
 
 /// `.btn svg` sets no colour: the icon beside the label is in the colour of the text, as

@@ -47,6 +47,14 @@ pub trait TextStyled: Styled + Sized {
             .font_weight(FontWeight(weight))
     }
 
+    /// Tabular figures (`.tnum` of `quire.css`): each digit is as wide as the others, so
+    /// that numbers under each other line up and a count that changes does not move.
+    fn tnum(mut self) -> Self {
+        let style = self.text_style().get_or_insert_with(Default::default);
+        style.font_features = Some(tabular_figures());
+        self
+    }
+
     fn edge(self, border: Option<Border>) -> Self {
         match border {
             Some(b) => self.border(px(b.width)).border_color(c(b.color)),
@@ -56,6 +64,10 @@ pub trait TextStyled: Styled + Sized {
 }
 
 impl<T: Styled + Sized> TextStyled for T {}
+
+fn tabular_figures() -> gpui::FontFeatures {
+    gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}
 
 /// The fill of a row of a list that scrolls in a round box, as the first child of the row.
 /// The parent is `relative()`. The box clips to a rectangle (docs/ui/gpui.md, "Rounded
@@ -131,6 +143,7 @@ pub fn meta(t: &Theme) -> Div {
 /// Text in the number face at `size`, in the number weight.
 pub fn number(t: &Theme, size: f32) -> Div {
     div()
+        .tnum()
         .font_family(t.text.number.family)
         .text_size(px(size))
         .font_weight(FontWeight(t.text.number.weight))
@@ -139,6 +152,7 @@ pub fn number(t: &Theme, size: f32) -> Div {
 /// Text in the number face at `size`, in the body weight.
 pub fn number_meta(t: &Theme, size: f32) -> Div {
     div()
+        .tnum()
         .font_family(t.text.number.family)
         .text_size(px(size))
         .font_weight(FontWeight(t.text.body.weight))
@@ -254,13 +268,36 @@ pub fn text_width(
     size: f32,
     weight: f32,
 ) -> f32 {
+    font_width(window, text, family_font(family, weight), size)
+}
+
+/// [`text_width`] of a text with tabular figures ([`TextStyled::tnum`]).
+pub fn tabular_width(
+    window: &gpui::Window,
+    text: &str,
+    family: &'static str,
+    size: f32,
+    weight: f32,
+) -> f32 {
+    let font = gpui::Font {
+        features: tabular_figures(),
+        ..family_font(family, weight)
+    };
+    font_width(window, text, font, size)
+}
+
+fn family_font(family: &'static str, weight: f32) -> gpui::Font {
+    gpui::Font {
+        family: family.into(),
+        weight: FontWeight(weight),
+        ..gpui::font(family)
+    }
+}
+
+fn font_width(window: &gpui::Window, text: &str, font: gpui::Font, size: f32) -> f32 {
     let run = gpui::TextRun {
         len: text.len(),
-        font: gpui::Font {
-            family: family.into(),
-            weight: FontWeight(weight),
-            ..gpui::font(family)
-        },
+        font,
         color: gpui::black(),
         background_color: None,
         underline: None,
@@ -284,17 +321,34 @@ pub const MEASURED_TEXTS: usize = 24;
 /// [`MEASURED_TEXTS`] longest texts by letters are measured.
 pub fn widest_text(
     window: &gpui::Window,
-    mut texts: Vec<String>,
+    texts: Vec<String>,
     family: &'static str,
     size: f32,
     weight: f32,
 ) -> f32 {
+    widest_of(texts, |text| text_width(window, text, family, size, weight))
+}
+
+/// [`widest_text`] of texts with tabular figures ([`TextStyled::tnum`]).
+pub fn widest_tabular(
+    window: &gpui::Window,
+    texts: Vec<String>,
+    family: &'static str,
+    size: f32,
+    weight: f32,
+) -> f32 {
+    widest_of(texts, |text| {
+        tabular_width(window, text, family, size, weight)
+    })
+}
+
+fn widest_of(mut texts: Vec<String>, measure: impl Fn(&str) -> f32) -> f32 {
     texts.sort_by_key(|text| std::cmp::Reverse(text.chars().count()));
     texts.dedup();
     texts
         .iter()
         .take(MEASURED_TEXTS)
-        .map(|text| text_width(window, text, family, size, weight))
+        .map(|text| measure(text))
         .fold(0., f32::max)
 }
 

@@ -35,7 +35,24 @@ fn the_direction_cards_sit_side_by_side_when_the_page_has_room() {
     assert_eq!(from.top(), to.top());
     assert!(to.left() >= from.right() + gpui::px(16.), "{from:?} {to:?}");
     assert!(to.right() <= page.right(), "{to:?} in {page:?}");
-    assert!(f(to.right() - from.left()) <= 920.5, "{from:?} {to:?}");
+}
+
+/// `Sync.dc.html`: the page is 920 px wide with its margins of 28 px, so the cards take
+/// 864 px.
+#[test]
+fn the_direction_cards_take_864_px_of_a_wide_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(
+        &mut cx,
+        kobo_counts_fake(),
+        Appearance::default(),
+        1600.,
+        800.,
+    );
+    update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
+    let from = bounds(vcx, "sync-from-device-card");
+    let to = bounds(vcx, "sync-to-device-card");
+    assert_eq!(f(to.right() - from.left()), 864., "{from:?} {to:?}");
 }
 
 #[test]
@@ -264,6 +281,13 @@ fn the_sync_page_without_a_device_says_the_books_synced() {
         .map(|n| name(&nodes, n))
         .find(|said| said.starts_with("31 books synced · syncing since 14\u{a0}Mar\u{a0}2024"));
     assert!(line.is_some(), "the line of Kobo Clara 2E in Your devices");
+    // The drawing of the e-reader (`SyncNoDevice.dc.html`), not the icon of 20 px.
+    let reader = bounds(vcx, "small-reader");
+    assert_eq!(
+        (f(reader.size.width), f(reader.size.height)),
+        (18.5, 25.5),
+        "{reader:?}"
+    );
 }
 
 /// The ids of the nodes in the node `id`, not the node itself, and not the nodes in a node

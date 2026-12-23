@@ -178,8 +178,8 @@ impl ReaderView {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .child(div().w(px(96.)).child(input))
-                    .child(ui::sm(t).child(folio::page_range(total)))
+                    .child(div().w(px(96.)).tnum().child(input))
+                    .child(ui::sm(t).tnum().child(folio::page_range(total)))
                     .child(div().flex_1())
                     .child(go),
             )

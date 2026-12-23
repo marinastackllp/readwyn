@@ -415,7 +415,7 @@ impl VoicePickerSheet {
                                     .child(group.title),
                             ),
                     )
-                    .child(ui::sm(t).a11y_hidden().child(group.note.clone()))
+                    .child(ui::sm(t).tnum().a11y_hidden().child(group.note.clone()))
                     .when_some(group.line.as_ref(), |d, line| {
                         d.child(div().mt(px(4.)).child(line_element(t, line)))
                     }),

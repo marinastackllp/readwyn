@@ -321,6 +321,31 @@ fn the_history_lists_the_latest_read_first_with_its_dates_and_rating() {
     );
 }
 
+/// `BookReread.dc.html`: "2 – 12 Oct 2026". The month shows once, and a read of one day
+/// has one date.
+#[test]
+fn a_read_in_one_month_names_the_month_once() {
+    let read = |started, finished| ReadRecord {
+        number: 1,
+        started: Some(at(started)),
+        finished: Some(at(finished)),
+        outcome: ReadOutcome::Finished,
+        rating: None,
+    };
+    assert_eq!(
+        read_dates(&read("2026-10-02", "2026-10-12")),
+        "2 – 12\u{a0}Oct\u{a0}2026"
+    );
+    assert_eq!(
+        read_dates(&read("2026-10-02", "2026-10-02")),
+        "2\u{a0}Oct\u{a0}2026"
+    );
+    assert_eq!(
+        read_dates(&read("2025-10-02", "2026-10-12")),
+        "2\u{a0}Oct\u{a0}2025 – 12\u{a0}Oct\u{a0}2026"
+    );
+}
+
 #[test]
 fn the_rating_says_which_read_it_rates() {
     let finished = ReadRecord {

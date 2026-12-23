@@ -262,7 +262,7 @@ impl LibraryWindow {
         let (line, share) = model::audiobook_line(state)?;
         // The muted line: "Starting…", the time left, where the audiobook plays, or that
         // the audio of a stopped run is kept.
-        let detail = model::audiobook_detail(state).map(|detail| ui::sm(t).child(detail));
+        let detail = model::audiobook_detail(state).map(|detail| ui::sm(t).tnum().child(detail));
         let failed = matches!(state, AudiobookState::Failed { .. });
         // A live status: a screen reader hears the start once, and the end
         // (`model::spoken_audiobook`). The text of the line is not a node of its own.
@@ -283,6 +283,7 @@ impl LibraryWindow {
             .child(icon(Icon::Headphones, 14., c(t.colors.icon)))
             .child(
                 ui::sm(t)
+                    .tnum()
                     .flex_1()
                     .text_color(c(if failed {
                         t.colors.negative

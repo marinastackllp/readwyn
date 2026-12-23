@@ -14,7 +14,9 @@ use unicode_segmentation::UnicodeSegmentation;
 
 mod quire;
 
-pub use quire::{BOOK_FACE, HEADLINE_FACE, KICKER, NUMBER_FACE, TITLE_FACE, UI_FACE, ty};
+pub use quire::{
+    BOOK_FACE, HEADLINE_FACE, KICKER, NUMBER_FACE, SENTENCE_FACE, TITLE_FACE, UI_FACE, ty,
+};
 
 /// A colour as `0xRRGGBBAA`.
 pub type Rgba = u32;

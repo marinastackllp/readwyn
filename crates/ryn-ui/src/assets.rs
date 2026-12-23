@@ -142,6 +142,19 @@ pub enum Icon {
     SoundOff,
     FullScreen,
     FullScreenExit,
+    /// `PageMark` and `Folder` with a line of 1.2 units: the boards draw them at 22 px and
+    /// 24 px (`ReaderBookmarksEmpty.dc.html`, `ImportSandbox.dc.html`).
+    PageMarkThin,
+    FolderThin,
+    /// The dashed outline of "No device", 22 x 30 (`SyncNoDevice.dc.html`).
+    NoDevice,
+    /// "Your rating" of the menu of a book (`BookMenu.dc.html`).
+    StarOutline,
+    /// "Set progress…" of the menu of a book: a pie (`BookMenu.dc.html`).
+    Progress,
+    /// The arrow of an item that opens a submenu (`.mi .k`, `BookMenu.dc.html`): smaller
+    /// than `ChevronRight`.
+    Submenu,
 }
 
 macro_rules! icons {
@@ -282,6 +295,12 @@ icons!(
     SoundOff => "sound-off",
     FullScreen => "full-screen",
     FullScreenExit => "full-screen-exit",
+    PageMarkThin => "page-mark-thin",
+    FolderThin => "folder-thin",
+    NoDevice => "no-device",
+    StarOutline => "star-outline",
+    Progress => "progress",
+    Submenu => "submenu",
 );
 
 /// An icon `size` pixels square in `color`. GPUI's SVG element takes its own text

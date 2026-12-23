@@ -1264,6 +1264,7 @@ impl LibraryWindow {
             side = side.child(
                 div()
                     .debug_selector(|| "edit-cover-sizes".into())
+                    .tnum()
                     .mt(px(2. - gap))
                     .pl(px(12.))
                     .flex()
@@ -1278,13 +1279,7 @@ impl LibraryWindow {
                                     ..Default::default()
                                 },
                             ),
-                            (
-                                size.len()..size.len() + now.len(),
-                                gpui::HighlightStyle {
-                                    color: Some(c(colors.ink_2)),
-                                    ..Default::default()
-                                },
-                            ),
+                            (size.len()..size.len() + now.len(), c(colors.ink_2).into()),
                         ]),
                     )))
                     .children(
@@ -1341,6 +1336,7 @@ impl LibraryWindow {
                 .when(index + 1 == count, |d| d.border_b_1())
                 // `.idr` sets only the size: the line is the 20 px of `.win`, and a row is
                 // 35 px high with its rule (`HealthEditDetails.dc.html`).
+                .tnum()
                 .text_size(px(12.5))
                 .line_height(px(20.))
                 .child(
@@ -1678,7 +1674,8 @@ impl LibraryWindow {
         };
         edit.text(text)
             .update(cx, |input, _| input.set_a11y_label(spoken));
-        let mut boxed = sheet::input_box(t, edit.text(text), changed, window, cx);
+        let mut boxed = sheet::input_box(t, edit.text(text), changed, window, cx)
+            .when(matches!(text, Text::Published | Text::Pages), |d| d.tnum());
         if text == Text::Description {
             // `.inp.area`: `.inp` sets `font: inherit` after `.serif` in `quire.css`, so
             // the description is in the UI face, at the size of the board.
@@ -1925,8 +1922,8 @@ impl LibraryWindow {
             .flex_col()
             .min_w_0()
             .child(self.label_line(t, label, (&Field::Voice, true), changed, cx))
-            // The menu ends 6 px over the choice, over the label (`EditDetailsVoice.dc.html`).
-            .child(self.anchor_above(choice, menu, 6.).w_full())
+            // The menu ends 24 px over the choice, above the label (`EditDetailsVoice.dc.html`).
+            .child(self.anchor_above(choice, menu, 24.).w_full())
             // What the voice does, or that the audiobook plays only in its voice. It stays
             // after a change, so the fields under it do not move. The choice says it as its
             // description.

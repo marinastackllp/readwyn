@@ -290,7 +290,7 @@ impl LibraryWindow {
                             .child(crate::fit::fit_text(change.title.clone(), 1)),
                     )
                     .child(ui::sm(t).child(authors))
-                    .child(ui::sm(t).text_color(c(colors.ink)).child(
+                    .child(ui::sm(t).tnum().text_color(c(colors.ink)).child(
                         gpui::StyledText::new(format!("{size}{rest}")).with_highlights([
                             (
                                 0..size.len(),

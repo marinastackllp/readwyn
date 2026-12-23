@@ -558,6 +558,7 @@ impl ReaderView {
         let step = |id: &'static str, glyph: Icon, label: String| {
             ui::button(id, Kind::Ghost)
                 .icon(glyph)
+                .icon_px(14.)
                 .tooltip(label)
                 .build(t)
                 .debug_selector(move || id.into())
@@ -773,6 +774,7 @@ impl ReaderView {
                         div()
                             .debug_selector(move || format!("find-place {i}"))
                             .flex_none()
+                            .tnum()
                             .child(self.match_place(m, c.percent))
                     })),
             )

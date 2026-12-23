@@ -849,6 +849,7 @@ impl ReaderView {
                                 .child(
                                     div()
                                         .text_color(color(t.colors.ink_2))
+                                        .tnum()
                                         .child(model::offer_size(pack)),
                                 ),
                         )
@@ -1030,6 +1031,7 @@ impl ReaderView {
             ListenMenu::Speed,
         )
         .w(px(SPEED_CHIP))
+        .tnum()
         .justify_center();
         let voice_label = model::chip_label(listen_state);
         let voice_spoken = text!(
@@ -1116,6 +1118,7 @@ impl ReaderView {
         // `.menu` of `ReaderListeningSpeed.dc.html`: 132 px wide, without the minimum width
         // of a menu.
         let mut m = ui::menu(t, "listen-speed-menu")
+            .tnum()
             .min_w(px(0.))
             .w(px(132.))
             .child(ui::menu_heading(t, text!("reader-listen-speed")));

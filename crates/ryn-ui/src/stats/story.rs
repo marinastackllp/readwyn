@@ -973,6 +973,7 @@ impl LibraryWindow {
                 .child(
                     ui::button("review-card-dismiss", Kind::Ghost)
                         .icon(Icon::Close)
+                        .icon_px(14.)
                         .tooltip(ryn_text::text!("stats-story-not-now"))
                         .build(t)
                         .on_click(
@@ -1008,6 +1009,7 @@ impl LibraryWindow {
             cover_blank: c(colors.cover_blank),
             ui_face: t.text.body.family.to_owned(),
             headline_face: crate::theme::HEADLINE_FACE.to_owned(),
+            figure_face: crate::theme::TITLE_FACE.to_owned(),
         })
     }
 
@@ -1492,6 +1494,7 @@ impl LibraryWindow {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(c(lk.ink).opacity(0.7))
+                .tnum()
                 .child(view::card_place(index, count)),
         )
     }
@@ -1520,6 +1523,7 @@ impl LibraryWindow {
             out.push(
                 div()
                     .font_family(crate::theme::NUMBER_FACE)
+                    .tnum()
                     .text_size(px(84.))
                     .line_height(px(84.))
                     .font_weight(FontWeight(600.))
@@ -1587,9 +1591,8 @@ impl LibraryWindow {
                         .child(
                             div()
                                 .debug_selector(move || format!("story-figure-{i}"))
-                                .text_size(px(22.))
+                                .face(crate::theme::TITLE_FACE, 22., 600.)
                                 .line_height(px(28.))
-                                .font_weight(FontWeight(600.))
                                 .text_color(c(t.colors.accent_ink))
                                 // A long top genre or author wraps at a word, not cut
                                 // (`docs/reading/stats.md`, "The cards").
@@ -1922,6 +1925,7 @@ fn story_toolbar(
             div().absolute().right(px(16.)).top(px(10.)).child(
                 ui::button("story-close", Kind::Ghost)
                     .icon(Icon::Close)
+                    .icon_px(14.)
                     .tooltip(ryn_text::text!("stats-story-close-esc"))
                     .build(t)
                     .a11y(

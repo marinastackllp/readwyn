@@ -24,7 +24,9 @@ pub struct ReviewCard {
     pub cover: ImageCover,
     pub colors: CardColors,
     pub ui_face: String,
-    /// The face of the title, of the review, and of the quote mark: `theme::BOOK_FACE`.
+    /// The face of the title: `theme::HEADLINE_FACE`.
+    pub title_face: String,
+    /// The face of the review and of the quote mark: `theme::BOOK_FACE`.
     pub book_face: String,
 }
 
@@ -274,7 +276,7 @@ fn paint_portrait<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
     // The column at the right of the cover.
     let x = SIDE + COVER_W + COVER_GAP;
     let column = w - SIDE - x;
-    let title_font = p.styled_font(&card.book_face, 30., medium());
+    let title_font = p.styled_font(&card.title_face, 30., medium());
     let title = lines_in(&mut p, &card.text.title, title_font.as_ref(), column, 3);
     let author_font = p.styled_font(&card.ui_face, 15., medium());
     let author = card
@@ -369,7 +371,7 @@ fn paint_wide<C: Canvas>(card: &ReviewCard) -> image::RgbaImage {
     let mut y = PAD;
     kicker(&mut p, card, x, y);
     y += 16. + 6.;
-    let title_font = p.styled_font(&card.book_face, 28., medium());
+    let title_font = p.styled_font(&card.title_face, 28., medium());
     for line in lines_in(&mut p, &card.text.title, title_font.as_ref(), column, 1) {
         p.text(&line, title_font.as_ref(), c.ink, x, y, 34.);
     }
