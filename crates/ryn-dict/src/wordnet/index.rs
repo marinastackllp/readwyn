@@ -65,6 +65,12 @@ pub(crate) const SYNSETS: u64 = 1_000_000;
 /// 2026 edition has 185,181 senses, 4,473 forms, and 73,518 links: 263,172 rows together.
 pub(crate) const ROWS: u64 = 2_000_000;
 
+/// The most bytes of the definitions, the examples, the derived words, and the irregular forms
+/// with their headwords that the build copies for all the entries together. More fail the
+/// build: a small file whose entries share one long text would otherwise write hundreds of
+/// gigabytes. The records of the 2026 edition hold 21,717,825 bytes of JSON.
+pub(crate) const TEXT: u64 = 128 << 20;
+
 /// One lexical entry of Open English WordNet, as the index keeps it: what the lookup shows.
 /// The headword (`writtenForm` of `Lemma`), the part of speech, one pronunciation
 /// ([`pronunciation`]), the senses, and up to [`DERIVED`] derived words. A sense keeps the
@@ -224,19 +230,21 @@ fn part_path(path: &Path) -> PathBuf {
     path.with_file_name(ryn_api::fs_temp::temporary_name(&name))
 }
 
-/// The bounds of the counts of a build: [`ENTRIES`], [`SYNSETS`], and [`ROWS`], or less in
-/// a test.
+/// The bounds of the counts of a build: [`ENTRIES`], [`SYNSETS`], [`ROWS`], and [`TEXT`], or
+/// less in a test.
 #[derive(Clone, Copy)]
 struct Bounds {
     entries: u64,
     synsets: u64,
     rows: u64,
+    text: u64,
 }
 
 const BOUNDS: Bounds = Bounds {
     entries: ENTRIES,
     synsets: SYNSETS,
     rows: ROWS,
+    text: TEXT,
 };
 
 /// The counts of a build.
@@ -245,6 +253,7 @@ struct Counts {
     entries: u64,
     synsets: u64,
     rows: u64,
+    text: u64,
 }
 
 impl Counts {
@@ -258,14 +267,15 @@ impl Counts {
 }
 
 /// The tables of the build: in the temporary database of the connection, so they leave
-/// with it.
+/// with it. An ID names one row, the first of the file: a hostile file that repeats an ID
+/// would otherwise multiply the rows of the joins in [`record_of`].
 const BUILD_TABLES: &str = "
     CREATE TEMP TABLE lemmas (id INTEGER PRIMARY KEY, word TEXT NOT NULL,
         pos TEXT NOT NULL, ipa TEXT);
     CREATE TEMP TABLE senses (lemma INTEGER NOT NULL, synset TEXT NOT NULL);
-    CREATE TEMP TABLE sense_ids (id TEXT NOT NULL, lemma INTEGER NOT NULL);
+    CREATE TEMP TABLE sense_ids (id TEXT PRIMARY KEY, lemma INTEGER NOT NULL);
     CREATE TEMP TABLE links (lemma INTEGER NOT NULL, target TEXT NOT NULL);
-    CREATE TEMP TABLE synsets (id TEXT NOT NULL, definition TEXT, example TEXT);";
+    CREATE TEMP TABLE synsets (id TEXT PRIMARY KEY, definition TEXT, example TEXT);";
 
 /// Writes one lexical entry into the tables of the build.
 fn keep_entry(
@@ -302,6 +312,8 @@ fn keep_entry(
         if key.is_empty() {
             continue;
         }
+        let length = key.len() + word.len();
+        Counts::add(&mut counts.text, length as u64, bounds.text)?;
         transaction
             .prepare_cached("INSERT INTO forms (key, word) VALUES (?1, ?2)")
             .and_then(|mut insert| insert.execute(params![key, word]))
@@ -313,7 +325,7 @@ fn keep_entry(
             .and_then(|mut insert| insert.execute(params![lemma, sense.synset]))
             .map_err(sql)?;
         transaction
-            .prepare_cached("INSERT INTO sense_ids (id, lemma) VALUES (?1, ?2)")
+            .prepare_cached("INSERT OR IGNORE INTO sense_ids (id, lemma) VALUES (?1, ?2)")
             .and_then(|mut insert| insert.execute(params![sense.id, lemma]))
             .map_err(sql)?;
         for target in &sense.derived {
@@ -327,13 +339,16 @@ fn keep_entry(
 }
 
 /// The record of the lemma `id` from the tables of the build. `None` for an entry without
-/// a sense that has a definition.
+/// a sense that has a definition, and for an entry whose senses are longer than
+/// [`RECORD_BYTES`].
 fn record_of(
     transaction: &Transaction<'_>,
     id: i64,
     word: String,
     pos: String,
     ipa: Option<String>,
+    counts: &mut Counts,
+    bounds: Bounds,
 ) -> Result<Option<Record>, String> {
     let mut senses_query = transaction
         .prepare_cached(
@@ -341,19 +356,31 @@ fn record_of(
              WHERE s.lemma = ?1 ORDER BY s.rowid",
         )
         .map_err(sql)?;
-    let senses: Vec<RecordSense> = senses_query
+    let rows = senses_query
         .query_map([id], |row| {
-            Ok((row.get::<_, Option<String>>(0)?, row.get(1)?))
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+            ))
         })
-        .map_err(sql)?
-        .filter_map(Result::ok)
-        .filter_map(|(text, example)| {
-            Some(RecordSense {
-                text: text?,
-                example,
-            })
-        })
-        .collect();
+        .map_err(sql)?;
+    let mut senses: Vec<RecordSense> = Vec::new();
+    let mut bytes = 0;
+    for (text, example) in rows.filter_map(Result::ok) {
+        let length = [&text, &example]
+            .into_iter()
+            .flatten()
+            .map(String::len)
+            .sum::<usize>();
+        Counts::add(&mut counts.text, length as u64, bounds.text)?;
+        bytes += length;
+        if bytes > RECORD_BYTES {
+            return Ok(None);
+        }
+        if let Some(text) = text {
+            senses.push(RecordSense { text, example });
+        }
+    }
     if senses.is_empty() {
         return Ok(None);
     }
@@ -377,6 +404,8 @@ fn record_of(
         if derived.len() >= DERIVED {
             break;
         }
+        let length = item.word.len() + item.pos.len();
+        Counts::add(&mut counts.text, length as u64, bounds.text)?;
         if item.word != word && seen.insert(item.clone()) {
             derived.push(item);
         }
@@ -409,7 +438,9 @@ fn build_at(data: &mut dyn Read, part: &Path, bounds: Bounds) -> Result<u64, Str
         Item::Synset(synset) => {
             Counts::add(&mut counts.synsets, 1, bounds.synsets)?;
             transaction
-                .prepare_cached("INSERT INTO synsets (id, definition, example) VALUES (?1, ?2, ?3)")
+                .prepare_cached(
+                    "INSERT OR IGNORE INTO synsets (id, definition, example) VALUES (?1, ?2, ?3)",
+                )
                 .and_then(|mut insert| {
                     insert.execute(params![synset.id, synset.definition, synset.example])
                 })
@@ -423,9 +454,7 @@ fn build_at(data: &mut dyn Read, part: &Path, bounds: Bounds) -> Result<u64, Str
     transaction
         .execute_batch(
             "CREATE INDEX temp.senses_lemma ON senses (lemma);
-             CREATE INDEX temp.sense_ids_id ON sense_ids (id);
-             CREATE INDEX temp.links_lemma ON links (lemma);
-             CREATE INDEX temp.synsets_id ON synsets (id);",
+             CREATE INDEX temp.links_lemma ON links (lemma);",
         )
         .map_err(sql)?;
     let mut entries = 0u64;
@@ -442,7 +471,8 @@ fn build_at(data: &mut dyn Read, part: &Path, bounds: Bounds) -> Result<u64, Str
             let word: String = row.get(1).map_err(sql)?;
             let pos: String = row.get(2).map_err(sql)?;
             let ipa: Option<String> = row.get(3).map_err(sql)?;
-            let Some(record) = record_of(&transaction, id, word, pos, ipa)? else {
+            let Some(record) = record_of(&transaction, id, word, pos, ipa, &mut counts, bounds)?
+            else {
                 continue;
             };
             let Some(data) = pack(&record) else {
