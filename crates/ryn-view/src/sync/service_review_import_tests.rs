@@ -202,6 +202,28 @@ fn the_whole_review_of_a_cut_review_shows_alone_with_its_note() {
 }
 
 #[test]
+fn a_short_review_that_is_longer_in_the_export_shows_beside_the_new_one() {
+    let review = |text: &str| ServiceBookState {
+        review: Some(text.to_owned()),
+        ..ServiceBookState::default()
+    };
+    let (old, new) = ("Loved it.", "Loved it. The end was weak.");
+    let mut short = change(1, review(old), review(new));
+    short.unpicked = vec![(ServiceDirection::FromService, ServiceField::Review)];
+    let (view, _) = planned(vec![short]);
+    let review = view.sync.service_review.as_ref().unwrap();
+    let change = review.tab_changes()[0].clone();
+    let rows = review.change_rows(&change, ServiceTab::FromService, true);
+    assert_eq!(
+        rows[0].content,
+        RowContent::Review {
+            old: Some(old.to_owned()),
+            new: Some(new.to_owned()),
+        }
+    );
+}
+
+#[test]
 fn import_sends_the_export_with_the_ticked_changes_and_shows_the_summary() {
     let (mut view, _) = planned(vec![
         change(1, ServiceBookState::default(), read_with_rating(16)),

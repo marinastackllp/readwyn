@@ -943,6 +943,7 @@ impl ServiceReview {
                 old: Some(old),
                 new: Some(new),
             } = &row.content
+                && change.is_picked(ServiceDirection::FromService, &ServiceField::Review)
                 && same_review_on_service(Some(new), Some(old))
             {
                 let new = new.clone();

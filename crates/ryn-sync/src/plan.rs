@@ -47,11 +47,11 @@ impl SyncPlan {
 ///    field that `local` has goes to the service. Nothing comes from it.
 /// 2. With a base: a field whose local value is the base value comes from the service. A
 ///    field whose value on the service is the base value goes to the service. A review on
-///    the service that is the start of a review is that review: Goodreads gives only the
-///    start of a long review (`ryn_api::same_review_on_service`). So a review that the
-///    service has never comes from it, also if the base has another review. A field that
-///    changed on both sides goes from the newer side: to the service if `local_changed_at`
-///    is not before the time of the last change on the service, else from the service.
+///    the service that can be cut ([`RemoteBook::review_cut`]) and is the start of a review is
+///    that review (`ryn_api::same_review_on_service`): it never comes from the service, also
+///    if the base has another review. A field that changed on both sides goes from the newer
+///    side: to the service if `local_changed_at` is not before the time of the last change
+///    on the service, else from the service.
 /// 3. Without a base and before the first sync: merge. A field that the library has goes to
 ///    the service; a field that only the service has comes from it. A shelf goes to the side
 ///    that does not have it, so both sides get the union of the shelves. The spoiler flag
@@ -92,12 +92,12 @@ pub fn plan(
     // service: the review differs from the base, and the service still has the review of the
     // base, or the library changed later. Else the service got the review of the library
     // since the last sync (a push whose answer was lost, a paste on the site): no change.
-    let mut differ = l.fields_that_differ_on_service(&r);
+    let mut differ = l.fields_that_differ_on_service(&r, remote.review_cut);
     if let Some(base) = base
         && !differ.contains(&ServiceField::Review)
         && !l.same(base, &ServiceField::Review)
         && !l.same(&r, &ServiceField::Review)
-        && (local_wins || base.same_on_service(&r, &ServiceField::Review))
+        && (local_wins || base.same_on_service(&r, &ServiceField::Review, remote.review_cut))
     {
         let at = differ
             .iter()
@@ -112,7 +112,7 @@ pub fn plan(
             for field in differ {
                 let to_service = if l.same(base, &field) {
                     false
-                } else if base.same_on_service(&r, &field) {
+                } else if base.same_on_service(&r, &field, remote.review_cut) {
                     true
                 } else {
                     local_wins

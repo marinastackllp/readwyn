@@ -643,7 +643,7 @@ pub(crate) fn plan_books<'a>(
 fn has_whole_review(candidate: &Candidate, there: &ServiceBookState) -> bool {
     let same = |state: &ServiceBookState| state.same(there, &ServiceField::Review);
     let longer = |state: &ServiceBookState| {
-        !same(state) && state.same_on_service(there, &ServiceField::Review)
+        !same(state) && state.same_on_service(there, &ServiceField::Review, true)
     };
     match candidate.base.as_ref().map(|b| &b.state) {
         Some(base) if same(base) => false,
@@ -707,15 +707,17 @@ fn change_of(
         .cloned()
         .collect();
     let from: Vec<ServiceField> = match remote_book {
-        // A review of the service that is the start of the review of the library is that
-        // review (`ryn_api::same_review_on_service`): taking it would cut the review. The
-        // plan never picks it.
+        // A review that the service can have cut and that is the start of the review of the
+        // library is that review (`ryn_api::same_review_on_service`): taking it would cut the
+        // review. The plan never picks it.
         Some(r) => {
             let there = r.state.shown();
             let mut from: Vec<ServiceField> = moved
                 .iter()
                 .filter(|f| **f != ServiceField::DateRead)
-                .filter(|f| **f != ServiceField::Review || !shown.same_on_service(&there, f))
+                .filter(|f| {
+                    **f != ServiceField::Review || !shown.same_on_service(&there, f, r.review_cut)
+                })
                 .cloned()
                 .collect();
             let with_status = moved.contains(&ServiceField::Status);
@@ -1018,7 +1020,9 @@ pub(crate) fn exchange(
         } else {
             p.candidate.base.as_ref().map(|b| &b.state)
         };
-        if let Some(whole) = whole.filter(|w| w.same_on_service(&on_service, &ServiceField::Review))
+        let cut = remote_book.is_some_and(|r| r.review_cut);
+        if let Some(whole) =
+            whole.filter(|w| w.same_on_service(&on_service, &ServiceField::Review, cut))
         {
             on_service.take(&ServiceField::Review, whole);
         }

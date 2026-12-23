@@ -50,8 +50,8 @@ fn candidate(book: u64, state: &ReadingState) -> Candidate {
     }
 }
 
-fn export_row(id: &str, title: &str, author: &str, state: BookState) -> RemoteBook {
-    RemoteBook {
+fn export_row(id: &str, title: &str, author: &str, state: BookState) -> ExportBook {
+    let book = RemoteBook {
         remote_id: id.into(),
         work_id: None,
         review_id: None,
@@ -61,6 +61,10 @@ fn export_row(id: &str, title: &str, author: &str, state: BookState) -> RemoteBo
         state,
         review_cut: false,
         updated_at: None,
+    };
+    ExportBook {
+        book,
+        review_start: None,
     }
 }
 
@@ -76,7 +80,7 @@ fn read_with(rating: u8, review: &str) -> BookState {
 fn found_by(plan: &ImportPlan) -> Vec<(BookId, String, ImportFoundBy)> {
     plan.found
         .iter()
-        .map(|f| (f.candidate.book, f.row.remote_id.clone(), f.found_by))
+        .map(|f| (f.candidate.book, f.row.book.remote_id.clone(), f.found_by))
         .collect()
 }
 
@@ -118,7 +122,7 @@ fn each_row_finds_its_book_by_the_id_the_isbn_or_the_title_and_the_author() {
     let state = ReadingState::default();
     let candidates = (1..=3).map(|b| candidate(b, &state)).collect();
     let mut emma = export_row("6969", "Emma", "Jane Austen", read_with(16, "Fine."));
-    emma.isbn13 = Some("9780141439587".into());
+    emma.book.isbn13 = Some("9780141439587".into());
     let export = vec![
         export_row(
             "234225",
@@ -191,7 +195,7 @@ fn an_additional_author_does_not_stop_a_match() {
     let rows = vec![row(1, "The Odyssey", "Homer")];
     let candidates = vec![candidate(1, &ReadingState::default())];
     let mut odyssey = export_row("1381", "The Odyssey", "Homer", read_with(16, "Sea."));
-    odyssey.authors.push("Robert Fagles".into());
+    odyssey.book.authors.push("Robert Fagles".into());
     let plan = plan(&rows, candidates, vec![odyssey], SCHEME);
     assert_eq!(
         found_by(&plan),
@@ -301,7 +305,7 @@ fn a_comic_is_found_by_its_isbn_and_by_its_title_and_author() {
         .collect();
     let export_row = |id, title| export_row(id, title, "Brian K. Vaughan", read_with(16, "Fine."));
     let mut saga = export_row("15704307", "Saga, Volume 1 (Saga, #1)");
-    saga.isbn13 = Some("9781607066019".into());
+    saga.book.isbn13 = Some("9781607066019".into());
     let export = vec![saga, export_row("105712", "Pride of Baghdad")];
     let plan = plan(&rows, candidates, export, SCHEME);
     assert_eq!(
@@ -360,27 +364,51 @@ fn a_value_that_the_library_has_otherwise_starts_without_a_tick() {
     );
 }
 
-#[test]
-fn the_whole_review_of_a_cut_review_starts_with_a_tick() {
-    let whole = "word ".repeat(120);
-    let start: String = whole.chars().take(300).collect();
+/// The change of a book with the review `library`, of an export with `cell` in `My Review`.
+fn change_of_review(library: &str, cell: &str) -> ServiceChange {
     let state = ReadingState {
         status: Some(ReadingStatus::Read),
-        review: Some(start),
+        review: Some(library.into()),
         ..ReadingState::default()
     };
-    let export = BookState {
-        status: Some(ReadingStatus::Read),
-        review: Some(whole.trim().into()),
-        ..BookState::default()
-    };
-    let row = export_row("1", "Dune", "Frank Herbert", export);
-    let change = change_of(&candidate(1, &state), &row).unwrap();
+    let cell = cell.replace('"', "\"\"");
+    let csv = format!("Book Id,Title,Exclusive Shelf,My Review\n1,Dune,read,\"{cell}\"\n");
+    let rows = read(&csv).unwrap();
+    let change = change_of(&candidate(1, &state), &rows[0]).unwrap();
     assert_eq!(
         change.fields(ServiceDirection::FromService),
         vec![ServiceField::Review]
     );
-    assert!(change.unpicked.is_empty());
+    change
+}
+
+#[test]
+fn the_whole_review_of_a_cut_review_starts_with_a_tick() {
+    let link = "<a href=\"https://www.goodreads.com/book/show/234225.Dune\">Dune</a>";
+    for whole in [
+        "word ".repeat(120),
+        format!("I read {link}. {}", "word ".repeat(120)),
+    ] {
+        let start = ryn_api::details::description_text(&whole[..300]);
+        let change = change_of_review(&start, &whole);
+        assert!(change.unpicked.is_empty(), "{start}");
+    }
+}
+
+#[test]
+fn a_short_review_that_is_longer_in_the_export_starts_without_a_tick() {
+    for (short, rest) in [
+        ("Loved it.", " The end was weak.".to_owned()),
+        ("Loved it.", " word".repeat(120)),
+        ("I <3 this book.", " word".repeat(120)),
+    ] {
+        let change = change_of_review(short, &format!("{short}{rest}"));
+        assert_eq!(
+            change.unpicked,
+            vec![(ServiceDirection::FromService, ServiceField::Review)],
+            "{short}{rest}"
+        );
+    }
 }
 
 #[test]

@@ -209,11 +209,17 @@ impl ServiceBookState {
     }
 
     /// True if `field` of `on_service`, a state as a reading service gives it, is the value
-    /// of `field` in `self`. It is [`ServiceBookState::same`], but a review on the service
-    /// may be the start of the review of `self` ([`same_review_on_service`]).
-    pub fn same_on_service(&self, on_service: &ServiceBookState, field: &ServiceField) -> bool {
+    /// of `field` in `self`. It is [`ServiceBookState::same`], but with `review_cut` the
+    /// review on the service may be the start of the review of `self`
+    /// ([`same_review_on_service`]).
+    pub fn same_on_service(
+        &self,
+        on_service: &ServiceBookState,
+        field: &ServiceField,
+        review_cut: bool,
+    ) -> bool {
         match field {
-            ServiceField::Review => {
+            ServiceField::Review if review_cut => {
                 same_review_on_service(self.review.as_deref(), on_service.review.as_deref())
             }
             _ => self.same(on_service, field),
@@ -226,10 +232,11 @@ impl ServiceBookState {
     pub fn fields_that_differ_on_service(
         &self,
         on_service: &ServiceBookState,
+        review_cut: bool,
     ) -> Vec<ServiceField> {
         let mut out = self.fields_that_differ(on_service);
         if !out.contains(&ServiceField::Review)
-            || self.same_on_service(on_service, &ServiceField::Review)
+            || self.same_on_service(on_service, &ServiceField::Review, review_cut)
         {
             out.retain(|f| *f != ServiceField::Review);
         }
@@ -320,7 +327,7 @@ pub fn same_review(a: Option<&str>, b: Option<&str>) -> bool {
     review_parts(a.unwrap_or_default()) == review_parts(b.unwrap_or_default())
 }
 
-/// True if `on_service`, a review as a reading service gives it, is the review `full`.
+/// True if `on_service`, a review that a reading service can have cut, is the review `full`.
 /// Goodreads gives only the start of a long review, so the reviews compare up to the end of
 /// the shorter one: a review on the service that is the start of `full` is `full`, also if
 /// it ends inside a word. A review on the service that is longer than `full` is another

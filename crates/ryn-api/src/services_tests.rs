@@ -221,7 +221,7 @@ fn a_review_on_the_service_that_is_longer_or_starts_otherwise_is_another_review(
 }
 
 #[test]
-fn the_start_of_a_review_on_the_service_is_no_change() {
+fn the_start_of_a_review_on_the_service_is_no_change_if_the_service_can_have_cut_it() {
     let mut library = reading();
     library.review = Some("A long review that Goodreads cuts.".into());
     let mut goodreads = reading();
@@ -230,5 +230,13 @@ fn the_start_of_a_review_on_the_service_is_no_change() {
         library.fields_that_differ(&goodreads),
         [ServiceField::Review]
     );
-    assert!(library.fields_that_differ_on_service(&goodreads).is_empty());
+    assert!(
+        library
+            .fields_that_differ_on_service(&goodreads, true)
+            .is_empty()
+    );
+    assert_eq!(
+        library.fields_that_differ_on_service(&goodreads, false),
+        [ServiceField::Review]
+    );
 }
