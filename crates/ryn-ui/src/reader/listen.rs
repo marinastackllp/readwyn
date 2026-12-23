@@ -503,8 +503,10 @@ impl ReaderView {
             }
             Err(error) => {
                 self.model.listen.choice_failed();
-                self.model.doc.notice =
-                    Some(ryn_view::reader::source::Notice::failure(error.message));
+                self.model
+                    .doc
+                    .notices
+                    .show(ryn_view::reader::source::Notice::failure(error.message));
             }
         }
     }

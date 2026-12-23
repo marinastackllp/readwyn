@@ -219,6 +219,75 @@ impl Notice {
     }
 }
 
+/// The toast of the reader, and the toasts whose Undo waits under it. A failure never destroys
+/// data (`docs/process.md`, "The data of the user"), so each new toast goes through
+/// [`Notices::show`], which keeps the Undo that it covers. The window follows the same rule
+/// (`crate::book::BookState::undo_toast_replaced`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Notices {
+    shown: Option<Notice>,
+    /// Oldest first. Each one has an Undo.
+    waiting: Vec<Notice>,
+}
+
+impl Notices {
+    /// The toast that shows.
+    pub fn shown(&self) -> Option<&Notice> {
+        self.shown.as_ref()
+    }
+
+    /// Shows `notice` in the place of the toast that shows. The Undo of that toast waits if
+    /// `notice` is an error, or if the Undo itself failed before. Else it ends with its toast.
+    pub fn show(&mut self, notice: Notice) {
+        let by_error = notice.error;
+        if let Some(covered) = self.shown.replace(notice)
+            && covered.undo.is_some()
+            && (by_error || covered.error)
+        {
+            self.waiting.push(covered);
+        }
+    }
+
+    /// The toast that shows ended by its time, or the user closed it: its Undo ends too, and
+    /// the newest toast that waits shows.
+    pub fn end(&mut self) {
+        self.shown = None;
+        self.show_waiting();
+    }
+
+    /// If no toast shows, the newest toast that waits shows. Returns true if one does.
+    pub fn show_waiting(&mut self) -> bool {
+        if self.shown.is_some() {
+            return false;
+        }
+        self.shown = self.waiting.pop();
+        self.shown.is_some()
+    }
+
+    /// The press of Undo: takes what it restores, and the toast goes. A toast that waits shows
+    /// after the reply ([`Self::show_waiting`]), so that a second press does not take its Undo.
+    pub fn take_undo(&mut self) -> Option<Box<UndoHighlight>> {
+        self.shown.take_if(|notice| notice.undo.is_some())?.undo
+    }
+
+    /// The book closes: takes each toast with an Undo, oldest first, for the window.
+    pub fn take_undos(&mut self) -> Vec<Notice> {
+        let shown = self.shown.take_if(|notice| notice.undo.is_some());
+        let mut undos = std::mem::take(&mut self.waiting);
+        undos.extend(shown);
+        undos
+    }
+}
+
+impl From<Option<Notice>> for Notices {
+    fn from(shown: Option<Notice>) -> Self {
+        Notices {
+            shown,
+            waiting: Vec::new(),
+        }
+    }
+}
+
 /// "Opened at your place from Kindle.": the notice of a book that opens at the progress of a
 /// sync of `device`, not at the place of the reader (`ReaderBook::opened_from_device`).
 pub fn device_place_notice(device: Option<ryn_api::DeviceKind>) -> Option<Notice> {

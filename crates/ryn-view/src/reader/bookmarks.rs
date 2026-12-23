@@ -388,9 +388,10 @@ impl ReaderModel {
                 self.doc.book.add_bookmark(bookmark);
                 self.say(spoken_bookmark_added(page, last));
             }
-            Err(error) => {
-                self.doc.notice = Some(crate::reader::source::Notice::failure(error.message))
-            }
+            Err(error) => self
+                .doc
+                .notices
+                .show(crate::reader::source::Notice::failure(error.message)),
         }
     }
 
@@ -403,9 +404,10 @@ impl ReaderModel {
                 .book
                 .bookmarks
                 .retain(|b| !removed.ids.contains(&b.id)),
-            Err(error) => {
-                self.doc.notice = Some(crate::reader::source::Notice::failure(error.message))
-            }
+            Err(error) => self
+                .doc
+                .notices
+                .show(crate::reader::source::Notice::failure(error.message)),
         }
     }
 

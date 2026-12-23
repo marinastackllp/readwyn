@@ -354,7 +354,7 @@ A highlight that has no anchor, no page, and no context is not in this copy of t
 Under the pointer, a highlight shows "Copy", "Add note" (or "Edit note"), the colour, "Show context", "Show in book", and Delete (`BookHighlightsColour.dc.html`, `NotebookEdit.dc.html`, `NotebookContext.dc.html`).
 
 - "Add note" and a click on a note open the note editor in place. Return saves, Shift+Return starts a new line, an empty note removes the note, and "Cancel" keeps the note as it was (`crates/ryn-ui/src/book/actions.rs`, `carry_items`, `cancel_annotation_edit`).
-- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`). A toast of a failed Undo keeps "Undo".
+- A delete shows a toast with "Undo", which stores the highlight again with its ID (`crates/ryn-view/src/book/state.rs`, `UndoDelete`). A toast of a failed Undo keeps "Undo", also after the reader closed.
 - A note, a colour, or a delete made in the reader shows in the Notebook when the reader closes.
 
 ### Search and export
@@ -524,7 +524,7 @@ The Details tab of the book screen shows the files, the word count with "Count a
 
 The "…" menu of the book screen ends with "Remove from library…" (Admin level). Its alert says what goes with the book (its files, its highlights, and the review) and what stays (the copy on a device), that the toast after the removal offers Undo for a few seconds and that the removal is final after that, and that its data leaves the disk when the user compacts the library. "Cancel" and Escape keep the book.
 
-"Remove book" removes the book with a delay (`LibraryRemoveUndo.dc.html`). The same rule applies to "Remove…" of the selection bar (row 24). The books leave the screen at once, a held toast offers "Undo", and the removal goes to the backend when the toast ends (`docs/ui/components.md`, "The toast stack"). The pending removal lives only in the view state of the window (`crates/ryn-view/src/library/removing.rs`), so the protocol and the storage do not change.
+"Remove book" removes the book with a delay (`LibraryRemoveUndo.dc.html`). The same rule applies to "Remove…" of the selection bar (row 24). The books leave the screen at once, a held toast offers "Undo", and the removal goes to the backend when the toast ends (`docs/ui/components.md`, "The toast stack"). The pending removal lives only in the view state of the window (`crates/ryn-view/src/library/removing.rs`).
 
 ## 16. Dictionary lookup
 

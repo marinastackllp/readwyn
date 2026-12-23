@@ -461,8 +461,35 @@ impl super::ReaderView {
     }
 
     pub fn show_notice(&mut self, notice: Notice, cx: &mut gpui::Context<Self>) {
-        self.model.doc.notice = Some(notice);
+        self.model.doc.notices.show(notice);
         cx.notify();
+    }
+
+    /// The toast that shows ends: by its time, by Dismiss, or by a click on it. A toast whose
+    /// Undo waited for this end shows now.
+    fn end_notice(&mut self, cx: &mut gpui::Context<Self>) {
+        // The next toast comes under the same pointer. Only a toast with an Undo follows it.
+        let shown = self.model.doc.notices.shown();
+        let hovered = shown.is_some_and(|n| n.undo.is_some()) && self.toast.hovered;
+        self.model.doc.notices.end();
+        self.waiting_notice_shown(cx);
+        self.toast.hovered = hovered;
+        cx.notify();
+    }
+
+    /// If no toast shows, the newest toast whose Undo waits shows.
+    pub(super) fn show_waiting_notice(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.model.doc.notices.show_waiting() {
+            self.waiting_notice_shown(cx);
+            cx.notify();
+        }
+    }
+
+    /// The message of a delete goes by itself again; the error of a failed Undo stays.
+    fn waiting_notice_shown(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.model.doc.notices.shown().is_some_and(|n| !n.error) {
+            self.hide_notice_later(cx);
+        }
     }
 
     /// The reader stays open while the review of matching books or an add runs.
@@ -546,7 +573,7 @@ impl super::ReaderView {
     ) -> Option<AnyElement> {
         self.toast.focused = self.toast.focus.contains_focused(window, cx);
         let weak = cx.entity().downgrade();
-        let notice = self.model.doc.notice.as_ref()?;
+        let notice = self.model.doc.notices.shown()?;
         let undo = notice.undo.is_some().then(|| ToastUndo {
             button: crate::book::highlights::undo_button(self.theme).on_click(cx.listener(
                 |view, _: &ClickEvent, _, cx| {
@@ -560,17 +587,14 @@ impl super::ReaderView {
             })),
         });
         Some(toast(self.theme, notice, undo, move |_, cx| {
-            let _ = weak.update(cx, |view, cx| {
-                view.model.doc.notice = None;
-                cx.notify();
-            });
+            let _ = weak.update(cx, |view, cx| view.end_notice(cx));
         }))
     }
 
     /// Takes the notice that shows away after the time of a message of the window, or later
     /// while the pointer or the focus is on it. A newer notice stays.
     pub(super) fn hide_notice_later(&mut self, cx: &mut gpui::Context<Self>) {
-        let shown = self.model.doc.notice.clone();
+        let shown = self.model.doc.notices.shown().cloned();
         self.toast.hovered = false;
         self.toast.hide = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -578,14 +602,13 @@ impl super::ReaderView {
                     .timer(crate::window::toast::MESSAGE_SHOWN_FOR)
                     .await;
                 let held = this.update(cx, |view, cx| {
-                    if view.model.doc.notice != shown {
+                    if view.model.doc.notices.shown() != shown.as_ref() {
                         return false;
                     }
                     if view.toast.hovered || view.toast.focused {
                         return true;
                     }
-                    view.model.doc.notice = None;
-                    cx.notify();
+                    view.end_notice(cx);
                     false
                 });
                 if !held.unwrap_or(false) {

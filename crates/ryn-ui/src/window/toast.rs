@@ -1,6 +1,8 @@
 //! The window helpers that many screens share: the toast, the menu anchors, the toolbar and
 //! page frames, and the focus and hover shortcuts.
 
+use ryn_view::book::UndoDelete;
+
 use crate::window::prelude::*;
 
 /// The stable key of the status of the screen (`render_screen_status`), plus the number of
@@ -419,14 +421,28 @@ impl LibraryWindow {
     /// If no message shows, the newest Undo of a deleted highlight that waits shows in its
     /// toast again (`ViewState::take_waiting_undo`).
     pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
-        let Some(waiting) = self.state.take_waiting_undo() else {
-            return;
-        };
+        if let Some(waiting) = self.state.take_waiting_undo() {
+            self.undo_shown(waiting.undo, waiting.error, cx);
+        }
+    }
+
+    /// Shows the toast that offers `undo` now: with `error`, the error of its last try, or
+    /// with the message of the delete.
+    pub(crate) fn show_undo(
+        &mut self,
+        undo: UndoDelete,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.say_undo(&undo, error.as_deref());
+        self.undo_shown(undo, error, cx);
+    }
+
+    /// Starts the toast of `undo`, whose message the notices hold.
+    fn undo_shown(&mut self, undo: UndoDelete, error: Option<String>, cx: &mut Context<Self>) {
         self.message_shown(cx);
         let seq = self.desk.message_seq;
-        self.state
-            .book
-            .offer_undo_again(waiting.undo, waiting.error, seq);
+        self.state.book.offer_undo_again(undo, error, seq);
         cx.notify();
     }
 

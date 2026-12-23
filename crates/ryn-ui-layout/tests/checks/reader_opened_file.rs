@@ -296,7 +296,7 @@ fn a_failed_add_says_so_and_the_reader_goes_on() {
     double_click(&view, vcx);
     click_on(vcx, "reader-add");
     update_reader(&view, vcx, |_, _, cx| cx.notify());
-    let notice = read_reader(&view, vcx, |r| r.model.doc.notice.clone()).unwrap();
+    let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned()).unwrap();
     assert!(notice.error);
     assert!(notice.text.contains("Could not add"), "{}", notice.text);
     assert!(read_reader(&view, vcx, |r| r.model.doc.file.is_some()));
@@ -310,7 +310,12 @@ fn a_failed_add_says_so_and_the_reader_goes_on() {
     assert!(closed.lock().unwrap().is_empty());
     click_on(vcx, "reader-toast-dismiss");
     update_reader(&view, vcx, |_, _, cx| cx.notify());
-    assert!(read_reader(&view, vcx, |r| r.model.doc.notice.is_none()));
+    assert!(read_reader(&view, vcx, |r| r
+        .model
+        .doc
+        .notices
+        .shown()
+        .is_none()));
 }
 
 #[test]
@@ -350,12 +355,17 @@ fn a_file_of_another_library_opens_there_and_says_so() {
         );
     });
     assert!(read_reader(&view, vcx, |r| r.model.doc.file.is_none()));
-    let notice = read_reader(&view, vcx, |r| r.model.doc.notice.clone()).unwrap();
+    let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned()).unwrap();
     assert_eq!(notice.text, "Opened from your Classics library.");
     assert!(!notice.error);
     click_on(vcx, "reader-toast");
     update_reader(&view, vcx, |_, _, cx| cx.notify());
-    assert!(read_reader(&view, vcx, |r| r.model.doc.notice.is_none()));
+    assert!(read_reader(&view, vcx, |r| r
+        .model
+        .doc
+        .notices
+        .shown()
+        .is_none()));
 }
 
 #[test]
@@ -368,7 +378,12 @@ fn a_file_of_the_current_library_opens_without_a_message() {
     }));
     let (view, vcx) = open_window(&mut cx, backend);
     double_click(&view, vcx);
-    assert!(read_reader(&view, vcx, |r| r.model.doc.notice.is_none()));
+    assert!(read_reader(&view, vcx, |r| r
+        .model
+        .doc
+        .notices
+        .shown()
+        .is_none()));
     assert!(read_reader(&view, vcx, |r| r.model.doc.file.is_none()));
 }
 
@@ -397,7 +412,7 @@ fn a_file_that_does_not_read_leaves_the_reader_that_shows() {
     double_click(&view, vcx);
     *opening.lock().unwrap() = Some(Err(ApiError::invalid("Readwyn can’t open “x”.")));
     double_click(&view, vcx);
-    let notice = read_reader(&view, vcx, |r| r.model.doc.notice.clone()).unwrap();
+    let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned()).unwrap();
     assert_eq!(notice.text, "Readwyn can’t open “x”.");
     assert!(notice.error);
     assert!(
@@ -453,7 +468,7 @@ fn several_files_open_the_first_and_say_so() {
         )
     });
     settle(vcx);
-    let notice = read_reader(&view, vcx, |r| r.model.doc.notice.clone()).unwrap();
+    let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned()).unwrap();
     assert!(notice.text.contains("other 2 files"), "{}", notice.text);
 }
 

@@ -12,6 +12,7 @@ use std::borrow::Cow;
 
 use ryn_api::{ExportFormat, HighlightColor};
 use ryn_view::notebook as view;
+use ryn_view::reader::source::{Notice, UndoHighlight};
 
 use crate::notebook::screen::TEXT_MAX;
 use crate::window::prelude::*;
@@ -1010,15 +1011,60 @@ impl LibraryWindow {
                     view.reload_annotations(cx);
                     view.show_waiting_undo(cx);
                 }
-                Err(error) => {
-                    view.error(error.message.clone(), cx);
-                    let seq = view.desk.message_seq;
-                    view.state
-                        .book
-                        .offer_undo_again(undo, Some(error.message), seq);
-                }
+                Err(error) => view.show_undo(undo, Some(error.message), cx),
             },
         );
+    }
+
+    /// The reader closed: the window offers each Undo that its toasts had, the newest first.
+    pub(crate) fn take_reader_undos(
+        &mut self,
+        reader: &Entity<ReaderView>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut undos = reader.update(cx, |reader, _| reader.model.doc.notices.take_undos());
+        let newest = undos.pop();
+        for notice in undos {
+            if let Some(undo) = notice.undo {
+                self.state
+                    .book
+                    .keep_undo(undo.delete, notice.error.then_some(notice.text));
+            }
+        }
+        if let Some(notice) = newest
+            && let Some(undo) = notice.undo
+        {
+            self.show_undo(undo.delete, notice.error.then_some(notice.text), cx);
+        }
+    }
+
+    /// An Undo that the user pressed in a reader ended after that reader closed. If it failed,
+    /// the reader that shows now offers it again, else the window. A comic has no Undo in its
+    /// toast: it says the error, and the window offers the Undo when the comic closes.
+    pub(crate) fn undo_ended_after_close(
+        &mut self,
+        undo: Box<UndoHighlight>,
+        error: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| {
+                reader.undo_ended(undo.clone(), error.map(str::to_owned), cx)
+            });
+            if error.is_some() {
+                return;
+            }
+        }
+        let Some(error) = error else {
+            self.reload_annotations(cx);
+            return;
+        };
+        if let Some(comic) = &self.comic {
+            comic.update(cx, |comic, cx| {
+                comic.show_notice(Notice::failure(error), cx)
+            });
+        }
+        self.show_undo(undo.delete, Some(error.to_owned()), cx);
     }
 
     /// The Undo of the toast after a delete (`.toast .btn`), while that toast shows.

@@ -672,8 +672,10 @@ impl ReaderView {
         self.call_result(cx, work, move |view, result, cx| match result {
             Ok(value) => done(view, value, cx),
             Err(error) => {
-                view.model.doc.notice =
-                    Some(ryn_view::reader::source::Notice::failure(error.message));
+                view.model
+                    .doc
+                    .notices
+                    .show(ryn_view::reader::source::Notice::failure(error.message));
                 true
             }
         });

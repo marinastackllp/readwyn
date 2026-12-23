@@ -714,7 +714,9 @@ impl ReaderModel {
             popover.speaking = false;
         }
         if let Err(error) = result {
-            self.doc.notice = Some(crate::reader::source::Notice::failure(error.message));
+            self.doc
+                .notices
+                .show(crate::reader::source::Notice::failure(error.message));
         }
         true
     }

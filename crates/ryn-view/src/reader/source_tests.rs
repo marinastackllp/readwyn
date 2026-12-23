@@ -171,13 +171,93 @@ fn a_book_that_opens_at_the_place_of_a_device_says_so() {
     let library = || Source::Library(LibraryId("home".into()));
     let model = ReaderModel::new(library(), synced, ReaderSettings::default());
     assert_eq!(
-        model.doc.notice,
-        Some(Notice::info("Opened at your place from Kindle."))
+        model.doc.notices.shown(),
+        Some(&Notice::info("Opened at your place from Kindle."))
     );
     assert_eq!(
         device_place_notice(Some(ryn_api::DeviceKind::Kobo)).map(|n| n.text),
         Some("Opened at your place from Kobo.".to_owned())
     );
     let own = ReaderModel::new(library(), book(3), ReaderSettings::default());
-    assert_eq!(own.doc.notice, None);
+    assert_eq!(own.doc.notices.shown(), None);
+}
+
+/// The toast of a delete of highlight `id`, with its Undo.
+fn deleted(id: &str) -> Notice {
+    let undo = UndoDelete {
+        target: crate::book::BookTarget {
+            library: LibraryId("home".into()),
+            book: BookId(1),
+        },
+        annotation: ryn_api::Annotation {
+            id: id.into(),
+            source: "mac".into(),
+            kind: ryn_api::AnnotationKind::Highlight,
+            color: ryn_api::HighlightColor::Pink,
+            text: "tea".into(),
+            note: None,
+            chapter_title: None,
+            chapter_index: Some(0),
+            chapter_progress: 0.4,
+            created: None,
+            modified: None,
+            context: None,
+            anchor: None,
+            location: None,
+            page: None,
+        },
+    };
+    Notice::highlight_deleted(Some(undo), 0)
+}
+
+fn failed(id: &str) -> Notice {
+    Notice::undo_failed("Offline.", deleted(id).undo.expect("the Undo"))
+}
+
+#[test]
+fn an_undo_under_an_error_waits_for_the_end_of_the_error() {
+    let mut notices = Notices::default();
+    notices.show(deleted("newer"));
+    notices.show(failed("older"));
+    assert_eq!(notices.shown(), Some(&failed("older")));
+    assert_eq!(notices.take_undo(), failed("older").undo);
+    assert_eq!(notices.shown(), None, "the next one waits for the reply");
+    assert!(notices.show_waiting());
+    assert_eq!(notices.shown(), Some(&deleted("newer")));
+    assert!(!notices.show_waiting(), "one shows already");
+    notices.end();
+    assert_eq!(notices, Notices::default(), "the user gave up the Undo");
+}
+
+#[test]
+fn a_later_toast_ends_an_undo_unless_the_undo_failed_before() {
+    let mut notices = Notices::default();
+    notices.show(deleted("a"));
+    notices.show(Notice::info("Added."));
+    assert_eq!(notices.take_undo(), None, "this toast has no Undo");
+    assert_eq!(notices.shown(), Some(&Notice::info("Added.")));
+    notices.end();
+    assert_eq!(notices.shown(), None);
+
+    notices.show(failed("a"));
+    notices.show(deleted("b"));
+    notices.end();
+    assert_eq!(notices.shown(), Some(&failed("a")));
+}
+
+#[test]
+fn the_close_takes_each_undo_oldest_first() {
+    let mut notices = Notices::default();
+    notices.show(failed("a"));
+    notices.show(failed("b"));
+    notices.show(deleted("c"));
+    assert_eq!(
+        notices.take_undos(),
+        [failed("a"), failed("b"), deleted("c")]
+    );
+    assert_eq!(notices, Notices::default());
+
+    notices.show(deleted("a"));
+    notices.show(Notice::failure("No voice."));
+    assert_eq!(notices.take_undos(), [deleted("a")]);
 }

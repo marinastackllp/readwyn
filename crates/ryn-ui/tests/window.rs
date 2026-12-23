@@ -104,7 +104,7 @@ async fn wait_reader(
                             "spread {:?}, layout 0 {:?}, notice {:?}, position {:?}",
                             r.model.place.spread,
                             r.layout(0).map(|l| (l.complete, l.pages.len())),
-                            r.model.doc.notice,
+                            r.model.doc.notices.shown(),
                             r.model.doc.book.position
                         )
                     })

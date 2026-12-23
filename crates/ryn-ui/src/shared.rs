@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
+use ryn_view::reader::source::UndoHighlight;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -35,6 +36,12 @@ pub enum Change {
     Devices(Vec<DeviceInfo>),
     /// The settings of Readwyn server, its paired devices, or its requests.
     Server,
+    /// The Undo of a deleted highlight ended after its reader closed: the library window shows
+    /// the end. `error` says why it failed, if it did.
+    HighlightUndone {
+        undo: Box<UndoHighlight>,
+        error: Option<String>,
+    },
     CurrentLibrary(Option<LibraryId>),
     /// "Import from calibre…" in Settings › Libraries: the library window starts the
     /// import.
