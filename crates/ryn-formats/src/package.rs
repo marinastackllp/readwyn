@@ -187,11 +187,21 @@ fn new_elements(details: &PackageDetails, found: &Found, indent: &str) -> String
         .collect()
 }
 
-fn trim_line(out: &mut String) {
-    let kept = out.trim_end_matches([' ', '\t', '\r', '\n']).len();
-    if out[..kept].ends_with('>') {
-        out.truncate(kept);
+#[derive(Default)]
+struct Trimmed {
+    checked: usize,
+    text_end: usize,
+}
+
+fn trim_line(out: &mut String, trimmed: &mut Trimmed) {
+    let text = out[trimmed.checked..].trim_end_matches([' ', '\t', '\r', '\n']);
+    if !text.is_empty() {
+        trimmed.text_end = trimmed.checked + text.len();
     }
+    if out[..trimmed.text_end].ends_with('>') {
+        out.truncate(trimmed.text_end);
+    }
+    trimmed.checked = out.len();
 }
 
 pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String> {
@@ -207,6 +217,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
     let mut depth = 0usize;
     let mut skip_to: Option<usize> = None;
     let mut inserted = false;
+    let mut trimmed = Trimmed::default();
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();
         let between = &opf[copied..range.start];
@@ -234,7 +245,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
                         || (local == "meta"
                             && refined(&attrs).is_some_and(|id| found.ids.contains(id))))
                 {
-                    trim_line(&mut out);
+                    trim_line(&mut out, &mut trimmed);
                     if !self_closing {
                         skip_to = Some(depth);
                         depth += 1;
@@ -259,7 +270,7 @@ pub fn set_package_details(opf: &str, details: &PackageDetails) -> Option<String
                 }
                 if depth == 0 && !inserted {
                     inserted = true;
-                    trim_line(&mut out);
+                    trim_line(&mut out, &mut trimmed);
                     let line_start = between.rfind('\n').map_or(between.len(), |i| i + 1);
                     let outer = &between[line_start..];
                     let indent = if outer.trim().is_empty() {
