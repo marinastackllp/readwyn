@@ -88,6 +88,23 @@ fn a_styled_form_of_a_glyph_gives_its_plain_character() {
 }
 
 #[test]
+fn a_ligature_name_gives_the_text_of_each_part() {
+    for (name, text) in [
+        ("f_i", "fi"),
+        ("f_f_i", "ffi"),
+        ("T_h.liga", "Th"),
+        ("f_i.a_b", "fi"),
+        ("uni0066_eacute", "fé"),
+        ("a_alt", "a"),
+        ("f_f_alt", "ff"),
+    ] {
+        assert_eq!(glyph_text(name.as_bytes()).as_deref(), Some(text), "{name}");
+    }
+    assert_eq!(glyph_text(b"glyph_a"), None);
+    assert_eq!(glyph_text(b".notdef"), None);
+}
+
+#[test]
 fn a_numbered_glyph_name_is_no_dingbat() {
     assert_eq!(glyph_text(b"a65"), None);
     assert_eq!(glyph_text(b"controlSTX"), None);

@@ -414,7 +414,13 @@ fn listed_text(name: &str) -> Option<String> {
 
 pub fn glyph_text(name: &[u8]) -> Option<String> {
     let name = std::str::from_utf8(name).ok()?;
-    let base = name.split(['.', '_']).next().unwrap_or(name);
+    let mut parts = name.split('.').next().unwrap_or(name).split('_');
+    let mut text = part_text(parts.next()?)?;
+    text.extend(parts.filter_map(part_text));
+    Some(text)
+}
+
+fn part_text(base: &str) -> Option<String> {
     if base.len() == 1 && base.as_bytes()[0].is_ascii_alphabetic() {
         return Some(base.to_owned());
     }
