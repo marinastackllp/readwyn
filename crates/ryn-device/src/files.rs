@@ -1302,8 +1302,9 @@ pub fn found_device_file(root: &Path, relative: &str) -> Result<PathBuf, DeviceE
 
 /// The key under which two paths of an e-reader look the same: FAT and APFS fold case, and
 /// APFS folds the two forms of an accented letter (`docs/storage.md`, "Names of files").
+/// It is the [`fat_form`] of the path.
 pub fn path_key(path: &str) -> String {
-    crate::nfc(path).to_lowercase()
+    fat_form(path)
 }
 
 /// `path`, or `<stem> (n)<extension>` with the smallest `n` from 2 that `taken` does not
@@ -1436,8 +1437,17 @@ pub fn numbered_path(path: &str, n: u32) -> String {
 /// there. The lowercase of every letter, not only ASCII, can join two names that FAT
 /// keeps apart: a send then takes a numbered path that it did not need, and writes over
 /// no file.
+///
+/// The final sigma `ς` becomes `σ`: Windows compares the names by their capitals, and both
+/// letters have the capital `Σ`, so `ΦΩΣ` and `Φως` name one file there. The other letters
+/// that share a capital in Unicode, for example `ı` and `i`, stay apart: with one form for
+/// both, a lookup could find the file of another book.
 pub fn fat_form(path: &str) -> String {
-    nfc(path).chars().flat_map(char::to_lowercase).collect()
+    nfc(path)
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c == 'ς' { 'σ' } else { c })
+        .collect()
 }
 
 /// The names of the entries of the folder `dir`, in the form of [`fat_form`]. A folder
@@ -1534,3 +1544,7 @@ mod files_sent_name_fits_a_copy_tests;
 #[cfg(test)]
 #[path = "files_folder_read_faults_tests.rs"]
 mod files_folder_read_faults_tests;
+
+#[cfg(test)]
+#[path = "files_final_sigma_tests.rs"]
+mod files_final_sigma_tests;

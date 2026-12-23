@@ -76,9 +76,10 @@ fn holdable(name: &str) -> bool {
 }
 
 /// The entries of `folder` that the mirror can hold. Of two names that differ only in
-/// letter case, the first in byte order stays: a Kindle and a Tolino over USB mass storage
-/// find a name in any letter case, and the sync keeps that rule; the folder of the mirror on
-/// macOS and Windows keeps one of them only. The other goes to `left_out`.
+/// letter case (`ryn_device::files::fat_form`), the first in byte order stays: a Kindle and
+/// a Tolino over USB mass storage find a name in any letter case, and the sync keeps that
+/// rule; the folder of the mirror on macOS and Windows keeps one of them only. The other
+/// goes to `left_out`.
 ///
 /// The list of the responder ends each write that stopped in the folder, and leaves out
 /// the files of such a write (`crate::replace::recover`).
@@ -96,8 +97,7 @@ fn entries(
     let mut seen = HashSet::new();
     let mut kept = Vec::new();
     for entry in found {
-        let lower = ryn_device::nfc(&entry.name).to_lowercase();
-        if !holdable(&entry.name) || !seen.insert(lower) {
+        if !holdable(&entry.name) || !seen.insert(ryn_device::files::fat_form(&entry.name)) {
             left_out.push(join(folder, &entry.name));
             continue;
         }

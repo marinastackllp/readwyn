@@ -32,6 +32,7 @@ mod covers;
 mod covers_regular_files_only;
 mod details;
 mod device_paths;
+mod device_paths_final_sigma;
 mod device_restore;
 mod device_restore_that_fails_keeps_its_backup;
 mod device_sync_collection_in_another_unicode_form;
