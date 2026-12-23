@@ -1,17 +1,10 @@
-//! The match of device books to library books stays linear in the size of both lists: a
-//! device database that lists very many books does not stall the e-reader screen or the
-//! sync.
-
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use super::*;
 
-/// The books that the device database lists (a Kobo's `content` rows or a Kindle's
-/// files). Not one of them is in the library.
 const DEVICE_BOOKS: usize = 50_000;
 
-/// The books of the library.
 const LIBRARY_BOOKS: usize = 5_000;
 
 fn device_book(i: usize) -> DeviceBook {
@@ -60,8 +53,6 @@ fn matching_many_device_books_to_a_large_library_ends_in_time() {
     }
 }
 
-/// The indexes keep the rules of the search: the first library book in library order
-/// wins, for the recorded path, the calibre `uuid`, and the title.
 #[test]
 fn the_first_library_book_of_each_rule_wins() {
     let mut first = library_book(0);
@@ -104,6 +95,5 @@ fn the_first_library_book_of_each_rule_wins() {
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    // Two library books of the title "Dune" and no attribution: no match by the title.
     assert_eq!(matched, [BookId(1), BookId(1)]);
 }

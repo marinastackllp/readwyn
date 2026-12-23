@@ -1,6 +1,3 @@
-//! The error of a file of this computer in a step of an e-reader ([`mac_error`]): the fault of
-//! the computer, never a fault of the e-reader.
-
 use super::*;
 use ryn_api::fault::Fault;
 
@@ -29,8 +26,6 @@ fn a_missing_permission_of_the_mac_is_no_read_only_e_reader() {
 #[test]
 fn an_error_without_a_fault_in_a_folder_that_is_gone_gives_the_folder_that_is_gone() {
     let root = tempfile::tempdir().unwrap();
-    // An error that names no fault (the sync of an open file of a folder that went away):
-    // the probe of the folder of the file finds the fault.
     let path = root.path().join("gone/.KoboReader.sqlite.1-1.tmp");
     let error = mac_error(&path)(io::Error::other("a failed sync"));
     assert_eq!(error.to_string(), Fault::FolderGone.message());
@@ -59,12 +54,9 @@ fn the_fault_of_a_mac_path_is_the_fault_that_mac_error_gives() {
     );
     let there = root.path().join("KoboReader.sqlite");
     assert_eq!(mac_fault(&there, &eio), None);
-    // A probe leaves no file.
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
 }
 
-/// A disk error that the system names (EIO) stays a disk error, also where the disk lost the
-/// folder of the path: the probe of the folder is for an error that names no cause.
 #[cfg(unix)]
 #[test]
 fn a_disk_error_that_the_system_names_stays_a_disk_error() {

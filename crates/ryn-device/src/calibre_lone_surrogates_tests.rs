@@ -1,6 +1,3 @@
-//! An escape of a lone surrogate in `metadata.calibre` reads as U+FFFD, and the other
-//! entries of the list stay.
-
 use super::*;
 
 #[test]
@@ -33,7 +30,6 @@ fn a_lone_surrogate_does_not_drop_the_list() {
 
 #[test]
 fn an_escaped_backslash_before_u_is_no_escape_of_a_surrogate() {
-    // `\\ud800` is a backslash and the letters `ud800`: the bytes stay as they are.
     let list = br#"[{"lpath": "Books/A.epub", "title": "a\\ud800"}]"#;
     assert!(matches!(mend_surrogates(list), Cow::Borrowed(_)));
     assert_eq!(parse_calibre_list(list, false)[0].title, "a\\ud800");

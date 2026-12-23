@@ -1,33 +1,8 @@
-//! A write of several files of an e-reader as one step. After a stop in the middle (an
-//! error, a kill, a power loss, an e-reader that left), each file is as before the write,
-//! or every file is as after it.
-//!
-//! 1. The old content of each file goes to the backup folder of the write on the Mac,
-//!    durably.
-//! 2. The journal [`JOURNAL`] goes beside the backups, durably. It names the e-reader, and
-//!    for each file: its path, its temporary file, its backup, and the digests of its old
-//!    and its new content.
-//! 3. Each file goes to the e-reader through its temporary file and a rename
-//!    ([`files::write_through`]). The caller then reads it back.
-//! 4. The journal goes, durably.
-//!
-//! If a write or a read back fails, each file that the write changed gets its old content
-//! back, and the answer is the error of the write. If the process stops, the journal stays:
-//! the next start of the app or the next sync of the e-reader finds it ([`recover`]).
-//!
-//! The journal is on the Mac, beside the backups that it names, and not on the e-reader:
-//! only the Mac that keeps the backups can put the old files back, and the e-reader gets no
-//! extra file. A Kobo keeps its database in one SQLite transaction; a write of several
-//! files of any e-reader can use this module.
-//!
-//! A removal of a book and the files beside it is one step too ([`remove_files`]). The
-//! journal of a removal names the files, with the digest of each. The book file goes first:
-//! it is the point after which the removal counts as done. If the process stops after it,
-//! [`recover`] removes the files beside the book that hold the same content as before the
-//! removal. A file that is new or changed since then stays: the e-reader can keep the
-//! highlights of a later book of the same name in the same folder (`Dune.sdr` for
-//! `Dune.mobi` and `Dune.azw3`). If the book is still there, the removal did not begin, and
-//! only the journal goes.
+//! After a stop, each file is as before the write, or every file is as after it. The journal is on
+//! the computer, because only the computer that keeps the backups can put the old files back.
+//! A removal takes the book file first: from then on it counts as done, and [`recover`] removes the
+//! rest. A file beside the book that changed since then stays, because it can belong to a later
+//! book of the same name.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -39,27 +14,21 @@ use serde_json::{Value, json};
 
 use crate::{DeviceError, files, identity, io_error, mac_error};
 
-/// The name of the journal in the backup folder of a write.
 pub const JOURNAL: &str = "sync-journal.json";
 
-/// The deepest folder under a backup folder that [`tidy`] enters. A backup keeps the path
-/// of each file on the e-reader: `documents/` or `.kobo/`, one or two folders deep.
+/// The deepest folder that [`tidy`] enters. A backup keeps the path of each file on the e-reader,
+/// one or two folders deep.
 const MAX_TIDY_DEPTH: usize = 16;
 
-/// One file that a write changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
-    /// The file, relative to the mount of the e-reader, with `/` between the parts.
     pub path: String,
-    /// The temporary file of the write, relative to the mount, beside `path`.
     pub temp: String,
-    /// The content before the write; `None` if the file is new.
+    /// `None` if the file is new.
     pub old: Option<Vec<u8>>,
     pub new: Vec<u8>,
 }
 
-/// The temporary file of a write of `path` (relative to the mount): `.<name>.partial` in
-/// the folder of the file.
 pub fn temp_of(path: &str) -> String {
     match path.rsplit_once('/') {
         Some((folder, name)) => format!("{folder}/.{name}.partial"),
@@ -67,14 +36,6 @@ pub fn temp_of(path: &str) -> String {
     }
 }
 
-/// Writes `changes` to the e-reader at `mount` as one step. `backup` is the new backup
-/// folder of the write (`<backups>/<time>-kindle`); its parent folder is made if it is
-/// missing, the folder above that never. If the backup does not start, the folder goes.
-/// `check(i, change)` reads back the file of `changes[i]` after its write.
-///
-/// If a write or a check fails, each file of the changes so far gets its old content back,
-/// with its temporary file removed, and the answer is that error. If the old content cannot
-/// go back (the e-reader left), the journal stays for [`recover`].
 pub fn write_files<E: From<DeviceError>>(
     mount: &Path,
     backup: &Path,
@@ -84,10 +45,7 @@ pub fn write_files<E: From<DeviceError>>(
     if changes.is_empty() {
         return Ok(());
     }
-    // A backup that does not start (a full disk, a sync that fails) wrote nothing to the
-    // e-reader: its folder goes, because a folder without the whole backup would count as
-    // one of the backups that the prune keeps. The caller gives a new folder
-    // (`crate::backups::new_backup_folder`).
+    // A folder without the whole backup would count as one of the backups that the prune keeps.
     let journal = match start(mount, backup, changes) {
         Ok(journal) => journal,
         Err(error) => {
@@ -104,8 +62,6 @@ pub fn write_files<E: From<DeviceError>>(
             return Err(error);
         }
     }
-    // Every file is written and checked. If the journal does not go, the next start finds
-    // every file as after the write and only removes the journal.
     let file = backup.join(JOURNAL);
     if ryn_api::fs_temp::remove(&file).is_ok() {
         remove_if_empty(backup);
@@ -113,23 +69,10 @@ pub fn write_files<E: From<DeviceError>>(
     Ok(())
 }
 
-/// Saves the backups of `changes` and the journal in `backup`, durably, as the first part
-/// of [`write_files`] does. A caller that writes the files itself uses it, and a test uses
-/// it to stand for a write that stopped.
 pub fn begin(mount: &Path, backup: &Path, changes: &[FileChange]) -> Result<(), DeviceError> {
     start(mount, backup, changes).map(|_| ())
 }
 
-/// Finishes each write to the e-reader at `mount` that stopped in the middle: a journal in
-/// a folder of `backup_root` that names this e-reader. If every file of the write is as
-/// after it, only the journal goes. Else each file that holds the new content gets its old
-/// content back from the backup; a file that holds other content (the e-reader or another
-/// computer changed it later) stays as it is. The temporary files of the write go, then the
-/// journal, durably. A stopped removal ends in the same way ([`remove_files`]): a file beside
-/// the book that is new or changed since the removal began stays.
-///
-/// The journal of a write that runs (in another process, or in this process while it
-/// writes to the e-reader) stays. An error leaves the journal for the next try.
 pub fn recover(backup_root: &Path, mount: &Path) -> Result<(), DeviceError> {
     let Ok(entries) = fs::read_dir(backup_root) else {
         return Ok(());
@@ -143,7 +86,8 @@ pub fn recover(backup_root: &Path, mount: &Path) -> Result<(), DeviceError> {
     if journals.is_empty() {
         return Ok(());
     }
-    // The newest write first: a later write changed the files after an earlier one.
+    // The newest write first: a later one changed the files last. Each removal comes before the
+    // writes.
     journals.sort();
     journals.reverse();
     let id = identity::read_device_id_checked(mount)?;
@@ -165,34 +109,14 @@ pub fn recover(backup_root: &Path, mount: &Path) -> Result<(), DeviceError> {
     Ok(())
 }
 
-/// One removal of a book from an e-reader. Each path is relative to the mount, with `/`
-/// between the parts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Removal {
-    /// The book file. It goes first: when it is gone, the removal counts as done.
     pub book: String,
-    /// The files and the folders beside the book, for example the `.mbp` file and the
-    /// `.sdr` folder of a Kindle book. They go after the book.
     pub beside: Vec<String>,
-    /// The folders of the book that go after the files if they are empty, the deepest
-    /// first.
+    /// The deepest first.
     pub folders: Vec<String>,
 }
 
-/// Removes the book of `removal` and the files beside it from the e-reader at `mount` as
-/// one step: after a stop, the e-reader holds every file, or none of them.
-///
-/// 1. With `backup_root`, the journal of the removal goes to a new folder of
-///    `backup_root`, durably. The folder above `backup_root` is never made.
-/// 2. The book goes, and its folder is synced. From then on, the removal counts as done.
-/// 3. The files beside the book go, then the empty folders of the book. Each folder that
-///    changed is synced.
-/// 4. The journal goes.
-///
-/// If a path leaves the e-reader, nothing goes. If the book does not go, the journal
-/// goes, and the answer is the error: nothing changed. If a later step fails, the answer
-/// is its error, and the journal stays: the next start of the app or the next step on the
-/// e-reader removes the rest that did not change since then ([`recover`]).
 pub fn remove_files(
     mount: &Path,
     backup_root: Option<&Path>,
@@ -221,12 +145,10 @@ pub fn remove_files(
     if let Err(error) = fs::remove_file(&book)
         && !is_missing(&book)
     {
-        // The book is there: nothing changed on the e-reader.
         end(folder.as_deref());
         return Err(io_error(&book)(error));
     }
-    // The removal of the book reaches the disk before a file beside it goes. If the sync
-    // fails, the journal stays: the next start finds the book there or gone.
+    // The removal of the book reaches the disk before a file beside it goes.
     if let Some(parent) = book.parent() {
         ryn_api::fs_temp::sync_folder_checked(parent).map_err(io_error(parent))?;
     }
@@ -235,10 +157,6 @@ pub fn remove_files(
     Ok(())
 }
 
-/// Saves the journal of `removal` in a new folder of `backup_root`, durably, as the first
-/// step of [`remove_files`] does, and gives the folder. The journal holds the digest of each
-/// file beside the book: a file that the disk cannot read is the error, before the journal.
-/// A test uses it to stand for a removal that stopped.
 pub fn begin_removal(
     mount: &Path,
     backup_root: &Path,
@@ -254,7 +172,6 @@ pub fn begin_removal(
         removal: Some(removal.clone()),
         held,
     };
-    // The app folder: the top of the folders that a journal makes. It is never made again.
     let top = backup_root.parent().unwrap_or(backup_root);
     durable_folder(top, &folder)?;
     let file = folder.join(JOURNAL);
@@ -263,8 +180,6 @@ pub fn begin_removal(
     Ok(folder)
 }
 
-/// A new folder name under `backup_root` for the journal of a removal:
-/// `removal-<milliseconds>-<process>-<n>`. A name that is there already is not used.
 fn removal_folder(backup_root: &Path) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -303,8 +218,6 @@ impl Removal {
         })
     }
 
-    /// The digest of each file beside the book and in the folders beside it, by its path
-    /// relative to the mount. A path that is no regular file has none.
     fn held(&self, mount: &Path) -> Result<BTreeMap<String, String>, DeviceError> {
         let mut held = BTreeMap::new();
         for path in &self.beside {
@@ -315,9 +228,6 @@ impl Removal {
         Ok(held)
     }
 
-    /// The part of [`recover`] for a removal: if the book is gone, the rest that is as
-    /// `held` gives it goes. If the book is there, the removal did not begin, and nothing
-    /// goes.
     fn finish(&self, mount: &Path, held: &BTreeMap<String, String>) -> Result<(), DeviceError> {
         let Some(book) = removal_path(mount, &self.book) else {
             return Ok(());
@@ -329,12 +239,6 @@ impl Removal {
         }
     }
 
-    /// Removes the files beside the book, then the folders of the book that are empty,
-    /// then syncs each folder that changed. A file that is gone already counts as removed.
-    /// A folder beside the book goes with its content; a link goes itself, never what it
-    /// points at. With `held` (the digests of [`Removal::held`] when the removal began),
-    /// only the files that still have their digest go, and a folder goes only if it is
-    /// empty then.
     fn remove_rest(
         &self,
         mount: &Path,
@@ -366,8 +270,6 @@ impl Removal {
     }
 }
 
-/// Adds the digest of the file `side` at the path `path` to `held`, and of each file in it
-/// if it is a folder. A link is no folder and no file.
 fn hold(side: &Path, path: &str, held: &mut BTreeMap<String, String>) -> Result<(), DeviceError> {
     match fs::symlink_metadata(side) {
         Ok(meta) if meta.is_dir() => {
@@ -384,8 +286,6 @@ fn hold(side: &Path, path: &str, held: &mut BTreeMap<String, String>) -> Result<
     Ok(())
 }
 
-/// The entries of the folder `dir` at the path `path`, each with its path. A folder that
-/// does not read is the error.
 fn entries_of(dir: &Path, path: &str) -> Result<Vec<(PathBuf, String)>, DeviceError> {
     fs::read_dir(dir)
         .map_err(io_error(dir))?
@@ -397,8 +297,6 @@ fn entries_of(dir: &Path, path: &str) -> Result<Vec<(PathBuf, String)>, DeviceEr
         .collect()
 }
 
-/// The part of [`Removal::remove_rest`] for the file or the folder `side` at the path
-/// `path`. Each folder that loses an entry goes to `changed`.
 fn remove_beside(
     side: &Path,
     path: &str,
@@ -444,9 +342,7 @@ fn remove_beside(
     Ok(())
 }
 
-/// The file or folder `relative` under `mount` for a removal, if `relative` stays inside
-/// the mount and no folder above it on the e-reader is a symbolic link. The last part can
-/// be a link: the removal takes the link itself.
+/// The last part can be a link: the removal takes the link itself.
 fn removal_path(mount: &Path, relative: &str) -> Option<PathBuf> {
     if !files::stays_inside(relative) {
         return None;
@@ -457,25 +353,17 @@ fn removal_path(mount: &Path, relative: &str) -> Option<PathBuf> {
     Some(mount.join(relative))
 }
 
-/// True if nothing is at `path`.
 fn is_missing(path: &Path) -> bool {
     matches!(fs::symlink_metadata(path), Err(e) if e.kind() == io::ErrorKind::NotFound)
 }
 
-/// The age under which the tidy keeps an empty folder: a backup that another copy of the
-/// app (or its background server) starts now has an empty folder for a moment.
+/// Another copy of the app that starts a backup now has an empty folder for a moment.
 const TIDY_AGE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-/// Removes what a stopped write left in `backup_root`: the temporary files of a process
-/// that no longer runs (`ryn_api::fs_temp::sweep`), and each folder in it that is then
-/// empty and older than [`TIDY_AGE`]. A backup folder without a file is no backup.
-/// `backup_root` itself stays, also if it is empty: another copy of the app can start a
-/// backup in it at this time. The start of the app calls it, after [`recover`].
 pub fn tidy(backup_root: &Path) {
     tidy_older_than(backup_root, TIDY_AGE);
 }
 
-/// [`tidy`], which keeps an empty folder younger than `age`.
 fn tidy_older_than(backup_root: &Path, age: std::time::Duration) {
     let Ok(entries) = fs::read_dir(backup_root) else {
         return;
@@ -492,11 +380,10 @@ fn tidy_folder(folder: &Path, depth: usize, age: std::time::Duration) {
     if depth > MAX_TIDY_DEPTH {
         return;
     }
-    // The age before the tidy changes the folder: a removal in it makes it young.
+    // Read the age first: a removal in the folder makes it young.
     let old = older_than(folder, age);
     if let Ok(entries) = fs::read_dir(folder) {
         for entry in entries.flatten() {
-            // `DirEntry::file_type` does not follow a symbolic link.
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 tidy_folder(&entry.path(), depth + 1, age);
             }
@@ -508,8 +395,6 @@ fn tidy_folder(folder: &Path, depth: usize, age: std::time::Duration) {
     }
 }
 
-/// True if the folder `folder` changed `age` or more ago. A time that does not read (a
-/// clock that jumped back, a file system without times) counts as old.
 fn older_than(folder: &Path, age: std::time::Duration) -> bool {
     fs::symlink_metadata(folder)
         .and_then(|m| m.modified())
@@ -518,30 +403,22 @@ fn older_than(folder: &Path, age: std::time::Duration) -> bool {
         .is_none_or(|elapsed| elapsed >= age)
 }
 
-/// The record of one file in the journal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
     path: String,
     temp: String,
-    /// The backup of the old file, relative to the backup folder; `None` if the file is new.
     backup: Option<String>,
-    /// The digest of the old content ([`digest_of`]); `None` if the file is new.
     old: Option<String>,
     new: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Journal {
-    /// The process that writes.
     process: u32,
-    /// The ID of the e-reader (`.readwyn/device-id`), if it has one.
     device: Option<String>,
-    /// The mount of the e-reader at the write: it names an e-reader without an ID.
     mount: String,
     files: Vec<Entry>,
-    /// The removal of a book, for the journal of a removal ([`remove_files`]).
     removal: Option<Removal>,
-    /// The digest of each file beside the book when the removal began ([`Removal::held`]).
     held: BTreeMap<String, String>,
 }
 
@@ -594,7 +471,6 @@ impl Journal {
             mount: text(value.get("mount")?)?,
             files,
             removal: value.get("removal").and_then(Removal::parse),
-            // A file without a digest stays: a journal without this field removes no file.
             held: value
                 .get("held")
                 .and_then(Value::as_object)
@@ -605,8 +481,6 @@ impl Journal {
         })
     }
 
-    /// True if the write of this journal still runs: in another process that runs, or in
-    /// this process while it writes to the e-reader at `mount`.
     fn busy(&self, mount: &Path) -> bool {
         if self.process == std::process::id() {
             crate::facts::is_writing(mount)
@@ -615,7 +489,6 @@ impl Journal {
         }
     }
 
-    /// The part of [`recover`] for this journal, in the backup folder `folder`.
     fn finish(&self, mount: &Path, folder: &Path) -> Result<(), DeviceError> {
         if let Some(removal) = &self.removal {
             removal.finish(mount, &self.held)?;
@@ -647,7 +520,6 @@ impl Journal {
                     (Some(digest), Some(name)) if files::stays_inside(name) => {
                         match backup_bytes(&folder.join(name), digest)? {
                             Some(bytes) => Some(bytes),
-                            // The backup is gone or damaged: the file cannot go back.
                             None => continue,
                         }
                     }
@@ -664,17 +536,13 @@ impl Journal {
     }
 }
 
-/// What a file of the e-reader holds now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Now {
     Missing,
-    /// A regular file with this digest ([`digest_of`]).
     Digest(String),
-    /// A folder, a symbolic link, or another file that is not a regular file.
     Other,
 }
 
-/// The first part of [`write_files`]: the backups and the journal, durably.
 fn start(mount: &Path, backup: &Path, changes: &[FileChange]) -> Result<Journal, DeviceError> {
     for change in changes {
         if files::inside_root(mount, &change.path).is_none()
@@ -683,7 +551,6 @@ fn start(mount: &Path, backup: &Path, changes: &[FileChange]) -> Result<Journal,
             return Err(outside(&change.path));
         }
     }
-    // The app folder: the top of the folders that a backup makes. It is never made again.
     let top = backup.parent().and_then(Path::parent).unwrap_or(backup);
     let mut entries = Vec::with_capacity(changes.len());
     for change in changes {
@@ -721,7 +588,6 @@ fn start(mount: &Path, backup: &Path, changes: &[FileChange]) -> Result<Journal,
     Ok(journal)
 }
 
-/// Writes the new content of `change` to the e-reader through its temporary file.
 fn write_one(mount: &Path, change: &FileChange) -> Result<(), DeviceError> {
     let (Some(file), Some(temp)) = (
         files::inside_root(mount, &change.path),
@@ -732,9 +598,6 @@ fn write_one(mount: &Path, change: &FileChange) -> Result<(), DeviceError> {
     files::write_through(&temp, &file, |out| out.write_all(&change.new))
 }
 
-/// The part of [`write_files`] after an error: the files of `touched` that do not hold
-/// their old content get it back, and the temporary files go. If all of it works, the
-/// journal goes; else it stays for [`recover`].
 fn undo(mount: &Path, backup: &Path, journal: &Journal, touched: &[FileChange]) {
     let mut whole = true;
     for (change, entry) in touched.iter().zip(&journal.files).rev() {
@@ -760,8 +623,6 @@ fn undo(mount: &Path, backup: &Path, journal: &Journal, touched: &[FileChange]) 
     }
 }
 
-/// Puts the old content `old` back in the file `path` of the e-reader, through the
-/// temporary file `temp`. `None` removes the file: it is new.
 fn put_back(mount: &Path, path: &str, temp: &str, old: Option<&[u8]>) -> Result<(), DeviceError> {
     let (Some(file), Some(temp)) = (files::inside_root(mount, path), temp_path(mount, temp)) else {
         return Err(outside(path));
@@ -776,8 +637,6 @@ fn put_back(mount: &Path, path: &str, temp: &str, old: Option<&[u8]>) -> Result<
     }
 }
 
-/// Removes the temporary files of `entries` from the e-reader, durably. A folder in the
-/// place of a temporary file is not one: it stays.
 fn remove_temps(mount: &Path, entries: &[Entry]) -> Result<(), DeviceError> {
     for entry in entries {
         let Some(temp) = temp_path(mount, &entry.temp) else {
@@ -795,9 +654,8 @@ fn remove_temps(mount: &Path, entries: &[Entry]) -> Result<(), DeviceError> {
     Ok(())
 }
 
-/// The temporary file `temp` under `mount`, if it stays inside the mount and its folder on
-/// the e-reader is no symbolic link. The file itself can be a link that a crafted volume
-/// put there: a write removes it first ([`files::new_temp_file`]).
+/// The file itself can be a link that a crafted volume put there: a write removes it first
+/// ([`files::new_temp_file`]).
 fn temp_path(mount: &Path, temp: &str) -> Option<PathBuf> {
     if !files::stays_inside(temp) {
         return None;
@@ -808,7 +666,6 @@ fn temp_path(mount: &Path, temp: &str) -> Option<PathBuf> {
     Some(mount.join(temp))
 }
 
-/// What the file `file` of the e-reader holds now. A fault of the disk is an error.
 fn current(file: &Path) -> Result<Now, DeviceError> {
     let meta = match fs::symlink_metadata(file) {
         Ok(meta) => meta,
@@ -818,8 +675,6 @@ fn current(file: &Path) -> Result<Now, DeviceError> {
     if !meta.is_file() {
         return Ok(Now::Other);
     }
-    // The open never follows a link and never waits for the writer of a FIFO, and the type
-    // is checked again on the open file (`crate::files::open_device_file`).
     let mut handle = match crate::files::open_device_file(file) {
         Ok(handle) => handle,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Now::Missing),
@@ -839,8 +694,6 @@ fn current(file: &Path) -> Result<Now, DeviceError> {
     Ok(Now::Digest(digest.finish()))
 }
 
-/// The bytes of the backup `path` if they have the digest `digest`; `None` if the backup
-/// is gone or other bytes. A fault of the disk of the Mac is an error.
 fn backup_bytes(path: &Path, digest: &str) -> Result<Option<Vec<u8>>, DeviceError> {
     match fs::read(path) {
         Ok(bytes) if digest_of(&bytes) == digest => Ok(Some(bytes)),
@@ -850,9 +703,7 @@ fn backup_bytes(path: &Path, digest: &str) -> Result<Option<Vec<u8>>, DeviceErro
     }
 }
 
-/// Makes the folder `dir` and the missing folders between it and `top`, then syncs each
-/// folder from `dir` up to `top`, so that the new names stay after a power loss. `top`
-/// must exist: a folder that is gone is not made again (`ryn_api::fs_temp::make_folders`).
+/// `top` must exist: a folder that is gone is not made again.
 fn durable_folder(top: &Path, dir: &Path) -> Result<(), DeviceError> {
     let levels = dir.strip_prefix(top).map_or(0, |r| r.components().count());
     ryn_api::fs_temp::make_folders(dir, levels).map_err(mac_error(dir))?;
@@ -870,7 +721,6 @@ fn durable_folder(top: &Path, dir: &Path) -> Result<(), DeviceError> {
     Ok(())
 }
 
-/// Removes `folder` if it is empty, and syncs its parent.
 fn remove_if_empty(folder: &Path) {
     if fs::remove_dir(folder).is_ok()
         && let Some(parent) = folder.parent()
@@ -886,16 +736,13 @@ fn outside(path: &str) -> DeviceError {
     ))
 }
 
-/// The digest of `bytes` ([`Digest`]).
 fn digest_of(bytes: &[u8]) -> String {
     let mut digest = Digest::new();
     digest.update(bytes);
     digest.finish()
 }
 
-/// The length and the 64-bit FNV-1a hash of a content, as `<length>:<hash in hex>`. It
-/// tells the old content, the new content, and another content of a file apart. It needs
-/// no protection against a crafted file: a match only puts the backup back, or removes a
+/// It needs no protection against a crafted file: a match only puts the backup back, or removes a
 /// file beside a book that the user removed.
 struct Digest {
     hash: ryn_hash::Fnv1a64,

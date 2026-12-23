@@ -1,8 +1,5 @@
 use super::*;
 
-/// An e-reader at `<root>/Reader` with the book `documents/Author/Book.mobi`, its `.mbp`
-/// file, and its `.sdr` folder, and another book in `documents/`. The app folder
-/// `<root>/app` exists; the backups go to `<root>/app/backups`.
 fn setup(root: &Path) -> (PathBuf, PathBuf, Removal) {
     let mount = root.join("Reader");
     fs::create_dir_all(mount.join("documents/Author/Book.sdr")).unwrap();
@@ -22,7 +19,6 @@ fn setup(root: &Path) -> (PathBuf, PathBuf, Removal) {
     (mount, root.join("app/backups"), removal)
 }
 
-/// The journals under `backups`.
 fn journals(backups: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(backups) else {
         return Vec::new();
@@ -54,9 +50,6 @@ fn a_removal_without_a_journal_removes_the_same_files() {
     assert!(!backups.exists());
 }
 
-/// A removal that stopped after the book went (a kill, or an error of a file beside it):
-/// the next start removes the files beside the book, so the e-reader is as after the
-/// removal.
 #[test]
 fn a_removal_that_stopped_after_the_book_finishes() {
     let root = tempfile::tempdir().unwrap();
@@ -72,8 +65,6 @@ fn a_removal_that_stopped_after_the_book_finishes() {
     assert!(journals(&backups).is_empty());
 }
 
-/// A removal that stopped before the book went changed nothing: the journal goes, and
-/// every file stays.
 #[test]
 fn a_removal_that_stopped_before_the_book_leaves_every_file() {
     let root = tempfile::tempdir().unwrap();
@@ -86,7 +77,6 @@ fn a_removal_that_stopped_before_the_book_leaves_every_file() {
     assert!(journals(&backups).is_empty());
 }
 
-/// The journal of a removal that runs in this process stays.
 #[test]
 fn the_journal_of_a_removal_that_runs_stays() {
     let root = tempfile::tempdir().unwrap();
@@ -103,7 +93,6 @@ fn the_journal_of_a_removal_that_runs_stays() {
     assert!(!mount.join("documents/Author").exists());
 }
 
-/// A path that leaves the e-reader is no removal: nothing goes, and no journal stays.
 #[test]
 fn a_removal_of_a_path_outside_the_e_reader_removes_nothing() {
     let root = tempfile::tempdir().unwrap();
@@ -116,7 +105,6 @@ fn a_removal_of_a_path_outside_the_e_reader_removes_nothing() {
     assert!(journals(&backups).is_empty());
 }
 
-/// A link beside the book goes itself; the folder that it points at stays.
 #[cfg(unix)]
 #[test]
 fn a_link_beside_the_book_goes_without_what_it_points_at() {

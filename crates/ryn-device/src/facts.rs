@@ -11,7 +11,6 @@ pub struct Space {
     pub total: u64,
 }
 
-/// The free and total space of the volume of `path`.
 #[cfg(unix)]
 pub fn space(path: &Path) -> Option<Space> {
     use std::os::unix::ffi::OsStrExt;
@@ -29,8 +28,6 @@ pub fn space(path: &Path) -> Option<Space> {
     ))
 }
 
-/// The free space for this user and the total space of the volume of `path`
-/// (`GetDiskFreeSpaceExW`).
 #[cfg(windows)]
 pub fn space(path: &Path) -> Option<Space> {
     use std::os::windows::ffi::OsStrExt;
@@ -51,8 +48,6 @@ pub fn space(path: &Path) -> Option<Space> {
     Some(Space { free, total })
 }
 
-/// The space of `available` free blocks and `blocks` blocks of `block_size` bytes. A size
-/// over `u64::MAX` (a network or FUSE mount can report one) is `u64::MAX`.
 #[cfg(any(unix, test))]
 fn space_of(available: u64, blocks: u64, block_size: u64) -> Space {
     Space {
@@ -61,7 +56,6 @@ fn space_of(available: u64, blocks: u64, block_size: u64) -> Space {
     }
 }
 
-/// The mounts that the app is writing to, with the number of writes on each.
 struct Writes {
     open: Mutex<HashMap<PathBuf, usize>>,
     ended: Condvar,
@@ -75,11 +69,7 @@ fn writes() -> &'static Writes {
     })
 }
 
-/// A write to a device. The device counts as written to until the guard drops, and the
-/// UI shows it ([`is_writing`]). Every write of the process to a device holds one: the
-/// guarded database write, a book file, the device ID file, a removal, and the write-back
-/// of the changes of another server. Eject waits until no write
-/// goes on, for a limited time ([`wait_until_idle`]).
+/// Every write of the process to a device holds one: an eject waits for it.
 #[must_use = "the write ends when the guard drops"]
 pub struct WriteGuard {
     mount: PathBuf,
@@ -111,8 +101,6 @@ pub fn is_writing(mount: &Path) -> bool {
     writes().open.lock().contains_key(mount)
 }
 
-/// Waits until the process no longer writes to the device at `mount`, at most
-/// `timeout`. True if no write goes on.
 pub fn wait_until_idle(mount: &Path, timeout: Duration) -> bool {
     let state = writes();
     let deadline = Instant::now() + timeout;

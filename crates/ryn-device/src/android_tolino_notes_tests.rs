@@ -1,13 +1,7 @@
-//! The layout of `notes.txt` (the module doc of `android_tolino_notes.rs`): the entries,
-//! the separator, the title and the author, the lines of the note text and the marked text,
-//! the bookmarks, and the saved changes. The words of each language are in
-//! `android_tolino_notes_languages_tests.rs`.
-
 use super::*;
 
 const SEPARATOR: &str = "-----------------------------------";
 
-/// The local time of the device in the time zone of this computer.
 fn local(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Timestamp {
     let zoned = jiff::civil::date(year, month, day)
         .at(hour, minute, 0, 0)
@@ -16,8 +10,6 @@ fn local(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Timestamp {
     Timestamp(zoned.timestamp().as_millisecond())
 }
 
-/// One write of the device: the lines of the entry, an empty line, the separator, and the
-/// extra line end.
 fn write(lines: &[&str]) -> String {
     format!("{}\n\n{SEPARATOR}\n\n", lines.join("\n"))
 }
@@ -167,20 +159,17 @@ fn the_author_is_the_text_in_the_last_parentheses_of_each_firmware() {
             "Added on\u{a0}03/05/2014 | 22:43",
         ]))
     };
-    // 1.6.0 to 1.6.2: a comma between the parts of a name and between two authors.
     let old = author("Title (Austen, Jane, Brontë, Charlotte)");
     assert_eq!(old.title, "Title");
     assert_eq!(
         old.author.as_deref(),
         Some("Austen, Jane, Brontë, Charlotte")
     );
-    // From 1.7.2: a semicolon between two authors.
     let new = author("Title (Austen, Jane; Brontë, Charlotte)");
     assert_eq!(
         new.author.as_deref(),
         Some("Austen, Jane; Brontë, Charlotte")
     );
-    // A title with parentheses of its own, and a title without an author.
     let own = author("The (Annotated) Odyssey (Homer)");
     assert_eq!(own.title, "The (Annotated) Odyssey");
     assert_eq!(own.author.as_deref(), Some("Homer"));
@@ -190,8 +179,6 @@ fn the_author_is_the_text_in_the_last_parentheses_of_each_firmware() {
 
 #[test]
 fn a_bookmark_of_a_book_without_a_title_has_no_title() {
-    // From 10.0.1: with an author, the title line starts with the space before `(`.
-    // Without an author, the title line is empty.
     let file = [
         write(&[
             " (Author)",
@@ -216,7 +203,6 @@ fn a_bookmark_of_a_book_without_a_title_has_no_title() {
     );
     assert_eq!((bare.title.as_str(), bare.author.as_deref()), ("", None));
     assert_eq!(bare.pages, Some((8, 8)));
-    // The empty title line also as the first entry of the file.
     let first = only(&write(&[
         "",
         "Bookmark",
@@ -279,7 +265,6 @@ fn an_entry_keeps_its_id_across_reads_and_comes_once() {
         "\"Sand.\"",
         "Added on\u{a0}03/05/2014 | 22:44",
     ]);
-    // A firmware update changes the author text: the ID stays.
     let updated = one.replace("Herbert, Frank", "Frank Herbert");
     let first = parse(&one);
     let later = parse(&[one.clone(), two, updated, one.replace('\n', "\r\n")].concat());
@@ -300,41 +285,35 @@ fn a_byte_order_mark_and_cr_lf_of_a_computer_read_as_the_device_writes() {
     ]);
     let crlf = format!("\u{feff}{}", lf.replace('\n', "\r\n"));
     assert_eq!(only(&crlf), only(&lf));
-    // A program that cuts the space at the end of a line.
     assert_eq!(only(&lf.replace(": \n", ":\n")), only(&lf));
 }
 
 #[test]
 fn an_entry_that_no_row_reads_stays_out_and_is_counted() {
     let file = [
-        // A kind word of no language.
         write(&[
             "Dune (Author)",
             "Subrayado\u{a0}en la página\u{a0}3: ",
             "\"Sand.\"",
             "Added on\u{a0}03/05/2014 | 22:43",
         ]),
-        // No date line with a phrase.
         write(&[
             "Dune (Author)",
             "Highlight",
             "\"Sand.\"",
             "2014-03-05 22:43",
         ]),
-        // A date in another form.
         write(&[
             "Dune (Author)",
             "Highlight",
             "\"Sand.\"",
             "Added on\u{a0}2014-03-05 | 22:43",
         ]),
-        // A highlight without its line of marked text.
         write(&[
             "Dune (Author)",
             "Highlight",
             "Added on\u{a0}03/05/2014 | 22:43",
         ]),
-        // Only a title.
         write(&["Only a title"]),
         write(&[
             "Dune (Author)",

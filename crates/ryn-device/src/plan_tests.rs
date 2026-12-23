@@ -32,8 +32,6 @@ fn a_highlight_that_the_target_lacks_is_added() {
 #[test]
 fn the_same_note_and_colour_is_no_change() {
     let source = side(vec![h("a", Some("n"), Blue, 1), h("b", None, Yellow, 1)]);
-    // A modification time in the same second, or an empty note for no note, is no
-    // change: the Kobo stores `DateModified` without milliseconds.
     let target = side(vec![
         h("a", Some("n"), Blue, 9),
         h("b", Some("  "), Yellow, 1),
@@ -116,9 +114,6 @@ fn a_highlight_only_on_the_target_is_kept_when_merging_and_deleted_when_replacin
     assert!(Change::Add { id: "a".into() }.applies(true));
 }
 
-/// A source whose highlights did not read (a Kobo whose `Bookmark` table does not read)
-/// deletes no highlight of the target when replacing (`docs/information/storage.md`,
-/// "Never lose data of the user"). What it read still goes to the target.
 #[test]
 fn a_source_whose_highlights_did_not_read_deletes_none_on_the_target() {
     let mut source = side(Vec::new());
@@ -223,7 +218,6 @@ fn states_and_ratings_convert_between_the_library_and_the_device() {
     assert_eq!(Unread.to_library(), ReadingStatus::ToRead);
     assert_eq!(Reading.to_library(), ReadingStatus::CurrentlyReading);
     assert_eq!(Finished.to_library(), ReadingStatus::Read);
-    // Quarter stars: a part of a star rounds up.
     assert_eq!(stars(13), 4);
     assert_eq!(stars(14), 4);
     assert_eq!(stars(15), 4);
@@ -250,10 +244,8 @@ fn other_words_under_the_same_id_take_the_source_version_if_both_sides_give_them
             target_newer: false
         }]
     );
-    // Other spaces are the same words.
     let spaced = side(vec![words("I live  for the\ndream")]);
     assert_eq!(plan_book(&spaced, &stored), []);
-    // A side without the words compares no words.
     let unknown = side(vec![h("a", None, Yellow, 1)]);
     assert_eq!(plan_book(&unknown, &stored), []);
 }

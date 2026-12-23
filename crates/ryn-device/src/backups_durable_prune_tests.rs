@@ -1,7 +1,5 @@
 use super::*;
 
-/// A prune removes the oldest backups and answers that the removal reached the disk; a
-/// folder without backups is no error.
 #[test]
 fn a_prune_answers_after_it_synced_its_removals() {
     let root = tempfile::tempdir().unwrap();
@@ -20,8 +18,6 @@ fn a_prune_answers_after_it_synced_its_removals() {
     prune_backups(&root.path().join("missing"), "", &keep).unwrap();
 }
 
-/// A backup folder without a file is no backup: the prune does not count it, so it never
-/// pushes a whole backup out (a stop after the folder of a backup was made leaves one).
 #[test]
 fn an_empty_backup_folder_does_not_count() {
     let root = tempfile::tempdir().unwrap();
@@ -37,14 +33,11 @@ fn an_empty_backup_folder_does_not_count() {
     fs::create_dir_all(&keep).unwrap();
     fs::write(keep.join("KoboReader.sqlite"), b"db").unwrap();
     prune_backups(&backups, "", &keep).unwrap();
-    // 21 whole backups: the oldest goes, and the 20 newest whole backups stay.
     assert!(!backups.join("2026-10-01T00-00-00Z").exists());
     assert!(backups.join("2026-10-02T00-00-00Z").is_dir());
     assert!(keep.is_dir());
 }
 
-/// A backup folder that holds only an empty folder (a stop after the folders of a sidecar
-/// were made, before its file) is no backup either.
 #[test]
 fn a_backup_folder_with_only_an_empty_folder_does_not_count() {
     let root = tempfile::tempdir().unwrap();
@@ -63,8 +56,6 @@ fn a_backup_folder_with_only_an_empty_folder_does_not_count() {
     assert!(backups.join("2026-10-02T00-00-00Z-kindle").is_dir());
 }
 
-/// The files of a backup go into a staging folder, which the prune does not count, and one
-/// rename gives it its time name; a second backup in the same second takes the next second.
 #[test]
 fn a_staged_backup_takes_its_time_name_in_one_rename() {
     let root = tempfile::tempdir().unwrap();

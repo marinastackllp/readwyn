@@ -1,6 +1,3 @@
-//! A device book whose own data names no author (a PDF, or a file that the device has not
-//! imported yet) takes its authors from calibre's list for the match by the title.
-
 use super::*;
 
 fn library(id: u64, author: &str) -> LibraryBook {
@@ -13,8 +10,6 @@ fn library(id: u64, author: &str) -> LibraryBook {
     }
 }
 
-/// The library books that match `Books/Emma.pdf`, whose entry in calibre's list has the JSON
-/// value `authors`.
 fn matched(authors: &str, library: &[LibraryBook]) -> Vec<BookId> {
     let list = format!(
         r#"[{{"lpath": "Books/Emma.pdf", "title": "Emma", "uuid": "u-other", "authors": {authors}}}]"#
