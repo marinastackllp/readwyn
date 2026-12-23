@@ -425,11 +425,11 @@ A right-click (or a Control-click) on text opens a menu at the pointer: "Look up
 
 ### The highlight popover
 
-A click on a highlight opens the highlight popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. `close_popovers`, `leave_popovers`, and `drop_popovers` of `crates/ryn-ui/src/reader/pointer.rs` give its ends.
+A click on a highlight opens its popover (`Reader.dc.html`, `ReaderNotePopover.dc.html`). It offers the four colours (yellow, pink, blue, green), "Add note" or "Edit note", Copy, and a trash button. After each delete, the toast has "Undo", as in the Notebook (`ReaderHighlightDeleted.dc.html`). A colour recolours the highlight and becomes the current colour. A change of the colour or of the note stores only that field. `close_popovers`, `leave_popovers`, and `drop_popovers` of `crates/ryn-ui/src/reader/pointer.rs` give its ends.
 
 ### The note editor
 
-"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text; `close_popovers` stores it.
+"Add note" opens the note editor (`ReaderNote.dc.html`). "Save note" or Return stores the note. Shift+Return starts a new line. Cancel goes back to the popover. If "Add note" of a selection made the highlight, Cancel of its first note deletes the highlight. Cancel and Escape drop a typed text.
 
 ### What the log stores
 

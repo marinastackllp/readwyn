@@ -136,7 +136,8 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
     // Escape closes what is open; Close (⌘W) of a window of its own; the cover keys of
     // the edit sheet; Return and the arrow keys of the comic pages and of the colour dots
     // of a highlight; the word keys and the line selection keys of the caret of a screen reader, the keys of the ends of a
-    // document (the menu items are the ends of the book), Escape on a bar of the reader,
+    // document (the menu items are the ends of the book), Escape on a bar and in the note editor
+    // of the reader,
     // Escape in full screen, and the turns with → and ← of Linux, which keep the caret.
     let local = [
         "readwyn_ui::CloseMenu",
@@ -161,6 +162,7 @@ fn every_command_with_a_shortcut_is_in_a_menu() {
         "readwyn_reader::StartOfText",
         "readwyn_reader::EndOfText",
         "readwyn_reader::LeaveBar",
+        "readwyn_reader::LeaveNote",
         "readwyn_reader::NextPageByArrow",
         "readwyn_reader::PreviousPageByArrow",
         "readwyn_reader::LeaveFullScreen",

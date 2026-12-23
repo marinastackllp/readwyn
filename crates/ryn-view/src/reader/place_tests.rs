@@ -430,7 +430,7 @@ fn the_close_ends_the_turn_and_stores_its_position_first() {
         started: Instant::now(),
         duration: Duration::from_millis(1),
     });
-    let close = model.begin_close();
+    let close = model.begin_close("");
     assert!(model.pages.closed);
     assert_eq!(model.marks.selection, None);
     assert_eq!(model.marks.popover, None);
@@ -441,9 +441,32 @@ fn the_close_ends_the_turn_and_stores_its_position_first() {
 
     let mut model = self::model(1);
     model.pages.layouts.insert(0, layout(3, true));
-    let close = model.begin_close();
+    let close = model.begin_close("");
     assert!(close.save.is_none());
     assert!(close.close.position.is_some());
+}
+
+/// A close is no Cancel: it stores the text of the open note editor.
+#[test]
+fn the_close_takes_the_typed_note() {
+    let popover = |editing| crate::reader::model::HighlightPopover {
+        id: "h".into(),
+        color: ryn_api::HighlightColor::Yellow,
+        note: None,
+        editing,
+    };
+    let mut model = model(1);
+    model.marks.popover = Some(popover(true));
+    let target = model.highlight_target().expect("a book of a library");
+    let edit = crate::book::NoteEdit::note("h".into(), "Read this again".into());
+    assert_eq!(
+        model.begin_close("Read this again").note,
+        Some((target, edit))
+    );
+
+    let mut model = self::model(1);
+    model.marks.popover = Some(popover(false));
+    assert_eq!(model.begin_close("an earlier text").note, None);
 }
 
 #[test]

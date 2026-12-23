@@ -94,7 +94,7 @@ The rule: `docs/process.md`, "A fault that a person finds". One line for each fa
 - 2026-12-22: the welcome page said "another device" for another computer. Test: `the_way_to_other_libraries_says_another_computer` (`crates/ryn-ui-layout/tests/checks/first_run.rs`). Before: no test read the words.
 - 2026-12-22: the dictionary download stopped at a server that it could not reach. Test: `the_second_address_serves_when_the_first_cannot_be_reached` (`crates/ryn-core/tests/checks/dictionaries.rs`). Before: only a missing file tested the second address.
 - 2026-12-22: "Try again" of the dictionary seemed to do nothing. Test: `try_again_says_that_it_tries_again` (`crates/ryn-view/src/reader/lookup_tests.rs`). Before: no test pressed it twice.
-- 2026-12-22: the note editor of the reader dropped a typed note at a press beside it, a page turn, or a jump (`owner-data-loss-note-editor-of-the-reader-drops-a-typed-note-any`). Test: `only_cancel_and_escape_drop_a_typed_note` (`crates/ryn-ui-layout/tests/checks/reader_highlight_bar.rs`). Before: tests typed a note only before a resize.
+- 2026-12-22: the note editor of the reader dropped a typed note at a press beside it or a jump (`owner-data-loss-note-editor-of-the-reader-drops-a-typed-note-any`), the close of the book (`owner-data-loss-closing-the-book-drops-a-typed-note-any`), and "Close the Book" (`owner-data-loss-menu-item-close-the-book-drops-a-typed-note-any`). Test: `only_cancel_and_escape_drop_a_typed_note` (`crates/ryn-ui-layout/tests/checks/reader_highlight_bar.rs`). Before: tests typed a note only before a resize.
 
 ## The targets `window` and `capture`
 

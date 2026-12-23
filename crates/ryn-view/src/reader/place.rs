@@ -18,6 +18,7 @@ use super::model::{KeptFor, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn
 use super::pages::spread_need;
 use super::source::Source;
 use super::turn::Direction;
+use crate::book::{BookTarget, NoteEdit};
 
 /// What a click on a link of the page does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +116,8 @@ pub struct CloseRequest {
 /// What the close of the book stores, in this order.
 #[derive(Debug, Clone)]
 pub struct BookClose {
+    /// The text that the user typed in the open note editor.
+    pub note: Option<(BookTarget, NoteEdit)>,
     /// The position of the turn that the close ended.
     pub save: Option<PositionRequest>,
     pub close: CloseRequest,
@@ -156,9 +159,12 @@ pub fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()>
     stored
 }
 
-/// Stores the position of the turn that the close ended, then ends the reading
-/// ([`close_book`]). An error goes nowhere: the reader that could show it is gone.
+/// Stores the typed note and the position of the turn that the close ended, then ends the
+/// reading ([`close_book`]). An error goes nowhere: the reader that could show it is gone.
 pub fn finish_close(backend: &dyn Backend, close: &BookClose) {
+    if let Some((target, edit)) = &close.note {
+        let _ = super::highlights::store_highlight(backend, target, edit.clone());
+    }
     if let Some(save) = &close.save {
         let _ = save_position(backend, save);
     }
@@ -751,8 +757,9 @@ impl ReaderModel {
     /// Closes the book: the highlight popover and the selection close, the pages count no
     /// more, and a turn that runs ends. It gives the position that the end of the turn
     /// stores, and then the request that ends the reading.
-    pub fn begin_close(&mut self) -> BookClose {
-        self.marks.popover = None;
+    pub fn begin_close(&mut self, typed: &str) -> BookClose {
+        let edit = self.marks.leave_popover(typed);
+        let note = self.highlight_target().zip(edit);
         self.marks.selection = None;
         self.pages.closed = true;
         let save = if self.finish_turn() {
@@ -761,6 +768,7 @@ impl ReaderModel {
             None
         };
         BookClose {
+            note,
             save,
             close: self.close_request(),
         }
