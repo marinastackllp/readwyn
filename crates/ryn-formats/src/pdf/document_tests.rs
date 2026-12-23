@@ -72,6 +72,18 @@ fn undoes_predictors() {
 }
 
 #[test]
+fn undoes_the_tiff_predictor_of_samples_smaller_than_a_byte() {
+    let undo = |colors, bits, columns, data: &[u8]| {
+        unpredict(2, colors, bits, columns, data.to_vec()).unwrap()
+    };
+    assert_eq!(undo(1, 4, 4, &[0x11, 0x11]), [0x12, 0x34]);
+    assert_eq!(undo(1, 4, 2, &[0x9A, 0x12]), [0x93, 0x13]);
+    assert_eq!(undo(3, 4, 2, &[0x12, 0x31, 0x11]), [0x12, 0x32, 0x34]);
+    assert_eq!(undo(1, 2, 4, &[0b01_01_01_01]), [0b01_10_11_00]);
+    assert_eq!(undo(1, 1, 8, &[0b1000_0000]), [0xFF]);
+}
+
+#[test]
 fn loads_an_object_whose_string_holds_an_object_header() {
     let pdf = b"%PDF-1.4\n1 0 obj << /Title (see 2 0 obj and the trailer) >> endobj\n\
 trailer << /Root 1 0 R /Info 1 0 R >>\n%%EOF";

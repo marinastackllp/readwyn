@@ -894,6 +894,23 @@ pub fn unpredict(
                     i += 2;
                 }
             }
+        } else if matches!(bits, 1 | 2 | 4) {
+            let mask = (1u8 << bits) - 1;
+            let mut left = vec![0u8; colors];
+            for line in data.chunks_mut(row) {
+                left.fill(0);
+                let mut color = 0;
+                for byte in line {
+                    let mut out = 0;
+                    for shift in (0..8).step_by(bits).rev() {
+                        let sample = (left[color] + (*byte >> shift & mask)) & mask;
+                        left[color] = sample;
+                        out |= sample << shift;
+                        color = (color + 1) % colors;
+                    }
+                    *byte = out;
+                }
+            }
         }
         return Ok(data);
     }
