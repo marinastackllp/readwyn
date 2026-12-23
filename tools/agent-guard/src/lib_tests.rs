@@ -85,8 +85,23 @@ fn the_gpu_tests_stay_out_of_containers() {
 
 #[test]
 fn the_secrets_file_stays_untracked() {
-    assert!(bash("git add -f .env").is_some());
-    assert!(bash("git add docs/information/website.md").is_none());
+    for command in [
+        "git add -f .env",
+        "git -C ../readwyn add -f .env",
+        "git -c core.autocrlf=false add -f ../readwyn/.env",
+        "git --no-pager --work-tree .. add -f .env",
+        "git --config-env core.editor=EDITOR add -f .env",
+        "git --attr-source HEAD add -f .env",
+    ] {
+        assert!(bash(command).is_some(), "{command} passed");
+    }
+    for command in [
+        "git add docs/information/website.md",
+        "git -C ../readwyn add docs/information/website.md",
+        "git -C ../readwyn check-ignore .env",
+    ] {
+        assert!(bash(command).is_none(), "{command} was refused");
+    }
 }
 
 #[test]
@@ -142,6 +157,7 @@ fn a_push_to_main_goes_through_tools_land() {
         "git push --all origin",
         "git push --mirror origin",
         "git -C ../readwyn push origin main",
+        "git --config-env core.editor=EDITOR push origin main",
         "cargo fmt --all && git push origin HEAD:main",
     ] {
         assert!(bash(command).is_some(), "{command} passed");
