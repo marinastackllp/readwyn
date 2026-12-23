@@ -485,10 +485,7 @@ impl BookDetail {
     }
 
     pub fn converted_original(&self) -> Option<&FileInfo> {
-        let from = self
-            .files
-            .iter()
-            .find_map(|f| f.converted_from.as_deref())?;
+        let from = self.reading_epub()?.converted_from.as_deref()?;
         self.files
             .iter()
             .find(|f| f.converted_from.is_none() && f.content_hash == from)

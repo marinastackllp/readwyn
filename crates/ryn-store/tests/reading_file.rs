@@ -76,6 +76,33 @@ fn add_mobi(store: &mut Store) -> BlobRef {
     converted
 }
 
+fn add_epub2(store: &mut Store) -> BlobRef {
+    let epub = store.put_blob_bytes(b"the epub 2", "epub").unwrap();
+    let converted = store
+        .put_blob_bytes(b"the epub 3 of the epub 2", "epub")
+        .unwrap();
+    store
+        .append(vec![Event::FormatAdded {
+            book: BookId(1),
+            format: Format::Epub,
+            blob: epub.clone(),
+            size: 10,
+            original_name: None,
+        }])
+        .unwrap();
+    store
+        .append(vec![Event::ConversionAdded {
+            book: BookId(1),
+            source: epub,
+            blob: converted.clone(),
+            size: 24,
+            converter: 1,
+            notes: Vec::new(),
+        }])
+        .unwrap();
+    converted
+}
+
 fn add_pdf(store: &mut Store) -> BlobRef {
     let pdf = store.put_blob_bytes(b"the pdf", "pdf").unwrap();
     store
@@ -254,4 +281,37 @@ fn a_book_that_nobody_read_gets_the_conversion_of_its_first_file() {
     add_epub3(&mut store);
     let converted = convert_pdf(&mut store, pdf);
     assert_eq!(reading_file(&store), converted.hash);
+}
+
+#[test]
+fn the_original_of_a_book_with_two_conversions_is_the_one_that_the_reading_file_was_made_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    added(&mut store);
+    let converted = add_mobi(&mut store);
+    add_epub2(&mut store);
+    assert_eq!(reading_file(&store), converted.hash);
+    let detail = store
+        .cache()
+        .book(BookId(1), store.blobs())
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.files.len(), 4);
+    assert_eq!(detail.converted_original().unwrap().format, Format::Mobi);
+}
+
+#[test]
+fn a_reading_file_that_is_an_original_has_no_other_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    added(&mut store);
+    let epub = add_epub3(&mut store);
+    add_mobi(&mut store);
+    assert_eq!(reading_file(&store), epub.hash);
+    let detail = store
+        .cache()
+        .book(BookId(1), store.blobs())
+        .unwrap()
+        .unwrap();
+    assert!(detail.converted_original().is_none());
 }
