@@ -67,3 +67,47 @@ fn external_references_and_data_attributes_stay() {
     let refs = references(html, "c.xhtml", false);
     assert!(refs.is_empty(), "{refs:?}");
 }
+
+#[test]
+fn a_css_url_with_escapes_names_its_file() {
+    let css = r#"@import "Old\ Base.css"; p { background: url(../Images/Old\ Map.png) } q { background: url('King\'s \28 1\29.png') } b { background: url(a\).png) } i { mask: url(m.svg#a\.b) }"#;
+    let refs = references(css, "OEBPS/Styles/a.css", true);
+    for file in [
+        "OEBPS/Styles/Old Base.css",
+        "OEBPS/Images/Old Map.png",
+        "OEBPS/Styles/King's (1).png",
+        "OEBPS/Styles/a).png",
+    ] {
+        assert!(
+            refs.iter().any(|(path, _)| path == file),
+            "{file}: {refs:?}"
+        );
+    }
+    let out = rewrite_css(
+        css,
+        "b2/Styles/a.css",
+        "b2/Styles/a.css",
+        &mut |path, fragment| match path {
+            "b2/Styles/Old Base.css" | "b2/Images/Old Map.png" | "b2/Styles/m.svg" => {
+                Target::Moved(path.replacen("b2", "b1", 1), fragment.map(str::to_owned))
+            }
+            _ => Target::Keep,
+        },
+    );
+    assert_eq!(
+        out,
+        r#"@import "../../b1/Styles/Old%20Base.css"; p { background: url(../../b1/Images/Old%20Map.png) } q { background: url('King\'s \28 1\29.png') } b { background: url(a\).png) } i { mask: url(../../b1/Styles/m.svg#a.b) }"#
+    );
+}
+
+#[test]
+fn a_moved_css_url_keeps_its_brackets_and_quotes_encoded() {
+    let css = "@import 'King%27s.css'; @font-face { src: url(../Fonts/G%20%281%29.ttf) } p { background: url('King%27s.png') }";
+    let out = rewrite_css(css, "b2/s/a.css", "b2/s/a.css", &mut |path, _| {
+        Target::Moved(path.replacen("b2", "b1", 1), None)
+    });
+    assert_eq!(
+        out,
+        "@import '../../b1/s/King%27s.css'; @font-face { src: url(../../b1/Fonts/G%20%281%29.ttf) } p { background: url('../../b1/s/King%27s.png') }"
+    );
+}

@@ -138,7 +138,8 @@ impl<'a> Placer<'a> {
             return Err(format!("the device path `{}` leaves the device", book.path));
         }
         let file = finder
-            .find(root, &book.path)
+            .find_checked(root, &book.path)
+            .map_err(|e| e.to_string())?
             .ok_or(text!("kobo-book-not-on-device"))?;
         // A symbolic link on the device can still lead out of it.
         let inside = match (file.canonicalize(), root.canonicalize()) {

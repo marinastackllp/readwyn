@@ -489,6 +489,62 @@ fn reads_highlights_and_notes_with_their_chapters() {
     assert!(note.position.contains("span#kobo"));
 }
 
+fn chapter_of_the_highlight(device: &KoboDevice) -> (Option<u32>, Option<String>) {
+    let found = device.read_annotations().unwrap();
+    assert_eq!(found.len(), 1);
+    (found[0].chapter_index, found[0].chapter_title.clone())
+}
+
+#[test]
+fn a_highlight_of_a_book_with_a_number_sign_in_its_name_has_its_chapter() {
+    let mut book = KoboBook::new(
+        "Books/Jon Skeet - C# in Depth.kepub.epub",
+        "C# in Depth",
+        "Jon Skeet",
+    );
+    book.opf_folder = Some("OEBPS".into());
+    book.chapters = vec![
+        ("ch1.xhtml".into(), Some("Generics".into())),
+        ("ch2.xhtml".into(), Some("Delegates".into())),
+    ];
+    let text = "A delegate is a type.";
+    book.highlights = vec![KoboHighlight::new("h", "ch2.xhtml#p3", text, None)];
+    let (_root, device) = device_with(&[book]);
+    assert_eq!(
+        chapter_of_the_highlight(&device),
+        (Some(1), Some("Delegates".to_owned()))
+    );
+}
+
+#[test]
+fn a_highlight_of_a_plain_epub_has_its_chapter() {
+    let mut book = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    book.highlights = vec![KoboHighlight::new("h", "ch2.xhtml", "Fear.", None)];
+    let volume = book.content_id();
+    let (_root, device) = device_with(&[book]);
+    let conn = Connection::open(device.database()).unwrap();
+    for (index, file) in ["ch1.xhtml", "ch2.xhtml"].iter().enumerate() {
+        conn.execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, VolumeIndex, ___UserID)
+             VALUES (?1, '9', 'application/xhtml+xml', ?2, ?3, ?4, '')",
+            rusqlite::params![
+                format!("{volume}#({index})OEBPS/{file}"),
+                volume,
+                file,
+                index as i64
+            ],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "UPDATE Bookmark SET ContentID = ?1",
+        [format!("{volume}#(1)OEBPS/ch2.xhtml#p3")],
+    )
+    .unwrap();
+    drop(conn);
+    assert_eq!(chapter_of_the_highlight(&device).0, Some(1));
+}
+
 #[test]
 fn reading_leaves_no_wal_files_on_the_device() {
     let root = tempfile::tempdir().unwrap();
@@ -598,6 +654,8 @@ fn the_version_file_gives_the_model_and_the_firmware() {
     assert_eq!(version.firmware.as_deref(), Some("4.45.23792"));
     assert_eq!(model_name(390), Some("Kobo Libra Colour"));
     assert_eq!(model_name(380), Some("Kobo Forma"));
+    assert_eq!(model_name(377), Some("Kobo Forma"));
+    assert_eq!(drawing_product(377), 380);
     assert_eq!(model_name(999), None);
     fs::write(device.mount.join(".kobo/version"), "garbage").unwrap();
     assert_eq!(
@@ -666,6 +724,60 @@ fn captures_come_from_the_kepub_on_the_device() {
     let anchor = captures["exact"].anchor.clone().unwrap();
     assert_eq!(anchor.chapter, "OEBPS/text/chapter1.xhtml");
     assert_eq!(anchor.end - anchor.start, 24);
+}
+
+fn with_the_chapter_renamed(epub: Vec<u8>, name: &str, href: &str) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let mut from = zip::ZipArchive::new(Cursor::new(epub)).unwrap();
+    let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..from.len() {
+        let mut entry = from.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        let entry_name = entry.name().replace("chapter1.xhtml", name);
+        to.start_file(entry_name, ryn_fixtures::zip_options())
+            .unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        to.write_all(text.replace("chapter1.xhtml", href).as_bytes())
+            .unwrap();
+    }
+    to.finish().unwrap().into_inner()
+}
+
+#[test]
+fn an_epub_highlight_anchors_with_each_form_of_the_chapter_name() {
+    let mut spec = ryn_fixtures::books::BookSpec::new("Dune", "Frank Herbert");
+    spec.chapters = vec![vec!["I must not fear. Fear is the mind-killer.".into()]];
+    let epub = with_the_chapter_renamed(
+        ryn_fixtures::books::epub(&spec),
+        "p\u{e8}re chapter.xhtml",
+        "p%C3%A8re%20chapter.xhtml",
+    );
+    let quote = "Fear is the mind-killer.";
+    let mut book = KoboBook::new("Books/Dune.epub", "Dune", "Frank Herbert");
+    book.file = Some(epub.clone());
+    book.highlights = vec![KoboHighlight::new("h", "ch1.xhtml", quote, None)];
+    let (root, device) = device_with(&[book]);
+    let library = root.path().join("library.epub");
+    fs::write(&library, epub).unwrap();
+    for name in [
+        "p\u{e8}re chapter.xhtml",
+        "p%C3%A8re%20chapter.xhtml",
+        "pe\u{300}re chapter.xhtml",
+    ] {
+        let path = |offset: usize| format!("OEBPS/text/{name}#point(/1/4/2/1:{offset})");
+        Connection::open(device.database())
+            .unwrap()
+            .execute(
+                "UPDATE Bookmark SET StartContainerPath = ?1, EndContainerPath = ?2",
+                [path(17), path(41)],
+            )
+            .unwrap();
+        let found = device.read_annotations().unwrap();
+        let captures = device.capture(&[&found[0]], Some((&library, "hash")));
+        let anchor = captures.get("h").and_then(|c| c.anchor.as_ref());
+        assert_eq!(anchor.map(|a| (a.start, a.end)), Some((17, 41)), "{name}");
+    }
 }
 
 #[test]

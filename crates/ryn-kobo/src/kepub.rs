@@ -24,7 +24,7 @@ fn decoded_entry(entry: &str) -> String {
     String::from_utf8_lossy(&ryn_parse::percent::decode_signed(entry)).into_owned()
 }
 
-fn chapter_path<'a>(book: &'a BookText, entry: &str) -> Option<&'a str> {
+pub(crate) fn chapter_path<'a>(book: &'a BookText, entry: &str) -> Option<&'a str> {
     book.chapter_path(entry)
         .or_else(|| book.chapter_path(&decoded_entry(entry)))
 }
@@ -117,6 +117,18 @@ pub fn chapter_entry(book: &str, chapter_id: &str) -> Option<String> {
     } else {
         format!("{folder}/{file}")
     })
+}
+
+/// The path of the book can hold a `#`, and the chapter ID of a plain EPUB is `<book>#(<n>)<file>`:
+/// neither `#` starts an anchor.
+pub(crate) fn without_anchor<'a>(volume_id: &str, chapter_id: &'a str) -> &'a str {
+    let after_book = chapter_id
+        .strip_prefix(volume_id)
+        .or_else(|| chapter_id.strip_prefix(volume_id.trim_start_matches("file://")))
+        .unwrap_or(chapter_id);
+    let rest = after_book.strip_prefix("#(").unwrap_or(after_book);
+    let anchor = rest.find('#').map_or(0, |at| rest.len() - at);
+    &chapter_id[..chapter_id.len() - anchor]
 }
 
 #[cfg(test)]

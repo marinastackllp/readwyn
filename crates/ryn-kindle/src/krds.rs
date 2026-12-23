@@ -307,6 +307,7 @@ pub(crate) fn own_format_files(
 
 const FIRST_FILES: [&str; 3] = ["mbs", "azw3f", "yjf"];
 const SECOND_FILES: [&str; 3] = ["mbp1", "azw3r", "yjr"];
+const KF8: usize = 1;
 const KFX: usize = 2;
 
 /// A book without a MOBI header is KFX, also with the extension `.azw`.
@@ -323,7 +324,7 @@ fn book_format(file: &Path) -> Result<Option<usize>, KindleError> {
     Ok(match extension.as_str() {
         "kfx" | "azw8" | "yj" => Some(KFX),
         "azw3" | "mobi" | "azw" | "prc" if !mobi()? => Some(KFX),
-        "azw3" => Some(1),
+        "azw3" => Some(KF8),
         "mobi" | "azw" | "prc" => Some(0),
         _ => None,
     })
@@ -393,28 +394,37 @@ pub(crate) fn unplaced_book_state_in(
     };
     let first = files_of_the_book(file, &sdr, &FIRST_FILES)?;
     let second = files_of_the_book(file, &sdr, &SECOND_FILES)?;
+    let header = header::read_header_checked(file).map_err(crate::io_error(file))?;
+    // The offsets of these files count in the KF8 text, and Readwyn reads the MOBI 6 text.
+    let of_other_text = |f: &Path| {
+        header.as_ref().is_some_and(|header| header.combo)
+            && f.extension().is_some_and(|extension| {
+                [FIRST_FILES[KF8], SECOND_FILES[KF8]]
+                    .iter()
+                    .any(|kf8| extension.eq_ignore_ascii_case(kf8))
+            })
+    };
     let read = |f: &Option<PathBuf>| -> Result<(Vec<Value>, bool), KindleError> {
         let Some(f) = f else {
             return Ok((Vec::new(), false));
         };
         let bytes = crate::read_checked(f, crate::MAX_STATE_FILE)?;
         Ok(match bytes.and_then(|d| parse(&d)) {
+            Some(entries) if of_other_text(f) => (Vec::new(), !annotations(&entries).is_empty()),
             Some(entries) => (entries, false),
             None => (Vec::new(), crate::is_regular_file(f)),
         })
     };
-    let ((first_entries, _), (second_entries, damaged)) = (read(&first)?, read(&second)?);
+    let ((first_entries, _), (second_entries, unread)) = (read(&first)?, read(&second)?);
     // The highlights of a KFX book come from `My Clippings.txt`, not from this file.
-    let unread_highlights = damaged && book_format(file)? != Some(KFX);
+    let unread_highlights = unread && book_format(file)? != Some(KFX);
     let lpr = last_read(&first_entries).or_else(|| last_read(&second_entries));
     let file_time = |f: &Option<PathBuf>| {
         let time = fs::metadata(f.as_ref()?).ok()?.modified().ok()?;
         let millis = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
         Some(Timestamp(millis as i64))
     };
-    let uid = header::read_header_checked(file)
-        .map_err(crate::io_error(file))?
-        .and_then(|h| h.unique_id);
+    let uid = header.as_ref().and_then(|h| h.unique_id);
     let mut found: Vec<DeviceAnnotation> = Vec::new();
     let mut by_end: HashMap<u64, Vec<(u64, usize)>> = HashMap::new();
     let remember = |by_end: &mut HashMap<u64, Vec<(u64, usize)>>, start: u64, end: u64, index| {
@@ -536,3 +546,7 @@ mod krds_files_of_a_removed_book_tests;
 #[cfg(test)]
 #[path = "krds_macos_companion_files_tests.rs"]
 mod krds_macos_companion_files_tests;
+
+#[cfg(test)]
+#[path = "krds_state_of_the_kf8_part_tests.rs"]
+mod krds_state_of_the_kf8_part_tests;

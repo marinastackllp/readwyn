@@ -74,3 +74,34 @@ fn a_linked_page_loses_only_its_links_to_a_chapter_of_another_book() {
     let chart = String::from_utf8(files["OEBPS/chart.svg"].clone()).unwrap();
     assert_eq!(chart, CHART.replace(r#" href="ch2.xhtml""#, ""));
 }
+
+#[test]
+fn a_split_keeps_an_image_that_a_style_sheet_names_with_an_escape() {
+    let manifest = format!(
+        r#"<item id="c1" href="ch1.xhtml" media-type="{XHTML}"/><item id="c2" href="ch2.xhtml" media-type="{XHTML}"/><item id="css" href="a.css" media-type="text/css"/><item id="map" href="images/Old%20Map.png" media-type="image/png"/>"#
+    );
+    let sheet = r#"<link rel="stylesheet" href="a.css"/><p>A tale.</p>"#;
+    let source = book(
+        "Voyage",
+        &manifest,
+        &["c1", "c2"],
+        &[("ch1.xhtml", "One"), ("ch2.xhtml", "Two")],
+        &[
+            ("ch1.xhtml", page("One", sheet)),
+            ("ch2.xhtml", page("Two", sheet)),
+            (
+                "a.css",
+                br"p { background-image: url(images/Old\ Map.png) }".to_vec(),
+            ),
+            ("images/Old Map.png", png(10)),
+        ],
+    );
+    for part in split_at(&source, &[0, 1]) {
+        let files = files_of(&part);
+        assert!(
+            files.contains_key("OEBPS/images/Old Map.png"),
+            "{:?}",
+            files.keys()
+        );
+    }
+}

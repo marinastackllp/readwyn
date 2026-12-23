@@ -24,6 +24,22 @@ fn html_comments_become_text() {
 }
 
 #[test]
+fn a_quote_a_heading_and_a_list_of_a_review_start_on_a_new_line() {
+    assert_eq!(
+        html_to_text("<blockquote>A quote.</blockquote>My words"),
+        "A quote.\nMy words"
+    );
+    assert_eq!(
+        html_to_text("<h3>Verdict</h3>Read it."),
+        "Verdict\nRead it."
+    );
+    assert_eq!(
+        html_to_text("Liked:<ul><li>The worms</li></ul>Read it."),
+        "Liked:\nThe worms\nRead it."
+    );
+}
+
+#[test]
 fn a_comment_decodes_the_references_of_a_description_and_each_only_once() {
     assert_eq!(
         html_to_text("a&nbsp;b &lt;c&gt; &quot;d&quot; &#39;e&#39;"),

@@ -179,6 +179,16 @@ fn urls_follow_their_use() {
     assert!(safe_url("../../../a.png", None, UrlUse::Resource));
     assert!(safe_url("#note", folder, UrlUse::Link));
     assert!(safe_url("Q&A.xhtml", folder, UrlUse::Link));
+    for name in ["Chairs&Tables.xhtml", "Q&Colon.xhtml", "Old&Newlines.xhtml"] {
+        assert!(safe_url(name, folder, UrlUse::Resource), "{name}");
+    }
+    for url in [
+        "javascript&colon;alert(1)",
+        "java&Tab;script:alert(1)",
+        "java&NewLine;script:alert(1)",
+    ] {
+        assert!(!safe_url(url, folder, UrlUse::Link), "{url}");
+    }
     assert!(!safe_url("javascript&#58alert(1)", folder, UrlUse::Link));
     assert!(!safe_url("java\nscript:alert(1)", None, UrlUse::Link));
 }

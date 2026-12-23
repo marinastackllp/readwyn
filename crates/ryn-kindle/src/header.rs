@@ -14,6 +14,7 @@ pub struct BookHeader {
     pub asin: Option<String>,
     pub cde_type: Option<String>,
     pub version: Option<u32>,
+    pub combo: bool,
 }
 
 fn tidy(text: &str) -> String {
@@ -113,6 +114,10 @@ pub fn parse_record0(record0: &[u8], name: &[u8]) -> BookHeader {
                     }
                 }
                 113 => header.asin = Some(tidy(&record.decode(data))).filter(|a| is_key(a)),
+                121 => {
+                    header.combo = <[u8; 4]>::try_from(data)
+                        .is_ok_and(|record| u32::from_be_bytes(record) != palm::NO_INDEX);
+                }
                 501 => header.cde_type = Some(tidy(&record.decode(data))).filter(|a| is_key(a)),
                 _ => {}
             }

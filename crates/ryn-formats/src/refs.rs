@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use ryn_parse::{escape, percent};
 
+use crate::safe_markup::{css_string, css_url};
 use crate::{Token, Tokenizer, clean_archive_path, local_name, resolve_href, twin_path};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -250,6 +251,11 @@ pub fn start_tag(name: &str, attrs: &[(String, String)], self_closing: bool) -> 
     out
 }
 
+fn moves(value: &str, old: &str, resolve: Resolve<'_>) -> bool {
+    let (path, fragment) = full_href(old, value);
+    !is_external(value) && matches!(resolve(&path, fragment.as_deref()), Target::Moved(..))
+}
+
 pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> String {
     let bytes = css.as_bytes();
     let lower = css.to_ascii_lowercase();
@@ -257,53 +263,37 @@ pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Str
     let mut last = 0;
     let mut i = 0;
     while i < bytes.len() {
-        if lower[i..].starts_with("url(") {
-            let mut start = i + 4;
-            while start < bytes.len() && bytes[start].is_ascii_whitespace() {
-                start += 1;
-            }
-            let quote = bytes
-                .get(start)
-                .copied()
-                .filter(|b| *b == b'"' || *b == b'\'');
-            let value_start = start + usize::from(quote.is_some());
-            let end = match quote {
-                Some(q) => css[value_start..].find(q as char).map(|e| value_start + e),
-                None => css[value_start..].find(')').map(|e| value_start + e),
-            };
-            let Some(end) = end else { break };
-            let value = css[value_start..end].trim_end();
-            if let Some(Some(new_value)) = change(value, old, new, resolve) {
-                out.push_str(&css[last..value_start]);
-                out.push_str(&new_value);
-                last = value_start + value.len();
-            }
-            i = end + 1;
-            continue;
-        }
-        if lower[i..].starts_with("@import") {
-            let mut start = i + 7;
-            while start < bytes.len() && bytes[start].is_ascii_whitespace() {
-                start += 1;
-            }
-            if let Some(q) = bytes
-                .get(start)
-                .copied()
-                .filter(|b| *b == b'"' || *b == b'\'')
-            {
-                let value_start = start + 1;
-                if let Some(e) = css[value_start..].find(q as char) {
-                    let end = value_start + e;
-                    let value = &css[value_start..end];
-                    if let Some(Some(new_value)) = change(value, old, new, resolve) {
-                        out.push_str(&css[last..value_start]);
-                        out.push_str(&new_value);
-                        last = end;
+        let value = if lower[i..].starts_with("url(") {
+            Some(css_url(css, i + 4))
+        } else if lower[i..].starts_with("@import") {
+            let rest = &css[i + 7..];
+            let string = rest.trim_start_matches(|c: char| c.is_ascii_whitespace());
+            string
+                .starts_with(['"', '\''])
+                .then(|| css_string(css, css.len() - string.len()))
+        } else {
+            None
+        };
+        if let Some(value) = value {
+            // Some Windows tools write `\` between the folders of a path.
+            let raw = &css[value.source.clone()];
+            let slashes =
+                raw != value.text && !moves(&value.text, old, resolve) && moves(raw, old, resolve);
+            let href = if slashes { raw } else { &value.text };
+            if let Some(Some(new_value)) = change(href, old, new, resolve) {
+                out.push_str(&css[last..value.source.start]);
+                for c in new_value.chars() {
+                    match c {
+                        '(' => out.push_str("%28"),
+                        ')' => out.push_str("%29"),
+                        '\'' => out.push_str("%27"),
+                        c => out.push(c),
                     }
-                    i = end + 1;
-                    continue;
                 }
+                last = value.source.end;
             }
+            i = value.end;
+            continue;
         }
         i += css[i..].chars().next().map_or(1, char::len_utf8);
     }

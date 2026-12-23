@@ -332,3 +332,53 @@ fn mut_a_chapter_is_found_by_each_form_of_its_content_id() {
         );
     }
 }
+
+fn add_chapter(device: &KoboDevice, volume: &str, id: &str) {
+    database(device)
+        .execute(
+            "INSERT INTO content (ContentID, ContentType, MimeType, BookID, Title, ___UserID)
+             VALUES (?1, '9', 'application/xhtml+xml', ?2, 'Chapter', '')",
+            rusqlite::params![id, volume],
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_chapter_is_found_by_an_id_with_a_number_sign_before_its_file_name() {
+    let (_root, device) = device();
+    for (volume, id) in [
+        (
+            "file:///mnt/onboard/Books/Skeet - C# in Depth.kepub.epub",
+            "/mnt/onboard/Books/Skeet - C# in Depth.kepub.epub!OEBPS!ch1.xhtml",
+        ),
+        (
+            "file:///mnt/onboard/Books/Skeet - F#.kepub.epub",
+            "/mnt/onboard/Books/Skeet - F#.kepub.epub!OEBPS!ch1.xhtml#p3",
+        ),
+        (
+            "file:///mnt/onboard/Books/Plain.epub",
+            "file:///mnt/onboard/Books/Plain.epub#(0)OEBPS/ch1.xhtml",
+        ),
+        (
+            "file:///mnt/onboard/Books/C# plain.epub",
+            "file:///mnt/onboard/Books/C# plain.epub#(0)OEBPS/ch1.xhtml#p3",
+        ),
+    ] {
+        add_chapter(&device, volume, id);
+        let found = device.chapter_content_id(volume, "OEBPS/ch1.xhtml");
+        assert_eq!(found.unwrap().as_deref(), Some(id), "{volume}");
+        let other = device.chapter_content_id(volume, "OEBPS/ch2.xhtml");
+        assert_eq!(other.unwrap(), None, "{volume}");
+    }
+}
+
+#[test]
+fn a_chapter_is_found_in_a_book_whose_name_is_in_decomposed_unicode() {
+    let (_root, device) = device();
+    let book = "/mnt/onboard/Books/Cafe\u{301}.kepub.epub";
+    let volume = format!("file://{book}");
+    let id = format!("{book}!OEBPS!ch1.xhtml");
+    add_chapter(&device, &volume, &id);
+    let found = device.chapter_content_id(&volume, "OEBPS/ch1.xhtml");
+    assert_eq!(found.unwrap(), Some(id));
+}

@@ -93,8 +93,8 @@ impl Named {
         Named { zone, changes }
     }
 
-    pub fn name(&self) -> String {
-        self.zone.name().to_string()
+    pub fn name(&self) -> Option<String> {
+        Some(self.zone.name().to_string())
     }
 
     fn kept(utc: i64) -> bool {
@@ -122,55 +122,89 @@ impl Zone for Named {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub struct Named {
-    zone: jiff::tz::TimeZone,
-    name: String,
-}
+pub struct Named(jiff::tz::TimeZone);
 
 #[cfg(not(target_os = "macos"))]
 impl Named {
     pub fn new(name: &str) -> Option<Named> {
-        let zone = jiff::tz::TimeZone::get(name).ok()?;
-        Some(Named {
-            zone,
-            name: name.to_owned(),
-        })
+        // Windows gives old names such as "Asia/Calcutta", and `tzdata` of Debian leaves them out.
+        jiff::tz::TimeZone::get(name)
+            .or_else(|_| jiff::tz::TimeZoneDatabase::bundled().get(name))
+            .ok()
+            .map(Named)
     }
 
     pub fn system() -> Named {
-        let zone = jiff::tz::TimeZone::system();
-        let name = zone.iana_name().unwrap_or("UTC").to_owned();
-        Named { zone, name }
+        Named(jiff::tz::TimeZone::system())
     }
 
-    pub fn name(&self) -> String {
-        self.name.clone()
+    /// The rule of a zone without a name, such as "PST8PDT,M3.2.0,M11.1.0": `/etc/localtime` can be
+    /// a copied file, and `TZ` can hold a rule.
+    pub fn name(&self) -> Option<String> {
+        if self.0.is_unknown() {
+            return Some("UTC".to_owned());
+        }
+        jiff::fmt::temporal::DateTimePrinter::new()
+            .time_zone_to_string(&self.0)
+            .ok()
+            .or_else(rule_of_the_system_file)
     }
+}
+
+/// The last line of a TZif file is the rule for the times after its last change.
+#[cfg(not(target_os = "macos"))]
+fn rule_of_the_system_file() -> Option<String> {
+    let path = std::env::var("TZ").unwrap_or_else(|_| "/etc/localtime".to_owned());
+    let file = std::fs::read(path.strip_prefix(':').unwrap_or(&path)).ok()?;
+    let rule = file.strip_suffix(b"\n")?.rsplit(|b| *b == b'\n').next()?;
+    let rule = std::str::from_utf8(rule).ok()?;
+    jiff::tz::TimeZone::posix(rule).ok()?;
+    Some(rule.to_owned())
 }
 
 #[cfg(not(target_os = "macos"))]
 impl Zone for Named {
     fn offset(&self, utc: i64) -> i64 {
+        self.0.offset(utc)
+    }
+
+    fn next_change(&self, utc: i64) -> Option<i64> {
+        self.0.next_change(utc)
+    }
+}
+
+impl Zone for jiff::tz::TimeZone {
+    fn offset(&self, utc: i64) -> i64 {
         match jiff::Timestamp::from_second(utc) {
-            Ok(at) => self.zone.to_offset(at).seconds() as i64,
+            Ok(at) => self.to_offset(at).seconds() as i64,
             Err(_) => 0,
         }
     }
 
     fn next_change(&self, utc: i64) -> Option<i64> {
         let at = jiff::Timestamp::from_second(utc).ok()?;
-        let now = self.zone.to_offset(at);
-        // A transition can change only the abbreviation.
-        self.zone
-            .following(at)
+        let now = self.to_offset(at);
+        // A transition can change only the abbreviation. The rule of a client can have such
+        // transitions up to the year 9999.
+        self.following(at)
+            .take(16)
             .find(|transition| transition.offset() != now)
-            .map(|transition| transition.timestamp().as_second())
+            .map(|transition| {
+                // jiff can end a year of a rule at 23:59:59.999999999. A change at 23:59:59 would
+                // not be later than `utc`.
+                let change = transition.timestamp();
+                change.as_second() + i64::from(change.subsec_nanosecond() > 0)
+            })
     }
 }
 
 pub fn zone(name: Option<&str>) -> Box<dyn Zone> {
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
+        // The rule comes first: macOS takes "GMT-1" as a name, with the opposite sign.
+        if let Some(rule) = name.and_then(|name| jiff::tz::TimeZone::posix(name).ok()) {
+            return Box::new(rule);
+        }
         if let Some(named) = name.and_then(Named::new) {
             return Box::new(named);
         }
@@ -186,7 +220,7 @@ pub fn zone(name: Option<&str>) -> Box<dyn Zone> {
 pub fn local_zone_name() -> Option<String> {
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
-        Some(Named::system().name())
+        Named::system().name()
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
@@ -223,3 +257,7 @@ pub fn day_start(zone: &dyn Zone, day: Day) -> i64 {
 #[cfg(test)]
 #[path = "zone_tests.rs"]
 mod tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "zone_of_another_computer_tests.rs"]
+mod of_another_computer_tests;

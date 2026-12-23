@@ -199,7 +199,7 @@ pub struct DeviceVersion {
 /// 692 is a Tolino without a product name yet. 695 is taken as the Tolino of the Kobo 395: no
 /// device confirmed it.
 // Not UI text: the names of the models of Kobo: names of products.
-const MODELS: [(u32, &str); 33] = [
+const MODELS: [(u32, &str); 34] = [
     (310, "Kobo Touch A/B"),
     (320, "Kobo Touch C"),
     (330, "Kobo Glo"),
@@ -213,6 +213,7 @@ const MODELS: [(u32, &str); 33] = [
     (374, "Kobo Aura H2O Edition 2"),
     (375, "Kobo Aura Edition 2"),
     (376, "Kobo Clara HD"),
+    (377, "Kobo Forma"),
     (378, "Kobo Aura H2O Edition 2"),
     (379, "Kobo Aura Edition 2"),
     (380, "Kobo Forma"),
@@ -254,7 +255,11 @@ pub fn drawing_product(product_id: u32) -> u32 {
     } else {
         product_id
     };
-    if kobo == 395 { 391 } else { kobo }
+    match kobo {
+        377 => 380,
+        395 => 391,
+        _ => kobo,
+    }
 }
 
 pub fn product_id(model: &str) -> Option<u32> {
@@ -986,7 +991,7 @@ impl KoboDevice {
             let Some((book_path, on_card)) = book_place(&volume, &twins) else {
                 continue;
             };
-            let chapter = nfc(content_id.split('#').next().unwrap_or(&content_id));
+            let chapter = nfc(kepub::without_anchor(&volume, &content_id));
             let index = chapter_index.get(&chapter).copied();
             let chapter_title = index.and_then(|index| {
                 let list = headings.get(&(book_path.clone(), on_card))?;
@@ -1052,12 +1057,26 @@ impl KoboDevice {
     }
 
     pub fn find_book_file(&self, book: &DeviceBook, finder: &mut FileFinder) -> Option<PathBuf> {
-        let root = if book.on_card {
-            self.card.as_deref()?
+        self.find_book_file_checked(book.on_card, &book.path, finder)
+            .ok()
+            .flatten()
+    }
+
+    fn find_book_file_checked(
+        &self,
+        on_card: bool,
+        path: &str,
+        finder: &mut FileFinder,
+    ) -> Result<Option<PathBuf>, KoboError> {
+        let root = if on_card {
+            self.card.as_deref()
         } else {
-            self.mount.as_path()
+            Some(self.mount.as_path())
         };
-        finder.find(root, &book.path)
+        match root {
+            Some(root) => Ok(finder.find_checked(root, path)?),
+            None => Ok(None),
+        }
     }
 
     pub fn book_version(&self, book: &DeviceBook) -> Option<String> {
@@ -1077,7 +1096,7 @@ impl KoboDevice {
         book: &DeviceBook,
         finder: &mut FileFinder,
     ) -> Result<Option<String>, KoboError> {
-        let Some(file) = self.find_book_file(book, finder) else {
+        let Some(file) = self.find_book_file_checked(book.on_card, &book.path, finder)? else {
             return Ok(None);
         };
         match ryn_formats::epub_version_checked(&file) {
@@ -1142,12 +1161,7 @@ impl KoboDevice {
         let mut captures = HashMap::new();
         let mut library = None;
         for ((on_card, book_path), list) in by_book {
-            let root = if on_card {
-                self.card.as_deref()
-            } else {
-                Some(self.mount.as_path())
-            };
-            let Some(file) = root.and_then(|root| finder.find(root, book_path)) else {
+            let Some(file) = self.find_book_file_checked(on_card, book_path, finder)? else {
                 continue;
             };
             let Some(kepub_book) = opened(ryn_formats::BookText::open(&file), &file)? else {
@@ -1167,7 +1181,7 @@ impl KoboDevice {
                 .as_ref()
                 .and_then(Option::as_ref)
                 .map(|(text, hash)| (text, *hash));
-            let points = epub_points(&file, &list)?;
+            let points = epub_points(&file, &kepub_book, &list)?;
             for (annotation, points) in list.iter().zip(points) {
                 if let Some(capture) = kepub::capture_at(&kepub_book, library, annotation, points) {
                     captures.insert(annotation.id.clone(), capture);
@@ -1180,13 +1194,16 @@ impl KoboDevice {
 
 fn epub_points(
     file: &Path,
+    book: &ryn_formats::BookText,
     list: &[&DeviceAnnotation],
 ) -> Result<Vec<Option<kepub::PointPositions>>, KoboError> {
     let mut found: Vec<Option<kepub::PointPositions>> = vec![None; list.len()];
     let mut by_entry: HashMap<&str, Vec<usize>> = HashMap::new();
     for (at, annotation) in list.iter().enumerate() {
-        if let (Some(_), Some(entry)) = (&annotation.points, &annotation.chapter_entry) {
-            by_entry.entry(entry.as_str()).or_default().push(at);
+        if let (Some(_), Some(entry)) = (&annotation.points, &annotation.chapter_entry)
+            && let Some(path) = kepub::chapter_path(book, entry)
+        {
+            by_entry.entry(path).or_default().push(at);
         }
     }
     if by_entry.is_empty() {

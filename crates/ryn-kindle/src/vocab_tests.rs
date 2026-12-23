@@ -1,4 +1,6 @@
 use rusqlite::Connection;
+use ryn_fixtures::books::BookSpec;
+use ryn_fixtures::kindle::{KindleBook, write_kindle};
 
 use super::*;
 
@@ -68,4 +70,27 @@ fn the_words_of_a_kindle_reached_through_a_linked_folder_come_from_it() {
     let words = device.read_words().unwrap().unwrap();
     assert_eq!(words.len(), 1);
     assert_eq!(words[0].text, "sere");
+}
+
+#[test]
+fn a_word_does_not_go_to_a_book_of_the_same_title_by_another_author() {
+    let (_root, device) = device_with_vocab(
+        "CREATE TABLE WORDS (id TEXT PRIMARY KEY, word TEXT, stem TEXT, lang TEXT,
+                 category INTEGER, timestamp INTEGER, profileid TEXT);
+             CREATE TABLE LOOKUPS (id TEXT PRIMARY KEY, word_key TEXT, book_key TEXT,
+                 dict_key TEXT, pos TEXT, usage TEXT, timestamp INTEGER);
+             CREATE TABLE BOOK_INFO (id TEXT PRIMARY KEY, asin TEXT, guid TEXT, lang TEXT,
+                 title TEXT, authors TEXT);
+             INSERT INTO WORDS VALUES ('en:darkling', 'darkling', 'darkling', 'en', 0, 100, '');
+             INSERT INTO LOOKUPS VALUES ('l1', 'en:darkling', 'b1', 'd', '', 'x', 100);
+             INSERT INTO BOOK_INFO VALUES ('b1', NULL, 'Selected_Poems:00000005', 'en',
+                 'Selected Poems', 'John Keats');",
+    );
+    let yeats = BookSpec::new("Selected Poems", "W. B. Yeats");
+    let path = "documents/Selected Poems - W. B. Yeats.mobi";
+    write_kindle(&device.mount, &[KindleBook::new(path, yeats, 9)]);
+    let words = device.read_words().unwrap().unwrap();
+    assert_eq!(words.len(), 1);
+    assert_eq!(words[0].text, "darkling");
+    assert_eq!(words[0].book_key(), None);
 }

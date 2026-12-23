@@ -1,7 +1,7 @@
 use super::*;
 use ryn_device::files::test_faults;
 use ryn_fixtures::books::{self, BookSpec};
-use ryn_fixtures::kobo::{KoboBook, write_device};
+use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
 struct FailingStart {
@@ -72,6 +72,54 @@ fn a_removal_stops_when_the_folder_of_the_book_does_not_read() {
         }
     }
     assert!(books.join("herbert - dune.kepub.epub").is_file());
+}
+
+#[test]
+fn a_sync_stops_when_the_folder_of_the_book_does_not_read() {
+    let root = tempfile::tempdir().unwrap();
+    let spec = BookSpec::new("Dune", "Herbert");
+    let mut dune = KoboBook::new("Books/Herbert - Dune.kepub.epub", "Dune", "Herbert");
+    dune.opf_folder = Some("OEBPS".into());
+    dune.file = Some(books::kepub(&spec, "OEBPS"));
+    let mut highlight = KoboHighlight::new(
+        "h",
+        "text/chapter1.xhtml",
+        "This is the text of Dune.",
+        None,
+    );
+    highlight.start = Some(("kobo.1.1".into(), 0));
+    highlight.end = Some(("kobo.1.1".into(), 25));
+    dune.highlights = vec![highlight];
+    write_device(&root.path().join("KOBOeReader"), &[dune]);
+    let library = root.path().join("library.epub");
+    fs::write(&library, books::epub(&spec)).unwrap();
+    let device = crate::detect(root.path()).remove(0);
+    let folder = device.mount.join("Books");
+    fs::rename(
+        folder.join("Herbert - Dune.kepub.epub"),
+        folder.join("herbert - dune.kepub.epub"),
+    )
+    .unwrap();
+    let ignores_case = folder.join("Herbert - Dune.kepub.epub").exists();
+    let book = device.read_books().unwrap().remove(0);
+    let found = device.read_annotations().unwrap();
+    let version = || device.book_version_checked(&book);
+    let capture = || device.capture_checked(&[&found[0]], None);
+    let place = || {
+        crate::position::Placer::open(&device, &book, (&library, &["hash"][..]))
+            .map(|_| ())
+            .unwrap_err()
+    };
+    if !ignores_case {
+        let _fault = test_faults::fail_reads_of(&folder);
+        let fault = version().unwrap_err().fault();
+        assert!(fault.is_some());
+        let fault = capture().unwrap_err().fault();
+        assert!(fault.is_some());
+        assert_ne!(place(), ryn_text::text!("kobo-book-not-on-device"));
+    }
+    assert_eq!(version().unwrap().as_deref(), Some("2.0"));
+    assert_eq!(capture().unwrap().len(), 1);
 }
 
 #[test]

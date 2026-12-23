@@ -152,3 +152,179 @@ fn two_full_names_with_a_comma_between_them_stay() {
         "Terry Pratchett, Neil Gaiman"
     );
 }
+
+fn notes_of(clippings: &[(&str, &str, &str, &str)]) -> Vec<(String, Option<String>)> {
+    let file: String = clippings
+        .iter()
+        .map(|(kind, location, time, text)| {
+            format!(
+                "Dune (Frank Herbert)\n- Your {kind} on Location {location} | Added on {time}\n\n{text}\n==========\n"
+            )
+        })
+        .collect();
+    let clips = parse(&file);
+    let refs: Vec<&Clipping> = clips.iter().collect();
+    annotations("documents/Dune.kfx", &refs)
+        .into_iter()
+        .map(|a| (a.text, a.note))
+        .collect()
+}
+
+#[test]
+fn a_note_stays_with_its_highlight_when_a_later_highlight_ends_at_the_same_location() {
+    let fear = (
+        "Highlight",
+        "100-105",
+        "Monday, January 4, 2016 9:00:00 AM",
+        "Fear is the mind-killer.",
+    );
+    let first_note = ("Note", "105", "Monday, January 4, 2016 9:01:00 AM", "N1");
+    let face = (
+        "Highlight",
+        "105-105",
+        "Monday, January 4, 2016 9:10:00 AM",
+        "I will face my fear.",
+    );
+    let note = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        notes_of(&[fear, first_note, face]),
+        [(fear.3.to_owned(), note("N1")), (face.3.to_owned(), None)]
+    );
+    assert_eq!(
+        notes_of(&[
+            fear,
+            first_note,
+            face,
+            ("Note", "105", "Monday, January 4, 2016 9:11:00 AM", "N2")
+        ]),
+        [
+            (fear.3.to_owned(), note("N1")),
+            (face.3.to_owned(), note("N2"))
+        ]
+    );
+}
+
+#[test]
+fn a_note_stays_with_a_highlight_that_the_reader_extended_after_the_note() {
+    let long = "Fear is the mind-killer. Fear is the little-death.";
+    assert_eq!(
+        notes_of(&[
+            (
+                "Highlight",
+                "100-105",
+                "Monday, January 4, 2016 9:00:00 AM",
+                "Fear is the mind-killer."
+            ),
+            ("Note", "105", "Monday, January 4, 2016 9:01:00 AM", "N1"),
+            (
+                "Highlight",
+                "105-105",
+                "Monday, January 4, 2016 9:10:00 AM",
+                "I will face my fear."
+            ),
+            (
+                "Highlight",
+                "100-107",
+                "Monday, January 4, 2016 9:12:00 AM",
+                long
+            ),
+        ]),
+        [
+            ("I will face my fear.".to_owned(), None),
+            (long.to_owned(), Some("N1".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn a_note_that_the_kindle_writes_before_its_highlight_goes_to_the_highlight_of_the_same_time() {
+    assert_eq!(
+        notes_of(&[
+            (
+                "Highlight",
+                "100-105",
+                "Monday, January 4, 2016 9:00:00 AM",
+                "Fear is the mind-killer."
+            ),
+            ("Note", "105", "Monday, January 4, 2016 9:10:00 AM", "N2"),
+            (
+                "Highlight",
+                "105-105",
+                "Monday, January 4, 2016 9:10:00 AM",
+                "I will face my fear."
+            ),
+        ]),
+        [
+            ("Fear is the mind-killer.".to_owned(), None),
+            ("I will face my fear.".to_owned(), Some("N2".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn a_note_inside_a_highlight_stays_there_when_a_later_highlight_ends_at_its_location() {
+    assert_eq!(
+        notes_of(&[
+            (
+                "Highlight",
+                "100-110",
+                "Monday, January 4, 2016 9:00:00 AM",
+                "Fear is the mind-killer."
+            ),
+            ("Note", "105", "Monday, January 4, 2016 9:01:00 AM", "N1"),
+            (
+                "Highlight",
+                "105-105",
+                "Monday, January 4, 2016 9:10:00 AM",
+                "I will face my fear."
+            ),
+        ]),
+        [
+            ("Fear is the mind-killer.".to_owned(), Some("N1".to_owned())),
+            ("I will face my fear.".to_owned(), None)
+        ]
+    );
+}
+
+#[test]
+fn a_note_goes_to_the_highlight_of_its_time_when_an_earlier_highlight_ends_at_its_location() {
+    let (first, second) = ("Fear is the mind-killer.", "I will face my fear.");
+    assert_eq!(
+        notes_of(&[
+            (
+                "Highlight",
+                "100-104",
+                "Monday, January 4, 2016 9:00:00 AM",
+                first
+            ),
+            ("Note", "104", "Monday, January 4, 2016 9:01:00 AM", "N1"),
+            ("Note", "104", "Monday, January 4, 2016 9:10:00 AM", "N2"),
+            (
+                "Highlight",
+                "104-105",
+                "Monday, January 4, 2016 9:10:00 AM",
+                second
+            ),
+        ]),
+        [
+            (first.to_owned(), Some("N1".to_owned())),
+            (second.to_owned(), Some("N2".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn a_note_without_a_time_that_reads_stays_with_the_highlight_before_it() {
+    let (first, second) = ("Fear is the mind-killer.", "I will face my fear.");
+    assert_eq!(
+        notes_of(&[
+            ("Highlight", "100-110", "an unknown day", first),
+            ("Note", "105", "an unknown day", "N1"),
+            ("Highlight", "105-105", "an unknown day", second),
+        ]),
+        [
+            (first.to_owned(), Some("N1".to_owned())),
+            (second.to_owned(), None)
+        ]
+    );
+}

@@ -263,6 +263,15 @@ fn cut(author: &str) -> &str {
     &author[..author.floor_char_boundary(MAX_AUTHOR_TEXT)]
 }
 
+/// False if one of the two sides names nobody.
+pub fn shares_an_author(attribution: &str, authors: &[String]) -> bool {
+    let named = EntryAuthor::of(attribution);
+    authors
+        .iter()
+        .take(MAX_COMPARED)
+        .any(|author| named.names(&Author::of(cut(author))))
+}
+
 #[derive(PartialEq)]
 struct Script {
     latin: bool,
@@ -318,10 +327,13 @@ impl EntryAuthor {
             || self.all.text.is_empty()
             || known.iter().any(|author| {
                 // A sort name can be in Latin letters, or in kana for a name in kanji.
-                author.script != self.all.script
-                    || self.all.text.names(&author.text)
-                    || self.each.iter().any(|name| author.text.names(&name.text))
+                author.script != self.all.script || self.names(author)
             })
+    }
+
+    fn names(&self, author: &Author) -> bool {
+        self.all.text.names(&author.text)
+            || self.each.iter().any(|name| author.text.names(&name.text))
     }
 }
 

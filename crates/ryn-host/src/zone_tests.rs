@@ -56,6 +56,11 @@ fn named_zones_have_daylight_saving_time() {
     assert!(Named::new("Nowhere/Nothing").is_none());
 }
 
+#[test]
+fn a_rule_that_macos_also_takes_as_a_name_keeps_its_sign() {
+    assert_eq!(zone(Some("GMT-1")).offset(0), 3600);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn the_kept_changes_give_the_offset_of_macos() {
