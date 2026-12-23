@@ -235,6 +235,8 @@ pub struct Fake {
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
+    /// The requests to listen. Each fails: no voice reads here.
+    pub listens: Shared<ListenRequest>,
     pub reader_settings: ReaderSettings,
     /// The reader settings of the last `set_reader_settings`, in place of `reader_settings`.
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
@@ -369,6 +371,7 @@ impl Fake {
             page_calls: Arc::default(),
             positions: Arc::new(Mutex::new(Vec::new())),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
+            listens: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
@@ -961,6 +964,10 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
         Ok(())
+    }
+    fn listen(&self, request: &ListenRequest) -> ApiResult<ListenStart> {
+        self.listens.lock().unwrap().push(request.clone());
+        unsupported()
     }
     fn stop_speaking(&self) -> ApiResult<()> {
         *self.stops.lock().unwrap() += 1;

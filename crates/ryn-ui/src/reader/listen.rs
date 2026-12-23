@@ -108,7 +108,9 @@ impl ReaderView {
         geometry
     }
 
-    /// Listen: starts listening at the place of the spread, or stops it.
+    /// Listen: starts listening at the place that the user reads
+    /// (`ReaderModel::reading_place`), or stops it. A book that opens to listen starts
+    /// before its pages are laid out.
     pub fn toggle_listen(&mut self, cx: &mut Context<Self>) {
         if self.model.listen.open {
             self.stop_listening(cx);
@@ -174,8 +176,7 @@ impl ReaderView {
     }
 
     fn start_listening(&mut self, cx: &mut Context<Self>) {
-        let chapter = self.model.place.text_chapter();
-        let offset = self.current_offset().unwrap_or(0);
+        let (chapter, offset) = self.model.reading_place();
         self.start_listening_at(chapter, offset, false, cx);
     }
 
@@ -367,8 +368,7 @@ impl ReaderView {
 
     /// "Listen from this page": the voice goes to the top of the spread.
     fn listen_from_page(&mut self, cx: &mut Context<Self>) {
-        let chapter = self.model.place.text_chapter();
-        let offset = self.current_offset().unwrap_or(0);
+        let (chapter, offset) = self.model.reading_place();
         self.listen_from(chapter, offset, cx);
     }
 
