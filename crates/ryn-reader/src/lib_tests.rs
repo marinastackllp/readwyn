@@ -15,6 +15,12 @@ fn the_text_of_a_bookmark_is_one_line_of_whole_words() {
 }
 
 #[test]
+fn the_text_of_a_bookmark_without_word_spaces_keeps_its_length() {
+    let text = bookmark_text(&format!("1 {}", "字".repeat(300)));
+    assert_eq!(text, format!("1 {}", "字".repeat(BOOKMARK_TEXT - 2)));
+}
+
+#[test]
 fn the_nav_toc_gives_titles_and_depths() {
     let nav = "<html><body><nav epub:type=\"landmarks\"><ol><li><a href=\"x.xhtml\">Skip</a></li></ol></nav>\
             <nav epub:type=\"toc\"><h1>Contents</h1><ol><li><a href=\"one.xhtml\">One</a>\

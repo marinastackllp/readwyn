@@ -273,6 +273,12 @@ fn long_quotes_are_cut_at_a_word() {
 }
 
 #[test]
+fn a_long_quote_without_word_spaces_keeps_its_length() {
+    let q = quote(&format!("1 {}", "字".repeat(QUOTE_MAX)));
+    assert_eq!(q, format!("1 {}…", "字".repeat(QUOTE_MAX - 3)));
+}
+
+#[test]
 fn the_top_author_card_shows_up_to_12_of_their_books() {
     let mut facts = Facts::default();
     for i in 0..15 {

@@ -21,6 +21,19 @@ fn a_quote_is_cut_at_a_word_boundary() {
 }
 
 #[test]
+fn a_quote_without_word_spaces_keeps_its_length() {
+    let text = format!("1 {}", "字".repeat(40));
+    assert_eq!(
+        quote(&text, QUOTE_LENGTH),
+        format!("1 {}…", "字".repeat(QUOTE_LENGTH - 2))
+    );
+    assert_eq!(
+        quote_end(&format!("{} 1", "字".repeat(40)), QUOTE_LENGTH),
+        format!("…{} 1", "字".repeat(QUOTE_LENGTH - 2))
+    );
+}
+
+#[test]
 fn the_menu_of_a_selection_offers_highlight_copy_and_find() {
     let target = MenuTarget::Selection(3..9);
     assert_eq!(

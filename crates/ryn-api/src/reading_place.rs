@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+pub use ryn_parse::cut::{cut_at_word, word_reach};
+
 use crate::{BookMatch, Inline, Lookup, RenderBlock, RenderChapter, TextBlock, TocEntry};
 
 pub fn share_at(lengths: &[u32], chapter: u32, offset: u32) -> f32 {

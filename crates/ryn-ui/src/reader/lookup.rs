@@ -1321,7 +1321,7 @@ fn clamp_lines(
                 *last = ended;
                 break;
             }
-            match last.rfind(' ') {
+            match last.rfind(' ').filter(|&at| at >= last.len() / 2) {
                 Some(cut) => last.truncate(cut),
                 None => {
                     let cut = last

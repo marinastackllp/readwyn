@@ -63,9 +63,7 @@ fn whole_note(chapter: &ChapterText, id: &str, reference: Option<&str>) -> Optio
     if text.chars().count() <= MAX_NOTE {
         return Some(text.to_owned());
     }
-    let head: String = text.chars().take(MAX_NOTE).collect();
-    let head = head.rfind(' ').map_or(head.as_str(), |i| &head[..i]);
-    Some(format!("{head}…"))
+    Some(format!("{}…", cut_at_word(text, MAX_NOTE)))
 }
 
 #[test]
@@ -120,6 +118,16 @@ fn fix_a_bounded_note_equals_the_whole_note() {
             whole_render(&chapter, 0..chapter.len(), &all)
         );
     }
+}
+
+#[test]
+fn a_long_note_without_word_spaces_keeps_its_text_up_to_the_limit() {
+    let chapter = ChapterText::parse(&format!(
+        "<body><aside id=\"n\"><p>1 {}</p></aside></body>",
+        "注".repeat(1500)
+    ));
+    let note = chapter.note("n", None).unwrap();
+    assert_eq!(note, format!("1 {}…", "注".repeat(MAX_NOTE - 2)));
 }
 
 #[test]

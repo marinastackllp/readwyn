@@ -10,6 +10,7 @@ use std::thread;
 use parking_lot::Mutex;
 use ryn_api::{AnnotationContext, AnnotationLocation, Footnote, LabelPlace};
 use ryn_parse::clean::is_unseen;
+use ryn_parse::cut::cut_at_word;
 use ryn_parse::percent;
 use unicode_normalization::UnicodeNormalization;
 
@@ -1260,9 +1261,7 @@ impl ChapterText {
         if !out.more && text.chars().count() <= MAX_NOTE {
             return Some(text.to_owned());
         }
-        let head: String = text.chars().take(MAX_NOTE).collect();
-        let head = head.rfind(' ').map_or(head.as_str(), |i| &head[..i]);
-        Some(format!("{head}…"))
+        Some(format!("{}…", cut_at_word(text, MAX_NOTE)))
     }
 }
 

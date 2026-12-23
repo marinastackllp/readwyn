@@ -151,18 +151,8 @@ pub fn quote(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text;
     }
-    let cut: String = text.chars().take(max).collect();
-    let whole = text.chars().nth(max).is_some_and(char::is_whitespace);
-    let kept = if whole {
-        cut.as_str()
-    } else {
-        match cut.rfind(' ') {
-            Some(space) => &cut[..space],
-            None => cut.as_str(),
-        }
-    };
-    let kept =
-        kept.trim_end_matches(|c: char| c.is_whitespace() || c == ',' || c == ';' || c == ':');
+    let kept = ryn_api::reading_place::cut_at_word(&text, max)
+        .trim_end_matches(|c: char| c.is_whitespace() || c == ',' || c == ';' || c == ':');
     format!("{kept}…")
 }
 
@@ -386,8 +376,11 @@ pub fn quote_end(text: &str, max: usize) -> String {
     let kept = if whole {
         tail.as_str()
     } else {
-        match tail.find(' ') {
-            Some(space) => &tail[space + 1..],
+        let mut near = tail
+            .char_indices()
+            .take(ryn_api::reading_place::word_reach(max));
+        match near.find(|&(_, c)| c == ' ') {
+            Some((space, _)) => &tail[space + 1..],
             None => tail.as_str(),
         }
     };
