@@ -20,8 +20,6 @@ struct Env {
 fn env(body: &str) -> Env {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::for_home(&dir.path().join("home"));
-    // The start of the app makes the app folder; a write never makes it
-    // (`config::replace_file`).
     std::fs::create_dir_all(&paths.app_support).unwrap();
     let http = FakeHttp::new();
     http.on(
@@ -115,12 +113,10 @@ fn windows_makes_no_request_and_has_no_notice() {
 fn the_check_runs_at_most_once_a_day() {
     let env = env(&document("0.2.0", "0.2.0"));
     assert_eq!(env.notices(START).len(), 1);
-    // Within the day, the notice comes from the last document.
     assert_eq!(env.notices(START + DAY - 1).len(), 1);
     assert_eq!(env.http.requests().len(), 1);
     assert_eq!(env.notices(START + DAY).len(), 1);
     assert_eq!(env.http.requests().len(), 2);
-    // A clock that went back more than a day checks again.
     env.notices(START - DAY);
     assert_eq!(env.http.requests().len(), 3);
 }
@@ -129,7 +125,6 @@ fn the_check_runs_at_most_once_a_day() {
 fn a_failed_check_keeps_the_last_document_and_tries_again_in_an_hour() {
     let env = env(&document("0.2.0", "0.2.0"));
     assert_eq!(env.notices(START).len(), 1);
-    // readwyn.com answers with an error: the last document stays for a day.
     let broken = FakeHttp::new();
     broken.on(Method::Get, LATEST_URL, Response::new(500, "oops"));
     let check = Check {
@@ -137,7 +132,6 @@ fn a_failed_check_keeps_the_last_document_and_tries_again_in_an_hour() {
         ..env.check(START + DAY, Platform::Linux)
     };
     assert_eq!(check.notices(None).len(), 1);
-    // No network: the next try is in an hour, not in a day.
     struct Offline;
     impl HttpClient for Offline {
         fn send(&self, _: &Request) -> Result<ryn_http::Response, ryn_http::HttpError> {
@@ -155,8 +149,6 @@ fn a_failed_check_keeps_the_last_document_and_tries_again_in_an_hour() {
     assert_eq!(env.http.requests().len(), 2);
 }
 
-/// A check without network leaves the file of the last check as it was: the next start of
-/// the app tries again at once.
 #[test]
 fn a_check_without_network_leaves_the_file_as_it_was() {
     let env = env(&document("0.2.0", "0.2.0"));
@@ -183,7 +175,6 @@ fn later_hides_the_notice_until_the_next_version() {
     assert_eq!(env.notices(START).len(), 1);
     dismiss(&env.paths, UpdateKind::App, "0.2.0").unwrap();
     assert!(env.notices(START).is_empty());
-    // The settings of this computer keep it.
     assert_eq!(
         Settings::load(&env.paths)
             .update_later
@@ -214,7 +205,6 @@ fn a_linux_server_with_an_older_version_has_its_own_notice_after_the_app() {
             server_name: Some("Sid’s NAS".into()),
         }
     );
-    // A Mac server and a server with the new version have none.
     for server in [nas("0.1.0", "macos"), nas("0.2.0", "linux")] {
         let notices = check.notices(Some(&server));
         assert!(
@@ -237,14 +227,12 @@ fn a_release_without_a_web_download_page_has_no_notice() {
             .notices(Some(&nas("0.1.0", "linux")))
             .is_empty()
     );
-    // A document with only one part, or with a field more, still reads.
     let one = self::env(
         r#"{"app": {"version": "0.2.0", "download": "https://readwyn.com/download", "notes": "x"}}"#,
     );
     assert_eq!(one.notices(START).len(), 1);
 }
 
-/// A notice of a release whose download page is `download`, with the document at `url`.
 fn notice_count(url: &str, download: &str) -> usize {
     let body = format!(r#"{{"app": {{"version": "0.2.0", "download": "{download}"}}}}"#);
     let mut env = env(&body);
@@ -292,8 +280,6 @@ fn the_document_of_the_override_can_name_another_https_download_page() {
     assert_eq!(notice_count(url, "http://example.test/download"), 0);
 }
 
-/// The web page of a portal is a fault of the network, not an answer: the file of the last
-/// check stays as it was, and the next start tries again.
 #[test]
 fn the_page_of_a_portal_leaves_the_file_as_it_was() {
     let env = env(&document("0.2.0", "0.2.0"));
@@ -314,7 +300,6 @@ fn the_page_of_a_portal_leaves_the_file_as_it_was() {
     assert_eq!(std::fs::read(&file).unwrap(), before);
 }
 
-/// A first check behind a portal writes no file: the next start tries again at once.
 #[test]
 fn a_first_check_behind_a_portal_writes_no_file() {
     let env = env("<html><body>Sign in</body></html>");
