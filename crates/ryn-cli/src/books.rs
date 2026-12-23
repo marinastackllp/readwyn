@@ -349,12 +349,13 @@ fn names_change(ctx: &Ctx<'_>, name: &str) -> CliResult<Option<NamesChange>> {
 /// The options of `book edit` that change one book only.
 const ONE_BOOK_OPTIONS: [&str; 4] = ["--title", "--description", "--identifier", "--pages"];
 
-/// `book edit`. `--series-index` without `--series` keeps the series of the book. Empty
-/// text removes a value. With many books, `--series-index` numbers the books in order from
-/// the number ("Number in order"). `--add-tag`, `--remove-tag`, `--add-author`,
-/// `--remove-author`, `--add-genre`, and `--remove-genre` change the list of each book
-/// (`NamesChange`); with `--tag`, `--author`, or `--genre` of the same list they are a
-/// usage error. An edit without a change is a usage error.
+/// `book edit`. `--series-index` without `--series` keeps the series of the book, and
+/// `--series` without `--series-index` keeps its number. Empty text removes a value. With
+/// many books, `--series-index` numbers the books in order from the number ("Number in
+/// order"). `--add-tag`, `--remove-tag`, `--add-author`, `--remove-author`, `--add-genre`,
+/// and `--remove-genre` change the list of each book (`NamesChange`); with `--tag`,
+/// `--author`, or `--genre` of the same list they are a usage error. An edit without a
+/// change is a usage error.
 pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let books = ctx.books_from(0)?;
     if let [book] = books[..] {
@@ -404,7 +405,12 @@ pub(crate) fn edit(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     })))
 }
 
-/// `book edit` of one book: one `BookEdit` (`edit_details`).
+/// `book edit` of one book. The values that replace the stored ones go in one `BookEdit`
+/// (`edit_details`). A change that keeps a part of the stored value goes through
+/// `edit_books`: the backend reads the book and writes the change under one lock of the
+/// library, so a change that another command or the app makes at the same time stays. Each
+/// such change is a call of its own, because the answer of `edit_books` counts the changed
+/// fields and does not name them.
 fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     let api = ctx.api()?;
     let library = ctx.library()?;
@@ -417,6 +423,8 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         language: ctx.value("--language").map(text_or_none),
         ..BookEdit::default()
     };
+    // Each change that keeps a part of the stored value, with the name of its field.
+    let mut partial: Vec<(&str, BooksEdit)> = Vec::new();
     let changes = [
         ("author", names_change(ctx, "author")?),
         ("genre", names_change(ctx, "genre")?),
@@ -426,7 +434,7 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     let needs_detail = changes
         .iter()
         .any(|(_, c)| matches!(c, Some(NamesChange::Add(_) | NamesChange::Remove(_))));
-    let detail = if needs_detail || ctx.has("--series-index") && !ctx.has("--series") {
+    let detail = if needs_detail {
         Some(api.book(&library.id, book)?)
     } else {
         None
@@ -461,18 +469,32 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     }
     if ctx.flag("--no-series") {
         edit.series = Some(None);
-    } else if ctx.has("--series") || ctx.has("--series-index") {
-        let index = ctx.number::<f64>("--series-index")?;
-        let current = detail.and_then(|d| d.row.series);
-        let name = match ctx.value("--series") {
-            Some(name) => name.to_owned(),
-            None => current
-                .as_ref()
-                .map(|s| s.name.clone())
-                .ok_or_else(|| CliError::usage("the book has no series: give --series"))?,
-        };
-        let index = index.or(current.map(|s| s.index)).unwrap_or(1.0);
-        edit.series = Some(Some(SeriesRef { name, index }));
+    } else {
+        let name = ctx.value("--series").map(str::to_owned);
+        match (name, ctx.number::<f64>("--series-index")?) {
+            (Some(name), Some(index)) => edit.series = Some(Some(SeriesRef { name, index })),
+            // The name or the number alone keeps the other one.
+            (Some(name), None) => partial.push((
+                "series",
+                BooksEdit {
+                    series: Some(Some(name)),
+                    ..BooksEdit::default()
+                },
+            )),
+            (None, Some(index)) => {
+                if api.book(&library.id, book)?.row.series.is_none() {
+                    return Err(CliError::usage("the book has no series: give --series"));
+                }
+                partial.push((
+                    "series",
+                    BooksEdit {
+                        number_from: Some(index),
+                        ..BooksEdit::default()
+                    },
+                ));
+            }
+            (None, None) => {}
+        }
     }
     let mut identifiers = BTreeMap::new();
     for pair in ctx.values("--identifier") {
@@ -482,15 +504,23 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
         identifiers.insert(scheme.trim().to_lowercase(), text_or_none(value));
     }
     edit.identifiers = identifiers;
-    if edit.is_empty() {
+    if edit.is_empty() && partial.is_empty() {
         return Err(CliError::usage(
             "nothing to change: give an option, for example --title",
         ));
     }
-    let report = api.edit_details(&library.id, book, &edit)?;
-    Ok(Output::Json(
-        json!({ "book": book.0, "changed": report.changed_fields }),
-    ))
+    // First the edit that can be refused, for example an empty title: then nothing changes.
+    let mut changed = if edit.is_empty() {
+        Vec::new()
+    } else {
+        api.edit_details(&library.id, book, &edit)?.changed_fields
+    };
+    for (field, change) in &partial {
+        if api.edit_books(&library.id, &[book], change)?.records > 0 {
+            changed.push((*field).to_owned());
+        }
+    }
+    Ok(Output::Json(json!({ "book": book.0, "changed": changed })))
 }
 
 /// The books and the value of `book status ID... [VALUE]`: the last argument is the value

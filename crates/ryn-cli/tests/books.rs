@@ -511,3 +511,29 @@ fn a_review_is_marked_as_a_spoiler_and_unmarked() {
     assert_eq!(both.code, 2);
     assert_eq!(home.run(&["book", "review", &id]).code, 2);
 }
+
+/// `--series` without `--series-index` keeps the number of the book in its series.
+#[test]
+fn a_new_series_name_keeps_the_number_of_the_book() {
+    let home = Home::new();
+    let mut spec = moby();
+    spec.series = Some(("Sea".to_owned(), 3.0));
+    let id = home.add(&spec).to_string();
+    let series = || home.run(&["book", "show", &id]).json()["series"].clone();
+
+    let edited = home.run(&["book", "edit", &id, "--series", "Sea Stories"]);
+    assert_eq!(edited.json()["changed"], json!(["series"]));
+    assert_eq!(series(), json!({ "name": "Sea Stories", "index": 3.0 }));
+    let same = home.run(&["book", "edit", &id, "--series", "Sea Stories"]);
+    assert_eq!(same.json()["changed"], json!([]));
+
+    // A new number alone keeps the name, and a book without a series starts at 1.
+    home.run(&["book", "edit", &id, "--series-index", "4"])
+        .json();
+    assert_eq!(series(), json!({ "name": "Sea Stories", "index": 4.0 }));
+    home.run(&["book", "edit", &id, "--no-series"]).json();
+    let no_series = home.run(&["book", "edit", &id, "--series-index", "2"]);
+    assert_eq!(no_series.code, 2);
+    home.run(&["book", "edit", &id, "--series", "Sea"]).json();
+    assert_eq!(series(), json!({ "name": "Sea", "index": 1.0 }));
+}
