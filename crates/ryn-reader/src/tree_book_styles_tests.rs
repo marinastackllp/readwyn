@@ -2276,3 +2276,40 @@ fn a_reversed_list_counts_down() {
         ]
     );
 }
+
+#[test]
+fn a_list_item_that_is_not_displayed_takes_no_number() {
+    let css = ".gone { display: none } .unseen { visibility: hidden } \
+               .inside { list-style-position: inside }";
+    let shown = |body: &str| {
+        let blocks = blocks(css, body);
+        let texts = texts(&blocks);
+        let last = *texts.last().expect("a block");
+        assert_eq!(text(last), "C");
+        (
+            last.marker.clone(),
+            runs(last)[0].before.clone(),
+            last.lists[0].item,
+            last.lists[0].items,
+        )
+    };
+    for (item, number) in [
+        ("<li hidden=\"hidden\">X</li>", 2),
+        ("<li class=\"gone\">X</li>", 2),
+        ("<div class=\"gone\"><li>X</li></div>", 2),
+        ("<li class=\"unseen\">X</li>", 3),
+    ] {
+        assert_eq!(
+            shown(&format!("<ol><li>A</li>{item}<li>C</li></ol>")),
+            (Some(format!("{number}.")), None, number, number),
+            "{item}"
+        );
+        assert_eq!(
+            shown(&format!(
+                "<ol class=\"inside\"><li>A</li>{item}<li>C</li></ol>"
+            )),
+            (None, Some(format!("{number}. ")), number, number),
+            "{item}"
+        );
+    }
+}

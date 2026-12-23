@@ -720,12 +720,12 @@ impl<'a> Builder<'a> {
         // A footnote `aside` prints where the chapter has it, also if a style sheet hides it for a
         // popup: the caret, Say All, flat review, and Find of a screen reader reach it.
         let note = !parent.hidden && !parent.note && ryn_formats::footnote_aside(name, attrs);
-        let hidden = parent.hidden
-            || ((declarations.hidden == Some(true)
-                || declarations.offscreen == Some(true)
-                || declarations.invisible == Some(true))
-                && !note)
+        let not_displayed = parent.hidden
+            || (declarations.hidden == Some(true) && !note)
             || ryn_formats::hidden_by_markup(name, attrs, in_math);
+        let hidden = not_displayed
+            || ((declarations.offscreen == Some(true) || declarations.invisible == Some(true))
+                && !note);
         let in_table_part = self.table_depth > 0 && TABLE_PARTS.contains(&name);
         let table_part = in_table_part && self.table_depth == 1;
         let starts_math = name == "math" && !in_math && !hidden;
@@ -1107,7 +1107,7 @@ impl<'a> Builder<'a> {
                 });
                 self.list_items.push(0);
             }
-            "li" if declarations.list_item == Some(false) => {}
+            "li" if not_displayed || declarations.list_item == Some(false) => {}
             "li" => {
                 let own = declarations
                     .list_style
@@ -1129,6 +1129,7 @@ impl<'a> Builder<'a> {
                     frame.marker = own.unwrap_or(ListStyle::Disc).marker(1);
                 }
                 if frame.list_inside
+                    && !hidden
                     && let Some(marker) = frame.marker.take()
                 {
                     let generated = self.pending_generated.get_or_insert_with(String::new);
