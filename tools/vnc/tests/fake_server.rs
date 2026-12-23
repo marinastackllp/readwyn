@@ -1,5 +1,4 @@
 #![cfg(unix)]
-//! A fake RFB server records what the client sends and answers its update requests.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -43,9 +42,7 @@ enum Message {
 struct Setup {
     version: &'static [u8; 12],
     size: (u16, u16),
-    /// A size that the first update changes the screen to, with DesktopSize.
     resize_to: Option<(u16, u16)>,
-    /// Before each update, a Bell and a ServerCutText that the client must skip.
     noise: bool,
 }
 
@@ -60,7 +57,6 @@ impl Default for Setup {
     }
 }
 
-/// The colour of a pixel of the fake screen after GENERATION changes.
 fn colour(x: u16, y: u16, generation: u8) -> [u8; 3] {
     [(x * 40) as u8, (y * 50) as u8, 200 - generation]
 }
@@ -71,8 +67,6 @@ fn read_exact<const N: usize>(stream: &mut TcpStream) -> Option<[u8; N]> {
     Some(b)
 }
 
-/// Starts the server for one connection. Returns its address and the messages of the
-/// client.
 fn start(setup: Setup) -> (String, mpsc::Receiver<Message>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
@@ -115,7 +109,6 @@ fn serve(s: &mut TcpStream, setup: &Setup, tx: &mpsc::Sender<Message>) -> Option
     let [shared] = read_exact::<1>(s)?;
     tx.send(Message::Shared(shared)).ok()?;
 
-    // ServerInit with the server's own format: 32 bits, big endian, red in the low bits.
     let native = PixelFormat {
         bits_per_pixel: 32,
         depth: 24,
@@ -137,9 +130,6 @@ fn serve(s: &mut TcpStream, setup: &Setup, tx: &mpsc::Sender<Message>) -> Option
 
     let mut format = native;
     let mut resize = setup.resize_to;
-    // Like the tart server: a request gets an answer when the screen has changed since
-    // the last update, at once or at the next change. Each key or pointer event changes
-    // the screen (its generation).
     let mut screen = Screen {
         width,
         height,
@@ -220,8 +210,6 @@ struct Screen {
 }
 
 impl Screen {
-    /// A FramebufferUpdate of the whole screen in two Raw rectangles (the top row, then
-    /// the rest), after a DesktopSize if the screen gets a new size.
     fn update(&mut self, format: PixelFormat, resize: Option<(u16, u16)>) -> Vec<u8> {
         let mut rects: Vec<Vec<u8>> = Vec::new();
         if let Some((w, h)) = resize {
@@ -348,8 +336,6 @@ fn a_capture_asks_for_a_full_update_and_writes_the_screen_to_a_png() {
         .into_iter()
         .filter(|m| matches!(m, Message::UpdateRequest { .. }))
         .collect();
-    // The first request asks for the whole screen. The client then keeps one
-    // incremental request open for the next change.
     assert_eq!(
         requests,
         [
@@ -458,7 +444,6 @@ fn the_held_connection_runs_the_actions_of_each_sender() {
         .into_iter()
         .filter(|m| matches!(m, Message::Pointer { .. }))
         .collect();
-    // One connection: the later senders go on where the first left the pointer.
     assert_eq!(
         pointer,
         [
@@ -490,8 +475,6 @@ fn a_capture_after_an_event_shows_the_new_screen() {
         client.refresh().unwrap().image().get_pixel(0, 0).0,
         colour(0, 0, 0)
     );
-    // The click changes the screen twice (down and up); the server answers the open
-    // request at the first change and the next request at once.
     client.click(1).unwrap();
     assert_eq!(
         client.refresh().unwrap().image().get_pixel(0, 0).0,

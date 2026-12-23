@@ -1,19 +1,3 @@
-//! The actions of `ryn-vnc do` and `ryn-vnc send`:
-//!
-//! | Action | What it does |
-//! |---|---|
-//! | `move X Y` | Moves the pointer. |
-//! | `click N` | Presses and releases button N (1 left, 2 middle, 3 right). |
-//! | `mousedown N` / `mouseup N` | Presses or releases button N. |
-//! | `key NAME` | Presses and releases a key (`keys::parse`), for example `enter` or `cmd-,`. |
-//! | `keydown NAME` / `keyup NAME` | Presses or releases a key without its modifiers. |
-//! | `type TEXT` | Types each character of TEXT, with Shift where the character needs it. |
-//! | `pause S` | Waits S seconds (a decimal number). |
-//! | `capture PATH` | Asks for a full update and writes the screen to a PNG file. |
-//!
-//! The words are parsed before the first action runs: an unknown action or key name
-//! fails at once and sends nothing.
-
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -85,9 +69,7 @@ pub fn parse<S: AsRef<str>>(words: &[S]) -> Result<Vec<Action>, String> {
 
 #[derive(Debug)]
 pub enum Failure {
-    /// The VNC connection failed: the client cannot go on.
     Connection(io::Error),
-    /// A capture could not be written. The connection is in order.
     File(io::Error),
 }
 
@@ -128,8 +110,6 @@ pub fn run(client: &mut Client, actions: &[Action]) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The words with the path of each `capture` made absolute against `base`: a held
-/// connection (`ryn-vnc serve`) runs in another folder than its senders.
 pub fn absolute_paths<S: AsRef<str>>(words: &[S], base: &Path) -> Result<Vec<String>, String> {
     parse(words)?;
     let mut out = Vec::new();

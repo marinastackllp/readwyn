@@ -1,7 +1,6 @@
-//! A VNC client (RFB 3.8, RFC 6143) for the tart VMs of Readwyn: screen captures,
-//! pointer and key events, one held connection, and the capture drivers of
-//! `tools/readwyn-vm` and `tools/readwyn-linux`.
-//! The client runs on the Mac only: it drives the tart VMs.
+//! A VNC client (RFB 3.8, RFC 6143) for the tart VMs of Readwyn: screen captures, pointer and key
+//! events, one held connection, and the capture drivers of `tools/readwyn-vm` and
+//! `tools/readwyn-linux`.
 #![cfg(unix)]
 
 pub mod actions;

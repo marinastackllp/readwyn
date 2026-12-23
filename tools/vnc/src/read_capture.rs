@@ -1,11 +1,5 @@
-//! `ryn-vnc read-capture`: the reader pages that the binary `read_capture` shows in the
-//! tart guest (`tools/readwyn-vm read-capture`).
-//!
-//! The binary prints `READY n NAME x y width height` for each page and waits until
-//! `/tmp/ryn-read-ack` holds `n`. The driver captures the screen over one VNC
-//! connection, crops the window content to OUT/NAME.png (with "@" as "-"), and
-//! acknowledges. Pages that OUT already has are acknowledged without a new capture.
-//! The exit status is 1 if the VNC connection fails or the VM stops.
+//! The binary `read_capture` prints `READY n NAME x y width height` for each page and waits until
+//! `/tmp/ryn-read-ack` holds `n`.
 
 use std::io;
 use std::path::Path;
@@ -35,7 +29,6 @@ pub fn run(vm: &str, server: &str, password: &str, out: &Path) -> i32 {
     }
 }
 
-/// Runs a command in the guest. Fails if the VM does not run.
 fn guest(vm: &str, command: &str) -> io::Result<String> {
     let output = guest::exec(vm, command, Duration::from_secs(120))?;
     if !output.success

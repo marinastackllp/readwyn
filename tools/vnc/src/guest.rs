@@ -1,6 +1,3 @@
-//! Commands in a tart guest (`tart exec VM bash -lc COMMAND`), and the crop of a capture
-//! to the window content that a capture binary in the guest reports.
-
 use std::io::{self, Read};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -10,15 +7,10 @@ use image::imageops::{self, FilterType};
 
 pub struct Output {
     pub success: bool,
-    /// The standard output, without carriage returns.
     pub stdout: String,
     pub stderr: String,
 }
 
-/// The words of the program that runs `command` in the guest: `tart exec VM bash -lc
-/// COMMAND`. A prefix (the words of `RYN_VNC_EXEC`, split at white space) takes the place
-/// of `tart exec VM`, for a guest that another program reaches, for example `incus exec
-/// REMOTE:VM --user 1000 --group 1000 --` for the VM of the build server.
 pub fn guest_command(vm: &str, prefix: Option<&str>, command: &str) -> Vec<String> {
     let mut words: Vec<String> = prefix
         .map(|p| p.split_whitespace().map(str::to_owned).collect())
@@ -30,7 +22,6 @@ pub fn guest_command(vm: &str, prefix: Option<&str>, command: &str) -> Vec<Strin
     words
 }
 
-/// Runs a shell command in the guest. Fails if it takes longer than `timeout`.
 pub fn exec(vm: &str, command: &str, timeout: Duration) -> io::Result<Output> {
     let prefix = std::env::var("RYN_VNC_EXEC").ok();
     let words = guest_command(vm, prefix.as_deref(), command);
@@ -77,10 +68,9 @@ pub fn exec(vm: &str, command: &str, timeout: Duration) -> io::Result<Output> {
     })
 }
 
-/// Bounds in points of the guest screen: x, y, width, height.
+/// x, y, width, height, in points of the guest screen.
 pub type Bounds = (f64, f64, f64, f64);
 
-/// The last line of `log` that starts with `prefix`, as numbers after the prefix.
 pub fn last_numbers(log: &str, prefix: &str) -> Option<Vec<f64>> {
     let line = log.lines().rev().find(|line| line.starts_with(prefix))?;
     line[prefix.len()..]
@@ -89,9 +79,6 @@ pub fn last_numbers(log: &str, prefix: &str) -> Option<Vec<f64>> {
         .collect()
 }
 
-/// Crops the bounds out of a screen capture and scales them to their size in points.
-/// The screen is `display_width` points wide; the capture can have more pixels (a
-/// Retina mode).
 pub fn crop(screen: &RgbImage, display_width: f64, bounds: Bounds) -> RgbImage {
     let (x, y, w, h) = bounds;
     let scale = f64::from(screen.width()) / display_width;
