@@ -425,41 +425,30 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     };
     // Each change that keeps a part of the stored value, with the name of its field.
     let mut partial: Vec<(&str, BooksEdit)> = Vec::new();
-    let changes = [
-        ("author", names_change(ctx, "author")?),
-        ("genre", names_change(ctx, "genre")?),
-        ("tag", names_change(ctx, "tag")?),
-    ];
-    // An add or a remove changes the list that the book has now.
-    let needs_detail = changes
-        .iter()
-        .any(|(_, c)| matches!(c, Some(NamesChange::Add(_) | NamesChange::Remove(_))));
-    let detail = if needs_detail {
-        Some(api.book(&library.id, book)?)
-    } else {
-        None
-    };
-    for (name, change) in changes {
-        let Some(change) = change else { continue };
-        let current = |d: &ryn_api::BookDetail| -> Vec<String> {
-            match name {
-                "author" => d.row.authors.clone(),
-                "genre" => d.genres.clone(),
-                _ => d.tags.clone(),
+    for (field, name) in [("authors", "author"), ("genres", "genre"), ("tags", "tag")] {
+        let Some(change) = names_change(ctx, name)? else {
+            continue;
+        };
+        if let NamesChange::Replace(names) = change {
+            match field {
+                "authors" => edit.authors = Some(names),
+                "genres" => edit.genres = Some(names),
+                _ => edit.tags = Some(names),
             }
-        };
-        let list = match &change {
-            NamesChange::Replace(names) => names.clone(),
-            _ => change.apply(&detail.as_ref().map(current).unwrap_or_default()),
-        };
-        match name {
-            "author" => edit.authors = Some(list),
-            "genre" => edit.genres = Some(list),
-            _ => edit.tags = Some(list),
+            continue;
         }
+        let mut part = BooksEdit::default();
+        match field {
+            "authors" => part.authors = Some(change),
+            "genres" => part.genres = Some(change),
+            _ => part.tags = Some(change),
+        }
+        partial.push((field, part));
     }
     if ctx.flag("--no-tags") {
         edit.tags = Some(Vec::new());
+        // It wins over an add and a remove, as in an edit of many books.
+        partial.retain(|(field, _)| *field != "tags");
     }
     if let Some(date) = ctx.value("--published") {
         edit.pubdate = Some(ryn_api::details::parse_pubdate(date).map_err(CliError::usage)?);
