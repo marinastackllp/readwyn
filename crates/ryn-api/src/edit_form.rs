@@ -244,10 +244,11 @@ impl EditValues {
         Ok(edit)
     }
 
-    /// Fills the fields from a metadata lookup: the description, the genres that the
-    /// book lacks, a page count if the book has none or only the `estimate` from the word
-    /// count, and the identifiers it lacks. It never adds tags. The cover goes in the
-    /// result: it is no text. The result records the source of each filled field.
+    /// Fills the fields from a metadata lookup: the `description` (`None` keeps the one of
+    /// the form, for example the text that the user typed), the genres that the book lacks,
+    /// a page count if the book has none or only the `estimate` from the word count, and
+    /// the identifiers it lacks. It never adds tags. The cover goes in the result: it is no
+    /// text. The result records the source of each filled field.
     pub fn fill_from(
         &mut self,
         lookup: &MetadataLookup,
