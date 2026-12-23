@@ -158,8 +158,8 @@ impl ReaderModel {
         self.end_note(|marks| marks.take_typed_note(typed))
     }
 
-    /// Closes the popover because its page goes ([`ReaderMarks::leave_popover`]), and begins
-    /// the store of the typed text.
+    /// Closes the popover without an end by the user ([`ReaderMarks::leave_popover`]): its page
+    /// goes, the book closes, or the app ends. It begins the store of the typed text.
     pub fn leave_popover(&mut self, typed: &str) -> Option<NoteStore> {
         self.end_note(|marks| marks.leave_popover(typed))
     }

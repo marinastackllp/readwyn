@@ -991,12 +991,13 @@ impl LibraryWindow {
     }
 
     /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
-    /// the toast says why and keeps Undo, as the toast of the reader does.
+    /// the toast says why and keeps Undo, as the toast of the reader does. An Undo that waits
+    /// shows after the reply, so that the busy line does not hide its toast.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
         let Some(undo) = self.state.book.take_undo() else {
             return;
         };
-        self.dismiss_message(cx);
+        self.drop_message(cx);
         let restore = undo.clone();
         self.call_result(
             Some(ryn_text::text!("book-restoring-highlight")),
@@ -1005,10 +1006,16 @@ impl LibraryWindow {
                 ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
             },
             move |view, result, cx| match result {
-                Ok(()) => view.reload_annotations(cx),
+                Ok(()) => {
+                    view.reload_annotations(cx);
+                    view.show_waiting_undo(cx);
+                }
                 Err(error) => {
-                    view.error(error.message, cx);
-                    view.state.book.offer_undo(undo, view.desk.message_seq);
+                    view.error(error.message.clone(), cx);
+                    let seq = view.desk.message_seq;
+                    view.state
+                        .book
+                        .offer_undo_again(undo, Some(error.message), seq);
                 }
             },
         );

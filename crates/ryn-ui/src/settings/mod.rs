@@ -1921,7 +1921,7 @@ pub(super) fn anchor(button: impl IntoElement, menu: Option<AnyElement>, top: f3
 }
 
 pub(super) fn live_line(t: &Theme, text: impl Into<SharedString>) -> Div {
-    live_line_as(t, text, None, 1)
+    live_line_as(t, text, None, 1, LIVE_DOT)
 }
 
 /// A [`live_lines`] that a screen reader hears as `spoken`, one text in sentences, and not
@@ -1932,20 +1932,24 @@ pub(super) fn live_lines_spoken(
     spoken: String,
     max_lines: usize,
 ) -> Div {
-    live_line_as(t, text, Some(spoken), max_lines)
+    live_line_as(t, text, Some(spoken), max_lines, LIVE_DOT)
 }
 
 /// The green dot of a live state and its text on at most `max_lines` lines. The dot stays
 /// in the middle of the first line (`.live` is inline in the text of the boards).
 pub(super) fn live_lines(t: &Theme, text: impl Into<SharedString>, max_lines: usize) -> Div {
-    live_line_as(t, text, None, max_lines)
+    live_line_as(t, text, None, max_lines, LIVE_DOT)
 }
+
+/// The size of the dot of a live state (`.live`).
+const LIVE_DOT: f32 = 7.;
 
 fn live_line_as(
     t: &Theme,
     text: impl Into<SharedString>,
     spoken: Option<String>,
     max_lines: usize,
+    dot: f32,
 ) -> Div {
     let hidden = spoken.is_some();
     ui::sm(t)
@@ -1957,10 +1961,11 @@ fn live_line_as(
         .gap(px(6.))
         .child(
             div()
+                .debug_selector(|| "live-dot".into())
                 .flex_none()
                 // The line of `ui::sm` is 17 px high.
-                .mt(px(5.))
-                .size(px(7.))
+                .mt(px((17. - dot) / 2.))
+                .size(px(dot))
                 .rounded_full()
                 .bg(c(t.colors.positive)),
         )

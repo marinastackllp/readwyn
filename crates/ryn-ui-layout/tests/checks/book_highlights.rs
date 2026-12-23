@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use common::*;
@@ -610,16 +610,7 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
         let stored = || details.lock().unwrap()[0].annotations.clone();
         let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
         vcx.update(|window, _| window.set_a11y_forced(true));
-        if screen == Screen::Notebook {
-            update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-        } else {
-            update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
-            update(&view, vcx, |v, window, cx| {
-                v.set_book_tab(BookTab::Highlights, window, cx)
-            });
-        }
-        settle(vcx);
-        view.read_with(vcx, |v, _| assert_eq!(v.state.screen, screen));
+        go_to_highlights(&view, vcx, screen);
         update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
         assert!(stored().is_empty(), "{screen:?}: the delete");
 
@@ -650,4 +641,112 @@ fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
         });
         assert!(find_node(vcx, Role::Button, "Undo").is_none(), "{screen:?}");
     }
+}
+
+/// Goes to `screen` with the highlights of Middlemarch.
+fn go_to_highlights(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, screen: Screen) {
+    if screen == Screen::Notebook {
+        update(view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    } else {
+        update(view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        update(view, vcx, |v, window, cx| {
+            v.set_book_tab(BookTab::Highlights, window, cx)
+        });
+    }
+    settle(vcx);
+    view.read_with(vcx, |v, _| assert_eq!(v.state.screen, screen));
+}
+
+/// The user deletes a highlight while the Undo of another one runs, and that Undo then fails:
+/// Undo brings back both highlights. The reply of the delete and the reply of the Undo come in
+/// each order (`docs/process.md`, "The data of the user").
+#[test]
+fn a_failed_undo_keeps_the_undo_of_a_newer_delete() {
+    for screen in [Screen::Notebook, Screen::Book] {
+        let mut cx = TestAppContext::single();
+        let mut highlights = two_highlights();
+        highlights[1].note = Some("Ask about the gulls".into());
+        let backend = annotated_middlemarch(highlights);
+        let (details, fails) = (backend.details.clone(), backend.restore_fails.clone());
+        let stored = || {
+            let mut stored = details.lock().unwrap()[0].annotations.clone();
+            stored.sort_by(|a, b| a.id.cmp(&b.id));
+            stored
+        };
+        let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        go_to_highlights(&view, vcx, screen);
+        let before = stored();
+        // The executor of the test chooses the order of the replies. True: the Undo failed
+        // after the delete, so its error is the toast that shows.
+        let mut orders = HashSet::new();
+        for round in 1..=8 {
+            update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+            *fails.lock().unwrap() = true;
+            view.update_in(vcx, |v, _, cx| {
+                v.undo_delete(cx);
+                v.delete_annotation(0, cx);
+            });
+            settle(vcx);
+            assert!(stored().is_empty(), "{screen:?}, round {round}");
+            let failed_last = view.read_with(vcx, |v, _| v.state.notices.is_error);
+            orders.insert(failed_last);
+            if failed_last {
+                // The toast of the error stays, and the newer Undo waits as long.
+                vcx.executor().advance_clock(Duration::from_secs(20));
+                settle(vcx);
+            }
+
+            *fails.lock().unwrap() = false;
+            for undo in 1..=2 {
+                assert!(
+                    find_node(vcx, Role::Button, "Undo").is_some(),
+                    "{screen:?}, round {round}, the failure came last: {failed_last}: \
+                     Undo {undo} of 2 shows"
+                );
+                click_on(vcx, "undo-delete");
+            }
+            assert_eq!(stored(), before, "{screen:?}, round {round}");
+            view.read_with(vcx, |v, _| {
+                assert_eq!(v.state.notices.message, None, "{screen:?}, round {round}")
+            });
+        }
+        assert_eq!(
+            orders.len(),
+            2,
+            "{screen:?}: the replies came in each order"
+        );
+    }
+}
+
+/// The toast of a newer delete does not end an Undo that failed: it shows again after that
+/// toast, with its error. Dismiss gives up only the Undo of the toast that shows.
+#[test]
+fn an_undo_that_failed_shows_again_after_the_toast_over_it() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let fails = backend.restore_fails.clone();
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    go_to_highlights(&view, vcx, Screen::Notebook);
+    let toast = |vcx: &mut VisualTestContext| {
+        let undo = find_node(vcx, Role::Button, "Undo").is_some();
+        let text = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+        (text, undo)
+    };
+    let failed = (Some("The other computer is offline.".to_owned()), true);
+
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    // Not a click: the pointer or the focus on the toast would keep the next toast too.
+    update(&view, vcx, |v, _, cx| v.undo_delete(cx));
+    assert_eq!(toast(vcx), failed);
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    assert_eq!(toast(vcx), (Some("Highlight deleted.".to_owned()), true));
+    vcx.executor().advance_clock(Duration::from_secs(6));
+    settle(vcx);
+    assert_eq!(toast(vcx), failed, "after the time of the newer toast");
+
+    click_on(vcx, "toast-dismiss");
+    assert_eq!(toast(vcx), (None, false), "the user gave up the Undo");
 }

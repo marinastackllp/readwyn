@@ -15,6 +15,8 @@ use ryn_ui::reader::ReaderPanel;
 
 const TYPED: &str = "Read this again";
 const OFFLINE: &str = "The other computer is offline.";
+/// The editor after the store of [`TYPED`] failed and the Notebook stored "Newer".
+const BOTH: &str = "Newer\n\nRead this again";
 
 /// Middlemarch in the reader, whose store of a note fails while `fails` is true.
 struct Offline {
@@ -203,12 +205,55 @@ fn press_beside(vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
+/// The store of [`TYPED`] fails, the Notebook then stores "Newer" for the same highlight, and the
+/// book opens again.
+fn change_in_the_notebook(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    offline: &Offline,
+) {
+    edit(view, vcx);
+    type_note(view, vcx, TYPED);
+    update_reader(view, vcx, |r, _, cx| r.close_book(cx));
+    assert_eq!(offline.note(), None);
+    offline.fail(false);
+    update(view, vcx, |v, _, cx| {
+        v.go(ryn_view::state::Screen::Notebook, cx)
+    });
+    settle(vcx);
+    update(view, vcx, |v, window, cx| {
+        v.edit_annotation(0, window, cx);
+        let editor = v.annotation_editor(0).expect("the note editor");
+        editor.update(cx, |input, cx| input.set_text("Newer", cx));
+        v.save_annotation(0, window, cx);
+    });
+    settle(vcx);
+    assert_eq!(offline.note().as_deref(), Some("Newer"));
+    update(view, vcx, |v, window, cx| v.open_reader(window, cx));
+    settle(vcx);
+}
+
+/// Opens the note editor over the stored note, and gives its text. The chapter of the fake has
+/// fixed notes: the core gives the stored note.
+fn edit_stored(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    offline: &Offline,
+) -> Option<String> {
+    let mut highlight = read_reader(view, vcx, |r| {
+        r.model.pages.chapters[&0].highlights[0].clone()
+    });
+    highlight.note = offline.note();
+    update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
+    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
+    editor(view, vcx)
+}
+
 /// A note that the Notebook stored after the failure is newer than the kept text. The editor
 /// of the reader has both, and no end without a change of the user stores them. "Save note"
 /// stores what the editor shows, and Cancel and Escape drop only the kept text.
 #[test]
 fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
-    const BOTH: &str = "Newer\n\nRead this again";
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
     let ways: [(&str, Way, &str, &str); 6] = [
         ("press beside", |_, vcx| press_beside(vcx), "Newer", BOTH),
@@ -240,40 +285,47 @@ fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
     for (way, end, stored, next) in ways {
         let mut cx = TestAppContext::single();
         let (view, vcx, offline) = Offline::open(&mut cx, left());
-        edit(&view, vcx);
-        type_note(&view, vcx, TYPED);
-        update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
-        assert_eq!(offline.note(), None);
-        offline.fail(false);
-        update(&view, vcx, |v, _, cx| {
-            v.go(ryn_view::state::Screen::Notebook, cx)
-        });
-        settle(vcx);
-        update(&view, vcx, |v, window, cx| {
-            v.edit_annotation(0, window, cx);
-            let editor = v.annotation_editor(0).expect("the note editor");
-            editor.update(cx, |input, cx| input.set_text("Newer", cx));
-            v.save_annotation(0, window, cx);
-        });
-        settle(vcx);
-        assert_eq!(offline.note().as_deref(), Some("Newer"));
-        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
-        settle(vcx);
-        // The chapter of the fake has fixed notes: the core gives the stored note.
-        let open = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
-            let mut highlight = read_reader(view, vcx, |r| {
-                r.model.pages.chapters[&0].highlights[0].clone()
-            });
-            highlight.note = offline.note();
-            update_reader(view, vcx, |r, _, cx| r.open_highlight(&highlight, cx));
-            update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
-            editor(view, vcx)
-        };
-        assert_eq!(open(&view, vcx).as_deref(), Some(BOTH), "{way}");
+        change_in_the_notebook(&view, vcx, &offline);
+        assert_eq!(
+            edit_stored(&view, vcx, &offline).as_deref(),
+            Some(BOTH),
+            "{way}"
+        );
         end(&view, vcx);
         assert_eq!(editor(&view, vcx), None, "{way}");
         assert_eq!(offline.note().as_deref(), Some(stored), "{way}");
-        assert_eq!(open(&view, vcx).as_deref(), Some(next), "{way}");
+        assert_eq!(
+            edit_stored(&view, vcx, &offline).as_deref(),
+            Some(next),
+            "{way}"
+        );
+    }
+}
+
+/// The app quits, or the window closes, over the editor with both texts: it stores them only if
+/// the user changed them.
+#[test]
+fn the_end_of_the_app_stores_both_texts_only_after_a_change() {
+    for quit in [true, false] {
+        for typed in [None, Some("Newer, again")] {
+            let mut cx = TestAppContext::single();
+            let (view, vcx, offline) = Offline::open(&mut cx, left());
+            change_in_the_notebook(&view, vcx, &offline);
+            assert_eq!(edit_stored(&view, vcx, &offline).as_deref(), Some(BOTH));
+            if let Some(text) = typed {
+                type_note(&view, vcx, text);
+            }
+            drop(view);
+            if quit {
+                // The app context, not `vcx`: the quit frees the test context of the window.
+                cx.quit();
+            } else {
+                vcx.update(|window, _| window.remove_window());
+                vcx.run_until_parked();
+            }
+            let stored = typed.unwrap_or("Newer");
+            assert_eq!(offline.note().as_deref(), Some(stored), "quit: {quit}");
+        }
     }
 }
 
