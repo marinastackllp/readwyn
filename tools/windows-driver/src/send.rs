@@ -80,6 +80,10 @@ pub fn folders(paths: &[String]) -> Vec<String> {
     out.into_iter().collect()
 }
 
+/// A server ends by itself after `SERVES` readers of at most `SERVE_SECONDS` each.
+const SERVES: u32 = 5;
+const SERVE_SECONDS: u32 = 900;
+
 /// Two copies can run at one time in one container, so each has its own port and file names.
 pub struct Copy {
     pub port: u16,
@@ -106,16 +110,17 @@ impl Copy {
     pub fn pack_script(&self) -> String {
         format!(
             r#"set -euo pipefail
-{STOP_OLD_COPIES}
+{stop_old_copies}
 tar -cf /tmp/{tag}.tar -C / -T /tmp/{tag}.send
 sha256sum /tmp/{tag}.tar"#,
+            stop_old_copies = stop_old_copies("/tmp"),
             tag = self.tag
         )
     }
 
     pub fn serve_script(&self) -> String {
         let inner = format!(
-            r#"echo $$ >/tmp/{tag}.pid; size=$(stat -c %s /tmp/{tag}.tar); for _ in 1 2 3 4 5; do {{ printf "HTTP/1.0 200 OK\r\nContent-Length: %s\r\nContent-Type: application/x-tar\r\n\r\n" "$size"; cat /tmp/{tag}.tar; }} | timeout --foreground 900 nc -N -l {port} >/dev/null || true; done"#,
+            r#"echo $$ >/tmp/{tag}.pid; size=$(stat -c %s /tmp/{tag}.tar); for _ in $(seq {SERVES}); do {{ printf "HTTP/1.0 200 OK\r\nContent-Length: %s\r\nContent-Type: application/x-tar\r\n\r\n" "$size"; cat /tmp/{tag}.tar; }} | timeout --foreground {SERVE_SECONDS} nc -N -l {port} >/dev/null || true; done"#,
             tag = self.tag,
             port = self.port
         );
@@ -167,14 +172,18 @@ exit 0"#,
     }
 }
 
-const STOP_OLD_COPIES: &str = r#"for pid_file in /tmp/readwyn-wincopy-*.pid; do
-    [[ -e "$pid_file" ]] || continue
+fn stop_old_copies(dir: &str) -> String {
+    let minutes = SERVES * SERVE_SECONDS / 60;
+    format!(
+        r#"for pid_file in $(find {dir} -maxdepth 1 -name '{TAG_PREFIX}*.pid' -mmin +{minutes}); do
     pid=$(cat "$pid_file" 2>/dev/null || true)
     if [[ "$pid" =~ ^[0-9]+$ ]]; then
         kill -TERM -- "-$pid" 2>/dev/null || true
     fi
-    rm -f "${pid_file%.pid}".*
-done"#;
+    rm -f "${{pid_file%.pid}}".*
+done"#
+    )
+}
 
 pub fn stream_sum(output: &str) -> Option<String> {
     output
