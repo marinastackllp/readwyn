@@ -487,6 +487,8 @@ impl LanguagesState {
                 ))),
                 None,
             )
+        } else if setting.offers_closed.iter().any(|l| l == wanted) {
+            return None;
         } else if let Some(reason) = failed {
             (
                 OfferStep::Failed(reason.clone()),
@@ -494,8 +496,6 @@ impl LanguagesState {
                 Some(ryn_text::text_in!(wanted, "languages-offer-retry")),
                 Some(ryn_text::text_in!(wanted, "languages-offer-not-now")),
             )
-        } else if setting.offers_closed.iter().any(|l| l == wanted) {
-            return None;
         } else {
             (
                 OfferStep::Offer,

@@ -195,6 +195,17 @@ fn remove_asks_first_only_for_the_font_that_the_app_needs() {
 }
 
 #[test]
+fn not_now_hides_an_offer_whose_download_failed() {
+    let mut state = state(&["ta-IN"], None);
+    state.fonts[0].download = DictionaryState::Failed {
+        message: ryn_text::text!("core-download-lost").to_owned(),
+    };
+    assert!(state.offer("en", "ta").unwrap().not_now.is_some());
+    state.close_offer("ta");
+    assert!(state.offer("en", "ta").is_none());
+}
+
+#[test]
 fn the_offer_shows_in_each_step_until_not_now() {
     let script = script_name_in("ta", Script::Tamil);
     let mut state = state(&["ta-IN"], None);
