@@ -7,7 +7,7 @@ const BOOK: BookId = BookId(1);
 
 /// A reading service that records the calls of the sync and changes nothing.
 #[derive(Default)]
-struct FakeService {
+pub(super) struct FakeService {
     pushed: Mutex<Vec<String>>,
     looked_up: Mutex<Vec<String>>,
     /// The error of each push and each search of an ISBN, if any.
@@ -95,7 +95,7 @@ impl SyncService for FakeService {
     }
 }
 
-fn credentials() -> Credentials {
+pub(super) fn credentials() -> Credentials {
     Credentials {
         token: "token".to_owned(),
         secret: "secret".to_owned(),
@@ -283,7 +283,7 @@ fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
 
 /// A book on the service at `remote_rating`, synced at 100 and changed here at 200 to
 /// `local_rating`.
-fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candidate, RemoteBook) {
+pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candidate, RemoteBook) {
     let candidate = Candidate {
         book: BOOK,
         title: "Book 1".to_owned(),

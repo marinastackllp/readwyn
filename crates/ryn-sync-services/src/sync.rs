@@ -288,7 +288,8 @@ pub(crate) struct Outcome {
 pub(crate) struct Compared {
     /// The library when the sync read it.
     local: ServiceBookState,
-    /// The service with each field that the sync sent.
+    /// The service with each field that the sync sent, and with the whole review of the
+    /// library if the service gives its start.
     on_service: ServiceBookState,
     /// The time of the last change on the service before the push. The push moves it.
     remote_updated: Option<Timestamp>,
@@ -570,14 +571,11 @@ fn change_of(
         .collect();
     let from: Vec<ServiceField> = match remote_book {
         // A review of the service that is the start of the review of the library is that
-        // review (`ryn_api::same_review_on_service`): taking it would cut the review.
+        // review (`ryn_api::same_review_on_service`): taking it would cut the review. The
+        // plan never picks it.
         Some(r) => moved
             .iter()
-            .filter(|f| {
-                plan.from_service.contains(f)
-                    || **f != ServiceField::Review
-                    || !shown.same_on_service(&r.state.shown(), f)
-            })
+            .filter(|f| **f != ServiceField::Review || !shown.same_on_service(&r.state.shown(), f))
             .cloned()
             .collect(),
         None if removed => moved.clone(),
@@ -843,6 +841,14 @@ pub(crate) fn exchange(
         for field in sent {
             on_service.take(field, &shown);
         }
+        // The service gives only the start of a long review. If the review is no change, the
+        // service has the whole review of the library. With the start in the base, the next
+        // sync would take the rest as a change of the library, and send the review again.
+        if !p.plan.to_service.contains(&ServiceField::Review)
+            && shown.same_on_service(&on_service, &ServiceField::Review)
+        {
+            on_service.take(&ServiceField::Review, &shown);
+        }
         let mut to_library = p.plan.from_service;
         to_library.retain(|f| !sent.contains(f));
         // The base: the value on the service, with the local value of each field that
@@ -1103,6 +1109,10 @@ mod tests;
 #[cfg(test)]
 #[path = "sync_exchange_and_pull_tests.rs"]
 mod sync_exchange_and_pull_tests;
+
+#[cfg(test)]
+#[path = "sync_review_on_both_sides_tests.rs"]
+mod sync_review_on_both_sides_tests;
 
 #[cfg(test)]
 #[path = "sync_stored_remote_id_tests.rs"]
