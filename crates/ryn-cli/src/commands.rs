@@ -1455,7 +1455,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["duplicates"],
         args: "",
-        summary: "The groups of books that look like duplicates. The ID of a group is the ID of its first book.",
+        summary: "The groups of books that look like duplicates, at most 200, and count, the number of all groups. The ID of a group is the ID of its first book.",
         options: &[FIELDS, JSONL],
         run: health::duplicates,
     },

@@ -310,15 +310,12 @@ pub(crate) fn book_merge(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     merge(ctx, keep, others)
 }
 
-/// The books of the one group that has the book `wanted`. A book of more than one group does
-/// not say which group the user means, and a merge removes books: a usage error that names the
-/// command of each group.
-fn group_of(groups: &[DuplicateGroup], wanted: BookId) -> CliResult<Vec<BookId>> {
-    let mut found: Vec<Vec<BookId>> = groups
-        .iter()
-        .map(|g| g.books.iter().map(|b| b.row.id).collect::<Vec<_>>())
-        .filter(|books| books.contains(&wanted))
-        .collect();
+/// The books of the one group of `found`, the groups that have the book `wanted`
+/// (`duplicate_groups`). A book of more than one group does not say which group the user means,
+/// and a merge removes books: a usage error that names the command of each group.
+fn group_of(mut found: Vec<Vec<BookId>>, wanted: BookId) -> CliResult<Vec<BookId>> {
+    // The answer can come from another computer: a group without the book is no answer.
+    found.retain(|books| books.contains(&wanted));
     if found.len() > 1 {
         let commands: Vec<String> = found
             .iter()
@@ -345,8 +342,8 @@ fn group_of(groups: &[DuplicateGroup], wanted: BookId) -> CliResult<Vec<BookId>>
 pub(crate) fn duplicates_merge(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let wanted = ctx.book(0)?;
-    let health = ctx.api()?.library_health(&library.id)?;
-    let books = group_of(&health.duplicates, wanted)?;
+    let groups = ctx.api()?.duplicate_groups(&library.id, wanted)?;
+    let books = group_of(groups, wanted)?;
     let keep = match ctx.book_option("--keep")? {
         Some(keep) if books.contains(&keep) => keep,
         Some(keep) => {

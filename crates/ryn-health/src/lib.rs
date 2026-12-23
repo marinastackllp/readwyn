@@ -470,6 +470,18 @@ impl dyn HealthHost + '_ {
         })
     }
 
+    /// The books of each duplicate group that has `book`, from every group of the count and
+    /// not only from the first [`MAX_GROUPS`] that the panel shows.
+    pub fn duplicate_groups_of(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> ApiResult<Vec<Vec<BookId>>> {
+        let counted = self.counted(library)?;
+        let groups = counted.groups.iter().map(|g| &g.books);
+        Ok(groups.filter(|g| g.contains(&book)).cloned().collect())
+    }
+
     pub fn merge_plan_of(
         &self,
         library: &LibraryId,

@@ -55,6 +55,10 @@ impl HealthCalls for Core {
         self.as_health().undo_not_duplicates_of(library, books)
     }
 
+    fn duplicate_groups(&self, library: &LibraryId, book: BookId) -> ApiResult<Vec<Vec<BookId>>> {
+        self.as_health().duplicate_groups_of(library, book)
+    }
+
     fn merge_plan(
         &self,
         library: &LibraryId,

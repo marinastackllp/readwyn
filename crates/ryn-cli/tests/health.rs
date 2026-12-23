@@ -4,7 +4,10 @@
 mod common;
 
 use common::{Home, moby, path};
+use ryn_api::calls::*;
+use ryn_api::{BookId, Timestamp};
 use ryn_fixtures::books::BookSpec;
+use ryn_store::Event;
 use serde_json::{Value, json};
 
 /// A home with a book whose title has the wrong case: a finding of the check `case`.
@@ -261,6 +264,48 @@ fn books_that_are_no_duplicates_never_match_until_unignored() {
     );
     assert_eq!(home.run(&["duplicates", "ignore", &a]).code, 2);
     assert_eq!(home.run(&["duplicates", "merge", "999"]).code, 3);
+}
+
+/// The list of the groups ends at `MAX_GROUPS`. A merge finds the group of a book past it.
+#[test]
+fn a_group_past_the_end_of_the_list_is_merged_by_the_id_of_its_book() {
+    let home = Home::new();
+    let pairs = ryn_api::health::MAX_GROUPS as u64 + 1;
+    let events: Vec<Event> = (1..=pairs * 2)
+        .map(|id| Event::BookAdded {
+            book: BookId(id),
+            // The groups come by title: the books of the last pair are the last group.
+            title: format!("Volume {:04}", id.div_ceil(2)),
+            authors: vec!["Ursula Vane".into()],
+            added_at: Timestamp(id as i64),
+        })
+        .collect();
+    let library = home.core.libraries().unwrap().remove(0);
+    let log = library.data_folder.join("log");
+    std::fs::create_dir_all(&log).unwrap();
+    let lines: String = events
+        .iter()
+        .zip(1..)
+        .map(|(event, seq)| ryn_store::log::encode_line(seq, Timestamp(1), "owner-1", event))
+        .collect();
+    std::fs::write(log.join("000001.jsonl"), lines).unwrap();
+
+    let (first, last) = (pairs * 2 - 1, pairs * 2);
+    let list = home.run(&["duplicates"]).json();
+    assert_eq!(list["count"], pairs);
+    let groups = list["groups"].as_array().unwrap();
+    assert!(
+        groups.iter().all(|g| !ids(&g["books"]).contains(&last)),
+        "the list has the last group"
+    );
+
+    let merged = home
+        .run(&["duplicates", "merge", &last.to_string(), "--apply"])
+        .json();
+    assert_eq!(merged["keep"], first);
+    assert_eq!(merged["removed"], json!([last]));
+    assert_eq!(home.run(&["books"]).json()["total"], pairs * 2 - 1);
+    assert_eq!(home.run(&["duplicates"]).json()["count"], pairs - 1);
 }
 
 #[test]
