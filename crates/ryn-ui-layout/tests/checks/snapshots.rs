@@ -1,22 +1,4 @@
-//! The layout snapshots of the main screens.
-//! A test draws a screen on GPUI's test platform and writes its tree for screen readers as
-//! text: one line for each node, with its role, its words, its state, and its bounds in
-//! whole pixels. `insta` compares the text with the file in `tests/checks/snapshots/`. A
-//! change of what a screen holds or where it draws it fails the test of that screen, and
-//! the diff names the changed lines. `INSTA_UPDATE=always` writes the new text, and
-//! `git diff` shows it for review.
-//!
-//! The tests run on Linux only, where the work containers run loop C. The text of a shortcut
-//! (Ctrl+, against ⌘,) and the window controls of Windows change the tree on the other
-//! systems. The test platform measures text with a fixed width of 0.6 em a letter, not with
-//! the real faces, so the bounds differ from a capture and are the same on every Linux
-//! computer.
-//!
-//! To accept a change, run the test with `INSTA_UPDATE=always` (in a work container:
-//! `box cargo --config 'env.INSTA_UPDATE="always"' test -p ryn-ui-layout --test checks
-//! snapshots`), copy the files back, and read `git diff` of the snapshot files. Commit them
-//! with the change. A new screen gets a test here. Its first run writes the file `.snap.new`
-//! and fails: rename it to `.snap` after you read it.
+//! Linux only: the text of a shortcut and the window controls change the tree on the other systems.
 
 #![cfg(target_os = "linux")]
 
@@ -38,7 +20,6 @@ use crate::quit_while_importing::{importing, open_with_jobs};
 
 const ROOT: NodeId = NodeId(0);
 
-/// The tree of the last frame as text, from the root down, two spaces of indent a level.
 fn dump(vcx: &mut VisualTestContext) -> String {
     let nodes: HashMap<NodeId, Node> = vcx
         .update(|window, _| window.a11y_nodes())
@@ -104,7 +85,6 @@ fn fake() -> Fake {
     ])
 }
 
-/// The library window at 1280 x 800, with the tree for screen readers.
 fn library_window(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open(cx, fake(), Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
@@ -144,7 +124,6 @@ fn the_book_details(cx: &mut TestAppContext) {
     insta::assert_snapshot!(dump(vcx));
 }
 
-/// Quit while an import from calibre runs in the app (`QuitWhileImporting.dc.html`).
 #[gpui::test]
 fn the_quit_while_importing_alert(cx: &mut TestAppContext) {
     let (view, vcx, jobs) = open_with_jobs(cx, fake());
@@ -170,8 +149,6 @@ fn the_appearance_settings(cx: &mut TestAppContext) {
     insta::assert_snapshot!(dump(vcx));
 }
 
-/// Other devices while server.json does not parse: the message of the file and "Reset…"
-/// under the line "Network" (`SettingsMacsDamaged.dc.html`).
 #[gpui::test]
 fn the_other_devices_settings_with_settings_that_do_not_parse(cx: &mut TestAppContext) {
     cx.update(|cx| {

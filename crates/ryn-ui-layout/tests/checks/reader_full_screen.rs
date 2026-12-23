@@ -1,7 +1,3 @@
-//! Full screen of the reader (`ReaderFullScreen.dc.html`): the bars hide, the pages
-//! grow, a bar comes back at its edge of the screen, and Escape or the close of the book
-//! gives the window back.
-
 use crate::common;
 
 use common::*;
@@ -24,7 +20,6 @@ fn window_full(vcx: &mut VisualTestContext) -> bool {
     vcx.update(|window, _| window.is_fullscreen())
 }
 
-/// True if `b` lies in the window, between its top and its bottom.
 fn in_window(b: Bounds<Pixels>) -> bool {
     f(b.top()) >= 0. && f(b.bottom()) <= HEIGHT
 }
@@ -48,7 +43,6 @@ fn the_button_hides_the_bars_and_the_pages_grow() {
     assert!(in_window(bounds(vcx, "reader-close")));
     enter(vcx);
     assert!(read_reader(&view, vcx, |r| r.full_screen.on()));
-    // The bars wait outside the window: the keyboard still reaches them.
     assert!(!in_window(bounds(vcx, "reader-close")), "the top bar hides");
     assert!(
         !in_window(bounds(vcx, "reader-percent")),
@@ -84,7 +78,6 @@ fn the_top_edge_shows_the_top_bar_and_it_hides_after_the_pointer_leaves() {
         !in_window(bounds(vcx, "reader-percent")),
         "the footer stays hidden"
     );
-    // Over the bar, it stays.
     move_to(vcx, 30.);
     vcx.executor().advance_clock(HIDE_AFTER * 2);
     settle(vcx);
@@ -92,7 +85,6 @@ fn the_top_edge_shows_the_top_bar_and_it_hides_after_the_pointer_leaves() {
         in_window(bounds(vcx, "reader-close")),
         "the bar stays under the pointer"
     );
-    // Away from it, it hides.
     move_to(vcx, 400.);
     vcx.executor().advance_clock(HIDE_AFTER);
     settle(vcx);
@@ -226,12 +218,10 @@ fn closing_the_book_leaves_full_screen_and_the_next_book_has_its_bars() {
 fn full_screen_of_the_system_while_reading_hides_the_bars() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_book(&mut cx);
-    // The green button of macOS, or the command of its menu View.
     vcx.update(|window, _| window.toggle_fullscreen());
     settle(vcx);
     assert!(read_reader(&view, vcx, |r| r.full_screen.on()));
     assert!(!in_window(bounds(vcx, "reader-close")));
-    // The system leaves full screen: the bars come back.
     vcx.update(|window, _| window.toggle_fullscreen());
     settle(vcx);
     assert!(!read_reader(&view, vcx, |r| r.full_screen.on()));
@@ -253,7 +243,6 @@ fn a_window_that_was_full_screen_keeps_the_bars_of_a_new_book() {
     settle(vcx);
     assert!(!read_reader(&view, vcx, |r| r.full_screen.on()));
     assert!(in_window(bounds(vcx, "reader-close")), "the bars show");
-    // The button hides them; Escape shows them again and the window stays full screen.
     click_on(vcx, "reader-full-screen");
     settle(vcx);
     assert!(read_reader(&view, vcx, |r| r.full_screen.on()));

@@ -5,28 +5,21 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
-# GPUI's `test-support` feature is a dev-dependency of this crate only. It changes how
-# GPUI blocks on futures, so it must never reach the app or the window tests of
-# `ryn-ui`: `cargo build` and `cargo test -p ryn-ui` do not build it.
+# GPUI's `test-support` changes how GPUI blocks on futures: it must never reach the app or the
+# window tests of `ryn-ui`.
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 ryn-api = { workspace = true, features = ["test-support"] }
 ryn-ui.workspace = true
 ryn-view.workspace = true
-# The language of the process of a test of the offers (`tests/languages.rs`).
 ryn-text.workspace = true
 ryn-library3d.workspace = true
-# The encoded covers of the 3D library tests (`tests/checks/library3d.rs`).
 image = { workspace = true, features = ["png"] }
-# The sample book of the structure of a page (`tests/checks/accessibility.rs`).
 ryn-fixtures.workspace = true
 ryn-reader.workspace = true
 tempfile.workspace = true
-# The search of the rotor of VoiceOver (`vendor/accesskit_macos/src/search.rs`), over the
-# tree of a page (`tests/checks/accessibility.rs`).
 accesskit.workspace = true
 accesskit_consumer.workspace = true
-# The layout snapshots of the main screens (`tests/checks/snapshots.rs`).
 insta = "1"
 
 [lints]

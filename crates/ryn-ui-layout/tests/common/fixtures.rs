@@ -1,13 +1,9 @@
-//! Fakes, books, devices, and other data that the tests share.
-
 use super::*;
 use std::time::Duration;
 
 use ryn_view::state::Screen;
 
-/// A backend with a Kobo that ejects, takes a book, and takes a new name.
 pub struct Devices {
-    /// Shared, so that a test changes the connected devices after the window opened.
     pub connected: Arc<Mutex<Vec<DeviceInfo>>>,
     pub known: Mutex<Vec<KnownDevice>>,
     pub renamed: Renames,
@@ -95,24 +91,19 @@ impl ryn_api::PartialBackend for Devices {
     }
 }
 
-/// True on the systems whose screen reader says the description of the focused node when
-/// it changes: Orca on AT-SPI. VoiceOver does not, and says the description with the focus.
 pub const FOCUS_SAYS_ITS_DESCRIPTION: bool = cfg!(all(unix, not(target_os = "macos")));
 
 pub const HEIGHT: f32 = 800.;
 
-// "Eject device" of the toast after a send (BookSentEject.dc.html).
 pub const MOUNT: &str = "/Volumes/KOBOeReader";
 
-/// Each rename of a device: its key and its new name.
 pub type Renames = Arc<Mutex<Vec<(String, Option<String>)>>>;
 
-/// The step of the clock: the counting of the pages lays out a slice every 4 ms.
+/// The counting of the pages lays out a slice every 4 ms.
 pub const STEP: Duration = Duration::from_millis(4);
 
 pub const WIDTH: f32 = 1280.;
 
-/// A highlight of Middlemarch at `start..end` of its one chapter, in `colour`.
 pub fn anchored(id: &str, start: u32, end: u32, colour: HighlightColor) -> Annotation {
     let mut annotation = highlight(id, "Chapter 1");
     annotation.source = "mac".into();
@@ -126,7 +117,6 @@ pub fn anchored(id: &str, start: u32, end: u32, colour: HighlightColor) -> Annot
     annotation
 }
 
-/// A comic with one page.
 pub fn one_page_comic() -> ComicBook {
     ComicBook {
         book: BookId(1),
@@ -144,7 +134,6 @@ pub fn one_page_comic() -> ComicBook {
     }
 }
 
-/// Middlemarch with `annotations`, whose changes the backend stores.
 pub fn annotated_middlemarch(annotations: Vec<Annotation>) -> Fake {
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
     book.row.highlights = annotations.len() as u32;
@@ -182,7 +171,6 @@ pub fn eliot_books() -> Fake {
     ])
 }
 
-/// Escape on the screen of the place `place` shows the Library.
 pub fn escape_on_place_shows_the_library(place: &str) {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books(&mut cx);
@@ -196,7 +184,6 @@ pub fn escape_on_place_shows_the_library(place: &str) {
     );
 }
 
-/// The books of the 3D library (`tests/library3d.rs`).
 pub fn fake_3d() -> Fake {
     let mut fake = Fake::new(vec![detail(row(
         1,
@@ -289,8 +276,6 @@ pub fn highlight_item() -> SyncItem {
     }
 }
 
-/// One book with two highlights in one chapter: a yellow one on p. 1 with a note, then a
-/// green one on p. 2.
 pub fn highlights_fake() -> Fake {
     let mut row = row(3, "The Keeper's Almanac", &["Wren Ashdown"]);
     row.highlights = 2;
@@ -340,7 +325,6 @@ pub fn kobo_counts_fake() -> Fake {
     fake
 }
 
-/// The books with a Kobo that has 8 changes from the device and 5 to it.
 pub fn kobo_fake() -> Fake {
     let mut fake = eliot_books();
     fake.devices = vec![kobo()];
@@ -405,7 +389,6 @@ pub fn middlemarch_on_shelves() -> Fake {
     books
 }
 
-/// A change of the progress of Middlemarch, from the device.
 pub fn middlemarch_progress(id: u32) -> SyncRow {
     SyncRow {
         id,
@@ -430,7 +413,6 @@ pub fn middlemarch_with_genres() -> BookDetail {
     detail
 }
 
-/// A voice of English.
 pub fn natural_voice(id: &str, name: &str, accent: &str) -> VoiceOption {
     VoiceOption {
         id: id.into(),
@@ -450,8 +432,6 @@ pub fn numbered_books(n: u64) -> Vec<BookDetail> {
         .collect()
 }
 
-/// October 2026: one book finished with a rating of four and a half stars, two authors
-/// with time read, and the year in review of 2025.
 pub fn october() -> ReadingStats {
     let first = Day::new(2026, 10, 1);
     ReadingStats {
@@ -540,7 +520,6 @@ pub fn progress_item() -> SyncItem {
     }
 }
 
-/// A change of the progress of `title` (book `book`).
 pub fn progress_row(id: u32, book: u64, title: &str) -> SyncRow {
     SyncRow {
         id,
@@ -558,7 +537,6 @@ pub fn progress_row(id: u32, book: u64, title: &str) -> SyncRow {
     }
 }
 
-/// The record of the Kobo in the libraries: it synced 31 books.
 pub fn record() -> KnownDevice {
     KnownDevice {
         key: "kobo:1".into(),
@@ -581,8 +559,6 @@ pub fn scroll_settings() -> ReaderSettings {
     }
 }
 
-/// The two books on three shelves, in English, and with the smart shelf "Short books":
-/// the Filter panel shows two shelves and "Show all 4 shelves".
 pub fn shelves_fake() -> Fake {
     let mut books = two_books_counted();
     books.facets.shelves = vec![value("Alpha", 1), value("Beta", 1), value("Gamma", 1)];
@@ -596,10 +572,7 @@ pub fn shelves_fake() -> Fake {
     books
 }
 
-/// How alike two texts are, from 0 to 1, without regard to case: twice the characters of
-/// the longest common blocks, found again on each side of a block, over the characters of
-/// both texts. Orca 46 compares the name and the description of a control in this way, and
-/// leaves out a description at 0.5 or more (`first_run.rs`, `library_window.rs`).
+/// Orca 46 compares the name and the description of a control in this way.
 pub fn similarity(a: &str, b: &str) -> f64 {
     fn matching(a: &[char], b: &[char]) -> usize {
         let (mut best, mut at_a, mut at_b) = (0, 0, 0);
@@ -643,8 +616,6 @@ pub fn sync_counts() -> SyncCounts {
     }
 }
 
-/// A Kobo with 8 changes from the device and 5 to it, and a review of the changes from
-/// the device.
 pub fn sync_fake() -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     fake.devices = vec![kobo()];
@@ -673,8 +644,6 @@ pub fn sync_fake() -> Fake {
     fake
 }
 
-/// A Kobo with 8 changes from the device and 5 to it. The review from the device has two
-/// books: Middlemarch with two changes of its progress, then Silas Marner with one.
 pub fn sync_fake_two_books() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -695,10 +664,6 @@ pub fn sync_fake_two_books() -> Fake {
     fake
 }
 
-/// A Kobo with 8 changes from the device and 5 to it. The review from the device has two
-/// books: Middlemarch with a change of its progress and a highlight, then Silas Marner with
-/// a change of its progress. The lines are: 0 Middlemarch, 1 and 2 its changes, 3 Silas
-/// Marner, 4 its change.
 pub fn sync_fake_with_highlight() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -719,10 +684,6 @@ pub fn sync_fake_with_highlight() -> Fake {
     fake
 }
 
-/// A Kobo with two books that the library does not have, and a review from the device of
-/// two books: Middlemarch with its progress, two words, and a highlight, then Silas Marner
-/// with its progress and a word. The lines are: 0 Middlemarch, 1 to 4 its changes, 5
-/// Silas Marner, 6 and 7 its changes.
 pub fn sync_fake_with_words() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -781,7 +742,6 @@ pub fn sync_row(id: u32, book: u64, title: &str, item: SyncItem) -> SyncRow {
     }
 }
 
-/// A library with a shelf and a tag: the Filter panel shows "Find a tag".
 pub fn tagged_library() -> Fake {
     let mut middlemarch = row(1, "Middlemarch", &["George Eliot"]);
     middlemarch.shelves = vec!["Victorian".into()];
@@ -796,8 +756,6 @@ pub fn tagged_library() -> Fake {
     books
 }
 
-/// Three books with the tag "book club", and a publisher on the first only: the
-/// publishers are mixed values, the series is none.
 pub fn three_books() -> Fake {
     let mut details: Vec<BookDetail> = (1..=3)
         .map(|i| detail(row(i, &format!("Book {i}"), &["Anon"])))
@@ -818,8 +776,6 @@ pub fn top_entry(name: &str, seconds: u64, books: u32) -> TopEntry {
     }
 }
 
-/// Middlemarch and Persuasion, on the shelves Book club and favorites, with the tags
-/// Classic and Novel and the authors George Eliot and Jane Austen.
 pub fn two() -> Fake {
     let mut books = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -839,7 +795,6 @@ pub fn two_books() -> Fake {
     ])
 }
 
-/// Two books: Middlemarch and Persuasion.
 pub fn two_books_counted() -> Fake {
     let mut books = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -849,8 +804,6 @@ pub fn two_books_counted() -> Fake {
     books
 }
 
-/// A Kobo with 8 changes from the device and 5 to it. Its review from the device has the
-/// changes of Middlemarch.
 pub fn two_books_review_fake() -> Fake {
     let mut fake = two_books_counted();
     fake.devices = vec![kobo()];
@@ -876,7 +829,6 @@ pub fn two_books_review_fake() -> Fake {
     fake
 }
 
-/// Two highlights: a yellow one near the start of the chapter and a pink one further on.
 pub fn two_highlights() -> Vec<Annotation> {
     let mut later = anchored("gulls", 12000, 12040, HighlightColor::Pink);
     later.text = "However, Dorothea was crying.".into();
@@ -890,8 +842,6 @@ pub fn value(value: &str, count: u32) -> FacetValue {
     }
 }
 
-/// Two books. Middlemarch is on the shelf Victorian; the library knows the shelf and the
-/// author, so the Filter panel shows them.
 pub fn victorian_library() -> Fake {
     let mut middlemarch = row(1, "Middlemarch", &["George Eliot"]);
     middlemarch.shelves = vec!["Victorian".into()];
@@ -911,7 +861,6 @@ pub fn victorian_library() -> Fake {
     books
 }
 
-/// Middlemarch, on the shelf Victorian, and Persuasion.
 pub fn victorian_shelf() -> Fake {
     let mut middlemarch = row(1, "Middlemarch", &["George Eliot"]);
     middlemarch.shelves = vec!["Victorian".into()];
@@ -927,7 +876,6 @@ pub fn victorian_shelf() -> Fake {
     books
 }
 
-/// The connection to another device that waits for the code of a pairing.
 pub fn waiting_for_code(state: LinkState) -> Connection {
     Connection {
         target: Target::AnotherMac {

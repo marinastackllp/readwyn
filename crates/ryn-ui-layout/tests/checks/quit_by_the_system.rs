@@ -1,8 +1,3 @@
-//! A quit that the system asks for: on macOS, Quit of the Dock menu, a logout, and a
-//! restart of the Mac. It asks as Quit (⌘Q) does while an import from calibre runs in the
-//! app (`quit_while_importing.rs`): without the question, the app ended in the middle of
-//! the import, and the next start removed the new library.
-
 use crate::common;
 
 use std::time::Duration;
@@ -14,7 +9,6 @@ use ryn_ui::LibraryWindow;
 
 use crate::quit_while_importing::{alert_open, import, importing, open_shelf};
 
-/// Without an import, the system ends the app at once.
 #[test]
 fn a_quit_by_the_system_goes_on_without_an_import() {
     let mut cx = TestAppContext::single();
@@ -24,8 +18,6 @@ fn a_quit_by_the_system_goes_on_without_an_import() {
     assert!(!alert_open(&view, vcx));
 }
 
-/// While the import runs, the app keeps running and shows the alert. After "Keep
-/// importing", the next quit asks again.
 #[test]
 fn a_quit_by_the_system_asks_first_while_an_import_runs() {
     let mut cx = TestAppContext::single();
@@ -44,7 +36,6 @@ fn a_quit_by_the_system_asks_first_while_an_import_runs() {
     }
 }
 
-/// While "Stop and Quit" waits for the end of the import, a quit by the system waits too.
 #[test]
 fn a_quit_by_the_system_waits_for_stop_and_quit() {
     let mut cx = TestAppContext::single();
@@ -64,11 +55,8 @@ fn a_quit_by_the_system_waits_for_stop_and_quit() {
     assert!(!alert_open(&view, vcx), "a second alert");
 }
 
-/// The app is hidden for a while: the watch of the jobs waits, and the window keeps the
-/// jobs that it had (`ryn_ui::presence`).
 fn hide(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, server: &Shared<Job>) {
     vcx.update(|_, cx| ryn_ui::presence::set_shown(false, cx));
-    // A run that started before the app hid ends.
     vcx.executor().advance_clock(Duration::from_secs(3));
     vcx.run_until_parked();
     let before = view.read_with(vcx, |v, _| v.state.library.extras.jobs.clone());
@@ -85,8 +73,6 @@ fn hide(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, server: &Shar
     assert_eq!(after, before, "the jobs of a hidden window");
 }
 
-/// The import ended while other windows covered the app: a logout goes on. The window had
-/// still the running import, and the question for it stopped the logout.
 #[test]
 fn a_quit_by_the_system_goes_on_after_an_import_that_ended_while_hidden() {
     let mut cx = TestAppContext::single();
@@ -101,8 +87,6 @@ fn a_quit_by_the_system_goes_on_after_an_import_that_ended_while_hidden() {
     assert!(!alert_open(&view, vcx));
 }
 
-/// An import that started while the app was hidden, for example from `readwyn-cli`: the
-/// quit asks.
 #[test]
 fn a_quit_by_the_system_asks_for_an_import_that_started_while_hidden() {
     let mut cx = TestAppContext::single();

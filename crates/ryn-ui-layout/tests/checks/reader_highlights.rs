@@ -1,6 +1,3 @@
-//! Highlights in the reader: the tab Highlights of the side panel, the highlight dialog
-//! with its colours and its note, and the menu of a highlight.
-
 use crate::common;
 
 use common::*;
@@ -11,9 +8,6 @@ use ryn_ui::reader::ReaderPanel;
 use ryn_ui::reader::bookmarks::ContentsTab;
 use ryn_view::state::Screen;
 
-/// ⇧⌘H opens the contents panel on its tab Highlights, with the focus on the row of the
-/// first highlight at or after the reading place. Return shows the highlight and opens its
-/// popover with the focus on its colour.
 #[test]
 fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
     let mut cx = TestAppContext::single();
@@ -69,7 +63,6 @@ fn the_highlights_key_opens_the_tab_and_return_opens_the_highlight() {
     );
 }
 
-/// The row that takes the focus is the first highlight at or after the reading place.
 #[test]
 fn the_tab_opens_on_the_highlight_at_the_reading_place() {
     let mut cx = TestAppContext::single();
@@ -81,7 +74,6 @@ fn the_tab_opens_on_the_highlight_at_the_reading_place() {
         "{:?}",
         focused(vcx)
     );
-    // ⇧⌘H on the tab closes the panel, and the button Contents opens it on its last tab.
     update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
     assert_eq!(read_reader(&view, vcx, |r| r.panels.panel), None);
     update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
@@ -92,8 +84,6 @@ fn the_tab_opens_on_the_highlight_at_the_reading_place() {
     assert!(vcx.debug_bounds("highlight-row 1").is_some());
 }
 
-/// `ReaderHighlightsEmpty.dc.html`: a book without a highlight shows the empty tab, and
-/// the tab, which takes the focus, says it and how to make one.
 #[test]
 fn the_empty_tab_says_how_to_make_a_highlight() {
     let mut cx = TestAppContext::single();
@@ -111,7 +101,6 @@ fn the_empty_tab_says_how_to_make_a_highlight() {
     );
 }
 
-/// The arrow keys on the tabs go from tab to tab, also to the third one.
 #[test]
 fn the_arrow_keys_reach_the_tab_highlights() {
     let mut cx = TestAppContext::single();
@@ -145,8 +134,6 @@ fn the_arrow_keys_reach_the_tab_highlights() {
     );
 }
 
-/// Home and End on the tabs of the contents panel show the first and the last tab
-/// (`ui::choice_move`).
 #[test]
 fn home_and_end_show_the_first_and_the_last_tab_of_the_contents() {
     let mut cx = TestAppContext::single();
@@ -174,8 +161,6 @@ fn home_and_end_show_the_first_and_the_last_tab_of_the_contents() {
     }
 }
 
-/// The foot of the tab: Export opens the menu of the formats over it, and Escape gives the
-/// focus back to Export.
 #[test]
 fn export_of_the_tab_opens_the_menu_of_the_formats() {
     let mut cx = TestAppContext::single();
@@ -210,7 +195,6 @@ fn export_of_the_tab_opens_the_menu_of_the_formats() {
     );
 }
 
-/// "Open in Notebook" of the tab closes the book and shows its highlights in the Notebook.
 #[test]
 fn open_in_notebook_of_the_tab_shows_the_book_in_the_notebook() {
     let mut cx = TestAppContext::single();
@@ -227,8 +211,6 @@ fn open_in_notebook_of_the_tab_shows_the_book_in_the_notebook() {
     assert_eq!(book, Some(BookId(1)));
 }
 
-/// The note editor opens with the focus in the note, after the colours. Its description
-/// says where the colours are.
 #[test]
 fn the_note_editor_says_that_the_colours_are_before_the_note() {
     let mut cx = TestAppContext::single();
@@ -255,8 +237,6 @@ fn the_note_editor_says_that_the_colours_are_before_the_note() {
     );
 }
 
-/// Tab from the last button of the Highlight dialog stays in the dialog, and the colours
-/// are one tab stop.
 #[test]
 fn the_highlight_dialog_keeps_tab_and_its_colours_are_one_stop() {
     let mut cx = TestAppContext::single();
@@ -294,7 +274,6 @@ fn the_highlight_dialog_keeps_tab_and_its_colours_are_one_stop() {
     assert_eq!(seen, vec![HighlightColor::Yellow.label().to_owned()]);
 }
 
-/// DELETE
 #[test]
 fn a_new_highlight_and_a_saved_note_are_said() {
     let mut cx = TestAppContext::single();
@@ -329,9 +308,6 @@ fn a_new_highlight_and_a_saved_note_are_said() {
     );
 }
 
-/// A highlight says its colour in its menu, the item of the dialog of its note says that
-/// the dialog has the colour, and a new colour is said, not only the state of its radio
-/// button.
 #[test]
 fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
     let mut cx = TestAppContext::single();
@@ -357,7 +333,6 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
     let nodes = tree(vcx);
     let menu = nodes.values().find(|n| n.role() == Role::Menu);
     let label = menu.and_then(|n| n.label()).unwrap_or_default().to_owned();
-    // "no note" comes before the words.
     assert!(
         label.starts_with("Yellow highlight, no note: “discouragement"),
         "{label:?}"
@@ -378,7 +353,6 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
     );
 }
 
-/// A highlight over "discouragement" (offsets 5 to 19 of the first paragraph).
 fn placed(note: Option<&str>) -> PlacedHighlight {
     PlacedHighlight {
         id: "h".into(),
@@ -389,8 +363,6 @@ fn placed(note: Option<&str>) -> PlacedHighlight {
     }
 }
 
-/// The Highlight dialog has no Done button: it says that Escape leaves it and keeps the
-/// highlight.
 #[test]
 fn the_highlight_dialog_says_that_escape_keeps_the_highlight() {
     let mut cx = TestAppContext::single();
@@ -409,8 +381,6 @@ fn the_highlight_dialog_says_that_escape_keeps_the_highlight() {
     );
 }
 
-/// The colour of the dialog is stored at once: Cancel and "Save note" say that they act
-/// only on the note.
 #[test]
 fn cancel_and_save_note_say_that_the_colour_is_kept_already() {
     let mut cx = TestAppContext::single();
@@ -434,9 +404,6 @@ fn cancel_and_save_note_say_that_the_colour_is_kept_already() {
     }
 }
 
-/// Highlight in the menu of the text gives the focus from the menu to the Highlight dialog.
-/// If the menu closes before the highlight is stored, the page takes the focus in between,
-/// and Orca reads the page before the dialog.
 #[test]
 fn highlight_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between() {
     let mut cx = TestAppContext::single();
@@ -479,7 +446,6 @@ fn highlight_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between(
     );
 }
 
-/// DELETE
 #[test]
 fn the_menu_of_a_highlight_says_its_note() {
     let mut cx = TestAppContext::single();
@@ -507,8 +473,6 @@ fn the_menu_of_a_highlight_says_its_note() {
     );
 }
 
-/// "No note" goes before the words of the name of the menu of a highlight: a name that ends
-/// with ", no note" makes Orca say "no note menu".
 #[test]
 fn the_menu_of_a_highlight_without_a_note_does_not_end_with_no_note() {
     let mut cx = TestAppContext::single();

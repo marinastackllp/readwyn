@@ -1,7 +1,3 @@
-//! The first run: "Skip introduction" of the sheet of the choices, the slides with Skip,
-//! Back, and Escape, the choices of each slide, Add books, the last slide, and what a
-//! screen reader hears at the end of the first run.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -13,7 +9,6 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::intro::Intro;
 
-/// True if a dialog is open.
 fn dialog_open(vcx: &mut VisualTestContext) -> bool {
     tree(vcx).values().any(|n| n.role() == Role::Dialog)
 }
@@ -22,8 +17,6 @@ fn introduced(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool
     update(view, vcx, |_, _, cx| ryn_ui::a11y::choices(cx).introduced)
 }
 
-/// Escape closes the slides of the first run on any slide, as the last button does: the
-/// first run ends, and "Add books" of the empty library has the focus.
 #[test]
 fn escape_closes_the_slides_of_the_first_run() {
     let mut cx = TestAppContext::single();
@@ -38,8 +31,6 @@ fn escape_closes_the_slides_of_the_first_run() {
     assert_eq!(focused(vcx), Some((Role::Button, "Add books".to_owned())));
 }
 
-/// The sheet of the choices of the first run stays: Escape does nothing there
-/// (`FirstRunAccessibility.dc.html`).
 #[test]
 fn escape_keeps_the_choices_of_the_first_run() {
     let mut cx = TestAppContext::single();
@@ -51,12 +42,6 @@ fn escape_keeps_the_choices_of_the_first_run() {
     assert!(!introduced(&view, vcx));
 }
 
-/// The sheet of the choices has the quiet button "Skip introduction" left of "Next", with
-/// the gap of the foot (`FirstRunAccessibility.dc.html`). Its label is its name for a screen
-/// reader. The focus starts on the chosen size of Larger text; Tab goes through the
-/// choices, then "Skip introduction", then "Next". Return on "Skip introduction" ends the
-/// first run without the slides: the choice made on the sheet stays, the first run does not
-/// show again, and "Add books" of the empty library has the focus.
 #[test]
 fn skip_introduction_on_the_choices_ends_the_first_run_and_keeps_the_choices() {
     let mut cx = TestAppContext::single();
@@ -78,7 +63,6 @@ fn skip_introduction_on_the_choices_ends_the_first_run_and_keeps_the_choices() {
     assert_eq!(f(next.left() - skip.right()), 10., "{skip:?} {next:?}");
     assert_eq!(f(skip.top()), f(next.top()), "{skip:?} {next:?}");
     assert_eq!(f(skip.size.height), f(next.size.height));
-    // A choice of the sheet applies at once.
     press(vcx, "right");
     assert_eq!(
         focused(vcx),
@@ -131,10 +115,6 @@ fn skip_introduction_on_the_choices_ends_the_first_run_and_keeps_the_choices() {
     assert_eq!(focused(vcx), Some((Role::Button, "Add books".to_owned())));
 }
 
-/// Each slide but the last has "Skip", left of "Back" (`Introduction.dc.html`): Tab order
-/// Skip, Back, Next. Return on "Skip" closes the slides: Return presses the focused button,
-/// and does not go to the next slide. A screen reader hears "Skip" by its tooltip, "Skip
-/// the introduction".
 #[test]
 fn skip_is_left_of_back_and_return_on_it_closes_the_slides() {
     let mut cx = TestAppContext::single();
@@ -168,7 +148,6 @@ fn skip_is_left_of_back_and_return_on_it_closes_the_slides() {
     );
 }
 
-/// Return on a focused "Back" goes back, not forward.
 #[test]
 fn return_on_back_goes_back() {
     let mut cx = TestAppContext::single();
@@ -181,13 +160,9 @@ fn return_on_back_goes_back() {
     press(vcx, "enter");
     let step = update(&view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro.step));
     assert_eq!(step, Some(ryn_view::intro::IntroStep::Slide(0)));
-    // "Back" is dimmed on the first slide: the focus goes to "Next", not to the window.
     assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
 }
 
-/// The last slide over an empty library has no "Skip", and its last button is "Go to my
-/// library" (`Introduction.dc.html`, right). It ends the first run with the focus on "Add
-/// books".
 #[test]
 fn the_last_slide_of_an_empty_library_goes_to_my_library() {
     let mut cx = TestAppContext::single();
@@ -213,8 +188,6 @@ fn the_last_slide_of_an_empty_library_goes_to_my_library() {
     assert_eq!(focused(vcx), Some((Role::Button, "Add books".to_owned())));
 }
 
-/// Over a library with books, the last button stays "Start reading", and Escape closes the
-/// last slide too (`IntroductionStartReading.dc.html`).
 #[test]
 fn the_last_slide_of_a_library_with_books_says_start_reading() {
     let mut cx = TestAppContext::single();
@@ -233,9 +206,6 @@ fn the_last_slide_of_a_library_with_books_says_start_reading() {
     assert!(!dialog_open(vcx));
 }
 
-/// The line of "Add books" names the comic formats, so that the reader knows that a CBZ
-/// file can be added. The line is the line of the welcome boards (`Welcome.dc.html`,
-/// `library-welcome-add-line`).
 #[test]
 fn the_line_of_add_books_names_the_comic_formats() {
     let mut cx = TestAppContext::single();
@@ -248,8 +218,6 @@ fn the_line_of_add_books_names_the_comic_formats() {
     );
 }
 
-/// "Add books" of the first run said the list of formats as its name: the line is its
-/// description, and the button says its key.
 #[test]
 fn a_way_of_the_first_run_has_a_short_name() {
     let mut cx = TestAppContext::single();
@@ -263,8 +231,6 @@ fn a_way_of_the_first_run_has_a_short_name() {
     assert!(add.0.keyboard_shortcut().is_some());
 }
 
-/// The way to the books of another computer says "computer" in its name and its line: a
-/// newcomer read "another device" as the e-reader beside it.
 #[test]
 fn the_way_to_other_libraries_says_another_computer() {
     let mut cx = TestAppContext::single();
@@ -278,8 +244,6 @@ fn the_way_to_other_libraries_says_another_computer() {
     );
 }
 
-/// "Choose files…" in the row "Add books" of the first run was a second Tab stop that
-/// said nothing: the row is the one stop.
 #[test]
 fn add_books_of_the_first_run_is_one_stop() {
     let mut cx = TestAppContext::single();
@@ -293,14 +257,10 @@ fn add_books_of_the_first_run_is_one_stop() {
     );
 }
 
-/// True if the focus is on the button "Add books" of the welcome.
 fn on_add_books(vcx: &mut VisualTestContext) -> bool {
     focused(vcx).is_some_and(|(role, name)| role == Role::Button && name == "Add books")
 }
 
-/// "Start reading" gives the focus to "Add books", and "Add books" names the library and
-/// its books in its description: Orca says no group around it there, and the button alone
-/// does not say that the library shows and has no books.
 #[test]
 fn the_end_of_the_first_run_says_the_library_and_that_it_has_no_books() {
     let mut cx = TestAppContext::single();
@@ -323,9 +283,6 @@ fn the_end_of_the_first_run_says_the_library_and_that_it_has_no_books() {
     assert!(line.contains("Home library, No books yet"), "{line:?}");
 }
 
-/// The line that the switch "Stronger contrast" says is not too like its name: Orca leaves
-/// out a description that is too like the name, as it did with "Stronger edges and lines,
-/// and a high-contrast page.".
 #[test]
 fn the_switch_stronger_contrast_says_a_line_that_orca_keeps() {
     assert!(
@@ -354,9 +311,6 @@ fn the_switch_stronger_contrast_says_a_line_that_orca_keeps() {
     );
 }
 
-/// While the add runs, "Add books" lets go of the focus; an add that fails gives it back.
-/// Otherwise the file chooser gives the focus back to "Add books" as the window comes to
-/// the front, and Orca says the button before the result of the add.
 #[test]
 fn add_books_lets_go_of_the_focus_while_the_add_runs() {
     let mut cx = TestAppContext::single();
@@ -377,7 +331,6 @@ fn add_books_lets_go_of_the_focus_while_the_add_runs() {
     assert!(on_add_books(vcx), "{:?}", focused(vcx));
 }
 
-/// The nodes above the node `id`, from its parent to the root.
 fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     let parents: HashMap<NodeId, NodeId> = nodes
         .iter()
@@ -392,11 +345,6 @@ fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     found
 }
 
-/// "Start reading" gives the focus to "Add books". A group around the welcome ("Home
-/// library, No books yet") is not said: Orca says no ancestor, because the focus before
-/// ("Start reading") went away with the dialog ("Changing locus of focus from None",
-/// "newAncestors=[]" in the log of Orca). The description of "Add books", which Orca says
-/// after the role, says the place first; no group around it says it again.
 #[test]
 fn the_end_of_the_first_run_says_the_place_in_the_line_of_add_books() {
     let mut cx = TestAppContext::single();
@@ -429,7 +377,6 @@ fn the_end_of_the_first_run_says_the_place_in_the_line_of_add_books() {
     assert!(named.is_empty(), "the place is said once: {named:?}");
 }
 
-/// The dialog of the introduction, and the status of its sentence.
 fn intro_nodes(vcx: &mut VisualTestContext) -> (Node, Node) {
     let nodes = tree(vcx);
     let dialog = nodes
@@ -449,9 +396,6 @@ fn intro_nodes(vcx: &mut VisualTestContext) -> (Node, Node) {
     (dialog, status)
 }
 
-/// After "Start reading" in an empty library, the focus goes to "Add books" of the welcome,
-/// which the last slide names: the library has no books, and the welcome has no search, so
-/// the focus was on the window alone.
 #[test]
 fn the_end_of_the_first_run_in_an_empty_library_gives_the_focus_to_add_books() {
     let mut cx = TestAppContext::single();
@@ -468,10 +412,6 @@ fn the_end_of_the_first_run_in_an_empty_library_gives_the_focus_to_add_books() {
     assert_eq!(focused(vcx), Some((Role::Button, "Add books".to_owned())));
 }
 
-/// The dialog says the sentence of the slide on which it opened as its description, as the
-/// focus goes into it, and the status of the sentence speaks only the later slides.
-/// Otherwise Orca reads the sentence of the slide before the name of the dialog, and says
-/// "1 of 6" twice.
 #[test]
 fn the_introduction_says_its_name_before_its_first_sentence() {
     let mut cx = TestAppContext::single();
@@ -497,9 +437,6 @@ fn the_introduction_says_its_name_before_its_first_sentence() {
     assert_eq!(status.label(), intro.spoken().as_deref());
 }
 
-/// On the last slide, the focus moves to the button "Start reading", so that a screen
-/// reader names it as a button, and back to "Next". "Next" that only changed its name made
-/// Orca say "Start reading" without a role.
 #[test]
 fn the_last_slide_moves_the_focus_to_start_reading() {
     let mut cx = TestAppContext::single();
@@ -527,10 +464,6 @@ fn the_last_slide_moves_the_focus_to_start_reading() {
     assert_eq!(focused(vcx), Some((Role::Button, "Next".to_owned())));
 }
 
-/// On the last slide the focus moves to "Start reading", and Orca presents the dialog again
-/// with the sentence as its description. A live status of the sentence would say it a
-/// second time, so on the last slide the dialog says the sentence and the status is not
-/// live.
 #[test]
 fn the_last_slide_says_its_sentence_once() {
     let mut cx = TestAppContext::single();
@@ -556,10 +489,6 @@ fn the_last_slide_says_its_sentence_once() {
     );
 }
 
-/// "Skip" is the drawn word of a button whose name for a screen reader is "Skip the
-/// introduction". The drawn word stayed in the tree as a text of its own, and Orca said it
-/// as the description of the dialog in place of the sentence of the slide. Only the button
-/// says "Skip".
 #[test]
 fn the_drawn_word_of_skip_is_no_text_of_its_own() {
     let mut cx = TestAppContext::single();
@@ -581,8 +510,6 @@ fn the_drawn_word_of_skip_is_no_text_of_its_own() {
     );
 }
 
-/// The settings of a user who finished the first run. Their first read fails, as while
-/// another program holds the file.
 struct HeldSettings {
     read: std::sync::atomic::AtomicBool,
     stored: std::sync::Mutex<Appearance>,
@@ -612,8 +539,6 @@ impl PartialBackend for HeldSettings {
     }
 }
 
-/// Settings that do not read at the start are not the settings of a new user: the first run
-/// does not show, the toast says the fault, and a later choice keeps the stored ones.
 #[test]
 fn settings_that_do_not_read_show_no_first_run_and_stay() {
     let mut cx = TestAppContext::single();

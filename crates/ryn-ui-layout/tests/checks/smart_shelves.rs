@@ -1,10 +1,3 @@
-//! The Shelf section with smart shelves and the sheet of a smart shelf
-//! (`LibraryFilterSmartShelf.dc.html`, `LibrarySmartShelf.dc.html`, and the other
-//! `LibrarySmartShelf*` boards).
-//!
-//! The keyboard and a screen reader on a smart shelf: its pencil, its count, its sheet,
-//! and its rules.
-
 use crate::common;
 
 use common::*;
@@ -284,9 +277,6 @@ fn the_field_menu_lists_the_fields() {
     });
 }
 
-/// "New smart shelf" opened a sheet that Tab left for the toolbar behind it, and the focus
-/// went back to Filter: the sheet is a modal dialog, its name field has the focus, and Tab
-/// stays in it.
 #[test]
 fn the_sheet_of_a_new_smart_shelf_keeps_the_focus() {
     let mut cx = TestAppContext::single();
@@ -320,10 +310,6 @@ fn the_sheet_of_a_new_smart_shelf_keeps_the_focus() {
     }
 }
 
-/// The sheet of a smart shelf named its controls by sentence fragments ("all", "Status",
-/// "is", "of these rules"), "Add a rule" added a rule in silence and kept the focus, and
-/// the count changed in silence. Each control says its rule and its part, a new rule takes
-/// the focus, and the count is said.
 #[test]
 fn the_controls_of_a_smart_shelf_say_their_rule_and_a_new_rule_takes_the_focus() {
     let mut cx = TestAppContext::single();
@@ -368,7 +354,6 @@ fn the_controls_of_a_smart_shelf_say_their_rule_and_a_new_rule_takes_the_focus()
         !buttons.iter().any(|n| n == "of these rules"),
         "{buttons:?}"
     );
-    // The count is said after a pause in the changes of the rules.
     vcx.executor().advance_clock(ryn_ui::window::SEARCH_PAUSE);
     settle(vcx);
     assert!(
@@ -378,8 +363,6 @@ fn the_controls_of_a_smart_shelf_say_their_rule_and_a_new_rule_takes_the_focus()
     );
 }
 
-/// The pencil of a smart shelf says what it edits. Without a name, Orca reads it as a
-/// second button of the name of the shelf.
 #[test]
 fn the_pencil_of_a_smart_shelf_says_what_it_edits() {
     let mut cx = TestAppContext::single();
@@ -395,8 +378,6 @@ fn the_pencil_of_a_smart_shelf_says_what_it_edits() {
     );
 }
 
-/// Only the count is said, once its answer came and the rules stopped changing for a pause:
-/// "Counting…" is not said between two digits of a value.
 #[test]
 fn the_count_of_a_smart_shelf_is_said_after_a_pause_only() {
     let mut cx = TestAppContext::single();
@@ -435,9 +416,6 @@ fn the_count_of_a_smart_shelf_is_said_after_a_pause_only() {
     assert!(heard.iter().any(|w| w == "5 books match"), "{heard:?}");
 }
 
-/// The status of the count of a smart shelf keeps its node while its words stay. If it
-/// leaves the tree while the rules change and comes back with the same words, Orca says "No
-/// rule is complete yet" again after the choice of a field.
 #[test]
 fn the_count_of_a_smart_shelf_keeps_its_status_while_its_words_stay() {
     let mut cx = TestAppContext::single();
@@ -464,7 +442,6 @@ fn the_count_of_a_smart_shelf_keeps_its_status_while_its_words_stay() {
     assert_eq!(status(vcx), Some(before), "after the pause");
 }
 
-/// DELETE
 #[test]
 fn the_check_box_of_a_smart_shelf_says_that_it_is_a_smart_shelf() {
     let mut cx = TestAppContext::single();
@@ -480,7 +457,6 @@ fn the_check_box_of_a_smart_shelf_says_that_it_is_a_smart_shelf() {
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
     let nodes = tree(vcx);
     let smart = node_of(&nodes, Role::CheckBox, "Short books");
-    // The check boxes of the section are one Tab stop, and each says its place.
     assert_eq!(
         smart.description(),
         Some("smart shelf, 1 of 2, Up and Down move to the others")

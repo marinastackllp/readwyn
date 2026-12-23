@@ -1,8 +1,3 @@
-//! The edit details sheet: notes, names, and fields stay in their column.
-//!
-//! The keyboard and a screen reader in the sheet: the fields say what they hold, the lists
-//! and the dialogs say what Return does, and Escape gives the focus back.
-
 use crate::common;
 
 use std::collections::{BTreeMap, HashMap};
@@ -25,15 +20,11 @@ fn edit_sheet(
     (view, vcx)
 }
 
-/// Opens "More details" of the sheet, as a click on its button does: its fields show.
 fn open_more(view: &gpui::Entity<ryn_ui::LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.toggle_edit_more(window, cx));
     settle(vcx);
 }
 
-/// `EditDetails.dc.html`: the sheet opens with "More details" closed, after the
-/// description. The voice, the section, the spine, and the identifiers do not show until it
-/// opens; then they show under it, in the column of the fields (`EditDetailsMore.dc.html`).
 #[test]
 fn more_details_is_closed_and_its_fields_show_under_it_when_it_opens() {
     let mut cx = TestAppContext::single();
@@ -69,16 +60,11 @@ fn more_details_is_closed_and_its_fields_show_under_it_when_it_opens() {
         spine.top() > section.bottom(),
         "{spine:?} under {section:?}"
     );
-    // The spine and the identifiers leave the cover column: side by side, at one top.
     assert!(spine.left() > cover.right(), "{spine:?} right of {cover:?}");
     assert!(ids.left() > spine.right(), "{ids:?} right of {spine:?}");
     assert_eq!(f(ids.top()), f(spine.top()), "{spine:?} {ids:?}");
 }
 
-/// Edit details opened from Clean up opens with "More details" open
-/// (`HealthEditDetails.dc.html`): a finding can name one of its fields, for example an
-/// invalid ISBN or a missing publisher. "Edit details" and "Fetch details" of a finding
-/// both do.
 #[test]
 fn edit_details_from_clean_up_opens_with_more_details_open() {
     for from in [
@@ -108,7 +94,6 @@ fn edit_details_from_clean_up_opens_with_more_details_open() {
         bounds(vcx, "edit-identifiers");
         bounds(vcx, "edit-section-field");
     }
-    // Edit details of the book screen still opens with the section closed.
     let mut cx = TestAppContext::single();
     let (view, vcx) = edit_sheet(
         &mut cx,
@@ -132,7 +117,6 @@ fn the_voice_note_without_an_installed_voice_stays_in_the_voice_choice() {
     let field = bounds(vcx, "edit-voice-field");
     let note = bounds(vcx, "edit-voice-note");
     assert!(note.right() <= field.right(), "{note:?} in {field:?}");
-    // In the choice, on one line of 17 px (`.inp.sel .sm`).
     assert_eq!(f(note.size.height), 17., "{note:?}");
     assert!(
         f(note.top()) > f(field.top()) + 17.,
@@ -140,9 +124,6 @@ fn the_voice_note_without_an_installed_voice_stays_in_the_voice_choice() {
     );
 }
 
-/// `EditDetails.dc.html`: the note "Automatic · from Settings" starts 16 px after the
-/// name of the voice: the gap of 8 px of `.inp` and the `margin-left: 8px` of the note.
-/// Before, the choice had no gap, and the note started 8 px after the name.
 #[test]
 fn the_voice_note_starts_16_px_after_the_name_of_the_voice() {
     let mut cx = TestAppContext::single();
@@ -219,7 +200,6 @@ fn a_fetch_shows_its_notice_and_the_source_in_each_fetched_field() {
     let sheet = bounds(vcx, "edit-sheet");
     let notice = bounds(vcx, "edit-fetch-notice");
     assert!(notice.right() <= sheet.right() && notice.top() >= sheet.top());
-    // The fetch changed the page count, a field of "More details": the section opened.
     assert!(view.read_with(vcx, |v, _| v.edit_form().unwrap().more_open));
     let pages = bounds(vcx, "edit-source Pages");
     assert!(pages.right() <= sheet.right(), "{pages:?} in {sheet:?}");
@@ -283,15 +263,10 @@ fn focus_field(
     input
 }
 
-/// The sheet is a tab trap that takes the focus as it opens:
-/// the first field of the form, Title, gets it (`EditDetails.dc.html`). Before "More
-/// details", the first text field in the order of the paint was the ISBN of the left
-/// column.
 #[test]
 fn the_sheet_opens_with_the_focus_in_the_title() {
     use gpui::Focusable;
     let mut cx = TestAppContext::single();
-    // The sample book has an ISBN (`common::detail`).
     let (view, vcx) = edit_sheet(
         &mut cx,
         Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]),
@@ -311,7 +286,6 @@ fn a_long_title_scrolls_so_the_caret_stays_in_the_field() {
         Fake::new(vec![detail(row(1, &title, &["George Eliot"]))]),
     );
     let input = focus_field(&view, vcx, "title");
-    // `set_text` puts the caret at the end of the text.
     let text = title.clone();
     update(&view, vcx, move |_, _, cx| {
         input.update(cx, |input, cx| input.set_text(&text, cx))
@@ -323,8 +297,6 @@ fn a_long_title_scrolls_so_the_caret_stays_in_the_field() {
         caret.left() >= field.left() && caret.right() <= field.right(),
         "{caret:?} in {field:?}"
     );
-    // The start of the line: ⌘← on macOS; Linux and Windows have no such key, and Home
-    // takes its place (`ryn_ui::keys`).
     let start_of_line = if cfg!(target_os = "macos") {
         "cmd-left"
     } else {
@@ -528,8 +500,6 @@ fn remove_spine_of_a_stored_spine_sends_no_spine_and_the_file_item_needs_a_file_
     assert_eq!(edits.lock().unwrap()[0].1.spine, Some(None));
 }
 
-/// The voice menu ends 24 px over the voice choice, so that the label "Voice" shows
-/// between them (`EditDetailsVoice.dc.html`).
 #[test]
 fn the_voice_menu_ends_over_the_label_of_the_voice_choice() {
     let mut cx = TestAppContext::single();
@@ -554,11 +524,6 @@ fn the_voice_menu_ends_over_the_label_of_the_voice_choice() {
     );
 }
 
-/// The body of the sheet is at most 560 px high with its padding (`EditDetails.dc.html`).
-/// After a fetch, the notice comes over the body, and the body keeps 520 px
-/// (`EditDetailsFetched.dc.html`, `max-height: 520px`): the sheet grows by the notice
-/// and its space of 14 px, less 40 px. Before, the sheet kept its height and the form
-/// lost the whole height of the notice.
 #[test]
 fn the_notice_of_a_fetch_makes_the_sheet_taller_and_the_body_keeps_520_px() {
     let mut cx = TestAppContext::single();
@@ -571,7 +536,6 @@ fn the_notice_of_a_fetch_makes_the_sheet_taller_and_the_body_keeps_520_px() {
     );
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
-    // With the section open, the form is longer than the body before and after the fetch.
     open_more(&view, vcx);
     let before = bounds(vcx, "edit-sheet");
     let body = bounds(vcx, "edit-body");
@@ -601,11 +565,6 @@ fn the_notice_of_a_fetch_makes_the_sheet_taller_and_the_body_keeps_520_px() {
     );
 }
 
-/// A row of the identifiers (`.idr`) has the 20 px line of `.win`: the row sets only
-/// `font-size: 12.5px`. With its padding of 7 px and its top rule, a row is 35 px high,
-/// and the last row has a bottom rule too (`HealthEditDetails.dc.html`: rules 35 px apart
-/// before "More details"). In the Linux captures of 2026-12-02 the rows had the 17 px line
-/// of `.sm` and were 32 px high.
 #[test]
 fn an_identifier_row_has_the_line_of_the_window() {
     let mut cx = TestAppContext::single();
@@ -649,11 +608,6 @@ fn set_new_cover(
     settle(vcx);
 }
 
-/// A fetched cover shows its sizes under the line of the new cover: the column keeps its
-/// gap of 12 px, and the line and the sizes stand 2 px apart (`CoversFetch.dc.html`,
-/// `CoversFetchSmaller.dc.html`). Another new cover has only the line, and the column has
-/// a gap of 10 px (`EditDetailsFetched.dc.html`). In the Linux captures of 2026-12-02 the
-/// column of a fetched cover had the gap of 10 px, and "Identifiers" stood 9 px high.
 #[test]
 fn the_column_of_a_fetched_cover_keeps_its_gap_of_12_px() {
     let mut cx = TestAppContext::single();
@@ -682,9 +636,6 @@ fn the_column_of_a_fetched_cover_keeps_its_gap_of_12_px() {
     );
 }
 
-/// `EditDetails.dc.html`: the line "Was … Undo" of a changed field shows at the right of
-/// the label line of the field, so a change moves no field under it. Before, the line
-/// came under the field at the first key, and the fields below jumped down by a line.
 #[test]
 fn a_change_moves_no_field_and_its_was_line_is_on_the_label_line() {
     use ryn_api::edit_form::EditField;
@@ -720,7 +671,6 @@ fn a_change_moves_no_field_and_its_was_line_is_on_the_label_line() {
     assert_eq!(f(was.size.height), 16., "one line: {was:?}");
 }
 
-/// The sheet Edit details of Middlemarch, with the tree for screen readers.
 fn open_sheet_from_page(
     cx: &mut TestAppContext,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -730,8 +680,6 @@ fn open_sheet_from_page(
     (view, vcx)
 }
 
-/// ⌘E in the reader closes the reader and opens Edit details of the book: the Voices dialog
-/// of the reader sends the reader there. The page says that the reader closed.
 #[test]
 fn the_edit_key_in_the_reader_opens_edit_details_and_says_that_the_reader_closed() {
     let mut cx = TestAppContext::single();
@@ -773,8 +721,6 @@ fn the_edit_key_in_the_reader_opens_edit_details_and_says_that_the_reader_closed
     );
 }
 
-/// The same for ⌘E on a book of the library: Escape in Edit details gives the focus
-/// straight back to the book.
 #[test]
 fn escape_in_edit_details_of_a_book_of_the_library_never_gives_the_focus_to_the_page() {
     let mut cx = TestAppContext::single();
@@ -805,7 +751,6 @@ fn escape_in_edit_details_of_a_book_of_the_library_never_gives_the_focus_to_the_
     );
 }
 
-/// The field of an identifier says that it holds an identifier, not only its scheme.
 #[test]
 fn the_field_of_an_identifier_says_that_it_is_an_identifier() {
     let mut cx = TestAppContext::single();
@@ -819,8 +764,6 @@ fn the_field_of_an_identifier_says_that_it_is_an_identifier() {
     assert!(fields.iter().any(|f| f == "Identifier, ISBN"), "{fields:?}");
 }
 
-/// Return in Add author adds the name and does not save, and the field says so. The dialog
-/// says that the cover column comes after Save.
 #[test]
 fn the_fields_of_the_lists_and_the_dialog_say_what_return_does() {
     let mut cx = TestAppContext::single();
@@ -843,14 +786,10 @@ fn the_fields_of_the_lists_and_the_dialog_say_what_return_does() {
         .expect("the dialog");
     let hint = dialog.description().unwrap_or_default();
     assert!(!hint.contains("Save is the last button"), "{hint:?}");
-    // The fields of the lists say their own rule (edit-add-name-hint), so the dialog does
-    // not repeat it.
     assert!(!hint.contains("Add author"), "{hint:?}");
     assert!(hint.contains("cover"), "{hint:?}");
 }
 
-/// Tab out of Add author with a typed name puts the name into the list, and the name is
-/// said.
 #[test]
 fn tab_out_of_add_author_adds_the_typed_name() {
     let mut cx = TestAppContext::single();
@@ -890,7 +829,6 @@ fn open_middlemarch_library(
     (view, vcx)
 }
 
-/// The sheet of Middlemarch, with the tree for screen readers.
 fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut VisualTestContext) {
     let (view, vcx) = open_middlemarch_library(cx);
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
@@ -900,8 +838,6 @@ fn open_sheet(cx: &mut TestAppContext) -> (gpui::Entity<LibraryWindow>, &mut Vis
     (view, vcx)
 }
 
-/// Presses `key` until the focused node passes `wanted`, at most `most` times. False if
-/// it never does.
 fn key_until(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -917,7 +853,6 @@ fn key_until(
     focused(vcx).is_some_and(|(r, n)| wanted(r, &n))
 }
 
-/// The dialog of the sheet.
 fn dialog_of_sheet_ref(nodes: &HashMap<NodeId, Node>) -> (NodeId, &Node) {
     nodes
         .iter()
@@ -926,7 +861,6 @@ fn dialog_of_sheet_ref(nodes: &HashMap<NodeId, Node>) -> (NodeId, &Node) {
         .expect("the sheet is a dialog")
 }
 
-/// The nodes of `role` in the dialog, with their names.
 fn in_dialog(nodes: &HashMap<NodeId, Node>, roles: &[Role]) -> Vec<(Node, String)> {
     let (id, _) = dialog_of_sheet_ref(nodes);
     subtree(nodes, id)
@@ -937,7 +871,6 @@ fn in_dialog(nodes: &HashMap<NodeId, Node>, roles: &[Role]) -> Vec<(Node, String
         .collect()
 }
 
-/// The sheet opens with the focus on Title, not on the ISBN of the cover column.
 #[test]
 fn the_sheet_opens_with_the_focus_on_the_title() {
     let mut cx = TestAppContext::single();
@@ -949,8 +882,6 @@ fn the_sheet_opens_with_the_focus_on_the_title() {
     );
 }
 
-/// Each field says its label and its note, not its placeholder ("None", "–"). Otherwise
-/// Series, Number in series, Publisher, and Published sound the same.
 #[test]
 fn each_field_says_its_label_and_not_its_placeholder() {
     let mut cx = TestAppContext::single();
@@ -964,7 +895,6 @@ fn each_field_says_its_label_and_not_its_placeholder() {
     for label in [
         "Title",
         "Series",
-        // An empty number says what a save makes of it.
         "Number in series (1 if you leave it empty)",
         "Publisher",
         "Published",
@@ -972,7 +902,6 @@ fn each_field_says_its_label_and_not_its_placeholder() {
         "Description",
         "Identifier, ISBN",
         "Add author",
-        // The book has a genre: the field shows no placeholder, and was a silent tab stop.
         "Add genre",
         "Add tag",
     ] {
@@ -984,17 +913,12 @@ fn each_field_says_its_label_and_not_its_placeholder() {
     );
 }
 
-/// The dialog says its title and its book, and the controls say the labels and the notes of
-/// the fields. Otherwise Orca reads each loose text of three words or more as the dialog
-/// opens ("Number in series Made from the cover From the word count …").
 #[test]
 fn the_dialog_says_its_title_and_its_book_and_no_loose_texts() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_sheet(&mut cx);
     let nodes = tree(vcx);
     let (id, node) = dialog_of_sheet_ref(&nodes);
-    // The name says the book. The description says where Save is, what Return does in the
-    // fields that add a name, and where Tab goes after Save.
     assert_eq!(
         node.label(),
         Some("Edit details of Middlemarch, by George Eliot")
@@ -1003,7 +927,7 @@ fn the_dialog_says_its_title_and_its_book_and_no_loose_texts() {
         node.description(),
         Some(ryn_text::text!("edit-dialog-keys"))
     );
-    // The text of a field is the field's own (on macOS a line of a field is a label).
+    // On macOS a line of a field is a label: it is the field's own text.
     let in_fields: Vec<NodeId> = subtree(&nodes, id)
         .iter()
         .filter(|c| {
@@ -1045,9 +969,6 @@ fn an_undo_says_its_field_and_what_it_takes_back() {
     assert_eq!(node.description(), Some("Was Middlemarch"));
 }
 
-/// The button of an author chip says that it removes the author ("Unknown push button"
-/// alone says nothing of it). The removal is spoken, and the focus does not fall with the
-/// button.
 #[test]
 fn the_button_of_a_name_says_that_it_removes_it_and_the_removal_is_spoken() {
     let mut cx = TestAppContext::single();
@@ -1076,7 +997,6 @@ fn the_button_of_a_name_says_that_it_removes_it_and_the_removal_is_spoken() {
     );
 }
 
-/// An author or a tag added with Return is spoken: the chip itself shows without a word.
 #[test]
 fn a_name_added_to_a_list_is_spoken() {
     let mut cx = TestAppContext::single();
@@ -1100,7 +1020,6 @@ fn a_name_added_to_a_list_is_spoken() {
     );
 }
 
-/// A field with a menu says its label, its value, and whether its menu is open.
 #[test]
 fn a_field_with_a_menu_says_its_label_and_its_value() {
     let mut cx = TestAppContext::single();
@@ -1127,7 +1046,6 @@ fn a_field_with_a_menu_says_its_label_and_its_value() {
     );
 }
 
-/// A menu of a field opens with the focus on its chosen item, which says that it is chosen.
 #[test]
 fn a_menu_of_a_field_opens_on_its_chosen_item() {
     let mut cx = TestAppContext::single();
@@ -1153,7 +1071,6 @@ fn a_menu_of_a_field_opens_on_its_chosen_item() {
     assert_eq!(item.toggled(), Some(gpui::accesskit::Toggled::True));
 }
 
-/// The end of Fetch metadata is spoken: the notice of the sheet shows without a focus.
 #[test]
 fn the_end_of_a_fetch_is_spoken() {
     let mut cx = TestAppContext::single();
@@ -1180,7 +1097,6 @@ fn the_end_of_a_fetch_is_spoken() {
     );
 }
 
-/// After the file chooser closes, the new cover is spoken.
 #[test]
 fn a_new_cover_is_spoken_and_its_undo_says_it() {
     let mut cx = TestAppContext::single();
@@ -1196,7 +1112,6 @@ fn a_new_cover_is_spoken_and_its_undo_says_it() {
     assert_eq!(undo.0.description(), Some("No cover"));
 }
 
-/// After "Save 2 changes" (a series and its number), the message counts the same 2 changes.
 #[test]
 fn the_message_after_a_save_says_the_count_of_save() {
     let mut cx = TestAppContext::single();
@@ -1221,7 +1136,6 @@ fn the_message_after_a_save_says_the_count_of_save() {
     assert_eq!(message.as_deref(), Some("Saved 2 changes."));
 }
 
-/// Tab goes from the last field to Cancel, then to Save with its count.
 #[test]
 fn tab_reaches_cancel_and_then_save() {
     let mut cx = TestAppContext::single();
@@ -1234,8 +1148,6 @@ fn tab_reaches_cancel_and_then_save() {
     assert_eq!(focused(vcx), Some((Role::Button, "Save".to_owned())));
 }
 
-/// After Escape closes the sheet, the focus goes back to the page of the book that the
-/// sheet edits, not to the window.
 #[test]
 fn escape_gives_the_focus_back_to_the_book() {
     let mut cx = TestAppContext::single();
@@ -1245,7 +1157,6 @@ fn escape_gives_the_focus_back_to_the_book() {
         "Tab reaches Middlemarch"
     );
     press(vcx, &shortcut("cmd-e"));
-    // The page loads its book, its first action takes the focus, then the sheet opens.
     settle(vcx);
     settle(vcx);
     assert_eq!(focused(vcx), Some((Role::TextInput, "Title".to_owned())));
@@ -1272,7 +1183,6 @@ fn a_save_gives_the_focus_back_to_the_book() {
     settle(vcx);
     vcx.simulate_input(", again");
     settle(vcx);
-    // Return in a field saves, as the default button of the sheet.
     press(vcx, "enter");
     settle(vcx);
     let back = focused(vcx);
@@ -1283,8 +1193,6 @@ fn a_save_gives_the_focus_back_to_the_book() {
     );
 }
 
-/// Shift-F10 on an author chip in the sheet does not open the menu of the book behind the
-/// sheet ("menu Read privately Ctrl+Alt+R."). The sheet keeps the focus.
 #[test]
 fn the_key_of_the_menu_of_a_book_opens_nothing_behind_the_sheet() {
     let mut cx = TestAppContext::single();
@@ -1298,8 +1206,6 @@ fn the_key_of_the_menu_of_a_book_opens_nothing_behind_the_sheet() {
     assert_eq!(focused(vcx), Some((Role::TextInput, "Title".to_owned())));
 }
 
-/// The button of a name says its list and its place in it, so the first Tab after Title
-/// names the list of the authors and how many names it holds.
 #[test]
 fn the_button_of_a_name_says_its_list_and_its_place() {
     let mut cx = TestAppContext::single();
@@ -1330,10 +1236,6 @@ fn the_button_of_a_name_says_its_list_and_its_place() {
     assert_eq!(button.description(), Some("Author 1 of 2"));
 }
 
-/// When Space removes an author, the node of the focused button stays in the dialog in the
-/// frame where the focus moves. Otherwise Orca cannot compare the new focus with the old
-/// one, and it reads the window and the dialog again ("Readwyn", "Edit details dialog …")
-/// before the field of the authors.
 #[test]
 fn the_button_of_a_removed_name_stays_in_the_tree_as_the_focus_moves() {
     let mut cx = TestAppContext::single();
@@ -1366,9 +1268,6 @@ fn the_button_of_a_removed_name_stays_in_the_tree_as_the_focus_moves() {
     assert_eq!(node.label(), Some("Remove George Eliot"));
 }
 
-/// The name of the number in the series keeps its note while the reader types, because the
-/// note is true for each value. Otherwise Orca says the new name "Number in series" after
-/// the first digit.
 #[test]
 fn a_typed_number_in_the_series_keeps_its_name() {
     let mut cx = TestAppContext::single();
@@ -1393,8 +1292,6 @@ fn a_typed_number_in_the_series_keeps_its_name() {
     );
 }
 
-/// Tab goes from "Section in the 3D library" straight to "Change spine", the next control
-/// of "More details", with no silent stop between them.
 #[test]
 fn tab_goes_from_the_section_to_change_spine() {
     let mut cx = TestAppContext::single();
@@ -1416,9 +1313,6 @@ fn tab_goes_from_the_section_to_change_spine() {
     );
 }
 
-/// "More details" is a Tab stop after the description. While it is closed, its fields are
-/// not in the Tab order: Tab goes on to Cancel. Return opens it, the button says that it
-/// is expanded and keeps the focus, and Tab goes into its first field.
 #[test]
 fn tab_reaches_more_details_and_its_fields_only_while_it_is_open() {
     let mut cx = TestAppContext::single();
@@ -1453,8 +1347,6 @@ fn tab_reaches_more_details_and_its_fields_only_while_it_is_open() {
     );
 }
 
-/// A section that closes while the focus is in one of its fields gives the focus to its
-/// button: the field is no longer drawn.
 #[test]
 fn closing_more_details_gives_the_focus_from_its_field_to_its_button() {
     let mut cx = TestAppContext::single();
@@ -1474,8 +1366,6 @@ fn closing_more_details_gives_the_focus_from_its_field_to_its_button() {
     assert_eq!(focused_node(vcx).and_then(|n| n.is_expanded()), Some(false));
 }
 
-/// While "More details" is closed, its button counts the changes of its fields, on the
-/// screen ("More details · 1 change") and for a screen reader ("More details, 1 change").
 #[test]
 fn closed_more_details_says_the_changes_of_its_fields() {
     let mut cx = TestAppContext::single();
@@ -1499,9 +1389,6 @@ fn closed_more_details_says_the_changes_of_its_fields() {
     assert_eq!(button.is_expanded(), Some(true));
 }
 
-/// An empty field says no placeholder that stands for "no value" ("None", "–", "No
-/// description"): "Series entry None." sounds like a field that holds the word "None". A
-/// placeholder that says what to type stays.
 #[test]
 fn an_empty_field_says_no_placeholder_of_no_value() {
     let mut cx = TestAppContext::single();
@@ -1523,9 +1410,6 @@ fn an_empty_field_says_no_placeholder_of_no_value() {
     assert!(placeholders.contains(&"Add tag"), "{placeholders:?}");
 }
 
-/// Each menu of the sheet says the field or the button that opens it, not the heading of
-/// its first part: "Fetch a cover menu" sounds like a menu of downloads only, and "Natural
-/// menu" names no Voice menu.
 #[test]
 fn each_menu_of_the_sheet_says_its_field_or_its_button() {
     let mut cx = TestAppContext::single();
@@ -1553,7 +1437,6 @@ fn each_menu_of_the_sheet_says_its_field_or_its_button() {
     }
 }
 
-/// When a save gives a series without a number the number 1, the message says that number.
 #[test]
 fn the_message_after_a_save_says_the_number_that_the_series_gets() {
     let mut cx = TestAppContext::single();
@@ -1572,9 +1455,6 @@ fn the_message_after_a_save_says_the_number_that_the_series_gets() {
     );
 }
 
-/// The text of the chip of an author is no text of its own for a screen reader: the button
-/// of the chip says the name ("Remove Thoreau, Henry David"). Orca reads a loose text of
-/// three words or more in place of the description of a dialog.
 #[test]
 fn the_text_of_a_chip_is_not_a_loose_text_of_the_dialog() {
     let mut cx = TestAppContext::single();
@@ -1605,15 +1485,12 @@ fn the_text_of_a_chip_is_not_a_loose_text_of_the_dialog() {
     );
 }
 
-/// The menu of a book offers "Edit details… ⌘E", but ⌘E on a book of the library did
-/// nothing: it opens the sheet of that book.
 #[test]
 fn command_e_on_a_book_of_the_library_edits_it() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_victorian_library(&mut cx);
     assert!(tab_to(vcx, "Middlemarch", 60));
     press(vcx, &shortcut("cmd-e"));
-    // The page loads its book, its first action takes the focus, then the sheet opens.
     settle(vcx);
     settle(vcx);
     let nodes = tree(vcx);
@@ -1623,8 +1500,6 @@ fn command_e_on_a_book_of_the_library_edits_it() {
     );
 }
 
-/// The description of Edit details does not say the rule of Return in Add author, Add
-/// genre, and Add tag: each of these fields says it as it takes the focus.
 #[test]
 fn the_dialog_leaves_the_rule_of_the_add_fields_to_the_fields() {
     let mut cx = TestAppContext::single();

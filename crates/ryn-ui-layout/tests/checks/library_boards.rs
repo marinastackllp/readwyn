@@ -1,7 +1,3 @@
-//! The library boards around the grid: the welcome of an empty library, the search
-//! results, the import sheet and its progress, the toast with "Dismiss", the library of
-//! an away device, and the sections of the status card.
-
 use crate::common;
 
 use common::*;
@@ -55,13 +51,10 @@ fn an_empty_library_shows_the_welcome_column_in_the_middle_of_the_page() {
     );
     let welcome = bounds(vcx, "welcome");
     assert_eq!(f(welcome.size.width), 560., "{welcome:?}");
-    // The page is the window less the 236 px sidebar.
     let middle = 236. + (1280. - 236.) / 2.;
     let centre = f(welcome.left()) + f(welcome.size.width) / 2.;
     assert!((centre - middle).abs() < 1., "{welcome:?}");
     assert!(vcx.debug_bounds("welcome-add").is_some());
-    // The welcome column replaces the controls of the library. (The bounds of the sort
-    // button can stay from a frame before the window got its size.)
     assert!(view.read_with(vcx, |v, _| v.state.shows_welcome()));
 }
 
@@ -111,8 +104,6 @@ fn an_import_shows_its_notice_its_empty_tiles_and_its_section() {
     assert!(f(notice.left()) >= 236., "{notice:?}");
     assert!(f(section.right()) <= 236., "{section:?}");
     assert!(vcx.debug_bounds("placeholder-tile").is_some());
-    // `ImportProgress.dc.html`: the title bars of the two empty tiles are 70 % and 60 % of
-    // the tile. In the seventh check both were 65 %.
     let tile = f(bounds(vcx, "placeholder-tile").size.width);
     let first = bounds(vcx, "placeholder-bar 0");
     let second = bounds(vcx, "placeholder-bar 1");
@@ -174,8 +165,6 @@ fn an_away_device_shows_all_or_the_books_offline() {
     assert!(vcx.debug_bounds("offline-tabs").is_some());
     let waiting = bounds(vcx, "waiting-section");
     assert!(f(waiting.right()) <= 236., "{waiting:?}");
-    // `.tile.away`: the ground of the page lies over the whole tile, also over the shadow of
-    // its cover (2026-12-22: each layer faded alone, and the covers looked dirty).
     let tile = bounds(vcx, "tile 1");
     let wash = bounds(vcx, "away-wash");
     assert!(wash.size.width >= tile.size.width, "{wash:?} over {tile:?}");
@@ -185,9 +174,6 @@ fn an_away_device_shows_all_or_the_books_offline() {
     );
 }
 
-/// `LibraryOffline.dc.html`: the notice keeps `.notice { align-items: flex-start }`, so
-/// "Try again" stands at the top of the notice, 12 px in and under its 1 px edge, not in
-/// the middle of its two lines.
 #[test]
 fn try_again_stands_at_the_top_of_the_notice_of_an_away_library() {
     let mut cx = TestAppContext::single();
@@ -219,8 +205,6 @@ fn try_again_stands_at_the_top_of_the_notice_of_an_away_library() {
     );
 }
 
-/// The book screen of a kept book opens while the other Mac cannot be reached, and
-/// no error toast shows: the banner of the library already says it.
 #[test]
 fn a_kept_book_opens_offline_without_an_error() {
     let mut cx = TestAppContext::single();
@@ -304,9 +288,6 @@ fn strips() -> Fake {
     ])
 }
 
-/// `LibraryShapes.dc.html`, `.sbar`: the strip is 4 px high, in a row of 12 px that
-/// lies 10 px under the cover. A book without a status has a strip as wide as the tile,
-/// and the titles of a row align.
 #[test]
 fn every_book_of_the_grid_has_a_strip_and_the_titles_of_a_row_align() {
     let mut cx = TestAppContext::single();
@@ -328,7 +309,6 @@ fn every_book_of_the_grid_has_a_strip_and_the_titles_of_a_row_align() {
         );
         assert_eq!(f(strip.size.height), 4., "{id}: {strip:?}");
         assert_eq!(strip.left(), tile.left(), "{id}: {strip:?}");
-        // The strip is centred in the row of 12 px, 10 px under the cover.
         assert_eq!(
             f(title.top()),
             f(strip.bottom()) + 4. + 10.,
@@ -340,9 +320,6 @@ fn every_book_of_the_grid_has_a_strip_and_the_titles_of_a_row_align() {
     assert_eq!(strip.size.width, tile.size.width, "{strip:?}");
 }
 
-/// `LibraryShapes.dc.html`: every user sees the shape of the reading status at the right
-/// end of the strip, 6 px after it, also with "Shapes, not only colours" off. A book
-/// without a status has no shape.
 #[test]
 fn a_book_with_a_status_shows_its_shape_after_the_strip_without_the_choice() {
     let mut cx = TestAppContext::single();
@@ -355,17 +332,12 @@ fn a_book_with_a_status_shows_its_shape_after_the_strip_without_the_choice() {
         let strip = bounds(vcx, strip);
         let shape = bounds(vcx, shape);
         assert_eq!(f(shape.size.width), 12., "{id}: {shape:?}");
-        // Within 1 px: the width of a column has a half pixel.
         let gap = f(shape.left()) - f(strip.right());
         assert!((gap - 6.).abs() <= 1., "{id}: {shape:?} after {strip:?}");
     }
     assert!(vcx.debug_bounds("tile-shape 6").is_none());
 }
 
-/// `LibrarySelect.dc.html`: a tile is an item of a grid, so it stretches to the height of
-/// its row, and the wash of a picked tile ends where the tallest tile of the row ends. In
-/// the seventh check the wash of "Piranesi" stopped 17 px over the end of the row of
-/// "Tomorrow, and Tomorrow, and Tomorrow".
 #[test]
 fn each_tile_of_a_row_is_as_high_as_the_row() {
     let mut cx = TestAppContext::single();
@@ -402,13 +374,11 @@ fn the_fill_of_a_strip_follows_the_progress_and_is_a_stub_without_it() {
     assert!((half - track / 2.).abs() <= 1., "{half} of {track}");
     assert_eq!(width(vcx, "tile-strip-fill 2"), 8.);
     assert_eq!(width(vcx, "tile-strip-fill 3"), 8.);
-    // Read has no percent after its shape, so its strip is longer than that of Reading.
     let track = f(bounds(vcx, "tile-strip 5").size.width);
     let full = width(vcx, "tile-strip-fill 5");
     assert!((full - track).abs() <= 1., "{full} of {track}");
 }
 
-/// `.tile .bar.next i`: an 8 px dot, centred on the track, at its left end.
 #[test]
 fn next_up_is_a_dot_at_the_start_of_the_track() {
     let mut cx = TestAppContext::single();
@@ -442,8 +412,6 @@ fn the_setting_for_progress_under_covers_takes_the_strip_away() {
     assert!(vcx.debug_bounds("tile-strip 6").is_none());
 }
 
-/// `LibrarySearch.dc.html`: during a search, the line "2 books match …" takes the place of
-/// the row of controls with its own height (17 px), and the grid starts 16 px under it.
 #[test]
 fn the_grid_starts_16_px_under_the_line_of_a_search() {
     let mut cx = TestAppContext::single();
@@ -465,8 +433,6 @@ fn the_grid_starts_16_px_under_the_line_of_a_search() {
     );
 }
 
-/// `LibrarySearch.dc.html`, `.rr`: a result is 52 px high: 6 px in at the top and the
-/// bottom, the title and the line under it on 20 px each.
 #[test]
 fn a_result_of_the_search_is_52_px_high() {
     let mut cx = TestAppContext::single();
@@ -489,8 +455,6 @@ fn a_result_of_the_search_is_52_px_high() {
 
 #[test]
 fn what_comes_over_has_two_columns_with_a_gap_of_20_px() {
-    // `.keep`: `repeat(2, minmax(0, 1fr))` with a 20 px gap (`Import.dc.html`). The body of
-    // the 600 px sheet has 24 px of padding at each side: 552 px, so each column is 266 px.
     let mut cx = TestAppContext::single();
     let (view, vcx) = open(&mut cx, books(), Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, _, cx| v.import_calibre(None, cx));

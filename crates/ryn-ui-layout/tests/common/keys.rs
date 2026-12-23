@@ -1,5 +1,3 @@
-//! Key presses that move the focus until it reaches a node.
-
 use super::*;
 use gpui::Keystroke;
 use gpui::accesskit::{NodeId, Role};
@@ -11,9 +9,8 @@ pub fn click_on(vcx: &mut VisualTestContext, name: &'static str) {
     settle(vcx);
 }
 
-/// A double click at `at` whose first click ends its work, and draws again, before the
-/// second one comes. The pointer moves by one pixel between the two, as the mouse of a
-/// person does: only a move puts the pointer over a row that comes under it.
+/// The pointer moves by one pixel between the clicks: only a move puts it over a row that comes
+/// under it.
 pub fn double_click_at(vcx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     let (button, modifiers) = (gpui::MouseButton::Left, gpui::Modifiers::none());
     vcx.simulate_mouse_move(at, None, modifiers);
@@ -39,16 +36,12 @@ pub fn double_click_at(vcx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     }
 }
 
-/// Presses `key` in one frame: the key, and the draw at the end of its update. No task
-/// and no timer runs.
 pub fn key_in_one_frame(vcx: &mut VisualTestContext, key: &str) {
     vcx.update(|window, cx| {
         window.dispatch_keystroke(Keystroke::parse(key).expect("a key"), cx);
     });
 }
 
-/// Presses `key` until the focus is on a node whose name starts with `start`. False if
-/// `most` presses do not reach it.
 pub fn key_to(vcx: &mut VisualTestContext, key: &str, start: &str, most: usize) -> bool {
     for _ in 0..most {
         if focused(vcx).is_some_and(|(_, n)| n.starts_with(start)) {
@@ -59,8 +52,6 @@ pub fn key_to(vcx: &mut VisualTestContext, key: &str, start: &str, most: usize) 
     focused(vcx).is_some_and(|(_, n)| n.starts_with(start))
 }
 
-/// Presses `key` until the focused node answers `want`. False if `most` presses do not
-/// reach it.
 pub fn move_to(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -76,13 +67,11 @@ pub fn move_to(
     focused(vcx).is_some_and(|(role, name)| want(role, &name))
 }
 
-/// Presses `key` and draws again.
 pub fn press(vcx: &mut VisualTestContext, key: &str) {
     vcx.simulate_keystrokes(key);
     settle(vcx);
 }
 
-/// Return on the place `place` of the sidebar, reached with Shift-Tab from the search.
 pub fn press_place(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, place: &str) {
     assert!(
         move_to(vcx, "shift-tab", 80, |role, n| role == Role::Button
@@ -97,8 +86,6 @@ pub fn press_place(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, pl
     assert_ne!(screen, Screen::Library, "{place} shows its screen");
 }
 
-/// Presses `key` up to `times` times, until the focused node has `role` and a name that
-/// starts with `start`.
 pub fn press_to(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -115,8 +102,6 @@ pub fn press_to(
     false
 }
 
-/// Presses `key` until the focus is on a node of `role` whose name starts with `start`, at
-/// most `most` times. It returns true if the focus got there.
 pub fn press_to_node(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -135,7 +120,6 @@ pub fn press_to_node(
     false
 }
 
-/// Presses `key` until the focused node is one that `want` takes, at most `most` times.
 pub fn press_until(
     vcx: &mut VisualTestContext,
     key: &str,
@@ -151,10 +135,8 @@ pub fn press_until(
     false
 }
 
-/// The stops that Tab reaches from the focus now, until the first stop comes back: their
-/// role and their name. At most `most` presses. The walk ends on the node of the first
-/// stop, not on its name: two stops can have one name (Close of the panel Contents and
-/// Close of the caption buttons of Windows).
+/// The walk ends on the node of the first stop, not on its name: on Windows, Close of the panel
+/// Contents and Close of the caption buttons have one name.
 pub fn tab_stops(vcx: &mut VisualTestContext, most: usize) -> Vec<(Role, String)> {
     let mut first: Option<NodeId> = None;
     let mut stops: Vec<(Role, String)> = Vec::new();
@@ -175,8 +157,6 @@ pub fn tab_stops(vcx: &mut VisualTestContext, most: usize) -> Vec<(Role, String)
     stops
 }
 
-/// Presses Tab until the focus is on a node whose name starts with `start`. False if
-/// `most` presses do not reach it.
 pub fn tab_to(vcx: &mut VisualTestContext, start: &str, most: usize) -> bool {
     for _ in 0..most {
         if focused(vcx).is_some_and(|(_, n)| n.starts_with(start)) {
@@ -187,7 +167,6 @@ pub fn tab_to(vcx: &mut VisualTestContext, start: &str, most: usize) -> bool {
     focused(vcx).is_some_and(|(_, n)| n.starts_with(start))
 }
 
-/// Tab reaches the row of the highlight that starts with `start`.
 pub fn tab_to_highlight(vcx: &mut VisualTestContext, start: &str) {
     assert!(
         press_until(vcx, "tab", 80, |r, n| r == Role::ListItem
@@ -196,8 +175,6 @@ pub fn tab_to_highlight(vcx: &mut VisualTestContext, start: &str) {
     );
 }
 
-/// Presses Tab until the focus is on a node named `name`. False if `most` presses do not
-/// reach it.
 pub fn tab_to_named(vcx: &mut VisualTestContext, name: &str, most: usize) -> bool {
     for _ in 0..most {
         if focused(vcx).is_some_and(|(_, n)| n == name) {
@@ -208,8 +185,6 @@ pub fn tab_to_named(vcx: &mut VisualTestContext, name: &str, most: usize) -> boo
     false
 }
 
-/// Presses Tab until the focus is on `wanted`, at most `most` times. It returns true if
-/// the focus got there.
 pub fn tab_to_node(vcx: &mut VisualTestContext, wanted: (Role, &str), most: usize) -> bool {
     for _ in 0..most {
         press(vcx, "tab");
@@ -220,7 +195,6 @@ pub fn tab_to_node(vcx: &mut VisualTestContext, wanted: (Role, &str), most: usiz
     false
 }
 
-/// Presses Tab until the focus is on one of `wanted`, at most 40 times.
 pub fn tab_to_one_of(vcx: &mut VisualTestContext, role: Role, wanted: &[&str]) -> Option<String> {
     for _ in 0..40 {
         press(vcx, "tab");
@@ -234,8 +208,6 @@ pub fn tab_to_one_of(vcx: &mut VisualTestContext, role: Role, wanted: &[&str]) -
     None
 }
 
-/// Presses Tab until the focus is on a control of `role` with the name `wanted`, at most
-/// 40 times.
 pub fn tab_to_role_named(vcx: &mut VisualTestContext, role: Role, wanted: &str) -> bool {
     for _ in 0..40 {
         press(vcx, "tab");
@@ -246,8 +218,6 @@ pub fn tab_to_role_named(vcx: &mut VisualTestContext, role: Role, wanted: &str) 
     false
 }
 
-/// Presses Tab until the focused node is one that `want` takes, at most `most` times.
-/// Returns false if no press reached one.
 pub fn tab_until(
     vcx: &mut VisualTestContext,
     most: usize,

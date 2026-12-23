@@ -1,10 +1,3 @@
-//! EPUB merge and split: the "…" menu of the selection bar, the merge sheet, "Split into
-//! books…" in the "…" menu of the book screen, and the split sheet
-//! (`EpubMergeBar.dc.html`, `EpubMerge.dc.html`, `EpubSplitMenu.dc.html`,
-//! `EpubSplit.dc.html`).
-//!
-//! A screen reader on the chips of the merge sheet.
-
 use crate::common;
 
 use common::*;
@@ -45,7 +38,6 @@ fn the_merge_sheet_sends_the_books_in_the_order_of_the_sheet() {
         v.close_menu(cx);
         v.merge_now(cx);
     });
-    // Debug bounds can stay from an earlier frame: the view state proves that it closed.
     view.read_with(vcx, |v, _| assert!(v.merge_form().is_none()));
     let sent = merges.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
@@ -56,9 +48,6 @@ fn the_merge_sheet_sends_the_books_in_the_order_of_the_sheet() {
     assert!(!sent[0].remove_books);
 }
 
-/// "Fetch missing details…" is the second item of the "…" menu of the selection bar
-/// (`LibrarySelectFetch.dc.html`). It runs "Fetch missing details" on the selected books,
-/// and the run is the run of the notice and the review of "Fetch missing details".
 #[test]
 fn fetch_missing_details_of_the_selection_bar_sends_the_selected_books() {
     let mut cx = TestAppContext::single();
@@ -146,7 +135,6 @@ fn the_split_sheet_checks_the_books_and_sends_their_titles() {
     view.read_with(vcx, |v, _| {
         let form = v.split_form().expect("the sheet is open");
         assert_eq!(form.heading, "Book 1 · Anon");
-        // The Prelude has no entries under it: it is not checked.
         assert_eq!(form.checked_entries(), [1, 3]);
     });
     update(&view, vcx, |v, _, cx| {
@@ -167,9 +155,6 @@ fn the_split_sheet_checks_the_books_and_sends_their_titles() {
     assert!(!sent[0].remove_book);
 }
 
-/// The menus of the selection bar end 8 px over the bar (`.selbar .menu{bottom:52px}`
-/// over a bar 44 px high, `EpubMergeBar.dc.html`, `LibrarySelect.dc.html`), and the
-/// "…" menu starts at the left edge of "…".
 #[test]
 fn the_menus_of_the_selection_bar_end_8_px_over_the_bar() {
     let mut cx = TestAppContext::single();
@@ -210,17 +195,12 @@ fn the_menus_of_the_selection_bar_end_8_px_over_the_bar() {
     });
     settle(vcx);
     let open = bounds(vcx, "selection-more-menu");
-    // A menu wider than its room at the right of "…" (its widest item; the text of these
-    // tests is wider than Geist) moves left and keeps the margin of the window.
     assert!(
         f(open.left()) == f(more.left()) || f(open.right()) >= 1280. - 8. - 0.5,
         "{open:?} at {more:?}"
     );
 }
 
-/// The counts of the split rows have tabular figures (`.ct.tnum`, `EpubSplit.dc.html`):
-/// "Book 1 · ~111 pages" and "Book 2 · ~100 pages" are as wide as each other, so the
-/// title fields of the rows end at one x.
 #[test]
 fn the_counts_of_the_split_rows_have_one_width() {
     let mut cx = TestAppContext::single();
@@ -232,7 +212,6 @@ fn the_counts_of_the_split_rows_have_one_width() {
         splittable: true,
         front_page: false,
     };
-    // Each book has an entry under it, so the sheet checks both.
     fake.outline = Some(SplitOutline {
         entries: vec![
             e("Book One", 0, 0),
@@ -253,9 +232,6 @@ fn the_counts_of_the_split_rows_have_one_width() {
     assert_eq!(f(one.size.width), f(two.size.width), "{one:?} and {two:?}");
 }
 
-/// `EpubSplit.dc.html`: the title field of a checked row is 32 px high. The board sets
-/// `.toc .r .inp { height: 28px }`, but `.inp { min-height: 32px }` of `quire.css` wins.
-/// Before, the app drew the field 28 px high.
 #[test]
 fn the_title_field_of_a_checked_split_row_is_32_px_high() {
     let mut cx = TestAppContext::single();
@@ -269,8 +245,6 @@ fn the_title_field_of_a_checked_split_row_is_32_px_high() {
     assert_eq!(f(field.size.height), 32., "{field:?}");
 }
 
-/// The chips of the merge sheet: the text of a chip with a remove button is no loose text
-/// of the dialog.
 #[test]
 fn a_chip_of_the_merge_sheet_says_its_name_once_on_its_button() {
     let mut cx = TestAppContext::single();

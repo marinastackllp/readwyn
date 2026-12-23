@@ -1,9 +1,3 @@
-//! The alert of a quit while an import from calibre runs in the app
-//! (`quit_while_importing.rs`), over the views that fill the window: a book, a comic, the
-//! 3D library, and the story of year in review. There Quit ended the app at once, in the
-//! middle of the import, and the next start removed the new library. The close of the
-//! window did nothing, and showed nothing.
-
 use crate::common;
 
 use common::*;
@@ -16,7 +10,6 @@ use crate::quit_while_importing::{alert_open, importing, open_with_jobs};
 
 type Opened<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
 
-/// The window over `fake` while an import runs.
 fn open_importing(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
     let (view, vcx, jobs) = open_with_jobs(cx, fake);
     importing(&view, vcx, &jobs);
@@ -84,7 +77,6 @@ fn story_shows(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> boo
     view.read_with(vcx, |v, _| v.state.stats.story.is_some())
 }
 
-/// The alert shows, and its default button has the focus and keeps it in the next frames.
 fn asks(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     assert!(alert_open(view, vcx), "the quit did not ask");
     for _ in 0..3 {
@@ -97,8 +89,6 @@ fn asks(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     }
 }
 
-/// Quit asks over the view, and Escape gives the view and its control back. The close of
-/// the window asks in the same way.
 fn quit_and_close_ask(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     let before = focused(vcx);
     vcx.dispatch_action(ryn_ui::Quit);
@@ -148,7 +138,6 @@ fn a_quit_asks_over_the_story() {
     assert!(story_shows(&view, vcx), "the story stays open");
 }
 
-/// The mouse look of the 3D library hides the pointer: the alert frees it.
 #[test]
 fn a_quit_asks_over_the_3d_library_and_frees_the_pointer() {
     let mut cx = TestAppContext::single();
@@ -171,7 +160,6 @@ fn a_quit_asks_over_the_3d_library_and_frees_the_pointer() {
     );
 }
 
-/// "Stop and Quit" waits for the import: the window over a book says so meanwhile.
 #[test]
 fn the_wait_of_stop_and_quit_shows_over_a_book() {
     let mut cx = TestAppContext::single();

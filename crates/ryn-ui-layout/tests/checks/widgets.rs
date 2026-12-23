@@ -1,6 +1,3 @@
-//! Widgets that many screens share: the tabs, the focus when it falls to the window, the
-//! name of the screen while a sheet comes and goes, and the remove alert.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -11,7 +8,6 @@ use gpui::{Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::window::Menu;
 
-/// The id of the status that names the screen ("Library"), if it is in the tree.
 fn screen_status(vcx: &mut VisualTestContext) -> Option<NodeId> {
     tree(vcx)
         .into_iter()
@@ -19,8 +15,6 @@ fn screen_status(vcx: &mut VisualTestContext) -> Option<NodeId> {
         .map(|(id, _)| id)
 }
 
-/// A tab has its words as its name, and its texts are no nodes of their own: otherwise flat
-/// review reads each tab twice ("All 21 All 21").
 #[test]
 fn a_tab_says_its_words_once() {
     let mut cx = TestAppContext::single();
@@ -49,9 +43,6 @@ fn a_tab_says_its_words_once() {
     }
 }
 
-/// A focus that falls to the window alone goes to the search of the library, for example
-/// after a sheet or a menu closes. Orca says only "Readwyn frame" for the window, and a key
-/// without a focused control reaches only the root of the window.
 #[test]
 fn a_focus_that_falls_to_the_window_goes_to_the_search() {
     let mut cx = TestAppContext::single();
@@ -63,10 +54,6 @@ fn a_focus_that_falls_to_the_window_goes_to_the_search() {
     assert!(on_a_field(vcx), "{:?}", focused(vcx));
 }
 
-/// The status with the name of the screen keeps its node while the screen stays, also when
-/// a sheet or a menu comes or goes and while the reader types in the search. A screen
-/// reader says a status that appears: with the id of its place under the window, the status
-/// got a new id from each node before it, and Orca said "Library" again.
 #[test]
 fn the_name_of_the_screen_keeps_its_node_while_a_sheet_comes_and_goes() {
     let mut cx = TestAppContext::single();
@@ -87,9 +74,6 @@ fn the_name_of_the_screen_keeps_its_node_while_a_sheet_comes_and_goes() {
     assert_eq!(screen_status(vcx), Some(before), "after the sheet closed");
 }
 
-/// The focus goes from the menu straight into the alert of "Remove from library…", on its
-/// first button. If the first frame gives the focus to the layer of the alert, a node
-/// without a name, Orca says only "Remove book push button" and not the question.
 #[test]
 fn the_remove_alert_takes_the_focus_in_one_move() {
     let mut cx = TestAppContext::single();
@@ -125,7 +109,6 @@ fn the_remove_alert_takes_the_focus_in_one_move() {
     );
 }
 
-/// The nodes above `id`, the nearest first.
 fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     let mut parent_of = HashMap::new();
     for (parent, node) in nodes {
@@ -142,9 +125,6 @@ fn ancestors(nodes: &HashMap<NodeId, Node>, id: NodeId) -> Vec<NodeId> {
     out
 }
 
-/// Orca says the name and the description of a dialog as the focus goes into it, and
-/// nothing of an alert. So the alert of "Remove from library…" is a modal dialog with its
-/// question as its name and its text as its description.
 #[test]
 fn the_remove_alert_says_its_question_as_the_focus_goes_into_it() {
     let mut cx = TestAppContext::single();

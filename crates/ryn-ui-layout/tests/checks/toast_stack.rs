@@ -1,6 +1,3 @@
-//! The toast stack: a held toast shows over the message toast, its change goes when the
-//! toast ends, and Undo keeps it from the backend (`LibraryToastStack.dc.html`).
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};
@@ -12,8 +9,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// What the closures of the held toasts did, in order: "run one", "done one true",
-/// "undo one".
 type Log = Arc<Mutex<Vec<String>>>;
 
 fn window(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
@@ -24,7 +19,6 @@ fn window(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestCon
     open(cx, fake, Appearance::default(), 1280., 800.)
 }
 
-/// Holds a change named `name` whose run gives `result`, and logs each closure.
 fn hold_with(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -74,8 +68,6 @@ fn held_count(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> usiz
     view.read_with(vcx, |v, _| v.state.notices.held.toasts().len())
 }
 
-/// A held toast shows over the message toast, 8 px apart. The message toast stays at its
-/// spot, and a newer message does not hide the held toast.
 #[test]
 fn a_held_toast_shows_over_the_message_toast() {
     let mut cx = TestAppContext::single();
@@ -98,7 +90,6 @@ fn a_held_toast_shows_over_the_message_toast() {
     let text = bounds(vcx, "held-toast-text 0");
     assert!(text.right() <= held.right(), "{text:?} in {held:?}");
     assert!(f(held.size.width) <= 640.5, "{held:?}");
-    // A newer message: both toasts still show.
     update(&view, vcx, |v, _, cx| {
         v.state.notices.info("Added 1 book.");
         cx.notify();
@@ -109,8 +100,6 @@ fn a_held_toast_shows_over_the_message_toast() {
     assert!(vcx.debug_bounds("held-toast-dismiss 0").is_some());
 }
 
-/// Without a message, the held toast is at the spot of the message toast: 24 px over the
-/// bottom of the window.
 #[test]
 fn a_held_toast_alone_is_at_the_spot_of_the_toast() {
     let mut cx = TestAppContext::single();
@@ -122,7 +111,6 @@ fn a_held_toast_alone_is_at_the_spot_of_the_toast() {
     assert!(vcx.debug_bounds("toast").is_none());
 }
 
-/// The change goes 5 seconds after the toast shows, once, and the toast goes.
 #[test]
 fn the_change_goes_when_the_toast_ends() {
     let mut cx = TestAppContext::single();
@@ -138,7 +126,6 @@ fn the_change_goes_when_the_toast_ends() {
     assert_eq!(held_count(&view, vcx), 0);
 }
 
-/// Undo before the end: the undo runs, and the change never goes.
 #[test]
 fn undo_keeps_the_change_from_the_backend() {
     let mut cx = TestAppContext::single();
@@ -157,7 +144,6 @@ fn undo_keeps_the_change_from_the_backend() {
     );
 }
 
-/// Dismiss sends the change at once, once.
 #[test]
 fn dismiss_sends_the_change_at_once() {
     let mut cx = TestAppContext::single();
@@ -172,8 +158,6 @@ fn dismiss_sends_the_change_at_once() {
     assert_eq!(runs(&log, "Middlemarch"), 1, "{log:?}");
 }
 
-/// A change that the backend refuses: `done` runs with false, and the error shows as the
-/// error toast of every call.
 #[test]
 fn a_refused_change_runs_done_with_false_and_shows_the_error() {
     let mut cx = TestAppContext::single();
@@ -198,8 +182,6 @@ fn a_refused_change_runs_done_with_false_and_shows_the_error() {
     assert!(vcx.debug_bounds("toast").is_some());
 }
 
-/// A fourth held toast pushes out the oldest: its change goes at once, and three held
-/// toasts show.
 #[test]
 fn a_fourth_held_toast_sends_the_oldest_change() {
     let mut cx = TestAppContext::single();
@@ -227,13 +209,9 @@ fn a_fourth_held_toast_sends_the_oldest_change() {
         texts,
         ["Removed “two”.", "Removed “three”.", "Removed “four”."]
     );
-    // The oldest is at the top.
     assert!(bounds(vcx, "held-toast 0").bottom() < bounds(vcx, "held-toast 1").top());
 }
 
-/// A screen reader hears the held toast with its text and that it can be undone. Undo
-/// and Dismiss are tab stops; the toast stays while the focus is in it; Escape ends it as
-/// Dismiss does, and the focus goes to the window, not to nothing.
 #[test]
 fn a_held_toast_speaks_takes_tab_and_ends_with_escape() {
     let mut cx = TestAppContext::single();
@@ -254,15 +232,12 @@ fn a_held_toast_speaks_takes_tab_and_ends_with_escape() {
     );
     press(vcx, "tab");
     assert_eq!(focused(vcx), Some((Role::Button, "Dismiss".to_owned())));
-    // The focus is in the toast: it stays past its 5 seconds.
     wait(vcx, 6_000);
     assert_eq!(runs(&log, "Middlemarch"), 0, "{log:?}");
     assert_eq!(held_count(&view, vcx), 1);
     press(vcx, "escape");
     assert_eq!(runs(&log, "Middlemarch"), 1, "{log:?}");
     assert_eq!(held_count(&view, vcx), 0);
-    // The focus leaves the toast for a control of the window (the library gives the main
-    // focus to its search field), not for nothing: Orca would say "Readwyn frame".
     let named = focused(vcx);
     assert!(
         matches!(&named, Some((_, name)) if !name.is_empty() && name != "Undo" && name != "Dismiss"),
@@ -270,7 +245,6 @@ fn a_held_toast_speaks_takes_tab_and_ends_with_escape() {
     );
 }
 
-/// The app quits while a toast holds a change: the change goes, once.
 #[test]
 fn a_held_change_goes_when_the_app_quits() {
     let mut cx = TestAppContext::single();
@@ -278,13 +252,11 @@ fn a_held_change_goes_when_the_app_quits() {
     let log = Log::default();
     hold(&view, vcx, &log, "Middlemarch");
     assert_eq!(runs(&log, "Middlemarch"), 0);
-    // The app context, not `vcx`: the quit frees the test context of the window.
     cx.quit();
     assert_eq!(runs(&log, "Middlemarch"), 1, "{log:?}");
     assert!(!logged(&log, "done Middlemarch true"), "{log:?}");
 }
 
-/// The window closes while a toast holds a change: the change goes, once.
 #[test]
 fn a_held_change_goes_when_the_window_closes() {
     let mut cx = TestAppContext::single();

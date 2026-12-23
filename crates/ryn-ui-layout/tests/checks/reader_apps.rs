@@ -1,7 +1,3 @@
-//! Settings › Other devices › Reader apps: the part, "Add a reader app…" with its sheet,
-//! the setting "Currently reading" of each app, and Remove… (`SettingsReaderApps`,
-//! `OpdsAdd`, `OpdsAdded`, `OpdsRemove`).
-
 use crate::common;
 
 use std::sync::Arc;
@@ -93,7 +89,6 @@ fn a_new_reader_app_shows_its_password_once() {
             currently_reading: false
         })
     ));
-    // The name field has the focus.
     vcx.simulate_input("Boox Note Air");
     settle(vcx);
     let reading = bounds(vcx, "add-reader-app-reading");

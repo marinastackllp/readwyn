@@ -1,7 +1,3 @@
-//! A name that is typed in a list of names of the edit sheet (Authors, Genres, Tags), and
-//! that no Return or Tab put into its list yet: a save adds it, and a close asks first. The
-//! same for the sheet of many books.
-
 use crate::common;
 
 use common::*;
@@ -10,7 +6,6 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::edit::Field;
 
-/// A window with room for all the fields of a sheet: a click reaches each field.
 fn window(cx: &mut TestAppContext, fake: Fake) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     open(cx, fake, Appearance::default(), 1280., 1100.)
 }
@@ -41,7 +36,6 @@ fn sheet_of_many(
     (view, vcx)
 }
 
-/// Clicks in the element `well` and types `name`, without Return or Tab.
 fn type_in(vcx: &mut VisualTestContext, well: &'static str, name: &str) {
     click(vcx, well);
     vcx.simulate_input(name);
@@ -71,7 +65,6 @@ fn a_click_on_save_saves_the_typed_names_of_each_list() {
     assert_eq!(last(&edits[0].1.genres).as_deref(), Some("Classics"));
 }
 
-/// Return in the title saves the sheet too.
 #[test]
 fn return_in_another_field_saves_the_typed_tag() {
     let mut cx = TestAppContext::single();
@@ -106,7 +99,6 @@ fn escape_with_a_typed_tag_asks_first_and_keep_editing_keeps_the_tag() {
     assert!(edits.lock().unwrap().is_empty());
 }
 
-/// Spaces alone are no name: Escape closes the sheet without a question.
 #[test]
 fn escape_with_spaces_in_the_tags_closes_the_sheet() {
     let mut cx = TestAppContext::single();
@@ -126,7 +118,6 @@ fn drop_refused(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bo
     view.read_with(vcx, |v, cx| v.drop_view(cx).expect("the overlay").refused)
 }
 
-/// A drop of books closes the edit sheet, so a sheet with a typed name refuses the drop.
 #[test]
 fn a_drop_of_books_does_not_close_the_sheet_with_a_typed_tag() {
     let mut cx = TestAppContext::single();
@@ -139,8 +130,6 @@ fn a_drop_of_books_does_not_close_the_sheet_with_a_typed_tag() {
     assert!(refused, "the overlay says that the drop adds nothing");
 }
 
-/// The reply of "Fetch details" can come while the files are over the window: the overlay
-/// then says that the drop adds nothing, as the drop does.
 #[test]
 fn details_that_come_during_a_drag_make_the_overlay_refuse_the_drop() {
     let mut cx = TestAppContext::single();

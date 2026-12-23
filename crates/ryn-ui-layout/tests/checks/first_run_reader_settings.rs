@@ -1,6 +1,3 @@
-//! The reader settings in the first run, in Settings, and in an open book: each place
-//! changes the settings as they are now, so it keeps what the user chose in another place.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -17,8 +14,6 @@ use ryn_view::settings::state::Tab;
 
 type Stored = Arc<Mutex<Option<ReaderSettings>>>;
 
-/// The backend of this computer: it opens a book file, and it keeps the reader settings in
-/// `stored`.
 fn backend(stored: &Stored) -> Fake {
     let mut fake = Fake::new(vec![]);
     let chapter = chapter(PROSE, 40, Vec::new());
@@ -37,7 +32,6 @@ fn backend(stored: &Stored) -> Fake {
     fake
 }
 
-/// The Settings window beside the library window.
 fn settings_beside(stored: &Stored, vcx: &mut VisualTestContext) -> Entity<SettingsWindow> {
     let backend = Arc::new(backend(stored));
     let (settings, settings_cx) = vcx
@@ -46,7 +40,6 @@ fn settings_beside(stored: &Stored, vcx: &mut VisualTestContext) -> Entity<Setti
     settings
 }
 
-/// The user opens a book file from the desktop and makes its text larger in the Text panel.
 fn larger_text_in_a_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.open_book_files(vec![PathBuf::from("/Downloads/Frankenstein.epub")], cx)
@@ -59,7 +52,6 @@ fn larger_text_in_a_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestConte
     click_on(vcx, "size-up");
 }
 
-/// The switch "Easy-to-read books" of the sheet of the choices, as a screen reader has it.
 fn easy_to_read(vcx: &mut VisualTestContext) -> Option<Toggled> {
     tree(vcx)
         .values()
@@ -122,11 +114,9 @@ fn easy_to_read_of_the_first_run_keeps_the_text_size_chosen_in_a_book() {
     let (view, vcx) = open_with(&mut cx, backend(&stored));
     update(&view, vcx, |v, _, cx| v.open_intro(Intro::first_run(), cx));
     settle(vcx);
-    // The book opens over the sheet, and the sheet shows again when the book closes.
     larger_text_in_a_book(&view, vcx);
     let in_the_book = stored.lock().unwrap().expect("the book stores its size");
     assert!(in_the_book.font_size.is_some());
-    // The first Escape closes the Text panel, the second one closes the book.
     press(vcx, "escape");
     press(vcx, "escape");
     settle(vcx);
@@ -147,7 +137,6 @@ fn a_change_in_settings_keeps_the_text_size_chosen_in_a_book() {
     let in_the_book = stored.lock().unwrap().expect("the book stores its size");
     assert!(in_the_book.font_size.is_some());
 
-    // As the switch "Always one page" of Settings › Reading does it.
     settings.update(vcx, |v, cx| {
         let next = ReaderSettings {
             always_one_page: true,

@@ -1,7 +1,3 @@
-//! A review whose save fails goes to the library again by itself, also after the user opened
-//! another book. The first failure gives a toast, and the tries after it give none. A quit
-//! and a close of the window save the text that still waits.
-
 use crate::common;
 
 use std::sync::{Arc, Mutex};
@@ -15,8 +11,6 @@ use ryn_ui::LibraryWindow;
 
 const AWAY: &str = "Can't reach the Mac.";
 
-/// A library with two books. `set_review` fails while `away` is true, and `tries` counts
-/// its calls.
 #[derive(Clone, Default)]
 struct TwoBooks {
     away: Arc<Mutex<bool>>,
@@ -125,7 +119,6 @@ fn a_review_that_did_not_save_goes_again_after_another_book_opened() {
     assert_eq!(*library.tries.lock().unwrap(), tries, "nothing goes again");
 }
 
-/// The app quits less than a second after the last letter: the library gets the review, once.
 #[test]
 fn a_quit_saves_the_review_that_waits() {
     let mut cx = TestAppContext::single();
@@ -133,7 +126,7 @@ fn a_quit_saves_the_review_that_waits() {
     let (view, vcx) = open_library(&mut cx, &library);
     type_review(&view, vcx, 1, "A calm book.");
     assert_eq!(*library.tries.lock().unwrap(), 0, "the save waits");
-    // The app context, not `vcx`: the quit frees the test context of the window.
+    // Not `vcx`: the quit frees it.
     cx.quit();
     assert_eq!(
         *library.reviews.lock().unwrap(),
@@ -141,8 +134,6 @@ fn a_quit_saves_the_review_that_waits() {
     );
 }
 
-/// The window closes less than a second after the last letter. The review of the book before,
-/// whose save failed, goes too.
 #[test]
 fn a_close_of_the_window_saves_each_review_that_waits() {
     let mut cx = TestAppContext::single();

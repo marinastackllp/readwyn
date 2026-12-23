@@ -1,6 +1,3 @@
-//! Find in the reader: the find bar and its field, the result that it says, the match
-//! and the caret of a screen reader, and Stay here after a jump.
-
 use crate::common;
 
 use std::time::Duration;
@@ -11,8 +8,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// A find bar on "discouragement" with one match at `start` of chapter 0 that the page
-/// does not show yet.
 fn one_match(start: u32) -> ryn_view::reader::find::Find {
     let mut find = ryn_view::reader::find::Find::new();
     find.query = "discouragement".into();
@@ -25,8 +20,6 @@ fn one_match(start: u32) -> ryn_view::reader::find::Find {
     find
 }
 
-/// The reader after a search moved the page far from the reading place: the footer has
-/// "Back to p. 1" and "Stay here".
 fn kept_place(vcx: &mut VisualTestContext, view: &Entity<LibraryWindow>) {
     let length = PROSE.chars().count() as u32 + 1;
     update_reader(view, vcx, |r, _, cx| {
@@ -51,15 +44,11 @@ fn stay_here_says_that_the_page_becomes_the_reading_place() {
     );
 }
 
-/// Return on "Stay here" removes the button with the focus. The page takes the focus in the
-/// frame that removes the button: otherwise the focus falls to the window first, and Orca
-/// says "Readwyn frame." before the page.
 #[test]
 fn stay_here_gives_the_focus_to_the_page_without_the_window_between() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out(&mut cx);
     kept_place(vcx, &view);
-    // Escape closes the find bar, and the page has the focus.
     press(vcx, "escape");
     assert!(
         tab_to_node(vcx, (Role::Button, "Stay here"), 8),
@@ -84,12 +73,9 @@ fn stay_here_gives_the_focus_to_the_page_without_the_window_between() {
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Document));
 }
 
-/// The first match says the key to the next one. A match that the page does not show yet
-/// says that Return shows it.
 #[test]
 fn the_first_match_of_a_search_says_its_keys() {
     let mut cx = TestAppContext::single();
-    // The fake finds each "unusual" of the 40 paragraphs.
     let length = PROSE.chars().count() as u32 + 1;
     let mut backend = two_books();
     backend.book_matches = PROSE
@@ -121,7 +107,6 @@ fn the_first_match_of_a_search_says_its_keys() {
     );
 }
 
-/// The words of the text field that has the focus, from its runs of text.
 fn field_text(vcx: &mut VisualTestContext) -> Option<String> {
     let nodes = tree(vcx);
     let focus = vcx.update(|window, _| window.a11y_focus())?;
@@ -148,8 +133,6 @@ fn find_puts_the_focus_in_its_field_at_once() {
     );
 }
 
-/// A search, Return, and ⌘G each say the result: the match, or no match, the count, and the
-/// text.
 #[test]
 fn the_find_bar_says_its_result() {
     let mut cx = TestAppContext::single();
@@ -185,7 +168,6 @@ fn the_find_bar_says_its_result() {
             .any(|s| s == "Match 2 of 3: the keeper lit the lamp at dusk"),
         "{said:?}"
     );
-    // A query without a match says so.
     update_reader(&view, vcx, |r, _, cx| {
         if let Some(find) = &mut r.model.find {
             find.matches.clear();
@@ -198,8 +180,6 @@ fn the_find_bar_says_its_result() {
     assert!(said.iter().any(|s| s == "No matches"), "{said:?}");
 }
 
-/// ⌘F on an open find bar selects the old words, so that new typing replaces them and does
-/// not go after them ("extra hourextra hour").
 #[test]
 fn find_again_selects_the_old_words_so_that_typing_replaces_them() {
     let mut cx = TestAppContext::single();
@@ -215,13 +195,10 @@ fn find_again_selects_the_old_words_so_that_typing_replaces_them() {
     assert_eq!(field_text(vcx).as_deref(), Some("dusk"));
 }
 
-/// A match of Find puts the caret and the selection on the match. Otherwise Orca does not
-/// read the match, and Shift with → selects the first word of the page.
 #[test]
 fn a_match_puts_the_caret_of_the_screen_reader_on_it() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_middlemarch(&mut cx);
-    // "discouragement," of the eleventh paragraph.
     let length = PROSE.chars().count() as u32 + 1;
     let target = 10 * length + 5;
     let mut find = ryn_view::reader::find::Find::new();
@@ -238,7 +215,6 @@ fn a_match_puts_the_caret_of_the_screen_reader_on_it() {
     settle(vcx);
     let caret = read_reader(&view, vcx, |r| r.model.place.a11y_caret);
     assert_eq!(caret, Some((0, target)));
-    // Shift with → selects the match.
     update_reader(&view, vcx, |r, _, cx| r.close_find(cx));
     press(vcx, "shift-right");
     let selection = read_reader(&view, vcx, |r| r.model.marks.selection.clone());
@@ -279,8 +255,6 @@ fn a_search_says_that_it_keeps_the_place_and_stay_here_says_that_it_moved() {
     );
 }
 
-/// The first Return in the find bar says the match, not only that the reading place stays.
-/// The name of "Back to …" has no glyph of its key.
 #[test]
 fn the_first_return_of_a_search_says_its_match_and_back_says_no_key() {
     let mut cx = TestAppContext::single();
@@ -317,9 +291,6 @@ fn the_first_return_of_a_search_says_its_match_and_back_says_no_key() {
     );
 }
 
-/// A match on the spread that shows does not move the page: the match is said alone,
-/// without "Your reading place stays at p. 1. The footer has Back to p. 1 and Stay here.",
-/// and no place is kept.
 #[test]
 fn a_match_on_the_spread_that_shows_keeps_no_place_and_says_only_the_match() {
     let mut cx = TestAppContext::single();
@@ -364,8 +335,6 @@ fn a_kept_place_says_the_keys_that_reach_back_and_stay_here() {
     assert!(read_reader(&view, vcx, |r| r.back_place()).is_some());
 }
 
-/// After Escape closed the find bar, ⌘F opens a bar whose field holds the old query. The
-/// new bar searches that query again, so that Return and the step buttons act on it.
 #[test]
 fn a_find_bar_that_opens_again_searches_the_query_of_its_field() {
     let mut cx = TestAppContext::single();
@@ -390,19 +359,14 @@ fn a_find_bar_that_opens_again_searches_the_query_of_its_field() {
     );
 }
 
-/// Lets the pause after the typing pass: the live status of the find bar then says the
-/// result.
 fn pause(vcx: &mut VisualTestContext) {
     vcx.executor().advance_clock(Duration::from_millis(700));
     settle(vcx);
 }
 
-/// A second query without a match says "No matches" again, and so does ⌘G after it: each of
-/// them is a new node of the live status, which Orca says.
 #[test]
 fn a_second_query_without_a_match_and_the_next_key_say_no_matches_again() {
     let mut cx = TestAppContext::single();
-    // The fake finds no match for any query.
     let (_view, vcx) = open_laid_out(&mut cx);
     press(vcx, &shortcut("cmd-f"));
     vcx.simulate_input("harbour office");
@@ -421,7 +385,6 @@ fn a_second_query_without_a_match_and_the_next_key_say_no_matches_again() {
     assert_ne!(third, fourth, "Return says the result again");
 }
 
-/// The value of the field of the find bar, as a screen reader reads it.
 fn find_field_value(vcx: &mut VisualTestContext) -> Option<String> {
     let nodes = tree(vcx);
     nodes
@@ -430,10 +393,6 @@ fn find_field_value(vcx: &mut VisualTestContext) -> Option<String> {
         .map(|n| n.value().unwrap_or_default().to_owned())
 }
 
-/// Ctrl+F (⌘F on macOS) opens the find bar, and the keys that follow it in the same frame,
-/// before the find bar draws, reach its field: a fast typist loses no letter, and a space
-/// does not turn the page. GPUI draws a changed window before it dispatches a key
-/// (`Window::dispatch_key_event`), so the next key finds the field in the frame.
 #[test]
 fn the_keys_right_after_the_shortcut_of_find_reach_its_field() {
     let mut cx = TestAppContext::single();
@@ -456,8 +415,6 @@ fn the_keys_right_after_the_shortcut_of_find_reach_its_field() {
     );
 }
 
-/// "Stay here" stands 12 px after "Back to p. …", the gap of the footer line
-/// (`ReaderFind.dc.html`, `.rfoot .ln`).
 #[test]
 fn stay_here_stands_12_px_after_back() {
     let mut cx = TestAppContext::single();

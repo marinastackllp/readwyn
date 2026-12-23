@@ -1,10 +1,3 @@
-//! The sort by author, the genre and tag sections of the Filter menu, group series, and
-//! the page of a series (`LibrarySortAuthor.dc.html`, `LibraryFilterGenre.dc.html`,
-//! `LibraryGroupSeries.dc.html`, `LibraryGroupSeriesDrawn.dc.html`,
-//! `LibraryGroupSeriesList.dc.html`, `LibrarySeries.dc.html`).
-//!
-//! A screen reader and the arrow keys on the tile of a series and on Group series.
-
 use crate::common;
 
 use common::*;
@@ -116,10 +109,6 @@ fn the_filter_panel_has_genre_and_tag_after_shelf_and_before_author() {
     update(&view, vcx, |v, _, _| assert_eq!(v.state.filter_count(), 2));
 }
 
-/// `LibraryFilter.dc.html`: the Series select is `inp sel sm`, and `.inp` sets
-/// `font: inherit` after `.sm`, so it has the text of the panel on a 20 px line, 5 px of
-/// padding, and a 1 px edge: 32 px high. The line "3 of 96 authors" over it has 2 px of
-/// padding at its top (17 px line).
 #[test]
 fn the_series_select_of_the_filter_panel_has_the_text_of_the_panel() {
     let mut cx = TestAppContext::single();
@@ -132,15 +121,10 @@ fn the_series_select_of_the_filter_panel_has_the_text_of_the_panel() {
     update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Filter, cx));
     let select = bounds(vcx, "filter-series");
     assert_eq!(f(select.size.height), 32., "{select:?}");
-    // Lines of 17 px under 2 px of padding (the test text can wrap).
     let more = bounds(vcx, "filter-authors-more");
     assert_eq!((f(more.size.height) - 2.) % 17., 0., "{more:?}");
 }
 
-/// `LibraryGroupSeriesList.dc.html`: the stars of the list are glyphs ★ of the body text
-/// with `letter-spacing: 1px`, 14 px apart: a cell of 13 px for each, and 1 px between
-/// them. The width does not come from the glyph ★ of a fallback font, which has another
-/// width on each system.
 #[test]
 fn the_stars_of_the_list_stand_14_px_apart() {
     let mut cx = TestAppContext::single();
@@ -207,7 +191,6 @@ fn the_tile_of_a_series_lays_three_covers_as_on_the_board() {
     );
     assert_eq!(stack.size.width, tile.size.width);
     let width = f(stack.size.width);
-    // `.c1`, `.c2`, `.c3`: the covers step 11 % to the right and up.
     assert_eq!(f(front.left()), f(stack.left()));
     assert!((f(middle.left()) - f(stack.left()) - width * 0.11).abs() < 1.);
     assert!((f(back.left()) - f(stack.left()) - width * 0.22).abs() < 1.);
@@ -266,14 +249,11 @@ fn the_page_of_a_series_shows_numbers_marks_and_empty_places() {
     let book = bounds(vcx, "series-book 2");
     let gap = bounds(vcx, "series-gap 3");
     let next = bounds(vcx, "series-book 4");
-    // The tiles keep a fractional width; the layout rounds each edge to a pixel, so two
-    // tiles of one width can differ by 1 px.
     assert!(
         (f(gap.size.width) - f(book.size.width)).abs() <= 1.,
         "{gap:?} {book:?}"
     );
     assert!(f(book.right()) < f(gap.left()) && f(gap.right()) < f(next.left()));
-    // `.ser-h`: the line and the button, 12 px under the toolbar.
     let head = bounds(vcx, "series-head");
     let button = bounds(vcx, "series-next");
     assert_eq!(f(button.top()), 52. + 12.);
@@ -283,9 +263,6 @@ fn the_page_of_a_series_shows_numbers_marks_and_empty_places() {
     });
 }
 
-/// `.tile:hover .cover` (`LibrarySeries.dc.html`): under the pointer, the cover of a book
-/// of the page rises 3 px, with a gap in the window colour and a ring in `ctrl-line`
-/// around it (`ui::cover_rings`), as a tile of the grid does.
 #[test]
 fn the_cover_of_a_book_of_the_page_rises_under_the_pointer() {
     let mut cx = TestAppContext::single();
@@ -403,7 +380,6 @@ fn cmd_click_on_a_series_selects_its_books_and_again_takes_them_out() {
         1280.,
         800.,
     );
-    // Cmd on macOS, Ctrl on Linux and Windows.
     let command = gpui::Modifiers::secondary_key();
     click(vcx, "series-tile 10", command);
     update(&view, vcx, |v, _, _| {
@@ -416,8 +392,6 @@ fn cmd_click_on_a_series_selects_its_books_and_again_takes_them_out() {
     });
 }
 
-/// The tile of a series keeps its whole-pixel width in a `1fr` column of the grid, and
-/// the next tile stays at the start of its column.
 #[test]
 fn the_tile_of_a_series_keeps_its_width_in_the_column_of_the_grid() {
     let mut cx = TestAppContext::single();
@@ -434,8 +408,6 @@ fn the_tile_of_a_series_keeps_its_width_in_the_column_of_the_grid() {
     );
 }
 
-/// A series tile has no strip, but it keeps the slot of the
-/// strip, so that its name aligns with the titles of its row (`LibraryGroupSeries.dc.html`).
 #[test]
 fn the_name_of_a_series_aligns_with_the_titles_of_its_row() {
     let mut cx = TestAppContext::single();
@@ -451,16 +423,12 @@ fn the_name_of_a_series_aligns_with_the_titles_of_its_row() {
     assert!(vcx.debug_bounds("tile-strip-fill 10").is_none());
     let book = bounds(vcx, "tile-title 1");
     let series = bounds(vcx, "series-title 10");
-    // Within 1 px: the width of a column has a half pixel, and a cover takes its height
-    // from its width.
     assert!(
         (f(series.top()) - f(book.top())).abs() <= 1.,
         "{series:?} beside {book:?}"
     );
 }
 
-/// Without "Show progress under covers", no tile keeps the slot, and the titles still
-/// align.
 #[test]
 fn without_the_strips_the_name_of_a_series_still_aligns() {
     let mut cx = TestAppContext::single();
@@ -472,18 +440,12 @@ fn without_the_strips_the_name_of_a_series_still_aligns() {
     assert!(vcx.debug_bounds("series-strip 10").is_none());
     let book = bounds(vcx, "tile-title 1");
     let series = bounds(vcx, "series-title 10");
-    // Within 1 px: the width of a column has a half pixel, and a cover takes its height
-    // from its width.
     assert!(
         (f(series.top()) - f(book.top())).abs() <= 1.,
         "{series:?} beside {book:?}"
     );
 }
 
-/// The grid of the page of a series has the `1fr` columns of `LibrarySeries.dc.html`: the
-/// tiles keep their fractional width, so the last column ends at the right edge of the
-/// head, under the right edge of "Continue". In the Linux captures of 2026-12-02 the
-/// tiles were cut to a whole pixel (144 px, board 145 px), and the grid ended 4 px short.
 #[test]
 fn the_grid_of_a_series_page_ends_at_the_right_edge_of_the_head() {
     let mut cx = TestAppContext::single();
@@ -497,7 +459,6 @@ fn the_grid_of_a_series_page_ends_at_the_right_edge_of_the_head() {
     let button = bounds(vcx, "series-next");
     let pitch = f(second.left()) - f(first.left());
     assert_eq!(pitch - f(first.size.width), 24., "{first:?} {second:?}");
-    // The columns from the left edge of the first tile to the right edge of the head.
     let columns = (f(button.right()) - f(first.left()) + 24.) / pitch;
     assert!(
         (columns - columns.round()).abs() < 0.01,
@@ -505,10 +466,6 @@ fn the_grid_of_a_series_page_ends_at_the_right_edge_of_the_head() {
     );
 }
 
-/// `LibrarySeries.dc.html`, `LibrarySeriesStart.dc.html`, `LibrarySeriesDone.dc.html`:
-/// the page of a series ends its top bar with the "Add books" of the library, with its
-/// arrow (`.split`). In the eighth capture check the page had one "Add books" button
-/// without the arrow.
 #[test]
 fn the_page_of_a_series_has_the_arrow_of_add_books() {
     let mut cx = TestAppContext::single();
@@ -522,8 +479,6 @@ fn the_page_of_a_series_has_the_arrow_of_add_books() {
     let arrow = bounds(vcx, "add-books-more");
     assert_eq!(f(arrow.left() - add.right()), 1., "{add:?} {arrow:?}");
     assert!(arrow.right() <= head.right(), "{arrow:?} in {head:?}");
-    // `debug_bounds` keeps the arrow of the library:
-    // the click on the arrow of the page opens the menu.
     vcx.simulate_click(arrow.center(), gpui::Modifiers::none());
     settle(vcx);
     view.read_with(vcx, |v, _| {
@@ -534,7 +489,6 @@ fn the_page_of_a_series_has_the_arrow_of_add_books() {
     assert_eq!(f(menu.right()), f(arrow.right()), "{menu:?}");
 }
 
-/// Middlemarch, then the tile of a series of 3 books (of 4), 1 of them read.
 fn grouped() -> Fake {
     let mut books = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let rows: Vec<BookRow> = (0..3)
@@ -559,8 +513,6 @@ fn grouped() -> Fake {
     books
 }
 
-/// With Group series, Right moves the cursor onto the tile of a series. The tile takes the
-/// focus of the books, the arrow keys move on from it, and Left goes back.
 #[test]
 fn the_arrow_keys_move_onto_the_tile_of_a_series_and_on_from_it() {
     let mut cx = TestAppContext::single();
@@ -586,10 +538,6 @@ fn the_arrow_keys_move_onto_the_tile_of_a_series_and_on_from_it() {
     );
 }
 
-/// The tile of a series has a node of its own: a button that names the series, says that it
-/// is a series and what it counts, its place, and what Return does. Otherwise Orca makes
-/// its name from its drawn texts. The place counts the tile once, and does not call it a
-/// book.
 #[test]
 fn the_tile_of_a_series_says_that_it_is_a_series_and_its_place() {
     let mut cx = TestAppContext::single();
@@ -603,8 +551,6 @@ fn the_tile_of_a_series_says_that_it_is_a_series_and_its_place() {
     );
 }
 
-/// The name of the tile says that it is a series, not the name of a book with the status of
-/// one of its books, and Return says the page of the series.
 #[test]
 fn the_tile_of_a_series_is_named_as_a_series() {
     let mut cx = TestAppContext::single();
@@ -620,8 +566,6 @@ fn the_tile_of_a_series_is_named_as_a_series() {
     );
 }
 
-/// The item Group series names itself with a pause between its two lines. Otherwise Orca
-/// joins them with no pause, "Group series One tile for each series".
 #[test]
 fn group_series_says_its_two_lines_with_a_pause() {
     let mut cx = TestAppContext::single();

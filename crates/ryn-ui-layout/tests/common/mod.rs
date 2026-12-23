@@ -1,5 +1,3 @@
-//! A fake backend and a headless library window for the layout tests.
-
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, HashMap};
@@ -163,7 +161,6 @@ pub fn long_detail(row: BookRow) -> BookDetail {
     }
 }
 
-/// A save of a smart shelf: its ID, its name, and its rules.
 pub type SmartSave = (Option<String>, String, SmartRules);
 
 pub type Added = (LibraryId, Vec<PathBuf>);
@@ -175,48 +172,34 @@ pub struct Fake {
     pub facets: Facets,
     pub sync: Option<SyncPreview>,
     pub words: MyWords,
-    /// The terms that `remove_words` removed: `my_words` leaves out their groups.
     pub removed_words: Shared<String>,
     pub voice: BookVoice,
     pub voices: Vec<String>,
-    /// The book that the reader opens, and its one chapter: every chapter of the book
-    /// gives it.
     pub reader: Option<(ReaderBook, RenderChapter)>,
-    /// The matches that `search_book` gives for each query: none by default.
     pub book_matches: Vec<BookMatch>,
     pub failing_chapters: Vec<u32>,
-    /// True: `play_voice_sample` fails, as the sample of a voice whose files are gone.
     pub failing_sample: bool,
     pub lookup: Option<Lookup>,
     pub stops: Arc<Mutex<usize>>,
     pub opens: Arc<Mutex<usize>>,
     pub closes: Arc<Mutex<usize>>,
     pub device_files: Vec<DeviceFile>,
-    /// The book and the mount point of each `remove_from_device`.
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
-    /// Each `remove_book` and `remove_books`: the name of the call and its books. The rows
-    /// stay: a list after a removal still has the books.
     pub removals: Shared<(&'static str, Vec<BookId>)>,
     pub dictionaries: Vec<DictionaryInfo>,
-    /// The Readwyn font of each script (`AppCalls::script_fonts`).
     pub script_fonts: Vec<ScriptFont>,
     pub series_page: SeriesPage,
     pub smart_preview: SmartPreview,
     pub smart_asked: Arc<Mutex<Vec<SmartRules>>>,
     pub smart_saved: Arc<Mutex<Vec<SmartSave>>>,
     pub smart_removed: Arc<Mutex<Vec<String>>>,
-    /// Each `rename_shelf` of a shelf by hand: the stored name and the new name.
     pub shelves_renamed: Arc<Mutex<Vec<(String, String)>>>,
-    /// Each `remove_shelf` of a shelf by hand.
     pub shelves_removed: Arc<Mutex<Vec<String>>>,
     pub devices: Vec<DeviceInfo>,
     pub contents: Option<DeviceContents>,
-    /// The books of the e-reader that the library does not have.
     pub import_books: DeviceImportBooks,
-    /// The keys of each `import_device_books`, and what it gives.
     pub imports: Shared<Vec<String>>,
     pub import_report: DeviceImportReport,
-    /// The books of each `send_to_device`, and the mount point of each `eject_device`.
     pub sent: Arc<Mutex<Vec<BookId>>>,
     pub ejected: Arc<Mutex<Vec<std::path::PathBuf>>>,
     pub counts: Option<SyncCounts>,
@@ -225,69 +208,41 @@ pub struct Fake {
     pub added: Arc<Mutex<Vec<Added>>>,
     pub files_closed: Arc<Mutex<Vec<FileId>>>,
     pub connection: Connection,
-    /// A connection that replaces `connection` once it is set: a change of Mac while
-    /// the window is open.
     pub next_connection: Arc<Mutex<Option<Connection>>>,
     pub books_3d: Vec<Library3dBook>,
-    /// The books of the 3D library do not load: the state "failed".
     pub fail_books_3d: bool,
     pub settings_3d: Arc<Mutex<Library3dSettings>>,
     pub services_error: Option<String>,
     pub services: Vec<ServiceInfo>,
     pub book_edits: Shared<(Vec<BookId>, BooksEdit)>,
     pub server: Option<ryn_api::ServerStatus>,
-    /// The accessibility metadata of every book (the tab Accessibility).
     pub accessibility: BookAccessibility,
     pub reader_apps: Arc<Mutex<Option<ryn_api::ReaderApps>>>,
-    /// The comic that the page reader opens. Its pages have no image file: each page
-    /// draws its placeholder or nothing.
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
-    /// What the voice reads after Listen. `None`: the book has no voice, and Listen is not
-    /// supported.
     pub listening: Arc<Mutex<Option<ListenState>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
-    /// The requests to listen. Each fails while `listening` is `None`.
     pub listens: Shared<ListenRequest>,
     pub reader_settings: ReaderSettings,
-    /// The reader settings of the last `set_reader_settings`, in place of `reader_settings`.
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
-    /// True: `update_highlight` changes the annotations of `details`. False: it is not
-    /// supported. `delete_highlight` always removes the highlight from `details`.
     pub stored_highlights: bool,
-    /// The highlights that `create_highlight` made: `reader_chapter` has them too.
     pub made_highlights: Shared<PlacedHighlight>,
-    /// The highlights that `delete_highlight` removed: `reader_chapter` has them no more,
-    /// until `restore_highlight` brings them back.
     pub deleted_highlights: Shared<String>,
-    /// The folders of the command line in the App Sandbox: `remove_command_line_folder`
-    /// takes one away.
     pub command_line_folders: Shared<PathBuf>,
-    /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
-    /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
-    /// disk ([`Fake::saves`]).
     pub saves_fail: Arc<Mutex<bool>>,
-    /// True: `update_highlight` fails, as it does for a book of a computer that is offline.
     pub update_fails: Arc<Mutex<bool>>,
-    /// For each page index, the number of `comic_page` calls that fail before the page
-    /// extracts; and the number of calls of each page.
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
     pub page_calls: Arc<Mutex<HashMap<u32, u32>>>,
     pub stats: Option<ReadingStats>,
-    /// Figures that replace `stats` once a test sets them: a new count.
     pub next_stats: Arc<Mutex<Option<ReadingStats>>>,
-    /// While true, each count of Stats fails, as with a server that sleeps.
     pub stats_fail: Arc<Mutex<bool>>,
     pub review: Option<YearReview>,
     pub card: Arc<Mutex<Option<ReviewTeaser>>>,
     pub stats_queries: Arc<Mutex<Vec<StatsQuery>>>,
-    /// The library and the year of each card that the window closed.
     pub closed_cards: Arc<Mutex<Vec<(LibraryId, i32)>>>,
-    /// The library of each card that the window asked for.
     pub card_libraries: Arc<Mutex<Vec<LibraryId>>>,
-    /// The scope of each story that the window asked for.
     pub story_scopes: Arc<Mutex<Vec<StatsScope>>>,
     pub updates: Arc<Mutex<Vec<UpdateNotice>>>,
     pub dismissed: Arc<Mutex<Vec<(UpdateKind, String)>>>,
@@ -295,54 +250,33 @@ pub struct Fake {
     pub merges: Arc<Mutex<Vec<MergeRequest>>>,
     pub splits: Arc<Mutex<Vec<SplitRequest>>>,
     pub health: Option<ryn_api::health::LibraryHealth>,
-    /// The plan of the merge sheet of Library health. `None`: a plan with nothing to move.
     pub merge_plan: Option<ryn_api::health::MergePlan>,
     pub findings: Vec<ryn_api::health::Findings>,
     pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
-    /// The findings of each "Show again" of Library health.
     pub shown_again: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
-    /// The books of each Undo of "Not duplicates".
     pub undone_not_duplicates: Arc<Mutex<Vec<Vec<BookId>>>>,
     pub taller_cover: Option<CoverImage>,
     pub taller_cover_asked: Arc<Mutex<Vec<BookId>>>,
     pub health_loads: Arc<Mutex<usize>>,
     pub edits: Arc<Mutex<Vec<(BookId, BookEdit)>>>,
     pub health_fetches: Arc<Mutex<Vec<ryn_api::health::Check>>>,
-    /// The books of each "Fetch missing details…" of the selection bar.
     pub selection_fetches: Arc<Mutex<Vec<Vec<BookId>>>>,
-    /// What the run of "Fetch missing details" and the run of "Find better covers" found.
-    /// `None`: the fake has no such run.
     pub found_details: Option<ryn_api::health::FoundDetails>,
     pub found_covers: Option<FoundCovers>,
-    /// The requests and the paired devices of the server of this Mac. A new pairing code
-    /// opens the code again, as the server does after too many wrong codes.
     pub macs: Arc<Mutex<ryn_api::ConnectedMacs>>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
-    /// The order of the `list_books` and `facets` calls: "list_books" or "facets".
     pub call_order: Arc<Mutex<Vec<&'static str>>>,
-    /// The calls of the timers of the window, in their order: `detect_devices` (the check
-    /// for devices), `server_status` (the check of the server), and `jobs` (the watch of
-    /// the jobs).
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
-    /// The jobs of the server.
     pub jobs: Shared<Job>,
     pub spine_preview: Option<SpinePreview>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
-    /// The sources that `cover_image` got. It answers with a cover without bytes.
     pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
-    /// The voices of a language, by its code: the row that `speak_settings` gives. Without
-    /// an entry, the backend knows no voices.
     pub speak_languages: BTreeMap<String, SpeakLanguage>,
     pub cover_3d: Option<Vec<u8>>,
-    /// `library_3d_cover` fails, as a remote Mac that is offline does.
     pub cover_3d_fails: bool,
     pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
-    /// The scan of the calibre library, and the answer of `calibre_matches`. While it is
-    /// set, each library has 412 books (`ImportIntoLibrary.dc.html`).
     pub calibre: Option<(CalibreScan, Vec<bool>)>,
-    /// True: the app runs in the App Sandbox (`AppCalls::sandboxed`), and the import sheet
-    /// waits for the user to pick the folder (`ImportSandbox.dc.html`).
     pub sandboxed: bool,
 }
 
@@ -464,7 +398,6 @@ impl Fake {
         }
     }
 
-    /// The error of a save while [`Fake::saves_fail`] is set.
     fn saves(&self) -> ApiResult<()> {
         if *self.saves_fail.lock().unwrap() {
             return Err(ApiError::other("The disk is full."));
@@ -595,7 +528,6 @@ impl ryn_api::PartialBackend for Fake {
             return Err(ryn_api::ApiError::invalid("no refused pin"));
         }
         self.forgotten.lock().unwrap().push(server_id.to_owned());
-        // As the client: the code entry, as for a Mac without its key.
         let connection = Connection {
             state: ryn_api::LinkState::NeedsPairing,
             message: None,
@@ -745,8 +677,6 @@ impl ryn_api::PartialBackend for Fake {
             None => vec![false; books.len()],
         })
     }
-    /// The import of [`Fake::calibre`] into a library that is there runs, and
-    /// [`Fake::jobs`] has its job.
     fn start_import(&self, _: Option<PathBuf>, into: &ImportInto, _: &[BookId]) -> ApiResult<Job> {
         let (Some((scan, _)), ImportInto::Library(library)) = (&self.calibre, into) else {
             return unsupported();
@@ -1052,7 +982,6 @@ impl ryn_api::PartialBackend for Fake {
     fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
         Ok(self.dictionaries.clone())
     }
-    /// Starts nothing: `dictionaries` keep their state.
     fn download_dictionary(&self, _: &str) -> ApiResult<()> {
         Ok(())
     }
@@ -1107,7 +1036,6 @@ impl ryn_api::PartialBackend for Fake {
         self.time_left_asked.lock().unwrap().push(position.clone());
         Ok(TimeLeft::default())
     }
-    /// "booker.ttf" is a font; any other file fails as a file that is no font.
     fn add_reader_font(&self, file: &std::path::Path) -> ApiResult<AddedFont> {
         if file.ends_with("booker.ttf") {
             return Ok(AddedFont {
@@ -1178,8 +1106,6 @@ impl ryn_api::PartialBackend for Fake {
         }
         Ok(())
     }
-    /// Removes the highlight from the book, as the core does: the reload after the delete
-    /// no longer has it.
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         let mut details = self.details.lock().unwrap();
         let detail = details
@@ -1190,7 +1116,6 @@ impl ryn_api::PartialBackend for Fake {
         self.deleted_highlights.lock().unwrap().push(id.to_owned());
         Ok(())
     }
-    /// Puts the highlight back, as the core does: the same highlight, after the others.
     fn restore_highlight(
         &self,
         _: &LibraryId,
@@ -1236,7 +1161,6 @@ impl ryn_api::PartialBackend for Fake {
             .extend(terms.iter().cloned());
         Ok(())
     }
-    /// "Save to My Words" of Look up: the store takes the word.
     fn save_word(&self, _: &str, _: &LibraryId, _: BookId) -> ApiResult<()> {
         Ok(())
     }
@@ -1247,7 +1171,6 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.voices.clone())
     }
     fn device_files(&self, _: &LibraryId, _: BookId) -> ApiResult<Vec<DeviceFile>> {
-        // The client asks the other Mac for the paths of the book on a device.
         if self.connection.is_unreachable() {
             return Err(ApiError::new(
                 ErrorKind::Network,
@@ -1410,8 +1333,6 @@ impl ryn_api::PartialBackend for Fake {
     }
 }
 
-/// A library window over `backend` in the theme `theme`, `width` x `height` px, with
-/// its first list of books loaded.
 pub fn open(
     cx: &mut TestAppContext,
     backend: Fake,
@@ -1419,7 +1340,7 @@ pub fn open(
     width: f32,
     height: f32,
 ) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
-    // The 3D library draws no scene: its parts show the same with a GPU and without one.
+    // Without a scene, the 3D library shows the same with a GPU and without one.
     ryn_ui::library3d::draw_no_scene();
     cx.update(|cx| {
         ryn_ui::install(cx);
@@ -1432,16 +1353,13 @@ pub fn open(
     (view, vcx)
 }
 
-/// Runs the backend calls and draws the window again. A turn back by one spread that the
-/// screen reader asks for animates, and `settle` does not end it: a headless test of the
-/// reach starts two spreads or more away.
+/// Does not end the animation of a turn back by one spread that a screen reader asks for.
 pub fn settle(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
     vcx.update(|window, _| window.refresh());
     vcx.run_until_parked();
 }
 
-/// Lets the column of the view Scroll come to rest: the reader then stores a new place.
 pub fn rest(vcx: &mut VisualTestContext) {
     for _ in 0..300 {
         vcx.executor().advance_clock(Duration::from_millis(10));
@@ -1450,8 +1368,6 @@ pub fn rest(vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-/// A move of a trackpad of `dy` pixels in the middle of a window of [`WIDTH`] x [`HEIGHT`],
-/// up the page if negative: the column goes down.
 pub fn swipe(vcx: &mut VisualTestContext, dy: f32) {
     vcx.simulate_event(ScrollWheelEvent {
         position: point(px(WIDTH / 2.), px(HEIGHT / 2.)),
@@ -1462,10 +1378,8 @@ pub fn swipe(vcx: &mut VisualTestContext, dy: f32) {
     settle(vcx);
 }
 
-/// How many window controls (Minimize, Maximize, Close) the last frame drew. The test
-/// window of GPUI has server decorations on Linux and macOS: it draws none there. On
-/// Windows it draws the three caption buttons, and each is a Tab stop after the controls
-/// of the top bar. A test that counts the Tab presses over a top bar adds this number.
+/// On Windows the three caption buttons are Tab stops after the top bar: add this number to a count
+/// of Tab presses.
 pub fn window_controls_drawn(vcx: &mut VisualTestContext) -> usize {
     ["window-minimize", "window-maximize", "window-close"]
         .into_iter()
@@ -1473,11 +1387,8 @@ pub fn window_controls_drawn(vcx: &mut VisualTestContext) -> usize {
         .count()
 }
 
-/// How much wider the library bar is here than with the real faces. The text of these
-/// tests is 0.6 em a letter, wider than Geist: at 1280 px the status tabs are 573 px and
-/// Sort 169 px here, 551 px and 141 px on `LibraryPairRequest.dc.html`. A window wider
-/// by this excess gives the bar the room that it has at 1280 px with the real faces
-/// (58 px left over on the board; the VM capture `library` shows the bar in one row).
+/// The status tabs and Sort are 573 px and 169 px here (0.6 em a letter), and 551 px and 141 px
+/// with the real faces.
 pub const FAKE_TEXT_EXCESS: f32 = (573. - 551.) + (169. - 141.);
 
 pub fn bounds(vcx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
@@ -1620,8 +1531,6 @@ pub fn read_reader<R>(
     reader.read_with(vcx, |r, _| f(r))
 }
 
-/// The keystroke of this system for the macOS shortcut `mac` (`ryn_ui::keys`): Ctrl for ⌘
-/// on Linux and Windows, and the moves of the text fields of these systems.
 pub fn shortcut(mac: &str) -> String {
     ryn_ui::keys::keystroke(mac).unwrap_or_else(|| mac.to_owned())
 }

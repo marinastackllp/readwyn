@@ -1,6 +1,3 @@
-//! The Appearance settings: the themes, the accent colours, Larger text, and the look
-//! speed, and what a screen reader hears when a choice changes.
-
 use crate::common;
 
 use common::*;
@@ -9,7 +6,6 @@ use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::settings::state::Tab;
 
-/// The live notes of the tree that say that a change applies at once.
 fn applied_notes(vcx: &mut VisualTestContext) -> Vec<NodeId> {
     tree(vcx)
         .into_iter()
@@ -22,8 +18,6 @@ fn applied_notes(vcx: &mut VisualTestContext) -> Vec<NodeId> {
         .collect()
 }
 
-/// Lets `ms` milliseconds of the clock of the test pass, in steps of 100 ms, so that each
-/// timer of the window runs in its turn.
 fn wait(vcx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms.div_ceil(100) {
         vcx.executor()
@@ -33,9 +27,6 @@ fn wait(vcx: &mut VisualTestContext, ms: u64) {
     settle(vcx);
 }
 
-/// The size of Larger text that the focus comes to says the explanation, the next size does
-/// not say it again, and a change says the note of the first change: that a change applies
-/// at once.
 #[test]
 fn larger_text_says_what_it_does_and_that_a_change_applies() {
     let mut cx = TestAppContext::single();
@@ -55,8 +46,6 @@ fn larger_text_says_what_it_does_and_that_a_change_applies() {
     assert_eq!(applied_notes(vcx).len(), 1, "the note of the first change");
 }
 
-/// The slider Look speed says its step in words with the way of its scale, and the note of
-/// its row, not a bare number ("slider 10").
 #[test]
 fn look_speed_says_its_step_in_words() {
     let mut cx = TestAppContext::single();
@@ -79,8 +68,6 @@ fn look_speed_says_its_step_in_words() {
     assert!(read_texts(&nodes, "view turns").is_empty());
 }
 
-/// The themes and the accent colours are choices of one: each says its name and whether
-/// it is chosen, and each choice is one tab stop that the arrow keys move.
 #[test]
 fn the_themes_and_the_accent_colours_are_radio_groups() {
     let mut cx = TestAppContext::single();
@@ -127,8 +114,6 @@ fn the_themes_and_the_accent_colours_are_radio_groups() {
     );
 }
 
-/// The group Theme says that Dark covers the pages of a book too, so that the reader does
-/// not look for another colour of the pages.
 #[test]
 fn the_theme_says_what_it_colours() {
     let mut cx = TestAppContext::single();
@@ -142,11 +127,6 @@ fn the_theme_says_what_it_colours() {
     );
 }
 
-/// Nothing on the screen says that a change applies at once, and a reader looks for a Save
-/// button after each change. The first change says it once.
-///
-/// The note shows a moment later, after the screen reader said the new choice: in the frame
-/// of the change, Orca said the note before the name of the new choice.
 #[test]
 fn the_first_change_says_once_after_the_new_choice_that_a_change_applies_at_once() {
     let mut cx = TestAppContext::single();
@@ -170,8 +150,6 @@ fn the_first_change_says_once_after_the_new_choice_that_a_change_applies_at_once
     );
 }
 
-/// Orca never says the description of the group Theme. Each theme says what it colours, and
-/// the group, without a description, says its name once.
 #[test]
 fn each_theme_says_what_it_colours() {
     let mut cx = TestAppContext::single();
@@ -183,9 +161,6 @@ fn each_theme_says_what_it_colours() {
     assert_eq!(theme.description(), None);
 }
 
-/// Each size of Larger text says its place as its description too, so that the reader
-/// learns that the arrow keys give more sizes: Orca says the place of a radio button only
-/// for Where Am I.
 #[test]
 fn each_size_of_larger_text_says_its_place() {
     let mut cx = TestAppContext::single();
@@ -196,7 +171,6 @@ fn each_size_of_larger_text_says_its_place() {
     assert_eq!(off.position_in_set(), Some(0));
     assert_eq!(off.size_of_set(), Some(count));
     let place = format!("1 of {count}");
-    // The place comes first, then what Larger text does.
     let description = off.description().unwrap_or_default();
     assert!(description.starts_with(&place), "{description:?}");
 }

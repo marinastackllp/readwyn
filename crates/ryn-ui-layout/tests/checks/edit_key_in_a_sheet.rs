@@ -1,6 +1,3 @@
-//! ⌘E (Ctrl+E) while a sheet "Edit details" is open: the sheet stays as it is, with what
-//! the user typed. The same for the sheet of many books.
-
 use crate::common;
 
 use common::*;
@@ -28,7 +25,6 @@ fn the_edit_key_in_the_open_sheet_keeps_the_typed_changes() {
     assert_eq!(title(&view, vcx), typed);
     assert!(!view.read_with(vcx, |v, _| v.discard_open()));
 
-    // The alert "Discard 1 change?" keeps its question and the changes behind it.
     press(vcx, "escape");
     assert!(view.read_with(vcx, |v, _| v.discard_open()));
     press(vcx, &shortcut("cmd-e"));
@@ -62,8 +58,6 @@ fn the_edit_key_in_the_open_sheet_for_many_books_keeps_the_changes() {
     assert_eq!(publisher(&view, vcx), "Blackwood");
 }
 
-/// Two presses of the key ask for the details of the books two times. The second answer
-/// comes while the sheet of the first one is open and has a change.
 #[test]
 fn a_late_answer_for_many_books_keeps_the_changes_of_the_open_sheet() {
     let mut cx = TestAppContext::single();

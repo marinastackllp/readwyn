@@ -1,6 +1,3 @@
-//! The scroll range of a scroll container reaches the margin boxes of its children (the
-//! Readwyn patch of `vendor/gpui`, see `vendor/gpui/READWYN.md`).
-
 use gpui::InteractiveElement;
 use gpui::{
     Context, IntoElement, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled,
@@ -9,7 +6,6 @@ use gpui::{
 
 struct Column {
     scroll: ScrollHandle,
-    /// The top margin of the first child and the bottom margin of the last child.
     margins: (f32, f32),
 }
 
@@ -47,9 +43,6 @@ fn max_offset(margins: (f32, f32)) -> f32 {
 
 #[test]
 fn the_scroll_range_holds_the_margins_of_the_first_and_the_last_child() {
-    // 150 px of children and 14 px of padding in a box of 100 px.
     assert_eq!(max_offset((0., 0.)), 64.);
-    // The top margin of the first child and the bottom margin of the last child scroll
-    // too: the end shows the last child, its margin, and the padding.
     assert_eq!(max_offset((12., 8.)), 84.);
 }

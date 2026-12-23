@@ -1,6 +1,3 @@
-//! A double click on "Remove" of a word in My Words. The next word takes the place of the
-//! removed one before the second click comes: that click does nothing to it.
-
 use crate::common;
 
 use common::*;
@@ -11,7 +8,6 @@ use ryn_view::state::{NotebookView, Screen};
 
 const WORDS: [&str; 3] = ["forlorn", "melancholy", "sanguine"];
 
-/// My Words with the three words, each with an entry of a dictionary.
 fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let book = WordBook {
@@ -46,7 +42,6 @@ fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     (view, vcx)
 }
 
-/// The words that show, and those whose full entry is open.
 fn words(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (Vec<String>, Vec<String>) {
     view.read_with(vcx, |v, _| {
         let notebook = &v.state.notebook;
@@ -57,7 +52,6 @@ fn words(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> (Vec<Stri
     })
 }
 
-/// A point on "Remove" of the first word: left of the chevron of 12 px and its gap.
 fn first_remove(vcx: &mut VisualTestContext) -> gpui::Point<gpui::Pixels> {
     let head = bounds(vcx, "word-head 0");
     point(head.right() - px(45.), head.center().y)
@@ -74,7 +68,6 @@ fn a_double_click_on_remove_removes_only_the_word_that_was_there() {
     assert!(open.is_empty(), "the second click opens no entry: {open:?}");
 }
 
-/// Two separate clicks remove two words.
 #[test]
 fn a_new_click_on_remove_removes_the_next_word() {
     let mut cx = TestAppContext::single();

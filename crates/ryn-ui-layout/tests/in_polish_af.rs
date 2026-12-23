@@ -1,11 +1,3 @@
-//! Polish: the faults AF1, AF2, and AF3 of the fourth review of the other languages. Each
-//! is a text that broke inside a word. A Polish text is longer than English: each widget
-//! changes its layout, not the text. The language of a process is set once, before its
-//! first text, so these tests have a binary of their own. Each test sets Polish at its
-//! start: the call is a no-op after the first.
-//!
-//! The text of these tests is 0.6 em a letter.
-
 mod common;
 
 use std::sync::Arc;
@@ -29,18 +21,14 @@ fn in_polish() {
     );
 }
 
-/// The width of `text` at `size` px in the text system of the tests.
 fn width_of(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * 0.6 * size
 }
 
-/// True if `inner` is inside `outer` from side to side, with half a pixel of play.
 fn across(inner: Bounds<Pixels>, outer: Bounds<Pixels>) -> bool {
     f(inner.left()) + 0.5 >= f(outer.left()) && f(inner.right()) <= f(outer.right()) + 0.5
 }
 
-/// AF1: the name of a style ("Kompaktowy") is wider than its tile. It gets smaller and
-/// stays one line inside the tile: it does not break inside the word ("Kompaktow" / "y").
 #[test]
 fn a_style_name_wider_than_its_tile_gets_smaller_and_stays_whole() {
     in_polish();
@@ -58,7 +46,6 @@ fn a_style_name_wider_than_its_tile_gets_smaller_and_stays_whole() {
         .expect("the style Compact");
     let label = ReaderStyle::Compact.label();
     let tile = bounds(vcx, leak(format!("reader-choice Style {compact}")));
-    // The room of the name: the tile without its borders and the padding of the name.
     let room = f(tile.size.width) - 2. - 8.;
     assert!(
         width_of(label, 11.5) > room,
@@ -75,10 +62,6 @@ fn a_style_name_wider_than_its_tile_gets_smaller_and_stays_whole() {
     }
 }
 
-/// AF2: an upper-case kicker ("TWOJA NAJSZYBCIEJ UKOŃCZONA KSIĄŻKA" of the story) has hair
-/// spaces between its letters (`theme::tracked`). Its lines break only after a space, at
-/// each width that holds its widest word and the spacing after the word: never inside a
-/// word ("KSIĄŻK" / "A"). A hair space is 0.6 em here.
 #[test]
 fn a_tracked_kicker_breaks_only_after_a_space() {
     in_polish();
@@ -97,7 +80,6 @@ fn a_tracked_kicker_breaks_only_after_a_space() {
     cx.update(|cx| {
         let font = gpui::font(kicker.family);
         let mut wrapper = cx.text_system().line_wrapper(font, px(kicker.size));
-        // The spacing after a word: two gaps of `tracked` before the space.
         let after = ryn_ui::theme::tracked("A B", kicker.tracking)
             .matches('\u{200A}')
             .count();
@@ -123,10 +105,6 @@ fn a_tracked_kicker_breaks_only_after_a_space() {
     });
 }
 
-/// AF3: the label of the menu of the page turn is at least as wide as its widest word and
-/// wraps only at a space; the menu button and the list of the animations follow it. The
-/// fault showed with "Przewracanie stron", wider than the 72 px of the label; the word fix
-/// P8 of round 4 renamed the label "Animacja", so the test keeps the rule for any label.
 #[test]
 fn the_label_of_the_page_turn_menu_keeps_its_words() {
     in_polish();

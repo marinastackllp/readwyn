@@ -1,6 +1,3 @@
-//! The notes of a book in the reader: the footnote dialog, Go to the note, and the printed
-//! notes at the end of a chapter.
-
 use crate::common;
 
 use common::*;
@@ -9,7 +6,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// A run of text at `start`, with the link `link`.
 fn run(text: &str, start: u32, link: Option<LinkTarget>) -> Inline {
     Inline::Text(StyledRun {
         text: text.into(),
@@ -23,10 +19,6 @@ fn run(text: &str, start: u32, link: Option<LinkTarget>) -> Inline {
     })
 }
 
-/// The chapter prints its footnotes, and "Go to the note" goes to the printed note with the
-/// caret of the screen reader on its first character. The place of the note is the start of
-/// its `aside`, before its text: a caret there is in no run, and the document put it at the
-/// start of the chapter.
 #[test]
 fn go_to_the_note_puts_the_caret_on_the_first_character_of_the_printed_note() {
     let mut cx = TestAppContext::single();
@@ -95,8 +87,6 @@ fn go_to_the_note_puts_the_caret_on_the_first_character_of_the_printed_note() {
     );
 }
 
-/// The note is a paragraph, for which Orca says no role: as a node of the role footnote,
-/// Orca said "footnote." after the note, as a word of it.
 #[test]
 fn the_note_of_the_footnote_dialog_is_a_paragraph() {
     let mut cx = TestAppContext::single();
@@ -117,10 +107,6 @@ fn the_note_of_the_footnote_dialog_is_a_paragraph() {
 
 const NOTE: &str = "The Via Sistina runs from the top of the Spanish Steps in Rome.";
 
-/// The reader of a long chapter of Middlemarch whose first paragraph has the footnote
-/// reference "1", and that prints the note after its text, under the rule of the notes, as
-/// `ryn-reader` builds it. 1280 × 800 px, the tree for screen readers, no animation of a
-/// turn. It returns the offset of the first character of the note.
 fn open_with_note(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, u32) {
     let mut chapter = chapter(PROSE, 40, vec![]);
     let prose = PROSE.chars().count() as u32;
@@ -157,9 +143,6 @@ fn open_with_note(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Visua
     (view, vcx, start)
 }
 
-/// Item 4 of the wrap-up (`ReaderFootnoteEnd.dc.html`): the notes of a chapter start with a
-/// short rule at the left of the column and the heading "Notes", which is no text of the
-/// book.
 #[test]
 fn the_printed_notes_start_with_a_rule_at_the_left_and_the_heading_notes() {
     let mut cx = TestAppContext::single();
@@ -192,8 +175,6 @@ fn the_printed_notes_start_with_a_rule_at_the_left_and_the_heading_notes() {
     assert!(rule.y < heading.0 && heading.0 < note_top);
 }
 
-/// Item 4 of the wrap-up (`ReaderFootnoteEnd.dc.html`, `.fnote.go`): the note that "Go to
-/// the note" reached has the accent wash, until a click on the page or a turn.
 #[test]
 fn go_to_the_note_washes_the_note_until_a_click_on_the_page() {
     let mut cx = TestAppContext::single();
@@ -210,7 +191,6 @@ fn go_to_the_note_washes_the_note_until_a_click_on_the_page() {
         Some((0, start..end)),
         "the note has the wash"
     );
-    // A click on the page ends it.
     let page = bounds(vcx, "reader-spread");
     vcx.simulate_click(page.center(), gpui::Modifiers::none());
     settle(vcx);

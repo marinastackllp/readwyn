@@ -1,6 +1,3 @@
-//! Look Up in the reader: the dialog and its focus, Save to My Words, the download of a
-//! dictionary, and the entry in reading order.
-
 use crate::common;
 
 use std::collections::HashMap;
@@ -11,7 +8,6 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 
-/// The reader with a lookup of "discouragement" that is not in My Words.
 fn open_with_lookup(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
     let mut backend = two_books();
     backend.lookup = Some(Lookup {
@@ -32,9 +28,6 @@ fn open_with_lookup(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut Vis
     open_with_highlights(cx, backend, Vec::new())
 }
 
-/// Look up in the menu of the text closes the menu only in the frame where the dialog
-/// shows. Otherwise the page takes the focus in between, and Orca reads its line before the
-/// dialog.
 #[test]
 fn look_up_in_the_menu_gives_the_focus_to_the_dialog_without_the_page_between() {
     let mut cx = TestAppContext::single();
@@ -120,9 +113,6 @@ fn look_up_is_a_dialog_that_takes_the_focus() {
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Document));
 }
 
-/// The name stays "Save to My Words", and only its state says that the word is saved. A new
-/// name without a role says nothing, and a new name with the state makes a save say "Saved
-/// to My Words", "pressed", and "In My Words".
 #[test]
 fn save_to_my_words_is_a_toggle_and_says_that_the_word_is_saved() {
     let mut cx = TestAppContext::single();
@@ -168,9 +158,6 @@ fn save_to_my_words_is_a_toggle_and_says_that_the_word_is_saved() {
     );
 }
 
-/// Space on a button of the Look up dialog presses the button and saves the word: it does
-/// not turn the page behind the dialog. The button keeps its name, and its state alone says
-/// the change.
 #[test]
 fn space_saves_the_word_in_the_look_up_dialog_and_only_the_state_changes() {
     let mut cx = TestAppContext::single();
@@ -205,7 +192,6 @@ fn space_saves_the_word_in_the_look_up_dialog_and_only_the_state_changes() {
     );
 }
 
-/// True if node `id` is in the dialog named `dialog`.
 fn is_in_dialog(nodes: &HashMap<NodeId, Node>, id: NodeId, dialog: &str) -> bool {
     ancestors(nodes, id).into_iter().any(|a| {
         nodes
@@ -214,7 +200,6 @@ fn is_in_dialog(nodes: &HashMap<NodeId, Node>, id: NodeId, dialog: &str) -> bool
     })
 }
 
-/// True if the focus is in the dialog named `dialog`.
 fn focus_in_named_dialog(vcx: &mut VisualTestContext, dialog: &str) -> bool {
     let nodes = tree(vcx);
     let Some(focus) = vcx.update(|window, _| window.a11y_focus()) else {
@@ -237,7 +222,6 @@ fn wordnet(state: DictionaryState) -> DictionaryInfo {
     }
 }
 
-/// A lookup of "discouragement" with the entry `entry`, or without a ready dictionary.
 fn lookup(entry: Option<Entry>) -> Lookup {
     let source = if entry.is_some() {
         "Open English WordNet"
@@ -287,17 +271,12 @@ fn discouragement_entry() -> Entry {
     }
 }
 
-/// Draws the frames until the popover is measured and shows.
 fn settle_popover(vcx: &mut VisualTestContext) {
     for _ in 0..3 {
         settle(vcx);
     }
 }
 
-/// The button of the download says what it stops, each run of the bar has its name, and the
-/// dialog keeps the focus until the entry shows, without the page between. Otherwise the
-/// focus falls to the page when the Stop button goes, and the bar of the index says only a
-/// percentage.
 #[test]
 fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
     let mut cx = TestAppContext::single();
@@ -331,7 +310,6 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
         "the bar of the download has its name"
     );
     vcx.update(|window, _| window.a11y_take_focus_moves());
-    // The download ends: the app makes the index, and no button shows.
     update_reader(&view, vcx, |r, _, cx| {
         r.model.doc.dictionaries = vec![wordnet(DictionaryState::Finishing {
             done: 250_000_000,
@@ -348,14 +326,12 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
             "Getting Open English WordNet ready".to_owned()
         ))
     );
-    // The dictionary is ready.
     update_reader(&view, vcx, |r, _, cx| {
         r.model.doc.dictionaries = vec![wordnet(DictionaryState::Ready)];
         cx.notify();
     });
     settle(vcx);
     assert!(focus_in_named_dialog(vcx, &dialog), "{:?}", focused(vcx));
-    // The new lookup shows the entry: the focus goes to its first control.
     update_reader(&view, vcx, |r, _, cx| {
         let context = r
             .model
@@ -377,7 +353,6 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
     );
     assert!(focus_in_named_dialog(vcx, &dialog), "{:?}", focused(vcx));
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Button));
-    // Orca says no ancestor of the new focus there: a live status says the entry.
     let spoken = ryn_view::reader::lookup::spoken_entry(&discouragement_entry());
     assert!(
         status_id(vcx, &spoken).is_some(),
@@ -385,9 +360,6 @@ fn the_download_says_each_state_and_the_dialog_keeps_the_focus_to_the_entry() {
     );
 }
 
-/// The entry is one text in reading order, and its drawn lines are not nodes. Otherwise
-/// Orca reads the entry as loose lines ordered by their place, without the lines below the
-/// scroll, without the parts of speech, and with the labels before each sense.
 #[test]
 fn the_entry_of_look_up_is_one_text_in_reading_order() {
     let mut cx = TestAppContext::single();

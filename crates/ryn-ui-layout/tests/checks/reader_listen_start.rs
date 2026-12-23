@@ -1,6 +1,3 @@
-//! The place where the voice starts to read: the reading position of a book that opens to
-//! listen, and the top of the pages of an open book.
-
 use crate::common;
 
 use common::*;
@@ -10,16 +7,12 @@ use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::window::Menu;
 
-/// The place of the last request to listen: a chapter and an offset.
 fn asked(listens: &common::Shared<ListenRequest>) -> Option<(String, u32)> {
     let listens = listens.lock().unwrap();
     let from = &listens.last()?.from;
     Some((from.chapter.clone(), from.offset))
 }
 
-/// "Listen" in the menu of a book opens the reader and listens at once, before the pages
-/// are laid out. The voice starts at the reading position, not at the start of its chapter:
-/// the page follows the voice, and the reading position goes with the page.
 #[test]
 fn listen_of_the_book_menu_starts_at_the_reading_position() {
     const PLACE: u32 = 12_000;
@@ -53,8 +46,6 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
     assert_eq!(asked(&listens), Some(("c.xhtml".to_owned(), PLACE)));
 }
 
-/// In the view Scroll, a click on the text of the second chapter in the view does not move
-/// the place of Listen: the voice starts at the top of the view, in the chapter there.
 #[test]
 fn listen_starts_at_the_top_of_the_view_after_a_click_on_the_next_chapter() {
     let chapter = chapter(PROSE, 2, vec![]);

@@ -1,10 +1,3 @@
-//! The library with a connected e-reader (`LibraryOnDevice.dc.html`,
-//! `LibraryListOnDevice.dc.html`): the mark of each book on the device, the send button of
-//! a book that is not on it, the column of the device in the list, and the eject button of
-//! the device card.
-//!
-//! A screen reader on the device card, its buttons, and the news of a send.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -26,7 +19,6 @@ fn kobo_without_counts() -> DeviceInfo {
     }
 }
 
-/// Two books; the first is on the Kobo.
 fn device_fake() -> Fake {
     let mut fake = Fake::new(vec![
         detail(row(1, "Middlemarch", &["George Eliot"])),
@@ -61,7 +53,6 @@ fn a_book_on_the_device_has_the_mark_of_the_device_on_its_cover() {
     let tile = drawn(vcx, "tile 1").expect("tile 1");
     let badge = drawn(vcx, "device-badge 1").expect("the mark of Middlemarch");
     assert_eq!(f(badge.size.width), 22.);
-    // 6 px in from the right edge of the cover.
     assert_eq!(f(tile.right() - badge.right()), 6., "{badge:?} in {tile:?}");
     assert!(drawn(vcx, "device-badge 2").is_none());
 }
@@ -88,13 +79,9 @@ fn the_pointer_on_a_book_off_the_device_shows_its_send_button() {
     hover(vcx, "tile 2");
     let tile = drawn(vcx, "tile 2").expect("tile 2");
     let send = drawn(vcx, "tile-send 2").expect("the send button of Persuasion");
-    // Over the foot of the cover, 8 px in from its sides.
     assert_eq!(f(send.left() - tile.left()), 8., "{send:?} in {tile:?}");
     assert_eq!(f(tile.right() - send.right()), 8., "{send:?} in {tile:?}");
 
-    // A book on the device has no send button. (The test platform keeps the bounds of an
-    // element that a frame before drew, so the button of Persuasion that goes cannot be
-    // checked by its bounds: the pointer is on Middlemarch now.)
     hover(vcx, "tile 1");
     assert!(drawn(vcx, "tile-send 1").is_none());
     assert_eq!(
@@ -102,7 +89,6 @@ fn the_pointer_on_a_book_off_the_device_shows_its_send_button() {
         Some(BookId(1))
     );
 
-    // The click sends the book and does not open it.
     hover(vcx, "tile 2");
     let send = drawn(vcx, "tile-send 2").expect("the send button");
     vcx.simulate_click(send.center(), Modifiers::none());
@@ -155,7 +141,6 @@ fn the_device_card_ejects_the_device() {
     let ejected = fake.ejected.clone();
     let (_, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     let eject = drawn(vcx, "device-eject").expect("the eject button");
-    // In the sidebar, 28 px square.
     assert!(f(eject.right()) <= 236., "{eject:?}");
     assert_eq!(f(eject.size.width), 28.);
     vcx.simulate_click(eject.center(), Modifiers::none());
@@ -175,9 +160,6 @@ fn the_device_card_without_a_device_has_no_eject_button() {
     assert!(drawn(vcx, "device-eject").is_none());
 }
 
-// The hints of the device card (LibraryDeviceHints.dc.html).
-/// After a send, the card says "Eject to add 1 book" until the eject. With two e-readers it
-/// says that one more is connected. The button of the card says both to a screen reader.
 #[test]
 fn the_device_card_shows_and_says_its_hints() {
     let mut cx = TestAppContext::single();
@@ -200,7 +182,6 @@ fn the_device_card_shows_and_says_its_hints() {
     let hints = drawn(vcx, "device-hints").expect("the hints");
     let head = drawn(vcx, "device-card-head").expect("the head of the card");
     assert!(hints.top() > head.top(), "{hints:?} {head:?}");
-    // Two hints of at least one line of 16 px, 2 px apart.
     assert!(f(hints.size.height) >= 34., "{hints:?}");
     let said = find_node(vcx, Role::Button, "Review changes")
         .and_then(|button| button.description().map(str::to_owned))
@@ -211,9 +192,6 @@ fn the_device_card_shows_and_says_its_hints() {
     );
 }
 
-// The menu of the device card (LibraryDeviceMenu.dc.html).
-/// The card has "…" right after "Review changes": it names the device and says that its
-/// menu is closed.
 #[test]
 fn the_device_card_has_a_more_button_after_review_changes() {
     let mut cx = TestAppContext::single();
@@ -233,9 +211,6 @@ fn the_device_card_has_a_more_button_after_review_changes() {
     );
 }
 
-/// Return on "…" opens the menu with the focus on "Sync", which says the changes of both
-/// directions. The menu has no "Eject device": the eject button of the card ejects (the owner,
-/// 2026-12-04). Escape closes the menu and gives the focus back to "…".
 #[test]
 fn return_on_more_opens_the_menu_of_the_device_and_escape_closes_it() {
     let mut cx = TestAppContext::single();
@@ -275,7 +250,6 @@ fn return_on_more_opens_the_menu_of_the_device_and_escape_closes_it() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }
 
-/// Down on "…", and the Menu key on "Review changes", open the same menu.
 #[test]
 fn down_on_more_and_the_menu_key_on_review_changes_open_the_menu() {
     let mut cx = TestAppContext::single();
@@ -307,7 +281,6 @@ fn down_on_more_and_the_menu_key_on_review_changes_open_the_menu() {
     );
 }
 
-/// "Sync" of the menu opens the Sync page with the focus on it, as Review changes does.
 #[test]
 fn sync_of_the_menu_opens_the_sync_page() {
     let mut cx = TestAppContext::single();
@@ -328,8 +301,6 @@ fn sync_of_the_menu_opens_the_sync_page() {
     );
 }
 
-/// The menu of the device holds only "Sync": the card has its own eject button, and a second
-/// way to eject in the menu was one too many (the owner, 2026-12-04).
 #[test]
 fn the_menu_of_the_device_holds_only_sync() {
     let mut cx = TestAppContext::single();
@@ -347,8 +318,6 @@ fn the_menu_of_the_device_holds_only_sync() {
     assert!(items[0].starts_with("Sync"), "{items:?}");
 }
 
-/// The eject button of the head of the card ejects. The card then has no device and no
-/// buttons of the device, so the focus goes to Sync of the sidebar, not to the window.
 #[test]
 fn the_eject_button_of_the_card_ejects_and_gives_the_focus_to_sync() {
     let mut cx = TestAppContext::single();
@@ -374,8 +343,6 @@ fn the_eject_button_of_the_card_ejects_and_gives_the_focus_to_sync() {
     );
 }
 
-/// A live status says a Kobo that is connected as the app starts, once its changes are
-/// counted.
 #[test]
 fn a_device_connected_at_the_start_is_said() {
     let mut cx = TestAppContext::single();
@@ -389,13 +356,10 @@ fn a_device_connected_at_the_start_is_said() {
         .unwrap_or_default()
         .to_owned();
     assert!(words.contains("8 changes from the Kobo"), "{words:?}");
-    // The status keeps its node: it is not said again.
     settle(vcx);
     assert_eq!(live_status(vcx, "Kobo Clara 2E, Connected"), first);
 }
 
-/// The status of the device at the start names "Review changes" and the key that goes to it
-/// from the search.
 #[test]
 fn the_status_of_a_device_names_review_changes_and_its_place() {
     let mut cx = TestAppContext::single();
@@ -414,7 +378,6 @@ fn the_status_of_a_device_names_review_changes_and_its_place() {
     );
 }
 
-/// The button "Review changes" of the sidebar says the device and its line.
 #[test]
 fn review_changes_of_the_sidebar_names_the_device() {
     let mut cx = TestAppContext::single();
@@ -429,9 +392,6 @@ fn review_changes_of_the_sidebar_names_the_device() {
     );
 }
 
-/// "Review changes" of the sidebar opens the review of the changes from the device, with
-/// the focus on its direction. It does not open only the Sync screen, where Orca says
-/// "Sync" and the focus stays on the button.
 #[test]
 fn review_changes_of_the_sidebar_opens_the_review_with_its_focus() {
     let mut cx = TestAppContext::single();
@@ -449,9 +409,6 @@ fn review_changes_of_the_sidebar_opens_the_review_with_its_focus() {
     );
 }
 
-/// The same from the keyboard: Return on "Review changes" opens the review, and Escape
-/// gives the focus back to "Review changes". The focus does not go to "Eject device" before
-/// the review: Orca would say it in place of the review.
 #[test]
 fn return_on_review_changes_of_the_sidebar_opens_the_review() {
     let mut cx = TestAppContext::single();
@@ -477,10 +434,6 @@ fn return_on_review_changes_of_the_sidebar_opens_the_review() {
     );
 }
 
-/// After Apply in the review of the sidebar, the card of the applied direction takes the
-/// focus as the sheet closes, and its button takes it after the card shows the result.
-/// "Review changes" does not take the focus: it would say the count from before the sync,
-/// and then the new count after the result.
 #[test]
 fn apply_in_the_review_of_the_sidebar_gives_the_focus_to_its_direction() {
     let mut cx = TestAppContext::single();
@@ -491,8 +444,6 @@ fn apply_in_the_review_of_the_sidebar_gives_the_focus_to_its_direction() {
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Tab));
     update(&view, vcx, |v, window, cx| v.apply_sync(window, cx));
     let now = focused(vcx);
-    // The card Device → Readwyn. The Fake refuses Apply, so no result comes, and the card
-    // keeps the focus.
     let card = direction_title(SyncDirection::FromDevice);
     assert!(
         now.as_ref()
@@ -501,9 +452,6 @@ fn apply_in_the_review_of_the_sidebar_gives_the_focus_to_its_direction() {
     );
 }
 
-/// The description of "Review changes" counts each direction. The sum of both directions
-/// ("Connected · 13 changes") does not match the review, which opens on the changes of one
-/// direction.
 #[test]
 fn review_changes_of_the_sidebar_counts_each_direction() {
     let mut cx = TestAppContext::single();
@@ -521,24 +469,18 @@ fn review_changes_of_the_sidebar_counts_each_direction() {
     assert!(!said.contains("13 changes"), "{said:?}");
 }
 
-/// After Apply in the review that "Review changes" opened, Apply gives the focus to the
-/// card of the applied direction itself, whatever the trap of the sheet remembers. The
-/// focus does not go back to "Review changes", which would say the count from before the
-/// sync.
 #[test]
 fn apply_after_review_changes_gives_the_focus_to_its_direction_in_every_timing() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_two_books_with_review(&mut cx);
     update(&view, vcx, |v, window, cx| {
         v.review_device_changes(window, cx);
-        // The focus that the trap of the sheet remembers is not the card of the direction.
+        // The focus that the trap of the sheet remembers must not be the card of the direction.
         window.blur();
     });
     assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Tab));
     update(&view, vcx, |v, window, cx| v.apply_sync(window, cx));
     let now = focused(vcx);
-    // The card Device → Readwyn. The Fake refuses Apply, so no result comes, and the card
-    // keeps the focus.
     let card = ryn_view::sync::direction_title(SyncDirection::FromDevice);
     assert!(
         now.as_ref()
@@ -547,8 +489,6 @@ fn apply_after_review_changes_gives_the_focus_to_its_direction_in_every_timing()
     );
 }
 
-/// A press on the head of the device card opens Sync as "Sync" of the sidebar does, with
-/// the focus on "Eject device". The focus stayed on the head, and Orca said only "Sync".
 #[test]
 fn the_head_of_the_device_card_gives_its_focus_to_the_sync_screen() {
     let mut cx = TestAppContext::single();

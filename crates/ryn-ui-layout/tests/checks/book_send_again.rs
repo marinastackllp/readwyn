@@ -1,8 +1,3 @@
-//! The alert of "Send to device again" (`BookSendAgain.dc.html`): the item of the "…" menu
-//! of a book on the device asks first. The default button syncs Device → Readwyn first and
-//! sends only after that sync; "Send without syncing" sends at once; Cancel and Escape send
-//! nothing.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -17,8 +12,6 @@ use ryn_view::state::Screen;
 
 const MOUNT: &str = "/Volumes/KOBOeReader";
 
-/// The Kobo Clara 2E is connected, and holds Middlemarch. Its preview of Device → Readwyn
-/// is `sync`.
 fn on_the_kobo(sync: Option<SyncPreview>) -> Fake {
     let mut books = middlemarch_on_shelves();
     books.devices = vec![DeviceInfo {
@@ -36,7 +29,6 @@ fn on_the_kobo(sync: Option<SyncPreview>) -> Fake {
     books
 }
 
-/// A preview of Device → Readwyn of the Kobo with no change of Middlemarch.
 fn nothing_of_middlemarch() -> SyncPreview {
     SyncPreview {
         id: 1,
@@ -62,8 +54,6 @@ fn alert_open(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> bool
     state
 }
 
-/// The page of Middlemarch with "More actions" open, then a click on "Send to device
-/// again".
 fn ask(
     cx: &mut TestAppContext,
     sync: Option<SyncPreview>,
@@ -82,8 +72,6 @@ fn ask(
     (view, vcx, sent)
 }
 
-/// The item of the menu opens the alert, which names the book and the device, takes the
-/// focus, and sends nothing yet. Its first button is the default button.
 #[test]
 fn the_menu_item_asks_first_and_sends_nothing() {
     let mut cx = TestAppContext::single();
@@ -134,7 +122,7 @@ fn cancel_closes_the_alert_and_sends_nothing() {
 #[test]
 fn send_without_syncing_sends_the_book_once() {
     let mut cx = TestAppContext::single();
-    // Without a preview, a sync gives an error: this button reads nothing from the device.
+    // Without a preview, a sync gives an error: this button must not sync.
     let (view, vcx, sent) = ask(&mut cx, None);
     assert!(
         press_to(vcx, "tab", 4, Role::Button, "Send without syncing"),
@@ -164,7 +152,6 @@ fn the_default_button_syncs_first_and_then_sends_the_book() {
     assert_eq!(*sent.lock().unwrap(), vec![BookId(1)]);
 }
 
-/// A sync first that does not complete stops the send, and the message says why.
 #[test]
 fn a_sync_first_that_fails_sends_nothing_and_says_so() {
     let mut cx = TestAppContext::single();
@@ -191,7 +178,6 @@ fn a_sync_first_that_fails_sends_nothing_and_says_so() {
     );
 }
 
-/// A book that is not on the device goes at once, without the alert.
 #[test]
 fn a_book_that_is_not_on_the_device_goes_at_once() {
     let mut cx = TestAppContext::single();

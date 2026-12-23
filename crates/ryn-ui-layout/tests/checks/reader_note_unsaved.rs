@@ -1,6 +1,3 @@
-//! A note whose store fails: the typed text is never lost
-//! (`owner-data-loss-failed-store-of-a-note-loses-the-typed-text-any`).
-
 use std::sync::{Arc, Mutex};
 
 use crate::common;
@@ -14,10 +11,8 @@ use ryn_ui::reader::ReaderPanel;
 
 const TYPED: &str = "Read this again";
 const OFFLINE: &str = "The other computer is offline.";
-/// The editor after the store of [`TYPED`] failed and the Notebook stored "Newer".
 const BOTH: &str = "Newer\n\nRead this again";
 
-/// Middlemarch in the reader, whose store of a note fails while `fails` is true.
 struct Offline {
     details: Arc<Mutex<Vec<BookDetail>>>,
     fails: Arc<Mutex<bool>>,
@@ -56,7 +51,6 @@ fn left() -> Vec<Annotation> {
     vec![anchored("left", 5, 19, HighlightColor::Yellow)]
 }
 
-/// Opens the note editor of the highlight of the page.
 fn edit(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     let highlight = read_reader(view, vcx, |r| {
         r.model.pages.chapters[&0].highlights[0].clone()
@@ -69,7 +63,6 @@ fn type_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, text: &s
     update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
 }
 
-/// The text of the note editor, if it is open.
 fn editor(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
     settle(vcx);
     let reader = view.read_with(vcx, |v, _| v.reader.clone())?;
@@ -85,8 +78,6 @@ fn reader_message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> 
     })
 }
 
-/// "Save note" while the other computer is offline: the message says why, the editor is there
-/// again with the text and the focus, and the next "Save note" stores it.
 #[test]
 fn a_save_that_fails_opens_the_editor_again_with_the_text() {
     for new in [false, true] {
@@ -115,8 +106,6 @@ fn a_save_that_fails_opens_the_editor_again_with_the_text() {
     }
 }
 
-/// An end of the editor that stores the text by itself: the editor does not come back over
-/// what the user does now, but the next "Add note" of the highlight has the text.
 #[test]
 fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
@@ -175,7 +164,6 @@ fn a_typed_note_whose_store_fails_is_in_the_next_editor() {
     }
 }
 
-/// Cancel and Escape drop the text, also after a store that failed.
 #[test]
 fn cancel_and_escape_drop_a_note_whose_store_failed() {
     for escape in [false, true] {
@@ -196,7 +184,6 @@ fn cancel_and_escape_drop_a_note_whose_store_failed() {
     }
 }
 
-/// Presses on the page beside the note editor.
 fn press_beside(vcx: &mut VisualTestContext) {
     let spread = bounds(vcx, "reader-spread");
     let at = gpui::point(spread.right() - px(4.), spread.center().y);
@@ -204,8 +191,6 @@ fn press_beside(vcx: &mut VisualTestContext) {
     settle(vcx);
 }
 
-/// The store of [`TYPED`] fails, the Notebook then stores "Newer" for the same highlight, and the
-/// book opens again.
 fn change_in_the_notebook(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -232,8 +217,6 @@ fn change_in_the_notebook(
     settle(vcx);
 }
 
-/// Opens the note editor over the stored note, and gives its text. The chapter of the fake has
-/// fixed notes: the core gives the stored note.
 fn edit_stored(
     view: &Entity<LibraryWindow>,
     vcx: &mut VisualTestContext,
@@ -248,9 +231,6 @@ fn edit_stored(
     editor(view, vcx)
 }
 
-/// A note that the Notebook stored after the failure is newer than the kept text. The editor
-/// of the reader has both, and no end without a change of the user stores them. "Save note"
-/// stores what the editor shows, and Cancel and Escape drop only the kept text.
 #[test]
 fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
     type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
@@ -301,8 +281,6 @@ fn a_kept_text_never_replaces_a_newer_note_of_the_notebook() {
     }
 }
 
-/// The app quits, or the window closes, over the editor with both texts: it stores them only if
-/// the user changed them.
 #[test]
 fn the_end_of_the_app_stores_both_texts_only_after_a_change() {
     for quit in [true, false] {
@@ -328,8 +306,6 @@ fn the_end_of_the_app_stores_both_texts_only_after_a_change() {
     }
 }
 
-/// The editor that opens again after a failure is still the editor of the first note: Cancel
-/// and Escape remove the highlight that "Add note" made, but not a highlight that was there.
 #[test]
 fn cancel_of_the_first_note_after_a_failure_removes_its_highlight() {
     for escape in [false, true] {
@@ -357,9 +333,6 @@ fn cancel_of_the_first_note_after_a_failure_removes_its_highlight() {
     }
 }
 
-/// The book closes with the Undo of a deleted highlight in its toast and a typed note whose
-/// store fails: the window says the error until the user closes it, and then offers the Undo.
-/// The close stores the note, or "Save note" did and the book closes before the store ends.
 #[test]
 fn a_failed_store_at_the_close_keeps_the_undo_of_a_delete() {
     for saved in [false, true] {
