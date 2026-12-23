@@ -542,3 +542,54 @@ fn an_action_draws_only_the_child_that_shows() {
     assert_eq!(glyphs(&b).len(), 1, "{:?}", glyphs(&b));
     glyph(&b, "b");
 }
+
+#[test]
+fn the_number_of_an_equation_draws_at_the_side_of_its_row() {
+    let table = |side: &str, label: &str| {
+        let (open, close) = match label {
+            "" => ("<mtr>", "</mtr>"),
+            _ => ("<mlabeledtr>", "</mlabeledtr>"),
+        };
+        draw(&format!(
+            "<math display=\"block\"><mtable{side}>\
+             {open}{label}<mtd><mi>E</mi><mo>=</mo><mi>m</mi></mtd>{close}\
+             <mtr><mtd><mi>p</mi><mo>=</mo><mi>q</mi></mtd></mtr></mtable></math>"
+        ))
+    };
+    let number = "<mtd><mtext>(3.2)</mtext></mtd>";
+    let plain = table("", "");
+    let end = |g: (&str, f32, f32, f32, GlyphStyle)| g.1 + g.0.chars().count() as f32 * 0.5 * g.3;
+
+    for side in ["", " side=\"right\"", " side=\"rightoverlap\""] {
+        let b = table(side, number);
+        let label = glyph(&b, "(3.2)");
+        assert!(near(label.2, glyph(&b, "E").2), "{label:?}");
+        assert!(label.1 > end(glyph(&b, "m")) + 0.5 * SIZE, "{label:?}");
+        assert!(end(label) <= b.width + 0.01, "{label:?} {}", b.width);
+        for text in ["E", "m", "p", "q"] {
+            assert_eq!(glyph(&b, text), glyph(&plain, text), "{side}");
+        }
+    }
+    for side in [" side=\"left\"", " side=\"leftoverlap\""] {
+        let b = table(side, number);
+        let label = glyph(&b, "(3.2)");
+        assert!(near(label.2, glyph(&b, "E").2), "{label:?}");
+        assert!(label.1 >= 0.0, "{label:?}");
+        assert!(end(label) + 0.5 * SIZE < glyph(&b, "E").1, "{label:?}");
+        assert!(end(glyph(&b, "m")) <= b.width, "{}", b.width);
+        let moved = glyph(&b, "E").1 - glyph(&plain, "E").1;
+        assert!(near(glyph(&b, "p").1 - glyph(&plain, "p").1, moved));
+    }
+}
+
+#[test]
+fn a_tall_number_of_an_equation_stays_clear_of_the_next_row() {
+    let b = draw(
+        "<math display=\"block\"><mtable><mlabeledtr>\
+         <mtd><mfrac><mn>7</mn><mn>8</mn></mfrac></mtd><mtd><mi>a</mi></mtd></mlabeledtr>\
+         <mlabeledtr><mtd><mn>9</mn></mtd><mtd><mi>b</mi></mtd></mlabeledtr></mtable></math>",
+    );
+    let (eight, nine) = (glyph(&b, "8"), glyph(&b, "9"));
+    assert!(eight.2 + 0.2 * eight.3 <= nine.2 - 0.8 * nine.3, "{b:?}");
+    assert!(near(nine.2, glyph(&b, "b").2));
+}

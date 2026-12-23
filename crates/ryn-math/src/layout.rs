@@ -1092,25 +1092,26 @@ impl Layout<'_> {
 
     fn table(&self, node: &Node, ctx: Ctx) -> MathBox {
         let cell_ctx = ctx.scaled(1.0, 0);
-        let rows: Vec<Vec<MathBox>> = node
+        let cell = |cell: &Node| match cell.kind {
+            Kind::TableCell => self.row(&cell.children, cell_ctx),
+            _ => self.node(cell, cell_ctx),
+        };
+        let rows: Vec<(Option<MathBox>, Vec<MathBox>)> = node
             .children
             .iter()
             .filter(|r| matches!(r.kind, Kind::TableRow | Kind::LabeledRow))
             .map(|r| {
-                let skip = usize::from(r.kind == Kind::LabeledRow);
-                r.children
-                    .iter()
-                    .skip(skip)
-                    .map(|cell| match cell.kind {
-                        Kind::TableCell => self.row(&cell.children, cell_ctx),
-                        _ => self.node(cell, cell_ctx),
-                    })
-                    .collect()
+                let mut cells = r.children.iter().map(cell);
+                let label = match r.kind {
+                    Kind::LabeledRow => cells.next(),
+                    _ => None,
+                };
+                (label, cells.collect())
             })
             .collect();
-        let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let columns = rows.iter().map(|(_, row)| row.len()).max().unwrap_or(0);
         let mut widths = vec![0.0f32; columns];
-        for row in &rows {
+        for (_, row) in &rows {
             for (c, cell) in row.iter().enumerate() {
                 widths[c] = widths[c].max(cell.width);
             }
@@ -1118,8 +1119,21 @@ impl Layout<'_> {
         let em = ctx.size;
         let side = TABLE_SIDE * em;
         let end = TABLE_END * em;
+        let widest_label = rows
+            .iter()
+            .filter_map(|(label, _)| label.as_ref())
+            .map(|label| label.width)
+            .fold(0.0, f32::max);
+        let label_room = match widest_label > 0.0 {
+            true => widest_label + COLUMN_GAP * em,
+            false => 0.0,
+        };
+        let labels_left = matches!(
+            node.attr(names::SIDE),
+            Some(names::LEFT | names::LEFTOVERLAP)
+        );
         let mut lefts = Vec::with_capacity(columns);
-        let mut x = side;
+        let mut x = if labels_left { label_room } else { 0.0 } + side;
         for (c, width) in widths.iter().enumerate() {
             if c > 0 {
                 x += COLUMN_GAP * em;
@@ -1127,16 +1141,25 @@ impl Layout<'_> {
             lefts.push(x);
             x += width;
         }
-        let width = x + side;
+        let width = x + side + if labels_left { 0.0 } else { label_room };
         let mut inner = MathBox::default();
         let mut y = end;
-        for (r, row) in rows.into_iter().enumerate() {
-            let ascent = row.iter().map(|c| c.ascent).fold(0.0, f32::max);
-            let descent = row.iter().map(|c| c.descent).fold(0.0, f32::max);
+        for (r, (label, row)) in rows.into_iter().enumerate() {
+            let boxes = || label.iter().chain(&row);
+            let ascent = boxes().map(|c| c.ascent).fold(0.0, f32::max);
+            let descent = boxes().map(|c| c.descent).fold(0.0, f32::max);
             if r > 0 {
                 y += ROW_GAP * em;
             }
             let baseline = y + ascent;
+            if let Some(label) = label {
+                let x = if labels_left {
+                    0.0
+                } else {
+                    width - label.width
+                };
+                inner.put(label, x, baseline);
+            }
             for (c, cell) in row.into_iter().enumerate() {
                 let x = lefts[c] + (widths[c] - cell.width) / 2.0;
                 inner.put(cell, x, baseline);
