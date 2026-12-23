@@ -35,6 +35,7 @@ mod scan;
 pub mod schema;
 pub mod send;
 mod stops;
+pub mod store_books;
 pub mod words;
 pub mod write;
 

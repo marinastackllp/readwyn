@@ -4300,6 +4300,76 @@
    "expand": "fill",
    "is_interactive": true,
    "page": "reader"
+  },
+  "WelcomeDevice.dc.html": {
+   "x": 0,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "First run · an e-reader is connected",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportDevice.dc.html": {
+   "x": 1360,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from an e-reader",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportDeviceEmpty.dc.html": {
+   "x": 2720,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from an e-reader · nothing new",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportDeviceRunning.dc.html": {
+   "x": 4080,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from an e-reader · running",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportDeviceDone.dc.html": {
+   "x": 5440,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from an e-reader · done",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "ImportDeviceStopped.dc.html": {
+   "x": 6800,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "Import from an e-reader · disconnected",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
+  },
+  "WelcomeImportStopped.dc.html": {
+   "x": 8160,
+   "y": 17320,
+   "w": 1280,
+   "h": 800,
+   "title": "First run · an import stopped before the first book",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "library"
   }
  },
  "order": [
@@ -4633,7 +4703,14 @@
   "LibraryDeviceHints.dc.html",
   "ReaderBackAfterJump.dc.html",
   "ComicReaderError.dc.html",
-  "ComicReaderFullScreen.dc.html"
+  "ComicReaderFullScreen.dc.html",
+  "WelcomeDevice.dc.html",
+  "ImportDevice.dc.html",
+  "ImportDeviceEmpty.dc.html",
+  "ImportDeviceRunning.dc.html",
+  "ImportDeviceDone.dc.html",
+  "ImportDeviceStopped.dc.html",
+  "WelcomeImportStopped.dc.html"
  ],
  "notes": {
   "foundations": {

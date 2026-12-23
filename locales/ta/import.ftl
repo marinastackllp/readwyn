@@ -180,6 +180,91 @@ import-sandbox-note = { $system ->
 }
 import-sandbox-button = calibre நூலகத்தைத் தேர்வுசெய்…
 
+### Import from an e-reader: crates/ryn-view/src/import/device.rs, and the boards
+### ImportDevice*.dc.html and WelcomeDevice.dc.html. "device" is the name of the e-reader:
+### "Kobo Clara 2E".
+
+# The title of the sheet, and the way on the welcome page.
+import-device-title = { $device }-இலிருந்து இறக்குமதிசெய்
+# The item of the menu of "Add books".
+import-device-menu = { $device }-இலிருந்து இறக்குமதிசெய்…
+# The line under import-device-title on the welcome page.
+import-device-welcome-line = அதன் புத்தகங்களை இந்த நூலகத்திற்கு நகலெடுக்கும். இ-ரீடர் அப்படியே இருக்கும்.
+import-device-subtitle = { -brand-name } புத்தகங்களை நகலெடுக்கும். இ-ரீடர் அப்படியே இருக்கும்.
+# The label of the list.
+import-device-books = புத்தகங்கள்
+# While the app reads the list of the books from the e-reader.
+import-device-reading = இ-ரீடரைப் படிக்கிறது…
+# Under the label "Books": the count of the books that the library does not have.
+import-device-new = { $count ->
+    [one] இ-ரீடரில் உள்ள 1 புத்தகம் { $library }-இல் இல்லை.
+   *[other] இ-ரீடரில் உள்ள { $count } புத்தகங்கள் { $library }-இல் இல்லை.
+}
+# After import-device-new, if the library has some of the books.
+import-device-have = { $count ->
+    [one] மேலும் 1 புத்தகம் ஏற்கெனவே அதில் உள்ளது.
+   *[other] மேலும் { $count } புத்தகங்கள் ஏற்கெனவே அதில் உள்ளன.
+}
+# The check box that ticks every book, or none.
+import-device-all = எல்லாப் புத்தகங்களும்
+# At the right of import-device-all: "3 of 4 chosen".
+import-device-chosen = { $total }-இல் { $chosen } தேர்ந்தெடுக்கப்பட்டன
+# The heading over the books that cannot come in, with their count.
+import-device-cannot = இந்தப் புத்தகங்களை இறக்குமதிசெய்ய முடியாது · { $count }
+# Why a book cannot come in, at the right of its row.
+import-device-protected = நகல் பாதுகாப்பு உள்ளது
+import-device-cloud = கிளவுடில் மட்டுமே உள்ளது, இ-ரீடரில் இல்லை
+# "format" is the extension of the file: "TXT".
+import-device-format = { -brand-name } { $format } கோப்புகளைப் படிக்காது
+import-device-gone = இதன் கோப்பு இ-ரீடரில் இல்லை
+import-device-damaged = இதன் கோப்பு சேதமடைந்துள்ளது
+# How far the user read a book on the e-reader, after its size: "1.1 MB · 62% read".
+import-device-read = { $percent } படிக்கப்பட்டது
+import-device-finished = முடிக்கப்பட்டது
+import-device-not-opened = திறக்கப்படவில்லை
+# A row for a screen reader, after its title: "by Jane Austen. 1.1 MB, 62% read". "facts"
+# also holds a reason: "by Andy Weir. Has copy protection".
+import-device-row-spoken = { $author } எழுதியது. { $facts }
+# The notice under the list, and under it, when the sheet offers books.
+import-device-sync = உங்கள் முன்னேற்றம், ஹைலைட்டுகள், குறிப்புகள் ஒத்திசைவுடன் வரும்.
+import-device-sync-offer = புத்தகங்கள் வந்ததும், { -brand-name } அதை வழங்கும்.
+# The sheet when the library has every book of the e-reader.
+import-device-none = { $device }-இல் உள்ள ஒவ்வொரு புத்தகமும் ஏற்கெனவே { $library }-இல் உள்ளது.
+# The sheet when the e-reader has no book.
+import-device-no-books = { $device }-இல் புத்தகங்கள் இல்லை.
+import-device-cancel = ரத்துசெய்
+import-device-done = முடிந்தது
+# The title of the import in the sidebar while it runs.
+import-device-running = { $device }-இலிருந்து இறக்குமதிசெய்கிறது
+# The notice in the library while the import runs, under its bar.
+import-device-note = { $device }-ஐ இணைத்தே வைத்திருக்கவும். இறக்குமதி நடக்கும்போது நீங்கள் படிக்கலாம்.
+# The notice after the import. "books" is a count: "10 books".
+import-device-imported = { $device }-இலிருந்து { $library }-இல் இறக்குமதிசெய்யப்பட்டவை: { $books }.
+import-device-imported-none = { $device }-இலிருந்து புதிய புத்தகங்கள் எதுவும் வரவில்லை.
+import-device-left-out = { $count ->
+    [one] 1 புத்தகம் இறக்குமதிசெய்யப்படவில்லை.
+   *[other] { $count } புத்தகங்கள் இறக்குமதிசெய்யப்படவில்லை.
+}
+# A book that did not come in, and why, under import-device-left-out.
+import-device-why-protected = { $title }: நகல் பாதுகாப்பு உள்ளது
+import-device-why-cloud = { $title }: கிளவுடில் மட்டுமே உள்ளது, இ-ரீடரில் இல்லை
+import-device-why-format = { $title }: { -brand-name } { $format } கோப்புகளைப் படிக்காது
+import-device-why-gone = { $title }: இதன் கோப்பு இ-ரீடரில் இல்லை
+import-device-why-damaged = { $title }: கோப்பு சேதமடைந்துள்ளது
+import-device-more = { $count ->
+    [one] மேலும் 1 புத்தகம் இறக்குமதிசெய்யப்படவில்லை.
+   *[other] மேலும் { $count } புத்தகங்கள் இறக்குமதிசெய்யப்படவில்லை.
+}
+# The buttons of the notice.
+import-device-show = புதிய புத்தகங்களைக் காட்டு
+import-device-bring = முன்னேற்றத்தையும் ஹைலைட்டுகளையும் கொண்டுவா…
+# The notice after a fault. The message of the fault follows import-device-stopped, for
+# example "The disk is full. Make space on the disk, then try again."
+import-device-unplugged = இறக்குமதி நின்றது: இ-ரீடர் துண்டிக்கப்பட்டது.
+import-device-stopped = இறக்குமதி நின்றது.
+import-device-connect-again = மொத்தம் { $books }, அவற்றில் { $library }-இல் உள்ளவை: { $done }. மீதியைக் கொண்டுவர, இ-ரீடரை இணைத்து மீண்டும் இறக்குமதிசெய்யவும்.
+import-device-again = மொத்தம் { $books }, அவற்றில் { $library }-இல் உள்ளவை: { $done }. மீதியைக் கொண்டுவர, மீண்டும் இறக்குமதிசெய்யவும்.
+
 ### "Import from Goodreads": crates/ryn-view/src/sync/service_review.rs,
 ### crates/ryn-ui/src/sync/goodreads_import.rs, and the boards ImportGoodreads*.dc.html.
 

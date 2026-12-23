@@ -234,6 +234,12 @@ impl Mirror {
             .is_some_and(|c| c.kind != Kind::Full)
     }
 
+    /// The size of the file `path` on the device at the last refresh. The file of the mirror
+    /// can hold less ([`Mirror::partial`]).
+    pub fn size(&self, path: &str) -> Option<u64> {
+        self.manifest.files.get(path).map(|c| c.size)
+    }
+
     fn save(&self) -> Result<(), MtpError> {
         let bytes =
             serde_json::to_vec(&self.manifest).map_err(|e| MtpError::Local(e.to_string()))?;

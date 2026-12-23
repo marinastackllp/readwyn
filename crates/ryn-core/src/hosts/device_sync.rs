@@ -56,6 +56,17 @@ impl DeviceSyncHost for Core {
         SyncCalls::device_options_for(self, key)
     }
 
+    fn import_job(
+        &self,
+        library: &LibraryId,
+        total: u32,
+    ) -> ApiResult<Arc<ryn_device_sync::device_import::Slot>> {
+        let slot = self
+            .jobs
+            .add_on_caller(ryn_api::JobKind::Import, library, total)?;
+        Ok(slot)
+    }
+
     fn sync_services(&self) -> Vec<(String, String)> {
         self.services
             .sync_services
@@ -65,10 +76,17 @@ impl DeviceSyncHost for Core {
     }
 }
 
+impl From<ryn_device_sync::device_import::Work> for crate::jobs::Work {
+    fn from(work: ryn_device_sync::device_import::Work) -> crate::jobs::Work {
+        match work {}
+    }
+}
+
 // `Core::device_sync`, and the `pub` forwarders to `ryn-device-sync`.
 impl Core {
-    /// `Core` as the host of `ryn-device-sync`.
-    pub(crate) fn device_sync(&self) -> DeviceSync<'_> {
+    /// `Core` as the host of `ryn-device-sync`. `ryn-client` imports the books of an e-reader
+    /// of this computer through it, also into a library of another computer.
+    pub fn device_sync(&self) -> DeviceSync<'_> {
         DeviceSync::new(self)
     }
 

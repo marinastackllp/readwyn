@@ -20,6 +20,7 @@ Each row gives a name of a top-level module that two or more of `ryn-api` (the t
 | covers | `crates/ryn-api/src/covers.rs` | `crates/ryn-covers/src/` | `crates/ryn-view/src/covers/` | `crates/ryn-ui/src/covers/` | `locales/en/covers.ftl` | |
 | crash | `crates/ryn-api/src/crash.rs` | `crates/ryn-platform/src/crash.rs` | `crates/ryn-view/src/crash/` | `crates/ryn-ui/src/crash/` | `locales/en/crash.ftl` | |
 | details | `crates/ryn-api/src/details.rs` | `crates/ryn-details/src/details.rs` | | | `locales/en/details.ftl` | |
+| device_import | `crates/ryn-api/src/device_import.rs` | `crates/ryn-device-sync/src/device_import.rs` | | | | |
 | device_sync | `crates/ryn-api/src/device_sync.rs` | `crates/ryn-device-sync/src/device_sync.rs` | | | | |
 | devices | `crates/ryn-api/src/devices.rs` | `crates/ryn-device-sync/src/devices.rs` | | | | |
 | edit | | | `crates/ryn-view/src/edit/` | `crates/ryn-ui/src/edit/` | `locales/en/edit.ftl` | |

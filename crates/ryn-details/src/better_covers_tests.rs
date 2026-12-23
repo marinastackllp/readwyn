@@ -95,6 +95,7 @@ fn a_store_that_is_poisoned_at_the_end_of_a_run_fails_the_job() {
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     }));
     let context = Context {
         store,

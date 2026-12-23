@@ -71,6 +71,8 @@ pub enum CardSection {
         at: Timestamp,
     },
     Import {
+        /// "Importing from calibre".
+        title: String,
         percent: u8,
         line: String,
         note: String,
@@ -115,6 +117,7 @@ pub fn card_sections(state: &ViewState) -> Vec<CardSection> {
     }
     if let Some(job) = crate::library::running_import(&state.library.extras.jobs, None) {
         sections.push(CardSection::Import {
+            title: crate::library::import_title(job),
             percent: job.percent,
             line: crate::library::import_stack_line(job),
             note: crate::library::import_card_line(job),

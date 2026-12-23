@@ -31,6 +31,7 @@ mod package;
 pub mod palm;
 pub mod pdf;
 mod point;
+mod protection;
 pub mod raster;
 pub mod refs;
 pub mod safe_markup;
@@ -64,6 +65,7 @@ pub use palm::split_unique;
 pub use point::{
     point_for, points_for, position_for_point, positions_for_points, split_container_path,
 };
+pub use protection::is_protected;
 pub use words::{WORDS_PER_PAGE, count_words, estimate_pages};
 
 /// The largest image, in pixels, that a cover or a spine image may have: 64 MiB pixels, for
