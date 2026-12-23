@@ -25,8 +25,8 @@ const MAX_DECOMPOSITION: usize = 4;
 /// of short texts would cost clippings x places.
 const MAX_PLACES: usize = 1_000;
 
-/// A location of a Kindle gives a place only roughly. Within this share of the book and these
-/// characters of the nearest match, a whole word wins over a part of a word.
+/// The location of a clipping is rough: a whole word this near to the nearest match wins over a
+/// part of a word.
 const NEAR_SHARE: f64 = 0.01;
 const NEAR_CHARS: f64 = 300.0;
 
@@ -370,8 +370,8 @@ fn spaced(text: &str) -> Vec<char> {
         .collect()
 }
 
-/// A character of class 0 can also compose with the one before it: a vowel or a final consonant of
-/// Hangul, or the second part of a vowel of Tamil or Bengali.
+/// The parts of a Hangul syllable and of a vowel of Tamil or Bengali have the class 0 and compose
+/// too.
 fn joins(c: char) -> bool {
     unicode_normalization::char::canonical_combining_class(c) != 0
         || is_nfc_quick(std::iter::once(c)) == IsNormalized::Maybe
@@ -594,8 +594,7 @@ fn places<'a>(chapters: &'a [Squeezed<'a>], needle: &str, limit: usize) -> Place
         .collect()
 }
 
-/// Korean writes a particle, and Japanese the next word in Katakana, directly after a word. The
-/// number of a footnote or of a verse also touches a word.
+/// Korean writes a particle, and Japanese the next word in Katakana, directly after a word.
 fn is_word_edge(chapter: &ChapterText, at: usize) -> bool {
     let (before, after) = chapter.chars().split_at(at);
     let mut before = before.iter().rev();

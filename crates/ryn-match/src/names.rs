@@ -121,7 +121,6 @@ fn in_reading_order(name: &str) -> String {
         .filter(|part| !part.is_empty());
     let last = parts.next().unwrap_or_default();
     let parts: Vec<&str> = parts.collect();
-    // "Rahman, Md." and "Ward, J.R.": two letters after only a last name are not an ending.
     let first_is_short_name = can_be_last_name(last)
         && parts.split_first().is_some_and(|(first, others)| {
             first.chars().filter(|c| c.is_alphabetic()).count() <= 2
