@@ -294,3 +294,26 @@ fn a_book_of_pictures_opens_near_its_progress() {
     let place = reader.position.expect("the book has a place to open at");
     assert_eq!(place.chapter, reader.chapters[1]);
 }
+
+#[test]
+fn a_page_turn_in_a_book_of_pictures_records_progress_and_starts_a_read() {
+    let env = Env::new();
+    let (lib, book) = picture_book(&env);
+    let reader = env.core.open_reader(&lib, book).unwrap();
+    let turn = |chapter: usize| {
+        let position = ReadingPosition {
+            chapter: reader.chapters[chapter].clone(),
+            offset: 0,
+        };
+        env.core
+            .set_reading_position(&lib, book, &position)
+            .unwrap();
+        env.core.book(&lib, book).unwrap().row
+    };
+    assert_eq!(turn(0).percent_read, None);
+    let row = turn(1);
+    assert_eq!(row.percent_read, Some(25.0));
+    assert_eq!(row.status, Some(ReadingStatus::CurrentlyReading));
+    assert!(row.last_read.is_some());
+    assert_eq!(turn(4).percent_read, Some(100.0));
+}
