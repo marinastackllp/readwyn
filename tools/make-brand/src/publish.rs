@@ -1,5 +1,5 @@
-//! `ryn-make-brand publish-icons OUT`: the accent icons that the app downloads
-//! (`docs/ui/design-assets.md`, "The accent icons"; `docs/storage.md`, "Accent icons").
+//! `ryn-make-brand publish-icons OUT`: the accent icons that the app downloads.
+//! `docs/information/interface.md`, "Make and publish the design assets", gives their upload.
 //!
 //! For each accent but Cobalt, the tool compiles `design/brand/app-icon/<accent>/Readwyn.icon`
 //! with `actool` and the arguments of `tools/make-app`, into `Assets.car`. It writes each file
