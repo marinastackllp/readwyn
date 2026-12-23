@@ -138,6 +138,26 @@ fn a_search_finds_each_match_with_its_context() {
 }
 
 #[test]
+fn a_search_prints_each_match_of_a_word_with_thousands_of_matches() {
+    let home = Home::new();
+    let mut spec = moby();
+    spec.chapters = vec![vec!["the ".repeat(50); 50]; 2];
+    spec.toc.clear();
+    let id = home.add(&spec).to_string();
+    let found = home
+        .run(&["book", "search", &id, "the", "--limit", "5000"])
+        .json();
+    let matches = found["matches"].as_array().unwrap();
+    assert_eq!((matches.len(), &found["total"]), (5000, &json!(5000)));
+    assert!(matches.iter().all(|m| m["text"] == "the"));
+    let percents: Vec<f64> = matches
+        .iter()
+        .map(|m| m["percent"].as_f64().unwrap())
+        .collect();
+    assert!(percents.is_sorted_by(|a, b| a < b), "{percents:?}");
+}
+
+#[test]
 fn a_highlight_is_made_on_the_text_listed_edited_and_deleted() {
     let home = Home::new();
     let id = home.add(&moby()).to_string();

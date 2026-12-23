@@ -187,6 +187,9 @@ pub(crate) fn text(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Text(texts.join("\n\n")))
 }
 
+/// The server refuses a call of `match_contexts` with more than 4096 matches.
+const CONTEXTS_AT_ONCE: usize = 1024;
+
 pub(crate) fn search(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let book = ctx.book(0)?;
@@ -197,7 +200,10 @@ pub(crate) fn search(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let _open = Open::new(api, &library.id, book)?;
     let found = api.search_book(&library.id, book, &query)?;
     let shown: Vec<BookMatch> = found.matches.iter().take(limit).copied().collect();
-    let contexts = api.match_contexts(&library.id, book, &shown)?;
+    let mut contexts = Vec::with_capacity(shown.len());
+    for part in shown.chunks(CONTEXTS_AT_ONCE) {
+        contexts.extend(api.match_contexts(&library.id, book, part)?);
+    }
     let matches: Vec<Value> = shown
         .iter()
         .zip(contexts.iter())
