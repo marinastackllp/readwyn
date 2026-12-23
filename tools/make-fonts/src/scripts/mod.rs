@@ -1,9 +1,10 @@
-//! Makes the Readwyn font of each script that the faces of the UI do not have
-//! (`docs/ui/design-assets.md`, "The fonts of the scripts"): the static faces that the app
-//! downloads from `downloads.readwyn.com/fonts/<sha256>`, their pinned table
-//! (`crates/ryn-assets/src/script_fonts_table.rs`), and the small fonts that the app embeds
-//! for the names of the languages and the offers (`crates/ryn-ui/assets/fonts/script-names/`).
-//! The faces come from the instancer and the names of this crate.
+//! Makes the Readwyn font of each script that the faces of the UI do not have: the static
+//! faces that the app downloads from `downloads.readwyn.com/fonts/<sha256>`, their pinned
+//! table (`crates/ryn-assets/src/script_fonts_table.rs`), and the small fonts that the app
+//! embeds for the names of the languages and the offers
+//! (`crates/ryn-ui/assets/fonts/script-names/`). The faces come from the instancer and the
+//! names of this crate.
+//! `docs/information/interface.md`, "Make and publish the design assets", gives the upload.
 //!
 //! Usage:
 //!     ryn-make-fonts scripts publish SOURCE_DIR OUT
