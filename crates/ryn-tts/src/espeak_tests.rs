@@ -139,6 +139,19 @@ fn espeak_ng_writes_pinyin_for_a_voice_that_learned_it() {
 }
 
 #[test]
+fn a_time_in_chinese_text_reaches_espeak_ng_with_dian() {
+    let phonemizer = crate::phonemes::Phonemizer::Espeak(Espeak {
+        program: PathBuf::from(PROGRAM),
+        data: None,
+        voice: "cmn".to_owned(),
+        pinyin: true,
+    });
+    assert_eq!(phonemizer.input("火车在3:15离开"), "火车在3点15离开");
+    assert_eq!(phonemizer.input("比例为1:200"), "比例为1:二百");
+    assert_eq!(phonemizer.input("比分是98:95"), "比分是98 95");
+}
+
+#[test]
 fn the_data_of_a_pack_wins_over_the_data_of_the_program() {
     let dir = tempfile::tempdir().expect("dir");
     std::fs::create_dir(dir.path().join("espeak-ng-data")).expect("data");

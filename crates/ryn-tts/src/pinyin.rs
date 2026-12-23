@@ -250,7 +250,12 @@ pub fn numbers(text: &str) -> String {
             out.extend(&chars[i..end]);
         } else if run == 4 && chars.get(end) == Some(&'年') && is_calendar_year(&chars, i) {
             out.push_str(&digit_words(&chars[i..end]));
-        } else if run <= 2 && chars.get(end) == Some(&':') && digits_at(&chars, end + 1) > 0 {
+        } else if run <= 2
+            && chars.get(end) == Some(&':')
+            && value(&chars[i..end]) <= 24
+            && digits_at(&chars, end + 1) == 2
+            && value(&chars[end + 1..end + 3]) < 60
+        {
             out.extend(&chars[i..end]);
             out.push('点');
             i = end + 1;

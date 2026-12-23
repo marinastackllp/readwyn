@@ -166,17 +166,17 @@ impl Espeak {
         })
     }
 
+    pub fn is_pinyin(&self) -> bool {
+        self.pinyin
+    }
+
     pub fn data(&self) -> Option<&Path> {
         self.data.as_deref()
     }
 
     pub fn phonemes(&self, text: &str) -> Result<String, TtsError> {
         let mut out = String::new();
-        let mut text = if self.pinyin {
-            crate::pinyin::numbers(text)
-        } else {
-            text.to_owned()
-        };
+        let mut text = text.to_owned();
         // espeak-ng reads the text after "[[" as phoneme codes.
         while text.contains("[[") {
             text = text.replace("[[", "[");

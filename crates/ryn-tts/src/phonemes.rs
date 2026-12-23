@@ -144,9 +144,15 @@ impl Phonemizer {
         }
     }
 
-    /// `piper-plus-g2p` reads no digits. espeak-ng reads the numbers itself.
+    /// `piper-plus-g2p` reads no digits. espeak-ng reads the numbers itself, but not all in Chinese.
     pub fn input(&self, text: &str) -> String {
-        let text = normalize(text);
+        let text = match self {
+            // Before `normalize`, which takes the colon out of "3:15".
+            Phonemizer::Espeak(espeak) if espeak.is_pinyin() => {
+                normalize(&crate::pinyin::numbers(text))
+            }
+            _ => normalize(text),
+        };
         match self {
             Phonemizer::Plus(_, tag) => crate::numbers::spell(&text, tag),
             Phonemizer::Misaki(_) => straight_apostrophes(&text),
