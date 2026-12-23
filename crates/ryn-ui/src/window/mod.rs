@@ -1054,10 +1054,17 @@ impl LibraryWindow {
                     crate::intro::show_again(this, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)))
-            .on_action(cx.listener(|this, _: &crate::menus::ImportCalibre, _, cx| {
-                this.open_import(None, cx)
-            }))
+            // An item of the menu bar without its action is off.
+            .when(self.state.server.connection.can_add_books(), |d| {
+                d.on_action(
+                    cx.listener(|this, _: &crate::menus::AddBooks, _, cx| this.add_books(cx)),
+                )
+            })
+            .when(self.state.is_admin(), |d| {
+                d.on_action(cx.listener(|this, _: &crate::menus::ImportCalibre, _, cx| {
+                    this.open_import(None, cx)
+                }))
+            })
             .on_action(
                 cx.listener(|this, _: &crate::menus::CloseWindow, window, cx| {
                     this.close_front(window, cx)
