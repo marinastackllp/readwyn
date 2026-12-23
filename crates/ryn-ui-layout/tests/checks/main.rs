@@ -64,6 +64,7 @@ mod reader_scroll;
 mod reader_shapes;
 mod reader_text_panel;
 mod review;
+mod save_that_fails;
 mod screen_reader_gaps;
 mod screen_reader_press;
 mod screen_reader_sweeps;

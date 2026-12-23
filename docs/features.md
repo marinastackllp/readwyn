@@ -488,6 +488,7 @@ The user changes the stored details of a book by hand in the edit details sheet 
 ### Changes and save
 
 - A changed field shows what it was, with "Undo" (`EditDetails.dc.html`; `EditForm::undo_spoken`, `EditForm::undo_description`). The footer and the primary button count the changes. "Save" writes one record for each changed field and no record for an unchanged one.
+- The sheet stays open until the save works, and it takes no input while the save runs (`crates/ryn-ui/src/edit/sheet_save.rs`). If the save fails, the sheet keeps what the user typed. The sheet of many books does the same.
 - If the book is on the connected device, the footer adds that the device keeps the old details until the user sends the book again. A send after the edit gives the new details to a Kobo (`docs/devices/kobo.md`, "The details of a sent book") and to a Kindle (`docs/devices/kindle.md`, "Sending books").
 - The keys of the sheet, and the alert of a close with changed fields: the comments of `crates/ryn-ui/src/edit/sheet.rs` (`render_discard`).
 

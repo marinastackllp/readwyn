@@ -188,7 +188,7 @@ impl EditValues {
 
     /// The edit of the fields that differ from `stored`, or the first value that does not
     /// read. A series and its number go together, and the number defaults to 1. Text
-    /// without characters is no value.
+    /// without characters is no value, and a book always has a title.
     pub fn edit_over(&self, stored: &EditValues) -> Result<BookEdit, String> {
         let v = self;
         let changed = |field: EditField| self.differs(stored, &field);
@@ -198,7 +198,8 @@ impl EditValues {
         };
         let mut edit = BookEdit::default();
         if changed(EditField::Title) {
-            edit.title = Some(v.title.trim().to_owned());
+            let title = text(&v.title).ok_or(ryn_text::text!("core-book-needs-title"))?;
+            edit.title = Some(title);
         }
         if changed(EditField::Authors) {
             edit.authors = Some(v.authors.clone());

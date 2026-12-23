@@ -14,8 +14,8 @@ use ryn_api::{CoverImage, CoverSource, SpineSource};
 use ryn_text::text;
 use ryn_view::edit::actions;
 use ryn_view::edit::{
-    AuthorChoice, AuthorPicked, EditBook, EditForm, EditSave, EditTarget, Field, NewSpine,
-    SectionItem, identifier_label, identifier_spoken, language_choices,
+    AuthorChoice, AuthorPicked, EditBook, EditForm, EditTarget, Field, NewSpine, SectionItem,
+    identifier_label, identifier_spoken, language_choices,
 };
 
 use super::menus::{named_menu, voice_menu_width};
@@ -27,6 +27,8 @@ use crate::window::prelude::*;
 mod cover;
 #[path = "sheet_names.rs"]
 mod names;
+#[path = "sheet_save.rs"]
+mod save;
 #[path = "sheet_spine.rs"]
 mod spine;
 use names::{Leaving, Names};
@@ -150,6 +152,8 @@ pub(crate) struct EditSheet {
     /// "Change…" of the Details tab opened the sheet for its section menu: Escape on that
     /// menu closes the sheet too (`LibraryWindow::close_section_menu`).
     section_only: bool,
+    /// A save of the sheet runs: the sheet waits for its end (`sheet_save.rs`).
+    saving: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -428,10 +432,11 @@ impl LibraryWindow {
                 cx.subscribe(&input, move |this, _, event: &InputEvent, cx| {
                     match event {
                         InputEvent::Changed(value) => {
-                            if let Some(edit) = &mut this.edit {
-                                edit.form.set_text(&text.field(), value.clone());
-                                cx.notify();
-                            }
+                            let Some(edit) = this.edit_to_change() else {
+                                return this.put_back_typing(cx);
+                            };
+                            edit.form.set_text(&text.field(), value.clone());
+                            cx.notify();
                         }
                         // Return saves, as the default button of the sheet. In the
                         // description, Return starts a new line and Cmd+Return saves.
@@ -461,9 +466,10 @@ impl LibraryWindow {
             subscriptions.push(
                 cx.subscribe(&input, move |this, _, event: &InputEvent, cx| match event {
                     InputEvent::Changed(_) => {
-                        if let Some(edit) = &mut this.edit {
-                            edit.form.reset_author_choice();
-                        }
+                        let Some(edit) = this.edit_to_change() else {
+                            return this.put_back_typing(cx);
+                        };
+                        edit.form.reset_author_choice();
                         cx.notify();
                     }
                     InputEvent::Submitted(typed) => match kind {
@@ -494,6 +500,7 @@ impl LibraryWindow {
             said: None,
             leaving: None,
             section_only: false,
+            saving: false,
             _subscriptions: subscriptions,
         });
         self.sync_identifier_inputs(cx);
@@ -528,7 +535,7 @@ impl LibraryWindow {
     }
 
     fn set_voice(&mut self, voice: Option<String>, cx: &mut Context<Self>) {
-        if let Some(edit) = &mut self.edit {
+        if let Some(edit) = self.edit_to_change() {
             edit.form.set_voice(voice);
         }
         self.desk.menu = None;
@@ -550,7 +557,7 @@ impl LibraryWindow {
     }
 
     fn set_section(&mut self, genre: Option<ryn_api::Genre>, cx: &mut Context<Self>) {
-        if let Some(edit) = &mut self.edit {
+        if let Some(edit) = self.edit_to_change() {
             edit.form.set_section(genre);
             // The reader chose: the sheet stays for Save, as after any edit of the sheet.
             edit.section_only = false;
@@ -642,49 +649,47 @@ impl LibraryWindow {
                 .iter()
                 .find(|(s, _)| *s == scheme)
                 .map(|(_, input)| input.clone());
-            let input =
-                match existing {
-                    Some(input) => {
-                        if input.read(cx).text() != value {
-                            input.update(cx, |input, cx| input.set_text(&value, cx));
-                        }
-                        input
+            let input = match existing {
+                Some(input) => {
+                    if input.read(cx).text() != value {
+                        input.update(cx, |input, cx| input.set_text(&value, cx));
                     }
-                    None => {
-                        // The placeholder "–" is not spoken: an empty identifier says only
-                        // its label.
-                        let spoken_placeholder = edit
-                            .form
-                            .spoken_placeholder(&Field::Identifier(scheme.clone()))
-                            .map(SharedString::from);
-                        let input = cx.new(|cx| {
-                            let mut input = TextInput::new("–", cx).bare();
-                            input.set_text(&value, cx);
-                            input.set_a11y_placeholder(spoken_placeholder);
-                            input
-                        });
-                        let key = scheme.clone();
-                        edit._subscriptions.push(cx.subscribe(
-                            &input,
-                            move |this, _, event: &InputEvent, cx| match event {
-                                InputEvent::Changed(value) => {
-                                    if let Some(edit) = &mut this.edit
-                                        && edit.form.set_text(
-                                            &Field::Identifier(key.clone()),
-                                            value.clone(),
-                                        )
-                                    {
-                                        cx.notify();
-                                    }
-                                }
-                                InputEvent::Submitted(_) => {
-                                    this.save_edit_now(cx);
-                                }
-                            },
-                        ));
+                    input
+                }
+                None => {
+                    // The placeholder "–" is not spoken: an empty identifier says only
+                    // its label.
+                    let spoken_placeholder = edit
+                        .form
+                        .spoken_placeholder(&Field::Identifier(scheme.clone()))
+                        .map(SharedString::from);
+                    let input = cx.new(|cx| {
+                        let mut input = TextInput::new("–", cx).bare();
+                        input.set_text(&value, cx);
+                        input.set_a11y_placeholder(spoken_placeholder);
                         input
-                    }
-                };
+                    });
+                    let key = scheme.clone();
+                    edit._subscriptions.push(cx.subscribe(
+                        &input,
+                        move |this, _, event: &InputEvent, cx| match event {
+                            InputEvent::Changed(value) => {
+                                let field = Field::Identifier(key.clone());
+                                let Some(edit) = this.edit_to_change() else {
+                                    return this.put_back_typing(cx);
+                                };
+                                if edit.form.set_text(&field, value.clone()) {
+                                    cx.notify();
+                                }
+                            }
+                            InputEvent::Submitted(_) => {
+                                this.save_edit_now(cx);
+                            }
+                        },
+                    ));
+                    input
+                }
+            };
             fields.push((scheme, input));
         }
         edit.identifiers = fields;
@@ -709,14 +714,17 @@ impl LibraryWindow {
 
     /// Cancel and Escape: with changes, the alert "Discard N changes?" asks first. A typed
     /// name goes into its list before, so that the alert counts it and "Keep editing" keeps it.
+    /// While a save runs, nothing happens: its changes can be in the library already.
     pub fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.add_typed_names(cx);
-        let Some(edit) = &mut self.edit else { return };
+        self.desk.menu = None;
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         if !edit.form.needs_discard_confirm() {
             self.close_edit(window, cx);
             return;
         }
-        self.desk.menu = None;
         edit.discard = true;
         window.focus(&edit.discard_focus);
         cx.notify();
@@ -750,61 +758,8 @@ impl LibraryWindow {
         self.leave_held_page(cx);
     }
 
-    pub fn save_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.save_edit_now(cx) {
-            window.focus(&self.focus.main);
-        }
-    }
-
-    /// Saves the changed fields, with each typed name. Returns true if the sheet closed.
-    fn save_edit_now(&mut self, cx: &mut Context<Self>) -> bool {
-        self.add_typed_names(cx);
-        let Some(edit) = &self.edit else {
-            return false;
-        };
-        let save = match edit.form.save() {
-            Ok(save) => save,
-            Err(help) => {
-                self.error(help, cx);
-                return false;
-            }
-        };
-        self.edit = None;
-        self.desk.menu = None;
-        // The focused field went with the sheet: the window takes the focus back.
-        self.focus.focus_window = true;
-        let request = match save {
-            EditSave::Close => {
-                self.edit_closed(cx);
-                cx.notify();
-                return true;
-            }
-            EditSave::Save(request) => *request,
-        };
-        self.leave_held_page(cx);
-        let count = request.count;
-        let default_number = request.default_number.clone();
-        self.call(
-            Some(text!("edit-saving")),
-            cx,
-            move |backend| actions::save_edit_now(backend, &request),
-            move |view, report, cx| {
-                let then = view
-                    .state
-                    .apply_saved_edit(&report, count, default_number.as_deref());
-                if then.refresh {
-                    view.refresh(cx);
-                }
-                if then.load_health {
-                    view.load_health(cx);
-                }
-            },
-        );
-        true
-    }
-
     fn undo_field(&mut self, field: Field, cx: &mut Context<Self>) {
-        if let Some(edit) = &mut self.edit {
+        if let Some(edit) = self.edit_to_change() {
             edit.form.undo(&field);
             if field == Field::Cover {
                 edit.cover = None;
@@ -819,11 +774,11 @@ impl LibraryWindow {
     /// Chooses the language. The voice goes back to automatic, and the Voice menu lists
     /// the voices of the new language.
     fn set_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
-        let Some(edit) = &mut self.edit else {
-            return;
+        self.desk.menu = None;
+        let Some(edit) = self.edit_to_change() else {
+            return cx.notify();
         };
         let request = edit.form.set_language(language);
-        self.desk.menu = None;
         let asked = request.clone();
         self.call(
             None,
@@ -840,7 +795,7 @@ impl LibraryWindow {
 
     fn add_identifier(&mut self, scheme: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.desk.menu = None;
-        if let Some(edit) = &mut self.edit {
+        if let Some(edit) = self.edit_to_change() {
             edit.form.add_identifier(scheme);
         }
         self.sync_inputs(cx);
@@ -861,7 +816,9 @@ impl LibraryWindow {
         from: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let Some(edit) = &mut self.edit else { return };
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         edit.cover = cover.as_ref().map(cover_preview);
         edit.form.set_cover(cover, from);
         edit.say_cover();
@@ -889,7 +846,7 @@ impl LibraryWindow {
             cx,
             move |backend| actions::load_cover(backend, &request),
             move |view, image, cx| {
-                if let Some(edit) = &mut view.edit
+                if let Some(edit) = view.edit_to_change()
                     && edit.form.apply_cover(image, from, &asked)
                 {
                     edit.show_new_cover();
@@ -903,7 +860,9 @@ impl LibraryWindow {
     /// Takes a new spine image for the sheet, or `None` to remove the spine. It is saved
     /// with the other changes.
     pub fn set_spine(&mut self, spine: Option<NewSpine>, cx: &mut Context<Self>) {
-        let Some(edit) = &mut self.edit else { return };
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         edit.spine = spine.as_ref().map(spine_preview);
         edit.form.set_spine(spine);
         edit.say_spine();
@@ -926,7 +885,7 @@ impl LibraryWindow {
             cx,
             move |backend| actions::load_spine(backend, &request),
             move |view, preview, cx| {
-                if let Some(edit) = &mut view.edit
+                if let Some(edit) = view.edit_to_change()
                     && edit.form.apply_spine(source, preview, &asked)
                 {
                     edit.show_new_spine();
@@ -971,7 +930,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         // The answer for another book, or for a book of another library, changes nothing.
-        let Some(edit) = &mut self.edit else { return };
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         if !edit.form.apply_metadata(lookup, asked) {
             return;
         }
@@ -1658,8 +1619,11 @@ impl LibraryWindow {
         if let Some(back) = form.undo_description(&field) {
             a11y = a11y.description(back);
         }
+        // Not UI text: a selector of the tests.
+        let selector = format!("edit-undo {field:?}");
         div()
             .id(SharedString::from(format!("undo-{field:?}")))
+            .debug_selector(move || selector.clone())
             .a11y(a11y)
             .flex_none()
             .cursor_pointer()

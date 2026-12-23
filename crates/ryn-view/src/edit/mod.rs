@@ -1390,7 +1390,8 @@ impl EditForm {
     }
 }
 
-/// What "Save" of the sheet does ([`EditForm::save`]). The sheet closes in both cases.
+/// What "Save" of the sheet does ([`EditForm::save`]). The sheet closes in both cases: after a
+/// save, once the library has the changes.
 #[derive(Debug, Clone)]
 pub enum EditSave {
     /// No field changed: nothing is saved.
@@ -1464,6 +1465,9 @@ impl ViewState {
 #[cfg(test)]
 #[path = "mod_chosen_cover_tests.rs"]
 mod chosen_cover_tests;
+#[cfg(test)]
+#[path = "mod_empty_title_tests.rs"]
+mod empty_title_tests;
 #[cfg(test)]
 #[path = "mod_more_tests.rs"]
 mod more_tests;

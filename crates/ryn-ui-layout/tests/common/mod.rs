@@ -247,6 +247,9 @@ pub struct Fake {
     pub deleted_highlights: Shared<String>,
     /// True: `restore_highlight` fails, as it does for a book of a computer that is offline.
     pub restore_fails: Arc<Mutex<bool>>,
+    /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
+    /// disk ([`Fake::saves`]).
+    pub saves_fail: Arc<Mutex<bool>>,
     /// For each page index, the number of `comic_page` calls that fail before the page
     /// extracts; and the number of calls of each page.
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -370,6 +373,7 @@ impl Fake {
             made_highlights: Arc::default(),
             deleted_highlights: Arc::default(),
             restore_fails: Arc::default(),
+            saves_fail: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
             review: None,
@@ -413,6 +417,14 @@ impl Fake {
             added: Arc::default(),
             files_closed: Arc::default(),
         }
+    }
+
+    /// The error of a save while [`Fake::saves_fail`] is set.
+    fn saves(&self) -> ApiResult<()> {
+        if *self.saves_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
+        Ok(())
     }
 }
 
@@ -737,6 +749,7 @@ impl ryn_api::PartialBackend for Fake {
         books: &[BookId],
         edit: &BooksEdit,
     ) -> ApiResult<BooksEditReport> {
+        self.saves()?;
         self.book_edits
             .lock()
             .unwrap()
@@ -1095,6 +1108,7 @@ impl ryn_api::PartialBackend for Fake {
     }
 
     fn merge_books(&self, _: &LibraryId, request: &MergeRequest) -> ApiResult<MergeReport> {
+        self.saves()?;
         self.merges.lock().unwrap().push(request.clone());
         Ok(MergeReport { book: BookId(900) })
     }
@@ -1102,6 +1116,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(self.outline.clone().unwrap_or_default())
     }
     fn split_book(&self, _: &LibraryId, request: &SplitRequest) -> ApiResult<SplitReport> {
+        self.saves()?;
         self.splits.lock().unwrap().push(request.clone());
         Ok(SplitReport {
             books: (0..request.parts.len() as u64)
@@ -1133,6 +1148,7 @@ impl ryn_api::PartialBackend for Fake {
             }))
     }
     fn edit_details(&self, _: &LibraryId, book: BookId, edit: &BookEdit) -> ApiResult<EditReport> {
+        self.saves()?;
         self.edits.lock().unwrap().push((book, edit.clone()));
         Ok(EditReport {
             changed_fields: vec!["title".into()],
