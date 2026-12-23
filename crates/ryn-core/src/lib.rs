@@ -99,7 +99,7 @@ mod open_file {
 use ryn_reading::page_starts;
 mod queued;
 /// The error of a book file that does not read: the message of its fault, else the error of
-/// the reader (`docs/storage.md`, "A book file that the disk cannot read").
+/// the reader.
 pub use reader::format_error as book_file_error;
 use ryn_assets::reader_fonts;
 use ryn_reading::reader;
@@ -176,8 +176,7 @@ pub struct Services {
     /// Reading services. Goodreads is the first implementation.
     pub sync_services: Vec<Arc<dyn ryn_sync::SyncService>>,
     /// The dictionaries of the reader's lookup and of My Words, in the order of the code.
-    /// The user's order comes first (`docs/reading/dictionaries.md`). Without one, a lookup finds
-    /// nothing.
+    /// The user's order comes first. Without one, a lookup finds nothing.
     pub dictionaries: ryn_dict::Dictionaries,
     pub speaker: Arc<dyn ryn_speech::Speaker>,
 }
@@ -313,9 +312,8 @@ pub(crate) fn read_image_file(path: &std::path::Path, what: &str) -> ApiResult<V
 /// The refusal of an image file that does not open or read: the message names the file
 /// under the clean text rule (`open_file::name_of`). The error of the system names the
 /// path as it is, with its line breaks, its characters that set the direction, and its
-/// terminal escapes (`docs/security.md`, "Clean text"). A fault of the computer, for example
-/// a disk error, gives the message of the fault (`docs/storage.md`, "Faults of the
-/// computer"), as the open of a book file does (`open_file::open_regular`).
+/// terminal escapes. A fault of the computer, for example a disk error, gives the message
+/// of the fault, as the open of a book file does (`open_file::open_regular`).
 fn image_file_error(path: &Path, error: std::io::Error) -> ApiError {
     let name = open_file::name_of(path);
     match error.kind() {
@@ -388,8 +386,7 @@ impl Core {
         #[cfg(test)]
         ryn_test_rules::deadlock::start();
         // The temporary files of a step that stopped (a power loss, a kill) go before the app
-        // reads its files (`docs/storage.md`, "Faults of the computer"). A library sweeps
-        // its own folder when it opens.
+        // reads its files. A library sweeps its own folder when it opens.
         for folder in [
             paths.app_support.clone(),
             paths.crash_reports_folder(),
@@ -425,7 +422,7 @@ impl Core {
         // A dismissal of crash reports whose removal stopped (`crash::finish_dismissal`).
         crash::finish_dismissal(&paths.crash_reports_folder());
         // A sync to an e-reader that stopped in the middle goes back before the app reads
-        // the e-reader (`docs/devices/kindle.md`, "A sync that stops").
+        // the e-reader.
         device_sync::finish_stopped_writes_at_start(&paths);
         ryn_host::settings_upgrade::upgrade_settings(&paths);
         let device = config::device_id(&paths)?;
@@ -505,7 +502,7 @@ impl Core {
     }
 
     /// The secrets of this Mac: the Keychain, the Secret Service, or `secrets.json`. The
-    /// server keeps its key there (`docs/storage.md`, "Keychain items").
+    /// server keeps its key there.
     pub fn secrets(&self) -> &Arc<dyn SecretStore> {
         &self.services.secrets
     }
@@ -513,12 +510,11 @@ impl Core {
     /// Closes every open library, My Words, and the open book. The next call opens them
     /// again. Each running job stops first, and the call waits until its thread ends: a
     /// job keeps its own store of a library, and a second writer of the log of that
-    /// library would give the same sequence numbers to other records (`docs/engine/server.md`,
-    /// "Which process holds the libraries"). A job that the user did not stop goes on in
-    /// the process that takes the libraries next ([`Core::continue_handed_jobs`]). A call
-    /// that took a store before and locks it after gets [`libraries_closed`], and the
-    /// close waits until a call that holds a store ends. An open of a store that runs
-    /// ends first, and its call gets [`libraries_closed`].
+    /// library would give the same sequence numbers to other records. A job that the
+    /// user did not stop goes on in the process that takes the libraries next
+    /// ([`Core::continue_handed_jobs`]). A call that took a store before and locks it after
+    /// gets [`libraries_closed`], and the close waits until a call that holds a store ends.
+    /// An open of a store that runs ends first, and its call gets [`libraries_closed`].
     pub fn close_all(&self) {
         self.close_libraries(false);
     }
@@ -624,13 +620,12 @@ impl Core {
     /// it under the lock of the slot of the library.
     fn open_store(&self, id: &LibraryId, info: &LibraryInfo) -> ApiResult<Store> {
         // A library whose folder is gone (a disk that left, a folder that the user moved)
-        // does not open as an empty library (`docs/storage.md`, "Faults of the computer").
+        // does not open as an empty library.
         if !info.data_folder.is_dir() {
             return Err(ryn_api::fault::Fault::FolderGone.error());
         }
         // A library of a newer version does not open: this version would skip the records
-        // that it does not know (`docs/storage.md`, "Design: append-only log and SQLite
-        // cache").
+        // that it does not know.
         ryn_host::library_file::check_library_format(&info.data_folder)?;
         // The cache root is a cache: the core makes it before the open, so that a cache
         // root that goes away during the open is a folder that is gone
@@ -663,9 +658,8 @@ impl Core {
         // The temporary files of a step that stopped, in the blobs, the comic cache, and the
         // thumbnails, go on a thread of their own: in a library of 10,000 books these
         // folders hold more than 40,000 files, and their lists took 230 ms of the first
-        // open in the VM (`docs/storage.md`, "The first read of a library"). A sweep
-        // removes only the files of a process that stopped, so it can run beside the calls
-        // of the library.
+        // open in the VM. A sweep removes only the files of a process that stopped, so it can
+        // run beside the calls of the library.
         let (blobs, cache_root, library) = (
             store.blobs().clone(),
             self.paths.cache_root.clone(),
@@ -748,7 +742,7 @@ impl Core {
             .ok_or_else(|| ApiError::not_found(text!("core-book-gone")))?;
         detail.page_count_estimated = detail.page_count.is_some()
             && detail.word_count.map(ryn_formats::estimate_pages) == detail.page_count;
-        // The section of the 3D library (`docs/library/3d.md`, "Genres").
+        // The section of the 3D library.
         detail.section.automatic = ryn_library3d::automatic_genre(&detail.genres, &detail.tags);
         // The calibre importer keeps the calibre book ID and the calibre UUID. A book that
         // got another ID (an import into a library that had books) keeps its calibre ID in
@@ -814,9 +808,8 @@ impl Core {
             n += 1;
         }
         let id = LibraryId(uuid::Uuid::new_v4().simple().to_string());
-        // The app folder is there since the start; a write never makes it again
-        // (`docs/storage.md`, "Faults of the computer"): only the folder of the libraries and
-        // the new library folder are made.
+        // The app folder is there since the start; a write never makes it again:
+        // only the folder of the libraries and the new library folder are made.
         config::make_folder(&self.paths.libraries_root)?;
         // The new folder gets its identity file under a temporary name with the ID of this
         // process, then its own name in one rename. A second copy of the app that starts

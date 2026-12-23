@@ -1,6 +1,5 @@
 //! A book without an author (stored as "Unknown") stands after the authors of its genre in
-//! the 3D library, not among them at "U" (`docs/library/3d.md`, "Order of the books": "Books without an author stand after the
-//! authors of their genre, by title").
+//! the 3D library, not among them at "U".
 
 #[path = "../support/mod.rs"]
 mod support;

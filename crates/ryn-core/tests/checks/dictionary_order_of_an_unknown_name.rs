@@ -1,8 +1,8 @@
 //! A name in the order of the dictionaries that no dictionary of this Mac has, and a folder
-//! in `Dictionaries/` that no dictionary owns, change nothing (`docs/reading/dictionaries.md`,
-//! "The dictionaries and their order"): the start succeeds, the app leaves the folder and
-//! the setting as they are, Open English WordNet is offered, downloads, and answers
-//! lookups, and the next order that the user sets leaves the name out.
+//! in `Dictionaries/` that no dictionary owns, change nothing: the start
+//! succeeds, the app leaves the folder and the setting as they are, Open English WordNet is
+//! offered, downloads, and answers lookups, and the next order that the user sets leaves the
+//! name out.
 
 #[path = "../support/mod.rs"]
 mod support;

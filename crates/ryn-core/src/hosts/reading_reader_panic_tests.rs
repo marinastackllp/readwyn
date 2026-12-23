@@ -1,8 +1,7 @@
 // A panic of the reader on a book file fails the call on that book only: the open of the
-// book and the build of a chapter give an error, and the process goes on
-// (`docs/security.md`: a reader of untrusted data does not panic; if it does, the panic
-// fails that file only). Before the fix, the panic went up through the call, and a call
-// of the server or of the app on its main thread closed the process.
+// book and the build of a chapter give an error, and the process goes on.
+// Before the fix, the panic went up through the call, and a call of the server or of the
+// app on its main thread closed the process.
 
 use super::*;
 

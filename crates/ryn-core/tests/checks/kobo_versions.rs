@@ -1,13 +1,12 @@
-//! `docs/devices/kobo.md`, "Versions of a book on the device": a sync reads the `version` of the
-//! package of each book on the device (`2.0` or `3.0`) and maps highlight positions through
-//! the library file of that version.
+//! A sync reads the `version` of the package of each book on the device (`2.0` or `3.0`)
+//! and maps highlight positions through the library file of that version.
 //!
 //! - Case 1: the library has the file of that version. The book's file group has the
 //!   EPUB 2 original and the converted EPUB 3, so a KEPUB made from either maps through
 //!   the file it was made from, and both give each highlight at the same text.
 //! - Case 2: the library does not have the file of that version. The chapters are matched
 //!   by their text, and the offsets carry over only through the text that both chapters
-//!   share at their start or at their end (`docs/features.md` row 10).
+//!   share at their start or at their end.
 //!
 //! "Send to device" sends a KEPUB made from the converted EPUB 3.
 

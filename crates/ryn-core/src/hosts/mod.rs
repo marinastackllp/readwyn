@@ -1,5 +1,6 @@
 //! The glue between `Core` and the area crates: `impl ryn_host::Host for Core`, and one file
-//! for each area crate with the methods of `Core` that forward to it (`docs/architecture.md`).
+//! for each area crate with the methods of `Core` that forward to it
+//! (`docs/information/architecture.md`, "`ryn-core` and the area crates").
 //!
 //! A host trait of an area (`ReadingHost`, `HealthHost`, …) is imported only in the glue file
 //! of its area, never at the root of `ryn-core`: `calls/*.rs` import `crate::*`, and two host

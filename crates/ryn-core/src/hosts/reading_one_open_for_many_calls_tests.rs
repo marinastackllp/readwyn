@@ -1,5 +1,5 @@
 //! A series of calls on one book opens its file once, and a call on one highlight reads
-//! one row of the highlights (`docs/security.md`). A paired Mac makes 5,000 highlights of
+//! one row of the highlights. A paired Mac makes 5,000 highlights of
 //! one book without opening the reader. A core that opened the book file for each call, or
 //! read every highlight of the book for each call, spent seconds for each hundred
 //! highlights.

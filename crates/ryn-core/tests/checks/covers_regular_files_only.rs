@@ -1,6 +1,5 @@
-//! A cover image file is read only if it is a regular file of a bounded size
-//! (`docs/security.md`). A device such as `/dev/zero`, a pipe, or a folder gives an error
-//! at once.
+//! A cover image file is read only if it is a regular file of a bounded size.
+//! A device such as `/dev/zero`, a pipe, or a folder gives an error at once.
 
 #[path = "../support/mod.rs"]
 mod support;

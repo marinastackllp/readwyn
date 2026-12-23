@@ -1,8 +1,7 @@
 // A highlight that the reader finds again after a change of the book file is stored at
-// its new place (`docs/storage.md`, "Highlight anchors"). Before the fix, the reader
-// showed the highlight at its new place, and the store kept the old anchor: each build of
-// the chapter searched for it again, and the lists of the highlights ("Show in book", the
-// contents panel) used the old offsets.
+// its new place. Before the fix, the reader showed the highlight at its new place, and the
+// store kept the old anchor: each build of the chapter searched for it again, and the lists
+// of the highlights ("Show in book", the contents panel) used the old offsets.
 
 use super::*;
 

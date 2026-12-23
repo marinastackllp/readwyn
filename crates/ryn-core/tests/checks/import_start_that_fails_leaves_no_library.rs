@@ -1,7 +1,6 @@
-//! An import job whose start fails (`docs/storage.md`, "An import that did not end"): the new
-//! library of the call goes at once, and a library of the user stays. A new library that
-//! stayed with the mark of the import went at the next start, with the books that the user
-//! had added to it.
+//! An import job whose start fails: the new library of the call goes at once, and a
+//! library of the user stays. A new library that stayed with the mark of the import went at
+//! the next start, with the books that the user had added to it.
 
 #[path = "../support/mod.rs"]
 mod support;

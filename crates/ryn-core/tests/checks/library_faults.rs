@@ -1,8 +1,7 @@
 //! The faults of the computer at "Add books" and at the conversion of the books that have
-//! no conversion record (`docs/storage.md`, "Faults of the computer"): a file that does not
-//! read gives the message of its fault, and the library records nothing that a retry
-//! cannot undo. A conversion that stopped and its retry give the same book as a conversion
-//! without a stop.
+//! no conversion record: a file that does not read gives the message of its fault, and the
+//! library records nothing that a retry cannot undo. A conversion that stopped and its
+//! retry give the same book as a conversion without a stop.
 
 #[path = "../support/mod.rs"]
 mod support;

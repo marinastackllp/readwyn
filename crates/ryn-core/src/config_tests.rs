@@ -8,8 +8,8 @@ fn folder_names_keep_unicode() {
     assert_eq!(folder_name("   "), "Library");
 }
 
-/// A folder name works on every system (`docs/storage.md`, "Names of files"): Windows forbids
-/// `* ? " < > |` and a dot or a space at the end, and a name has at most 255 bytes.
+/// A folder name works on every system: Windows forbids `* ? " < > |` and a dot or
+/// a space at the end, and a name has at most 255 bytes.
 #[test]
 fn folder_names_work_on_every_system() {
     assert_eq!(
@@ -31,9 +31,9 @@ fn device_id_is_created_once() {
     assert!(!first.contains(['.', '/']));
 }
 
-/// An ID file that does not read is not a missing ID: the call fails, and the file stays
-/// (`docs/process.md`, "The data of the user"). A new ID would make this Mac another device
-/// for its e-readers and its paired Macs, and another owner of its changes.
+/// An ID file that does not read is not a missing ID: the call fails, and the file stays.
+/// A new ID would make this Mac another device for its e-readers and its paired
+/// Macs, and another owner of its changes.
 #[test]
 fn an_id_file_that_does_not_read_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -63,7 +63,7 @@ fn an_empty_id_file_gets_an_id() {
 }
 
 /// A write never makes a folder of the app again: a folder that went away gives
-/// `fault-folder-gone`, and nothing is made (`docs/storage.md`, "A folder that is gone").
+/// `fault-folder-gone`, and nothing is made.
 #[test]
 fn a_write_in_a_folder_that_is_gone_fails_and_makes_no_folder() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,6 @@
 //! The bulk fetches of Library health through the Backend API, with fake sources:
 //! "Fetch missing details" of Missing details, and "Find better covers" on the books of
-//! Small cover (`docs/library/health.md`, "Bulk fetches").
+//! Small cover.
 
 #[path = "../support/mod.rs"]
 mod support;

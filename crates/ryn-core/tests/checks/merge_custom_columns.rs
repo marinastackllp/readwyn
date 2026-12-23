@@ -2,10 +2,8 @@
 //! book that goes, where the kept book has no value of that column.
 //!
 //! The importer keeps a custom column without a native field as the extra field
-//! `#<label>` (`docs/storage.md`). `docs/library/health.md` sends the duplicates of a
-//! calibre import to "Merge", and `docs/storage.md` says that the kept book has its own
-//! records, so compaction of the removed books loses nothing. The merge copies each extra
-//! field that the kept book does not have.
+//! `#<label>`. Compaction deletes the records of the book that goes, so the merge copies
+//! each extra field that the kept book does not have.
 
 #[path = "../support/mod.rs"]
 mod support;

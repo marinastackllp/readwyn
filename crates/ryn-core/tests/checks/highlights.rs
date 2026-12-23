@@ -208,8 +208,8 @@ fn a_highlight_can_be_edited_one_field_at_a_time_and_deleted() {
             .is_empty()
     );
     // A highlight that is gone already (a second copy of the app deleted it first) is
-    // deleted: the call works and writes nothing (`docs/storage.md`, "Faults of the
-    // computer"). The book must still be there.
+    // deleted: the call works and writes nothing. The book must still be
+    // there.
     let data = env.core.libraries().unwrap()[0].data_folder.clone();
     let records = record_count(&data);
     env.core

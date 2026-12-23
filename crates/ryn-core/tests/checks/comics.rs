@@ -1,7 +1,7 @@
 //! Comics through the Backend API: adding CBZ, CB7, and CBT archives with their
 //! `ComicInfo.xml`, the page reader, the reading position, progress, and time, and the
-//! send to a Kobo (`docs/reading/comics.md`). The archives are the self-made corpus in
-//! `corpus/comics/` of the private files.
+//! send to a Kobo. The archives are the self-made corpus in `corpus/comics/` of the
+//! private files.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,5 +1,4 @@
-//! A merge of duplicates gives the kept book the time read of the other book once
-//! (`docs/library/health.md`, "Merge", "Time read").
+//! A merge of duplicates gives the kept book the time read of the other book once.
 
 #[path = "../support/mod.rs"]
 mod support;

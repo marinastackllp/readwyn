@@ -1,6 +1,5 @@
 //! The restore of a backup of an e-reader: the files of the backup go back to the e-reader,
-//! and the files that the restore replaces go to a new backup (`docs/storage.md`,
-//! "kobo-backups/").
+//! and the files that the restore replaces go to a new backup.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -82,8 +81,8 @@ fn a_restore_puts_the_files_of_a_kindle_backup_back_and_can_be_undone() {
     assert_eq!(fs::read(kindle(&env).join(DUNE_MBP)).unwrap(), after);
 }
 
-/// A restore never writes a file of `vocab.db` to a Kindle: the Kindle owns its words
-/// (`docs/devices/kindle.md`, "My Words"). The other files of the backup go back.
+/// A restore never writes a file of `vocab.db` to a Kindle: the Kindle owns its words.
+/// The other files of the backup go back.
 #[test]
 fn a_restore_of_a_kindle_backup_leaves_out_the_files_of_the_words() {
     let env = Env::new();

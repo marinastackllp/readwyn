@@ -2,8 +2,7 @@
 //! folder (`ryn_device::files::FileFinder`), also when no file is at its joined path: a
 //! large Kobo whose file names macOS wrote in NFD, on a file system that compares names
 //! byte for byte (the copy of the device on the server of another computer, a device on
-//! Linux or on Windows), does not stall the e-reader screen (`docs/security.md`, "A lookup
-//! in a list of the data uses a map or an index").
+//! Linux or on Windows), does not stall the e-reader screen.
 
 #[path = "../support/mod.rs"]
 mod support;

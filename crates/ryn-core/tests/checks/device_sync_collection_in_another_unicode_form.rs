@@ -1,6 +1,6 @@
 //! A collection of the device and a shelf of the library whose names differ only in the
-//! Unicode form of an accented letter are one shelf (`docs/security.md`, "Clean text"): a
-//! sync gives no change for them, and a book goes into the collection that the device has.
+//! Unicode form of an accented letter are one shelf: a sync gives no change for them,
+//! and a book goes into the collection that the device has.
 
 #[path = "../support/mod.rs"]
 mod support;

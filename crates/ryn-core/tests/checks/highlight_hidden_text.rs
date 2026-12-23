@@ -25,7 +25,7 @@ fn add_file(env: &Env, lib: &LibraryId, name: &str, epub: &[u8]) -> BookId {
 
 /// The EPUB of `spec` with the package version 3.0. The library reads an EPUB 3 as it is,
 /// so the test reads the markup of `spec` with no conversion (the conversion of an EPUB 2
-/// keeps the attribute `hidden` too, from converter 4: `docs/conversion/ebook.md`).
+/// keeps the attribute `hidden` too, from converter 4).
 fn epub3(spec: &BookSpec) -> Vec<u8> {
     use std::io::{Read, Write};
     let mut source = zip::ZipArchive::new(std::io::Cursor::new(books::epub(spec))).unwrap();
@@ -106,8 +106,7 @@ fn a_hidden_footnote_is_not_part_of_the_highlight_text() {
     ]];
     // A note that the markup hides (the attribute `hidden`) stands between the two
     // paragraphs. The reader hides it and opens it in a popover from its reference. A
-    // footnote `aside` is shown text: the reader prints it (`docs/reading/reader.md`, "Links and
-    // footnotes").
+    // footnote `aside` is shown text: the reader prints it.
     spec.blocks = vec![(
         0,
         1,
@@ -224,8 +223,7 @@ fn the_context_of_a_highlight_has_no_hidden_footnote() {
     ]];
     // A note that the markup hides (the attribute `hidden`) stands between the two
     // paragraphs. The reader hides it and opens it in a popover from its reference. A
-    // footnote `aside` is shown text: the reader prints it (`docs/reading/reader.md`, "Links and
-    // footnotes").
+    // footnote `aside` is shown text: the reader prints it.
     spec.blocks = vec![(
         0,
         1,

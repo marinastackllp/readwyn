@@ -1,6 +1,6 @@
 //! A collection of a classic Kindle in a form that Readwyn does not read is not an empty
-//! collection (`docs/devices/kindle.md`, "Collections"): Device → Readwyn does not know its
-//! books, so a library shelf of its name keeps its books, also in a sync that replaces.
+//! collection: Device → Readwyn does not know its books, so a library shelf of its name
+//! keeps its books, also in a sync that replaces.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -86,7 +86,7 @@ fn a_book_stays_on_the_shelf_of_a_collection_with_damaged_items() {
     only_classics_goes("Favourites", json);
 }
 
-/// The names compare by the shelf that they mean (`docs/security.md`, "Clean text").
+/// The names compare by the shelf that they mean.
 #[test]
 fn a_book_stays_on_the_shelf_of_such_a_collection_in_another_unicode_form() {
     only_classics_goes("Caf\u{e9}", "{\"Cafe\u{301}@en-US\":[]}");

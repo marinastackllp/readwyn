@@ -1,7 +1,6 @@
 //! A change of the offline queue of another Mac that goes again after its answer was lost
 //! changes nothing: the server keeps the mark of the last queued change that it applied
-//! for each Mac (`docs/engine/server.md`, "When the server cannot be reached"). Each kind of
-//! queued change keeps what the iMac changed between the two sends.
+//! for each Mac. Each kind of queued change keeps what the iMac changed between the two sends.
 
 #[path = "../support/mod.rs"]
 mod support;

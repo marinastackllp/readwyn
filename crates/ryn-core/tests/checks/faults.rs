@@ -1,5 +1,5 @@
-//! The faults of the computer at the core (`docs/storage.md`, "Faults of the computer"):
-//! each fault gives its message of `locales/en/fault.ftl`, and never a silent change.
+//! The faults of the computer at the core: each fault gives its message of
+//! `locales/en/fault.ftl`, and never a silent change.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -105,7 +105,7 @@ fn a_start_removes_the_temporary_files_of_a_stopped_process() {
     env.core.list_books(&lib, &BookQuery::default()).unwrap();
     assert!(!stopped.exists());
     // The blobs have a sweep of their own, on a thread of its own after the open of the
-    // library (`docs/storage.md`, "The first read of a library").
+    // library.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while blob.exists() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(10));

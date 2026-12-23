@@ -1,7 +1,6 @@
 //! After a merge of duplicates, the read that the kept book has open stays its current
 //! read: a new rating does not overwrite the rating of an earlier read, and "Read" closes
-//! the open read with its start date (`docs/features.md` row 2, `docs/library/health.md`,
-//! "Merge", "Reads").
+//! the open read with its start date.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -90,7 +89,7 @@ fn after_a_merge_the_open_read_of_the_kept_book_stays_its_current_read() {
         .unwrap();
 
     // During the new read, a new rating waits for the end of that read: the earlier
-    // read keeps its rating (`docs/features.md` row 2).
+    // read keeps its rating.
     env.core.set_rating(&lib, kept, Some(4)).unwrap();
     let reads = env.core.book(&lib, kept).unwrap().reads;
     let earlier = reads

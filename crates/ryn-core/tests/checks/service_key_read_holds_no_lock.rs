@@ -1,7 +1,6 @@
-//! The read of a saved developer key again (`docs/library/sync-services.md`, "The developer key")
-//! does not hold the set of the unread keys across the read of the secret store. The read
-//! asks the keychain, and macOS can show a prompt that waits for the user: meanwhile every
-//! other call of a reading service still answers.
+//! The read of a saved developer key again does not hold the set of the unread keys across
+//! the read of the secret store. The read asks the keychain, and macOS can show a prompt that
+//! waits for the user: meanwhile every other call of a reading service still answers.
 //!
 //! The test gives the core a secret store whose first read of the key after the start
 //! does not finish until the test lets it.

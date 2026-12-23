@@ -1,6 +1,5 @@
 //! An Android Tolino through the Backend API, with a synthetic storage of firmware 16.2.2:
-//! the send, the folder of a shelf, the removal, and the highlights and notes of `notes.txt`
-//! (`docs/devices/kobo.md`, "The Android Tolinos").
+//! the send, the folder of a shelf, the removal, and the highlights and notes of `notes.txt`.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -57,7 +57,7 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
             },
         )
         .unwrap();
-    // Find in the book finds "wonderful" there (docs/reading/search.md, rule 7).
+    // Find in the book finds "wonderful" there.
     assert!(
         !env.core
             .search_book(&lib, book, "wonderful")

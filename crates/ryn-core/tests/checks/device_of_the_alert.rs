@@ -1,7 +1,7 @@
 //! "Send to device again", "Remove from device", and "Restore" change only the e-reader that
 //! the alert names. If another e-reader connects or takes its place while the alert is open or while
 //! the sync first runs, that other e-reader keeps its copy of the book, with the reading
-//! that the library does not have (`docs/process.md`, "The data of the user").
+//! that the library does not have.
 
 #[path = "../support/mod.rs"]
 mod support;

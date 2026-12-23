@@ -1,6 +1,5 @@
-//! The faults of the computer during an import from calibre (`docs/storage.md`, "Faults of
-//! the computer"): the import stops with the message of the fault, and each book that
-//! arrived is whole.
+//! The faults of the computer during an import from calibre: the import stops with
+//! the message of the fault, and each book that arrived is whole.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -140,7 +139,7 @@ fn an_import_whose_library_folder_goes_away_stops_and_does_not_make_it_again() {
 
 /// An import of a call whose mark does not go at its end (the data folder became read-only)
 /// fails with the message of the fault, and the list never shows its job as done: the next
-/// start undoes the import, and the user knows (`docs/storage.md`, "Faults of the computer").
+/// start undoes the import, and the user knows.
 #[cfg(unix)]
 #[test]
 fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
@@ -186,7 +185,7 @@ fn an_import_of_a_call_whose_mark_does_not_go_never_shows_as_done() {
 
 /// An import of a call that the user stops, whose removal then fails (the list of libraries
 /// does not write), keeps its mark: the next start removes the half import, and it never
-/// becomes a library of the user (`docs/storage.md`, "Faults of the computer").
+/// becomes a library of the user.
 #[cfg(unix)]
 #[test]
 fn a_stopped_import_of_a_call_whose_removal_fails_keeps_its_mark() {

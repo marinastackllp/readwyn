@@ -1,8 +1,8 @@
 //! An import job into a new library whose mark does not go at its end (a full disk, a data
 //! folder that became read-only: `library.json` does not write). The library stays in the
-//! list, and the user goes on with it. The next start never removes it (`docs/storage.md`,
-//! "Faults of the computer"): the mark goes at the next call of the library that can write
-//! it, or at its close, and no change reaches the library before that.
+//! list, and the user goes on with it. The next start never removes it: the mark goes
+//! at the next call of the library that can write it, or at its close, and no change reaches
+//! the library before that.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -90,7 +90,7 @@ fn next_start(env: &Env, folder: &Path) -> ryn_core::Core {
 
 /// The data folder goes away during the import, and the user deletes the library. A new library
 /// of the same name gets the same folder: it keeps its own `library.json`, so its deletion
-/// removes its folder (`docs/storage.md`, "Deletion of a library").
+/// removes its folder.
 #[test]
 fn a_new_library_in_the_folder_of_a_deleted_one_keeps_its_identity() {
     let env = Env::new();

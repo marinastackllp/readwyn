@@ -1,6 +1,6 @@
-//! The integration tests of this crate, and its checks (`docs/fuzzing.md`, "Hardening tests"):
-//! fuzz regressions, security proofs, and mutation gaps. One binary for the crate, so that
-//! it links once. Each file of this folder is one module: run the tests of one file with
+//! The integration tests of this crate, and its checks: fuzz regressions, security
+//! proofs, and mutation gaps. One binary for the crate, so that it links once. Each file
+//! of this folder is one module: run the tests of one file with
 //! `cargo test -p ryn-core --test checks <file>::`. A test that changes the state of its
 //! process (the time zone, the environment, the current folder) stays a binary of its own,
 //! for example `crates/ryn-core/tests/added_pubdate_zone.rs` and

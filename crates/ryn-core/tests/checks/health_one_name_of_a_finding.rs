@@ -2,10 +2,8 @@
 //! spellings of the name of the finding, also when another author of the book has two
 //! spellings in the library.
 //!
-//! `docs/library/health.md`, "Fixes": "“Use one name” lists the spellings of the name
-//! with their numbers of books … Every book with another spelling gets the chosen one."
-//! `ryn_api::health::FixRequest::OneName`: "“Use one name” of the spellings of the finding
-//! of `book`."
+//! Every book with another spelling of that name gets the chosen one
+//! (`ryn_api::health::FixRequest::OneName`).
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -24,8 +22,7 @@ fn added(env: &Env, lib: &LibraryId, name: &str, spec: &BookSpec) -> BookId {
 }
 
 /// Gives `book` these authors exactly as typed in Edit details: "Add books" stores a name
-/// "Last, First" of a file first name first (`docs/features.md`, row 4), and Edit details
-/// keeps a typed name as it is.
+/// "Last, First" of a file first name first, and Edit details keeps a typed name as it is.
 fn spelled(env: &Env, lib: &LibraryId, book: BookId, authors: &[&str]) {
     let edit = BookEdit {
         authors: Some(authors.iter().map(|a| (*a).to_owned()).collect()),

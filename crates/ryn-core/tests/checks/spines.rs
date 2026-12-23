@@ -1,8 +1,7 @@
-//! The real covers and spines of the 3D library through the Backend API
-//! (`docs/library/3d.md`, "Real covers and spines"; `docs/storage.md`, "The spine image of
-//! a book"): the spine of the book file at "Add books" and at the calibre import, the
-//! spine that the user chooses in Edit details, the spine images of the renderer, and the
-//! cover of a book that the user takes out.
+//! The real covers and spines of the 3D library through the Backend API:
+//! the spine of the book file at "Add books" and at the calibre import, the spine that the
+//! user chooses in Edit details, the spine images of the renderer, and the cover of a book
+//! that the user takes out.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -421,7 +420,7 @@ fn the_cover_of_a_book_that_the_user_takes_out_is_the_book_screen_thumbnail() {
     assert_eq!(env.core.library_3d_cover(&lib, ids[1]).unwrap(), None);
 }
 
-/// The time to make one image (`docs/library/3d.md`, "Real covers and spines"). Run in a
+/// The time to make one image. Run in a
 /// release build: `cargo test --release -p ryn-core --test checks spines:: -- --ignored --nocapture`.
 #[test]
 #[ignore = "on request, a measurement in a release build: it checks nothing"]

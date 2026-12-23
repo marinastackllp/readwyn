@@ -1,7 +1,7 @@
 //! "Stop import" and "Stop and Quit" promise that the books that arrived stay. The import
 //! ends only after its current book, and a large book takes longer than the app waits for it
 //! (`ryn_view::import::quit::STOP_WAIT`): the process then ends inside that book. The next
-//! start keeps the new library (`docs/storage.md`, "An import that did not end").
+//! start keeps the new library.
 
 use std::fs;
 use std::path::{Path, PathBuf};

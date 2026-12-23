@@ -1,6 +1,6 @@
 //! A book of a Kindle whose file of highlights is there but does not read: the sync deletes
 //! no highlight of the book from the library, also with replace, and the review names the
-//! book (`docs/devices/kindle.md`, "A sync that stops").
+//! book.
 
 #[path = "../support/mod.rs"]
 mod support;

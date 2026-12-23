@@ -1,7 +1,7 @@
 //! "Merge" of two duplicates gives the kept book the reading place of the copy that the
-//! user read, and the kept book then reads the file that the place belongs to
-//! (`docs/library/health.md`, "Merge"; `docs/storage.md`, "File groups"). A kept book with
-//! an older MOBI would else read the converted MOBI, where the place of the EPUB is not.
+//! user read, and the kept book then reads the file that the place belongs to.
+//! A kept book with an older MOBI would else read the converted MOBI, where the place of
+//! the EPUB is not.
 
 #[path = "../support/mod.rs"]
 mod support;

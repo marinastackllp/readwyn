@@ -1,6 +1,6 @@
 //! Bookmarks of a comic through the Backend API: a page of the archive in the same record
 //! as a place of a book, stored in the log of the library, in page order, and gone with
-//! their book (`docs/reading/reader.md`, "Comics").
+//! their book.
 
 #[path = "../support/mod.rs"]
 mod support;

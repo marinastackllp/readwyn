@@ -194,8 +194,7 @@ fn a_compaction_runs_as_a_job_and_a_stopped_one_changes_nothing() {
 }
 
 /// The commit file of a compaction does not go (here a folder takes its name): the
-/// compaction is done, and the job tells the error as a warning instead of dropping it
-/// (`docs/storage.md`, "Compaction").
+/// compaction is done, and the job tells the error as a warning instead of dropping it.
 #[test]
 fn a_compaction_job_whose_commit_file_does_not_go_warns() {
     let env = Env::new();

@@ -1,6 +1,5 @@
 //! A book file from the desktop through the Backend API: which library has the exact
-//! file, and a file outside every library, which leaves no trace in any library
-//! (`docs/reading/reader.md`, "A book file from the desktop").
+//! file, and a file outside every library, which leaves no trace in any library.
 
 #[path = "../support/mod.rs"]
 mod support;

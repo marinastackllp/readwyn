@@ -1,5 +1,5 @@
 //! Changes to many books at once: the edit details sheet for many books, and the
-//! status, shelf, and Remove of the selection bar (`docs/features.md`, row 15). Each
+//! status, shelf, and Remove of the selection bar. Each
 //! change to a book is the record that a change to one book writes. All records of one
 //! call go in one write, so the cache applies them in one transaction: if one book
 //! fails, no book changes, and the version of the library changes once.

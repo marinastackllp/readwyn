@@ -298,10 +298,10 @@ fn a_lookup_fills_genres_and_never_tags_and_stores_nothing() {
     assert_eq!(env.core.book(&lib, book).unwrap(), before);
 }
 
-/// The names of an edit get the clean text rule (`docs/security.md`, "Clean text"): an
-/// author with a Hangul filler that draws as a blank does not look like another author,
-/// and a title with a line break or a direction control shows on one line. The
-/// description keeps its characters: it is the text of the book.
+/// The names of an edit get the clean text rule (`ryn_parse::clean`): an author with a
+/// Hangul filler that draws as a blank does not look like another author, and a title with
+/// a line break or a direction control shows on one line. The description keeps its
+/// characters: it is the text of the book.
 #[test]
 fn sec_an_edit_stores_its_names_under_the_clean_text_rule() {
     let env = Env::new();

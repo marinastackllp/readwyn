@@ -1,5 +1,4 @@
-//! The found covers of a run of "Find better covers" name the job of that run
-//! (`docs/features.md`, row 24).
+//! The found covers of a run of "Find better covers" name the job of that run.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,6 +1,6 @@
-//! An import of a calibre library into a library that has books (`docs/features.md`,
-//! row 1): the scan lists the books, the match tells which books the library has, and the
-//! import gives each book a new ID and leaves out the books that the user left out.
+//! An import of a calibre library into a library that has books: the scan lists the
+//! books, the match tells which books the library has, and the import gives each book a new
+//! ID and leaves out the books that the user left out.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,4 +1,4 @@
-//! Smart shelves through the calls of the core (`docs/library/view.md`, "Smart shelves").
+//! Smart shelves through the calls of the core.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,6 +1,6 @@
 //! The last write of a job (the removal of the mark of an import) runs before the list shows
 //! the job as ended: a process that stops after the list said "done" never undoes the job
-//! at its next start (`docs/storage.md`, "Faults of the computer").
+//! at its next start.
 
 use std::sync::Weak;
 

@@ -1,6 +1,5 @@
-//! Two library names that look the same (`docs/storage.md`, "Faults of the computer",
-//! "Names of files"): the case, or the two forms of an accented letter, never give two
-//! libraries.
+//! Two library names that look the same: the case, or the two forms of an accented letter,
+//! never give two libraries.
 
 use super::*;
 use crate::config::Registry;

@@ -1,6 +1,6 @@
 //! "Export" of the highlights of a book writes a highlight that is not in this copy of the
 //! book (another edition) under "Not found in this copy", as the list of the app shows it,
-//! not under the heading of the last chapter (`docs/features.md` row 10).
+//! not under the heading of the last chapter.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -46,8 +46,7 @@ fn an_export_writes_a_highlight_that_is_not_in_this_copy_under_no_chapter_of_the
     placed.chapter_progress = 0.5;
     placed.page = Some(PageNumber::Print("212".to_owned()));
     // A highlight from `My Clippings.txt` of the Kindle whose text this copy does not
-    // have: no anchor, no page, no context, and no chapter (`docs/features.md` row 10,
-    // "Not found in this copy"). The cache lists it last.
+    // have: no anchor, no page, no context, and no chapter. The cache lists it last.
     let unplaced = annotation(
         "kindle-1",
         "kindle",

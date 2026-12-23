@@ -1,7 +1,6 @@
 //! The copies of a book file from the desktop under faults of the computer, over a core: a
 //! copy that is already there, two copies of the app, and a close after the other copy
-//! removed the folder (`docs/storage.md`, "A book file from the desktop" and "Faults of the
-//! computer"). The tests of a copy that stops are in
+//! removed the folder. The tests of a copy that stops are in
 //! `crates/ryn-reading/src/open_file_faults_tests.rs`.
 
 use super::*;

@@ -1,6 +1,6 @@
 //! A sync from an e-reader puts all its records in the library in one append: a fault in
 //! the middle leaves the library as before the sync or as after it, never with a part of
-//! the sync (`docs/storage.md`, "Records"; `docs/devices/kobo.md`, "A sync that stops").
+//! the sync.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -1,7 +1,6 @@
 //! A fault of the network during a metadata fetch, through the Backend API with fake
 //! sources: the fetch fails as a whole, the book stays as it was, and the user reads the
-//! message of the fault of `locales/en/fault.ftl`, not the words of the HTTP client
-//! (`docs/storage.md`, "Faults of the computer", promises 1 and 3).
+//! message of the fault of `locales/en/fault.ftl`, not the words of the HTTP client.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -82,8 +81,7 @@ fn finished(env: &Env, id: JobId) -> Job {
 /// The error of a source that a fault of the network stopped: the message of the fault, with
 /// the kind `ErrorKind::Other` (`ryn_host::network::web_fault_error`). `ErrorKind::Network` is the
 /// loss of the server: a client would take the server for unreachable, and would run a
-/// call again that the server already did (`docs/engine/server.md`, "When the server cannot be
-/// reached").
+/// call again that the server already did.
 fn assert_fault(error: &ApiError, fault: Fault) {
     assert_eq!(error.kind, ErrorKind::Other, "{error:?}");
     assert_eq!(error.message, fault.message(), "{error:?}");

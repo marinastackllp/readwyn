@@ -1,6 +1,6 @@
 //! An image file that the user chose and that does not read is refused with a message of
 //! `locales/en/` that names the file under the clean text rule: the error of the system
-//! names the path as it is (`docs/security.md`, "Clean text").
+//! names the path as it is.
 
 use super::*;
 use ryn_api::ErrorKind;
@@ -36,8 +36,8 @@ fn a_missing_image_file_is_refused_with_its_clean_name() {
 }
 
 /// A disk error in the read of an image file that the user chose is a fault of the
-/// computer: the user reads the message of the fault, never the words of the system
-/// (`docs/storage.md`, "Faults of the computer"). The code 5 is `EIO` on Unix.
+/// computer: the user reads the message of the fault, never the words of the system.
+/// The code 5 is `EIO` on Unix.
 #[cfg(unix)]
 #[test]
 fn a_disk_error_of_an_image_file_gives_the_message_of_the_fault() {

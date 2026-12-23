@@ -1,5 +1,5 @@
 //! The limits on what a client or a device gives to the library, through the Backend
-//! API (`docs/security.md`): the length of a review, of a shelf name, and of the chapter
+//! API: the length of a review, of a shelf name, and of the chapter
 //! of a reading position, and the device collections that cannot be library shelves.
 
 #[path = "../support/mod.rs"]

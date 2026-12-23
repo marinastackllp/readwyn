@@ -14,8 +14,7 @@ impl BookCalls for Core {
         })?;
         // The copy of the kept rows, the facets, and the genres and tags run at once: after
         // a pause, the macOS VM runs the first work of a thread slowly, and the first switch
-        // to a library waits for each (`docs/storage.md`, "The kept rows of the library
-        // list").
+        // to a library waits for each.
         std::thread::scope(|scope| {
             let threads = to_keep.map(|to_keep| {
                 (

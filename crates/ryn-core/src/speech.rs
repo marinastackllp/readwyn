@@ -25,9 +25,9 @@ impl Core {
     /// the language, or the system default voice). The tag of a book comes from its
     /// server: [`Core::book_speech_tag`].
     ///
-    /// A downloaded voice speaks first (`docs/reading/listening.md`, "Which voice speaks"): the voice
-    /// `tag` if it names one of the curated list, else the voice of the language. If no
-    /// voice of the language is ready, the system speech speaks.
+    /// A downloaded voice speaks first: the voice `tag` if it names one of the curated
+    /// list, else the voice of the language. If no voice of the language is ready, the
+    /// system speech speaks.
     pub fn speak_tag(&self, text: &str, tag: Option<&str>) {
         if let Some(tag) = tag {
             let curated = ryn_tts::catalog::voice(tag);

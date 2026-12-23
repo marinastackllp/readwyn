@@ -1,5 +1,4 @@
-//! The rename and the delete of a shelf by hand through the calls of the core
-//! (`docs/library/view.md`, "The shelves by hand").
+//! The rename and the delete of a shelf by hand through the calls of the core.
 
 #[path = "../support/mod.rs"]
 mod support;

@@ -19,7 +19,7 @@ impl ReadingCalls for Core {
     fn set_shelf(&self, library: &LibraryId, book: BookId, shelf: &str, on: bool) -> ApiResult<()> {
         self.with_store(library, |store| {
             // One row of the shelves, not every shelf of the book: a book on many shelves
-            // costs the same for each change (`docs/security.md`).
+            // costs the same for each change.
             let has = |name: &str| match store.cache().book_on_shelf(book, name) {
                 Ok(Some(on)) => Ok(on),
                 // Not UI text: an error for developers: the app names only a book of the list.

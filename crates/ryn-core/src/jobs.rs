@@ -1,5 +1,5 @@
 //! Jobs: an import from calibre, a compaction, and "Find better covers" run in the
-//! background, with progress and Stop (`docs/features.md` rows 1, 9, and 24). The run of an
+//! background, with progress and Stop. The run of an
 //! import is in `ryn_add::import`, and the run of "Find better covers" is in `ryn-details`.
 //!
 //! A compaction holds the library lock while it runs.
@@ -23,8 +23,7 @@ use crate::{Core, lock_store, store_error};
 
 /// The most warnings that a job keeps: 1,000. The warnings past it are counted, and one more
 /// warning gives the count when the job ends. A real import gives a few warnings for each
-/// book with a problem; a crafted library can give a warning for each of 100,000 rows
-/// (`docs/security.md`).
+/// book with a problem; a crafted library can give a warning for each of 100,000 rows.
 pub(crate) const MAX_JOB_WARNINGS: usize = 1000;
 
 /// Lets tests hold every job before its next step.
@@ -61,8 +60,7 @@ impl Hold {
 }
 
 /// What a job needs to start again in another core where it stopped: the core of the
-/// background server, when the app gives it the libraries (`docs/engine/server.md`, "Which
-/// process holds the libraries").
+/// background server, when the app gives it the libraries.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(crate) enum Work {
@@ -513,9 +511,8 @@ impl Core {
     /// no job starts: the list stays as it is, and the next process continues its jobs, with their
     /// marks. Each job of the list shows here as a failed job with the fault, and keeps its mark.
     ///
-    /// The other rules of `jobs-to-continue.json` (`docs/storage.md`, "Readwyn server";
-    /// `Core::hand_over_jobs`, [`Core::handed_imports`], `undo_unfinished_imports` of
-    /// `ryn_add::import_marks`):
+    /// The other rules of `jobs-to-continue.json` (`Core::hand_over_jobs`,
+    /// [`Core::handed_imports`], `undo_unfinished_imports` of `ryn_add::import_marks`):
     ///
     /// - If the file does not parse (a job of a newer version, or a damaged file), it stays as it
     ///   is. A job whose kind, state, or import step this version does not know is a job of a newer
@@ -529,7 +526,7 @@ impl Core {
     /// - If the file is lost (the user removed it), the jobs stay stopped. An import into an empty
     ///   library keeps the books that arrived. An import into a new library keeps the mark of the
     ///   process that handed it over: when that process no longer runs, the next start undoes the
-    ///   import (`docs/storage.md`, "An import that did not end").
+    ///   import.
     pub fn continue_handed_jobs(&self) {
         self.jobs.forget_handed();
         let file = self.paths.jobs_to_continue_file();

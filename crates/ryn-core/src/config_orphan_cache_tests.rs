@@ -1,5 +1,4 @@
-//! The start removes the cache folder of a library that the list of libraries does not name
-//! (`docs/storage.md`, "SQLite cache").
+//! The start removes the cache folder of a library that the list of libraries does not name.
 
 use super::*;
 

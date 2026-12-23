@@ -1,4 +1,4 @@
-//! Reading stats and year in review through the Backend API (`docs/reading/stats.md`):
+//! Reading stats and year in review through the Backend API:
 //! the time read in the reader by day, the books finished, the scope of all libraries,
 //! and the season of the card of year in review.
 
@@ -187,7 +187,7 @@ fn the_row_of_the_season_shows_the_covers_of_the_3_books_finished_last_the_lates
 
 /// The card of year in review is of one library: a book of the same calibre library in two
 /// libraries, finished in each, counts once in the card of each library, and a card closed
-/// in one library stays open in the other (`docs/reading/stats.md`, "The years").
+/// in one library stays open in the other.
 #[test]
 fn the_card_of_each_library_counts_only_its_own_books() {
     let (env, clock, home) = env("2026-12-01T12:00:00Z");
@@ -270,8 +270,7 @@ fn a_year_review_has_the_figures_of_the_year() {
         panic!("the first card has the totals")
     };
     // The books and the pages are the figures of the stats. The time is the time that an
-    // average reader takes for the book finished, not the 16 minutes read
-    // (`docs/reading/stats.md`, "The time of the story").
+    // average reader takes for the book finished, not the 16 minutes read.
     let mut march = scope.clone();
     march.day = Some(Day::new(2026, 3, 1));
     let year = env.core.reading_stats(&march).unwrap();
@@ -292,7 +291,7 @@ fn a_year_review_has_the_figures_of_the_year() {
         review.cards.last(),
         Some(ReviewCard::Summary { .. })
     ));
-    // A year without reading gives a review with no cards (`docs/reading/stats.md`).
+    // A year without reading gives a review with no cards.
     let empty = env.core.year_review(&scope, 2001).unwrap();
     assert!(empty.cards.is_empty());
 }

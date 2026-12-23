@@ -1,4 +1,4 @@
-//! The materials of the 3D library as a download (`docs/library/3d.md`, "Assets").
+//! The materials of the 3D library as a download.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -155,8 +155,7 @@ fn remove_takes_the_files_and_the_yes_back() {
 }
 
 /// If the app folder is gone (a disk that left), the materials in it went away and are not
-/// removed: the removal gives the message of the fault, and makes no folder
-/// (`docs/storage.md`, "A folder that is gone").
+/// removed: the removal gives the message of the fault, and makes no folder.
 #[test]
 fn materials_in_an_app_folder_that_is_gone_give_the_message_of_the_fault() {
     let env = Env::new();

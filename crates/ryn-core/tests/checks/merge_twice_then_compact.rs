@@ -1,6 +1,6 @@
 //! A change that another Mac queued offline for a book that two merges moved on, one after
-//! the other, reaches the last kept book, also after "Free space" (`docs/engine/server.md`,
-//! "When the server cannot be reached").
+//! the other, reaches the last kept book, also after "Free space". Some changes do not
+//! follow a merge: `docs/information/server.md`, "Queued changes after a merge".
 
 #[path = "../support/mod.rs"]
 mod support;

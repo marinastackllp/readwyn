@@ -1,5 +1,5 @@
 //! A restore of a backup of an e-reader that fails keeps that backup, also the oldest of the
-//! backups that the prune keeps: the user can try again (`docs/storage.md`, "kobo-backups/").
+//! backups that the prune keeps: the user can try again.
 
 #[path = "../support/mod.rs"]
 mod support;
