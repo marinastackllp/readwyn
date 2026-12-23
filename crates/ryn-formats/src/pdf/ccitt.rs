@@ -353,6 +353,9 @@ fn line_1d(bits: &mut Bits<'_>, columns: usize, changes: &mut Vec<usize>) -> Opt
     let mut a0 = 0;
     let mut black = false;
     while a0 < columns {
+        if changes.len() > columns {
+            return None;
+        }
         a0 = (a0 + run(bits, black)?).min(columns);
         changes.push(a0);
         black = !black;
@@ -371,6 +374,9 @@ fn line_2d(
     let mut black = false;
     let mut k = 0usize;
     while a0 < columns as isize {
+        if changes.len() > columns {
+            return None;
+        }
         while k < reference.len() && a0 >= 0 && reference[k] as isize <= a0 {
             k += 1;
         }
@@ -393,6 +399,9 @@ fn line_2d(
             }
             Mode::Vertical(d) => {
                 let a1 = (b1 as isize + d as isize).clamp(0, columns as isize);
+                if a1 <= a0 {
+                    return None;
+                }
                 changes.push(a1 as usize);
                 a0 = a1;
                 black = !black;
