@@ -40,7 +40,6 @@ fn a_sign_before_one_digit_is_an_escape_only_in_the_signed_decoder() {
     assert_eq!(decode_strict("%+A"), None);
     assert_eq!(decode_signed("%+A"), [0x0A]);
     assert_eq!(decode_signed("%+a%+f"), [0x0A, 0x0F]);
-    // Only a plus, only as the first of the two bytes, and only before a digit.
     assert_eq!(decode_signed("%-A"), b"%-A");
     assert_eq!(decode_signed("%A+"), b"%A+");
     assert_eq!(decode_signed("%++"), b"%++");
@@ -127,8 +126,6 @@ fn a_file_path_encodes_a_hash_and_a_question_mark() {
 
 #[test]
 fn a_file_path_encodes_a_colon() {
-    // A relative reference whose first segment has a `:` reads as a URL with a scheme
-    // (RFC 3986, 4.2).
     assert_eq!(
         encode_file_path("Plate 1: The Island.png"),
         "Plate%201%3A%20The%20Island.png"

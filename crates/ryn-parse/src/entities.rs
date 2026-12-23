@@ -1,22 +1,5 @@
-//! Character references: `&amp;`, `&#8217;`, and `&#x2019;`.
-//!
-//! The readers of text from outside keep different rules, and each rule has its function:
-//!
-//! | Input | [`decode`] | [`decode_math`] | [`decode_description`] | [`decode_comment`], [`decode_sheet`] |
-//! |---|---|---|---|---|
-//! | Names | the common HTML names ([`named`]) | those of [`decode`] and the names of maths ([`named_math`]) | 6 names | 5 or 4 names |
-//! | Numbers | every number | every number | every number | `&#39;` only |
-//! | `&#0;` | U+FFFD | U+FFFD | U+0000 | stays |
-//! | `&#xD800;`, `&#x110000;`, `&#xZZ;`, `&#x;` | U+FFFD | U+FFFD | stays | stays |
-//! | `&#;`, an unknown name, `&` without `;` | stays | stays | stays | stays |
-//! | The longest reference | 32 characters after `&` | 32 characters after `&` | 10 bytes before `;` | its name |
-
 const REPLACEMENT: char = '\u{FFFD}';
 
-/// Copies `text`, one character at a time, to `push`, with the byte offset of each
-/// character in `text`. At each `&`, `reference` gets the text after it. A reference
-/// gives its character and its length after the `&`; the character gets the offset of
-/// the `&`.
 fn walk(
     text: &str,
     reference: impl Fn(&str) -> Option<(char, usize)>,
@@ -79,9 +62,6 @@ fn reference_with(after: &str, names: fn(&str) -> Option<char>) -> Option<(char,
     Some((c, name.len() + 1))
 }
 
-/// Decodes character references and the common named HTML entities, as a book has them.
-/// An unknown or unterminated reference stays unchanged. A number that is no character
-/// is U+FFFD.
 pub fn decode(text: &str) -> String {
     if !text.contains('&') {
         return text.to_owned();
@@ -89,8 +69,6 @@ pub fn decode(text: &str) -> String {
     decoded(text, book_reference)
 }
 
-/// Like [`decode`], and also decodes the names of maths ([`named_math`]): the text of a
-/// MathML formula.
 pub fn decode_math(text: &str) -> String {
     if !text.contains('&') {
         return text.to_owned();
@@ -98,8 +76,6 @@ pub fn decode_math(text: &str) -> String {
     decoded(text, math_reference)
 }
 
-/// Like [`decode`], and also gives the byte offset in `text` of each `char` of the
-/// result. A character from a reference gets the offset of its `&`.
 pub fn decode_with_offsets(text: &str) -> (String, Vec<usize>) {
     let mut out = String::with_capacity(text.len());
     let mut offsets = Vec::with_capacity(text.len());
@@ -111,8 +87,7 @@ pub fn decode_with_offsets(text: &str) -> (String, Vec<usize>) {
 }
 
 fn description_reference(after: &str) -> Option<(char, usize)> {
-    // Only these bytes, not the rest of the text: text with many `&` and no `;` would cost
-    // the square of its length.
+    // Not the whole text: many `&` and no `;` would cost the square of its length.
     let end = after.bytes().take(11).position(|b| b == b';')?;
     let name = &after[..end];
     let c = match name {
@@ -127,9 +102,6 @@ fn description_reference(after: &str) -> Option<(char, usize)> {
     Some((c, end + 1))
 }
 
-/// Decodes the references of a book description that the app shows: `&amp;`, `&lt;`,
-/// `&gt;`, `&quot;`, `&apos;`, `&nbsp;` (a plain space), `&#8217;`, and `&#x2019;`. Any
-/// other reference stays, also a number that is no character.
 pub fn decode_description(text: &str) -> String {
     decoded(text, description_reference)
 }
@@ -149,15 +121,10 @@ fn listed_reference(after: &str, references: &[(&str, char)]) -> Option<(char, u
         .map(|&(name, c)| (c, name.len()))
 }
 
-/// Decodes the references that an escaped style sheet has: `&lt;`, `&gt;`, `&quot;`,
-/// `&#39;`, and `&amp;`. Any other reference stays. Each reference decodes once:
-/// `&amp;lt;` gives `&lt;`.
 pub fn decode_sheet(text: &str) -> String {
     decoded(text, |after| listed_reference(after, &SHEET_REFERENCES))
 }
 
-/// Decodes the references of a comment of calibre: those of [`decode_sheet`], and
-/// `&nbsp;` as a plain space.
 pub fn decode_comment(text: &str) -> String {
     decoded(text, |after| {
         listed_reference(after, &[("nbsp;", ' ')])
@@ -165,7 +132,6 @@ pub fn decode_comment(text: &str) -> String {
     })
 }
 
-/// The HTML entity names of the code points U+00A0 to U+00FF, in order.
 const LATIN1_ENTITIES: [&str; 96] = [
     "nbsp", "iexcl", "cent", "pound", "curren", "yen", "brvbar", "sect", "uml", "copy", "ordf",
     "laquo", "not", "shy", "reg", "macr", "deg", "plusmn", "sup2", "sup3", "acute", "micro",
@@ -179,7 +145,6 @@ const LATIN1_ENTITIES: [&str; 96] = [
     "uuml", "yacute", "thorn", "yuml",
 ];
 
-/// The character of an HTML entity name, without `&` and `;`.
 pub fn named(name: &str) -> Option<char> {
     if let Some(index) = LATIN1_ENTITIES.iter().position(|&n| n == name) {
         return char::from_u32(0xA0 + index as u32);
@@ -235,11 +200,7 @@ pub fn named(name: &str) -> Option<char> {
     Some(c)
 }
 
-/// The names of maths, in pairs of a name and its code point: the Greek letters, the
-/// operators, the arrows, the fences, and the invisible operators of MathML, as the HTML
-/// list of names gives them. [`named_math`] reads it after [`named`].
 const MATH_ENTITIES: &[(&str, u32)] = &[
-    // The Greek letters.
     ("alpha", 0x3B1),
     ("beta", 0x3B2),
     ("gamma", 0x3B3),
@@ -311,7 +272,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("Psi", 0x3A8),
     ("Omega", 0x3A9),
     ("ohm", 0x3A9),
-    // The letters and the sets.
     ("Copf", 0x2102),
     ("complexes", 0x2102),
     ("planck", 0x210F),
@@ -336,7 +296,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("emptyset", 0x2205),
     ("emptyv", 0x2205),
     ("infin", 0x221E),
-    // The operators and the relations.
     ("pm", 0xB1),
     ("PlusMinus", 0xB1),
     ("centerdot", 0xB7),
@@ -441,7 +400,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("cdots", 0x22EF),
     ("vellip", 0x22EE),
     ("dtdot", 0x22F1),
-    // The arrows.
     ("rightarrow", 0x2192),
     ("RightArrow", 0x2192),
     ("srarr", 0x2192),
@@ -458,7 +416,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("hArr", 0x21D4),
     ("iff", 0x21D4),
     ("Leftrightarrow", 0x21D4),
-    // The fences and the accents.
     ("lpar", 0x28),
     ("rpar", 0x29),
     ("lsqb", 0x5B),
@@ -503,7 +460,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("midast", 0x2A),
     ("sol", 0x2F),
     ("frasl", 0x2044),
-    // The invisible operators and the spaces.
     ("ApplyFunction", 0x2061),
     ("af", 0x2061),
     ("InvisibleTimes", 0x2062),
@@ -518,9 +474,6 @@ const MATH_ENTITIES: &[(&str, u32)] = &[
     ("MediumSpace", 0x205F),
 ];
 
-/// The character of a name of maths, without `&` and `;`: a name of [`named`], or else a
-/// name of the Greek letters, the operators, the arrows, the fences, or the invisible
-/// operators of MathML (for example `alpha`, `sum`, `le`, and `InvisibleTimes`).
 pub fn named_math(name: &str) -> Option<char> {
     named(name).or_else(|| {
         MATH_ENTITIES

@@ -26,7 +26,6 @@ fn sec_a_closing_bracket_in_an_attribute_value_does_not_end_the_tag() {
         plain_formatting("<a title=\"a>b\" href=\"javascript:alert(1)\">x</a>"),
         "x"
     );
-    // A value that never ends: the rest is text, with each "<" escaped.
     assert_eq!(
         plain_formatting("<a title=\"open>x<b>"),
         "&lt;a title=\"open>x&lt;b>"
@@ -51,10 +50,8 @@ fn a_short_markup_is_not_cut() {
 
 #[test]
 fn sec_the_cut_of_markup_leaves_no_part_of_a_tag_or_a_reference() {
-    // The bound falls inside "<br/>": the cut ends before it.
     let cut = cut_markup("<p>One<br/>two</p>", 10);
     assert_eq!(cut, "<p>One…");
-    // The bound falls inside "&amp;": the cut ends before it.
     let cut = cut_markup("<p>Tom &amp; Jerry</p>", 12);
     assert_eq!(cut, "<p>Tom …");
     assert!(cut.len() <= 12);
@@ -62,7 +59,6 @@ fn sec_the_cut_of_markup_leaves_no_part_of_a_tag_or_a_reference() {
 
 #[test]
 fn sec_a_long_description_is_cut_to_the_bound() {
-    // 1.3 MB of paragraphs.
     let html = "<p>Line of a description that goes on.</p>".repeat(30_000);
     assert!(html.len() > MAX_DESCRIPTION_BYTES);
     let cut = cut_markup(&html, MAX_DESCRIPTION_BYTES);

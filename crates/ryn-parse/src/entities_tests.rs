@@ -44,7 +44,6 @@ fn a_book_looks_for_the_semicolon_at_31_characters_after_the_ampersand_at_most()
     assert_eq!(decode(&near), "\u{FFFD}");
     let far = format!("&#{};", "0".repeat(31));
     assert_eq!(decode(&far), far);
-    // The limit counts characters, not bytes.
     let wide = format!("&{};", "é".repeat(30));
     assert_eq!(decode(&wide), wide);
 }
@@ -56,7 +55,6 @@ fn each_character_has_the_offset_of_its_source() {
     assert_eq!(offsets, [0, 1, 6, 8, 13]);
     assert_eq!(decode_with_offsets(""), (String::new(), Vec::new()));
     assert_eq!(decode_with_offsets("&x"), ("&x".to_owned(), vec![0, 1]));
-    // The last offset is inside the text, also with a reference at the end.
     assert_eq!(decode_with_offsets("a&amp;").1, [0, 1]);
 }
 
@@ -107,7 +105,6 @@ fn a_description_keeps_every_other_reference() {
 fn a_description_looks_for_the_semicolon_at_10_bytes_after_the_ampersand_at_most() {
     assert_eq!(decode_description("&#000000065;"), "A");
     assert_eq!(decode_description("&#0000000065;"), "&#0000000065;");
-    // `é` has two bytes.
     assert_eq!(decode_description("&ééééééééééé;"), "&ééééééééééé;");
 }
 
@@ -138,8 +135,6 @@ fn texts(pieces: &[&str], length: usize) -> Vec<String> {
     all
 }
 
-/// One pass gives what a chain of replacements gives, with `&amp;` last: no replacement
-/// makes a new reference, and two references never overlap.
 #[test]
 fn one_pass_decodes_each_reference_as_a_chain_of_replacements_does() {
     let pieces = [

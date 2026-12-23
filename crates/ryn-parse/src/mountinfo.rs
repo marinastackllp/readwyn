@@ -1,7 +1,3 @@
-//! The fields of `/proc/self/mountinfo` of Linux. A field escapes a space, a tab, a new
-//! line, and a backslash in octal (`\040` is a space).
-
-/// Undoes the octal escapes of a field of `/proc/self/mountinfo`.
 pub fn unescape(field: &str) -> String {
     let bytes = field.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

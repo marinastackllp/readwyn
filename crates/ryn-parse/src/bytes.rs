@@ -1,6 +1,3 @@
-//! Reads numbers from a slice of bytes. Each reader gives `None` past the end of the
-//! slice, also for an offset near `usize::MAX`: no reader panics.
-
 fn array<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
     data.get(at..at.checked_add(N)?)?.try_into().ok()
 }
@@ -34,8 +31,6 @@ pub fn le_u64(data: &[u8], at: usize) -> Option<u64> {
     array(data, at).map(u64::from_le_bytes)
 }
 
-/// Reads a slice from its start to its end. A read past the end gives `None` and leaves
-/// the position where it was.
 #[derive(Debug, Clone)]
 pub struct Cursor<'a> {
     data: &'a [u8],
@@ -75,19 +70,15 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// The bytes after the byte order mark of UTF-8 (`EF BB BF`), or all of them without one.
 pub fn without_utf8_bom(data: &[u8]) -> &[u8] {
     after_utf8_bom(data).unwrap_or(data)
 }
 
-/// The bytes after the byte order mark of UTF-8 (`EF BB BF`), or `None` without one: for a
-/// reader that picks the encoding from the mark.
 pub fn after_utf8_bom(data: &[u8]) -> Option<&[u8]> {
     data.strip_prefix(&[0xEF, 0xBB, 0xBF])
 }
 
-/// The text after each byte order mark (U+FEFF) at its start. A file that was joined from
-/// other files can hold one mark for each of them.
+/// A file that was joined from other files can hold one mark for each of them.
 pub fn text_without_boms(text: &str) -> &str {
     text.trim_start_matches('\u{FEFF}')
 }

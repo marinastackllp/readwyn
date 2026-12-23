@@ -1,30 +1,15 @@
-//! The markup of a description from outside (a book file, a metadata source): only the tags
-//! of plain formatting stay. [`next_tag`] is
-//! the rule of the texts that lose all their tags: which `<` opens a tag, and which is text.
-
 use std::ops::Range;
 
-/// The tags that [`plain_formatting`] keeps, without their attributes.
 const KEPT_TAGS: [&str; 6] = ["p", "br", "i", "b", "em", "strong"];
 
-/// The elements whose content [`plain_formatting`] drops with them: their content is code.
 const DROPPED_CONTENT: [&str; 2] = ["script", "style"];
 
-/// The range of the first tag of `text`, from its `<` to the end of its `>`, or `None` if
-/// no tag is in `text`. A `<` opens a tag if a letter, `/` and a letter, `?` and a letter,
-/// or `!` follows, and if a `>` comes before the next `<` (after `!`, a comment can hold a
-/// `<`). Each other `<` is text, for example in "<3", "</3", "a < b", and "X<Y": a person
-/// writes it, and the words after it must stay.
-///
-/// A loop that goes on after each tag takes a time that is linear in the length of the
-/// text: each call scans the text to the end of its tag once.
 pub fn next_tag(text: &str) -> Option<Range<usize>> {
     let mut from = 0;
     while let Some(offset) = text[from..].find('<') {
         let start = from + offset;
         let inside = &text[start + 1..];
         if inside.starts_with('!') {
-            // Without a ">" here, no later "<" opens a tag either.
             return inside.find('>').map(|end| start..start + end + 2);
         }
         let name = inside.strip_prefix(['/', '?']).unwrap_or(inside);
@@ -39,14 +24,6 @@ pub fn next_tag(text: &str) -> Option<Range<usize>> {
     None
 }
 
-/// `text` with only the tags of plain formatting (`p`, `br`, `i`, `b`, `em`, `strong`),
-/// without their attributes. Every other tag goes, and the content of `script` and `style`
-/// goes too. So no element, attribute, link, or address of `text` stays: a script, an event
-/// attribute, a form, an image, a style sheet, or a link of another scheme. A `<` that opens
-/// no tag becomes `&lt;`: the name of a tag starts with a letter, so "<3" is text.
-///
-/// Each byte of the text is scanned a bounded number of times, so the time is linear in the
-/// length of the text.
 pub fn plain_formatting(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -65,8 +42,8 @@ pub fn plain_formatting(text: &str) -> String {
             .collect::<String>()
             .to_ascii_lowercase();
         if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
-            // A "<" that opens no tag is text. The search for its ">" does not run, so
-            // a run of "<" does not scan the rest of the text once for each "<".
+            // Before the search for the `>`: else a run of `<` scans the rest of the text once for
+            // each `<`.
             if skip_until.is_none() {
                 out.push_str("&lt;");
             }
@@ -74,7 +51,6 @@ pub fn plain_formatting(text: &str) -> String {
             continue;
         }
         let Some(close) = tag_end(after) else {
-            // No ">" ends the tag, so no later "<" opens a tag either: the rest is text.
             if skip_until.is_none() {
                 out.push_str(&after.replace('<', "&lt;"));
             }
@@ -109,8 +85,6 @@ pub fn plain_formatting(text: &str) -> String {
     out
 }
 
-/// The offset of the `>` that ends the tag at the start of `tag`: the first `>` outside the
-/// quotes of an attribute value, so a `>` in a value does not end the tag early.
 fn tag_end(tag: &str) -> Option<usize> {
     let mut quote = None;
     for (offset, byte) in tag.bytes().enumerate() {
@@ -124,18 +98,12 @@ fn tag_end(tag: &str) -> Option<usize> {
     None
 }
 
-/// The longest description that the app keeps of a source from outside, in bytes: 1 MiB.
-/// A longer description is cut and ends in "…" (`crate::cut`, [`cut_markup`]). A real
-/// description has some KB. A default value of a calibre library gave a description of
-/// 60 MB for each book, and an answer of Open Library a description of 58 MB; the app writes
-/// each description into the log and the cache.
+/// A longer description from outside is cut. A real one has some KB; a calibre library and Open
+/// Library gave 60 MB and 58 MB.
 pub const MAX_DESCRIPTION_BYTES: usize = 1024 * 1024;
 
-/// `html` cut to at most `max` bytes, with "…" at the end of a cut, for markup that
-/// [`plain_formatting`] or an escape of `crate::escape` made: there, each `<` opens a tag
-/// and each `&` opens a character reference. The cut never leaves a part of a tag or of a
-/// character reference: it ends before the `<` or the `&` that it would cut. A tag that the
-/// cut leaves open stays open. An `html` of at most `max` bytes stays as it is.
+/// Only for markup that [`plain_formatting`] or `crate::escape` made: there, each `<` opens a tag
+/// and each `&` opens a reference.
 pub fn cut_markup(html: &str, max: usize) -> String {
     if html.len() <= max {
         return html.to_owned();
