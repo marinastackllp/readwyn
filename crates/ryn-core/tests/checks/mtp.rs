@@ -763,7 +763,7 @@ fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
             assert_eq!(report.copied, [PIRANESI], "{name}: {report:?}");
             let files = env.core.device_files(&lib, PIRANESI).unwrap();
             let path = plugged.device.join(&files[0].path);
-            assert!(path.file_name().unwrap().len() > 230, "{name}: {path:?}");
+            assert!(path.file_name().unwrap().len() >= 230, "{name}: {path:?}");
             (path.clone(), fs::read(&path).unwrap())
         };
         let (path, first) = send("漢".repeat(100));
@@ -775,6 +775,39 @@ fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
             files_of(&plugged.device).keys().eq(before.keys()),
             "{name}: a file of a write stayed"
         );
+    }
+}
+
+#[test]
+fn two_books_with_the_same_long_title_go_to_an_mtp_device_and_again() {
+    const BOOKS: [BookId; 2] = [EMMA, BookId(7)];
+    for (band, renames) in [
+        (Band::Kindle5_17_1, true),
+        (Band::Kindle5_17_1, false),
+        (Band::TolinoA4, false),
+    ] {
+        let env = Env::new();
+        let lib = env.imported();
+        let plugged = plug_with(&env, band, |device| device.supports_rename = renames);
+        let name = format!("{}, rename {renames}", band.name());
+        found(&env);
+        for title in ["漢", "字"] {
+            let edit = ryn_api::BookEdit {
+                title: Some(title.repeat(100)),
+                authors: Some(vec!["漢".into()]),
+                ..Default::default()
+            };
+            for book in BOOKS {
+                env.core.edit_details(&lib, book, &edit).unwrap();
+            }
+            let report = env.core.send_to_device(&lib, &BOOKS).unwrap();
+            assert_eq!(report.copied, BOOKS, "{name}: {report:?}");
+        }
+        let paths = BOOKS.map(|book| env.core.device_files(&lib, book).unwrap()[0].path.clone());
+        assert_ne!(paths[0], paths[1], "{name}");
+        for path in paths {
+            assert!(plugged.device.join(&path).is_file(), "{name}: {path}");
+        }
     }
 }
 

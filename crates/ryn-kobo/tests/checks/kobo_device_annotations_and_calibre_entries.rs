@@ -238,9 +238,9 @@ fn mut_sanitize_replaces_control_characters() {
 }
 
 #[test]
-fn mut_sanitize_keeps_exactly_200_utf16_units_and_230_bytes() {
-    assert_eq!(sanitize_component(&"அ".repeat(500)), "அ".repeat(76));
-    assert_eq!(sanitize_component(&"ж".repeat(300)), "ж".repeat(115));
+fn mut_sanitize_keeps_exactly_200_utf16_units_and_225_bytes() {
+    assert_eq!(sanitize_component(&"அ".repeat(500)), "அ".repeat(75));
+    assert_eq!(sanitize_component(&"ж".repeat(300)), "ж".repeat(112));
     assert_eq!(sanitize_component(&"a".repeat(300)), "a".repeat(200));
 }
 
