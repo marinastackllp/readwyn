@@ -352,12 +352,6 @@ pub fn clean_declarations<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str
     Cow::Owned(kept.join("; "))
 }
 
-/// A character that can start a CSS identifier: a letter, `-`, `_`, `\` (an escape), or
-/// a character outside ASCII.
-fn is_ident_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || matches!(b, b'-' | b'_' | b'\\') || b >= 0x80
-}
-
 /// The CSS escape whose `\` is at `at`: up to six hexadecimal digits and one white space,
 /// or one other character. Returns the character, or `None` for a `\` before a line break
 /// or the end, and the byte offset after the escape. CR LF is one white space.
@@ -391,7 +385,8 @@ fn escape_at(text: &str, at: usize) -> (Option<char>, usize) {
     }
 }
 
-/// The CSS identifier at `start`, with its escapes decoded, and the byte offset after it.
+/// The CSS name at `start`, with its escapes decoded, and the byte offset after it, or an
+/// empty name and `start`. CSS reads a NUL as U+FFFD, a character of a name.
 fn ident(css: &str, start: usize) -> (String, usize) {
     let mut name = String::new();
     let mut end = start;
@@ -402,7 +397,7 @@ fn ident(css: &str, start: usize) -> (String, usize) {
             };
             name.push(decoded);
             end = after;
-        } else if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') || !c.is_ascii() {
+        } else if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '\0') || !c.is_ascii() {
             name.push(c);
             end += c.len_utf8();
         } else {
@@ -456,135 +451,152 @@ fn string_value(css: &str, open: usize, end: usize) -> String {
     unescaped(css.get(open + 1..inner_end).unwrap_or_default())
 }
 
-/// The byte offset after the `)` that closes the bracket at `open`, with nested brackets
-/// and strings skipped, or the end of the text.
-fn function_end(css: &str, open: usize) -> usize {
-    let bytes = css.as_bytes();
-    let mut depth = 0usize;
-    let mut i = open;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = string_end(css, i);
-                continue;
-            }
-            b'\\' => i += 1,
-            b'(' => depth += 1,
-            b')' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return i + 1;
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    bytes.len()
+/// A token of CSS (CSS Syntax Level 3), as far as the end of a token or a URL depends on it.
+enum CssToken {
+    /// A white space or a comment.
+    Gap,
+    /// A string, decoded.
+    Text(String),
+    /// `url(...)` with a URL without quotes, decoded.
+    Url(String),
+    /// A name with its `(`. The name is in ASCII lowercase.
+    Function(String),
+    /// `@import`.
+    Import,
+    /// Another token, with its first byte.
+    Other(u8),
 }
 
-/// The URL of `url(...)` whose bracket opens at `open` and closes before `close`.
-fn url_value(css: &str, open: usize, close: usize) -> String {
+/// The token of `css` at `at`, which is before the end, and the byte offset after it.
+fn css_token(css: &str, at: usize) -> (CssToken, usize) {
     let bytes = css.as_bytes();
-    let mut start = open + 1;
-    while start < close && bytes[start].is_ascii_whitespace() {
-        start += 1;
-    }
-    if matches!(bytes.get(start), Some(b'"' | b'\'')) {
-        let end = string_end(css, start).min(close);
-        return string_value(css, start, end);
-    }
-    let end = if bytes.get(close.wrapping_sub(1)) == Some(&b')') {
-        close - 1
-    } else {
-        close
-    };
-    unescaped(css.get(start..end).unwrap_or_default().trim_end())
-}
-
-/// The decoded strings between `from` and `to`.
-fn strings_in(css: &str, from: usize, to: usize) -> Vec<String> {
-    let bytes = css.as_bytes();
-    let mut out = Vec::new();
-    let mut i = from;
-    while i < to {
-        if matches!(bytes[i], b'"' | b'\'') {
-            let end = string_end(css, i);
-            out.push(string_value(css, i, end));
-            i = end;
-        } else {
-            i += 1;
+    let rest = css.get(at..).unwrap_or_default();
+    match bytes[at] {
+        b if b.is_ascii_whitespace() => (CssToken::Gap, at + 1),
+        b'/' if rest.starts_with("/*") => {
+            let end = rest.get(2..).and_then(|r| r.find("*/"));
+            (CssToken::Gap, end.map_or(css.len(), |e| at + 2 + e + 2))
+        }
+        // One token: its `--` starts no name.
+        b'<' if rest.starts_with("<!--") => (CssToken::Other(b'<'), at + 4),
+        b'"' | b'\'' => {
+            let end = string_end(css, at);
+            (CssToken::Text(string_value(css, at, end)), end)
+        }
+        b'@' => match ident(css, at + 1) {
+            (name, end) if name.eq_ignore_ascii_case("import") => (CssToken::Import, end),
+            (_, end) => (CssToken::Other(b'@'), end),
+        },
+        b'#' => (CssToken::Other(b'#'), ident(css, at + 1).1),
+        first => {
+            // A number is read as a name too: `1url(` is a unit before a bracket, no URL.
+            let (name, end) = ident(css, at);
+            if end == at {
+                return (CssToken::Other(first), at + 1);
+            }
+            if bytes.get(end) != Some(&b'(') {
+                return (CssToken::Other(first), end);
+            }
+            let name = name.to_ascii_lowercase();
+            let inner = css.get(end + 1..).unwrap_or_default();
+            let quoted = inner
+                .trim_start_matches(|c: char| c.is_ascii_whitespace())
+                .starts_with(['"', '\'']);
+            if name == "url" && !quoted {
+                let (url, end) = bare_url(css, end + 1);
+                return (CssToken::Url(url), end);
+            }
+            (CssToken::Function(name), end + 1)
         }
     }
-    out
+}
+
+/// The URL without quotes at `start`, after `url(`, and the byte offset after its `)`. The
+/// first `)` without a `\` ends it, also after a quote, a `(`, or a comment.
+fn bare_url(css: &str, start: usize) -> (String, usize) {
+    let mut end = start;
+    while let Some(&b) = css.as_bytes().get(end) {
+        match b {
+            b')' => break,
+            b'\\' => end = escape_at(css, end).1,
+            _ => end += 1,
+        }
+    }
+    let url = css.get(start..end).unwrap_or_default().trim();
+    (unescaped(url), (end + 1).min(css.len()))
+}
+
+/// Whether the strings in the CSS function `name` (in lowercase) are URLs.
+fn holds_urls(name: &str) -> bool {
+    matches!(name, "url" | "image") || name.ends_with("image-set") || name.ends_with("cross-fade")
+}
+
+/// The outermost open function of [`holds_urls`], while [`clean_css_in`] reads it.
+struct UrlFunction {
+    start: usize,
+    /// The count of its brackets that are open.
+    depth: usize,
+    unsafe_url: bool,
 }
 
 /// [`clean_css`] for the folder `folder`, or without a folder.
 fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
-    let bytes = css.as_bytes();
     let unsafe_url = |url: &str| !safe_url(url, folder, UrlUse::Resource);
     // The byte ranges that go, in order and without overlaps.
     let mut cuts: Vec<(usize, usize)> = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'/' if bytes.get(i + 1) == Some(&b'*') => {
-                i = css
-                    .get(i + 2..)
-                    .and_then(|rest| rest.find("*/"))
-                    .map_or(bytes.len(), |e| i + 2 + e + 2);
-            }
-            b'"' | b'\'' => i = string_end(css, i),
-            b'@' => {
-                let (name, end) = ident(css, i + 1);
-                let mut next = end;
-                while next < bytes.len() && bytes[next].is_ascii_whitespace() {
-                    next += 1;
-                }
-                if name.eq_ignore_ascii_case("import")
-                    && matches!(bytes.get(next), Some(b'"' | b'\''))
-                {
-                    let close = string_end(css, next);
-                    if unsafe_url(&string_value(css, next, close)) {
-                        cuts.push((i, close));
-                    }
-                    i = close;
-                } else {
-                    i = end.max(i + 1);
+    let mut open: Option<UrlFunction> = None;
+    // Only white space and comments stand between an `@import` and the token.
+    let mut import = false;
+    let mut end = 0;
+    while end < css.len() {
+        let start = end;
+        let token;
+        (token, end) = css_token(css, start);
+        let imported = std::mem::take(&mut import);
+        match token {
+            CssToken::Gap => import = imported,
+            CssToken::Import => import = true,
+            CssToken::Url(url) => {
+                if unsafe_url(&url) {
+                    cuts.push((start, end));
                 }
             }
-            b if is_ident_start(b) => {
-                let (name, end) = ident(css, i);
-                if end > i && bytes.get(end) == Some(&b'(') {
-                    let close = function_end(css, end);
-                    let lower = name.to_ascii_lowercase();
-                    let unsafe_call = if lower == "url" {
-                        Some(unsafe_url(&url_value(css, end, close)))
-                    } else if lower == "image"
-                        || lower.ends_with("image-set")
-                        || lower.ends_with("cross-fade")
-                    {
-                        Some(strings_in(css, end, close).iter().any(|s| unsafe_url(s)))
-                    } else {
-                        None
-                    };
-                    match unsafe_call {
-                        Some(true) => {
-                            cuts.push((i, close));
-                            i = close;
-                        }
-                        Some(false) if lower == "url" => i = close,
-                        _ => i = end + 1,
-                    }
-                } else {
-                    // A `\` before a line break or the end reads no identifier.
-                    i = end.max(i + 1);
-                    while i < bytes.len() && !css.is_char_boundary(i) {
-                        i += 1;
-                    }
+            CssToken::Text(url) => {
+                if let Some(function) = &mut open {
+                    function.unsafe_url |= unsafe_url(&url);
+                } else if imported && unsafe_url(&url) {
+                    cuts.push((start, end));
                 }
             }
-            _ => i += 1,
+            CssToken::Function(name) => {
+                if let Some(function) = &mut open {
+                    function.depth += 1;
+                } else if holds_urls(&name) {
+                    open = Some(UrlFunction {
+                        start,
+                        depth: 1,
+                        unsafe_url: false,
+                    });
+                }
+            }
+            CssToken::Other(b'(') => {
+                if let Some(function) = &mut open {
+                    function.depth += 1;
+                }
+            }
+            CssToken::Other(b')') => {
+                if let Some(function) = &mut open {
+                    function.depth -= 1;
+                }
+            }
+            CssToken::Other(_) => {}
+        }
+        // A function without its last `)` ends with the text.
+        if let Some(function) = open.take_if(|f| f.depth == 0 || end == css.len())
+            && function.unsafe_url
+        {
+            while cuts.pop_if(|cut| cut.0 > function.start).is_some() {}
+            cuts.push((function.start, end));
         }
     }
     if cuts.is_empty() {
@@ -593,11 +605,8 @@ fn clean_css_in<'a>(css: &'a str, folder: Option<&str>) -> Cow<'a, str> {
     let mut out = String::with_capacity(css.len());
     let mut last = 0;
     for (from, to) in cuts {
-        let from = from.max(last);
-        if let Some(kept) = css.get(last..from) {
-            out.push_str(kept);
-        }
-        last = to.max(last);
+        out.push_str(css.get(last..from).unwrap_or_default());
+        last = to;
     }
     out.push_str(css.get(last..).unwrap_or_default());
     Cow::Owned(out)

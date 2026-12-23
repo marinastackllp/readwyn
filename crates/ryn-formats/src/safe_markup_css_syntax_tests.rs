@@ -27,3 +27,38 @@ fn a_string_ends_at_each_line_break_of_css() {
     let text = "p{content:\"x\\\r\nurl(http://zoo.invalid/x.png)\"}\r\n";
     assert_eq!(clean_css(text, "a.css"), text);
 }
+
+#[test]
+fn a_url_without_quotes_ends_at_its_first_bracket() {
+    for before in [
+        "p{background:url(a'b)}",
+        "p{background:url(a\"b)}",
+        "p{background:url( a(b)}",
+        "p{background:url(a\\)'b)}",
+        "<!--url(a'b)",
+        // These are no URL: a number with a unit, and a name after `#`, before a bracket.
+        "p{x:1url(a'b) ')}",
+        "p{x:#url(a'b) ')}",
+        "p{x:-1.5e3url(a'b) ')}",
+    ] {
+        assert_no_remote_url(&format!("{before}{REMOTE}"));
+    }
+    let safe = "p{background:url(a'b)}q{background:url( images/a\\)b.png )}";
+    assert_eq!(clean_css(safe, "a.css"), safe);
+}
+
+#[test]
+fn a_comment_hides_no_url_of_an_import_or_an_image_set() {
+    for css in [
+        "@import/**/\"http://zoo.invalid/a.css\";",
+        "@import /* a */ \"http://zoo.invalid/a.css\";",
+        "@import/**/ /*'*/'http://zoo.invalid/a.css';",
+        "p{background:image-set(/*'*/\"http://zoo.invalid/x.png\" 1x)}",
+        "p{background:image-set(/*)*/\"http://zoo.invalid/x.png\" 1x)}",
+        "p{background:image-set(url(a'b) 1x, \"http://zoo.invalid/x.png\" 2x)}",
+    ] {
+        assert_no_remote_url(css);
+    }
+    let safe = "/* \"http://zoo.invalid/\" */@import/**/\"b.css\";p{background:image-set(/*'*/\"b.png\" 1x)}";
+    assert_eq!(clean_css(safe, "a.css"), safe);
+}
