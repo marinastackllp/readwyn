@@ -1,11 +1,3 @@
-//! The lookup of the text at a position in a paragraph, for every [`Lexicon`].
-//!
-//! 1. The source finds the longest term at the position (`DCSGetTermRangeInString`).
-//! 2. A phrase of two to four words around the position is tried as the page has it,
-//!    then with each word in its base form ("gave up" → "give up"). A phrase counts
-//!    only if an entry has it as its headword or as one of its phrases.
-//! 3. The word at the position is the second reading, if it has an entry of its own.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -19,16 +11,10 @@ use crate::parse::{self, normalize};
 
 const PHRASE_WORDS: usize = 4;
 
-/// The most words of a term that can have an entry. A longer term (a saved term of a device
-/// or of another Mac) gets no entry, so that its lookup does not grow with the square of
-/// its length. The longest headwords and phrases of a dictionary (proverbs such as "a bird
-/// in the hand is worth two in the bush") have fewer than 20 words. Every
-/// [`crate::Dictionary`] of the crate applies the same cap, so that each dictionary gives
-/// the same answer for a long term.
+/// The time of a lookup grows with the square of the number of words. The longest headwords and
+/// phrases of a dictionary have fewer than 20 words.
 pub(crate) const TERM_WORDS: usize = 32;
 
-/// True if `term` has more than [`TERM_WORDS`] words. It reads no further than the word
-/// after the cap.
 pub(crate) fn too_long(term: &str) -> bool {
     term.split_whitespace().nth(TERM_WORDS).is_some()
 }
@@ -39,18 +25,10 @@ pub fn look_up(lexicon: &dyn Lexicon, paragraph: &str, position: usize) -> Optio
     })
 }
 
-/// `term` without the invisible characters inside its words
-/// (`ryn_parse::chars::is_invisible_in_word`): "won\u{AD}der\u{AD}ful" is "wonderful".
 pub(crate) fn shown(term: &str) -> String {
     term.chars().filter(|&c| !is_invisible_in_word(c)).collect()
 }
 
-/// The lookup of `look_up` in `paragraph` as the page shows it: without the invisible
-/// characters inside its words, such as the soft hyphens of a hyphenated book. A word
-/// with soft hyphens is one word, and its reading has the word without them. The range
-/// of each reading is given back in the characters of `paragraph`, from its first
-/// character to its last, so the page marks the whole word. A position on an invisible
-/// character is on the character after it.
 pub(crate) fn on_shown_text(
     paragraph: &str,
     position: usize,
@@ -59,7 +37,6 @@ pub(crate) fn on_shown_text(
     if !paragraph.chars().any(is_invisible_in_word) {
         return look_up(paragraph, position);
     }
-    // The index in `paragraph` of each character that the page shows.
     let mut kept = Vec::new();
     let mut text = String::new();
     let mut count = 0;
@@ -84,7 +61,6 @@ pub(crate) fn on_shown_text(
     Some(lookup)
 }
 
-/// [`look_up`] in a paragraph without invisible characters inside its words.
 fn look_up_shown(lexicon: &dyn Lexicon, paragraph: &str, position: usize) -> Option<Lookup> {
     let chars: Vec<char> = paragraph.chars().collect();
     let words = words(&chars);
@@ -175,9 +151,6 @@ fn look_up_shown(lexicon: &dyn Lexicon, paragraph: &str, position: usize) -> Opt
     })
 }
 
-/// The entry of a whole term, as My Words keeps it: a word gives the entry of its
-/// headword ("forlornness" → "forlorn"), and a phrase is tried as written, then with each
-/// word in its base form ("gave up" → "give up").
 pub fn entry(lexicon: &dyn Lexicon, term: &str) -> Option<Entry> {
     if too_long(term) {
         return None;
@@ -203,8 +176,6 @@ pub fn entry(lexicon: &dyn Lexicon, term: &str) -> Option<Entry> {
     })
 }
 
-/// The words of a paragraph, as character ranges: letters and digits, with apostrophes
-/// and hyphens inside a word.
 pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
     let mut words = Vec::new();
     let mut i = 0;
@@ -226,10 +197,7 @@ pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
     words
 }
 
-/// The spans of words (as ranges of word indices) that hold word `at`, of two words or
-/// more, inside one clause: longest first, then the spans that start at `at`.
 pub(crate) fn spans(chars: &[char], words: &[Range<usize>], at: usize) -> Vec<Range<usize>> {
-    // Only white space may separate the words of a phrase.
     let joined = |a: usize| {
         chars[words[a].end..words[a + 1].start]
             .iter()
@@ -255,8 +223,6 @@ pub(crate) fn spans(chars: &[char], words: &[Range<usize>], at: usize) -> Vec<Ra
     spans
 }
 
-/// The definitions and the parsed entries of one lookup, so each is fetched and parsed
-/// once.
 struct Session<'a> {
     lexicon: &'a dyn Lexicon,
     definitions: RefCell<HashMap<String, Option<Rc<String>>>>,
@@ -305,7 +271,6 @@ impl<'a> Session<'a> {
         self.parsed(term).map(|e| (*e).clone())
     }
 
-    /// The base form of a word: the headword of its entry ("give" for "gave").
     fn base(&self, word: &str) -> String {
         let lower = word.to_lowercase();
         let terms = self.terms();
@@ -314,9 +279,6 @@ impl<'a> Session<'a> {
             .unwrap_or(lower)
     }
 
-    /// The entry of a phrase: an entry with the phrase as its headword, or a phrase of
-    /// the entry that the source gives for it, or a phrase of the entry of one of its
-    /// words.
     fn phrase(&self, phrase: &str) -> Option<Entry> {
         if too_long(phrase) {
             return None;
@@ -335,7 +297,6 @@ impl<'a> Session<'a> {
                 return Some(found);
             }
         }
-        // Each entry is tried once: words with one base ("run run") share it.
         let mut tried: Vec<Rc<Entry>> = Vec::new();
         phrase.split_whitespace().find_map(|word| {
             let entry = self.parsed(&self.base(word))?;

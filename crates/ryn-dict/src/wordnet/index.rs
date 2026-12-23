@@ -1,26 +1,3 @@
-//! The index of Open English WordNet on this computer: an SQLite file that the download
-//! builds once from the WN-LMF file.
-//!
-//! - Each lexical entry of the file (one lemma, one part of speech) is one row of
-//!   `entries`: the key of its word ([`ryn_api::word_key`]), its class of part of speech
-//!   (`n`, `v`, `a`, `r`), and a record of the parts that the lookup shows, as deflated
-//!   JSON.
-//! - Each irregular form of an entry ("gave" of "give") is one row of `forms`: the key of
-//!   the form and the headword of its entry.
-//! - An index on each key finds the rows of a word in a few B-tree pages, so a lookup
-//!   reads no more than it needs.
-//! - The table `meta` holds the format version ([`FORMAT`]). An index of another version is
-//!   not used: Open English WordNet is `NotDownloaded`, and the user downloads it again.
-//!   The app has no migration of an index.
-//! - The index is not a log. It is derived from the download, like a cache. It is in
-//!   `Application Support`, not in `Caches`: macOS can delete `Caches`, and the build of the
-//!   index takes time.
-//! - The build reads the file with the bounds of [`super::lmf`]. The synsets come after
-//!   the entries in the file, so the build keeps the entries, their senses, and the
-//!   `derivation` links of the senses in temporary tables of its connection, and writes
-//!   the records when the file ends. The irregular forms need no synset: the build writes
-//!   them into `forms` at once.
-
 use ryn_text::text;
 use std::collections::HashSet;
 use std::fs;
@@ -36,47 +13,26 @@ use serde::{Deserialize, Serialize};
 
 use super::lmf::{self, Item, LexEntry, Pronunciation};
 
-/// The version of the index format. An index of another version is not available: the
-/// user downloads Open English WordNet again.
+/// The app does not use or migrate an index of another version: the user downloads Open English
+/// WordNet again.
 pub const FORMAT: &str = "1";
 
-/// The most derived words that the record of one entry keeps. The build keeps the first
-/// of them in the order of the links and leaves out the rest. So a file with many
-/// `derivation` links of one entry cannot make its record, or its lookup, long. The 2026
-/// edition has at most 8 derived words in one entry ("propel", "ascend", "arbor"): every
-/// real entry keeps all of them.
+/// An entry of the 2026 edition has at most 8 derived words.
 pub(crate) const DERIVED: usize = 20;
 
-/// The longest record, as JSON, that the index keeps. A longer record is left out of the build,
-/// and a longer stored record is not read. The record of the longest real entry ("break",
-/// verb, 59 senses) is under 20 KB.
+/// The longest real record ("break", verb, 59 senses) is under 20 KB.
 pub(crate) const RECORD_BYTES: usize = 1 << 20;
 
-/// The most lexical entries of the English lexicons of the file. More fail the build. The
-/// 2026 edition has 136,018.
 pub(crate) const ENTRIES: u64 = 1_000_000;
 
-/// The most synsets of the English lexicons of the file. More fail the build. The 2026
-/// edition has 107,535.
 pub(crate) const SYNSETS: u64 = 1_000_000;
 
-/// The most rows of the senses, the irregular forms, and the `derivation` links of the
-/// English lexicons of the file together, for the whole build. More fail the build. The
-/// 2026 edition has 185,181 senses, 4,473 forms, and 73,518 links: 263,172 rows together.
 pub(crate) const ROWS: u64 = 2_000_000;
 
-/// One lexical entry of Open English WordNet, as the index keeps it: what the lookup shows.
-/// The headword (`writtenForm` of `Lemma`), the part of speech, one pronunciation
-/// ([`pronunciation`]), the senses, and up to [`DERIVED`] derived words. A sense keeps the
-/// `Definition` of its synset and the first `Example` of the synset, without its
-/// `dc:source`. The derived words are the headwords of the `derivation` targets of all the
-/// senses, without duplicates, with their parts of speech. The record leaves out the other
-/// relations, the other examples, and the synsets without a sense of the entry.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub(crate) struct Record {
     #[serde(rename = "w")]
     pub word: String,
-    /// The part of speech of the file: `n`, `v`, `a`, `s`, `r`.
     #[serde(rename = "p")]
     pub pos: String,
     #[serde(rename = "i", default, skip_serializing_if = "Option::is_none")]
@@ -89,15 +45,12 @@ pub(crate) struct Record {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub(crate) struct RecordSense {
-    /// The definition of the synset.
     #[serde(rename = "t")]
     pub text: String,
-    /// The first example of the synset.
     #[serde(rename = "x", default, skip_serializing_if = "Option::is_none")]
     pub example: Option<String>,
 }
 
-/// A word derived from the headword, with its part of speech of the file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub(crate) struct Derived {
     #[serde(rename = "w")]
@@ -106,14 +59,10 @@ pub(crate) struct Derived {
     pub pos: String,
 }
 
-/// The class of a part of speech of the file, as the rules of the base forms use it: a
-/// satellite adjective (`s`) is an adjective (`a`).
 pub(crate) fn class(pos: &str) -> &str {
     if pos == "s" { "a" } else { pos }
 }
 
-/// The pronunciation of an entry: the one without a variety, else the one of `US`, else
-/// the first.
 fn pronunciation(list: &[Pronunciation]) -> Option<String> {
     list.iter()
         .find(|p| p.variety.is_none())
@@ -122,10 +71,6 @@ fn pronunciation(list: &[Pronunciation]) -> Option<String> {
         .map(|p| p.text.clone())
 }
 
-/// The message of an error of SQLite: the message of the fault of the computer if the
-/// error is one, else `dict-wordnet-not-saved`, and the words of SQLite go to the log.
-/// SQLite says "disk I/O error" for a full disk, a missing permission, and a folder that
-/// is gone alike: the caller finds the cause with a probe of the folder.
 fn sql(error: rusqlite::Error) -> String {
     let fault = match &error {
         rusqlite::Error::SqliteFailure(failure, _) => Fault::of_sqlite(failure.extended_code),
@@ -140,8 +85,6 @@ fn sql(error: rusqlite::Error) -> String {
     }
 }
 
-/// The message of an error of a file: the message of the fault of the computer if the
-/// error is one, else `dict-wordnet-not-saved`, and the words of the system go to the log.
 fn file_error(path: &Path, error: &io::Error) -> String {
     Fault::of_io(path, error).map_or_else(
         || {
@@ -155,22 +98,10 @@ fn file_error(path: &Path, error: &io::Error) -> String {
     )
 }
 
-/// Builds the index at `path` from the WN-LMF file `data` (XML, plain or gzip). It writes a
-/// file next to `path` and puts it in place only when it is complete and on the disk. It
-/// returns the number of entries. The build reads the lexicons with `language` `en` (or
-/// `en-` and a region) and skips the others. A file without an English lexicon, or without
-/// an entry in it, fails the build with `dict-wordnet-no-english`. The folder of `path`
-/// must exist: the build never makes it. If the build fails, the file next to `path`
-/// goes, and the index that was there stays.
-///
-/// The rename reaches the disk with a checked sync of the folder. If that sync fails (a
-/// disk error, a full disk), the build fails: after a power loss, the index could be the
-/// old one or none, so the build never says that it worked.
 pub(crate) fn build(data: &mut dyn Read, path: &Path) -> Result<u64, String> {
     build_with(data, path, ryn_api::fs_temp::sync_folder_checked)
 }
 
-/// [`build`] with `sync_folder` as the sync of the folder after the rename.
 fn build_with(
     data: &mut dyn Read,
     path: &Path,
@@ -179,7 +110,6 @@ fn build_with(
     build_within(data, path, sync_folder, BOUNDS)
 }
 
-/// [`build_with`] with `bounds` in place of [`BOUNDS`].
 fn build_within(
     data: &mut dyn Read,
     path: &Path,
@@ -194,8 +124,7 @@ fn build_within(
     }
     let part = part_path(path);
     let result = build_at(data, &part, bounds).and_then(|entries| {
-        // The data of the build reaches the disk before the rename: a power loss cannot
-        // leave a part of an index under the real name.
+        // Without this sync, a power loss can leave a part of an index under the real name.
         // A sync needs a handle that can write (Windows: `FlushFileBuffers`).
         fs::OpenOptions::new()
             .write(true)
@@ -214,18 +143,11 @@ fn build_within(
     result
 }
 
-/// The file of a build of the index at `path`: a temporary file of this process beside it
-/// ([`ryn_api::fs_temp::temporary_name`]), written with the journal off and synced before
-/// its rename. Two builds at once (two copies of the app) write
-/// two files, and each rename puts a whole index in place. A file that a stopped process
-/// left goes with the sweep of the folder at the next start ([`super::WordNet::new`]).
 fn part_path(path: &Path) -> PathBuf {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     path.with_file_name(ryn_api::fs_temp::temporary_name(&name))
 }
 
-/// The bounds of the counts of a build: [`ENTRIES`], [`SYNSETS`], and [`ROWS`], or less in
-/// a test.
 #[derive(Clone, Copy)]
 struct Bounds {
     entries: u64,
@@ -239,7 +161,6 @@ const BOUNDS: Bounds = Bounds {
     rows: ROWS,
 };
 
-/// The counts of a build.
 #[derive(Default)]
 struct Counts {
     entries: u64,
@@ -257,8 +178,6 @@ impl Counts {
     }
 }
 
-/// The tables of the build: in the temporary database of the connection, so they leave
-/// with it.
 const BUILD_TABLES: &str = "
     CREATE TEMP TABLE lemmas (id INTEGER PRIMARY KEY, word TEXT NOT NULL,
         pos TEXT NOT NULL, ipa TEXT);
@@ -267,7 +186,6 @@ const BUILD_TABLES: &str = "
     CREATE TEMP TABLE links (lemma INTEGER NOT NULL, target TEXT NOT NULL);
     CREATE TEMP TABLE synsets (id TEXT NOT NULL, definition TEXT, example TEXT);";
 
-/// Writes one lexical entry into the tables of the build.
 fn keep_entry(
     transaction: &Transaction<'_>,
     entry: LexEntry,
@@ -326,8 +244,6 @@ fn keep_entry(
     Ok(())
 }
 
-/// The record of the lemma `id` from the tables of the build. `None` for an entry without
-/// a sense that has a definition.
 fn record_of(
     transaction: &Transaction<'_>,
     id: i64,
@@ -478,7 +394,6 @@ fn build_at(data: &mut dyn Read, part: &Path, bounds: Bounds) -> Result<u64, Str
     Ok(entries)
 }
 
-/// A record as deflated JSON. `None` if its JSON is longer than [`RECORD_BYTES`].
 fn pack(record: &Record) -> Option<Vec<u8>> {
     let json = serde_json::to_vec(record).expect("a `Record` holds only text and lists");
     if json.len() > RECORD_BYTES {
@@ -489,8 +404,6 @@ fn pack(record: &Record) -> Option<Vec<u8>> {
     Some(encoder.finish().expect("a `Vec` takes every byte"))
 }
 
-/// The record of deflated JSON. `None` if the JSON is not a record, or if it is longer
-/// than [`RECORD_BYTES`].
 fn unpack(data: &[u8]) -> Option<Record> {
     let mut json = Vec::new();
     DeflateDecoder::new(data)
@@ -508,8 +421,6 @@ pub(crate) struct Index {
 }
 
 impl Index {
-    /// Opens the index at `path`. `None` if there is none, if it has another format, or if
-    /// it does not read.
     pub fn open(path: &Path) -> Option<Index> {
         if !path.is_file() {
             return None;
@@ -517,8 +428,6 @@ impl Index {
         Index::open_built(path).ok().flatten()
     }
 
-    /// Opens the index at `path` that a build just made. `None` if it has another format.
-    /// An error of the disk gives the message of its fault (`sql`).
     pub fn open_built(path: &Path) -> Result<Option<Index>, String> {
         let db = Connection::open_with_flags(
             path,
@@ -534,7 +443,6 @@ impl Index {
         Ok((format.as_deref() == Some(FORMAT)).then_some(Index { db }))
     }
 
-    /// The records of the words with key `key`, in the order of the file.
     pub fn records(&self, key: &str) -> Vec<Record> {
         let Ok(mut query) = self
             .db
@@ -557,8 +465,6 @@ impl Index {
             .unwrap_or(false)
     }
 
-    /// Whether the index has the word with key `key` in the class of part of speech
-    /// `class` ([`class`]).
     pub fn has_in(&self, key: &str, class: &str) -> bool {
         self.db
             .prepare_cached("SELECT 1 FROM entries WHERE key = ?1 AND class = ?2 LIMIT 1")
@@ -566,8 +472,6 @@ impl Index {
             .unwrap_or(false)
     }
 
-    /// The headwords whose irregular form has the key `key`, in the order of the file:
-    /// "give" for "gave".
     pub fn lemmas_of_form(&self, key: &str) -> Vec<String> {
         let Ok(mut query) = self
             .db

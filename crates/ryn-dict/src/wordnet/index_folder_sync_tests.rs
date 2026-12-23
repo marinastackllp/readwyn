@@ -1,7 +1,3 @@
-//! The sync of the folder after the rename of a built index: if it fails, the build fails
-//! with the message of the fault. The build never says that it worked when the index may
-//! not be on the disk after a power loss.
-
 use super::*;
 
 use std::io::Cursor;
@@ -33,7 +29,6 @@ fn a_sync_of_the_folder_that_works_gives_the_index() {
     assert!(path.is_file());
 }
 
-/// The temporary files of a build in `dir` ([`ryn_api::fs_temp::temporary_name`]).
 fn temporary_files(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .expect("the folder reads")

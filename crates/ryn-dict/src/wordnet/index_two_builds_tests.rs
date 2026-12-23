@@ -1,13 +1,7 @@
-//! Two builds of the index at once (two copies of the app download Open English WordNet at
-//! the same time): each build writes its own temporary file, and each rename puts a whole index in
-//! place. A build never takes the file of the other build, and never says that a file is
-//! gone because the other build renamed it.
-
 use super::*;
 
 use std::io::Cursor;
 
-/// A file of `count` English nouns.
 fn file(count: usize) -> String {
     let words: Vec<(String, String)> = (0..count)
         .map(|i| (format!("word{i}"), format!("the word number {i}")))

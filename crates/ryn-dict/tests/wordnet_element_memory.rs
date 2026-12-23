@@ -1,7 +1,4 @@
-//! The memory of one element of the WN-LMF file: an element of a million forms, links, or
-//! relations takes the memory of the bounds of its lists, not the memory of a million
-//! built items. The test binary counts the bytes that it holds with its own allocator, so
-//! it has only this test.
+//! The allocator counts the bytes of the whole binary, so the binary has only this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -9,7 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use ryn_dict::Dictionary;
 use ryn_dict::wordnet::WordNet;
 
-/// The bytes that the test holds now, and the most that it held since the last reset.
 static HELD: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
@@ -55,7 +51,6 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-/// The most bytes that the install of `file` held above what the test held before it.
 fn peak_of_install(dictionary: &WordNet, file: &[u8]) -> usize {
     let before = HELD.load(Ordering::SeqCst);
     PEAK.store(before, Ordering::SeqCst);
@@ -67,8 +62,6 @@ fn peak_of_install(dictionary: &WordNet, file: &[u8]) -> usize {
     PEAK.load(Ordering::SeqCst) - before
 }
 
-/// A WN-LMF file of one hostile element: `items` items of `item` after `prefix`, then
-/// `suffix`, then a good entry of "zoo" and the synsets.
 fn file(prefix: &str, item: &str, items: usize, suffix: &str) -> Vec<u8> {
     let mut data = Vec::with_capacity(prefix.len() + item.len() * items + 1000);
     data.extend_from_slice(
@@ -98,17 +91,14 @@ fn file(prefix: &str, item: &str, items: usize, suffix: &str) -> Vec<u8> {
 
 #[test]
 fn sec_an_element_of_a_million_items_takes_the_memory_of_its_bounds() {
-    // A million items: their list of kept texts takes some 56 MB, far over the bound of
-    // 32 MB below. 2 million items took twice the time and proved nothing more.
+    // A list of a million kept texts takes some 56 MB, far over the bound of 32 MB below.
     const ITEMS: usize = 1_000_000;
     let cases = [
-        // A million irregular forms of one entry.
         (
             r#"<LexicalEntry id="a"><Lemma writtenForm="a" partOfSpeech="n"/>"#,
             r#"<Form writtenForm="a-form-of-thirty-two-characters"/>"#,
             r#"<Sense id="a-1" synset="park"/></LexicalEntry>"#,
         ),
-        // A million links of one sense.
         (
             r#"<LexicalEntry id="b"><Lemma writtenForm="b" partOfSpeech="n"/><Sense id="b-0" synset="park">"#,
             r#"<SenseRelation relType="derivation" target="a-target-of-thirty-characters"/>"#,
@@ -124,8 +114,6 @@ fn sec_an_element_of_a_million_items_takes_the_memory_of_its_bounds() {
         let dictionary = WordNet::new(dir.path());
         let peak = peak_of_install(&dictionary, &data);
         drop(data);
-        // The buffers of the reader and the caches of SQLite: far less than a list of
-        // a million items (a list of a million kept texts takes over 50 MB).
         assert!(
             peak < 32 << 20,
             "the install of a file of {file_bytes} bytes held {peak} bytes"

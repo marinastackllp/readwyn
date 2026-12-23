@@ -1,35 +1,14 @@
-//! The parser of the flat text of a dictionary entry, as `DCSCopyTextDefinition` gives
-//! it, into an [`Entry`].
-//!
-//! The flat text keeps the order of the entry but loses its markup:
-//!
-//! ```text
-//! forlorn | fəˈlɔːn | adjective 1 pitifully sad and abandoned or lonely: forlorn figures
-//! at bus stops. 2 (of an aim or endeavour) unlikely to succeed … PHRASES forlorn hope |
-//! fəˈlɔːn həʊp | a persistent or desperate hope … DERIVATIVES forlornly | fəˈlɔːnli |
-//! adverb … ORIGIN Old English forloren …
-//! ```
-//!
-//! - The header is the headword, then the pronunciation between bars. The American
-//!   dictionary repeats the headword in syllables ("forlorn for·lorn").
-//! - A part of speech starts the body or follows the end of a sentence. Its forms
-//!   ("(wads, wadding, wadded)") and grammar labels ("[with object]") follow it.
-//! - Numbers start the senses, bullets start the sub-senses. A sense starts with its
-//!   labels; a colon separates the definition from the examples, and a bar separates the
-//!   examples.
-//! - Upper-case words start the sections: PHRASES, PHRASAL VERBS, DERIVATIVES, ORIGIN.
-//!
-//! Nothing marks where the term of a phrase ends and its definition starts ("give the
-//! game away inadvertently reveal something secret"). The parser asks the dictionary:
-//! `terms` gives the length in bytes of the longest dictionary term at the start of a
-//! text, as `DCSGetTermRangeInString` does.
+//! `DCSCopyTextDefinition` gives an entry as flat text without markup: "forlorn | fəˈlɔːn |
+//! adjective 1 pitifully sad …: forlorn figures at bus stops. 2 … PHRASES forlorn hope | fəˈlɔːn
+//! həʊp | …".
+//! Nothing marks where the term of a phrase ends and its definition starts ("give the game away
+//! inadvertently reveal something secret"), so the parser asks the dictionary (`terms`).
 
 use ryn_api::{Derivative, Entry, PartOfSpeech, Phrase, Sense};
 
-/// Gives the length in bytes of the longest dictionary term at the start of a text.
+/// The length in bytes of the longest dictionary term at the start of a text.
 pub type Terms<'a> = &'a dyn Fn(&str) -> Option<usize>;
 
-/// The parts of speech, longest first, so "phrasal verb" wins over "verb".
 // Not UI text: the words of the text of an English dictionary, data that the parser reads.
 const PARTS_OF_SPEECH: [&str; 27] = [
     "possessive determiner",
@@ -87,7 +66,6 @@ const REGISTERS: [&str; 22] = [
     "US",
 ];
 
-/// The section headings, longest first.
 // Not UI text: the words of the text of an English dictionary, data that the parser reads.
 const SECTIONS: [(&str, Section); 5] = [
     ("PHRASAL VERBS", Section::PhrasalVerbs),
@@ -106,7 +84,6 @@ enum Section {
     Usage,
 }
 
-/// Parses the flat text of an entry. It returns `None` if the text is empty.
 pub fn parse(text: &str, source: &str, terms: Terms) -> Option<Entry> {
     let text = text.trim();
     if text.is_empty() {
@@ -135,8 +112,6 @@ pub fn parse(text: &str, source: &str, terms: Terms) -> Option<Entry> {
                     .extend(phrases(content, "phrasal verb", &entry.headword, terms))
             }
             Section::Derivatives => entry.derivatives.extend(derivatives(content)),
-            // An origin inside the phrases, before another section, is the origin of the
-            // last phrase ("shoot one's wad"). The last one is the entry's.
             Section::Origin => {
                 let in_phrases = index > 0
                     && matches!(
@@ -155,8 +130,6 @@ pub fn parse(text: &str, source: &str, terms: Terms) -> Option<Entry> {
     Some(entry)
 }
 
-/// The headword of the flat text of an entry: the dictionary form of the term that was
-/// looked up, for example "give" for "gave".
 pub fn headword(text: &str, terms: Terms) -> Option<String> {
     let text = text.trim();
     let body = &text[..sections(text).first().map_or(text.len(), |s| s.0)];
@@ -164,8 +137,6 @@ pub fn headword(text: &str, terms: Terms) -> Option<String> {
     (!headword.is_empty()).then_some(headword)
 }
 
-/// The entry of a phrase of `entry`, with `entry` as its parent: "give up" inside
-/// "give".
 pub fn phrase_entry(entry: &Entry, term: &str) -> Option<Entry> {
     let wanted = normalize(term);
     let phrase = entry
@@ -184,7 +155,6 @@ pub fn phrase_entry(entry: &Entry, term: &str) -> Option<Entry> {
     })
 }
 
-/// A term for comparison: lower case, straight apostrophes, single spaces.
 pub fn normalize(term: &str) -> String {
     term.split_whitespace()
         .collect::<Vec<_>>()
@@ -193,7 +163,6 @@ pub fn normalize(term: &str) -> String {
         .replace(['’', '‘'], "'")
 }
 
-/// The sections: where each heading starts, its kind, and its content.
 fn sections(text: &str) -> Vec<(usize, Section, &str)> {
     let mut found: Vec<(usize, usize, Section)> = Vec::new();
     let bytes = text.as_bytes();
@@ -225,7 +194,6 @@ fn sections(text: &str) -> Vec<(usize, Section, &str)> {
         .collect()
 }
 
-/// The headword, the pronunciation, and the rest of the body.
 fn header<'a>(body: &'a str, terms: Terms) -> (String, Option<String>, &'a str) {
     if let Some(first) = body.find(" | ") {
         let head = &body[..first];
@@ -241,8 +209,6 @@ fn header<'a>(body: &'a str, terms: Terms) -> (String, Option<String>, &'a str) 
             );
         }
     }
-    // No pronunciation ("Peter, St an Apostle; …"): the dictionary tells where the
-    // headword ends.
     let length = term_length(body, terms).unwrap_or_else(|| first_word(body));
     (
         clean_headword(&body[..length]),
@@ -274,7 +240,6 @@ fn first_word(text: &str) -> usize {
     text.find(' ').unwrap_or(text.len())
 }
 
-/// The term length that `terms` gives, if it ends at a word boundary inside `text`.
 fn term_length(text: &str, terms: Terms) -> Option<usize> {
     let length = terms(text)?;
     let boundary = length > 0
@@ -287,7 +252,6 @@ fn term_length(text: &str, terms: Terms) -> Option<usize> {
     boundary.then_some(length)
 }
 
-/// The byte index of the bracket that closes the one at `open`.
 fn closing(text: &str, open: usize) -> Option<usize> {
     let (opening, closing) = match text.as_bytes()[open] {
         b'(' => (b'(', b')'),
@@ -308,7 +272,6 @@ fn closing(text: &str, open: usize) -> Option<usize> {
     None
 }
 
-/// The nesting depth in brackets and parentheses before each byte of `text`.
 fn depths(text: &str) -> Vec<u32> {
     let mut depth = 0u32;
     text.bytes()
@@ -324,8 +287,6 @@ fn depths(text: &str) -> Vec<u32> {
         .collect()
 }
 
-/// The byte indices of the full stops that end a sentence outside brackets: a full stop
-/// followed by a space.
 fn sentence_ends(text: &str) -> Vec<usize> {
     let depth = depths(text);
     let bytes = text.as_bytes();
@@ -352,8 +313,6 @@ fn parts(rest: &str) -> Vec<PartOfSpeech> {
     if rest.is_empty() {
         return Vec::new();
     }
-    // Labels can come before the first part of speech: "(also café) noun",
-    // "informal noun".
     let depth = depths(rest);
     let first = (0..rest.len().min(80)).find(|&i| {
         depth[i] == 0
@@ -366,7 +325,6 @@ fn parts(rest: &str) -> Vec<PartOfSpeech> {
     };
     let prefix = rest[..first].trim();
     let prefix = (!prefix.is_empty() && !prefix.starts_with("(also")).then_some(prefix);
-    // A new part of speech follows the end of a sentence.
     let mut starts = vec![first];
     for end in sentence_ends(rest) {
         let next = end + 2;
@@ -393,8 +351,6 @@ fn parts(rest: &str) -> Vec<PartOfSpeech> {
     parts
 }
 
-/// Whether the inside of a parenthesis after a part of speech lists its forms:
-/// "(wads, wadding, wadded)", "(past gave | ɡeɪv |)", "(plural canopies)".
 fn is_forms(inside: &str) -> bool {
     inside.contains(['|', ',', ';'])
         || !inside.trim().contains(' ')
@@ -403,9 +359,6 @@ fn is_forms(inside: &str) -> bool {
             .any(|w| inside.trim_start().starts_with(w))
 }
 
-/// One part of speech: its forms, its labels, and its senses. A real part of speech
-/// (`grammar`) takes the grammar labels in brackets after it as its own label; a
-/// phrase leaves them to its sense.
 fn group(name: &str, text: &str, grammar: bool) -> PartOfSpeech {
     let mut s = text.trim();
     while grammar && s.starts_with('(') {
@@ -414,7 +367,6 @@ fn group(name: &str, text: &str, grammar: bool) -> PartOfSpeech {
             _ => break,
         }
     }
-    // The grammar labels in brackets after a part of speech are its own.
     let mut label_end = 0;
     if grammar {
         loop {
@@ -428,7 +380,6 @@ fn group(name: &str, text: &str, grammar: bool) -> PartOfSpeech {
             }
         }
     }
-    // Other labels are its own only if numbered senses follow them.
     let (_, after) = labels(&s[label_end..]);
     if starts_with_number(after, 1) {
         label_end = s.len() - after.len();
@@ -453,8 +404,6 @@ fn starts_with_number(text: &str, number: u32) -> bool {
         .is_some_and(|rest| rest.starts_with(' '))
 }
 
-/// Splits "1 … 2 … 3 …" into senses. A number counts only if it is the next number and
-/// follows the end of a sentence or of a bracket.
 fn numbered_senses(text: &str) -> Vec<Sense> {
     let depth = depths(text);
     let mut starts = vec![0usize];
@@ -489,7 +438,6 @@ fn numbered_senses(text: &str) -> Vec<Sense> {
         .collect()
 }
 
-/// A sense and its sub-senses, which bullets start.
 fn sense_with_subsenses(text: &str, number: Option<u32>) -> Sense {
     let depth = depths(text);
     let mut pieces = Vec::new();
@@ -506,7 +454,6 @@ fn sense_with_subsenses(text: &str, number: Option<u32>) -> Sense {
     sense
 }
 
-/// One sense: its labels, its definition, and its first example.
 fn one_sense(text: &str, number: Option<u32>) -> Sense {
     let text = text.trim();
     let (label, rest) = labels(text);
@@ -537,8 +484,6 @@ fn one_sense(text: &str, number: Option<u32>) -> Sense {
     }
 }
 
-/// An example without the grammar label before it ("[with object] : he gave …") and
-/// without its last full stop.
 fn clean_example(example: &str) -> String {
     let mut example = example.trim();
     if example.starts_with('[')
@@ -554,9 +499,6 @@ fn strip_stop(text: &str) -> &str {
     text.strip_suffix('.').unwrap_or(text).trim_end()
 }
 
-/// The labels at the start of a sense, and the rest: grammar labels in brackets,
-/// parentheses ("(of an aim or endeavour)"), registers ("informal", "mainly
-/// historical"), varieties ("British English") and subjects ("Architecture").
 fn labels(text: &str) -> (Option<String>, &str) {
     let mut end = 0;
     loop {
@@ -592,7 +534,6 @@ fn register(text: &str) -> Option<usize> {
         .map(|r| r.len())
 }
 
-/// "British English", "North American English", "Australian and New Zealand English".
 fn variety(text: &str) -> Option<usize> {
     let mut length = 0;
     for (n, word) in text.split(' ').enumerate().take(6) {
@@ -609,8 +550,6 @@ fn variety(text: &str) -> Option<usize> {
     None
 }
 
-/// A subject label: one capitalized word before a lower-case word or a parenthesis
-/// ("Architecture a projection …", "Baseball (of a base runner) …").
 fn subject(text: &str) -> Option<usize> {
     let word = text.split(' ').next()?;
     let mut chars = word.chars();
@@ -624,8 +563,6 @@ fn subject(text: &str) -> Option<usize> {
     (capital && rest_lower && word.chars().count() >= 3 && next_lower).then_some(word.len())
 }
 
-/// Whether a phrase of the entry starts at the start of `text`: the dictionary knows a
-/// term of two words or more there, and the term holds a word of the headword.
 fn phrase_starts(text: &str, headword: &str, terms: Terms) -> bool {
     if !text.chars().next().is_some_and(char::is_lowercase) {
         return false;
@@ -648,8 +585,8 @@ fn phrase_starts(text: &str, headword: &str, terms: Terms) -> bool {
 
 fn phrase_term(text: &str, terms: Terms) -> usize {
     let mut length = term_length(text, terms).unwrap_or_else(|| first_word(text));
-    // The dictionary may stop short of a word before the senses: "give onto
-    // (give onto something) …".
+    // The dictionary can stop short of a word before the senses: "give onto (give onto something)
+    // …".
     let rest = &text[length..];
     let marker = rest.find(['(', '[', '|']).unwrap_or(rest.len());
     let gap = rest[..marker].trim();
@@ -663,7 +600,6 @@ fn phrase_term(text: &str, terms: Terms) -> usize {
     {
         length += rest[..marker].trim_end().len();
     }
-    // A dash for a missing word belongs to the term: "give me —".
     if text[length..].starts_with(" —") {
         length += " —".len();
     }
@@ -676,7 +612,6 @@ fn phrases(content: &str, kind: &str, headword: &str, terms: Terms) -> Vec<Phras
     while start < content.len() {
         let text = &content[start..];
         let term_length = phrase_term(text, terms);
-        // The phrase ends where a sentence ends and the next phrase starts.
         let ends = sentence_ends(text);
         let next = ends
             .into_iter()
@@ -711,7 +646,6 @@ fn phrase(term: &str, body: &str, kind: &str) -> Phrase {
     {
         body = body[close + 1..].trim_start();
     }
-    // The origin of a phrase can follow it in brackets.
     let mut origin = None;
     if body.ends_with(']') {
         let depth = depths(body);
@@ -732,12 +666,10 @@ fn phrase(term: &str, body: &str, kind: &str) -> Phrase {
     }
 }
 
-/// The derivatives: "forlornly | fəˈlɔːnli | adverb forlornness | fəˈlɔːnnəs | noun".
 fn derivatives(content: &str) -> Vec<Derivative> {
     let mut found = Vec::new();
     let mut s = content.trim();
     while !s.is_empty() {
-        // The word ends before its pronunciation or its part of speech.
         let word_end = (1..s.len())
             .filter(|&i| s.is_char_boundary(i) && s.as_bytes()[i - 1] == b' ')
             .find(|&i| s[i..].starts_with("| ") || part_of_speech(&s[i..]).is_some())

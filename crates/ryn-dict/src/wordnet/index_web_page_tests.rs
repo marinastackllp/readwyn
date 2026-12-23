@@ -1,6 +1,3 @@
-//! A download that the portal of a network answered with its web page: the build says the
-//! message of the portal, not that the download has no English entries.
-
 use super::*;
 
 use std::io::Cursor;
@@ -32,7 +29,6 @@ fn a_file_without_an_english_lexicon_keeps_its_own_message() {
     assert_eq!(error, text!("dict-wordnet-no-english"));
 }
 
-/// The temporary files of a build in `dir` ([`ryn_api::fs_temp::temporary_name`]).
 fn temporary_files(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .expect("the folder reads")

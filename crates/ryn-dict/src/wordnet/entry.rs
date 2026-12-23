@@ -1,21 +1,9 @@
-//! The entry of a headword from its Open English WordNet records: one part of speech for
-//! each part of speech of the records, with numbered senses, and the derived words.
-//!
-//! - The parts of speech are noun (`n`), verb (`v`), adjective (`a` and `s`), and adverb
-//!   (`r`). The entries of one headword with one part of speech make one part of the entry,
-//!   in the order of the file. The senses of a part have numbers only if the part has more
-//!   than one sense.
-//! - The pronunciation of Open English WordNet has no slashes. My Words shows each
-//!   pronunciation between slashes.
-//! - The entry has no origin, no labels, no phrases, and no parent entry.
-
 use std::collections::HashSet;
 
 use ryn_api::{Derivative, Entry, PartOfSpeech, Sense};
 
 use super::index::{DERIVED, Record};
 
-/// The name that the entry shows for a part of speech of the file.
 pub(crate) fn part_name(pos: &str) -> String {
     // Not UI text: the names of the parts of speech in an English entry of WordNet, data of the dictionary.
     match pos {
@@ -28,19 +16,13 @@ pub(crate) fn part_name(pos: &str) -> String {
     .to_owned()
 }
 
-/// The most senses of one part of speech that an entry shows. The others are left out.
-/// The longest entry of the real file ("break", verb) has 59.
+/// An entry leaves out the senses after these. The longest real entry ("break", verb) has 59.
 pub(crate) const MAX_SENSES: usize = 1000;
 
-/// A text of the file as the entry shows it: under the clean text rule
-/// (`ryn_parse::clean`), so no control character, direction mark, or hidden character of
-/// the file shows.
 fn shown(text: &str) -> String {
     ryn_parse::clean::clean_text(text)
 }
 
-/// The entry of `records`, which all belong to one headword, in the order of the file.
-/// `None` if no record has a sense. The work is linear in the size of the records.
 pub(crate) fn entry(records: &[Record], source: &str) -> Option<Entry> {
     let first = records.first()?;
     let mut parts: Vec<PartOfSpeech> = Vec::new();

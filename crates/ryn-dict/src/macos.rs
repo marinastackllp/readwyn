@@ -1,6 +1,3 @@
-//! The macOS Dictionary, through Dictionary Services. It uses the dictionaries that are
-//! on in Dictionary › Settings, in their order.
-
 use std::ffi::c_void;
 use std::ops::Range;
 

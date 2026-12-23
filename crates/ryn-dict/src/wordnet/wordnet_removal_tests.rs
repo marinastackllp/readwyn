@@ -1,7 +1,3 @@
-//! The removal of Open English WordNet: one durable rename of its folder, then the delete. A stop
-//! leaves Open English WordNet whole or gone, and a renamed folder that a stop left goes with the
-//! next removal or the next start.
-
 use super::*;
 
 use crate::wordnet::test_files::cat;
@@ -79,7 +75,6 @@ fn a_removal_that_cannot_rename_keeps_the_index() {
     let dictionary = installed(dir.path());
     let locked = fs::Permissions::from_mode(0o555);
     fs::set_permissions(dir.path(), locked).expect("the folder is read-only");
-    // A user that the permissions do not stop (root) cannot test this.
     let probe = dir.path().join("probe");
     if fs::write(&probe, b"x").is_ok() {
         let _ = fs::remove_file(&probe);

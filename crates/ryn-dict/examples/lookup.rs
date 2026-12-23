@@ -1,7 +1,3 @@
-//! Looks up the word at a position of a text and prints the readings and their entries.
-//!
-//! Usage: `lookup TEXT [POSITION]`. POSITION counts characters; it is 0 if left out.
-
 fn print_parts(parts: &[ryn_api::PartOfSpeech], indent: &str) {
     for part in parts {
         println!(

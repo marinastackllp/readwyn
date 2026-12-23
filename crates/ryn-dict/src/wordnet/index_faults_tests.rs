@@ -1,6 +1,3 @@
-//! The faults of the computer in the build of the index: the message of the fault, never
-//! the words of SQLite or of the system, and no folder that the build makes again.
-
 use super::*;
 
 use std::io::Cursor;
@@ -47,7 +44,6 @@ fn a_build_that_works_leaves_only_the_index() {
     assert!(Index::open_built(&path).expect("the index reads").is_some());
 }
 
-/// The temporary files of a build in `dir` ([`ryn_api::fs_temp::temporary_name`]).
 fn temporary_files(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
         .expect("the folder reads")

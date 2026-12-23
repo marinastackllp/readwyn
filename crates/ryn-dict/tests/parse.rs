@@ -1,12 +1,5 @@
-//! The parser on real Dictionary Services output.
-//!
-//! The output is in the private files (`ryn_test_rules::private`): the dictionaries are in
-//! copyright. `crates/ryn-dict/tests/fixtures/ode` holds the output of the Oxford Dictionary
-//! of English (British English), `crates/ryn-dict/tests/fixtures/noad` the output of the New
-//! Oxford American Dictionary. `NAME.txt` is the text of `DCSCopyTextDefinition`.
-//! `NAME.terms` holds the answers of `DCSGetTermRangeInString` to the questions that the
-//! parser asked about that text. `cargo run -p ryn-dict --example record -- DIR` records
-//! both files again.
+//! `ode` is the Oxford Dictionary of English, `noad` the New Oxford American Dictionary. `cargo run
+//! -p ryn-dict --example record -- DIR` records the fixtures again.
 
 use ryn_api::{Derivative, Entry, PartOfSpeech, Sense};
 use ryn_dict::parse::{parse, phrase_entry};
@@ -14,8 +7,6 @@ use ryn_dict::record::Recorded;
 
 const SOURCE: &str = "macOS Dictionary";
 
-/// The entry that the parser makes of the recorded output `name` of `dictionary`. `None`
-/// after a skip if the private files are absent: the caller returns.
 fn fixture(dictionary: &str, name: &str) -> Option<Entry> {
     let dir =
         ryn_test_rules::private::file(&format!("crates/ryn-dict/tests/fixtures/{dictionary}"))?;
@@ -631,7 +622,6 @@ fn the_american_gave_up_gives_give_up_inside_give() {
     assert_eq!(give.headword, "give");
     assert_eq!(give.pronunciation.as_deref(), Some("ɡiv"));
     let mut expected = GIVE_PHRASES.to_vec();
-    // The American dictionary has no "give someone one", and has "give onto".
     expected.retain(|t| *t != "give someone one");
     let on_to = expected.iter().position(|t| *t == "give on to").unwrap();
     expected[on_to] = "give onto";
