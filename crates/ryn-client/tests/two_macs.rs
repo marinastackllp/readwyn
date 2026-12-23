@@ -10,7 +10,7 @@ use ryn_api::calls::*;
 use ryn_api::{
     AudiobookState, BookId, BookQuery, Connection, ErrorKind, FileOpening, Filter, HighlightChange,
     HighlightColor, ImportInto, Job, JobId, JobState, Level, LibraryId, LinkState, NewHighlight,
-    PendingChanges, ReadingPosition, ReadingStatus, StatusFilter, Target, UpdateKind,
+    PendingChanges, ReadingPosition, ReadingStatus, SortKey, StatusFilter, Target, UpdateKind,
 };
 use ryn_client::{Client, Host, Identity, NoAgent};
 use ryn_core::config::Paths;
@@ -2477,6 +2477,41 @@ fn a_comic_opens_at_its_page_turn_that_waits_behind_a_change_that_cannot_go() {
     assert_eq!(b.client.pending_changes().unwrap().books, 2);
     let comic = b.client.open_comic(&library, book).unwrap();
     assert_eq!(comic.position.as_ref(), Some(&turned));
+}
+
+/// The books of the list of `query`, and for the row of a series its books.
+fn listed(mac: &Mac, library: &LibraryId, query: &BookQuery) -> Vec<Vec<BookId>> {
+    let rows = mac.client.list_books(library, query).unwrap();
+    rows.iter().map(|row| row.book_ids()).collect()
+}
+
+#[test]
+fn the_last_list_of_the_window_shows_in_each_sort_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, _) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let query = |sort, descending, group_series| BookQuery {
+        sort,
+        descending,
+        group_series,
+        ..BookQuery::default()
+    };
+    let mut lists = Vec::new();
+    for sort in SortKey::ALL {
+        for (descending, groups) in [(true, true), (true, false), (false, true), (false, false)] {
+            let query = query(sort, descending, groups);
+            lists.push((listed(&a, &library, &query), query));
+        }
+    }
+    // The window of Mac B shows only its first sort, with the series in groups.
+    listed(&b, &library, &query(SortKey::Recent, true, true));
+
+    a.server.release();
+
+    for (online, query) in lists {
+        assert_eq!(listed(&b, &library, &query), online, "{query:?}");
+    }
 }
 
 /// The folder of `library` on the disk of `mac`.

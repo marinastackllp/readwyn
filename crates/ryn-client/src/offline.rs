@@ -22,6 +22,7 @@
 //! append, and rewrite of `queue.jsonl`, and `flush.lock` for a whole flush.
 
 use ryn_text::text;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -33,12 +34,12 @@ use ryn_api::fault::Fault;
 use ryn_api::queue::{add_highlight, apply_change};
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, Backend, BookDetail, BookId, BookMatch,
-    BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, HighlightChange, LibraryId, LibraryInfo,
-    MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook, ReadingPosition,
-    ReadingStatus, RenderChapter, SOURCE_MAC, word_key,
+    BookQuery, BookRow, BookSearch, Bookmark, ErrorKind, Filter, HighlightChange, LibraryId,
+    LibraryInfo, MatchContext, NewHighlight, OfflineBooks, PendingChanges, ReaderBook,
+    ReadingPosition, ReadingStatus, RenderChapter, SOURCE_MAC, SortKey, Timestamp, word_key,
 };
 use ryn_reader::ReaderDoc;
-use ryn_store::cache::search_fold;
+use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
 /// How many sent changes may wait in the queue file before the flush removes them.
@@ -335,18 +336,21 @@ impl Offline {
         read_json(&self.dir()?.join("libraries.json"))
     }
 
-    /// Keeps the rows of the unfiltered list of a library.
+    /// Keeps the rows of the unfiltered list of a library: each book, also of a series that
+    /// the list shows as one row, in the order of the IDs, so another sort writes nothing.
     pub fn remember_rows(&self, library: &LibraryId, query: &BookQuery, rows: &[BookRow]) {
-        if *query != BookQuery::default() {
+        if query.filter != Filter::default() {
             return;
         }
         if let Some(dir) = self.library_dir(library) {
-            let _ = self.write_json(&dir.join("rows.json"), &rows);
+            let mut books: Vec<&BookRow> = ryn_api::book_rows(rows).collect();
+            books.sort_unstable_by_key(|row| row.id);
+            let _ = self.write_json(&dir.join("rows.json"), &books);
         }
     }
 
-    /// The last rows of a library. A filter or a search applies to the title, the
-    /// authors, and the series only, folded as the library search folds them
+    /// The last rows of a library in the order of `query`. A search applies to the title, the
+    /// authors, and the series, folded as the library search folds them
     /// ([`ryn_store::cache::search_fold`]). Each word of the search must match, in any
     /// order ([`ryn_search::loose::has_words`]).
     pub fn rows(&self, library: &LibraryId, query: &BookQuery) -> Option<Vec<BookRow>> {
@@ -369,7 +373,7 @@ impl Offline {
                 ryn_search::loose::has_words(&text, &words)
             });
         }
-        Some(rows)
+        Some(sorted(rows, query))
     }
 
     /// Keeps the details of a book that the server gave: for the book screen, and for the
@@ -1556,6 +1560,58 @@ impl Offline {
         lines.retain(|line| !sent.contains(line));
         self.write_lines(file, &lines)
     }
+}
+
+/// The value of a row that a [`SortKey`] compares.
+#[derive(PartialEq, PartialOrd)]
+enum SortValue {
+    Time(Timestamp),
+    Number(f32),
+    Text(String),
+}
+
+/// `rows` in the order of `query`, as the library sorts its list (`list_sql` of
+/// `ryn_store::cache`).
+fn sorted(rows: Vec<BookRow>, query: &BookQuery) -> Vec<BookRow> {
+    let value = |row: &BookRow| match query.sort {
+        SortKey::DateAdded => Some(SortValue::Time(row.date_added)),
+        SortKey::Recent => Some(SortValue::Time(
+            row.last_read
+                .map_or(row.date_added, |read| read.max(row.date_added)),
+        )),
+        SortKey::LastRead => row.last_read.map(SortValue::Time),
+        SortKey::Rating => row.rating.map(|rating| SortValue::Number(rating.into())),
+        SortKey::PercentRead => row.percent_read.map(SortValue::Number),
+        SortKey::Title => Some(SortValue::Text(sort_title(&row.title))),
+        SortKey::Author => row
+            .authors
+            .first()
+            .and_then(|author| ryn_store::author_sort_key(author))
+            .map(SortValue::Text),
+    };
+    let reading_first = query.sort == SortKey::LastRead && query.descending;
+    let mut keyed: Vec<_> = rows
+        .into_iter()
+        .map(|row| {
+            let reading = row.status == Some(ReadingStatus::CurrentlyReading);
+            let value = value(&row);
+            let group = (reading_first && !reading, value.is_none());
+            (group, value, sort_title(&row.title), row)
+        })
+        .collect();
+    keyed.sort_by(|a, b| {
+        let by_value = a.1.partial_cmp(&b.1).unwrap_or(Ordering::Equal);
+        let by_value = if query.descending {
+            by_value.reverse()
+        } else {
+            by_value
+        };
+        a.0.cmp(&b.0)
+            .then(by_value)
+            .then_with(|| a.2.cmp(&b.2))
+            .then(a.3.id.cmp(&b.3.id))
+    });
+    keyed.into_iter().map(|(.., row)| row).collect()
 }
 
 /// The folder of the images of the kept EPUB of `detail` in the book folder `dir`: named
