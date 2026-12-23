@@ -17,7 +17,7 @@
 
 - The module doc of `crates/ryn-reading/src/reading_time.rs` and the comment in `start_session` there give where the core measures the time, and the session that never closed.
 - `open_reader` starts a session at the stored position, or at the start of the book.
-- A session records time only after its first stored position. Private reading (`docs/features.md` row 21) stores no position, so it records no time. A Guest Mac reads privately. A reader that opens a book at its stored place stores no position before the first page turn, so the core cannot tell the two apart by the position: the reader opens a private reading with `open_reader_privately` or `open_comic_privately`.
+- A session records time only after its first stored position. Private reading (`docs/features.md` row 21) stores no position, so it records no time. A Guest Mac reads privately. The reader opens it with `open_reader_privately` or `open_comic_privately`.
 - If the reader shows a book from its copy on this Mac while the other Mac cannot be reached (`docs/engine/server.md`), the core records no time. This rule also applies to a comic.
   - Reason: the queue of positions replays later in one burst, and its intervals are too short to count words.
   - The client queues the close of the reading before the first page that waits, and when the book closes.
@@ -25,12 +25,12 @@
   - The pages that wait move the reading place and record no time.
 - A reader that stays open through a short drop reads on, also if a chapter loaded from the copy during the drop. After the client sends the queue, its reading starts again on the server. The time after the reconnect counts, and the gap does not.
 - A page turn holds its session from the read to the update. A close waits for the page turn. A page turn after the close records nothing.
-- When the last connection of a paired Mac ends, the server ends every session of that Mac. It writes their time and releases the books that no other reader has open. This is also true if the network of the Mac goes away without a close. The server then notices within about 11 s on macOS or 15 s on Linux.
-- When the process gives up the libraries (the switch "Readwyn server", either way), it ends every open session first and writes its time, while it still holds them. The time up to the release counts. The next page turn reads on in the process that takes the libraries (`sessions-to-continue.json`, `docs/storage.md`, "Readwyn server"), also if the reader had no page turn before the release. A private reading does not go into the file: it leaves no trace on the disk. A call that ended a session after the release would write the library next to that process.
+- When the last connection of a paired Mac ends, the server ends every session of that Mac. It writes their time and releases the books that no other reader has open. This is also true if the network of the Mac goes away without a close.
+- When the process gives up the libraries (the switch "Readwyn server", either way), it ends every open session first and writes its time, while it still holds them. The time up to the release counts. The next page turn reads on in the process that takes the libraries (`sessions-to-continue.json`), also without a page turn before the release. A private reading leaves no trace in that file. A call that ended a session after the release would write the library next to that process.
 - If the Mac connects again before the server ends the sessions, they stay open.
 - If the Mac connects again later and turns a page of a book that its reader still shows, the session goes on.
   - The session goes on from the end of its counted time: the drop, or the last page if the Mac was idle longer than the idle limit before the drop.
-  - A session without a page turn before the drop goes on from the open of the book: the server wrote no time of it.
+  - A session without a page turn before the drop goes on from the open of the book.
   - The interval to the new page counts within the idle limit.
   - An open or a close of the book ends this continuation of the session. After a close, later pages record nothing until the book opens again.
   - After 24 hours, the session cannot go on.

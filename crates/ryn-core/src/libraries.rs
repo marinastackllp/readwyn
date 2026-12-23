@@ -1,7 +1,7 @@
 //! The libraries of the server: the first library, renames, and the figures of each
 //! library (`docs/features.md` row 9).
 
-use ryn_host::library_file::{forget_left_mark, names_library};
+use ryn_host::library_file::{folder_size, forget_left_mark, names_library};
 use ryn_text::text;
 use std::fs;
 use std::path::{Component, Path};
@@ -247,28 +247,6 @@ pub(crate) fn check_name_free(
     }
 }
 
-/// The bytes of every file under `folder`. A file that does not read counts nothing.
-fn folder_size(folder: &Path) -> u64 {
-    let mut size: u64 = 0;
-    let mut stack = vec![folder.to_owned()];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                stack.push(entry.path());
-            } else if let Ok(meta) = entry.metadata() {
-                size = size.saturating_add(meta.len());
-            }
-        }
-    }
-    size
-}
-
 /// The name of the volume that holds `path`, if it is not the start-up disk: macOS
 /// mounts every other volume at `/Volumes/<name>`, and a Linux desktop mounts a removable
 /// device at `/media/<user>/<name>` or `/run/media/<user>/<name>`. A link such as
@@ -320,10 +298,6 @@ mod tests;
 #[cfg(test)]
 #[path = "libraries_volume_of_a_folder_tests.rs"]
 mod libraries_volume_of_a_folder_tests;
-
-#[cfg(test)]
-#[path = "libraries_panic_tests.rs"]
-mod panic_tests;
 
 #[cfg(test)]
 #[path = "libraries_names_tests.rs"]

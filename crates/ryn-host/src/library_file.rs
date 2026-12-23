@@ -1,6 +1,7 @@
 //! The identity file of a library, `library.json` in its data folder: the ID, the format, and
 //! the mark of an import that has not ended. The creation and the open of a library read and
-//! write it in `ryn-core`, and the import from calibre marks it (`ryn-add`).
+//! write it in `ryn-core`, and the import from calibre marks it (`ryn-add`). Also the size of
+//! a data folder ([`folder_size`]).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -148,6 +149,32 @@ pub(crate) fn remove_left_mark(data_folder: &Path) -> io::Result<()> {
 pub fn forget_left_mark(id: &LibraryId) {
     LEFT_MARKS.lock().retain(|_, left| left != id);
 }
+
+/// The bytes of every file under `folder`. A file that does not read counts nothing.
+pub fn folder_size(folder: &Path) -> u64 {
+    let mut size: u64 = 0;
+    let mut stack = vec![folder.to_owned()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                stack.push(entry.path());
+            } else if let Ok(meta) = entry.metadata() {
+                size = size.saturating_add(meta.len());
+            }
+        }
+    }
+    size
+}
+
+#[cfg(test)]
+#[path = "library_file_folder_size_tests.rs"]
+mod folder_size_tests;
 
 #[cfg(test)]
 #[path = "library_file_format_tests.rs"]

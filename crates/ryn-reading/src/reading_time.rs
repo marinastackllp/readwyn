@@ -47,6 +47,7 @@ type Place = (usize, u32);
 /// Who reads in a session: the app of this Mac (the calls of `Backend`), or a paired Mac
 /// of the server, by its Mac ID.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum SessionOwner {
     ThisMac,
     Mac(String),
@@ -479,7 +480,8 @@ impl dyn ReadingHost + '_ {
     /// (`sessions-to-continue.json`), and removes the file: the next page turn of a reader
     /// that stayed open goes on from there. The process calls it when it takes the libraries
     /// (`Server::with_lock`). A file that does not read, parse, or go stays, and no session
-    /// goes on: a session that two processes take would count a time twice.
+    /// goes on: a session that two processes take would count a time twice. If the file is
+    /// lost, a book that stays open records no time until it opens again.
     pub fn continue_handed_sessions(&self) {
         let file = self.paths().sessions_to_continue_file();
         let taken = read_handed(&file).and_then(|handed| {

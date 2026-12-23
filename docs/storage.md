@@ -405,7 +405,7 @@ The server and the client keep these files (`docs/engine/server.md`). None of th
   server.lock                      # flock: the process that holds the libraries
   jobs-to-continue.json            # the jobs that a process stopped when it gave up the libraries (the app or the background server), for the process
                                    # that takes them next: kind, library, ID, progress, and what each needs to start again
-  sessions-to-continue.json        # the reading sessions that were open at such a moment, for the same process: reader, library, book, place, time
+  sessions-to-continue.json        # the open reading sessions at such a moment: reader, library, book, place, time
   server.sock                      # the Unix socket of the server, mode 0600
   Queue marks/<name>               # the marks of the last queued changes that the server applied for one Mac, one on each line:
                                    # <name> is 32 hex of the SHA-256 of the Mac ID, or this-mac
@@ -416,7 +416,7 @@ The server and the client keep these files (`docs/engine/server.md`). None of th
     <library id>/books/<book>/book.epub, detail.json, position.json, for-reader
     <library id>/books/<book>/images-<16 hex>/   # the images of one EPUB, named from its content hashes
     queue.jsonl                    # the changes that wait for the server, each with a unique ID (its mark)
-    queue.lock, flush.lock         # the locks of the queue and of a whole flush
+    queue.lock, flush.lock         # the locks of the queue and a flush
     sent                           # the ID of the last change that the flush sent
     ids.json                       # the map from a local highlight ID to the ID on the server
   kobo-backups/                    # the backups of every reading device before a write: a Kobo database
@@ -440,13 +440,13 @@ The server and the client keep these files (`docs/engine/server.md`). None of th
 - `Offline/`, `Remote/`, `Server/uploads/`, and `Device copies/` can be deleted when the app does not run. The changes in `queue.jsonl` are then lost.
 - `jobs-to-continue.json` exists only between a switch of Readwyn server and the start of the process that takes the libraries: that process reads it, removes it, and starts each job again where it stopped (`docs/engine/server.md`, "Which process holds the libraries"). The process that takes the libraries (`Core::hold_libraries`) does not undo an import that waits in the file, also if the process of the hand-over ended.
   - The doc comment of `Core::continue_handed_jobs` gives the rules of a file that does not read, does not parse, does not go, or is lost.
-- `sessions-to-continue.json` exists between the same two moments. The doc comments of `hand_over_sessions` and `continue_handed_sessions` (`crates/ryn-reading/src/reading_time.rs`) give its rules. If it is lost, a book that stays open records no time until it opens again.
-- `Queue marks/` holds one small file for each Mac that sent a queued change: the marks of the last 512 queued changes that the server applied, one on each line (`docs/engine/server.md`, "When the server cannot be reached"). The server appends a mark after each queued change that it applied, without a sync, and writes the file again with the last 512 marks when it holds 1,024. A last line without a line end (an append that a stop cut) reads as a mark, and the next mark writes the file again. If it is lost, a queued change whose answer was lost too goes again and applies again.
+- `sessions-to-continue.json` exists between the same moments. `continue_handed_sessions` (`crates/ryn-reading/src/reading_time.rs`) gives its rules.
+- `Queue marks/` holds one small file for each Mac that sent a queued change: the marks of the last 512 queued changes that the server applied, one on each line (`docs/engine/server.md`, "When the server cannot be reached"). The doc comment of `keep_mark` (`crates/ryn-core/src/queued.rs`) gives the write of a mark. If it is lost, a queued change whose answer was lost too goes again and applies again.
 - `MTP devices/` holds the mirror of each e-reader that connects over MTP (`docs/devices/kindle.md`, "Kindles that connect over MTP"). The module doc of `crates/ryn-mtp/src/mirror.rs` gives the name of a mirror, its manifest, and its refresh; `Core::use_usb_for_mtp` gives the one process that writes it. The folder can be deleted when the app does not run: the next connection downloads the files again.
 - The doc comments of `staging_root` and `Staging` (`crates/ryn-client/src/device.rs`) give `device-write-back/`.
 - The doc comments of `crates/ryn-device/src/backups.rs` give `kobo-backups/`: the number of kept backups of each e-reader (`KEEP_BACKUPS`), the name of a backup folder (`parse_backup_name`, `device_suffix`), the prune (`prune_backups`), the staging folder and its rename (`new_staging_folder`, `publish_backup`), and a restore (`restore_files`). The doc comments of `ryn_device::journal::write_files` and `ryn_device::journal::tidy` give a backup that does not start and an empty backup folder.
 - `readwyn-cli device restore` and "Restore…" in Settings › E-readers call `DeviceSync::restore_device_backup_at` (`crates/ryn-device-sync/src/devices.rs`), whose doc comment gives the checks of a backup, a restore on an MTP device, and the restore of a Kobo backup.
-- A guarded Kobo write deletes the older backups after its copy and before its write. A Kindle progress write deletes them after its write. A write-back to an e-reader through another Mac makes its backups with the same names and the same files (the Kobo database with its `-wal` or `-journal` file if not empty), and prunes them before its write, as a guarded Kobo write does. A write to a Kindle that changes no file, or that writes new files only, names no backup (`KindleSyncReport::made_backup`).
+- A guarded Kobo write deletes the older backups after its copy and before its write. A Kindle progress write deletes them after its write. A write-back to an e-reader through another Mac makes its backups with the same names and the same files (`docs/devices/kobo.md`), and prunes them before its write. A write to a Kindle that changes no file, or that writes new files only, names no backup (`KindleSyncReport::made_backup`).
 - If a copy of a staged backup or its rename fails, the backup removes its staging folder (`KoboDevice::backup` and `copy_backup` in `crates/ryn-kobo/src/write.rs`, and `DeviceCopy::write_backup` of the client). If a sync after the rename fails, the write stops before it changes the e-reader.
 - Back up `owner-id` with the libraries. A new owner ID does not change the existing records.
 

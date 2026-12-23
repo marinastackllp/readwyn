@@ -768,7 +768,9 @@ ReaderCalls {
         fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
         /// As [`ReaderCalls::open_reader`], for private reading: the reading leaves no trace on
         /// the disk of the server, also if the process that holds the libraries changes while
-        /// the book is open (`docs/reading/time.md`).
+        /// the book is open (`docs/reading/time.md`). The core cannot tell a private reading by
+        /// its missing position: a reader that opens a book at its stored place stores no
+        /// position before the first page turn.
         fn open_reader_privately(
             &self,
             library: &LibraryId,
