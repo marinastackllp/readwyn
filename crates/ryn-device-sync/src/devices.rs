@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceBackup, DeviceConnection, DeviceFile, DeviceFileFormat,
-    DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, KnownDevice, LibraryId, OnDeviceConnect,
-    RestoreReport, SyncRecord, Timestamp,
+    DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, ErrorMark, KnownDevice, LibraryId,
+    OnDeviceConnect, RestoreReport, SyncRecord, Timestamp,
 };
 use ryn_parse::clean::{clean_text, clean_value};
-use ryn_store::Event;
+use ryn_store::{Event, Store};
 
 use crate::ereader::{self, Ereader};
 use crate::{DeviceSync, config, store_error};
@@ -118,11 +118,32 @@ impl DeviceSync<'_> {
             .collect()
     }
 
-    /// Every device of every library, merged by key.
+    /// Runs `f` with the store of a library. `None` if the library does not open or read, or
+    /// if its folder is gone (a disk that is not connected). A fault of the computer is the
+    /// error, and so is a library that another process holds: its records are not known then.
+    pub(crate) fn with_store_that_opens<T>(
+        &self,
+        library: &LibraryId,
+        f: impl FnOnce(&mut Store) -> ApiResult<T>,
+    ) -> ApiResult<Option<T>> {
+        match ryn_host::with_store(self.host, library, f) {
+            Ok(out) => Ok(Some(out)),
+            Err(error) if error.mark == Some(ErrorMark::LibrariesClosed) => Err(error),
+            Err(error)
+                if error.kind == ErrorKind::Io
+                    && error.message != ryn_api::fault::Fault::FolderGone.message() =>
+            {
+                Err(self.host.refine_store_error(library, error))
+            }
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// Every device of every library that opens, merged by key.
     pub fn known_devices_of_libraries(&self) -> ApiResult<Vec<KnownDevice>> {
         let mut known: Vec<KnownDevice> = Vec::new();
         for library in self.host.libraries()? {
-            let found = ryn_host::with_store(self.host, &library.id, |store| {
+            let found = self.with_store_that_opens(&library.id, |store| {
                 let cache = store.cache();
                 let mut out = Vec::new();
                 for device in cache.registered_devices().map_err(store_error)? {
@@ -132,7 +153,7 @@ impl DeviceSync<'_> {
                 }
                 Ok(out)
             })?;
-            for (device, books, last) in found {
+            for (device, books, last) in found.into_iter().flatten() {
                 match known.iter_mut().find(|k| k.key == device.key) {
                     Some(entry) => {
                         entry.first_synced = entry.first_synced.min(device.first_seen);

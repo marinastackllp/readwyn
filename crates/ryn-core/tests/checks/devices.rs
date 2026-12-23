@@ -320,6 +320,40 @@ fn every_device_of_every_library_is_known_until_it_is_forgotten() {
 }
 
 #[test]
+fn the_e_readers_show_while_the_folder_of_another_library_is_away() {
+    let mut env = Env::new();
+    let lib = env.imported();
+    let away = env.core.create_library("On a disk").unwrap();
+    let newer = env.core.create_library("Of a newer version").unwrap();
+    kobo_with(&env, &[dune_on_kobo()]);
+    apply_all(&env, &lib, SyncDirection::FromDevice, true);
+    let before = env.core.known_devices().unwrap();
+    assert_eq!(before.len(), 1);
+    env.core.close_all();
+    std::fs::rename(
+        &away.data_folder,
+        away.data_folder.with_extension("another-disk"),
+    )
+    .unwrap();
+    std::fs::write(newer.data_folder.join("library.json"), r#"{"format":9999}"#).unwrap();
+    env.restart();
+    assert_eq!(env.core.known_devices().unwrap(), before);
+}
+
+#[test]
+fn the_e_readers_are_no_empty_list_while_another_process_holds_the_libraries() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, &[dune_on_kobo()]);
+    apply_all(&env, &lib, SyncDirection::FromDevice, true);
+    env.core.release_libraries();
+    assert_eq!(
+        env.core.known_devices().unwrap_err().mark,
+        Some(ryn_api::ErrorMark::LibrariesClosed)
+    );
+}
+
+#[test]
 fn a_connected_device_tells_its_key_space_books_and_writes() {
     let env = Env::new();
     let lib = env.imported();
