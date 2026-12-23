@@ -111,6 +111,54 @@ fn joins_letter_spaced_words() {
 }
 
 #[test]
+fn initials_and_single_letters_keep_the_word_spaces_of_the_line() {
+    let line = |shown: &str| {
+        let page = run(DOC, &format!("BT /F1 10 Tf 72 700 Td [{shown}] TJ ET"));
+        assert_eq!(page.spans.len(), 1);
+        page.spans[0].text.clone()
+    };
+    assert_eq!(
+        line("(by) -333 (J.) -333 (R.) -333 (R.) -333 (Tolkien)"),
+        "by J. R. R. Tolkien"
+    );
+    assert_eq!(
+        line("(by) -333 (J) -333 (R) -333 (R) -333 (Tolkien)"),
+        "by J R R Tolkien"
+    );
+    assert_eq!(
+        line("(vitamins) -333 (A,) -333 (C,) -333 (D) -333 (and) -333 (more)"),
+        "vitamins A, C, D and more"
+    );
+    assert_eq!(line("(J.) -333 (R.) -333 (R.)"), "J. R. R.");
+    // Letter spacing is narrower than the word spaces of its line.
+    assert_eq!(
+        line("(Bei) -333 (d) -250 (e) -250 (m,) -333 (der)"),
+        "Bei dem, der"
+    );
+    // Four lowercase letters are a word, also with the word spaces of a tight line.
+    assert_eq!(
+        line("(in) -250 (S) -250 (e) -250 (i) -250 (n) -250 (Bild)"),
+        "in Sein Bild"
+    );
+    // The spaces of a spaced number are no word spaces.
+    assert_eq!(
+        line("(v) -250 (o) -250 (m) -600 (1) -250 (9) -250 (1) -250 (4)"),
+        "vom 1 9 1 4"
+    );
+}
+
+#[test]
+fn spaced_japanese_and_chinese_characters_join_beside_a_number() {
+    for (text, joined) in [
+        ("日 本 語 12 月", "日本語 12 月"),
+        ("中 国 A 股 市 场 2024 年", "中国A股市场 2024 年"),
+    ] {
+        let gaps: Vec<(usize, f64)> = text.match_indices(' ').map(|(i, _)| (i, 0.2)).collect();
+        assert_eq!(join_letter_spacing(text, &gaps), joined);
+    }
+}
+
+#[test]
 fn composes_accents_drawn_over_letters() {
     let widths = vec!["500"; 256].join(" ");
     let doc = DOC
