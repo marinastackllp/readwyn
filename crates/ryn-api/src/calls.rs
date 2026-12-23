@@ -469,7 +469,8 @@ DetailCalls {
         fn apply_found_covers(&self, job: copy JobId, books: list BookId) -> ApiResult<u32>;
         /// "Fetch a cover" of a Small cover finding: asks every metadata source about `book` and
         /// gives the tallest cover if it is taller than the current cover, with the size of the
-        /// current cover. It stores no cover. If every source answered and none has a taller cover,
+        /// current cover. It stores no cover. For a cover that the user chose it gives `None`, asks
+        /// no source, and records nothing. If every source answered and none has a taller cover,
         /// it records that for the current cover (`taller_cover_not_found`), so the finding no
         /// longer shows, and gives `None`. If a source failed, it is an error and records nothing:
         /// the failed source could have a taller cover, so the finding stays. A search without a

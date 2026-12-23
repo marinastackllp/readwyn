@@ -608,7 +608,7 @@ impl dyn DetailsHost + '_ {
     }
 
     /// The cover of `book` as a fetch sees it: its file, its size, and its origin.
-    fn current_cover(
+    pub(crate) fn current_cover(
         &self,
         library: &LibraryId,
         book: BookId,

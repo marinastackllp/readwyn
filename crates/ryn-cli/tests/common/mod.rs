@@ -52,19 +52,35 @@ impl Home {
 
     /// A home whose core reads the time from `clock`.
     pub fn with_clock(clock: Arc<dyn ryn_store::Clock>) -> Home {
+        Home::with_services(clock, Arc::new(ryn_http::FakeHttp::new()), false)
+    }
+
+    /// A home whose core asks Open Library and Google Books through `http`.
+    pub fn with_metadata_sources(http: Arc<dyn ryn_http::HttpClient>) -> Home {
+        Home::with_services(Arc::new(ryn_store::SystemClock), http, true)
+    }
+
+    fn with_services(
+        clock: Arc<dyn ryn_store::Clock>,
+        http: Arc<dyn ryn_http::HttpClient>,
+        sources: bool,
+    ) -> Home {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(dir.path());
         // The e-readers of a test are in a folder of its own: never a device of the computer.
         paths.mount_roots = vec![dir.path().join("Volumes")];
         std::fs::create_dir_all(&paths.mount_roots[0]).unwrap();
-        let http = Arc::new(ryn_http::FakeHttp::new());
         let core = Core::new(
             paths,
             Services {
                 clock,
                 secrets: Arc::new(MemorySecrets::default()),
                 http: http.clone(),
-                metadata_sources: Vec::new(),
+                metadata_sources: if sources {
+                    ryn_core::default_metadata_sources(http.clone(), None)
+                } else {
+                    Vec::new()
+                },
                 sync_services: ryn_core::default_sync_services(
                     http,
                     ryn_sync::DeveloperKey {
