@@ -1260,7 +1260,7 @@ fn model(name: &str) -> Model {
         "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "span" | "a" | "abbr" | "b"
         | "bdi" | "bdo" | "cite" | "code" | "data" | "dfn" | "em" | "i" | "kbd" | "mark" | "q"
         | "ruby" | "rb" | "rt" | "rp" | "s" | "samp" | "small" | "strong" | "sub" | "sup"
-        | "time" | "u" | "var" | "dt" | "summary" | "del" | "ins" | "map" => Model::Phrasing,
+        | "time" | "u" | "var" | "summary" | "del" | "ins" | "map" => Model::Phrasing,
         "ul" | "ol" => Model::List,
         "dl" => Model::Dl,
         "table" => Model::Table,
@@ -1269,6 +1269,16 @@ fn model(name: &str) -> Model {
         "svg" | "math" => Model::Foreign,
         "br" | "hr" | "img" | "wbr" | "col" | "area" => Model::Empty,
         _ => Model::Flow,
+    }
+}
+
+/// True if the element `parent` is split around its child `child`. A `dt` holds blocks,
+/// but a `dl` in it comes from a `dt` without its end tag: the definitions follow the term.
+fn splits_around(parent: &str, child: &str) -> bool {
+    if parent == "dt" {
+        child == "dl"
+    } else {
+        model(parent) == Model::Phrasing && flow_only(child)
     }
 }
 
@@ -1346,6 +1356,7 @@ impl Cleaner {
         let nodes = fix(renamed, Model::Flow, &mut copies);
         let mut nodes = fix_links_in_links(nodes, false);
         fix_list_values(&mut nodes, false);
+        fix_terms(&mut nodes, false);
         Cleaned {
             nodes,
             ids: self.ids,
@@ -2098,10 +2109,9 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
                     let kids = std::mem::take(&mut e.children);
                     e.children = fix(kids, m, copies);
                 }
-                if m == Model::Phrasing
-                    && e.children
-                        .iter()
-                        .any(|c| matches!(c, Node::Element(c) if flow_only(&c.name)))
+                if e.children
+                    .iter()
+                    .any(|c| matches!(c, Node::Element(c) if splits_around(&e.name, &c.name)))
                 {
                     let pieces = split_around_flow(e, copies);
                     if out.is_empty() {
@@ -2213,7 +2223,7 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
     if !hiding.is_empty() {
         for child in &mut e.children {
             if let Node::Element(c) = child
-                && flow_only(&c.name)
+                && splits_around(&e.name, &c.name)
             {
                 for (name, value) in &hiding {
                     c.set_attr(name, *value);
@@ -2260,7 +2270,7 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
         };
     for child in e.children {
         match child {
-            Node::Element(c) if flow_only(&c.name) => {
+            Node::Element(c) if splits_around(&e.name, &c.name) => {
                 flush(&mut run, &mut pieces, &mut first, copies);
                 if first && let Some(id) = &id {
                     // The ID stays where the element started.
@@ -2685,6 +2695,28 @@ fn fix_list_values(nodes: &mut [Node], in_ol: bool) {
             let is_ol = e.name == "ol";
             fix_list_values(&mut e.children, is_ol);
         }
+    }
+}
+
+/// HTML allows no heading, section, header, or footer in a `dt`: each one becomes a `div`.
+fn fix_terms(nodes: &mut [Node], in_dt: bool) {
+    for node in nodes {
+        let Node::Element(e) = node else { continue };
+        if e.foreign {
+            continue;
+        }
+        let renamed = match e.name.as_str() {
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" | "footer" | "article" | "aside"
+            | "nav" | "section" => in_dt,
+            // A `hgroup` is no block of the canonical text: a `div` can add a gap.
+            "hgroup" => in_dt && e.start_safe && e.end_safe,
+            _ => false,
+        };
+        if renamed {
+            e.name = "div".into();
+            e.raw_name = "div".into();
+        }
+        fix_terms(&mut e.children, in_dt || e.name == "dt");
     }
 }
 

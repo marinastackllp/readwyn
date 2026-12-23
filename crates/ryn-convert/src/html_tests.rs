@@ -306,3 +306,30 @@ fn a_formula_and_a_drawing_declare_their_prefix() {
         "{out}"
     );
 }
+
+#[test]
+fn a_term_with_blocks_stays_a_term() {
+    let out = assert_same_text(
+        "<dl><dt class=\"t\"><p>Term</p></dt><dd><p>Meaning</p></dd>\
+         <dt><h3 id=\"b\">Other</h3></dt><dd>Text</dd></dl><h3>Next</h3>",
+    );
+    assert_eq!(
+        body(&out),
+        "<dl><dt class=\"t\"><p>Term</p>\n</dt>\n<dd><p>Meaning</p>\n</dd>\n\
+         <dt><div id=\"b\">Other</div>\n</dt>\n<dd>Text</dd>\n</dl>\n<h3>Next</h3>"
+    );
+}
+
+#[test]
+fn a_term_without_its_end_tag_holds_no_definition() {
+    for html in [
+        "<dl><dt>Term<dd>Meaning</dl>",
+        "<dl><dt><p>Term</p><dd>Meaning</dl>",
+        "<dl><dt><b>Term<dd>Meaning</dl>",
+    ] {
+        let out = assert_same_text(html);
+        let term = out.split("<dt>").nth(1).unwrap();
+        let term = term.split("</dt>").next().unwrap();
+        assert!(term.contains("Term") && !term.contains("Meaning"), "{out}");
+    }
+}
