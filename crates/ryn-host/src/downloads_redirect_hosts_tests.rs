@@ -1,5 +1,4 @@
-//! A pinned download follows a redirect only to its own host and its storage hosts
-//! (`docs/security.md`, "Outbound connections").
+//! A pinned download follows a redirect only to its own host and its storage hosts.
 
 use ryn_http::{FakeHttp, Method, Redirects, Response};
 

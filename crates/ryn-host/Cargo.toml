@@ -60,8 +60,8 @@ libc.workspace = true
 [dev-dependencies]
 # The SHA-256 of the files of a test download.
 ryn-hash.workspace = true
-# The skip of a test whose tool or resource is missing (docs/build-and-test.md, "Checks that ran nothing"),
-# and the check for deadlocks that `TestHost` starts.
+# The skip of a test whose tool or resource is missing, and the check for deadlocks that
+# `TestHost` starts.
 ryn-test-rules = { workspace = true, features = ["deadlock"] }
 tempfile.workspace = true
 

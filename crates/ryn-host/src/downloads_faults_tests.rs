@@ -1,6 +1,5 @@
 //! The faults of the computer in a download of pinned files: the user reads the message of
-//! the fault, and a download into an app folder that is gone makes no folder
-//! (`docs/storage.md`, "Faults of the computer").
+//! the fault, and a download into an app folder that is gone makes no folder.
 
 use ryn_api::fault::Fault;
 use ryn_http::{HttpError, Response};

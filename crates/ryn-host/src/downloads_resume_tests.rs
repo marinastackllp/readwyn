@@ -1,7 +1,6 @@
 // The kept bytes of a `.part` file go on only with an answer 206 whose `Content-Range`
 // starts at their end. Any other answer to the range request starts the file again from
-// the first byte, and its body never goes into the `.part` file (`docs/security.md`,
-// "Outbound connections").
+// the first byte, and its body never goes into the `.part` file.
 
 use ryn_http::{Download, HttpError, Response};
 

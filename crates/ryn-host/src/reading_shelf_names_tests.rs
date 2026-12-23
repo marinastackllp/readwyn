@@ -1,5 +1,5 @@
 //! A shelf name that another Mac sends is stored as the owner sees it: under the clean
-//! text rule and in NFC (`docs/security.md`, "Clean text").
+//! text rule and in NFC.
 
 use super::*;
 

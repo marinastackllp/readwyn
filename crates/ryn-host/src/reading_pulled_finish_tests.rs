@@ -1,5 +1,4 @@
-//! A pulled finish with a new rating closes the read with the new rating in one record
-//! (`docs/features.md`, row 2).
+//! A pulled finish with a new rating closes the read with the new rating in one record.
 
 use super::*;
 

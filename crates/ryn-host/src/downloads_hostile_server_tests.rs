@@ -1,6 +1,5 @@
-//! A hostile server of a pinned download (`docs/security.md`, "Outbound connections"): a
-//! body that inflates without end stops at the pinned size, and a server that stays busy
-//! stops the download within the time of a step.
+//! A hostile server of a pinned download: a body that inflates without end stops at the
+//! pinned size, and a server that stays busy stops the download within the time of a step.
 
 use std::sync::atomic::AtomicU64;
 

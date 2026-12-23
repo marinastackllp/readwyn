@@ -1,5 +1,5 @@
 //! The bytes of `library.json` stay the same: a library that an older version wrote opens,
-//! and the mark of an import reads in each version (`docs/storage.md`).
+//! and the mark of an import reads in each version.
 
 use super::*;
 

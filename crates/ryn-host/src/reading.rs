@@ -23,7 +23,7 @@ pub fn check_review(review: Option<&str>) -> ApiResult<()> {
 
 /// The read in progress. The read with the highest number is not always the current
 /// read: a merge of duplicates gives the reads of the other books the numbers after an
-/// open read of the kept book (`docs/library/health.md`, "Merge").
+/// open read of the kept book.
 fn open_read(state: &ReadingState) -> Option<&ReadRecord> {
     state
         .reads
@@ -153,7 +153,7 @@ pub fn app_status_events(
 
 /// The shelf name as the library keeps it, or an error if `shelf` cannot be a shelf: a
 /// blank name, a name longer than [`MAX_SHELF_NAME`], or the name of an exclusive shelf
-/// (a status). The name gets the clean text rule (`docs/security.md`, "Clean text"), so a
+/// (a status). The name gets the clean text rule (`ryn_parse::clean`), so a
 /// character that hides letters or breaks the line makes no shelf that looks like
 /// another. It is trimmed and in Unicode NFC, so the same name from two systems (macOS
 /// gives some input in NFD) is one shelf.
@@ -192,7 +192,7 @@ pub fn shelf_events(
 }
 
 /// [`shelf_events`] where `has` tells if the book is on the checked shelf: a caller can
-/// read that one row of the cache, not every shelf of the book (`docs/security.md`).
+/// read that one row of the cache, not every shelf of the book.
 pub fn shelf_events_with(
     book: BookId,
     shelf: &str,
@@ -358,8 +358,7 @@ pub fn progress_events(
 
 /// True if `book` has a place or a progress that is newer than `than`: the time of a
 /// change that another Mac queued offline (`Queued::Position`, `Queued::Progress`). The
-/// server keeps the newer place (`docs/engine/server.md`, "When the server cannot be
-/// reached").
+/// server keeps the newer place.
 pub fn has_newer_place(store: &ryn_store::Store, book: BookId, than: Timestamp) -> ApiResult<bool> {
     let place_at = store
         .cache()

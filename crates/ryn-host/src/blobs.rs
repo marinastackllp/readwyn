@@ -1,9 +1,8 @@
 //! The reads of a blob of a library folder: a book file or a cover. A library folder that
 //! another device wrote can hold a symbolic link (to `/dev/zero`, `/dev/urandom`, or a
 //! file outside the library), a named pipe, or a device under the name of a blob. A read
-//! of it would never end, wait for ever, or read another file (`docs/security.md`, "Local
-//! storage"). The rule has its home in `ryn_store::blob`; these functions give its error
-//! to the user.
+//! of it would never end, wait for ever, or read another file. The rule has its
+//! home in `ryn_store::blob`; these functions give its error to the user.
 
 use std::io;
 use std::path::Path;

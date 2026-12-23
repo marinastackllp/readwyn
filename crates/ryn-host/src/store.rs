@@ -148,7 +148,7 @@ pub fn call_not_run() -> ApiError {
 /// The error of a call for an error of the store: the message of a fault of the computer,
 /// else the words of the store.
 pub fn store_error(error: StoreError) -> ApiError {
-    // A fault of the computer gives its message (`docs/storage.md`, "Faults of the computer").
+    // A fault of the computer gives its message.
     if let Some(fault) = error.fault() {
         return ApiError::new(ErrorKind::Io, fault.message());
     }
@@ -192,7 +192,7 @@ pub fn live_book(store: &Store, book: BookId) -> ApiResult<BookId> {
 /// The detail of `book` without its annotations and bookmarks
 /// (`Cache::book_without_notes`): the files, the title, and the page count. A call on
 /// one highlight or one chapter reads this, so its cost does not grow with the
-/// highlights of the book (`docs/security.md`).
+/// highlights of the book.
 pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail> {
     store
         .cache()

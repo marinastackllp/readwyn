@@ -1,6 +1,5 @@
 //! The faults of the network: the fault of the computer behind a request that stopped,
-//! and the error of a web service that such a fault stopped (`docs/storage.md`, "Faults of
-//! the computer").
+//! and the error of a web service that such a fault stopped.
 
 use ryn_api::ApiError;
 

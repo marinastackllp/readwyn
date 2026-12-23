@@ -73,9 +73,9 @@ pub fn names_library(folder: &Path, library: &LibraryId) -> bool {
 
 /// Refuses the library in `folder` if its `library.json` has a higher format than
 /// [`LIBRARY_FORMAT`]: a newer version of the app made it, and this version does not know
-/// its records (`docs/storage.md`, "Design: append-only log and SQLite cache"). No identity
-/// file, or one without a format that reads, is no refusal: the log tells the rest. A file
-/// that does not read is the error with its fault: the format is not known then.
+/// its records. No identity file, or one without a format that reads, is no refusal: the log
+/// tells the rest. A file that does not read is the error with its fault: the format is not
+/// known then.
 pub fn check_library_format(folder: &Path) -> ApiResult<()> {
     #[derive(Deserialize)]
     struct Format {
