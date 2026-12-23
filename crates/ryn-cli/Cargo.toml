@@ -18,7 +18,7 @@ ryn-server.workspace = true
 # The clock of the server of the command host (`src/host.rs`).
 ryn-store.workspace = true
 ryn-text.workspace = true
-# `free_library_name`: the name of the new library of an import, as the import sheet gives it.
+# The name of the new library of an import and the export of the highlights, as the app gives them.
 ryn-view.workspace = true
 serde.workspace = true
 serde_json.workspace = true

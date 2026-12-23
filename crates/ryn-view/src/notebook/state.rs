@@ -10,6 +10,7 @@ use ryn_api::{
 };
 
 use crate::asks::Asks;
+use crate::book::highlights::ReaderLayoutPages;
 use crate::format::short_date;
 use crate::state::{NotebookView, Screen, ViewState};
 
@@ -137,11 +138,12 @@ pub struct NotebookBooksRequest {
 }
 
 /// The request of `actions::export_notebook_book`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExportRequest {
     pub library: LibraryId,
     pub book: BookId,
     pub format: ExportFormat,
+    pub pages: Option<ReaderLayoutPages>,
 }
 
 /// What `ViewState::begin_open_book_at` did.
@@ -594,21 +596,13 @@ impl NotebookState {
     pub fn apply_detail(&mut self, detail: BookDetail) {
         self.detail = Some(detail);
     }
-
-    pub fn export_request(
-        &self,
-        library: Option<LibraryId>,
-        format: ExportFormat,
-    ) -> Option<ExportRequest> {
-        Some(ExportRequest {
-            library: library?,
-            book: self.book?,
-            format,
-        })
-    }
 }
 
 impl ViewState {
+    pub fn notebook_export_request(&self, format: ExportFormat) -> Option<ExportRequest> {
+        self.export_request(self.notebook.book?, format)
+    }
+
     /// What the front end does with the detail of the selection `asked`. The highlights are
     /// built only while the Notebook shows.
     pub fn notebook_detail_reply(&self, asked: &NotebookSelect) -> NotebookDetailReply {
