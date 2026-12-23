@@ -181,7 +181,7 @@ fn the_description_of_a_formula_is_its_label_else_its_alttext_else_a_plain_annot
         .iter()
         .map(|f| f.description.as_deref())
         .collect();
-    // An annotation without `encoding="text/plain"` is no description (`docs/engine/maths.md`).
+    // An annotation without `encoding="text/plain"` is no description.
     assert_eq!(descriptions, [Some("one half"), Some("zed"), None, None]);
 }
 

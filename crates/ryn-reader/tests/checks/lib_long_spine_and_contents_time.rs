@@ -1,10 +1,10 @@
 //! The reader resolves each entry of the table of contents with a map from the path to
 //! its spine index (`ReaderDoc::chapter_index`), so a book file with a long spine and a
-//! long table of contents opens in linear time (`docs/security.md`).
+//! long table of contents opens in linear time.
 //!
 //! The book: a spine of 100,000 references to one short document and then one reference
-//! to a second document (`docs/security.md`: "A reference that a file repeats (a spine
-//! item ...) is read once"), and a navigation document with 20,000 links to the second
+//! to a second document (the reader reads a repeated document once),
+//! and a navigation document with 20,000 links to the second
 //! document. The package file has about 2 MB and the navigation document about 1 MB.
 
 use std::fs;

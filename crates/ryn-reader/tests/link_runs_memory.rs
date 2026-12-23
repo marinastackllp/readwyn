@@ -1,4 +1,4 @@
-//! The memory of a link of many runs (`docs/security.md`): each run of a link shares the
+//! The memory of a link of many runs: each run of a link shares the
 //! one target of the link, with the text of its footnote. Before the fix, each run held a
 //! copy of the target: a link of 40,000 runs to a note of 1,000 characters (the longest
 //! note text that the reader gives) held 40 MB of copies of the note. The test binary counts the bytes that it holds with its own

@@ -1,5 +1,5 @@
-//! The titles of the table of contents get the clean text rule (`docs/security.md`,
-//! "Clean text").
+//! The titles of the table of contents get the clean text rule of
+//! `ryn_parse::clean`.
 
 use super::*;
 

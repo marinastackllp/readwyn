@@ -14,7 +14,7 @@
 //! (`::first-letter`) is skipped. [`parse_with_pseudo`] reads a selector that ends with
 //! `::before` or `::after`.
 //!
-//! A book controls its style sheets, so the matching is bounded (`docs/security.md`): an
+//! A book controls its style sheets, so the matching is bounded: an
 //! element keeps at most [`MAX_SIBLINGS`] earlier siblings for `~`, and the caller counts
 //! each compound selector that a match tests.
 

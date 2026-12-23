@@ -1,5 +1,5 @@
-//! Many printed footnotes do not make the build of a chapter quadratic
-//! (`docs/security.md`). The label of a printed note is the text of the first link that
+//! Many printed footnotes do not make the build of a chapter quadratic.
+//! The label of a printed note is the text of the first link that
 //! points to it. Before the fix, each note searched every link of the chapter before it:
 //! a chapter of 20,000 references and 20,000 notes took 400 million compares. The test
 //! counts the links that the labels look at, so the load of the machine does not count.

@@ -1,5 +1,5 @@
 //! The reader opens a book with a long spine in linear time also when the spine names
-//! chapter files that the archive does not have (`docs/security.md`).
+//! chapter files that the archive does not have.
 //!
 //! `ReaderDoc::open` fills its map from a chapter path to its spine index with
 //! `BookText::chapter_path` for each spine path. A path that no chapter has must not be

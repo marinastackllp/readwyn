@@ -28,8 +28,8 @@ mod tree;
 
 pub use tree::ImageInfo;
 
-/// The largest image entry that the reader shows, after decompression
-/// (`docs/security.md`). The largest image of the real books of `corpus/` is about
+/// The largest image entry that the reader shows, after decompression.
+/// The largest image of the real books of `corpus/` is about
 /// 0.9 MB. A larger entry gives no image block.
 const MAX_IMAGE_SIZE: usize = 64 * 1024 * 1024;
 
@@ -37,27 +37,27 @@ const MAX_IMAGE_SIZE: usize = 64 * 1024 * 1024;
 /// of them; a narrow font shows more.
 const BOOKMARK_TEXT: usize = 200;
 
-/// The most bytes of image entries that the render of one chapter decompresses
-/// (`docs/security.md`). The images of the whole of the largest real book of `corpus/`
+/// The most bytes of image entries that the render of one chapter decompresses.
+/// The images of the whole of the largest real book of `corpus/`
 /// are about 17 MB together. Once a chapter decompressed this many bytes, its further
 /// images that were not read before give no image block.
 const MAX_CHAPTER_IMAGE_BYTES: u64 = 1024 * 1024 * 1024;
 
-/// The most bytes of style sheet entries that the render of one chapter decompresses
-/// (`docs/security.md`). The largest style sheet of `corpus/` is about 16 KB, and a
+/// The most bytes of style sheet entries that the render of one chapter decompresses.
+/// The largest style sheet of `corpus/` is about 16 KB, and a
 /// [`css::Stylesheet`] reads at most [`css::MAX_CSS_BYTES`] of CSS. Once a chapter
 /// decompressed this many bytes, its further sheets are not read.
 const MAX_CHAPTER_CSS_BYTES: u64 = 512 * 1024 * 1024;
 
-/// The most bytes that the reader writes into the image folder of one book
-/// (`docs/security.md`), counted with the files that the folder already holds. The
+/// The most bytes that the reader writes into the image folder of one book,
+/// counted with the files that the folder already holds. The
 /// images of the whole of the largest real book of `corpus/` are about 17 MB together.
 /// Once the folder holds this many bytes, an image that is not in it yet gives no image
 /// block.
 const MAX_BOOK_IMAGE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// The most files that the reader writes into the image folder of one book
-/// (`docs/security.md`), counted with the files that the folder already holds. A file
+/// The most files that the reader writes into the image folder of one book,
+/// counted with the files that the folder already holds. A file
 /// takes at least one block of the disk (4 KiB on ext4 and APFS) whatever its length, so
 /// 100,000 images of one pixel took about 410 MB. A comic of 2,000 pages has 2,000 images.
 /// Once the folder holds this many files, an image that is not in it yet gives no image
@@ -68,21 +68,21 @@ const MAX_BOOK_IMAGE_FILES: usize = 10_000;
 /// can decompress up to its own limit of 256 MiB (`MAX_ENTRY_SIZE` of `ryn-formats`)
 /// before it gives an error, for an entry that is too large or whose checksum is wrong.
 /// A failed read is charged as if it decompressed all of that, so that many references
-/// to too-large entries cannot get around the budget (`docs/security.md`).
+/// to too-large entries cannot get around the budget.
 const FAILED_READ_COST: u64 = 256 * 1024 * 1024;
 
 /// The most steps of work that the render of one chapter spends on the text of its
 /// footnotes (`ChapterText::note_within`; one note takes at most 64,000 steps). A real
 /// footnote takes about one step for each character, so this is some ten thousand real
 /// notes. Without a total, a chapter of many footnote references to one note that uses
-/// all of its steps costs the steps of that note once for each reference
-/// (`docs/security.md`). Once the steps are spent, a footnote reference shows without the
+/// all of its steps costs the steps of that note once for each reference.
+/// Once the steps are spent, a footnote reference shows without the
 /// text of its note.
 const MAX_CHAPTER_NOTE_STEPS: usize = 16_000_000;
 
 /// The most entries of the table of contents that the reader keeps. A Bible with an
-/// entry for each verse has about 31,000. The entries after this many are left out
-/// (`docs/security.md`): each entry is resolved and becomes a row of the view.
+/// entry for each verse has about 31,000. The entries after this many are left out:
+/// each entry is resolved and becomes a row of the view.
 const MAX_TOC_ENTRIES: usize = 100_000;
 
 pub struct ReaderDoc {
@@ -90,7 +90,7 @@ pub struct ReaderDoc {
     text: BookText,
     spine: Vec<String>,
     /// The first spine index of each chapter path ([`BookText::chapter_path`]), so that a
-    /// lookup does not read the whole spine (`docs/security.md`).
+    /// lookup does not read the whole spine.
     chapter_indices: HashMap<String, usize>,
     toc: Vec<TocEntry>,
     image_dir: PathBuf,
@@ -127,7 +127,7 @@ pub struct Placed {
 }
 
 /// A highlight that the reader found at another place than its anchor. The core stores it
-/// at that place (`docs/storage.md`, "Highlight anchors").
+/// at that place.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MovedHighlight {
     pub id: String,
@@ -186,7 +186,7 @@ fn spaced(text: &str) -> String {
 }
 
 /// The title of an entry of the table of contents, on one line and under the clean text
-/// rule (`docs/security.md`, "Clean text"). A title of only such characters is empty, and
+/// rule of `ryn_parse::clean`. A title of only removed characters is empty, and
 /// the entry does not show.
 fn label(text: &str) -> String {
     spaced(&ryn_parse::clean::clean_text(text))
@@ -196,7 +196,7 @@ impl ReaderDoc {
     /// Opens the EPUB at `path`. Images go to `image_dir` when a chapter needs them.
     pub fn open(path: &Path, image_dir: &Path) -> Result<ReaderDoc, FormatError> {
         // The text first: its read of the package file is gone before the book opens, so
-        // one parsed package file is in memory at a time (`docs/security.md`).
+        // one parsed package file is in memory at a time.
         let text = BookText::open_for_reading(path)?;
         let epub = Epub::open(path)?;
         let spine = epub.spine_documents();
@@ -224,8 +224,7 @@ impl ReaderDoc {
             sheets: RefCell::new(SheetCache::default()),
             parsed_sheets: css::ParsedSheets::default(),
         };
-        // One open of the book: its package file can take some hundred MB as a tree
-        // (`docs/security.md`).
+        // One open of the book: its package file can take some hundred MB as a tree.
         let toc = doc.read_toc(&mut doc.epub.borrow_mut());
         doc.toc = toc;
         Ok(doc)
@@ -374,7 +373,7 @@ impl ReaderDoc {
         let resolved = ryn_formats::resolve_href(directory(from), src);
         // The cache and the copy in the image folder key on the entry that a read of the
         // path finds, not on the spelling of the reference: the spellings of one entry in
-        // other ASCII cases are one image, read and written once (`docs/security.md`).
+        // other ASCII cases are one image, read and written once.
         let path = if self.images.borrow().contains_key(&resolved) {
             resolved
         } else {
@@ -400,7 +399,7 @@ impl ReaderDoc {
         // Only an image goes into the image folder: bytes that are no image would take
         // the disk for nothing. An image that takes more than
         // `ryn_formats::MAX_DECODED_IMAGE_BYTES` when it decodes does not go there either:
-        // the window would decode it (`docs/security.md`). An SVG image goes there only
+        // the window would decode it. An SVG image goes there only
         // under a name of an SVG file, and if it passes the check of an SVG image: the
         // window draws it with resvg (`image::drawable`). A raster image goes there only
         // as the format that its name gives, and if all the frames that the window decodes
@@ -490,7 +489,7 @@ impl ReaderDoc {
         let html = ryn_formats::decode_text_file(&bytes);
         drop(bytes);
         // Each style sheet is read once for the chapter, whatever the number of links and
-        // their spellings (`docs/security.md`).
+        // their spellings.
         // The sheets of a chapter decompress at most MAX_CHAPTER_CSS_BYTES, and a sheet
         // that fails to read counts too.
         let sheets_read: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
@@ -540,8 +539,7 @@ impl ReaderDoc {
     /// [`ReaderDoc::place_highlights`], with the highlights that the reader found at
     /// another place than their anchor (`ryn_formats::Placement::Found`): a new edition
     /// of the book, or new rules of the canonical text. `hash` is the content hash of the
-    /// EPUB that the reader opened: the new anchor names it (`docs/storage.md`, "Highlight
-    /// anchors").
+    /// EPUB that the reader opened: the new anchor names it.
     pub fn place_and_find_moved(
         &self,
         index: usize,
@@ -730,7 +728,7 @@ fn nav_toc(src: &str) -> Vec<(String, String, u32)> {
     // The text of a `span` heading of the innermost `li`, while it is open.
     let mut heading: Option<String> = None;
     // The entries of the headings that wait for the target of the next link, in order.
-    // Each waits once, so the time stays linear (docs/security.md).
+    // Each waits once, so the time stays linear.
     let mut waiting: Vec<usize> = Vec::new();
     for token in Tokenizer::new(src) {
         if out.len() >= MAX_TOC_ENTRIES {
@@ -899,7 +897,7 @@ fn ncx_toc(src: &str) -> Vec<(String, String, u32)> {
 }
 
 // fuzz_api start
-/// The parsers that the fuzz targets of `fuzz/` call (`docs/fuzzing.md`, "Fuzzing"). Not an API.
+/// The parsers that the fuzz targets of `fuzz/` call. Not an API.
 #[doc(hidden)]
 pub mod fuzz_api {
     pub use crate::tree::build_chapter as tree_build_chapter;

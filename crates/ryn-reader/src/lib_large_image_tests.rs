@@ -1,5 +1,5 @@
 //! An image of a chapter that takes more than `ryn_formats::MAX_DECODED_IMAGE_BYTES` when
-//! it decodes does not go into the image folder of the book (`docs/security.md`): the
+//! it decodes does not go into the image folder of the book: the
 //! window would decode it.
 
 use super::*;

@@ -82,7 +82,7 @@ pub enum Drawable {
 
 /// What the window may draw of the image `bytes` of the entry `path`, or `None`. The
 /// window draws an SVG image with resvg, which recurses into nested elements and reads
-/// each file that the image names (`docs/security.md`). An SVG image passes only if:
+/// each file that the image names. An SVG image passes only if:
 ///
 /// - the name of its entry ends in `.svg`: a file named `.jpg` is a JPEG, not an SVG
 ///   image that the window would draw at any size;

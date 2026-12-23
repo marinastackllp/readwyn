@@ -1,5 +1,5 @@
 //! An SVG image of a chapter goes into the image folder of the book only under the name
-//! of an SVG file and if it passes the check of an SVG image (`docs/security.md`): the
+//! of an SVG file and if it passes the check of an SVG image: the
 //! window draws it with resvg, which recurses into nested elements and reads each file
 //! that the image names.
 

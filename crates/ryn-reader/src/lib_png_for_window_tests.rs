@@ -1,6 +1,6 @@
 //! An image of a chapter goes into the image folder of the book without the chunks that
-//! the window keeps beside the pixels (`ryn_formats::raster::png_for_window`,
-//! `docs/security.md`): the window inflates the colour profile of a PNG and keeps each of
+//! the window keeps beside the pixels (`ryn_formats::raster::png_for_window`):
+//! the window inflates the colour profile of a PNG and keeps each of
 //! its text chunks. A PNG of 0.5 MB with a profile of 500 MB took 500 MB in the window.
 
 use super::*;
