@@ -418,12 +418,9 @@ fn doctype_end(text: &[u8], from: usize) -> (usize, usize) {
     (text.len(), values)
 }
 
-/// The bytes at the start of a file that [`is_svg`] reads: the XML declaration, a document
-/// type, and comments can come before the `svg` element.
+/// The XML declaration, a document type, and comments can come before the `svg` element.
 const SVG_HEAD: usize = 64 * 1024;
 
-/// True if `bytes` are an SVG document: an `svg` element in the first [`SVG_HEAD`] bytes,
-/// after optional whitespace and a byte order mark.
 pub fn is_svg(bytes: &[u8]) -> bool {
     let text = ryn_parse::bytes::without_utf8_bom(bytes);
     let start = text

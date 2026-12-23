@@ -1,13 +1,8 @@
-//! The card of a Kobo is a volume of its own in the copy, also if the two volumes have no
-//! name (the drives `E:\` and `F:\` of Windows) or the same name.
-
 use super::*;
 use ryn_fixtures::kobo::{KoboBook, write_calibre_device_files, write_device};
 
 const BOOK: &str = "Books/Emma.kepub.epub";
 
-/// Copies the Kobo at `mount` with the card at `card`, and checks that the server finds the
-/// Kobo with its card and the book of the card in the copy.
 fn assert_the_copy_has_the_card(base: &Path, mount: &Path, card: &Path) {
     write_device(
         mount,

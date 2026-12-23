@@ -2,10 +2,8 @@ use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest};
 
 use super::*;
 
-/// The close for the event of a book that closed. The window takes it: it stores the place and
-/// ends the reading, then lists the library, so the list reads what the close wrote
-/// (`ryn_view::library::actions::refresh_after_close`). A window that replaced the reader
-/// before the event came does not take it: it then runs here.
+/// A window that replaced the reader before the event came does not take the close: it then runs
+/// here.
 pub(crate) fn pending_close(
     backend: &Arc<dyn Backend>,
     close: BookClose,

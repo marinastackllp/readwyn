@@ -365,7 +365,6 @@ fn the_removal_of_a_missing_word_is_not_found_and_removes_no_word() {
     assert_eq!(home.run(&["words"]).json()["total"], 0);
 }
 
-/// Readwyn server of `home`, on `port` of 127.0.0.1. 0 takes a free port.
 fn serve(home: &Home, port: u16) -> Arc<Server> {
     let support = &home.core.paths().app_support;
     ServerConfig {
@@ -392,8 +391,6 @@ fn client(home: &Home, server: &Arc<Server>, secrets: &Arc<MemorySecrets>) -> Cl
     Client::new(core, host, identity, secrets.clone(), Arc::new(NoAgent))
 }
 
-/// This computer, which shows the libraries of the computer `there` and keeps its one book
-/// offline.
 struct Paired {
     there: Home,
     server: Arc<Server>,
@@ -433,7 +430,6 @@ impl Paired {
         paired
     }
 
-    /// The client of the app or of one command on this computer.
     fn client(&self) -> Client {
         client(&self.here, &self.own, &self.secrets)
     }

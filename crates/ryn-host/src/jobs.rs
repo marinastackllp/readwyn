@@ -74,8 +74,8 @@ impl<W: 'static> Drop for OnCaller<W> {
     }
 }
 
-/// The IDs of the jobs. The file `last-job.json` keeps the last one, so no process gives an ID
-/// that another one gave: the user names a job by its ID in a later command.
+/// The user names a job by its ID in a later command, so no process gives an ID that another one
+/// gave.
 #[derive(Default)]
 pub struct JobIds {
     file: Option<PathBuf>,
@@ -90,8 +90,8 @@ impl JobIds {
         }
     }
 
-    /// The ID of a new job. A file that does not read or does not write stops no job: the ID is
-    /// then new only in this process.
+    /// A file that does not read or does not write stops no job: the ID is then new only in this
+    /// process.
     pub fn next(&self) -> JobId {
         let mut last = self.last.lock();
         let kept = match self.file.as_ref().map(std::fs::read) {
@@ -106,7 +106,6 @@ impl JobIds {
         JobId(*last)
     }
 
-    /// The next ID is above `id`, a job of another process.
     pub fn skip_to(&self, id: JobId) {
         let mut last = self.last.lock();
         *last = (*last).max(id.0);

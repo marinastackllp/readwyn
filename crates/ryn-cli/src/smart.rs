@@ -52,8 +52,6 @@ fn rules_of(ctx: &Ctx<'_>) -> CliResult<Option<SmartRules>> {
     Ok(Some(rules))
 }
 
-/// A usage error for an unknown `matching`, or for the first rule that does not say what it
-/// matches.
 fn check(rules: &SmartRules) -> CliResult<()> {
     if let SmartMatch::Other(matching) = &rules.matching {
         return Err(CliError::usage(format!(

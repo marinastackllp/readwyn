@@ -38,8 +38,6 @@ impl XmlElement {
         self.raw_text().trim().to_owned()
     }
 
-    /// The text of the element and of its descendants, as the file has it: the white
-    /// space at its ends stays. A `br` is a space.
     pub fn raw_text(&self) -> String {
         let mut out = String::new();
         let mut pending = vec![self.children.iter()];

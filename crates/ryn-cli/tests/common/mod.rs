@@ -151,7 +151,6 @@ impl Home {
     }
 }
 
-/// Runs `readwyn-cli ARGS` on `backend`.
 pub fn run_on(backend: &dyn ryn_api::Backend, env: &ryn_cli::Env, args: &[&str]) -> Run {
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let mut stdout = Vec::new();

@@ -1,6 +1,3 @@
-//! The Notebook shows the highlights that the library has now, of the book that its header
-//! names: after a change from another place, during a search, and after a load that fails.
-
 use crate::common;
 
 use common::Shared;
@@ -24,12 +21,10 @@ fn book(id: u64, title: &str, marks: Vec<Annotation>) -> BookDetail {
     book
 }
 
-/// The library gets `mark` in its first book from another place, for example from a sync.
 fn bring(details: &Shared<BookDetail>, mark: Annotation) {
     details.lock().unwrap()[0].annotations.push(mark);
 }
 
-/// The ids of the highlights that the page shows, in their order.
 fn shown(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(vcx, |v, _| {
         let state = &v.state;
@@ -144,8 +139,6 @@ fn a_book_that_does_not_load_shows_no_highlights_of_the_book_before_it() {
     assert_eq!(shown(&view, vcx), ["b"]);
 }
 
-/// The user deletes a highlight while the search cannot run: the delete worked, and its toast
-/// keeps its Undo.
 #[test]
 fn a_repeated_search_that_fails_leaves_the_toast_and_the_hits() {
     let mut cx = TestAppContext::single();

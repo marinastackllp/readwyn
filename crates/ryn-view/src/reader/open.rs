@@ -23,11 +23,9 @@ pub enum OpenReaderStart {
     Open { target: BookTarget, private: bool },
 }
 
-/// The opens of books and files for the reader: an answer can come after a later open.
 #[derive(Debug, Clone, Default)]
 pub struct ReaderOpens {
     asks: Asks,
-    /// What the last open waits for.
     waiting: Option<Opening>,
 }
 
@@ -43,8 +41,8 @@ impl ReaderOpens {
         self.asks.ask()
     }
 
-    /// A second double click on the file that opens has the number of the first one: the
-    /// backend gives the content of the file only once.
+    /// The backend gives the content of a file only once, so a second double click takes the number
+    /// of the first one.
     pub fn ask_file(&mut self, path: &Path) -> u64 {
         let file = Opening::File(path.to_owned());
         if self.waiting.as_ref() == Some(&file) {
@@ -54,7 +52,6 @@ impl ReaderOpens {
         self.asks.ask()
     }
 
-    /// False if the answer of the open `seq` came too late.
     pub fn answer(&mut self, seq: u64) -> bool {
         let latest = self.asks.is_latest(seq);
         if latest {
@@ -100,7 +97,7 @@ impl ViewState {
 pub struct ReaderClosed {
     pub back_to_3d: bool,
     pub detail: Option<BookId>,
-    /// The Notebook shows again: its book list loads after the close stored a typed note.
+    /// The book list loads after the close stored a typed note.
     pub notebook_books: bool,
 }
 

@@ -663,10 +663,7 @@ pub struct Head {
     pub styles: Vec<String>,
     pub stylesheets: Vec<String>,
     pub lang: Option<String>,
-    /// The `dir` of the `html` element.
     dir: Option<String>,
-    /// The attributes of the `body` element, if the body is unwrapped, with the `dir` of the
-    /// `html` element if the body has none.
     pub body_attrs: Vec<(String, String)>,
     pub guide: Vec<Element>,
 }
@@ -711,7 +708,6 @@ pub fn take_head(nodes: Vec<Node>) -> (Vec<Node>, Head) {
     (out, head)
 }
 
-/// The value of a `dir` attribute, if it names a direction.
 fn direction(value: &str) -> Option<String> {
     let value = value.trim().to_ascii_lowercase();
     matches!(value.as_str(), "ltr" | "rtl" | "auto").then_some(value)
@@ -846,10 +842,7 @@ pub enum Split {
     Before,
 }
 
-/// Splits the nodes at each element that `kind` names. Each element that holds a split
-/// point is closed before it and opened again after it; the copy after it has no ID. A
-/// list goes on with its next number, and a split item shows one marker. The caller must
-/// only name safe split points.
+/// The caller must name only safe split points.
 pub fn split(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split) -> Vec<Vec<Node>> {
     let mut parts = vec![Part::default()];
     split_into(nodes, kind, &mut parts);
@@ -859,11 +852,9 @@ pub fn split(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split) -> Vec<Vec<Node
 #[derive(Default)]
 struct Part {
     nodes: Vec<Node>,
-    /// The part shows something: a text or a picture.
     shows: bool,
 }
 
-/// Adds a node to the last part: the part that gets the next nodes.
 fn push_node(parts: &mut [Part], node: Node, shows: bool) {
     let part = parts
         .last_mut()
@@ -872,12 +863,10 @@ fn push_node(parts: &mut [Part], node: Node, shows: bool) {
     part.shows |= shows;
 }
 
-/// A temporary attribute of a list item that goes on from the part before. The cleaner
-/// drops it.
+/// The cleaner drops this attribute.
 // Not UI text: a detail of the converter, for developers.
 const CONTINUED: &str = "\u{0}continued";
 
-/// Takes the marker from a piece of a list item.
 fn hide_marker(li: &mut Element) {
     li.remove_attr("type");
     let style = li.remove_attr("style").unwrap_or_default();
@@ -885,7 +874,6 @@ fn hide_marker(li: &mut Element) {
     li.set_attr("style", format!("{style}; list-style-type: none"));
 }
 
-/// Sets the `start` of the pieces of a split `ol`, so that each item keeps its number.
 fn number_pieces(pieces: &mut [Element]) {
     let number = |e: &Element, name: &str| e.attr(name).and_then(|v| v.trim().parse::<i64>().ok());
     let Some(first) = pieces.first() else { return };
@@ -956,7 +944,6 @@ fn split_into(nodes: Vec<Node>, kind: &dyn Fn(&Element) -> Split, parts: &mut Ve
                     push_node(parts, Node::Element(e), media || part.shows);
                     continue;
                 }
-                // The marker of an item goes to its first piece that shows something.
                 let marked = sub.iter().position(|p| p.shows).unwrap_or(0);
                 let shows: Vec<bool> = sub.iter().map(|p| media || p.shows).collect();
                 let mut pieces: Vec<Element> = Vec::with_capacity(sub.len());
@@ -1159,8 +1146,7 @@ fn model(name: &str) -> Model {
     }
 }
 
-/// True if the element `parent` is split around its child `child`. A `dt` holds blocks,
-/// but a `dl` in it comes from a `dt` without its end tag: the definitions follow the term.
+/// A `dl` in a `dt` comes from a `dt` without its end tag: the definitions follow the term.
 fn splits_around(parent: &str, child: &str) -> bool {
     if parent == "dt" {
         child == "dl"
@@ -1474,7 +1460,6 @@ impl Cleaner {
             }
         }
         e.children = kept;
-        // Each drawing and each formula names its namespace, also one inside the other.
         let ns = match e.name.as_str() {
             "svg" => "http://www.w3.org/2000/svg",
             "math" => "http://www.w3.org/1998/Math/MathML",
@@ -1979,8 +1964,7 @@ fn fix(children: Vec<Node>, container: Model, copies: &mut Copies) -> Vec<Node> 
     fit(out, container, copies)
 }
 
-/// HTML ends a `colgroup` without its end tag at the first node that is no `col`: the rest
-/// follows the `colgroup`. Each node moves only once, also from nested groups.
+/// HTML ends a `colgroup` without its end tag at the first node that is no `col`.
 fn close_column_groups(nodes: Vec<Node>) -> Vec<Node> {
     let is_group = |n: &Node| matches!(n, Node::Element(e) if e.name == "colgroup");
     if !nodes.iter().any(is_group) {
@@ -2074,12 +2058,10 @@ fn id_span(id: &str) -> Node {
     Node::Element(span)
 }
 
-/// The start of the `style` of a block that left its `pre` ([`keep_lines`]).
 // Not UI text: a declaration of CSS of the converted book.
 const KEEPS_LINES: &str = "white-space: pre-wrap";
 
-/// Keeps the line ends and the spaces of a block that leaves its `pre`. The declaration
-/// comes first, so a `white-space` of the book in the same `style` wins.
+/// The declaration comes first, so a `white-space` of the book in the same `style` wins.
 fn keep_lines(e: &mut Element) {
     if keeps_lines(e) {
         return;
@@ -2407,8 +2389,7 @@ fn push_row(tr: Element, has_body: bool, loose: &mut Vec<Node>, out: &mut Vec<No
     }
 }
 
-/// The children of a `figure`: one `figcaption`, as the first or the last child, and flow
-/// content.
+/// HTML allows one `figcaption`, as the first or the last child of the `figure`.
 fn fix_figure(mut nodes: Vec<Node>, copies: &mut Copies) -> Vec<Node> {
     let is_caption = |i: &usize| matches!(&nodes[*i], Node::Element(e) if e.name == "figcaption");
     let first = nodes.iter().position(|n| !is_blank(n));
@@ -2621,7 +2602,7 @@ fn fix_list_values(nodes: &mut [Node], in_ol: bool) {
     }
 }
 
-/// HTML allows no heading, section, header, or footer in a `dt`: each one becomes a `div`.
+/// HTML allows no heading, section, header, or footer in a `dt`.
 fn fix_terms(nodes: &mut [Node], in_dt: bool) {
     for node in nodes {
         let Node::Element(e) = node else { continue };

@@ -21,13 +21,12 @@ pub struct AnnotationContext {
 pub struct Footnote {
     pub label: String,
     pub text: String,
-    /// Where the context shows the label. `None` if that is not known.
+    /// `None` if the place is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<LabelPlace>,
 }
 
-/// The start of a footnote label, in bytes: in `before` or `after` of its
-/// [`AnnotationContext`], or in the text of the highlight between them.
+/// In bytes, in `before` or `after` of the [`AnnotationContext`], or in the highlight between them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LabelPlace {

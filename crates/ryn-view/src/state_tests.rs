@@ -814,8 +814,6 @@ fn the_context_gives_the_places_of_its_footnote_labels() {
     assert!(shown.rest_labels.is_empty());
 }
 
-/// A book can mark its footnotes with letters: the label "a" is not the first "a" of the
-/// text. The line breaks of the context show as blank lines, and move the places.
 #[test]
 fn a_footnote_label_of_a_letter_is_at_its_reference() {
     use ryn_api::LabelPlace::{After, Before, Marked};

@@ -75,8 +75,6 @@ impl LibraryWindow {
         );
     }
 
-    /// False if the answer of the open `seq` came too late: the backend then releases the
-    /// book.
     pub(crate) fn takes_open(
         &mut self,
         seq: u64,
@@ -90,8 +88,8 @@ impl LibraryWindow {
         takes
     }
 
-    /// Releases a book that opened too late. The backend has one session for a book: if another
-    /// open has the same book, a release would end its session.
+    /// The backend has one session for a book: if another open has the same book, a release would
+    /// end its session.
     pub(crate) fn release_open(&self, target: &BookTarget, cx: &mut Context<Self>) {
         if self.state.book.opens.waits_for(target)
             || self.prepares_book(target)
@@ -105,8 +103,8 @@ impl LibraryWindow {
         });
     }
 
-    /// Runs what follows the close of a reader or a page reader. `close` is what the close
-    /// stores: it runs before the list of the library and the markers of the 3D library.
+    /// `close` runs first: the list of the library and the markers of the 3D library read what it
+    /// stores.
     fn reader_closed(&mut self, close: &PendingClose, cx: &mut Context<Self>) {
         let closed = self.state.close_reader();
         if closed.back_to_3d {

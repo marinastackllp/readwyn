@@ -228,8 +228,6 @@ fn a_reference_with_a_million_hashes_is_left_out_in_time() {
     });
 }
 
-/// The EPUB 3 of a book of one chapter with the text "Text", whose package file `opf`
-/// also lists the file `extra`.
 fn converted_with_item(kind: Kind, opf: &str, extra: &str) -> BTreeMap<String, String> {
     let dir = directory(opf);
     let container = format!(

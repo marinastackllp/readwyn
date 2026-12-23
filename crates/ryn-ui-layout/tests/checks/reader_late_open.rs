@@ -1,5 +1,3 @@
-//! Two opens whose answers come in any order (the seed of the iteration): the last one stays.
-
 use crate::common;
 
 use std::path::PathBuf;
@@ -28,8 +26,6 @@ fn read(view: &mut LibraryWindow, book: BookId, cx: &mut Context<LibraryWindow>)
     view.open_reader_as(false, cx);
 }
 
-/// Runs `first`, and then "Read" of [`NEXT`] before an answer comes. The reader then shows
-/// [`NEXT`].
 fn read_next_after(
     cx: &mut TestAppContext,
     fake: Fake,
@@ -71,8 +67,6 @@ fn a_comic_that_opens_late_does_not_cover_the_next_book(cx: &mut TestAppContext)
     assert_eq!(*closed.lock().unwrap(), [SLOW], "the backend releases it");
 }
 
-/// The core has one session for a book: a release of the older open ends the session of the
-/// reader that shows.
 #[gpui::test(iterations = 8)]
 fn a_second_open_of_the_same_book_keeps_the_book_open(cx: &mut TestAppContext) {
     let fake = two_opens();
@@ -107,7 +101,6 @@ fn with_files() -> Fake {
     fake
 }
 
-/// Runs `opens` before an answer comes. The reader then shows `file`.
 fn file_shows_after(
     cx: &mut TestAppContext,
     fake: Fake,

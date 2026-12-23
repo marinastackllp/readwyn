@@ -392,8 +392,7 @@ impl LibraryWindow {
         self.run_highlight_search(query, false, cx);
     }
 
-    /// Runs the search whose hits show again, because the highlights can have changed. The
-    /// user did not ask for it: if it fails, the old hits stay without a message.
+    /// The user did not ask for this search: if it fails, the old hits stay without a message.
     pub(crate) fn search_highlights_again(&mut self, cx: &mut Context<Self>) {
         let field = self.notebook.search.read(cx).text();
         let hits = &self.state.notebook.search.hits;

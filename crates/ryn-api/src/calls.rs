@@ -413,10 +413,7 @@ SyncCalls {
             preview: u64,
             choices: &SyncChoices,
         ) -> ApiResult<SyncReport>;
-        /// Lists the books on the first connected device and matches them to library books. It
-        /// reads only.
         fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents>;
-        /// [`SyncCalls::device_books`] of the device mounted at `device`.
         fn mounted_device_books(
             &self,
             library: &LibraryId,

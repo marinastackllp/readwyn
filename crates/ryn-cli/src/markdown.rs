@@ -140,7 +140,6 @@ fn table(
             for (blocks, (first, _)) in row.iter().zip(places) {
                 let column = starts.partition_point(|start| start < first);
                 line.resize(line.len().max(column + 1), String::new());
-                // The cells after the most columns of a table share its last column.
                 if !line[column].is_empty() {
                     line[column].push(' ');
                 }

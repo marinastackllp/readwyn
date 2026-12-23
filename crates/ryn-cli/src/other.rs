@@ -88,7 +88,6 @@ pub(crate) fn stats(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(json::value(&stats)))
 }
 
-/// The year of `now` on this computer. `offset_at` is [`ryn_api::local_offset`].
 fn this_year(now: Timestamp, offset_at: impl Fn(i64) -> i64) -> i32 {
     let utc = now.0.div_euclid(1000);
     let local = Timestamp::from_seconds(utc + offset_at(utc));

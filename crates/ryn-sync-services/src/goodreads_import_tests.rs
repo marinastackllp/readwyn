@@ -356,7 +356,6 @@ fn a_value_that_the_library_has_otherwise_starts_without_a_tick() {
     );
 }
 
-/// The change of a book with the review `library`, of an export with `cell` in `My Review`.
 fn change_of_review(library: &str, cell: &str) -> ServiceChange {
     let state = ReadingState {
         status: Some(ReadingStatus::Read),

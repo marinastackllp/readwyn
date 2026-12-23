@@ -194,8 +194,6 @@ fn a_command_starts_the_command_host_without_a_secret_service() {
     assert_eq!(home.json(&["host", "stop"])["stopped"], Value::Null);
 }
 
-/// The first library and the messages of a command are in the language of the app, also if
-/// the first command runs before the first start of the app.
 #[test]
 fn the_command_host_uses_the_language_of_the_app() {
     let home = Home::new();

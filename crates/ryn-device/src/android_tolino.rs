@@ -16,15 +16,12 @@ pub fn device_key(id: &str) -> String {
 // Not UI text: the name of a folder of the device.
 pub const BOOKS: &str = "Books";
 
-/// The folder of the app of the device, a sign of an Android Tolino.
 // Not UI text: the name of a folder of the device.
 pub const APP_FOLDER: &str = ".tolino";
 
-/// The Adobe description of the device.
 // Not UI text: the path of a file of the device.
 const DEVICE_XML: &str = ".adobe-digital-editions/device.xml";
 
-/// The files that the sync reads in full, besides the books and the files of calibre.
 pub const SYNC_FILES: [&str; 2] = [DEVICE_XML, notes::NOTES];
 
 // Not UI text: the extensions of the files of the device.

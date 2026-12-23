@@ -72,8 +72,7 @@ fn told_apart(device: &KnownDevice) -> String {
     format!("{} ({seen})", device.key)
 }
 
-/// The ID of a change of `device sync`. The number of a row is only its place in one
-/// preview: after another change is applied, the same number names another row.
+/// After a change is applied, the number of a row names another row, so the number is no ID.
 fn row_id(row: &SyncRow, direction: SyncDirection, merge: bool) -> String {
     let mut hasher = DefaultHasher::new();
     (direction, merge, row.book, &row.item).hash(&mut hasher);
@@ -171,7 +170,6 @@ pub(crate) fn remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let mut removed = Vec::new();
     let mut failed: Vec<(u64, ApiError)> = Vec::new();
     for book in &books {
-        // The e-reader is gone: no later book can work.
         let gone = failed
             .last()
             .filter(|(_, error)| error.kind == ErrorKind::NotConnected);

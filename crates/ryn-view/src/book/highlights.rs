@@ -23,8 +23,6 @@ pub struct PlacedHighlight {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct HighlightSections {
     pub searched: Vec<Annotation>,
-    /// The colour that narrows the list: the chosen one, if `searched` has it. Its chip is
-    /// marked.
     pub color: Option<HighlightColor>,
     pub placed: Vec<PlacedHighlight>,
     pub unplaced: Vec<usize>,
@@ -111,10 +109,7 @@ impl ViewState {
     }
 }
 
-/// The sections of the highlights `annotations` of one book. `search` is the search of
-/// the Notebook and the book of the list: `None` outside the Notebook, where every
-/// highlight shows. The colour filter of `notebook` then narrows the list, if a highlight that
-/// is left has its colour.
+/// `search` is `None` outside the Notebook.
 pub fn highlight_sections<'a>(
     annotations: impl IntoIterator<Item = &'a Annotation>,
     search: Option<(&HighlightSearch, BookId)>,

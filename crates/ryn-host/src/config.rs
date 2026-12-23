@@ -118,7 +118,6 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
-    /// The number of the last job ([`crate::jobs::JobIds`]).
     pub fn last_job_file(&self) -> PathBuf {
         self.app_support.join("last-job.json")
     }

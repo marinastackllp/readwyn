@@ -1,12 +1,8 @@
-//! A chapter split inside a list or a table: the reader shows the numbers of the items and
-//! the columns of the cells as in one chapter.
-
 use super::*;
 use crate::mobi::tests::record0;
 use crate::pdb::{Pdb, tests::pdb};
 use ryn_api::{Inline, RenderBlock, TextBlock};
 
-/// The blocks of each chapter that the reader shows for a MOBI 6 book with the HTML `source`.
 fn in_the_reader(source: &str) -> Vec<Vec<RenderBlock>> {
     let records = vec![record0(1, 1, 1, &[], &[]), b"x".to_vec()];
     let data = pdb("Zoo Book", b"BOOKMOBI", &records);
@@ -22,7 +18,6 @@ fn in_the_reader(source: &str) -> Vec<Vec<RenderBlock>> {
         .collect()
 }
 
-/// The first word of a block.
 fn word(block: &TextBlock) -> String {
     let text: String = block
         .inlines
@@ -38,7 +33,6 @@ fn word(block: &TextBlock) -> String {
         .to_owned()
 }
 
-/// The marker and the first word of each text block, one line for each chapter.
 fn items(source: &str) -> Vec<String> {
     in_the_reader(source)
         .iter()
@@ -102,7 +96,6 @@ fn a_page_break_in_an_item_makes_no_second_item() {
         )),
         ["•a", "b •c"]
     );
-    // The text of the item starts after the page break: the number goes with it.
     assert_eq!(
         items(&format!(
             "<ol><li>a</li><li><p>{BREAK}b</p></li><li>c</li></ol>"

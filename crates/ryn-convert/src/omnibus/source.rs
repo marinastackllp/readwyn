@@ -89,7 +89,6 @@ pub(crate) struct Source {
     /// In milliseconds, by the item ID of the SMIL file.
     overlay_lengths: HashMap<String, u64>,
     pub overlay_classes: Vec<(String, String)>,
-    /// The rendition properties of the whole book.
     pub rendition: Vec<Rendition>,
     pub nav: Option<String>,
     pub ncx: Option<String>,
@@ -550,9 +549,7 @@ fn front_page_items(
         .collect()
 }
 
-/// An entry with the entries under it, which takes one of the entries that are `left`. A
-/// heading has no `href`: it points to the first entry under it, as the reader shows it. A
-/// heading without a label, or with no entry under it, gives its place to its children.
+/// A heading has no `href`: it points to the first entry under it, as the reader shows it.
 fn with_children(
     label: String,
     href: Option<String>,

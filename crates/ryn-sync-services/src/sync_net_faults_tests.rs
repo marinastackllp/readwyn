@@ -142,7 +142,6 @@ fn pending() -> PendingAuth {
 
 const NOW: Timestamp = Timestamp(1_800_000_000_000);
 
-/// A secret store that keeps a started connection of `service`.
 fn with_a_start(service: &SlowService) -> MemorySecrets {
     let secrets = MemorySecrets::default();
     keep_started(&secrets, service, &pending(), NOW).unwrap();

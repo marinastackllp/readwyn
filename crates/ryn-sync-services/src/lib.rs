@@ -21,16 +21,13 @@ mod sync;
 pub use services::{default_sync_services, load_developer_keys};
 
 pub struct SyncFields {
-    /// Held for each change of a connection that waits for the browser. The connection is in
-    /// the secret store (`sync::keep_started`).
+    /// Held for each change of a started connection in the secret store.
     pub(crate) pending_auth: Mutex<()>,
     pub(crate) unread_keys: Mutex<HashSet<&'static str>>,
     pub config_fault: Option<ApiError>,
 }
 
 impl SyncFields {
-    /// The state at the start: the developer keys of `unread_keys` did not read
-    /// (`load_developer_keys`).
     pub fn new(unread_keys: HashSet<&'static str>) -> SyncFields {
         SyncFields {
             pending_auth: Mutex::new(()),

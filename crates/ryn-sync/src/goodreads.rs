@@ -27,9 +27,8 @@ pub const GOODREADS_ID: &str = "goodreads";
 /// The terms of the API say: "Not request any method more than once a second."
 pub const GOODREADS_PACE: std::time::Duration = std::time::Duration::from_secs(1);
 const PAGE_SIZE: u32 = 200;
-/// A body of so many characters can be cut: the API gives at most 300 of a review. The margin
-/// is for white space. A cut review that does not count as cut replaces the whole review of the
-/// library with its start. The other error only hides a deletion at the end of the review.
+/// The API gives at most 300 characters of a review; the margin is for white space. A cut review
+/// that does not count as cut would replace the whole review of the library.
 pub(crate) const CUT_REVIEW: usize = 290;
 /// A guard against a server that never reports the last page.
 const MAX_PAGES: u32 = 500;

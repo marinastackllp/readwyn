@@ -58,10 +58,8 @@ struct Documents<'a> {
     positions: HashMap<String, usize>,
 }
 
-/// The pages of the reading order of `source`, with `linear` and the properties of the spine
-/// entry of each: the documents, and each other file of the spine, for example an SVG
-/// drawing or an image with a fallback. Such a page has no cut and no text. The NCX and the
-/// package document are no pages: a new book has its own.
+/// A spine can also name an SVG drawing or an image with a fallback. The NCX is no page: a new book
+/// has its own.
 fn spine_pages(source: &Source) -> Vec<(&SourceItem, bool, Option<String>)> {
     source
         .spine_items()
@@ -363,28 +361,8 @@ fn file_properties(item: &SourceItem) -> Vec<String> {
         .collect()
 }
 
-/// Cuts the EPUB `epub` into one EPUB 3 book for each part, in the order of `parts`.
-/// The part of the book before the first part goes into no book. A part runs to the next
-/// part in the order of the book, or to the end.
-///
-/// - A part starts at the element that its entry points to (the fragment), or at the start
-///   of the document if the entry has no fragment or the document has no element with that
-///   ID, so a part can start in the middle of a document (`piece`). Two parts at the same
-///   place give the error `convert-same-place`.
-/// - A cut at a block element keeps the canonical text: the text of the parts, joined
-///   with a space, is the text of the source book from the first part. A cut at an inline
-///   element puts a block boundary where the source had none.
-/// - A page of the reading order that is no document, for example an SVG drawing, goes whole
-///   into its part (`spine_pages`). A part can start at it.
-/// - Each new book holds its documents and the files that they use: images, CSS, fonts,
-///   linked pages that the reading order does not list, and the files that those pages and
-///   the CSS and SVG files use, with the fallback of each (`write_part`).
-/// - A document keeps its recorded narration (the attribute `media-overlay`): the SMIL file
-///   with the narration of the texts of the new book (`overlay::kept`), and its audio.
-/// - The package document keeps the folder and the name of the source package document.
-///   The metadata: the title of the part, the authors of the source book, the languages of
-///   the source book, its rendition properties, and the new UUID. The page progression direction is the direction
-///   of the source book. The NCX is new, and a new book has no page list.
+/// The part of the book before the first part goes into no book. The result has the order of
+/// `parts`.
 pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, ConvertError> {
     if options.parts.is_empty() {
         return Err(ConvertError::Unsupported(

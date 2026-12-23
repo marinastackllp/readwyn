@@ -19,7 +19,6 @@ fn a_key_without_its_secret_is_a_usage_error() {
     }
 }
 
-/// One sync with Goodreads, then this number of syncs with an e-reader.
 struct Syncs(usize);
 
 impl PartialBackend for Syncs {

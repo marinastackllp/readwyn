@@ -23,7 +23,6 @@ pub(crate) fn error(path: &Path, error: &std::io::Error, other: CliError) -> Cli
     }
 }
 
-/// The text of `file` of the command line.
 pub(crate) fn text(file: &str) -> CliResult<String> {
     text_after(file, open)
 }

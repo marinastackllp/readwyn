@@ -217,7 +217,6 @@ fn a_command_that_shows_the_app_says_so_without_an_app() {
     let shown_urls = || std::mem::take(&mut *shown.urls.lock().unwrap());
     let first = home.core.libraries().unwrap()[0].id.clone();
     assert_eq!(shown_urls(), [format!("readwyn://book/{first}/{id}")]);
-    // The same file in a second library: the app gets the library that the command names.
     home.run(&["library", "create", "Work"]).json();
     let file = home.dir.path().join("moby.epub");
     std::fs::write(&file, ryn_fixtures::books::epub(&moby())).unwrap();
@@ -286,8 +285,6 @@ fn the_calibre_scan_says_which_books_the_library_has() {
     assert_eq!(lines.stdout.lines().count(), books.len());
 }
 
-/// An import into a library with books would give each book of the calibre library a second
-/// time.
 #[test]
 fn an_import_into_a_library_that_had_books_is_refused() {
     let home = Home::new();

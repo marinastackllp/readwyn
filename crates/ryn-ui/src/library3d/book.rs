@@ -42,10 +42,8 @@ impl Library3dView {
         cx.notify();
     }
 
-    /// "‹ Back" from the reader of a read: the read in reverse to the position of the
-    /// click (`Library3d::return_from`). Without a read that opened the reader, the view
-    /// shows again at once. The close of the book can still store its place: the window calls
-    /// [`Self::refresh_reading`] after it.
+    /// The close of the book can still store its place: the window calls [`Self::refresh_reading`]
+    /// after it.
     pub fn back_from_reader(&mut self, cx: &mut Context<Self>) {
         let (Some(library), Some(r)) = (&self.library, &self.reading) else {
             self.show_shelf(cx);

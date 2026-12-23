@@ -187,8 +187,8 @@ pub(crate) fn show(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(answer))
 }
 
-/// A file of the command line as an absolute path: the server may run in another folder. It
-/// has no `..`: the match with an allowed folder compares the parts of the paths.
+/// The server may run in another folder, and it compares the parts of the path with an allowed
+/// folder: the path has no `..`.
 pub(crate) fn absolute(file: &str) -> PathBuf {
     let path = std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file));
     let parts: Vec<Component> = path.components().collect();

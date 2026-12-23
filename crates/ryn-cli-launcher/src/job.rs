@@ -1,5 +1,4 @@
-//! The job object of Windows that ends the command with the launcher. The app is a program of
-//! the desktop, so Ctrl+C in the terminal reaches only the launcher.
+//! The app is a program of the desktop, so Ctrl+C in the terminal reaches only the launcher.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::process::Child;
@@ -11,8 +10,7 @@ use windows::Win32::System::JobObjects::{
     JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
 
-/// Ends `child` when the returned handle closes. Windows closes it also if this program is
-/// killed.
+/// Windows closes the handle, which ends `child`, also if this program is killed.
 pub fn end_with_this_program(child: &Child) -> windows::core::Result<OwnedHandle> {
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     // The command host that the command starts must live on after the command: without the

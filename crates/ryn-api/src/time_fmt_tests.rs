@@ -34,8 +34,7 @@ fn the_entered_date_is_midnight_at_the_offset_of_the_day_when_calibre_ran() {
             i64::from(zone.to_offset(at).seconds())
         })
     };
-    // calibre 7.6 wrote these instants for the dates on the right: the instant of a date
-    // differs between a run in winter and a run in summer.
+    // calibre 7.6 wrote these instants for the dates on the right.
     for (instant, zone, entered) in [
         ("2024-01-14T23:00:00Z", "Europe/Paris", "2024-01-15"),
         ("2024-01-14T22:00:00Z", "Europe/Paris", "2024-01-15"),
@@ -43,7 +42,6 @@ fn the_entered_date_is_midnight_at_the_offset_of_the_day_when_calibre_ran() {
         ("2024-07-14T22:00:00Z", "Europe/Paris", "2024-07-15"),
         ("2024-01-15T05:00:00Z", "America/New_York", "2024-01-15"),
         ("2024-01-15T04:00:00Z", "America/New_York", "2024-01-15"),
-        // The zone had another offset at the date than it has now.
         ("1913-11-13T23:00:00Z", "Europe/Paris", "1913-11-14"),
         ("1890-03-01T23:00:00Z", "Europe/Berlin", "1890-03-02"),
         ("2009-12-31T21:00:00Z", "Europe/Istanbul", "2010-01-01"),
@@ -51,7 +49,7 @@ fn the_entered_date_is_midnight_at_the_offset_of_the_day_when_calibre_ran() {
     ] {
         assert_eq!(date(instant, zone), entered, "{instant} in {zone}");
     }
-    // Moscow was at UTC+4 from 2011 to 2014 only, and calibre ran there in these years.
+    // Moscow was at UTC+4 from 2011 to 2014 only.
     assert_eq!(date("2007-12-31T20:00:00Z", "Europe/Moscow"), "2008-01-01");
 }
 

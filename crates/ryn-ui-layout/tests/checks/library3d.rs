@@ -712,8 +712,6 @@ fn continue_reading_shows_the_spread_of_the_place_on_the_open_book() {
     assert_eq!((spread.chapter, spread.page), (pages.chapter, pages.page));
 }
 
-/// Reads the book of `fake` in the 3D library, turns a page, and closes the book before the
-/// turn stored its place. `lists_fail`: the list of the library fails after the close.
 fn turn_and_close(cx: &mut TestAppContext, fake: Fake, lists_fail: bool) {
     let (order, fails) = (fake.call_order.clone(), fake.lists_fail.clone());
     let (view, l3d, vcx) = book_out_in(cx, fake, None);
@@ -742,8 +740,6 @@ fn turn_and_close(cx: &mut TestAppContext, fake: Fake, lists_fail: bool) {
     assert!(last("library_3d_books") > Some(stored), "{calls:?}");
 }
 
-/// The close can make a book "Reading", or change its progress: the 3D library reads the
-/// markers after that.
 #[gpui::test(iterations = 4)]
 fn back_from_the_reader_reads_the_markers_that_the_close_stored(cx: &mut TestAppContext) {
     turn_and_close(cx, fake(), false);
@@ -828,8 +824,6 @@ fn a_stopped_read_closes_the_prepared_reader() {
     assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
 }
 
-/// The read of the 3D library ends before its book is open, and the user leaves for another
-/// book: the reader of that book stays.
 #[gpui::test(iterations = 4)]
 fn a_read_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
     let fake = fake();

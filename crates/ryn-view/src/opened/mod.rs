@@ -189,7 +189,6 @@ pub fn take_file_urls(urls: &mut Vec<String>) -> Vec<PathBuf> {
     paths
 }
 
-/// Takes the links of books out of `urls`. Every other URL stays.
 pub fn take_book_links(urls: &mut Vec<String>) -> Vec<BookLink> {
     let mut links = Vec::new();
     urls.retain(|url| match BookLink::parse(url) {
@@ -203,8 +202,8 @@ pub fn take_book_links(urls: &mut Vec<String>) -> Vec<BookLink> {
 }
 
 impl ViewState {
-    /// The error if no file and no link opens now. A review of matching books waits for an
-    /// answer in the sheet that an add from the reader needs too: it ends first.
+    /// A review of matching books uses the sheet that an add from the reader needs too: it ends
+    /// first.
     pub fn open_refused(&self) -> Option<String> {
         self.health
             .review
@@ -212,8 +211,6 @@ impl ViewState {
             .then(|| finish_review().to_owned())
     }
 
-    /// Decides what a double click on `paths` does. Returns `None` if there is no file. The
-    /// first file opens, and the other files stay closed.
     pub fn open_file_start(&self, paths: &[PathBuf]) -> Option<OpenFileStart> {
         let path = paths.first()?.clone();
         if let Some(text) = self.open_refused() {

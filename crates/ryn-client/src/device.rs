@@ -37,8 +37,7 @@ pub enum BookFiles {
     /// book again as a new book.
     Named(Vec<String>),
     Listing,
-    /// The head of each book ([`DeviceCopy::copy_head`]), for an Android Tolino: the sync
-    /// finds the book of an entry of `notes.txt` by the title in the package of the EPUB.
+    /// The sync finds the book of an entry of `notes.txt` by the title in the package of the EPUB.
     Heads,
 }
 
@@ -434,9 +433,7 @@ impl DeviceCopy {
         Ok(copy)
     }
 
-    /// Copies the card of a Kobo at `card`, with the book files at `annotated` in full. The
-    /// card is a volume of its own beside the device, as on this Mac: the server finds it as
-    /// the card of the Kobo by its calibre location code.
+    /// The server finds the card of the Kobo by its calibre location code.
     fn copy_card(&mut self, card: &Path, annotated: &[String], books: &BookFiles) -> ApiResult<()> {
         let mut copied =
             DeviceCopy::empty(card, self.folder(), &self.backups, true, self.name_limit)?;
@@ -450,9 +447,8 @@ impl DeviceCopy {
         Ok(())
     }
 
-    /// An empty copy of the volume at `mount`, in a folder of its name in `folder`. The root
-    /// of a drive of Windows (`E:\`) has no file name, and the two volumes of a Kobo can have
-    /// the same name: then the folder gets a name that `folder` does not have yet.
+    /// The root of a drive of Windows (`E:\`) has no file name, and the two volumes of a Kobo can
+    /// have the same name.
     fn empty(
         mount: &Path,
         folder: &Path,
@@ -704,10 +700,7 @@ impl DeviceCopy {
         }
     }
 
-    /// The Palm header and record 0 of a MOBI book, which hold its title and its text
-    /// length; the package head of an EPUB; an empty file for another book. The copy never
-    /// goes back to the device unless the server wrote a new book there. A path that
-    /// [`DeviceCopy::device_file`] refuses gets no file in the copy.
+    /// The copy never goes back to the device unless the server wrote a new book there.
     fn copy_head(&mut self, relative: &str) -> ApiResult<()> {
         if self.leaves_out(relative) {
             return Ok(());
@@ -762,7 +755,6 @@ impl DeviceCopy {
         Ok(Some((head, meta.modified().ok())))
     }
 
-    /// The head of the book `relative` ([`DeviceCopy::copy_head`]).
     fn head(&self, relative: &str) -> ApiResult<Option<(Vec<u8>, Option<std::time::SystemTime>)>> {
         if extension_of(relative) == "epub" {
             self.epub_head(relative)
@@ -773,8 +765,6 @@ impl DeviceCopy {
         }
     }
 
-    /// [`DeviceCopy::palm_head`] for the EPUB `relative`: its package head
-    /// (`ryn_formats::epub_package_head`).
     fn epub_head(
         &self,
         relative: &str,
@@ -1335,7 +1325,7 @@ impl DeviceCopy {
         true
     }
 
-    /// True for the copy of an Android Tolino, which adds every book file of its folders.
+    /// An Android Tolino adds every book file of its folders.
     fn of_tolino(&self) -> bool {
         !self.on_card && android_tolino::is_android_tolino(&self.root)
     }
@@ -1357,18 +1347,8 @@ impl DeviceCopy {
         }
     }
 
-    /// Notes the title of each book file that the copy leaves out, from `books`, the book
-    /// list of the device (`None` if it does not read). A book file that a Kobo has not
-    /// added yet (its file without a row in the database) gets an empty file under a
-    /// stand-in name ([`DeviceCopy::stand_in`]): the server then sees that the Kobo is
-    /// still adding books, and writes nothing to the database, as the sync on this
-    /// computer does. Without the book list, each such file counts as not added. For the
-    /// list of the device books ([`BookFiles::Listing`]), a book file of a Kindle or
-    /// an Android Tolino gets a stand-in too, with the head of the book.
-    ///
-    /// The books of the list are in a map by their path in NFC, made in one pass: a pass
-    /// over the whole list for each left-out book made a device of many long names
-    /// quadratic in the number of books.
+    /// The stand-in shows the server that the Kobo is still adding books: it then writes nothing to
+    /// the database.
     fn settle_left_out(&mut self, books: Option<&[ryn_device::DeviceBook]>) -> ApiResult<()> {
         let left_out: Vec<String> = self
             .left

@@ -1,5 +1,3 @@
-//! What a script that starts `readwyn-cli` and stops it gets.
-
 #![cfg(unix)]
 
 use std::io::{BufRead, BufReader, Read};

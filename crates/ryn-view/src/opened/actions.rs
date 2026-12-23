@@ -47,8 +47,7 @@ pub fn open_book_files(
     })
 }
 
-/// Checks that the server that the app shows has `library`, the library of a link: the link can
-/// come from a time before a change of the server.
+/// The link can come from a time before a change of the server.
 pub fn check_link_library(backend: &dyn Backend, library: &LibraryId) -> ApiResult<()> {
     let libraries = backend.libraries()?;
     if libraries.iter().any(|l| l.id == *library) {

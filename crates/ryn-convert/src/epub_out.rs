@@ -178,7 +178,6 @@ pub fn font_extension(bytes: &[u8]) -> &'static str {
 
 pub use ryn_formats::refs::relative;
 
-/// Writes ` name="value"`, without the characters of `value` that XML cannot hold.
 pub(crate) fn attribute(name: &str, value: &str, out: &mut String) {
     out.push(' ');
     out.push_str(name);
@@ -263,8 +262,6 @@ impl Package {
             .expect("`used` is finite and the range has no end")
     }
 
-    /// Writes the EPUB. An archive cannot hold two files with one name: if the package
-    /// has two (for example an item for which [`is_own_file`] is true), this gives an error.
     pub fn write(mut self) -> Result<Vec<u8>, ConvertError> {
         let title = self
             .metadata
@@ -726,11 +723,9 @@ impl Package {
     }
 }
 
-/// The files that [`Package::write`] makes for each book, beside the package document.
 pub(crate) const OWN_FILES: [&str; 2] = ["mimetype", "META-INF/container.xml"];
 
-/// Whether [`Package::write`] makes the file `path` itself in a book with the package
-/// document `opf`. The manifest of some books lists such a file: it cannot be an item.
+/// The manifest of some books lists such a file: it cannot be an item.
 pub(crate) fn is_own_file(path: &str, opf: &str) -> bool {
     path == opf || OWN_FILES.iter().any(|own| own.eq_ignore_ascii_case(path))
 }
@@ -749,9 +744,8 @@ pub fn join(dir: &str, href: &str) -> String {
     parts.join("/")
 }
 
-/// The most `#` of a reference at which [`split_reference`] looks for a file: each look hashes
-/// the text before it, so a fragment of a million `#` would take hours. A real name has one
-/// or two.
+/// Each look hashes the text before it, so a fragment of a million `#` would take hours. A real
+/// name has one or two.
 const MAX_PATH_HASHES: usize = 16;
 
 /// A file name can hold `#` (`C#.xhtml`), so the path ends at the first `#` before which `is_file`

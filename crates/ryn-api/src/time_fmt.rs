@@ -54,14 +54,9 @@ impl Timestamp {
             .unwrap_or_default()
     }
 
-    /// The date that a calibre user entered, as `YYYY-MM-DD`, of a published date that
-    /// calibre keeps as this instant.
-    ///
-    /// calibre keeps the date of a book file as local midnight at the offset of the day
-    /// when calibre ran, not of the date: in New York, 1 January 1965 is `05:00:00+00:00`
-    /// in winter and `04:00:00+00:00` in summer. `calibredb set_metadata` sets UTC midnight.
-    /// Another time gives the local date. `offset_at` gives the offset of the local zone
-    /// from UTC in seconds east at a time in UTC seconds ([`local_offset`]).
+    /// calibre keeps a date as local midnight at the offset of the day when calibre ran, not of the
+    /// date: in New York, 1 January 1965 is `05:00:00+00:00` in winter and `04:00:00+00:00` in
+    /// summer. `calibredb set_metadata` sets UTC midnight. `offset_at` is [`local_offset`].
     pub fn entered_date(self, offset_at: impl Fn(i64) -> i64) -> String {
         const DAY: i64 = 86_400;
         const FIRST_CALIBRE: i64 = 1_162_252_800; // 2006-10-31

@@ -665,7 +665,6 @@ const LONG: &str = "What a journey! If following the life across 3 generations o
                     like your cup of tea, you should try this out.";
 const CUT: &str = "What a journey! If following the life across 3 generations of a fam";
 
-/// The book with the review [`CUT`], which Goodreads cut.
 fn cut() -> RemoteBook {
     RemoteBook {
         review_cut: true,

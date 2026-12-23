@@ -82,16 +82,14 @@ pub(crate) fn finish_connect(
     Ok(())
 }
 
-/// How long a started connection waits for its finish, in milliseconds.
+/// In milliseconds.
 const STARTED_LIFETIME: i64 = 86_400_000;
 
-/// The Keychain key that holds a connection that waits for the browser.
 pub(crate) fn started_key(service: &dyn SyncService) -> String {
     format!("{}.started-connection", service.id())
 }
 
-/// Keeps the connection that `service` started at `now`, in place of an earlier start. The next
-/// process that holds the libraries can finish it.
+/// The next process that holds the libraries can finish the connection.
 pub(crate) fn keep_started(
     secrets: &dyn SecretStore,
     service: &dyn SyncService,
@@ -105,7 +103,6 @@ pub(crate) fn keep_started(
         .map_err(ApiError::other)
 }
 
-/// The connection that [`keep_started`] kept, for [`STARTED_LIFETIME`].
 fn started(
     secrets: &dyn SecretStore,
     service: &dyn SyncService,
@@ -581,9 +578,8 @@ fn change_of(
         .cloned()
         .collect();
     let from: Vec<ServiceField> = match remote_book {
-        // A review that the service can have cut and that is the start of the review of the
-        // library is that review (`ryn_api::same_review_on_service`): taking it would cut the
-        // review. The plan never picks it.
+        // The service can give only the start of a long review: taking it would cut the review of
+        // the library.
         Some(r) => {
             let there = r.state.shown();
             let mut from: Vec<ServiceField> = moved

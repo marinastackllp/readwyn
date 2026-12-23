@@ -23,41 +23,7 @@ impl SyncPlan {
     }
 }
 
-/// Decides the direction of each field of one book that differs between the library and the
-/// service. The fields are those of [`ServiceBookState`]: the status, each shelf, the rating,
-/// the review, the spoiler flag, and the date read (by its UTC date). The progress is no
-/// field: the sync never sends it.
-///
-/// - `local`: the book's reading data in the library.
-/// - `local_changed_at`: the time of the last local change to that data.
-/// - `remote`: the book on the service. `None` if the book is on no shelf.
-/// - `last_synced`: the time of the last sync of this book with nothing left out. `None`
-///   before the first sync.
-/// - `base`: the value of each field that the last sync sent or took. `None` before
-///   the first sync that kept one.
-///
-/// Rules:
-///
-/// 1. If `remote` is `None`: if `local` has a status, a shelf, a rating, or a review, each
-///    field that `local` has goes to the service. Nothing comes from it.
-/// 2. With a base: a field whose local value is the base value comes from the service. A
-///    field whose value on the service is the base value goes to the service. A review on
-///    the service that can be cut ([`RemoteBook::review_cut`]) and is the start of a review is
-///    that review (`ryn_api::same_review_on_service`): it never comes from the service, also
-///    if the base has another review. A field that changed on both sides goes from the newer
-///    side: to the service if `local_changed_at` is not before the time of the last change
-///    on the service, else from the service.
-/// 3. Without a base and before the first sync: merge. A field that the library has goes to
-///    the service; a field that only the service has comes from it. A shelf goes to the side
-///    that does not have it, so both sides get the union of the shelves. The spoiler flag
-///    comes with a review that comes from the service.
-/// 4. Without a base after an earlier sync: the local side is new if
-///    `local_changed_at > last_synced`; the service side is new if its last change is after
-///    `last_synced`. Each field that differs goes from the new side. If both sides are new,
-///    the newer side wins; if the times are equal, the local side wins. If neither side is
-///    new, nothing goes.
-///
-/// After each rule, a date read goes only where [`date_read_goes`] allows it.
+/// `last_synced` is the last sync of this book with nothing left out.
 pub fn plan(
     local: &BookState,
     local_changed_at: Option<Timestamp>,

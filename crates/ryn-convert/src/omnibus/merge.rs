@@ -112,44 +112,6 @@ fn cover_page(title: &str, image: &str, lang: Option<&str>) -> String {
     out
 }
 
-/// Joins `books` (two or more) into one EPUB 3 book:
-///
-/// - Each source book keeps all its files in its own folder, `book-1/`, `book-2/`, and so
-///   on, with the paths of its archive under it. No two paths collide, the relative links
-///   of a book stay valid, and the CSS of a book stays with its documents.
-/// - A file that the manifest of a source book lists twice (two items, one path) is one
-///   item: the first one. The ID of the other item names it too, in the spine and in a
-///   fallback.
-/// - An image or a font with the same bytes in two books is stored once, at the place of
-///   the first book that has it. The references of the later books point to it
-///   (`ryn_formats::refs`).
-/// - The package document is `content.opf` at the root of the archive. The manifest keeps
-///   the media type, the properties, and the fallback of each item, except the properties
-///   `nav` and `cover-image`. An item ID gets the prefix `b<n>-`.
-/// - A document keeps its recorded narration (the attribute `media-overlay`), with the
-///   length of each SMIL file and of the whole narration. A text that goes takes its
-///   narration with it (`overlay::kept`). The class of the active text is the one of the
-///   first book with a narration, because a package has one.
-/// - The spine is the spine of each book in order, with `linear` and the spine properties
-///   of each item. A rendition property that all books have is one of the merged book, and
-///   each other one goes to the pages of its book (`rendition::of_page`). The page progression direction is the direction of the first book. A
-///   book without a document in its spine stops the merge with an error.
-/// - The table of contents has one book entry for each source book, labelled with
-///   [`MergeBook::title`], with the table of that book under it (`book_toc`); the NCX has
-///   the same entries. A book entry points to the first linear document of its book, or
-///   to its cover page. The merged book has no page list.
-/// - The navigation document and the NCX of a source book go. A navigation document in
-///   the spine of its book stays as a content document without the property `nav`. A link
-///   to a removed file loses its `href`.
-/// - With [`MergeOptions::cover_pages`], each book starts with a page that holds its cover:
-///   `cover-<n>.xhtml` at the root, with an `img` with an empty `alt` and no text, so it
-///   adds no canonical text. The image is [`MergeBook::cover`], else the cover that the EPUB
-///   marks; if no stored image has its bytes, it is a new file `cover-<n>.<ext>` at the
-///   root. A book without a cover gets no cover page. A book whose first spine document is
-///   already a cover page (`is_cover_page`) keeps it and gets no second one. Without the
-///   option, a cover page at the start of a book goes.
-/// - The cover of the new book ([`MergeOptions::cover`]) is the `cover-image` item: the
-///   item of a source book with its bytes, else a new file `cover.<ext>`.
 pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, ConvertError> {
     if books.len() < 2 {
         return Err(ConvertError::Unsupported(
@@ -469,9 +431,6 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
     package.write()
 }
 
-/// The table of contents of one source book in the merged book. An entry whose target
-/// is not a document of the book gives its place to its children. A heading, which points to
-/// the first entry under it, points to the first one that stays.
 fn book_toc(
     entries: &[TocEntry],
     prefix: &str,

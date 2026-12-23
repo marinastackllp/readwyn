@@ -44,7 +44,6 @@ fn a_path_with_parent_folders_opens_the_access_of_the_folder_that_holds_the_file
     }
 }
 
-/// `link/..` is the folder that holds the target of the link, not the folder of the link.
 #[cfg(unix)]
 #[test]
 fn the_parent_folder_of_a_link_is_the_parent_of_its_target() {

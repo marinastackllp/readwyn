@@ -1,7 +1,3 @@
-//! The spine, the cover, and the table of contents of a package whose manifest names a
-//! file twice, gives one ID to two items, or lists two NCX files, or whose guide writes a
-//! path in another way than the archive.
-
 use super::*;
 
 use std::io::{Cursor, Write};
@@ -26,16 +22,12 @@ fn ncx(points: &[(&str, &str)]) -> String {
     format!("<ncx><navMap>{points}</navMap></ncx>")
 }
 
-/// An EPUB 2 package document with the markup `meta` in its metadata, and `rest` after its
-/// manifest.
 fn epub2_opf(meta: &str, manifest: &str, rest: &str) -> String {
     format!(
         r#"<package version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">zoo-0001</dc:identifier><dc:title>Zoo Book</dc:title>{meta}</metadata><manifest>{manifest}</manifest>{rest}</package>"#
     )
 }
 
-/// The converted package of an archive with the chapters `ch1.html` and `ch2.html`, the
-/// image `cover.jpg`, and `extra`. The package document is `OEBPS/content.opf`.
 fn converted(kind: Kind, opf: &str, extra: &[(&str, &str)]) -> Package {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let stored =
@@ -56,12 +48,10 @@ fn converted(kind: Kind, opf: &str, extra: &[(&str, &str)]) -> Package {
     convert(&zip.finish().unwrap().into_inner(), kind).unwrap()
 }
 
-/// The path of the item `id`.
 fn href<'a>(package: &'a Package, id: &str) -> &'a str {
     &package.items.iter().find(|i| i.id == id).unwrap().href
 }
 
-/// The paths of the spine.
 fn spine(package: &Package) -> Vec<&str> {
     package
         .spine
@@ -176,7 +166,6 @@ fn the_table_of_contents_comes_from_the_ncx_that_the_spine_names() {
     for (items, toc_attribute) in [
         (format!("{new}{old}"), r#" toc="ncx""#),
         (format!("{old}{new}"), r#" toc=" ncx ""#),
-        // Without a right name, the first NCX of the manifest counts.
         (format!("{new}{old}"), ""),
         (format!("{new}{old}"), r#" toc="gone""#),
         (format!("{new}{old}"), r#" toc="c1""#),
@@ -199,8 +188,6 @@ fn the_table_of_contents_comes_from_the_ncx_that_the_spine_names() {
     }
 }
 
-/// The converted OEB package whose guide names the contents page `guide_href`. The
-/// archive holds the page as `file`, and the manifest names it `item_href`.
 fn oeb_with_contents_page(file: &str, item_href: &str, guide_href: &str, links: &str) -> Package {
     let opf = format!(
         r#"<!DOCTYPE package PUBLIC "+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN" "oebpkg12.dtd"><package unique-identifier="uid"><metadata><dc-metadata><dc:Identifier id="uid">oeb-0001</dc:Identifier><dc:Title>Zoo Book</dc:Title></dc-metadata></metadata><manifest>{CHAPTER_ITEMS}<item id="toc" href="{item_href}" media-type="text/x-oeb1-document"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine><guide><reference type="toc" title="Contents" href="{guide_href}"/></guide></package>"#

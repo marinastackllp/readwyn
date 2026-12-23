@@ -281,7 +281,6 @@ fn an_alternate_style_sheet_is_left_out() {
     }
 }
 
-/// The prefixes of the names of the document that no element around them declares.
 fn unbound_prefixes(xhtml: &str) -> Vec<String> {
     fn walk(nodes: &[Node], declared: &[String], out: &mut Vec<String>) {
         for node in nodes {

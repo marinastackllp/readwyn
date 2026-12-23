@@ -697,8 +697,7 @@ fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-/// A name of a book near the 255 bytes that the file system of the device allows: a write
-/// goes through a longer name, and the second send also keeps the old file under one.
+/// The file system of the device allows 255 bytes for a name.
 #[test]
 fn a_book_with_a_long_title_goes_to_an_mtp_device_and_again_after_a_change() {
     const PIRANESI: BookId = BookId(7);

@@ -137,7 +137,6 @@ fn the_dictionaries_are_listed_and_a_missing_one_is_not_found() {
     assert!(message.contains("dictionary download"), "{message}");
 }
 
-/// A dictionary that has an entry for each word.
 struct EachWord;
 
 impl ryn_dict::Lexicon for EachWord {
@@ -164,7 +163,6 @@ fn define_looks_up_the_given_word_of_the_context() {
         ("well", "A swell by a well-known well", "well"),
         ("her", "The ot\u{AD}her man saw her", "her"),
         ("wonder", "The won\u{AD}der", "wonder"),
-        // Only longer words have it.
         ("well", "A swell by a well-known inn", "well-known"),
         ("kin", "The king", "king"),
     ] {

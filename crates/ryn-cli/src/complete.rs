@@ -1,37 +1,3 @@
-//! The completion of the shell: `completions SHELL` prints a short script, and the script
-//! runs the hidden command `__complete WORDS` on each Tab. The program answers from
-//! [`COMMANDS`], so the completion always matches the version of the program.
-//!
-//! - `completions bash|zsh|fish|powershell` prints a short script. The user adds one line
-//!   to the configuration of the shell, and no package installs a file:
-//!   - bash: `eval "$(readwyn-cli completions bash)"`
-//!   - zsh: `eval "$(readwyn-cli completions zsh)"`
-//!   - fish: `readwyn-cli completions fish | source`
-//!   - PowerShell: `readwyn-cli completions powershell | Out-String | Invoke-Expression`
-//! - On each Tab, the script runs `readwyn-cli __complete WORDS`: the words after the
-//!   program, the last one the word under the cursor (empty after a space). `__complete`
-//!   is in no help and in no table: it is no command of [`COMMANDS`].
-//! - The answer has one candidate on each line: the value, a tab, and a description, if
-//!   any ([`Candidate`]).
-//! - The program completes the first word, the second word of a group, the options of the
-//!   command and of every command, and these values: the library names, the shelves, the
-//!   smart shelves, the statuses, the kinds of `facets`, the device folders and the known
-//!   e-readers, the services, the job IDs, the checks of Library health, the levels, the
-//!   dictionaries, the fixed values of the options (`--sort`, `--kind`, `--format`, and
-//!   others), and the book IDs with their titles. A book matches by the start of its ID or
-//!   by a part of its title: `book show moby<Tab>` gives `1234`, a tab, and `Moby-Dick`.
-//!   At most [`MAX_BOOKS`] books come.
-//! - The books, the shelves, and the smart shelves come from the library that the command
-//!   works on ([`Wanted`]): each library has its own book IDs, so an ID of another library
-//!   names another book.
-//! - A completion of a command, an option, or a fixed value opens no library. A
-//!   completion that needs the libraries ([`needs_libraries`]) connects in a thread and
-//!   waits at most 1 s (`COMPLETE_WAIT` of the crate root). After 1 s, it gives no values
-//!   of the libraries. The connection can start the command host, as any command does, so
-//!   the next Tab gets the values.
-//! - bash shows the values only; zsh and PowerShell show each value with its description;
-//!   fish shows the descriptions, and filters the values by the start of the word.
-
 use std::collections::BTreeSet;
 
 use ryn_api::calls::Backend;

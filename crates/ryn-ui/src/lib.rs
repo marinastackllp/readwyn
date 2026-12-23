@@ -225,14 +225,6 @@ pub fn window_options(cx: &App) -> WindowOptions {
     }
 }
 
-/// The URLs that the system or a second start asked the app to open, until the window
-/// takes them: book files as `file://` URLs, and these `readwyn://` URLs:
-/// `readwyn://server` (Settings › Readwyn server) and `readwyn://server/pair` (with the
-/// pairing code), which the menu of the menu bar icon opens, and the link of a book
-/// ([`ryn_api::BookLink`]). macOS gives the files to
-/// `application:openURLs:` as `file://` URLs, and GPUI passes them here. The window takes
-/// them at its activation, at each check of the server (every 2 s), and once the libraries
-/// are loaded at a cold start (`LibraryWindow::open_urls`).
 pub static OPEN_URLS: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 
 pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {

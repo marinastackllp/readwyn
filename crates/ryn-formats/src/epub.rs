@@ -432,7 +432,6 @@ impl Book {
             .map(|item| item.href.clone())
     }
 
-    /// The full path of the NCX that the spine names, else of the first one of the manifest.
     pub fn ncx_document(&self) -> Option<String> {
         let mut ncx = self
             .items

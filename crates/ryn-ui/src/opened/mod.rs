@@ -78,8 +78,6 @@ impl LibraryWindow {
         );
     }
 
-    /// Opens the book of `link` in its own library, also if the current library has the same
-    /// file.
     pub(crate) fn open_book_link(&mut self, link: BookLink, cx: &mut Context<Self>) {
         cx.activate(true);
         if let Some(text) = self.state.open_refused() {

@@ -559,8 +559,7 @@ struct Rendered {
     more: bool,
     shown: bool,
     last_space: bool,
-    /// The text of each footnote reference in the chapter, and the start of its label in
-    /// `text`, in bytes.
+    /// The label, and its start in `text` in bytes.
     labels: Vec<(Range<usize>, usize)>,
 }
 

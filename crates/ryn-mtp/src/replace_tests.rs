@@ -276,8 +276,6 @@ fn the_short_hash_is_the_start_of_the_sha256_in_hexadecimal() {
     assert_eq!(short_hash(b"abc"), "ba7816bf8f01cfea");
 }
 
-/// The names of a write of a book with the longest name of a send, without a number, fit the
-/// file system, and a list after a stop still puts the book back under its whole name.
 #[test]
 fn a_list_ends_a_stopped_write_of_a_book_with_a_long_name() {
     let name = format!(
@@ -295,7 +293,6 @@ fn a_list_ends_a_stopped_write_of_a_book_with_a_long_name() {
         assert_eq!(device.files.get(&path).map(Vec::as_slice), Some(bytes));
         assert!(!device.files.contains_key(&join(FOLDER, &part)));
     }
-    // A part of the copy never takes the place of the book.
     let mut device = Device::new(false, None);
     let copy = join(FOLDER, &new_name(&name, NEW));
     device.files.insert(copy, NEW[..10].to_vec());

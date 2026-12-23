@@ -348,8 +348,6 @@ fn a_file_of_another_library_opens_there_and_says_so() {
         .is_none()));
 }
 
-/// A window with the libraries "home" (it shows) and "classics" after `readwyn-cli book open`
-/// gave `url` to the app. The file of the book is in both libraries.
 fn open_link<'a>(
     cx: &'a mut TestAppContext,
     url: &str,

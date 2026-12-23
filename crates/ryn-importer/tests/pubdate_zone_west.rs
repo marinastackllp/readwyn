@@ -49,7 +49,6 @@ fn the_publication_date_is_the_date_that_the_calibre_user_entered_west_of_utc() 
             (1, "2024-05-01 04:00:00+00:00"),
             (2, "1965-01-01 05:00:00+00:00"),
             (3, "2024-05-01 00:00:00+00:00"),
-            // 1 January 1965 from a book file that calibre read in summer, at UTC-4.
             (4, "1965-01-01 04:00:00+00:00"),
         ]),
         [

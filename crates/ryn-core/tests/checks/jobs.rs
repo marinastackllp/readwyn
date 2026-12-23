@@ -192,8 +192,7 @@ fn a_compaction_runs_as_a_job_and_a_stopped_one_changes_nothing() {
     assert!(jobs[0].id < jobs[1].id);
 }
 
-/// The user names a job by its ID in a later command, when another process can hold the
-/// libraries. The app starts its core before it takes the libraries.
+/// The app starts its core before it takes the libraries.
 #[test]
 fn the_next_process_gives_no_id_that_an_earlier_one_gave() {
     let mut env = Env::new();

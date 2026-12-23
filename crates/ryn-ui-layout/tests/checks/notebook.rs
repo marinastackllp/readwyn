@@ -1126,8 +1126,6 @@ fn book_lines(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<
     })
 }
 
-/// "Open book" of the Notebook opens Middlemarch with `annotations`. The user deletes the first
-/// one in the reader and closes the book. `before` is the book list before.
 fn delete_in_the_reader<'a>(
     cx: &'a mut TestAppContext,
     annotations: Vec<Annotation>,
@@ -1167,7 +1165,6 @@ fn the_book_list_counts_a_highlight_deleted_in_the_reader_no_more() {
     assert_eq!(book_lines(&view, vcx), ["1 highlight · 1 note"]);
 }
 
-/// The Undo of the toast brings the book back.
 #[test]
 fn a_book_whose_last_highlight_goes_in_the_reader_leaves_the_book_list() {
     let mut cx = TestAppContext::single();

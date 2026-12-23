@@ -554,9 +554,6 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
     );
 }
 
-/// A send and a list of books that name their e-reader use that e-reader, not the first one,
-/// with the library of this Mac and through another Mac. If that e-reader left, nothing goes
-/// to the other one.
 #[test]
 fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
     let a = Mac::new("Mac A");
@@ -1588,9 +1585,6 @@ fn the_books_of_an_e_reader_come_into_the_library_of_another_mac() {
     );
 }
 
-/// An Android Tolino gives its highlights, lists its books, takes a book, and loses it
-/// through another computer, as on the computer of the library. Only the title of the
-/// package of its EPUB names the entry of `notes.txt`.
 #[test]
 fn an_android_tolino_works_through_another_mac() {
     use ryn_fixtures::mtp::{Band, TOLINO_BOOK, TOLINO_HIGHLIGHT};
@@ -1630,13 +1624,10 @@ fn an_android_tolino_works_through_another_mac() {
         .remove_from_device(&library, PIRANESI, &mount)
         .unwrap();
     assert!(!sent.exists());
-    // The files of the Tolino are as they were, not the parts that the copy holds.
     let now = ["notes.txt", TOLINO_BOOK].map(|path| std::fs::read(mount.join(path)).unwrap());
     assert!(now == kept, "a file of the Tolino changed");
 }
 
-/// An Android Tolino adds each book of its folders, so a book whose file name the copy cannot
-/// hold is no book that waits for the device.
 #[test]
 fn your_devices_through_another_computer_lists_a_tolino_book_whose_file_name_the_copy_cannot_hold()
 {
@@ -1665,7 +1656,6 @@ fn your_devices_through_another_computer_lists_a_tolino_book_whose_file_name_the
     assert_eq!(listed.author.as_deref(), Some("Ann Leckie"));
     assert!(listed.in_device_database);
 
-    // The review names each book once, and has no row of a stand-in.
     let preview = b.preview(&library, &mount, SyncDirection::FromDevice);
     let mut titles: Vec<&str> = preview
         .left_out_rows

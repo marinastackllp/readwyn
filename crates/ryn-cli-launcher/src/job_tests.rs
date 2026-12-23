@@ -29,7 +29,6 @@ fn the_command_ends_with_the_job_and_a_program_that_it_started_lives_on() {
         assert!(Instant::now() < limit, "the command runs on");
         std::thread::sleep(Duration::from_millis(20));
     }
-    // Each of the 6 answers and the summary name the address.
     let mut rest = Vec::new();
     output.read_to_end(&mut rest).unwrap();
     let named = String::from_utf8_lossy(&rest).matches("127.0.0.1").count();

@@ -705,9 +705,8 @@ struct SourceItem {
     fallback: Option<String>,
 }
 
-/// The new ID of each item by its ID in the manifest. If items share an ID, the first one
-/// counts. A page and its image can share an ID by mistake, so the spine takes the first
-/// page of an ID, and the cover its first image.
+/// A page and its image can share an ID by mistake: the spine takes the first page of an ID, and
+/// the cover its first image.
 #[derive(Default)]
 struct ItemIds {
     item: HashMap<String, String>,
@@ -1046,7 +1045,7 @@ pub fn convert_noting(
     let mut ids = ItemIds::default();
     let mut items: Vec<SourceItem> = Vec::new();
     let mut seen_paths = HashSet::new();
-    // The index in `items` of each file: a manifest can list a file under many IDs.
+    // A manifest can list a file under many IDs.
     let mut item_of_file: HashMap<&str, usize> = HashMap::new();
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
     let mut kept: HashSet<String> = HashSet::new();
@@ -1495,8 +1494,7 @@ pub fn convert_noting(
     }
     let mut toc = Vec::new();
     let mut page_list = Vec::new();
-    // The NCX that the spine names, else the first one of the manifest. The spine can name
-    // another file by mistake: that one holds no list of an NCX.
+    // The spine can name another file by mistake: that one holds no list of an NCX.
     let ncx = [named_ncx, first_ncx]
         .into_iter()
         .flatten()
@@ -1596,8 +1594,6 @@ pub fn convert_noting(
     })
 }
 
-/// The links of the table-of-contents page `path` of the converted book as entries, with
-/// hrefs as full paths.
 fn toc_page(path: &str, data: &[u8]) -> Vec<TocEntry> {
     let src = decode_text_file(data);
     let mut out = Vec::new();

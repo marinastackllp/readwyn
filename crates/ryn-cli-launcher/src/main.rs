@@ -1,12 +1,6 @@
-//! `readwyn-cli.exe`: runs `readwyn --cli ARGS` with the terminal of this program.
-//!
-//! The program `readwyn.exe` of Windows is a program of the desktop (`windows_subsystem =
-//! "windows"`): the command prompt does not wait for it and gives it no console. This console
-//! program starts it with the standard input, output, and error of the terminal, waits for
-//! it, and exits with its exit status. `readwyn.exe` is in the folder of this program.
-//!
-//! Linux uses the launcher too, as `/usr/bin/readwyn-cli`, so that the deb and the rpm need
-//! no symbolic link. It uses no crate of the app, so it adds a few hundred KB.
+//! `readwyn-cli.exe`: runs `readwyn --cli ARGS` with the terminal of this program. `readwyn.exe` is
+//! a program of the desktop (`windows_subsystem = "windows"`): the command prompt does not wait for
+//! it and gives it no console.
 
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
@@ -26,20 +20,17 @@ fn main() {
     fail(&format!("cannot start {}: {error}", app.display()));
 }
 
-/// Runs `command` in place of this program, so that a signal to this program reaches it.
-/// Returns only if it does not start.
+/// In place of this program, so that a signal to this program reaches `command`.
 #[cfg(unix)]
 fn run(mut command: Command) -> std::io::Error {
     use std::os::unix::process::CommandExt;
     command.exec()
 }
 
-/// Runs `command` to its end, and exits with its exit status. Returns only if it does not
-/// start.
 #[cfg(windows)]
 fn run(mut command: Command) -> std::io::Error {
     let status = command.spawn().and_then(|mut child| {
-        // Without a job the command still does its work, so a failure does not stop it.
+        // Without a job the command still does its work.
         let _job = job::end_with_this_program(&child);
         child.wait()
     });

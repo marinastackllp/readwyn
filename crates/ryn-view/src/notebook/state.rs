@@ -168,8 +168,7 @@ impl HighlightSearch {
         }
     }
 
-    /// [`Self::apply_hits`] for a search that ran again by itself. A book without hits that
-    /// the user opened beside the hits stays.
+    /// A book without hits that the user opened beside the hits stays.
     pub fn apply_hits_again(
         &mut self,
         hits: Vec<HighlightHits>,
@@ -288,11 +287,8 @@ impl NotebookState {
         self.selects_asked.end_all();
     }
 
-    /// Shows the books with highlights that `asked` loaded. Gives the book that the front
-    /// end selects next: the current book, if it stays, else the first book. The current book
-    /// loads again, because its highlights can have changed. An empty list clears the book
-    /// and its detail. The reply of an earlier load changes nothing and gives `None`: after a
-    /// switch of the library, its books are books of the library before.
+    /// The current book loads again, because its highlights can have changed. After a switch of the
+    /// library, the reply of an earlier load has the books of the library before.
     pub fn apply_books(
         &mut self,
         asked: &NotebookBooksRequest,
@@ -485,9 +481,7 @@ impl NotebookState {
         }
     }
 
-    /// The selection `asked` did not load. The Notebook goes back to the book whose detail it
-    /// has, if the list still has it, and gives that detail: the front end builds its
-    /// highlights. `None` if nothing changes.
+    /// The Notebook goes back to the book whose detail it has. `None` if nothing changes.
     pub fn apply_select_failed(&mut self, asked: &NotebookSelect) -> Option<&BookDetail> {
         if !self.detail_is_current(asked) {
             return None;
@@ -500,7 +494,6 @@ impl NotebookState {
         Some(before)
     }
 
-    /// The detail of the book that the Notebook shows, if it loaded.
     pub fn shown_detail(&self) -> Option<&BookDetail> {
         self.detail
             .as_ref()
@@ -694,9 +687,8 @@ pub fn label_drawn(shown: &str) -> String {
         .collect()
 }
 
-/// The places of the labels of the footnotes of `context` in `lead` and in `rest`, with the
-/// highlight at `marked` of `lead`. `rest` has its start in the whole display text. A label
-/// whose place the context does not know, or whose place holds another text, has no place.
+/// `rest` has its start in the whole display text. A label whose place holds another text has no
+/// place.
 fn label_places(
     context: &ryn_api::AnnotationContext,
     marked: &std::ops::Range<usize>,

@@ -80,8 +80,6 @@ fn the_colour_filter_narrows_the_list_but_not_the_chips() {
     assert!(sections.unplaced.is_empty());
 }
 
-/// A search or a delete can leave no highlight of the chosen colour, and then its chip is
-/// gone too: every highlight that is left shows, as with "All".
 #[test]
 fn a_colour_without_highlights_filters_nothing() {
     let all = list();

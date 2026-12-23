@@ -1,9 +1,6 @@
-//! The link of a book of a library, with which `readwyn-cli book open` names a book to the app.
-
 use crate::{BookId, LibraryId};
 
-/// `readwyn://book/LIBRARY/ID`. The URL of the file cannot name the book: two libraries can
-/// have the same file.
+/// The link names the library, because two libraries can have the same file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookLink {
     pub library: LibraryId,

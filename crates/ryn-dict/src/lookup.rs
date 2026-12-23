@@ -197,8 +197,8 @@ pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
     words
 }
 
-/// The character of `paragraph` to look `word` up at. A match inside a longer word counts only
-/// if there is no other: a script without spaces, such as Chinese, has only such matches.
+/// A match inside a longer word counts only if there is no other: a script without spaces, such as
+/// Chinese, has only such matches.
 pub fn position_of(paragraph: &str, word: &str) -> Option<u32> {
     let (kept, chars): (Vec<usize>, Vec<char>) = paragraph
         .chars()

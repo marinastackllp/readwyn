@@ -17,9 +17,6 @@ pub struct NewBook {
     pub uid: String,
 }
 
-/// The metadata of a new book: the title, the authors (`dc:creator` with the role `aut`),
-/// the languages of the source books, each once, the series (`belongs-to-collection`
-/// with `collection-type` `series` and `group-position`), and the properties `rendition`.
 fn metadata(
     book: &NewBook,
     languages: &[String],

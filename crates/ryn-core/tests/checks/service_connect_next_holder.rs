@@ -1,6 +1,3 @@
-//! A connection of a reading service that waits for the browser while the process that holds
-//! the libraries changes: the command host stops after its idle time, or the app takes over.
-
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -14,7 +11,6 @@ use support::{Env, START};
 const GR: &str = "https://www.goodreads.com";
 const HOUR: i64 = 3_600_000;
 
-/// A home whose core started a connection to Goodreads.
 fn started() -> Env {
     let env = Env::new();
     for (method, path, token) in [
@@ -33,7 +29,6 @@ fn started() -> Env {
     env
 }
 
-/// The next holder of the libraries, `after` milliseconds after the start of the connection.
 fn next_holder(env: &mut Env, after: i64) {
     env.core = Env::core_with_clock(
         &env.paths,
@@ -64,7 +59,6 @@ fn the_next_holder_of_the_libraries_finishes_a_started_connection() {
     assert!(!connected(&env));
     env.core.finish_connect("goodreads").unwrap();
     assert!(connected(&env));
-    // The connection is finished once: a second finish asks Goodreads nothing.
     let requests = env.http.requests().len();
     env.core.finish_connect("goodreads").unwrap();
     assert_eq!(env.http.requests().len(), requests);

@@ -144,8 +144,7 @@ impl ViewState {
         kept
     }
 
-    /// The highlights that the screen shows. The Notebook shows no highlights of another book
-    /// than the one that its header names, for example while that book loads.
+    /// `None` while the Notebook loads another book than the one whose highlights it has.
     pub fn shown_highlights(&self) -> Option<&HighlightsDialog> {
         let dialog = self.book.highlights.as_ref()?;
         (self.screen != Screen::Notebook || self.notebook.book == Some(dialog.book))

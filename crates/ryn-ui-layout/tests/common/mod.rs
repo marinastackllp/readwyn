@@ -25,7 +25,6 @@ pub use windows::*;
 pub type Shared<T> = Arc<Mutex<Vec<T>>>;
 pub type SlowCall = Arc<Mutex<Option<BackgroundExecutor>>>;
 
-/// Runs the other tasks of the app to their end, if `call` is slow.
 fn wait_for_others(call: &SlowCall) {
     let executor = call.lock().unwrap().take();
     if let Some(executor) = executor {
@@ -193,7 +192,6 @@ pub struct Fake {
     pub stops: Arc<Mutex<usize>>,
     pub opens: Arc<Mutex<usize>>,
     pub closes: Arc<Mutex<usize>>,
-    /// The book of each `close_reader`.
     pub closed_books: Shared<BookId>,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
@@ -216,8 +214,7 @@ pub struct Fake {
     pub ejected: Arc<Mutex<Vec<std::path::PathBuf>>>,
     pub counts: Option<SyncCounts>,
     pub opening: Arc<Mutex<Option<ApiResult<FileOpening>>>>,
-    /// The answers of `open_file` by path, before `opening`. The second answer of a file is
-    /// `AlreadyOpen`, as in the core.
+    /// The second answer of a file is `AlreadyOpen`, as in the core.
     pub files: Arc<Mutex<HashMap<PathBuf, FileOpening>>>,
     pub add_answer: Arc<Mutex<Option<ApiResult<AddReport>>>>,
     pub added: Arc<Mutex<Vec<Added>>>,
@@ -243,21 +240,16 @@ pub struct Fake {
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
     pub stored_highlights: bool,
-    /// True: the list of the Notebook counts the annotations of `details`.
     pub counted_highlights: bool,
     pub made_highlights: Shared<PlacedHighlight>,
     pub deleted_highlights: Shared<String>,
     pub command_line_folders: Shared<PathBuf>,
     pub restore_fails: Arc<Mutex<bool>>,
     pub book_fails: Arc<Mutex<bool>>,
-    /// True: `search_highlights` fails, as it does while the other computer is away.
     pub search_fails: Arc<Mutex<bool>>,
-    /// The next `delete_highlight`, or the next `restore_highlight`, is slow: its reply comes
-    /// after each other task of this executor ([`wait_for_others`]).
     pub slow_delete: SlowCall,
     pub slow_restore: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
-    /// True: `list_books` fails.
     pub lists_fail: Arc<Mutex<bool>>,
     pub update_fails: Arc<Mutex<bool>>,
     pub page_failures: Arc<Mutex<HashMap<u32, u32>>>,
@@ -297,8 +289,6 @@ pub struct Fake {
     pub requests_answered: Shared<(String, bool, Level)>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
-    /// The order of the `list_books`, `facets`, `set_reading_position`, and `library_3d_books`
-    /// calls, by their names.
     pub call_order: Arc<Mutex<Vec<&'static str>>>,
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
     pub jobs: Shared<Job>,

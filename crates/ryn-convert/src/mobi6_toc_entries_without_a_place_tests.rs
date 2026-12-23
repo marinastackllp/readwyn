@@ -93,8 +93,6 @@ fn the_children_of_a_lost_entry_at_the_top_go_to_the_top() {
     assert_eq!(toc, ["Part One", "Chapter 1", "Chapter 2"]);
 }
 
-/// The labels of the table of contents of a book with the entries `ncx` and a contents page
-/// that links one chapter with the HTML `link`.
 fn contents_page(link: &str, ncx: Vec<NcxEntry>) -> Vec<String> {
     let page = |at: usize, chapter: usize| {
         format!(

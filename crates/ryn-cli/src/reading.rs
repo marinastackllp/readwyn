@@ -427,8 +427,6 @@ pub(crate) fn bookmark_add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     Ok(Output::Json(value))
 }
 
-/// Sends the changes that wait for the server of another computer. Only a change sends them: a
-/// read before it does not show them.
 fn send_waiting_changes(api: &dyn Backend) -> CliResult<()> {
     Ok(api.remove_words(&[])?)
 }

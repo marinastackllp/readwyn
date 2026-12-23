@@ -302,10 +302,8 @@ fn split_kind(e: &Element) -> html::Split {
 // Not UI text: a detail of the converter, for developers.
 const SIZE_SPLIT: &str = "\u{0}size-split";
 
-/// Marks block elements where a chapter that is too long is split. A chapter starts
-/// before a block element, which has a gap at its start, so the split adds no gap. A row
-/// of two or more cells stays whole: after a split, its later cells would start again at
-/// the first column.
+/// Split only before a block element: it has a gap at its start, so the split adds none. After a
+/// split in a row of two or more cells, its later cells would start again at the first column.
 fn mark_size_splits(nodes: &mut [Node]) {
     let mut count = 0usize;
     fn walk(nodes: &mut [Node], count: &mut usize, whole: bool) {

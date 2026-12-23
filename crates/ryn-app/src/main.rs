@@ -84,12 +84,7 @@ fn main() {
     ryn_ui::run(Arc::new(client), start_failure::fail);
 }
 
-/// Chooses the language of the app, the background server, and the command host before
-/// their first text.
-/// A language whose script has neither a Readwyn font nor a font of the system gives
-/// English. The background server takes the language at its own start: after "Restart now",
-/// the app starts in the new language at once, and the background server at its next start
-/// (a login, or Readwyn server off and on).
+/// Call it before the first text of the app, of the background server, and of the command host.
 fn choose_language(paths: &ryn_core::config::Paths) {
     let decision = ryn_core::languages::decide(paths, |language| {
         ryn_text::Script::of_language(language).is_none_or(|script| {

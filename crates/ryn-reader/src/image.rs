@@ -32,9 +32,7 @@ pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
-/// True if `bytes` are an image that the reader can show: a JPEG, PNG, GIF, WebP, BMP,
-/// or TIFF by its signature, or an SVG document ([`ryn_formats::svg::is_svg`]). Bytes of
-/// any other kind, for example zeros, are no image and do not go into the image folder.
+/// Bytes of another kind, for example zeros, must not go into the image folder.
 pub fn is_image(bytes: &[u8]) -> bool {
     is_picture(bytes) || ryn_formats::svg::is_svg(bytes)
 }

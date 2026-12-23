@@ -1,47 +1,3 @@
-//! The library export of Goodreads: the CSV file that "My Books › Import and export ›
-//! Export Library" gives (`goodreads_library_export.csv`). "Import from Goodreads" reads it.
-//!
-//! Each row is one book on a shelf of the account. [`read_export`] gives each row with a
-//! [`RemoteBook`], as the review list of the API gives a book, with the whole review: the API
-//! gives only its first 300 characters. The columns that the import reads:
-//!
-//! | Column | Field |
-//! |---|---|
-//! | `Book Id` | [`RemoteBook::remote_id`] |
-//! | `Title`, `Author`, `Additional Authors` | the title and the authors |
-//! | `ISBN13`, `ISBN` | [`RemoteBook::isbn13`]: the ISBN-13, else the ISBN |
-//! | `My Rating` | the rating in quarter stars; `0.0` is no rating |
-//! | `Exclusive Shelf`, `Bookshelves` | the status and the other shelves |
-//! | `My Review`, `Spoiler` | the review and its spoiler flag |
-//! | `Date Read` | the date read, `2025/03/04` |
-//!
-//! The other columns (the publisher, the pages, `Date Added`, `Read Count`, `Private
-//! Notes`, and others) are no part of the import.
-//!
-//! # Facts of the export
-//!
-//! The library export has these facts:
-//!
-//! - The file is CSV in UTF-8 with a header line. Each field can be in double quotes, and a
-//!   field in quotes can hold a comma, a quote (written twice), and a line break. The
-//!   import reads the columns of the table above.
-//! - `Book Id` is the id of the edition on Goodreads, as the API gives it.
-//! - An ISBN is a formula of a spreadsheet: `="9780441172719"`. A book without an ISBN has
-//!   `=""`.
-//! - `Title` ends with the series of the book: "Dune (Dune, #1)".
-//! - `My Rating` gives the rating with its fraction, as `precise_rating` of the API:
-//!   "3.75".
-//! - `Exclusive Shelf` names the exclusive shelf. `Bookshelves` lists the other shelves,
-//!   separated by ", ". It also lists an exclusive shelf other than "read".
-//! - `My Review` is the whole review. Each line break is `<br/>`. The other characters stay
-//!   as they are: `&`, `<3`, and `>20` are not escaped.
-//! - `Spoiler` is "true" for a review with spoilers, and empty for the others.
-//! - `Date Read` is a day ("2025/03/04"). It can be empty for a book on "read". `Read
-//!   Count` can be 0 for a book on "read": the import does not read `Read Count`.
-//! - The data export of Goodreads (the request for the personal data of an account) names
-//!   the books only by their titles, with no id and no ISBN. Two editions of one book have
-//!   the same title. So the import reads the library export, not the data export.
-
 use ryn_api::{Timestamp, details};
 use ryn_parse::csv::{self, CsvError, CsvLimits};
 use ryn_parse::markup;
@@ -62,16 +18,14 @@ const MAX_FIELDS: usize = 64;
 // not ui text: the column names of the export of Goodreads.
 pub const NEEDED_COLUMNS: [&str; 4] = ["Book Id", "Title", "Exclusive Shelf", "My Review"];
 
-/// The part of a cell of `My Review` that the API gives for sure: fewer than its 300
-/// characters, because the API can count white space and markup in another way.
+/// Fewer than the 300 characters of the API, which can count white space and markup in another way.
 const REVIEW_START: usize = 250;
 
-/// A row of the export.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportBook {
     pub book: RemoteBook,
-    /// The API gives only the start of the review: the fewest characters of the text of that
-    /// start, without white space.
+    /// `Some` if the API gives only the start of the review: the fewest characters of its text,
+    /// without white space.
     pub review_start: Option<usize>,
 }
 
@@ -237,7 +191,6 @@ fn review_text(cell: &str) -> Option<String> {
     (text.len() <= MAX_REVIEW && text.chars().any(|c| !c.is_whitespace())).then_some(text)
 }
 
-/// The length of the `<br>`, `<br/>`, or `<br />` at the start of `text`.
 fn line_break(text: &str) -> Option<usize> {
     ["<br />", "<br/>", "<br>"].into_iter().find_map(|tag| {
         text.get(..tag.len())
@@ -246,7 +199,7 @@ fn line_break(text: &str) -> Option<usize> {
     })
 }
 
-/// [`ExportBook::review_start`] of a cell of `My Review`. The API counts no line break.
+/// The API counts no line break.
 fn review_start(cell: &str) -> Option<usize> {
     let (mut at, mut count, mut end) = (0, 0, 0);
     while let Some(c) = cell[at..].chars().next() {
@@ -261,7 +214,6 @@ fn review_start(cell: &str) -> Option<usize> {
     if count < CUT_REVIEW {
         return None;
     }
-    // A tag that the end cuts is no text.
     let mut from = 0;
     while from < end
         && let Some(tag) = markup::next_tag(&cell[from..])

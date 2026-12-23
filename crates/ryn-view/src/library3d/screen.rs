@@ -53,15 +53,9 @@ pub enum PrepareStart {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrepareReply {
-    Make {
-        show: bool,
-    },
-    /// The read stopped while the book opened, or a later open replaced it: the front end
-    /// releases the book ([`crate::reader::place::discard`]).
+    Make { show: bool },
     Release,
-    Failed {
-        open: bool,
-    },
+    Failed { open: bool },
     Ignore,
 }
 

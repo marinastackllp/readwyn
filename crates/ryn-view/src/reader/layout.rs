@@ -2512,7 +2512,6 @@ fn shown_width(
         .sum()
 }
 
-/// The first column and the count of columns of each cell of `rows`, inside `MAX_COLUMNS`.
 /// A cell skips the columns that a cell of more rows above holds (`rowspan`).
 pub fn cell_columns(rows: &[Vec<Vec<TextBlock>>], style: &TableStyle) -> Vec<Vec<(usize, usize)>> {
     let span_of = |r: usize, c: usize| {

@@ -1202,19 +1202,15 @@ fn a_chapter_that_links_to_the_package_document_goes_into_a_new_book() {
     );
 }
 
-/// `text` in UTF-16LE with its byte order mark.
 fn utf16(text: &str) -> Vec<u8> {
     let units = text.encode_utf16().flat_map(u16::to_le_bytes);
     b"\xFF\xFE".iter().copied().chain(units).collect()
 }
 
-/// `text`, whose characters are all below U+0100, in ISO-8859-1.
 fn latin1(text: &str) -> Vec<u8> {
     text.chars().map(|c| u8::try_from(c).unwrap()).collect()
 }
 
-/// Two chapters, in ISO-8859-1 and in UTF-16, that say so, with an image of a name that is
-/// not clean and a style sheet in ISO-8859-1.
 fn book_in_other_encodings(title: &str, image: &str) -> Vec<u8> {
     let page = |encoding: &str| {
         format!(
@@ -1243,7 +1239,6 @@ fn book_in_other_encodings(title: &str, image: &str) -> Vec<u8> {
     )
 }
 
-/// Each chapter of the book `epub` is in UTF-8 and says so; its text stays.
 fn assert_chapters_in_utf8(epub: &[u8], chapters: &[&str]) {
     let files = files(epub);
     for name in chapters {
@@ -1297,7 +1292,6 @@ fn a_split_of_a_book_in_another_encoding_names_utf_8() {
 
 #[test]
 fn a_merge_that_changes_a_document_in_another_encoding_names_utf_8() {
-    // The image of the second book is the one of the first, so its references change.
     let merged = merge_two(
         book_in_other_encodings("Old", "a.png"),
         book_in_other_encodings("Older", "a.png"),
@@ -1307,7 +1301,6 @@ fn a_merge_that_changes_a_document_in_another_encoding_names_utf_8() {
     let css = text_of(&files(&merged), "book-2/OEBPS/a.css");
     assert!(css.starts_with("@charset \"utf-8\";"), "{css}");
     assert!(css.contains("content: \"é\""), "{css}");
-    // A document that nothing changes keeps its bytes.
     let first = files(&merged).remove("book-1/OEBPS/ch2.xhtml").unwrap();
     assert!(first.starts_with(b"\xFF\xFE"));
 }
@@ -1324,7 +1317,6 @@ fn a_merge_that_gives_a_file_a_clean_name_names_utf_8() {
     );
 }
 
-/// The EPUB `epub` with `to` for `from` in its file `name`.
 fn with(epub: &[u8], name: &str, from: &str, to: &str) -> Vec<u8> {
     let mut f = files(epub);
     let text = text_of(&f, name);
@@ -1333,8 +1325,6 @@ fn with(epub: &[u8], name: &str, from: &str, to: &str) -> Vec<u8> {
     zip_files(&f)
 }
 
-/// An EPUB 3 with the chapters `ch1.xhtml` and `ch2.xhtml`, and its contents page as the
-/// first page. The first chapter links to the contents page.
 fn book_with_contents_page(title: &str) -> Vec<u8> {
     let link = "<p><a href=\"nav.xhtml\">Contents</a></p>";
     epub3(
@@ -1352,7 +1342,6 @@ fn book_with_contents_page(title: &str) -> Vec<u8> {
     )
 }
 
-/// The start tag of each `itemref` of the package document `opf`, in order.
 fn itemrefs(opf: &str) -> Vec<&str> {
     let tags = opf.split("<itemref ").skip(1);
     tags.map(|t| t.split("/>").next().unwrap()).collect()
@@ -1389,7 +1378,6 @@ fn a_merge_reads_an_ncx_with_the_type_of_plain_xml_and_leaves_it_out() {
     assert!(!files(&merged).contains_key("book-1/OEBPS/toc.ncx"));
 }
 
-/// [`book_with_contents_page`] with these rendition properties.
 fn book_with_rendition(title: &str, properties: &[(&str, &str)]) -> Vec<u8> {
     let metas: String = properties
         .iter()
@@ -1449,7 +1437,6 @@ fn a_merge_of_fixed_books_is_fixed_and_its_new_cover_pages_are_not() {
     assert_eq!(
         itemrefs(&opf),
         [
-            // A cover page has no size of its own, which a page of a fixed layout needs.
             "idref=\"cover-page-1\" properties=\"rendition:layout-reflowable\"",
             &spread("b1-nav"),
             &spread("b1-c1"),
@@ -1489,7 +1476,6 @@ fn a_split_of_a_fixed_book_gives_fixed_books() {
     }
 }
 
-/// The label and the depth of each entry of the split sheet.
 fn sheet_of(epub: &[u8]) -> Vec<(String, u32)> {
     let entries = outline(epub).unwrap().entries;
     entries.into_iter().map(|e| (e.label, e.depth)).collect()
@@ -1499,8 +1485,6 @@ fn labels(entries: &[(&str, u32)]) -> Vec<(String, u32)> {
     entries.iter().map(|(l, d)| ((*l).into(), *d)).collect()
 }
 
-/// An omnibus whose contents group the chapters under headings without a link. The first
-/// chapter is a page of one image.
 fn book_with_headings() -> Vec<u8> {
     let ids = ["c1", "c2", "c3", "c4"];
     let manifest: String = ids
@@ -1542,7 +1526,6 @@ fn a_heading_of_the_contents_without_a_link_stays_in_the_split_sheet_and_the_new
     let one = [("Book One: The Harbour", 0), ("Front", 1), ("1", 1)];
     let two = [("Book Two", 0), ("1", 1), ("2", 1)];
     assert_eq!(sheet_of(&source), labels(&[one, two].concat()));
-    // A new book can start at the heading.
     let part = |entry| SplitPart {
         entry,
         book: new_book("Part", "urn:uuid:part"),
@@ -1557,7 +1540,6 @@ fn a_heading_of_the_contents_without_a_link_stays_in_the_split_sheet_and_the_new
 
 #[test]
 fn a_merge_keeps_a_heading_of_the_contents_without_a_link() {
-    // The merge leaves out the page of one image, the first page under the heading.
     let merged = merge_two(book_with_headings(), book("Second", "beta", PNG));
     let expected = [
         ("A Book", 0),

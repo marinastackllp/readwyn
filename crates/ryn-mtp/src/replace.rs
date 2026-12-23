@@ -25,16 +25,13 @@ fn join(folder: &str, name: &str) -> String {
 
 const OLD_SUFFIX: &str = ".ryn-old";
 const NEW_SUFFIX: &str = ".ryn-new";
-/// The number of digits of the hash in the name of that copy.
 const HASH_DIGITS: std::ops::RangeInclusive<usize> = 6..=16;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Part<'a> {
     Temporary,
     Old(&'a str),
-    /// The copy of the new file ([`new_name`]), with the first hexadecimal digits
-    /// ([`HASH_DIGITS`]) of the SHA-256 of its bytes: a copy whose bytes do not give them is
-    /// a part of the file.
+    /// A copy whose bytes do not give the digits of the hash in its name is a part of the file.
     New {
         name: &'a str,
         hash: &'a str,
@@ -45,9 +42,7 @@ fn short_hash(bytes: &[u8]) -> String {
     ryn_hash::sha256_hex(bytes)[..16].to_owned()
 }
 
-/// `.<name>.<pid>-<x>`: the temporary name of `name` without its `.tmp`, for a name with
-/// `rest` more bytes. [`recover`] needs the whole `name`, so a long one leaves room only for
-/// the shortest `<pid>-<x>`.
+/// [`recover`] needs the whole `name`, so a long one leaves room only for the shortest `<pid>-<x>`.
 fn unique_base(name: &str, rest: usize) -> String {
     let temporary = ryn_api::fs_temp::temporary_name(name);
     match temporary.strip_suffix(".tmp") {
@@ -60,8 +55,6 @@ pub(crate) fn kept_name(name: &str) -> String {
     format!("{}{OLD_SUFFIX}", unique_base(name, OLD_SUFFIX.len()))
 }
 
-/// The name of the copy of the new file `bytes` of `name`:
-/// `.<name>.<pid>-<x>.<hash>.ryn-new`. A long name leaves room only for the start of the hash.
 pub(crate) fn new_name(name: &str, bytes: &[u8]) -> String {
     let rest = 1 + NEW_SUFFIX.len();
     let base = unique_base(name, rest + HASH_DIGITS.end());

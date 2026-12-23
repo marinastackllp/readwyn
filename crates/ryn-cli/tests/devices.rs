@@ -166,7 +166,6 @@ fn a_name_of_two_e_readers_changes_neither_and_the_error_lists_their_keys() {
         .json();
 }
 
-/// The changes of `device sync`: each ID as the text that `--only` takes, and the change.
 fn changes(home: &Home) -> Vec<(String, Value)> {
     let preview = home.run(&["device", "sync"]).json();
     let rows = preview["preview"]["rows"].as_array().unwrap();
@@ -200,7 +199,6 @@ fn the_id_of_a_change_names_that_change_also_after_another_change_is_applied() {
     expected.retain(|change| *change != first.1 && *change != later.1);
     assert_eq!(left(&changes(&home)), expected);
 
-    // A change that is no longer the same has another ID.
     let old = changes(&home);
     let progress = old
         .iter()
@@ -252,7 +250,6 @@ fn a_book_that_is_not_on_the_e_reader_does_not_stop_the_removal_of_the_others() 
     assert_eq!(removed["failed"][0]["book"], ids[1]);
     assert!(removed["failed"][0]["reason"].is_string(), "{removed}");
 
-    // No file was deleted: the command fails, and its error names each book.
     let again = home.run(&remove);
     assert_eq!(again.code, 3, "{}", again.stdout);
     for id in &args {
