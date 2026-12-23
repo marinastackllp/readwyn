@@ -217,7 +217,7 @@ pub fn one_case(text: &str) -> Option<OneCase> {
         }
         if c.is_whitespace() {
             in_word = false;
-        } else if c.is_alphabetic() && !in_word {
+        } else if (c.is_uppercase() || c.is_lowercase()) && !in_word {
             words += 1;
             in_word = true;
         }

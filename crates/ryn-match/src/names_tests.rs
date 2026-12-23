@@ -170,3 +170,11 @@ fn an_accent_a_vowel_point_and_a_variation_selector_do_not_count_in_a_name() {
         assert_eq!(author_key(one), author_key(other), "{one} and {other}");
     }
 }
+
+#[test]
+fn an_acronym_beside_a_script_without_case_is_not_a_text_in_one_case() {
+    for text in ["SQL 必知必会", "NHK ラジオ", "DMK வரலாறு"] {
+        assert_eq!(one_case(text), None, "{text}");
+    }
+    assert_eq!(one_case("MIDDLEMARCH 必知"), Some(OneCase::Upper));
+}
