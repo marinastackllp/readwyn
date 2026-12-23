@@ -93,12 +93,15 @@ impl LibraryWindow {
     /// Stores what the close of a reader stores, then lists the library again, in one call:
     /// the list reads what the close wrote (`ryn_view::library::actions::refresh_after_close`).
     /// If the close stored a note, the highlights that the page or the Notebook loaded
-    /// meanwhile can be older: they load again.
+    /// meanwhile can be older: they load again. If the store of the note failed, the toast
+    /// says why.
     pub(crate) fn refresh_after_close(&mut self, close: BookClose, cx: &mut Context<Self>) {
-        let noted = close.note.is_some();
+        let note = close.note.clone();
         self.refresh_with(Some(close), cx, move |view, cx| {
-            if noted {
-                view.reload_annotations(cx);
+            let Some(note) = note else { return };
+            match note.failure() {
+                Some(why) => view.say(why, true, cx),
+                None => view.reload_annotations(cx),
             }
         });
     }
@@ -118,7 +121,7 @@ impl LibraryWindow {
                         ryn_view::reader::place::finish_close(backend, &close);
                         Ok(())
                     },
-                    |_, (), _| {},
+                    move |view, (), cx| then(view, cx),
                 );
             }
             cx.notify();

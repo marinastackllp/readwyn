@@ -65,6 +65,7 @@ mod reader_highlights;
 mod reader_jump_back;
 mod reader_listen_start;
 mod reader_look_up;
+mod reader_note_unsaved;
 mod reader_notes;
 mod reader_opened_file;
 mod reader_page;

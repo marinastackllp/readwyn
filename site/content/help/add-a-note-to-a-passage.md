@@ -26,4 +26,5 @@ Click the highlight on the page, then click "Add note" in its popover. You can a
 - Esc or a click outside the note field does what "Cancel" does.
 - A note that you add in the reader shows in the Notebook when you close the book.
 - To read, change, or remove a note later, see [Change or delete a highlight or a note](@/help/change-or-delete-a-highlight.md).
+- If Readwyn cannot save a note, for example because the other computer is offline, a message says why. Your text stays in the note field of that highlight until you quit Readwyn: open the field and save the note again. If the note changed in the meantime, for example in the Notebook, the field shows both texts.
 - Private reading saves no notes.
