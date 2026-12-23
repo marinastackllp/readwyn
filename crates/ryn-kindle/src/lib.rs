@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::{AnnotationKind, DeviceFeature, Timestamp, UnavailableFeature};
 use ryn_device::calibre::{CalibreEntry, CalibreIndex};
 use ryn_device::files::{Beside, FatFolders, FileFinder, Owner};
+use ryn_device::titles::NamedBook;
 use ryn_device::{DeviceAnnotation, DeviceBook, DeviceError, nfc};
 
 pub mod capture;
@@ -529,13 +530,18 @@ pub struct BookState {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Annotations {
     pub found: Vec<DeviceAnnotation>,
+    /// The paths of the books whose highlights are on the Kindle but do not read
+    /// ([`BookState::unread_highlights`]).
     pub unread: HashSet<String>,
+    /// The paths of the books with a clipping that can be of the book or of another one
+    /// ([`ryn_device::titles::ByTitle::shared`]).
+    pub unsure: HashSet<String>,
 }
 
 #[derive(Default)]
 struct Clipped {
     of_book: HashMap<String, Vec<clippings::Clipping>>,
-    shared: HashSet<String>,
+    unsure: HashSet<String>,
 }
 
 impl KindleDevice {
@@ -852,19 +858,27 @@ impl KindleDevice {
         // Every book takes part, so that the longest title wins: the clipping "Dune Messiah" goes
         // to the MOBI book of that title, not to the KFX book "Dune".
         let mut readable: HashSet<String> = HashSet::new();
-        let mut books: Vec<(String, Vec<String>)> = Vec::new();
+        let mut books: Vec<NamedBook> = Vec::new();
         for path in paths {
             let header = match self.header_with(path, finder) {
                 Err(error) if checked => return Err(error),
                 header => header.ok().flatten(),
             };
+            let entry = calibre_entry(calibre, path);
             let mut names = vec![file_title(path)];
-            names.extend(calibre_entry(calibre, path).map(|e| e.title.clone()));
+            names.extend(entry.map(|e| e.title.clone()));
+            let mut authors: Vec<String> =
+                entry.and_then(|e| e.authors.clone()).into_iter().collect();
             if let Some(header) = header {
                 names.extend(header.title);
+                authors.extend(header.authors);
                 readable.insert(path.clone());
             }
-            books.push((path.clone(), names));
+            books.push(NamedBook {
+                path: path.clone(),
+                names,
+                authors,
+            });
         }
         ryn_device::titles::join_titles_with_brackets(
             all.iter_mut().map(|c| (&mut c.title, &mut c.author)),
@@ -878,7 +892,7 @@ impl KindleDevice {
                 .filter(|(path, _)| !readable.contains(path))
                 .map(|(path, clips)| (path, clips.into_iter().cloned().collect()))
                 .collect(),
-            shared: by_title
+            unsure: by_title
                 .shared
                 .into_iter()
                 .filter(|path| !readable.contains(path))
@@ -967,6 +981,12 @@ impl KindleDevice {
         self.read_annotations_checked().unwrap_or_default().found
     }
 
+    /// As [`KindleDevice::read_annotations`], but a fault of the disk at a read of a file
+    /// of the Kindle is an error: a sync would take the highlights of the file as removed.
+    /// [`Annotations::unread`] names the books whose file reads from the disk but is
+    /// damaged or too large. The step walks the device and reads calibre's list once, and
+    /// finds the files of the books through one [`FileFinder`] and the files beside them
+    /// through one [`FatFolders`].
     pub fn read_annotations_checked(&self) -> Result<Annotations, KindleError> {
         let entries = self.calibre_books_checked()?;
         let paths = book_paths_checked(&self.mount)?;
@@ -980,12 +1000,15 @@ impl KindleDevice {
         for path in &paths {
             let state = self.book_state_checked_with(path, &mut finder, &folders)?;
             all.found.extend(state.annotations);
-            let mut unread = state.unread_highlights || clipped.shared.contains(path);
+            let mut unread = state.unread_highlights;
             if clippings_too_large {
                 unread |= self.header_with(path, &mut finder)?.is_none();
             }
             if unread {
                 all.unread.insert(path.clone());
+            }
+            if clipped.unsure.contains(path) {
+                all.unsure.insert(path.clone());
             }
             if let Some(clips) = clipped.of_book.get(path) {
                 let clips: Vec<&clippings::Clipping> = clips.iter().collect();

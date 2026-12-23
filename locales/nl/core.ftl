@@ -106,6 +106,7 @@ core-sync-words-left-out = De woorden van Mijn woorden op het apparaat kunnen ni
 core-sync-highlights-left-out = De markeringen op het apparaat kunnen niet worden gelezen, dus deze synchronisatie laat ze weg. De rest van de synchronisatie gaat door.
 core-sync-ratings-left-out = De beoordelingen op het apparaat kunnen niet worden gelezen, dus deze synchronisatie laat ze weg. De rest van de synchronisatie gaat door.
 core-sync-collections-left-out = De collecties op het apparaat kunnen niet worden gelezen, dus deze synchronisatie laat ze weg. De rest van de synchronisatie gaat door.
+core-sync-highlights-of-another-book = Sommige markeringen op het apparaat kunnen van dit boek of van een ander boek zijn, dus deze synchronisatie laat ze weg. De rest van de synchronisatie gaat door.
 core-sync-highlights-not-written = De markeringen op het apparaat kunnen niet veilig worden gewijzigd, dus deze synchronisatie laat de wijzigingen ervan weg. De rest van de synchronisatie gaat door.
 core-sync-ratings-not-written = De beoordelingen op het apparaat kunnen niet veilig worden gewijzigd, dus deze synchronisatie laat de wijzigingen ervan weg. De rest van de synchronisatie gaat door.
 core-sync-reading-not-written = De leesvoortgang op het apparaat kan niet veilig worden gewijzigd, dus deze synchronisatie laat de wijzigingen ervan weg. De rest van de synchronisatie gaat door.
@@ -136,6 +137,10 @@ core-sync-tolino-no-place = { $count ->
 core-sync-tolino-unknown-entries = { $count ->
     [one] 1 item van notes.txt heeft een indeling die { -brand-name } niet kent, dus deze synchronisatie laat het weg.
    *[other] { $count } items van notes.txt hebben een indeling die { -brand-name } niet kent, dus deze synchronisatie laat ze weg.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] 1 markering in notes.txt hoort bij een boek dat { -brand-name } niet op de Tolino vindt, dus deze synchronisatie laat haar weg.
+   *[other] { $count } markeringen in notes.txt horen bij boeken die { -brand-name } niet op de Tolino vindt, dus deze synchronisatie laat ze weg.
 }
 
 core-tolino-lacks-model = De opslag van een Tolino noemt het model niet.

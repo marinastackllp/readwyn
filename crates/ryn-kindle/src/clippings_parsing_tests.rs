@@ -84,8 +84,16 @@ fn mut_twelve_in_the_morning_is_midnight() {
 fn mut_two_books_with_the_same_name_get_no_clipping() {
     let clips = [clip(ClipKind::Highlight, (1, 1), "x")];
     let books = vec![
-        ("documents/Dune.kfx".to_owned(), vec!["Dune".to_owned()]),
-        ("documents/Dune 2.kfx".to_owned(), vec!["Dune".to_owned()]),
+        NamedBook {
+            path: "documents/Dune.kfx".to_owned(),
+            names: vec!["Dune".to_owned()],
+            authors: Vec::new(),
+        },
+        NamedBook {
+            path: "documents/Dune 2.kfx".to_owned(),
+            names: vec!["Dune".to_owned()],
+            authors: Vec::new(),
+        },
     ];
     let found = by_book(&clips, &books).found;
     assert!(found.is_empty(), "{found:?}");
@@ -97,11 +105,16 @@ fn mut_a_longer_name_before_a_shorter_one_still_wins() {
     messiah.title = "Dune Messiah".into();
     let clips = [messiah];
     let books = vec![
-        (
-            "documents/Dune Messiah.kfx".to_owned(),
-            vec!["Dune Messiah".to_owned()],
-        ),
-        ("documents/Dune.kfx".to_owned(), vec!["Dune".to_owned()]),
+        NamedBook {
+            path: "documents/Dune Messiah.kfx".to_owned(),
+            names: vec!["Dune Messiah".to_owned()],
+            authors: Vec::new(),
+        },
+        NamedBook {
+            path: "documents/Dune.kfx".to_owned(),
+            names: vec!["Dune".to_owned()],
+            authors: Vec::new(),
+        },
     ];
     let found = by_book(&clips, &books).found;
     assert_eq!(found.len(), 1, "{found:?}");

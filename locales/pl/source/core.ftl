@@ -106,6 +106,7 @@ core-sync-words-left-out = The words of My Words on the device cannot be read, s
 core-sync-highlights-left-out = The highlights on the device cannot be read, so this sync leaves them out. The rest of the sync goes on.
 core-sync-ratings-left-out = The ratings on the device cannot be read, so this sync leaves them out. The rest of the sync goes on.
 core-sync-collections-left-out = The collections on the device cannot be read, so this sync leaves them out. The rest of the sync goes on.
+core-sync-highlights-of-another-book = Some highlights on the device can be of this book or of another one, so this sync leaves them out. The rest of the sync goes on.
 core-sync-highlights-not-written = The highlights on the device cannot be changed safely, so this sync leaves out their changes. The rest of the sync goes on.
 core-sync-ratings-not-written = The ratings on the device cannot be changed safely, so this sync leaves out their changes. The rest of the sync goes on.
 core-sync-reading-not-written = The reading progress on the device cannot be changed safely, so this sync leaves out its changes. The rest of the sync goes on.
@@ -136,6 +137,10 @@ core-sync-tolino-no-place = { $count ->
 core-sync-tolino-unknown-entries = { $count ->
     [one] 1 entry of notes.txt has a form that { -brand-name } does not know, so this sync leaves it out.
    *[other] { $count } entries of notes.txt have a form that { -brand-name } does not know, so this sync leaves them out.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] 1 highlight in notes.txt is of a book that { -brand-name } does not find on the Tolino, so this sync leaves it out.
+   *[other] { $count } highlights in notes.txt are of books that { -brand-name } does not find on the Tolino, so this sync leaves them out.
 }
 
 core-tolino-lacks-model = The storage of a Tolino does not name its model.

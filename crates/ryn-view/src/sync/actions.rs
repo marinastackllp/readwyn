@@ -141,7 +141,7 @@ pub fn sync_from_device(
     let unread = &preview.unread_highlights;
     if only.map_or(!unread.is_empty(), |book| unread.contains(&book)) {
         return Err(ApiError::invalid(ryn_text::text!(
-            "book-sync-first-highlights-unread"
+            "book-sync-first-highlights-left-out"
         )));
     }
     let id = preview.id;

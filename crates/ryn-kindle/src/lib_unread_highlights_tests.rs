@@ -93,3 +93,31 @@ fn a_kfx_book_is_unread_if_the_clippings_are_too_large_and_not_for_its_krds_file
     set_length(&device, clippings::CLIPPINGS, MAX_CLIPPINGS_FILE + 1);
     assert_eq!(unread(&device), [KFX]);
 }
+
+/// The name of a KFX file can lack a part of the title, and calibre can spell the author in
+/// another way: such a clipping can be of the book, so a sync must not take it as deleted.
+#[test]
+fn a_kfx_book_is_unsure_if_a_clipping_that_can_be_of_it_does_not_go_to_it() {
+    let clipping = |title: &str| {
+        format!(
+            "{title}\r\n- Your Highlight on page 1 | Location 10-11 | Added on Monday, September 28, 2026 1:03:31 AM\r\n\r\nA highlight.\r\n==========\r\n"
+        )
+    };
+    let (_root, device) = device();
+    for (titles, expected) in [
+        (vec!["Emma (Jane Austen)"], vec![]),
+        (vec!["Persuasion (Jane Austen)"], vec![]),
+        (vec!["Emma Annotated (Jane Austen)"], vec![KFX]),
+        (
+            vec!["Emma (Jane Austen)", "Emma: A Life (Ann Other)"],
+            vec![KFX],
+        ),
+    ] {
+        let text: String = titles.iter().map(|title| clipping(title)).collect();
+        write(&device, clippings::CLIPPINGS, text.as_bytes());
+        let read = device.read_annotations_checked().unwrap();
+        let unsure: Vec<String> = read.unsure.into_iter().collect();
+        assert_eq!(unsure, expected, "{titles:?}");
+        assert_eq!(read.unread.len(), 0, "{titles:?}");
+    }
+}

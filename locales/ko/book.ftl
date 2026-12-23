@@ -278,7 +278,7 @@ book-send-again-sync-first = 먼저 동기화한 후 보내기
 book-send-again-now = 동기화하지 않고 보내기
 book-syncing-from-device = 기기에서 동기화하는 중
 book-sync-first-failed = 기기 → { -brand-name } 동기화가 완료되지 않아 { $device }은(는) 변경되지 않았습니다. { $reason }
-book-sync-first-highlights-unread = 기기의 일부 하이라이트 또는 메모를 읽을 수 없거나, 너무 길어 동기화할 수 없습니다. 이를 제외하고 계속하려면 동기화하지 않고 다시 시도하십시오.
+book-sync-first-highlights-left-out = 기기의 일부 하이라이트 또는 메모를 읽을 수 없거나, 너무 길어 동기화할 수 없거나, 다른 책의 것일 수 있습니다. 이를 제외하고 계속하려면 동기화하지 않고 다시 시도하십시오.
 
 book-send-progress-title = { $service }에 진행률을 보내겠습니까?
 book-send-progress-text = { -brand-name }은 “{ $title }”의 진행률 { $percent }%를 보냅니다. 마지막으로 보낸 진행률은 { $date }의 { $last }%입니다. { $service }은(는) 이 진행률을 피드에 게시합니다.

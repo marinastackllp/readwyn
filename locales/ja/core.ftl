@@ -105,6 +105,7 @@ core-sync-words-left-out = デバイス上の単語帳の単語を読み取れ�
 core-sync-highlights-left-out = デバイス上のハイライトを読み取れないため、この同期では除外します。同期のほかの部分は続行します。
 core-sync-ratings-left-out = デバイス上の評価を読み取れないため、この同期では除外します。同期のほかの部分は続行します。
 core-sync-collections-left-out = デバイス上のコレクションを読み取れないため、この同期では除外します。同期のほかの部分は続行します。
+core-sync-highlights-of-another-book = デバイス上の一部のハイライトは、この本のものか別の本のものか判別できないため、この同期では除外します。同期のほかの部分は続行します。
 core-sync-highlights-not-written = デバイス上のハイライトを安全に変更できないため、この同期ではその変更を除外します。同期のほかの部分は続行します。
 core-sync-ratings-not-written = デバイス上の評価を安全に変更できないため、この同期ではその変更を除外します。同期のほかの部分は続行します。
 core-sync-reading-not-written = デバイス上の読書の進捗を安全に変更できないため、この同期ではその変更を除外します。同期のほかの部分は続行します。
@@ -133,6 +134,9 @@ core-sync-tolino-no-place = { $count ->
 }
 core-sync-tolino-unknown-entries = { $count ->
    *[other] notes.txtの{ $count }件の項目は{ -brand-name }が認識できない形式のため、この同期では除外されます。
+}
+core-sync-tolino-no-book = { $count ->
+   *[other] notes.txtの{ $count }件のハイライトは、{ -brand-name }がTolinoで見つけられない本のものであるため、この同期では除外されます。
 }
 
 core-tolino-lacks-model = Tolinoのストレージには、モデル名が記録されていません。

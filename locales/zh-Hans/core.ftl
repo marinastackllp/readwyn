@@ -105,6 +105,7 @@ core-sync-words-left-out = 无法读取设备上我的生词中的词，因此�
 core-sync-highlights-left-out = 无法读取设备上的高亮，因此此次同步将其排除。同步的其余部分会继续进行。
 core-sync-ratings-left-out = 无法读取设备上的评分，因此此次同步将其排除。同步的其余部分会继续进行。
 core-sync-collections-left-out = 无法读取设备上的收藏夹，因此此次同步将其排除。同步的其余部分会继续进行。
+core-sync-highlights-of-another-book = 设备上的部分高亮可能属于这本书，也可能属于另一本书，因此此次同步将其排除。同步的其余部分会继续进行。
 core-sync-highlights-not-written = 无法安全地更改设备上的高亮，因此此次同步将排除对它们的更改。同步的其余部分会继续进行。
 core-sync-ratings-not-written = 无法安全地更改设备上的评分，因此此次同步将排除对它们的更改。同步的其余部分会继续进行。
 core-sync-reading-not-written = 无法安全地更改设备上的阅读进度，因此此次同步将排除对它的更改。同步的其余部分会继续进行。
@@ -133,6 +134,9 @@ core-sync-tolino-no-place = { $count ->
 }
 core-sync-tolino-unknown-entries = { $count ->
    *[other] notes.txt 中有 { $count } 个条目的格式是 { -brand-name } 无法识别的，因此此次同步将其排除。
+}
+core-sync-tolino-no-book = { $count ->
+   *[other] notes.txt 中有 { $count } 条高亮所属的书是 { -brand-name } 在 Tolino 上找不到的，因此此次同步将其排除。
 }
 
 core-tolino-lacks-model = Tolino 的存储空间不会标明其型号。

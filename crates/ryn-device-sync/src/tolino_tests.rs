@@ -61,3 +61,62 @@ fn a_book_whose_file_name_is_in_nfd_keeps_its_title_and_its_highlights() {
         )]
     );
 }
+
+/// calibre can show a title of its own for a book, and the device shows the title of the
+/// package.
+#[test]
+fn an_entry_names_the_title_of_the_package_of_a_book_that_calibre_renamed() {
+    let path = "Books/Herbert/One.epub";
+    let (root, tolino) = tolino(
+        &[(path, "Dune", "Frank Herbert")],
+        &[highlight(
+            "Dune (Herbert, Frank)",
+            "Fear is the mind-killer.",
+        )],
+    );
+    ryn_fixtures::kobo::write_calibre_device_files(
+        root.path(),
+        "main",
+        &[ryn_fixtures::kobo::CalibreDeviceEntry {
+            lpath: path.into(),
+            uuid: None,
+            application_id: None,
+            title: "The Desert Planet".into(),
+            authors: vec!["F. Herbert".into()],
+        }],
+    );
+    let state = read_state(&tolino).unwrap();
+    assert_eq!(state.books[0].title, "The Desert Planet");
+    assert_eq!(found(&state), [(path, "Fear is the mind-killer.")]);
+}
+
+/// The device writes the sort name of the author, which a publisher can write in another
+/// form or in another script than the name.
+#[test]
+fn an_author_in_another_form_or_script_is_no_other_author() {
+    let (_root, tolino) = tolino(
+        &[
+            ("Books/1.epub", "The Hobbit", "J.R.R. Tolkien"),
+            ("Books/2.epub", "こころ", "夏目漱石"),
+            ("Books/3.epub", "Идиот", "Фёдор Достоевский"),
+            ("Books/4.epub", "Der Fuchs", "Jo Nesbø"),
+        ],
+        &[
+            highlight("The Hobbit (Tolkien, J. R. R.; Lee, Alan)", "one"),
+            highlight("こころ (ナツメ, ソウセキ)", "two"),
+            highlight("Идиот (Dostoevskij, Fedor)", "three"),
+            highlight("Идиот (Акунин, Борис)", "of another author"),
+            highlight("Der Fuchs (Nesbo, Jo)", "four"),
+        ],
+    );
+    let state = read_state(&tolino).unwrap();
+    assert_eq!(
+        found(&state),
+        [
+            ("Books/1.epub", "one"),
+            ("Books/2.epub", "two"),
+            ("Books/3.epub", "three"),
+            ("Books/4.epub", "four"),
+        ]
+    );
+}

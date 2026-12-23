@@ -341,24 +341,43 @@ impl<'de> Visitor<'de> for FieldVisitor {
 }
 
 fn names_an_author(attribution: &str, authors: &[String]) -> bool {
-    let joined = normalize(attribution);
-    let words: Vec<String> = attribution
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .map(normalize)
-        .filter(|w| !w.is_empty())
-        .collect();
-    authors.iter().any(|author| {
-        let whole = normalize(author);
-        if whole.is_empty() {
-            return false;
-        }
-        joined.contains(&whole)
-            || author
+    let attribution = AuthorText::of(attribution);
+    authors
+        .iter()
+        .any(|author| attribution.names(&AuthorText::of(author)))
+}
+
+/// A text that names one author or more.
+pub(crate) struct AuthorText {
+    whole: String,
+    words: Vec<String>,
+}
+
+impl AuthorText {
+    pub(crate) fn of(text: &str) -> AuthorText {
+        AuthorText {
+            whole: normalize(text),
+            words: text
                 .split(|c: char| c.is_whitespace() || c == ',')
                 .map(normalize)
                 .filter(|w| !w.is_empty())
-                .all(|w| words.contains(&w))
-    })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.whole.is_empty()
+    }
+
+    /// True if this text names `author`: it holds the author with the spaces and the
+    /// punctuation left out (`J.R.R. Tolkien` for `J. R. R. Tolkien`, also among other
+    /// authors), or it has each word of the author in any order (`Austen, Jane` for
+    /// `Jane Austen`).
+    pub(crate) fn names(&self, author: &AuthorText) -> bool {
+        !author.is_empty()
+            && (self.whole.contains(&author.whole)
+                || author.words.iter().all(|w| self.words.contains(w)))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

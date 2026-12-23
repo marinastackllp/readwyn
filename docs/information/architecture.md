@@ -79,7 +79,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-core` | `ryn-add`, `ryn-api`, `ryn-assets`, `ryn-covers`, `ryn-details`, `ryn-device`, `ryn-device-sync`, `ryn-dict`, `ryn-formats`, `ryn-hash`, `ryn-health`, `ryn-host`, `ryn-http`, `ryn-importer`, `ryn-library-list`, `ryn-library3d`, `ryn-listening`, `ryn-metadata`, `ryn-mtp`, `ryn-omnibus`, `ryn-parse`, `ryn-platform`, `ryn-reader`, `ryn-reading`, `ryn-secrets`, `ryn-speech`, `ryn-spines`, `ryn-stats`, `ryn-store`, `ryn-sync`, `ryn-sync-services`, `ryn-text`, `ryn-tts`, `ryn-words` | `ryn-convert`, `ryn-fixtures`, `ryn-kindle`, `ryn-kobo`, `ryn-search`, `ryn-test-rules`, `ryn-view` |
 | `ryn-covers` | `ryn-api`, `ryn-formats`, `ryn-host`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
 | `ryn-details` | `ryn-api`, `ryn-covers`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-metadata`, `ryn-parse`, `ryn-speech`, `ryn-store`, `ryn-text`, `ryn-tts` | – |
-| `ryn-device` | `ryn-api`, `ryn-hash`, `ryn-parse` | `ryn-test-rules` |
+| `ryn-device` | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-search` | `ryn-test-rules` |
 | `ryn-device-sync` | `ryn-api`, `ryn-convert`, `ryn-covers`, `ryn-device`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-kindle`, `ryn-kobo`, `ryn-mtp`, `ryn-parse`, `ryn-reader`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
 | `ryn-dict` | `ryn-api`, `ryn-http`, `ryn-parse`, `ryn-search`, `ryn-text` | `ryn-test-rules` |
 | `ryn-fetch-linux-sysroot` | `ryn-hash`, `ryn-test-rules` | – |

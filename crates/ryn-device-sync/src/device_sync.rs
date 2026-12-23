@@ -537,7 +537,13 @@ struct DeviceState {
     notes: Vec<String>,
     write_notes: Vec<String>,
     unread_highlights: bool,
+    /// The keys of the books whose own highlights did not read (a Kindle keeps them in a file
+    /// beside each book, `ryn_kindle::Annotations::unread`), as `unread_highlights` for one
+    /// book.
     unread_books: HashSet<String>,
+    /// The keys of the books with a highlight that can be of the book or of another one
+    /// (`ryn_device::titles::ByTitle::shared`): the plan deletes none of their highlights.
+    unsure_books: HashSet<String>,
     /// They are on the device: the plan adds none of them to it, and takes none of them as deleted
     /// there.
     too_long: HashSet<String>,
@@ -611,6 +617,7 @@ impl DeviceState {
             write_notes,
             unread_highlights,
             unread_books: HashSet::new(),
+            unsure_books: HashSet::new(),
             too_long: over_limit.into_keys().collect(),
             books_too_long,
         }))
@@ -656,6 +663,7 @@ impl DeviceState {
             write_notes: Vec::new(),
             unread_highlights: false,
             unread_books: annotations.unread,
+            unsure_books: annotations.unsure,
             too_long: HashSet::new(),
             books_too_long: HashSet::new(),
         })
@@ -670,6 +678,9 @@ impl DeviceState {
                 count = state.unknown
             ));
         }
+        if state.no_book > 0 {
+            notes.push(text!("core-sync-tolino-no-book", count = state.no_book));
+        }
         Ok(DeviceState {
             books: state.books,
             calibre: state.calibre,
@@ -682,7 +693,8 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
-            unread_books: state.shared,
+            unread_books: HashSet::new(),
+            unsure_books: state.shared,
             too_long: HashSet::new(),
             books_too_long: HashSet::new(),
         })
@@ -799,6 +811,8 @@ struct BookPlanner<'a> {
     lacks: HashSet<DeviceFeature>,
     unread_highlights: bool,
     unread_books: &'a HashSet<String>,
+    /// `DeviceState::unsure_books`.
+    unsure_books: &'a HashSet<String>,
     too_long: &'a HashSet<String>,
     books_too_long: &'a HashSet<String>,
     books_unread: Vec<BookId>,
@@ -874,9 +888,10 @@ impl BookPlanner<'_> {
             reading: library_reading(state),
         };
         let unread_book = self.unread_books.contains(&device_key);
+        let unsure_book = self.unsure_books.contains(&device_key);
         let device = Side {
             highlights: device_highlights(on_device),
-            unread_highlights: self.unread_highlights || unread_book,
+            unread_highlights: self.unread_highlights || unread_book || unsure_book,
             reading: device_reading(device_book, self.direction == SyncDirection::ToDevice),
         };
         if device.unread_highlights || self.books_too_long.contains(&device_key) {
@@ -914,13 +929,17 @@ impl BookPlanner<'_> {
             }
             _ => true,
         });
-        if unread_book && !to_device {
+        if (unread_book || unsure_book) && !to_device {
             self.left_out.push(LeftOutRow {
                 kind: LeftOutKind::Book,
                 book: Some(book),
                 book_title: detail.row.title.clone(),
                 text: None,
-                reason: text!("core-sync-highlights-left-out").to_owned(),
+                reason: if unread_book {
+                    text!("core-sync-highlights-left-out").to_owned()
+                } else {
+                    text!("core-sync-highlights-of-another-book").to_owned()
+                },
                 device_path: Some(device_key.clone()),
             });
         }
@@ -2672,6 +2691,7 @@ fn build(
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
         unread_books: &state.unread_books,
+        unsure_books: &state.unsure_books,
         too_long: &state.too_long,
         books_too_long: &state.books_too_long,
         books_unread: Vec::new(),

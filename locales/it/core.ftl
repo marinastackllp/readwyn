@@ -107,6 +107,7 @@ core-sync-words-left-out = Impossibile leggere le parole dell’elenco Le mie pa
 core-sync-highlights-left-out = Impossibile leggere le evidenziazioni sul dispositivo, quindi questa sincronizzazione le esclude. Il resto della sincronizzazione continua.
 core-sync-ratings-left-out = Impossibile leggere le valutazioni sul dispositivo, quindi questa sincronizzazione le esclude. Il resto della sincronizzazione continua.
 core-sync-collections-left-out = Impossibile leggere le raccolte sul dispositivo, quindi questa sincronizzazione le esclude. Il resto della sincronizzazione continua.
+core-sync-highlights-of-another-book = Alcune evidenziazioni sul dispositivo possono essere di questo libro o di un altro, quindi questa sincronizzazione le esclude. Il resto della sincronizzazione continua.
 core-sync-highlights-not-written = Impossibile modificare in sicurezza le evidenziazioni sul dispositivo, quindi questa sincronizzazione ne esclude le modifiche. Il resto della sincronizzazione continua.
 core-sync-ratings-not-written = Impossibile modificare in sicurezza le valutazioni sul dispositivo, quindi questa sincronizzazione ne esclude le modifiche. Il resto della sincronizzazione continua.
 core-sync-reading-not-written = Impossibile modificare in sicurezza l’avanzamento della lettura sul dispositivo, quindi questa sincronizzazione ne esclude le modifiche. Il resto della sincronizzazione continua.
@@ -139,6 +140,11 @@ core-sync-tolino-unknown-entries = { $count ->
     [one] 1 voce di notes.txt ha una struttura che { -brand-name } non conosce, quindi questa sincronizzazione la esclude.
     [many] { $count } di voci di notes.txt hanno una struttura che { -brand-name } non conosce, quindi questa sincronizzazione le esclude.
    *[other] { $count } voci di notes.txt hanno una struttura che { -brand-name } non conosce, quindi questa sincronizzazione le esclude.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] 1 evidenziazione in notes.txt è di un libro che { -brand-name } non trova sul Tolino, quindi questa sincronizzazione la esclude.
+    [many] { $count } di evidenziazioni in notes.txt sono di libri che { -brand-name } non trova sul Tolino, quindi questa sincronizzazione le esclude.
+   *[other] { $count } evidenziazioni in notes.txt sono di libri che { -brand-name } non trova sul Tolino, quindi questa sincronizzazione le esclude.
 }
 
 core-tolino-lacks-model = Lo spazio di archiviazione di un Tolino non indica il suo modello.

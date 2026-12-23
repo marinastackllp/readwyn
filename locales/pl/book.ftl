@@ -287,7 +287,7 @@ book-send-again-sync-first = Najpierw zsynchronizuj, potem wyślij
 book-send-again-now = Wyślij bez synchronizacji
 book-syncing-from-device = Synchronizacja z urządzenia
 book-sync-first-failed = Synchronizacja w kierunku Urządzenie → { -brand-name } nie zakończyła się, więc urządzenie { $device } się nie zmieniło. { $reason }
-book-sync-first-highlights-unread = Nie można odczytać niektórych zakreśleń lub notatek na urządzeniu albo są one za długie do synchronizacji. Aby kontynuować bez nich, spróbuj ponownie bez synchronizacji.
+book-sync-first-highlights-left-out = Niektórych zakreśleń lub notatek na urządzeniu nie można odczytać, są one za długie do synchronizacji albo mogą pochodzić z innej książki. Aby kontynuować bez nich, spróbuj ponownie bez synchronizacji.
 
 book-send-progress-title = Wysłać postęp do usługi { $service }?
 book-send-progress-text = { -brand-name } wyśle { $percent }% dla książki „{ $title }”. Ostatnio wysłany postęp: { $last }%, { $date }. { $service } opublikuje to w Twoim kanale aktualności.

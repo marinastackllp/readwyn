@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use ryn_api::{AnnotationKind, Timestamp};
 use ryn_device::DeviceAnnotation;
-use ryn_device::titles::ByTitle;
+use ryn_device::titles::{ByTitle, NamedBook, TitleRule};
 use unicode_normalization::UnicodeNormalization;
 
 #[path = "clippings_words.rs"]
@@ -335,11 +335,16 @@ fn before_limit_mark(text: &str) -> &str {
 
 pub use ryn_device::titles::title_key;
 
-pub fn by_book<'a>(
-    clippings: &'a [Clipping],
-    books: &[(String, Vec<String>)],
-) -> ByTitle<'a, Clipping> {
-    ryn_device::titles::by_title(clippings, |clip| clip.title.as_str(), books)
+/// The clippings of each book. A clipping title goes to the book with the
+/// longest name that it names; if two books have that name, to none
+/// ([`ryn_device::titles::by_title`], [`ByTitle::shared`]).
+pub fn by_book<'a>(clippings: &'a [Clipping], books: &[NamedBook]) -> ByTitle<'a, Clipping> {
+    ryn_device::titles::by_title(
+        clippings,
+        |clip| (clip.title.as_str(), clip.author.as_deref()),
+        books,
+        TitleRule::Start,
+    )
 }
 
 pub fn author_name(author: &str) -> String {

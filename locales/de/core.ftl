@@ -106,6 +106,7 @@ core-sync-words-left-out = Die Wörter von „Meine Wörter“ auf dem Gerät k�
 core-sync-highlights-left-out = Die Markierungen auf dem Gerät können nicht gelesen werden, daher lässt diese Synchronisierung sie weg. Der Rest der Synchronisierung läuft weiter.
 core-sync-ratings-left-out = Die Bewertungen auf dem Gerät können nicht gelesen werden, daher lässt diese Synchronisierung sie weg. Der Rest der Synchronisierung läuft weiter.
 core-sync-collections-left-out = Die Sammlungen auf dem Gerät können nicht gelesen werden, daher lässt diese Synchronisierung sie weg. Der Rest der Synchronisierung läuft weiter.
+core-sync-highlights-of-another-book = Einige Markierungen auf dem Gerät können zu diesem oder zu einem anderen Buch gehören, daher lässt diese Synchronisierung sie weg. Der Rest der Synchronisierung läuft weiter.
 core-sync-highlights-not-written = Die Markierungen auf dem Gerät können nicht sicher geändert werden, daher lässt diese Synchronisierung ihre Änderungen weg. Der Rest der Synchronisierung läuft weiter.
 core-sync-ratings-not-written = Die Bewertungen auf dem Gerät können nicht sicher geändert werden, daher lässt diese Synchronisierung ihre Änderungen weg. Der Rest der Synchronisierung läuft weiter.
 core-sync-reading-not-written = Der Lesefortschritt auf dem Gerät kann nicht sicher geändert werden, daher lässt diese Synchronisierung seine Änderungen weg. Der Rest der Synchronisierung läuft weiter.
@@ -136,6 +137,10 @@ core-sync-tolino-no-place = { $count ->
 core-sync-tolino-unknown-entries = { $count ->
     [one] 1 Eintrag in notes.txt hat eine Form, die { -brand-name } nicht kennt, daher lässt diese Synchronisierung ihn aus.
    *[other] { $count } Einträge in notes.txt haben eine Form, die { -brand-name } nicht kennt, daher lässt diese Synchronisierung sie aus.
+}
+core-sync-tolino-no-book = { $count ->
+    [one] 1 Markierung in notes.txt gehört zu einem Buch, das { -brand-name } auf dem Tolino nicht findet, daher lässt diese Synchronisierung sie aus.
+   *[other] { $count } Markierungen in notes.txt gehören zu Büchern, die { -brand-name } auf dem Tolino nicht findet, daher lässt diese Synchronisierung sie aus.
 }
 
 core-tolino-lacks-model = Der Speicher eines Tolino nennt sein Modell nicht.

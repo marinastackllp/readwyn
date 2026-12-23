@@ -373,3 +373,31 @@ fn a_highlight_whose_text_is_in_the_book_twice_comes_without_a_place() {
     assert_eq!(detail.annotations.len(), 1, "{:?}", detail.annotations);
     assert_eq!(detail.annotations[0].anchor, None);
 }
+
+/// `notes.txt` keeps the entries of a removed book, and of a book of the shop, whose file is
+/// in no searched folder. Such a title can start with the title of a book on the device, or
+/// be the same title by another author.
+#[test]
+fn the_highlights_of_a_book_that_is_no_file_on_the_tolino_go_to_no_other_book() {
+    let env = Env::new();
+    let lib = env.imported();
+    without_shelves(&env, &lib);
+    let mount = tolino(&env);
+    env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert!(mount.join(DUNE_PATH).is_file());
+    let facts = "Highlight\u{a0}on page\u{a0}12: ";
+    let notes = [
+        entry("Dune (Herbert, Frank)", facts, "Of the book itself.", 1),
+        entry("Dune Messiah (Herbert, Frank)", facts, "Of a sequel.", 2),
+        entry("Dune: Tales (Else, Somebody)", facts, "Of other tales.", 3),
+        entry("Dune (Else, Somebody)", facts, "Of another Dune.", 4),
+    ];
+    fs::write(mount.join("notes.txt"), notes.concat()).unwrap();
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    assert_eq!(added_texts(&preview), ["Of the book itself."]);
+    let note = ryn_text::text!("core-sync-tolino-no-book", count = 3);
+    assert!(preview.notes.contains(&note), "{:?}", preview.notes);
+}

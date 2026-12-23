@@ -278,7 +278,7 @@ book-send-again-sync-first = 先に同期してから送信
 book-send-again-now = 同期せずに送信
 book-syncing-from-device = デバイスから同期中
 book-sync-first-failed = デバイス → { -brand-name }の同期が完了しなかったため、{ $device }は変更されていません。{ $reason }
-book-sync-first-highlights-unread = デバイス上のハイライトまたはメモの一部は、読み取れないか、長すぎて同期できません。それらを残さずに続けるには、同期せずにもう一度お試しください。
+book-sync-first-highlights-left-out = デバイス上のハイライトまたはメモの一部は、読み取れないか、長すぎて同期できないか、別の本のものである可能性があります。それらを残さずに続けるには、同期せずにもう一度お試しください。
 
 book-send-progress-title = { $service }に進捗を送信しますか？
 book-send-progress-text = { -brand-name }は「{ $title }」の進捗として{ $percent }%を送信します。前回送信した進捗は{ $date }の{ $last }%です。{ $service }はこれをフィードに投稿します。

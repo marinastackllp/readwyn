@@ -244,8 +244,10 @@ pub struct SyncPreview {
     pub left_out: Vec<LeftOutWord>,
     #[serde(default)]
     pub left_out_rows: Vec<LeftOutRow>,
-    /// The books with a highlight on the device that this sync cannot bring to the library. An
-    /// action that replaces or removes the copy on the device stops for these books.
+    /// The books with a highlight or a note on the device that this sync cannot bring to the
+    /// library: it does not read, can be of another book, or is too long.
+    /// `notes` and `left_out_rows` tell the user. An action that replaces or removes the
+    /// copy on the device after the sync stops for these books.
     #[serde(default)]
     pub unread_highlights: Vec<BookId>,
     /// A classic Kindle loads collections only at its next restart.
