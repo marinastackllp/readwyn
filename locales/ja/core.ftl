@@ -84,6 +84,8 @@ core-reader-failed = ファイルを読み込めません：このファイル�
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = この本にはすでに{ $format }ファイルがあります。
 core-no-book-file = { $title }には本のファイルがありません
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = この本には数えるテキストがありません。語数とページ数は元のままです。
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = この本はもうライブラリにありません。別の本を選択してください。
 core-page-too-large = ページが大きすぎて表示できません：{ $width }×{ $height }ピクセル。ページをめくって読み進めてください。

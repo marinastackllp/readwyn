@@ -204,6 +204,24 @@ fn count_words_keeps_a_page_count_that_is_not_an_estimate() {
     );
 }
 
+#[test]
+fn count_words_of_a_book_without_text_stores_no_count() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let mut scan = BookSpec::new("Scanned Letters", "A. Writer");
+    scan.chapters = vec![Vec::new(), Vec::new()];
+    let file = env.file("scan.pdf", &books::pdf(&scan));
+    let report = env.core.add_books(&lib, &[file]).unwrap();
+    assert_eq!(report.added.len(), 1, "{:?}", report.failed);
+    let counted = env.core.count_words(&lib, report.added[0]);
+    let book = env.core.book(&lib, report.added[0]).unwrap();
+    assert_eq!((book.word_count, book.page_count), (None, None));
+    assert_eq!(
+        counted.unwrap_err().message,
+        ryn_text::text!("core-no-text-to-count")
+    );
+}
+
 fn image_size(path: &std::path::Path) -> (u32, u32) {
     image::image_dimensions(path).unwrap()
 }

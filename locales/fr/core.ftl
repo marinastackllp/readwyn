@@ -84,6 +84,8 @@ core-reader-failed = impossible de lire le fichier : la lecture de ce fichier a
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = Le livre a déjà un fichier { $format }.
 core-no-book-file = « { $title } » n’a pas de fichier de livre
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = Le livre n’a pas de texte à compter. Son nombre de mots et son nombre de pages restent inchangés.
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = Le livre n’est plus dans la bibliothèque. Choisissez un autre livre.
 core-page-too-large = La page est trop grande pour être affichée : { $width } x { $height } pixels. Tournez la page pour continuer la lecture.

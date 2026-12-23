@@ -84,6 +84,8 @@ core-reader-failed = 파일을 읽을 수 없습니다: 파일 읽기 기능이 
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = 이 책에는 이미 { $format } 파일이 있습니다.
 core-no-book-file = { $title }에 책 파일이 없습니다
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = 이 책에는 셀 텍스트가 없습니다. 단어 수와 페이지 수는 그대로 유지됩니다.
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = 이 책은 더 이상 서재에 없습니다. 다른 책을 선택하십시오.
 core-page-too-large = 페이지가 너무 커서 표시할 수 없습니다: { $width } x { $height }픽셀. 페이지를 넘겨 계속 읽으십시오.

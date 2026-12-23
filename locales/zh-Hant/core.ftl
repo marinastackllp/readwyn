@@ -84,6 +84,8 @@ core-reader-failed = 無法讀取檔案：讀取程式無法處理這個檔案
 # The book has a file of this format: "The book has a PDF file already."
 core-format-already = 這本書已有 { $format } 檔案。
 core-no-book-file = 《{ $title }》沒有書籍檔案
+# The toast after "Count words" on a scanned PDF or a book of pictures only.
+core-no-text-to-count = 這本書沒有可計算的文字。它的字數和頁數維持不變。
 # A book that another window or another copy of the app removed while this one showed it.
 core-book-gone = 這本書已不在書庫中。請選擇其他書籍。
 core-page-too-large = 頁面太大，無法顯示：{ $width } x { $height } 像素。請翻頁繼續閱讀。
