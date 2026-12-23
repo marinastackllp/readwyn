@@ -158,3 +158,28 @@ fn the_lines_of_a_play_in_a_table_are_text_of_the_chapter() {
     assert_eq!(paragraph_words(&chapter), 20 * 11);
     assert!(paragraph_words(&chapter) >= MIN_CHAPTER_WORDS);
 }
+
+#[test]
+fn a_folder_images_that_is_already_in_the_output_folder_stays() {
+    let out = tempfile::tempdir().unwrap();
+    let picture = out.path().join("images").join("keep.png");
+    std::fs::create_dir_all(out.path().join("images")).unwrap();
+    std::fs::write(&picture, b"a picture of the developer").unwrap();
+    let result = run(&Options {
+        tools: out.path().join("tools"),
+        voice: "natural-heart".to_owned(),
+        books: Vec::new(),
+        words: 100,
+        chapter_words: 100,
+        pack: 28.0,
+        model: out.path().join("no-model"),
+        model_name: "small".to_owned(),
+        out: out.path().to_owned(),
+        reuse: None,
+    });
+    assert_eq!(result, Err("no text to read".to_owned()));
+    assert_eq!(
+        std::fs::read(&picture).ok().as_deref(),
+        Some(&b"a picture of the developer"[..])
+    );
+}

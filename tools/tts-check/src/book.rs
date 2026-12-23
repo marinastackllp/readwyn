@@ -346,7 +346,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let lang = catalog::primary(voice.tag);
     std::fs::create_dir_all(opts.out.join("audio"))
         .map_err(|e| format!("{}: {e}", opts.out.display()))?;
-    let images = opts.out.join("images");
+    let images = tempfile::tempdir().map_err(|e| format!("the folder of the pictures: {e}"))?;
     let mut units = Vec::new();
     for book in &opts.books {
         let found = book_units(
@@ -354,7 +354,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
             pack.engine.min_words(),
             opts.words,
             opts.chapter_words,
-            &images,
+            images.path(),
         )?;
         eprintln!(
             "{}: {} units, {} words",
@@ -367,7 +367,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
         );
         units.extend(found);
     }
-    let _ = std::fs::remove_dir_all(&images);
+    drop(images);
     if units.is_empty() {
         return Err("no text to read".into());
     }
