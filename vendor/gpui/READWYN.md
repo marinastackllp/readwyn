@@ -562,6 +562,15 @@ To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/g
 
 An input method of X11 commits a text, and GPUI puts it in the place of the selected text. `vendor/xim-ctext` gives an empty text for a commit that it cannot read, so GPUI 0.2.2 would delete the selected text and put nothing in its place. `xim_handle_commit` (`src/platform/linux/x11/client.rs`) ignores an empty commit. No test of GPUI covers it: it needs a window and an input method.
 
+## The change: a press ends a composition on Windows and macOS
+
+GPUI 0.2.2 ends the composition of an input method at a press of a mouse button on X11 and Wayland, but not on Windows and macOS. On Windows, the text after the press went to the place of the old composition. On macOS, only the input method decided if its composition ends. `end_composition` of each platform ends the composition before the app sees the press, and the composed text stays as normal text.
+
+- `src/platform/windows/events.rs`: it completes the composition with `ImmNotifyIME` and clears a waiting dead key.
+- `src/platform/mac/window.rs`: the input method gets the press first (`handleEvent:`). If the view still has marked text after that, `end_composition` unmarks the text and calls `discardMarkedText` of the input context. Without that call, the input method sends its whole composition again, and the text is in the field twice.
+
+No test of GPUI covers it: it needs a window and an input method. `crates/ryn-ui/src/input_composition_tests.rs` covers the text field of the app.
+
 ## The change: an image on the clipboard of Linux
 
 GPUI 0.2.2 wrote only the text of a clipboard item on Linux, also for an item of an image. "Copy image" of year in review puts a PNG on the clipboard (`docs/reading/stats.md`, "The image").

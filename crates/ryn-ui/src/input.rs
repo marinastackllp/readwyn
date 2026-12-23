@@ -69,6 +69,8 @@ actions!(
 #[path = "input_mark.rs"]
 mod mark;
 use mark::{Mark, mark_quads};
+#[path = "input_composition.rs"]
+mod composition;
 #[path = "input_undo.rs"]
 mod undo;
 
@@ -1031,7 +1033,10 @@ impl TextInput {
         }
     }
 
+    /// A press or Select All in this field: the other field gives its selection up, and a
+    /// composition ends, so the next edit acts on the new selection.
     fn claim_selection(&mut self, cx: &mut Context<Self>) {
+        self.end_composition();
         let this = cx.entity().downgrade();
         let previous = cx
             .try_global::<SelectionOwner>()
@@ -1041,15 +1046,6 @@ impl TextInput {
             let _ = previous.update(cx, |input, cx| input.clear_selection(cx));
         }
         cx.set_global(SelectionOwner(Some(this)));
-    }
-
-    fn clear_selection(&mut self, cx: &mut Context<Self>) {
-        self.is_selecting = false;
-        self.menu = None;
-        let at = self.cursor_offset();
-        self.selected_range = at..at;
-        self.selection_reversed = false;
-        cx.notify();
     }
 
     pub fn run_menu(&mut self, command: MenuCommand, window: &mut Window, cx: &mut Context<Self>) {
@@ -2103,6 +2099,10 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.palette = theme::active(cx);
         let focused = self.focus_handle.is_focused(window);
+        // The input method writes into the field with the focus only.
+        if !focused {
+            self.end_composition();
+        }
         // A field in a top bar keeps its presses: the bar does not move the window
         // (`crate::chrome::claim`).
         let field = crate::chrome::claim(div())

@@ -453,6 +453,34 @@ impl WindowsWindowInner {
         None
     }
 
+    /// Readwyn: a press ends the composition of the input method before the app sees the
+    /// press, as on X11 and Wayland. The composed text stays at its place. Without this, the
+    /// input method goes on with the old composition after the caret moved. The caller holds
+    /// no borrow of the state: `ImmNotifyIME` sends `WM_IME_COMPOSITION` with the result
+    /// before it returns.
+    fn end_composition(&self, handle: HWND) {
+        let is_composing = self
+            .with_input_handler(|input_handler| input_handler.marked_text_range())
+            .flatten()
+            .is_some();
+        if !is_composing {
+            return;
+        }
+        unsafe {
+            let ctx = ImmGetContext(handle);
+            if !ctx.is_invalid() {
+                // False if the input method composes nothing: the marked text is a dead key.
+                let _ = ImmNotifyIME(ctx, NI_COMPOSITIONSTR, CPS_COMPLETE, 0);
+                ImmReleaseContext(handle, ctx).ok().log_err();
+            }
+            // A dead key waits in the keyboard state for the next key. A space takes it out, so
+            // the next letter comes without the accent that stays in the text.
+            let mut buffer = [0; 8];
+            ToUnicode(VK_SPACE.0 as u32, 0, Some(&[0; 256]), &mut buffer, 0);
+        }
+        self.with_input_handler(|input_handler| input_handler.unmark_text());
+    }
+
     fn handle_mouse_down_msg(
         &self,
         handle: HWND,
@@ -460,6 +488,7 @@ impl WindowsWindowInner {
         lparam: LPARAM,
     ) -> Option<isize> {
         unsafe { SetCapture(handle) };
+        self.end_composition(handle);
         let mut lock = self.state.borrow_mut();
         let Some(mut func) = lock.callbacks.input.take() else {
             return Some(1);
@@ -972,6 +1001,7 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> Option<isize> {
+        self.end_composition(handle);
         let mut lock = self.state.borrow_mut();
         if let Some(mut func) = lock.callbacks.input.take() {
             let scale_factor = lock.scale_factor;

@@ -2037,6 +2037,7 @@ extern "C" fn handle_view_event(this: &Object, _: Sel, native_event: id) {
                     let input_context: id = msg_send![this, inputContext];
                     msg_send![input_context, handleEvent: native_event]
                 }
+                end_composition(this);
                 lock = window_state.as_ref().lock();
             }
             PlatformInput::MouseMove(
@@ -2464,6 +2465,25 @@ extern "C" fn set_marked_text(
 }
 extern "C" fn unmark_text(this: &Object, _: Sel) {
     with_input_handler(this, |input_handler| input_handler.unmark_text());
+}
+
+/// Readwyn: a press ends the composition of the input method before the app sees the press, as on
+/// X11, Wayland, and Windows. The composed text stays at its place. Without `discardMarkedText`,
+/// the input method goes on with the old composition and sends its whole text again to the new
+/// place of the caret. The caller does not hold the lock of the window state: the input method can
+/// call the view before `discardMarkedText` returns.
+fn end_composition(this: &Object) {
+    let is_composing = with_input_handler(this, |input_handler| input_handler.marked_text_range())
+        .flatten()
+        .is_some();
+    if !is_composing {
+        return;
+    }
+    with_input_handler(this, |input_handler| input_handler.unmark_text());
+    unsafe {
+        let input_context: id = msg_send![this, inputContext];
+        let _: () = msg_send![input_context, discardMarkedText];
+    }
 }
 
 extern "C" fn attributed_substring_for_proposed_range(
