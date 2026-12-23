@@ -333,3 +333,19 @@ fn a_term_without_its_end_tag_holds_no_definition() {
         assert!(term.contains("Term") && !term.contains("Meaning"), "{out}");
     }
 }
+
+#[test]
+fn a_block_in_a_pre_keeps_its_lines() {
+    let out = assert_same_text("<pre>x\n  y<div style=\"color: red\">a\n    b</div></pre>");
+    assert_eq!(
+        body(&out),
+        "<pre>x\n  y</pre><div style=\"white-space: pre-wrap; color: red\">a\n    b</div>"
+    );
+    let out = assert_same_text("<pre><ol><li>a</li><li>b\n  c</li></ol></pre>");
+    assert_eq!(
+        body(&out),
+        "<ol style=\"white-space: pre-wrap\"><li>a</li><li>b\n  c</li></ol>"
+    );
+    let out = assert_same_text("<pre><p style=\"white-space: normal\">a\n b</p></pre>");
+    assert!(out.contains("white-space: normal\">a"), "{out}");
+}

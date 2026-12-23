@@ -2332,7 +2332,13 @@ impl<'a> Builder<'a> {
         let collapses = matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{c}');
         if collapses {
             self.space_after_picture |= !has_text;
-            let white_space = self.top().white_space;
+            let top = self.top();
+            // CSS drops the white space between the parts of a table, whatever its
+            // `white-space`.
+            let white_space = match &*top.name {
+                "table" | "thead" | "tbody" | "tfoot" | "tr" | "colgroup" => WhiteSpace::Normal,
+                _ => top.white_space,
+            };
             if white_space != WhiteSpace::Normal && c == '\n' {
                 // Each line break shows, also the second of a blank line; a line break at
                 // the start of a block does not.

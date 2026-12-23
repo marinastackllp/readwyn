@@ -2213,6 +2213,29 @@ fn id_span(id: &str) -> Node {
     Node::Element(span)
 }
 
+/// The start of the `style` of a block that left its `pre` ([`keep_lines`]).
+// Not UI text: a declaration of CSS of the converted book.
+const KEEPS_LINES: &str = "white-space: pre-wrap";
+
+/// Keeps the line ends and the spaces of a block that leaves its `pre`. The declaration
+/// comes first, so a `white-space` of the book in the same `style` wins.
+fn keep_lines(e: &mut Element) {
+    if keeps_lines(e) {
+        return;
+    }
+    let style = match e.remove_attr("style") {
+        Some(style) => format!("{KEEPS_LINES}; {style}"),
+        None => KEEPS_LINES.to_owned(),
+    };
+    e.set_attr("style", style);
+}
+
+fn keeps_lines(e: &Element) -> bool {
+    e.name == "pre"
+        || e.attr("style")
+            .is_some_and(|style| style.starts_with(KEEPS_LINES))
+}
+
 /// Splits the phrasing element `e` around its flow children. Each copy of `e` takes one
 /// of `copies`. Without a copy, a run stays without the element.
 fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
@@ -2228,6 +2251,16 @@ fn split_around_flow(mut e: Element, copies: &mut Copies) -> Vec<Node> {
                 for (name, value) in &hiding {
                     c.set_attr(name, *value);
                 }
+            }
+        }
+    }
+    if e.name == "pre" {
+        for child in &mut e.children {
+            if let Node::Element(c) = child
+                && flow_only(&c.name)
+                && !matches!(c.name.as_str(), "pre" | "hr")
+            {
+                keep_lines(c);
             }
         }
     }
@@ -2841,7 +2874,7 @@ pub fn write_nodes(nodes: &[Node], out: &mut String, in_pre: bool) {
                     continue;
                 }
                 out.push('>');
-                let pre = pre || e.name == "pre";
+                let pre = pre || keeps_lines(e);
                 work.push(Step::Close(e, pre));
                 for child in e.children.iter().rev() {
                     work.push(Step::Node(child, pre));

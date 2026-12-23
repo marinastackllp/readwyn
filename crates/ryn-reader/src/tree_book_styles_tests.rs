@@ -207,6 +207,19 @@ fn white_space_pre_keeps_the_spaces_and_the_line_breaks() {
     assert_eq!(kept.concat(), " ".repeat(5));
 }
 
+#[test]
+fn the_white_space_between_the_cells_of_a_table_never_shows() {
+    let blocks = blocks(
+        "",
+        "<div style=\"white-space: pre-wrap\"><table>\n  <tr>\n    <td>a\n b</td>\n    <td>c</td>\n  </tr>\n  \
+         <tbody>\n  <tr><td>d</td></tr>\n  </tbody>\n</table></div>",
+    );
+    let [RenderBlock::Table { rows, .. }] = blocks.as_slice() else {
+        panic!("not one table: {blocks:?}");
+    };
+    assert_eq!(text(&rows[0][0][0]), "a| b");
+}
+
 /// Copy takes the characters of the book: code that is pasted must run. A no-break space
 /// of the book stays one.
 #[test]
