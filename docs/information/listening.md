@@ -76,7 +76,7 @@ Do not count these as new faults in a speech check.
   - `standard-chaowen`: "l" as "n", and "-n" mixed with "-ng"
 - `standard-harri` (Finnish) also cuts some long vowels short and changes the length of some consonants ("keskiyötä" sounds like "keskyötä").
 - For `standard-chaowen`, espeak-ng chooses the reading of a Chinese character that has two readings, and it sometimes chooses the wrong one ("似的", "著").
-- The Chinese voice cannot say a Latin letter ("N市"): the espeak-ng voice `cmn` has no Latin letters, and the model learned only pinyin. `chinese` in `crates/ryn-tts/src/phonemes.rs` makes wide letters narrow, but the letter is still lost or becomes a wrong syllable.
+- The Chinese voice cannot say a Latin letter ("N市"): the espeak-ng voice `cmn` has no Latin letters, and the model learned only pinyin. `chinese` in `crates/ryn-tts/src/phonemes.rs` makes wide letters narrow, but the letter is still lost.
 
 ## Voices and languages that are not in the catalog
 

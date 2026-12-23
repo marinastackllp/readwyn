@@ -222,6 +222,54 @@ pub fn symbols(codes: &str) -> String {
         .collect()
 }
 
+/// espeak-ng 1.52 spells these syllables in English.
+const UNKNOWN: [(&str, &str); 8] = [
+    ("S;jong55", "兄兇凶匈哅忷恟汹洶胷胸芎訩詾讻賯㐫"),
+    ("S;jong35", "熊赨雄䧺"),
+    ("S;jong51", "夐敻詗诇"),
+    ("tS;hjong55", "匔焪"),
+    (
+        "tS;hjong35",
+        "儝卭宆惸桏棾橩焭煢琼瓊睘瞏穷穹窮竆笻筇茕藑藭蛩赹跫輁邛銎㒌㧭㮪㷀㼇䅃䆳䊄䓖䛪䠻",
+    ),
+    ("tS;jong55", "冂冋坰埛扃蘏蘔駫"),
+    (
+        "tS;jong214",
+        "侰僒冏囧幜泂炯烱煚煛熲皛窘絅綗褧迥逈顈颎駉㓏㖥㢠㤯㷗㷡䌹䐃䢛",
+    ),
+    ("tS;jong51", "澃㑋"),
+];
+
+pub fn with_codes(clause: &str) -> String {
+    let mut out = String::with_capacity(clause.len());
+    for c in clause.chars() {
+        if let Some((code, _)) = UNKNOWN.iter().find(|(_, letters)| letters.contains(c)) {
+            // espeak-ng drops a code directly after a mark such as "《".
+            out.push_str(&format!(" [[{code}]]"));
+        } else if matches!(c, '儿' | '兒') {
+            // espeak-ng spells "花儿" and a "兒" alone in English, and a space does not part a word.
+            if !out.is_empty() {
+                out.push(',');
+            }
+            out.push('儿');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+pub fn mandarin(line: &str) -> String {
+    let mut parts = line.split('(');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        if let Some(codes) = part.strip_prefix("cmn)") {
+            out.push_str(codes);
+        }
+    }
+    out
+}
+
 const DIGITS: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 
 fn digit_words(digits: &[char]) -> String {

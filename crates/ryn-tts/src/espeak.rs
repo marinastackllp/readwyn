@@ -182,7 +182,11 @@ impl Espeak {
             text = text.replace("[[", "[");
         }
         for (clause, mark) in clauses(&text) {
-            let mut ipa = self.run(clause)?;
+            let mut ipa = if self.pinyin {
+                self.run(&crate::pinyin::with_codes(clause))?
+            } else {
+                self.run(clause)?
+            };
             if self.voice == "ru" {
                 ipa = crate::phonemes::russian_ipa(clause, &ipa);
             }
@@ -233,12 +237,11 @@ impl Espeak {
         let text = String::from_utf8_lossy(&output.stdout);
         Ok(text
             .lines()
-            .map(clean)
             .map(|line| {
                 if self.pinyin {
-                    crate::pinyin::symbols(&line)
+                    crate::pinyin::symbols(&crate::pinyin::mandarin(line))
                 } else {
-                    line
+                    clean(line)
                 }
             })
             .filter(|l| !l.is_empty())
