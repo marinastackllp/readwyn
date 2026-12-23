@@ -211,3 +211,43 @@ fn a_highlight_that_a_later_sync_places_with_a_new_note_shows_in_the_reader() {
     ];
     marks_the_words_of_the_epub(None, &later);
 }
+
+const FEAR: &str = "I must not fear. Fear is the mind-killer.";
+const KILLER: &str = "Fear is the mind-killer.";
+
+#[test]
+fn a_highlight_shortened_to_words_that_the_book_repeats_keeps_its_place() {
+    let red_rising = RedRising::new(&[
+        &[KILLER, "Break the chains."],
+        &["Hope is a dangerous thing.", FEAR, "It ends here."],
+    ]);
+    let first = ("Highlight", "30-31", FEAR);
+    red_rising.sync(&[first]);
+    let id = red_rising.highlight("I must").id;
+    assert_eq!(red_rising.marked(&id, 1).as_deref(), Some(FEAR));
+
+    red_rising.sync(&[first, ("Highlight", "30-31", KILLER)]);
+
+    let highlight = red_rising.highlight(KILLER);
+    assert_eq!(highlight.id, id);
+    assert_eq!(red_rising.marked(&id, 1).as_deref(), Some(KILLER));
+    let context = highlight.context.expect("the text around the highlight");
+    assert!(context.before.ends_with("I must not fear. "), "{context:?}");
+}
+
+/// The Kindle has another edition of the book, and its new words are not in the EPUB.
+#[test]
+fn a_highlight_with_new_words_that_the_book_does_not_have_loses_the_place_of_its_old_words() {
+    let red_rising = RedRising::new(&[&[KILLER, "Break the chains."]]);
+    let first = ("Highlight", "30-31", KILLER);
+    red_rising.sync(&[first]);
+    assert!(red_rising.highlight(KILLER).anchor.is_some());
+
+    let longer = "Fear is the mind-killer. It is the little death.";
+    red_rising.sync(&[first, ("Highlight", "30-31", longer)]);
+
+    let highlight = red_rising.highlight(KILLER);
+    assert_eq!(highlight.text, longer);
+    assert_eq!(highlight.context, None, "the text around the old words");
+    assert_eq!(highlight.anchor, None, "the place of the old words");
+}

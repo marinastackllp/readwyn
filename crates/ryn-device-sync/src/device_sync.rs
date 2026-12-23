@@ -33,6 +33,7 @@ use ryn_device::Membership;
 use ryn_device::files::{FatFolders, FileFinder};
 use ryn_device::plan::{self, Change, Progress, ReadState, Reading, Side};
 use ryn_device::{DeviceAnnotation, DeviceBook};
+use ryn_formats::BookText;
 use ryn_kobo::KoboDevice;
 use ryn_kobo::write::{BookChange, BookmarkChange, DeviceWrite, NewBookmark, NoteChange};
 use ryn_parse::clean::{clean_lines, clean_text, clean_value};
@@ -428,10 +429,18 @@ fn updated_event(
     let (chapter_index, chapter_progress) =
         AnchorPlace::chapter(place, current.chapter_index, current.chapter_progress);
     let placed = capture.is_some();
-    let capture = capture.unwrap_or(AnnotationCapture {
-        context: current.context.clone(),
-        anchor: current.anchor.clone(),
-        location: current.location.clone(),
+    let new_words = new_words(current, device);
+    let capture = capture.unwrap_or_else(|| {
+        if new_words {
+            // The stored capture is of the old words. Without one, a later sync looks for
+            // the place of the new words again.
+            return AnnotationCapture::default();
+        }
+        AnnotationCapture {
+            context: current.context.clone(),
+            anchor: current.anchor.clone(),
+            location: current.location.clone(),
+        }
     });
     Event::AnnotationSet {
         book,
@@ -443,7 +452,7 @@ fn updated_event(
         },
         // A clipping that the sync found in the EPUB has the text of the EPUB there, which
         // can differ from the stored text in its spaces.
-        text: if new_words(current, device) || (from_clippings(device) && placed) {
+        text: if new_words || (from_clippings(device) && placed) {
             device.text.clone()
         } else {
             current.text.clone()
@@ -1159,6 +1168,7 @@ impl BookPlanner<'_> {
                             device_book,
                             &wanted,
                             library_epub,
+                            (&by_id, &group),
                             &mut self.finder,
                         )?;
                         library_texts = texts;
@@ -1721,12 +1731,15 @@ impl BookPlanner<'_> {
 /// The captures of the highlights of one book on a Kindle: from the book's MOBI text, and
 /// for a highlight from `My Clippings.txt`, from its text in the library's EPUB. Such a
 /// highlight also gets its text as the library's EPUB has it, in the second map. The file of
-/// the book is found through `finder` (`BookPlanner::finder`).
+/// the book is found through `finder` (`BookPlanner::finder`). `stored` holds the highlights
+/// of the library by ID, and `group` the content hashes of the files of the book: a stored
+/// highlight with new words keeps its place ([`earlier_places`]).
 fn kindle_capture(
     kindle: &ryn_kindle::KindleDevice,
     device_book: &DeviceBook,
     wanted: &[&DeviceAnnotation],
     library_epub: Option<(&Path, &str)>,
+    (stored, group): (&HashMap<&str, &Annotation>, &[&str]),
     finder: &mut FileFinder,
 ) -> ApiResult<(
     HashMap<String, ryn_device::Capture>,
@@ -1735,7 +1748,7 @@ fn kindle_capture(
     // A fault of the disk of the Mac at the read of the library's EPUB stops the plan with
     // its message: a highlight never comes without its anchor.
     let library = match library_epub {
-        Some((path, hash)) => match ryn_formats::BookText::open(path) {
+        Some((path, hash)) => match BookText::open(path) {
             Ok(text) => Some((text, hash)),
             Err(ryn_formats::FormatError::Io(e)) => return Err(ryn_api::fault::io_error(path, &e)),
             Err(_) => None,
@@ -1751,7 +1764,9 @@ fn kindle_capture(
     let mut captures = HashMap::new();
     let mut texts = HashMap::new();
     if let (Some((library, hash)), false) = (library, clipped.is_empty()) {
-        for (id, (capture, text)) in ryn_kindle::capture::capture_by_text(library, hash, &clipped) {
+        let earlier = earlier_places(library, &clipped, stored, group);
+        let found = ryn_kindle::capture::capture_by_text_near(library, hash, &clipped, &earlier);
+        for (id, (capture, text)) in found {
             captures.insert(id.clone(), capture);
             texts.insert(id, text);
         }
@@ -1775,6 +1790,25 @@ fn kindle_capture(
     Ok((captures, texts))
 }
 
+/// The places in the library's EPUB of the stored words of the highlights `wanted`, by ID:
+/// the chapter and the range in its canonical text. A highlight that the library has without
+/// an anchor, or whose stored words are not at it, has none.
+fn earlier_places<'a>(
+    library: &BookText,
+    wanted: &[&'a DeviceAnnotation],
+    stored: &HashMap<&str, &'a Annotation>,
+    group: &[&str],
+) -> HashMap<&'a str, (&'a str, std::ops::Range<usize>)> {
+    let place = |a: &&'a DeviceAnnotation| {
+        let current = stored.get(a.id.as_str())?;
+        let anchor = current.anchor.as_ref()?;
+        let chapter = library.chapter(&anchor.chapter)?;
+        let placed = ryn_formats::place_in_group(chapter, group, anchor, &current.text);
+        Some((a.id.as_str(), (anchor.chapter.as_str(), placed.range()?)))
+    };
+    wanted.iter().filter_map(place).collect()
+}
+
 /// The captures of highlights from `notes.txt` of an Android Tolino, each with the
 /// highlight text as the library's EPUB has it. The entry has no place that the library can
 /// use: the page of the device depends on its font settings. So a highlight is found by its
@@ -1795,7 +1829,7 @@ fn tolino_capture(
     };
     // A fault of the disk of the Mac at the read of the library's EPUB stops the plan with
     // its message: a highlight never comes without its anchor because of a fault.
-    let library = match ryn_formats::BookText::open(path) {
+    let library = match BookText::open(path) {
         Ok(text) => text,
         Err(ryn_formats::FormatError::Io(e)) => return Err(ryn_api::fault::io_error(path, &e)),
         Err(_) => return Ok((HashMap::new(), HashMap::new())),
