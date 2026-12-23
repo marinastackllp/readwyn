@@ -298,7 +298,7 @@ settings-speak-the-natural-voices = głosy naturalne
 settings-ereaders-no-e-reader-has-synced = Żaden czytnik nie został jeszcze zsynchronizowany. Podłącz czytnik Kobo lub Kindle kablem USB, aby go zsynchronizować.
 # The line of "Your e-readers" while a device is connected that has not synced yet.
 settings-ereaders-connected-not-synced = Urządzenie { $name } jest podłączone. Pojawi się tutaj po pierwszej synchronizacji lub wysłaniu książki.
-settings-ereaders-connected = ● Połączono
+settings-ereaders-connected = Połączono
 settings-ereaders-rename = Zmień nazwę…
 settings-ereaders-forget = Zapomnij…
 settings-ereaders-your-e-readers = Twoje czytniki

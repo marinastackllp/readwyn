@@ -8,9 +8,16 @@ impl SyncCalls for Core {
     }
 
     fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
-        let device = self.device()?;
-        let options = self.options_of_mount(device.mount())?;
-        self.send_to_device_at(library, books, device.mount(), &options)
+        self.send_to_mounted_device(library, books, self.device_sync().first_ereader()?.mount())
+    }
+
+    fn send_to_mounted_device(
+        &self,
+        library: &LibraryId,
+        books: &[BookId],
+        device: &std::path::Path,
+    ) -> ApiResult<SendReport> {
+        self.send_to_device_at(library, books, device, &self.options_of_mount(device)?)
     }
 
     /// The connected e-readers, by mount point.
@@ -51,8 +58,46 @@ impl SyncCalls for Core {
     }
 
     fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents> {
-        let device = self.device()?;
-        self.device_books_at(library, device.mount())
+        self.device_books_at(library, self.device_sync().first_ereader()?.mount())
+    }
+
+    fn device_book_matches(
+        &self,
+        library: &LibraryId,
+        device: &str,
+        books: &[ryn_api::DeviceBookFacts],
+    ) -> ApiResult<Vec<bool>> {
+        self.device_sync().book_matches(library, device, books)
+    }
+
+    fn device_import_books(
+        &self,
+        library: &LibraryId,
+        device: &std::path::Path,
+    ) -> ApiResult<ryn_api::DeviceImportBooks> {
+        self.device_sync().import_books(device, &|key, books| {
+            self.device_book_matches(library, key, books)
+        })
+    }
+
+    fn device_import_looks(
+        &self,
+        device: &std::path::Path,
+        keys: &[String],
+    ) -> ApiResult<Vec<ryn_api::DeviceImportLook>> {
+        self.device_sync().import_looks_with_covers(device, keys)
+    }
+
+    fn import_device_books(
+        &self,
+        library: &LibraryId,
+        device: &std::path::Path,
+        keys: &[String],
+    ) -> ApiResult<ryn_api::DeviceImportReport> {
+        self.device_sync()
+            .import_as_job(library, device, keys, &|files| {
+                self.add_books(library, files)
+            })
     }
 
     fn device_options(&self) -> ApiResult<DeviceOptions> {

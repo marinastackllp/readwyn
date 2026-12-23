@@ -124,7 +124,8 @@ fn part(name: &str) -> Option<Part<'_>> {
 /// - Without a rename, or if the device refuses the first rename and still answers: a whole
 ///   copy of the new file goes up under a name with the hash of its bytes ([`new_name`]),
 ///   the old file goes, the new file goes up under its name, and then the copy goes. This
-///   order needs the space of two new files on the device.
+///   order needs the space of two new files on the device. If the delete of the old file
+///   fails, the copy goes only if the device still answers and still lists the old file.
 ///
 /// The old file goes only when the new file is whole on the device: under its name with a
 /// rename, in the copy without one.
@@ -213,7 +214,12 @@ fn by_copy(
     let copy = join(folder, &new_name(name, bytes));
     files.upload(&copy, bytes, modified)?;
     if old && let Err(e) = files.delete(path) {
-        let _ = files.delete(&copy);
+        // The copy goes only if the device still answers and still lists the old file. A
+        // device can delete the old file and answer after the time limit, or with a fault:
+        // then the copy is the only whole file, and the next list puts it in place.
+        if !e.ends_session() && matches!(files.entry(path), Ok(Some(_))) {
+            let _ = files.delete(&copy);
+        }
         return Err(e);
     }
     // From here on, the copy holds the new file: if a step fails, the next list puts the

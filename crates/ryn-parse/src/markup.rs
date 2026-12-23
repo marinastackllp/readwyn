@@ -1,5 +1,8 @@
 //! The markup of a description from outside (a book file, a metadata source): only the tags
-//! of plain formatting stay (`docs/security.md`, "Outbound connections").
+//! of plain formatting stay (`docs/security.md`, "Outbound connections"). [`next_tag`] is
+//! the rule of the texts that lose all their tags: which `<` opens a tag, and which is text.
+
+use std::ops::Range;
 
 /// The tags that [`plain_formatting`] keeps, without their attributes.
 const KEPT_TAGS: [&str; 6] = ["p", "br", "i", "b", "em", "strong"];
@@ -7,11 +10,40 @@ const KEPT_TAGS: [&str; 6] = ["p", "br", "i", "b", "em", "strong"];
 /// The elements whose content [`plain_formatting`] drops with them: their content is code.
 const DROPPED_CONTENT: [&str; 2] = ["script", "style"];
 
+/// The range of the first tag of `text`, from its `<` to the end of its `>`, or `None` if
+/// no tag is in `text`. A `<` opens a tag if a letter, `/` and a letter, `?` and a letter,
+/// or `!` follows, and if a `>` comes before the next `<` (after `!`, a comment can hold a
+/// `<`). Each other `<` is text, for example in "<3", "</3", "a < b", and "X<Y": a person
+/// writes it, and the words after it must stay.
+///
+/// A loop that goes on after each tag takes a time that is linear in the length of the
+/// text: each call scans the text to the end of its tag once.
+pub fn next_tag(text: &str) -> Option<Range<usize>> {
+    let mut from = 0;
+    while let Some(offset) = text[from..].find('<') {
+        let start = from + offset;
+        let inside = &text[start + 1..];
+        if inside.starts_with('!') {
+            // Without a ">" here, no later "<" opens a tag either.
+            return inside.find('>').map(|end| start..start + end + 2);
+        }
+        let name = inside.strip_prefix(['/', '?']).unwrap_or(inside);
+        if name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && let Some(end) = inside.find(['<', '>'])
+            && inside[end..].starts_with('>')
+        {
+            return Some(start..start + end + 2);
+        }
+        from = start + 1;
+    }
+    None
+}
+
 /// `text` with only the tags of plain formatting (`p`, `br`, `i`, `b`, `em`, `strong`),
 /// without their attributes. Every other tag goes, and the content of `script` and `style`
 /// goes too. So no element, attribute, link, or address of `text` stays: a script, an event
 /// attribute, a form, an image, a style sheet, or a link of another scheme. A `<` that opens
-/// no tag becomes `&lt;`.
+/// no tag becomes `&lt;`: the name of a tag starts with a letter, so "<3" is text.
 ///
 /// Each byte of the text is scanned a bounded number of times, so the time is linear in the
 /// length of the text.
@@ -32,7 +64,7 @@ pub fn plain_formatting(text: &str) -> String {
             .take_while(|c| c.is_ascii_alphanumeric())
             .collect::<String>()
             .to_ascii_lowercase();
-        if name.is_empty() {
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
             // A "<" that opens no tag is text. The search for its ">" does not run, so
             // a run of "<" does not scan the rest of the text once for each "<".
             if skip_until.is_none() {
@@ -130,3 +162,7 @@ pub fn cut_markup(html: &str, max: usize) -> String {
 #[cfg(test)]
 #[path = "markup_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "markup_bare_bracket_tests.rs"]
+mod bare_bracket_tests;

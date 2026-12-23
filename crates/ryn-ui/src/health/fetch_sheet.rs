@@ -95,6 +95,16 @@ impl LibraryWindow {
                 DetailsJob::Failed(message) => {
                     self.state.notices.error(message);
                     self.message_shown(cx);
+                    self.call_result(
+                        None,
+                        cx,
+                        move |backend| {
+                            ryn_view::health::actions::details_jobs_finished(backend, id)
+                        },
+                        move |view, reply, _| {
+                            view.state.fetch_details.apply_found_of_failed(reply, id)
+                        },
+                    );
                 }
                 DetailsJob::Finished => self.call(
                     None,
@@ -279,7 +289,7 @@ impl LibraryWindow {
                 headline: view::running_headline(job),
                 now: view::running_now(job),
                 percent: job.percent.into(),
-                note: view::running_note(),
+                note: view::running_note().into(),
                 stop: ("details-stop", ryn_text::text!("health-fetch-stop")),
             },
             self.state
@@ -407,6 +417,7 @@ impl LibraryWindow {
                     .child(
                         div()
                             .debug_selector(move || format!("details-cover-size {}", book.0))
+                            .tnum()
                             .px(px(5.))
                             .py(px(1.))
                             .rounded(px(4.))

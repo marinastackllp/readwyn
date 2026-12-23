@@ -20,7 +20,7 @@ use super::{
 use crate::assets::{Icon, icon};
 use crate::shared::{self, Change};
 use crate::theme::Theme;
-use crate::ui::{self, Kind, c};
+use crate::ui::{self, Kind, TextStyled, c};
 
 impl SettingsWindow {
     pub(super) fn render_library3d(&mut self, t: &Theme, cx: &mut Context<Self>) -> Rows {
@@ -124,7 +124,7 @@ impl SettingsWindow {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .child(div().child(text))
+                .child(div().tnum().child(text))
                 .child(remove(materials.kept, cx)),
             MaterialsLine::Progress(share, text) => div()
                 .flex()
@@ -181,7 +181,13 @@ impl SettingsWindow {
         }
     }
 
+    /// Stores a change of the settings of the 3D library. While they have not read, the
+    /// window reads them again instead (`SettingsState::library3d_read`).
     fn set_library3d(&mut self, settings: Library3dSettings, cx: &mut Context<Self>) {
+        if !self.state.library3d_read {
+            self.load_library3d(cx);
+            return;
+        }
         self.note_applied();
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);
@@ -268,7 +274,7 @@ impl SettingsWindow {
                     .child(
                         row_text()
                             .child(library.name.clone())
-                            .child(ui::sm(t).child(state::tier_line(&stored, books))),
+                            .child(ui::sm(t).tnum().child(state::tier_line(&stored, books))),
                     )
                     .child(anchor(button, menu, 32.)),
             );

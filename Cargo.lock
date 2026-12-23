@@ -7462,6 +7462,7 @@ dependencies = [
  "parking_lot",
  "ryn-api",
  "ryn-convert",
+ "ryn-covers",
  "ryn-device",
  "ryn-fixtures",
  "ryn-formats",
@@ -7582,6 +7583,7 @@ dependencies = [
  "ryn-server",
  "ryn-store",
  "ryn-text",
+ "tempfile",
 ]
 
 [[package]]
@@ -7649,6 +7651,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "ryn-api",
+ "ryn-device",
  "ryn-fixtures",
  "ryn-formats",
  "ryn-parse",
@@ -8356,6 +8359,7 @@ dependencies = [
  "hex",
  "rusqlite",
  "ryn-api",
+ "ryn-hash",
  "ryn-parse",
  "ryn-search",
  "ryn-store",

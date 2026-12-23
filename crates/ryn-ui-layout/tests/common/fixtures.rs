@@ -126,6 +126,24 @@ pub fn anchored(id: &str, start: u32, end: u32, colour: HighlightColor) -> Annot
     annotation
 }
 
+/// A comic with one page.
+pub fn one_page_comic() -> ComicBook {
+    ComicBook {
+        book: BookId(1),
+        title: "The Lantern Keeper #1".into(),
+        pages: vec![ComicPage {
+            name: "p01.jpg".into(),
+            width: 1000,
+            height: 1500,
+            spread: false,
+        }],
+        direction: ReadingDirection::LeftToRight,
+        position: None,
+        series: None,
+        bookmarks: Vec::new(),
+    }
+}
+
 /// Middlemarch with `annotations`, whose changes the backend stores.
 pub fn annotated_middlemarch(annotations: Vec<Annotation>) -> Fake {
     let mut book = detail(row(1, "Middlemarch", &["George Eliot"]));
@@ -501,6 +519,7 @@ pub fn preview(id: u64, direction: SyncDirection, rows: Vec<SyncRow>) -> SyncPre
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     }
 }
@@ -648,6 +667,7 @@ pub fn sync_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake
@@ -742,6 +762,7 @@ pub fn sync_fake_with_words() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake

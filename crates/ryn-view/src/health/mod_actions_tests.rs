@@ -57,6 +57,7 @@ fn job(id: u64, kind: JobKind, state: JobState) -> Job {
         message: None,
         warnings: Vec::new(),
         problem_books: 0,
+        device: None,
     }
 }
 
@@ -321,7 +322,7 @@ fn a_finished_job_of_another_run_changes_nothing() {
 }
 
 #[test]
-fn a_failed_run_ends_with_its_error_or_the_default_error() {
+fn a_failed_run_gives_its_error_or_the_default_error_and_waits_for_what_it_found() {
     let mut details = run(1);
     let mut failed = job(1, JobKind::FetchDetails, JobState::Failed);
     failed.message = Some("no network".into());
@@ -329,7 +330,7 @@ fn a_failed_run_ends_with_its_error_or_the_default_error() {
         details.job_finished(failed),
         DetailsJob::Failed("no network".into())
     );
-    assert_eq!(details, FetchDetails::default());
+    assert_eq!(details, run(1));
 
     let mut details = run(1);
     assert_eq!(

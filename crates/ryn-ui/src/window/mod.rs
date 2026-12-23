@@ -179,6 +179,7 @@ pub struct LibraryWindow {
     pub(crate) book: crate::book::screen::BookScreen,
     pub(crate) notebook: crate::notebook::screen::NotebookScreen,
     pub(crate) import: Option<crate::import::sheet::ImportSheet>,
+    pub(crate) device_import: Option<crate::import::device_sheet::DeviceImportSheet>,
     pub(crate) smart: Option<crate::smart::sheet::SmartSheet>,
     /// The first run or the introduction of Help, while it shows.
     pub intro: Option<crate::intro::IntroSheet>,
@@ -404,6 +405,7 @@ impl LibraryWindow {
             book: crate::book::screen::BookScreen::new(cx),
             notebook: crate::notebook::screen::NotebookScreen::new(cx),
             import: None,
+            device_import: None,
             smart: None,
             intro: None,
         };
@@ -415,7 +417,7 @@ impl LibraryWindow {
         view.load_crash_report(cx);
         view.load_languages(cx);
         view.reload_libraries(cx);
-        view.end_held_on_close(cx);
+        view.store_at_end(cx);
         view
     }
 
@@ -632,7 +634,7 @@ impl Render for LibraryWindow {
         self.tick_pulse(window);
         let top = TopLayers {
             drop_listeners: self.drop_listeners(cx),
-            drop: self.render_drop(t, f32::from(window.viewport_size().width)),
+            drop: self.render_drop(t, f32::from(window.viewport_size().width), cx),
             chrome: self.chrome,
         };
         self.follow_frame(window, cx);
@@ -640,13 +642,15 @@ impl Render for LibraryWindow {
             if std::mem::take(&mut self.focus.focus_reader) {
                 window.focus(&comic.focus_handle(cx));
             }
+            let focus = comic.read(cx).root_focus();
             let root = div().relative().size_full().child(comic);
-            return self.over_book(root, t, window, top, cx);
+            return self.over_book(root, &focus, t, window, top, cx);
         }
         if let Some(reader) = self.reader.clone() {
             if std::mem::take(&mut self.focus.focus_reader) {
                 window.focus(&reader.focus_handle(cx));
             }
+            let focus = reader.focus_handle(cx);
             // Ctrl+E in the reader closes the book and opens Edit details on its page.
             let root = div()
                 .relative()
@@ -658,7 +662,7 @@ impl Render for LibraryWindow {
                     },
                 ))
                 .child(reader);
-            return self.over_book(root, t, window, top, cx);
+            return self.over_book(root, &focus, t, window, top, cx);
         }
         #[cfg(target_os = "macos")]
         if self.library3d.is_none() && std::mem::take(&mut self.library3d_host.encoder) {
@@ -670,6 +674,7 @@ impl Render for LibraryWindow {
             // The 3D library fills the window; the window controls stay where they are.
             self.library3d_host.encoder = true;
             let toast = self.render_toast(t, window, cx);
+            let quit_alert = self.render_quit_alert(t, cx);
             return div()
                 .relative()
                 .size_full()
@@ -679,12 +684,20 @@ impl Render for LibraryWindow {
                     }
                 })
                 .child(view)
+                .children(quit_alert)
                 .children(toast)
                 .children(top.edges(t))
                 .into_any_element();
         }
         if self.state.stats.story.is_some() {
-            return self.render_story(t, window, cx);
+            // The alert is beside the story, not in it: the keys of the story turn its cards.
+            return div()
+                .relative()
+                .size_full()
+                .child(self.render_story(t, window, cx))
+                .children(self.render_quit_alert(t, cx))
+                .children(top.edges(t))
+                .into_any_element();
         }
         self.render_desk(t, window, top, cx)
     }
@@ -716,6 +729,8 @@ struct Sheets {
     remove_selection: Option<AnyElement>,
     book_alert: Option<AnyElement>,
     audiobook_alert: Option<AnyElement>,
+    /// "Discard N changes?" of the sheet of one book or of many books.
+    discard: Option<AnyElement>,
     quit_alert: Option<AnyElement>,
     audiobook_voice: Option<AnyElement>,
     smart: Option<AnyElement>,
@@ -776,10 +791,13 @@ impl LibraryWindow {
     }
 
     /// The comic or the book of the reader, with the review of the file that the reader
-    /// shows and the top layers.
+    /// shows, the alert of a quit, and the top layers. `focus` is the focus of the book: in
+    /// each frame the book takes the focus back from an element outside it, so the alert
+    /// counts as a part of it.
     fn over_book(
         &mut self,
         root: Div,
+        focus: &FocusHandle,
         t: &Theme,
         window: &mut Window,
         top: TopLayers,
@@ -787,9 +805,24 @@ impl LibraryWindow {
     ) -> AnyElement {
         // The review of the file that the reader shows.
         let review = self.render_add_review(t, window, cx);
+        let quit_alert = self.render_quit_alert(t, cx).map(|alert| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .track_focus(focus)
+                .child(alert)
+        });
+        // "Stop and Quit" waits for the import: its busy line shows also over a book.
+        let toast = (self.state.quit.stopping)
+            .then(|| self.render_toast(t, window, cx))
+            .flatten();
         let edges = top.edges(t);
         self.on_file_drag(root, cx)
             .children(review)
+            .children(quit_alert)
+            .children(toast)
             .child(top.drop_listeners)
             .children(top.drop)
             .children(edges)
@@ -809,10 +842,15 @@ impl LibraryWindow {
             remove_selection: self.render_remove_selection(t, cx),
             book_alert: self.render_book_alert(t, window, cx),
             audiobook_alert: self.render_audiobook_alert(t, cx),
+            discard: self
+                .render_discard(t, cx)
+                .or_else(|| self.render_many_discard(t, cx)),
             quit_alert: self.render_quit_alert(t, cx),
             audiobook_voice: self.render_audiobook_voice(t, window, cx),
             smart: self.render_smart_sheet(t, window, cx),
-            import: self.render_import(t, window, cx),
+            import: self
+                .render_import(t, window, cx)
+                .or_else(|| self.render_device_import(t, window, cx)),
             covers_review: self.render_covers_review(t, window, cx),
             details_review: self.render_details_review(t, window, cx),
             health_sheet: self.render_health_sheet(t, window, cx),
@@ -911,6 +949,7 @@ impl LibraryWindow {
             .children(library_menu)
             .children(top.drop)
             .children(sheets.intro)
+            .children(sheets.discard)
             .children(sheets.quit_alert)
             .children(toast)
             .child(self.render_screen_status())
@@ -963,8 +1002,9 @@ impl LibraryWindow {
                     }
                 }),
             )
-            // Quit asks first while an import runs in the app (`window::quit`). The app
-            // quits in `crate::quit` only for a Quit outside this window.
+            // Quit asks first while an import runs in the app, or while "Edit details" has
+            // unsaved changes (`window::quit`). A Quit over a view without these actions (a
+            // book, a comic, the 3D library, the story) goes to `crate::quit_may_go_on`.
             .on_action(
                 cx.listener(|this, _: &crate::Quit, window, cx| this.request_quit(window, cx)),
             )
@@ -1107,7 +1147,7 @@ impl LibraryWindow {
     }
 
     /// File › Close (⌘W): the book that is open, or else the window. The close of the
-    /// window asks first while an import runs in the app (`Self::request_close`).
+    /// window can ask first (`Self::request_close`).
     fn close_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(reader) = self.reader.clone() {
             reader.update(cx, |reader, cx| reader.close(cx));

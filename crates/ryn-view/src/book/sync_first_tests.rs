@@ -230,7 +230,17 @@ impl PartialBackend for Kobo {
         Ok(ryn_api::SyncReport::default())
     }
 
-    fn send_to_device(&self, _: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
+    fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
+        Ok(vec![clara()])
+    }
+
+    fn send_to_mounted_device(
+        &self,
+        _: &LibraryId,
+        books: &[BookId],
+        device: &Path,
+    ) -> ApiResult<SendReport> {
+        assert_eq!(device, Path::new(MOUNT));
         self.calls.lock().push(format!("send {books:?}"));
         Ok(SendReport::default())
     }
@@ -317,6 +327,7 @@ fn preview() -> ApiResult<SyncPreview> {
         notes: Vec::new(),
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     })
 }

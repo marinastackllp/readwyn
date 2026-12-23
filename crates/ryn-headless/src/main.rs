@@ -9,7 +9,8 @@
 //! apps" while the app shows another device.
 //! - At its first start (no `server.json`), it listens on every network
 //!   (`ListenAddress::AllNetworks`) on port 7313, because the server is for the other
-//!   devices. At each start it sets `enabled: true`.
+//!   devices. At each start it sets `enabled: true`. A `server.json` that does not read or
+//!   parse stays as it is: sharing is off, and `run` and `status` print the message.
 //! - It keeps its secrets (the tokens of the reading services and its key,
 //!   `server-identity`) in `secrets.json` in the app folder, mode `0600` (`FileSecrets`),
 //!   because a machine without a display has no Secret Service.
@@ -52,7 +53,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::*;
-use ryn_api::{ApiError, ApiResult, Level, ListenAddress};
+use ryn_api::{ApiError, ApiResult, Level, ListenAddress, ServerStatus};
 use ryn_client::Identity;
 use ryn_core::config::Paths;
 use ryn_core::{Core, FileSecrets};
@@ -99,21 +100,45 @@ fn core(home: &Path) -> Arc<Core> {
     }
 }
 
-/// Runs the server until a service manager stops it. The server is for the other
-/// devices: it always listens, and at its first start it listens on every network.
-fn serve(home: &Path) -> ! {
-    let core = core(home);
-    let app_support = core.paths().app_support.clone();
-    let mut config = if ServerConfig::file(&app_support).exists() {
-        ServerConfig::load(&app_support)
-    } else {
+/// Writes `enabled: true` to `server.json`. At the first start (no file), the server
+/// listens on every network. A file that does not read or parse stays as it is
+/// ([`ServerConfig::read`]): `Server::with_lock` reads it again, runs with sharing off, and
+/// gives its message in the status.
+fn turn_on(app_support: &Path) -> ApiResult<()> {
+    let missing = matches!(ServerConfig::file(app_support).try_exists(), Ok(false));
+    let mut config = if missing {
         ServerConfig {
             listen: ListenAddress::AllNetworks,
             ..ServerConfig::default()
         }
+    } else {
+        match ServerConfig::read(app_support) {
+            Ok(config) => config,
+            Err(_) => return Ok(()),
+        }
     };
     config.enabled = true;
-    if let Err(error) = config.save(&app_support) {
+    config.save(app_support)
+}
+
+/// One line for each network whose address another device can enter
+/// (`ServerStatus::addresses`): "Ethernet · 192.168.1.20:7313".
+fn network_lines(status: &ServerStatus) -> Vec<String> {
+    status
+        .networks
+        .iter()
+        .map(|network| (network, format!("{}:{}", network.ip, status.port)))
+        .filter(|(_, address)| status.addresses.contains(address))
+        .map(|(network, address)| format!("{} · {address}", network.name))
+        .collect()
+}
+
+/// Runs the server until a service manager stops it. The server is for the other
+/// devices: each start turns it on ([`turn_on`]).
+fn serve(home: &Path) -> ! {
+    let core = core(home);
+    let app_support = core.paths().app_support.clone();
+    if let Err(error) = turn_on(&app_support) {
         fail(&error.message);
     }
     // Another process can hold the libraries for a moment. The command host of
@@ -168,8 +193,8 @@ fn serve(home: &Path) -> ! {
         env!("CARGO_PKG_VERSION"),
         status.summary()
     );
-    for network in &status.networks {
-        println!("  {} · {}:{}", network.name, network.ip, status.port);
+    for line in network_lines(&status) {
+        println!("  {line}");
     }
     if let Some(error) = &status.listen_error {
         eprintln!("ryn-server: {error}");
@@ -211,8 +236,8 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
         "status" => {
             let status = server.server_status()?;
             println!("{}", status.summary());
-            for network in &status.networks {
-                println!("{} · {}:{}", network.name, network.ip, status.port);
+            for line in network_lines(&status) {
+                println!("{line}");
             }
             if let Some(error) = &status.listen_error {
                 println!("{error}");
@@ -277,3 +302,7 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "start_keeps_settings_that_do_not_read_tests.rs"]
+mod start_keeps_settings_that_do_not_read_tests;

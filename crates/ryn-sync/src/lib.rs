@@ -240,6 +240,7 @@ pub trait SyncService: Send + Sync {
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
     /// The identifier scheme that holds this service's book id in the library ("goodreads").
+    /// It is the [`SyncService::id`]: the library finds the book of a base by it.
     fn identifier_scheme(&self) -> &'static str;
     /// Where the developer key in use comes from: the configuration, the key that the user
     /// saved, or none.
@@ -274,7 +275,8 @@ pub trait SyncService: Send + Sync {
     /// Reads every book on every shelf of the user.
     fn fetch_library(&self, credentials: &Credentials) -> Result<Vec<RemoteBook>, SyncError>;
     /// The account of `credentials`: the copy of the shelves of one account is no copy of
-    /// another ([`RemoteCopy::account`]).
+    /// another ([`RemoteCopy::account`]), and the base of a sync with one account is no base of
+    /// a sync with another (`ryn_store::ServiceBase`).
     fn account(&self, _credentials: &Credentials) -> Result<String, SyncError> {
         Ok(String::new())
     }

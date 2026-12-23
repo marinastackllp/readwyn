@@ -60,6 +60,7 @@ Reading false {"call":"send_to_device","library":"l","books":[1],"device":"/p","
 Reading false {"call":"preview_device_sync","library":"l","device":"/p","direction":"to-device","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"}}
 Reading false {"call":"apply_device_sync","library":"l","preview":9,"choices":{"merge":true,"unchecked":[1]}}
 Reading false {"call":"device_books","library":"l","device":"/p"}
+Admin false {"call":"device_book_matches","library":"l","device":"s","books":[]}
 Reading false {"call":"sync_counts","library":"l","device":"/p","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"}}
 Reading false {"call":"remove_from_device","library":"l","book":1,"device":"/p"}
 Guest false {"call":"recent_syncs","library":"l","limit":3}
@@ -79,11 +80,15 @@ Admin false {"call":"preview_goodreads_import","library":"l","export":"s"}
 Admin false {"call":"import_goodreads","library":"l","export":"s","changes":[]}
 Admin false {"call":"send_service_progress","library":"l","service":"s","book":1}
 Guest false {"call":"open_reader","library":"l","book":1}
+Guest false {"call":"open_reader","library":"l","book":1,"private":true}
+Guest false {"call":"reader_book","library":"l","book":1}
 Guest false {"call":"reader_chapter","library":"l","book":1,"index":3}
 Guest false {"call":"close_reader","library":"l","book":1}
 Guest false {"call":"book_with_file","library":"l","file":"s"}
 Reading false {"call":"open_position","library":"l","book":1}
 Guest false {"call":"open_comic","library":"l","book":1}
+Guest false {"call":"open_comic","library":"l","book":1,"private":true}
+Guest false {"call":"comic_book","library":"l","book":1}
 Guest false {"call":"comic_page","library":"l","book":1,"index":3}
 Reading false {"call":"set_reading_position","library":"l","book":1,"position":{"chapter":"c","offset":5}}
 Guest false {"call":"reading_time_left","library":"l","book":1,"position":{"chapter":"c","offset":5}}

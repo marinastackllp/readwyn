@@ -110,3 +110,99 @@ fn an_error_of_sqlite_on_the_copy_is_an_error_of_the_copy() {
     });
     assert!(matches!(result, Err(TestError::Copy)), "{result:?}");
 }
+
+/// A copy of one file for [`open_copy_for_reading`].
+fn copied(from: &Path, to: &Path) -> Result<(), TestError> {
+    fs::copy(from, to).map(drop).map_err(|_| TestError::Copy)
+}
+
+/// A database in the folder `folder` with one row, `first`.
+fn database_with_a_row(folder: &Path) -> PathBuf {
+    let database = folder.join("test.db");
+    let conn = Connection::open(&database).unwrap();
+    conn.execute_batch("CREATE TABLE t (word TEXT); INSERT INTO t VALUES ('first');")
+        .unwrap();
+    database
+}
+
+fn word(conn: &Connection) -> String {
+    conn.query_row("SELECT word FROM t", [], |r| r.get(0))
+        .unwrap()
+}
+
+/// Another program changes the database while the copy runs: the copy starts again, and
+/// the connection reads the state after the change. A later change does not reach it.
+#[test]
+fn a_database_that_changes_during_the_copy_is_copied_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = database_with_a_row(folder.path());
+    let change = |word: &str| {
+        let conn = Connection::open(&database).unwrap();
+        conn.execute("UPDATE t SET word = ?1", [word]).unwrap();
+    };
+    let mut copies = 0;
+    let conn = open_copy_for_reading(
+        &database,
+        |from, to| {
+            copied(from, to)?;
+            copies += 1;
+            if copies == 1 {
+                change("second");
+            }
+            Ok(())
+        },
+        || TestError::DeviceInvalid,
+    )
+    .unwrap();
+    change("third");
+    assert_eq!(word(&conn), "second");
+    assert_eq!(copies, 2);
+}
+
+/// A program writes the name of a super-journal just before the end of a change, and its
+/// journal goes with the change: the copy waits for it. A journal that stays is refused.
+#[test]
+fn a_copy_waits_for_a_journal_that_names_a_super_journal() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = database_with_a_row(folder.path());
+    let journal = journal_with(folder.path(), &[0u8; 512], b"/tmp/x", 6);
+    assert_eq!(journal, beside(&database, "-journal"));
+    let mut copies = 0;
+    let conn = open_copy_for_reading(
+        &database,
+        |from, to| {
+            copies += 1;
+            // The program ends its change before the third copy of the database file.
+            if copies == 5 {
+                fs::remove_file(&journal).unwrap();
+            }
+            copied(from, to)
+        },
+        || TestError::DeviceInvalid,
+    )
+    .unwrap();
+    assert_eq!(word(&conn), "first");
+
+    journal_with(folder.path(), &[0u8; 512], b"/tmp/x", 6);
+    let result = open_copy_for_reading(&database, copied, || TestError::DeviceInvalid);
+    assert!(matches!(result, Err(TestError::Refused)), "{result:?}");
+}
+
+/// An error of the copy of a database that does not change is the error of the call, at
+/// once.
+#[test]
+fn an_error_of_the_copy_is_not_tried_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = database_with_a_row(folder.path());
+    let mut copies = 0;
+    let result = open_copy_for_reading(
+        &database,
+        |_, _| {
+            copies += 1;
+            Err(TestError::Copy)
+        },
+        || TestError::DeviceInvalid,
+    );
+    assert!(matches!(result, Err(TestError::Copy)), "{result:?}");
+    assert_eq!(copies, 1);
+}

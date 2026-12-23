@@ -41,12 +41,15 @@ fn enabled(vcx: &mut VisualTestContext, name: &str) -> bool {
 }
 
 /// The text of the search of the library.
-fn search_text(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+pub(crate) fn search_text(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+) -> Option<String> {
     view.read_with(vcx, |v, _| v.state.library.query.filter.text.clone())
 }
 
 /// The library of two books, with the focus in its search and `text` typed there.
-fn typed_in_search<'a>(
+pub(crate) fn typed_in_search<'a>(
     cx: &'a mut TestAppContext,
     text: &str,
 ) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {

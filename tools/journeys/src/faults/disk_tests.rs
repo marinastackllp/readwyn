@@ -15,7 +15,7 @@ fn folders() -> Folders {
 fn the_small_disk_holds_the_app_folder_and_the_cache_folder() {
     let script = mount_script(&folders(), 1000, 1000);
     assert!(script.starts_with("set -e\n"), "{script}");
-    assert!(script.contains("truncate -s 64M /var/tmp/ryn-journeys-disk.img"));
+    assert!(script.contains("truncate -s 256M /var/tmp/ryn-journeys-disk.img"));
     // No block is only for root: the user fills the disk to its end.
     assert!(script.contains("mkfs.ext4 -q -F -m 0 -E root_owner=1000:1000"));
     assert!(

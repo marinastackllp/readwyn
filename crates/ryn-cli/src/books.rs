@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use ryn_api::details::stored_description;
 use ryn_api::health::{AddAction, AddChoice};
 use ryn_api::{
     AddReport, BookEdit, BookId, BookKind, BookQuery, BooksEdit, Filter, LibraryId, LibraryInfo,
@@ -200,7 +201,7 @@ pub(crate) fn absolute(file: &str) -> PathBuf {
     std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file))
 }
 
-fn add_action(text: &str) -> CliResult<fn(&ryn_api::health::AddMatch) -> AddAction> {
+pub(crate) fn add_action(text: &str) -> CliResult<MatchAction> {
     Ok(match text {
         "add-to" => |m| {
             if m.can_add_to {
@@ -235,6 +236,20 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
         api.add_books(&library.id, &files)?
     };
     report.failed.extend(refused);
+    decide(api, &library.id, &mut report, action)?;
+    Ok(Output::Json(add_report(&report)))
+}
+
+/// What to do with a file that looks like a book of the library.
+pub(crate) type MatchAction = fn(&ryn_api::health::AddMatch) -> AddAction;
+
+/// Does the action of `--if-matched` with each file that waits in the review of `report`.
+pub(crate) fn decide(
+    api: &dyn ryn_api::Backend,
+    library: &ryn_api::LibraryId,
+    report: &mut AddReport,
+    action: Option<MatchAction>,
+) -> CliResult<()> {
     if let Some(action) = action
         && !report.review.is_empty()
     {
@@ -246,11 +261,11 @@ pub(crate) fn add(ctx: &mut Ctx<'_>) -> CliResult<Output> {
                 action: action(m),
             })
             .collect();
-        let reviewed = api.add_reviewed(&library.id, &choices)?;
+        let reviewed = api.add_reviewed(library, &choices)?;
         report.review.clear();
-        merge(&mut report, reviewed);
+        merge(report, reviewed);
     }
-    Ok(Output::Json(add_report(&report)))
+    Ok(())
 }
 
 fn merge(report: &mut AddReport, more: AddReport) {
@@ -262,7 +277,7 @@ fn merge(report: &mut AddReport, more: AddReport) {
     report.review.extend(more.review);
 }
 
-fn add_report(report: &AddReport) -> Value {
+pub(crate) fn add_report(report: &AddReport) -> Value {
     let pairs = |list: &[(PathBuf, ryn_api::BookId)]| -> Vec<Value> {
         list.iter()
             .map(|(file, book)| json!({ "file": file, "book": book.0 }))
@@ -396,7 +411,9 @@ fn edit_one(ctx: &Ctx<'_>, book: BookId) -> CliResult<Output> {
     let mut edit = BookEdit {
         title: ctx.value("--title").map(str::to_owned),
         publisher: ctx.value("--publisher").map(text_or_none),
-        description: ctx.value("--description").map(text_or_none),
+        description: ctx
+            .value("--description")
+            .map(|text| text_or_none(text).as_deref().map(stored_description)),
         language: ctx.value("--language").map(text_or_none),
         ..BookEdit::default()
     };

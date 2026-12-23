@@ -298,7 +298,7 @@ settings-speak-the-natural-voices = இயற்கையான குரல்�
 settings-ereaders-no-e-reader-has-synced = இதுவரை எந்த இ-ரீடரும் ஒத்திசைக்கப்படவில்லை. ஒத்திசைக்க, ஒரு Kobo அல்லது Kindle-ஐ USB கேபிள் மூலம் இணைக்கவும்.
 # The line of "Your e-readers" while a device is connected that has not synced yet.
 settings-ereaders-connected-not-synced = { $name } இணைக்கப்பட்டுள்ளது. அதன் முதல் ஒத்திசைவு அல்லது அனுப்புதலுக்குப் பிறகு அது இங்கே தெரியும்.
-settings-ereaders-connected = ● இணைக்கப்பட்டது
+settings-ereaders-connected = இணைக்கப்பட்டது
 settings-ereaders-rename = மறுபெயரிடு…
 settings-ereaders-forget = மறந்துவிடு…
 settings-ereaders-your-e-readers = உங்கள் இ-ரீடர்கள்

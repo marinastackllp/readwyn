@@ -485,6 +485,10 @@ impl Clara {
 }
 
 impl PartialBackend for Clara {
+    fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
+        Ok(vec![clara()])
+    }
+
     fn device_options_for(&self, key: &str) -> ApiResult<DeviceOptions> {
         assert_eq!(key, format!("kobo:{CLARA_ID}"));
         // The Clara replaces highlights: merge is off.
@@ -555,6 +559,7 @@ fn two_books() -> ApiResult<SyncPreview> {
         notes: Vec::new(),
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     })
 }

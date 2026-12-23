@@ -1,7 +1,8 @@
 //! The obfuscated fonts of a book to merge or split: the key keeps each character that is
 //! not XML white space, each font is made plain once, only a font is made plain, a font
-//! whose plain bytes are no font is dropped, and the lookups of the named files take one
-//! map.
+//! whose plain bytes are no font is dropped, the lookups of the named files take one map,
+//! and the Adobe key is the UUID of the identifier that gives a font, the unique identifier
+//! first.
 
 use super::*;
 
@@ -10,6 +11,7 @@ use std::time::Duration;
 
 const UID: &str = "urn:uuid:3f1c2a9e-77b4-4d0e-9b1a-5c2e8d4f6a10";
 const IDPF: &str = "http://www.idpf.org/2008/embedding";
+const ADOBE: &str = "http://ns.adobe.com/pdf/enc#RC";
 const FONT: &str = "OEBPS/fonts/serif.ttf";
 const CONTAINER: &str = "<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
 const SENTENCE: &str = "Every chapter is plain text and must stay readable.";
@@ -41,11 +43,17 @@ fn chapter(text: &str) -> String {
     )
 }
 
-/// An EPUB 3 with the identifier `uid`, two chapters, the font `FONT` (`font/ttf`) with
-/// the bytes `font`, `extra` small files `OEBPS/fonts/f{i}.ttf` that the manifest does not
-/// list, and a `META-INF/encryption.xml` that names each of `references` with the IDPF
-/// algorithm.
-fn epub_with(uid: &str, font: &[u8], references: &[String], extra: usize) -> Vec<u8> {
+/// An EPUB 3 with the `dc:identifier` elements `identifiers` (the ID of the unique
+/// identifier is `uid`), two chapters, the font `FONT` (`font/ttf`) with the bytes `font`,
+/// `extra` small files `OEBPS/fonts/f{i}.ttf` that the manifest does not list, and a
+/// `META-INF/encryption.xml` that names each of `references` with `algorithm`.
+fn epub_of(
+    identifiers: &str,
+    algorithm: &str,
+    font: &[u8],
+    references: &[String],
+    extra: usize,
+) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let stored =
         zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
@@ -54,12 +62,12 @@ fn epub_with(uid: &str, font: &[u8], references: &[String], extra: usize) -> Vec
     );
     for uri in references {
         encryption.push_str(&format!(
-            "<enc:EncryptedData><enc:EncryptionMethod Algorithm=\"{IDPF}\"/><enc:CipherData><enc:CipherReference URI=\"{uri}\"/></enc:CipherData></enc:EncryptedData>"
+            "<enc:EncryptedData><enc:EncryptionMethod Algorithm=\"{algorithm}\"/><enc:CipherData><enc:CipherReference URI=\"{uri}\"/></enc:CipherData></enc:EncryptedData>"
         ));
     }
     encryption.push_str("</encryption>");
     let opf = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"uid\">{uid}</dc:identifier><dc:title>Fonts</dc:title><dc:language>en</dc:language></metadata><manifest><item id=\"c1\" href=\"text/ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"text/ch2.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"f\" href=\"fonts/serif.ttf\" media-type=\"font/ttf\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/></spine></package>"
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">{identifiers}<dc:title>Fonts</dc:title><dc:language>en</dc:language></metadata><manifest><item id=\"c1\" href=\"text/ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"text/ch2.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"f\" href=\"fonts/serif.ttf\" media-type=\"font/ttf\"/></manifest><spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/></spine></package>"
     );
     let entries: Vec<(String, Vec<u8>)> = vec![
         ("mimetype".into(), b"application/epub+zip".to_vec()),
@@ -89,6 +97,12 @@ fn epub_with(uid: &str, font: &[u8], references: &[String], extra: usize) -> Vec
         zip.write_all(b"x").unwrap();
     }
     zip.finish().unwrap().into_inner()
+}
+
+/// The book of [`epub_of`] with the one identifier `uid` and the IDPF algorithm.
+fn epub_with(uid: &str, font: &[u8], references: &[String], extra: usize) -> Vec<u8> {
+    let identifier = format!("<dc:identifier id=\"uid\">{uid}</dc:identifier>");
+    epub_of(&identifier, IDPF, font, references, extra)
 }
 
 fn epub(uid: &str, font: &[u8], references: &[&str]) -> Vec<u8> {
@@ -181,4 +195,46 @@ fn many_names_of_missing_fonts_take_one_map() {
         move || Source::read(&epub).unwrap().data(FONT).cloned(),
     );
     assert_eq!(data, Some(font));
+}
+
+/// The UUID of an identifier that is not the unique identifier, and its 16 bytes.
+const OTHER: &str = "urn:uuid:a1b2c3d4-e5f6-4789-8abc-def012345678";
+const OTHER_KEY: [u8; 16] = [
+    0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x47, 0x89, 0x8a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78,
+];
+/// The 16 bytes of the UUID of [`UID`].
+const UID_KEY: [u8; 16] = [
+    0x3f, 0x1c, 0x2a, 0x9e, 0x77, 0xb4, 0x4d, 0x0e, 0x9b, 0x1a, 0x5c, 0x2e, 0x8d, 0x4f, 0x6a, 0x10,
+];
+
+/// The font of a book that has the `dc:identifier` elements `identifiers`, after the read.
+/// The Adobe algorithm with `key` obfuscates it.
+fn adobe_font(identifiers: &str, key: &[u8; 16]) -> Option<Vec<u8>> {
+    let hidden = xor(&plain_font(), key, 1024);
+    let book = epub_of(identifiers, ADOBE, &hidden, &[FONT.to_owned()], 0);
+    Source::read(&book).unwrap().data(FONT).cloned()
+}
+
+#[test]
+fn the_adobe_key_is_the_uuid_of_the_unique_identifier_after_another_uuid() {
+    let identifiers = format!(
+        "<dc:identifier>{OTHER}</dc:identifier><dc:identifier id=\"uid\">{UID}</dc:identifier>"
+    );
+    assert!(
+        adobe_font(&identifiers, &UID_KEY) == Some(plain_font()),
+        "the font of the book is not plain, or it is gone"
+    );
+}
+
+#[test]
+fn the_adobe_key_is_the_uuid_of_another_identifier_if_the_unique_identifier_gives_no_font() {
+    for unique in [UID, "9780000000002"] {
+        let identifiers = format!(
+            "<dc:identifier id=\"uid\">{unique}</dc:identifier><dc:identifier>{OTHER}</dc:identifier>"
+        );
+        assert!(
+            adobe_font(&identifiers, &OTHER_KEY) == Some(plain_font()),
+            "{unique}: the font of the book is not plain, or it is gone"
+        );
+    }
 }

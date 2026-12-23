@@ -108,7 +108,9 @@ impl ReaderView {
         geometry
     }
 
-    /// Listen: starts listening at the place of the spread, or stops it.
+    /// Listen: starts listening at the place that the user reads
+    /// (`ReaderModel::reading_place`), or stops it. A book that opens to listen starts
+    /// before its pages are laid out.
     pub fn toggle_listen(&mut self, cx: &mut Context<Self>) {
         if self.model.listen.open {
             self.stop_listening(cx);
@@ -174,8 +176,7 @@ impl ReaderView {
     }
 
     fn start_listening(&mut self, cx: &mut Context<Self>) {
-        let chapter = self.model.place.text_chapter();
-        let offset = self.current_offset().unwrap_or(0);
+        let (chapter, offset) = self.model.reading_place();
         self.start_listening_at(chapter, offset, false, cx);
     }
 
@@ -191,6 +192,7 @@ impl ReaderView {
         self.model.listen.begin_open();
         self.model.listen.open = true;
         self.model.listen.restart_follow();
+        self.model.place.kept_heard = false;
         let request = reader_listen::request(
             &self.model.doc.book,
             &self.model.doc.source,
@@ -272,6 +274,7 @@ impl ReaderView {
                 if let Some(words) = reader_listen::spoken_chapter(&view.model.doc.book, &new) {
                     view.model.say(words);
                 }
+                view.model.voice_read_on(&new);
                 view.follow_voice(new, cx);
             }
             // And the end of the book, once.
@@ -344,6 +347,7 @@ impl ReaderView {
         if !reader_listen::follows(shown, previous) || self.waits_for_voice(chapter, &range) {
             return;
         }
+        self.model.end_heard_place();
         let pages = self.shown_pages();
         let next = pages.last().is_some_and(|p| {
             (p.chapter == chapter && range.start >= p.page.end) || p.chapter + 1 == chapter
@@ -351,15 +355,17 @@ impl ReaderView {
         if next && !self.scrolls() {
             self.next_page(cx);
         } else {
+            self.model.read_over_kept_place(chapter, range.start);
             self.go_to(chapter, range.start, cx);
         }
     }
 
     /// "Back to voice": the spread of the word that is spoken. The page follows the voice
-    /// again.
+    /// again, and a kept place that the voice read ends.
     fn back_to_voice(&mut self, cx: &mut Context<Self>) {
         if let Some((chapter, range)) = self.model.listen.spoken_place() {
             self.model.listen.restart_follow();
+            self.model.end_heard_place();
             self.go_to(chapter, range.start, cx);
             cx.notify();
         }
@@ -367,8 +373,7 @@ impl ReaderView {
 
     /// "Listen from this page": the voice goes to the top of the spread.
     fn listen_from_page(&mut self, cx: &mut Context<Self>) {
-        let chapter = self.model.place.text_chapter();
-        let offset = self.current_offset().unwrap_or(0);
+        let (chapter, offset) = self.model.reading_place();
         self.listen_from(chapter, offset, cx);
     }
 
@@ -417,6 +422,7 @@ impl ReaderView {
         };
         let paused = !self.model.listen.plays();
         self.model.listen.restart_follow();
+        self.model.place.kept_heard = false;
         let place = ryn_api::ReadingPosition {
             chapter: path,
             offset,
@@ -503,8 +509,10 @@ impl ReaderView {
             }
             Err(error) => {
                 self.model.listen.choice_failed();
-                self.model.doc.notice =
-                    Some(ryn_view::reader::source::Notice::failure(error.message));
+                self.model
+                    .doc
+                    .notices
+                    .show(ryn_view::reader::source::Notice::failure(error.message));
             }
         }
     }
@@ -849,6 +857,7 @@ impl ReaderView {
                                 .child(
                                     div()
                                         .text_color(color(t.colors.ink_2))
+                                        .tnum()
                                         .child(model::offer_size(pack)),
                                 ),
                         )
@@ -1030,6 +1039,7 @@ impl ReaderView {
             ListenMenu::Speed,
         )
         .w(px(SPEED_CHIP))
+        .tnum()
         .justify_center();
         let voice_label = model::chip_label(listen_state);
         let voice_spoken = text!(
@@ -1116,6 +1126,7 @@ impl ReaderView {
         // `.menu` of `ReaderListeningSpeed.dc.html`: 132 px wide, without the minimum width
         // of a menu.
         let mut m = ui::menu(t, "listen-speed-menu")
+            .tnum()
             .min_w(px(0.))
             .w(px(132.))
             .child(ui::menu_heading(t, text!("reader-listen-speed")));

@@ -31,6 +31,7 @@ mod package;
 pub mod palm;
 pub mod pdf;
 mod point;
+mod protection;
 pub mod raster;
 pub mod refs;
 pub mod safe_markup;
@@ -47,8 +48,8 @@ pub use booktext::{
     footnote_aside, hidden_by_markup, walk,
 };
 pub use epub::{
-    Book as Epub, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path, package_file,
-    package_head as epub_package_head, resolve_href, twin_path,
+    Book as Epub, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path,
+    is_html_document, package_file, package_head as epub_package_head, resolve_href, twin_path,
 };
 pub use first_entries::{FirstEntries, is_link_entry, open_zip};
 pub use markup::{Token, Tokenizer, local_name};
@@ -64,6 +65,7 @@ pub use palm::split_unique;
 pub use point::{
     point_for, points_for, position_for_point, positions_for_points, split_container_path,
 };
+pub use protection::is_protected;
 pub use words::{WORDS_PER_PAGE, count_words, estimate_pages};
 
 /// The largest image, in pixels, that a cover or a spine image may have: 64 MiB pixels, for

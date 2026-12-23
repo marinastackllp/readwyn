@@ -12,6 +12,7 @@ use std::borrow::Cow;
 
 use ryn_api::{ExportFormat, HighlightColor};
 use ryn_view::notebook as view;
+use ryn_view::reader::source::{Notice, UndoHighlight};
 
 use crate::notebook::screen::TEXT_MAX;
 use crate::window::prelude::*;
@@ -425,7 +426,7 @@ impl LibraryWindow {
         // The row says its page in words (`view::spoken_page`): a screen reader read the
         // drawn "~p. 1" as signs, so the drawn page is hidden from it.
         if !notebook && let Some(page) = &page {
-            meta = meta.child(ui::sm(t).a11y_hidden().child(page.clone()));
+            meta = meta.child(ui::sm(t).tnum().a11y_hidden().child(page.clone()));
         }
         let label = if editing {
             Some((
@@ -496,6 +497,7 @@ impl LibraryWindow {
                         ui::small_button(("page-in-book", index), Kind::Link, &page)
                             .tooltip(ryn_text::text!("book-show-in-book"))
                             .build(t)
+                            .tnum()
                             .debug_selector(move || format!("page-in-book {index}"))
                             .flex_none()
                             .when(actions, |d| d.ml(px(6.)))
@@ -507,6 +509,7 @@ impl LibraryWindow {
                 // The row says its page to a screen reader.
                 None => meta.child(
                     ui::sm(t)
+                        .tnum()
                         .a11y_hidden()
                         .when(actions, |d| d.ml(px(6.)))
                         .whitespace_nowrap()
@@ -556,7 +559,7 @@ impl LibraryWindow {
         row = match (&item.editing, &item.context) {
             (Some(editor), _) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
-                .child(self.note_editor(t, index, editor, cx)),
+                .child(self.note_editor(t, index, &editor.input, cx)),
             (None, Some(context)) => row.child(context_card(t, item, context)),
             (None, None) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
@@ -730,6 +733,7 @@ impl LibraryWindow {
             ui::button(("delete-annotation", index), Kind::Normal)
                 .size(Size::Small)
                 .icon(Icon::Trash)
+                .icon_px(14.)
                 .tooltip(ryn_text::text!("book-delete-highlight"))
                 .build(t)
                 // A highlight with a note says that the note goes too.
@@ -738,8 +742,11 @@ impl LibraryWindow {
                 } else {
                     ryn_text::text!("book-delete-highlight")
                 }))
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.delete_annotation_in(index, window, cx)
+                .debug_selector(move || format!("delete-annotation {index}"))
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if !ui::repeats(event) {
+                        this.delete_annotation_in(index, window, cx)
+                    }
                 }))
                 .into_any_element(),
         );
@@ -987,19 +994,84 @@ impl LibraryWindow {
         self.open_in_notebook(book, window, cx);
     }
 
+    /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
+    /// the toast says why and keeps Undo, as the toast of the reader does. An Undo that waits
+    /// shows after the reply, so that the busy line does not hide its toast.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
         let Some(undo) = self.state.book.take_undo() else {
             return;
         };
-        self.dismiss_message(cx);
-        self.call(
+        self.drop_message(cx);
+        let restore = undo.clone();
+        self.call_result(
             Some(ryn_text::text!("book-restoring-highlight")),
             cx,
             move |backend| {
-                ryn_view::book::actions::undo_delete(backend, &undo.target, &undo.annotation)
+                ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
             },
-            |view, (), cx| view.reload_annotations(cx),
+            move |view, result, cx| match result {
+                Ok(()) => {
+                    view.reload_annotations(cx);
+                    view.show_waiting_undo(cx);
+                }
+                Err(error) => view.show_undo(undo, Some(error.message), cx),
+            },
         );
+    }
+
+    /// The reader closed, or another reader took its place: the window offers each Undo that
+    /// its toasts had, the newest first.
+    pub(crate) fn take_reader_undos(
+        &mut self,
+        reader: &Entity<ReaderView>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut undos = reader.update(cx, |reader, _| reader.model.doc.notices.take_undos());
+        let newest = undos.pop();
+        for notice in undos {
+            if let Some(undo) = notice.undo {
+                let error = notice.error.then_some(notice.text);
+                self.state.book.keep_undo(undo.delete, error);
+            }
+        }
+        if let Some(notice) = newest
+            && let Some(undo) = notice.undo
+        {
+            if notice.error || notice.after_error {
+                self.show_undo(undo.delete, notice.error.then_some(notice.text), cx);
+            } else {
+                self.annotation_deleted(undo.delete.target, undo.delete.annotation, cx);
+            }
+        }
+    }
+
+    /// An Undo that the user pressed in a reader ended after that reader closed. If it failed,
+    /// the reader that shows now offers it again, else the window. A comic has no Undo in its
+    /// toast: it says the error, and the window offers the Undo when the comic closes.
+    pub(crate) fn undo_ended_after_close(
+        &mut self,
+        undo: Box<UndoHighlight>,
+        error: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(reader) = &self.reader {
+            reader.update(cx, |reader, cx| {
+                reader.undo_ended(undo.clone(), error.map(str::to_owned), cx)
+            });
+            if error.is_some() {
+                return;
+            }
+        }
+        let Some(error) = error else {
+            self.reload_annotations(cx);
+            return;
+        };
+        if let Some(comic) = &self.comic {
+            comic.update(cx, |comic, cx| {
+                comic.show_notice(Notice::failure(error), cx)
+            });
+        }
+        self.show_undo(undo.delete, Some(error.to_owned()), cx);
     }
 
     /// The Undo of the toast after a delete (`.toast .btn`), while that toast shows.

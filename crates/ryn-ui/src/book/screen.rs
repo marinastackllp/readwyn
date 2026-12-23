@@ -29,6 +29,9 @@ const PAD_TOP: f32 = 20.0;
 const PAD_BOTTOM: f32 = 48.0;
 const SEARCH_WIDTH: f32 = 300.0;
 pub(super) const REVIEW_DELAY: Duration = Duration::from_millis(1000);
+/// The time between a save of a review that failed and the next try: the time after which
+/// the app checks again if the other Mac can be reached.
+pub(super) const REVIEW_RETRY: Duration = Duration::from_secs(ryn_api::server::RETRY_SECONDS);
 /// The time between the Review tab that the rating of the well shows and the focus on its
 /// slider: Orca handles the new tab first (`BookScreen::rating_timer`).
 const RATING_FOCUS_AFTER: Duration = Duration::from_millis(400);
@@ -43,36 +46,40 @@ pub struct BookLayout {
     pub stacked: bool,
 }
 
+/// The size of a star of the reading well, and the smallest gap before the rating.
+const WELL_STAR: f32 = 18.;
+const WELL_GAP: f32 = 16.;
+
 /// Whether the figures of the reading well and the rating fit in one row of the column of
 /// a window `width` wide: each figure takes the wider of its value and its label, with the
 /// gaps of the row and the padding of the well. If they do not fit, the rating goes under
 /// the figures, at the right: without Larger text too, for example "about 13 h" of a long
-/// book in the narrowest window.
+/// book in the narrowest window. With Larger text the gaps of the figures are 28 px, and
+/// the gap before the rating is 16 px or more.
 fn well_fits(window: &Window, t: &Theme, detail: &BookDetail, width: f32, cx: &App) -> bool {
     const PADDING: f32 = 2. * 20.;
-    const GAP: f32 = 16.;
+    let larger = crate::a11y::larger_text(cx).is_on();
+    let gap = if larger { 28. } else { WELL_GAP };
     let family = t.text.body.family;
-    let main = book_layout(width, crate::a11y::larger_text(cx).is_on())
-        .columns
-        .1;
+    let main = book_layout(width, larger).columns.1;
     let stats = view::stats(detail);
     let figures: f32 = stats
         .iter()
         .map(|stat| {
-            let value = ui::text_width(window, &stat.value, family, 20., 600.);
+            let value = ui::tabular_width(window, &stat.value, family, 20., 600.);
             let label = ui::text_width(window, &stat.label, family, 12.5, 400.);
             value.max(label)
         })
         .sum();
-    let stars = ui::text_width(window, "★★★★★", family, 18., 400.) + 4.;
-    let rating = stars.max(ui::text_width(
+    let rating = ui::stars_width(WELL_STAR).max(ui::text_width(
         window,
         text!("book-your-rating-small"),
         family,
         12.5,
         400.,
     ));
-    PADDING + figures + rating + GAP * stats.len() as f32 <= main
+    let gaps = gap * stats.len().saturating_sub(1) as f32 + WELL_GAP;
+    PADDING + figures + gaps + rating <= main
 }
 
 /// The lines of a description that the Overview tab shows before "More"
@@ -227,6 +234,9 @@ const STATUS_MENU: f32 = 250.;
 
 pub(crate) struct BookScreen {
     pub(crate) review_timer: Task<()>,
+    /// The wait after a save of a review that failed, until the reviews that are not saved
+    /// go to the library again.
+    pub(crate) review_retry: Task<()>,
     pub(crate) alert_focus: FocusHandle,
     /// The focus of the first action of the page ("Read", "Continue reading", "Read again",
     /// or "Open"). A page that a book opens takes the focus there at its first frame with the
@@ -242,6 +252,8 @@ pub(crate) struct BookScreen {
     /// details" once its detail is loaded (`LibraryWindow::open_held_edit`). Until then the
     /// library shows, and the book keeps the focus.
     pub(crate) edit_waiting: Option<BookId>,
+    /// The typed notes that the library did not store (`crate::book::typed_notes`).
+    pub(crate) unstored_notes: ryn_view::book::UnstoredNotes,
     /// The page holds a menu or a sheet for a book of the library ([`Held`]).
     pub(crate) held: Held,
     /// The books of the library take the focus at the next frame: Escape left the page of
@@ -343,11 +355,13 @@ impl BookScreen {
             share: None,
             cover_cache: None,
             review_timer: Task::ready(()),
+            review_retry: Task::ready(()),
             alert_focus: cx.focus_handle(),
             action_focus: cx.focus_handle().tab_stop(true),
             focus_action: false,
             after_focus: None,
             edit_waiting: None,
+            unstored_notes: Default::default(),
             held: Held::No,
             focus_books: false,
             audiobook_poll: Task::ready(()),
@@ -388,6 +402,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.open_unstored_notes(window, cx);
         let focused = self.inputs.search.focus_handle(cx).is_focused(window);
         // "Library" alone is the name of the place of the sidebar too: a screen reader hears
         // what the button does, and its key.
@@ -598,8 +613,9 @@ impl LibraryWindow {
                 d.child(
                     div()
                         .id("book-on-device")
+                        .debug_selector(|| "book-on-device".into())
                         .cursor_pointer()
-                        .child(ui::live(t, &line, 12.5))
+                        .child(ui::live(t, &line, 12.5).line_height(px(17.)))
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.set_book_tab(BookTab::Details, window, cx)
                         })),
@@ -616,6 +632,7 @@ impl LibraryWindow {
                 ui::sm(t)
                     .debug_selector(|| "book-facts".into())
                     .mt(px(6.))
+                    .tnum()
                     .child(view::facts_line(detail)),
             );
         let (head_beside, head_in_main) = if layout.stacked {
@@ -1075,9 +1092,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.state.hold_book_menu(book);
-        if self.state.book.drop_highlights_of_other(book) {
-            self.annotations = None;
-        }
+        self.leave_highlights_of_other(book, cx);
         self.book.in_place = Some((book, place));
         self.book.more_sub.close();
         self.book.after_focus = None;
@@ -1220,9 +1235,8 @@ impl LibraryWindow {
         );
     }
 
-    /// The reading card. With Larger text, or while the figures and the rating do not fit in
-    /// one row (`rating_under`, [`well_fits`]), the rating goes under the figures, at the
-    /// right.
+    /// The reading card. While the figures and the rating do not fit in one row
+    /// (`rating_under`, [`well_fits`]), the rating goes under the figures, at the right.
     fn render_well(
         &self,
         t: &Theme,
@@ -1239,8 +1253,9 @@ impl LibraryWindow {
             .debug_selector(|| "book-stats".into())
             .flex()
             .items_end()
-            .when(larger, |d| d.flex_wrap().gap_x(px(28.)).gap_y(px(16.)))
-            .when(!larger, |d| d.gap(px(16.)));
+            .when(larger, |d| d.gap_x(px(28.)).gap_y(px(16.)))
+            .when(larger && rating_under, |d| d.flex_wrap())
+            .when(!larger, |d| d.gap(px(WELL_GAP)));
         for (index, stat) in view::stats(detail).into_iter().enumerate() {
             // A figure is one text for a screen reader, its value and its label: otherwise
             // flat review reads the labels on one line and the values on another
@@ -1273,6 +1288,7 @@ impl LibraryWindow {
                         .text_size(px(20.))
                         .line_height(px(26.))
                         .font_weight(FontWeight(600.))
+                        .tnum()
                         .whitespace_nowrap()
                         .a11y_hidden()
                         .child(stat.value),
@@ -1323,7 +1339,7 @@ impl LibraryWindow {
             .flex_col()
             .items_end()
             .cursor_pointer()
-            .child(ui::stars_text(t, row.rating, 18.).h(px(26.)))
+            .child(ui::stars_text(t, row.rating, WELL_STAR).h(px(26.)))
             .child(ui::sm(t).child(text!("book-your-rating-small")))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.set_book_tab(BookTab::Review, window, cx);
@@ -1343,12 +1359,21 @@ impl LibraryWindow {
             // Otherwise a new status Read makes Orca say a bare "100 percent"
             // (`docs/ui/accessibility.md`, "The robots").
             .child(ui::meter_hidden(t, row.percent_read.unwrap_or(0.), 6.));
-        // With Larger text, or where the figures and the rating do not fit in one row (a
-        // long book in the narrowest window), the rating goes under the figures, at the
-        // right, so that the figures keep their room (`BookLarger.dc.html`).
-        if rating_under || larger {
+        // Where the figures and the rating do not fit in one row (Larger text, or a long book
+        // in the narrowest window), the rating goes under the figures, at the right, so that
+        // the figures keep their room (`BookLarger.dc.html`).
+        if rating_under {
             well.child(figures)
                 .child(div().flex().justify_end().child(rating))
+        } else if larger {
+            well.child(
+                div()
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .child(figures)
+                    .child(rating),
+            )
         } else {
             well.child(figures.child(rating))
         }
@@ -1552,6 +1577,7 @@ impl LibraryWindow {
                 let dates = ui::sm(t)
                     .flex()
                     .gap(px(4.))
+                    .tnum()
                     .child(line.dates.clone())
                     .when(stars.is_some() && !line.dates.is_empty(), |d| d.child("·"))
                     .when_some_child(stars);
@@ -1688,7 +1714,7 @@ impl LibraryWindow {
             self.book.review_timer = Task::ready(());
         }
         if let Some(save) = fields.save {
-            self.send_review(save, cx);
+            self.send_review(save, false, cx);
         }
         if let Some(review) = fields.review {
             self.inputs.review.update(cx, |input, cx| match review {

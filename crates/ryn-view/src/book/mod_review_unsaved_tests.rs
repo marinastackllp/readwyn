@@ -1,0 +1,178 @@
+//! A review whose save fails, for example because the other Mac cannot be reached, stays
+//! until a save succeeds, also if the user opens another book meanwhile.
+
+use std::collections::HashMap;
+
+use parking_lot::Mutex;
+use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, PartialBackend};
+
+use super::{ReviewField, ReviewSave, actions};
+use crate::state::ViewState;
+
+const A: BookId = BookId(1);
+const B: BookId = BookId(2);
+
+/// Another Mac with the reviews of its books. While it is away, a book still loads, from
+/// the copy that is available offline, and `set_review` fails with the network error.
+#[derive(Default)]
+struct OtherMac {
+    away: Mutex<bool>,
+    reviews: Mutex<HashMap<BookId, String>>,
+}
+
+impl PartialBackend for OtherMac {
+    fn book(&self, _library: &LibraryId, book: BookId) -> ApiResult<BookDetail> {
+        let mut detail = super::tests::middlemarch();
+        detail.row.id = book;
+        detail.review = self.reviews.lock().get(&book).cloned();
+        Ok(detail)
+    }
+
+    fn set_review(
+        &self,
+        _library: &LibraryId,
+        book: BookId,
+        review: Option<String>,
+    ) -> ApiResult<()> {
+        if *self.away.lock() {
+            return Err(ApiError::new(ErrorKind::Network, "Can't reach the Mac."));
+        }
+        self.reviews.lock().insert(book, review.unwrap_or_default());
+        Ok(())
+    }
+}
+
+/// The library window: its state and the text of its review field.
+struct Window {
+    state: ViewState,
+    field: String,
+    mac: OtherMac,
+}
+
+impl Window {
+    fn new() -> Self {
+        let mut state = ViewState::default();
+        state.library.current = Some(LibraryId("home".into()));
+        let mac = OtherMac::default();
+        mac.reviews.lock().insert(A, "Old.".into());
+        Self {
+            state,
+            field: String::new(),
+            mac,
+        }
+    }
+
+    /// Opens the page of `book` (`LibraryWindow::load_detail` and
+    /// `LibraryWindow::detail_loaded`).
+    fn open(&mut self, book: BookId) {
+        self.state.open_book(book);
+        let asked = self.state.detail_request(book).expect("a library is open");
+        let reply = actions::load_detail(&self.mac, &asked).expect("the book loads");
+        self.state.apply_book_detail(&asked, reply);
+        let detail = self.state.book.detail.clone().expect("the detail came");
+        let library = self.state.library.current.clone();
+        let fields = self
+            .state
+            .book
+            .apply_detail_fields(library, &detail, &self.field);
+        if let Some(ReviewField::Sync(text) | ReviewField::Set(text)) = fields.review {
+            self.field = text;
+        }
+        if let Some(save) = fields.save {
+            self.send(&save);
+        }
+    }
+
+    fn types(&mut self, text: &str) {
+        self.field = text.to_owned();
+        assert!(self.state.book.review.edited(text));
+    }
+
+    /// The save after the wait of one second (`LibraryWindow::flush_review`).
+    fn flush(&mut self) {
+        let save = self.state.book.review.save_request(&self.field);
+        self.send(&save.expect("the review changed"));
+    }
+
+    /// `LibraryWindow::send_review`.
+    fn send(&mut self, save: &ReviewSave) {
+        if actions::flush_review(&self.mac, &save.target, save.review.clone()).is_ok() {
+            self.state
+                .book
+                .apply_review_saved(&save.target, &save.text, &self.field);
+        }
+    }
+
+    fn stored(&self, book: BookId) -> Option<String> {
+        self.mac.reviews.lock().get(&book).cloned()
+    }
+}
+
+#[test]
+fn a_review_that_did_not_save_is_in_the_field_again_after_another_book() {
+    let mut window = Window::new();
+    window.open(A);
+    *window.mac.away.lock() = true;
+    window.types("A long new review.");
+    window.flush();
+
+    window.open(B);
+    assert_eq!(window.field, "", "book B has no review");
+    window.open(A);
+    assert_eq!(
+        window.field, "A long new review.",
+        "the review that the user typed is gone, and the library never got it"
+    );
+    assert!(window.state.book.review.dirty, "the save still waits");
+
+    *window.mac.away.lock() = false;
+    window.flush();
+    assert_eq!(window.stored(A).as_deref(), Some("A long new review."));
+    assert!(!window.state.book.review.dirty);
+}
+
+#[test]
+fn a_review_of_a_book_that_the_window_left_goes_again_until_it_is_saved() {
+    let mut window = Window::new();
+    window.open(A);
+    *window.mac.away.lock() = true;
+    window.types("A long new review.");
+    window.open(B);
+    window.types("Not for me.");
+
+    let again = |window: &mut Window| {
+        let saves = window.state.book.review.unsaved_saves(&window.field);
+        for save in &saves {
+            window.send(save);
+        }
+        saves.len()
+    };
+    assert_eq!(again(&mut window), 2, "the reviews of both books wait");
+    assert_eq!(again(&mut window), 2, "a try that fails keeps them");
+
+    *window.mac.away.lock() = false;
+    assert_eq!(again(&mut window), 2);
+    assert_eq!(window.stored(A).as_deref(), Some("A long new review."));
+    assert_eq!(window.stored(B).as_deref(), Some("Not for me."));
+    assert_eq!(again(&mut window), 0, "no saved review goes again");
+    assert_eq!(window.field, "Not for me.");
+}
+
+#[test]
+fn the_save_of_an_older_text_keeps_the_newer_text_of_a_book_that_the_window_left() {
+    let mut window = Window::new();
+    window.open(A);
+    window.types("First words.");
+    let older = window.state.book.review.save_request(&window.field);
+    let older = older.expect("the review changed");
+    *window.mac.away.lock() = true;
+    window.types("First words, and more.");
+    window.open(B);
+
+    // The reply of the older save comes after the save of the newer text failed.
+    *window.mac.away.lock() = false;
+    window.send(&older);
+    window.open(A);
+    assert_eq!(window.field, "First words, and more.");
+    assert!(window.state.book.review.dirty);
+}

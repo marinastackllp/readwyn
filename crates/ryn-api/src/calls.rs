@@ -171,19 +171,18 @@ LibraryCalls {
             books: list CalibreBook,
         ) -> ApiResult<Vec<bool>> =
             Ok(vec![false; books.len()]);
-        /// The jobs since the server started, the oldest first: the running jobs, and the finished
-        /// jobs with their outcome. One library runs one job at a time.
-        Guest or_default Jobs
-        fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
-        /// Asks a running job to stop. An import stops after the current book, and the books that
-        /// arrived stay; a compaction stops only before it changes the library.
-        Admin lib StopJob
-        fn stop_job(&self, job: copy JobId) -> ApiResult<()> =
-            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
-            Err(ApiError::not_found("no such job"));
     }
     special {
         fn libraries(&self) -> ApiResult<Vec<LibraryInfo>>;
+        /// The jobs since the server started, the oldest first: the running jobs, and the finished
+        /// jobs with their outcome. One library runs one job at a time. The client adds the imports from an
+        /// e-reader of this computer into libraries of another process or computer.
+        fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
+        /// Asks a running job to stop. An import stops after the current book, and the books that
+        /// arrived stay; a compaction stops only before it changes the library.
+        fn stop_job(&self, job: JobId) -> ApiResult<()> =
+            // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
+            Err(ApiError::not_found("no such job"));
         /// The calibre library folder that the importer uses if the user selects none.
         fn default_calibre_library(&self) -> PathBuf = PathBuf::new();
         /// Imports a calibre library into a new library. If `source` is `None`, the importer uses
@@ -464,12 +463,14 @@ DetailCalls {
         ) -> ApiResult<Job>;
         /// Replaces the covers of `books` with the covers that the finished run `job` found, in
         /// one write. A book whose cover changed since the run keeps it, and a book removed since
-        /// the run is left out. Returns the number of replaced covers.
+        /// the run is left out. A book whose found cover is gone from the cache folder keeps its
+        /// cover, and the other covers save. Returns the number of replaced covers.
         Admin lib ApplyFoundCovers
         fn apply_found_covers(&self, job: copy JobId, books: list BookId) -> ApiResult<u32>;
         /// "Fetch a cover" of a Small cover finding: asks every metadata source about `book` and
         /// gives the tallest cover if it is taller than the current cover, with the size of the
-        /// current cover. It stores no cover. If every source answered and none has a taller cover,
+        /// current cover. It stores no cover. For a cover that the user chose it gives `None`, asks
+        /// no source, and records nothing. If every source answered and none has a taller cover,
         /// it records that for the current cover (`taller_cover_not_found`), so the finding no
         /// longer shows, and gives `None`. If a source failed, it is an error and records nothing:
         /// the failed source could have a taller cover, so the finding stays. A search without a
@@ -618,10 +619,33 @@ SyncCalls {
             service: text,
             book: copy BookId,
         ) -> ApiResult<ServiceProgressSent>;
+        /// For each book of `books` of an e-reader, true if the library has it: the match of the
+        /// sync (`ryn_device::calibre::match_books`), so a book that a send put on the e-reader
+        /// is the book of the library, also after its conversion. `device` is the key of the
+        /// e-reader, or empty if it has none. [`SyncCalls::device_import_books`] asks it.
+        Admin lib DeviceBookMatches
+        fn device_book_matches(
+            &self,
+            library: by_ref LibraryId,
+            device: text,
+            books: list DeviceBookFacts,
+        ) -> ApiResult<Vec<bool>> =
+            Ok(vec![false; books.len()]);
     }
     special {
         fn detect_device(&self) -> ApiResult<Option<DeviceInfo>>;
+        /// Sends books to the first connected device.
         fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport>;
+        /// Sends books to the device mounted at `device`, and to no other device: without a
+        /// device there, it is [`ErrorKind::NotConnected`]. A send to a device that the user
+        /// chose or read the name of uses this call, because a device that connects or leaves
+        /// changes which device is the first ([`SyncCalls::send_to_device`]).
+        fn send_to_mounted_device(
+            &self,
+            library: &LibraryId,
+            books: &[BookId],
+            device: &std::path::Path,
+        ) -> ApiResult<SendReport>;
         fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>>;
         /// Plans a sync between the library and the device mounted at `device`. It reads the device
         /// and the library and writes nothing.
@@ -641,6 +665,35 @@ SyncCalls {
         /// Lists the books on the connected device and matches them to library books. It reads
         /// only.
         fn device_books(&self, library: &LibraryId) -> ApiResult<DeviceContents>;
+        /// The books of the e-reader mounted at `device` that `library` does not have, with
+        /// what keeps a book out as far as the list of the e-reader tells it. It only reads the
+        /// e-reader and the library.
+        fn device_import_books(
+            &self,
+            library: &LibraryId,
+            device: &std::path::Path,
+        ) -> ApiResult<DeviceImportBooks> = Ok(DeviceImportBooks::default());
+        /// Reads the files of the books `keys` ([`DeviceImportBook::key`]) of the e-reader
+        /// mounted at `device`: whether each can come in, and its cover, in the order of
+        /// `keys`. The sheet asks for a few books at a time. It only reads the e-reader.
+        fn device_import_looks(
+            &self,
+            device: &std::path::Path,
+            keys: &[String],
+        ) -> ApiResult<Vec<DeviceImportLook>> =
+            Ok(vec![DeviceImportLook::default(); keys.len()]);
+        /// Brings the books `keys` of the e-reader mounted at `device` into `library`, one at a
+        /// time: it copies a file to this computer, checks it, and adds it as
+        /// [`BookCalls::add_books`] does. It never writes to the e-reader. The call ends with
+        /// the import; meanwhile [`LibraryCalls::jobs`] shows it as a job with
+        /// [`Job::device`], and [`LibraryCalls::stop_job`] stops it. The books that are in by
+        /// then stay.
+        fn import_device_books(
+            &self,
+            library: &LibraryId,
+            device: &std::path::Path,
+            keys: &[String],
+        ) -> ApiResult<DeviceImportReport> = Ok(DeviceImportReport::default());
         fn device_options(&self) -> ApiResult<DeviceOptions>;
         fn set_device_options(&self, options: DeviceOptions) -> ApiResult<()>;
         /// The changes of both directions of a sync with the device mounted at `device`, counted as
@@ -733,6 +786,11 @@ ReaderCalls {
             library: by_ref LibraryId,
             book: copy BookId,
         ) -> ApiResult<Option<ReadingPosition>> = Ok(None);
+        /// The pages of the comic `book`, as [`ReaderCalls::open_comic`] gives them, without a
+        /// reading session, as [`ReaderCalls::reader_book`]. [`ReaderCalls::comic_page`] gives
+        /// the image of a page after it.
+        Guest lib ComicBook
+        fn comic_book(&self, library: by_ref LibraryId, book: copy BookId) -> ApiResult<ComicBook>;
         /// Stores `bookmark` of `book` as it is, with its ID and its time: a bookmark that a Mac
         /// made while the server could not be reached. A bookmark that goes again replaces
         /// itself.
@@ -766,6 +824,21 @@ ReaderCalls {
     special {
         /// Opens the EPUB of a book for the reader.
         fn open_reader(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
+        /// The book as [`ReaderCalls::open_reader`] gives it, without a reading session: for a
+        /// program that reads the text of a book beside the app. The app and each program of
+        /// this Mac are one reader of the server (`docs/reading/time.md`), so an open or a close
+        /// by a program would end the reading of the user in the app. It needs no close.
+        fn reader_book(&self, library: &LibraryId, book: BookId) -> ApiResult<ReaderBook>;
+        /// As [`ReaderCalls::open_reader`], for private reading: the reading leaves no trace on
+        /// the disk of the server, also if the process that holds the libraries changes while
+        /// the book is open (`docs/reading/time.md`). The core cannot tell a private reading by
+        /// its missing position: a reader that opens a book at its stored place stores no
+        /// position before the first page turn.
+        fn open_reader_privately(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ApiResult<ReaderBook> = PartialBackend::open_reader(self, library, book);
         /// The render tree of chapter `index` (spine order), with its highlights in place.
         fn reader_chapter(
             &self,
@@ -781,6 +854,13 @@ ReaderCalls {
         fn open_comic(&self, library: &LibraryId, book: BookId) -> ApiResult<ComicBook> =
             // Not UI text: the answer of a fake (docs/engine/backend-calls.md).
             Err(ApiError::invalid("the book is not a comic"));
+        /// As [`ReaderCalls::open_comic`], for private reading
+        /// ([`ReaderCalls::open_reader_privately`]).
+        fn open_comic_privately(
+            &self,
+            library: &LibraryId,
+            book: BookId,
+        ) -> ApiResult<ComicBook> = PartialBackend::open_comic(self, library, book);
         /// The image file of page `index` (reading order) of a comic, extracted from the archive.
         /// The UI only draws it. A page that does not extract is an error: the reader shows a
         /// placeholder with its file name.
@@ -1315,8 +1395,8 @@ HealthCalls {
         /// write: for each book, the records that a save of Edit details writes
         /// (`details::edit_events` of `ryn-details`), and `metadata_fetched` with the sources of
         /// the saved values. A field that got a value since the run keeps it; a book removed since
-        /// the run is left out, and the other ticked fields save. Returns the number of stored
-        /// fields.
+        /// the run is left out, and so is a found cover whose file is gone from the cache folder. The
+        /// other ticked fields save. Returns the number of stored fields.
         /// Admin level.
         Admin lib ApplyFoundDetails
         fn apply_found_details(

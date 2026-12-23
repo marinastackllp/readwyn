@@ -94,7 +94,7 @@ impl Server {
             );
         }
         let call = match &session.mac {
-            Some(mac) => match self.answer_mac(mac, call, body, len) {
+            Some(mac) => match self.answer_mac(mac, level, call, body, len) {
                 ControlFlow::Break(answer) => return answer,
                 ControlFlow::Continue(unchanged) => unchanged,
             },
@@ -166,6 +166,7 @@ impl Server {
     fn answer_mac(
         self: &Arc<Self>,
         mac: &str,
+        level: Level,
         call: Call,
         body: &mut dyn Read,
         len: u64,
@@ -396,11 +397,21 @@ impl Server {
                 }
                 reply(applied)
             }
-            Call::OpenReader { library, book } => {
-                reply(self.core.open_reader_for(&owner, &library, book))
+            Call::OpenReader {
+                library,
+                book,
+                private,
+            } => {
+                let private = private || level.reads_privately();
+                reply(self.core.open_reader_for(&owner, &library, book, private))
             }
-            Call::OpenComic { library, book } => {
-                reply(self.core.open_comic_for(&owner, &library, book))
+            Call::OpenComic {
+                library,
+                book,
+                private,
+            } => {
+                let private = private || level.reads_privately();
+                reply(self.core.open_comic_for(&owner, &library, book, private))
             }
             Call::CloseReader { library, book } => {
                 reply(self.core.close_reader_for(&owner, &library, book))
@@ -459,6 +470,8 @@ impl Server {
             Call::StartImport { source, into, skip } => {
                 reply(core.start_import(source, &into, &skip))
             }
+            Call::Jobs => reply(core.jobs()),
+            Call::StopJob { job } => reply(core.stop_job(job)),
             Call::ListBooks { library, query } => reply(core.list_books(&library, &query)),
             Call::SeriesPage { library, series } => reply(core.series_page(&library, &series)),
             Call::PreviewSmartShelf { library, rules } => {
@@ -554,8 +567,25 @@ impl Server {
             Call::BookDevicePaths { library, book } => {
                 reply(self.core.book_device_paths(&library, book))
             }
-            Call::OpenReader { library, book } => reply(core.open_reader(&library, book)),
-            Call::OpenComic { library, book } => reply(core.open_comic(&library, book)),
+            Call::OpenReader {
+                library,
+                book,
+                private,
+            } => reply(if private {
+                core.open_reader_privately(&library, book)
+            } else {
+                core.open_reader(&library, book)
+            }),
+            Call::ReaderBook { library, book } => reply(core.reader_book(&library, book)),
+            Call::OpenComic {
+                library,
+                book,
+                private,
+            } => reply(if private {
+                core.open_comic_privately(&library, book)
+            } else {
+                core.open_comic(&library, book)
+            }),
             Call::ComicPage {
                 library,
                 book,

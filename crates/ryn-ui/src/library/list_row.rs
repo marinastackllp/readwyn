@@ -264,6 +264,7 @@ fn list_cell(width: f32) -> Div {
 /// A muted text of a cell, on one line.
 fn list_muted(t: &Theme, text: String) -> Div {
     div()
+        .tnum()
         .text_color(c(t.colors.ink_2))
         .whitespace_nowrap()
         .child(text)

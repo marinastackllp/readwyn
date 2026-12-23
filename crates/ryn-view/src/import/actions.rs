@@ -3,11 +3,14 @@
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
-    AddProgress, AddReport, ApiResult, Backend, CalibreScan, FileCheck, Job, JobId, LibraryId,
-    LibraryInfo,
+    AddProgress, AddReport, ApiResult, Backend, CalibreScan, DeviceImportBooks, DeviceImportLook,
+    DeviceImportReport, FileCheck, Job, JobId, LibraryId, LibraryInfo,
 };
 
-use super::{AddPoll, CompareRequest, ImportForm, ImportRequest, JobsFound, JobsRequest};
+use super::{
+    AddPoll, CompareRequest, DeviceImportRequest, DeviceListRequest, ImportForm, ImportRequest,
+    JobsFound, JobsRequest,
+};
 
 /// The form of the sheet "Import from calibre" when it opens. It knows whether the app
 /// runs in the App Sandbox, and the default location of a calibre library.
@@ -103,6 +106,34 @@ pub fn add_files_then(
     files: &[PathBuf],
 ) -> ApiResult<AddReport> {
     backend.add_books(library, files)
+}
+
+/// Reads the books of an e-reader that a library does not have. A failed read is a reply:
+/// the sheet shows the error, not the toast.
+pub fn list_device_books(
+    backend: &dyn Backend,
+    request: &DeviceListRequest,
+) -> ApiResult<ApiResult<DeviceImportBooks>> {
+    Ok(backend.device_import_books(&request.library, &request.mount))
+}
+
+/// Reads the covers of the books `keys` of an e-reader, and whether each can come in. A
+/// failed read is a reply: the rows stay without a cover.
+pub fn look_at_device_books(
+    backend: &dyn Backend,
+    mount: &Path,
+    keys: &[String],
+) -> ApiResult<ApiResult<Vec<DeviceImportLook>>> {
+    Ok(backend.device_import_looks(mount, keys))
+}
+
+/// Brings books of an e-reader into a library, and returns at the end of the import. The
+/// list of the jobs shows its progress.
+pub fn import_device_books(
+    backend: &dyn Backend,
+    request: &DeviceImportRequest,
+) -> ApiResult<DeviceImportReport> {
+    backend.import_device_books(&request.library, &request.source.mount, &request.keys)
 }
 
 /// One poll of the progress of "Add books". A failed poll gives no progress: the toast keeps

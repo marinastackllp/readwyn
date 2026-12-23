@@ -48,7 +48,9 @@ pub struct BookState {
     /// The voice that the sheet "Create audiobook" has picked, while the sheet is open
     /// (`BookAudiobookVoice.dc.html`).
     pub audiobook_voice: Option<String>,
-    pub pending_undo: Option<PendingUndo>,
+    /// The Undos of the deleted highlights that can come back, oldest first. Only the last
+    /// one can be in the toast that shows; the others wait for the end of that toast.
+    pub pending_undos: Vec<PendingUndo>,
     /// The highlights dialog, while it is open.
     pub highlights: Option<super::dialog::HighlightsDialog>,
     /// The review that the Review tab edits.
@@ -93,12 +95,20 @@ pub fn deleted_highlight_text(deleted: Option<&Annotation>) -> &'static str {
     }
 }
 
-/// The Undo that the toast offers after a delete of a highlight.
+/// An Undo of a delete of a highlight: in the toast that shows, or waiting.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PendingUndo {
     pub undo: UndoDelete,
-    /// The number of the toast that offers the Undo. A later toast hides it.
-    pub message: u64,
+    /// The error of the last try, if this Undo failed. The toast then says the error, and
+    /// stays until the user closes it.
+    pub error: Option<String>,
+    /// The number of the toast that offers the Undo. `None` while the Undo waits: a later
+    /// toast took the place of its toast, and the Undo shows again after that toast
+    /// ([`BookState::undo_toast_replaced`]).
+    pub message: Option<u64>,
+    /// A failure touched this Undo: it failed itself, or the toast of an error covered it. Only
+    /// such an Undo outlasts the time of its toast under a reader ([`BookState::hold_undo`]).
+    pub after_failure: bool,
 }
 
 /// What the front end does after [`ViewState::apply_book_detail`].
@@ -164,6 +174,17 @@ pub struct ReviewSave {
     pub target: BookTarget,
     pub text: String,
     pub review: Option<String>,
+}
+
+impl ReviewSave {
+    pub(crate) fn new(target: BookTarget, text: String) -> Self {
+        let review = (!text.trim().is_empty()).then(|| text.clone());
+        Self {
+            target,
+            text,
+            review,
+        }
+    }
 }
 
 /// What the front end does with the fields of a loaded book, after
@@ -314,7 +335,8 @@ impl BookState {
 
     /// Gives the review and the progress fields the values of a loaded book. A review
     /// that waits for its save keeps its text; the review of another book is saved
-    /// first. `field` is the text of the review field now.
+    /// first, and its text stays until a save succeeds. `field` is the text of the review
+    /// field now.
     pub fn apply_detail_fields(
         &mut self,
         library: Option<LibraryId>,
@@ -324,7 +346,7 @@ impl BookState {
         let book = detail.row.id;
         let flush = self.review.flushes_before(library.as_ref(), book);
         let save = if flush {
-            self.review.save_request(field)
+            self.review.leave(field)
         } else {
             None
         };
@@ -438,12 +460,80 @@ impl BookState {
 
     /// The toast `message` offers the Undo of `undo`.
     pub fn offer_undo(&mut self, undo: UndoDelete, message: u64) {
-        self.pending_undo = Some(PendingUndo { undo, message });
+        self.pending_undos.push(PendingUndo {
+            undo,
+            error: None,
+            message: Some(message),
+            after_failure: false,
+        });
     }
 
-    /// The press of Undo: takes what the Undo restores. It is offered once.
+    /// The toast `message` offers the Undo of `undo` again: after the Undo failed with
+    /// `error`, or after it waited ([`ViewState::take_waiting_undo`]).
+    pub fn offer_undo_again(&mut self, undo: UndoDelete, error: Option<String>, message: u64) {
+        self.pending_undos.push(PendingUndo {
+            undo,
+            error,
+            message: Some(message),
+            after_failure: true,
+        });
+    }
+
+    /// An Undo of a reader that goes, which a failure touched, waits under the toast that
+    /// shows, if one does. `error` is the error of its last try.
+    pub fn keep_undo(&mut self, undo: UndoDelete, error: Option<String>) {
+        let shown = self.pending_undos.pop_if(|last| last.message.is_some());
+        self.pending_undos.push(PendingUndo {
+            undo,
+            error,
+            message: None,
+            after_failure: true,
+        });
+        self.pending_undos.extend(shown);
+    }
+
+    /// The press of Undo: takes what the Undo of the toast restores. If the Undo fails, the
+    /// front end offers it again with the toast of the error ([`Self::offer_undo_again`]).
     pub fn take_undo(&mut self) -> Option<UndoDelete> {
-        self.pending_undo.take().map(|pending| pending.undo)
+        self.pending_undos
+            .pop_if(|pending| pending.message.is_some())
+            .map(|pending| pending.undo)
+    }
+
+    /// A new toast takes the place of the toast that shows. A failure never destroys data
+    /// (`docs/process.md`, "The data of the user"), so the Undo of the old toast waits if the
+    /// new toast is an error (`by_error`), or if the Undo itself failed before. Else the Undo
+    /// ends with its toast.
+    pub fn undo_toast_replaced(&mut self, by_error: bool) {
+        if by_error || self.pending_undos.last().is_some_and(|l| l.error.is_some()) {
+            self.undo_waits();
+        }
+        self.undo_toast_ended();
+    }
+
+    fn undo_waits(&mut self) {
+        if let Some(last) = self.pending_undos.last_mut() {
+            last.message = None;
+        }
+    }
+
+    /// A reader covers the toast that shows: its Undo waits if a failure touched it. Returns
+    /// false if it does not wait: its toast then ends by its time.
+    pub fn hold_undo(&mut self) -> bool {
+        let holds = self
+            .pending_undos
+            .last()
+            .is_some_and(|last| last.message.is_some() && last.after_failure);
+        if holds {
+            self.undo_waits();
+        }
+        holds
+    }
+
+    /// The toast that shows ended by its time, or the user closed it: its Undo ends too. An
+    /// Undo that waits stays.
+    pub fn undo_toast_ended(&mut self) {
+        self.take_undo();
     }
 }
 
@@ -924,10 +1014,36 @@ impl ViewState {
     /// it still shows.
     pub fn undo_offered(&self, message: u64) -> bool {
         self.book
-            .pending_undo
-            .as_ref()
-            .is_some_and(|pending| pending.message == message)
+            .pending_undos
+            .last()
+            .is_some_and(|pending| pending.message == Some(message))
             && self.notices.message.is_some()
+    }
+
+    /// If no message shows, takes the newest Undo that waits and gives the notices its
+    /// message: the error of its last try, else the message of the delete. The front end
+    /// shows the toast and offers the Undo in it ([`BookState::offer_undo_again`]).
+    pub fn take_waiting_undo(&mut self) -> Option<PendingUndo> {
+        if self.notices.message.is_some() {
+            return None;
+        }
+        let waiting = self
+            .book
+            .pending_undos
+            .pop_if(|pending| pending.message.is_none())?;
+        self.say_undo(&waiting.undo, waiting.error.as_deref());
+        Some(waiting)
+    }
+
+    /// Gives the notices the message of a toast that offers `undo`: the error of its last try,
+    /// else the message of the delete.
+    pub fn say_undo(&mut self, undo: &UndoDelete, error: Option<&str>) {
+        match error {
+            Some(error) => self.notices.error(error),
+            None => self
+                .notices
+                .info(deleted_highlight_text(Some(&undo.annotation))),
+        }
     }
 }
 

@@ -5,7 +5,7 @@
 use ryn_text::text;
 use ryn_view::book::{self as view, ReviewSave};
 
-use super::screen::{REVIEW_DELAY, big_star};
+use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -302,7 +302,7 @@ impl LibraryWindow {
             .gap(px(12.))
             .mt(px(8.))
             .child(saved)
-            .child(ui::sm(t).child(view::word_count(text)))
+            .child(ui::sm(t).tnum().child(view::word_count(text)))
             .child(div().flex_1())
             .child(spoiler)
             .child(share)
@@ -344,21 +344,31 @@ impl LibraryWindow {
         let Some(save) = self.state.book.review.save_request(&text) else {
             return;
         };
-        self.send_review(save, cx);
+        self.send_review(save, false, cx);
     }
 
-    pub(crate) fn send_review(&mut self, save: ReviewSave, cx: &mut Context<Self>) {
+    /// Sends `save`. If it fails, the text of the review stays
+    /// ([`ryn_view::book::ReviewDraft`]), and it goes again after [`REVIEW_RETRY`]. `again`
+    /// is true for such a try: an error then gives no toast, because the first one said it.
+    pub(crate) fn send_review(&mut self, save: ReviewSave, again: bool, cx: &mut Context<Self>) {
         let ReviewSave {
             target,
             text: save,
             review,
         } = save;
         let saved = target.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::book::actions::flush_review(backend, &target, review),
-            move |view, (), cx| {
+            move |view, result, cx| {
+                if let Err(error) = result {
+                    if !again {
+                        view.state.notices.error(error.message);
+                    }
+                    view.retry_reviews_later(cx);
+                    return;
+                }
                 let current = view.inputs.review.read(cx).text();
                 view.state.book.apply_review_saved(&saved, &save, &current);
                 // The page of the book says the save, once: nothing else said it.
@@ -368,5 +378,21 @@ impl LibraryWindow {
                 cx.notify();
             },
         );
+    }
+
+    /// Sends each review that is not saved again after [`REVIEW_RETRY`], also the reviews
+    /// of books that the window left. While the app is hidden, the wait goes on, as for each
+    /// timer of the window ([`crate::presence`]).
+    fn retry_reviews_later(&mut self, cx: &mut Context<Self>) {
+        self.book.review_retry = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(REVIEW_RETRY).await;
+            crate::presence::shown(cx).await;
+            let _ = this.update(cx, |view, cx| {
+                let field = view.inputs.review.read(cx).text();
+                for save in view.state.book.review.unsaved_saves(&field) {
+                    view.send_review(save, true, cx);
+                }
+            });
+        });
     }
 }

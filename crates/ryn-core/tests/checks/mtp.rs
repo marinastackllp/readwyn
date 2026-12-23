@@ -19,6 +19,9 @@ use ryn_api::{
 };
 use ryn_fixtures::mtp::{self as fixtures, Band};
 use ryn_mtp::testing::{Rules, VirtualBus, VirtualDevice};
+use ryn_view::book::state::BookTarget;
+use ryn_view::book::sync_first::{DeviceCopy, DeviceCopyRequest, remove_copy, send_again};
+use ryn_view::settings::backups::{RestoreRequest, RestoreTarget, restore};
 use support::Env;
 
 const DUNE: BookId = BookId(1);
@@ -338,6 +341,84 @@ fn a_kindle_that_another_program_holds_names_it_and_works_after_it_lets_go() {
     assert_eq!(device.kind, DeviceKind::Kindle);
 }
 
+/// A Kindle that is connected but that Readwyn cannot read now, while the alert of "Send to
+/// device again", "Remove from device", or "Restore" is open: the action gives the reason and
+/// the steps, not that the Kindle was disconnected, and it changes nothing on the Kindle.
+#[test]
+fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    sync(&env, &lib, &mount, SyncDirection::FromDevice);
+    let key = found(&env).key;
+    assert!(key.is_some(), "the Kindle synced");
+    let books = || {
+        fs::read_dir(plugged.device.join("documents"))
+            .unwrap()
+            .count()
+    };
+    let before = books();
+    let request = |sync_first| DeviceCopyRequest {
+        copy: DeviceCopy {
+            target: BookTarget {
+                library: lib.clone(),
+                book: DUNE,
+            },
+            device_name: "Kindle".into(),
+            mount: mount.clone(),
+            key: key.clone(),
+        },
+        sync_first,
+    };
+    // The Kindle connects again, and Readwyn cannot open its session.
+    let connect_again = |block: &dyn Fn()| {
+        plugged.bus.unplug(PLACE);
+        assert!(env.core.detect_devices().unwrap().is_empty());
+        block();
+        let device = VirtualDevice::new(ryn_mtp::KINDLE, PLACE, "Kindle", plugged.device.clone());
+        plugged.bus.plug(device);
+    };
+    let blocks: [(&dyn Fn(), &str); 2] = [
+        (&|| plugged.bus.busy_at_open(PLACE, 100), "is busy"),
+        (&|| plugged.bus.hold(PLACE, true), "Another program"),
+    ];
+    for (block, reason) in blocks {
+        connect_again(block);
+        for sync_first in [true, false] {
+            let request = request(sync_first);
+            let restore_request = RestoreRequest {
+                backup: "2026-09-02T10-00-00Z".into(),
+                time: "2 Sep, 10:00".into(),
+                target: RestoreTarget {
+                    name: "Kindle".into(),
+                    mount: mount.clone(),
+                    key: key.clone(),
+                },
+                sync_first: sync_first.then(|| lib.clone()),
+            };
+            for (action, error) in [
+                ("send", send_again(&env.core, &request).unwrap_err()),
+                ("removal", remove_copy(&env.core, &request).unwrap_err()),
+                ("restore", restore(&env.core, &restore_request).unwrap_err()),
+            ] {
+                assert_eq!(error.kind, ErrorKind::NotConnected, "{action}: {error:?}");
+                assert!(
+                    error.message.contains(reason),
+                    "{action}, sync_first {sync_first}: {}",
+                    error.message
+                );
+            }
+        }
+        assert_eq!(books(), before, "{reason}");
+    }
+    // The other program lets go: the same request works.
+    plugged.bus.hold(PLACE, false);
+    plugged.bus.busy_at_open(PLACE, 0);
+    remove_copy(&env.core, &request(false)).unwrap();
+    assert!(books() < before);
+}
+
 #[test]
 fn a_kindle_of_each_band_that_leaves_during_a_write_gives_the_fault_of_a_device_that_left() {
     for band in Band::KINDLE {
@@ -507,4 +588,58 @@ fn an_android_tolino_over_mtp_takes_books_and_gives_the_highlights_of_notes_txt(
 
     env.core.eject_device(&mount).unwrap();
     assert!(env.core.detect_devices().unwrap().is_empty());
+}
+
+/// "Import from <e-reader>" over MTP: the mirror holds only a part of a book, so the import
+/// reads the whole file from the device, and it changes nothing there.
+#[test]
+fn the_books_of_an_mtp_device_come_in_whole() {
+    for band in Band::KINDLE.into_iter().chain([Band::TolinoA4]) {
+        let env = Env::new();
+        let plugged = plug(&env, band);
+        let name = band.name();
+        let lib = env.core.create_library("Home library").unwrap().id;
+        let mount = found(&env).mount_point;
+        let before = files_of(&plugged.device);
+        let books = env.core.device_import_books(&lib, &mount).unwrap().books;
+        let keys: Vec<String> = books.iter().map(|b| b.key.clone()).collect();
+        assert!(!keys.is_empty(), "{name}");
+        for book in &books {
+            let size = fs::metadata(plugged.device.join(&book.key)).unwrap().len();
+            assert_eq!(book.size, Some(size), "{name}: {}", book.key);
+        }
+        let looks = env.core.device_import_looks(&mount, &keys).unwrap();
+        assert!(
+            looks.iter().all(|look| look.cannot.is_none()),
+            "{name}: {looks:?}"
+        );
+        let done = env.core.import_device_books(&lib, &mount, &keys).unwrap();
+        assert_eq!(done.not_imported, [], "{name}");
+        assert_eq!(done.report.added.len(), keys.len(), "{name}");
+        for book in done.report.added {
+            env.core.open_reader(&lib, book).unwrap();
+        }
+        assert_eq!(
+            files_of(&plugged.device),
+            before,
+            "{name}: the device changed"
+        );
+    }
+}
+
+/// Every file below `folder`, with its bytes.
+fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                out.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+    }
+    out
 }

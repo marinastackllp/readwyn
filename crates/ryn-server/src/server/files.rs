@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// The error of a call that names a device copy that the server does not have, or no longer
+/// has. It is never "not found": the write-back of the Mac reads that of a file as a removal.
+fn unknown_copy() -> ApiError {
+    ApiError::invalid(text!("server-device-copy-unknown"))
+}
+
 impl Server {
     /// Notes the content of an uploaded copy of a device before the server works on it.
     /// A device on this Mac (not an upload) needs no note. A folder or a file of the copy
@@ -56,11 +62,11 @@ impl Server {
             .lock()
             .get(device)
             .cloned()
-            .ok_or_else(|| ApiError::not_found(text!("server-device-copy-unknown")))?;
+            .ok_or_else(unknown_copy)?;
         // A copy whose folder is gone (a later sync of the Mac replaced it) has no changes
         // to give: each of its files would read as removed.
         if !device.is_dir() {
-            return Err(ApiError::not_found(text!("server-device-copy-unknown")));
+            return Err(unknown_copy());
         }
         let now = hash_tree(device).map_err(|(path, e)| ryn_api::fault::io_error(&path, &e))?;
         let mut changed: Vec<String> = now
@@ -92,6 +98,16 @@ impl Server {
             .read_to_end(&mut bytes)
             .map_err(|e| ApiError::other(e.to_string()))?;
         Ok(bytes)
+    }
+
+    /// True if `path` is in a device copy that the server noted and did not remove. A removal
+    /// of a copy forgets its note before the first file goes ([`Server::remove_upload`]). So
+    /// if a file is missing and the note is there after that, the sync removed the file.
+    fn in_noted_copy(&self, path: &Path) -> bool {
+        self.device_copies
+            .lock()
+            .keys()
+            .any(|copy| path.starts_with(copy))
     }
 
     /// Opens a file of the libraries, the caches, or the uploads. Any other path is
@@ -141,7 +157,9 @@ impl Server {
         // path outside them (`server-not-a-file-of-libraries`), so it cannot tell which files
         // and folders of this Mac exist. A missing file under an allowed root, with plain names
         // below the nearest folder that exists, stays "not found": the write-back of a device
-        // copy reads it as a removal.
+        // copy reads it as a removal. So a missing file of an upload is "not found" only in a
+        // copy that the server still has: a later sync of the Mac can replace the copy while
+        // the write-back downloads its files.
         // A fault of the computer under an allowed root (a disk error, no access) gives its
         // fault, never "not found": the write-back would remove the file from the e-reader
         // (`docs/storage.md`, "Faults of the computer").
@@ -156,7 +174,12 @@ impl Server {
             {
                 return Err(ryn_api::fault::io_error(path, &e));
             }
-            Err(_) if mac.is_none() || missing_under(path, &roots) => return Err(not_found()),
+            Err(_) if mac.is_none() || missing_under(path, &roots) => {
+                if path.starts_with(&self.uploads) && !self.in_noted_copy(path) {
+                    return Err(unknown_copy());
+                }
+                return Err(not_found());
+            }
             Err(_) => return Err(outside()),
         };
         let allowed = roots.iter().any(|root| real.starts_with(root));

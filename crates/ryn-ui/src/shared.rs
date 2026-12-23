@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
+use ryn_view::reader::source::UndoHighlight;
+use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -35,6 +37,12 @@ pub enum Change {
     Devices(Vec<DeviceInfo>),
     /// The settings of Readwyn server, its paired devices, or its requests.
     Server,
+    /// The Undo of a deleted highlight ended after its reader closed: the library window shows
+    /// the end. `error` says why it failed, if it did.
+    HighlightUndone {
+        undo: Box<UndoHighlight>,
+        error: Option<String>,
+    },
     CurrentLibrary(Option<LibraryId>),
     /// "Import from calibre…" in Settings › Libraries: the library window starts the
     /// import.
@@ -50,6 +58,9 @@ pub enum Change {
     /// The settings of the 3D library: the look speed, the card of the controls, and the
     /// tier of each library.
     Library3d(ryn_api::Library3dSettings),
+    /// The store of a typed note failed after its reader closed. The library window shows why;
+    /// [`unsaved_notes`] keeps the text.
+    NoteNotStored(String),
 }
 
 /// The hub of the changes. It also keeps the library that the library window shows, so
@@ -84,6 +95,28 @@ pub fn publish(change: Change, cx: &mut App) {
         }
         cx.emit(change);
     });
+}
+
+struct TypedNotes(UnsavedNotes);
+
+impl Global for TypedNotes {}
+
+/// The typed notes that no library stored yet: one list for all the readers of the app, so
+/// that a text outlives the reader that it was typed in.
+pub fn unsaved_notes(cx: &mut App) -> UnsavedNotes {
+    if let Some(notes) = cx.try_global::<TypedNotes>() {
+        return notes.0.clone();
+    }
+    let notes = UnsavedNotes::default();
+    cx.set_global(TypedNotes(notes.clone()));
+    notes
+}
+
+/// The reader of `note` closed: if the store of the note failed, the library window says why.
+pub(crate) fn publish_note_failure(note: &NoteStore, cx: &mut App) {
+    if let Some(why) = note.failure() {
+        publish(Change::NoteNotStored(why), cx);
+    }
 }
 
 /// The backend of the app, for the windows that the app menu opens.

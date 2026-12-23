@@ -46,8 +46,19 @@ impl LibraryWindow {
                 .apply_finished_job(job, &mut self.state.notices)
             {
                 CoversJobEnd::Other => continue,
-                CoversJobEnd::Failed => {
+                CoversJobEnd::Failed(id) => {
                     self.message_shown(cx);
+                    self.call_result(
+                        None,
+                        cx,
+                        move |backend| ryn_view::covers::actions::covers_jobs_finished(backend, id),
+                        move |view, reply, cx| {
+                            let then = view.state.find_covers.apply_found_of_failed(id, reply);
+                            if then.load_health {
+                                view.load_health(cx);
+                            }
+                        },
+                    );
                     continue;
                 }
                 CoversJobEnd::Ended(id) => id,
@@ -111,7 +122,7 @@ impl LibraryWindow {
                 headline: view::running_headline(job),
                 now: view::running_now(job),
                 percent: job.percent.into(),
-                note: view::running_note(),
+                note: view::running_note().into(),
                 stop: ("covers-stop", ryn_text::text!("covers-stop")),
             },
             self.state
@@ -290,7 +301,7 @@ impl LibraryWindow {
                             .child(crate::fit::fit_text(change.title.clone(), 1)),
                     )
                     .child(ui::sm(t).child(authors))
-                    .child(ui::sm(t).text_color(c(colors.ink)).child(
+                    .child(ui::sm(t).tnum().text_color(c(colors.ink)).child(
                         gpui::StyledText::new(format!("{size}{rest}")).with_highlights([
                             (
                                 0..size.len(),

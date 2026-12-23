@@ -744,6 +744,46 @@ fn with_larger_text_the_figures_of_the_well_pack_at_the_left_28_px_apart() {
     }
 }
 
+/// With Larger text the rating stays in the row of the figures where it fits
+/// (`BookLarger150.dc.html`), and goes under them only without the room.
+#[test]
+fn with_larger_text_the_rating_stays_beside_the_figures_that_leave_room() {
+    let mut cx = TestAppContext::single();
+    let mut detail = detail(row(1, "Middlemarch", &["George Eliot"]));
+    detail.row.percent_read = Some(22.0);
+    detail.row.rating = Some(16);
+    let mut appearance = Appearance::default();
+    appearance.accessibility.larger_text = LargerText::Percent125;
+    let (view, vcx) = open(&mut cx, Fake::new(vec![detail]), appearance, 2400., 1200.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    let last = bounds(vcx, "book-stat-3");
+    let rating = bounds(vcx, "book-rating");
+    assert!(
+        rating.top() < last.bottom() && rating.left() > last.right(),
+        "{rating:?} beside {last:?}"
+    );
+    // At each width, the rating goes under the figures only if its five stars and a gap of
+    // 16 px do not fit after them.
+    let (mut beside, mut under) = (0, 0);
+    for width in (1100..2400).step_by(10) {
+        vcx.simulate_resize(gpui::size(gpui::px(width as f32), gpui::px(1200.)));
+        let (first, last) = (bounds(vcx, "book-stat-0"), bounds(vcx, "book-stat-3"));
+        let (well, rating) = (bounds(vcx, "book-well"), bounds(vcx, "book-rating"));
+        if last.top() > first.top() {
+            continue; // The figures alone take two rows.
+        }
+        let room = f(well.right()) - 20. - f(last.right());
+        let fits = room >= 16. + 5. * 18. + 4.;
+        assert_eq!(rating.top() < last.bottom(), fits, "{width}: room {room}");
+        if fits {
+            beside += 1;
+        } else {
+            under += 1;
+        }
+    }
+    assert!(beside > 0 && under > 0, "{beside} beside, {under} under");
+}
+
 /// The comma between two authors is not part of a link: it is a text of its own in
 /// ink after the first link (`ComicBook.dc.html`), and the last author has none.
 #[test]
@@ -1071,6 +1111,12 @@ fn remove_from_device_gives_the_focus_to_the_details_tab() {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+    }];
+    // The Kobo of the file is connected: the removal goes only to that device.
+    books.devices = vec![DeviceInfo {
+        mount_point: books.device_files[0].mount.clone(),
+        key: Some(books.device_files[0].key.clone()),
+        ..Default::default()
     }];
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, window, cx| {

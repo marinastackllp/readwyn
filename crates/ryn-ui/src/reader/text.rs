@@ -119,6 +119,9 @@ impl TextRow {
 }
 
 impl ReaderView {
+    /// A change by the user in the book: the reader stores it and publishes it. The Settings
+    /// window and the first-run sheet store all the reader settings at a change of one of
+    /// them, so they need each change of the reader.
     fn change_settings(
         &mut self,
         change: impl FnOnce(&mut ReaderSettings),
@@ -127,6 +130,7 @@ impl ReaderView {
         let mut settings = self.model.doc.settings;
         change(&mut settings);
         self.set_settings(settings, cx);
+        crate::shared::publish(crate::shared::Change::Reader(settings), cx);
     }
 
     /// Opens the second level of the Text panel with `row` open. Its button "Text" takes
@@ -441,9 +445,11 @@ impl ReaderView {
                         cx.new(|_| ui::Tooltip(text!("reader-text-remove-font").into()))
                             .into()
                     })
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                    .on_click(cx.listener(move |view, event, _, cx| {
                         cx.stop_propagation();
-                        view.remove_font(id, cx)
+                        if !ui::repeats(event) {
+                            view.remove_font(id, cx)
+                        }
                     })),
             ),
             _ => None,
@@ -635,6 +641,7 @@ impl ReaderView {
                     .bg(color(ctrl))
                     .text_size(px(13.))
                     .text_color(color(t.colors.ink_2))
+                    .tnum()
                     .child(size_text(size)),
             )
             .child(step("size-up", 20., false, text!("reader-text-larger")))

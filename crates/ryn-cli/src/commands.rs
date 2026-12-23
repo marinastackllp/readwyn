@@ -410,6 +410,12 @@ pub(crate) fn book_id(text: &str) -> CliResult<BookId> {
     })
 }
 
+const IF_MATCHED: Opt = Opt::value(
+    "--if-matched",
+    "ACTION",
+    "What to do with a file that looks like a book of the library: add-to (another format of that book), new, or skip. Without it, such a file waits in `review`.",
+);
+
 pub(crate) const YES: Opt = Opt::flag("--yes", "Does it: the change cannot be undone.");
 const JSON: Opt = Opt::flag("--json", "Prints JSON instead of the text.");
 pub(crate) const WAIT: Opt = Opt::flag(
@@ -616,11 +622,7 @@ pub static COMMANDS: &[Command] = &[
         path: &["book", "add"],
         args: "FILE...",
         summary: "Adds book files (EPUB, MOBI, AZW3, PDF, CBZ, and more) to the library.",
-        options: &[Opt::value(
-            "--if-matched",
-            "ACTION",
-            "What to do with a file that looks like a book of the library: add-to (another format of that book), new, or skip. Without it, such a file waits in `review`.",
-        )],
+        options: &[IF_MATCHED],
         run: books::add,
     },
     Command {
@@ -780,7 +782,11 @@ pub static COMMANDS: &[Command] = &[
                 "A new book that starts at ENTRY of the outline, with TITLE (by default, the label of the entry).",
             ),
             APPLY,
-            Opt::flag("--remove-book", "Removes the book after the split."),
+            Opt::flag(
+                "--remove-book",
+                "Removes the book after the split, with its highlights, progress, and reads. With --apply, it needs --yes.",
+            ),
+            YES,
         ],
         run: extras::book_split,
     },
@@ -1243,6 +1249,19 @@ pub static COMMANDS: &[Command] = &[
         run: other::device_send,
     },
     Command {
+        path: &["device", "import"],
+        args: "[KEY...]",
+        summary: "Copies books of the e-reader that the library does not have into the library. Without a KEY and without --all, lists these books, each with its KEY.",
+        options: &[
+            DEVICE,
+            Opt::flag("--all", "Copies every book that can come in."),
+            IF_MATCHED,
+            FIELDS,
+            JSONL,
+        ],
+        run: devices::import,
+    },
+    Command {
         path: &["device", "sync"],
         args: "",
         summary: "Experimental. Syncs the reading data with the e-reader: shows the changes, each with its row ID, and applies them with --apply.",
@@ -1443,7 +1462,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["duplicates", "merge"],
         args: "GROUP",
-        summary: "Merges a group of duplicates into its first book, as the window does. GROUP is the ID of a book of the group. Shows the merge without --apply.",
+        summary: "Merges a group of duplicates into its first book, as the window does. GROUP is the ID of a book of this group alone: a book of two groups is refused. Shows the merge without --apply.",
         options: &[
             APPLY,
             Opt::value("--keep", "ID", "Keeps this book of the group instead."),

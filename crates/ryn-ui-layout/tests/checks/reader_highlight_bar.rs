@@ -255,3 +255,201 @@ fn a_note_that_the_user_writes_is_kept_when_its_bar_goes() {
         "the highlight stays"
     );
 }
+
+/// Opens the note editor of the highlight "left", or of a new highlight that "Add note" of a
+/// selection makes, and types `text` into it.
+fn type_a_note(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, new: bool, text: &str) {
+    if new {
+        update_reader(view, vcx, |r, _, cx| r.select(5..19, cx));
+    } else {
+        open_bar(view, vcx, "left");
+    }
+    update_reader(view, vcx, |r, window, cx| r.edit_note(window, cx));
+    update_reader(view, vcx, |r, _, cx| r.set_note_text(text, cx));
+}
+
+/// Another book file that opens from the file manager.
+fn open_another_file(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.open_book_files(vec!["/Downloads/Frankenstein.epub".into()], cx)
+    });
+    settle(vcx);
+    assert!(read_reader(view, vcx, |r| r.model.doc.file.is_some()));
+}
+
+/// The answer of the backend to [`open_another_file`].
+fn another_file() -> ApiResult<FileOpening> {
+    let book = reader_book("Frankenstein", &chapter(PROSE, 40, vec![]), 1);
+    Ok(FileOpening::Outside(Box::new(OpenFile {
+        id: FileId(9),
+        copy: "/cache/opened-files/9/Frankenstein.epub".into(),
+        content: FileContent::Book(book),
+    })))
+}
+
+/// Cancel and Escape drop a text of the note editor. A press beside the editor, a turn of the
+/// page, a jump, Find, Back, the menu item "Close the Book", and each close of the book store it
+/// (`owner-data-loss-note-editor-of-the-reader-drops-a-typed-note-any`,
+/// `owner-data-loss-closing-the-book-drops-a-typed-note-any`,
+/// `owner-data-loss-menu-item-close-the-book-drops-a-typed-note-any`). The note of a highlight
+/// that "Add note" made is kept with its highlight.
+#[test]
+fn only_cancel_and_escape_drop_a_typed_note() {
+    type Way = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let ways: [(&str, bool, Way); 16] = [
+        ("press beside", true, |_, vcx| {
+            let spread = bounds(vcx, "reader-spread");
+            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            vcx.simulate_click(at, gpui::Modifiers::none());
+        }),
+        ("right-click beside", true, |_, vcx| {
+            let spread = bounds(vcx, "reader-spread");
+            let at = gpui::point(spread.right() - px(4.), spread.bottom() - px(4.));
+            vcx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        }),
+        ("button of the next page", true, |_, vcx| {
+            click_on(vcx, "reader-next")
+        }),
+        ("page turn", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.next_page(cx))
+        }),
+        ("jump", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.go_to(0, 11000, cx))
+        }),
+        ("find", true, |view, vcx| {
+            update_reader(view, vcx, |r, window, cx| r.open_find(window, cx))
+        }),
+        ("back button", true, |_, vcx| click_on(vcx, "reader-close")),
+        ("Go > Back", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.back(cx))
+        }),
+        ("Close the Book of the menu", true, |_, vcx| {
+            vcx.dispatch_action(ryn_ui::reader::CloseReader)
+        }),
+        ("Edit Details", true, |view, vcx| {
+            press(vcx, &shortcut("cmd-e"));
+            assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+        }),
+        ("Open in Notebook", true, |view, vcx| {
+            vcx.dispatch_action(ryn_ui::reader::contents::OpenInNotebook);
+            assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+        }),
+        ("dropped files", true, |view, vcx| {
+            update(view, vcx, |v, _, cx| {
+                v.drag_files(vec!["/Downloads/Emma.epub".into()], cx)
+            });
+            settle(vcx);
+            update(view, vcx, |v, window, cx| v.drop_files(window, cx));
+            assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+        }),
+        ("another file", true, open_another_file),
+        ("close of the book", true, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.close_book(cx))
+        }),
+        ("Cancel", false, |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.cancel_note(cx))
+        }),
+        ("Escape", false, |_, vcx| press(vcx, "escape")),
+    ];
+    let mut faults = Vec::new();
+    for (way, keeps, end) in ways {
+        for new in [false, true] {
+            let mut cx = TestAppContext::single();
+            let backend = annotated_middlemarch(if new {
+                vec![]
+            } else {
+                vec![anchored("left", 5, 19, HighlightColor::Yellow)]
+            });
+            *backend.opening.lock().unwrap() = Some(another_file());
+            let details = backend.details.clone();
+            let (view, vcx) = open_highlighted(&mut cx, backend);
+            type_a_note(&view, vcx, new, "Read this again");
+            assert!(bar_drawn(vcx), "{way}, new: {new}");
+            end(&view, vcx);
+            settle(vcx);
+            let editing = view.read_with(vcx, |v, cx| {
+                let popover = |r: &Entity<ReaderView>| r.read(cx).model.marks.popover.clone();
+                v.reader
+                    .as_ref()
+                    .and_then(popover)
+                    .is_some_and(|p| p.editing)
+            });
+            assert!(!editing, "{way}, new: {new}: the editor closes");
+            let notes: Vec<_> = details.lock().unwrap()[0]
+                .annotations
+                .iter()
+                .map(|a| a.note.clone())
+                .collect();
+            let expected = match (keeps, new) {
+                (true, _) => vec![Some("Read this again".to_owned())],
+                (false, false) => vec![None],
+                (false, true) => vec![],
+            };
+            if notes != expected {
+                faults.push(format!("{way}, new: {new}: {notes:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The app quits, or the window closes, while the note editor is open: the typed text is stored
+/// (`owner-data-loss-quit-with-the-note-editor-open-drops-the-typed-note-any`). A text that the
+/// user dropped with Escape before stays dropped.
+#[test]
+fn the_end_of_the_app_stores_the_typed_note() {
+    let mut faults = Vec::new();
+    for quit in [true, false] {
+        for (new, escape) in [(false, false), (true, false), (false, true)] {
+            let mut cx = TestAppContext::single();
+            let backend = annotated_middlemarch(if new {
+                vec![]
+            } else {
+                vec![anchored("left", 5, 19, HighlightColor::Yellow)]
+            });
+            let details = backend.details.clone();
+            let (view, vcx) = open_highlighted(&mut cx, backend);
+            type_a_note(&view, vcx, new, "Read this again");
+            if escape {
+                press(vcx, "escape");
+            }
+            drop(view);
+            if quit {
+                // The app context, not `vcx`: the quit frees the test context of the window.
+                cx.quit();
+            } else {
+                vcx.update(|window, _| window.remove_window());
+                vcx.run_until_parked();
+            }
+            let notes: Vec<_> = details.lock().unwrap()[0]
+                .annotations
+                .iter()
+                .map(|a| a.note.clone())
+                .collect();
+            let expected = (!escape).then(|| "Read this again".to_owned());
+            if notes != [expected] {
+                faults.push(format!(
+                    "quit: {quit}, new: {new}, escape: {escape}: {notes:?}"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// "Open in Notebook" over the note editor: the Notebook shows the note that the close of the
+/// book stores, not the highlight before it.
+#[test]
+fn the_notebook_that_opens_over_the_note_editor_shows_the_typed_note() {
+    let mut cx = TestAppContext::single();
+    let highlight = anchored("left", 5, 19, HighlightColor::Yellow);
+    let (view, vcx) = open_highlighted(&mut cx, annotated_middlemarch(vec![highlight]));
+    type_a_note(&view, vcx, false, "Read this again");
+    vcx.dispatch_action(ryn_ui::reader::contents::OpenInNotebook);
+    settle(vcx);
+    let note = view.read_with(vcx, |v, _| {
+        let detail = v.state.notebook.detail.as_ref().expect("the book");
+        detail.annotations[0].note.clone()
+    });
+    assert_eq!(note.as_deref(), Some("Read this again"));
+}

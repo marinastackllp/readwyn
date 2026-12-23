@@ -109,6 +109,7 @@ actions!(
         NextColour,
         PreviousColour,
         LeaveBar,
+        LeaveNote,
         CaretNextWord,
         CaretPreviousWord,
         StartOfText,
@@ -210,6 +211,9 @@ pub fn bindings() -> Vec<KeyBinding> {
         crate::keys::binding("escape", CloseReader, Some(READER_CONTEXT)),
         // In full screen, Escape on the page leaves full screen; the book stays open.
         crate::keys::binding("escape", LeaveFullScreen, Some("Reader && full_screen")),
+        // Escape in the note editor drops the typed text. `CloseReader` stores it: the menu
+        // has that action too.
+        crate::keys::binding("escape", LeaveNote, Some("Reader && note_editor")),
         // Escape on a control of a bar closes what is open, else gives the focus back to
         // the page: only Escape on the page closes the book.
         crate::keys::binding("escape", LeaveBar, Some(BAR_CONTEXT)),
@@ -489,9 +493,10 @@ impl ReaderView {
 
     fn with_model(
         backend: Arc<dyn Backend>,
-        model: ReaderModel,
+        mut model: ReaderModel,
         cx: &mut Context<Self>,
     ) -> ReaderView {
+        model.marks.unsaved = crate::shared::unsaved_notes(cx);
         // The window focuses the reader when it shows it.
         let focus = cx.focus_handle();
         let chapter = model.place.spread.chapter;
@@ -668,8 +673,10 @@ impl ReaderView {
         self.call_result(cx, work, move |view, result, cx| match result {
             Ok(value) => done(view, value, cx),
             Err(error) => {
-                view.model.doc.notice =
-                    Some(ryn_view::reader::source::Notice::failure(error.message));
+                view.model
+                    .doc
+                    .notices
+                    .show(ryn_view::reader::source::Notice::failure(error.message));
                 true
             }
         });
@@ -1155,16 +1162,23 @@ impl ReaderView {
     }
 
     /// The key context of the reader. "listening": Space pauses while the player bar shows.
-    /// "full_screen": Escape leaves full screen.
-    fn key_context(&self) -> &'static str {
-        match (self.model.listen.bar_shows(), self.full_screen.on()) {
+    /// "full_screen": Escape leaves full screen. "note_editor": Escape drops the typed text.
+    fn key_context(&self) -> gpui::KeyContext {
+        let context = match (self.model.listen.bar_shows(), self.full_screen.on()) {
             // Not UI text: a key context.
             (true, true) => "Reader listening full_screen",
             // Not UI text: a key context.
             (true, false) => "Reader listening",
             (false, true) => FULL_SCREEN_CONTEXT,
             (false, false) => READER_CONTEXT,
+        };
+        // Not UI text: an error for developers: each context above is valid.
+        let mut context = gpui::KeyContext::parse(context).expect("a key context");
+        if self.model.marks.popover.as_ref().is_some_and(|p| p.editing) {
+            // Not UI text: a key context.
+            context.add("note_editor");
         }
+        context
     }
 
     /// The keys of the reader on its root: the end of the quiet place of Say All, Return on
@@ -1282,6 +1296,7 @@ impl ReaderView {
                 view.leave_full_screen(window, cx)
             }))
             .on_action(cx.listener(|view, _: &LeaveBar, _, cx| view.leave_bar(cx)))
+            .on_action(cx.listener(|view, _: &LeaveNote, _, cx| view.leave_note(cx)))
             .on_action(cx.listener(|view, _: &FindInBook, window, cx| view.open_find(window, cx)))
             .on_action(cx.listener(|view, _: &FindNext, _, cx| view.step_match(true, cx)))
             .on_action(cx.listener(|view, _: &FindPrevious, _, cx| view.step_match(false, cx)))

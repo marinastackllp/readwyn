@@ -51,6 +51,7 @@ fn review_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     fake
@@ -134,6 +135,7 @@ fn a_word_that_merging_keeps_is_at_the_body_size() {
         notes: vec![],
         left_out: vec![],
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     });
     let mut cx = TestAppContext::single();
@@ -686,6 +688,16 @@ fn two_books_fake() -> Fake {
     fake
 }
 
+/// `SyncReview.dc.html`: a change of a value is 32 px high: a line of 20 px with 6 px over
+/// and under it. The boxes of the values do not make the line higher.
+#[test]
+fn a_change_of_a_value_is_32_px_high() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_review(&mut cx, two_books_fake());
+    let row = bounds(vcx, "sync-row 3");
+    assert_eq!(f(row.size.height), 32., "{row:?}");
+}
+
 #[test]
 fn the_review_is_a_dialog_with_its_title_and_its_device() {
     let mut cx = TestAppContext::single();
@@ -1106,6 +1118,7 @@ fn two_changes_fake() -> Fake {
         notes: vec![],
         left_out: vec![],
         left_out_rows: vec![],
+        unread_highlights: vec![],
         notice: None,
     });
     fake

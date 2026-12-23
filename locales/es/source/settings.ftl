@@ -298,7 +298,7 @@ settings-speak-the-natural-voices = the Natural voices
 settings-ereaders-no-e-reader-has-synced = No e-reader has synced yet. Connect a Kobo or a Kindle with a USB cable to sync it.
 # The line of "Your e-readers" while a device is connected that has not synced yet.
 settings-ereaders-connected-not-synced = { $name } is connected. It shows here after its first sync or send.
-settings-ereaders-connected = ● Connected
+settings-ereaders-connected = Connected
 settings-ereaders-rename = Rename…
 settings-ereaders-forget = Forget…
 settings-ereaders-your-e-readers = Your e-readers

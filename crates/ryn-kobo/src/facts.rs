@@ -78,7 +78,7 @@ impl KoboDevice {
 
     /// The root of the storage of the key `key` and the path under it: the main storage,
     /// or the card for a key after `card:`.
-    fn storage_of<'k>(&self, key: &'k str) -> Result<(&Path, &'k str), KoboError> {
+    pub(crate) fn storage_of<'k>(&self, key: &'k str) -> Result<(&Path, &'k str), KoboError> {
         match key.strip_prefix("card:") {
             Some(relative) => match self.card.as_ref() {
                 Some(card) => Ok((card.as_path(), relative)),

@@ -219,6 +219,7 @@ fn nothing_of_middlemarch() -> SyncPreview {
         notes: Vec::new(),
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     }
 }
@@ -254,4 +255,14 @@ fn a_sync_first_that_fails_removes_nothing_and_says_so() {
         text.contains("did not complete, so Kobo Clara 2E did not change"),
         "{text}"
     );
+}
+
+/// The line under the cover is 17 px high (`.sm` of `Book.dc.html`), not the 20 px of the
+/// body text.
+#[test]
+fn the_line_of_the_device_under_the_cover_is_17_px_high() {
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open_page(&mut cx, on_the_kobo(middlemarch_on_shelves()));
+    let line = bounds(vcx, "book-on-device");
+    assert_eq!(f(line.size.height), 17., "{line:?}");
 }

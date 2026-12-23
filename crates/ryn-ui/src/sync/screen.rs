@@ -15,7 +15,10 @@ use ryn_view::sync::{DeviceOption, EjectRequest};
 use crate::device_art;
 use crate::window::prelude::*;
 
-const BODY_MAX: f32 = 920.0;
+/// The margins at the sides of the page.
+const SIDE_MARGIN: f32 = 28.0;
+/// The widest content: the 920 px of the page (`Sync.dc.html`, `.body`) hold its margins.
+const BODY_MAX: f32 = 920.0 - 2.0 * SIDE_MARGIN;
 /// The least width of the field of the name of the device while it is renamed.
 const NAME_FIELD_MIN: f32 = 160.0;
 
@@ -133,7 +136,7 @@ impl LibraryWindow {
                     .overflow_y_scroll()
                     .track_scroll(&self.lists.sync_scroll)
                     .pt(px(12.))
-                    .px(px(28.))
+                    .px(px(SIDE_MARGIN))
                     .pb(px(48.))
                     .child(body),
             )
@@ -463,7 +466,7 @@ impl LibraryWindow {
         for (i, device) in self.state.sync.known.iter().enumerate() {
             list = list.child(
                 card_row(t, i == 0)
-                    .child(icon(Icon::Ereader, 20., c(t.colors.icon)))
+                    .child(small_reader(t, device.art.as_deref()))
                     .child(row_text(
                         t,
                         div().child(device.name.clone()),
@@ -668,9 +671,9 @@ impl LibraryWindow {
             .border_color(c(colors.line))
             .child(
                 div()
-                    .w(px(14.))
-                    .h(px(18.))
-                    .rounded(px(2.5))
+                    .w(px(16.))
+                    .h(px(20.))
+                    .rounded(px(3.))
                     .border(px(1.5))
                     .border_color(c(colors.ink_2)),
             );
@@ -718,6 +721,7 @@ impl LibraryWindow {
             (false, Some(count)) => {
                 let (line, bold) = view::direction_count(count.changes, count.books);
                 ui::sm(t)
+                    .tnum()
                     .a11y_hidden()
                     .child(gpui::StyledText::new(line).with_highlights([(
                         bold,
@@ -875,16 +879,34 @@ impl LibraryWindow {
                 this.state.sync.show_device_extras = !this.state.sync.show_device_extras;
                 cx.notify();
             }));
+        // A user who cannot add books has no "Import…".
+        let mount = device.mount_point.clone();
+        let import = self
+            .state
+            .import_sources()
+            .iter()
+            .any(|s| s.mount == mount)
+            .then(|| {
+                ui::button("device-only-import", Kind::Normal)
+                    .size(Size::Small)
+                    .label(ryn_text::text!("sync-device-only-import"))
+                    .build(t)
+                    .debug_selector(|| "device-only-import".into())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.open_device_import(Some(&mount), cx)
+                    }))
+            });
         let mut list = card(t).debug_selector(|| "sync-device-only".into()).child(
             card_row(t, true)
                 .child(row_text(
                     t,
                     div().child(head),
                     Some(ryn_text::text!(
-                        "sync-screen-sync-never-adds-or-removes",
+                        "sync-device-only-note",
                         count = contents.not_in_library.len()
                     )),
                 ))
+                .children(import)
                 .child(toggle),
         );
         if shown {
@@ -963,16 +985,14 @@ impl LibraryWindow {
                     )
                     .child(
                         ui::sm(t)
+                            .tnum()
                             .a11y_hidden()
                             .flex_none()
                             .child(view::device_book_facts(book)),
                     );
                 books = books.child(ui::roving(item, i == at, &handle));
             }
-            list = list.child(books).child(
-                card_row(t, false)
-                    .child(ui::sm(t).child(ryn_text::text!("sync-screen-keep-one-app-add-its"))),
-            );
+            list = list.child(books);
         }
         // The card is the item of the column itself: in a plain `div()` around it, its
         // rows took the width of their longest line, and a long head pushed "Hide" out of
@@ -1137,9 +1157,9 @@ impl LibraryWindow {
             let (time, title, result) = view::recent_row(record, now, offset);
             list = list.child(
                 card_row(t, i == 0)
-                    .child(ui::sm(t).w(px(120.)).flex_none().child(time))
+                    .child(ui::sm(t).tnum().w(px(120.)).flex_none().child(time))
                     .child(row_text(t, div().child(title), None))
-                    .child(ui::sm(t).flex_none().child(result)),
+                    .child(ui::sm(t).tnum().flex_none().child(result)),
             );
         }
         section(t, ryn_text::text!("sync-screen-recent-syncs"), None).child(list)
@@ -1476,6 +1496,36 @@ struct DeviceOnlyFocus {
 /// or a disabled state, so the description is all that changes.
 fn described(button: Stateful<Div>, description: impl Into<SharedString>) -> Stateful<Div> {
     button.a11y(gpui::A11y::new(gpui::Role::Button).description(description))
+}
+
+/// The small drawing of an e-reader of the list "Your e-readers" (`SyncNoDevice.dc.html`):
+/// a pale screen in an outline, wider at the left of the screen for a model with a grip.
+fn small_reader(t: &Theme, art: Option<&str>) -> Div {
+    let colors = &t.colors;
+    let (width, side, screen) = if device_art::has_grip(art) {
+        (20.5, 3.7, 18.)
+    } else {
+        (18.5, 2., 16.5)
+    };
+    div().flex().flex_none().justify_center().w(px(22.)).child(
+        div()
+            .debug_selector(|| "small-reader".into())
+            .w(px(width))
+            .h(px(25.5))
+            .rounded(px(3.5))
+            .border(px(1.3))
+            .border_color(c(colors.ink_2))
+            .bg(c(colors.ctrl))
+            .pt(px(2.4))
+            .pl(px(side))
+            .child(
+                div()
+                    .w(px(12.))
+                    .h(px(screen))
+                    .rounded(px(1.))
+                    .bg(c(colors.well)),
+            ),
+    )
 }
 
 fn device_title(t: &Theme, text: &str) -> Div {

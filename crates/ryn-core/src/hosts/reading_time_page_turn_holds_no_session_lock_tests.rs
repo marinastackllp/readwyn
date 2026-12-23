@@ -40,7 +40,7 @@ fn a_close_of_a_session_does_not_wait_for_a_page_turn_that_waits_for_the_store()
     .unwrap();
     let book = core.add_books(&library, &[file]).unwrap().added[0];
     let owner = SessionOwner::ThisMac;
-    let reader = core.open_reader_for(&owner, &library, book).unwrap();
+    let reader = core.open_reader_for(&owner, &library, book, false).unwrap();
     let position = ReadingPosition {
         chapter: reader.chapters[0].clone(),
         offset: 1,

@@ -1429,8 +1429,14 @@ impl LibraryWindow {
                     )
                     .child(choices)
                     .children(
-                        view::add_note(found)
-                            .map(|note| ui::sm(t).text_color(c(t.colors.ink_2)).child(note)),
+                        // 4 px under the choices, not the gap of 8 px (`.file`).
+                        view::add_note(found).map(|note| {
+                            ui::sm(t)
+                                .debug_selector(move || format!("add-review-note {index}"))
+                                .mt(px(-4.))
+                                .text_color(c(t.colors.ink_2))
+                                .child(note)
+                        }),
                     ),
             );
         }
@@ -1796,6 +1802,7 @@ fn check_item(t: &Theme, check: Check, count: u32, shown: String, on: bool) -> S
         )
         .child(
             div()
+                .tnum()
                 .text_size(px(12.))
                 .font_weight(FontWeight(500.))
                 .text_color(c(if on {

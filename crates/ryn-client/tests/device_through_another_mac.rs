@@ -288,6 +288,11 @@ fn a_kindle_book_keeps_the_time_of_its_last_reading() {
 /// Piranesi on a Kobo at `mount`, as the KEPUB of the standard book, opened, with no Kobo
 /// highlight.
 fn piranesi_on_kobo(mount: &Path) {
+    piranesi_with_highlights(mount, Vec::new());
+}
+
+/// [`piranesi_on_kobo`] with the Kobo highlights `highlights`.
+fn piranesi_with_highlights(mount: &Path, highlights: Vec<KoboHighlight>) {
     let mut book = KoboBook::new(
         "Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub",
         "Piranesi",
@@ -303,6 +308,7 @@ fn piranesi_on_kobo(mount: &Path) {
             Some("The Drowned Halls".into()),
         ),
     ];
+    book.highlights = highlights;
     write_device(mount, std::slice::from_ref(&book));
 }
 
@@ -591,6 +597,37 @@ fn send_to_device_reaches_a_kindle_without_books_also_through_another_mac() {
         "through another Mac, \"Send to device\" to a Kindle whose `documents/` holds no book \
          fails, because the empty folder never reaches the server: {report:?}"
     );
+}
+
+/// A send that names its e-reader goes to that e-reader, not to the first one, with the
+/// library of this Mac and through another Mac. If that e-reader left, nothing goes to the
+/// other one.
+#[test]
+fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library_a = a.library_with_books();
+    let library_b = b.library_with_books();
+    let first = b.kindle().with_file_name("A Kindle");
+    let named = b.kindle();
+    let path = "documents/Dune - Frank Herbert.mobi";
+    write_kindle(&first, &[]);
+    let send = |library: &LibraryId| {
+        let dune = b.book_titled(library, "Dune");
+        write_kindle(&named, &[]);
+        assert_eq!(b.client.detect_devices().unwrap()[0].mount_point, first);
+        let report = b.client.send_to_mounted_device(library, &[dune], &named);
+        assert_eq!(report.unwrap().copied, [dune]);
+        assert!(named.join(path).is_file());
+
+        std::fs::remove_dir_all(&named).unwrap();
+        let gone = b.client.send_to_mounted_device(library, &[dune], &named);
+        assert_eq!(gone.unwrap_err().kind, ryn_api::ErrorKind::NotConnected);
+        assert!(!first.join(path).exists(), "the send went to {first:?}");
+    };
+    send(&library_b);
+    b.pair_with(&a, Level::Reading);
+    send(&library_a);
 }
 
 /// The backups of the e-readers are on the computer that the e-reader is connected to.
@@ -1592,4 +1629,96 @@ fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file(
     std::fs::remove_file(mount.join(emma_with_a_long_name())).unwrap();
     b.client.remove_from_device(&library, emma, &mount).unwrap();
     assert!(recorded().is_empty());
+}
+
+/// A write to the database of a Kobo stopped during its commit: `KoboReader.sqlite` holds
+/// pages that were not committed, and its `-journal` file holds the pages before them. The
+/// sync through another Mac reads the committed rows, and its rows stay on the Kobo: no old
+/// `-journal` file goes over the new database at the next open.
+#[test]
+fn a_sync_through_another_mac_rolls_back_a_stopped_write_of_the_kobo_database() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    // The count of the highlights, and the reading states: 1 is "Reading", 0 is "Unread".
+    let state = |mac: &Mac| -> (usize, Vec<i64>) {
+        let device = ryn_kobo::detect(&mac.paths.mount_roots[0]).remove(0);
+        let books = device.list_books().unwrap();
+        (
+            device.read_annotations().unwrap().len(),
+            books.iter().map(|book| book.read_status).collect(),
+        )
+    };
+    for mac in [&a, &b] {
+        piranesi_with_highlights(
+            &mac.kobo(),
+            vec![KoboHighlight::new(
+                "kobo-1",
+                "text/chapter1.xhtml",
+                "Made on the Kobo.",
+                None,
+            )],
+        );
+        let database = mac.kobo().join(".kobo/KoboReader.sqlite");
+        ryn_fixtures::sqlite::write_hot_journal(&database, "DELETE FROM Bookmark;");
+        assert_eq!(state(mac), (1, vec![1]), "the committed rows");
+    }
+
+    // Control: the sync on the Mac of the library, where Piranesi is unread.
+    let direct = a.sync(&library, &a.kobo(), SyncDirection::ToDevice);
+    assert_eq!(state(&a), (1, vec![0]), "control: {direct:?}");
+
+    let through = b.sync(&library, &b.kobo(), SyncDirection::ToDevice);
+    let journal = b.kobo().join(".kobo/KoboReader.sqlite-journal");
+    assert_eq!(
+        (journal.exists(), state(&b)),
+        (false, (1, vec![0])),
+        "the old journal is beside the new database, and the rows of the Kobo: {through:?}"
+    );
+}
+
+/// "Import from <e-reader>" with the library on Mac A and the Kobo on Mac B: Mac A says which
+/// books it has, and gets the others. The job runs on Mac B, whose list of jobs shows it.
+#[test]
+fn the_books_of_an_e_reader_come_into_the_library_of_another_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Admin);
+    let on_kobo = |path: &str, spec: ryn_fixtures::BookSpec| {
+        let mut book = KoboBook::new(path, &spec.title, &spec.authors[0]);
+        book.file = Some(ryn_fixtures::books::epub(&spec));
+        book
+    };
+    write_device(
+        &b.kobo(),
+        &[
+            on_kobo("Piranesi.epub", spec_of(PIRANESI.0 as i64)),
+            on_kobo(
+                "Provenance.epub",
+                ryn_fixtures::BookSpec::new("Provenance", "Ann Leckie"),
+            ),
+        ],
+    );
+    let found = b.client.device_import_books(&library, &b.kobo()).unwrap();
+    assert_eq!(found.in_library, 1);
+    let keys: Vec<String> = found.books.iter().map(|book| book.key.clone()).collect();
+    assert_eq!(keys, ["Provenance.epub"]);
+    let looks = b.client.device_import_looks(&b.kobo(), &keys).unwrap();
+    assert_eq!((looks.len(), looks[0].cannot.clone()), (1, None));
+
+    let done = b
+        .client
+        .import_device_books(&library, &b.kobo(), &keys)
+        .unwrap();
+    assert_eq!((done.report.added.len(), done.fault), (1, None));
+    assert_eq!(
+        a.book_titled(&library, "Provenance"),
+        done.report.added[0],
+        "the book is not in the library of Mac A"
+    );
+    let jobs = b.client.jobs().unwrap();
+    let here = |job: &ryn_api::Job| job.device.as_ref().is_some_and(|device| device.here);
+    assert_eq!(jobs.iter().filter(|job| here(job)).count(), 1, "{jobs:?}");
 }

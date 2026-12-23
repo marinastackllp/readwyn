@@ -48,6 +48,8 @@ pub(super) struct Leaving {
 }
 
 impl Names {
+    pub(super) const ALL: [Names; 3] = [Names::Authors, Names::Genres, Names::Tags];
+
     pub(super) fn field(self) -> Field {
         match self {
             Names::Authors => Field::Authors,
@@ -73,7 +75,9 @@ impl LibraryWindow {
     /// authors, whose menu offers the authors of the library: only a choice in the menu
     /// takes one of them.
     pub(super) fn add_typed_name(&mut self, kind: Names, cx: &mut Context<Self>) {
-        let Some(edit) = &mut self.edit else { return };
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         let input = edit.names(kind).clone();
         let typed = input.read(cx).text();
         if typed.trim().is_empty() {
@@ -87,8 +91,19 @@ impl LibraryWindow {
         self.sync_inputs(cx);
     }
 
+    /// Save, Cancel, and Escape take a name that is typed but not yet in its list, as Tab
+    /// does: a save keeps it, and a close asks first. The text of the field is in no value
+    /// of the form, so without this the name goes with the sheet and nothing says so.
+    pub(crate) fn add_typed_names(&mut self, cx: &mut Context<Self>) {
+        for kind in Names::ALL {
+            self.add_typed_name(kind, cx);
+        }
+    }
+
     pub(super) fn add_name(&mut self, kind: Names, name: String, cx: &mut Context<Self>) {
-        let Some(edit) = &mut self.edit else { return };
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         if name.trim().is_empty() {
             self.save_edit_now(cx);
             return;
@@ -110,7 +125,9 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(edit) = &mut self.edit else { return };
+        let Some(edit) = self.edit_to_change() else {
+            return;
+        };
         let field = kind.field();
         let name = edit
             .form
@@ -156,7 +173,10 @@ impl LibraryWindow {
     }
 
     pub(super) fn pick_author(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
-        let Some(edit) = &mut self.edit else { return };
+        // The filter of `edit_to_change`: the call borrows the authors of the library too.
+        let Some(edit) = self.edit.as_mut().filter(|edit| !edit.saving) else {
+            return;
+        };
         let typed = edit.typed_author(cx);
         match edit
             .form

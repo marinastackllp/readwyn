@@ -17,6 +17,9 @@ ryn-text.workspace = true
 ryn-server.workspace = true
 ryn-store.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 # The packages of the headless server (`tools/make-linux-packages`, docs/engine/server.md, "The
 # headless server"). The tools write the scripts of the packages with the functions of
 # `linux/server/units.sh` into `target/linux-packages/server-scripts`.

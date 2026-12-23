@@ -25,6 +25,8 @@ importer-cover-skipped = { $why ->
 importer-exclusive-shelves = { $title } ({ $id }): 배타적 책장이 여러 개입니다({ $shelves }). { $kept }만 유지했습니다
 importer-review-skipped = { $title } ({ $id }): Goodreads 리뷰가 { $size } MB보다 커서 건너뛰었습니다
 importer-description-cut = { $title } ({ $id }): 설명이 { $size } MB보다 길어서 잘랐습니다
+importer-description-skipped = { $title } ({ $id }): 설명을 읽을 수 없어서 건너뛰었습니다
+importer-column-value-skipped = { $title } ({ $id }): 사용자 지정 열 { $column }의 값이 너무 커서 건너뛰었습니다
 importer-shelves-cut = { $title } ({ $id }): 이 책은 Goodreads 책장 { $count }개에 있으며, 처음 { $kept }개만 유지했습니다
 importer-book-number-changed = { $title } ({ $id }): calibre의 번호가 범위를 벗어나므로, 이 책에 { $number }번을 지정합니다
 # The last warning of a book with more warnings than the report shows.
@@ -35,3 +37,6 @@ importer-table-skipped = calibre 데이터베이스의 { $table } 테이블을 �
 importer-column-skipped = calibre 데이터베이스의 사용자 지정 열 { $column }을(를) 읽을 수 없으므로, 이 열 없이 가져오기를 계속합니다
 # A column that the calibre database computes from an expression (a generated column): the import reads no such column.
 importer-column-computed = calibre 데이터베이스의 { $table } 테이블에 있는 { $column } 열은 값을 계산하므로, 이 열 없이 가져오기를 계속합니다
+# The error of a scan or an import: calibre or the computer stopped while calibre changed its
+# database, and only calibre can end that change.
+importer-library-unfinished = calibre가 변경 도중에 중단되어 calibre 서재를 읽지 못했습니다. calibre에서 서재를 연 다음 다시 시도하십시오.

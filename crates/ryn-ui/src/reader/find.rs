@@ -223,10 +223,7 @@ impl ReaderView {
     }
 
     fn run_find(&mut self, text: &str, cx: &mut Context<Self>) {
-        let here = (
-            self.model.place.spread.chapter,
-            self.current_offset().unwrap_or(0),
-        );
+        let here = self.model.reading_place();
         let request = match self.model.begin_find(text, here) {
             FindStart::Closed => return,
             FindStart::Cleared => {
@@ -558,6 +555,7 @@ impl ReaderView {
         let step = |id: &'static str, glyph: Icon, label: String| {
             ui::button(id, Kind::Ghost)
                 .icon(glyph)
+                .icon_px(14.)
                 .tooltip(label)
                 .build(t)
                 .debug_selector(move || id.into())
@@ -773,6 +771,7 @@ impl ReaderView {
                         div()
                             .debug_selector(move || format!("find-place {i}"))
                             .flex_none()
+                            .tnum()
                             .child(self.match_place(m, c.percent))
                     })),
             )

@@ -6,10 +6,10 @@
 //! the app stay on it for the recovery and the checks. When the guest process ends, its
 //! sentry takes the small disk away. `prepare` already fills the disk up to [`RESERVE`],
 //! room that a real write can use, so a large write of the app meets the full disk, and
-//! `inject` fills only the rest. On macOS the app is stopped (`SIGSTOP`) while the rest
-//! fills ([`super::Pause`]).
+//! `inject` fills only the rest. The app is stopped (`SIGSTOP`) while the rest fills
+//! ([`super::Pause`]).
 //!
-//! - Linux: a 64 MB ext4 image (`mkfs.ext4 -m 0`: no blocks only for root), mounted with a
+//! - Linux: a 256 MB ext4 image (`mkfs.ext4 -m 0`: no blocks only for root), mounted with a
 //!   loop device, and its folders `data` and `cache` bound at the app folder and the cache
 //!   folder of the app. The fill file is at the root of the image, outside both folders.
 //! - macOS: a 256 MB APFS image, attached at the app folder in the container of the
@@ -31,7 +31,7 @@ const IMAGE: &str = "/var/tmp/ryn-journeys-disk.img";
 #[cfg(target_os = "linux")]
 const ROOT: &str = "/run/ryn-journeys-disk";
 #[cfg(target_os = "linux")]
-const MEGABYTES: u32 = 64;
+const MEGABYTES: u32 = 256;
 
 /// The image of the small disk on macOS.
 #[cfg(target_os = "macos")]
@@ -86,26 +86,16 @@ impl Injector for Disk {
         guard_fill(&fill, self.disk, MEGABYTES)?;
         // The app waits while the disk fills: on APFS the fill takes seconds, and the app
         // finished the import of a book of 300 chapters before it (macOS, 2026-12-18). On
-        // Linux `fallocate` fills the image at once, and the race did not happen.
-        let pause = if cfg!(target_os = "macos") {
-            let pid = desktop.pid().ok_or("the app does not run")?;
-            Some(Pause::new(pid)?)
-        } else {
-            None
-        };
+        // Linux the app met the full disk by itself and removed its part of a book between
+        // the fill and its check (`ereader-import`, 2026-12-23).
+        let pause = Pause::new(desktop.pid().ok_or("the app does not run")?)?;
         let started = Instant::now();
         let bytes = fill_disk(&fill)?;
         let took = started.elapsed();
-        let pause_note = pause.is_some();
         drop(pause);
         let shown = wait_for_message(desktop, &self.messages, MESSAGE_LIMIT)?;
         Ok(format!(
-            "{}filled the disk of the app with {} MB in {:.1} s; {shown}",
-            if pause_note {
-                "paused the app and "
-            } else {
-                ""
-            },
+            "paused the app and filled the disk of the app with {} MB in {:.1} s; {shown}",
             bytes >> 20,
             took.as_secs_f64()
         ))

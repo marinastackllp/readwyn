@@ -123,7 +123,7 @@ fn a_clipping_title_goes_to_the_book_with_the_longest_name_it_names() {
             vec!["A Primer on Critical Mass_ Identifying Inflection Points".to_owned()],
         ),
     ];
-    let found = by_book(&clips, &books);
+    let found = by_book(&clips, &books).found;
     let titles = |path: &str| -> Vec<&str> {
         found
             .get(path)

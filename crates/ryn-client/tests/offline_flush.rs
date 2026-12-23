@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use ryn_api::calls::*;
 use ryn_api::*;
-use ryn_client::offline::{Offline, Queued};
+use ryn_client::offline::{Offline, OpenReading, Queued};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_store::StepClock;
@@ -200,7 +200,11 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
         .flush(&Stopper::new(s.core.clone(), Mode::None))
         .unwrap();
     let reader = s.core.open_reader(&s.library, s.book).unwrap();
-    offline.opened_on_server(&s.library, s.book, false);
+    let ebook = OpenReading {
+        comic: false,
+        private: false,
+    };
+    offline.opened_on_server(&s.library, s.book, ebook);
     // One page waits: the close of the reading goes before it.
     offline
         .queue_position(

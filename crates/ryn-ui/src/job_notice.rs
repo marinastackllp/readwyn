@@ -10,12 +10,22 @@ use crate::assets::{Icon, icon};
 use ryn_view::download_line::DownloadLine;
 
 use crate::theme::Theme;
-use crate::ui::{self, Kind, Size, c};
+use crate::ui::{self, Kind, Size, TextStyled, c};
 
 const METER_WIDTH: f32 = 520.0;
 
 pub fn shell(t: &Theme, glyph: Icon) -> Div {
     let colors = &t.colors;
+    shell_in(glyph, colors.accent_wash, colors.accent_ink)
+}
+
+/// The notice of a job that a fault stopped (`.notice.warn`).
+pub fn warning_shell(t: &Theme, glyph: Icon) -> Div {
+    let colors = &t.colors;
+    shell_in(glyph, colors.warn_wash, colors.warn)
+}
+
+fn shell_in(glyph: Icon, fill: crate::theme::Rgba, ink: crate::theme::Rgba) -> Div {
     div()
         .flex()
         .items_start()
@@ -23,13 +33,8 @@ pub fn shell(t: &Theme, glyph: Icon) -> Div {
         .px(px(14.))
         .py(px(12.))
         .rounded(px(12.))
-        .bg(c(colors.accent_wash))
-        .child(
-            div()
-                .flex_none()
-                .mt(px(1.))
-                .child(icon(glyph, 16., c(colors.accent_ink))),
-        )
+        .bg(c(fill))
+        .child(div().flex_none().mt(px(1.)).child(icon(glyph, 16., c(ink))))
 }
 
 pub fn text_column(gap: f32) -> Div {
@@ -42,7 +47,7 @@ pub struct Running {
     pub now: Option<String>,
     /// The share of the job, from 0 to 100.
     pub percent: f32,
-    pub note: &'static str,
+    pub note: SharedString,
     pub stop: (&'static str, &'static str),
 }
 
@@ -194,7 +199,7 @@ pub fn download_line(
     progress: impl FnOnce(f32, &str) -> Div,
 ) -> Div {
     match line {
-        DownloadLine::Plain(text) => ui::sm(t).child(text.clone()),
+        DownloadLine::Plain(text) => ui::sm(t).tnum().child(text.clone()),
         DownloadLine::Progress(share, text) => progress(share * 100., text),
         DownloadLine::Error(text) => ui::sm(t)
             .text_color(c(t.colors.negative))
@@ -225,7 +230,7 @@ pub struct LabelWidths {
 impl LabelWidths {
     pub fn of(t: &Theme, window: &Window, text: &str) -> LabelWidths {
         LabelWidths {
-            whole: ui::text_width(window, text, t.text.body.family, 12.5, 400.).ceil(),
+            whole: ui::tabular_width(window, text, t.text.body.family, 12.5, 400.).ceil(),
             widest: widest_word(t, window, text),
         }
     }
@@ -248,6 +253,7 @@ pub fn progress_line_fitted(
     label: LabelWidths,
 ) -> Div {
     ui::sm(t)
+        .tnum()
         .flex()
         .items_center()
         .gap(px(8.))

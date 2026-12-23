@@ -19,7 +19,7 @@ use ryn_api::{
 };
 use ryn_formats::comic::ComicScan;
 use ryn_host::jobs::{OnCaller, run_on_caller, spawn};
-use ryn_host::library_file::write_library_file;
+use ryn_host::library_file::{remove_import_mark, write_library_file};
 use ryn_host::store::{StoreLock, lock_store, store_error};
 use ryn_importer::{CalibreLibrary, ScannedBook};
 use ryn_match::duplicates::{self, Facts, Keys, MatchIndex};
@@ -500,7 +500,7 @@ impl dyn AddHost + '_ {
                 // The highest book ID survives compaction: a library whose books were
                 // all removed and compacted had books, and its IDs stay used.
                 let highest =
-                    self.with_store(id, |store| store.cache().max_book_id().map_err(store_error))?;
+                    self.with_store(id, |store| store.highest_book_id().map_err(store_error))?;
                 Ok((info, highest))
             }
         }
@@ -515,12 +515,37 @@ impl dyn AddHost + '_ {
         let source = self.calibre_source(source)?;
         let calibre = open_calibre(&source)?;
         let (library, offset) = self.import_target(into)?;
-        let store = self.store(&library.id)?;
         let plan = ImportPlan::new(offset, skip);
+        self.start_import_job(&library.id, calibre, source, plan)
+            .map_err(|error| match into {
+                ImportInto::NewLibrary(_) => self.undo_new_library(&library.id, error),
+                ImportInto::Library(_) => error,
+            })
+    }
+
+    /// The steps of [`Self::begin_import`] after its library is there.
+    fn start_import_job(
+        &self,
+        library: &LibraryId,
+        calibre: CalibreLibrary,
+        source: PathBuf,
+        plan: ImportPlan,
+    ) -> ApiResult<Job> {
+        let store = self.store(library)?;
         reserve_calibre_ids(&store, &calibre, &plan)?;
-        let slot = self.add_job(JobKind::Import, &library.id, plan.count(&calibre))?;
+        let slot = self.add_job(JobKind::Import, library, plan.count(&calibre))?;
         let at = self.clock().now();
         self.spawn_import(slot, store, calibre, source, at, plan)
+    }
+
+    /// Removes the new library `library` of an import that failed with `error`, and gives the
+    /// error for the user. A library that stayed with its mark would go at the next start,
+    /// with the books that the user added to it meanwhile (`undo_unfinished_imports`).
+    fn undo_new_library(&self, library: &LibraryId, error: ApiError) -> ApiError {
+        // The probe of the folders runs before the removal: a removed folder looks gone.
+        let error = self.refine_store_error(library, error);
+        self.remove_unfinished_library(library);
+        error
     }
 
     /// Runs the import of `slot` on its own thread. The job can move to another core.
@@ -565,8 +590,9 @@ impl dyn AddHost + '_ {
         // "done" never undoes the import at the next start. An import that this process
         // handed over stays running in the list and keeps the mark: it goes on in the process
         // that takes the libraries (`Slot::at_end`). The mark goes whatever the read at the
-        // start gave: a library without the mark stays as it is.
-        slot.at_end(move |_| write_library_file(&folder, &id, false));
+        // start gave: a library without the mark stays as it is. If the write fails, the mark
+        // goes before the next change of the library (`remove_import_mark`).
+        slot.at_end(move |_| remove_import_mark(&folder, &id));
         let hooks = self.import_hooks();
         spawn("ryn-import", slot, move |slot| {
             run_import(slot, &store, &calibre, &comics, at, &plan, &hooks);
@@ -612,11 +638,7 @@ impl dyn AddHost + '_ {
         });
         let (store, slot) = match ready {
             Ok(ready) => ready,
-            Err(error) => {
-                let error = self.refine_store_error(&library.id, error);
-                self.remove_unfinished_library(&library.id);
-                return Err(error);
-            }
+            Err(error) => return Err(self.undo_new_library(&library.id, error)),
         };
         // The call ends its job when it returns, also after the removal of the library.
         let _running = OnCaller(slot.clone());
@@ -646,16 +668,10 @@ impl dyn AddHost + '_ {
         });
         let job = slot.snapshot();
         if job.state != JobState::Done {
-            // The probe of the folders runs before the removal: a removed folder looks gone.
-            let error = self.refine_store_error(
-                &library.id,
-                ApiError::other(
-                    job.message
-                        .unwrap_or_else(|| text!("core-import-stopped").into()),
-                ),
-            );
-            self.remove_unfinished_library(&library.id);
-            return Err(error);
+            let message = job
+                .message
+                .unwrap_or_else(|| text!("core-import-stopped").into());
+            return Err(self.undo_new_library(&library.id, ApiError::other(message)));
         }
         Ok(ImportReport {
             library,

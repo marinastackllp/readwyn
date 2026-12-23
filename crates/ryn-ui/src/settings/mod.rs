@@ -40,7 +40,7 @@ use crate::listen::picker::{PickerEvent, VoicePickerSheet};
 use crate::shared::{self, Change};
 use crate::sheet;
 use crate::theme::{self, Theme};
-use crate::ui::{self, Kind, Size, c};
+use crate::ui::{self, Kind, Size, TextStyled, c};
 
 pub(crate) mod accessibility;
 mod appearance;
@@ -804,10 +804,11 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
+            Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             // Settings shows the change when the library window publishes
             // `Change::CurrentLibrary`.
-            Change::ImportCalibre | Change::OpenLibrary(_) => {}
+            Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::Library3d(settings) => {
                 self.state.apply_library3d(settings.clone());
                 cx.notify();
@@ -1921,7 +1922,7 @@ pub(super) fn anchor(button: impl IntoElement, menu: Option<AnyElement>, top: f3
 }
 
 pub(super) fn live_line(t: &Theme, text: impl Into<SharedString>) -> Div {
-    live_line_as(t, text, None, 1)
+    live_line_as(t, text, None, 1, LIVE_DOT)
 }
 
 /// A [`live_lines`] that a screen reader hears as `spoken`, one text in sentences, and not
@@ -1932,20 +1933,24 @@ pub(super) fn live_lines_spoken(
     spoken: String,
     max_lines: usize,
 ) -> Div {
-    live_line_as(t, text, Some(spoken), max_lines)
+    live_line_as(t, text, Some(spoken), max_lines, LIVE_DOT)
 }
 
 /// The green dot of a live state and its text on at most `max_lines` lines. The dot stays
 /// in the middle of the first line (`.live` is inline in the text of the boards).
 pub(super) fn live_lines(t: &Theme, text: impl Into<SharedString>, max_lines: usize) -> Div {
-    live_line_as(t, text, None, max_lines)
+    live_line_as(t, text, None, max_lines, LIVE_DOT)
 }
+
+/// The size of the dot of a live state (`.live`).
+const LIVE_DOT: f32 = 7.;
 
 fn live_line_as(
     t: &Theme,
     text: impl Into<SharedString>,
     spoken: Option<String>,
     max_lines: usize,
+    dot: f32,
 ) -> Div {
     let hidden = spoken.is_some();
     ui::sm(t)
@@ -1957,10 +1962,11 @@ fn live_line_as(
         .gap(px(6.))
         .child(
             div()
+                .debug_selector(|| "live-dot".into())
                 .flex_none()
                 // The line of `ui::sm` is 17 px high.
-                .mt(px(5.))
-                .size(px(7.))
+                .mt(px((17. - dot) / 2.))
+                .size(px(dot))
                 .rounded_full()
                 .bg(c(t.colors.positive)),
         )
@@ -1981,3 +1987,6 @@ mod tests;
 pub(super) fn one_column(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < ONE_COLUMN_BELOW
 }
+#[cfg(test)]
+#[path = "unread_tests.rs"]
+mod unread_tests;

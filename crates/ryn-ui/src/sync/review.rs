@@ -350,7 +350,9 @@ impl LibraryWindow {
             spot,
             cx,
         );
-        let mut d = sheet::group(t, index > 0).child(head);
+        // A line parts the first book from the notice over it (`SyncKindleCollections.dc.html`).
+        let rule = index > 0 || dialog.notice().is_some();
+        let mut d = sheet::group(t, rule).child(head);
         for (i, row) in rows.iter().enumerate() {
             d = d.child(self.change_row(t, dialog, row, maker, now, at + 1 + i, spot, cx));
         }
@@ -418,7 +420,7 @@ impl LibraryWindow {
         let id = row.id;
         // The kind sits on the baseline of the first line of the content.
         let first_line = match content {
-            RowContent::Quote { .. } | RowContent::Word { .. } => 23.,
+            RowContent::Quote { .. } => 23.,
             _ => 20.,
         };
         let mut column = div()
@@ -642,6 +644,7 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
             };
             div()
                 .debug_selector(move || format!("sync-values {id}"))
+                .tnum()
                 .flex()
                 .flex_wrap()
                 .items_center()
@@ -659,8 +662,9 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
                     div()
                         .debug_selector(move || format!("sync-new {id}"))
                         .min_w_0()
+                        // The box is as high as the line: the 1 px of `.new` above and
+                        // below an inline text does not make its line higher.
                         .px(px(5.))
-                        .py(px(1.))
                         .rounded(px(4.))
                         .bg(c(colors.accent_wash))
                         .child(new_part),
@@ -700,7 +704,8 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
                 )
         }
         RowContent::Note(note) => div().line_height(px(20.)).child(note),
-        RowContent::Word { word, struck } => reader(14.5, 23.)
+        // `serif` at the body size (`SyncReview.dc.html`).
+        RowContent::Word { word, struck } => reader(13.5, 20.)
             .when(struck, |d| {
                 d.text_color(c(colors.ink_2))
                     .line_through()
@@ -739,6 +744,7 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
             };
             div()
                 .debug_selector(move || format!("sync-values {id}"))
+                .tnum()
                 .flex()
                 .text_size(px(13.5))
                 .line_height(px(20.))
@@ -746,10 +752,7 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
                     div()
                         .min_w_0()
                         .when(!struck, |d| {
-                            d.px(px(5.))
-                                .py(px(1.))
-                                .rounded(px(4.))
-                                .bg(c(colors.accent_wash))
+                            d.px(px(5.)).rounded(px(4.)).bg(c(colors.accent_wash))
                         })
                         .child(value),
                 )

@@ -164,6 +164,27 @@ fn a_bar_whose_page_goes_keeps_the_typed_note_and_the_highlight() {
     }
 }
 
+/// A press beside the editor stores a typed note and keeps the highlight that "Add note" made.
+/// Without a new text the popover stays for its close, which removes that highlight.
+#[test]
+fn an_end_that_is_not_cancel_takes_only_a_new_text() {
+    let mut first = marks(None, true);
+    first.made_for_note = Some("h".into());
+    assert_eq!(first.take_typed_note(" "), None);
+    assert!(first.popover.is_some());
+    assert_eq!(
+        first.take_typed_note("Read this again"),
+        Some(NoteEdit::note("h".into(), "Read this again".into()))
+    );
+    assert_eq!(first.popover, None);
+    assert_eq!(first.close_popover(), None, "the highlight stays");
+
+    let mut empty = marks(None, true);
+    empty.made_for_note = Some("h".into());
+    assert_eq!(empty.take_typed_note(""), None);
+    assert_eq!(empty.close_popover(), Some("h".into()));
+}
+
 /// The bar and the delete of a highlight belong to its own chapter, not to the chapter of the
 /// place.
 #[test]

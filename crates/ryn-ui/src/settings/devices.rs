@@ -476,6 +476,7 @@ impl SettingsWindow {
                     .child(
                         div()
                             .w(px(240.))
+                            .tnum()
                             .font_family(t.text.number.family)
                             .child(field(t, &self.address_input, window, cx)),
                     )
@@ -618,6 +619,7 @@ impl SettingsWindow {
                 .bg(c(t.colors.ctrl))
                 .text_size(px(24.))
                 .font_weight(FontWeight(600.))
+                .tnum()
                 .font_family(t.text.number.family)
                 .debug_selector(move || format!("pairing-code-box {index}"))
                 .children(digits.get(index).map(|d| d.to_string()));
@@ -729,6 +731,7 @@ impl SettingsWindow {
                     .child(
                         div()
                             .debug_selector(|| "waiting-number".into())
+                            .tnum()
                             .font_family(t.text.number.family)
                             .text_size(px(44.))
                             .line_height(px(52.))
@@ -974,6 +977,7 @@ impl SettingsWindow {
                     .child(
                         div()
                             .w(px(80.))
+                            .tnum()
                             .font_family(t.text.number.family)
                             .child(field(t, &self.port_input, window, cx)),
                     ),
@@ -1139,6 +1143,7 @@ impl SettingsWindow {
                             .debug_selector(move || format!("request-number {index}"))
                             .a11y_hidden()
                             .mt(px(6.))
+                            .tnum()
                             .font_family(t.text.number.family)
                             .text_size(px(20.))
                             .line_height(px(26.))
@@ -1685,6 +1690,7 @@ impl SettingsWindow {
                     .gap(px(8.))
                     .child(
                         div()
+                            .tnum()
                             .font_family(t.text.number.family)
                             .text_size(px(17.))
                             .font_weight(FontWeight(600.))
@@ -1714,6 +1720,7 @@ impl SettingsWindow {
         let digits = |selector: &'static str| {
             div()
                 .debug_selector(move || selector.into())
+                .tnum()
                 .font_family(t.text.number.family)
                 .text_size(px(44.))
                 .line_height(px(52.))

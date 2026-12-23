@@ -304,7 +304,7 @@ fn never_writes_to_the_calibre_library() {
 
 #[test]
 fn new_books_get_ids_after_the_imported_ones() {
-    let imported = import();
+    let mut imported = import();
     assert_eq!(imported.store.next_book_id().unwrap(), BookId(13));
 }
 

@@ -43,6 +43,7 @@ fn the_list_keeps_its_entries_and_skips_other_values() {
                 uuid: Some("u-a".into()),
                 application_id: Some(7),
                 title: "A".into(),
+                authors: None,
             },
             CalibreEntry {
                 lpath: "Books/B.mobi".into(),
@@ -50,6 +51,7 @@ fn the_list_keeps_its_entries_and_skips_other_values() {
                 uuid: None,
                 application_id: None,
                 title: String::new(),
+                authors: None,
             },
         ]
     );
@@ -97,6 +99,7 @@ fn many_device_books_and_entries_match_by_maps() {
             uuid: Some(format!("gone-{i}")),
             application_id: None,
             title: format!("Gone {i}"),
+            authors: None,
         })
         .collect();
     calibre.extend((0..100_000).map(|i| CalibreEntry {
@@ -105,6 +108,7 @@ fn many_device_books_and_entries_match_by_maps() {
         uuid: Some(format!("uuid-{i}")),
         application_id: None,
         title: format!("Book {i}"),
+        authors: None,
     }));
     let device: Vec<DeviceBook> = (0..100_000)
         .map(|i| device_book(&format!("Books/Book {i}.txt"), &format!("Book {i}"), None))

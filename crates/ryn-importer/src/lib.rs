@@ -1,10 +1,10 @@
 //! The one-time calibre importer.
 //!
 //! The importer reads a calibre library folder: `metadata.db`, the book files, and the
-//! covers. It opens `metadata.db` read-only and never writes to the calibre library. It
+//! covers. It reads a copy of `metadata.db` and never writes to the calibre library. It
 //! keeps book IDs, identifiers, covers, files, ratings, reviews, and all Kobo and
-//! Goodreads data. Custom columns without a native field are kept as extra fields named
-//! `#<label>`.
+//! Goodreads data. A custom column without a native field, and a value that the native
+//! field of its column cannot take, are kept as extra fields named `#<label>`.
 //!
 //! A calibre library comes from outside (`docs/security.md`). The importer copies only
 //! regular files inside the library folder, reads only the tables of `metadata.db` (no
@@ -22,11 +22,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rusqlite::config::DbConfig;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension};
 use ryn_api::fault::Fault;
 use ryn_api::{
     ApiError, BookId, ErrorKind, Format, ReadOutcome, ReadingStatus, SeriesRef, Timestamp,
 };
+use ryn_device::DeviceError;
+use ryn_device::database::{ReadConnection, ReadError};
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::cut::{cut_bytes, cut_text};
 use ryn_store::{BlobStore, Event, Store, StoreError};
@@ -61,6 +63,13 @@ pub enum ImportError {
     Store(#[from] StoreError),
     #[error("the calibre database gives more than {1} MB of data for {0}")]
     TooLarge(&'static str, u64),
+    /// A change of calibre that did not end is beside `metadata.db`, in a form that only
+    /// calibre can end ([`ReadError::refused`]).
+    #[error("{}", text!("importer-library-unfinished"))]
+    Unfinished,
+    /// The copy of `metadata.db` was not made.
+    #[error("cannot copy the calibre database: {0}")]
+    Copy(String),
     /// A fault of the computer stopped the import: for example, the calibre library folder
     /// or a file that the scan found went away during the import.
     #[error("{}", fault_message(.0))]
@@ -84,6 +93,27 @@ impl ImportError {
             }
             _ => None,
         }
+    }
+}
+
+impl From<DeviceError> for ImportError {
+    fn from(error: DeviceError) -> ImportError {
+        match error {
+            DeviceError::Io { path, source } => ImportError::Store(StoreError::Io { path, source }),
+            DeviceError::Invalid(reason) => ImportError::Copy(reason),
+        }
+    }
+}
+
+/// The errors of the copy of `metadata.db` ([`open_read_only`]). An error of a file, of the
+/// calibre library or of the copy, keeps its fault of the computer.
+impl ReadError for ImportError {
+    fn refused() -> ImportError {
+        ImportError::Unfinished
+    }
+
+    fn of_copy_file(path: &Path, error: io::Error) -> ImportError {
+        ImportError::Store(StoreError::io(path, error))
     }
 }
 
@@ -122,6 +152,12 @@ const MIB: u64 = 1024 * 1024;
 /// that a row does not store) can make a value of that size for each row of a small file
 /// (`docs/security.md`). The importer reads no generated column ([`ReadRule`]).
 const MAX_VALUE_BYTES: i32 = 64 * 1024 * 1024;
+
+/// The largest `metadata.db`, and the largest `-wal` or `-journal` file beside it, that the
+/// import copies: 4 GiB. The database of a library of 60,000 books has some hundred MB; a
+/// sparse file from an archive can have any size and would fill the disk
+/// (`docs/security.md`).
+const MAX_DATABASE_BYTES: u64 = 4 * 1024 * MIB;
 
 /// The memory that the scan keeps for all books, as [`MemoryBudget`] counts it (the rows
 /// of `books`, the custom columns and their values, and the file names): 1 GiB. By this
@@ -628,25 +664,32 @@ fn left_out_warnings(left_out: &LeftOut) -> Vec<String> {
         .collect()
 }
 
-/// Opens `metadata.db` read-only, with the limits of `docs/security.md` and the
+/// Copies the file `from` of the calibre database to `to`: a regular file of at most
+/// [`MAX_DATABASE_BYTES`].
+fn copy_database_file(from: &Path, to: &Path) -> Result<(), ImportError> {
+    let failed = |error| ImportError::Store(StoreError::io(from, error));
+    let file = ryn_device::files::open_device_file(from).map_err(failed)?;
+    if file.metadata().map_err(failed)?.len() > MAX_DATABASE_BYTES {
+        // Not UI text: an argument of `ImportError::TooLarge`, an error for developers.
+        return Err(ImportError::TooLarge("its file", MAX_DATABASE_BYTES / MIB));
+    }
+    let mut out = std::fs::File::create(to).map_err(failed)?;
+    // The limit holds also for a file that grows during the copy.
+    io::copy(&mut file.take(MAX_DATABASE_BYTES), &mut out).map_err(failed)?;
+    Ok(())
+}
+
+/// Opens a copy of `metadata.db` for reading, with the limits of `docs/security.md` and the
 /// [`ReadRule`]. Also gives the list of the generated columns that the queries name.
-fn open_read_only(path: &Path) -> Result<(Connection, LeftOut), rusqlite::Error> {
-    // `immutable=1` keeps SQLite from creating a journal or a lock file next to the
-    // calibre database.
-    let uri = format!(
-        // Not UI text: the URI of a database of SQLite.
-        "file:{}?mode=ro&immutable=1",
-        path.to_string_lossy()
-            .replace('%', "%25")
-            .replace('?', "%3f")
-            .replace('#', "%23")
-    );
-    let conn = Connection::open_with_flags(
-        uri,
-        OpenFlags::SQLITE_OPEN_READ_ONLY
-            | OpenFlags::SQLITE_OPEN_URI
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+///
+/// calibre can change its library during the import, which reads the descriptions until its
+/// last book, and calibre can have stopped in the middle of a change. The copy holds one
+/// committed state (`ryn_device::database::open_copy_for_reading`), and SQLite makes no
+/// file beside the calibre database and takes no lock of it.
+fn open_read_only(path: &Path) -> Result<(ReadConnection, LeftOut), ImportError> {
+    let conn = ryn_device::database::open_copy_for_reading(path, copy_database_file, || {
+        ImportError::Fault(Fault::FileInUse)
+    })?;
     // The database comes from outside (`docs/security.md`). The importer reads tables
     // only: a view can be a query without end. The schema runs no function that is not
     // innocuous.
@@ -885,21 +928,18 @@ fn series_number(number: f64) -> String {
 /// newlines, tags are dropped, the content of `script` and `style` elements is dropped
 /// (`ryn_api::details::without_code_elements`), and common entities are decoded. The
 /// text is made in one pass: a text of many lines makes no list of its lines. calibre
-/// keeps a comment as it was given, so a comment that is not HTML
-/// (`ryn_api::details::is_html`) keeps every character: a "<" in it ("<3") is text, not a
-/// tag. The review of a book (the column `goodreads_review`) comes over through it.
+/// keeps a comment as it was given, so a `<` that opens no tag ("<3") is text, and the words
+/// after it stay (`ryn_parse::markup::next_tag`). The review of a book (the column
+/// `goodreads_review`) comes over through it.
 pub fn html_to_text(html: &str) -> String {
-    let markup = ryn_api::details::is_html(html);
     let html = ryn_api::details::without_code_elements(html);
     let mut text = String::new();
     let mut rest: &str = &html;
-    while markup && let Some(start) = rest.find('<') {
-        text.push_str(&rest[..start]);
-        let Some(end) = rest[start..].find('>') else {
-            rest = &rest[start..];
-            break;
-        };
-        let tag = rest[start + 1..start + end].trim().to_ascii_lowercase();
+    while let Some(range) = ryn_parse::markup::next_tag(rest) {
+        text.push_str(&rest[..range.start]);
+        let tag = rest[range.start + 1..range.end - 1]
+            .trim()
+            .to_ascii_lowercase();
         let name = tag
             .trim_start_matches('/')
             .split([' ', '/'])
@@ -908,7 +948,7 @@ pub fn html_to_text(html: &str) -> String {
         if matches!(name, "br" | "p" | "div" | "li") && !text.ends_with('\n') && !text.is_empty() {
             text.push('\n');
         }
-        rest = &rest[start + end + 1..];
+        rest = &rest[range.end..];
     }
     text.push_str(rest);
     let decoded = ryn_parse::entities::decode_comment(&text);
@@ -1340,13 +1380,13 @@ pub struct ScannedBook {
     pub bytes: u64,
 }
 
-/// An open calibre library: its database, read-only, and the list of its books. The
+/// An open calibre library: a copy of its database, and the list of its books. The
 /// import reads one book at a time, so the caller can store each book as it arrives.
 pub struct CalibreLibrary {
     source: PathBuf,
     /// `source` with symbolic links resolved. The import copies no file from outside it.
     root: PathBuf,
-    conn: Connection,
+    conn: ReadConnection,
     custom: HashMap<i64, Vec<(Column, Value)>>,
     links: Links,
     rows: Vec<BookRow>,
@@ -1377,12 +1417,16 @@ impl CalibreLibrary {
         let known: HashSet<i64> = rows.iter().map(|row| row.id).collect();
         let columns = custom_columns(&conn, &mut budget, &mut warnings)?;
         let custom = custom_values(&conn, &columns, &known, &mut budget, &mut warnings)?;
-        let links = Scan::new(&conn, &known, &mut budget, &mut warnings).links()?;
+        let mut links = Scan::new(&conn, &known, &mut budget, &mut warnings).links()?;
         // The import reads a description for each book. The statement is prepared now, so
         // that the warnings of the scan name a generated column of `comments`. A statement
-        // that fails gives no description ([`CalibreLibrary::description`]).
-        if let Some(key) = links.comment_key {
-            let _ = conn.prepare_cached(&description_sql(key));
+        // that fails gives no description, and one warning for all books.
+        if let Some(key) = links.comment_key
+            && !links.comments.is_empty()
+            && conn.prepare_cached(&description_sql(key)).is_err()
+        {
+            warnings.push(text!("importer-table-skipped", table = "comments"));
+            links.comments.clear();
         }
         warnings.extend(left_out_warnings(&left_out));
         let mut books = Vec::with_capacity(rows.len());
@@ -1509,12 +1553,15 @@ impl CalibreLibrary {
     }
 
     /// The description of the calibre book `id`: the text of its row of `comments`, cut
-    /// to [`MAX_DESCRIPTION_BYTES`], and whether the cut took a part of it. A text that
-    /// cannot be read gives no description.
-    fn description(&self, id: i64) -> Option<(String, bool)> {
-        let key = self.links.comment_key?;
-        let row_key = *of(&self.links.comments, id).first()?;
-        let mut stmt = self.conn.prepare_cached(&description_sql(key)).ok()?;
+    /// to [`MAX_DESCRIPTION_BYTES`], and whether the cut took a part of it. `None` for a
+    /// book without a description; a text that cannot be read is an error.
+    fn description(&self, id: i64) -> rusqlite::Result<Option<(String, bool)>> {
+        let (Some(key), Some(&row_key)) =
+            (self.links.comment_key, of(&self.links.comments, id).first())
+        else {
+            return Ok(None);
+        };
+        let mut stmt = self.conn.prepare_cached(&description_sql(key))?;
         stmt.query_row([row_key], |row| {
             let cut = match row.get_ref(0)? {
                 ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
@@ -1524,8 +1571,6 @@ impl CalibreLibrary {
             };
             Ok(text_at(row, 0, MAX_DESCRIPTION_BYTES)?.map(|text| (text, cut)))
         })
-        .ok()
-        .flatten()
     }
 
     /// The records of book `index` of [`CalibreLibrary::books`]. Its files and cover go
@@ -1631,7 +1676,17 @@ impl CalibreLibrary {
                 value: Some(value),
             });
         }
-        if let Some((description, cut)) = self.description(id) {
+        // A fault of the computer stops the import. Any other error is an error of the text
+        // of this book (it is over `MAX_VALUE_BYTES`, its page is damaged).
+        let description = match self.description(id).map_err(ImportError::Database) {
+            Ok(description) => description,
+            Err(error) if error.fault().is_some() => return Err(error),
+            Err(_) => {
+                warnings.push(|| text!("importer-description-skipped", title = title, id = row.id));
+                None
+            }
+        };
+        if let Some((description, cut)) = description {
             if cut {
                 warnings.push(|| {
                     text!(
@@ -1877,6 +1932,16 @@ impl CalibreLibrary {
             .get("kobo_last_read")
             .and_then(|v| parse_calibre_datetime(&v.render()));
         let progress_at = last_read.unwrap_or(changed_at);
+        let has_progress = custom
+            .get("kobo_percent_read")
+            .is_some_and(|v| v.as_int().is_some());
+        // The extra field `#<label>`: a value of a column without a native field, and a value
+        // that the native field of its column cannot take ("1,024" pages, a list).
+        let extra = |label: &str, value: &Value| Event::ExtraSet {
+            book,
+            key: format!("#{label}"),
+            value: Some(value.render()),
+        };
         let mut status = None;
         for (label, value) in &custom_list {
             match *label {
@@ -1962,67 +2027,58 @@ impl CalibreLibrary {
                         });
                     }
                 }
-                "kobo_percent_read" => {
-                    if let Some(percent) = value.as_int() {
-                        events.push(Event::ProgressRecorded {
-                            book,
-                            percent: percent.clamp(0, 100) as f32,
-                            at: progress_at,
-                            source: None,
-                        });
-                    }
-                }
+                "kobo_percent_read" => events.push(match value.as_int() {
+                    Some(percent) => Event::ProgressRecorded {
+                        book,
+                        percent: percent.clamp(0, 100) as f32,
+                        at: progress_at,
+                        source: None,
+                    },
+                    None => extra(label, value),
+                }),
                 "kobo_last_read" => {
-                    if !custom.contains_key("kobo_percent_read") {
-                        // Without a percentage there is no progress record; keep the date.
-                        events.push(Event::ExtraSet {
-                            book,
-                            key: "#kobo_last_read".into(),
-                            value: Some(value.render()),
-                        });
+                    // The date is the time of the progress record. Without that record, or if
+                    // the value is no date, keep the value.
+                    if !has_progress || last_read.is_none() {
+                        events.push(extra(label, value));
                     }
                 }
-                "kobo_time_spent_reading" => {
-                    if let Some(seconds) = value.as_int() {
-                        events.push(Event::TimeSpentRecorded {
-                            book,
-                            seconds: seconds.max(0) as u64,
-                            at: progress_at,
-                        });
-                    }
-                }
-                "kobo_rest_of_book_estimate" => {
-                    if let Some(seconds) = value.as_int() {
-                        events.push(Event::RestEstimateRecorded {
-                            book,
-                            seconds: seconds.max(0) as u64,
-                            at: progress_at,
-                        });
-                    }
-                }
+                "kobo_time_spent_reading" => events.push(match value.as_int() {
+                    Some(seconds) => Event::TimeSpentRecorded {
+                        book,
+                        seconds: seconds.max(0) as u64,
+                        at: progress_at,
+                    },
+                    None => extra(label, value),
+                }),
+                "kobo_rest_of_book_estimate" => events.push(match value.as_int() {
+                    Some(seconds) => Event::RestEstimateRecorded {
+                        book,
+                        seconds: seconds.max(0) as u64,
+                        at: progress_at,
+                    },
+                    None => extra(label, value),
+                }),
+                // A count out of the range of its field is no count: it does not wrap.
                 "page_count" => {
-                    // A count out of the range of its field is no count: it does not wrap.
-                    if let Some(pages) = value.as_int().and_then(|n| u32::try_from(n).ok()) {
-                        events.push(Event::PageCountSet {
+                    events.push(match value.as_int().and_then(|n| u32::try_from(n).ok()) {
+                        Some(pages) => Event::PageCountSet {
                             book,
                             pages: Some(pages),
-                        });
-                    }
+                        },
+                        None => extra(label, value),
+                    })
                 }
                 "word_count" => {
-                    if let Some(words) = value.as_int().and_then(|n| u64::try_from(n).ok()) {
-                        events.push(Event::WordCountSet {
+                    events.push(match value.as_int().and_then(|n| u64::try_from(n).ok()) {
+                        Some(words) => Event::WordCountSet {
                             book,
                             words: Some(words),
-                        });
-                    }
+                        },
+                        None => extra(label, value),
+                    })
                 }
-                // A column without a native field is the extra field `#<label>`.
-                other => events.push(Event::ExtraSet {
-                    book,
-                    key: format!("#{other}"),
-                    value: Some(value.render()),
-                }),
+                _ => events.push(extra(label, value)),
             }
         }
         // The read history: calibre has one last-read date and the shelf.
@@ -2042,6 +2098,24 @@ impl CalibreLibrary {
                 rating: rating.filter(|_| outcome == ReadOutcome::Finished),
             });
         }
+        // One append holds the whole book, and it refuses a record that is too long for the log.
+        events.retain(|event| {
+            let Event::ExtraSet { key, .. } = event else {
+                return true;
+            };
+            let fits = ryn_store::log::fits_in_a_record(event);
+            if !fits {
+                warnings.push(|| {
+                    text!(
+                        "importer-column-value-skipped",
+                        title = title,
+                        id = row.id,
+                        column = warning_name(key)
+                    )
+                });
+            }
+            fits
+        });
         warnings.finish(title, id);
         // Keep the record order stable across runs.
         events[1..].sort_by_key(event_rank);
@@ -2179,3 +2253,15 @@ mod bounded_warnings_and_shared_files_tests;
 #[cfg(test)]
 #[path = "lib_generated_columns_tests.rs"]
 mod generated_columns_tests;
+
+#[cfg(test)]
+#[path = "lib_values_over_a_record_tests.rs"]
+mod values_over_a_record_tests;
+
+#[cfg(test)]
+#[path = "lib_library_in_use_tests.rs"]
+mod library_in_use_tests;
+
+#[cfg(test)]
+#[path = "lib_bare_bracket_tests.rs"]
+mod bare_bracket_tests;

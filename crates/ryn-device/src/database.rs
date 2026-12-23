@@ -22,10 +22,14 @@
 //! So a read refuses a copied journal with that record ([`names_a_super_journal`]), and
 //! a write to a device file checks the journal of the device before its open. A `-wal`
 //! file names no file.
+//!
+//! The `metadata.db` of a calibre library is not a database of a device: calibre can change
+//! it while the import reads it. [`open_copy_for_reading`] reads a copy of one state of it.
 
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OpenFlags};
 
@@ -187,38 +191,164 @@ pub fn open_for_reading<E: ReadError>(
         )?;
         return Ok(ReadConnection { conn, _copy: None });
     }
-    let temp = std::env::temp_dir();
-    let folder = tempfile::tempdir().map_err(|error| E::of_copy_file(&temp, error))?;
-    let copied = folder.path().join(database.file_name().unwrap_or_default());
-    for (suffix, there) in [
-        ("", true),
-        ("-wal", wal.is_some()),
-        ("-journal", journal.is_some()),
-    ] {
-        if there {
-            copy(&beside(database, suffix), &beside(&copied, suffix))?;
+    let copied = DatabaseCopy::of(
+        database,
+        [true, wal.is_some(), journal.is_some()],
+        &mut copy,
+    )?;
+    if copied.names_a_super_journal::<E>()? {
+        return Err(E::refused());
+    }
+    copied.open()
+}
+
+/// The ends of the names of the files of a database: the database file, its `-wal` file,
+/// and its `-journal` file. A copy takes them in this order. SQLite writes the old content
+/// of a page into the `-journal` file before it changes the page in the database file, so a
+/// `-journal` file that is copied later has the old content of each changed page of the
+/// copied database file.
+const SUFFIXES: [&str; 3] = ["", "-wal", "-journal"];
+
+/// A copy of a database in a temporary folder of this computer. The folder goes with it.
+struct DatabaseCopy {
+    folder: tempfile::TempDir,
+    database: PathBuf,
+}
+
+impl DatabaseCopy {
+    /// Copies the files of `database` that are `there` (in the order of [`SUFFIXES`]) with
+    /// `copy`.
+    fn of<E: ReadError>(
+        database: &Path,
+        there: [bool; 3],
+        copy: &mut impl FnMut(&Path, &Path) -> Result<(), E>,
+    ) -> Result<DatabaseCopy, E> {
+        let temp = std::env::temp_dir();
+        let folder = tempfile::tempdir().map_err(|error| E::of_copy_file(&temp, error))?;
+        let copied = folder.path().join(database.file_name().unwrap_or_default());
+        for (suffix, there) in SUFFIXES.into_iter().zip(there) {
+            if there {
+                copy(&beside(database, suffix), &beside(&copied, suffix))?;
+            }
+        }
+        Ok(DatabaseCopy {
+            folder,
+            database: copied,
+        })
+    }
+
+    /// True if the copied `-journal` file names a super-journal. The check reads the copy,
+    /// which SQLite opens next: no other program changes it between the check and the open.
+    fn names_a_super_journal<E: ReadError>(&self) -> Result<bool, E> {
+        let journal = beside(&self.database, "-journal");
+        match names_a_super_journal(&journal) {
+            Ok(named) => Ok(named),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(E::of_copy_file(&journal, error)),
         }
     }
-    // The check reads the copy, which SQLite opens next: the device cannot change it
-    // between the check and the open.
-    let copied_journal = beside(&copied, "-journal");
-    match names_a_super_journal(&copied_journal) {
-        Ok(true) => return Err(E::refused()),
-        Ok(false) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(E::of_copy_file(&copied_journal, error)),
-    }
-    let conn = Connection::open_with_flags(
-        &copied,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(E::of_copy)?;
-    conn.pragma_update(None, "query_only", true)
+
+    /// A read-write connection of the copy with `query_only`.
+    fn open<E: ReadError>(self) -> Result<ReadConnection, E> {
+        let conn = Connection::open_with_flags(
+            &self.database,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
         .map_err(E::of_copy)?;
-    Ok(ReadConnection {
-        conn,
-        _copy: Some(folder),
-    })
+        conn.pragma_update(None, "query_only", true)
+            .map_err(E::of_copy)?;
+        Ok(ReadConnection {
+            conn,
+            _copy: Some(self.folder),
+        })
+    }
+}
+
+/// The most tries of [`open_copy_for_reading`], and the pause between two of them: 5
+/// seconds in all. A change of a database takes some milliseconds. The tests of this crate
+/// make each change themselves, so they pause for 1 millisecond.
+const COPY_TRIES: u32 = 20;
+const COPY_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 250 });
+
+/// The bytes at the start of a file that [`FileState`] keeps: the header of a database file
+/// with its change counter, or the header of a `-wal` or `-journal` file with its random
+/// numbers.
+const HEADER_BYTES: u64 = 100;
+
+/// What shows a change of a file of a database. The time alone is not enough: a file system
+/// can give two changes the same time.
+#[derive(PartialEq, Eq)]
+struct FileState {
+    size: u64,
+    modified: Option<SystemTime>,
+    header: Vec<u8>,
+}
+
+impl FileState {
+    /// The state of the file `path`: `None` if there is no such file.
+    fn of(path: &Path) -> io::Result<Option<FileState>> {
+        let file = match crate::files::open_device_file(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let meta = file.metadata()?;
+        let mut header = Vec::new();
+        file.take(HEADER_BYTES).read_to_end(&mut header)?;
+        Ok(Some(FileState {
+            size: meta.len(),
+            modified: meta.modified().ok(),
+            header,
+        }))
+    }
+
+    /// The state of each file of `database`, in the order of [`SUFFIXES`].
+    fn of_all<E: ReadError>(database: &Path) -> Result<[Option<FileState>; 3], E> {
+        let mut states = [None, None, None];
+        for (state, suffix) in states.iter_mut().zip(SUFFIXES) {
+            let path = beside(database, suffix);
+            *state = FileState::of(&path).map_err(|error| crate::io_error(&path)(error))?;
+        }
+        Ok(states)
+    }
+}
+
+/// A connection that reads a copy of the database file `database` of another program of
+/// this computer, which can change the database at any time. The connection reads one
+/// committed state, also if the program changes the database later or stopped in the middle
+/// of a change: SQLite folds a copied `-wal` file into the copy, and rolls the copy back
+/// with a copied `-journal` file. It changes no file of the program and takes no lock.
+///
+/// `copy` copies one file, with the limits of its caller. If a file of the database changes
+/// during the copy, or if the copied `-journal` file names a super-journal (a program
+/// writes that name at the end of a change), the function pauses and copies again, at most
+/// [`COPY_TRIES`] times. After the last try, a database that still changes gives `in_use`,
+/// and a `-journal` file that still names a super-journal gives [`ReadError::refused`].
+pub fn open_copy_for_reading<E: ReadError>(
+    database: &Path,
+    mut copy: impl FnMut(&Path, &Path) -> Result<(), E>,
+    in_use: impl FnOnce() -> E,
+) -> Result<ReadConnection, E> {
+    let mut refused = false;
+    for attempt in 0..COPY_TRIES {
+        if attempt > 0 {
+            std::thread::sleep(COPY_PAUSE);
+        }
+        let before = FileState::of_all::<E>(database)?;
+        let there = [true, before[1].is_some(), before[2].is_some()];
+        let copied = DatabaseCopy::of(database, there, &mut copy);
+        if FileState::of_all::<E>(database)? != before {
+            // An error of this copy can come from the change: a `-journal` file that went.
+            refused = false;
+            continue;
+        }
+        let copied = copied?;
+        refused = copied.names_a_super_journal::<E>()?;
+        if !refused {
+            return copied.open();
+        }
+    }
+    Err(if refused { E::refused() } else { in_use() })
 }
 
 #[cfg(test)]

@@ -313,6 +313,7 @@ pub fn footer(t: &Theme, height: f32, track: Div, line: Div) -> Div {
         .flex_none()
         .relative()
         .face(t.text.body.family, 12.5, 400.)
+        .tnum()
         .text_color(c(t.colors.ink_2))
         .child(
             div()

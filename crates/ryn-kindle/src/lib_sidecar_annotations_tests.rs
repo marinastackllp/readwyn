@@ -42,5 +42,5 @@ fn sec_the_sidecar_annotations_are_those_of_the_whole_read_without_the_clippings
         .filter(|a| !a.position.starts_with(clippings::LOCATION_PREFIX))
         .collect();
     assert!(!expected.is_empty());
-    assert_eq!(device.read_sidecar_annotations(), expected);
+    assert_eq!(device.read_sidecar_annotations().unwrap(), expected);
 }

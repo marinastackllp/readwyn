@@ -1,8 +1,8 @@
 //! The commands of the e-readers that change them or their records, and of the accounts of
 //! the reading services.
 //!
-//! - `--device FOLDER` of `device books`, `device send`, `device sync`, `device remove`,
-//!   `device restore`, and `device eject` names a connected e-reader by the folder where
+//! - `--device FOLDER` of `device books`, `device send`, `device import`, `device sync`,
+//!   `device remove`, `device restore`, and `device eject` names a connected e-reader by the folder where
 //!   it is mounted. `--device DEVICE` of `device rename`, `device forget`, and `device
 //!   options` names a known e-reader: its key, its name without regard to case, or its
 //!   folder. Without `--device`, a command takes the first connected e-reader.
@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use ryn_api::{ErrorKind, KnownDevice, ServiceKey, SyncChoices, SyncDirection};
 use serde_json::{Value, json};
 
+use crate::books::{add_action, add_report, decide};
 use crate::commands::Ctx;
 use crate::other::device;
 use crate::{CliError, CliResult, Output, PROGRAM, json};
@@ -402,3 +403,47 @@ pub(crate) fn history(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 #[cfg(test)]
 #[path = "devices_tests.rs"]
 mod tests;
+
+/// `device import`. Without a KEY and without `--all`, it lists the books of the e-reader
+/// that the library does not have (`Backend::device_import_books`). The e-reader is only
+/// read. `not_imported` gives the books that did not come in, each with its reason, and
+/// `stopped_by` the fault that ended the import: the books that were in by then stay.
+pub(crate) fn import(ctx: &mut Ctx<'_>) -> CliResult<Output> {
+    let device = device(ctx)?;
+    let library = ctx.library()?;
+    let action = ctx.value("--if-matched").map(add_action).transpose()?;
+    let api = ctx.api()?;
+    let list = api.device_import_books(&library.id, &device.mount_point)?;
+    let mut keys = ctx.args_from(0).to_vec();
+    if ctx.flag("--all") {
+        if !keys.is_empty() {
+            return Err(CliError::usage("give KEY or --all, not both"));
+        }
+        keys = list
+            .books
+            .iter()
+            .filter(|b| b.cannot.is_none())
+            .map(|b| b.key.clone())
+            .collect();
+    } else if keys.is_empty() {
+        return Ok(Output::List(json::value(&list), &["/books"]));
+    }
+    if let Some(key) = keys
+        .iter()
+        .find(|k| list.books.iter().all(|b| b.key != **k))
+    {
+        return Err(CliError::not_found(format!(
+            "no book {key} on the e-reader that the library does not have"
+        )));
+    }
+    let mut done = api.import_device_books(&library.id, &device.mount_point, &keys)?;
+    decide(api, &library.id, &mut done.report, action)?;
+    let mut result = add_report(&done.report);
+    result["not_imported"] = done
+        .not_imported
+        .iter()
+        .map(|(title, reason)| json!({ "title": title, "reason": json::value(reason) }))
+        .collect();
+    result["stopped_by"] = json!(done.fault);
+    Ok(Output::Json(result))
+}

@@ -21,6 +21,12 @@ enum Stop {
     Leaves,
     /// The device does the step, and leaves before its answer.
     LeavesAfter,
+    /// The device does the step, but its answer comes after the time limit. It stays, and
+    /// answers the next call.
+    Late,
+    /// The device does the step, but answers with a fault that does not end the session. It
+    /// stays.
+    Fails,
 }
 
 /// A device of one folder of files.
@@ -63,6 +69,19 @@ impl Device {
         Ok(self.stop.filter(|(at, _)| *at == n).map(|(_, stop)| stop))
     }
 
+    /// The answer of the device after it did a step.
+    fn answer(&mut self, stop: Option<Stop>) -> Result<(), MtpError> {
+        match stop {
+            Some(Stop::LeavesAfter) => {
+                self.gone = true;
+                Err(MtpError::Gone)
+            }
+            Some(Stop::Late) => Err(MtpError::Busy),
+            Some(Stop::Fails) => Err(MtpError::Other("a general error".to_owned())),
+            _ => Ok(()),
+        }
+    }
+
     /// The device comes back, and stops no more.
     fn back(&mut self) {
         self.gone = false;
@@ -103,10 +122,6 @@ impl Files for Device {
             "an upload to {path}, where the device has a file"
         );
         match self.step()? {
-            None => {
-                self.files.insert(path.to_owned(), bytes.to_vec());
-                Ok(())
-            }
             Some(Stop::Refused) => Err(MtpError::Refused(path.to_owned())),
             Some(Stop::Leaves) => {
                 self.files
@@ -114,10 +129,9 @@ impl Files for Device {
                 self.gone = true;
                 Err(MtpError::Gone)
             }
-            Some(Stop::LeavesAfter) => {
+            done => {
                 self.files.insert(path.to_owned(), bytes.to_vec());
-                self.gone = true;
-                Err(MtpError::Gone)
+                self.answer(done)
             }
         }
     }
@@ -139,15 +153,11 @@ impl Files for Device {
                 self.gone = true;
                 return Err(MtpError::Gone);
             }
-            None | Some(Stop::LeavesAfter) => {}
+            _ => {}
         }
         self.files.remove(path);
         self.files.insert(target, bytes);
-        if stop == Some(Stop::LeavesAfter) {
-            self.gone = true;
-            return Err(MtpError::Gone);
-        }
-        Ok(())
+        self.answer(stop)
     }
 
     fn delete(&mut self, path: &str) -> Result<(), MtpError> {
@@ -161,14 +171,10 @@ impl Files for Device {
                 self.gone = true;
                 return Err(MtpError::Gone);
             }
-            None | Some(Stop::LeavesAfter) => {}
+            _ => {}
         }
         self.files.remove(path);
-        if stop == Some(Stop::LeavesAfter) {
-            self.gone = true;
-            return Err(MtpError::Gone);
-        }
-        Ok(())
+        self.answer(stop)
     }
 
     fn read(&mut self, path: &str, _: u64) -> Result<Vec<u8>, MtpError> {
@@ -221,7 +227,7 @@ fn assert_whole(device: &Device, old: Option<&[u8]>, listed: &[String], case: &s
 fn a_write_that_stops_at_any_step_leaves_the_old_file_or_the_new_file() {
     for renames in [true, false] {
         for old in [Some(OLD), None] {
-            for stop in [Stop::Refused, Stop::Leaves, Stop::LeavesAfter] {
+            for stop in [Stop::Refused, Stop::Leaves, Stop::LeavesAfter, Stop::Late] {
                 for at in 0.. {
                     let case = format!(
                         "rename {renames}, old file {}, {stop:?} at step {at}",
@@ -250,6 +256,27 @@ fn a_write_that_stops_at_any_step_leaves_the_old_file_or_the_new_file() {
                 }
             }
         }
+    }
+}
+
+/// In a write without a rename, the copy of the new file goes only if the old file is still
+/// there: a device can delete the old file and still answer with a fault.
+#[test]
+fn a_failed_delete_of_the_old_file_keeps_one_whole_file_on_the_device() {
+    for (stop, left) in [
+        (Stop::Refused, OLD),
+        (Stop::Late, NEW),
+        (Stop::Fails, NEW),
+        (Stop::LeavesAfter, NEW),
+    ] {
+        let case = format!("{stop:?} at the delete of the old file");
+        let mut device = Device::new(false, Some(OLD));
+        // Step 0 uploads the copy, step 1 deletes the old file.
+        device.stop = Some((1, stop));
+        assert!(write(&mut device, PATH, NEW, None).is_err(), "{case}");
+        let listed = list_again(&mut device);
+        assert_whole(&device, Some(left), &listed, &case);
+        assert_eq!(device.files.get(PATH).unwrap(), left, "{case}");
     }
 }
 

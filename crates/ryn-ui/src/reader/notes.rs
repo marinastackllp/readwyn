@@ -4,9 +4,11 @@
 use ryn_view::book::NoteEdit;
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
-use ryn_view::reader::source::Notice;
+use ryn_view::reader::source::{Notice, UndoHighlight};
+use ryn_view::reader::unsaved::NoteStore;
 
 use super::*;
+use crate::shared::{Change, publish};
 
 impl ReaderView {
     /// Opens the popover of a highlight on the page. The lookup closes: only one popover
@@ -98,7 +100,7 @@ impl ReaderView {
                         if rolled.selection_back {
                             view.popovers.selection_open = true;
                         }
-                        view.model.doc.notice = Some(Notice::failure(rolled.message));
+                        view.model.doc.notices.show(Notice::failure(rolled.message));
                         return true;
                     }
                 };
@@ -137,7 +139,7 @@ impl ReaderView {
             cx.notify();
             return;
         }
-        let Some(note) = self.model.marks.begin_note_edit() else {
+        let Some(note) = self.model.begin_note_edit() else {
             return;
         };
         self.note
@@ -148,15 +150,20 @@ impl ReaderView {
     }
 
     /// Closes the note editor and keeps the note as it was. Cancel of the first note of a
-    /// highlight that "Add note" made removes that highlight, as Escape and a press
-    /// outside do (`close_popovers`).
+    /// highlight that "Add note" made removes that highlight, as Escape does
+    /// (`drop_popovers`).
     pub fn cancel_note(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.model.edited_highlight() {
+            self.model.forget_unsaved_note(&id);
+        }
         if let Some(id) = self.model.marks.cancel_note() {
             self.delete_highlight_id(id, cx);
         }
         cx.notify();
     }
 
+    /// "Save note": the editor closes at once. If the store fails, the editor opens again with
+    /// the text ([`Self::reopen_note`]), and the toast says why.
     pub fn save_note(&mut self, cx: &mut Context<Self>) {
         let text = self.note.note_input.read(cx).text();
         // The editor closes: once the note is stored, a screen reader hears that it is
@@ -167,16 +174,104 @@ impl ReaderView {
         } else {
             text!("reader-note-saved")
         };
-        let Some(edit) = self.model.marks.save_note(text) else {
+        let Some(note) = self.model.save_note(text) else {
             return;
         };
-        self.store_highlight_saying(edit, Some(said.to_owned()), cx);
+        let beside = |view: &Self| (view.panels.panel, view.model.find.is_some());
+        let before = beside(self);
+        self.store_note(note, said, cx, move |view, note, cx| {
+            if beside(view) == before {
+                view.reopen_note(note, cx);
+            }
+        });
         cx.notify();
     }
 
-    /// Stores the note and the colour of a highlight, then loads its chapter again, and
-    /// says `said` to a screen reader once the store answers.
-    pub(super) fn store_highlight_saying(
+    /// Stores a typed note, and says `said` to a screen reader once it is stored. If the store
+    /// fails, the toast says why, the text stays for the next note editor of the highlight
+    /// (`ryn_view::reader::unsaved`), and `failed` runs.
+    pub(super) fn store_note(
+        &mut self,
+        note: NoteStore,
+        said: &'static str,
+        cx: &mut Context<Self>,
+        failed: impl FnOnce(&mut Self, &NoteStore, &mut Context<Self>) + 'static,
+    ) {
+        let chapter = self.chapter_of(&note.edit.id);
+        let (store, kept) = (note.clone(), note.clone());
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { store.run(backend.as_ref()) })
+                .await;
+            let shown = this.update(cx, |view, cx| {
+                match result {
+                    Ok(()) => {
+                        view.model.say(said);
+                        view.highlights_changed(chapter, cx);
+                    }
+                    Err(_) if view.model.pages.closed => return false,
+                    Err(error) => {
+                        view.model.doc.notices.show(Notice::failure(error.message));
+                        failed(view, &note, cx);
+                    }
+                }
+                cx.notify();
+                true
+            });
+            // The book closed before the store ended: the window says why it failed.
+            if !shown.unwrap_or(false) {
+                let _ = cx.update(|cx| crate::shared::publish_note_failure(&kept, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Opens the note editor of `note` again with the text that was not stored, unless the user
+    /// does something else by now: then the text waits for the next "Edit note".
+    fn reopen_note(&mut self, note: &NoteStore, cx: &mut Context<Self>) {
+        let busy = self.pointer.press.is_some()
+            || self.model.place.turn.is_some()
+            || self.popovers.word_menu.is_some()
+            || self.popovers.footnote.is_some()
+            || self.popovers.listen_menu.is_some()
+            || self.popovers.voice_picker.is_some()
+            || self.popovers.go_to_page.is_some();
+        if busy || !self.shows_highlight(&note.edit.id) {
+            return;
+        }
+        if let Some(text) = self.model.reopen_note(note) {
+            self.set_note_text(&text, cx);
+            self.note.focus_note = true;
+        }
+    }
+
+    /// True if a page that shows has a part of highlight `id`.
+    fn shows_highlight(&self, id: &str) -> bool {
+        let chapter = self.chapter_of(id);
+        let Some(highlight) = self.model.pages.placed_highlight(chapter, id) else {
+            return false;
+        };
+        let range = highlight.start..highlight.end;
+        self.shown_pages()
+            .iter()
+            .any(|shown| shown.chapter == chapter && highlights::range_on(&range, &shown.page))
+    }
+
+    /// The window closes or the app quits: the text of the open note editor is stored at once,
+    /// on this thread. The editor closes, so a second end stores nothing. No window is left to
+    /// show an error.
+    pub(crate) fn store_note_at_end(&mut self, cx: &App) {
+        let typed = self.note_text(cx);
+        if let Some(note) = self.model.leave_popover(&typed) {
+            let _ = note.run(self.backend.as_ref());
+        }
+    }
+
+    /// Stores the colour of a highlight, then loads its chapter again, and says `said` to a
+    /// screen reader once the store answers. [`Self::store_note`] stores a note.
+    fn store_highlight_saying(
         &mut self,
         edit: NoteEdit,
         said: Option<String>,
@@ -223,7 +318,10 @@ impl ReaderView {
             cx,
             move |backend| highlights::delete_highlight_id(backend, &target, &id),
             move |view, undo, cx| {
-                view.model.doc.notice = Some(Notice::highlight_deleted(undo, chapter));
+                view.model
+                    .doc
+                    .notices
+                    .show(Notice::highlight_deleted(undo, chapter));
                 view.hide_notice_later(cx);
                 view.highlights_changed(chapter, cx);
             },
@@ -232,31 +330,59 @@ impl ReaderView {
     }
 
     /// Undo of the toast after a delete: the highlight comes back as it was. If that fails,
-    /// the toast says why and keeps Undo.
+    /// the toast says why and keeps Undo. If the book closed before the reply, the window
+    /// shows the end ([`Change::HighlightUndone`]): a closed reader has no toast.
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
-        let Some(undo) = self.model.doc.notice.as_mut().and_then(|n| n.undo.take()) else {
+        let Some(undo) = self.model.doc.notices.take_undo() else {
             return;
         };
-        self.model.doc.notice = None;
         // Undo had the focus, and it goes.
         self.note.focus_pages = true;
         self.model.say(text!("book-restoring-highlight"));
+        let backend = self.backend.clone();
         let restore = undo.delete.clone();
-        self.call_result(
-            cx,
-            move |backend| {
-                ryn_view::book::actions::undo_delete(backend, &restore.target, &restore.annotation)
-            },
-            move |view, result, cx| {
-                match result {
-                    Ok(()) => view.highlights_changed(undo.chapter, cx),
-                    Err(error) => {
-                        view.model.doc.notice = Some(Notice::undo_failed(error.message, undo));
-                    }
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    ryn_view::book::actions::undo_delete(
+                        backend.as_ref(),
+                        &restore.target,
+                        &restore.annotation,
+                    )
+                })
+                .await;
+            let error = result.err().map(|error| error.message);
+            let shown = this.update(cx, |view, cx| {
+                let open = !view.model.pages.closed;
+                if open {
+                    view.undo_ended(undo.clone(), error.clone(), cx);
                 }
-                true
-            },
-        );
+                open
+            });
+            if !shown.unwrap_or(false) {
+                let _ = cx.update(|cx| publish(Change::HighlightUndone { undo, error }, cx));
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The end of an Undo, also of one that the user pressed in a reader that closed before.
+    pub(crate) fn undo_ended(
+        &mut self,
+        undo: Box<UndoHighlight>,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(error) = error {
+            self.show_notice(Notice::undo_failed(error, undo), cx);
+            return;
+        }
+        if self.model.highlight_target().as_ref() == Some(&undo.delete.target) {
+            self.highlights_changed(undo.chapter, cx);
+        }
+        self.show_waiting_notice(cx);
         cx.notify();
     }
 

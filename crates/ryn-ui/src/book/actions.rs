@@ -26,11 +26,21 @@ pub(crate) struct DialogItem {
     pub(crate) quote: Entity<TextInput>,
     pub(crate) note: Option<Entity<TextInput>>,
     pub(crate) context: Option<ContextView>,
-    pub(crate) editing: Option<Entity<TextInput>>,
+    pub(crate) editing: Option<NoteEditor>,
     /// The focus of the row of the highlight: a tab stop. After a note editor closes or a
     /// highlight goes, the focus goes to a row, not to the window. A kept annotation keeps
     /// it when the dialog builds its inputs again.
     pub(crate) row: FocusHandle,
+}
+
+/// The open note editor of a highlight.
+pub(crate) struct NoteEditor {
+    pub(crate) input: Entity<TextInput>,
+    /// The text that the editor opened with. The stored note can change below an open
+    /// editor, so this text, not the note, says if the user changed something
+    /// (`ViewState::typed_note`). `None`: the editor opened with a typed text that was not
+    /// stored.
+    pub(crate) opened: Option<String>,
 }
 
 /// The shown context of a highlight: the text up to the highlight, and with a note, the
@@ -150,7 +160,13 @@ impl LibraryWindow {
         items
     }
 
+    /// The highlights of `detail` show. A typed note of the book that showed before goes to
+    /// the library (`crate::book::typed_notes`).
     pub(crate) fn build_highlights(&mut self, detail: &BookDetail, cx: &mut Context<Self>) {
+        if self.highlight_book() != Some(detail.row.id) {
+            let notes = self.typed_notes(cx);
+            self.store_typed_notes(notes, cx);
+        }
         let kept = self.state.build_highlights(detail);
         let items = self.carry_items(&detail.annotations, &kept, cx);
         let (focus, said, said_turn) = match &self.annotations {
@@ -285,13 +301,27 @@ impl LibraryWindow {
             return;
         };
         let text = annotation.note.clone().unwrap_or_default();
-        let Some(item) = self
+        if let Some(editor) = self.open_note_editor(index, &text, window, cx) {
+            // The text of the field: it can have other line ends than the note.
+            editor.opened = Some(editor.input.read(cx).text());
+            window.focus(&editor.input.focus_handle(cx));
+            cx.notify();
+        }
+    }
+
+    /// Opens the note editor of annotation `index` with `text`, as a text that is not stored
+    /// ([`NoteEditor::opened`]). The focus does not move.
+    pub(crate) fn open_note_editor(
+        &mut self,
+        index: usize,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<&mut NoteEditor> {
+        let item = self
             .annotations
             .as_mut()
-            .and_then(|d| d.items.get_mut(index))
-        else {
-            return;
-        };
+            .and_then(|d| d.items.get_mut(index))?;
         let input = cx.new(|cx| {
             // The `.inp` of the note editor draws the edge; the text has none of its own.
             // The field is `NOTE_EDITOR_HEIGHT` with the 5 px over and under the text and
@@ -299,11 +329,9 @@ impl LibraryWindow {
             let mut input = TextInput::multiline(ryn_text::text!("book-note-placeholder"), cx)
                 .bare()
                 .min_height(crate::book::highlights::NOTE_EDITOR_HEIGHT - 12.);
-            input.set_text(&text, cx);
+            input.set_text(text, cx);
             input
         });
-        window.focus(&input.focus_handle(cx));
-        item.editing = Some(input.clone());
         // Return saves the note; Shift+Return starts a new line.
         cx.subscribe_in(
             &input,
@@ -315,7 +343,7 @@ impl LibraryWindow {
                 let index = this.annotations.as_ref().and_then(|d| {
                     d.items
                         .iter()
-                        .position(|item| item.editing.as_ref() == Some(input))
+                        .position(|item| item.editing.as_ref().is_some_and(|e| e.input == *input))
                 });
                 if let Some(index) = index {
                     this.save_annotation(index, window, cx);
@@ -323,7 +351,10 @@ impl LibraryWindow {
             },
         )
         .detach();
-        cx.notify();
+        Some(item.editing.insert(NoteEditor {
+            input,
+            opened: None,
+        }))
     }
 
     /// Closes the note editor of annotation `index` without a save (Cancel, Escape). The
@@ -346,7 +377,8 @@ impl LibraryWindow {
     }
 
     pub fn annotation_editor(&self, index: usize) -> Option<Entity<TextInput>> {
-        self.annotations.as_ref()?.items.get(index)?.editing.clone()
+        let item = self.annotations.as_ref()?.items.get(index)?;
+        Some(item.editing.as_ref()?.input.clone())
     }
 
     /// Stores the edited note of annotation `index`. An empty note removes the note. The
@@ -360,10 +392,15 @@ impl LibraryWindow {
             return;
         };
         let Some(editor) = &item.editing else { return };
-        let Some(edit) = self.state.book.note_edit(index, editor.read(cx).text()) else {
+        let Some(edit) = self
+            .state
+            .book
+            .note_edit(index, editor.input.read(cx).text())
+        else {
             return;
         };
         let id = edit.id.clone();
+        let saved = target.clone();
         let said = if matches!(edit.change.note, Some(Some(_))) {
             ryn_text::text!("book-note-saved")
         } else {
@@ -375,6 +412,8 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::book::actions::save_annotation(backend, &target, edit),
             move |view, (), window, cx| {
+                // The saved note replaces an older text that was not stored.
+                view.book.unstored_notes.take(&saved, &id);
                 // The saved note closes its editor. The editors of the other notes stay.
                 if let Some(item) = view
                     .state
@@ -449,7 +488,7 @@ impl LibraryWindow {
     }
 
     /// The toast says the delete, with its Undo: of a delete of this window, or of the reader
-    /// that closed while its own toast offered the Undo.
+    /// that went while its own toast offered the Undo.
     pub(crate) fn annotation_deleted(
         &mut self,
         restore: BookTarget,
@@ -463,7 +502,11 @@ impl LibraryWindow {
         self.state.book.offer_undo(undo, self.desk.message_seq);
     }
 
+    /// The Highlights tab closes. A typed note goes to the library
+    /// (`crate::book::typed_notes`).
     pub fn close_annotations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let notes = self.typed_notes(cx);
+        self.store_typed_notes(notes, cx);
         self.state.book.close_highlights();
         self.state.book.drop_highlights();
         if self.annotations.take().is_some() {
@@ -595,14 +638,19 @@ impl LibraryWindow {
         open: impl FnOnce(&mut ViewState),
         cx: &mut Context<Self>,
     ) {
-        self.show_book_page(book, open);
+        self.show_book_page(book, open, cx);
         self.book.focus_action = true;
         self.load_detail(book, cx);
     }
 
     /// Shows the page of `book` with `open`. A menu or a sheet that an earlier book waited
     /// for does not open on this one, and what the page said of an earlier book goes.
-    pub(crate) fn show_book_page(&mut self, book: BookId, open: impl FnOnce(&mut ViewState)) {
+    pub(crate) fn show_book_page(
+        &mut self,
+        book: BookId,
+        open: impl FnOnce(&mut ViewState),
+        cx: &mut Context<Self>,
+    ) {
         self.nav(open);
         self.book.after_focus = None;
         self.book.edit_waiting = None;
@@ -610,9 +658,7 @@ impl LibraryWindow {
         self.book.said = None;
         self.book.rating_timer = Task::ready(());
         self.book.focus_tabs = false;
-        if self.state.book.drop_highlights_of_other(book) {
-            self.annotations = None;
-        }
+        self.leave_highlights_of_other(book, cx);
     }
 
     /// Loads the detail of `book`. If it has not come after `BookScreen::skeleton_delay`,
@@ -700,8 +746,8 @@ impl LibraryWindow {
     /// Changes one field of the selected book (`ryn_view::book::pending`): the page and the
     /// list show the new value at once, before the reply. A stored change runs the steps
     /// of [`Self::book_changed`] with `said` and `done`. A refused change shows the value
-    /// from before again, and the toast says why. The reply of an older change of the same
-    /// field changes nothing.
+    /// from before again, and the toast says why, also after a switch of the library. The
+    /// reply of an older change of the same field changes nothing.
     fn change_field(
         &mut self,
         change: BookChange,

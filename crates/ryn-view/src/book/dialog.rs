@@ -24,6 +24,50 @@ pub struct AnnotationsRequest {
     pub seq: u64,
 }
 
+/// A note that the user typed in the note editor of a highlight and did not save: the text
+/// goes to the library when the highlights go for a cause that is no Cancel and no Escape in
+/// the editor ([`ViewState::typed_note`]). `target` is the book of the highlight `id`: the
+/// window can show another book, or another library, when the store ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypedNote {
+    pub target: BookTarget,
+    pub id: String,
+    pub text: String,
+}
+
+impl TypedNote {
+    pub fn edit(&self) -> NoteEdit {
+        NoteEdit::note(self.id.clone(), self.text.clone())
+    }
+}
+
+/// The typed notes that the library did not store, for example because the disk is full or
+/// the other Mac cannot be reached. A text stays here until its highlight shows again: the
+/// note editor then opens with it.
+#[derive(Debug, Clone, Default)]
+pub struct UnstoredNotes(Vec<TypedNote>);
+
+impl UnstoredNotes {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Keeps `note` in the place of an older text of its highlight.
+    pub fn keep(&mut self, note: TypedNote) {
+        self.take(&note.target, &note.id);
+        self.0.push(note);
+    }
+
+    /// Takes the text of the highlight `id` of the book `target` out, if there is one.
+    pub fn take(&mut self, target: &BookTarget, id: &str) -> Option<String> {
+        let at = self
+            .0
+            .iter()
+            .position(|note| note.target == *target && note.id == id)?;
+        Some(self.0.remove(at).text)
+    }
+}
+
 /// What the front end does after [`ViewState::apply_reloaded_annotations`], in the order
 /// of the fields. A stale reply gives the default: nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -153,6 +197,31 @@ impl ViewState {
         Some(BookTarget {
             library: self.library.current.clone()?,
             book: self.book.highlights_book()?,
+        })
+    }
+
+    /// The note to store if the highlights go while the note editor of annotation `index`
+    /// holds `text`. `opened` is the text that the editor opened with, or `None` if that was
+    /// a typed text that was not stored. `None` if the user did not change `opened`: a reload
+    /// can bring a newer note below the open editor, and its older text does not replace that
+    /// note. `None` also for a text that is the note already, and for an empty text: only
+    /// Return and "Save note" remove a note, as in the reader
+    /// (`ReaderMarks::leave_popover`).
+    pub fn typed_note(
+        &self,
+        index: usize,
+        opened: Option<&str>,
+        text: String,
+    ) -> Option<TypedNote> {
+        let annotation = self.book.dialog_annotation(index)?;
+        let same = |other: Option<&str>| other == Some(text.as_str());
+        if text.trim().is_empty() || same(opened) || same(annotation.note.as_deref()) {
+            return None;
+        }
+        Some(TypedNote {
+            target: self.highlight_target()?,
+            id: annotation.id.clone(),
+            text,
         })
     }
 

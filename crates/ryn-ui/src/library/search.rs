@@ -384,20 +384,88 @@ impl LibraryWindow {
     }
 }
 
-/// Text with each part that matches the search on `mark-yellow` (`.rr u`). The marks are
-/// in the order of the text and do not overlap ([`ryn_api::search_marks`]).
-fn marked(t: &Theme, text: &str, marks: &[std::ops::Range<usize>]) -> gpui::StyledText {
-    let highlights = marks
+/// The height of the box of a mark, in parts of the text size: the letters of Geist from the
+/// ascent to the descent, as the box of an inline `u`.
+const MARK_HEIGHT: f32 = 1.3;
+
+/// Text with each part that matches the search on `mark-yellow` (`.rr u`): a box as high as
+/// the letters, with round corners. The background of a text run has square corners and the
+/// height of the line. The marks are in the order of the text and do not overlap
+/// ([`ryn_api::search_marks`]).
+fn marked(t: &Theme, text: &str, marks: &[std::ops::Range<usize>]) -> Div {
+    let line = gpui::StyledText::new(text.to_owned());
+    let (layout, marks) = (line.layout().clone(), marks.to_vec());
+    let fill = c(t.colors.mark_yellow);
+    // The boxes paint before the text, which has its place by then.
+    let boxes = gpui::canvas(
+        |_, _, _| (),
+        move |_, _, window, _| {
+            let size = window.text_style().font_size.to_pixels(window.rem_size());
+            for bounds in mark_boxes(&layout, &marks, size * MARK_HEIGHT) {
+                window.paint_quad(gpui::fill(bounds, fill).corner_radii(px(2.)));
+            }
+        },
+    );
+    div()
+        .relative()
+        .child(boxes.absolute().size_full())
+        .child(line)
+}
+
+/// The boxes of `marks` in a text of one line, each `height` high in the middle of the line.
+/// A mark behind the "…" of a cut text has no box.
+fn mark_boxes(
+    layout: &gpui::TextLayout,
+    marks: &[std::ops::Range<usize>],
+    height: gpui::Pixels,
+) -> Vec<gpui::Bounds<gpui::Pixels>> {
+    let Some(line) = layout.line_layout_for_index(0) else {
+        return Vec::new();
+    };
+    let glyphs: Vec<_> = line
+        .runs()
         .iter()
-        .map(|range| {
-            (
-                range.clone(),
-                gpui::HighlightStyle {
-                    background_color: Some(c(t.colors.mark_yellow)),
-                    ..Default::default()
-                },
+        .flat_map(|run| &run.glyphs)
+        .map(|glyph| (glyph.index, glyph.position.x))
+        .collect();
+    let origin = layout.bounds().origin;
+    let top = origin.y + (layout.line_height() - height) / 2.;
+    marks
+        .iter()
+        .flat_map(|mark| mark_spans(&glyphs, line.width(), mark))
+        .map(|(left, right)| {
+            gpui::Bounds::from_corners(
+                gpui::point(origin.x + left, top),
+                gpui::point(origin.x + right, top + height),
             )
         })
-        .collect::<Vec<_>>();
-    gpui::StyledText::new(text.to_owned()).with_highlights(highlights)
+        .collect()
 }
+
+/// The left and the right edge of each part of a line that shows the letters of `mark`.
+/// `glyphs` gives the index and the x of each glyph from the left to the right, so the
+/// indices of a right-to-left text go down. `width` is the width of the line.
+fn mark_spans(
+    glyphs: &[(usize, gpui::Pixels)],
+    width: gpui::Pixels,
+    mark: &std::ops::Range<usize>,
+) -> Vec<(gpui::Pixels, gpui::Pixels)> {
+    let mut spans: Vec<(gpui::Pixels, gpui::Pixels)> = Vec::new();
+    let mut joins = false;
+    for (at, (index, left)) in glyphs.iter().enumerate() {
+        let marked = mark.contains(index);
+        if marked {
+            let right = glyphs.get(at + 1).map_or(width, |(_, x)| *x);
+            match spans.last_mut().filter(|_| joins) {
+                Some(span) => span.1 = right,
+                None => spans.push((*left, right)),
+            }
+        }
+        joins = marked;
+    }
+    spans
+}
+
+#[cfg(test)]
+#[path = "search_mark_tests.rs"]
+mod mark_tests;

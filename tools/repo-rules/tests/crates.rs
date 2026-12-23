@@ -267,7 +267,7 @@ const CORE_AREAS_STILL_INSIDE_ENTRIES: usize = 0;
 /// The production lines of the modules of `crates/ryn-core/src` outside `calls/`, `hosts/`,
 /// and `lib.rs` (`crates::join_lines`). The test fails above and below the constant: a step
 /// that moves an area out of these modules writes its count here.
-const CORE_JOIN_LINES: usize = 2_044;
+const CORE_JOIN_LINES: usize = 1_943;
 
 /// The most lines of a function of the glue (`calls/`, `hosts/`) and of `lib.rs` that is
 /// not long: from the line of `fn` to the line of its closing brace, the unit of

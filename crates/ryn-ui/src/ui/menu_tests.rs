@@ -1,11 +1,16 @@
 use super::*;
 
 #[test]
-fn the_second_line_of_a_danger_item_is_red_at_75_percent() {
-    // "Remove from device · Kobo Clara 2E" of `BookMenu.dc.html`.
-    let t = Theme::default_theme();
-    assert_eq!(second_line_ink(t, true), (t.colors.negative, 0.75));
-    assert_eq!(second_line_ink(t, false), (t.colors.ink_2, 1.));
+fn the_second_line_of_an_item_is_paler_than_its_first() {
+    for dark in [false, true] {
+        let t = Theme::of(dark, ryn_api::Accent::Cobalt);
+        let paler = c(t.colors.on_accent).opacity(0.75);
+        // "Remove from device · Kobo Clara 2E" of `BookMenu.dc.html`.
+        let red = c(t.colors.negative).opacity(0.75);
+        assert_eq!(second_line_inks(t, true), (red, paler));
+        // The highlighted item of `EditDetailsSection.dc.html`.
+        assert_eq!(second_line_inks(t, false), (c(t.colors.ink_2), paler));
+    }
 }
 
 // The submenus that open on a rest of the pointer (`docs/ui/components.md`, "ui::menu").

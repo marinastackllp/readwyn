@@ -65,6 +65,8 @@ pub trait HealthHost: Host {
     /// Drops the cache files of the comic archives with the content hashes `hashes`
     /// (`forget_comics` of `ryn-reading`).
     fn forget_comics(&self, library: &LibraryId, hashes: &[String]);
+    /// Detects the automatic voice of a book again, for its language (`Core::ensure_voice`).
+    fn detect_voice(&self, library: &LibraryId, book: BookId) -> ApiResult<()>;
 }
 
 impl dyn HealthHost + '_ {
@@ -479,14 +481,17 @@ impl dyn HealthHost + '_ {
     }
 
     pub fn merge_books_of(&self, library: &LibraryId, merge: &BookMerge) -> ApiResult<()> {
-        let hashes = self.with_store(library, |store| {
+        let (hashes, new_language) = self.with_store(library, |store| {
             let mut hashes = Vec::new();
             for other in &merge.others {
                 hashes.extend(self.detail(store, *other)?.comic_hashes());
             }
             let events = merge::events(self, store, merge)?;
+            let new_language = events
+                .iter()
+                .any(|e| matches!(e, Event::LanguagesSet { .. }));
             append(store, events)?;
-            Ok(hashes)
+            Ok((hashes, new_language))
         })?;
         // A comic whose archive did not move to the kept book drops its cache files.
         let kept = self.book(library, merge.keep)?;
@@ -496,6 +501,10 @@ impl dyn HealthHost + '_ {
             .filter(|h| !keep_hashes.contains(h))
             .collect();
         self.forget_comics(library, &gone);
+        // The automatic voice follows the language, as after an edit of the details.
+        if new_language {
+            self.detect_voice(library, merge.keep)?;
+        }
         Ok(())
     }
 

@@ -6,11 +6,12 @@
 use crate::common;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{TestAppContext, VisualTestContext, px, size};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::settings::SettingsWindow;
@@ -148,6 +149,7 @@ fn the_line_of_a_compaction_wraps_inside_its_column() {
             message: None,
             warnings: Vec::new(),
             problem_books: 0,
+            device: None,
         }];
         cx.notify();
     });
@@ -533,6 +535,51 @@ fn the_rename_button_of_a_library_says_its_row() {
     assert!(labels.is_empty(), "no label repeats the row: {labels:?}");
 }
 
+/// Shows the group "Command line" of the App Sandbox with `folders`, the reply of their load.
+fn show_command_line(
+    view: &Entity<SettingsWindow>,
+    vcx: &mut VisualTestContext,
+    folders: ApiResult<Vec<PathBuf>>,
+) {
+    let reply = LibrariesReply {
+        libraries: vec![library("home", "Home library")],
+        stats: HashMap::new(),
+        jobs: Vec::new(),
+        command_line: Some(CommandLine {
+            program: "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli".into(),
+            link: ryn_api::command_line::LINK.into(),
+            state: CommandLineState::Missing,
+            can_install: false,
+        }),
+        command_line_folders: Some(folders),
+        unread: Vec::new(),
+    };
+    vcx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.state.apply_libraries(reply);
+            cx.notify();
+        });
+        window.refresh();
+        let _ = window.draw(cx);
+    });
+}
+
+/// The next folder takes the place of a removed one: the second click of a double click on
+/// "Remove" does not remove that folder too.
+#[test]
+fn a_double_click_on_the_remove_of_a_folder_removes_only_that_folder() {
+    let mut cx = TestAppContext::single();
+    let folders = ["/Books/Comics", "/Books/Novels", "/Books/Poems"].map(PathBuf::from);
+    let fake = middlemarch();
+    let kept = fake.command_line_folders.clone();
+    *kept.lock().unwrap() = folders.to_vec();
+    let (view, vcx) = open_settings(&mut cx, fake, Tab::Libraries);
+    show_command_line(&view, vcx, Ok(folders.to_vec()));
+    let at = bounds(vcx, "command-line-remove-0").center();
+    double_click_at(vcx, at);
+    assert_eq!(*kept.lock().unwrap(), folders[1..]);
+}
+
 /// In the App Sandbox, an access.json that does not parse: the group of the folders of the
 /// command line says the message once, and "Reset…" takes the place of the list and of "Add
 /// Folder…". "Reset…" asks first (`SettingsLibrariesCommandLineDamaged.dc.html`,
@@ -544,27 +591,7 @@ fn folder_access_that_does_not_parse_shows_reset_in_place_of_the_list() {
     let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
     let message = ryn_text::text!("core-file-unreadable", what = "access");
     let error = ApiError::new(ErrorKind::Io, message.clone()).marked(ErrorMark::FileDoesNotParse);
-    let reply = LibrariesReply {
-        libraries: vec![library("home", "Home library")],
-        stats: HashMap::new(),
-        jobs: Vec::new(),
-        command_line: Some(CommandLine {
-            program: "/Applications/Readwyn.app/Contents/Helpers/readwyn-cli".into(),
-            link: ryn_api::command_line::LINK.into(),
-            state: CommandLineState::Missing,
-            can_install: false,
-        }),
-        command_line_folders: Some(Err(error)),
-        unread: Vec::new(),
-    };
-    vcx.update(|window, cx| {
-        view.update(cx, |v, cx| {
-            v.state.apply_libraries(reply);
-            cx.notify();
-        });
-        window.refresh();
-        let _ = window.draw(cx);
-    });
+    show_command_line(&view, vcx, Err(error));
     let nodes = tree(vcx);
     assert_eq!(times_said(&nodes, &message), 1);
     let add = vcx.debug_bounds("command-line-add-folder");

@@ -431,6 +431,106 @@ fn the_undo_shows_only_with_its_own_toast_and_is_taken_once() {
     assert_eq!(state.book.take_undo(), None);
 }
 
+/// A state whose toast 1 offers the Undo of a deleted highlight with a note.
+fn undo_of_a_note() -> (ViewState, UndoDelete) {
+    let mut state = ViewState::default();
+    let target = BookTarget {
+        library: library(),
+        book: BookId(1),
+    };
+    let mut noted = highlight("h1");
+    noted.note = Some("Ask about the rain".into());
+    let undo = state.apply_delete_annotation(target, noted);
+    state.book.offer_undo(undo.clone(), 1);
+    (state, undo)
+}
+
+#[test]
+fn an_undo_under_an_error_waits_and_shows_with_its_own_message() {
+    let (mut state, undo) = undo_of_a_note();
+    state.notices.error("Offline.");
+    state.book.undo_toast_replaced(true);
+    assert!(!state.undo_offered(2));
+    assert_eq!(state.book.take_undo(), None, "no toast offers it");
+    assert_eq!(state.take_waiting_undo(), None, "the error still shows");
+
+    state.notices.message = None;
+    state.book.undo_toast_ended();
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    assert_eq!((waiting.undo, waiting.error), (undo, None));
+    assert_eq!(
+        (state.notices.message.as_deref(), state.notices.is_error),
+        (Some("Highlight and its note deleted."), false)
+    );
+    assert_eq!(state.take_waiting_undo(), None, "taken once");
+}
+
+#[test]
+fn an_undo_of_a_closed_reader_waits_under_the_toast_that_shows() {
+    let (mut state, shown) = undo_of_a_note();
+    let kept = UndoDelete {
+        annotation: highlight("h2"),
+        ..shown.clone()
+    };
+    state.book.keep_undo(kept.clone(), Some("Offline.".into()));
+    assert!(state.undo_offered(1), "the toast keeps its Undo");
+    assert_eq!(state.book.take_undo(), Some(shown));
+    state.notices.message = None;
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    assert_eq!(
+        (waiting.undo, waiting.error),
+        (kept, Some("Offline.".into()))
+    );
+}
+
+#[test]
+fn a_reader_holds_only_an_undo_that_a_failure_touched() {
+    let (mut state, undo) = undo_of_a_note();
+    assert!(!state.book.hold_undo(), "nothing failed");
+    assert!(state.undo_offered(1), "the toast keeps its Undo");
+
+    state.notices.error("Offline.");
+    state.book.undo_toast_replaced(true);
+    state.notices.message = None;
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    state.book.offer_undo_again(waiting.undo, waiting.error, 2);
+    assert!(state.book.hold_undo(), "an error covered it");
+    assert!(!state.undo_offered(2));
+    assert!(!state.book.hold_undo(), "it waits already");
+    state.notices.message = None;
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    assert_eq!((waiting.undo, waiting.error), (undo, None));
+}
+
+#[test]
+fn a_later_message_ends_an_undo_unless_the_undo_failed_before() {
+    let (mut state, undo) = undo_of_a_note();
+    state.notices.info("Copied.");
+    state.book.undo_toast_replaced(false);
+    assert_eq!(state.book.pending_undos, []);
+
+    state.notices.error("Offline.");
+    state
+        .book
+        .offer_undo_again(undo.clone(), Some("Offline.".into()), 3);
+    state.notices.info("Copied.");
+    state.book.undo_toast_replaced(false);
+    state.notices.message = None;
+    state.book.undo_toast_ended();
+    let waiting = state.take_waiting_undo().expect("the Undo waited");
+    assert_eq!(waiting.undo, undo);
+    assert_eq!(
+        (state.notices.message.as_deref(), state.notices.is_error),
+        (Some("Offline."), true)
+    );
+
+    // The user closes the toast: the Undo ends.
+    state.book.offer_undo_again(undo, waiting.error, 5);
+    state.notices.message = None;
+    state.book.undo_toast_ended();
+    assert_eq!(state.take_waiting_undo(), None);
+}
+
 #[test]
 fn the_remove_alert_opens_closes_and_ends_in_the_library() {
     let mut state = ViewState::default();

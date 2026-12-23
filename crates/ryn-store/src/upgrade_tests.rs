@@ -65,7 +65,7 @@ impl Library {
     }
 
     fn upgrade(&self) -> Option<PathBuf> {
-        upgrade(&self.data, &self.cache, &self.backups).unwrap()
+        upgrade(&self.data, &self.cache, &self.backups, &|_| Ok(None)).unwrap()
     }
 
     fn log(&self) -> String {
@@ -295,7 +295,12 @@ fn a_backup_that_fails_leaves_the_library_as_it_was() {
     let before = library.log();
     // A file in the place of the folder of the backups.
     fs::write(&library.backups, b"").unwrap();
-    assert!(upgrade(&library.data, &library.cache, &library.backups).is_err());
+    assert!(
+        upgrade(&library.data, &library.cache, &library.backups, &|_| Ok(
+            None
+        ))
+        .is_err()
+    );
     assert_eq!(library.log(), before);
     assert_eq!(cache::schema_of(&library.cache).unwrap(), Some(37));
 }

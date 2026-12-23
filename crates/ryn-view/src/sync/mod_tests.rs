@@ -788,6 +788,7 @@ fn left_out_names_the_word_the_book_or_the_highlight() {
                 reason: "Its book, “Klara and the Sun”, is not on the device.".into(),
             },
         ],
+        unread_highlights: Vec::new(),
         notice: None,
     };
     let labels: Vec<String> = left_out(&preview).into_iter().map(|(l, _)| l).collect();

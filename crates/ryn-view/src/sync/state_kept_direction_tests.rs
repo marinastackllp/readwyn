@@ -38,6 +38,7 @@ fn reply(id: u64, direction: SyncDirection) -> SyncPreviewReply {
             notes: Vec::new(),
             left_out: Vec::new(),
             left_out_rows: Vec::new(),
+            unread_highlights: Vec::new(),
             notice: None,
         },
         rows: Vec::new(),

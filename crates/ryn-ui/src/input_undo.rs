@@ -8,6 +8,10 @@
 
 use std::ops::Range;
 
+use gpui::{Context, Window};
+
+use super::{Redo, TextInput, Undo, kept_range};
+
 /// The most steps that a field keeps. The oldest step goes first.
 pub(crate) const MOST_STEPS: usize = 100;
 
@@ -105,6 +109,48 @@ impl History {
     /// Forgets every step: the screen gave the field a new text.
     pub fn clear(&mut self) {
         *self = History::default();
+    }
+}
+
+impl TextInput {
+    /// The text and the selection now: a step of the history.
+    pub(super) fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            text: self.content.to_string(),
+            selection: self.selected_range.clone(),
+        }
+    }
+
+    /// True if the field has nothing to do for an edit that puts `new_text` in `range`: no
+    /// text goes and none comes. Such an edit is no step to undo. The repeats of a held
+    /// Backspace in an empty field would push out the step that brings the text back.
+    pub(super) fn changes_nothing(&self, range: &Range<usize>, new_text: &str) -> bool {
+        self.marked_range.is_none() && range.is_empty() && new_text.is_empty()
+    }
+
+    /// Edit › Undo and ⌘Z: the field goes back to the text and the selection before its
+    /// last step. The field has the handler only while it has a step to undo, so the menu
+    /// shows Undo enabled only then.
+    pub(super) fn undo(&mut self, _: &Undo, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(before) = self.history.undo(self.snapshot()) {
+            self.restore(before, cx);
+        }
+    }
+
+    /// Edit › Redo and ⇧⌘Z: the field does again the last step that Undo took back.
+    pub(super) fn redo(&mut self, _: &Redo, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(after) = self.history.redo(self.snapshot()) {
+            self.restore(after, cx);
+        }
+    }
+
+    fn restore(&mut self, step: Snapshot, cx: &mut Context<Self>) {
+        self.selected_range = kept_range(&step.text, step.selection);
+        self.content = step.text.into();
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.goal_x = None;
+        self.changed(cx);
     }
 }
 

@@ -237,6 +237,7 @@ impl SettingsWindow {
                 line = line
                     .child(
                         div()
+                            .tnum()
                             .font_family(t.text.number.family)
                             .font_weight(FontWeight(600.))
                             .child(address.to_owned()),
@@ -264,6 +265,7 @@ impl SettingsWindow {
                 .child(
                     div()
                         .w(px(80.))
+                        .tnum()
                         .font_family(t.text.number.family)
                         .child(field(t, &self.opds.port_input, window, cx)),
                 );
@@ -538,6 +540,7 @@ impl SettingsWindow {
                         .gap(px(8.))
                         .child(
                             div()
+                                .tnum()
                                 .font_family(t.text.number.family)
                                 .text_size(px(15.))
                                 .font_weight(FontWeight(600.))

@@ -5,7 +5,9 @@
 //! The core keeps the plan: the last plan of each direction of one device and library, so
 //! that the review can show the other direction again without a new read of the device.
 //! `DeviceSync::apply_sync` applies the rows that the user left checked, and then forgets every
-//! plan: an apply changes the device, so the plan of the other direction is out of date.
+//! plan: an apply changes the device, so the plan of the other direction is out of date. If a
+//! checked row would replace or delete a value of the library that changed after the preview,
+//! the apply writes no row and gives `core-sync-out-of-date` ([`changed_after_review`]).
 //!
 //! Each device has an identity: the UUID in `.readwyn/device-id`, and the device key
 //! `kobo:<uuid>` in the log. A device without the file gets a new UUID when a sync
@@ -23,9 +25,9 @@ use std::path::{Path, PathBuf};
 use ryn_api::DeviceFeature;
 use ryn_api::{
     Annotation, AnnotationKind, ApiError, ApiResult, BookId, ChangeCount, DeviceOptions, Format,
-    HighlightColor, HighlightVersion, LeftOutKind, LeftOutRow, LibraryId, SyncAction, SyncChoices,
-    SyncCounts, SyncDirection, SyncField, SyncItem, SyncNotice, SyncPreview, SyncReport, SyncRow,
-    Timestamp,
+    HighlightColor, HighlightVersion, LeftOutKind, LeftOutRow, LibraryId, ReadingStatus,
+    SyncAction, SyncChoices, SyncCounts, SyncDirection, SyncField, SyncItem, SyncNotice,
+    SyncPreview, SyncReport, SyncRow, Timestamp,
 };
 use ryn_device::Membership;
 use ryn_device::files::{FatFolders, FileFinder};
@@ -83,23 +85,28 @@ enum Action {
     RemoveFromLibrary {
         id: String,
     },
+    // `was` is the value of the library that the plan read ([`changed_after_review`]).
     LibraryStatus {
         state: ReadState,
         at: Timestamp,
+        was: Option<ReadingStatus>,
     },
     LibraryProgress {
         percent: u8,
         at: Timestamp,
         rest_estimate: Option<u64>,
+        was: (Option<f32>, Option<Timestamp>),
     },
     LibraryRating {
         /// In quarter stars.
         quarters: u8,
         at: Timestamp,
+        was: Option<u8>,
     },
     LibraryTimeSpent {
         seconds: u64,
         at: Timestamp,
+        was: Option<u64>,
     },
     /// The book goes into a library shelf (`on`) or leaves it.
     LibraryShelf {
@@ -520,8 +527,8 @@ struct DeviceState {
     /// The device has no collections file yet, and Readwyn → Device can make one (a
     /// classic Kindle): that direction plans from no collections.
     collections_new: bool,
-    /// The names of the collections that Readwyn does not change: a collection of a
-    /// Kindle's file in another form (`ryn_kindle::collections::fixed`).
+    /// The names of the collections that Readwyn neither reads nor changes: a collection of
+    /// a Kindle's file in another form (`ryn_kindle::collections::fixed`).
     fixed_collections: HashSet<String>,
     /// What the read of the device left out, as notes of the review: a file that does not
     /// read stops only its own part of the sync.
@@ -533,6 +540,17 @@ struct DeviceState {
     /// does not read): no highlight of the library is missing on the device
     /// (`ryn_device::plan::Side::unread_highlights`).
     unread_highlights: bool,
+    /// The keys of the books whose own highlights did not read (a Kindle keeps them in a file
+    /// beside each book, `ryn_kindle::Annotations::unread`) or can be those of another book
+    /// of the same title (`ryn_device::titles::ByTitle::shared`), as `unread_highlights` for
+    /// one book.
+    unread_books: HashSet<String>,
+    /// The IDs of the highlights that stay out of the sync for their length
+    /// ([`clean_texts`]). They are on the device: the plan adds none of them to it, and
+    /// takes none of them as deleted there.
+    too_long: HashSet<String>,
+    /// The keys of the books of the highlights of `too_long`.
+    books_too_long: HashSet<String>,
 }
 
 impl DeviceState {
@@ -587,8 +605,20 @@ impl DeviceState {
         let unread_highlights = left_out
             .unread
             .contains(&ryn_kobo::schema::Part::Highlights);
+        let books = device.read_books().map_err(device_error)?;
+        let over_limit: HashMap<String, String> = device
+            .highlights_over_limit()
+            .map_err(device_error)?
+            .into_iter()
+            .collect();
+        let volumes: HashSet<&str> = over_limit.values().map(String::as_str).collect();
+        let books_too_long = books
+            .iter()
+            .filter(|book| volumes.contains(book.content_id.as_str()))
+            .map(DeviceBook::key)
+            .collect();
         Ok(clean_texts(DeviceState {
-            books: device.read_books().map_err(device_error)?,
+            books,
             calibre: device.calibre_books_checked().map_err(device_error)?,
             annotations: device.read_annotations().map_err(device_error)?,
             words,
@@ -599,6 +629,9 @@ impl DeviceState {
             notes,
             write_notes,
             unread_highlights,
+            unread_books: HashSet::new(),
+            too_long: over_limit.into_keys().collect(),
+            books_too_long,
         }))
     }
 
@@ -634,10 +667,11 @@ impl DeviceState {
                 None
             }
         };
+        let annotations = device.read_annotations_checked().map_err(device_error)?;
         Ok(DeviceState {
             books: device.list_books_checked().map_err(device_error)?,
             calibre: device.calibre_books_checked().map_err(device_error)?,
-            annotations: device.read_annotations_checked().map_err(device_error)?,
+            annotations: annotations.found,
             words,
             dict_languages: Vec::new(),
             collections,
@@ -646,6 +680,9 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
+            unread_books: annotations.unread,
+            too_long: HashSet::new(),
+            books_too_long: HashSet::new(),
         })
     }
 
@@ -674,6 +711,9 @@ impl DeviceState {
             notes,
             write_notes: Vec::new(),
             unread_highlights: false,
+            unread_books: state.shared,
+            too_long: HashSet::new(),
+            books_too_long: HashSet::new(),
         })
     }
 }
@@ -692,13 +732,19 @@ fn fs_entry_missing(path: &Path) -> bool {
 ///
 /// A highlight whose text or note is longer than `ryn_device::MAX_ANNOTATION_TEXT` stays
 /// on the device: the sync leaves it out with the note `core-sync-highlight-too-long`, so
-/// that a crafted device file cannot fill the log and the disk.
+/// that a crafted device file cannot fill the log and the disk. Its ID goes to
+/// [`DeviceState::too_long`], and the key of its book to [`DeviceState::books_too_long`].
 fn clean_texts(mut state: DeviceState) -> DeviceState {
-    let before = state.annotations.len();
-    state
-        .annotations
-        .retain(DeviceAnnotation::within_text_limit);
-    if state.annotations.len() < before {
+    let (too_long, books_too_long) = (&mut state.too_long, &mut state.books_too_long);
+    state.annotations.retain(|annotation| {
+        let within = annotation.within_text_limit();
+        if !within {
+            too_long.insert(annotation.id.clone());
+            books_too_long.insert(annotation.book_key());
+        }
+        within
+    });
+    if !state.too_long.is_empty() {
         state
             .notes
             .push(text!("core-sync-highlight-too-long").to_owned());
@@ -732,15 +778,51 @@ fn unplaced_reason(reason: &str) -> String {
     text!("core-sync-no-place", reason = reason)
 }
 
-/// The shelves that the collections of a book on the device give: each name under the
-/// clean text rule (`docs/security.md`, "Clean text"), without a name of only hidden
-/// characters.
-fn shelves_of_collections(collections: &BTreeSet<String>) -> BTreeSet<String> {
-    collections
+/// The shelf that the name of a collection or of a shelf means, in the form of
+/// [`reading::check_shelf_name`]: two names of one shelf give the same text. A name that
+/// cannot be a shelf keeps its clean text, and a name of only hidden characters gives none.
+fn shelf_of_name(name: &str) -> Option<String> {
+    let name = clean_value(name)?;
+    Some(reading::check_shelf_name(&name).unwrap_or(name))
+}
+
+/// The shelves that the names of the collections or of the shelves of a book mean
+/// ([`shelf_of_name`]).
+fn shelves_of_names(names: &BTreeSet<String>) -> BTreeSet<String> {
+    names
         .iter()
-        .map(String::as_str)
-        .filter_map(clean_value)
+        .filter_map(|name| shelf_of_name(name))
         .collect()
+}
+
+/// The exact name on the device of the collection of each shelf ([`shelf_of_name`]), so a
+/// book goes into the collection that is there, also if its name is in another Unicode
+/// form. Of two names of one shelf, the name of the shelf itself wins, else the first in
+/// order. A collection of `fixed` counts only if no other has the shelf.
+fn names_of_collections(
+    collections: &HashMap<String, BTreeSet<String>>,
+    fixed: &HashSet<String>,
+) -> HashMap<String, String> {
+    let with_books: BTreeSet<&String> = collections.values().flatten().collect();
+    let fixed: BTreeSet<&String> = fixed.iter().collect();
+    let mut names: HashMap<String, String> = HashMap::new();
+    for name in with_books {
+        match shelf_of_name(name) {
+            Some(shelf) if *name == shelf => {
+                names.insert(shelf, name.clone());
+            }
+            Some(shelf) => {
+                names.entry(shelf).or_insert_with(|| name.clone());
+            }
+            None => {}
+        }
+    }
+    for name in fixed {
+        if let Some(shelf) = shelf_of_name(name) {
+            names.entry(shelf).or_insert_with(|| name.clone());
+        }
+    }
+    names
 }
 
 /// True if `target` is later than `source`, when both are known.
@@ -765,12 +847,27 @@ struct BookPlanner<'a> {
     /// Tolino gives no place, and the marked text is not in the book once.
     unplaced: usize,
     collections: Option<&'a HashMap<String, BTreeSet<String>>>,
-    /// The collections that Readwyn does not change (`DeviceState::fixed_collections`).
+    /// The name on the device of the collection of each shelf ([`names_of_collections`]),
+    /// for Readwyn → Device.
+    collection_names: HashMap<String, String>,
+    /// The collections that Readwyn neither reads nor changes
+    /// (`DeviceState::fixed_collections`).
     fixed_collections: &'a HashSet<String>,
+    /// The shelves that `fixed_collections` mean ([`shelf_of_name`]).
+    fixed_shelves: HashSet<String>,
     /// What the device lacks (`DeviceInfo::unavailable`).
     lacks: HashSet<DeviceFeature>,
     /// True if the highlights of the device did not read (`DeviceState::unread_highlights`).
     unread_highlights: bool,
+    /// The books whose own highlights did not read (`DeviceState::unread_books`).
+    unread_books: &'a HashSet<String>,
+    /// The highlights of the device that stay out for their length (`DeviceState::too_long`).
+    too_long: &'a HashSet<String>,
+    /// The books of the highlights of `too_long` (`DeviceState::books_too_long`).
+    books_too_long: &'a HashSet<String>,
+    /// The books with a highlight on the device that the sync leaves out
+    /// ([`SyncPreview::unread_highlights`]).
+    books_unread: Vec<BookId>,
     /// The files of the books, and the files beside them on a Kindle, found through one
     /// read of each folder of the device for the whole plan: a read of the folder for each
     /// book made the plan of a large device quadratic in the number of books when the
@@ -854,11 +951,15 @@ impl BookPlanner<'_> {
             unread_highlights: false,
             reading: library_reading(state),
         };
+        let unread_book = self.unread_books.contains(&device_key);
         let device = Side {
             highlights: device_highlights(on_device),
-            unread_highlights: self.unread_highlights,
+            unread_highlights: self.unread_highlights || unread_book,
             reading: device_reading(device_book, self.direction == SyncDirection::ToDevice),
         };
+        if device.unread_highlights || self.books_too_long.contains(&device_key) {
+            self.books_unread.push(book);
+        }
         let mut changes = match self.direction {
             SyncDirection::FromDevice => plan::plan_book(&device, &library),
             SyncDirection::ToDevice => plan::plan_book(&library, &device),
@@ -876,6 +977,7 @@ impl BookPlanner<'_> {
         // comes to the library: the entry stays in the file.
         let adds_only = !to_device && lacks(DeviceFeature::HighlightDeletions);
         changes.retain(|c| match c {
+            Change::Add { id } | Change::OnlyOnTarget { id } if self.too_long.contains(id) => false,
             Change::Progress { .. } if lacks(DeviceFeature::Progress) => false,
             Change::Update { .. } | Change::Date { .. } | Change::OnlyOnTarget { .. }
                 if adds_only =>
@@ -896,6 +998,17 @@ impl BookPlanner<'_> {
             }
             _ => true,
         });
+        // The highlights of the other books of the device read, so the review names the book.
+        if unread_book && !to_device {
+            self.left_out.push(LeftOutRow {
+                kind: LeftOutKind::Book,
+                book: Some(book),
+                book_title: detail.row.title.clone(),
+                text: None,
+                reason: text!("core-sync-highlights-left-out").to_owned(),
+                device_path: Some(device_key.clone()),
+            });
+        }
         // A Kindle takes progress only for a book with a file of the Kindle's own form.
         if to_device
             && let Ereader::Kindle(kindle) = self.device
@@ -1286,6 +1399,7 @@ impl BookPlanner<'_> {
                         SyncDirection::FromDevice => Action::LibraryStatus {
                             state: to,
                             at: device_time,
+                            was: state.status,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             read_status: Some(to.to_device()),
@@ -1313,6 +1427,7 @@ impl BookPlanner<'_> {
                             percent: to.percent,
                             at: to.last_read.unwrap_or(self.now),
                             rest_estimate: device_book.rest_estimate_seconds,
+                            was: (state.percent_read, state.last_read),
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             progress: Some((to.percent, to.last_read)),
@@ -1340,6 +1455,7 @@ impl BookPlanner<'_> {
                                 .and_then(|(_, at)| at)
                                 .or(device_book.last_read)
                                 .unwrap_or(self.now),
+                            was: state.rating,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             rating: Some(to),
@@ -1370,6 +1486,7 @@ impl BookPlanner<'_> {
                         SyncDirection::FromDevice => Action::LibraryTimeSpent {
                             seconds: to,
                             at: device_time,
+                            was: state.time_spent,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
                             time_spent_seconds: Some(to),
@@ -1398,14 +1515,19 @@ impl BookPlanner<'_> {
         Ok(())
     }
 
-    /// True if Readwyn → Device leaves out a change of the collection `name`: the
-    /// collection has a form in the Kindle's file that Readwyn does not change. The
+    /// True if the sync leaves out a change of the collection or the shelf `name` of the
+    /// target: the collection has a form in the Kindle's file that Readwyn neither reads nor
+    /// changes. Device → Readwyn does not know its books, so a book stays on the shelf. The
     /// review gets the note `kindle-collection-form` once, and the rest of the sync goes
     /// on (`docs/security.md`, "A connected Kobo or Kindle").
     fn leaves_out_collection(&mut self, name: &str) -> bool {
-        if self.direction != SyncDirection::ToDevice
-            || !self.fixed_collections.contains(name.trim())
-        {
+        let fixed = match self.direction {
+            SyncDirection::FromDevice => {
+                shelf_of_name(name).is_some_and(|shelf| self.fixed_shelves.contains(&shelf))
+            }
+            SyncDirection::ToDevice => self.fixed_collections.contains(name.trim()),
+        };
+        if !fixed {
             return false;
         }
         let note = ryn_kindle::collections::form_note();
@@ -1413,6 +1535,12 @@ impl BookPlanner<'_> {
             self.notes.push(note.to_owned());
         }
         true
+    }
+
+    /// True if the device is a Kobo that keeps the collection `name` for itself: Readwyn
+    /// neither reads nor writes it (`ryn_kobo::collections::is_system_collection`).
+    fn device_keeps_collection(&self, name: &str) -> bool {
+        matches!(self.device, Ereader::Kobo(_)) && ryn_kobo::collections::is_system_collection(name)
     }
 
     /// The shelf rows of `book`. A library shelf is a collection of the same name on the Kobo
@@ -1440,19 +1568,20 @@ impl BookPlanner<'_> {
         let empty = BTreeSet::new();
         let on_device = collections.get(&device_book.content_id).unwrap_or(&empty);
         let in_library: BTreeSet<String> = library_shelves.iter().cloned().collect();
-        // A collection that becomes a shelf gets the clean text rule (`docs/security.md`,
+        // The two sides compare by the shelf that each name means (`docs/security.md`,
         // "Clean text"). Readwyn → Device keeps the names of the device as they are, so
-        // it removes the exact collection.
-        let cleaned = shelves_of_collections(on_device);
+        // it changes the exact collection.
         let (source, target) = match self.direction {
-            SyncDirection::FromDevice => (&cleaned, &in_library),
+            SyncDirection::FromDevice => (on_device, &in_library),
             SyncDirection::ToDevice => (&in_library, on_device),
         };
+        let source_shelves = shelves_of_names(source);
+        let target_shelves = shelves_of_names(target);
         let member = |shelf: &str| Membership {
             collection: shelf.to_owned(),
             content_id: device_book.content_id.clone(),
         };
-        for shelf in source.difference(target) {
+        for shelf in source_shelves.difference(&target_shelves) {
             // A device collection whose name cannot be a library shelf (blank, longer
             // than `reading::MAX_SHELF_NAME`, or a status) stays out of the review: the
             // apply would refuse it and fail the whole sync (`docs/security.md`).
@@ -1461,15 +1590,14 @@ impl BookPlanner<'_> {
             {
                 continue;
             }
-            if self.leaves_out_collection(shelf) {
+            let collection = self.collection_names.get(shelf).unwrap_or(shelf).clone();
+            // Device → Readwyn: another collection of this name did read, and has the book.
+            if self.direction == SyncDirection::ToDevice && self.leaves_out_collection(&collection)
+            {
                 continue;
             }
-            // A Kobo keeps the collections `Wishlist` and `ReadingList` for itself
-            // (`docs/devices/kobo.md`): such a shelf stays in Readwyn, with the reason.
-            if self.direction == SyncDirection::ToDevice
-                && matches!(self.device, Ereader::Kobo(_))
-                && ryn_kobo::collections::is_system_collection(shelf)
-            {
+            // Such a shelf stays in Readwyn, with the reason.
+            if self.direction == SyncDirection::ToDevice && self.device_keeps_collection(shelf) {
                 self.left_out.push(LeftOutRow {
                     kind: LeftOutKind::Shelf,
                     book: Some(book),
@@ -1485,15 +1613,22 @@ impl BookPlanner<'_> {
                     shelf: shelf.clone(),
                     on: true,
                 },
-                SyncDirection::ToDevice => Action::CollectionAdd(member(shelf)),
+                SyncDirection::ToDevice => Action::CollectionAdd(member(&collection)),
             };
             let item = SyncItem::AddShelf {
                 shelf: shelf.clone(),
             };
             self.push(book, title, item, false, action);
         }
-        for shelf in target.difference(source) {
+        for shelf in target {
+            if shelf_of_name(shelf).is_some_and(|shelf| source_shelves.contains(&shelf)) {
+                continue;
+            }
             if self.leaves_out_collection(shelf) {
+                continue;
+            }
+            // The Kobo cannot tell which books such a shelf has, so the book stays on it.
+            if self.direction == SyncDirection::FromDevice && self.device_keeps_collection(shelf) {
                 continue;
             }
             let action = match self.direction {
@@ -2028,11 +2163,16 @@ impl DeviceSync<'_> {
         // with one records itself after the write (`docs/devices/kobo.md`, "A sync that stops").
         let writes_device = !write.is_empty();
         ryn_host::with_store(self.host, library, |store| {
+            let mut states = HashMap::new();
+            for (row, action) in &chosen {
+                if changed_after_review(store, &mut states, row, action)? {
+                    return Err(ApiError::invalid(text!("core-sync-out-of-date")));
+                }
+            }
             let mut events = pending.housekeeping.clone();
             let captures = captured_events(self.host, store, &pending.captures, &places)?;
             report.contexts_captured += captures.len() as u32;
             events.extend(captures);
-            let mut states = HashMap::new();
             let mut shelves = HashMap::new();
             for (row, action) in &chosen {
                 let found = library_events(
@@ -2173,6 +2313,56 @@ pub fn finish_stopped_writes_at_start(paths: &crate::config::Paths) {
     }
 }
 
+/// True if the library has another value than the review showed for this row, and the apply
+/// of the row would replace or delete it: the user changed a highlight or a reading value
+/// while the review was open, for example on a paired computer. The user approved the
+/// change of the value that the row showed, so the apply is out of date and writes nothing.
+/// A highlight that is gone has nothing to lose. A shelf row and a word row say all that
+/// they change: the book on the shelf, and the word.
+fn changed_after_review(
+    store: &Store,
+    states: &mut HashMap<BookId, ryn_store::ReadingState>,
+    row: &SyncRow,
+    action: &Action,
+) -> ApiResult<bool> {
+    let highlight = |id: &str| -> ApiResult<bool> {
+        let (SyncItem::AddHighlight { version: shown, .. }
+        | SyncItem::UpdateHighlight { from: shown, .. }
+        | SyncItem::TargetOnlyHighlight { version: shown, .. }) = &row.item
+        else {
+            return Ok(false);
+        };
+        let current = store
+            .cache()
+            .annotation(row.book, id)
+            .map_err(store_error)?;
+        Ok(current.is_some_and(|a| version(&a.note, a.color) != *shown))
+    };
+    match action {
+        Action::AddToLibrary { annotation, .. } | Action::UpdateInLibrary { annotation, .. } => {
+            highlight(&annotation.id)
+        }
+        Action::RemoveFromLibrary { id } => highlight(id),
+        Action::LibraryStatus { was, .. } => Ok(state_of(store, states, row.book)?.status != *was),
+        Action::LibraryProgress { was, .. } => {
+            let state = state_of(store, states, row.book)?;
+            Ok((state.percent_read, state.last_read) != *was)
+        }
+        Action::LibraryRating { was, .. } => Ok(state_of(store, states, row.book)?.rating != *was),
+        Action::LibraryTimeSpent { was, .. } => {
+            Ok(state_of(store, states, row.book)?.time_spent != *was)
+        }
+        Action::LibraryShelf { .. }
+        | Action::Insert(_)
+        | Action::UpdateOnDevice(_)
+        | Action::DeleteOnDevice(_)
+        | Action::DeviceValues(_)
+        | Action::CollectionAdd(_)
+        | Action::CollectionRemove(_)
+        | Action::Word(_) => Ok(false),
+    }
+}
+
 /// The records of the library for the row `action` of `book`. `states` holds the reading
 /// state of each book with the records of the rows before this one: all rows go in one
 /// append, and a later row (a rating after a finished read) reads the state as the rows
@@ -2240,7 +2430,7 @@ fn library_events(
                 id: id.clone(),
             }]
         }
-        Action::LibraryStatus { state, at } => {
+        Action::LibraryStatus { state, at, .. } => {
             report.values_set += 1;
             let current = &*state_of(store, states, book)?;
             reading::status_events(book, current, Some(state.to_library()), *at)
@@ -2249,6 +2439,7 @@ fn library_events(
             percent,
             at,
             rest_estimate,
+            ..
         } => {
             report.values_set += 1;
             let mut events = vec![Event::ProgressRecorded {
@@ -2266,13 +2457,13 @@ fn library_events(
             }
             events
         }
-        Action::LibraryRating { quarters, at } => {
+        Action::LibraryRating { quarters, at, .. } => {
             report.values_set += 1;
             // After the status row: a finished read takes the rating of the device.
             let current = &*state_of(store, states, book)?;
             reading::rating_events(book, current, Some(*quarters), *at)?
         }
-        Action::LibraryTimeSpent { seconds, at } => {
+        Action::LibraryTimeSpent { seconds, at, .. } => {
             report.values_set += 1;
             vec![Event::TimeSpentRecorded {
                 book,
@@ -2700,9 +2891,24 @@ fn build(
         left_out: Vec::new(),
         unplaced: 0,
         collections,
+        collection_names: match (direction, collections) {
+            (SyncDirection::ToDevice, Some(collections)) => {
+                names_of_collections(collections, &state.fixed_collections)
+            }
+            _ => HashMap::new(),
+        },
         fixed_collections: &state.fixed_collections,
+        fixed_shelves: state
+            .fixed_collections
+            .iter()
+            .filter_map(|name| shelf_of_name(name))
+            .collect(),
         lacks: lacks.clone(),
         unread_highlights: state.unread_highlights,
+        unread_books: &state.unread_books,
+        too_long: &state.too_long,
+        books_too_long: &state.books_too_long,
+        books_unread: Vec::new(),
         finder: FileFinder::new(),
         folders: FatFolders::default(),
     };
@@ -2832,6 +3038,7 @@ fn build(
         captures,
         notes,
         left_out: left_out_highlights,
+        books_unread,
         ..
     } = planner;
     let mut left_out_rows: Vec<LeftOutRow> = left_out
@@ -2876,6 +3083,7 @@ fn build(
         notes,
         left_out,
         left_out_rows,
+        unread_highlights: books_unread,
         notice,
     };
     let pending = PendingSync {

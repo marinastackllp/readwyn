@@ -4,7 +4,7 @@ use ryn_api::{LibraryId, ReaderBook, ReaderSettings};
 
 use super::*;
 use crate::asks::Asks;
-use crate::reader::layout::{ChapterLayout, Page};
+use crate::reader::layout::{ChapterLayout, Page, PlacedImage, Rect};
 use crate::reader::model::SpreadRef;
 
 fn model() -> ReaderModel {
@@ -498,13 +498,57 @@ fn the_field_counts_the_matches_until_one_is_current() {
     assert_eq!(find.position_text().as_deref(), Some("62 of 4,912"));
 }
 
+/// The voice at `start` of the first chapter. `previous`: where it read before.
+fn voice(previous: Option<u32>, start: u32) -> NewPlace {
+    NewPlace {
+        place: (0, start..start + 2),
+        previous: previous.map(|start| (0, start..start + 2)),
+    }
+}
+
+/// The user turned to a page away from the voice before the search: only a voice that then
+/// reads over the place has read it.
 #[test]
-fn in_the_view_scroll_the_pages_in_the_view_hold_an_offset() {
+fn a_kept_place_is_heard_once_the_voice_reads_over_it() {
+    let mut model = model();
+    model
+        .pages
+        .layouts
+        .insert(0, laid_out(&[(0, 10), (10, 20), (20, 30)]));
+    model.place.spread.page = 1;
+    assert!(model.keep_place(KeptFor::Look, 1, 40).is_some());
+    for elsewhere in [voice(None, 12), voice(Some(2), 6), voice(Some(14), 16)] {
+        model.voice_read_on(&elsewhere);
+        model.end_heard_place();
+        assert_eq!(model.place.back_to, Some((0, 10)), "{elsewhere:?}");
+    }
+    model.voice_read_on(&voice(Some(8), 12));
+    assert_eq!(model.place.back_to, Some((0, 10)), "the page is elsewhere");
+    model.end_heard_place();
+    assert_eq!(model.place.back_to, None);
+    assert!(!model.place.kept_heard);
+}
+
+/// A page of the view Scroll that shows in part holds only what is in the view.
+#[test]
+fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
     let mut model = model();
     model.doc.settings.view = ryn_api::ReadingView::Scroll;
     model.pages.chapter_heads = vec![0.0, 0.0];
+    // Two items on each page: at its top, and 60 px lower.
+    let item = |offset: u32, y: f32| PlacedImage {
+        path: "a.png".into(),
+        rect: Rect {
+            x: 0.0,
+            y,
+            width: 10.0,
+            height: 30.0,
+        },
+        offset,
+    };
     let page = |start: u32, end: u32| {
         Arc::new(Page {
+            images: vec![item(start, 0.0), item(start + 5, 60.0)],
             start,
             end,
             height: 100.0,
@@ -524,9 +568,11 @@ fn in_the_view_scroll_the_pages_in_the_view_hold_an_offset() {
     geometry.scroll = true;
     geometry.view_height = 150.0;
     model.pages.geometry = Some(geometry);
-    // The view shows the first two pages; the end of a page holds its offset.
+    // The view shows the first page, and the second one down to 50 px.
     assert!(model.spread_holds(0, 5, 1));
-    assert!(model.spread_holds(0, 20, 1));
+    assert!(model.spread_holds(0, 14, 1));
+    assert!(!model.spread_holds(0, 15, 1));
+    assert!(!model.spread_holds(0, 20, 1));
     assert!(!model.spread_holds(0, 25, 1));
     assert!(!model.spread_holds(1, 5, 1));
 }

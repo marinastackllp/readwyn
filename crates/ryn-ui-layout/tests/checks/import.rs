@@ -8,6 +8,7 @@ use common::*;
 use gpui::accesskit::{Role, Toggled};
 use gpui::{Focusable, TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_view::sync::GoodreadsPreviewReply;
 
 /// The target of the import was a push button without a state beside a radio button:
 /// "Import into" is a radio group, and each choice says whether it is on.
@@ -281,6 +282,7 @@ fn one_import_has_one_progress_bar() {
             message: None,
             warnings: vec![],
             problem_books: 0,
+            device: None,
         }];
         cx.notify();
     });
@@ -486,4 +488,41 @@ fn the_import_does_not_say_reading_before_its_name() {
         "{:?}",
         said(vcx)
     );
+}
+
+/// `ImportGoodreadsNothing.dc.html`: the sheet that says "Nothing to import" is 600 px wide.
+#[test]
+fn the_sheet_with_nothing_to_import_is_600_px_wide() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_victorian_library(&mut cx);
+    update(&view, vcx, |v, window, cx| {
+        v.open_goodreads_import(window, cx)
+    });
+    update(&view, vcx, |v, _, cx| {
+        let request = v
+            .state
+            .sync
+            .goodreads_preview_request("/in/goodreads_library_export.csv".into())
+            .expect("a request");
+        v.state.apply_goodreads_preview(GoodreadsPreviewReply {
+            seq: request.seq,
+            outcome: Ok((
+                "".into(),
+                GoodreadsImportPreview {
+                    not_imported: vec![ImportNotImported {
+                        title: "Dune".into(),
+                        author: "Frank Herbert".into(),
+                        reason: ImportLeftReason::NotInLibrary,
+                    }],
+                    ..Default::default()
+                },
+                Vec::new(),
+            )),
+        });
+        cx.notify();
+    });
+    settle(vcx);
+    let sheet = bounds(vcx, "service-review-sheet");
+    assert_eq!(f(sheet.size.width), 600., "{sheet:?}");
+    assert!(vcx.debug_bounds("goodreads-not-imported").is_some());
 }

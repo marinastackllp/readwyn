@@ -44,14 +44,12 @@ fn the_sync_item_of_the_device_menu_says_the_changes() {
 #[test]
 fn the_sync_texts_say_what_a_sync_does() {
     assert_eq!(
-        ryn_text::text!("sync-screen-sync-never-adds-or-removes", count = 1),
-        "Sync skips it. A sync never adds or removes books on the device: send or remove a \
-         book from its book page."
+        ryn_text::text!("sync-device-only-note", count = 1),
+        "A sync skips it. Import it to read it here and to sync it."
     );
     assert_eq!(
-        ryn_text::text!("sync-screen-sync-never-adds-or-removes", count = 2),
-        "Sync skips them. A sync never adds or removes books on the device: send or remove a \
-         book from its book page."
+        ryn_text::text!("sync-device-only-note", count = 2),
+        "A sync skips them. Import them to read them here and to sync them."
     );
     assert!(
         ryn_text::text!("sync-screen-connect-kobo-kindle-sync-reads")

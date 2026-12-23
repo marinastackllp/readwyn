@@ -116,6 +116,48 @@ impl Default for Appearance {
     }
 }
 
+impl Appearance {
+    /// These values, with each value that differs between `shown` and `chosen` as `chosen`
+    /// has it: the change of a user who saw `shown`, over the values that are stored.
+    pub fn with_changes(self, shown: Appearance, chosen: Appearance) -> Appearance {
+        // Each field is named, so that a new field does not compile without its line.
+        Appearance {
+            scheme: changed(self.scheme, shown.scheme, chosen.scheme),
+            accent: changed(self.accent, shown.accent, chosen.accent),
+            progress_under_covers: changed(
+                self.progress_under_covers,
+                shown.progress_under_covers,
+                chosen.progress_under_covers,
+            ),
+            counts_in_sidebar: changed(
+                self.counts_in_sidebar,
+                shown.counts_in_sidebar,
+                chosen.counts_in_sidebar,
+            ),
+            larger_covers: changed(
+                self.larger_covers,
+                shown.larger_covers,
+                chosen.larger_covers,
+            ),
+            group_series: changed(self.group_series, shown.group_series, chosen.group_series),
+            accessibility: self
+                .accessibility
+                .with_changes(shown.accessibility, chosen.accessibility),
+            story_muted: changed(self.story_muted, shown.story_muted, chosen.story_muted),
+            review_image_wide: changed(
+                self.review_image_wide,
+                shown.review_image_wide,
+                chosen.review_image_wide,
+            ),
+        }
+    }
+}
+
+/// `chosen` if the user changed it from `shown`, else `stored`.
+fn changed<T: PartialEq>(stored: T, shown: T, chosen: T) -> T {
+    if chosen == shown { stored } else { chosen }
+}
+
 /// The sizes of Larger text (`docs/ui/accessibility.md`, "Larger text"): the whole UI and
 /// the default text size of the reader grow by the zoom of the size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
@@ -252,6 +294,22 @@ pub struct SystemAccessibility {
 }
 
 impl Accessibility {
+    /// [`Appearance::with_changes`] for the accessibility choices.
+    fn with_changes(self, shown: Accessibility, chosen: Accessibility) -> Accessibility {
+        Accessibility {
+            larger_text: changed(self.larger_text, shown.larger_text, chosen.larger_text),
+            stronger_contrast: changed(
+                self.stronger_contrast,
+                shown.stronger_contrast,
+                chosen.stronger_contrast,
+            ),
+            less_motion: changed(self.less_motion, shown.less_motion, chosen.less_motion),
+            shapes: changed(self.shapes, shown.shapes, chosen.shapes),
+            sound_cues: changed(self.sound_cues, shown.sound_cues, chosen.sound_cues),
+            introduced: changed(self.introduced, shown.introduced, chosen.introduced),
+        }
+    }
+
     pub fn stronger_contrast(&self, system: SystemAccessibility) -> bool {
         self.stronger_contrast.unwrap_or(system.increase_contrast)
     }

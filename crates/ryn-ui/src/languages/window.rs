@@ -93,7 +93,7 @@ impl LibraryWindow {
                 .build(t)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if ready {
-                        cx.restart();
+                        crate::restart(cx);
                     } else {
                         this.download_script_font(script, cx);
                     }

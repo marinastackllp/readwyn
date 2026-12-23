@@ -556,6 +556,7 @@ fn preview() -> SyncPreview {
         notes: vec![],
         left_out: vec![],
         left_out_rows: Vec::new(),
+        unread_highlights: Vec::new(),
         notice: None,
     }
 }
@@ -1591,6 +1592,7 @@ fn the_restart_notice_shows_only_while_a_collection_row_writes() {
     let preview = SyncPreview {
         direction: SyncDirection::ToDevice,
         rows: vec![kept.clone()],
+        unread_highlights: Vec::new(),
         notice: Some(notice.clone()),
         ..preview()
     };
@@ -1910,6 +1912,7 @@ fn import_job(library: &str) -> ryn_api::Job {
         message: None,
         warnings: vec![],
         problem_books: 0,
+        device: None,
     }
 }
 
@@ -1962,6 +1965,7 @@ fn an_import_alone_shows_its_percent_and_no_empty_device() {
     assert_eq!(
         card_sections(&state),
         vec![CardSection::Import {
+            title: "Importing from calibre".into(),
             percent: 18,
             line: "214 of 1,206 · 6 min left".into(),
             note: "About 6 min left".into(),

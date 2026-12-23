@@ -12,7 +12,9 @@ pub mod share;
 pub mod state;
 pub mod sync_first;
 
-pub use dialog::{AnnotationsReloaded, AnnotationsRequest, HighlightsDialog};
+pub use dialog::{
+    AnnotationsReloaded, AnnotationsRequest, HighlightsDialog, TypedNote, UnstoredNotes,
+};
 pub use highlights::{HighlightSections, PlacedHighlight, highlight_sections};
 pub use pending::{
     BookChange, BookField, FieldChangeApplied, FieldChangeRequest, UnconfirmedFields,
@@ -23,6 +25,7 @@ pub use state::{
     UndoDelete, deleted_highlight_text,
 };
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ryn_api::{
@@ -502,7 +505,19 @@ pub fn read_dates(read: &ReadRecord) -> String {
         (Some(start), None) => text!("book-read-since", date = day_month_year(start)),
         (None, Some(end)) => day_month_year(end),
         (Some(start), Some(end)) if year_of(start) == year_of(end) => {
-            format!("{} – {}", day_month(start), day_month_year(end))
+            // "2 – 12 Oct 2026" (`BookReread.dc.html`): the month once, and a read of one
+            // day has one date.
+            let first = match (
+                crate::format::date_parts(start),
+                crate::format::date_parts(end),
+            ) {
+                (Some(a), Some(b)) if a == b => return day_month_year(end),
+                (Some((day, month, _)), Some((_, end_month, _))) if month == end_month => {
+                    day.to_string()
+                }
+                _ => day_month(start),
+            };
+            format!("{first} – {}", day_month_year(end))
         }
         (Some(start), Some(end)) => {
             format!("{} – {}", day_month_year(start), day_month_year(end))
@@ -1274,12 +1289,19 @@ pub fn fetch_label(detail: &BookDetail) -> &'static str {
 /// draft keeps the library and the book that the text belongs to: book IDs repeat across
 /// libraries, so a save that waits goes to the book that the user typed the text for,
 /// also after a switch of the library.
+///
+/// A save can fail, for example while the other Mac cannot be reached or the disk is full.
+/// The text then stays: in the field while its book is the book of the draft, else in
+/// `unsaved`. It goes only once a save of it succeeds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReviewDraft {
     pub library: Option<LibraryId>,
     pub book: Option<BookId>,
     pub saved: String,
     pub dirty: bool,
+    /// The texts of books that the draft left before their save succeeded. The book of the
+    /// draft is never one of them.
+    unsaved: HashMap<(LibraryId, BookId), String>,
 }
 
 impl ReviewDraft {
@@ -1290,7 +1312,9 @@ impl ReviewDraft {
 
     /// Takes the stored review of `book` of `library`. Returns the text for the field, or
     /// `None` if the field keeps its text: the user changed the review of this book and the
-    /// save waits, or the field already shows the stored text (the reload after a save).
+    /// save waits, or the field already shows the stored text (the reload after a save). A
+    /// text of the book that did not save yet comes back instead of the stored review, and
+    /// its save waits still.
     pub fn load(
         &mut self,
         library: Option<LibraryId>,
@@ -1300,11 +1324,37 @@ impl ReviewDraft {
         if self.is_for(library.as_ref(), book) && (self.dirty || self.saved == stored) {
             return None;
         }
+        let unsaved = library
+            .clone()
+            .and_then(|library| self.unsaved.remove(&(library, book)));
+        let text = unsaved.unwrap_or_else(|| stored.to_owned());
         self.library = library;
         self.book = Some(book);
         self.saved = stored.to_owned();
-        self.dirty = false;
-        Some(stored.to_owned())
+        self.dirty = text != stored;
+        Some(text)
+    }
+
+    /// The draft goes to another book, and `text` of the field is not saved: the text
+    /// stays until the returned save, or a later one ([`Self::unsaved_saves`]), succeeds.
+    pub fn leave(&mut self, text: &str) -> Option<ReviewSave> {
+        let save = self.save_request(text)?;
+        let key = (save.target.library.clone(), save.target.book);
+        self.unsaved.insert(key, save.text.clone());
+        Some(save)
+    }
+
+    /// The saves of all the texts that are not saved yet: the text of the field, and the
+    /// texts of the books that the draft left.
+    pub fn unsaved_saves(&self, field: &str) -> Vec<ReviewSave> {
+        let left = self.unsaved.iter().map(|((library, book), text)| {
+            let target = BookTarget {
+                library: library.clone(),
+                book: *book,
+            };
+            ReviewSave::new(target, text.clone())
+        });
+        left.chain(self.save_request(field)).collect()
     }
 
     /// True if the load of `book` of `library` must first save the review of another book
@@ -1329,13 +1379,7 @@ impl ReviewDraft {
             library: self.library.clone()?,
             book: self.book?,
         };
-        let text = self.to_save(text)?;
-        let review = (!text.trim().is_empty()).then(|| text.clone());
-        Some(ReviewSave {
-            target,
-            text,
-            review,
-        })
+        Some(ReviewSave::new(target, self.to_save(text)?))
     }
 
     /// The save of `text` for `target` ended. `current` is the text of the field now.
@@ -1343,6 +1387,15 @@ impl ReviewDraft {
         if self.is_for(Some(&target.library), target.book) {
             self.saved = text.to_owned();
             self.dirty = current != text;
+        }
+        let key = (target.library.clone(), target.book);
+        // A newer text of the book stays for its own save.
+        if self
+            .unsaved
+            .get(&key)
+            .is_some_and(|unsaved| unsaved == text)
+        {
+            self.unsaved.remove(&key);
         }
     }
 }
@@ -1359,6 +1412,9 @@ mod panic_tests;
 #[cfg(test)]
 #[path = "mod_review_reload_tests.rs"]
 mod review_reload_tests;
+#[cfg(test)]
+#[path = "mod_review_unsaved_tests.rs"]
+mod review_unsaved_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 pub(crate) mod tests;

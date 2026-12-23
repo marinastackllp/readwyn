@@ -67,3 +67,26 @@ fn every_key_has_its_drawing_and_others_get_the_generic_one() {
         );
     }
 }
+
+/// A grip makes the body wider than a slab of the same height. A new model with a grip
+/// needs its key in `has_grip`.
+#[test]
+fn the_models_with_a_grip_are_the_wide_ones() {
+    for (name, svg) in DRAWINGS
+        .iter()
+        .filter(|(name, _)| name.starts_with("kobo-"))
+    {
+        let svg = String::from_utf8_lossy(svg);
+        let size: Vec<f32> = svg
+            .split_once("viewBox=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(numbers, _)| numbers.split(' ').filter_map(|n| n.parse().ok()).collect())
+            .expect("a view box");
+        assert_eq!(
+            has_grip(Some(name)),
+            size[2] / size[3] > 0.8,
+            "{name} {size:?}"
+        );
+    }
+    assert!(!has_grip(None));
+}

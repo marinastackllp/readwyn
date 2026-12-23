@@ -618,6 +618,7 @@ impl ryn_api::PartialBackend for FakeBackend {
             notes: vec!["Emma: “A quote”: the highlight has no anchor".into()],
             left_out: vec![],
             left_out_rows: Vec::new(),
+            unread_highlights: Vec::new(),
             notice: None,
         })
     }

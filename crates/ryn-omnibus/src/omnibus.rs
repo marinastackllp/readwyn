@@ -210,10 +210,12 @@ fn add_events(book: BookId, stored: Stored, added_at: Timestamp) -> Vec<Event> {
     events
 }
 
-/// The bytes of the cover blob of `detail`. A blob that is a link, a pipe, or a device is
-/// no cover (`ryn_host::blobs`).
-fn cover_bytes(detail: &BookDetail) -> Option<Vec<u8>> {
-    blobs::read(detail.row.cover_path.as_ref()?).ok()
+/// The bytes of the cover blob of `detail`: `None` only if the book has no cover. The store
+/// gives no path for a blob that is a link, a pipe, or a device. A cover that does not read
+/// is an error, as for the EPUB: a merge without it can remove the only book that holds it.
+fn cover_bytes(detail: &BookDetail) -> ApiResult<Option<Vec<u8>>> {
+    let path = detail.row.cover_path.as_deref();
+    path.map(blobs::read).transpose()
 }
 
 impl dyn OmnibusHost + '_ {
@@ -246,7 +248,7 @@ impl dyn OmnibusHost + '_ {
                 // Only a cover page shows the cover of a book: a merge without cover pages
                 // does not hold the stored cover of each book (`docs/security.md`).
                 cover: if request.cover_pages {
-                    cover_bytes(detail)
+                    cover_bytes(detail)?
                 } else {
                     None
                 },
@@ -255,7 +257,9 @@ impl dyn OmnibusHost + '_ {
         let cover = request
             .cover
             .and_then(|c| details.iter().find(|d| d.row.id == c))
-            .and_then(cover_bytes);
+            .map(cover_bytes)
+            .transpose()?
+            .flatten();
         let epub = omnibus::merge(
             &sources,
             &MergeOptions {

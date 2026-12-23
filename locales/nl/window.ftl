@@ -134,6 +134,8 @@ window-importing-calibre = Importeren uit calibre
 # in the app (QuitWhileImporting.dc.html). The text counts the books that arrived and names
 # their library.
 window-quit-importing-title = De import uit calibre stoppen en afsluiten?
+# The same question for an import from an e-reader.
+window-quit-importing-device-title = De import van { $device } stoppen en afsluiten?
 window-quit-importing-text = { $count ->
     [one] De import stopt na het huidige boek. Het boek dat al binnen is, blijft in ‘{ $library }’.
    *[other] De import stopt na het huidige boek. De { $count } boeken die al binnen zijn, blijven in ‘{ $library }’.

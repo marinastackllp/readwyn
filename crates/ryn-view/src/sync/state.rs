@@ -1,13 +1,13 @@
 //! The state of the Sync screen and of the review sheet.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
     ApiError, BookId, BookRow, DeviceContents, DeviceInfo, DeviceOptions, ErrorKind,
     KindleContentType, KnownDevice, LibraryId, OnDeviceConnect, RegisteredDevice, ServiceInfo,
-    ServiceSyncReport, SyncAction, SyncChoices, SyncCounts, SyncDirection, SyncPreview, SyncRecord,
-    SyncReport, SyncRow, Timestamp,
+    ServiceSyncReport, SyncAction, SyncChoices, SyncCounts, SyncDirection, SyncItem, SyncPreview,
+    SyncRecord, SyncReport, SyncRow, Timestamp,
 };
 
 use crate::asks::Asks;
@@ -107,6 +107,10 @@ pub struct SyncPreviewRequest {
     /// The number of the device of the Sync screen when the preview was asked for
     /// ([`SyncState::device_seq`]).
     pub device_seq: u64,
+    /// The number of the review that the preview is for. A click on the Sync screen asks
+    /// for a new review, and the previews that the open review asks for carry its number.
+    /// If the review closes, the number is stale.
+    pub seq: u64,
 }
 
 impl SyncPreviewRequest {
@@ -238,6 +242,8 @@ pub struct SyncState {
     /// than the device.
     pub contents_unread: bool,
     pub dialog: Option<SyncDialog>,
+    /// The reviews of a sync with a device ([`SyncPreviewRequest::seq`]).
+    pub(crate) reviews_asked: Asks,
     /// The review of a sync with a reading service (`SyncServiceReview.dc.html`).
     pub service_review: Option<super::ServiceReview>,
     /// The previews of a sync with a reading service
@@ -296,6 +302,16 @@ impl SyncState {
         self.device_contents = None;
         self.loads_asked.end_all();
         self.contents_asked.end_all();
+        self.reviews_asked.end_all();
+    }
+
+    /// Takes the open review from the screen: Cancel, Escape, "Apply", or a switch of the
+    /// library. The reply of each preview that the review asked for is stale: it does not
+    /// open the review again. `None` if no review is open.
+    pub fn close_review(&mut self) -> Option<SyncDialog> {
+        let dialog = self.dialog.take()?;
+        self.reviews_asked.end_all();
+        Some(dialog)
     }
 
     /// The device of the Sync screen, the send, and "Remove from device": the first
@@ -456,7 +472,7 @@ impl SyncState {
             return None;
         }
         let device = dialog.device.clone()?;
-        self.preview_request(library, device, direction, None)
+        self.preview_of(library, device, direction, None)
     }
 
     /// Shows the kept review of `direction` ([`SyncDialog::kept`]), and keeps the review
@@ -553,7 +569,7 @@ impl SyncState {
         let dialog = self.dialog.as_ref()?;
         let device = dialog.device.clone()?;
         let review = (!dialog.keep_finished, dialog.merge);
-        self.preview_request(library, device, dialog.preview.direction, Some(review))
+        self.preview_of(library, device, dialog.preview.direction, Some(review))
     }
 
     /// Takes the list of connected devices. True if it changed.
@@ -834,14 +850,29 @@ impl SyncState {
         self.mark_connected();
     }
 
-    /// The request of a preview. `review` is "Keep finished books" and the merge option
-    /// of the open review. `None` takes the options of the device.
+    /// The request of the preview that opens a review, from the Sync screen. The reply of
+    /// each request before it is stale: the last review that the user asked for opens.
+    /// `Self::preview_of` gives the parts of the request.
+    pub fn preview_request(
+        &mut self,
+        library: Option<LibraryId>,
+        device: PathBuf,
+        direction: SyncDirection,
+        review: Option<(bool, bool)>,
+    ) -> Option<SyncPreviewRequest> {
+        self.reviews_asked.ask();
+        self.preview_of(library, device, direction, review)
+    }
+
+    /// The request of a preview for the review of the last number
+    /// ([`SyncPreviewRequest::seq`]). `review` is "Keep finished books" and the merge
+    /// option of the open review. `None` takes the options of the device.
     /// `None` for a device that Readwyn does not support.
     ///
     /// The request takes the options that the Sync screen shows only if they are the
     /// loaded options of the device at `device`. Else (they still load, or `device` is
     /// another device) `actions::preview_sync_with` reads the options of its key.
-    pub fn preview_request(
+    fn preview_of(
         &self,
         library: Option<LibraryId>,
         device: PathBuf,
@@ -859,13 +890,16 @@ impl SyncState {
             review,
             device,
             device_seq: self.device_seq,
+            seq: self.reviews_asked.last(),
         })
     }
 
-    /// Opens the review sheet. A new preview of the open review (the same device and the
-    /// same direction, for example after "Keep finished books") keeps the ticks that the
-    /// user changed. The review of the other direction of the same device stays kept
-    /// ([`SyncDialog::kept`]), and a preview of the other direction keeps the open review.
+    /// Opens the review sheet. A new preview of a review of the same device and the same
+    /// direction, the open one or the one that it kept (for example after "Keep finished
+    /// books"), keeps the ticks and the merge option as the user left them
+    /// ([`SyncDialog::keep_choices_of`]). The review of the other direction of the same
+    /// device stays kept ([`SyncDialog::kept`]), and a preview of the other direction keeps
+    /// the open review.
     pub fn apply_preview(&mut self, reply: SyncPreviewReply, device: PathBuf) {
         let mut dialog = SyncDialog::new(reply.preview).with_options(reply.options);
         if let Some(mut open) = self
@@ -874,10 +908,15 @@ impl SyncState {
             .filter(|open| open.device.as_ref() == Some(&device))
         {
             if open.preview.direction == dialog.preview.direction {
-                dialog.keep_ticks_of(&open);
+                dialog.keep_choices_of(&open);
                 dialog.kept = open.kept.take();
+                // The tabs can wait for the read of the other direction.
+                dialog.turning = open.turning;
             } else {
-                open.kept = None;
+                // The user can turn the tabs while the device is read.
+                if let Some(earlier) = open.kept.take() {
+                    dialog.keep_choices_of(&earlier);
+                }
                 open.turning = None;
                 dialog.kept = Some(Box::new(open));
             }
@@ -897,7 +936,7 @@ impl SyncState {
         &mut self,
         library: Option<LibraryId>,
     ) -> Option<(ApplySyncRequest, AppliedSummary)> {
-        let (Some(library), Some(dialog)) = (library, self.dialog.take()) else {
+        let (Some(library), Some(dialog)) = (library, self.close_review()) else {
             return None;
         };
         let changes = dialog.selected_count();
@@ -1166,12 +1205,24 @@ impl ViewState {
     /// ([`SyncState::apply_preview`]). A preview of the library before a switch opens
     /// nothing: its Apply would sync the current library. A preview of the device before
     /// a change of the device opens nothing either: it names the changes of that device,
-    /// also if the device after mounts at the same path.
+    /// also if the device after mounts at the same path. A preview for a review that closed,
+    /// or that the user asked for before another review, opens nothing
+    /// ([`SyncPreviewRequest::seq`]).
+    ///
+    /// The tabs of an open review stay where the user turned them while the device was
+    /// read: "Apply" is under the pointer, and it must not change its direction. A preview
+    /// of the other direction becomes the kept review ([`SyncDialog::kept`]).
     pub fn apply_sync_preview(&mut self, asked: &SyncPreviewRequest, reply: SyncPreviewReply) {
-        if self.library.current.as_ref() == Some(&asked.library)
-            && asked.device_seq == self.sync.device_seq
+        if self.library.current.as_ref() != Some(&asked.library)
+            || asked.device_seq != self.sync.device_seq
+            || !self.sync.reviews_asked.is_latest(asked.seq)
         {
-            self.sync.apply_preview(reply, asked.device.clone());
+            return;
+        }
+        let tab = self.sync.dialog.as_ref().map(SyncDialog::tab_direction);
+        self.sync.apply_preview(reply, asked.device.clone());
+        if let Some(tab) = tab {
+            self.sync.show_kept_direction(tab);
         }
     }
 
@@ -1460,6 +1511,17 @@ pub struct SyncDialog {
     pub turning: Option<SyncDirection>,
 }
 
+/// The IDs of the equal rows of `preview`: the rows of one book with one item, in the order
+/// of the preview. A map, because a device book can have very many highlights
+/// (`docs/security.md`, "A lookup in a list of the data uses a map or an index").
+fn equal_rows(preview: &SyncPreview) -> HashMap<(BookId, &SyncItem), Vec<u32>> {
+    let mut equal: HashMap<_, Vec<u32>> = HashMap::new();
+    for row in &preview.rows {
+        equal.entry((row.book, &row.item)).or_default().push(row.id);
+    }
+    equal
+}
+
 impl SyncDialog {
     /// The review of `preview`. A row whose target is newer, and progress that moves the
     /// device back, start unticked.
@@ -1512,25 +1574,39 @@ impl SyncDialog {
         self
     }
 
-    /// Takes the ticks of the rows of `open`, a review of an earlier preview. The backend
-    /// numbers the rows of each preview anew, and a new preview can leave rows out, so a row
-    /// takes the tick of the row of `open` with the same book and the same item. A row that
-    /// `open` does not have keeps its default.
-    pub fn keep_ticks_of(&mut self, open: &SyncDialog) {
-        for row in &self.preview.rows {
-            let before = open
-                .preview
-                .rows
-                .iter()
-                .find(|r| r.book == row.book && r.item == row.item);
-            match before {
-                Some(before) if open.is_checked(before.id) => {
-                    self.unchecked.remove(&row.id);
+    /// Takes the merge option and the ticks of the rows of `open`, a review of an earlier
+    /// preview of the same direction. The options of the new preview have the merge option
+    /// from before the read of the device, and the user can change it during the read: then
+    /// "Apply" would delete the highlights that the user chose to keep. The plan of the
+    /// backend is the same with and without merge.
+    ///
+    /// The backend numbers the rows of each preview anew, and a new preview can leave rows
+    /// out, so a row takes the tick of the row of `open` with the same book and the same
+    /// item. A row that `open` does not have keeps its default.
+    ///
+    /// Two highlights of one book with the same words, note, and colour give two equal
+    /// rows. Each preview has the highlights in the same order, so the first of the equal
+    /// rows takes the tick of the first one of `open`, the second that of the second one,
+    /// and so on. If the two reviews do not have the same number of them, nothing says
+    /// which row is which: all of them are unticked if one of `open` was, so "Apply"
+    /// deletes no highlight that the user chose to keep.
+    pub fn keep_choices_of(&mut self, open: &SyncDialog) {
+        self.merge = open.merge;
+        let earlier = equal_rows(&open.preview);
+        for (key, rows) in equal_rows(&self.preview) {
+            let Some(earlier) = earlier.get(&key) else {
+                continue;
+            };
+            if earlier.len() == rows.len() {
+                for (row, before) in rows.into_iter().zip(earlier) {
+                    if open.is_checked(*before) {
+                        self.unchecked.remove(&row);
+                    } else {
+                        self.unchecked.insert(row);
+                    }
                 }
-                Some(_) => {
-                    self.unchecked.insert(row.id);
-                }
-                None => {}
+            } else if earlier.iter().any(|before| !open.is_checked(*before)) {
+                self.unchecked.extend(rows);
             }
         }
     }
@@ -1779,11 +1855,20 @@ pub fn apply_label(count: usize) -> String {
 #[path = "state_card_hints_tests.rs"]
 mod card_hints_tests;
 #[cfg(test)]
+#[path = "state_equal_rows_tests.rs"]
+mod equal_rows_tests;
+#[cfg(test)]
+#[path = "state_keep_merge_tests.rs"]
+mod keep_merge_tests;
+#[cfg(test)]
 #[path = "state_keep_unticked_tests.rs"]
 mod keep_unticked_tests;
 #[cfg(test)]
 #[path = "state_kept_direction_tests.rs"]
 mod kept_direction_tests;
+#[cfg(test)]
+#[path = "state_late_preview_tests.rs"]
+mod late_preview_tests;
 #[cfg(test)]
 #[path = "state_options_before_load_tests.rs"]
 mod options_before_load_tests;

@@ -136,21 +136,24 @@ const SOURCES: &[Source] = &[
 const DERIVED: &[(&str, u16, &str)] = &[
     // The big numbers of the cards of year in review (`.huge`, 84 px).
     ("Geist Display", 600, "Geist-SemiBold"),
-    // The titles of the screens (`.h1`, 22 px).
+    // The titles of the screens (`.h1`, 22 px), and the other large titles and figures.
     ("Geist Title", 600, "Geist-SemiBold"),
+    // The sentences of the introduction (`.say`, 18 px).
+    ("Geist Sentence", 500, "Geist-Medium"),
 ];
 
 /// The letter spacing of a family, in ems, in the advance of each glyph that has one (not
 /// in the hair space). The values are the letter-spacing of the design system. GPUI has no
 /// letter spacing, and hair spaces (`theme::tracked` of `ryn-ui`) give only a positive one:
 /// a negative letter spacing needs a face of its own with the spacing in its advances
-/// ("Literata Display", "Geist Display", and "Geist Title" for `.h1`). Without this face, a
+/// ("Literata Display", "Geist Display", "Geist Title", "Geist Sentence"). Without this face, a
 /// line that the board sets with a negative letter spacing is wider in the app and can
 /// wrap.
 const TRACKING: &[(&str, f64)] = &[
     ("Literata Display", -0.015),
     ("Geist Display", -0.04),
     ("Geist Title", -0.02),
+    ("Geist Sentence", -0.01),
 ];
 
 /// The slant of an oblique face: x moves by this share of y, as a browser slants a face

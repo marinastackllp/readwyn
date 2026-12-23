@@ -88,6 +88,7 @@ fn the_first_library_book_of_each_rule_wins() {
             uuid: Some("u-1".into()),
             application_id: None,
             title: "Dune".into(),
+            authors: None,
         },
         CalibreEntry {
             lpath: "Books/other.epub".into(),
@@ -95,6 +96,7 @@ fn the_first_library_book_of_each_rule_wins() {
             uuid: Some("u-2".into()),
             application_id: None,
             title: "Dune".into(),
+            authors: None,
         },
     ];
     let device = [by_path, by_uuid, by_title];

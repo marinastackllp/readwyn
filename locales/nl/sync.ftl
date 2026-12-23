@@ -166,13 +166,13 @@ sync-screen-no-changes = Geen wijzigingen
 sync-screen-counting-changes = Wijzigingen worden geteld…
 sync-screen-hide = Verberg
 sync-screen-show = Toon
-# Send to device and Remove from device write to the device: only a sync never adds or
-# removes books there.
-sync-screen-sync-never-adds-or-removes = { $count ->
-    [one] De synchronisatie slaat het over. Een synchronisatie voegt nooit boeken toe aan het apparaat en haalt er nooit boeken van weg: stuur of haal een boek weg vanuit zijn boekoverzicht.
-   *[other] De synchronisatie slaat ze over. Een synchronisatie voegt nooit boeken toe aan het apparaat en haalt er nooit boeken van weg: stuur of haal een boek weg vanuit zijn boekoverzicht.
+# Under the line of the books that only the device has, beside sync-device-only-import.
+sync-device-only-note = { $count ->
+    [one] Een synchronisatie slaat het over. Importeer het om het hier te lezen en te synchroniseren.
+   *[other] Een synchronisatie slaat ze over. Importeer ze om ze hier te lezen en te synchroniseren.
 }
-sync-screen-keep-one-app-add-its = Om er een in { -brand-name } te behouden, voeg je het bestand toe met ‘Voeg boeken toe’. De volgende synchronisatie neemt het boek dan mee.
+# Opens the sheet that brings these books into the library.
+sync-device-only-import = Importeer…
 sync-screen-app-leaves-these-out-every = { -brand-name } laat deze weg uit elke synchronisatie met dit apparaat.
 sync-screen-options-for-this-device = Opties voor dit apparaat
 # The line under sync-screen-options-for-this-device while the device has not synced yet: its

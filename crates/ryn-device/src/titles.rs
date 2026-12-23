@@ -4,7 +4,7 @@
 //! "The Android Tolinos"). The entry goes to the book of the device whose name its title
 //! names.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -58,10 +58,22 @@ const CUT_NAME: usize = 100;
 /// and short (`docs/security.md`).
 const MAX_NAME_KEY: usize = 512;
 
+/// The entries of an export file and the books of the device ([`by_title`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ByTitle<'a, T> {
+    /// The entries of each book, by the path of the book.
+    pub found: HashMap<String, Vec<&'a T>>,
+    /// The paths of the books that share the name that an entry names. The entry goes to
+    /// none of them, so `found` is not all that the file has of such a book: a sync takes
+    /// its highlights as unread, never as deleted (`docs/process.md`, "The data of the
+    /// user").
+    pub shared: HashSet<String>,
+}
+
 /// The entries of each book: `books` gives each book's path and the names it can have (its
 /// calibre title, its file name, the title of its package), and `title` gives the title of
 /// an entry. An entry title goes to the book with the longest name that it names; if two
-/// books have that name, to none.
+/// books have that name, to none ([`ByTitle::shared`]).
 ///
 /// A title names a name that is the same key, or the start of the key before a space, or
 /// any start of the key if the name is long (`CUT_NAME`). The names are keys of a map, and
@@ -72,7 +84,7 @@ pub fn by_title<'a, T>(
     entries: &'a [T],
     title: impl Fn(&T) -> &str,
     books: &[(String, Vec<String>)],
-) -> HashMap<String, Vec<&'a T>> {
+) -> ByTitle<'a, T> {
     // Each name key and the books that have it, each book once.
     let mut named: HashMap<String, Vec<&str>> = HashMap::new();
     for (path, names) in books {
@@ -98,6 +110,9 @@ pub fn by_title<'a, T>(
         .filter(|&l| has_length(l))
         .collect();
     let mut found: HashMap<String, Option<&str>> = HashMap::new();
+    // The name keys of several books that an entry names, each once: many titles can name
+    // the one name of many books.
+    let mut shared: HashSet<&str> = HashSet::new();
     let mut out: HashMap<String, Vec<&T>> = HashMap::new();
     for entry in entries {
         let entry_title = title(entry);
@@ -112,18 +127,28 @@ pub fn by_title<'a, T>(
                 .chain(cuts)
                 .chain([key.len()])
                 .filter(|&len| has_length(len))
-                .filter_map(|len| Some((len, named.get(key.get(..len)?)?)))
+                .filter_map(|len| Some((len, named.get_key_value(key.get(..len)?)?)))
                 .max_by_key(|&(len, _)| len)?;
-            match best.1.as_slice() {
+            let (name, paths) = best.1;
+            match paths.as_slice() {
                 [only] => Some(*only),
-                _ => None,
+                _ => {
+                    shared.insert(name);
+                    None
+                }
             }
         });
         if let Some(path) = book {
             out.entry((*path).to_owned()).or_default().push(entry);
         }
     }
-    out
+    let shared = shared
+        .into_iter()
+        .filter_map(|name| named.get(name))
+        .flatten()
+        .map(|path| (*path).to_owned())
+        .collect();
+    ByTitle { found: out, shared }
 }
 
 #[cfg(test)]

@@ -21,11 +21,15 @@
 //! files of any e-reader can use this module.
 //!
 //! A removal of a book and the files beside it is one step too ([`remove_files`]). The
-//! journal of a removal names the files. The book file goes first: it is the point after
-//! which the removal counts as done. If the process stops after it, [`recover`] removes
-//! the files beside the book. If the book is still there, the removal did not begin, and
+//! journal of a removal names the files, with the digest of each. The book file goes first:
+//! it is the point after which the removal counts as done. If the process stops after it,
+//! [`recover`] removes the files beside the book that hold the same content as before the
+//! removal. A file that is new or changed since then stays: the e-reader can keep the
+//! highlights of a later book of the same name in the same folder (`Dune.sdr` for
+//! `Dune.mobi` and `Dune.azw3`). If the book is still there, the removal did not begin, and
 //! only the journal goes.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -121,7 +125,8 @@ pub fn begin(mount: &Path, backup: &Path, changes: &[FileChange]) -> Result<(), 
 /// after it, only the journal goes. Else each file that holds the new content gets its old
 /// content back from the backup; a file that holds other content (the e-reader or another
 /// computer changed it later) stays as it is. The temporary files of the write go, then the
-/// journal, durably.
+/// journal, durably. A stopped removal ends in the same way ([`remove_files`]): a file beside
+/// the book that is new or changed since the removal began stays.
 ///
 /// The journal of a write that runs (in another process, or in this process while it
 /// writes to the e-reader) stays. An error leaves the journal for the next try.
@@ -187,7 +192,7 @@ pub struct Removal {
 /// If a path leaves the e-reader, nothing goes. If the book does not go, the journal
 /// goes, and the answer is the error: nothing changed. If a later step fails, the answer
 /// is its error, and the journal stays: the next start of the app or the next step on the
-/// e-reader removes the rest ([`recover`]).
+/// e-reader removes the rest that did not change since then ([`recover`]).
 pub fn remove_files(
     mount: &Path,
     backup_root: Option<&Path>,
@@ -225,19 +230,21 @@ pub fn remove_files(
     if let Some(parent) = book.parent() {
         ryn_api::fs_temp::sync_folder_checked(parent).map_err(io_error(parent))?;
     }
-    removal.remove_rest(mount)?;
+    removal.remove_rest(mount, None)?;
     end(folder.as_deref());
     Ok(())
 }
 
 /// Saves the journal of `removal` in a new folder of `backup_root`, durably, as the first
-/// step of [`remove_files`] does, and gives the folder. A test uses it to stand for a
-/// removal that stopped.
+/// step of [`remove_files`] does, and gives the folder. The journal holds the digest of each
+/// file beside the book: a file that the disk cannot read is the error, before the journal.
+/// A test uses it to stand for a removal that stopped.
 pub fn begin_removal(
     mount: &Path,
     backup_root: &Path,
     removal: &Removal,
 ) -> Result<PathBuf, DeviceError> {
+    let held = removal.held(mount)?;
     let folder = removal_folder(backup_root);
     let journal = Journal {
         process: std::process::id(),
@@ -245,6 +252,7 @@ pub fn begin_removal(
         mount: mount.to_string_lossy().into_owned(),
         files: Vec::new(),
         removal: Some(removal.clone()),
+        held,
     };
     // The app folder: the top of the folders that a journal makes. It is never made again.
     let top = backup_root.parent().unwrap_or(backup_root);
@@ -295,15 +303,28 @@ impl Removal {
         })
     }
 
-    /// The part of [`recover`] for a removal: if the book is gone, the rest goes. If the
-    /// book is there, the removal did not begin, and nothing goes.
-    fn finish(&self, mount: &Path) -> Result<(), DeviceError> {
+    /// The digest of each file beside the book and in the folders beside it, by its path
+    /// relative to the mount. A path that is no regular file has none.
+    fn held(&self, mount: &Path) -> Result<BTreeMap<String, String>, DeviceError> {
+        let mut held = BTreeMap::new();
+        for path in &self.beside {
+            if let Some(side) = removal_path(mount, path) {
+                hold(&side, path, &mut held)?;
+            }
+        }
+        Ok(held)
+    }
+
+    /// The part of [`recover`] for a removal: if the book is gone, the rest that is as
+    /// `held` gives it goes. If the book is there, the removal did not begin, and nothing
+    /// goes.
+    fn finish(&self, mount: &Path, held: &BTreeMap<String, String>) -> Result<(), DeviceError> {
         let Some(book) = removal_path(mount, &self.book) else {
             return Ok(());
         };
         match fs::symlink_metadata(&book) {
             Ok(_) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => self.remove_rest(mount),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => self.remove_rest(mount, Some(held)),
             Err(e) => Err(io_error(&book)(e)),
         }
     }
@@ -311,30 +332,18 @@ impl Removal {
     /// Removes the files beside the book, then the folders of the book that are empty,
     /// then syncs each folder that changed. A file that is gone already counts as removed.
     /// A folder beside the book goes with its content; a link goes itself, never what it
-    /// points at.
-    fn remove_rest(&self, mount: &Path) -> Result<(), DeviceError> {
+    /// points at. With `held` (the digests of [`Removal::held`] when the removal began),
+    /// only the files that still have their digest go, and a folder goes only if it is
+    /// empty then.
+    fn remove_rest(
+        &self,
+        mount: &Path,
+        held: Option<&BTreeMap<String, String>>,
+    ) -> Result<(), DeviceError> {
         let mut changed: Vec<PathBuf> = Vec::new();
         for path in &self.beside {
-            let Some(side) = removal_path(mount, path) else {
-                continue;
-            };
-            let meta = match fs::symlink_metadata(&side) {
-                Ok(meta) => meta,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(io_error(&side)(e)),
-            };
-            let removed = if meta.is_dir() {
-                fs::remove_dir_all(&side)
-            } else {
-                fs::remove_file(&side)
-            };
-            if let Err(error) = removed
-                && !is_missing(&side)
-            {
-                return Err(io_error(&side)(error));
-            }
-            if let Some(parent) = side.parent() {
-                changed.push(parent.to_owned());
+            if let Some(side) = removal_path(mount, path) {
+                remove_beside(&side, path, held, &mut changed)?;
             }
         }
         for path in &self.folders {
@@ -355,6 +364,84 @@ impl Removal {
         }
         Ok(())
     }
+}
+
+/// Adds the digest of the file `side` at the path `path` to `held`, and of each file in it
+/// if it is a folder. A link is no folder and no file.
+fn hold(side: &Path, path: &str, held: &mut BTreeMap<String, String>) -> Result<(), DeviceError> {
+    match fs::symlink_metadata(side) {
+        Ok(meta) if meta.is_dir() => {
+            for (file, path) in entries_of(side, path)? {
+                hold(&file, &path, held)?;
+            }
+        }
+        _ => {
+            if let Now::Digest(digest) = current(side)? {
+                held.insert(path.to_owned(), digest);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The entries of the folder `dir` at the path `path`, each with its path. A folder that
+/// does not read is the error.
+fn entries_of(dir: &Path, path: &str) -> Result<Vec<(PathBuf, String)>, DeviceError> {
+    fs::read_dir(dir)
+        .map_err(io_error(dir))?
+        .map(|entry| {
+            let entry = entry.map_err(io_error(dir))?;
+            let name = entry.file_name();
+            Ok((entry.path(), format!("{path}/{}", name.to_string_lossy())))
+        })
+        .collect()
+}
+
+/// The part of [`Removal::remove_rest`] for the file or the folder `side` at the path
+/// `path`. Each folder that loses an entry goes to `changed`.
+fn remove_beside(
+    side: &Path,
+    path: &str,
+    held: Option<&BTreeMap<String, String>>,
+    changed: &mut Vec<PathBuf>,
+) -> Result<(), DeviceError> {
+    let meta = match fs::symlink_metadata(side) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(io_error(side)(e)),
+    };
+    let removed = match held {
+        None if meta.is_dir() => fs::remove_dir_all(side),
+        Some(_) if meta.is_dir() => {
+            for (file, path) in entries_of(side, path)? {
+                remove_beside(&file, &path, held, changed)?;
+            }
+            if !entries_of(side, path)?.is_empty() {
+                return Ok(());
+            }
+            fs::remove_dir(side)
+        }
+        Some(held) if meta.is_file() => {
+            let same = matches!(
+                (current(side)?, held.get(path)),
+                (Now::Digest(now), Some(then)) if now == *then
+            );
+            if !same {
+                return Ok(());
+            }
+            fs::remove_file(side)
+        }
+        _ => fs::remove_file(side),
+    };
+    if let Err(error) = removed
+        && !is_missing(side)
+    {
+        return Err(io_error(side)(error));
+    }
+    if let Some(parent) = side.parent() {
+        changed.push(parent.to_owned());
+    }
+    Ok(())
 }
 
 /// The file or folder `relative` under `mount` for a removal, if `relative` stays inside
@@ -454,6 +541,8 @@ struct Journal {
     files: Vec<Entry>,
     /// The removal of a book, for the journal of a removal ([`remove_files`]).
     removal: Option<Removal>,
+    /// The digest of each file beside the book when the removal began ([`Removal::held`]).
+    held: BTreeMap<String, String>,
 }
 
 impl Journal {
@@ -477,6 +566,7 @@ impl Journal {
             "mount": self.mount,
             "files": files,
             "removal": self.removal.as_ref().map(Removal::to_value),
+            "held": self.held,
         });
         serde_json::to_vec_pretty(&value).map_err(|e| DeviceError::Invalid(e.to_string()))
     }
@@ -504,6 +594,14 @@ impl Journal {
             mount: text(value.get("mount")?)?,
             files,
             removal: value.get("removal").and_then(Removal::parse),
+            // A file without a digest stays: a journal without this field removes no file.
+            held: value
+                .get("held")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter_map(|(path, digest)| Some((path.clone(), text(digest)?)))
+                .collect(),
         })
     }
 
@@ -520,7 +618,7 @@ impl Journal {
     /// The part of [`recover`] for this journal, in the backup folder `folder`.
     fn finish(&self, mount: &Path, folder: &Path) -> Result<(), DeviceError> {
         if let Some(removal) = &self.removal {
-            removal.finish(mount)?;
+            removal.finish(mount, &self.held)?;
             let file = folder.join(JOURNAL);
             ryn_api::fs_temp::remove(&file).map_err(mac_error(&file))?;
             remove_if_empty(folder);
@@ -614,6 +712,7 @@ fn start(mount: &Path, backup: &Path, changes: &[FileChange]) -> Result<Journal,
         mount: mount.to_string_lossy().into_owned(),
         files: entries,
         removal: None,
+        held: BTreeMap::new(),
     };
     durable_folder(top, backup)?;
     let file = backup.join(JOURNAL);
@@ -796,7 +895,8 @@ fn digest_of(bytes: &[u8]) -> String {
 
 /// The length and the 64-bit FNV-1a hash of a content, as `<length>:<hash in hex>`. It
 /// tells the old content, the new content, and another content of a file apart. It needs
-/// no protection against a crafted file: a match only puts the backup back.
+/// no protection against a crafted file: a match only puts the backup back, or removes a
+/// file beside a book that the user removed.
 struct Digest {
     hash: ryn_hash::Fnv1a64,
     length: u64,
@@ -827,3 +927,7 @@ mod tests;
 #[cfg(test)]
 #[path = "journal_removal_tests.rs"]
 mod removal_tests;
+
+#[cfg(test)]
+#[path = "journal_removal_keeps_later_files_tests.rs"]
+mod removal_keeps_later_files_tests;

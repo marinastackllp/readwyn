@@ -657,6 +657,11 @@ macro_rules! define_call {
                 skip: Vec<BookId>,
             },
 
+            Jobs,
+            StopJob {
+                job: JobId,
+            },
+
             ListBooks {
                 library: LibraryId,
                 query: BookQuery,
@@ -779,6 +784,14 @@ macro_rules! define_call {
             OpenReader {
                 library: LibraryId,
                 book: BookId,
+                /// The user reads privately. A Guest device always does.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                private: bool,
+            },
+            /// The book of `OpenReader` without a reading session.
+            ReaderBook {
+                library: LibraryId,
+                book: BookId,
             },
             ReaderChapter {
                 library: LibraryId,
@@ -793,6 +806,9 @@ macro_rules! define_call {
             OpenComic {
                 library: LibraryId,
                 book: BookId,
+                /// As for `OpenReader`.
+                #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+                private: bool,
             },
             ComicPage {
                 library: LibraryId,
@@ -985,6 +1001,7 @@ macro_rules! define_call {
                     | KnownDevices
                     | BookDevicePaths { .. }
                     | OpenReader { .. }
+                    | ReaderBook { .. }
                     | ReaderChapter { .. }
                     | CloseReader { .. }
                     | OpenComic { .. }
@@ -996,6 +1013,7 @@ macro_rules! define_call {
                     | SpeechTag { .. }
                     | WordsSaved { .. }
                     | Standing
+                    | Jobs
                     | AskForLevel { .. } => Level::Guest,
                     // The close of a reading is `CloseReader`; every other change of the
                     // queue changes the reading data.
@@ -1029,6 +1047,7 @@ macro_rules! define_call {
                     | ImportCalibre { .. }
                     | ScanCalibre { .. }
                     | StartImport { .. }
+                    | StopJob { .. }
                     | AddBooks { .. }
                     | AddProgress { .. }
                     | EditDetails { .. }

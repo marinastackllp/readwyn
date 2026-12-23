@@ -379,6 +379,28 @@ fn the_drawn_texts_of_a_bookmark_row_are_no_loose_labels() {
     assert!(loose.is_empty(), "{loose:?}");
 }
 
+/// The next row takes the place of a removed one: the second click of a double click on
+/// its × does not remove that bookmark too, and it does not open it.
+#[test]
+fn a_double_click_on_the_remove_of_a_bookmark_removes_only_that_one() {
+    let mut cx = TestAppContext::single();
+    let list = vec![mark("one", 0), mark("two", 400), mark("three", 800)];
+    let (view, vcx) = open_with(&mut cx, middlemarch(), list);
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_contents(cx);
+        r.show_contents_tab(ContentsTab::Bookmarks, cx);
+    });
+    let at = bounds(vcx, "bookmark-remove 0").center();
+    double_click_at(vcx, at);
+    let left: Vec<_> = marks(&view, vcx).into_iter().map(|m| m.id).collect();
+    assert_eq!(left, ["two", "three"]);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.panels.panel),
+        Some(ReaderPanel::Contents),
+        "the list stays open"
+    );
+}
+
 /// A row of the bookmarks keeps the passage and the date apart. After a removal, the focus
 /// goes to the next bookmark, and a status says that the bookmark went.
 #[test]

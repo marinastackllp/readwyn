@@ -427,10 +427,15 @@ pub(crate) fn import_events(
     if let Some(base) = &found.candidate.base {
         let mut new_base = base.clone();
         for field in fields {
-            new_base.take(field, &export);
+            new_base.state.take(field, &export);
         }
         if &new_base != base {
-            events.push(sync::base_event(book, service, &new_base));
+            events.push(sync::base_event(
+                book,
+                service,
+                found.candidate.remote_id.as_deref(),
+                &new_base,
+            ));
         }
     }
     Ok(events)

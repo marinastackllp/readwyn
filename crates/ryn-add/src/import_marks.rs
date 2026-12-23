@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiResult, LibraryId};
 use ryn_host::config::io_error;
-use ryn_host::library_file::{LIBRARY_FILE, LibraryFile, write_library_file};
+use ryn_host::library_file::{LIBRARY_FILE, LibraryFile, remove_import_mark};
 
 use crate::AddHost;
 
@@ -55,12 +55,14 @@ pub fn import_marked(data_folder: &Path) -> ApiResult<bool> {
 }
 
 impl dyn AddHost + '_ {
-    /// Removes the mark of an import that ended in this process from the library `library`
-    /// (`LibraryFile::importing`): the books that arrived stay, and the next start does not
-    /// undo the import. A library that is gone has no mark to remove. The write takes no lock.
+    /// Removes the mark of an import that ended in this process, or that the user stopped, from
+    /// the library `library` (`LibraryFile::importing`): the books that arrived stay, and the
+    /// next start does not undo the import. A library that is gone has no mark to remove. If
+    /// the write fails, the mark goes before the next change of the library
+    /// ([`remove_import_mark`]).
     pub fn clear_import_mark(&self, library: &LibraryId) {
         if let Ok(info) = self.library(library) {
-            let _ = write_library_file(&info.data_folder, library, false);
+            let _ = remove_import_mark(&info.data_folder, library);
         }
     }
 
@@ -75,6 +77,10 @@ impl dyn AddHost + '_ {
     /// libraries and imports. Such a core saw the import of a process that runs and removed
     /// its mark, so a kill of that process later kept the half library.
     ///
+    /// The undo goes by the list of libraries on disk: the process that held the libraries
+    /// before may have made a library since this core read the list. If the list does not
+    /// read, nothing goes, and `Core::ensure_a_library` gives the error.
+    ///
     /// An import that waits in `jobs-to-continue.json` never goes: the process that handed
     /// it over can end before the process that takes the libraries starts, and that process
     /// goes on with the import (`Core::continue_handed_jobs`). If the list does not read, no
@@ -86,6 +92,10 @@ impl dyn AddHost + '_ {
     /// library, and the books that arrived stay also if that process stops. The importer
     /// writes no mark again, and its end keeps the library as it is.
     pub fn undo_unfinished_imports(&self) {
+        if let Err(error) = self.read_libraries_again() {
+            log::warn!("the imports that did not end stay: {}", error.message);
+            return;
+        }
         let waiting = self.handed_import_libraries();
         let kept: Vec<(LibraryId, PathBuf)> = self
             .registered_libraries()
@@ -99,9 +109,9 @@ impl dyn AddHost + '_ {
             .map(|l| (l.id.clone(), l.data_folder.clone()))
             .collect();
         for (id, folder) in &kept {
-            // A mark that does not go stays: this start removes nothing, and the next start
-            // tries again.
-            let _ = write_library_file(folder, id, false);
+            // A mark that does not go stays, and this start removes nothing. The mark goes
+            // before the next change of the library, or the next start tries again.
+            let _ = remove_import_mark(folder, id);
         }
         let marked: Vec<LibraryId> = self
             .registered_libraries()

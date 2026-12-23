@@ -371,10 +371,11 @@ impl LibraryWindow {
                     }),
                 ),
             CardSection::Import {
+                title,
                 percent,
                 line,
                 note,
-            } => import_section(sec, t, only, percent, &line, &note),
+            } => import_section(sec, t, only, percent, [&title, &line, &note]),
             CardSection::Sending { title, line } => sec
                 .child(section_title(t, Icon::Upload, &title))
                 .child(section_line(t, &line).mt(px(-4.))),
@@ -608,7 +609,8 @@ impl LibraryWindow {
         let button = ui::button("device-eject", Kind::Ghost)
             .size(Size::Small)
             .icon(Icon::Eject)
-            .fitted_icon()
+            .icon_ink(t.colors.icon)
+            .icon_px(14.)
             .tooltip(label)
             .build(t)
             .debug_selector(|| "device-eject".into())
@@ -803,6 +805,7 @@ fn nav_count(t: &Theme, text: String, on: bool) -> Div {
         } else {
             t.colors.ink_2
         }))
+        .tnum()
         .child(text)
 }
 
@@ -825,23 +828,31 @@ fn device_head(
     eject: Option<Eject>,
 ) -> Div {
     let colors = &t.colors;
-    let drawing = div()
-        .flex_none()
-        .w(px(20.))
-        .h(px(28.))
-        .m(px(1.))
-        .rounded(px(3.5))
-        .border(px(1.5))
-        .when(absent, |d| d.border_dashed())
-        .border_color(c(colors.ink_2))
-        .bg(c(if absent { 0 } else { colors.ctrl }))
-        .pt(px(2.))
-        .px(px(1.5))
-        .child(div().w(px(14.)).h(px(19.)).rounded(px(1.)).bg(c(if absent {
-            0
-        } else {
-            colors.well
-        })));
+    let drawing = if absent {
+        icon(Icon::NoDevice, 22., c(colors.ctrl_line))
+            .h(px(30.))
+            .into_any_element()
+    } else {
+        div()
+            .flex_none()
+            .w(px(20.))
+            .h(px(28.))
+            .m(px(1.))
+            .rounded(px(3.5))
+            .border(px(1.5))
+            .border_color(c(colors.ink_2))
+            .bg(c(colors.ctrl))
+            .pt(px(2.))
+            .px(px(1.5))
+            .child(
+                div()
+                    .w(px(14.))
+                    .h(px(19.))
+                    .rounded(px(1.))
+                    .bg(c(colors.well)),
+            )
+            .into_any_element()
+    };
     let mut status = div()
         .debug_selector(|| "device-line".into())
         .flex()
@@ -975,6 +986,7 @@ fn request_section(
                 .child(
                     div()
                         .debug_selector(|| "request-number".into())
+                        .tnum()
                         .font_family(t.text.number.family)
                         .text_size(px(22.))
                         .line_height(px(28.))
@@ -992,7 +1004,13 @@ fn request_section(
 
 /// The import that runs. Alone on the card, it shows its percent and the time left
 /// (`ImportProgress.dc.html`); in a stack, its icon and its counts.
-fn import_section(sec: Div, t: &Theme, only: bool, percent: u8, line: &str, note: &str) -> Div {
+fn import_section(
+    sec: Div,
+    t: &Theme,
+    only: bool,
+    percent: u8,
+    [title, line, note]: [&str; 3],
+) -> Div {
     // One import has one progress bar for a screen reader: the notice of the library. The
     // button of the library says "Importing · 5 of 8", and a second bar makes Orca say each
     // change twice.
@@ -1015,16 +1033,11 @@ fn import_section(sec: Div, t: &Theme, only: bool, percent: u8, line: &str, note
                             .text_size(px(13.))
                             .line_height(px(18.))
                             .font_weight(FontWeight(600.))
-                            .child(
-                                crate::fit::fit_text(
-                                    ryn_text::text!("window-importing-calibre"),
-                                    2,
-                                )
-                                .keeps_words(),
-                            ),
+                            .child(crate::fit::fit_text(title.to_owned(), 2).keeps_words()),
                     )
                     .child(
                         section_line(t, &ryn_text::percent(percent))
+                            .tnum()
                             .flex_none()
                             .ml_auto(),
                     ),
@@ -1032,13 +1045,9 @@ fn import_section(sec: Div, t: &Theme, only: bool, percent: u8, line: &str, note
             .child(bar)
             .child(section_line(t, note))
     } else {
-        sec.child(section_title(
-            t,
-            Icon::Import,
-            ryn_text::text!("window-importing-calibre"),
-        ))
-        .child(bar)
-        .child(section_line(t, line).mt(px(-2.)))
+        sec.child(section_title(t, Icon::Import, title))
+            .child(bar)
+            .child(section_line(t, line).mt(px(-2.)))
     }
 }
 
@@ -1082,7 +1091,7 @@ fn section_title(t: &Theme, glyph: Icon, text: &str) -> Div {
         .text_size(px(13.))
         .line_height(px(18.))
         .font_weight(FontWeight(600.))
-        .child(icon(glyph, 14., c(t.colors.icon)))
+        .child(icon(glyph, 16., c(t.colors.icon)))
         // A translation wraps onto more lines, and a word wider than the room beside the
         // icon gets smaller ("இறக்குமதிசெய்கிறது"): the title never cuts.
         .child(

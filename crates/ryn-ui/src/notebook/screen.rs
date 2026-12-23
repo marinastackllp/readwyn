@@ -83,6 +83,7 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        self.open_unstored_notes(window, cx);
         let view = self.state.notebook.view;
         let books_width = self.notebook_books_width(t, window);
         let toolbar = self.render_notebook_toolbar(t, window, cx);
@@ -381,10 +382,8 @@ impl LibraryWindow {
                     .flex_shrink()
                     .child(
                         div()
-                            .font_family(t.text.reader.family)
-                            .text_size(px(26.))
+                            .face(theme::HEADLINE_FACE, 26., 500.)
                             .line_height(px(32.))
-                            .font_weight(FontWeight(500.))
                             .text_color(c(t.colors.ink))
                             .child(book.title.clone()),
                     )

@@ -49,6 +49,9 @@ pub struct Mbp {
     /// last reading.
     pub modified: Option<u32>,
     pub annotations: Vec<MbpAnnotation>,
+    /// True if a record of the record list did not read: the file ends early, or a length in
+    /// it is damaged. `annotations` is then not all that the Kindle wrote.
+    pub damaged: bool,
 }
 
 struct Record<'a> {
@@ -85,8 +88,8 @@ fn utf16(bytes: &[u8]) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
-/// Reads an `.mbp` file. A damaged file gives what it has before the damage; a file that
-/// is not a `BPAR` database gives `None`.
+/// Reads an `.mbp` file. A damaged file gives what it has before the damage, with
+/// [`Mbp::damaged`]; a file that is not a `BPAR` database gives `None`.
 ///
 /// - The `BPAR` record gives the last-read position, and the modification date of the
 ///   Palm database (offset 0x28) the time of the last reading. The real files of the
@@ -108,6 +111,13 @@ pub fn read(data: &[u8]) -> Option<Mbp> {
         last_read: be_u32(first.content, 4),
         modified: be_u32(data, 0x28).filter(|&t| t > 0),
         annotations: Vec::new(),
+        damaged: !(0..palm::record_count(data)?).all(|index| {
+            palm::record_start(data, index).is_some_and(|start| {
+                records
+                    .binary_search_by_key(&(start as usize), |r| r.at)
+                    .is_ok()
+            })
+        }),
     };
     #[derive(PartialEq)]
     enum Before {

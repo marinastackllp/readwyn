@@ -1,6 +1,8 @@
 //! The window helpers that many screens share: the toast, the menu anchors, the toolbar and
 //! page frames, and the focus and hover shortcuts.
 
+use ryn_view::book::UndoDelete;
+
 use crate::window::prelude::*;
 
 /// The stable key of the status of the screen (`render_screen_status`), plus the number of
@@ -353,9 +355,13 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    /// Starts the toast of the message that the notices hold. An Undo of the toast before it
+    /// ends or waits (`BookState::undo_toast_replaced`).
     pub(crate) fn message_shown(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
-        if self.state.notices.is_error {
+        let is_error = self.state.notices.is_error;
+        self.state.book.undo_toast_replaced(is_error);
+        if is_error {
             self.watches._message_timer = Task::ready(());
             return;
         }
@@ -372,12 +378,7 @@ impl LibraryWindow {
                     if view.desk.toast_hovered || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
-                        view.state.notices.message = None;
-                        // The added view ends with its toast: the sort of the user comes back.
-                        if view.state.end_added() {
-                            view.refresh(cx);
-                        }
-                        cx.notify();
+                        view.dismiss_message(cx);
                     }
                 }
             });
@@ -398,12 +399,69 @@ impl LibraryWindow {
         self.lists.book_scroll.scroll_to_bottom();
     }
 
+    /// The end of the message toast: by its time, by Dismiss, or by a click on it. An Undo of
+    /// a deleted highlight that waited for this end shows now.
     pub fn dismiss_message(&mut self, cx: &mut Context<Self>) {
+        self.drop_message(cx);
+        self.show_waiting_undo(cx);
+    }
+
+    /// Takes the message toast away. An Undo that waits goes on waiting.
+    pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
         self.desk.message_seq += 1;
         self.state.notices.message = None;
+        self.state.book.undo_toast_ended();
+        // The added view ends with its toast: the sort of the user comes back.
         if self.state.end_added() {
             self.refresh(cx);
         }
+        cx.notify();
+    }
+
+    /// If no message shows, the newest Undo of a deleted highlight that waits shows in its
+    /// toast again (`ViewState::take_waiting_undo`). Under a reader it goes on waiting
+    /// ([`Self::hold_undo_under_reader`]).
+    pub(crate) fn show_waiting_undo(&mut self, cx: &mut Context<Self>) {
+        if self.under_reader() {
+            return;
+        }
+        if let Some(waiting) = self.state.take_waiting_undo() {
+            self.undo_shown(waiting.undo, waiting.error, cx);
+        }
+    }
+
+    /// If a reader or a comic covers the window, an Undo that a failure touched waits until it
+    /// closes: else the time of its toast ends unseen (`BookState::hold_undo`).
+    pub(crate) fn hold_undo_under_reader(&mut self, cx: &mut Context<Self>) {
+        if self.under_reader()
+            && self.state.undo_offered(self.desk.message_seq)
+            && self.state.book.hold_undo()
+        {
+            self.drop_message(cx);
+        }
+    }
+
+    fn under_reader(&self) -> bool {
+        self.reader.is_some() || self.comic.is_some()
+    }
+
+    /// Shows the toast that offers `undo` now: with `error`, the error of its last try, or
+    /// with the message of the delete.
+    pub(crate) fn show_undo(
+        &mut self,
+        undo: UndoDelete,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.say_undo(&undo, error.as_deref());
+        self.undo_shown(undo, error, cx);
+    }
+
+    /// Starts the toast of `undo`, whose message the notices hold.
+    fn undo_shown(&mut self, undo: UndoDelete, error: Option<String>, cx: &mut Context<Self>) {
+        self.message_shown(cx);
+        let seq = self.desk.message_seq;
+        self.state.book.offer_undo_again(undo, error, seq);
         cx.notify();
     }
 

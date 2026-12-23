@@ -329,3 +329,25 @@ fn the_index_of_an_annotation_of_the_dialog_by_its_id() {
     assert_eq!(book.dialog_index_of("h2"), Some(1));
     assert_eq!(book.dialog_index_of("h9"), None);
 }
+
+#[test]
+fn a_note_that_was_not_stored_stays_for_its_highlight_of_its_library() {
+    let note = |library: &str, id: &str, text: &str| TypedNote {
+        target: BookTarget {
+            library: LibraryId(library.into()),
+            book: BookId(1),
+        },
+        id: id.into(),
+        text: text.into(),
+    };
+    let mut notes = UnstoredNotes::default();
+    assert!(notes.is_empty());
+    notes.keep(note("a", "h1", "old"));
+    notes.keep(note("a", "h1", "new"));
+    notes.keep(note("b", "h1", "other library"));
+    let of_a = note("a", "h1", "").target;
+    assert_eq!(notes.take(&of_a, "h2"), None);
+    assert_eq!(notes.take(&of_a, "h1").as_deref(), Some("new"));
+    assert_eq!(notes.take(&of_a, "h1"), None);
+    assert!(!notes.is_empty(), "the note of the other library stays");
+}

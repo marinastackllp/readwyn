@@ -151,6 +151,12 @@ impl Paths {
         self.app_support.join("jobs-to-continue.json")
     }
 
+    /// The reading sessions that were open when a process gave up the libraries, for the
+    /// process that takes them next (`docs/storage.md`, "Readwyn server").
+    pub fn sessions_to_continue_file(&self) -> PathBuf {
+        self.app_support.join("sessions-to-continue.json")
+    }
+
     pub fn settings_file(&self) -> PathBuf {
         self.app_support.join("settings.json")
     }
@@ -295,10 +301,17 @@ pub fn io_error(path: &Path, error: io::Error) -> ApiError {
 /// empty file under the real name (`docs/security.md`). The folder must exist
 /// ([`replace_file`]).
 pub fn write_if_changed(path: &Path, contents: &[u8]) -> ApiResult<bool> {
+    check_folder_of(path)?;
+    try_write_if_changed(path, contents).map_err(|e| io_error(path, e))
+}
+
+/// [`write_if_changed`] with the error of the file system, for a caller that gives the error
+/// in a form of its own.
+pub(crate) fn try_write_if_changed(path: &Path, contents: &[u8]) -> io::Result<bool> {
     if fs::read(path).ok().as_deref() == Some(contents) {
         return Ok(false);
     }
-    replace_file(path, contents)?;
+    ryn_api::fs_temp::replace(path, contents)?;
     Ok(true)
 }
 
@@ -321,6 +334,14 @@ pub fn write_cache_if_changed(path: &Path, contents: &[u8]) -> ApiResult<bool> {
 /// back would keep the old file (`docs/storage.md`, "A folder that is gone"). Only the
 /// first start makes the app folder (`ryn_core::config::device_id`).
 pub fn replace_file(path: &Path, contents: &[u8]) -> ApiResult<()> {
+    check_folder_of(path)?;
+    // The temporary file holds the ID of this process: the next start removes it if this
+    // process stops before the rename (`ryn_api::fs_temp`).
+    ryn_api::fs_temp::replace(path, contents).map_err(|e| io_error(path, e))
+}
+
+/// Refuses a write of `path` if its folder is gone ([`replace_file`]).
+fn check_folder_of(path: &Path) -> ApiResult<()> {
     let parent = path.parent().ok_or_else(|| {
         // Not UI text: an error for developers: the app writes only files in a folder.
         ApiError::invalid(format!("{} is not a file in a folder", path.display()))
@@ -328,9 +349,7 @@ pub fn replace_file(path: &Path, contents: &[u8]) -> ApiResult<()> {
     if !parent.is_dir() {
         return Err(Fault::FolderGone.error());
     }
-    // The temporary file holds the ID of this process: the next start removes it if this
-    // process stops before the rename (`ryn_api::fs_temp`).
-    ryn_api::fs_temp::replace(path, contents).map_err(|e| io_error(path, e))
+    Ok(())
 }
 
 /// Makes the folder `dir` in its parent folder, if `dir` is missing. The parent folder must
@@ -827,9 +846,8 @@ fn settings_lock_path(paths: &Paths) -> PathBuf {
 /// Both go when the value drops.
 pub(crate) struct SettingsLock {
     _threads: parking_lot::MutexGuard<'static, ()>,
-    // `None` if the lock file does not open (the app folder is gone, a disk that is full or
-    // read-only) or the file system has no locks: the change goes on with the lock of this
-    // process only, and the save gives its own fault.
+    // `None` if there is no lock (`ryn_api::fs_temp::hold_lock`): the change goes on with the
+    // lock of this process only, and the save gives its own fault.
     _file: Option<fs::File>,
 }
 
@@ -837,17 +855,9 @@ impl SettingsLock {
     pub(crate) fn take(paths: &Paths) -> SettingsLock {
         static THREADS: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
         let threads = THREADS.lock();
-        // The lock file never makes a folder: in a folder that is gone, the open fails.
-        let file = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(settings_lock_path(paths))
-            .ok()
-            .filter(|file| file.lock().is_ok());
         SettingsLock {
             _threads: threads,
-            _file: file,
+            _file: ryn_api::fs_temp::hold_lock(&settings_lock_path(paths)),
         }
     }
 }

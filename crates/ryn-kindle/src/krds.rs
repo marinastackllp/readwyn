@@ -333,10 +333,18 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
     Ok(files)
 }
 
-/// The first file of the `.sdr` folder `sdr` with one of `extensions`, by name. A folder
-/// that the disk cannot read is an error ([`crate::no_data`]).
+/// The first file of the `.sdr` folder `sdr` with one of `extensions`, by name. A name that
+/// starts with a dot does not count, as in [`crate::walk`]: macOS writes `._Dune.azw3r`
+/// beside `Dune.azw3r` on a FAT volume. A folder that the disk cannot read is an error
+/// ([`crate::no_data`]).
 fn find(sdr: &Path, extensions: &[&str]) -> Result<Option<PathBuf>, KindleError> {
-    Ok(all_with_checked(sdr, extensions)?.into_iter().next())
+    let hidden = |path: &PathBuf| {
+        path.file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+    };
+    Ok(all_with_checked(sdr, extensions)?
+        .into_iter()
+        .find(|path| !hidden(path)))
 }
 
 /// The KRDS files of the own format of the book `file` in the `.sdr` folder `sdr` that it
@@ -383,6 +391,8 @@ pub(crate) fn own_format_files(
 /// (`docs/clean-room/kindle-krds.md`, "Which extension belongs to which book format").
 const FIRST_FILES: [&str; 3] = ["mbs", "azw3f", "yjf"];
 const SECOND_FILES: [&str; 3] = ["mbp1", "azw3r", "yjr"];
+/// The place of KFX in [`FIRST_FILES`] and [`SECOND_FILES`].
+const KFX: usize = 2;
 
 /// The place of the format of the book `file` in [`FIRST_FILES`] and [`SECOND_FILES`]: a
 /// book without a MOBI header is KFX (also a KFX book with the extension `.azw`), an
@@ -400,8 +410,8 @@ fn book_format(file: &Path) -> Result<Option<usize>, KindleError> {
             .map_err(crate::io_error(file))
     };
     Ok(match extension.as_str() {
-        "kfx" | "azw8" | "yj" => Some(2),
-        "azw3" | "mobi" | "azw" | "prc" if !mobi()? => Some(2),
+        "kfx" | "azw8" | "yj" => Some(KFX),
+        "azw3" | "mobi" | "azw" | "prc" if !mobi()? => Some(KFX),
         "azw3" => Some(1),
         "mobi" | "azw" | "prc" => Some(0),
         _ => None,
@@ -499,14 +509,21 @@ pub(crate) fn unplaced_book_state_in(
     };
     let first = files_of_the_book(file, &sdr, &FIRST_FILES)?;
     let second = files_of_the_book(file, &sdr, &SECOND_FILES)?;
-    let read = |f: &Option<PathBuf>| -> Result<Vec<Value>, KindleError> {
+    // The entries of the file, and true if the file is there and does not read.
+    let read = |f: &Option<PathBuf>| -> Result<(Vec<Value>, bool), KindleError> {
         let Some(f) = f else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), false));
         };
         let bytes = crate::read_checked(f, crate::MAX_STATE_FILE)?;
-        Ok(bytes.and_then(|d| parse(&d)).unwrap_or_default())
+        Ok(match bytes.and_then(|d| parse(&d)) {
+            Some(entries) => (entries, false),
+            None => (Vec::new(), crate::is_regular_file(f)),
+        })
     };
-    let (first_entries, second_entries) = (read(&first)?, read(&second)?);
+    let ((first_entries, _), (second_entries, damaged)) = (read(&first)?, read(&second)?);
+    // The positions of a KFX book are no byte offsets: its highlights come from
+    // `My Clippings.txt`, not from this file.
+    let unread_highlights = damaged && book_format(file)? != Some(KFX);
     let lpr = last_read(&first_entries).or_else(|| last_read(&second_entries));
     let file_time = |f: &Option<PathBuf>| {
         let time = fs::metadata(f.as_ref()?).ok()?.modified().ok()?;
@@ -576,6 +593,7 @@ pub(crate) fn unplaced_book_state_in(
         last_read: lpr.as_ref().and_then(|(p, _)| byte_offset(p)),
         at: lpr.and_then(|(_, t)| t).or_else(|| file_time(&first)),
         annotations: found,
+        unread_highlights,
     }))
 }
 
@@ -638,3 +656,7 @@ mod krds_files_of_the_book_format_tests;
 #[cfg(test)]
 #[path = "krds_files_of_a_removed_book_tests.rs"]
 mod krds_files_of_a_removed_book_tests;
+
+#[cfg(test)]
+#[path = "krds_macos_companion_files_tests.rs"]
+mod krds_macos_companion_files_tests;

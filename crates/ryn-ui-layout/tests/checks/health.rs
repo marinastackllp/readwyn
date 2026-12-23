@@ -130,12 +130,22 @@ fn the_review_of_add_books_shows_each_file_with_its_choices() {
         (f(format.left()) - f(title.right()) - 4.).abs() < 0.5,
         "{title:?} {format:?}"
     );
+    // The note stands 4 px under the choices (`ImportDuplicates.dc.html`).
+    let (choice, note) = (
+        bounds(vcx, "add-choice 1 0"),
+        bounds(vcx, "add-review-note 1"),
+    );
+    assert_eq!(
+        f(note.top()) - f(choice.bottom()),
+        4.,
+        "{note:?} under {choice:?}"
+    );
     update(&view, vcx, |v, _, cx| v.skip_all(cx));
     // A debug bound can stay from an earlier frame: the view state proves the sheet is gone.
     view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
 }
 
-fn small_cover() -> Fake {
+pub fn small_cover() -> Fake {
     let mut fake = panel();
     fake.findings = vec![Findings {
         check: Check::SmallCover,
@@ -214,7 +224,7 @@ fn fetch_a_cover_with_a_taller_cover_opens_edit_details_with_it() {
     });
 }
 
-fn missing_details() -> Fake {
+pub fn missing_details() -> Fake {
     let mut fake = panel();
     let mut counts = fake.health.clone().unwrap();
     for count in &mut counts.checks {
@@ -241,7 +251,7 @@ fn missing_details() -> Fake {
     fake
 }
 
-fn checks_of(
+pub fn checks_of(
     view: &gpui::Entity<ryn_ui::LibraryWindow>,
     vcx: &mut gpui::VisualTestContext,
     check: Check,
@@ -355,7 +365,7 @@ fn the_heads_of_missing_details_and_small_cover_have_their_bulk_fetch() {
     assert!(vcx.debug_bounds("health-fetch-covers").is_some());
 }
 
-fn found_details() -> ryn_view::health::fetch::FetchDetails {
+pub fn found_details() -> ryn_view::health::fetch::FetchDetails {
     ryn_view::health::fetch::FetchDetails {
         job: Some(JobId(7)),
         library: Some(LibraryId("home".into())),

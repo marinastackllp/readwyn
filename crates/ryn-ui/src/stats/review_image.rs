@@ -61,6 +61,8 @@ pub struct Summary {
     pub ui_face: String,
     /// The face of the headline: `theme::HEADLINE_FACE` in the app.
     pub headline_face: String,
+    /// The face of the figures: `theme::TITLE_FACE` in the app.
+    pub figure_face: String,
 }
 
 /// The room of the covers starts under the figures that start at `top`: the gap under the
@@ -158,7 +160,7 @@ fn paint_on<C: Canvas>(summary: &Summary) -> image::RgbaImage {
     p.rounded(s.panel, card, 20.);
     let kicker = p.font(&s.ui_face, 12.5, true);
     let headline = p.font(&s.headline_face, 34., false);
-    let value = p.font(&s.ui_face, 22., true);
+    let value = p.font(&s.figure_face, 22., false);
     let small = p.font(&s.ui_face, 12., false);
     let (x, mut y) = (LEFT, 34.);
     p.text(
