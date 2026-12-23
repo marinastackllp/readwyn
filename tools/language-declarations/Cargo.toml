@@ -14,7 +14,7 @@ ryn-parse.workspace = true
 ryn-text.workspace = true
 
 [dev-dependencies]
-# The skip of a test without the source tree (docs/build-and-test.md, "Checks that ran nothing").
+# The skip of a test without the source tree.
 ryn-test-rules.workspace = true
 
 [lints]

@@ -1,7 +1,7 @@
-//! The languages of the menu entry and of the AppStream metadata of Linux (`docs/platforms/linux.md`,
-//! "Packages"). The files of `linux/app/` are templates: a value `@<id>@` is a message of
-//! `locales/`. A line with a message gives the English line, then a line for each locale of
-//! each language whose folder has the message.
+//! The languages of the menu entry and of the AppStream metadata of Linux. The files of
+//! `linux/app/` are templates: a value `@<id>@` is a message of `locales/`. A line with a
+//! message gives the English line, then a line for each locale of each language whose
+//! folder has the message.
 
 use crate::{Catalog, MESSAGES};
 
