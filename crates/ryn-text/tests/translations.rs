@@ -598,8 +598,6 @@ fn keeps_the_order(translated: &[String], english: &[String]) -> bool {
     translated.iter().all(|id| rest.any(|e| e == id))
 }
 
-/// A translated file has the same lines as its English file, in the same order. The comments
-/// stay in English. Only the text of each message changes.
 #[test]
 fn a_translated_file_keeps_the_order_of_the_ids_of_its_english_file() {
     let english = ryn_text::files(DEFAULT_LANGUAGE);
@@ -625,6 +623,45 @@ fn the_order_check_finds_a_swap() {
     let english: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
     assert!(keeps_the_order(&["a".into(), "c".into()], &english));
     assert!(!keeps_the_order(&["c".into(), "a".into()], &english));
+}
+
+/// The lines of `source` that are a comment of Fluent.
+fn comment_lines(source: &str) -> Vec<usize> {
+    source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.starts_with('#'))
+        .map(|(n, _)| n + 1)
+        .collect()
+}
+
+#[test]
+fn a_translation_has_no_comment() {
+    let Some(root) = locales() else { return };
+    let mut faults = Vec::new();
+    for language in ryn_text::languages() {
+        if language == DEFAULT_LANGUAGE {
+            continue;
+        }
+        for folder in [root.join(language), root.join(language).join("source")] {
+            for (name, source) in read_folder(&folder) {
+                if let Some(line) = comment_lines(&source).first() {
+                    faults.push(format!("{}:{line}", folder.join(name).display()));
+                }
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "the comments of the messages have one home, locales/en/: a translation and its \
+         source/ have none. Delete each line that starts with `#`:\n{}",
+        faults.join("\n")
+    );
+}
+
+#[test]
+fn a_number_sign_inside_a_text_is_no_comment() {
+    assert_eq!(comment_lines("# a\nb = c # d\n    # e\n## f\n"), [1, 4]);
 }
 
 #[test]

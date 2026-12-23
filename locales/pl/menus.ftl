@@ -1,20 +1,10 @@
-## The menu bar: crates/ryn-ui/src/menus.rs.
-
-# View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
-# the two steps.
 menus-larger-text = Większy tekst
-# One size of Larger text larger (⌥⌘=).
 menus-larger-text-up = Większy
-# One size of Larger text smaller, down to Off (⌥⌘−).
 menus-larger-text-down = Mniejszy
 
-# The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
-# in the order of the menu bar.
 menus-bigger-text-in-books = Większy tekst w książkach
 menus-smaller-text-in-books = Mniejszy tekst w książkach
 menus-default-text-size-in-books = Domyślny rozmiar tekstu w książkach
-# View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
-# its bars. macOS has the command of the system.
 menus-full-screen = Pełny ekran
 menus-enter-the-library = Wejdź do biblioteki 3D
 menus-about-app = { -brand-name } – informacje
@@ -26,7 +16,6 @@ menus-quit-app = Zakończ { -brand-name }
 menus-add-books = Dodaj książki…
 menus-import-from-calibre = Importuj z calibre…
 menus-close = Zamknij
-# Edit › Undo and Edit › Redo of a text field (⌘Z, ⇧⌘Z).
 menus-undo = Cofnij
 menus-redo = Ponów
 menus-cut = Wytnij
@@ -56,8 +45,6 @@ menus-library = Biblioteka
 menus-notebook = Notatnik
 menus-stats = Statystyki
 menus-library-health = Porządki
-# Go › Sync: opens the Sync screen. A noun, the name of the screen, not the action that
-# syncs.
 menus-sync = Synchronizacja
 menus-next-page = Następna strona
 menus-previous-page = Poprzednia strona
@@ -68,11 +55,8 @@ menus-end-of-the-book = Koniec książki
 menus-go-to-page = Idź do strony…
 menus-minimize = Minimalizuj
 menus-zoom = Powiększ
-# Help › Readwyn Help: it opens the user manual on readwyn.com in the browser.
 menus-app-help = { -brand-name } – pomoc
 menus-app-introduction = Wprowadzenie do aplikacji { -brand-name }
-# Help › Keyboard Shortcuts: only on Linux and Windows, where no menu bar lists the keys. It
-# names the item of the window "Keyboard shortcuts" (crates/ryn-ui/src/shortcuts.rs).
 menus-keyboard-shortcuts = Skróty klawiszowe
 menus-menu-app = { -brand-name }
 menus-menu-file = Plik

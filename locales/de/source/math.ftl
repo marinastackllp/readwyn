@@ -1,12 +1,7 @@
-## The words of a formula, which a screen reader and Listen speak.
-## The board of maths in the reader: design/quire/ReaderMaths.dc.html.
-
-# Fractions.
 math-fraction = the fraction
 math-over = over
 math-end-fraction = end fraction
 
-# The numerators of common fractions.
 math-one = one
 math-two = two
 math-three = three
@@ -17,9 +12,6 @@ math-seven = seven
 math-eight = eight
 math-nine = nine
 
-# The denominators of common fractions: one, and more than one. The words for one from
-# fifth to tenth are also the ordinals of roots and powers, as math-fourth is: "one fifth",
-# "fifth root of x", "x to the fifth power".
 math-half = half
 math-halves = halves
 math-third = third
@@ -39,10 +31,8 @@ math-ninths = ninths
 math-tenth = tenth
 math-tenths = tenths
 
-# Ordinals of roots and powers.
 math-fourth = fourth
 
-# Scripts.
 math-squared = squared
 math-cubed = cubed
 math-to-the = to the
@@ -62,7 +52,6 @@ math-quantity = the quantity
 math-end-quantity = end quantity
 math-base = base
 
-# Roots.
 math-square-root-of = square root of
 math-cube-root-of = cube root of
 math-ordinal-root-of = root of
@@ -71,7 +60,6 @@ math-root-with-index = the root with index
 math-the = the
 math-end-root = end root
 
-# Under and over scripts, and accents.
 math-with = with
 math-below = below
 math-above = above
@@ -85,7 +73,6 @@ math-check = check
 math-breve = breve
 math-underline = underline
 
-# Large operators and limits.
 math-sum = sum
 math-product = product
 math-coproduct = coproduct
@@ -101,7 +88,6 @@ math-over-set = over
 math-of = of
 math-as = as
 
-# Functions.
 math-sine = sine
 math-cosine = cosine
 math-tangent = tangent
@@ -127,7 +113,6 @@ math-gcd = greatest common divisor
 math-lcm = least common multiple
 math-mod = mod
 
-# Fences.
 math-open-paren = open paren
 math-close-paren = close paren
 math-open-bracket = open bracket
@@ -147,7 +132,6 @@ math-end-floor = end floor
 math-ceiling-of = ceiling of
 math-end-ceiling = end ceiling
 
-# Tables.
 math-matrix = the { $rows } by { $columns } matrix
 math-end-matrix = end matrix
 math-determinant-size = the { $rows } by { $columns } determinant
@@ -156,7 +140,6 @@ math-table = the { $rows } by { $columns } table
 math-end-table = end table
 math-row = row { $number }
 
-# Operators.
 math-plus = plus
 math-minus = minus
 math-times = times
@@ -176,7 +159,6 @@ math-direct-sum = direct sum
 math-tensor-product = tensor product
 math-ellipsis = dot dot dot
 
-# Relations.
 math-equals = equals
 math-not-equal = is not equal to
 math-less-than = is less than
@@ -202,7 +184,6 @@ math-divides = divides
 math-perpendicular = is perpendicular to
 math-parallel = is parallel to
 
-# Arrows and logic.
 math-goes-to = goes to
 math-maps-to = maps to
 math-left-arrow = left arrow
@@ -216,7 +197,6 @@ math-exists = there exists
 math-therefore = therefore
 math-because = because
 
-# Symbols.
 math-infinity = infinity
 math-partial = partial
 math-del = del
@@ -226,7 +206,6 @@ math-aleph = aleph
 math-h-bar = h bar
 math-ell = ell
 
-# Letters.
 math-capital = capital { $letter }
 math-double-struck = double-struck { $letter }
 math-alpha = alpha
@@ -254,11 +233,9 @@ math-chi = chi
 math-psi = psi
 math-omega = omega
 
-# Enclosures.
 math-crossed-out = crossed out
 math-end-crossed-out = end crossed out
 
-# The roles of the parts, for navigation.
 math-role-math = math
 math-role-row = group
 math-role-identifier = identifier
@@ -286,7 +263,6 @@ math-role-table-row = row
 math-role-table-cell = cell
 math-role-enclosed = enclosed
 
-# The errors of the parser, for logs (not shown in the UI).
 math-error-not-math = the markup has no math element
 math-error-malformed = the markup of the formula is broken
 math-error-too-deep = the formula nests too deeply

@@ -1,14 +1,7 @@
-## The words of a formula, which a screen reader and Listen speak.
-## The board of maths in the reader: design/quire/ReaderMaths.dc.html.
-
-# Fractions.
 math-fraction = the fraction
-# Between the numerator and the denominator: "x over 2", "the fraction x plus 1, over 2,
-# end fraction".
 math-over = over
 math-end-fraction = end fraction
 
-# The numerators of common fractions.
 math-one = one
 math-two = two
 math-three = three
@@ -19,9 +12,6 @@ math-seven = seven
 math-eight = eight
 math-nine = nine
 
-# The denominators of common fractions: one, and more than one. The words for one from
-# fifth to tenth are also the ordinals of roots and powers, as math-fourth is: "one fifth",
-# "fifth root of x", "x to the fifth power".
 math-half = half
 math-halves = halves
 math-third = third
@@ -41,14 +31,10 @@ math-ninths = ninths
 math-tenth = tenth
 math-tenths = tenths
 
-# Ordinals of roots and powers.
 math-fourth = fourth
 
-# Scripts.
 math-squared = squared
 math-cubed = cubed
-# Before an exponent: "x to the n". With an ordinal and math-ordinal-power: "x to the
-# fifth power".
 math-to-the = to the
 math-ordinal-power = power
 math-to-the-power = to the power
@@ -64,22 +50,16 @@ math-triple-prime = triple prime
 math-degrees = degrees
 math-quantity = the quantity
 math-end-quantity = end quantity
-# The base of a logarithm: "log base 2 of x".
 math-base = base
 
-# Roots.
 math-square-root-of = square root of
 math-cube-root-of = cube root of
 math-ordinal-root-of = root of
 math-index-root-of = { $number }-th root of
 math-root-with-index = the root with index
-# Before a group of more than one item that ends with an end word: "the square root of
-# b squared minus 4 a c, end root", "the absolute value of x plus 1, end absolute value".
 math-the = the
 math-end-root = end root
 
-# Under and over scripts, and accents.
-# The scripts under and over a base: "x with a below", "x with a below and b above".
 math-with = with
 math-below = below
 math-above = above
@@ -89,12 +69,10 @@ math-vector = vector
 math-tilde = tilde
 math-dot = dot
 math-double-dot = double dot
-# The accent ˇ above a base, a caron: "x check". Not the verb "check".
 math-check = check
 math-breve = breve
 math-underline = underline
 
-# Large operators and limits.
 math-sum = sum
 math-product = product
 math-coproduct = coproduct
@@ -104,18 +82,12 @@ math-triple-integral = triple integral
 math-contour-integral = contour integral
 math-big-union = union
 math-big-intersection = intersection
-# The limits of a large operator: "sum from i equals 1 to n of a sub i".
 math-from = from
 math-to = to
-# The range of a large operator below it: "sum over i in S", "maximum over x".
 math-over-set = over
-# Before the part that a function, a large operator, or a root applies to: "sine of x",
-# "sum from i equals 1 to n of a sub i", "the root with index n, of x".
 math-of = of
-# The range of a limit: "limit as x goes to 0 of f of x".
 math-as = as
 
-# Functions.
 math-sine = sine
 math-cosine = cosine
 math-tangent = tangent
@@ -141,7 +113,6 @@ math-gcd = greatest common divisor
 math-lcm = least common multiple
 math-mod = mod
 
-# Fences.
 math-open-paren = open paren
 math-close-paren = close paren
 math-open-bracket = open bracket
@@ -161,7 +132,6 @@ math-end-floor = end floor
 math-ceiling-of = ceiling of
 math-end-ceiling = end ceiling
 
-# Tables.
 math-matrix = the { $rows } by { $columns } matrix
 math-end-matrix = end matrix
 math-determinant-size = the { $rows } by { $columns } determinant
@@ -170,7 +140,6 @@ math-table = the { $rows } by { $columns } table
 math-end-table = end table
 math-row = row { $number }
 
-# Operators.
 math-plus = plus
 math-minus = minus
 math-times = times
@@ -180,8 +149,6 @@ math-minus-or-plus = minus or plus
 math-factorial = factorial
 math-percent = percent
 math-composed-with = composed with
-# The logical operator (p and q), an invisible plus ("2 and one quarter"), and the join of
-# two scripts ("x with a below and b above").
 math-and = and
 math-or = or
 math-not = not
@@ -192,7 +159,6 @@ math-direct-sum = direct sum
 math-tensor-product = tensor product
 math-ellipsis = dot dot dot
 
-# Relations.
 math-equals = equals
 math-not-equal = is not equal to
 math-less-than = is less than
@@ -218,7 +184,6 @@ math-divides = divides
 math-perpendicular = is perpendicular to
 math-parallel = is parallel to
 
-# Arrows and logic.
 math-goes-to = goes to
 math-maps-to = maps to
 math-left-arrow = left arrow
@@ -232,7 +197,6 @@ math-exists = there exists
 math-therefore = therefore
 math-because = because
 
-# Symbols.
 math-infinity = infinity
 math-partial = partial
 math-del = del
@@ -242,7 +206,6 @@ math-aleph = aleph
 math-h-bar = h bar
 math-ell = ell
 
-# Letters.
 math-capital = capital { $letter }
 math-double-struck = double-struck { $letter }
 math-alpha = alpha
@@ -270,11 +233,9 @@ math-chi = chi
 math-psi = psi
 math-omega = omega
 
-# Enclosures.
 math-crossed-out = crossed out
 math-end-crossed-out = end crossed out
 
-# The roles of the parts, for navigation.
 math-role-math = math
 math-role-row = group
 math-role-identifier = identifier
@@ -289,7 +250,6 @@ math-role-root = root
 math-role-radicand = under the root
 math-role-index = index
 math-role-scripted = with scripts
-# The base of a part with scripts: x in "x squared".
 math-role-base = base
 math-role-subscript = subscript
 math-role-superscript = superscript
@@ -303,7 +263,6 @@ math-role-table-row = row
 math-role-table-cell = cell
 math-role-enclosed = enclosed
 
-# The errors of the parser, for logs (not shown in the UI).
 math-error-not-math = the markup has no math element
 math-error-malformed = the markup of the formula is broken
 math-error-too-deep = the formula nests too deeply

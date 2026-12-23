@@ -1,20 +1,10 @@
-## The menu bar: crates/ryn-ui/src/menus.rs.
-
-# View › Larger Text: a submenu with Off and the four sizes (the words of Settings), then
-# the two steps.
 menus-larger-text = Testo più grande
-# One size of Larger text larger (⌥⌘=).
 menus-larger-text-up = Più grande
-# One size of Larger text smaller, down to Off (⌥⌘−).
 menus-larger-text-down = Più piccolo
 
-# The menus of the menu bar: "menus-menu-*" names a menu, the other messages name its items,
-# in the order of the menu bar.
 menus-bigger-text-in-books = Testo più grande nei libri
 menus-smaller-text-in-books = Testo più piccolo nei libri
 menus-default-text-size-in-books = Dimensione predefinita del testo nei libri
-# View › Full Screen on Linux and Windows (F11): the window fills the screen, and a book hides
-# its bars. macOS has the command of the system.
 menus-full-screen = Schermo intero
 menus-enter-the-library = Entra nella biblioteca 3D
 menus-about-app = Informazioni su { -brand-name }
@@ -26,7 +16,6 @@ menus-quit-app = Esci da { -brand-name }
 menus-add-books = Aggiungi libri…
 menus-import-from-calibre = Importa da calibre…
 menus-close = Chiudi
-# Edit › Undo and Edit › Redo of a text field (⌘Z, ⇧⌘Z).
 menus-undo = Annulla modifica
 menus-redo = Ripeti modifica
 menus-cut = Taglia
@@ -56,8 +45,6 @@ menus-library = Biblioteca
 menus-notebook = Quaderno
 menus-stats = Statistiche
 menus-library-health = Pulizia
-# Go › Sync: opens the Sync screen. A noun, the name of the screen, not the action that
-# syncs.
 menus-sync = Sincronizzazione
 menus-next-page = Pagina successiva
 menus-previous-page = Pagina precedente
@@ -68,11 +55,8 @@ menus-end-of-the-book = Fine del libro
 menus-go-to-page = Vai alla pagina…
 menus-minimize = Contrai
 menus-zoom = Zoom
-# Help › Readwyn Help: it opens the user manual on readwyn.com in the browser.
 menus-app-help = Aiuto di { -brand-name }
 menus-app-introduction = Introduzione a { -brand-name }
-# Help › Keyboard Shortcuts: only on Linux and Windows, where no menu bar lists the keys. It
-# names the item of the window "Keyboard shortcuts" (crates/ryn-ui/src/shortcuts.rs).
 menus-keyboard-shortcuts = Scorciatoie da tastiera
 menus-menu-app = { -brand-name }
 menus-menu-file = File
