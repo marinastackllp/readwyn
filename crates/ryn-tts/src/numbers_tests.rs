@@ -453,3 +453,26 @@ fn a_part_with_a_letter_as_its_name_keeps_the_letter() {
         assert_eq!(roman_numerals(text, tag), spoken);
     }
 }
+
+#[test]
+fn the_word_i_after_a_numeral_and_a_comma_stays_a_word() {
+    for (text, spoken) in [
+        (
+            "In Chapter II, I argue that.",
+            "In Chapter 2, I argue that.",
+        ),
+        ("In Chapter II, I've argued.", "In Chapter 2, I've argued."),
+        ("In Chapter II, I'm arguing.", "In Chapter 2, I'm arguing."),
+        ("In Chapter II, I’d argue.", "In Chapter 2, I’d argue."),
+        ("In Chapter II, I mix them.", "In Chapter 2, I mix them."),
+        (
+            "In Chapter II, I, too, argue.",
+            "In Chapter 2, I, too, argue.",
+        ),
+        ("In Chapter II, I—I argue.", "In Chapter 2, I—I argue."),
+        ("Volumes III, I, II", "Volumes 3, 1, 2"),
+        ("Volumes II, I.", "Volumes 2, 1."),
+    ] {
+        assert_eq!(roman_numerals(text, "en-US"), spoken);
+    }
+}

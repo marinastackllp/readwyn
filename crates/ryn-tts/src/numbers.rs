@@ -1512,18 +1512,22 @@ fn first_word(text: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// True if the English "I" between `word`, a word of a part of a book, and `after` is the
-/// pronoun: "No. I don't", "the book I read". "Book I was", with a capital, and "part I
-/// of" are numbers.
-fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
+/// True if the English "I" before `after` is "I'm", "I'd", "I'll", or "I've".
+fn is_contraction(after: &str) -> bool {
     // Not UI text: the words of a book in its language, which the voice reads: data of that language.
-    let contraction = after.strip_prefix(['\'', '’']).is_some_and(|rest| {
+    after.strip_prefix(['\'', '’']).is_some_and(|rest| {
         matches!(
             first_word(rest).to_lowercase().as_str(),
             "m" | "d" | "ll" | "ve"
         )
-    });
-    if contraction {
+    })
+}
+
+/// True if the English "I" between `word`, a word of a part of a book, and `after` is the
+/// pronoun: "No. I don't", "the book I read". "Book I was", with a capital, and "part I
+/// of" are numbers.
+fn pronoun_after_part(word: &str, gap: &str, after: &str) -> bool {
+    if is_contraction(after) {
         return true;
     }
     let no = word.eq_ignore_ascii_case("no");
@@ -1700,7 +1704,14 @@ fn read_numeral(
                 .chars()
                 .all(|c| c.is_whitespace() || FRAME.contains(&c) || matches!(c, ',' | ';'))
     };
-    let list = k.checked_sub(1).is_some_and(|j| listed(j, &gap))
+    // "In Chapter II, I argue": the English "I" before a word that is no numeral.
+    let pronoun = lang == "en" && letters == "I" && {
+        let next = first_word(after.trim_start_matches([' ', ',', '—', '–']));
+        is_contraction(&after) || next == "I" || (!next.is_empty() && roman(next).is_none())
+    };
+    let list = k
+        .checked_sub(1)
+        .is_some_and(|j| !pronoun && listed(j, &gap))
         || words
             .get(k + 1)
             .is_some_and(|w| listed(k + 1, &chars[word.end..w.start].iter().collect::<String>()));
