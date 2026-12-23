@@ -218,6 +218,7 @@ impl ReaderPlace {
         self.opening = None;
         self.spread = SpreadRef { chapter, page: 0 };
         self.target = Some(offset);
+        self.awaited_highlight = None;
         self.scroll_y = 0.0;
         self.anchor = None;
         self.pressed_chapter = None;

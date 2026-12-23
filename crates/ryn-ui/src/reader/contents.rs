@@ -373,18 +373,19 @@ impl ReaderView {
         cx.notify();
     }
 
-    /// Shows the highlight of row `index` of the tab Highlights, as a click on the row does:
+    /// Shows the highlight `id` of the tab Highlights, as a click on its row does:
     /// the panel closes, the reader shows the page of the highlight, and the popover of the
     /// highlight opens under it with the focus on its colour, so that the colours, the note,
     /// Copy, and Delete are a key away (`ReaderHighlights.dc.html`). Private reading changes
     /// no highlight: the page takes the focus.
-    pub fn show_highlight(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(row) = self.highlight_rows().into_iter().nth(index) else {
+    pub fn show_highlight(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(row) = self.highlight_rows().into_iter().find(|row| row.id == id) else {
             return;
         };
         self.panels.panel = None;
         self.panels.highlights.export_menu = false;
         self.jump_to(row.chapter_index, row.offset, cx);
+        self.model.await_highlight(row.chapter_index, row.id);
         let opened = match &row.placed {
             Some(placed) => {
                 self.open_highlight(placed, cx);
@@ -880,6 +881,7 @@ impl ReaderView {
                 .child(div().flex_1().min_w_0().child(fit_text(note, 2)))
         });
         let last = index + 1 == count;
+        let id = row.id;
         div()
             .id(("highlight-row", index))
             .debug_selector(move || format!("highlight-row {index}"))
@@ -918,7 +920,7 @@ impl ReaderView {
                 }
                 cx.stop_propagation();
             })
-            .on_click(cx.listener(move |view, _, _, cx| view.show_highlight(index, cx)))
+            .on_click(cx.listener(move |view, _, _, cx| view.show_highlight(&id, cx)))
     }
 
     /// The foot of the tab Highlights (`.hl-foot`): Export, with its menu over it, and Open

@@ -150,6 +150,54 @@ fn a_new_highlight_comes_into_the_open_tab() {
     assert!(vcx.debug_bounds("reader-highlights-export").is_some());
 }
 
+/// The library can hold the place of a highlight in another file of the book. The tab goes to
+/// the place in this file, also if its chapter is not loaded yet.
+#[test]
+fn a_row_shows_the_highlight_where_this_file_has_it() {
+    const PLACED: u32 = 9000;
+    for loaded in [true, false] {
+        let mut cx = TestAppContext::single();
+        let backend = annotated_middlemarch(vec![anchored("tea", 5, 45, HighlightColor::Yellow)]);
+        let placed = PlacedHighlight {
+            id: "tea".into(),
+            start: PLACED,
+            end: PLACED + 40,
+            color: HighlightColor::Yellow,
+            note: None,
+        };
+        let chapter = chapter(PROSE, 40, vec![placed]);
+        let mut book = reader_book("Middlemarch", &chapter, 3);
+        book.chapters.insert(0, "a.xhtml".into());
+        book.chapter_lengths.insert(0, chapter.length);
+        let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+        wait_for_total(&view, vcx);
+        update_reader(&view, vcx, |r, _, cx| r.toggle_highlights(cx));
+        update_reader(&view, vcx, |r, _, cx| {
+            let pages = &mut r.model.pages;
+            if loaded {
+                pages.chapters.insert(1, pages.chapters[&0].clone());
+            } else {
+                pages.chapters.remove(&1);
+                pages.layouts.remove(&1);
+            }
+            r.show_highlight("tea", cx);
+        });
+        let (chapter, page, popover) = read_reader(&view, vcx, |r| {
+            let spread = r.model.place.spread;
+            let layout = r.layout(spread.chapter).expect("the layout");
+            let last = (spread.page + r.model.pages.pages_per_spread()).min(layout.pages.len()) - 1;
+            (
+                spread.chapter,
+                layout.pages[spread.page].start..layout.pages[last].end,
+                r.model.marks.popover.as_ref().map(|p| p.id.clone()),
+            )
+        });
+        assert_eq!(chapter, 1, "loaded: {loaded}");
+        assert!(page.contains(&PLACED), "loaded: {loaded}: {page:?}");
+        assert_eq!(popover.as_deref(), Some("tea"), "loaded: {loaded}");
+    }
+}
+
 /// The arrow keys on the tabs go from tab to tab, also to the third one.
 #[test]
 fn the_arrow_keys_reach_the_tab_highlights() {

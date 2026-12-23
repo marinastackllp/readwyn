@@ -263,6 +263,28 @@ impl ReaderModel {
         true
     }
 
+    pub fn await_highlight(&mut self, chapter: u32, id: String) {
+        if !self.pages.chapters.contains_key(&chapter) {
+            self.place.awaited_highlight = Some((chapter, id));
+        }
+    }
+
+    pub fn place_awaited_highlight(&mut self, index: u32) {
+        let Some((_, id)) = self
+            .place
+            .awaited_highlight
+            .take_if(|(chapter, _)| *chapter == index)
+        else {
+            return;
+        };
+        if self.place.spread.chapter == index
+            && self.place.target.is_some()
+            && let Some(placed) = self.pages.placed_highlight(index, &id)
+        {
+            self.place.target = Some(placed.start);
+        }
+    }
+
     /// The chapter that has the highlight `id`, of the chapters that the reader holds. Most
     /// often it is the chapter of the place. In the view Scroll it can be the next one, and
     /// after a jump the one before.

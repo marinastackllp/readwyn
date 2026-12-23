@@ -337,18 +337,19 @@ impl ReaderModel {
         self.doc.file.is_none() && self.highlight_target().is_some()
     }
 
-    /// The chapter and the offset of `annotation` in the reader: the start of its anchor,
-    /// else its share of its chapter. A highlight that this copy of the book does not have
-    /// has none.
+    /// The chapter and the offset of `annotation` in the reader: its start as its chapter
+    /// places it, before the chapter loads the start of its anchor, else its share of its
+    /// chapter. A highlight that this copy of the book does not have has none.
     fn highlight_place(&self, annotation: &Annotation) -> Option<(u32, u32)> {
         if !annotation.shows_in_book() {
             return None;
         }
         match &annotation.anchor {
-            Some(anchor) => Some((
-                *self.doc.chapter_numbers.get(&anchor.chapter)?,
-                anchor.start,
-            )),
+            Some(anchor) => {
+                let chapter = *self.doc.chapter_numbers.get(&anchor.chapter)?;
+                let placed = self.pages.placed_highlight(chapter, &annotation.id);
+                Some((chapter, placed.map_or(anchor.start, |h| h.start)))
+            }
             None => {
                 let chapter = annotation.chapter_index?;
                 let length = *self.doc.book.chapter_lengths.get(chapter as usize)? as f32;
@@ -406,12 +407,18 @@ impl ReaderModel {
                     &annotation.text,
                     annotation.note.as_deref(),
                 );
-                let placed = annotation.anchor.as_ref().map(|anchor| PlacedHighlight {
-                    id: annotation.id.clone(),
-                    start: anchor.start,
-                    end: anchor.end,
-                    color: annotation.color,
-                    note: annotation.note.clone(),
+                let placed = annotation.anchor.as_ref().map(|anchor| {
+                    let end = self
+                        .pages
+                        .placed_highlight(chapter, &annotation.id)
+                        .map_or(anchor.end, |h| h.end);
+                    PlacedHighlight {
+                        id: annotation.id.clone(),
+                        start: offset,
+                        end,
+                        color: annotation.color,
+                        note: annotation.note.clone(),
+                    }
                 });
                 Some(HighlightRow {
                     id: annotation.id.clone(),
