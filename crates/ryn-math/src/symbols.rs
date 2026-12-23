@@ -148,19 +148,6 @@ pub(crate) fn greek(c: char) -> Option<(Word, bool)> {
     Some((word, capital))
 }
 
-pub(crate) fn double_struck(c: char) -> Option<char> {
-    Some(match c {
-        '\u{2102}' => 'C',
-        '\u{210D}' => 'H',
-        '\u{2115}' => 'N',
-        '\u{2119}' => 'P',
-        '\u{211A}' => 'Q',
-        '\u{211D}' => 'R',
-        '\u{2124}' => 'Z',
-        _ => return None,
-    })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Alphabet {
     Plain,
@@ -178,6 +165,34 @@ pub(crate) struct Variant {
     pub(crate) italic: bool,
 }
 
+/// Unicode has these letters outside the block of the mathematical alphabets, and leaves their
+/// places in the block empty.
+const LETTERLIKE: [(Alphabet, char, char); 23] = [
+    (Alphabet::DoubleStruck, 'C', '\u{2102}'),
+    (Alphabet::DoubleStruck, 'H', '\u{210D}'),
+    (Alphabet::DoubleStruck, 'N', '\u{2115}'),
+    (Alphabet::DoubleStruck, 'P', '\u{2119}'),
+    (Alphabet::DoubleStruck, 'Q', '\u{211A}'),
+    (Alphabet::DoubleStruck, 'R', '\u{211D}'),
+    (Alphabet::DoubleStruck, 'Z', '\u{2124}'),
+    (Alphabet::Script, 'B', '\u{212C}'),
+    (Alphabet::Script, 'E', '\u{2130}'),
+    (Alphabet::Script, 'F', '\u{2131}'),
+    (Alphabet::Script, 'H', '\u{210B}'),
+    (Alphabet::Script, 'I', '\u{2110}'),
+    (Alphabet::Script, 'L', '\u{2112}'),
+    (Alphabet::Script, 'M', '\u{2133}'),
+    (Alphabet::Script, 'R', '\u{211B}'),
+    (Alphabet::Script, 'e', '\u{212F}'),
+    (Alphabet::Script, 'g', '\u{210A}'),
+    (Alphabet::Script, 'o', '\u{2134}'),
+    (Alphabet::Fraktur, 'C', '\u{212D}'),
+    (Alphabet::Fraktur, 'H', '\u{210C}'),
+    (Alphabet::Fraktur, 'I', '\u{2111}'),
+    (Alphabet::Fraktur, 'R', '\u{211C}'),
+    (Alphabet::Fraktur, 'Z', '\u{2128}'),
+];
+
 pub(crate) fn in_alphabet(text: &str, variant: Variant) -> String {
     text.chars()
         .map(|c| alphabet_char(c, variant).unwrap_or(c))
@@ -190,56 +205,81 @@ fn alphabet_char(c: char, variant: Variant) -> Option<char> {
         bold,
         italic,
     } = variant;
-    // Unicode has these letters outside the block of the mathematical alphabets, and leaves their
-    // places in the block empty.
-    let letterlike = match (alphabet, bold, c) {
-        (Alphabet::DoubleStruck, _, 'C') => '\u{2102}',
-        (Alphabet::DoubleStruck, _, 'H') => '\u{210D}',
-        (Alphabet::DoubleStruck, _, 'N') => '\u{2115}',
-        (Alphabet::DoubleStruck, _, 'P') => '\u{2119}',
-        (Alphabet::DoubleStruck, _, 'Q') => '\u{211A}',
-        (Alphabet::DoubleStruck, _, 'R') => '\u{211D}',
-        (Alphabet::DoubleStruck, _, 'Z') => '\u{2124}',
-        (Alphabet::Script, false, 'B') => '\u{212C}',
-        (Alphabet::Script, false, 'E') => '\u{2130}',
-        (Alphabet::Script, false, 'F') => '\u{2131}',
-        (Alphabet::Script, false, 'H') => '\u{210B}',
-        (Alphabet::Script, false, 'I') => '\u{2110}',
-        (Alphabet::Script, false, 'L') => '\u{2112}',
-        (Alphabet::Script, false, 'M') => '\u{2133}',
-        (Alphabet::Script, false, 'R') => '\u{211B}',
-        (Alphabet::Script, false, 'e') => '\u{212F}',
-        (Alphabet::Script, false, 'g') => '\u{210A}',
-        (Alphabet::Script, false, 'o') => '\u{2134}',
-        (Alphabet::Fraktur, false, 'C') => '\u{212D}',
-        (Alphabet::Fraktur, false, 'H') => '\u{210C}',
-        (Alphabet::Fraktur, false, 'I') => '\u{2111}',
-        (Alphabet::Fraktur, false, 'R') => '\u{211C}',
-        (Alphabet::Fraktur, false, 'Z') => '\u{2128}',
-        _ => {
-            let (letters, digits) = match (alphabet, bold, italic) {
-                (Alphabet::Plain, ..) => return None,
-                (Alphabet::DoubleStruck, ..) => (0x1D538, Some(0x1D7D8)),
-                (Alphabet::Script, false, _) => (0x1D49C, None),
-                (Alphabet::Script, true, _) => (0x1D4D0, None),
-                (Alphabet::Fraktur, false, _) => (0x1D504, None),
-                (Alphabet::Fraktur, true, _) => (0x1D56C, None),
-                (Alphabet::SansSerif, false, false) => (0x1D5A0, Some(0x1D7E2)),
-                (Alphabet::SansSerif, true, false) => (0x1D5D4, Some(0x1D7EC)),
-                (Alphabet::SansSerif, false, true) => (0x1D608, None),
-                (Alphabet::SansSerif, true, true) => (0x1D63C, None),
-                (Alphabet::Monospace, ..) => (0x1D670, Some(0x1D7F6)),
-            };
-            let code = match c {
-                'A'..='Z' => letters + (c as u32 - 'A' as u32),
-                'a'..='z' => letters + 26 + (c as u32 - 'a' as u32),
-                '0'..='9' => digits? + (c as u32 - '0' as u32),
-                _ => return None,
-            };
-            return char::from_u32(code);
-        }
+    let letterlike = LETTERLIKE
+        .iter()
+        .filter(|_| !bold || alphabet == Alphabet::DoubleStruck)
+        .find(|(of, plain, _)| *of == alphabet && *plain == c);
+    if let Some((_, _, shown)) = letterlike {
+        return Some(*shown);
+    }
+    let (letters, digits) = match (alphabet, bold, italic) {
+        (Alphabet::Plain, ..) => return None,
+        (Alphabet::DoubleStruck, ..) => (0x1D538, Some(0x1D7D8)),
+        (Alphabet::Script, false, _) => (0x1D49C, None),
+        (Alphabet::Script, true, _) => (0x1D4D0, None),
+        (Alphabet::Fraktur, false, _) => (0x1D504, None),
+        (Alphabet::Fraktur, true, _) => (0x1D56C, None),
+        (Alphabet::SansSerif, false, false) => (0x1D5A0, Some(0x1D7E2)),
+        (Alphabet::SansSerif, true, false) => (0x1D5D4, Some(0x1D7EC)),
+        (Alphabet::SansSerif, false, true) => (0x1D608, None),
+        (Alphabet::SansSerif, true, true) => (0x1D63C, None),
+        (Alphabet::Monospace, ..) => (0x1D670, Some(0x1D7F6)),
     };
-    Some(letterlike)
+    let code = match c {
+        'A'..='Z' => letters + (c as u32 - 'A' as u32),
+        'a'..='z' => letters + 26 + (c as u32 - 'a' as u32),
+        '0'..='9' => digits? + (c as u32 - '0' as u32),
+        _ => return None,
+    };
+    char::from_u32(code)
+}
+
+fn plain(c: char) -> char {
+    const LETTERS: u32 = 0x1D400;
+    const GREEK: u32 = 0x1D6A8;
+    const DIGITS: u32 = 0x1D7CE;
+    if let Some((_, plain, _)) = LETTERLIKE.iter().find(|(_, _, shown)| *shown == c) {
+        return *plain;
+    }
+    let after = |first: char, places: u32| char::from_u32(first as u32 + places).unwrap_or(c);
+    let code = c as u32;
+    match code {
+        0x210E => 'h',
+        0x2145 => 'D',
+        0x2146 => 'd',
+        0x2147 => 'e',
+        0x2148 | 0x1D6A4 => 'i',
+        0x2149 | 0x1D6A5 => 'j',
+        LETTERS..0x1D6A4 => match (code - LETTERS) % 52 {
+            capital @ 0..26 => after('A', capital),
+            small => after('a', small - 26),
+        },
+        GREEK..0x1D7CA => match (code - GREEK) % 58 {
+            17 => '\u{398}',
+            25 => '\u{2207}',
+            capital @ 0..25 => after('\u{391}', capital),
+            small @ 26..51 => after('\u{3B1}', small - 26),
+            51 => '\u{2202}',
+            52 => '\u{3F5}',
+            53 => '\u{3D1}',
+            54 => '\u{3F0}',
+            55 => '\u{3D5}',
+            56 => '\u{3F1}',
+            _ => '\u{3D6}',
+        },
+        DIGITS..0x1D800 => after('0', (code - DIGITS) % 10),
+        _ => c,
+    }
+}
+
+pub(crate) fn plain_text(text: &str) -> String {
+    text.chars().map(plain).collect()
+}
+
+pub(crate) fn double_struck(c: char) -> Option<char> {
+    let capital = matches!(c, '\u{1D538}'..='\u{1D551}' | '\u{2145}')
+        || LETTERLIKE.contains(&(Alphabet::DoubleStruck, plain(c), c));
+    capital.then(|| plain(c))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

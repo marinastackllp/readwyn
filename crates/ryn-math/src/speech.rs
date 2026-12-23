@@ -491,8 +491,9 @@ fn only(nodes: &[Node]) -> Option<&Node> {
 }
 
 fn digits(node: &Node) -> Option<u32> {
-    (node.kind == Kind::Number && node.text.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| node.text.parse().ok())
+    let text = symbols::plain_text(&node.text);
+    (node.kind == Kind::Number && text.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| text.parse().ok())
         .flatten()
 }
 
@@ -560,6 +561,12 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
         large_words(&large, ctx, out);
         return;
     }
+    if !ignorable(node)
+        && let Some(letter) = symbols::single(&node.text).and_then(symbols::double_struck)
+    {
+        double_struck_words(letter, out);
+        return;
+    }
     match node.kind {
         Kind::Math
         | Kind::Row
@@ -581,7 +588,9 @@ fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
         | Kind::NoScript
         | Kind::PreScripts => {}
         Kind::Identifier => identifier_words(node, out),
-        Kind::Number | Kind::Text | Kind::StringLiteral => out.text(&node.text),
+        Kind::Number | Kind::Text | Kind::StringLiteral => {
+            out.text(&symbols::plain_text(&node.text));
+        }
         Kind::Operator => operator_words(&node.text, out),
         Kind::Fraction if is_stack(node) => stack_words(node, Word::OnTopOf, ctx, out),
         Kind::Fraction => fraction_words(node, ctx, out),
@@ -778,8 +787,15 @@ fn fence_words(node: &Node, out: &mut Out) {
     }
 }
 
+fn double_struck_words(capital: char, out: &mut Out) {
+    let letter = capital.to_string();
+    let letter = Word::Capital.fill_of(out.texts, &[(words::LETTER, &letter)]);
+    out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
+}
+
 fn identifier_words(node: &Node, out: &mut Out) {
-    let text = node.text.as_str();
+    let text = symbols::plain_text(&node.text);
+    let text = text.as_str();
     if let Some(word) = names::function(text) {
         out.word(word);
         return;
@@ -789,20 +805,15 @@ fn identifier_words(node: &Node, out: &mut Out) {
         return;
     };
     let texts = out.texts;
-    let capital = |letter: &str| Word::Capital.fill_of(texts, &[(words::LETTER, letter)]);
     if let Some((word, is_capital)) = symbols::greek(c) {
         if is_capital {
             out.fill(Word::Capital, &[(words::LETTER, word.text_of(texts))]);
         } else {
             out.word(word);
         }
-    } else if let Some(letter) = symbols::double_struck(c) {
-        let letter = capital(letter.encode_utf8(&mut [0; 4]));
-        out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
     } else if c.is_ascii_uppercase() {
-        let letter = capital(text);
         if node.attr(names::MATHVARIANT) == Some(names::DOUBLE_STRUCK) {
-            out.fill(Word::DoubleStruck, &[(words::LETTER, &letter)]);
+            double_struck_words(c, out);
         } else {
             out.fill(Word::Capital, &[(words::LETTER, text)]);
         }
@@ -814,6 +825,8 @@ fn identifier_words(node: &Node, out: &mut Out) {
 }
 
 fn operator_words(text: &str, out: &mut Out) {
+    let text = symbols::plain_text(text);
+    let text = text.as_str();
     if let Some(c) = symbols::single(text) {
         match symbols::operator(c) {
             Some(Operator::Word(word)) => out.word(word),

@@ -888,3 +888,48 @@ fn a_negative_item_keeps_its_parentheses() {
         "sine of minus x",
     );
 }
+
+#[test]
+fn a_letter_of_a_mathematical_alphabet_says_its_plain_letter() {
+    check(
+        "<mi>\u{1D400}</mi><mi>\u{1D431}</mi><mo>=</mo><mi>\u{1D41B}</mi>",
+        "capital A x equals b",
+    );
+    for (letter, words) in [
+        ("\u{1D538}", "double-struck capital A"),
+        ("\u{1D53C}", "double-struck capital E"),
+        ("\u{211D}", "double-struck capital R"),
+        ("\u{2145}", "double-struck capital D"),
+        ("\u{1D55C}", "k"),
+        ("\u{2146}", "d"),
+        ("\u{1D44D}", "capital Z"),
+        ("\u{210E}", "h"),
+        ("\u{2112}", "capital L"),
+        ("\u{212F}", "e"),
+        ("\u{211C}", "capital R"),
+        ("\u{1D6A3}", "z"),
+        ("\u{1D6A4}", "i"),
+        ("\u{1D6A5}", "j"),
+        ("\u{1D6C2}", "alpha"),
+        ("\u{1D6B9}", "capital theta"),
+        ("\u{1D6C0}", "capital omega"),
+        ("\u{1D6C1}", "del"),
+        ("\u{1D6DB}", "partial"),
+        ("\u{1D7C9}", "pi"),
+    ] {
+        check(&format!("<mi>{letter}</mi>"), words);
+    }
+    check("<mo>\u{1D6C1}</mo><mi>f</mi>", "del f");
+    check("<mi>\u{1D400}\u{1D401}</mi>", "AB");
+    check("<mtext>\u{1D42F}</mtext>", "v");
+    check("<mtext>\u{211D}</mtext>", "double-struck capital R");
+    check("<mo>\u{1D53C}</mo>", "double-struck capital E");
+    check("<mi>\u{1D53C}\u{1D54F}</mi>", "EX");
+    check("<mtext>x in \u{211D}</mtext>", "x in R");
+    check("<mn>\u{1D7CF}\u{1D7CE}</mn>", "10");
+    check("<msup><mi>x</mi><mn>\u{1D7DA}</mn></msup>", "x squared");
+    check(
+        "<mi>\u{1D41F}</mi><mo>(</mo><mi>\u{1D431}</mi><mo>)</mo>",
+        "f of x",
+    );
+}
