@@ -1013,6 +1013,34 @@ pub(crate) fn progress_to_send(
     Ok((base, remote_id, percent))
 }
 
+/// The service keeps the date read of the last read when a reread ends, so the date read there can
+/// be of a read before the open one.
+///
+/// The time of the last change ends only an open read. A read that starts and ends with the pull
+/// has no day: the next sync would send that time to the service as its date read.
+fn pulled_end(
+    state: &ReadingState,
+    local: &BookState,
+    pulled: &BookState,
+    remote_updated: Option<Timestamp>,
+    zone: &dyn Zone,
+) -> Option<Timestamp> {
+    let open = reading::current_read(state).filter(|r| r.outcome == ReadOutcome::InProgress);
+    let start = open.and_then(|r| r.started);
+    let start_day = start.map(|at| service_day(zone, at));
+    let change =
+        remote_updated.filter(|at| Some(*at) >= start && Some(service_day(zone, *at)) >= start_day);
+    if pulled.status != Some(ReadingStatus::Read) {
+        // The service has no date for an abandoned read.
+        return change;
+    }
+    let date_read = pulled.shown().read_at?;
+    if Some(date_read) > local.read_at && Some(date_read) >= start_day {
+        return pulled.read_at;
+    }
+    change.filter(|_| open.is_some())
+}
+
 pub(crate) fn pull_events(
     book: BookId,
     state: &ReadingState,
@@ -1024,14 +1052,9 @@ pub(crate) fn pull_events(
     let local = service_state(state, zone);
     let mut events = Vec::new();
     let at = remote_updated.unwrap_or(now);
+    let mut finished = None;
     if pulled.status != local.status {
-        // The time of the last change is no date read: the next sync would send it to the service
-        // as one.
-        // The service has no date for an abandoned read: it ends with the change.
-        let finished = match pulled.status {
-            Some(ReadingStatus::Read) => pulled.read_at,
-            _ => remote_updated,
-        };
+        finished = pulled_end(state, &local, pulled, remote_updated, zone);
         let status_at = match pulled.status {
             Some(ReadingStatus::CurrentlyReading) => pulled.started_at,
             _ => finished,
@@ -1047,21 +1070,24 @@ pub(crate) fn pull_events(
             pulled.rating,
             at,
         )?);
-    } else if pulled.status == Some(ReadingStatus::Read)
-        && pulled.read_at.is_some()
-        && pulled.read_at.map(Timestamp::date_string) != local.read_at.map(Timestamp::date_string)
+    }
+    let date_read = pulled.shown().read_at;
+    if pulled.status == Some(ReadingStatus::Read)
+        && date_read.is_some()
+        && date_read != local.read_at
+        && finished != pulled.read_at
     {
         // A last read without a day takes only a day after the date read here: else the old date
         // stays the date read here, and the next sync sends it back.
-        let read = reading::last_finished_read(state)
+        let after = reading::with_reads(state, &events);
+        let read = reading::last_finished_read(&after)
             .filter(|read| {
                 let start = read.started.map(|at| service_day(zone, at));
-                read.finished.is_some()
-                    || (pulled.read_at > local.read_at && pulled.read_at >= start)
+                read.finished.is_none() && date_read > local.read_at && date_read >= start
             })
             .or_else(|| reading::last_dated_read(state))
             .map(|read| (read.number, read.started, read.rating))
-            .or_else(|| reading::next_read_number(state).map(|n| (n, None, state.rating)));
+            .or_else(|| reading::next_read_number(&after).map(|n| (n, None, pulled.rating)));
         if let Some((read, started, rating)) = read {
             events.push(Event::ReadSet {
                 book,

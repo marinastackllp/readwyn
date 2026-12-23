@@ -684,3 +684,44 @@ fn a_reread_that_the_export_finishes_without_a_date_does_not_take_the_day_of_the
         )]
     );
 }
+
+#[test]
+fn a_date_read_before_the_open_read_comes_in_as_a_read_of_its_own() {
+    let opened = Some(Timestamp(MARCH_7.0 + 30 * 86_400_000));
+    let state = ReadingState {
+        status: Some(ReadingStatus::CurrentlyReading),
+        reads: vec![ReadRecord {
+            number: 1,
+            started: opened,
+            finished: None,
+            outcome: ReadOutcome::InProgress,
+            rating: None,
+        }],
+        ..ReadingState::default()
+    };
+    let found = found(
+        &state,
+        BookState {
+            status: Some(ReadingStatus::Read),
+            read_at: Some(MARCH_7),
+            ..BookState::default()
+        },
+    );
+    let events = import_events(
+        &found,
+        &[ServiceField::Status, ServiceField::DateRead],
+        &state,
+        SCHEME,
+        SCHEME,
+        NOW,
+        &Fixed(0),
+    )
+    .unwrap();
+    assert_eq!(
+        read_sets(&events),
+        vec![
+            (opened, None, ReadOutcome::Finished),
+            (None, Some(MARCH_7), ReadOutcome::Finished)
+        ]
+    );
+}

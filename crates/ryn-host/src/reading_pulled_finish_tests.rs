@@ -118,4 +118,12 @@ fn a_rating_after_a_finish_without_a_day_goes_to_that_read() {
         rated(vec![read(1, None, Some(6)), read(2, day, Some(6))]),
         [read(1, None, Some(6)), read(2, day, Some(8))]
     );
+    let reread = |rating| ReadRecord {
+        started: Some(Timestamp(9)),
+        ..read(1, None, Some(rating))
+    };
+    assert_eq!(
+        rated(vec![reread(6), read(2, day, Some(6))]),
+        [reread(8), read(2, day, Some(6))]
+    );
 }
