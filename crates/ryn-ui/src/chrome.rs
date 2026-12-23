@@ -1,10 +1,8 @@
-//! The window chrome of Linux (`docs/platforms/linux.md`, "Windows") and Windows (`docs/platforms/windows.md`,
-//! "Windows"). On macOS the windows hide the title bar, and macOS draws the window
-//! controls. On Linux the system draws no
-//! title bar when it leaves the decorations to the app (`Decorations::Client`, GNOME on
-//! Wayland). The app then draws the controls (minimize, maximize, close) at the right
-//! end of the top bar of each window, moves the window from the empty parts of its top
-//! bars, and resizes it from its edges.
+//! The window chrome of Linux and Windows. On macOS the windows hide the title bar, and
+//! macOS draws the window controls. On Linux the system draws no title bar when it leaves
+//! the decorations to the app (`Decorations::Client`, GNOME on Wayland). The app then draws
+//! the controls (minimize, maximize, close) at the right end of the top bar of each window,
+//! moves the window from the empty parts of its top bars, and resizes it from its edges.
 //!
 //! On Windows the windows hide the title bar too. The app draws the caption buttons of
 //! Windows 11 (46 × 32 px, `.wcap`) in the top-right corner of each window and tags them and

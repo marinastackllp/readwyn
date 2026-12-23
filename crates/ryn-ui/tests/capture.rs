@@ -30,9 +30,8 @@
 //! screen is ready.
 //!
 //! On a Linux build machine without a desktop (for example an Incus container of the build
-//! server), the binary captures a screen under an X server without a screen
-//! (`docs/platforms/linux.md`, "Captures on a build machine without a screen"). `RYN_CAPTURE`
-//! is set only on that machine, so the window opens there, not on the Mac:
+//! server), the binary captures a screen under an X server without a screen.
+//! `RYN_CAPTURE` is set only on that machine, so the window opens there, not on the Mac:
 //!
 //! - Install the packages `xvfb`, `openbox`, `imagemagick`, and `mesa-vulkan-drivers`
 //!   (lavapipe, the Vulkan driver that runs on the CPU).
@@ -406,8 +405,8 @@ impl Request {
 }
 
 /// The window width of each capture screen of the contents panel that shows one case of
-/// the column (`docs/reading/reader.md`, "The pages and the turn buttons"). These screens
-/// have no board: each is a manual look that no text lies under the panel.
+/// the column. These screens have no board: each is a manual look that no text lies under
+/// the panel.
 ///
 /// - `reader-contents-narrow-margins`, 974 px: the column does not fit right of the panel
 ///   and gets narrower beside it.
@@ -811,8 +810,7 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
             window
                 .update(cx, |view, _, cx| {
                     // The card at a set time, with the clock stopped, so that each capture
-                    // draws the same bar and the same words (`docs/reading/stats.md`, "The
-                    // story plays").
+                    // draws the same bar and the same words.
                     view.stop_story_clock();
                     if let Some(story) = view.state.stats.story.as_mut() {
                         use ryn_view::stats::{self as v, StoryCard};

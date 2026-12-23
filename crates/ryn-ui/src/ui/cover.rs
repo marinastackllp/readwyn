@@ -214,8 +214,8 @@ pub fn spine_preview(
 
 /// The wash over a tile that is not available (`.tile.away { opacity: .4 }`): put it last in
 /// the tile. A browser fades the tile as one picture. GPUI fades each layer alone, so the
-/// shadow under a faded cover shows through the cover (`docs/ui/gpui.md`, "Opacity of a
-/// group"). The ground of the page over the whole tile, at the rest of the opacity, gives the
+/// shadow under a faded cover shows through the cover.
+/// The ground of the page over the whole tile, at the rest of the opacity, gives the
 /// colours of the browser. It reaches over the shadow, the rings, and the fill of a picked
 /// tile, and stays inside the gap of the grid. It takes no click.
 pub fn away_wash(t: &Theme) -> Div {
@@ -332,10 +332,10 @@ pub const COVER_RING_OUT: f32 = 4.0;
 ///
 /// CSS rounds a spread shadow with the radius of the box plus the spread, and paints the
 /// first shadow of a list on top. GPUI gives every shadow the radius of its element and
-/// paints the last on top (`docs/ui/gpui.md`, "Stacked shadows"): a list of two spread
-/// shadows drew one 4 px ring of the outer colour over the gap, with square corners
-/// (capture `added`, 2026-12-02). The rings are therefore two borders, each with the
-/// radius of the cover plus its distance from the cover.
+/// paints the last on top: a list of two spread shadows drew one 4 px ring of the outer
+/// colour over the gap, with square corners (capture `added`, 2026-12-02). The rings
+/// are therefore two borders, each with the radius of the cover plus its distance from the
+/// cover.
 pub fn cover_rings(t: &Theme, color: Rgba) -> [Div; 2] {
     let ring = |out: f32, color: Rgba, name: &'static str| {
         div()

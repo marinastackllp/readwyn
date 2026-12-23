@@ -2,8 +2,8 @@
 //! reader apps (OPDS)", the address of the catalogue with its port, the notice of the
 //! network, the reader apps with "Currently reading" and Remove…, and the sheet "Add a
 //! reader app…" (`SettingsReaderApps`, `SettingsReaderAppsOff`, `SettingsReaderAppsServerOff`,
-//! `SettingsReaderAppsThisMac`, `OpdsAdd`, `OpdsAdded`, `OpdsRemove`). `docs/engine/server.md`,
-//! "Reader apps", gives the rules of the catalogue.
+//! `SettingsReaderAppsThisMac`, `OpdsAdd`, `OpdsAdded`, `OpdsRemove`).
+//! `docs/information/server.md`, "Reader apps (OPDS)", says why the catalogue has no HTTPS.
 //!
 //! - The switch is dimmed while Readwyn server is off, and the part then tells the user to
 //!   turn it on.

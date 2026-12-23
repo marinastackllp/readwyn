@@ -117,7 +117,7 @@ impl LibraryWindow {
     /// "Review changes" of the device card of the sidebar: the Sync screen, and the review
     /// of the first direction with changes (`view::direction_to_review`). A button that
     /// names a review and opens only the screen, with the focus still on it, makes a screen
-    /// reader say "Sync" and nothing of the screen (`docs/ui/accessibility.md`, "The robots").
+    /// reader say "Sync" and nothing of the screen.
     /// The focus stays on "Review changes" while the device is read; the sheet takes the
     /// focus as it opens, and gives it back to "Review changes" when Cancel or Escape
     /// closes it. Apply gives it to the direction that says the result
@@ -166,9 +166,8 @@ impl LibraryWindow {
     /// focus to its chosen direction, the first focus handle of the app in it, and gives it
     /// back to that button when it closes. A focus moved at once goes to the handle of a
     /// sheet that is not drawn yet, and the sheet gives the focus back to it: to nothing,
-    /// the window (`docs/ui/accessibility.md`, "The robots"). A sheet that is open keeps the
-    /// focus where it is: on the direction that the arrow keys chose, or on "Keep finished
-    /// books".
+    /// the window. A sheet that is open keeps the focus where it is: on the direction that
+    /// the arrow keys chose, or on "Keep finished books".
     pub(crate) fn open_preview(
         &mut self,
         request: SyncPreviewRequest,
@@ -206,11 +205,11 @@ impl LibraryWindow {
     /// changes just now." A button that takes the focus as the sheet closes says its count
     /// from before the sync, then its new name and the result as changes of the focus, and
     /// the panel of its direction not at all: Orca 46 says no panel among the ancestors of
-    /// a focus whose control before is gone with its sheet (`docs/ui/accessibility.md`, "The
-    /// robots"). "Review changes" of the sidebar would say the count from before the sync;
-    /// "Eject device" would say the long line of the device and no result, and a second
-    /// Return would eject the device. A focus that the app moves out of the sheet to a tab
-    /// stop as it closes stays (`Window::settle_traps` of GPUI).
+    /// a focus whose control before is gone with its sheet. "Review changes" of the
+    /// sidebar would say the count from before the sync; "Eject device" would say the long
+    /// line of the device and no result, and a second Return would eject the device. A focus
+    /// that the app moves out of the sheet to a tab stop as it closes stays
+    /// (`Window::settle_traps` of GPUI).
     pub fn apply_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let library = self.library();
         let Some((request, summary)) = self.state.sync.apply_sync_request(library) else {

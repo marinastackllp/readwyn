@@ -22,7 +22,7 @@ pub(crate) struct Saved {
 }
 
 /// What a screen reader hears before the chooser shows: the folder in which it opens. The
-/// chooser of the system does not say it (`docs/ui/accessibility.md`, "The robots").
+/// chooser of the system does not say it.
 pub(crate) fn chooser_opens(folder: &Path) -> String {
     if folder.as_os_str().is_empty() {
         ryn_text::text!("window-chooser-opens").to_owned()
@@ -36,8 +36,7 @@ pub(crate) fn chooser_opens(folder: &Path) -> String {
 
 /// Asks for the file of `export` in the chooser of the system, which opens in `folder`, then
 /// writes it and runs `done` with the file, or with the message of the error: a fault of the
-/// computer gives its own message (`docs/storage.md`, "Faults of the computer"). A chooser
-/// that the user cancels runs nothing.
+/// computer gives its own message. A chooser that the user cancels runs nothing.
 pub(crate) fn save_export<V: 'static>(
     export: HighlightExport,
     folder: &Path,
@@ -50,7 +49,7 @@ pub(crate) fn save_export<V: 'static>(
             return;
         };
         // A screen reader also hears the folder of the file, so the reader knows what was
-        // written and where (`docs/ui/accessibility.md`, "The robots").
+        // written and where.
         let file = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

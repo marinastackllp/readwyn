@@ -52,7 +52,7 @@ pub(crate) struct ImportSheet {
     /// The sheet takes the keyboard focus once it knows whether "Import into" is a choice:
     /// on the chosen choice of "Import into", else on the name of the new library. A focus
     /// on the name field inside the choice makes Orca say "Import into panel. selected"
-    /// without the choice (`docs/ui/accessibility.md`, "The robots").
+    /// without the choice.
     focus_now: bool,
     /// The choices of "Import into": one tab stop, on the chosen choice. The arrow keys
     /// choose the next or the previous one.
@@ -104,7 +104,7 @@ impl LibraryWindow {
             return;
         }
         self.desk.menu = None;
-        // A name that no library has (`docs/features.md`, row 9).
+        // A name that no library has.
         let proposed = ryn_view::import::free_library_name(
             ImportForm::default_library_name(),
             &self.state.library.libraries,
@@ -324,9 +324,9 @@ impl LibraryWindow {
     }
 
     /// A live status of the window says `words` for a few seconds: the import started, and
-    /// the window shows the library that the books go into (`docs/ui/accessibility.md`, "The
-    /// robots"). The status goes after the pause, so a later import that switches the
-    /// library is a new status, which a screen reader says.
+    /// the window shows the library that the books go into. The status goes after the
+    /// pause, so a later import that switches the library is a new status, which a screen
+    /// reader says.
     fn say_import_library(&mut self, words: &'static str, cx: &mut Context<Self>) {
         self.desk.announcement = Some(words);
         cx.notify();
@@ -439,7 +439,7 @@ impl LibraryWindow {
         let colors = &t.colors;
         // The dialog says its title and its line as its name and its description, and the
         // head is not read again. Otherwise Orca reads the whole sheet as one run when it
-        // opens (`docs/ui/accessibility.md`, "The robots").
+        // opens.
         let head = sheet::head(
             t,
             ryn_text::text!("import-title"),
@@ -468,8 +468,8 @@ impl LibraryWindow {
         // sentences: "What comes over: Book files and covers, …, MOBI and AZW3 converted to
         // EPUB 3. The time shows after you choose the library. You can keep using …". Orca
         // reads the loose texts of a dialog when it opens: as loose texts, the items and
-        // the notice are one run without a pause or a lead-in (`docs/ui/accessibility.md`,
-        // "The robots"). The notice itself is hidden.
+        // the notice are one run without a pause or a lead-in. The notice itself
+        // is hidden.
         let spoken = ryn_text::text!(
             "import-sheet-spoken",
             keeps = ryn_view::import::keeps_spoken(&list),
@@ -662,8 +662,7 @@ impl LibraryWindow {
                 ui::button("import-choose", Kind::Normal)
                     .label(ryn_text::text!("import-choose"))
                     .build(t)
-                    // The folder is no tab stop: the button says it
-                    // (`docs/ui/accessibility.md`, "The robots").
+                    // The folder is no tab stop: the button says it.
                     .a11y(
                         gpui::A11y::labeled(
                             gpui::Role::Button,
@@ -708,9 +707,8 @@ impl LibraryWindow {
             })
         };
         // A screen reader hears the end of the scan: what it found, and in which folder.
-        // The line shows no folder, and nothing else says it (`docs/ui/accessibility.md`, "The
-        // robots"). Each line is a node of its own, so each is spoken as it shows; the text
-        // in it is not spoken again.
+        // The line shows no folder, and nothing else says it. Each line is a node of
+        // its own, so each is spoken as it shows; the text in it is not spoken again.
         let said = if sheet.form.scanning.is_some() {
             Some(ryn_text::text!("import-reading").to_owned())
         } else if let Some(error) = &sheet.form.error {
@@ -723,8 +721,7 @@ impl LibraryWindow {
                     folder = path.as_str()
                 );
                 // A new folder can give the new library another name: the status says it,
-                // so that the name does not change in silence (`docs/ui/accessibility.md`,
-                // "The robots").
+                // so that the name does not change in silence.
                 match &sheet.renamed {
                     Some(name) => ryn_text::text!(
                         "import-scan-renamed-spoken",
@@ -736,8 +733,8 @@ impl LibraryWindow {
             })
         };
         // The line "Reading the library…" is not live: it shows with the sheet, and as a
-        // live line Orca says it before the name of the dialog (`docs/ui/accessibility.md`,
-        // "The robots"). The end of the scan is live, and says what the scan found.
+        // live line Orca says it before the name of the dialog. The end of the
+        // scan is live, and says what the scan found.
         let live = if sheet.form.scanning.is_some() {
             gpui::Live::Off
         } else {
@@ -768,8 +765,7 @@ impl LibraryWindow {
         if !sheet.form.offers_a_choice() {
             // One target, a new library: the row is drawn as the choice of the board, and
             // is a group named "Import into a new library" around the field of the name,
-            // not a radio group of one radio button (`docs/ui/accessibility.md`, "The
-            // robots").
+            // not a radio group of one radio button.
             return div().flex().flex_col().child(
                 option(t, "import-into-new", true)
                     .a11y(gpui::A11y::labeled(
@@ -800,11 +796,9 @@ impl LibraryWindow {
         let choices = sheet.form.libraries.len() + 1;
         // The choices are a radio group "Import into": a screen reader hears each choice
         // and which is on. The group is one tab stop, on the chosen choice, and the arrow
-        // keys choose the next or the previous one (`docs/ui/accessibility.md`, "The rules
-        // that the robots showed"). The row of a new library holds its name field, which
-        // Tab reaches after the row. Each choice says its place in its description: Orca 46
-        // says the place of a radio button only on Where Am I (`docs/ui/accessibility.md`,
-        // "The known speech of Orca").
+        // keys choose the next or the previous one. The row of a new library holds
+        // its name field, which Tab reaches after the row. Each choice says its place in its
+        // description: Orca 46 says the place of a radio button only on Where Am I.
         let place = |index: usize| {
             ryn_text::text!("import-into-place-spoken", index = index, count = choices)
         };
@@ -903,7 +897,7 @@ impl LibraryWindow {
                     )
                     .child(
                         // The rest of the row: a width from its text alone can stay at
-                        // the width of one letter (docs/ui/gpui.md, "Known traps of GPUI").
+                        // the width of one letter.
                         div()
                             .flex()
                             .flex_col()

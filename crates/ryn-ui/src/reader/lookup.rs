@@ -695,8 +695,7 @@ impl ReaderView {
                     meter.into_any_element()
                 };
                 // The text takes the room after the bar and wraps there: a text in a flex
-                // row does not shrink below its one line (`docs/ui/gpui.md`, "Text in a
-                // flex row").
+                // row does not shrink below its one line.
                 ui::sm(t)
                     .flex()
                     .items_center()

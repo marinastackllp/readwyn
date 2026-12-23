@@ -218,8 +218,8 @@ impl Library3dView {
     }
 
     /// Asks the backend for the cover of the moved book on a background thread, once,
-    /// unless the renderer has its image (`docs/library/3d.md`, "Real covers and
-    /// spines"). Until the image comes, the book shows the plain cover.
+    /// unless the renderer has its image. Until the image comes, the book shows the plain
+    /// cover.
     pub(super) fn ask_covers(&mut self, cx: &mut Context<Self>) {
         let (Some(slot), Some(library)) = (self.moved_slot(), &self.library) else {
             return;
@@ -320,8 +320,7 @@ impl Library3dView {
 
     /// The main button of the panel ("Read", "Continue reading", "Read privately", or
     /// "Open"): the panel hides, the user carries the book to the nearest place to read,
-    /// lays it down, and opens it; then the reader (or the other app) opens
-    /// (`docs/library/3d.md`, "Reading at a table").
+    /// lays it down, and opens it; then the reader (or the other app) opens.
     pub fn read(&mut self, cx: &mut Context<Self>) {
         let Some(panel) = self.panel() else { return };
         let (Some(library), Some(slot), Some(from)) =

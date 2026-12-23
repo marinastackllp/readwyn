@@ -1,6 +1,6 @@
-//! The fonts of the scripts in the text system (`docs/ui/components.md`, "The fonts of the
-//! scripts"). The faces of the UI have Latin letters only. A letter of another script
-//! draws with the fallbacks of its family: the font of the script that the app uses
+//! The fonts of the scripts in the text system. The faces of the UI have Latin
+//! letters only. A letter of another script draws with the fallbacks of its family: the
+//! font of the script that the app uses
 //! (`ryn_view::languages::LanguagesState::font_in_use`), the script of the language of the
 //! app first, and last the small fonts of the names of the languages, which the app embeds.
 //!

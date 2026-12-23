@@ -446,7 +446,7 @@ fn build(c: Colors, shadow: Shadows, dark: bool, accent: Accent) -> Theme {
     }
 }
 
-/// `theme` with Stronger contrast (`docs/ui/accessibility.md`): the lines, the edges of the
+/// `theme` with Stronger contrast: the lines, the edges of the
 /// controls, the icons, the secondary text, and the scrim in the colours of the section
 /// `contrast` of `design/quire/tokens.json` (`.light.strong` and `.dark.strong` of
 /// `quire.css`). The secondary text is almost as dark as the main text (`ink-2` 13:1 or

@@ -181,7 +181,7 @@ impl LibraryWindow {
         // The rows of each chapter are a list of their own, under the title of the chapter:
         // Orca counts the place of a row from the nodes of its parent. If the rows share
         // their parent with the chips, the buttons, and the chapter titles, the only
-        // highlight is "34 of 34" (`docs/ui/accessibility.md`, "The robots").
+        // highlight is "34 of 34".
         let mut chapters: Vec<ChapterRows<'_>> = Vec::new();
         for placed in sections.placed {
             let index = placed.index;
@@ -352,8 +352,7 @@ impl LibraryWindow {
 
     /// The key of a context menu (Menu, Shift-F10) on a highlight. On the row, the focus
     /// goes to the first action of the highlight; in an action, the key does nothing. The
-    /// key does not open the menu of the book, which has no action of the highlight
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// key does not open the menu of the book, which has no action of the highlight.
     fn highlight_menu_key(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.highlight_row_focused(index, window) {
             window.focus_next();
@@ -1200,8 +1199,7 @@ fn context_card(t: &Theme, item: &DialogItem, context: &ContextView) -> Div {
         .line_height(px(26.))
         .text_color(c(colors.ink_2))
         // Each paragraph is a block that fills the card: a multi-line `TextInput` as a flex
-        // item can get no width and wrap at each letter (`docs/ui/gpui.md`, "Text in a flex
-        // row").
+        // item can get no width and wrap at each letter.
         .child(
             div()
                 .debug_selector(|| "highlight-context-lead".into())

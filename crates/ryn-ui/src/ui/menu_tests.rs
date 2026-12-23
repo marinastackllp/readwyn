@@ -13,7 +13,7 @@ fn the_second_line_of_an_item_is_paler_than_its_first() {
     }
 }
 
-// The submenus that open on a rest of the pointer (`docs/ui/components.md`, "ui::menu").
+// The submenus that open on a rest of the pointer.
 
 fn pt(x: f32, y: f32) -> Point<Pixels> {
     gpui::point(px(x), px(y))

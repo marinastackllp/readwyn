@@ -181,10 +181,9 @@ impl Shadow {
 }
 
 /// The box shadows of GPUI for `list`. CSS draws a blur radius `b` as a Gaussian with a
-/// standard deviation of `b / 2`; GPUI takes its blur radius as the standard deviation
-/// (`docs/ui/gpui.md`, "Blur of a shadow"). The radius of GPUI is half the radius of the
-/// board, or the shadow spreads twice as far: a wide halo round a toast or a menu
-/// (`a_shadow_blurs_as_the_css_of_the_board`).
+/// standard deviation of `b / 2`; GPUI takes its blur radius as the standard deviation.
+/// The radius of GPUI is half the radius of the board, or the shadow spreads twice as far:
+/// a wide halo round a toast or a menu (`a_shadow_blurs_as_the_css_of_the_board`).
 pub fn shadows(list: &[Shadow]) -> Vec<BoxShadow> {
     list.iter()
         .map(|s| BoxShadow {

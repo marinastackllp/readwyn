@@ -2,7 +2,8 @@
 //! icon), "Show libraries from" (this Mac, or another device by address and pairing code),
 //! the paired devices and their requests, the reader apps; on another device, "Your
 //! access" and the books kept offline. "Pair a device…" opens the pairing code in a sheet.
-//! `docs/engine/server.md` gives the rules.
+//! `docs/information/server.md`, "Words in the UI", says when a text here says "server" and
+//! when "device".
 
 use ryn_api::{LinkState, PairedMac};
 use ryn_view::settings::devices as actions;
@@ -522,8 +523,8 @@ impl SettingsWindow {
                     .text_color(c(t.colors.positive))
                     .child(icon(Icon::Check, 12., c(t.colors.positive)))
                     // The line wraps in the column: a text in a flex row does not shrink
-                    // below its one line (`docs/ui/gpui.md`, "Text in a flex row"), and a
-                    // translation or a long name of a device can be wider than the column.
+                    // below its one line, and a translation or a long name of a device
+                    // can be wider than the column.
                     .child(
                         div()
                             .flex_1()

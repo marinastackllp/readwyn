@@ -1,6 +1,5 @@
 //! The links of the pages from the keyboard: each link of the pages that show is a tab
-//! stop, in reading order, and Return follows it as a click does
-//! (`docs/ui/accessibility.md`, "Links and footnotes"). The links come from
+//! stop, in reading order, and Return follows it as a click does. The links come from
 //! `ryn_view::reader::links`.
 //!
 //! The Tab order of the reader is the controls of the top bar, then the page (the document

@@ -166,8 +166,7 @@ impl Element for TextElement {
             }
         });
         // A screen reader reads the text of the field through a run of text, with the caret
-        // and the selection (`docs/ui/accessibility.md`, "The robots"). The placeholder is not
-        // text of the field.
+        // and the selection. The placeholder is not text of the field.
         let input = self.input.read(cx);
         if window.a11y_collecting() && !input.content.is_empty() {
             let text = display_text(&input.content);

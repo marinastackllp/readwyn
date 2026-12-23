@@ -309,7 +309,7 @@ impl LibraryWindow {
 
     /// A row of a top list: the library shows the books of the author, the genre, or the
     /// series. The books take the focus, and the line of the filter says how many show: the
-    /// row that had the focus goes with Stats (`docs/ui/accessibility.md`, "The robots").
+    /// row that had the focus goes with Stats.
     fn open_stats_filter(&mut self, kind: FacetKind, value: String, cx: &mut Context<Self>) {
         self.nav(|s| s.library_with(kind, &value));
         if self.state.screen == Screen::Library {
@@ -413,7 +413,7 @@ impl LibraryWindow {
 
     /// The toolbar (`.tb.line`): "Stats", the range, and the scope. The range and the scope
     /// are one tab stop each: the arrow keys choose the tab after or before at once and
-    /// take the focus with them (`docs/ui/accessibility.md`, "The robots").
+    /// take the focus with them.
     fn render_stats_toolbar(
         &mut self,
         t: &Theme,
@@ -615,7 +615,7 @@ impl LibraryWindow {
         // An arrow that the period turned off has no click and is no tab stop. If it had
         // the focus (Next to the current year), the focus goes to the other arrow, else to
         // the period tabs. Otherwise Orca says "Readwyn frame", and Tab starts again at the
-        // rail (`docs/ui/accessibility.md`, "The robots").
+        // rail.
         let fallback = |other: bool, handle: &FocusHandle| {
             if other {
                 handle.clone()
@@ -1013,7 +1013,7 @@ impl LibraryWindow {
 
     /// The three top lists (`.three`). Each list is a group with its title as its name, and
     /// one tab stop: the Up and Down arrow keys move from row to row, and Tab does not go
-    /// through every row of the three lists (`docs/ui/accessibility.md`, "The robots").
+    /// through every row of the three lists.
     fn render_tops(
         &self,
         t: &Theme,
@@ -1155,8 +1155,8 @@ impl LibraryWindow {
                     .items_center()
                     .gap_x(px(10.))
                     .child(
-                        // `fit_text` ends a long name with "…" (`docs/ui/gpui.md`,
-                        // "Truncation"); the tooltip gives the whole name.
+                        // `fit_text` ends a long name with "…"; the tooltip gives the
+                        // whole name.
                         div()
                             .debug_selector(move || format!("stats-top-name {}-{}", id.0, id.1))
                             .a11y_hidden()

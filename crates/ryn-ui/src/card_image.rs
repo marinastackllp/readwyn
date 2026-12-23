@@ -3,8 +3,7 @@
 //! (`crate::book::review_image`). A card paints at twice its size on the canvas of the
 //! page pictures (`crate::reader::snapshot::Canvas`): Core Graphics and Core Text on
 //! macOS, tiny-skia and cosmic-text with the bundled faces on Linux and Windows, the
-//! engines that GPUI draws text with on each system (`docs/reading/stats.md`, "The
-//! image").
+//! engines that GPUI draws text with on each system.
 
 use std::path::Path;
 
@@ -369,7 +368,7 @@ fn straight_rgba(mut bytes: Vec<u8>) -> Vec<u8> {
 }
 
 /// The PNG of a card, for the clipboard and for [`save`]. `None` if it was not made: the
-/// words of the error go to the log (`docs/ui/text.md`, "Messages of failure").
+/// words of the error go to the log.
 pub fn png(card: &image::RgbaImage) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     match card.write_to(

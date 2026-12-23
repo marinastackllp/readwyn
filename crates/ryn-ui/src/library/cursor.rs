@@ -1,4 +1,4 @@
-//! The keyboard cursor of the grid and the list (`docs/ui/accessibility.md`, "The keyboard"). Tab
+//! The keyboard cursor of the grid and the list. Tab
 //! reaches the books as one stop. The arrow keys, Home, End, Page Up, and Page Down move the
 //! cursor, Return or Space opens the book under it, and the key of the menu of a book (⌃Return,
 //! Shift-F10, Menu) opens its "More actions" over the library, at the tile or the row, without the
@@ -71,7 +71,7 @@ impl LibraryWindow {
         self.desk.book_cursor = Some(order[next]);
         self.desk.cursor_shown = Some(order[next]);
         // On a long list, End must not put the view past its end: the line of the cursor
-        // would not be drawn (`docs/ui/accessibility.md`, "The robots").
+        // would not be drawn.
         self.reveal_books_line(next / columns);
         window.set_focus_visible(true);
         cx.notify();
@@ -82,8 +82,7 @@ impl LibraryWindow {
     /// the menu that a right click opens at the pointer (`crate::library::book_menu`). A
     /// series tile opens the page of its book with the menu. With two or more books
     /// selected, the actions of the selection take the focus: the menu of one book says
-    /// nothing of the selection, and it ends the selection (`docs/ui/accessibility.md`, "The
-    /// robots").
+    /// nothing of the selection, and it ends the selection.
     pub(crate) fn book_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.state.screen {
             Screen::Library if self.focus.books.is_focused(window) => {
@@ -108,7 +107,7 @@ impl LibraryWindow {
                 self.open_book_menu_over_library(book, cx);
             }
             // The chosen result of the search, if it is a book: otherwise the key does
-            // nothing in the search field (`docs/ui/accessibility.md`, "The robots").
+            // nothing in the search field.
             Screen::Library
                 if self.state.library.extras.search_open
                     && self.state.library.chosen_search_book().is_some()
@@ -118,7 +117,7 @@ impl LibraryWindow {
                 self.hold_more_menu(cx);
             }
             // Only in the body of the page: a button of the sidebar does not open the menu
-            // of the book (`docs/ui/accessibility.md`, "The robots").
+            // of the book.
             Screen::Book if self.book.page_focus.contains_focused(window, cx) => {
                 self.book.more_sub.close();
                 self.book.in_place = None;
@@ -132,7 +131,7 @@ impl LibraryWindow {
     /// first action of the page has the focus, and the library shows again when the menu
     /// closes ([`Held`]). Escape then gives the focus back to that action. A menu that
     /// opened at once gave the focus back to the book of the library, which the page does
-    /// not show, and the focus fell to the window (`docs/ui/accessibility.md`, "The robots").
+    /// not show, and the focus fell to the window.
     fn hold_more_menu(&mut self, cx: &mut Context<Self>) {
         if self.state.screen == Screen::Book {
             self.book.after_focus = Some(AfterFocus::MoreMenu);

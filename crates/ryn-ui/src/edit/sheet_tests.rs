@@ -16,8 +16,8 @@ fn the_section_menu_opens_under_its_choice_unless_there_is_more_room_over_it() {
 
 /// The ring of a new cover and of a new spine (`EditDetailsFetched.dc.html`,
 /// `EditDetailsSpine.dc.html`): `0 0 0 2px var(--panel), 0 0 0 4px var(--accent)`. CSS
-/// paints the first shadow on top, GPUI the last one (`docs/ui/gpui.md`, "Stacked
-/// shadows"): the accent comes first, and the gap in `panel` covers its inner 2 px.
+/// paints the first shadow on top, GPUI the last one: the accent comes first,
+/// and the gap in `panel` covers its inner 2 px.
 #[test]
 fn the_ring_of_a_new_cover_shows_the_gap_over_the_accent() {
     let colors = &Theme::default_theme().colors;

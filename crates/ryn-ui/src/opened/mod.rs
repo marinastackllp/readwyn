@@ -1,6 +1,6 @@
-//! A book file from the desktop (`docs/reading/reader.md`, "A book file from the desktop"): what
-//! the window does with a file that the system gave it, and the add of a file that the
-//! reader shows. The backend decides which library has the file.
+//! A book file from the desktop: what the window does with a file that the system gave it,
+//! and the add of a file that the reader shows. The backend decides which library has the
+//! file.
 
 use std::path::PathBuf;
 

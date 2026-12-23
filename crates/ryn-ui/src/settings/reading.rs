@@ -441,10 +441,9 @@ impl SettingsWindow {
     }
 
     /// The page colour (`SettingsReading.dc.html`): the five page colours of the reader
-    /// (`docs/reading/reader.md`, "Page colours") as a radio group. As in the choice of Larger
-    /// text, Tab reaches only the chosen colour, the arrow keys choose the colour after or
-    /// before at once, the focus goes with the chosen colour, and each colour says its
-    /// place first.
+    /// as a radio group. As in the choice of Larger text, Tab reaches only the chosen
+    /// colour, the arrow keys choose the colour after or before at once, the focus goes
+    /// with the chosen colour, and each colour says its place first.
     fn page_colour_choice(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let now = self.state.reader.page_theme;
         let count = PageTheme::ALL.len();
@@ -610,8 +609,7 @@ impl SettingsWindow {
             }))
             .relative()
             .flex_1()
-            // 24 px: the least click target (`docs/ui/accessibility.md`); the margins keep
-            // the 18 px of the design.
+            // 24 px: the least click target; the margins keep the 18 px of the design.
             .h(px(24.))
             .my(px(-3.))
             .flex()

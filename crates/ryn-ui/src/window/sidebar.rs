@@ -80,7 +80,7 @@ impl LibraryWindow {
         // In the season of year in review, the row of the year stands at the bottom of the
         // sidebar, over the device card (the owner, 2026-12-07).
         let mut year_row = None;
-        // Stats are reading data: a Guest device does not see them (`docs/reading/stats.md`).
+        // Stats are reading data: a Guest device does not see them.
         if self.state.shows_stats() {
             if let Some(card) = self.state.stats.season_card() {
                 let year = card.year;
@@ -143,8 +143,7 @@ impl LibraryWindow {
                     .track_focus(&self.focus.nav_sync)
                     .when(needs_access, |d| d.child(request_dot(t)))
                     // The Sync screen takes the focus as it opens, so that a screen reader
-                    // says it. If the focus stayed on the item, Orca would say nothing
-                    // (`docs/ui/accessibility.md`, "The robots").
+                    // says it. If the focus stayed on the item, Orca would say nothing.
                     .on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             this.go(Screen::Sync, cx);
@@ -467,7 +466,7 @@ impl LibraryWindow {
                 .full_width()
                 .build(t)
                 // The card can hold one e-reader of several: the button says
-                // which (`docs/ui/accessibility.md`, "The robots").
+                // which.
                 .a11y(
                     gpui::A11y::labeled(gpui::Role::Button, label).description(ryn_text::text!(
                         "window-device-spoken",
@@ -775,8 +774,7 @@ fn year_review_row(t: &Theme, card: &ReviewTeaser) -> Stateful<Div> {
                 .flex_1()
                 .min_w_0()
                 .line_height(px(17.))
-                // A translation of the title and of the line can take a second line
-                // (`docs/ui/gpui.md`, "Truncation").
+                // A translation of the title and of the line can take a second line.
                 .child(
                     div()
                         .min_w_0()
@@ -1287,7 +1285,7 @@ enum Place {
 }
 
 /// The name of a place for a screen reader, with what its count counts: "Library, 21
-/// books", not "Library 21" (`docs/ui/accessibility.md`, "The robots").
+/// books", not "Library 21".
 fn place_spoken(place: Place, count: Option<u64>) -> String {
     match (place, count) {
         (Place::Library, Some(n)) => {
@@ -1321,7 +1319,7 @@ fn place_spoken(place: Place, count: Option<u64>) -> String {
 
 /// The node of a place of the sidebar and of the rail: a button with its spoken name,
 /// selected while its screen shows. The Notebook says what it holds: its name and its count
-/// of highlights do not say that My Words is in it (`docs/ui/accessibility.md`, "The robots").
+/// of highlights do not say that My Words is in it.
 fn place_a11y(place: Place, count: Option<u64>, on: bool) -> gpui::A11y {
     let a11y = gpui::A11y::labeled(gpui::Role::Button, place_spoken(place, count)).selected(on);
     match place {
@@ -1332,8 +1330,7 @@ fn place_a11y(place: Place, count: Option<u64>, on: bool) -> gpui::A11y {
 
 /// The node of the Notebook in the sidebar and in the rail: its name counts the highlights
 /// and My Words, "Notebook, 0 highlights, 2 words", so that the way from the library counts
-/// My Words (`docs/ui/accessibility.md`, "The robots"). The drawn count stays the count of the
-/// highlights.
+/// My Words. The drawn count stays the count of the highlights.
 fn notebook_a11y(highlights: Option<u64>, words: Option<u64>, on: bool) -> gpui::A11y {
     let a11y = place_a11y(Place::Notebook, highlights, on);
     match (highlights, words) {
@@ -1352,8 +1349,8 @@ impl LibraryWindow {
     /// control takes the focus, so that a screen reader says the screen. If the focus
     /// stayed on the item of the sidebar, Orca would say nothing of the screen, keep the
     /// flat review of the screen before, and Tab would go through the rest of the sidebar
-    /// first (`docs/ui/accessibility.md`, "The robots"). The Notebook gives the focus to its
-    /// views, Stats to its range, and Sync to "Eject device" (`Self::focus_sync_screen`).
+    /// first. The Notebook gives the focus to its views, Stats to its range, and Sync to
+    /// "Eject device" (`Self::focus_sync_screen`).
     pub fn open_place(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
         self.go(screen, cx);
         if self.state.screen != screen {
@@ -1383,7 +1380,7 @@ impl LibraryWindow {
 
     /// The node of Sync in the sidebar and in the rail. While an e-reader is connected, its
     /// description names the device and what the page holds: "Sync" alone does not say that
-    /// Eject device is there (`docs/ui/accessibility.md`, "The robots").
+    /// Eject device is there.
     fn sync_a11y(&self, on: bool) -> gpui::A11y {
         let a11y = place_a11y(Place::Sync, None, on);
         let sync = &self.state.sync;
@@ -1535,8 +1532,7 @@ impl LibraryWindow {
                     .a11y(self.sync_a11y(current == Screen::Sync))
                     .when(needs_access, |d| d.child(rail_dot(t)))
                     // The Sync screen takes the focus as it opens, so that a screen reader
-                    // says it. If the focus stayed on the item, Orca would say nothing
-                    // (`docs/ui/accessibility.md`, "The robots").
+                    // says it. If the focus stayed on the item, Orca would say nothing.
                     .on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             this.go(Screen::Sync, cx);

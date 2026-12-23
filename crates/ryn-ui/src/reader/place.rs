@@ -219,8 +219,7 @@ impl ReaderView {
     /// A turn with → or ← on Linux (`NextPageByArrow`, `PreviousPageByArrow`): the caret of
     /// the screen reader stays where it is. Orca says one character for a caret move after
     /// these keys, so a moved caret gives a stray letter after each turn. The owner decided
-    /// this on 2026-12-02 (`docs/ui/accessibility.md`, "Continuous reading"). The caret keys
-    /// then go on from the start of the new spread.
+    /// this on 2026-12-02. The caret keys then go on from the start of the new spread.
     pub fn arrow_turn(&mut self, direction: Direction, cx: &mut Context<Self>) {
         self.start_turn(direction, !super::bars::FOCUS_SAYS_ITS_DESCRIPTION, cx);
     }
@@ -444,11 +443,10 @@ impl ReaderView {
 
     /// Opens the footnote popover, follows a link inside the book, or has the system open
     /// the address of a link that leaves the book. A link inside the book keeps the place
-    /// before it, as a search does: the footer offers "Back to p. 196" (`docs/reading/reader.md`,
-    /// "Links and footnotes"). The system opens an address: the browser for `http:` and
-    /// `https:`, the mail app for `mailto:`. Nothing asks before: a book is a file that the
-    /// user chose, and the footer shows the address before the click
-    /// (`ReaderModel::footer_end_text`).
+    /// before it, as a search does: the footer offers "Back to p. 196". The system opens
+    /// an address: the browser for `http:` and `https:`, the mail app for `mailto:`.
+    /// Nothing asks before: a book is a file that the user chose, and the footer shows
+    /// the address before the click (`ReaderModel::footer_end_text`).
     pub fn follow_link(&mut self, link: &ryn_api::LinkTarget, cx: &mut Context<Self>) {
         match LinkAction::of(link) {
             LinkAction::Footnote => self.open_footnote(link, String::new(), None, cx),

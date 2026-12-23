@@ -1,6 +1,6 @@
-//! The sample comics of the capture screens `comic-*` (`docs/reading/comics.md`): the comics of
-//! `corpus/comics/` of the private files, with their page images in `/tmp/comic-pages` in the guest
-//! (`tools/readwyn-vm capture` copies them from `RYN_COMIC_PAGES`).
+//! The sample comics of the capture screens `comic-*`: the comics of `corpus/comics/` of the
+//! private files, with their page images in `/tmp/comic-pages` in the guest (`tools/readwyn-vm
+//! capture` copies them from `RYN_COMIC_PAGES`).
 
 use std::path::PathBuf;
 

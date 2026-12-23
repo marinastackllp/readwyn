@@ -1,5 +1,5 @@
 //! The bookmarks of the page reader (`ComicReaderBookmarks`): the marks of the spread, the
-//! ribbon, ⌘D, and the list in a panel over the pages (`docs/reading/reader.md`, "Comics").
+//! ribbon, ⌘D, and the list in a panel over the pages.
 //!
 //! - The bookmark button is the last control of the top bar, as in a book. ⌘D does what the
 //!   button does, with the same tooltips. The button is filled while a page of the spread

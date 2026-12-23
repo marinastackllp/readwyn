@@ -121,8 +121,7 @@ pub struct LibraryDesk {
     pub(crate) announcement: Option<&'static str>,
     /// The pause after a letter of the search: while it runs, the status of the results
     /// says nothing (`LibraryWindow::search_typed`). Otherwise the status says a result
-    /// after each letter, and the results of the letters before in the middle of the typing
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// after each letter, and the results of the letters before in the middle of the typing.
     pub(crate) search_pause: Option<Task<()>>,
     /// Stats opened from the sidebar: its first control, the range tabs, takes the focus
     /// at the next render of Stats, which holds their focus handle
@@ -192,7 +191,7 @@ pub struct LibraryDesk {
     /// its label when the field has no room for its placeholder (`crate::library::toolbar`).
     pub(crate) search_room: crate::library::toolbar::SearchRooms,
     /// The changes of the held toasts, oldest first, by the id of
-    /// `ryn_view::toasts::HeldToast` (`docs/ui/components.md`, "The toast stack").
+    /// `ryn_view::toasts::HeldToast`.
     pub(crate) held: Vec<HeldEntry>,
 }
 
@@ -252,7 +251,7 @@ impl WindowInputs {
     /// Makes the input fields of the window.
     pub(crate) fn new(cx: &mut Context<LibraryWindow>) -> WindowInputs {
         // The window opens on the search, and the search says that F1 says the keys of the
-        // window (`docs/ui/accessibility.md`, "The robots").
+        // window.
         let search = cx.new(|cx| {
             TextInput::new(ryn_text::text!("window-search-placeholder"), cx)
                 .bare()
@@ -345,8 +344,7 @@ pub(crate) struct WindowFocus {
     /// Grid and List: one tab stop, on the chosen layout.
     pub(crate) layout_tabs: FocusHandle,
     /// The first control of the Filter panel: "New smart shelf", else the first shelf. The
-    /// panel opens on its shelves, not on "Find a tag" (`docs/ui/accessibility.md`, "The
-    /// robots").
+    /// panel opens on its shelves, not on "Find a tag".
     pub(crate) filter_first: FocusHandle,
     /// The alert of a quit while an import from calibre runs (`crate::window::quit`).
     pub(crate) quit_alert: FocusHandle,

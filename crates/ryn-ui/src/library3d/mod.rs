@@ -1,5 +1,5 @@
-//! The 3D library (`docs/library/3d.md`): the user walks through the books of the
-//! current library, takes a book out, and opens it.
+//! The 3D library: the user walks through the books of the current library, takes a book
+//! out, and opens it.
 //!
 //! The view fills the window: the sidebar hides, and the window controls stay in their place
 //! ([`BAR_LEFT`]). It loads the books and builds the scene on a background
@@ -75,8 +75,7 @@ static NO_SCENE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 /// Makes the 3D library draw no scene in this process, and so never fail on the GPU. The
 /// headless layout tests call it before they open a window: the parts over the scene then
-/// show the same on a computer with a GPU and without one (`docs/library/3d.md`, "When
-/// the 3D library cannot open").
+/// show the same on a computer with a GPU and without one.
 pub fn draw_no_scene() {
     NO_SCENE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
@@ -148,8 +147,8 @@ struct TakeOut {
     from: Option<ReadFrame>,
 }
 
-/// "Read" on the panel of a book (`docs/library/3d.md`, "Reading at a table"): the walk to
-/// a table, the book laid down and opened, then the reader.
+/// "Read" on the panel of a book: the walk to a table, the book laid down and opened,
+/// then the reader.
 struct Reading {
     plan: ReadPlan,
     time: f64,
@@ -160,8 +159,8 @@ struct Reading {
     relock: bool,
 }
 
-/// "‹ Back" from the reader after a read (`docs/library/3d.md`, "Reading at a table"): the
-/// read in reverse, to the place of the click with the book on its shelf.
+/// "‹ Back" from the reader after a read: the read in reverse, to the place of the
+/// click with the book on its shelf.
 struct Returning {
     plan: ReturnPlan,
     time: f64,
@@ -372,8 +371,7 @@ impl Library3dView {
             move |backend| {
                 let visited = ryn_view::library3d::actions::load(backend, &library)?;
                 let library = Library3d::new(visited.books, visited.visit.tier);
-                // The downloaded materials if the tier has every file, else plain materials
-                // (`docs/library/3d.md`, "Assets").
+                // The downloaded materials if the tier has every file, else plain materials.
                 let materials = ryn_view::library3d::actions::materials(backend, library.tier).ok();
                 ryn_scene3d::assets::use_folder(
                     materials
@@ -481,8 +479,8 @@ impl Render for Library3dView {
         {
             self.finish_read(cx);
         }
-        // A scene where nothing moves draws no new frame (`docs/library/3d.md`, "The
-        // frames"). The keys, the mouse, and the work of the renderer ask for the next one.
+        // A scene where nothing moves draws no new frame. The keys, the mouse, and the
+        // work of the renderer ask for the next one.
         if self.library.is_some()
             && self.screen.failed.is_none()
             && self.motion().draws_next_frame()

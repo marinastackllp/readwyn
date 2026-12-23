@@ -145,7 +145,7 @@ pub(crate) struct EditSheet {
     more_focus: FocusHandle,
     /// What a screen reader heard last from the sheet, and its count: a change that no
     /// focus says (a name that went into a list or out of it, a new cover, the end of a
-    /// fetch). Each text is a live node of its own (`docs/ui/accessibility.md`, "The robots").
+    /// fetch). Each text is a live node of its own.
     said: Option<(usize, String)>,
     /// The button of the name that the user removed last, while it stays in the tree.
     leaving: Option<Leaving>,
@@ -252,8 +252,8 @@ fn cover_preview(image: &CoverImage) -> Arc<gpui::Image> {
 
 /// The ring of a new cover and of a new spine: `0 0 0 2px var(--panel), 0 0 0 4px
 /// var(--accent)` (`EditDetailsFetched.dc.html`, `EditDetailsSpine.dc.html`). GPUI paints
-/// a later shadow over an earlier one, CSS the other way round (`docs/ui/gpui.md`, "Stacked
-/// shadows"): the accent ring first, then the 2 px gap in `panel` over it.
+/// a later shadow over an earlier one, CSS the other way round: the accent ring first, then
+/// the 2 px gap in `panel` over it.
 fn new_image_ring(colors: &theme::Colors) -> Vec<gpui::BoxShadow> {
     theme::shadows(&[
         theme::Shadow::new(0., 0., 0., 4., colors.accent),
@@ -370,12 +370,12 @@ impl LibraryWindow {
     }
 
     /// ⌘E in the reader: the reader closes, and the page of its book shows with the sheet
-    /// open. The Voices dialog of the reader sends the reader to Edit details
-    /// (`docs/ui/accessibility.md`, "The robots"). The sheet opens once the first action of
-    /// the page has the focus, so that the focus goes back to the page when the sheet
-    /// closes. The page says that the reader closed: otherwise the focus comes back to the
-    /// page after the sheet, and nothing says that the reader closed or that listening
-    /// stopped. Without the Admin level nothing happens: the sheet needs it.
+    /// open. The Voices dialog of the reader sends the reader to Edit details. The sheet
+    /// opens once the first action of the page has the focus, so that the focus goes back
+    /// to the page when the sheet closes. The page says that the reader closed: otherwise
+    /// the focus comes back to the page after the sheet, and nothing says that the reader
+    /// closed or that listening stopped. Without the Admin level nothing happens: the sheet
+    /// needs it.
     pub fn edit_from_reader(&mut self, cx: &mut Context<Self>) {
         if !self.state.is_admin() {
             return;
@@ -410,8 +410,7 @@ impl LibraryWindow {
             let value = form.text(&text.field()).unwrap_or_default().to_owned();
             let placeholder = form.placeholder(&text.field());
             // An empty field does not say a placeholder that stands for "no value": "Series
-            // entry None." sounds like a field that holds the word
-            // (`docs/ui/accessibility.md`, "The robots").
+            // entry None." sounds like a field that holds the word.
             let spoken_placeholder = form
                 .spoken_placeholder(&text.field())
                 .map(SharedString::from);
@@ -452,7 +451,7 @@ impl LibraryWindow {
         for kind in Names::ALL {
             let placeholder = form.placeholder(&kind.field());
             // The field says that Return adds the name, and not saves as in the other
-            // fields of the sheet (`docs/ui/accessibility.md`, "The robots").
+            // fields of the sheet.
             let input = cx.new(|cx| {
                 let input = TextInput::new(placeholder, cx)
                     .bare()
@@ -506,7 +505,7 @@ impl LibraryWindow {
         self.sync_identifier_inputs(cx);
         // The sheet opens with the focus on its first field, Title. Without a focus in the
         // sheet, the trap gives it to the first text field: an identifier of the cover
-        // column (`docs/ui/accessibility.md`, "The robots").
+        // column.
         if let Some(edit) = &self.edit {
             window.focus(&edit.text(Text::Title).focus_handle(cx));
         }
@@ -579,9 +578,9 @@ impl LibraryWindow {
 
     /// Escape on the section menu. A menu that "Change…" of the Details tab opened closes
     /// the sheet too, and the focus goes back to "Change…": otherwise Escape closes only
-    /// the menu and leaves the focus in a sheet that the reader did not open
-    /// (`docs/ui/accessibility.md`, "The robots"). A sheet with changes asks first, as Cancel
-    /// does. Else only the menu closes (the window handles `ui::CloseMenu`).
+    /// the menu and leaves the focus in a sheet that the reader did not open. A sheet with
+    /// changes asks first, as Cancel does. Else only the menu closes (the window handles
+    /// `ui::CloseMenu`).
     fn close_section_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.edit.as_ref().is_some_and(|edit| edit.section_only) {
             cx.propagate();
@@ -1027,7 +1026,7 @@ impl LibraryWindow {
         let width = sheet::width(window, SHEET_WIDTH);
         let height = sheet::height(window, SHEET_TOP, SHEET_BOTTOM);
         // A change that no focus says: a live node with a new id for each text, so that a
-        // screen reader speaks it once (`docs/ui/accessibility.md`, "The robots").
+        // screen reader speaks it once.
         let said = edit.said.as_ref().map(|(count, words)| {
             div().id(("edit-said", *count)).absolute().size_0().a11y(
                 gpui::A11y::new(gpui::Role::Status)
@@ -1048,8 +1047,7 @@ impl LibraryWindow {
         // says the author without the title. The description says the keys: Return saves,
         // but adds the name in the fields of the lists; "More details" shows the other
         // fields; and the cover column comes after Save in the Tab order. Without it, the
-        // reader goes through the cover column with Shift-Tab to look for Save
-        // (`docs/ui/accessibility.md`, "The robots").
+        // reader goes through the cover column with Shift-Tab to look for Save.
         let dialog = sheet::panel(t, "edit-dialog", || "edit-sheet".into(), width)
             .a11y(
                 gpui::A11y::labeled(gpui::Role::Dialog, form.dialog_spoken())
@@ -1065,8 +1063,7 @@ impl LibraryWindow {
             .on_action(cx.listener(|this, _: &ChooseCover, _, cx| this.choose_cover(cx)))
             .on_action(cx.listener(|this, _: &PasteCover, _, cx| this.paste_cover(cx)))
             // The key of the menu of a book (Shift-F10, the Menu key) opens no menu behind
-            // the sheet: otherwise it opens the menu of the book under the scrim
-            // (`docs/ui/accessibility.md`, "The robots").
+            // the sheet: otherwise it opens the menu of the book under the scrim.
             .on_action(|_: &crate::menus::BookMenu, _, _| {})
             .type_style(&crate::theme::ty::BODY)
             .child(head)
@@ -1516,7 +1513,7 @@ impl LibraryWindow {
             }
         });
         // The control under the label says the label as its name, so the label is not
-        // spoken again (`docs/ui/accessibility.md`, "The robots"). The line keeps its Undo for
+        // spoken again. The line keeps its Undo for
         // a screen reader: the label is hidden, not the row.
         let label = ui::lbl(t, label, changed).mb_0().flex_none();
         div()
@@ -1582,9 +1579,8 @@ impl LibraryWindow {
                 was_row(t)
                     .debug_selector(move || selector.clone())
                     .child(div().flex_none().a11y_hidden().child(text!("edit-was")))
-                    // The old value ends with "…" where its room ends
-                    // (`docs/ui/gpui.md`, "Truncation"): `truncate` cut a long
-                    // description inside a word, without "…".
+                    // The old value ends with "…" where its room ends: `truncate` cut a
+                    // long description inside a word, without "…".
                     .child(
                         div()
                             .min_w_0()
@@ -1611,7 +1607,7 @@ impl LibraryWindow {
     }
 
     /// Undo (`.was a`). A screen reader hears the field that it undoes and what it takes
-    /// back: "Undo" alone does not say its field (`docs/ui/accessibility.md`, "The robots").
+    /// back: "Undo" alone does not say its field.
     fn undo_button(&self, t: &Theme, field: Field, cx: &mut Context<Self>) -> Stateful<Div> {
         let form = &self.edit_sheet().form;
         let mut a11y = gpui::A11y::labeled(gpui::Role::Button, form.undo_spoken(&field));
@@ -1647,9 +1643,8 @@ impl LibraryWindow {
         let field = text.field();
         let changed = edit.form.changed(&field);
         // The field says its label and its note, not its placeholder ("None", "–"): the
-        // label over it and the note under it are not spoken again
-        // (`docs/ui/accessibility.md`, "The robots"). An empty number in the series says that
-        // a save makes it 1.
+        // label over it and the note under it are not spoken again. An empty number in the
+        // series says that a save makes it 1.
         let spoken = match edit.form.spoken_note(&field) {
             Some(note) => text!("edit-label-with-note", label = label, note = note),
             None => label.to_owned(),
@@ -2083,7 +2078,7 @@ fn choice_button(
 /// An item of the menu of a field for a screen reader: its name, its second line, and its
 /// state. Each item is a radio menu item, on if chosen: a plain menu item for the others
 /// says no role and no state. The chosen item holds `focus`, so that the menu opens with
-/// the focus on it (`docs/ui/accessibility.md`, "The robots").
+/// the focus on it.
 fn choice_item(
     item: Stateful<Div>,
     name: &str,

@@ -1,4 +1,4 @@
-//! The shortcuts of each system (`docs/platforms/linux.md`, "Shortcuts"). The bindings and the
+//! The shortcuts of each system. The bindings and the
 //! labels of the UI are written for macOS: "cmd-o" and "⌘O". On Linux and Windows, Ctrl
 //! replaces ⌘, the text fields move and delete as the text fields of these systems do, and
 //! Back is Alt+←. Super (the Windows key) does not replace ⌘: the system keeps it for itself.

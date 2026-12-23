@@ -193,8 +193,7 @@ pub fn window(cx: &App) -> Option<WindowHandle<SettingsWindow>> {
 /// The title of the window: "Settings". A screen reader says the title when the window
 /// opens, so the reader hears that Settings opened, not only the name of a tab. The title
 /// does not change with the tab: Orca says each new title, so a title with the tab would
-/// say the name of the tab twice at each arrow key in the tabs (`docs/ui/accessibility.md`,
-/// "The robots").
+/// say the name of the tab twice at each arrow key in the tabs.
 pub fn window_title() -> &'static str {
     ryn_text::text!("settings-mod-settings")
 }
@@ -830,9 +829,9 @@ impl SettingsWindow {
 
     /// A change of a setting by the user: the first one in the window makes a screen reader
     /// say that a change applies at once. Nothing else says so, and a reader would look for
-    /// a Save button after each change (`docs/ui/accessibility.md`, "The robots"). The note
-    /// shows a moment after the change ([`APPLIED_NOTE_TICKS`]), so the screen reader says
-    /// the new choice first and the note after it.
+    /// a Save button after each change. The note shows a moment after the change
+    /// ([`APPLIED_NOTE_TICKS`]), so the screen reader says the new choice first and the
+    /// note after it.
     pub(super) fn note_applied(&mut self) {
         if !self.applied && self.applied_wait.is_none() {
             self.applied_wait = Some(0);
@@ -1528,8 +1527,7 @@ impl Rows {
 
     /// A row of the form (`.fr`), with an optional second line (`.fl small`). For a screen
     /// reader the row is a group with the label as its name and the second line as its
-    /// description: the reader hears them when the focus goes into the row
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// description: the reader hears them when the focus goes into the row.
     fn add(&mut self, t: &Theme, label: &str, small: Option<String>, body: impl IntoElement) {
         self.add_as(t, Some(gpui::Role::Group), label, small, None, false, body);
     }
@@ -1679,7 +1677,7 @@ pub(super) fn option_row(
 
 /// An [`option_row`] whose description for a screen reader is `spoken`, not the drawn
 /// second line `sub`: the second line and a sentence of its row, which Orca does not say as
-/// the description of the row (`docs/ui/accessibility.md`, "The robots").
+/// the description of the row.
 pub(super) fn option_row_described(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -1733,8 +1731,7 @@ pub(super) fn radio_item(item: Stateful<Div>, on: bool, focus: &FocusHandle) -> 
 
 /// The description of the item `index` (from 0) of `count` of a choice of one for a screen
 /// reader: its place first, "1 of 3", then `more`, if any. Orca says the place of a radio
-/// button only for Where Am I, as for the sizes of Larger text (`docs/ui/accessibility.md`,
-/// "The robots").
+/// button only for Where Am I, as for the sizes of Larger text.
 pub(super) fn radio_place(index: usize, count: usize, more: Option<&str>) -> String {
     match more {
         Some(more) => ryn_text::text!(
@@ -1875,7 +1872,7 @@ pub(super) fn tile(fill: crate::theme::Rgba, ink: crate::theme::Rgba) -> Div {
 
 /// A select (`.inp.sel`): the value and a chevron. The button says the value in its name
 /// ([`menu_button`]): the drawn value is hidden, or Orca says it as a text of the panel and
-/// then again in the name of the button (`docs/ui/accessibility.md`, "The robots").
+/// then again in the name of the button.
 pub(super) fn select(
     t: &Theme,
     id: impl Into<ElementId>,

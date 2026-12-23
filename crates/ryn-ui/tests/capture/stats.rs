@@ -160,8 +160,7 @@ pub fn stats_for(screen: &str) -> Option<ReadingStats> {
     };
     // As `crates/ryn-stats/src/figures.rs`: All time divides the time of the
     // headline (with the undated time) by the calendar months from the month of the first
-    // day with reading data to the month of today. Only All time adds the undated time
-    // (`docs/reading/stats.md`).
+    // day with reading data to the month of today. Only All time adds the undated time.
     s.total_seconds = s.seconds
         + if s.range == StatsRange::AllTime {
             s.undated_seconds
@@ -606,8 +605,7 @@ pub fn teaser(closed: bool) -> ReviewTeaser {
 }
 
 /// The capture screen of the summary card with 9 covers: a row of 5 and a row of 4 centred
-/// under it, the grid centred between the figures and the mark (`docs/reading/stats.md`,
-/// "The grid of the summary").
+/// under it, the grid centred between the figures and the mark.
 pub const STORY_9_COVERS: &str = "story-9-covers";
 /// The capture screen of the summary card with 25 covers: rows of 9, 9, and 7. The board
 /// `LinuxYearReviewSummary.dc.html` shows the same rows at the bottom of the room.
@@ -616,7 +614,7 @@ pub const STORY_25_COVERS: &str = "story-25-covers";
 pub const STORY_27_COVERS: &str = "story-27-covers";
 
 /// The capture screen of the card of the top author with 5 covers: a row of 2 over a row of
-/// 3, at the left and at the bottom (`docs/reading/stats.md`, "The grid of a card").
+/// 3, at the left and at the bottom.
 pub const STORY_AUTHOR_5_COVERS: &str = "story-3-5-covers";
 /// The capture screen of the card of the top author with 8 covers: 2 rows of 4.
 pub const STORY_AUTHOR_8_COVERS: &str = "story-3-8-covers";
@@ -624,7 +622,7 @@ pub const STORY_AUTHOR_8_COVERS: &str = "story-3-8-covers";
 /// of 6.
 pub const STORY_RATED_12_COVERS: &str = "story-7-12-covers";
 
-/// A thin year (`docs/reading/stats.md`, "The cards"): one book by one author, so only
+/// A thin year: one book by one author, so only
 /// Totals and the summary, a shelf of one book, and one author.
 pub fn thin_review() -> YearReview {
     let piranesi = book("Piranesi", Some(Day::new(2026, 3, 4)));

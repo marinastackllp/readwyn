@@ -1,4 +1,4 @@
-//! The first run (`docs/ui/accessibility.md`, "The first run"): the sheet "Make Readwyn easy
+//! The first run: the sheet "Make Readwyn easy
 //! for you" (`design/quire/FirstRunAccessibility.dc.html`), then the introduction
 //! (`design/quire/Introduction.dc.html`). The steps and the slides are in
 //! `ryn_view::intro`.
@@ -62,8 +62,7 @@ pub struct IntroSheet {
     next: FocusHandle,
     /// The focus of the last button ("Start reading" or "Go to my library"), in the place
     /// of "Next" on the last slide. The focus moves to it: a button that only changes its
-    /// name, as "Next" does, makes Orca say "Start reading" without its role
-    /// (`docs/ui/accessibility.md`, "The robots").
+    /// name, as "Next" does, makes Orca say "Start reading" without its role.
     start: FocusHandle,
     /// The focus of "Skip" (of "Skip introduction" on the sheet of the choices) and of
     /// "Back": Return presses the focused one of them, not "Next". A reader who goes to
@@ -75,8 +74,8 @@ pub struct IntroSheet {
     /// The step on which the sheet opened, or on which the slides began after the choices.
     /// The dialog says the sentence of that slide as its description when the focus goes
     /// into it, and the status of the sentence is not live there. Otherwise Orca reads the
-    /// sentence of the status before the name of the dialog, and says the place twice
-    /// (`docs/ui/accessibility.md`, "The robots"). The status speaks each later slide.
+    /// sentence of the status before the name of the dialog, and says the place twice.
+    /// The status speaks each later slide.
     opened_on: IntroStep,
     /// The chosen size of Larger text on the sheet of the choices.
     larger_text_focus: FocusHandle,
@@ -121,8 +120,7 @@ fn first_run_text(id: &str) -> &'static str {
 
 /// The line of a choice for a screen reader, if it is not the drawn line. Orca leaves out a
 /// description that is too like the name: "Stronger edges and lines, and a high-contrast
-/// page." is too like "Stronger contrast", and Orca says nothing after the name
-/// (`docs/ui/accessibility.md`, "The robots").
+/// page." is too like "Stronger contrast", and Orca says nothing after the name.
 fn first_run_spoken(id: &str) -> &'static str {
     match id {
         "a11y-contrast" => text!("intro-stronger-contrast-spoken"),
@@ -529,8 +527,7 @@ impl LibraryWindow {
             // slide on which the sheet opened, the dialog says the sentence (`opened_on`).
             // On the last slide too: the focus moves to "Start reading", and Orca presents
             // the dialog again with the sentence as its description, so a live status would
-            // say the sentence twice (`docs/ui/accessibility.md`, "The robots"). The name of
-            // the dialog says the place.
+            // say the sentence twice. The name of the dialog says the place.
             .a11y(
                 A11y::new(Role::Status)
                     .label(intro.spoken().unwrap_or_default())

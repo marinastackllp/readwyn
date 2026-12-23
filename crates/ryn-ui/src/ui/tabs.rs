@@ -31,8 +31,7 @@ fn seg_ground(t: &Theme) -> Div {
 
 /// The small segmented control in the label of a field (`.seg.mini`). Its items are
 /// [`tab_mini`]s. The line of the chosen item lies on the line of the control. GPUI paints
-/// a border over the children, so the control draws its line as its first child
-/// (docs/ui/gpui.md, "Borders over children").
+/// a border over the children, so the control draws its line as its first child.
 pub fn seg_mini(t: &Theme) -> Div {
     seg_ground(t).relative().rounded(px(7.)).child(
         div()
@@ -64,8 +63,7 @@ pub fn tab(
 ) -> Stateful<Div> {
     let shown = count.map(|count| ryn_view::state::grouped(u64::from(count)));
     // The tab has its words as its name, and its texts are not nodes of their own:
-    // otherwise flat review reads each tab twice ("All 21 All 21", `docs/ui/accessibility.md`,
-    // "The robots").
+    // otherwise flat review reads each tab twice ("All 21 All 21").
     let mut words = div()
         .a11y_hidden()
         .flex()
@@ -380,7 +378,7 @@ pub fn choice_end(event: &gpui::KeyDownEvent) -> Option<bool> {
 /// The item that a key chooses in a row of tabs, or in a choice of one, whose item `now` of
 /// `count` is chosen: the arrow keys choose the item after or before, round the ends
 /// ([`choice_step`]), and Home and End the first and the last item ([`choice_end`]). `None`
-/// for any other key, and in an empty row (`docs/ui/accessibility.md`, "The robots").
+/// for any other key, and in an empty row.
 pub fn choice_move(event: &gpui::KeyDownEvent, now: usize, count: usize) -> Option<usize> {
     if count > 0
         && let Some(last) = choice_end(event)
@@ -393,7 +391,7 @@ pub fn choice_move(event: &gpui::KeyDownEvent, now: usize, count: usize) -> Opti
 /// The item that an arrow key chooses in a choice of one whose item `now` of `count` is
 /// chosen: the item after or before, round the ends ([`choice_step`]). Home and End are left
 /// to the parent: a choice in a tab of Settings takes only the arrow keys, and Home and End
-/// scroll the tab (`docs/ui/accessibility.md`, "The robots").
+/// scroll the tab.
 pub fn choice_arrow_move(event: &gpui::KeyDownEvent, now: usize, count: usize) -> Option<usize> {
     if count == 0 {
         return None;

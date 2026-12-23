@@ -290,7 +290,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
         ],
     };
     // `review-to-shelf`: a shelf with the name of a Kobo system collection stays in
-    // Readwyn (`docs/devices/kobo.md`), as `ryn_kobo::collections::system_collection_reason` says.
+    // Readwyn, as `ryn_kobo::collections::system_collection_reason` says.
     if screen == "review-to-shelf" && direction == SyncDirection::ToDevice {
         left_out_rows.push(LeftOutRow {
             kind: LeftOutKind::Shelf,
@@ -451,8 +451,8 @@ pub(crate) fn android_tolino_info() -> DeviceInfo {
 }
 
 /// The Kindle of `SyncKindleMtp`: a Kindle that connects over MTP and hides `system/`, so
-/// the firmware version and My Words are not available (`docs/devices/kindle.md`, "Kindles
-/// that connect over MTP"). Its mount point is the folder of its mirror in the app folder.
+/// the firmware version and My Words are not available. Its mount point is the folder of
+/// its mirror in the app folder.
 pub(crate) fn kindle_mtp_info() -> DeviceInfo {
     let item = |feature, reason: &str| ryn_api::UnavailableFeature {
         feature,

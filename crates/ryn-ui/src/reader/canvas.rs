@@ -23,7 +23,7 @@ use super::canvas_a11y::{PageA11y, PageRuns, join_hyphenated, line_pieces};
 use super::shapes::Shapes;
 
 /// The monospace font for code: Menlo of macOS, DejaVu Sans Mono on Linux (the packages
-/// require it, `docs/platforms/linux.md`, "Packages"), Cascadia Mono on Windows.
+/// require it), Cascadia Mono on Windows.
 pub(crate) const MONOSPACE: &str = if cfg!(target_os = "macos") {
     "Menlo" // Not UI text: the name of a font family.
 } else if cfg!(windows) {
@@ -222,7 +222,7 @@ impl Measure for GpuiMeasure {
 
     /// The ink of one character from the glyph bounds of its font. Only Core Text gives
     /// them: the text system of GPUI on Linux gives the advance, so a formula there takes
-    /// the measures of the board (`docs/engine/maths.md`, "The drawing").
+    /// the measures of the board.
     fn ink(&self, text: &str, font: FragmentFont, size: f32) -> Option<(f32, f32)> {
         if !cfg!(target_os = "macos") {
             return None;
@@ -353,7 +353,7 @@ pub fn fragment_run(
 }
 
 /// The text, the size, and the text run of a glyph run of a formula in `family`, as the
-/// page paints it: without letter space (`docs/engine/maths.md`, "The drawing").
+/// page paints it: without letter space.
 pub fn math_run(
     glyphs: &MathGlyphs,
     family: &SharedString,
@@ -461,9 +461,9 @@ impl PageCanvas {
         line
     }
 
-    /// Paints the drawing of a formula (`docs/engine/maths.md`, "The drawing"): its glyph runs in
-    /// the reader font, its rules, and its shapes, in the colour of the text. A formula
-    /// has no letter space: its glyphs stand where the drawing puts them.
+    /// Paints the drawing of a formula: its glyph runs in the reader font, its rules, and
+    /// its shapes, in the colour of the text. A formula has no letter space: its glyphs
+    /// stand where the drawing puts them.
     fn paint_math(
         &self,
         fragment: &Fragment,

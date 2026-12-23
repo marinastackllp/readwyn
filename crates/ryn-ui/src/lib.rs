@@ -129,7 +129,7 @@ pub fn key_bindings() -> Vec<KeyBinding> {
 }
 
 /// The keys of the app: Quit, Search, Settings, and ⇧⌘L into the 3D library where the
-/// system has it (`library3d::AVAILABLE`, `docs/platforms/linux.md`, "The 3D library").
+/// system has it (`library3d::AVAILABLE`).
 pub fn app_bindings() -> Vec<KeyBinding> {
     [
         crate::keys::binding("cmd-q", Quit, None),
@@ -278,7 +278,7 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
         let opened = cx.open_window(window_options(cx), |window, cx| {
             let view = cx.new(|cx| {
                 let mut view = LibraryWindow::new(backend, window, cx);
-                // The first run shows before the library (`docs/ui/accessibility.md`).
+                // The first run shows before the library.
                 view.start_first_run(cx);
                 view
             });
@@ -309,13 +309,13 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
 }
 
 /// A debug build panics on purpose if `RYN_TEST_PANIC` is set, for the check of the panic
-/// hook in the VM (`docs/platforms/vm-macos.md`, "The panic hook"), 2 s after the window opens: `main` on the
-/// main thread, `background` on a thread of the background executor of GPUI (the panic
-/// cannot unwind out of its callback, and the process aborts), and `thread` on a thread of its
-/// own, which ends only that thread. The expected results: `main` writes a new report in
-/// `~/Library/Application Support/readwyn/Crash Reports/`, and the app ends. `background`
-/// writes a new report, and the app ends with "failed to initiate panic". `thread` writes no
-/// new report, and the app keeps running.
+/// hook in the VM (`docs/information/mac-app.md`, "Crash reports"), 2 s after the window
+/// opens: `main` on the main thread, `background` on a thread of the background executor of
+/// GPUI (the panic cannot unwind out of its callback, and the process aborts), and `thread`
+/// on a thread of its own, which ends only that thread. The expected results: `main` writes
+/// a new report in `~/Library/Application Support/readwyn/Crash Reports/`, and the app
+/// ends. `background` writes a new report, and the app ends with "failed to initiate
+/// panic". `thread` writes no new report, and the app keeps running.
 #[cfg(debug_assertions)]
 fn test_panic(cx: &mut App) {
     let Ok(case) = std::env::var("RYN_TEST_PANIC") else {

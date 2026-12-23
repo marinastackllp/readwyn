@@ -1,13 +1,12 @@
-//! The Readwyn fonts of the scripts in a capture (`docs/platforms/vm-linux.md`, "A capture
-//! with a Readwyn font").
+//! The Readwyn fonts of the scripts in a capture (`docs/information/text.md`,
+//! "Check the screens of a language").
 //!
-//! `RYN_SCRIPT_FONTS` names a folder with the layout of `Script Fonts/` of the app
-//! (`docs/storage.md`, "Script fonts"): a folder for each script, named with its id
-//! (`japanese/`), with the font files of the script. Each script with a font file in its
-//! folder has its Readwyn font ready and in use on every screen, and the capture assumes no
-//! font of the system for it: the text of the script draws with these faces, as for a user
-//! who downloaded the Readwyn font. Without the variable, or without files, nothing
-//! changes.
+//! `RYN_SCRIPT_FONTS` names a folder with the layout of `Script Fonts/` of the app:
+//! a folder for each script, named with its id (`japanese/`), with the font files of the
+//! script. Each script with a font file in its folder has its Readwyn font ready and
+//! in use on every screen, and the capture assumes no font of the system for it: the text
+//! of the script draws with these faces, as for a user who downloaded the Readwyn font.
+//! Without the variable, or without files, nothing changes.
 //!
 //! The capture has no table of the files (`ryn_core::script_fonts`), so the faces give
 //! their families: the typographic family of the name table (ID 16), else the family

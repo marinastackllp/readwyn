@@ -1,4 +1,4 @@
-//! Readwyn Help: the user manual on readwyn.com (`docs/features.md`, "The menu bar").
+//! Readwyn Help: the user manual on readwyn.com.
 //! Help › Readwyn Help opens it in the browser. Linux and Windows have no menu bar: there,
 //! the button "Readwyn help" at the foot of Settings › Appearance opens it
 //! (`LinuxSettings.dc.html`).

@@ -631,8 +631,7 @@ impl Library3dView {
             .left_0()
             .size_full()
             // The 3D view is a Tab stop and a node of its own, beside the bar and the
-            // cards: Full Keyboard Access stops only on a node that holds no control
-            // (docs/ui/accessibility.md, "Full Keyboard Access").
+            // cards: Full Keyboard Access stops only on a node that holds no control.
             .track_focus(&self.focus)
             .a11y(gpui::A11y::labeled(gpui::Role::Group, state::screen_name()))
             .child(paint)
@@ -673,7 +672,7 @@ impl Library3dView {
 
     /// "Opening your library…" over the first frame (`Library3dOpening.dc.html`). It is a
     /// live status: the opening can take seconds, and Orca would say only "3D library
-    /// panel" while the words show (`docs/ui/accessibility.md`, "The robots").
+    /// panel" while the words show.
     pub(super) fn render_opening(&self, t: &Theme) -> Div {
         div()
             .absolute()

@@ -2,10 +2,9 @@
 //! portal opens in the start folder of the prompt; without one, GTK opened on an empty view
 //! of the recent files. The chooser of an export of the Notebook opened in the folder
 //! Documents of the home folder, also where that folder did not exist, and a screen reader
-//! did not say the folder (`docs/ui/accessibility.md`, "The robots"). A
-//! chooser now opens in the first folder that exists: the folder of the last choice of the
-//! same prompt, the folders of the desktop that fit what the prompt asks for, and the home
-//! folder.
+//! did not say the folder. A chooser now opens in the first folder that exists: the folder
+//! of the last choice of the same prompt, the folders of the desktop that fit what the
+//! prompt asks for, and the home folder.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

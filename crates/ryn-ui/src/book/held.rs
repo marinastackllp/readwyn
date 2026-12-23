@@ -7,8 +7,7 @@ use crate::window::prelude::*;
 /// Menu key, ⌘E). ⌘E shows the page and its sheet in one frame
 /// ([`crate::book::screen::BookScreen::edit_waiting`]). When that menu or sheet closes, the
 /// library shows again, and the book has the focus: the focus fell to the first action of a
-/// page that the user never asked for, and nothing said that a page had opened (the robot
-/// users, `docs/ui/accessibility.md`, "The robots").
+/// page that the user never asked for, and nothing said that a page had opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Held {
     #[default]
@@ -61,8 +60,7 @@ impl LibraryWindow {
     /// the detail of the book is loaded, its page shows and holds the sheet "Edit details",
     /// in one frame. The focus goes from the book straight to the field Title. The page
     /// showed first, and the focus went to the window and to the first action of the page
-    /// before the sheet took it: a screen reader said three moves for one key (the robot
-    /// users, `docs/ui/accessibility.md`, "The robots").
+    /// before the sheet took it: a screen reader said three moves for one key.
     pub(crate) fn open_held_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(book) = self.book.edit_waiting else {
             return;

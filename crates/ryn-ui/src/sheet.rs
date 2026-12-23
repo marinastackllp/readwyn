@@ -62,7 +62,7 @@ pub fn lead_head(t: &Theme, lead: Div, heading: impl IntoElement) -> Div {
 }
 
 /// The foot of a sheet (`.sh-f`), without its children. It has the round corners of the
-/// sheet itself: the sheet clips to a rectangle (docs/ui/gpui.md, "Rounded clips").
+/// sheet itself: the sheet clips to a rectangle.
 pub fn foot(t: &Theme) -> Div {
     div()
         .flex()
@@ -205,10 +205,9 @@ pub fn panel(
 }
 
 /// [`panel`] without its tab trap, for a sheet that waits for a reply before it gives its
-/// first focus (`docs/ui/accessibility.md`, "The rules that the robots showed"). The trap
-/// would give the focus to the first field of the sheet in its first frame, and Orca would
-/// say the dialog before the reply. The focus stays where it was until the sheet uses
-/// [`panel`] and moves the focus into it in the same frame.
+/// first focus. The trap would give the focus to the first field of the sheet in its first
+/// frame, and Orca would say the dialog before the reply. The focus stays where it was until
+/// the sheet uses [`panel`] and moves the focus into it in the same frame.
 pub fn waiting_panel(
     t: &Theme,
     id: impl Into<ElementId>,
@@ -307,8 +306,7 @@ pub fn alert(t: &Theme, alert: AlertText) -> Stateful<Div> {
 /// An alert that takes the focus. For a screen reader it is a modal dialog with its title
 /// as its name and its text as its description: Orca says the name and the description of a
 /// dialog when the focus goes into it, and of an alert nothing. As an alert, "Remove book"
-/// would be all that the reader hears of the question (`docs/ui/accessibility.md`, "The
-/// robots").
+/// would be all that the reader hears of the question.
 pub fn focused_alert(t: &Theme, text: AlertText, focus: &FocusHandle) -> Stateful<Div> {
     focused_alert_of_width(t, text, focus, ui::ALERT_WIDTH)
 }

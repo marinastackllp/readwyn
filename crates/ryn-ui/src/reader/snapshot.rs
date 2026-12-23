@@ -10,7 +10,7 @@
 //! other side that shows through the paper.
 //!
 //! The canvas of the platform ([`Canvas`], [`Surface`]) also paints the image of year in
-//! review (`crate::stats::review_image`, `docs/reading/stats.md`, "The image").
+//! review (`crate::stats::review_image`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -380,7 +380,7 @@ impl<C: Canvas> Painter<'_, C> {
     }
 
     /// Draws the drawing of a formula with its baseline at `(x, y)`, as the page paints
-    /// it (`docs/engine/maths.md`, "The drawing").
+    /// it.
     fn math(&mut self, math: &MathBox, color: Hsla, (x, y): (f32, f32)) {
         let family = self.look.family.clone();
         for item in &math.items {

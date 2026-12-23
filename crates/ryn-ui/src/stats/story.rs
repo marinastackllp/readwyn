@@ -27,8 +27,8 @@ const CONTROLS_TOP: f32 = 45.;
 const CONTROLS_RIGHT: f32 = 26.;
 /// The room that the kicker leaves at its right for the controls (`.yc .kick`).
 const KICKER_ROOM: f32 = 64.;
-/// The music pill (`docs/reading/stats.md`, "The music pill"): 28 px high, closed on its
-/// bars, open on the bars, the song, and the button of mute.
+/// The music pill: 28 px high, closed on its bars, open on the bars, the song, and the
+/// button of mute.
 const PILL_CLOSED: f32 = PILL_PAD_LEFT + PILL_BARS_W + PILL_PAD_LEFT;
 const PILL_OPEN_MAX: f32 = 280.;
 const PILL_PAD_LEFT: f32 = 10.;
@@ -351,9 +351,8 @@ fn shelf_words(t: &Theme, lk: Look, lines: [String; 2], alpha: [f32; 2]) -> Div 
         ))
 }
 
-/// The card of the shelf at `shown` (`docs/reading/stats.md`, "The shelf"): the breather
-/// over the faint covers of the year, the row of covers that glides back from December to
-/// January, and the last words.
+/// The card of the shelf at `shown`: the breather over the faint covers of the year, the
+/// row of covers that glides back from December to January, and the last words.
 fn shelf_body(
     t: &Theme,
     lk: Look,
@@ -483,7 +482,7 @@ fn summary_covers(t: &Theme, covers: &[ReviewBook]) -> impl IntoElement {
 
 /// The covers of the card of the top author or of the highest rated books: the grid of
 /// `view::card_grid`, at the left of the card and at the bottom of its room
-/// (`docs/reading/stats.md`, "The grid of a card").
+/// (`docs/information/reader.md`, "Cards of year in review").
 fn card_grid_covers(t: &Theme, covers: Vec<ReviewBook>) -> impl IntoElement {
     grid_covers(
         t,
@@ -625,8 +624,7 @@ const CARD_WORDS: CardWords = CardWords {
 };
 
 impl LibraryWindow {
-    /// Opens the story of `year` of the current library (`docs/reading/stats.md`, "The
-    /// years").
+    /// Opens the story of `year` of the current library.
     pub fn open_story(&mut self, year: i32, cx: &mut Context<Self>) {
         let library = self.state.library.current.clone();
         let Some(request) = self.state.stats.begin_story(year, library.as_ref()) else {
@@ -655,7 +653,7 @@ impl LibraryWindow {
     /// Closes the story without a control to give the focus back to. Over the library, the
     /// search takes the focus in the frame of the close: the card that opened the story
     /// goes with it, and with the focus on the window for a frame, Orca says the name of
-    /// the screen and no control (`docs/ui/accessibility.md`, "The robots").
+    /// the screen and no control.
     pub fn close_story(&mut self, cx: &mut Context<Self>) {
         self.end_story();
         if self.state.screen == Screen::Library && !self.state.shows_welcome() {
@@ -667,9 +665,8 @@ impl LibraryWindow {
     }
 
     /// Closes the story with Escape or its close button. The focus goes back to the button
-    /// of its year on Stats (`back`), not to the window (`docs/ui/accessibility.md`, "The
-    /// robots"). A story that the card of the library opened has no such button: the window
-    /// takes the focus.
+    /// of its year on Stats (`back`), not to the window. A story that the card of
+    /// the library opened has no such button: the window takes the focus.
     fn close_story_to(&mut self, back: &FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
         let year = self.state.stats.story.as_ref().map(|s| s.year);
         let button = self.state.screen == Screen::Stats
@@ -956,9 +953,8 @@ impl LibraryWindow {
                         .build(t)
                         // The button says that the story is of this year, and where the
                         // other years are: readers who look for a past year try many other
-                        // places before Stats (`docs/ui/accessibility.md`, "The robots"). It
-                        // also names the key: the sidebar comes last in the Tab order, and
-                        // readers take the status tabs for it.
+                        // places before Stats. It also names the key: the sidebar comes last
+                        // in the Tab order, and readers take the status tabs for it.
                         .a11y(
                             gpui::A11y::new(gpui::Role::Button).description(ryn_text::text!(
                                 "stats-story-see-your-year-spoken",
@@ -1124,13 +1120,13 @@ impl LibraryWindow {
         let last = story.is_last();
         // The card is a live status with its words as one text: a screen reader hears them
         // when it shows and when the story turns. The texts of the card are hidden:
-        // otherwise Orca reads each of them, and then the whole dialog again
-        // (`docs/ui/accessibility.md`, "The robots"). The story itself is a dialog with its
-        // title as its name and its keys as its description.
+        // otherwise Orca reads each of them, and then the whole dialog again.
+        // The story itself is a dialog with its title as its name and its keys as its
+        // description.
         let card_h = card_height(f32::from(window.viewport_size().height));
         let fills: Vec<f32> = (0..count).map(|i| story.fill(i)).collect();
         // The controls show on each card. On the last card the story has stopped, but the
-        // music plays on: only the music pill (`docs/reading/stats.md`, "The music pill").
+        // music plays on: only the music pill.
         let controls = story
             .card()
             .map(|card| self.story_controls(t, story, &card, last, window, cx));
@@ -1441,8 +1437,7 @@ impl LibraryWindow {
             .text_color(c(lk.ink))
             // The room at the top and at the bottom is a margin of the first and of the last
             // line, not a padding: in a scroll, the auto height of a column with a `flex_1`
-            // spacer counts its padding twice (`docs/ui/gpui.md`, "Padding in a
-            // scroll"), and a full card was up to 52 px too tall.
+            // spacer counts its padding twice, and a full card was up to 52 px too tall.
             .px(px(CARD_X))
             .flex()
             .flex_col()
@@ -1594,7 +1589,8 @@ impl LibraryWindow {
                                 .line_height(px(28.))
                                 .text_color(c(t.colors.accent_ink))
                                 // A long top genre or author wraps at a word, not cut
-                                // (`docs/reading/stats.md`, "The cards").
+                                // (`docs/information/reader.md`,
+                                // "Cards of year in review").
                                 .child(value.clone()),
                         )
                         .child(

@@ -194,8 +194,7 @@ impl LibraryWindow {
             );
         }
         // The groups are a list of their own: each says its place in it. Otherwise Orca
-        // counts the place from all the nodes of the parent ("17 of 18")
-        // (`docs/ui/accessibility.md`, "The robots").
+        // counts the place from all the nodes of the parent ("17 of 18").
         let count = words.groups.len();
         let mut groups = div()
             .flex()
@@ -382,8 +381,7 @@ impl LibraryWindow {
         // full entry is open. The id comes from the headword, not the place: after a
         // remove, the group that takes the place is a new node, and a screen reader says
         // it. The description also says that Tab reaches Remove: otherwise nothing says
-        // that a Remove button comes after the word (`docs/ui/accessibility.md`, "The
-        // robots").
+        // that a Remove button comes after the word.
         let mut a11y = gpui::A11y::labeled(gpui::Role::ListItem, group.headword.clone())
             .position(index + 1, count);
         let sense = entry.and_then(state::first_sense).map(|(_, sense)| sense);
@@ -402,7 +400,7 @@ impl LibraryWindow {
             // After a remove, the focus goes to this group (`remove_word_group_in`).
             .when(target, |row| row.track_focus(&self.notebook.word_focus))
             // ↓ and ↑ go to the next and the previous word, so that Tab through each Remove
-            // is not the only way (`docs/ui/accessibility.md`, "The robots").
+            // is not the only way.
             .on_key_down(
                 cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
                     this.word_group_key(index, count, event, window, cx)

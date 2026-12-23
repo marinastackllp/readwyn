@@ -267,9 +267,8 @@ pub fn progress_line_fitted(
                 .when(label.whole <= 0., |d| d.flex_none())
                 .child(ui::meter(t, percent, 4., name)),
         )
-        // Text alone in a flex row keeps the width of one line and runs past its column
-        // (docs/ui/gpui.md, "Text that sizes its parent"): the label wraps in a box whose
-        // widths the site measured.
+        // Text alone in a flex row keeps the width of one line and runs past its column:
+        // the label wraps in a box whose widths the site measured.
         .child(
             div()
                 .debug_selector(|| "progress-line-label".into())

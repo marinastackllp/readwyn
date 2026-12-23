@@ -176,7 +176,7 @@ impl LibraryWindow {
         // A screen reader hears the line in the name of the item: the narration
         // ("Listen, Narration, from the book"), or the voice named as a voice,
         // with "(Automatic)" after a voice that the book did not choose, as
-        // "Create audiobook" says it (`docs/reading/listening.md`).
+        // "Create audiobook" says it.
         if let Some((_, spoken)) = voice {
             item = item.a11y(gpui::A11y::labeled(gpui::Role::MenuItem, spoken));
         }
@@ -317,8 +317,7 @@ impl LibraryWindow {
         .chosen(offline)
         .build(t)
         // An on/off choice: a screen reader hears whether it is checked, not
-        // only a change of its second line (`docs/ui/accessibility.md`, "The
-        // robots").
+        // only a change of its second line.
         .a11y(
             gpui::A11y::labeled(
                 gpui::Role::MenuItemCheckBox,
@@ -445,8 +444,7 @@ impl LibraryWindow {
         .second_line(view::device_short_name(self.state.sync.device()))
         .build(t)
         .debug_selector(|| "send-to-device-item".into())
-        // It says the format in which the book goes, and where that changes
-        // (`docs/ui/accessibility.md`, "The robots").
+        // It says the format in which the book goes, and where that changes.
         .a11y(
             gpui::A11y::labeled(
                 gpui::Role::MenuItem,

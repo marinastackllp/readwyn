@@ -13,8 +13,7 @@ pub(crate) mod toolbar;
 pub(crate) mod welcome;
 
 /// The key of the element of a live status from its words: new words make a new node, and a
-/// screen reader speaks a node of a live status as it shows (`docs/ui/accessibility.md`, "The
-/// robots").
+/// screen reader speaks a node of a live status as it shows.
 pub(crate) fn words_key(words: &str) -> usize {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();

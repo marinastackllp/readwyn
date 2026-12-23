@@ -1,5 +1,5 @@
-//! Full screen of the reader and of the comic reader in a window (`docs/reading/reader.md`,
-//! "Full screen", `ReaderFullScreen.dc.html`). The rules are in
+//! Full screen of the reader and of the comic reader in a window
+//! (`ReaderFullScreen.dc.html`). The rules are in
 //! `ryn_view::reader::full_screen`. This module holds what the two readers share in the
 //! window: the state and its timer, the button of the top bar, the listener of the pointer,
 //! the places of the bars, and the hidden pointer.

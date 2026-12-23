@@ -1,14 +1,13 @@
 //! The native parts of the 3D library: the locked pointer, the raw movement of the mouse,
 //! and Reduce Motion (on Linux, the animations of the desktop: `crate::motion`).
 //!
-//! Mouse look must follow the hand exactly: no acceleration and no smoothing
-//! (`docs/library/3d.md`, "The locked pointer and mouse look"). macOS applies its
-//! acceleration curve to the pointer and to the deltas of `NSEvent`. The GameController
-//! framework gives the raw movement of a mouse (`GCMouse`, `mouseMovedHandler`, macOS 11
-//! and later), without acceleration. A trackpad is not a `GCMouse`: its one-finger move
-//! comes only as `NSEvent` deltas, from a local event monitor. While a `GCMouse` reported a
-//! movement in the last [`RAW_HOLD`], the monitor ignores the `NSEvent` deltas, so that a
-//! mouse does not count twice.
+//! Mouse look must follow the hand exactly: no acceleration and no smoothing. macOS
+//! applies its acceleration curve to the pointer and to the deltas of `NSEvent`. The
+//! GameController framework gives the raw movement of a mouse (`GCMouse`,
+//! `mouseMovedHandler`, macOS 11 and later), without acceleration. A trackpad is not a
+//! `GCMouse`: its one-finger move comes only as `NSEvent` deltas, from a local event
+//! monitor. While a `GCMouse` reported a movement in the last [`RAW_HOLD`], the monitor
+//! ignores the `NSEvent` deltas, so that a mouse does not count twice.
 //!
 //! The view uses `GCMouse` for these reasons. A patch of GPUI that gives the deltas of
 //! `NSEvent` would still have the acceleration of macOS. IOKit HID needs the permission

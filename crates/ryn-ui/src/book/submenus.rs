@@ -1,6 +1,6 @@
 //! The submenus of "More actions" (`BookMenu.dc.html`): Status, Add to shelf, and Your
 //! rating. A submenu opens on a rest of the pointer on its item, on a press, and on Right
-//! ([`ui::SubmenuPointer`], `docs/ui/components.md`, "ui::menu"): `impl LibraryWindow`
+//! ([`ui::SubmenuPointer`]): `impl LibraryWindow`
 //! methods.
 
 use gpui::{Bounds, ElementId, Pixels, Point};

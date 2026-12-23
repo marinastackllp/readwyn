@@ -1,6 +1,5 @@
-//! The contrast of each edge and text colour in each scheme and with each accent
-//! (`docs/ui/accessibility.md`, "Colour"): WCAG 2.2, 4.5:1 for text and 3:1 for the edges of
-//! controls, the focus ring, and icons.
+//! The contrast of each edge and text colour in each scheme and with each accent:
+//! WCAG 2.2, 4.5:1 for text and 3:1 for the edges of controls, the focus ring, and icons.
 
 use super::*;
 
@@ -201,8 +200,7 @@ fn rgba(value: &str) -> Rgba {
 }
 
 /// With Stronger contrast the secondary text is almost as dark as the main text (almost
-/// as light in Dark), and the dark layer behind a sheet is lighter
-/// (`docs/ui/accessibility.md`, "The choices").
+/// as light in Dark), and the dark layer behind a sheet is lighter.
 #[test]
 fn stronger_contrast_darkens_the_secondary_text_and_lightens_the_scrim() {
     for dark in [false, true] {
@@ -212,7 +210,7 @@ fn stronger_contrast_darkens_the_secondary_text_and_lightens_the_scrim() {
             let ratio = contrast(strong.ink_2, strong.win);
             assert!(
                 ratio >= 13.0,
-                "dark {dark}: ink-2 on win is {ratio:.2}:1, needs 13:1 (docs/ui/accessibility.md, \"Colour\")"
+                "dark {dark}: ink-2 on win is {ratio:.2}:1, needs 13:1"
             );
             assert!(
                 (strong.scrim & 0xff) < (plain.scrim & 0xff),

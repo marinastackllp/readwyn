@@ -1,6 +1,6 @@
 //! Settings › Reading services: the sheet of the developer key of a reading service, with
 //! the key, the secret, Remove key, Cancel, and Save (`SettingsServiceKey.dc.html`,
-//! `SettingsServiceKeyRefused.dc.html`). `docs/library/sync-services.md` gives the rules.
+//! `SettingsServiceKeyRefused.dc.html`).
 
 use ryn_api::ServiceInfo;
 use ryn_view::settings::service_key as actions;

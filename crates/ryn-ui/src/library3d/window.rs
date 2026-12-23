@@ -1,5 +1,5 @@
 //! The 3D library in the library window: entering and leaving it, and what its view asks
-//! for (`docs/library/3d.md`).
+//! for.
 //!
 //! The view of the 3D library stays alive while the book screen or the reader shows a
 //! book that the user took out, so that "‹ Back" comes back to the same place. Leaving
@@ -23,10 +23,9 @@ use crate::window::LibraryWindow;
 /// opens in the background.
 const PREPARE_BUDGET: Duration = Duration::from_millis(2);
 
-/// A reader that opens while the user carries the book to a table
-/// (`docs/library/3d.md`, "Reading at a table"): the window opens the book in the
-/// background, lays out the spread that the reader shows first, and paints its pages for
-/// the open book. The main button at the end of the read shows this reader.
+/// A reader that opens while the user carries the book to a table: the window opens the
+/// book in the background, lays out the spread that the reader shows first, and paints
+/// its pages for the open book. The main button at the end of the read shows this reader.
 pub struct PreparedReader {
     book: BookId,
     /// The size of a leaf of the book in millimetres.
@@ -153,8 +152,7 @@ impl LibraryWindow {
             Library3dEvent::Leave => {
                 self.leave_library_3d(cx);
                 // Escape or "Back to the library": the books take the focus, and a screen
-                // reader says the book, not the window alone (`docs/ui/accessibility.md`, "The
-                // robots").
+                // reader says the book, not the window alone.
                 if self.state.screen == Screen::Library {
                     self.book.focus_books = true;
                 }

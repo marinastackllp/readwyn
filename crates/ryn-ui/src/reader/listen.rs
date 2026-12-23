@@ -821,8 +821,7 @@ impl ReaderView {
                         let line = job_notice::download_line(t, line, |percent, text| {
                             // The bar says what goes on: "Downloading a natural English
                             // voice". The label takes its measured widths: else it gives
-                            // the offer no width, and stands one character on each line
-                            // (`docs/ui/gpui.md`, "Text that sizes its parent").
+                            // the offer no width, and stands one character on each line.
                             job_notice::progress_line_measured(
                                 t,
                                 window,

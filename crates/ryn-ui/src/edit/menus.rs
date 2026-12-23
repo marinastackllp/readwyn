@@ -18,7 +18,7 @@ const VOICE_MENU_MOST: f32 = 560.;
 /// A menu of the sheet, named for a screen reader by the field or the button that opens it:
 /// "Voice", "Change cover". A menu without a name takes its first heading as its name
 /// ("Natural menu", "Fetch a cover menu"), which says a part of the menu, not what it
-/// chooses (`docs/ui/accessibility.md`, "The robots").
+/// chooses.
 pub(super) fn named_menu(t: &Theme, id: &'static str, name: &str) -> Stateful<Div> {
     ui::menu(t, id).a11y(A11y::labeled(Role::Menu, name.to_owned()))
 }

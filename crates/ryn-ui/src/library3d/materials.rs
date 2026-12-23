@@ -1,5 +1,5 @@
-//! The materials of the 3D library as a download (`docs/library/3d.md`, "Assets"): the
-//! question (`Library3dDownload.dc.html`) and the progress (`Library3dDownloading.dc.html`).
+//! The materials of the 3D library as a download: the question
+//! (`Library3dDownload.dc.html`) and the progress (`Library3dDownloading.dc.html`).
 
 use super::*;
 use ryn_view::library3d::materials::{self as m, MaterialsStep, MaterialsView};

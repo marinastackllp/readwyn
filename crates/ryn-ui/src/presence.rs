@@ -1,7 +1,6 @@
-//! Whether the app shows on the screen (`docs/engine/performance-targets.md`, "A hidden
-//! app"). The timers of the library window wait while it does not: the check for devices,
-//! the check of the server, and the watch of the jobs. When the app shows again, each
-//! timer that waits runs at once, then at its interval.
+//! Whether the app shows on the screen. The timers of the library window wait while it does
+//! not: the check for devices, the check of the server, and the watch of the jobs. When the
+//! app shows again, each timer that waits runs at once, then at its interval.
 //!
 //! The app is hidden while no part of a window of Readwyn is visible on the screen: the
 //! app is hidden (⌘H), each window is minimized, or other windows cover them all. macOS

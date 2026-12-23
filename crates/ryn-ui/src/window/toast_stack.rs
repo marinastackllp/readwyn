@@ -1,7 +1,6 @@
-//! The toast stack: held toasts over the message toast (`docs/ui/components.md`, "The toast
-//! stack"). A held toast holds a change for the backend that has not run yet. Undo drops
-//! the change; the end of the toast, Dismiss, Escape, a fourth held toast, the close of the
-//! window, and the end of the app send it.
+//! The toast stack: held toasts over the message toast. A held toast holds a change for the
+//! backend that has not run yet. Undo drops the change; the end of the toast, Dismiss,
+//! Escape, a fourth held toast, the close of the window, and the end of the app send it.
 //!
 //! The library window shows two kinds of toast in one column (`LibraryToastStack.dc.html`,
 //! `LibraryWindow::render_toast_over`): the message toast (`Notices::info`,

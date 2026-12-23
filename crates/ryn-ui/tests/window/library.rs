@@ -430,7 +430,7 @@ pub(crate) async fn edit_checks(
 }
 
 /// Return in the field "New shelf" of the shelves menu presses "Add": the book goes on
-/// the new shelf (`docs/features.md`, "The keyboard").
+/// the new shelf.
 pub(crate) async fn new_shelf_checks(
     cx: &mut AsyncApp,
     window: WindowHandle<LibraryWindow>,

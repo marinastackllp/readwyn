@@ -1,5 +1,4 @@
-//! What a reader reads: a book of a library, or a book file outside every library
-//! (`docs/reading/reader.md`, "A book file from the desktop").
+//! What a reader reads: a book of a library, or a book file outside every library.
 //!
 //! A file is no library. The reader asks [`Source`] for what it reads; a change of
 //! reading data needs a library ([`Source::library`]), so that no such call exists for a
@@ -378,9 +377,9 @@ pub fn toast(
     let on_dismiss = std::rc::Rc::new(on_dismiss);
     let dismiss = on_dismiss.clone();
     // A screen reader speaks the toast as it shows, an error at once: otherwise "Added to
-    // My library." comes in silence (`docs/ui/accessibility.md`, "The robots"). The toast says
-    // its message once, as its name: the parts in it are not live, or "Dismiss" would be
-    // spoken as it shows, and its drawn text is not a second node.
+    // My library." comes in silence. The toast says its message once, as its name: the
+    // parts in it are not live, or "Dismiss" would be spoken as it shows, and its drawn
+    // text is not a second node.
     let (role, live) = if notice.error {
         (gpui::Role::Alert, gpui::Live::Assertive)
     } else {

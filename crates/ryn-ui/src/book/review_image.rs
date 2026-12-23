@@ -2,7 +2,7 @@
 //! Portrait (`BookReviewShare.dc.html`) or Wide (`BookReviewShareWide.dc.html`), for "Copy
 //! image" and "Save as image…" of the sheet "Share your review". The card paints with the
 //! painter of the card images (`crate::card_image`), always in the light colours of the
-//! accent (`docs/features.md`, "Share a review").
+//! accent.
 //!
 //! The review sits in the middle of the room between the head and the foot. Its text is
 //! as large as it can be from the largest size down to the smallest size, and at the

@@ -60,7 +60,7 @@ impl LibraryWindow {
         if !groups.is_empty() {
             // The books and their changes are one Tab stop, as a list: the line under the
             // cursor holds the focus, ↑ and ↓ move the cursor, and Space ticks the line.
-            // Tab then goes on to Cancel and Apply (`docs/ui/accessibility.md`, "The robots").
+            // Tab then goes on to Cancel and Apply.
             // The lines of each direction are other nodes: a turn of the tabs replaces the
             // list. If the turn changes the lines of the other direction in place, each of
             // about 250 lines sends its new state, and Orca says the Tabs after the turn
@@ -520,10 +520,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         // A direction that showed already shows again at once: otherwise each arrow key
-        // reads the device again (`docs/ui/accessibility.md`, "The robots"). The tabs turn in
-        // one frame and the lines follow in the next (`render_review`): when the focus
-        // moved to the tab in the same update of the tree as 245 new lines, Orca named the
-        // tab 3.6 seconds after the key.
+        // reads the device again. The tabs turn in one frame and the lines follow in the
+        // next (`render_review`): when the focus moved to the tab in the same update of the
+        // tree as 245 new lines, Orca named the tab 3.6 seconds after the key.
         if self.state.sync.turn_to_kept(direction) {
             cx.notify();
             return;

@@ -264,9 +264,8 @@ impl SettingsWindow {
     }
 
     /// "Send Kindle books as", a choice of one: each choice says where the Kindle lists the
-    /// book and what it shows as the cover (`docs/devices/kindle.md`, "Sending books"). It
-    /// is a default, as the KEPUB check box: "Options for this device" of a Kindle changes it
-    /// for that Kindle.
+    /// book and what it shows as the cover. It is a default, as the KEPUB check box:
+    /// "Options for this device" of a Kindle changes it for that Kindle.
     fn kindle_choice(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let options = self.state.device_options;
         let kinds = [KindleContentType::Ebok, KindleContentType::Pdoc];

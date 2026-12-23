@@ -7,8 +7,7 @@
 //! shortcuts" of Settings › Appearance open it. On macOS the menu bar lists the keys, and
 //! nothing opens the window. Help › Keyboard Shortcuts is the menu item of F1, so the
 //! window lists its own key. While a screen reader reads the library window, the reader, or
-//! the comic reader, F1 and Ctrl+? say the keys of what shows instead (`docs/ui/accessibility.md`,
-//! "The keyboard").
+//! the comic reader, F1 and Ctrl+? say the keys of what shows instead.
 //!
 //! The window is 480 × 560 and does not resize. Its head stays, and the list scrolls under
 //! it. The button "Readwyn help" at the right of the title opens the user manual in the
