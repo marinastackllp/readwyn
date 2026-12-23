@@ -49,7 +49,7 @@ The project does not take pull requests at this time. If you have a fix in mind,
 | `crates/ryn-kindle` | Kindle detection, the book files, and the annotation files of the device. |
 | `crates/ryn-reader` | The business logic of the book reader: render trees, the table of contents, footnotes, and highlight placement. |
 | `crates/ryn-http` | The HTTP client interface and the fake client for tests. |
-| `crates/ryn-ui` | The GPUI user interface. It depends on `ryn-api` only. |
+| `crates/ryn-ui` | The GPUI user interface. It reaches the business logic only through `ryn-api`. |
 | `crates/ryn-app` | The `readwyn` binary. It connects `ryn-ui` to `ryn-core`. |
 | `crates/ryn-fixtures` | Synthetic test fixtures. |
 | `tools/make-library` | `ryn-make-library`: makes the test libraries of the performance goal through the `Backend` API. |
