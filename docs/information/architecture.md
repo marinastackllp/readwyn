@@ -71,7 +71,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-ax-probe` | – | – |
 | `ryn-book-styles` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-reader`, `ryn-test-rules`, `ryn-ui`, `ryn-view` | – |
 | `ryn-capture-diff` | – | – |
-| `ryn-cli` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-knobs`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-view` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |
+| `ryn-cli` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-dict`, `ryn-knobs`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-view` | `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |
 | `ryn-cli-launcher` | – | `ryn-test-rules` |
 | `ryn-client` | `ryn-api`, `ryn-core`, `ryn-device`, `ryn-formats`, `ryn-hash`, `ryn-kindle`, `ryn-kobo`, `ryn-parse`, `ryn-protocol`, `ryn-reader`, `ryn-search`, `ryn-server`, `ryn-store`, `ryn-text` | `ryn-convert`, `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-mtp`, `ryn-speech`, `ryn-sync`, `ryn-test-rules`, `ryn-tts` |
 | `ryn-convert` | `ryn-api`, `ryn-formats`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-hash`, `ryn-kobo`, `ryn-reader`, `ryn-test-rules` |
@@ -80,7 +80,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-details` | `ryn-api`, `ryn-covers`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-metadata`, `ryn-parse`, `ryn-speech`, `ryn-store`, `ryn-text`, `ryn-tts` | – |
 | `ryn-device` | `ryn-api`, `ryn-hash`, `ryn-parse` | `ryn-test-rules` |
 | `ryn-device-sync` | `ryn-api`, `ryn-convert`, `ryn-covers`, `ryn-device`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-kindle`, `ryn-kobo`, `ryn-mtp`, `ryn-parse`, `ryn-reader`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
-| `ryn-dict` | `ryn-api`, `ryn-http`, `ryn-parse`, `ryn-text` | `ryn-test-rules` |
+| `ryn-dict` | `ryn-api`, `ryn-http`, `ryn-parse`, `ryn-search`, `ryn-text` | `ryn-test-rules` |
 | `ryn-fetch-linux-sysroot` | `ryn-hash`, `ryn-test-rules` | – |
 | `ryn-fixtures` | `ryn-knobs`, `ryn-parse` | – |
 | `ryn-formats` | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |

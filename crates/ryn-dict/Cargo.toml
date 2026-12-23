@@ -14,6 +14,7 @@ ryn-api.workspace = true
 ryn-http.workspace = true
 # The clean text rule of the text that an entry shows (`ryn_parse::clean`).
 ryn-parse.workspace = true
+ryn-search.workspace = true
 # Open English WordNet for offline use: the WN-LMF XML file (gzip or plain) becomes an
 # SQLite index of deflated records.
 quick-xml.workspace = true

@@ -7501,6 +7501,7 @@ dependencies = [
  "ryn-api",
  "ryn-http",
  "ryn-parse",
+ "ryn-search",
  "ryn-test-rules",
  "ryn-text",
  "serde",

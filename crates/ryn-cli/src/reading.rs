@@ -505,13 +505,8 @@ pub(crate) fn word_remove(ctx: &mut Ctx<'_>) -> CliResult<Output> {
 pub(crate) fn define(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let word = ctx.arg(0);
     let paragraph = ctx.value("--context").unwrap_or(word);
-    let lower = paragraph.to_lowercase();
-    let at = lower
-        .find(&word.to_lowercase())
-        .filter(|_| lower.len() == paragraph.len())
-        .or_else(|| paragraph.find(word))
+    let position = ryn_dict::lookup::position_of(paragraph, word)
         .ok_or_else(|| CliError::usage(format!("the context does not have “{word}”")))?;
-    let position = paragraph[..at].chars().count() as u32;
     match ctx.api()?.look_up(paragraph, position)? {
         // No dictionary is ready: the lookup has the word only (`Lookup::no_dictionary`).
         Some(found) if found.no_dictionary() => Err(CliError::not_found(format!(

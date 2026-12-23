@@ -65,18 +65,26 @@ impl Home {
 
     /// A home whose core reads the time from `clock`.
     pub fn with_clock(clock: Arc<dyn ryn_store::Clock>) -> Home {
-        Home::with_services(clock, Arc::new(ryn_http::FakeHttp::new()), false)
+        let http = Arc::new(ryn_http::FakeHttp::new());
+        Home::with_services(clock, http, false, ryn_dict::Dictionaries::default())
     }
 
     /// A home whose core asks Open Library and Google Books through `http`.
     pub fn with_metadata_sources(http: Arc<dyn ryn_http::HttpClient>) -> Home {
-        Home::with_services(Arc::new(ryn_store::SystemClock), http, true)
+        let clock = Arc::new(ryn_store::SystemClock);
+        Home::with_services(clock, http, true, ryn_dict::Dictionaries::default())
+    }
+
+    pub fn with_dictionaries(dictionaries: ryn_dict::Dictionaries) -> Home {
+        let http = Arc::new(ryn_http::FakeHttp::new());
+        Home::with_services(Arc::new(ryn_store::SystemClock), http, false, dictionaries)
     }
 
     fn with_services(
         clock: Arc<dyn ryn_store::Clock>,
         http: Arc<dyn ryn_http::HttpClient>,
         sources: bool,
+        dictionaries: ryn_dict::Dictionaries,
     ) -> Home {
         let dir = tempfile::tempdir().unwrap();
         let mut paths = Paths::for_home(dir.path());
@@ -101,7 +109,7 @@ impl Home {
                         secret: "s".into(),
                     },
                 ),
-                dictionaries: ryn_dict::Dictionaries::default(),
+                dictionaries,
                 speaker: Arc::new(ryn_speech::Silent),
             },
         )

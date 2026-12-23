@@ -5,6 +5,7 @@
 mod common;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use common::{Home, moby, path};
 use serde_json::json;
@@ -143,6 +144,46 @@ fn the_dictionaries_are_listed_and_a_missing_one_is_not_found() {
         .unwrap()
         .to_owned();
     assert!(message.contains("dictionary download"), "{message}");
+}
+
+/// A dictionary that has an entry for each word.
+struct EachWord;
+
+impl ryn_dict::Lexicon for EachWord {
+    fn name(&self) -> &str {
+        "Each word"
+    }
+
+    fn term_at(&self, text: &str, _: usize) -> Option<std::ops::Range<usize>> {
+        (!text.contains(' ')).then(|| 0..text.chars().count())
+    }
+
+    fn definition(&self, term: &str) -> Option<String> {
+        (!term.contains(' ')).then(|| format!("{term} | tɜːm | noun a word."))
+    }
+}
+
+#[test]
+fn define_looks_up_the_given_word_of_the_context() {
+    let home = Home::with_dictionaries(ryn_dict::Dictionaries::new(vec![Arc::new(EachWord)]));
+    for (word, context, expected) in [
+        ("he", "The man said he left", "he"),
+        ("in", "The king was in the hall", "in"),
+        ("HE", "The man said he left", "he"),
+        ("well", "A swell by a well-known well", "well"),
+        ("her", "The ot\u{AD}her man saw her", "her"),
+        ("wonder", "The won\u{AD}der", "wonder"),
+        // Only longer words have it.
+        ("well", "A swell by a well-known inn", "well-known"),
+        ("kin", "The king", "king"),
+    ] {
+        let found = home.run(&["define", word, "--context", context]).json();
+        let reading = &found["readings"][0];
+        assert_eq!(reading["text"], expected, "{word} in {context:?}: {found}");
+        assert!(reading["entry"].is_object(), "{found}");
+    }
+    let missing = home.run(&["define", "whale", "--context", "The king"]);
+    assert_eq!(missing.code, 2, "{}", missing.stdout);
 }
 
 #[test]

@@ -226,6 +226,32 @@ pub(crate) fn words(chars: &[char]) -> Vec<Range<usize>> {
     words
 }
 
+/// The character of `paragraph` to look `word` up at. A match inside a longer word counts only
+/// if there is no other: a script without spaces, such as Chinese, has only such matches.
+pub fn position_of(paragraph: &str, word: &str) -> Option<u32> {
+    let (kept, chars): (Vec<usize>, Vec<char>) = paragraph
+        .chars()
+        .enumerate()
+        .filter(|&(_, c)| !is_invisible_in_word(c))
+        .unzip();
+    let words = words(&chars);
+    let whole = |range: &Range<usize>| {
+        words
+            .binary_search_by_key(&range.start, |w| w.start)
+            .is_ok()
+            && words.binary_search_by_key(&range.end, |w| w.end).is_ok()
+    };
+    let alone = |range: &Range<usize>| {
+        let letter = |at: usize| chars.get(at).is_some_and(|c| c.is_alphanumeric());
+        !range.start.checked_sub(1).is_some_and(letter) && !letter(range.end)
+    };
+    ryn_search::find(&[&chars], &ryn_search::query_chars(word))
+        .into_iter()
+        .map(|m| m.start as usize..m.end as usize)
+        .min_by_key(|range| (!whole(range), !alone(range)))
+        .map(|range| kept[range.start] as u32)
+}
+
 /// The spans of words (as ranges of word indices) that hold word `at`, of two words or
 /// more, inside one clause: longest first, then the spans that start at `at`.
 pub(crate) fn spans(chars: &[char], words: &[Range<usize>], at: usize) -> Vec<Range<usize>> {
