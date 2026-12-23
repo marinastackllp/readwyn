@@ -1037,14 +1037,15 @@ impl Offline {
 
     /// Keeps the reading position that the server stored for a kept book (at "Available
     /// offline", and at an open of the book on the server), so the copy opens where the
-    /// reading stopped on any Mac. A page turn of this Mac that waits in the queue is
+    /// reading stopped on any Mac. Without a position (a finished book), the copy opens at the
+    /// start, as the server does. A page turn of this Mac that waits in the queue is
     /// newer: the copy keeps its place then. A queue that does not read can hold such a page
     /// turn, so the copy keeps its place then too.
     pub fn remember_server_position(
         &self,
         library: &LibraryId,
         book: BookId,
-        position: &ReadingPosition,
+        position: Option<&ReadingPosition>,
     ) {
         let Ok(queued) = self.read_queued() else {
             return;
@@ -1053,8 +1054,16 @@ impl Offline {
             matches!(change, Queued::Position { library: l, book: b, .. }
                 if l == library && *b == book)
         });
-        if !page_waits {
-            self.remember_position(library, book, position);
+        if page_waits {
+            return;
+        }
+        match position {
+            Some(position) => self.remember_position(library, book, position),
+            None => {
+                if let Some(dir) = self.book_dir(library, book) {
+                    let _ = fs::remove_file(dir.join("position.json"));
+                }
+            }
         }
     }
 

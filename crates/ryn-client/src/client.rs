@@ -1217,8 +1217,8 @@ impl Client {
     ///
     /// The last position of a copy is the place where the reader of the server opens the
     /// book now (the place of `open_reader`, without a reading session), or the last page
-    /// turn of this Mac. The copy takes that place at "Available offline", at each open of
-    /// the book on the server, and, while the server can be reached, each time the client
+    /// turn of this Mac. The copy takes that place at "Available offline", at each open and
+    /// close of the book on the server, and, while the server can be reached, each time the client
     /// sees that the book was read since the copy took its details: the book screen gets
     /// details with another progress, last reading, status, or time read than the details
     /// of the copy, or the list gets a row of a kept book with another progress, last
@@ -1231,9 +1231,9 @@ impl Client {
         if detail.is_comic() || self.offline.is_reading(library, book) {
             return;
         }
-        if let Ok(Some(position)) = wired.open_position(library, book) {
+        if let Ok(position) = wired.open_position(library, book) {
             self.offline
-                .remember_server_position(library, book, &position);
+                .remember_server_position(library, book, position.as_ref());
         }
     }
 
@@ -2394,10 +2394,14 @@ impl Client {
                             if let (Ok(detail), Ok(file)) =
                                 (wired.book(&library, book), wired.book_file(&library, book))
                                 && offline.keep_book(&library, &detail, &file, true).is_ok()
-                                && let Some(position) = position
+                                // Asked after the details: the reading can end meanwhile.
+                                && let Some(place) = wired
+                                    .open_position(&library, book)
+                                    .ok()
+                                    .or(position.map(Some))
                             {
                                 // The copy opens where the reading stopped on the server.
-                                offline.remember_server_position(&library, book, &position);
+                                offline.remember_server_position(&library, book, place.as_ref());
                             }
                         });
                 }
@@ -2577,14 +2581,27 @@ impl ReaderCalls for Client {
             let _ = self.queue_sent();
             return Ok(());
         }
-        match self.change_once(
+        let mut queued = false;
+        let result = self.change_once(
             Queued::Close {
                 library: library.clone(),
                 book,
             },
             |b| b.close_reader(library, book),
-            || self.offline.queue_close(library, book),
-        ) {
+            || {
+                queued = true;
+                self.offline.queue_close(library, book)
+            },
+        );
+        // Details that came while the book was open did not move the place of its copy.
+        if result.is_ok()
+            && !queued
+            && let Some(wired) = self.remote_wired()
+            && let Some(copy) = self.offline.copy_detail(library, book)
+        {
+            self.follow_reading(&wired, library, &copy);
+        }
+        match result {
             // The server of this Mac has no queue.
             Err(error) if error.kind == ErrorKind::Network => Ok(()),
             other => other,
