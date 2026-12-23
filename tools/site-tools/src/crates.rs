@@ -1,6 +1,6 @@
 //! The open-source crates of the desktop app: `ryn-site crates [--check]`.
 //!
-//! `tools/site crates` runs it (`docs/website/site.md`, "Acknowledgements"). It writes two data
+//! `tools/site crates` runs it. It writes two data
 //! files of the page `/acknowledgements/`:
 //!
 //! - `site/data/crates.csv`: each crate from a registry or a git repository that the app
@@ -10,7 +10,7 @@
 //!
 //! Both files have one column for each system of `SYSTEMS`, which the switch of the page shows.
 //! A system has the targets that Readwyn ships for it and the host that builds them in a
-//! release (`docs/process.md`, "Before a release"). The value of a crate in the column of a
+//! release. The value of a crate in the column of a
 //! system is `app` if the app links it on a target of the system, `build` if it only runs
 //! while the app is built (a build dependency or a proc macro, with all that they need), and
 //! empty if the build does not use it. The dev dependencies are left out.
@@ -42,10 +42,9 @@ use crate::resolve::{Graph, Metadata, Package, Platform, graph};
 
 /// A system of the switch of the page: its name (the header of its column, and in lower case
 /// the id of its radio button), the targets that Readwyn ships for it, and the host that
-/// builds them. `tools/make-app --store` builds the Mac app on a Mac with Apple silicon
-/// (`docs/features.md`). `tools/make-linux-packages` builds the Linux packages on that Mac
-/// with `cargo zigbuild` (`docs/platforms/linux.md`, "Packages"). The x86_64 work container
-/// of Linux builds the Windows app with `cargo-xwin` (`docs/platforms/windows.md`, "Builds").
+/// builds them. `tools/make-app --store` builds the Mac app on a Mac with Apple silicon.
+/// `tools/make-linux-packages` builds the Linux packages on that Mac with `cargo zigbuild`.
+/// The x86_64 work container of Linux builds the Windows app with `cargo-xwin`.
 pub struct System {
     pub name: &'static str,
     pub targets: &'static [&'static str],

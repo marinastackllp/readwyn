@@ -1,6 +1,6 @@
 //! The voice and the front matter of the blog posts: `ryn-site style [FILE...]`.
 //!
-//! `tools/site seo` runs it on every post (`docs/website/site.md`, "A post"). Without
+//! `tools/site seo` runs it on every post. Without
 //! FILE it checks each post of `site/content/blog/`.
 //!
 //! The check covers the title, the description, `extra.share_alt`, the body, and the alt
@@ -18,8 +18,7 @@
 //! - a description outside 50 to 200 characters,
 //! - tags that are not 2 to 4 slugs of `extra.tags` of `site/content/blog/_index.md`,
 //! - an `extra.go_live_at` that is not a time in UTC of the form "2026-11-17T13:00:00Z" on a
-//!   line that `tools/site build` can read, and a `date` that is not the day of it
-//!   (`docs/website/site.md`, "When a post goes live").
+//!   line that `tools/site build` can read, and a `date` that is not the day of it.
 //!
 //! It prints one line for each problem and fails if there is one.
 

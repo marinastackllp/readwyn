@@ -1,6 +1,6 @@
 //! The search basics of every public page of the website: `ryn-site seo DIR [--live URL]`.
 //!
-//! `tools/site seo` runs it on a fresh build (`docs/website/site.md`, "Search"). DIR is the built
+//! `tools/site seo` runs it on a fresh build. DIR is the built
 //! site. A public page is each `index.html` of DIR without a robots "noindex". For each
 //! public page the check requires:
 //!

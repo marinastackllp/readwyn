@@ -1,6 +1,5 @@
 //! The graph of the crates of one build of a package, for one target on one host, from the
-//! output of `cargo metadata`. `crates.rs` uses it for the page `/acknowledgements/`
-//! (`docs/website/site.md`, "Acknowledgements").
+//! output of `cargo metadata`. `crates.rs` uses it for the page `/acknowledgements/`.
 //!
 //! Stable `cargo tree` cannot choose the host: a build script and a proc macro run on the host
 //! that runs the command. This module gives the graph of another host. It follows the rules of

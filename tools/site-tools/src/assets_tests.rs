@@ -259,8 +259,8 @@ fn the_subsets_match_the_fonts_before() {
     }
 }
 
-/// The screens of the plates in the pages of the manual (`docs/website/site.md`, "The screenshots
-/// of the manual"). Each plate of a page of the manual shows a capture of `captures/help/`.
+/// The screens of the plates in the pages of the manual (`site/content/help/`). Each
+/// plate of a page of the manual shows a capture of `captures/help/`.
 fn screens_of_the_pages() -> BTreeSet<String> {
     let dir = repo().join("site/content/help");
     let mut screens = BTreeSet::new();
