@@ -23,9 +23,12 @@ pub(crate) enum Step {
     /// The check through a new connection. A failure here is a failed check after the
     /// commit: the backup goes back.
     CheckAfterCommit,
-    /// The restore wrote the backup to its temporary file; the rename comes next.
+    /// The restore wrote the backup to its temporary file; the device database takes the
+    /// changes of its WAL files next.
     RestoreCopied,
-    /// The restore renamed the backup into place; the removal of the WAL files comes next.
+    /// The WAL files of the device database are gone; the rename of the backup comes next.
+    RestoreFolded,
+    /// The restore renamed the backup into place.
     RestoreRenamed,
     /// The send wrote the new book file to its temporary name.
     SendFileWritten,

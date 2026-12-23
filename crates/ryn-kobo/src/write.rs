@@ -1425,12 +1425,13 @@ impl KoboDevice {
 
     /// Puts the backup `backup` of a guarded write (a `KoboReader.sqlite` of
     /// `kobo-backups/`) back in the place of the device database: the state before the
-    /// write. The backup goes to a temporary file beside the database, the file syncs, and
-    /// one rename puts it in place (`ryn_device::files::commit`). A stop before the rename
-    /// keeps the database of the write, and a stop after it the database of the backup.
-    /// Then the `-wal`, `-shm`, and `-journal` files of the device database go: they hold
-    /// pages of the write, which SQLite would put over the database of the backup. A
-    /// backup with a `-wal` file is folded into one file on the Mac first
+    /// write. The backup goes to a temporary file beside the database. Then the changes in
+    /// the `-wal` or `-journal` file of the device database go into that database, and the
+    /// `-wal`, `-shm`, and `-journal` files go ([`KoboDevice::fold_and_remove_journals`]):
+    /// SQLite would put their pages over the database of the backup. Then the temporary
+    /// file syncs, and one rename puts it in place (`ryn_device::files::commit`). A stop
+    /// before the rename keeps the database of the write, and a stop after it the database
+    /// of the backup. A backup with a `-wal` file is folded into one file on the Mac first
     /// ([`fold_backup`]), so the changes of the Kobo in that file come back too.
     pub(crate) fn restore(&self, backup: &Path) -> Result<(), KoboError> {
         let database = self.checked_database()?;
@@ -1454,6 +1455,8 @@ impl KoboDevice {
             }
             drop(out);
             stops::reached(Step::RestoreCopied)?;
+            self.fold_and_remove_journals(&database)?;
+            stops::reached(Step::RestoreFolded)?;
             ryn_device::files::commit(&temp, &database)?;
             Ok(())
         })();
@@ -1461,11 +1464,34 @@ impl KoboDevice {
             let _ = fs::remove_file(&temp);
             return Err(error);
         }
-        stops::reached(Step::RestoreRenamed)?;
-        for suffix in ["-wal", "-shm", "-journal"] {
-            let mut name = database.clone().into_os_string();
+        stops::reached(Step::RestoreRenamed)
+    }
+
+    /// Puts the changes in the `-wal` or `-journal` file of the device database `database`
+    /// into it, removes its `-wal`, `-shm`, and `-journal` files, and syncs the folder: the
+    /// removal is on the disk before the caller renames another database into place.
+    ///
+    /// A database that is too damaged to take the changes only loses the files: the backup
+    /// of the caller holds the database with its `-wal` file. After each other error (a
+    /// disk error, another program that holds the database), the files stay.
+    fn fold_and_remove_journals(&self, database: &Path) -> Result<(), KoboError> {
+        let beside = |suffix: &str| {
+            let mut name = database.as_os_str().to_owned();
             name.push(suffix);
-            let path = PathBuf::from(name);
+            PathBuf::from(name)
+        };
+        let has_changes = ["-wal", "-journal"]
+            .iter()
+            .any(|suffix| fs::symlink_metadata(beside(suffix)).is_ok_and(|m| m.len() > 0));
+        if has_changes {
+            match fold_in_place(database) {
+                // The error of a damaged database.
+                Ok(()) | Err(KoboError::Invalid(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let path = beside(suffix);
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -1497,8 +1523,8 @@ impl KoboDevice {
     /// 2. The database of the Kobo goes to a new backup ([`KoboDevice::backup`]): a restore
     ///    of that backup undoes the restore. The database of the Kobo needs no check: a
     ///    restore can replace a damaged database.
-    /// 3. The copy replaces the database of the Kobo through a temporary file, a sync, and
-    ///    a rename, and the journal files of SQLite go ([`KoboDevice::restore`]).
+    /// 3. The journal files of SQLite go, and the copy replaces the database of the Kobo
+    ///    through a temporary file, a sync, and a rename ([`KoboDevice::restore`]).
     ///
     /// The answer is the folder of the new backup.
     pub fn restore_backup(
@@ -1591,6 +1617,31 @@ fn copy_of_backup(backup: &Path) -> Result<tempfile::TempDir, KoboError> {
     Ok(folder)
 }
 
+/// Puts the changes in the `-wal` file of the device database `database` into the database
+/// file with a checkpoint, or rolls the database back with its `-journal` file, as the next
+/// open by the Kobo does. The error of a damaged database is [`damaged`].
+fn fold_in_place(database: &Path) -> Result<(), KoboError> {
+    ryn_device::database::check_journal(database, damaged)?;
+    let folded = Connection::open(database).and_then(|conn| {
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+            r.get::<_, i64>(0)
+        })
+    });
+    match folded {
+        Ok(0) => Ok(()),
+        // Another program holds the database: the `-wal` file keeps its changes.
+        Ok(_) => Err(KoboError::Database(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+            None,
+        ))),
+        // The general error of SQLite: the statement is right, so the schema is not.
+        Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::Unknown => {
+            Err(damaged())
+        }
+        Err(error) => Err(damage_or(error)),
+    }
+}
+
 /// The error of a device database that a write refuses: `kobo-damaged-write`. A
 /// `-journal` file that names a super-journal is such a database: after a rollback of the
 /// journal, SQLite would delete the file of that name (`ryn_device::database`).
@@ -1601,9 +1652,17 @@ fn damaged() -> KoboError {
 /// The result of `PRAGMA quick_check(1)` of the device database before a write: its first
 /// row, or the error of the check.
 fn pages_check(first: rusqlite::Result<Option<String>>) -> Result<(), KoboError> {
-    // Only an error that tells of damage is damage. A disk error keeps its fault, and a
-    // check that ran past its time limit is a database that does not read.
-    let first = first.map_err(|error| match &error {
+    if first.map_err(damage_or)?.as_deref() != Some("ok") {
+        return Err(damaged());
+    }
+    Ok(())
+}
+
+/// The error `error` of SQLite on the device database: [`damaged`] only for an error that
+/// tells of damage. A disk error keeps its fault, and a check that ran past its time limit
+/// is a database that does not read.
+fn damage_or(error: rusqlite::Error) -> KoboError {
+    match &error {
         rusqlite::Error::SqliteFailure(e, _)
             if matches!(
                 e.code,
@@ -1613,11 +1672,7 @@ fn pages_check(first: rusqlite::Result<Option<String>>) -> Result<(), KoboError>
             damaged()
         }
         _ => KoboError::Database(error),
-    })?;
-    if first.as_deref() != Some("ok") {
-        return Err(damaged());
     }
-    Ok(())
 }
 
 /// The longest time that one connection of a guarded write may run its statements: 5

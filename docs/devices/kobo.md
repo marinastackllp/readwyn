@@ -105,9 +105,9 @@ These rules apply to every write to the database: highlights, notes, reading val
 A write puts the backup back if the check after the commit fails, or if the rename of the file of a sent book fails ("The details of a sent book"). The restore is a write of its own, and a stop at any step leaves a whole database (`KoboDevice::restore`):
 
 1. A backup with a `-wal` file is folded into one database file first: a copy of both in a temporary folder of the Mac, and a checkpoint there. So the changes of the Kobo in its `-wal` file come back too.
-2. The database file of the backup goes to a temporary file beside the device database (`ryn_device::files::temp_file_of`), and the file syncs.
-3. One rename puts it in the place of the device database, and the folder syncs (`ryn_device::files::commit`). A stop before the rename keeps the database of the write. A stop after it keeps the database of the backup.
-4. The `-wal`, `-shm`, and `-journal` files of the device database go, and the folder syncs. They can hold pages of the write, which SQLite would put over the database of the backup at the next open. A removal that fails fails the restore with the fault of the Kobo.
+2. The database file of the backup goes to a temporary file beside the device database (`ryn_device::files::temp_file_of`).
+3. The changes in the `-wal` or `-journal` file of the device database go into that database, its `-wal`, `-shm`, and `-journal` files go, and the folder syncs. SQLite would put the pages of these files over the database of the backup at the next open. A database that is too damaged to take the changes only loses the files. Any other error fails the restore, and the device database stays.
+4. The temporary file syncs, one rename puts it in the place of the device database, and the folder syncs (`ryn_device::files::commit`). A stop before the rename keeps the database of the write. A stop after it keeps the database of the backup.
 
 If a step fails, the temporary file goes, and the error of the step is the error of the write. A test stops or fails the guarded write, the restore, and the send of a book at each step, and checks that the database holds the state before the write or after it (`crates/ryn-kobo/src/write_stops_tests.rs`).
 

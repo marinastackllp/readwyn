@@ -152,7 +152,11 @@ fn each_fault_of_a_guarded_write_leaves_the_old_or_the_new_state() {
         }
     }
     // The restore after a failed check after the commit.
-    for step in [Step::RestoreCopied, Step::RestoreRenamed] {
+    for step in [
+        Step::RestoreCopied,
+        Step::RestoreFolded,
+        Step::RestoreRenamed,
+    ] {
         for fault in [Fault::Fail, Fault::Stop] {
             cases.push(vec![(Step::CheckAfterCommit, Fault::Fail), (step, fault)]);
         }
@@ -250,7 +254,11 @@ fn each_fault_of_a_send_keeps_the_book_whole_and_its_row() {
             cases.push(vec![(step, fault)]);
         }
     }
-    for step in [Step::RestoreCopied, Step::RestoreRenamed] {
+    for step in [
+        Step::RestoreCopied,
+        Step::RestoreFolded,
+        Step::RestoreRenamed,
+    ] {
         for fault in [Fault::Fail, Fault::Stop] {
             cases.push(vec![(Step::SendRowWritten, Fault::Fail), (step, fault)]);
         }
