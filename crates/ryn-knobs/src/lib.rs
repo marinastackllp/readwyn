@@ -1,7 +1,6 @@
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 //! The developer knobs: the environment variables that only a debug build or a check build
-//! reads, and the gate that keeps a shipping build from reading them (`docs/build-and-test.md`,
-//! "The developer knobs").
+//! reads, and the gate that keeps a shipping build from reading them.
 //!
 //! This crate is the one home of the name of each knob. A tool or a test that sets a knob takes
 //! its name from here ([`Knob::name`]), for example `ryn_knobs::LANGUAGE.name()`. A shell
@@ -67,21 +66,20 @@ fn read(on: bool, knob: Knob, env: impl Fn(&str) -> Option<OsString>) -> Option<
 pub const PAGE_TURN_MS: Knob = Knob("RYN_PAGE_TURN_MS");
 
 /// A folder of `locales/` that wins over the choice and the system: for a translator, and for
-/// the captures in each language (`docs/ui/text.md`, "The language of the app").
+/// the captures in each language.
 pub const LANGUAGE: Knob = Knob("RYN_LANGUAGE");
 
 /// Another address of the update document, for the check of the update notice with a test copy
-/// of the document (`docs/platforms/linux.md`, "Updates"). Only this address may be plain
-/// `http`, and only its document may name a download page on another host.
+/// of the document. Only this address may be plain `http`, and only its document may name a
+/// download page on another host.
 pub const UPDATE_URL: Knob = Knob("READWYN_UPDATE_URL");
 
-/// The idle time of the command host in seconds, for the tests of `readwyn-cli`
-/// (`docs/engine/cli.md`, "The command host").
+/// The idle time of the command host in seconds, for the tests of `readwyn-cli`.
 pub const HOST_IDLE: Knob = Knob("READWYN_HOST_IDLE");
 
 /// If set, each job of the command host waits before its first step until the command host
 /// stops (`Core::hold_jobs`): the test of the hand-over to the app needs a job that cannot end
-/// before the hand-over (`docs/engine/cli.md`, "The command host").
+/// before the hand-over.
 pub const HOST_HOLD_JOBS: Knob = Knob("READWYN_HOST_HOLD_JOBS");
 
 /// The folder of the pronunciation data of listening without a pack, for the tests and the
@@ -89,7 +87,7 @@ pub const HOST_HOLD_JOBS: Knob = Knob("READWYN_HOST_HOLD_JOBS");
 pub const TTS_PRONUNCIATION: Knob = Knob("RYN_TTS_PRONUNCIATION");
 
 /// The ONNX Runtime library of listening on Linux and Windows, for a build that runs outside
-/// a package (`docs/platforms/linux.md`, "The platform services").
+/// a package.
 pub const ONNXRUNTIME: Knob = Knob("READWYN_ONNXRUNTIME");
 
 /// The program espeak-ng of listening, for the tests in a work container
@@ -99,16 +97,13 @@ pub const ESPEAK: Knob = Knob("READWYN_ESPEAK");
 /// The folder that holds `espeak-ng-data` for [`ESPEAK`].
 pub const ESPEAK_DATA: Knob = Knob("READWYN_ESPEAK_DATA");
 
-/// The folder of the assets of the 3D library, for the runs and the measurements
-/// (`docs/library/3d.md`, "Assets").
+/// The folder of the assets of the 3D library, for the runs and the measurements.
 pub const LIBRARY3D_ASSETS: Knob = Knob("READWYN_LIBRARY3D_ASSETS");
 
-/// A folder for the print of each page of the open book of the 3D library as a PNG file
-/// (`docs/library/3d.md`, "The pages of the reader").
+/// A folder for the print of each page of the open book of the 3D library as a PNG file.
 pub const PAGES_OUT_3D: Knob = Knob("READWYN_3D_PAGES_OUT");
 
-/// The file of a recorded run of the 3D library that the app plays (`docs/library/3d.md`,
-/// "Recorded runs").
+/// The file of a recorded run of the 3D library that the app plays.
 pub const RUN_3D: Knob = Knob("READWYN_3D_RUN");
 
 /// The name of the library of a run of [`RUN_3D`].
