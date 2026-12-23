@@ -758,6 +758,79 @@ fn each_review_button_is_in_the_group_of_its_direction_and_says_its_changes() {
     assert!(to_said.starts_with("5 changes in 4 books. "), "{to_said:?}");
 }
 
+fn review_of_the_direction_to_the_device(
+    vcx: &mut VisualTestContext,
+) -> (Option<String>, bool, String) {
+    let nodes = tree(vcx);
+    let group = direction_title(SyncDirection::ToDevice);
+    let (_, button) = nodes
+        .iter()
+        .find(|(id, n)| {
+            n.role() == Role::Button && group_of(&nodes, **id).as_deref() == Some(group)
+        })
+        .unwrap_or_else(|| panic!("no button in {group:?}"));
+    (
+        button.label().map(str::to_owned),
+        button.is_disabled(),
+        button.description().unwrap_or_default().to_owned(),
+    )
+}
+
+#[test]
+fn the_review_of_a_direction_that_carries_nothing_is_off_for_a_screen_reader() {
+    use DeviceFeature as F;
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.devices[0].unavailable = [
+        F::HighlightColors,
+        F::MyWords,
+        F::ProgressToDevice,
+        F::ReadingToDevice,
+        F::HighlightsToDevice,
+        F::CollectionsToDevice,
+    ]
+    .map(|feature| UnavailableFeature {
+        feature,
+        reason: "This Kobo is too old.".into(),
+    })
+    .into();
+    let (_view, vcx) = open_sync(&mut cx, fake);
+    let (_, disabled, said) = review_of_the_direction_to_the_device(vcx);
+    assert!(said.contains("Nothing goes from the library"), "{said:?}");
+    assert!(disabled, "the button is dimmed, and does nothing");
+}
+
+#[test]
+fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
+    let mut cx = TestAppContext::single();
+    let mut fake = sync_fake();
+    fake.sync = Some(SyncPreview {
+        id: 1,
+        direction: SyncDirection::ToDevice,
+        device_name: "Kobo Clara 2E".into(),
+        rows: vec![],
+        notes: vec![],
+        left_out: vec![],
+        left_out_rows: vec![],
+        unread_highlights: Vec::new(),
+        notice: None,
+    });
+    fake.contents.as_mut().unwrap().not_yet_added = 2;
+    let (view, vcx) = open_sync(&mut cx, fake);
+    let card = bounds(vcx, "sync-to-device-card");
+    let (_, disabled, said) = review_of_the_direction_to_the_device(vcx);
+    assert!(said.starts_with("5 changes in 4 books. "), "{said:?}");
+    vcx.simulate_click(
+        gpui::point(card.right() - gpui::px(40.), card.bottom() - gpui::px(36.)),
+        gpui::Modifiers::none(),
+    );
+    settle(vcx);
+    view.update(vcx, |v, _| {
+        assert!(v.state.sync.dialog.is_none(), "a click opens the review")
+    });
+    assert!(disabled, "the button is dimmed, and does nothing");
+}
+
 #[test]
 fn a_device_that_shares_no_book_offers_the_library() {
     let mut cx = TestAppContext::single();

@@ -680,6 +680,7 @@ impl LibraryWindow {
                 .child(ryn_text::text!("sync-screen-counting-changes"))
                 .into_any_element(),
         };
+        let off = card.carries_nothing || !card.enabled;
         let button = if card.done || card.none_shared {
             ui::button(id, Kind::Ghost).size(Size::Small)
         } else if card.next {
@@ -688,11 +689,13 @@ impl LibraryWindow {
             ui::button(id, Kind::Normal)
         }
         .label(card.button.clone())
-        .disabled(card.carries_nothing || !card.enabled)
+        .disabled(off)
         .build(t);
-        let carries_nothing = card.carries_nothing;
         let focus = self.focus.sync_direction(direction).clone();
-        let button = described(button, view::direction_spoken(card)).when(!carries_nothing, |b| {
+        let said = gpui::A11y::new(gpui::Role::Button)
+            .description(view::direction_spoken(card))
+            .disabled(off);
+        let button = button.a11y(said).when(!off, |b| {
             b.track_focus(&focus)
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     this.preview_sync(mount.clone(), direction, window, cx)
