@@ -92,7 +92,6 @@ fn a_step_without_expectations_always_passes() {
     assert!(judge(&checks[0].steps[0], &[]).is_empty());
 }
 
-/// The checks of the repository parse, and each starts from a task of the list.
 #[test]
 fn each_check_of_the_repository_parses_and_starts_from_a_task() {
     let checks = parse(include_str!("../../speech/checks.json")).expect("parse");
@@ -107,9 +106,6 @@ fn each_check_of_the_repository_parses_and_starts_from_a_task() {
     }
 }
 
-/// A count of Tab presses broke when the app got a new Tab stop: 64 of the 86 checks that
-/// failed on 2026-12-05 reached another control. A seek step presses its key until Orca says
-/// the control, so a new stop on the way does not break it.
 #[test]
 fn a_seek_step_presses_its_key_until_orca_says_its_target() {
     let json = r#"[{"id": "a", "task": "t", "cause": "c", "steps": [
@@ -126,7 +122,6 @@ fn a_seek_step_presses_its_key_until_orca_says_its_target() {
             max: 12,
         }
     );
-    // The target is what the step must say.
     assert_eq!(steps[0].says, vec!["Sync push button".to_owned()]);
     assert_eq!(steps[0].not, vec!["Readwyn frame".to_owned()]);
     assert_eq!(

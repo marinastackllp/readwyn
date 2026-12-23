@@ -1,6 +1,3 @@
-//! Words for a command line of bash in the guest.
-
-/// The word in single quotes, so that bash reads it as it is.
 pub fn quote(word: &str) -> String {
     if !word.is_empty()
         && word
@@ -12,7 +9,6 @@ pub fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-/// The words, each quoted, with a space between two words.
 pub fn join(words: &[String]) -> String {
     words.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" ")
 }

@@ -1,10 +1,6 @@
-//! The speech of Orca from its debug file, with the pieces that Say All speaks. Orca 46 logs each text that it sends to the
-//! speech service as a line `HH:MM:SS.micro - SPEECH OUTPUT: '<text>' {<voice>}`. The text
-//! is between single quotes as it is, without escapes: an apostrophe in the text is not
-//! escaped, so the text ends at the last quote before the voice.
+//! Orca 46 does not escape an apostrophe in a text that it logs, so the text ends at the last quote
+//! before the voice.
 
-/// The text of one line of the debug file, or `None` if the line is no speech. Say All logs
-/// each piece that it speaks as `DEFAULT: SAY ALL: <object> '<text>' (<offsets>)`.
 pub fn text_of_line(line: &str) -> Option<String> {
     if let Some(start) = line.find("DEFAULT: SAY ALL: ") {
         let rest = &line[start..];
@@ -22,7 +18,6 @@ pub fn text_of_line(line: &str) -> Option<String> {
     Some(body[..end].to_owned())
 }
 
-/// The texts of the lines, in order, without the empty ones.
 pub fn texts(log: &str) -> Vec<String> {
     log.lines()
         .filter_map(text_of_line)

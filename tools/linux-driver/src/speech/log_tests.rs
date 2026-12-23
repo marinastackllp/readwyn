@@ -6,8 +6,6 @@ fn a_line_of_speech_gives_its_text() {
     assert_eq!(text_of_line(line).as_deref(), Some("Screen reader on."));
 }
 
-/// Orca 46 writes the text between single quotes as it is: an apostrophe in the text is
-/// not escaped, and the text ends at the quote before the voice.
 #[test]
 fn an_apostrophe_in_the_text_does_not_end_it() {
     let line = "11:53:15.066289 - SPEECH OUTPUT: 'The Keeper's Almanac 1 highlight push button.' {'established': False, 'family': {'name': None, 'gender': None}}";
@@ -46,8 +44,6 @@ fn a_cut_line_is_no_speech() {
     assert_eq!(text_of_line("00:00:01 - SPEECH OUTPUT: 'half"), None);
 }
 
-/// Say All logs each piece of text that it speaks as a line `DEFAULT: SAY ALL:`, not as
-/// `SPEECH OUTPUT:`: without these lines, Say All looks silent in the transcript.
 #[test]
 fn a_piece_of_say_all_is_speech() {
     let line = "00:44:23.711909 - DEFAULT: SAY ALL: <Atspi.Accessible object at 0x7ed2a75564c0 (AtspiAccessible at 0x2c9573f0)> 'The discussion of Mr. Collins's offer was now ' (200848-200894, current: 200848)";

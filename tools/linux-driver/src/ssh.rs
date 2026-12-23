@@ -1,10 +1,5 @@
-//! The port forwards of the SSH master connection to the build server.
-//!
-//! The driver never opens an SSH connection of its own: each new connection asks the
-//! owner to approve a key. It finds the control socket of the master that runs, and asks
-//! that master for a forward (`ssh -O forward`).
-//! The socket is `READWYN_BOX_SOCKET`, or else the one socket of `~/.ssh/sockets/` whose
-//! name starts with the name of the Incus remote and a dash.
+//! The driver never opens an SSH connection of its own: each new connection asks the owner to
+//! approve a key. It uses the master that runs.
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -12,8 +7,6 @@ use std::process::{Command, Stdio};
 
 use crate::incus::Result;
 
-/// The control socket among the names of a folder: the one name that starts with
-/// `<remote>-`. `None` if no name or more than one name matches.
 pub fn pick_socket(names: &[String], remote: &str) -> Option<String> {
     let prefix = format!("{remote}-");
     let mut found = names.iter().filter(|n| n.starts_with(&prefix));
@@ -24,8 +17,6 @@ pub fn pick_socket(names: &[String], remote: &str) -> Option<String> {
     Some(first.clone())
 }
 
-/// The control socket of the master connection, checked with `ssh -O check`. If the master
-/// does not run, the driver stops: open the master again, as the guide of the server says.
 pub fn control_socket(remote: &str) -> Result<PathBuf> {
     let socket = match std::env::var_os("READWYN_BOX_SOCKET") {
         Some(path) => PathBuf::from(path),
@@ -60,8 +51,7 @@ pub fn control_socket(remote: &str) -> Result<PathBuf> {
     Ok(socket)
 }
 
-/// `ssh -S SOCKET ARGS box`: a command to the master. The last word is a host name
-/// that ssh needs on its command line; the master answers whatever it is.
+/// ssh needs a host name on its command line, and the master answers whatever it is.
 fn master(socket: &Path, args: &[&str]) -> Command {
     let mut c = Command::new("ssh");
     c.arg("-S").arg(socket).args(args).arg("box");
@@ -69,13 +59,10 @@ fn master(socket: &Path, args: &[&str]) -> Command {
     c
 }
 
-/// The argument of `-L` for a local port to a port of an address behind the server.
 pub fn forward_spec(local: u16, address: &str, port: u16) -> String {
     format!("127.0.0.1:{local}:{address}:{port}")
 }
 
-/// A forward of a free local port to a port of an address behind the server. The
-/// forward ends when the value goes away.
 pub struct Forward {
     socket: PathBuf,
     spec: String,
@@ -105,7 +92,6 @@ impl Forward {
         })
     }
 
-    /// `127.0.0.1:PORT`, the local end.
     pub fn server(&self) -> String {
         format!("127.0.0.1:{}", self.local)
     }
@@ -120,17 +106,12 @@ impl Drop for Forward {
     }
 }
 
-/// The way to a TCP port of an instance of the server. From an instance on the network of
-/// the server, the port answers directly. From the Mac it does not, and the route is a
-/// forward of the SSH master connection.
 pub enum VncRoute {
     Direct(String),
     Forward(Forward),
 }
 
 impl VncRoute {
-    /// The direct address if the port answers within 2 s, else a forward of the master
-    /// connection of `remote`.
     pub fn open(remote: &str, address: &str, port: u16) -> Result<Self> {
         let direct = format!("{address}:{port}");
         let answers = direct.parse::<std::net::SocketAddr>().is_ok_and(|to| {
@@ -143,7 +124,6 @@ impl VncRoute {
         Ok(VncRoute::Forward(Forward::open(&socket, address, port)?))
     }
 
-    /// The address that the client connects to.
     pub fn server(&self) -> String {
         match self {
             VncRoute::Direct(address) => address.clone(),

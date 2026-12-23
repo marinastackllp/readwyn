@@ -1,42 +1,20 @@
-//! `watch` and `check`: a watcher of the tree of the work container, which runs
-//! `cargo check` after each change of the code.
-//!
-//! `watch [CARGO-ARGS]` starts bacon without its screen (`bacon --headless --job check`) in
-//! the tree of the work container. bacon runs `cargo check CARGO-ARGS` each time a file of
-//! the tree changes, so the check of a change starts while `sync` sends it. Its output goes
-//! to [`LOG`]: the output of cargo, then a status line for each run. `watch stop` ends it.
-//! The watcher ends too when the container goes back to its snapshot for another holder.
-//!
-//! `check` runs `sync`, waits for the run of the watcher that the sync started, and prints
-//! that run. If the sync changed no file, it prints the last run. The exit status is 1 if
-//! the run failed.
-
 use std::time::{Duration, Instant};
 
 use crate::incus::{Incus, Result};
 use crate::{Config, TREE, shell, sync};
 
-/// The output of the watcher in the work container.
 pub const LOG: &str = "/work/bacon.log";
-/// The process ID of the watcher.
 pub const PID: &str = "/work/bacon.pid";
 
-/// How long `check` waits for the watcher to start a run after the sync, when no `cargo`
-/// runs. A sync that changed no file starts none.
 const START_LIMIT: Duration = Duration::from_secs(4);
-/// How long `check` waits for the end of a run.
 const RUN_LIMIT: Duration = Duration::from_secs(900);
-/// The pause between two looks at the log.
 const POLL: Duration = Duration::from_millis(500);
 
-/// The end of a run of bacon, from its status line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunEnd {
-    /// True if cargo found an error, or failed.
     pub failed: bool,
 }
 
-/// The text without the escape sequences of the terminal (`ESC [ ... letter`).
 pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
@@ -56,9 +34,6 @@ pub fn plain(text: &str) -> String {
     out
 }
 
-/// The end of a run, if `line` (without colors) is a status line of bacon: " PROJECT  JOB "
-/// with the job `check` or `clippy`, then the count of errors or warnings, or the failure
-/// of the command ("Command error code: 101").
 pub fn run_end(line: &str) -> Option<RunEnd> {
     if !line.starts_with(' ') {
         return None;
@@ -82,8 +57,6 @@ pub fn run_end(line: &str) -> Option<RunEnd> {
     known.then_some(RunEnd { failed })
 }
 
-/// The last whole run of `log` (with or without colors): its lines without colors up to its
-/// status line, and its end. None if the log has no whole run.
 pub fn last_run(log: &str) -> Option<(String, RunEnd)> {
     let text = plain(log);
     let lines: Vec<&str> = text.lines().collect();
@@ -100,13 +73,10 @@ pub fn last_run(log: &str) -> Option<(String, RunEnd)> {
     Some((lines[first..=last].join("\n"), end))
 }
 
-/// The script of the work container that ends the watcher, if one runs.
 pub fn stop_script() -> String {
     format!("if [[ -f {PID} ]]; then kill $(cat {PID}) 2>/dev/null || true; rm -f {PID}; fi")
 }
 
-/// The script of the work container that starts the watcher with the arguments of
-/// `cargo check`, after it ends the watcher before it.
 pub fn start_script(args: &[String]) -> String {
     let mut command = "bacon --headless --job check".to_owned();
     if !args.is_empty() {
@@ -121,7 +91,6 @@ pub fn start_script(args: &[String]) -> String {
     )
 }
 
-/// `watch [stop | CARGO-ARGS]`.
 pub fn watch(incus: &Incus, config: &Config, rest: &[String]) -> Result<i32> {
     incus.up(&config.build, Duration::from_secs(300))?;
     if rest.first().map(String::as_str) == Some("stop") {
@@ -130,7 +99,6 @@ pub fn watch(incus: &Incus, config: &Config, rest: &[String]) -> Result<i32> {
     incus.sh(&config.build, None, &start_script(rest))
 }
 
-/// `check`: `sync`, then the run of the watcher that the sync started.
 pub fn check(incus: &Incus, config: &Config) -> Result<i32> {
     let build = &config.build;
     incus.up(build, Duration::from_secs(300))?;

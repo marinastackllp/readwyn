@@ -1,11 +1,4 @@
 //! `ryn-linux-box`: the driver of the Linux desktop VM of the build server.
-//!
-//! The Mac holds the source tree and runs this driver. A build container of the server
-//! builds the app and the capture binary. The desktop VM runs them in its X11 session,
-//! in a system language of the command line, and `ryn-vnc` captures the screens through
-//! a forward of the SSH master connection. The driver reaches the server only through
-//! the `incus` client and that master. `tools/readwyn-linux box` builds and starts it.
-//! `ryn-linux-box speech` runs the speech checks (`speech.rs`, `tools/readwyn-linux speech`).
 
 mod capture;
 mod fonts;
@@ -25,36 +18,20 @@ use incus::{Incus, Result};
 use locale::Locale;
 use ryn_test_rules::private;
 
-/// The image of the desktop VM: Ubuntu 24.04 LTS with GNOME.
 const VM_IMAGE: &str = "images:ubuntu/24.04/desktop";
-/// The image of the build container.
 const BUILD_IMAGE: &str = "images:ubuntu/24.04";
-/// The source tree in the build container: the tree of `tools/readwyn-windows linux` too, so a
-/// work container keeps one tree and one `target`.
 pub const TREE: &str = "/work/readwyn";
-/// The binaries of `build` in the VM.
 pub const BIN_DIR: &str = "/opt/readwyn";
-/// The binaries of `build` in the build container, before the copy.
 const STAGE: &str = "/tmp/readwyn-box-out";
-/// The port of x11vnc in the VM.
 pub const VNC_PORT: u16 = 5900;
-/// The ports of the copy of the binaries from the build container to the VM: each copy takes
-/// one port of this range (`CopyRun`).
 const COPY_PORTS: (u16, u16) = (7070, 8070);
 const SETUP_VM: &str = include_str!("../guest/setup-vm.sh");
 const SETUP_BUILD: &str = include_str!("../guest/setup-build.sh");
-/// The build of espeak-ng for the tests in the tree of a work container: `espeak-build
-/// container`. It is espeak-ng 1.52.0, the version that the apps carry, with the data of every
-/// language. The espeak-ng of Ubuntu is older than the pinned version and gives other pinyin
-/// for Mandarin ([`cargo_words`]).
+/// The espeak-ng of Ubuntu is older than the pinned version and gives other pinyin for Mandarin.
 const ESPEAK: &str = ".tools/espeak/out";
-/// The temporary folder of a run of tests in a work container (`TMPDIR`): a folder of the
-/// tmpfs `/dev/shm`. The root of a work container is ZFS, and each sync of a file of the
-/// tests (a log, a cache, a temporary file) waits for the disk of the server. On
-/// 2026-12-19 the run of the gate took 205 s with this folder and 275 s on ZFS, one after
-/// the other at a load of 58 to 85, with the same 11,217 tests passed. The run leaves files
-/// of some tests (326 MB), and a tmpfs holds them in memory: the command empties the folder
-/// before the run and after it ([`container_script`]).
+/// A tmpfs: on the ZFS root of a work container, each sync of a file waits for the disk (275 s for
+/// the tests of the gate, 205 s here). It holds the files in memory, so the run empties it before
+/// and after.
 const TEST_TMP: &str = "/dev/shm/readwyn-tests";
 const USAGE: &str = "usage: readwyn-linux box COMMAND [ARGS]
 
@@ -91,7 +68,6 @@ const USAGE: &str = "usage: readwyn-linux box COMMAND [ARGS]
 
   READWYN_LINUX_BOX names another VM, READWYN_LINUX_BUILD another build container.";
 
-/// The user of the desktop session of the VM.
 #[derive(Clone)]
 pub struct User {
     pub name: String,
@@ -125,13 +101,11 @@ fn main() {
 }
 
 fn config() -> Result<Config> {
-    // The tree of the run, not of the build (`ryn_test_rules::tree`).
     let repo = ryn_test_rules::tree::root().map_err(|e| format!("the repository: {e}"))?;
     Ok(Config {
         vm: std::env::var("READWYN_LINUX_BOX").unwrap_or_else(|_| "readwyn-linux-desktop".into()),
         build: std::env::var("READWYN_LINUX_BUILD")
             .unwrap_or_else(|_| "readwyn-linux-build".into()),
-        // The images of Incus with a desktop have the user `ubuntu` with auto-login.
         user: User {
             name: "ubuntu".into(),
             id: 1000,
@@ -140,7 +114,6 @@ fn config() -> Result<Config> {
     })
 }
 
-/// The options before the command of `run` and `capture`: `--language L` and `--wait`.
 #[derive(Debug, Default, PartialEq)]
 pub struct Options {
     pub language: Option<String>,
@@ -173,15 +146,11 @@ pub fn options(args: &[String]) -> Result<Options> {
     Ok(out)
 }
 
-/// The pool of `dc-lease` of the work containers, which build.
 pub const WORK_POOL: &str = "readwyn-linux";
-/// The pool of `dc-lease` of the desktop VM, which runs the app.
 pub const DESKTOP_POOL: &str = "readwyn-linux-desktop";
 
-/// The pools whose lease a command needs, in the order of the claims: the work container
-/// first, so that no two holders wait for each other. `tools/readwyn-linux box` reads them
-/// with `ryn-linux-box pools COMMAND...`. `build` takes the lease of the desktop VM itself,
-/// only for its last step `install` ([`install_under_lease`]), so the VM waits for no build.
+/// In the order of the claims: the work container first, so that no two holders wait for each
+/// other. `build` claims the desktop VM itself, for its last step.
 pub fn pools(args: &[String]) -> &'static [&'static str] {
     const WORK: &[&str] = &[WORK_POOL];
     const DESKTOP: &[&str] = &[DESKTOP_POOL];
@@ -195,8 +164,7 @@ pub fn pools(args: &[String]) -> &'static [&'static str] {
             DESKTOP
         }
         "install" => BOTH,
-        // `strangers image` builds the app; the other commands of the strangers lease the
-        // VMs of their seats themselves (`strangers::lease_command`).
+        // The other commands of the strangers lease the VMs of their seats themselves.
         "strangers" => match rest.first().map(String::as_str) {
             Some("image") => WORK,
             _ => &[],
@@ -244,7 +212,6 @@ fn run(args: &[String]) -> Result<i32> {
             Ok(0)
         }
         "down" => {
-            // Run `down` after each check: the server belongs to no single project.
             if incus.state(vm).as_deref() == Some("Running") {
                 incus.run(&["stop", &incus.name(vm)])?;
             }
@@ -259,10 +226,7 @@ fn run(args: &[String]) -> Result<i32> {
             if rest.is_empty() {
                 return Err("usage: readwyn-linux box cargo SUBCOMMAND [ARGS]".into());
             }
-            // The container builds its own tree: send the checkout first, so a command never
-            // runs on the tree of another holder or of an older sync. If the sync fails, the
-            // command stops. A script that runs `sync` and then `cargo` must also stop if `sync`
-            // fails: else the `cargo` checks an old tree and passes.
+            // Without the sync, the command can run on the tree of another holder of the container.
             sync(&incus, &config)?;
             let private = private::work_folder(&config.repo)?;
             incus.sh(
@@ -338,7 +302,6 @@ fn run(args: &[String]) -> Result<i32> {
             println!("{}", incus.ipv4(vm).ok_or("the VM has no address")?);
             Ok(0)
         }
-        // rsync starts its other end with `RSH HOST COMMAND...` (`sync`).
         "rsh" => match rest.split_first() {
             Some((host, words)) => {
                 let status = Command::new("incus")
@@ -357,10 +320,6 @@ fn run(args: &[String]) -> Result<i32> {
     }
 }
 
-/// Makes the build container from the image if it does not exist (16 CPUs, 24 GiB: the size
-/// of a work container of the pool), and runs `guest/setup-build.sh` in it. Then it builds
-/// [`ESPEAK`] in the container with `cargo run -p espeak-build -- container
-/// /work/readwyn/.tools`.
 fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
     let build = &config.build;
     if incus.state(build).is_none() {
@@ -377,8 +336,6 @@ fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
     incus.up(build, Duration::from_secs(300))?;
     let script = SETUP_BUILD.replace("__TOOLCHAIN__", &mac_toolchain()?);
     incus.sh_ok(build, None, &script)?;
-    // espeak-ng of the pinned version and its data, for the tests (`cargo_words`), in
-    // `.tools/` of the tree, which the sync keeps.
     sync(incus, config)?;
     incus.sh_ok(
         build,
@@ -390,13 +347,8 @@ fn setup_build(incus: &Incus, config: &Config) -> Result<()> {
     )
 }
 
-/// The size of the desktop VM: its vCPUs, its memory in GiB, and its root disk in GiB.
-/// `docs/information/vm-rules.md`, "The desktop VM of the build server", gives the same size,
-/// and `vm_launch_words` makes a VM of that size.
 const VM_SIZE: (u32, u32, u32) = (8, 8, 30);
 
-/// The words of `incus launch` for the desktop VM `name`: the image, and the size of
-/// [`VM_SIZE`].
 fn vm_launch_words(name: &str) -> Vec<String> {
     let (cpus, memory, disk) = VM_SIZE;
     let mut words: Vec<String> = ["launch", VM_IMAGE, name, "--vm"]
@@ -413,8 +365,6 @@ fn vm_launch_words(name: &str) -> Vec<String> {
     words
 }
 
-/// Makes the desktop VM from the image if it does not exist (`vm_launch_words`), and runs
-/// `guest/setup-vm.sh` in it.
 fn setup_vm(incus: &Incus, config: &Config) -> Result<()> {
     let vm = &config.vm;
     if incus.state(vm).is_none() {
@@ -433,7 +383,6 @@ fn setup_vm(incus: &Incus, config: &Config) -> Result<()> {
     screen_mode(incus, config)
 }
 
-/// The version of Rust of this Mac (`rustc --version`).
 fn mac_toolchain() -> Result<String> {
     let out = Command::new("rustc")
         .arg("--version")
@@ -447,9 +396,6 @@ fn mac_toolchain() -> Result<String> {
         .ok_or_else(|| format!("no version in `{}`", text.trim()))
 }
 
-/// The excludes of rsync for the paths that git ignores (`git ls-files --others --ignored
-/// --exclude-standard --directory -z`): each anchored at the root of the tree, a folder with
-/// its `/`. The sync then sends what `tools/readwyn-windows linux` sends: the files of git.
 pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
     listed
         .split(|b| *b == 0)
@@ -459,23 +405,7 @@ pub fn ignored_excludes(listed: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// The words of `box cargo REST`. A `nextest run` takes the profile `container` unless it
-/// names a profile: the default profile runs the tests that a work container cannot pass
-/// (the comment of the profile `container` in `.config/nextest.toml`). A run of tests gets
-/// the words of [`test_run_words`], and the espeak-ng of [`ESPEAK`]: `READWYN_ESPEAK`
-/// (`.tools/espeak/out/container/espeak-ng`) and `READWYN_ESPEAK_DATA` (`.tools/espeak/out`),
-/// so the tests of espeak-ng do not use the espeak-ng of the system: the espeak-ng 1.51 of
-/// Ubuntu 24.04 gives other pinyin for Mandarin. Its temporary files go to [`TEST_TMP`].
-///
-/// The command runs as root (the profile `container` starts the tests that check for the
-/// superuser as the user `nobody`), without a D-Bus session, voices, or a GPU, and without the tools of
-/// the Mac in `.tools/` (`tools/fetch-tools`): the sync leaves out `.tools/` of the checkout, and
-/// the container has only the tools that `box setup build` puts there (espeak-ng) and the tools
-/// that a person copies in. So the tests that need one of them fail there (the comment of the
-/// profile `container` in `.config/nextest.toml`), and the tests that wait fixed times can fail
-/// under the load of the server. Leave out the four 3D crates and `ryn-convert` (`--exclude`;
-/// `docs/information/vm-rules.md`, "Work containers and `incus`"), and compare a failure with a
-/// run of the same tests on `main`, in a worktree of its own.
+/// The default profile of nextest runs tests that a work container cannot pass.
 fn cargo_words(rest: &[String]) -> Vec<String> {
     let mut words = vec!["cargo".to_owned()];
     words.extend(rest.iter().cloned());
@@ -508,14 +438,7 @@ fn cargo_words(rest: &[String]) -> Vec<String> {
     words
 }
 
-/// The script of `box cargo` in the build container for the words of [`cargo_words`]. Each
-/// command gets the folder `private` of the private files of the tree ([`private::work_folder`])
-/// in the variable `READWYN_PRIVATE`: a test or a tool finds them there, also a test that
-/// runs as the user `nobody`. A
-/// run of tests (its words start with `env`) gets an empty [`TEST_TMP`] before it, which
-/// every user can write (mode 1777: the profile `container` starts some tests as the user
-/// `nobody`, `.config/nextest.toml`). The script empties the folder again after the run and
-/// exits with the status of the run.
+/// Mode 1777: the profile `container` starts some tests as the user `nobody`.
 fn container_script(words: &[String], private: &str) -> String {
     let command = format!(
         "cd {TREE} && export {}={private} && {}",
@@ -531,8 +454,6 @@ fn container_script(words: &[String], private: &str) -> String {
     )
 }
 
-/// The subcommand of the words of `cargo`: the first word that is not an option, the value
-/// of an option of cargo, or a toolchain (`+nightly`).
 fn cargo_subcommand(rest: &[String]) -> Option<&str> {
     let mut words = rest.iter();
     while let Some(word) = words.next() {
@@ -545,11 +466,6 @@ fn cargo_subcommand(rest: &[String]) -> Option<&str> {
     None
 }
 
-/// The words `cargo …` of a run of tests (`cargo test`, `cargo nextest run`) with the rules
-/// against a check that ran nothing: `RYN_REQUIRE_ALL=1` in the environment, so that a test
-/// that skips fails, and, for `nextest run`, `--no-tests=fail` unless the words name
-/// `--no-tests`: nextest then fails a run that ran no test, for example a filter that
-/// matches nothing. Other words stay.
 pub fn test_run_words(mut words: Vec<String>) -> Vec<String> {
     let rest = words.get(1..).unwrap_or_default();
     let run = words
@@ -574,16 +490,8 @@ pub fn test_run_words(mut words: Vec<String>) -> Vec<String> {
     words
 }
 
-/// Sends the source tree to the build container with rsync, without `target/` and
-/// `.git`, and then the private files that the tree needs ([`sync_private`]). This driver
-/// is the remote shell of rsync (`rsh`).
-///
-/// The build container is a work container of a pool: the trees of other checkouts were
-/// there before, and its `target/` is warm. rsync compares the files by their sums and keeps
-/// the times of the container (no `-t`): a file that changes gets the time of the sync, so
-/// cargo builds it again, also when the time of the file of this checkout is older than the
-/// last build. macOS has openrsync (protocol 29), so the sync uses only `-rl`,
-/// `--checksum`, `--delete`, `--exclude`, and `-e`.
+/// macOS has openrsync (protocol 29), so use only `-rl`, `--checksum`, `--delete`, `--exclude`, and
+/// `-e`.
 pub fn sync(incus: &Incus, config: &Config) -> Result<()> {
     incus.up(&config.build, Duration::from_secs(300))?;
     let me = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
@@ -604,19 +512,16 @@ pub fn sync(incus: &Incus, config: &Config) -> Result<()> {
     if !ignored.status.success() {
         return Err("git ls-files failed".into());
     }
-    // The server can cut the connection of rsync: it runs again, up to three times, and
-    // sends only what is still missing.
     let mut status = None;
     for attempt in 0..3 {
         if attempt > 0 {
             std::thread::sleep(Duration::from_secs(10));
         }
         let done = Command::new("rsync")
-            // No `-t`: a changed file gets the time of the sync, so that cargo sees it
-            // also when its edit is older than the last build of the container. The checksum
-            // finds the changed files.
-            // `.tools/` of the container holds the tools of the tests (epubcheck): a
-            // worktree has none, and the sync must not delete them.
+            // No `-t`: a changed file gets the time of the sync, so that cargo sees it also when
+            // its edit is older than the last build.
+            // `.tools/` of the container holds the tools of the tests, which a worktree does not
+            // have.
             .args([
                 "-rl",
                 "--checksum",
@@ -648,11 +553,6 @@ pub fn sync(incus: &Incus, config: &Config) -> Result<()> {
     sync_private(incus, config, &me)
 }
 
-/// Sends the private files of the tree to the build container, if the container does not
-/// hold the files of that commit. The files come from the store of this machine:
-/// `ryn_test_rules::private::fetch` brings them there first, if they are missing. A machine
-/// without access to the private repository cannot run the gate, so the error names the
-/// cause.
 fn sync_private(incus: &Incus, config: &Config, me: &Path) -> Result<()> {
     let folder = private::work_folder(&config.repo)?;
     if incus.sh_test(&config.build, None, &private::work_present_script(&folder)) {
@@ -674,17 +574,12 @@ fn sync_private(incus: &Incus, config: &Config, me: &Path) -> Result<()> {
     incus.sh_ok(&config.build, None, &private::work_done_script(&folder))
 }
 
-/// The options of `build` and `install`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BuildOptions {
-    /// `--release`: the profile `release`, not `dev`.
     pub release: bool,
-    /// `--capture`: only the capture binary of `ryn-ui`, not the app. The captures of loop
-    /// C need no link of `readwyn`; the binary of the app in the VM stays as it was.
     pub capture_only: bool,
 }
 
-/// Reads the options of `build` (`--release`, `--capture`) or `install` (`--capture`).
 pub fn build_options(rest: &[String]) -> Result<BuildOptions> {
     let mut options = BuildOptions::default();
     for word in rest {
@@ -697,10 +592,6 @@ pub fn build_options(rest: &[String]) -> Result<BuildOptions> {
     Ok(options)
 }
 
-/// The script of the build container that builds the binaries of `options` and puts them,
-/// without their debug information, with their `SHA256SUMS`, into [`STAGE`]. A release build
-/// reads the developer knobs (the feature `knobs`), as a debug build does: the captures and the
-/// checks in the VM give the app knobs, for example `RYN_LANGUAGE`.
 pub fn build_script(options: BuildOptions) -> String {
     let (flag, dir) = if options.release {
         ("--release --features knobs", "release")
@@ -729,11 +620,6 @@ ls -l {STAGE}"#
     )
 }
 
-/// `sync`, then builds the app (`readwyn` of `ryn-app`) and the capture binary of
-/// `ryn-ui` in the build container, or with `--capture` only the capture binary, and copies
-/// them, without their debug information (`objcopy --strip-debug`), into [`BIN_DIR`] of the
-/// VM (`install`). The captures need no link of the app: with `--capture`, the app in the
-/// VM stays as it was.
 fn build(incus: &Incus, config: &Config, rest: &[String]) -> Result<i32> {
     let options = build_options(rest)?;
     sync(incus, config)?;
@@ -744,16 +630,11 @@ fn build(incus: &Incus, config: &Config, rest: &[String]) -> Result<i32> {
     install_under_lease(incus, config, options.capture_only)
 }
 
-/// True if the lease tool `dc-lease` is on the PATH. Without it, the commands run without a
-/// lease.
 pub fn dc_lease_on_path() -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join("dc-lease").is_file()))
 }
 
-/// The step `install` of `build`. `build` holds only the lease of the work container
-/// ([`pools`]): if `dc-lease` is on the PATH, as for `tools/readwyn-linux box`, this driver
-/// runs `install` again under the lease of the desktop VM, so the VM waits for no build.
 fn install_under_lease(incus: &Incus, config: &Config, capture_only: bool) -> Result<i32> {
     if !dc_lease_on_path() {
         return install(incus, config, capture_only);
@@ -771,33 +652,22 @@ fn install_under_lease(incus: &Incus, config: &Config, capture_only: bool) -> Re
     Ok(status.code().unwrap_or(1))
 }
 
-/// The copies that one command tries before it fails: a copy fails if its stream did not
-/// come whole, or if the unpack or the check of the files in the VM failed. A stream
-/// through `nc` ended early in about 4 copies of 10 ("zstd: unexpected end of file").
+/// A stream through `nc` ended early in about 4 copies of 10.
 pub const COPY_ATTEMPTS: u32 = 3;
 
-/// What one copy carries from the build container to the VM ([`CopyRun`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyFiles {
-    /// The folder of the build container that holds the entries.
     pub from: String,
-    /// The files and folders of `from` that the stream packs.
     pub entries: Vec<String>,
-    /// The folder of the VM that gets the entries.
     pub into: String,
-    /// The script that the VM runs in `into` after the unpack, for example a check of the
-    /// sums of the files. A status other than 0 fails the copy.
     pub after: String,
 }
 
 impl CopyFiles {
-    /// The binaries of `build`: from [`STAGE`] into [`BIN_DIR`], with a check of their sums.
     pub fn binaries() -> CopyFiles {
         CopyFiles::binaries_of(false)
     }
 
-    /// The binaries of `build`, or with `capture_only` of `build --capture`: only the
-    /// capture binary and its sum.
     pub fn binaries_of(capture_only: bool) -> CopyFiles {
         let entries: &[&str] = if capture_only {
             &["ryn-capture", "SHA256SUMS"]
@@ -815,24 +685,17 @@ impl CopyFiles {
     }
 }
 
-/// One copy from the build container to the VM. Its port and the names of its files are
-/// its own: a copy of an older run can still run in the container or in the VM (a timeout
-/// that kills this driver does not end the commands of `incus exec`), and it must not take
-/// or cut the stream of this copy.
+/// The port and the tag are its own: a timeout that kills the driver does not end the commands of
+/// `incus exec`, so an older copy can still run.
 pub struct CopyRun {
     pub port: u16,
-    /// The start of the names of the files of this copy in `/tmp`: the stream and the pid
-    /// file.
     pub tag: String,
     pub files: CopyFiles,
 }
 
 impl CopyRun {
-    /// The copy `attempt` (from 1) of the driver with the process id `pid`, started at
-    /// `seconds` after the epoch. Each attempt has its own port and tag.
     pub fn new(pid: u32, seconds: u64, attempt: u32, files: CopyFiles) -> CopyRun {
         let span = u32::from(COPY_PORTS.1 - COPY_PORTS.0);
-        // `span` is 1000, so the offset fits into u16.
         let offset = pid.wrapping_add(attempt.saturating_sub(1)) % span;
         let port = COPY_PORTS.0 + u16::try_from(offset).unwrap_or(0);
         CopyRun {
@@ -842,9 +705,6 @@ impl CopyRun {
         }
     }
 
-    /// In the container: ends the server of each older copy (its process group, from its
-    /// pid file), then packs the stream of the entries as one file and prints its SHA-256
-    /// sum.
     pub fn pack_script(&self) -> String {
         format!(
             r#"set -euo pipefail
@@ -858,10 +718,8 @@ sha256sum /tmp/{tag}.tar.zst"#,
         )
     }
 
-    /// In the container: serves the stream to each reader, at most 5 times of 3 minutes.
-    /// It runs in its own process group, whose id is in its pid file: [`Self::stop_script`]
-    /// ends the group. `timeout --foreground` keeps `nc` in that group: a plain `timeout`
-    /// makes a group of its own, and the end of the server left `nc` listening.
+    /// A plain `timeout` makes its own process group, and the end of the server would leave `nc`
+    /// listening.
     pub fn serve_script(&self) -> String {
         format!(
             r#"setsid -w bash -c 'echo $$ >/tmp/{tag}.pid; for _ in 1 2 3 4 5; do timeout --foreground 180 nc -N -l {port} </tmp/{tag}.tar.zst || true; done'"#,
@@ -870,7 +728,6 @@ sha256sum /tmp/{tag}.tar.zst"#,
         )
     }
 
-    /// In the container, after the copy: ends the server and removes its files.
     pub fn stop_script(&self) -> String {
         format!(
             r#"kill -TERM -- -"$(cat /tmp/{tag}.pid 2>/dev/null)" 2>/dev/null || true
@@ -879,8 +736,6 @@ rm -f /tmp/{tag}.pid /tmp/{tag}.tar.zst"#,
         )
     }
 
-    /// In the VM: ends each older reader, reads the stream until its sum is `sum` (at most
-    /// 30 reads), then unpacks it into the folder of the files and runs their check.
     pub fn receive_script(&self, address: &str, sum: &str) -> String {
         format!(
             r#"set -euo pipefail
@@ -909,10 +764,6 @@ cd {into}
     }
 }
 
-/// Ends the processes of each older copy, from their pid files, and removes their files: a
-/// copy whose driver a timeout killed goes on in the container and in the VM. A server is
-/// a process group (`setsid`); a reader is one shell. The stream of the older form of the
-/// copy (`/tmp/readwyn-binaries.tar.zst`) goes too.
 const STOP_OLD_COPIES: &str = r#"for pid_file in /tmp/readwyn-copy-*.pid; do
     [[ -e "$pid_file" ]] || continue
     pid=$(cat "$pid_file" 2>/dev/null || true)
@@ -922,7 +773,6 @@ const STOP_OLD_COPIES: &str = r#"for pid_file in /tmp/readwyn-copy-*.pid; do
 done
 rm -f /tmp/readwyn-copy-* /tmp/readwyn-binaries.tar.zst"#;
 
-/// The SHA-256 sum in the output of `sha256sum`: the first word of 64 hex digits.
 pub fn stream_sum(output: &str) -> Option<String> {
     output
         .lines()
@@ -931,9 +781,6 @@ pub fn stream_sum(output: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Runs `copy` with the attempts 1, 2, … until it succeeds, at most `attempts` times. Each
-/// failed attempt goes to `failed`. The error names the count and the error of the last
-/// attempt.
 pub fn with_attempts<T>(
     attempts: u32,
     mut copy: impl FnMut(u32) -> Result<T>,
@@ -954,13 +801,8 @@ pub fn with_attempts<T>(
     ))
 }
 
-/// Copies `files` from the build container `build` into the VM `vm`, over the network of
-/// the server, not through this Mac: the container packs one zstd tar stream and serves it
-/// with `nc -l`, the VM reads it with `nc` until its SHA-256 sum is the sum of the
-/// container, then unpacks it and runs the check of the files. If a copy fails, the
-/// driver makes a new copy, at most [`COPY_ATTEMPTS`] times. A stream of some hundred MB
-/// through this Mac ended with an i/o timeout of the Incus API. The VM side runs as `user`
-/// (root without one).
+/// Not through this computer: a stream of some hundred MB ended with an i/o timeout of the Incus
+/// API.
 pub fn copy_into_vm(
     incus: &Incus,
     build: &str,
@@ -988,7 +830,6 @@ pub fn copy_into_vm(
     )
 }
 
-/// One attempt of [`copy_into_vm`].
 fn copy_once(
     incus: &Incus,
     build: &str,
@@ -1006,7 +847,6 @@ fn copy_once(
         .spawn()
         .map_err(|e| format!("incus exec: {e}"))?;
     let into = incus.sh(vm, user, &run.receive_script(address, &sum));
-    // The server of the stream ends with the copy, whatever its result.
     let _ = incus.sh(build, None, &run.stop_script());
     let _ = from.wait();
     match into? {
@@ -1015,8 +855,6 @@ fn copy_once(
     }
 }
 
-/// Copies the binaries of the last `build` from the build container into [`BIN_DIR`] of
-/// the VM ([`copy_into_vm`]), and checks their sums there.
 fn install(incus: &Incus, config: &Config, capture_only: bool) -> Result<i32> {
     copy_into_vm(
         incus,
@@ -1028,9 +866,6 @@ fn install(incus: &Incus, config: &Config, capture_only: bool) -> Result<i32> {
     .map(|()| 0)
 }
 
-/// Copies the files (names separated by spaces, with their `SHA256SUMS`) of the folder
-/// `stage` of the build container into [`BIN_DIR`] of the VM, and checks their sums there,
-/// as `install` does (`strangers image`).
 pub fn install_files(incus: &Incus, config: &Config, stage: &str, files: &str) -> Result<i32> {
     let files = CopyFiles {
         from: stage.to_owned(),
@@ -1040,9 +875,6 @@ pub fn install_files(incus: &Incus, config: &Config, stage: &str, files: &str) -
     copy_into_vm(incus, &config.build, &config.vm, Some(&config.user), &files).map(|()| 0)
 }
 
-/// Runs a command in the desktop session of the VM as a unit `readwyn-run` of the systemd
-/// user manager, with the variables of the locale. With `wait`, the unit gets the output
-/// of this terminal and the driver waits for its end.
 fn run_in_session(
     incus: &Incus,
     config: &Config,
@@ -1057,10 +889,8 @@ fn run_in_session(
     incus.sh(&config.vm, Some(&config.user), &script)
 }
 
-/// The script that ends the unit `readwyn-run` of the last run, then runs `words`. A
-/// process that outlived the main process of the unit (a restart of the app) stays in the
-/// group of the inactive unit, and `stop` leaves it: `kill` ends it. The script waits up
-/// to 10 s until the unit is gone, so that `systemd-run` can use the name again.
+/// `stop` leaves a process that outlived the main process of the unit (a restart of the app), so
+/// `kill` ends it.
 fn unit_script(words: &[String]) -> String {
     format!(
         "systemctl --user kill readwyn-run >/dev/null 2>&1; \
@@ -1074,7 +904,6 @@ fn unit_script(words: &[String]) -> String {
     )
 }
 
-/// The words of `systemd-run` that start `command` as the unit `readwyn-run`.
 fn unit_words(locale: Option<&Locale>, wait: bool, command: &[String]) -> Vec<String> {
     let mut words: Vec<String> = [
         "systemd-run",
@@ -1082,8 +911,8 @@ fn unit_words(locale: Option<&Locale>, wait: bool, command: &[String]) -> Vec<St
         "--unit=readwyn-run",
         "--collect",
         "--quiet",
-        // "Restart now" starts a new process of the app: the default kill mode would end
-        // it with the old one.
+        // "Restart now" starts a new process of the app: the default kill mode would end it with
+        // the old one.
         "--property=KillMode=process",
     ]
     .map(String::from)
@@ -1099,8 +928,7 @@ fn unit_words(locale: Option<&Locale>, wait: bool, command: &[String]) -> Vec<St
     words
 }
 
-/// True once the X11 session of the user runs: its login session, its X authority, and
-/// GNOME Shell without the failure screen of GNOME. Waits up to `limit`.
+/// `gnome-session-f` is the failure screen of GNOME.
 pub fn session_ready(incus: &Incus, config: &Config, limit: Duration) -> bool {
     let script = format!(
         "loginctl list-sessions --no-legend | grep -q ' {name} ' &&
@@ -1121,15 +949,10 @@ pub fn session_ready(incus: &Incus, config: &Config, limit: Duration) -> bool {
     }
 }
 
-/// The screen of the macOS captures, 1600 × 1200, on the first output of the X server.
-/// The virtio GPU of the VM has no 1600 × 1200 in its list, so the mode is made with `cvt`
-/// and `xrandr --newmode` at each attempt of `capture` if the output does not list it. A
-/// mode of `xrandr` lasts until the next session.
 pub fn screen_mode(incus: &Incus, config: &Config) -> Result<()> {
     screen_size(incus, config, 1600, 1200)
 }
 
-/// The screen of `width` × `height` on the first output of the X server, as `screen_mode`.
 pub fn screen_size(incus: &Incus, config: &Config, width: u32, height: u32) -> Result<()> {
     let script = r#"export DISPLAY=:0 XAUTHORITY=$XDG_RUNTIME_DIR/gdm/Xauthority
 output=$(xrandr | awk '/ connected/ {print $1; exit}')
@@ -1152,7 +975,6 @@ exit 1"#
     incus.sh_ok(&config.vm, Some(&config.user), &script)
 }
 
-/// The VNC password of the VM (made by the setup).
 pub fn vnc_password(incus: &Incus, vm: &str) -> Result<String> {
     let password = incus.sh_output(vm, None, "cat /etc/readwyn/vnc.txt")?;
     let password = password.trim().to_owned();
@@ -1162,7 +984,6 @@ pub fn vnc_password(incus: &Incus, vm: &str) -> Result<String> {
     Ok(password)
 }
 
-/// `ryn-vnc`, built next to this driver (`tools/readwyn-linux box` builds both).
 pub fn vnc_client() -> Result<PathBuf> {
     let me = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
     let client = me.with_file_name("ryn-vnc");
@@ -1173,9 +994,6 @@ pub fn vnc_client() -> Result<PathBuf> {
     }
 }
 
-/// Runs `ryn-vnc do` with the actions on the screen of the VM. Each word of `box do` is one
-/// argument: `do move 961 265 click 1`, not `do "move 961 265"`. The name of the Enter key
-/// is `enter`.
 fn vnc_do(incus: &Incus, config: &Config, actions: &[String]) -> Result<i32> {
     incus.up(&config.vm, Duration::from_secs(300))?;
     let password = vnc_password(incus, &config.vm)?;
@@ -1191,7 +1009,6 @@ fn vnc_do(incus: &Incus, config: &Config, actions: &[String]) -> Result<i32> {
     Ok(status.code().unwrap_or(1))
 }
 
-/// Copies the files of a folder of this Mac into a folder of the VM, as one tar stream.
 pub fn push_folder(
     incus: &Incus,
     vm: &str,

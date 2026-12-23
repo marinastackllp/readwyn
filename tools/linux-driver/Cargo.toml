@@ -10,17 +10,11 @@ name = "ryn-linux-box"
 path = "src/main.rs"
 
 [dependencies]
-# The names of the developer knobs that the driver gives the app and the tests.
 ryn-knobs.workspace = true
-# The screenshots of the MCP server of the strangers.
 base64.workspace = true
-# The text of a Windows seat that a line of cmd.exe would change (`ryn-win-session do typehex`).
 hex.workspace = true
-# The shared calls of the incus client (tools/incus).
 ryn-incus.workspace = true
-# The meaning of the exit status of `dc-lease`: the owner closed the pool (`ryn_land::lease`).
 ryn-land.workspace = true
-# The source tree of the run, the private files, and the variable that makes a skipped test fail.
 ryn-test-rules.workspace = true
 serde_json.workspace = true
 
