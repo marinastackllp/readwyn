@@ -9,7 +9,7 @@
 //! app and its background server write at the same time).
 
 use std::fs;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -188,22 +188,56 @@ pub fn hold_lock(path: &Path) -> Option<fs::File> {
 /// Writes `contents` to `path`, a file that the user chose in a save dialog. It goes in one
 /// step through [`replace`] where it can. The App Sandbox of macOS lets the app write the
 /// chosen file only, not a temporary file beside it: if [`replace`] has no permission, the
-/// file itself is written and synced, as the save of a card image does.
+/// file itself is written and synced (`write_in_place`). The temporary files that a stopped
+/// save left in the folder go first ([`sweep`]): no start of the app sweeps a folder that
+/// the user chose.
+///
+/// The export of the highlights and the save of a card image go through it.
 pub fn replace_chosen(path: &Path, contents: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        sweep(folder);
+    }
     write_if_refused(replace(path, contents), path, contents)
 }
 
 /// The step of [`replace_chosen`] after `replaced`, the result of [`replace`]: if it had no
-/// permission, writes the file itself and syncs it.
+/// permission, writes the file itself ([`write_in_place`]).
 fn write_if_refused(replaced: io::Result<()>, path: &Path, contents: &[u8]) -> io::Result<()> {
     match replaced {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            let mut file = fs::File::create(path)?;
-            file.write_all(contents)?;
-            file.sync_all()
+            write_in_place(path, contents)
         }
         other => other,
     }
+}
+
+/// Writes `contents` over the file `path` itself, for a place that lets the app make no other
+/// file. The contents first go after the end of the old file and sync: a disk that is full or
+/// gone fails there, and the old file gets its old length again. A new file goes. Only then
+/// the contents go over the old file. A fault or a stop in that last, short step can leave a
+/// mix of the two: without a second file, no write is one step.
+fn write_in_place(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let is_new = matches!(path.try_exists(), Ok(false));
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)?;
+    let old = file.seek(io::SeekFrom::End(0))?;
+    if let Err(e) = file.write_all(contents).and_then(|()| file.sync_all()) {
+        let _ = file.set_len(old);
+        if is_new {
+            let _ = fs::remove_file(path);
+        }
+        return Err(e);
+    }
+    if old == 0 {
+        return Ok(());
+    }
+    file.seek(io::SeekFrom::Start(0))?;
+    file.write_all(contents)?;
+    file.set_len(contents.len() as u64)?;
+    file.sync_all()
 }
 
 /// Writes `contents` as the new file `path` in one step, and never replaces an entry: a
@@ -428,3 +462,7 @@ mod remove_folder_tests;
 #[cfg(test)]
 #[path = "fs_temp_holds_tests.rs"]
 mod holds_tests;
+
+#[cfg(all(test, unix))]
+#[path = "fs_temp_refused_tests.rs"]
+mod refused_tests;

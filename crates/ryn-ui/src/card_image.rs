@@ -368,8 +368,8 @@ fn straight_rgba(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes
 }
 
-/// The PNG of a card, for the clipboard. `None` if it was not made: the words of the error go
-/// to the log (`docs/ui/text.md`, "Messages of failure").
+/// The PNG of a card, for the clipboard and for [`save`]. `None` if it was not made: the
+/// words of the error go to the log (`docs/ui/text.md`, "Messages of failure").
 pub fn png(card: &image::RgbaImage) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     match card.write_to(
@@ -384,22 +384,18 @@ pub fn png(card: &image::RgbaImage) -> Option<Vec<u8>> {
     }
 }
 
-/// Saves the PNG of a card at `path`, a file that the user chose. A failure gives the reason
-/// that the user reads: the message of its fault, else `shared-choose-another-folder`. The
-/// words of the error go to the log.
+/// Saves the PNG of a card at `path`, a file that the user chose. The whole PNG is made in
+/// memory first and goes to the disk through `fs_temp::replace_chosen`: a save that fails
+/// leaves the file that it replaces as it was, and a fault of the last write fails the
+/// save. A failure gives the reason that the user reads: the message of its fault, else
+/// `shared-choose-another-folder`. The words of the error go to the log.
 pub fn save(card: &image::RgbaImage, path: &Path) -> Result<(), String> {
-    card.save_with_format(path, image::ImageFormat::Png)
-        .map_err(|e| {
-            log::warn!("the PNG of a card: {}: {e}", path.display());
-            let fault = match &e {
-                image::ImageError::IoError(io) => ryn_api::fault::Fault::of_io(path, io),
-                _ => None,
-            };
-            fault.map_or_else(
-                || ryn_text::text!("shared-choose-another-folder").to_owned(),
-                ryn_api::fault::Fault::message,
-            )
-        })
+    let other = || ryn_text::text!("shared-choose-another-folder").to_owned();
+    let bytes = png(card).ok_or_else(other)?;
+    ryn_api::fs_temp::replace_chosen(path, &bytes).map_err(|e| {
+        log::warn!("the PNG of a card: {}: {e}", path.display());
+        ryn_api::fault::Fault::of_io(path, &e).map_or_else(other, ryn_api::fault::Fault::message)
+    })
 }
 
 /// The toasts of "Copy image" and "Save as image…" of a card.
@@ -486,3 +482,7 @@ fn clip_left(points: &[(f32, f32)], x: f32) -> Vec<(f32, f32)> {
     }
     out
 }
+
+#[cfg(all(test, unix))]
+#[path = "card_image_failed_save_tests.rs"]
+mod failed_save_tests;

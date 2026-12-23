@@ -212,14 +212,10 @@ pub struct HighlightExport {
 }
 
 /// Saves the text of an export at `path`, the file that the user chose in the save dialog.
-/// The file is written in one step (`fs_temp::replace`): a stop of the app or a fault of the
-/// disk leaves the old file or the new file, never a part of one. The temporary files that a
-/// stopped save left in the folder go first. The error is the message for the user: the
-/// message of a fault of the computer, else the words of the error.
+/// `fs_temp::replace_chosen` writes the file and gives what a stop of the app or a fault of
+/// the disk leaves. The error is the message for the user: the message of a fault of the
+/// computer, else the words of the error.
 pub fn save_export(path: &std::path::Path, text: &str) -> Result<(), String> {
-    if let Some(folder) = path.parent() {
-        crate::fs_temp::sweep(folder);
-    }
     crate::fs_temp::replace_chosen(path, text.as_bytes()).map_err(|error| {
         match crate::fault::Fault::of_io(path, &error) {
             Some(fault) => fault.message(),
