@@ -33,6 +33,8 @@ mod open;
 mod save;
 #[path = "sheet_spine.rs"]
 mod spine;
+#[path = "sheet_voice.rs"]
+mod voice;
 use names::{Leaving, Names};
 
 actions!(readwyn_edit, [EditDetails, ChooseCover, PasteCover]);
@@ -489,34 +491,6 @@ impl LibraryWindow {
         cx.notify();
     }
 
-    /// Asks the backend for the voice of the book (it detects it if the book has none
-    /// yet) and the voices of its language on this Mac, for the Voice field.
-    fn load_voice(&mut self, cx: &mut Context<Self>) {
-        let (Some(library), Some(edit)) = (self.library(), &self.edit) else {
-            return;
-        };
-        let request = edit.form.voice_request(library);
-        let asked = request.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| actions::load_voice(backend, &request),
-            move |view, reply, _| {
-                if let Some(edit) = &mut view.edit {
-                    edit.form.apply_voice(reply, &asked);
-                }
-            },
-        );
-    }
-
-    fn set_voice(&mut self, voice: Option<String>, cx: &mut Context<Self>) {
-        if let Some(edit) = self.edit_to_change() {
-            edit.form.set_voice(voice);
-        }
-        self.desk.menu = None;
-        cx.notify();
-    }
-
     /// Opens the section menu, or closes it. The current choice is under the pointer
     /// until the pointer moves over another item.
     fn toggle_section_menu(&mut self, cx: &mut Context<Self>) {
@@ -734,8 +708,9 @@ impl LibraryWindow {
     }
 
     fn undo_field(&mut self, field: Field, cx: &mut Context<Self>) {
+        let mut voices = None;
         if let Some(edit) = self.edit_to_change() {
-            edit.form.undo(&field);
+            voices = edit.form.undo(&field);
             if field == Field::Cover {
                 edit.cover = None;
             }
@@ -743,29 +718,10 @@ impl LibraryWindow {
                 edit.spine = None;
             }
         }
+        if let Some(request) = voices {
+            self.load_language_voices(request, cx);
+        }
         self.sync_inputs(cx);
-    }
-
-    /// Chooses the language. The voice goes back to automatic, and the Voice menu lists
-    /// the voices of the new language.
-    fn set_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
-        self.desk.menu = None;
-        let Some(edit) = self.edit_to_change() else {
-            return cx.notify();
-        };
-        let request = edit.form.set_language(language);
-        let asked = request.clone();
-        self.call(
-            None,
-            cx,
-            move |backend| actions::set_language(backend, &request),
-            move |view, voices, _| {
-                if let Some(edit) = &mut view.edit {
-                    edit.form.apply_language_voices(&asked, voices);
-                }
-            },
-        );
-        cx.notify();
     }
 
     fn add_identifier(&mut self, scheme: &str, window: &mut Window, cx: &mut Context<Self>) {

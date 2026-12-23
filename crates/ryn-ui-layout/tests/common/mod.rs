@@ -329,6 +329,9 @@ pub struct Fake {
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
     /// The sources that `cover_image` got. It answers with a cover without bytes.
     pub cover_sources: Arc<Mutex<Vec<CoverSource>>>,
+    /// The voices of a language, by its code: the row that `speak_settings` gives. Without
+    /// an entry, the backend knows no voices.
+    pub speak_languages: BTreeMap<String, SpeakLanguage>,
     pub cover_3d: Option<Vec<u8>>,
     /// `library_3d_cover` fails, as a remote Mac that is offline does.
     pub cover_3d_fails: bool,
@@ -445,6 +448,7 @@ impl Fake {
             spine_preview: None,
             spine_sources: Arc::default(),
             cover_sources: Arc::default(),
+            speak_languages: BTreeMap::new(),
             cover_3d: None,
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
@@ -684,6 +688,15 @@ impl ryn_api::PartialBackend for Fake {
             height: 1200,
             origin: CoverOrigin::Chosen,
             replaces: None,
+        })
+    }
+    fn speak_settings(&self, languages: &[String]) -> ApiResult<SpeakSettings> {
+        Ok(SpeakSettings {
+            languages: languages
+                .iter()
+                .filter_map(|language| self.speak_languages.get(language).cloned())
+                .collect(),
+            ..SpeakSettings::default()
         })
     }
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {

@@ -218,8 +218,9 @@ impl EditForm {
             (Some(_), Some(listen)) if listen.chosen => {
                 ryn_text::text!("edit-voice-line-settings", language = language.as_str())
             }
-            (Some(_), _) => ryn_text::text!("edit-voice-line-accent").to_owned(),
-            (None, _) => {
+            // Without an answer of the backend, nothing says that a voice is missing.
+            (Some(_), _) | (None, None) => ryn_text::text!("edit-voice-line-accent").to_owned(),
+            (None, Some(_)) => {
                 ryn_text::text!("edit-voice-line-none", language = language.as_str())
             }
         };
