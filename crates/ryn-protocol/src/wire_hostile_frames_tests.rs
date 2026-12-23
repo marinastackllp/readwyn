@@ -1,6 +1,5 @@
-//! Frames of a hostile peer (`docs/security.md`, "The Readwyn server"): a header over the
-//! limit of the level is answered before its bytes come, a header of many short values
-//! is not decoded, and the ID of a Mac is plain.
+//! Frames of a hostile peer: a header over the limit of the level is answered before its
+//! bytes come, a header of many short values is not decoded, and the ID of a Mac is plain.
 
 use super::*;
 

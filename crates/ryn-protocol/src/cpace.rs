@@ -21,8 +21,10 @@
 //! length-value encoding of its own message and associated data. The MAC key includes
 //! the session identifier, so the confirmation covers the TLS exporter.
 //!
-//! The unit tests run the test vectors of appendix B.3 of the draft. `docs/engine/server.md`
-//! ("CPace") gives the choice.
+//! The unit tests run the test vectors of appendix B.3 of the draft.
+//!
+//! `docs/information/server.md`, "Security of a connection and of pairing", gives the
+//! reason why CPace stays inside TLS.
 
 use std::fmt;
 

@@ -1,5 +1,5 @@
 //! An answer whose value stays JSON text (`RawReply`) has the bytes of a [`Reply`] on the
-//! wire, both ways (`docs/security.md`). The answer of the books of a Kindle of 100,000
+//! wire, both ways. The answer of the books of a Kindle of 100,000
 //! books became a tree of `serde_json::Value` on each side, and the step took more than
 //! 1 GiB.
 
