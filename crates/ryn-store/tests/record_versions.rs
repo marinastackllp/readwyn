@@ -1055,6 +1055,7 @@ fn service_events() -> Vec<Event> {
         Event::ServiceBaseSet {
             book: BookId(42),
             service: "goodreads".into(),
+            remote_id: None,
             status: Some(ReadingStatus::CurrentlyReading),
             shelves: vec!["favorites".into(), "to-read".into()],
             rating: Some(8),
@@ -1065,6 +1066,7 @@ fn service_events() -> Vec<Event> {
         Event::ServiceBaseSet {
             book: BookId(42),
             service: "goodreads".into(),
+            remote_id: None,
             status: None,
             shelves: Vec::new(),
             rating: None,
@@ -1075,6 +1077,7 @@ fn service_events() -> Vec<Event> {
         Event::ServiceProgressSent {
             book: BookId(42),
             service: "goodreads".into(),
+            remote_id: None,
             percent: 37,
             at: Timestamp(1_794_100_000_000),
         },
@@ -1141,6 +1144,7 @@ fn optional_field_events() -> Vec<Event> {
         Event::ServiceBaseSet {
             book: BookId(42),
             service: "goodreads".into(),
+            remote_id: None,
             status: None,
             shelves: Vec::new(),
             rating: Some(15),

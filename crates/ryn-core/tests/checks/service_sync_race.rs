@@ -40,7 +40,7 @@ impl FakeService {
 
 impl SyncService for FakeService {
     fn id(&self) -> &'static str {
-        "fake"
+        "goodreads"
     }
     fn name(&self) -> &'static str {
         "Fake"
@@ -185,8 +185,8 @@ pub(super) fn connected() -> Connected {
     service.core.set(Arc::downgrade(&core)).ok().unwrap();
 
     let lib = core.import_calibre(None).unwrap().library.id;
-    core.begin_connect("fake").unwrap();
-    core.finish_connect("fake").unwrap();
+    core.begin_connect("goodreads").unwrap();
+    core.finish_connect("goodreads").unwrap();
     Connected {
         _dir: dir,
         clock,
@@ -207,7 +207,7 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
     } = connected();
 
     // The first sync: both sides agree, and the book has a last-sync time.
-    sync_all(&core, &lib, "fake").unwrap();
+    sync_all(&core, &lib, "goodreads").unwrap();
     assert_eq!(core.book(&lib, PIRANESI).unwrap().review, None);
 
     // Half an hour later, the reader writes a review on the service.
@@ -228,7 +228,7 @@ fn a_review_written_during_a_service_sync_is_not_overwritten_by_an_older_remote_
         )
         .unwrap();
     }));
-    sync_all(&core, &lib, "fake").unwrap();
+    sync_all(&core, &lib, "goodreads").unwrap();
 
     // `ryn_sync::plan`, rule 3: if both sides changed since the last sync, the newer side
     // wins. The review of this Mac is the newer one.

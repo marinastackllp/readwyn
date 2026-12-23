@@ -11,7 +11,7 @@ use super::service_sync_race::{Connected, PIRANESI, START, connected, remote_pir
 fn synced_with_3_stars() -> Connected {
     let env = connected();
     env.core.set_rating(&env.lib, PIRANESI, Some(12)).unwrap();
-    sync_all(&env.core, &env.lib, "fake").unwrap();
+    sync_all(&env.core, &env.lib, "goodreads").unwrap();
     assert_eq!(rating_on_service(&env), Some(12));
     env.clock.advance(3600);
     env
@@ -41,7 +41,7 @@ fn sync_4_stars_and_during_the_push(
         change(core, &library);
         clock.advance(60);
     }));
-    sync_all(&env.core, &env.lib, "fake").unwrap();
+    sync_all(&env.core, &env.lib, "goodreads").unwrap();
     assert_eq!(rating_on_service(env), Some(16), "the sync sent 4 stars");
     env.clock.advance(3600);
 }
@@ -49,7 +49,10 @@ fn sync_4_stars_and_during_the_push(
 /// Syncs again, with the changes that start with a tick.
 fn the_next_sync_sends_the_rating(env: &Connected, stars: u8) {
     assert_eq!(rating(env), Some(stars), "the change stays in the library");
-    let preview = env.core.preview_service_sync(&env.lib, "fake").unwrap();
+    let preview = env
+        .core
+        .preview_service_sync(&env.lib, "goodreads")
+        .unwrap();
     let picked = preview.picked();
     let change = picked
         .iter()
@@ -67,7 +70,9 @@ fn the_next_sync_sends_the_rating(env: &Connected, stars: u8) {
         (true, false),
         "(to the service, from the service): the newer rating of the reader goes to the service"
     );
-    env.core.sync_service(&env.lib, "fake", &picked).unwrap();
+    env.core
+        .sync_service(&env.lib, "goodreads", &picked)
+        .unwrap();
     assert_eq!(
         (rating(env), rating_on_service(env)),
         (Some(stars), Some(stars)),
@@ -126,7 +131,7 @@ fn a_review_written_during_the_push_stays_over_the_older_review_of_the_service()
         core.set_review(library, PIRANESI, Some("My own review, written now".into()))
             .unwrap();
     });
-    sync_all(&env.core, &env.lib, "fake").unwrap();
+    sync_all(&env.core, &env.lib, "goodreads").unwrap();
     assert_eq!(
         review(&env).as_deref(),
         Some("My own review, written now"),

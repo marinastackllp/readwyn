@@ -910,10 +910,17 @@ pub(crate) fn exchange_all(
 }
 
 /// The record of the base of `book` on `service` (`docs/library/sync-services.md`, "The base").
-pub(crate) fn base_event(book: BookId, service: &str, base: &ServiceBookState) -> Event {
+/// `remote_id` is the book of the service that the base is of.
+pub(crate) fn base_event(
+    book: BookId,
+    service: &str,
+    remote_id: Option<&str>,
+    base: &ServiceBookState,
+) -> Event {
     Event::ServiceBaseSet {
         book,
         service: service.to_owned(),
+        remote_id: remote_id.map(str::to_owned),
         status: base.status,
         shelves: base.shelves.clone(),
         rating: base.rating,

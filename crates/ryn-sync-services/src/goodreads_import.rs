@@ -430,7 +430,12 @@ pub(crate) fn import_events(
             new_base.take(field, &export);
         }
         if &new_base != base {
-            events.push(sync::base_event(book, service, &new_base));
+            events.push(sync::base_event(
+                book,
+                service,
+                found.candidate.remote_id.as_deref(),
+                &new_base,
+            ));
         }
     }
     Ok(events)

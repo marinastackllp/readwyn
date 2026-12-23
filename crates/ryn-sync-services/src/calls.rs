@@ -223,7 +223,12 @@ pub fn sync_service(
                     .as_ref()
                     != Some(base)
             {
-                events.push(sync::base_event(book, service.id(), base));
+                events.push(sync::base_event(
+                    book,
+                    service.id(),
+                    outcome.remote_id.as_deref(),
+                    base,
+                ));
             }
             append(store, events)?;
             if outcome.pushed {
@@ -360,6 +365,7 @@ pub fn send_service_progress(
             vec![Event::ServiceProgressSent {
                 book,
                 service: service.id().to_owned(),
+                remote_id: Some(remote_id),
                 percent,
                 at,
             }],

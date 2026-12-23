@@ -138,6 +138,7 @@ mod spines;
 mod stats_unknown_author;
 mod sync;
 mod sync_book_file_chooses_no_remote_book;
+mod sync_corrected_identifier;
 mod sync_review_list_bounds;
 mod two_way;
 mod updates;

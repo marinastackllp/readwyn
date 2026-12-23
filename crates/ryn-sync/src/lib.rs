@@ -240,6 +240,7 @@ pub trait SyncService: Send + Sync {
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
     /// The identifier scheme that holds this service's book id in the library ("goodreads").
+    /// It is the [`SyncService::id`]: the library finds the book of a base by it.
     fn identifier_scheme(&self) -> &'static str;
     /// Where the developer key in use comes from: the configuration, the key that the user
     /// saved, or none.

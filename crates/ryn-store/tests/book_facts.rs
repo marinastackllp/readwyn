@@ -291,9 +291,15 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
     lib.append_at(
         2_000,
         vec![
+            Event::IdentifierSet {
+                book: BOOK,
+                scheme: "goodreads".into(),
+                value: Some("234225".into()),
+            },
             Event::ServiceBaseSet {
                 book: BOOK,
                 service: "goodreads".into(),
+                remote_id: Some("234225".into()),
                 status: Some(ryn_api::ReadingStatus::CurrentlyReading),
                 shelves: vec!["owned".into(), "to-lend".into()],
                 rating: Some(8),
@@ -304,6 +310,7 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
             Event::ServiceProgressSent {
                 book: BOOK,
                 service: "goodreads".into(),
+                remote_id: Some("234225".into()),
                 percent: 30,
                 at: Timestamp(2_000),
             },
@@ -348,6 +355,7 @@ fn the_base_and_the_last_progress_sent_of_a_service_read_back() {
         vec![Event::ServiceBaseSet {
             book: BOOK,
             service: "goodreads".into(),
+            remote_id: Some("234225".into()),
             status: Some(ryn_api::ReadingStatus::Read),
             shelves: Vec::new(),
             rating: None,

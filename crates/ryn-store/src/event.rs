@@ -490,9 +490,15 @@ pub enum Event {
     /// status, the shelves, the rating, the review, the spoiler flag, and the date read as a
     /// day. A field without a value is not in the record. The shelves are sorted, and
     /// `read_at` is a date at midnight UTC. The cache keeps it in the table `service_base`.
+    ///
+    /// `remote_id` is the id of the book on the service that the values are of. The base
+    /// counts only while the book has that identifier (`Cache::service_base`). A record
+    /// without it does not count.
     ServiceBaseSet {
         book: BookId,
         service: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remote_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<ReadingStatus>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -510,9 +516,13 @@ pub enum Event {
     /// The progress in whole percent that the app sent to a reading service for the book, at
     /// `at`, the time of the send (`docs/library/sync-services.md`, "Progress"). The cache
     /// keeps the last one of each book and service in the table `service_progress`.
+    /// `remote_id` is the id of the book on the service that got it, as in
+    /// [`Event::ServiceBaseSet`].
     ServiceProgressSent {
         book: BookId,
         service: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remote_id: Option<String>,
         percent: u8,
         at: Timestamp,
     },
