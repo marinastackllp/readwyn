@@ -375,16 +375,19 @@ impl Line {
         let space = tracking * size;
         let (mut glyphs, mut width) = (Vec::new(), 0.0);
         if let Some(line) = lines.first() {
-            glyphs.reserve(line.glyphs.len());
+            let n = line.glyphs.len();
+            glyphs.reserve(n);
             for (i, g) in line.glyphs.iter().enumerate() {
+                // cosmic-text lists the glyphs of a right-to-left line from the right.
+                let before = if shaped.rtl { n - 1 - i } else { i };
                 glyphs.push(Glyph {
                     font: g.font_id,
                     id: g.glyph_id,
-                    x: ((g.x + g.x_offset) as f64 * size + i as f64 * space) as f32,
+                    x: ((g.x + g.x_offset) as f64 * size + before as f64 * space) as f32,
                     y: ((g.y - g.y_offset) as f64 * size) as f32,
                 });
             }
-            width = line.w as f64 * size + line.glyphs.len() as f64 * space;
+            width = line.w as f64 * size + n as f64 * space;
         }
         Line {
             glyphs,

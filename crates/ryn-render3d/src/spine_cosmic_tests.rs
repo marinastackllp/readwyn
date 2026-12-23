@@ -452,3 +452,26 @@ fn a_blank_spine_draws_nothing() {
         assert!(spine(&fonts(), &text, 3, w_mm).iter().all(|&v| v == 0));
     }
 }
+
+#[test]
+fn tracking_moves_the_letters_of_a_line_apart_in_both_directions() {
+    let fonts = fonts();
+    let mut cx = fonts.context();
+    for text in ["שלום עולם", "Dune 2", "שלום Dune"] {
+        let mut xs = |tracking: f64| {
+            let line = Line::new(&mut cx, &fonts.serif, 10.0, text, tracking);
+            let mut xs: Vec<f64> = line.glyphs.iter().map(|g| g.x as f64).collect();
+            xs.sort_by(f64::total_cmp);
+            xs
+        };
+        let (plain, tracked) = (xs(0.0), xs(0.14));
+        assert_eq!(plain.len(), text.chars().count(), "{text}");
+        for (i, (a, b)) in plain.iter().zip(&tracked).enumerate() {
+            let moved = b - a;
+            assert!(
+                (moved - 1.4 * i as f64).abs() < 0.01,
+                "{text}: letter {i} from the left moved by {moved}"
+            );
+        }
+    }
+}
