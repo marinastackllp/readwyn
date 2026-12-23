@@ -9,7 +9,7 @@ use ryn_view::comic::layout::Fit;
 use ryn_view::reader::bookmarks::{RIBBON_HEIGHT, RIBBON_RIGHT, RIBBON_WIDTH};
 use ryn_view::reader::geometry::{COMIC_FOOTER_HEIGHT, TOOLBAR_HEIGHT};
 
-fn comic_detail() -> BookDetail {
+pub fn comic_detail() -> BookDetail {
     let mut row = row(1, "The Lantern Keeper", &["Mira Okafor"]);
     row.formats = vec![Format::Cbz];
     let mut detail = detail(row);
@@ -17,7 +17,7 @@ fn comic_detail() -> BookDetail {
     detail
 }
 
-fn comic(direction: ReadingDirection) -> ComicBook {
+pub fn comic(direction: ReadingDirection) -> ComicBook {
     let pages = (1..=10)
         .map(|n| ComicPage {
             name: format!("p{n:02}.jpg"),

@@ -354,6 +354,17 @@ impl ReaderView {
     }
 
     pub fn close_book(&mut self, cx: &mut Context<Self>) {
+        let close = self.end_book(cx);
+        let close = pending_close(&self.backend, close, cx);
+        cx.emit(ReaderEvent::Closed(close));
+    }
+
+    pub(crate) fn close_without_library(&mut self, cx: &mut Context<Self>) {
+        let close = self.end_book(cx).without_place();
+        pending_close(&self.backend, close, cx);
+    }
+
+    fn end_book(&mut self, cx: &mut Context<Self>) -> BookClose {
         self.full_screen.close(cx);
         if self.model.listen.open {
             self.stop_listening(cx);
@@ -369,9 +380,7 @@ impl ReaderView {
         self.tasks.settling = None;
         self.tasks.edge_timer = None;
         let typed = self.note_text(cx);
-        let close = self.model.begin_close(&typed);
-        let close = pending_close(&self.backend, close, cx);
-        cx.emit(ReaderEvent::Closed(close));
+        self.model.begin_close(&typed)
     }
 
     pub fn discard(&mut self, cx: &mut Context<Self>) {

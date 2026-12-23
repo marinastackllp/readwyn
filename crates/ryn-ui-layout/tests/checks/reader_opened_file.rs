@@ -16,7 +16,7 @@ fn sample() -> (ReaderBook, RenderChapter) {
     (book, chapter)
 }
 
-fn fake(libraries: &[(&str, &str)]) -> Fake {
+pub fn fake(libraries: &[(&str, &str)]) -> Fake {
     let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
     let (book, chapter) = sample();
     fake.libraries = libraries
@@ -55,7 +55,7 @@ fn open_window(
     open(cx, fake, Appearance::default(), WIDTH, HEIGHT)
 }
 
-fn double_click(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+pub fn double_click(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, _, cx| {
         v.open_book_files(vec![PathBuf::from("/Downloads/Frankenstein.epub")], cx)
     });

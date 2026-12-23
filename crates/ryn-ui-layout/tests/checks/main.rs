@@ -32,6 +32,7 @@ mod library;
 mod library3d;
 mod library_boards;
 mod library_book_menu;
+mod library_deleted;
 mod library_device;
 mod library_filters;
 mod library_remove_undo;

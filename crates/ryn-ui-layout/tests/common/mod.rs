@@ -176,6 +176,7 @@ pub type Added = (LibraryId, Vec<PathBuf>);
 
 pub struct Fake {
     pub libraries: Vec<LibraryInfo>,
+    pub deleted_libraries: Shared<LibraryId>,
     pub rows: Vec<BookRow>,
     pub details: Shared<BookDetail>,
     pub facets: Facets,
@@ -242,6 +243,7 @@ pub struct Fake {
     pub listening: Arc<Mutex<Option<ListenState>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
     pub listens: Shared<ListenRequest>,
+    pub listen_controls: Shared<ListenControl>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
@@ -331,6 +333,7 @@ impl Fake {
     pub fn new(details: Vec<BookDetail>) -> Fake {
         Fake {
             libraries: vec![library("home", "Home library")],
+            deleted_libraries: Arc::default(),
             rows: details.iter().map(|d| d.row.clone()).collect(),
             details: Arc::new(Mutex::new(details)),
             facets: Facets::default(),
@@ -393,6 +396,7 @@ impl Fake {
             listening: Arc::default(),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             listens: Arc::default(),
+            listen_controls: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
@@ -743,7 +747,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
-        Ok(self.libraries.clone())
+        let deleted = self.deleted_libraries.lock().unwrap();
+        let stays = |library: &&LibraryInfo| !deleted.contains(&library.id);
+        Ok(self.libraries.iter().filter(stays).cloned().collect())
     }
     fn create_library(&self, _: &str) -> ApiResult<LibraryInfo> {
         unsupported()
@@ -1160,6 +1166,10 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn stop_speaking(&self) -> ApiResult<()> {
         *self.stops.lock().unwrap() += 1;
+        Ok(())
+    }
+    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        self.listen_controls.lock().unwrap().push(control.clone());
         Ok(())
     }
     fn listen_state(&self) -> ApiResult<ListenState> {

@@ -318,15 +318,24 @@ impl ComicView {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        let close = self.end_book(cx);
+        let close = pending_close(&self.backend, close, cx);
+        cx.emit(ComicEvent::Closed(close));
+    }
+
+    pub(crate) fn close_without_library(&mut self, cx: &mut Context<Self>) {
+        let close = self.end_book(cx).without_place();
+        pending_close(&self.backend, close, cx);
+    }
+
+    fn end_book(&mut self, cx: &mut Context<Self>) -> BookClose {
         self.full_screen.close(cx);
-        let close = BookClose {
+        BookClose {
             note: None,
             save: None,
             close: self.state.close_request(),
             turn: self.state.order.next(),
-        };
-        let close = pending_close(&self.backend, close, cx);
-        cx.emit(ComicEvent::Closed(close));
+        }
     }
 
     fn toggle_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -1240,7 +1240,7 @@ fn library_of_the_next_visit(
     view_3d(view, vcx).read_with(vcx, |l, _| l.screen.library_id.clone())
 }
 
-fn with_two_libraries() -> Fake {
+pub fn with_two_libraries() -> Fake {
     let two = crate::import_over_a_sheet::two_libraries();
     Fake {
         libraries: two.libraries,

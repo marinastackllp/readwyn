@@ -25,12 +25,12 @@ impl LibraryWindow {
                 if connection.open_pairing {
                     view.open_settings_at(Some(ryn_view::settings::state::Tab::Devices), cx);
                 }
-                let goes = view.state.library.current.as_ref().is_some_and(|current| {
-                    !reply.libraries.iter().any(|library| &library.id == current)
-                });
-                if goes {
+                let gone =
+                    |id: &LibraryId| !reply.libraries.iter().any(|library| &library.id == id);
+                if view.state.library.current.as_ref().is_some_and(gone) {
                     view.close_library_sheets(cx);
                 }
+                view.close_books_of(gone, cx);
                 let loads = view.state.apply_libraries(
                     reply.libraries,
                     reply.services,
