@@ -51,6 +51,15 @@ impl SourceItem {
         self.media_type == "application/smil+xml"
     }
 
+    /// An old book can give its NCX another media type, for example `text/xml`.
+    fn may_be_ncx(&self) -> bool {
+        self.media_type == "application/x-dtbncx+xml"
+            || !(self.is_document()
+                || self.is_svg()
+                || self.is_shared_kind()
+                || self.properties.iter().any(|p| p == "nav"))
+    }
+
     /// A font by its media type.
     pub fn is_font(&self) -> bool {
         let m = self.media_type.as_str();
@@ -354,6 +363,7 @@ impl Source {
         let mut ncx = spine_el
             .and_then(|s| s.attr("toc"))
             .and_then(|id| items.iter().find(|i| i.id == id.trim()))
+            .filter(|i| i.may_be_ncx())
             .or_else(|| {
                 items
                     .iter()

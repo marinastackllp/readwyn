@@ -1370,3 +1370,68 @@ fn a_merge_that_gives_a_file_a_clean_name_names_utf_8() {
         &["book-1/OEBPS/ch1.xhtml", "book-1/OEBPS/ch2.xhtml"],
     );
 }
+
+/// The EPUB `epub` with `to` for `from` in its file `name`.
+fn with(epub: &[u8], name: &str, from: &str, to: &str) -> Vec<u8> {
+    let mut f = files(epub);
+    let text = text_of(&f, name);
+    assert!(text.contains(from), "{text}");
+    f.insert(name.to_owned(), text.replace(from, to).into_bytes());
+    zip_files(&f)
+}
+
+/// An EPUB 3 with the chapters `ch1.xhtml` and `ch2.xhtml`, and its contents page as the
+/// first page. The first chapter links to the contents page.
+fn book_with_contents_page(title: &str) -> Vec<u8> {
+    let link = "<p><a href=\"nav.xhtml\">Contents</a></p>";
+    epub3(
+        title,
+        "<item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"ch2.xhtml\" media-type=\"application/xhtml+xml\"/>",
+        "<itemref idref=\"nav\"/><itemref idref=\"c1\"/><itemref idref=\"c2\"/>",
+        &[("ch1.xhtml", "One"), ("ch2.xhtml", "Two")],
+        &[
+            ("OEBPS/ch1.xhtml", chapter("", "One", link).as_bytes()),
+            (
+                "OEBPS/ch2.xhtml",
+                chapter("", "Two", "<p>Text.</p>").as_bytes(),
+            ),
+        ],
+    )
+}
+
+/// The start tag of each `itemref` of the package document `opf`, in order.
+fn itemrefs(opf: &str) -> Vec<&str> {
+    let tags = opf.split("<itemref ").skip(1);
+    tags.map(|t| t.split("/>").next().unwrap()).collect()
+}
+
+#[test]
+fn a_merge_keeps_a_contents_page_of_the_reading_order_that_the_spine_names_as_its_ncx() {
+    let source = with(
+        &book_with_contents_page("Contents"),
+        "OEBPS/content.opf",
+        "<spine>",
+        "<spine toc=\"nav\">",
+    );
+    let f = files(&merge_two(source, book("Second", "beta", PNG)));
+    assert!(f.contains_key("book-1/OEBPS/nav.xhtml"), "{:?}", f.keys());
+    let opf = text_of(&f, "content.opf");
+    assert_eq!(itemrefs(&opf)[0], "idref=\"b1-nav\"", "{opf}");
+    let chapter = text_of(&f, "book-1/OEBPS/ch1.xhtml");
+    assert!(chapter.contains("<a href=\"nav.xhtml\">"), "{chapter}");
+}
+
+#[test]
+fn a_merge_reads_an_ncx_with_the_type_of_plain_xml_and_leaves_it_out() {
+    let source = with(
+        &book("First", "alpha", PNG),
+        "OEBPS/content.opf",
+        "application/x-dtbncx+xml",
+        "text/xml",
+    );
+    let merged = merge_two(source, book("Second", "beta", PNG));
+    let toc = inspect::epub(&keep(&merged)).unwrap().toc;
+    let labels: Vec<&str> = toc.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["A Book", "One", "Two", "A Book", "One", "Two"]);
+    assert!(!files(&merged).contains_key("book-1/OEBPS/toc.ncx"));
+}
