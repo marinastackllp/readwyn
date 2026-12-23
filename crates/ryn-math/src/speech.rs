@@ -1,50 +1,5 @@
-//! The words of a formula, made from its structure: the speech style. The owner chose the
-//! clear words of this style.
-//!
-//! The words are English text (`Out::render`). A screen reader and a voice of Listen pause
-//! at each comma, colon, and semicolon. An element with the wrong number of children speaks
-//! what it has. It does not panic.
-//!
-//! - **One item.** An identifier, a number, a text, a common fraction, or a minus sign
-//!   before an identifier or a number is one item (`is_simple`). A part of one item needs
-//!   no words for its start and its end.
-//! - **A longer part tells where it starts and where it ends.** Each part of more than one
-//!   item starts with words that the form for one item never uses, and ends with an end
-//!   word. An end word has a pause before it and after it. The end word stays also at the
-//!   end of the formula, so that each form has one meaning.
-//!
-//! The tests in `crates/ryn-math/tests/speech.rs` give the words of a fraction, a root, and a
-//! script for one item and for more than one item.
-//!
-//! - **A fraction in a fraction** always has the long form, also a fraction of one item
-//!   over one item: "the fraction the fraction a, over b, end fraction, over c, end
-//!   fraction". A common fraction stays "one half".
-//! - **Fences.** A pair of fences around one item says nothing: `(x)` is "x". Around more,
-//!   the fences speak: "open paren x plus 1 close paren", "open bracket 0, 1 close paren".
-//!   An open fence without its close fence speaks as "open paren". A pair of bars is an
-//!   absolute value, a pair of double bars a norm.
-//! - **Functions.** A function name (`sin`, `cos`, `log`, `ln`, `lim`, ...), an identifier
-//!   before `&ApplyFunction;`, or a letter before a group in parentheses of simple items
-//!   applies to the item after it: "sine of x", "f of x, y", "sine squared of x", "log base
-//!   2 of x". A group of simple items in parentheses loses its parentheses after "of". A
-//!   longer argument keeps them: "sine of open paren x plus 1 close paren".
-//! - **Large operators** say their limits and "of" before the next item: "sum from i equals
-//!   1 to n of i squared", "integral from 0 to 1 of x d x", "sum over i of x sub i", "limit
-//!   as x goes to 0 of ...".
-//! - **Tables.** A table in parentheses or brackets is a matrix, between bars a determinant,
-//!   alone a table: "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix". The label of
-//!   `mlabeledtr` is not spoken.
-//! - **Operators.** Each operator and relation has its words: "plus", "minus", "times",
-//!   "divided by", "equals", "is less than or equal to", "is an element of", "goes to", "dot
-//!   dot dot". A comma, a semicolon, and a colon are pauses. Invisible times and the
-//!   function application say nothing. Invisible plus is "and": "2 and one quarter". An
-//!   unknown operator speaks as its character.
-//! - **Intent.** An `intent` of MathML 4 on an element gives its words: a name
-//!   ("x-coordinate" is "x coordinate"), a number, or a reference `$name` to the descendant
-//!   with `arg="name"`. A head with arguments is "head of argument, argument":
-//!   `binomial($n,$k)` is "binomial of n, k". A property alone (`:unit`), an intent that
-//!   does not parse, or a reference without its part speak the element as without an
-//!   intent.
+//! The end words ("end fraction") stay, also at the end of the formula: without them, (x + 1)/(2 +
+//! y) and (x + 1)/2 + y sound alike.
 
 use std::slice;
 
@@ -54,15 +9,11 @@ use crate::symbols::{self, Fence, Operator, Pause};
 use crate::tree::{Kind, Node};
 use crate::words::{self, Word};
 
-/// The deepest nesting that the speech follows: the elements and the fenced groups. The
-/// parts deeper than it say nothing. `MAX_DEPTH` limits the elements, and
-/// `MAX_FENCE_NESTING` the fenced groups of one row.
+/// The nesting of the elements and the fenced groups. The parts deeper than it say nothing.
 pub(crate) const MAX_SPEECH_DEPTH: usize = 2 * crate::MAX_DEPTH;
-/// The most fenced groups open at one time in one row. A deeper open fence speaks as an
-/// operator.
+/// The fenced groups open at one time in one row. A deeper open fence speaks as an operator.
 const MAX_FENCE_NESTING: usize = 32;
 
-/// The words and pauses of a formula, in order.
 #[derive(Default)]
 pub(crate) struct Out {
     pieces: Vec<Piece>,
@@ -88,7 +39,6 @@ impl Out {
         self.pieces.push(Piece::Pause(pause));
     }
 
-    /// An end word, with a pause before it and after it.
     fn end(&mut self, word: Word) {
         self.pause(Pause::Comma);
         self.word(word);
@@ -99,8 +49,6 @@ impl Out {
         self.pieces.extend(other.pieces);
     }
 
-    /// The words as text: a space between two words, and the strongest pause between them
-    /// as a comma, a colon, or a semicolon. No pause at the start or at the end.
     pub(crate) fn render(&self) -> String {
         let mut text = String::new();
         let mut pending: Option<Pause> = None;
@@ -126,11 +74,9 @@ impl Out {
     }
 }
 
-/// Where a part of the formula is.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Ctx {
     depth: usize,
-    /// The part is in a fraction: a fraction in it tells where it ends.
     in_fraction: bool,
 }
 
@@ -147,30 +93,24 @@ impl Ctx {
     }
 }
 
-/// The words of a node alone.
 pub(crate) fn node_text(node: &Node) -> String {
     let mut out = Out::default();
     node_words(node, Ctx::default(), &mut out);
     out.render()
 }
 
-/// The words of a row of nodes alone.
 pub(crate) fn nodes_text(nodes: &[Node]) -> String {
     let mut out = Out::default();
     row_words(nodes, Ctx::default(), &mut out);
     out.render()
 }
 
-/// The words of one item of a row alone.
 pub(crate) fn item_text(item: &Item<'_>) -> String {
     let mut out = Out::default();
     item_words(item, Ctx::default(), &mut out);
     out.render()
 }
 
-// The items of a row.
-
-/// An item of a row: a node, or a group between two fences.
 #[derive(Debug)]
 pub(crate) enum Item<'a> {
     Node(&'a Node),
@@ -194,7 +134,6 @@ impl Fenced<'_> {
         self.chars() == ('(', ')')
     }
 
-    /// The table that is the only content of the group, if it has one.
     pub(crate) fn table(&self) -> Option<&Node> {
         match self.inner.as_slice() {
             [Item::Node(node)] => Some(unwrap(node)).filter(|node| node.kind == Kind::Table),
@@ -203,7 +142,6 @@ impl Fenced<'_> {
     }
 }
 
-/// Whether a node takes no place in the speech and the navigation.
 pub(crate) fn ignorable(node: &Node) -> bool {
     matches!(
         node.kind,
@@ -216,8 +154,6 @@ pub(crate) fn ignorable(node: &Node) -> bool {
     ) || (node.kind == Kind::Operator && node.text.is_empty())
 }
 
-/// The items of a row: each pair of fences makes a group. An open fence without its close
-/// fence, and a close fence without its open fence, stay single items.
 pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
     struct Frame<'a> {
         open: Option<&'a Node>,
@@ -272,8 +208,6 @@ pub(crate) fn group(children: &[Node]) -> Vec<Item<'_>> {
     stack.pop().map(|frame| frame.items).unwrap_or_default()
 }
 
-/// The node inside the wrappers that do not change the meaning: a row with one item,
-/// `mstyle`, `mpadded`, and the presentation of `semantics`.
 pub(crate) fn unwrap(node: &Node) -> &Node {
     let mut node = node;
     loop {
@@ -298,7 +232,6 @@ pub(crate) fn unwrap(node: &Node) -> &Node {
     }
 }
 
-/// The node of a slice with one meaningful node.
 fn only(nodes: &[Node]) -> Option<&Node> {
     let mut meaningful = nodes.iter().filter(|c| !ignorable(c));
     match (meaningful.next(), meaningful.next()) {
@@ -313,7 +246,6 @@ fn digits(node: &Node) -> Option<u32> {
         .flatten()
 }
 
-/// The words of a common fraction of small numbers: its numerator and its denominator.
 fn common_fraction(node: &Node) -> Option<(Word, Word)> {
     if node.kind != Kind::Fraction {
         return None;
@@ -330,8 +262,6 @@ fn is_minus(node: &Node) -> bool {
     node.kind == Kind::Operator && matches!(node.text.as_str(), "-" | "\u{2212}")
 }
 
-/// Whether a node is one item: an identifier, a number, a text, a common fraction, or a
-/// number or an identifier after a minus sign.
 pub(crate) fn is_simple(node: &Node) -> bool {
     let node = unwrap(node);
     if node.attr(names::INTENT).is_some() {
@@ -352,8 +282,6 @@ pub(crate) fn is_simple(node: &Node) -> bool {
 fn is_simple_content(nodes: &[Node]) -> bool {
     only(nodes).is_some_and(is_simple)
 }
-
-// The nodes.
 
 fn node_words(node: &Node, ctx: Ctx, out: &mut Out) {
     if ctx.too_deep() {
@@ -427,7 +355,6 @@ fn item_words(item: &Item<'_>, ctx: Ctx, out: &mut Out) {
     }
 }
 
-/// Whether an item is something that a function or a large operator applies to.
 fn is_operand(item: &Item<'_>) -> bool {
     match item {
         Item::Fenced(_) => true,
@@ -440,7 +367,6 @@ fn is_apply_function(item: Option<&Item<'_>>) -> bool {
         if node.kind == Kind::Operator && node.text == symbols::APPLY_FUNCTION.to_string())
 }
 
-/// Whether the items are one simple item, or simple items with commas between them.
 fn is_simple_list(items: &[Item<'_>]) -> bool {
     !items.is_empty()
         && items.iter().all(|item| match item {
@@ -455,7 +381,6 @@ fn is_simple_list(items: &[Item<'_>]) -> bool {
         })
 }
 
-/// The identifier that names a function, inside its scripts: `sin`, `sin²`, `log₂`.
 fn function_name(node: &Node) -> Option<&Node> {
     let node = unwrap(node);
     let name = match node.kind {
@@ -465,7 +390,6 @@ fn function_name(node: &Node) -> Option<&Node> {
     (name.kind == Kind::Identifier).then_some(name)
 }
 
-/// Whether the item at the start of `items` applies as a function to the item after it.
 fn is_function_head(items: &[Item<'_>]) -> bool {
     let Some(Item::Node(node)) = items.first() else {
         return false;
@@ -476,7 +400,6 @@ fn is_function_head(items: &[Item<'_>]) -> bool {
     if names::function(&name.text).is_some() || is_apply_function(items.get(1)) {
         return true;
     }
-    // A letter before a group of simple items in parentheses: `f(x)`, `g(x, y)`.
     let letter = symbols::single(&name.text).is_some_and(char::is_alphabetic);
     letter
         && matches!(items.get(1), Some(Item::Fenced(fenced))
@@ -686,8 +609,6 @@ fn root_words(radicand: &[Node], index: Option<&Node>, ctx: Ctx, out: &mut Out) 
     }
 }
 
-/// Whether a base speaks its own bounds, so that a script after it cannot belong to a
-/// part of it.
 fn is_bounded(node: &Node) -> bool {
     let node = unwrap(node);
     if is_simple(node) {
@@ -783,16 +704,13 @@ fn script_words(node: &Node, ctx: Ctx, out: &mut Out) {
     sup.inspect(|sup| superscript_words(sup, ctx, out));
 }
 
-/// A large operator with its limits, or a name such as `lim` with its range below it.
 pub(crate) struct Large<'a> {
     word: Word,
     lower: Option<&'a Node>,
     upper: Option<&'a Node>,
-    /// The range of a name such as `lim`: "as" or "over", not "from".
     range: bool,
 }
 
-/// The large operator of a node: `∑`, or `∑` with its limits as scripts.
 pub(crate) fn large(node: &Node) -> Option<Large<'_>> {
     let (base, lower, upper) = match node.kind {
         Kind::Operator => (node, None, None),
@@ -935,7 +853,6 @@ enum TableKind {
     Table,
 }
 
-/// The rows of a table.
 pub(crate) fn table_rows(table: &Node) -> impl Iterator<Item = &Node> {
     table
         .children
@@ -943,7 +860,6 @@ pub(crate) fn table_rows(table: &Node) -> impl Iterator<Item = &Node> {
         .filter(|row| matches!(row.kind, Kind::TableRow | Kind::LabeledRow))
 }
 
-/// The cells of a row of a table, without the label of `mlabeledtr`.
 pub(crate) fn table_cells(row: &Node) -> impl Iterator<Item = &Node> {
     let skip = usize::from(row.kind == Kind::LabeledRow);
     row.children
@@ -992,10 +908,6 @@ fn enclose_words(node: &Node, ctx: Ctx, out: &mut Out) {
     }
 }
 
-// Intents.
-
-/// Speaks the intent of `node`. Gives false, and speaks nothing, if the intent does not
-/// parse or names a part that the node does not have.
 fn intent_words(node: &Node, text: &str, ctx: Ctx, out: &mut Out) -> bool {
     let Some(intent) = intent::parse(text) else {
         return false;
@@ -1046,7 +958,6 @@ fn intent_part_words(node: &Node, intent: &Intent, ctx: Ctx, out: &mut Out) -> b
     }
 }
 
-/// The first descendant of `node` with the attribute `arg="name"`, in document order.
 fn find_argument<'a>(node: &'a Node, name: &str) -> Option<&'a Node> {
     let mut stack: Vec<&Node> = node.children.iter().rev().collect();
     while let Some(next) = stack.pop() {

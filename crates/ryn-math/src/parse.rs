@@ -1,6 +1,3 @@
-//! The parser: MathML markup to a tree of [`Node`]s, with the limits
-//! [`MAX_SOURCE`], [`MAX_DEPTH`], [`MAX_NODES`], and [`MAX_ATTRIBUTES`].
-
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use ryn_parse::{entities, escape};
@@ -9,8 +6,6 @@ use crate::names;
 use crate::tree::{Kind, Node};
 use crate::{MAX_ATTRIBUTES, MAX_DEPTH, MAX_NODES, MAX_SOURCE, MathError};
 
-/// Parses `source` and gives its first `math` element. An element that the markup does
-/// not close closes at the end.
 pub(crate) fn math_element(source: &str) -> Result<Node, MathError> {
     if source.len() > MAX_SOURCE {
         return Err(MathError::TooLarge);
@@ -60,7 +55,7 @@ pub(crate) fn math_element(source: &str) -> Result<Node, MathError> {
                 builder.raw.push(';');
             }
             Event::CData(data) => {
-                // The raw text is decoded at the flush: escape it so that it stays as written.
+                // The flush decodes the raw text: escape it so that it stays as written.
                 let text = data.decode().map_err(|_| MathError::Malformed)?;
                 builder.raw.push_str(&escape::text(&text));
             }
@@ -81,13 +76,10 @@ pub(crate) fn math_element(source: &str) -> Result<Node, MathError> {
         .ok_or(MathError::NotMath)
 }
 
-/// The local name of an element or an attribute, in ASCII lowercase.
 fn local(name: &[u8]) -> String {
     String::from_utf8_lossy(name).to_ascii_lowercase()
 }
 
-/// The text with each run of XML white space as one space, without white space at the
-/// ends (the rule of MathML for the text of a token element).
 pub(crate) fn collapse(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for part in text
@@ -104,13 +96,10 @@ pub(crate) fn collapse(text: &str) -> String {
 
 #[derive(Default)]
 struct Builder {
-    /// The open elements. The first is the document, which is no element.
+    /// The first is the document, which is no element.
     stack: Vec<Node>,
-    /// The local names of the open elements, beside `stack`.
     names: Vec<String>,
-    /// The raw text since the last tag, with its references not decoded yet.
     raw: String,
-    /// The elements and text nodes so far.
     nodes: usize,
 }
 
@@ -132,9 +121,6 @@ impl Builder {
         Ok(())
     }
 
-    /// Adds the raw text as a text node of the open element. In a token element, the text
-    /// stays as written until the token closes. Elsewhere, only text that is not white
-    /// space stays.
     fn flush(&mut self) -> Result<(), MathError> {
         if self.raw.is_empty() {
             return Ok(());
@@ -174,8 +160,6 @@ impl Builder {
         Ok(())
     }
 
-    /// Closes the open element `name` and the elements inside it. An end tag without its
-    /// start tag does nothing.
     fn close_named(&mut self, name: &str) {
         if let Some(index) = self.names.iter().skip(1).rposition(|open| open == name) {
             while self.stack.len() > index + 1 {
@@ -195,11 +179,6 @@ impl Builder {
     }
 }
 
-/// The last step of an element: a token element (`mi`, `mn`, `mo`, `mtext`, `ms`,
-/// `annotation`) takes the text of its content and keeps no children, and `mfenced`
-/// becomes a row with its fences and separators as `mo` children. The text has its
-/// references decoded, no white space at the ends, and each run of white space as one
-/// space (`collapse`). The text of an element inside a token goes into the token.
 fn finish(mut node: Node) -> Node {
     if node.kind.is_token() {
         let mut text = String::new();
@@ -214,8 +193,6 @@ fn finish(mut node: Node) -> Node {
     node
 }
 
-/// The text of `children` and their content, in order. The depth of the tree is
-/// limited by `MAX_DEPTH`.
 fn collect_text(children: &[Node], out: &mut String) {
     for child in children {
         out.push_str(&child.text);
@@ -223,8 +200,6 @@ fn collect_text(children: &[Node], out: &mut String) {
     }
 }
 
-/// `mfenced` as a row: its open fence, its children with a separator between each two, and
-/// its close fence. The defaults are `(`, `)`, and `,`. The last separator repeats.
 fn fenced_row(node: Node) -> Node {
     let open = collapse(node.attr(names::OPEN).unwrap_or("("));
     let close = collapse(node.attr(names::CLOSE).unwrap_or(")"));

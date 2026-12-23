@@ -1,6 +1,3 @@
-//! The tree of a formula, the description of the publisher, and the limits on hostile
-//! input.
-
 use std::time::Duration;
 
 use ryn_math::{Display, Kind, MAX_DEPTH, MAX_NODES, MAX_SOURCE, MathError, parse};
@@ -109,7 +106,6 @@ fn malformed_input_gives_an_error_or_the_part_that_reads() {
         parse("<math><mi>&bogus;</mi></math>").map(|f| f.words()),
         Ok("&bogus;".to_owned())
     );
-    // An element of the wrong arity says what it has, without a panic.
     for source in [
         "<math><mfrac><mi>x</mi></mfrac></math>",
         "<math><mfrac></mfrac></math>",
@@ -157,8 +153,7 @@ fn sec_a_formula_with_more_nodes_than_the_limit_is_an_error() {
 
 #[test]
 fn sec_many_open_fences_in_one_row_speak_in_time_without_overflow() {
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.13 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
+    // The work took 0.13 s of CPU time: the budget is about ten times that.
     ryn_test_rules::cpu::within(
         Duration::from_millis(1500),
         "the words of many open fences",
@@ -178,14 +173,11 @@ fn sec_many_open_fences_in_one_row_speak_in_time_without_overflow() {
 
 #[test]
 fn sec_the_widest_and_deepest_formula_speaks_in_time() {
-    // The CPU time (`ryn_test_rules::cpu`): the work took 0.31 s under nextest on
-    // 2026-12-18, so the budget is about ten times that.
+    // The work took 0.31 s of CPU time: the budget is about ten times that.
     ryn_test_rules::cpu::within(
         Duration::from_secs(3),
         "the words of the widest and deepest formula",
         || {
-            // A chain of fractions at the depth limit, each with a long row. A token takes two
-            // nodes: the element and its text.
             let levels = MAX_DEPTH / 2 - 2;
             let row = "<mi>a</mi><mo>+</mo>".repeat(MAX_NODES / levels / 5);
             let mut source = String::from("<math>");

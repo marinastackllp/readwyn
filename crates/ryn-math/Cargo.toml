@@ -7,12 +7,10 @@ license.workspace = true
 
 [dependencies]
 ryn-parse.workspace = true
-# The words of a formula: the messages of `locales/en/math.ftl`.
 ryn-text.workspace = true
 quick-xml.workspace = true
 
 [dev-dependencies]
-# The CPU time of the tests with a time budget.
 ryn-test-rules.workspace = true
 
 [lints]

@@ -1,20 +1,12 @@
-//! The characters of maths and their words: operators, relations, Greek letters, fences,
-//! accents, and large operators.
-
 use crate::Word;
 
-/// What an operator character does in a row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Operator {
-    /// It says a word.
     Word(Word),
-    /// It is a pause (a comma or a semicolon).
     Pause(Pause),
-    /// It says nothing (invisible times, a function application).
     Silent,
 }
 
-/// A pause between words: a comma, a colon, or a semicolon in the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Pause {
     Comma,
@@ -22,16 +14,11 @@ pub(crate) enum Pause {
     Semicolon,
 }
 
-/// U+2061 FUNCTION APPLICATION.
 pub(crate) const APPLY_FUNCTION: char = '\u{2061}';
-/// U+2062 INVISIBLE TIMES.
 pub(crate) const INVISIBLE_TIMES: char = '\u{2062}';
-/// U+2063 INVISIBLE SEPARATOR.
 pub(crate) const INVISIBLE_SEPARATOR: char = '\u{2063}';
-/// U+2064 INVISIBLE PLUS.
 pub(crate) const INVISIBLE_PLUS: char = '\u{2064}';
 
-/// What the operator `c` does in a row.
 pub(crate) fn operator(c: char) -> Option<Operator> {
     let word = match c {
         APPLY_FUNCTION | INVISIBLE_TIMES => return Some(Operator::Silent),
@@ -102,7 +89,6 @@ pub(crate) fn operator(c: char) -> Option<Operator> {
     Some(Operator::Word(word))
 }
 
-/// The word of a symbol or a letter that is not an operator: `∞`, `∂`, the Greek letters.
 pub(crate) fn symbol(c: char) -> Option<Word> {
     Some(match c {
         '\u{221E}' => Word::Infinity,
@@ -117,7 +103,6 @@ pub(crate) fn symbol(c: char) -> Option<Word> {
     })
 }
 
-/// The word of a Greek letter, and whether it is a capital.
 pub(crate) fn greek(c: char) -> Option<(Word, bool)> {
     const LETTERS: [Word; 25] = [
         Word::Alpha,
@@ -163,7 +148,6 @@ pub(crate) fn greek(c: char) -> Option<(Word, bool)> {
     Some((word, capital))
 }
 
-/// The capital Latin letter of a double-struck letter, for example `ℝ`.
 pub(crate) fn double_struck(c: char) -> Option<char> {
     Some(match c {
         '\u{2102}' => 'C',
@@ -177,18 +161,13 @@ pub(crate) fn double_struck(c: char) -> Option<char> {
     })
 }
 
-/// The kind of a fence character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fence {
-    /// It opens a group: `(`, `[`, `{`, `⟨`, `⌊`, `⌈`.
     Open,
-    /// It closes a group.
     Close,
-    /// It opens or closes a group: `|` and `‖`.
     Both,
 }
 
-/// The kind of the fence `text`, if it is one fence character.
 pub(crate) fn fence(text: &str) -> Option<Fence> {
     let mut chars = text.chars();
     let c = chars.next()?;
@@ -207,7 +186,6 @@ pub(crate) fn fence(text: &str) -> Option<Fence> {
     })
 }
 
-/// The words of a fence character alone, outside a pair.
 pub(crate) fn fence_word(c: char) -> Option<Word> {
     Some(match c {
         '(' => Word::OpenParen,
@@ -228,8 +206,6 @@ pub(crate) fn fence_word(c: char) -> Option<Word> {
     })
 }
 
-/// A pair of fences that names a function of its content: the absolute value, the norm,
-/// the floor, and the ceiling. It gives the start word and the end word.
 pub(crate) fn named_pair(open: char, close: char) -> Option<(Word, Word)> {
     Some(match (open, close) {
         ('|' | '\u{2223}', '|' | '\u{2223}') => (Word::AbsoluteValueOf, Word::EndAbsoluteValue),
@@ -240,12 +216,10 @@ pub(crate) fn named_pair(open: char, close: char) -> Option<(Word, Word)> {
     })
 }
 
-/// Whether `c` is a vertical bar: a pair of them around a table is a determinant.
 pub(crate) fn is_bar(c: char) -> bool {
     matches!(c, '|' | '\u{2223}')
 }
 
-/// The word of an accent above a base, for example `^` gives "hat".
 pub(crate) fn accent_above(c: char) -> Option<Word> {
     Some(match c {
         '^' | '\u{2C6}' | '\u{302}' => Word::Hat,
@@ -260,7 +234,6 @@ pub(crate) fn accent_above(c: char) -> Option<Word> {
     })
 }
 
-/// The word of an accent below a base, for example `_` gives "underline".
 pub(crate) fn accent_below(c: char) -> Option<Word> {
     Some(match c {
         '_' | '\u{AF}' | '\u{332}' | '\u{203E}' => Word::Underline,
@@ -268,7 +241,6 @@ pub(crate) fn accent_below(c: char) -> Option<Word> {
     })
 }
 
-/// The word of a large operator, for example `∑` gives "sum".
 pub(crate) fn large_operator(c: char) -> Option<Word> {
     Some(match c {
         '\u{2211}' => Word::Sum,
@@ -284,7 +256,6 @@ pub(crate) fn large_operator(c: char) -> Option<Word> {
     })
 }
 
-/// The word of a superscript that is no power: primes and the degree sign.
 pub(crate) fn superscript_mark(text: &str) -> Option<Word> {
     Some(match text {
         "\u{2032}" | "'" => Word::Prime,
@@ -295,7 +266,6 @@ pub(crate) fn superscript_mark(text: &str) -> Option<Word> {
     })
 }
 
-/// The single character of `text`, if it has exactly one.
 pub(crate) fn single(text: &str) -> Option<char> {
     let mut chars = text.chars();
     let c = chars.next()?;

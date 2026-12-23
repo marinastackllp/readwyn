@@ -1,10 +1,5 @@
-//! The words of a formula (the speech style: the module doc of
-//! `crates/ryn-math/src/speech.rs`): one test for each rule, with MathML as a book has it and
-//! the words that a screen reader and Listen speak.
-
 use ryn_math::parse;
 
-/// The words of `<math>` with `inner` as its content.
 fn say(inner: &str) -> String {
     let source = format!("<math xmlns=\"http://www.w3.org/1998/Math/MathML\">{inner}</math>");
     parse(&source)

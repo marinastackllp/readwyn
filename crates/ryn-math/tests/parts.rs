@@ -1,5 +1,3 @@
-//! The parts of a formula for navigation.
-
 use ryn_math::{Part, Role, parse};
 
 fn parts(inner: &str) -> Part {
@@ -8,7 +6,6 @@ fn parts(inner: &str) -> Part {
         .parts()
 }
 
-/// The parts as an outline: one line for each part, its role, and its words.
 fn outline(part: &Part) -> Vec<String> {
     fn walk(part: &Part, depth: usize, out: &mut Vec<String>) {
         out.push(format!(

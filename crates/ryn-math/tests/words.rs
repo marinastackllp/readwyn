@@ -1,17 +1,11 @@
-//! Every English word of the crate comes from one table, `src/words.rs`. The text of
-//! each word is a message of `locales/en/math.ftl`.
-
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use ryn_math::Word;
 
-/// The files of `src/` that can hold text with letters: the table of words, and the names
-/// of the MathML markup and of the notation that the parser reads (not words to speak).
 const TEXT_FILES: [&str; 2] = ["words.rs", "names.rs"];
 
-/// The string literals of Rust source, without comments and character literals.
 fn string_literals(source: &str) -> Vec<String> {
     let bytes = source.as_bytes();
     let mut out = Vec::new();
@@ -31,7 +25,6 @@ fn string_literals(source: &str) -> Vec<String> {
                 at += 2;
             }
             b'\'' => {
-                // A character literal ('a', '\n', '\u{2062}') or a lifetime ('a).
                 let rest = &source[at + 1..];
                 let end = if rest.starts_with('\\') {
                     rest.find('\'').map(|i| i + 1)
@@ -56,7 +49,6 @@ fn string_literals(source: &str) -> Vec<String> {
     out
 }
 
-/// Whether a literal has a letter outside its escapes (`\n`, `\u{2212}`).
 fn has_letter(literal: &str) -> bool {
     let mut chars = literal.chars();
     while let Some(c) = chars.next() {
