@@ -6,9 +6,6 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# The doors of the tests of `ryn-core`: the pauses of a sync plan and of a send (`PLAN_PAUSE`,
-# `WRITE_PAUSE`), the label of a rating, and the state of the area (`doors`). Only a
-# [dev-dependencies] table turns it on (`tools/repo-rules`).
 test-support = []
 
 [dependencies]
@@ -16,7 +13,6 @@ log.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-covers.workspace = true
-# The folders, the settings, and the stores of the app, and `Host`.
 ryn-host.workspace = true
 ryn-parse.workspace = true
 ryn-store.workspace = true
@@ -25,30 +21,20 @@ ryn-device.workspace = true
 ryn-kobo.workspace = true
 ryn-kindle.workspace = true
 ryn-mtp.workspace = true
-# The MOBI of a book that "Send to device" writes to a Kindle (`kindle_send`).
 ryn-convert.workspace = true
-# The calibre UUID of a library book (`device_sync::library_books`).
 ryn-importer.workspace = true
-# The open book of the places of the highlights of a Kindle (`DeviceSyncHost::open_doc`).
 ryn-reader.workspace = true
-# The locks of the state of the area.
 parking_lot.workspace = true
-# The ID that a sync gives an e-reader without one.
 uuid.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The eject of a device through Disk Arbitration (`eject`).
 core-foundation.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# The eject of a device (`eject`).
 windows = { workspace = true, features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl"] }
 
 [dev-dependencies]
-# The host of the tests: a temporary folder of the app, and the check for deadlocks
-# (`TestHost`).
 ryn-host = { workspace = true, features = ["test-support"] }
-# The Kobo and Kindle devices of the tests.
 ryn-fixtures.workspace = true
 tempfile.workspace = true
 

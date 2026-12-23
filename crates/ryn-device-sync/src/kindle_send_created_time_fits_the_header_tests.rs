@@ -1,6 +1,3 @@
-//! The date of a book that does not fit the `u32` of a MOBI header stays at the nearest
-//! end of the field: it does not wrap around.
-
 use ryn_api::Timestamp;
 
 use super::mobi_created;

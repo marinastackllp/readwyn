@@ -2,8 +2,6 @@ use std::path::Path;
 
 use super::mount_source;
 
-/// Lines of `/proc/self/mountinfo` of an Ubuntu desktop with a Kindle and a Kobo that
-/// udisks mounted.
 const MOUNTINFO: &str = "\
 22 1 252:1 / / rw,relatime shared:1 - ext4 /dev/vda1 rw
 24 22 0:5 / /dev rw,nosuid shared:2 - devtmpfs udev rw,size=4000000k
@@ -54,8 +52,6 @@ fn a_line_without_the_separator_is_skipped() {
     assert_eq!(mount_source(broken, Path::new("/media/admin/Kindle")), None);
 }
 
-/// If udisks refuses the unmount because another program reads the Kobo, the app says so,
-/// not the raw error of D-Bus.
 #[test]
 fn a_busy_device_of_udisks_says_that_another_program_uses_it() {
     let busy = super::Failure::Failed(
@@ -74,7 +70,6 @@ fn a_busy_device_of_udisks_says_that_another_program_uses_it() {
     assert!(!super::Failure::NotStarted("udisksctl: not found".to_owned()).is_busy());
 }
 
-/// The unmount of udisks tries again while the device is busy, for about 10 s.
 #[test]
 fn a_busy_unmount_tries_again_for_about_ten_seconds() {
     assert_eq!(super::UNMOUNT_RETRIES, 5);
@@ -100,8 +95,6 @@ fn a_busy_unmount_tries_again_for_about_ten_seconds() {
     assert_eq!(tries.get(), 2);
 }
 
-/// If Disk Arbitration of macOS refuses the unmount because another program holds a file
-/// of the Kobo open, the app says so. Another refusal names the status of Disk Arbitration.
 #[test]
 fn a_busy_refusal_of_disk_arbitration_says_that_another_program_uses_it() {
     for status in [super::DA_RETURN_BUSY, super::DA_UNIX_EBUSY] {
@@ -128,7 +121,6 @@ fn a_busy_refusal_of_disk_arbitration_says_that_another_program_uses_it() {
     );
 }
 
-/// A status of Disk Arbitration without a name shows as its number in hex.
 #[test]
 fn a_status_of_disk_arbitration_without_a_name_shows_its_number() {
     assert_eq!(

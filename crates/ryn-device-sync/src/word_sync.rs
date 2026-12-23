@@ -1,17 +1,3 @@
-//! My Words in the directed sync with a device.
-//!
-//! - Scope: a sync covers only the words of the books that are on the device and in the
-//!   library (the synced books). It never changes a word outside the scope, also when it
-//!   replaces. The preview names each word of the source that it leaves out, with the
-//!   reason.
-//! - Words match without regard to case (`ryn_api::word_key`), across books. If the
-//!   target has a word in another case, the sync writes no second word.
-//! - A word of the source that the target does not have is added. If both sides have a
-//!   word, the earlier date wins: the target takes the source's date and book if the
-//!   source saved the word earlier.
-//! - A word of a synced book that only the target has is kept (merge) or deleted
-//!   (replace).
-
 use ryn_text::text;
 use std::collections::{HashMap, HashSet};
 
@@ -21,34 +7,25 @@ use ryn_kobo::words::dict_suffix;
 use ryn_kobo::write::{NewWord, WordChange};
 use ryn_store::StoredWord;
 
-/// A library book that is on the device: a synced book.
 pub(crate) struct SyncedBook {
-    /// The device key of the book ([`ryn_device::DeviceBook::key`]).
     pub key: String,
     pub book: BookId,
     pub title: String,
-    /// The book's `ContentID` on the device.
     pub content_id: String,
-    /// The first language of the library book.
     pub language: Option<String>,
 }
 
 pub(crate) struct WordScope<'a> {
     pub library: &'a LibraryId,
     pub synced: Vec<SyncedBook>,
-    /// The title of each library book that is not removed.
     pub titles: HashMap<BookId, String>,
-    /// The title of each book in the device database, by device key.
     pub device_titles: HashMap<String, String>,
-    /// The translation dictionaries on the device (`dicthtml-<lang>-en.zip`).
     pub dict_languages: Vec<String>,
     pub now: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum WordAction {
-    /// Saves the word in My Words. A save of a word that My Words has with a later date
-    /// takes this term, book, and date.
     Save {
         term: String,
         book: BookId,
@@ -75,8 +52,7 @@ pub(crate) struct WordPlan {
     pub left_out: Vec<LeftOutWord>,
 }
 
-/// The earliest row of each key of the device's words: the table can hold one word in
-/// two cases.
+/// The table of the device can hold one word in two cases.
 fn earliest_by_key<'a>(
     words: impl Iterator<Item = &'a DeviceWord>,
 ) -> HashMap<String, &'a DeviceWord> {
@@ -127,7 +103,6 @@ pub(crate) fn plan_words(
                     continue;
                 };
                 let key = word_key(&word.text);
-                // One word in two cases on the device is one word: the earliest row.
                 if !std::ptr::eq(earliest[&key], word) {
                     continue;
                 }
@@ -255,7 +230,6 @@ pub(crate) fn plan_words(
     plan
 }
 
-/// Why Device → Readwyn leaves out a word of the device.
 fn device_reason(scope: &WordScope, word: &DeviceWord) -> String {
     match word
         .book_key()
@@ -266,7 +240,6 @@ fn device_reason(scope: &WordScope, word: &DeviceWord) -> String {
     }
 }
 
-/// Why Readwyn → Device leaves out a word of the app.
 fn app_reason(scope: &WordScope, word: &StoredWord) -> String {
     if word.library.is_some() && word.library.as_ref() != Some(scope.library) {
         return text!("core-word-other-library").to_owned();

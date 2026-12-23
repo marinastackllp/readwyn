@@ -1,6 +1,3 @@
-//! Eject of the volume of a device: Disk Arbitration on macOS, udisks on Linux,
-//! and the Configuration Manager of Windows.
-
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -10,12 +7,6 @@ use ryn_api::{ApiError, ApiResult, ErrorKind};
 use ryn_parse::mountinfo::unescape;
 use ryn_text::text;
 
-/// The ejector of the system: Disk Arbitration on macOS, udisks on Linux, and
-/// `CM_Request_Device_EjectW` on Windows. On macOS and on Linux, each step has a deadline
-/// (`EJECT_DEADLINE`, `UNMOUNT_DEADLINE`, `POWER_OFF_DEADLINE`). At the deadline,
-/// Readwyn stops the wait or kills the program (`ryn_api::child::run`), and the eject fails
-/// with `core-device-not-ejected`, which asks the user to try again. A busy device gets more
-/// tries (`UNMOUNT_RETRIES`) and then `core-device-in-use` (`Failure::error`).
 pub fn system_eject(mount: &Path) -> ApiResult<()> {
     #[cfg(windows)]
     {
@@ -31,10 +22,8 @@ pub fn system_eject(mount: &Path) -> ApiResult<()> {
     }
 }
 
-/// Linux: unmounts the filesystem of `mount` through udisks, then powers off its drive,
-/// as the eject of a file manager does. A drive that cannot power off (a disk that is
-/// not removable) counts as ejected: its volume is gone. `--no-user-interaction` keeps
-/// udisks from asking for a password on a terminal.
+/// A drive that cannot power off (a disk that is not removable) counts as ejected: its volume is
+/// gone.
 pub fn udisks_eject(mount: &Path) -> ApiResult<()> {
     let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let device = mount_source(&mountinfo, mount).ok_or_else(|| {
@@ -47,8 +36,8 @@ pub fn udisks_eject(mount: &Path) -> ApiResult<()> {
         "--block-device".as_ref(),
         device,
     ];
-    // A program that still reads the device (a file manager, the indexer of the desktop)
-    // makes udisks refuse with "target is busy" for a short time: a second try works.
+    // A file manager or the indexer of the desktop makes udisks refuse with "target is busy" for a
+    // short time.
     with_tries(
         || output_of("udisksctl", &unmount, UNMOUNT_DEADLINE),
         Failure::is_busy,
@@ -69,50 +58,34 @@ pub fn udisks_eject(mount: &Path) -> ApiResult<()> {
     Ok(())
 }
 
-/// The longest wait for each answer of Disk Arbitration on macOS (the unmount, the eject): 120 s.
-/// The unmount first writes the buffered data to the device, and a slow card takes some time
-/// for a large book.
+/// The unmount first writes the buffered data, and a slow card takes some time for a large book.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const EJECT_DEADLINE: Duration = Duration::from_secs(120);
 
-/// The longest wait for one unmount of udisks: 120 s, for the same reason as
-/// [`EJECT_DEADLINE`].
 const UNMOUNT_DEADLINE: Duration = Duration::from_secs(120);
 
-/// The longest wait for the power-off of udisks: 30 s. The volume is already unmounted, so
-/// no data is left to write.
 const POWER_OFF_DEADLINE: Duration = Duration::from_secs(30);
 
-/// The more tries of a refused unmount of udisks or of Disk Arbitration while the device is
-/// busy, and the pause before each: about 10 s in all.
 const UNMOUNT_RETRIES: u32 = 5;
 const UNMOUNT_PAUSE: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// A system program that failed: it did not start, or it ended with an error.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Failure {
-    /// The program did not start: the error of the system.
     NotStarted(String),
-    /// The program ended with an error: its error output.
     Failed(String),
-    /// The program did not end within its deadline, and was killed: the deadline. For Disk
-    /// Arbitration, its answer did not come within the deadline.
     TimedOut(Duration),
-    /// Disk Arbitration of macOS refused: the status of its dissenter (`DAReturn`), and the
-    /// text of the dissenter if it gave one.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    Refused { status: i32, text: Option<String> },
+    Refused {
+        status: i32,
+        text: Option<String>,
+    },
 }
 
-/// The status `kDAReturnBusy` of Disk Arbitration: another program holds a file of the
-/// volume open.
 const DA_RETURN_BUSY: i32 = 0xF8DA_0002_u32 as i32;
 
-/// The status of Disk Arbitration for the error `EBUSY` of `unmount(2)`: `unix_err(EBUSY)`.
+/// `unix_err(EBUSY)`: the form in which Disk Arbitration gives the error of `unmount(2)`.
 const DA_UNIX_EBUSY: i32 = 0xC000 | 16;
 
-/// The name of a status of Disk Arbitration (`kDAReturnNotPermitted`), or its number in hex
-/// for a status without a name.
 fn da_status_name(status: i32) -> String {
     const NAMES: [&str; 12] = [
         "kDAReturnError",
@@ -140,9 +113,6 @@ fn da_status_name(status: i32) -> String {
 }
 
 impl Failure {
-    /// True if the device is busy: another program holds a file of it open. udisks names
-    /// the error `org.freedesktop.UDisks2.Error.DeviceBusy`, `umount` says "target is
-    /// busy", and Disk Arbitration gives `kDAReturnBusy` or `unix_err(EBUSY)`.
     pub(crate) fn is_busy(&self) -> bool {
         match self {
             Failure::Failed(output) => {
@@ -157,9 +127,6 @@ impl Failure {
         }
     }
 
-    /// The error that the app shows: a busy device asks the user to close the program
-    /// that uses it, as on Windows. Another failure gives `core-device-not-ejected`, and the
-    /// words of the system go to the log.
     pub(crate) fn error(&self) -> ApiError {
         match self {
             Failure::NotStarted(error) => {
@@ -190,7 +157,6 @@ fn run(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> ApiResul
     output_of(program, args, deadline).map_err(|failure| failure.error())
 }
 
-/// Runs `program` with `args`, and kills it if it does not end within `deadline`.
 fn output_of(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> Result<(), Failure> {
     let output =
         ryn_api::child::run(Command::new(program).args(args), None, deadline).map_err(|error| {
@@ -211,10 +177,7 @@ fn output_of(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> Re
     }
 }
 
-/// The source device of the mount at `mount` in the text of `/proc/self/mountinfo`. A
-/// line is "ID PARENT MAJOR:MINOR ROOT MOUNT-POINT OPTIONS [OPTIONAL...] - TYPE SOURCE
-/// SUPER-OPTIONS". The mount point escapes a space, a tab, a newline, and a backslash
-/// in octal (`\040`). The last mount on a point is the one that shows.
+/// The last mount on a point is the one that shows.
 pub(crate) fn mount_source(mountinfo: &str, mount: &Path) -> Option<String> {
     let mount = mount.to_str()?;
     mountinfo.lines().rev().find_map(|line| {
@@ -225,9 +188,7 @@ pub(crate) fn mount_source(mountinfo: &str, mount: &Path) -> Option<String> {
     })
 }
 
-/// How a refused eject of Windows tries again: two more tries, 1 s apart, while another
-/// program holds a file of the device open (`PNP_VetoOutstandingOpen`). Defender, the
-/// Search indexer, and Explorer can hold a file for a short time.
+/// Defender, the Search indexer, and Explorer can hold a file of the device for a short time.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn eject_with_tries<V>(
     attempt: impl FnMut() -> Result<(), V>,
@@ -237,8 +198,6 @@ pub(crate) fn eject_with_tries<V>(
     with_tries(attempt, busy, pause, 2)
 }
 
-/// Runs `attempt` again after `pause`, at most `retries` more times, while it fails with
-/// an error that `busy` accepts. Another error returns at once.
 pub(crate) fn with_tries<V>(
     mut attempt: impl FnMut() -> Result<(), V>,
     busy: impl Fn(&V) -> bool,
@@ -283,11 +242,8 @@ mod windows {
     };
     use windows::core::PCWSTR;
 
-    /// The share flags `FILE_SHARE_READ | FILE_SHARE_WRITE`.
     const SHARE_READ_WRITE: u32 = 0x3;
 
-    /// The number of the disk of the device at `path` (`\\.\E:`, or the path of an
-    /// interface of a disk).
     fn device_number(path: &str) -> Option<u32> {
         // No access right: the query needs none, and no other program loses its handle.
         let file = std::fs::OpenOptions::new()
@@ -314,7 +270,6 @@ mod windows {
         Some(number.DeviceNumber)
     }
 
-    /// The device instance of the disk with the number `wanted`.
     fn disk_instance(wanted: u32) -> Option<u32> {
         // SAFETY: the list is destroyed below.
         let set = unsafe {
@@ -346,7 +301,7 @@ mod windows {
             {
                 break;
             }
-            // The detail: a size field, then the path. A buffer of u64 keeps its alignment.
+            // A buffer of u64 keeps the alignment of the structure.
             let mut buffer = vec![0u64; 256];
             let detail = buffer
                 .as_mut_ptr()
@@ -384,8 +339,6 @@ mod windows {
         found
     }
 
-    /// One try: `Err(Some(veto))` if Windows refused with a veto, `Err(None)` for another
-    /// failure.
     fn request(instance: u32) -> Result<(), Option<PNP_VETO_TYPE>> {
         let mut veto = PNP_VETO_TYPE::default();
         let mut name = [0u16; 260];
@@ -401,9 +354,6 @@ mod windows {
         Ok(())
     }
 
-    /// Ejects the USB device of the drive at `mount` (`E:\`): the disk of the volume
-    /// (`IOCTL_STORAGE_GET_DEVICE_NUMBER`, SetupAPI), then its parent device
-    /// (`CM_Get_Parent`), then `CM_Request_Device_EjectW`.
     pub(super) fn eject(mount: &Path) -> ApiResult<()> {
         let not_connected =
             || ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"));

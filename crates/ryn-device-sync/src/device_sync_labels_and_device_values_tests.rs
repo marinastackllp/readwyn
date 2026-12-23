@@ -1,6 +1,3 @@
-//! Tests of `device_sync.rs` that need its private functions: the labels of the review
-//! rows and the device's reading values.
-
 use super::*;
 
 fn device_book(
@@ -57,7 +54,6 @@ fn mut_the_reason_of_an_unplaced_highlight_names_the_cause() {
 
 #[test]
 fn mut_a_book_opened_without_a_date_carries_its_state_and_progress() {
-    // The Kobo reads the book (status 1) but has no time of the last reading.
     let reading = device_reading(&device_book(1, Some(30.0), None), false);
     assert_eq!(reading.state, Some(ReadState::Reading));
     assert_eq!(reading.progress.map(|p| p.percent), Some(30));
@@ -66,7 +62,6 @@ fn mut_a_book_opened_without_a_date_carries_its_state_and_progress() {
 
 #[test]
 fn mut_a_book_opened_with_a_date_only_carries_its_state() {
-    // Status 0, but a time of the last reading: the book was opened.
     let at = Timestamp(1_790_000_000_000);
     let reading = device_reading(&device_book(0, None, Some(at)), false);
     assert_eq!(reading.state, Some(ReadState::Unread));
@@ -77,7 +72,6 @@ fn mut_a_book_never_opened_carries_nothing_as_a_source() {
     let source = device_reading(&device_book(0, None, None), false);
     assert_eq!(source.state, None);
     assert_eq!(source.progress, None);
-    // As a target, it is unread at 0 %.
     let target = device_reading(&device_book(0, None, None), true);
     assert_eq!(target.state, Some(ReadState::Unread));
     assert_eq!(target.progress.map(|p| p.percent), Some(0));
@@ -90,7 +84,6 @@ fn an_update_row_never_shows_the_same_value_on_both_sides() {
         percent,
         last_read: day(at),
     };
-    // Another percent: the labels as before.
     assert_eq!(
         progress_labels(
             Some(progress(18, "2026-10-09T10:00:00Z")),
@@ -99,8 +92,6 @@ fn an_update_row_never_shows_the_same_value_on_both_sides() {
         ),
         (Some("18%".to_owned()), "22%".to_owned())
     );
-    // The same percent: the last-read dates tell the two apart. A line never breaks inside a
-    // date: its parts join with no-break spaces.
     assert_eq!(
         progress_labels(
             Some(progress(100, "2026-10-09T10:00:00Z")),
@@ -112,7 +103,6 @@ fn an_update_row_never_shows_the_same_value_on_both_sides() {
             "100% · read 12\u{a0}Oct\u{a0}2026".to_owned()
         )
     );
-    // The same minute: the seconds tell the two times apart.
     let minutes = 35 * 3600 + 26 * 60;
     assert_eq!(
         time_labels(Some(minutes + 10), minutes + 40),

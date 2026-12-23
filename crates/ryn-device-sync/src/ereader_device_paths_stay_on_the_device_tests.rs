@@ -1,7 +1,3 @@
-//! Regression tests of the device path checks of `Ereader`: a device key from a device
-//! database or from the log must not lead a sync record, a send, or a removal outside
-//! the device.
-
 use super::*;
 
 #[cfg(unix)]
@@ -61,7 +57,6 @@ fn a_symbolic_link_on_the_way_leaves_the_device() {
     .unwrap();
 
     assert!(is_inside(&mount, "documents/Real/Book.mobi"));
-    // A path that does not exist yet: a send makes it.
     assert!(is_inside(&mount, "documents/New Author/New Book.mobi"));
     assert!(!is_inside(&mount, "documents/x/victim/Documents/taxes.pdf"));
     assert!(!is_inside(&mount, "documents/x/victim/Documents/new.mobi"));
@@ -115,7 +110,6 @@ fn remove_from_a_device_does_not_follow_a_link_off_the_device() {
     assert!(host.join("Thesis.azw3").is_file());
     assert!(host.join("Thesis.sdr/notes").is_file());
 
-    // The same for a Kobo, whose keys come from its database.
     let kobo_mount = root.path().join("KOBOeReader");
     fs::create_dir_all(kobo_mount.join(".kobo")).unwrap();
     std::os::unix::fs::symlink("../Users", kobo_mount.join("x")).unwrap();
@@ -139,7 +133,6 @@ fn a_card_key_checks_the_card() {
     fs::create_dir_all(card.join("Books")).unwrap();
     std::os::unix::fs::symlink("..", card.join("up")).unwrap();
 
-    // A card that is not mounted: the text of the key only.
     let unmounted = kobo(&mount, None);
     assert!(unmounted.is_safe_key("card:Books/Dune.kepub.epub"));
     assert!(!unmounted.is_safe_key("card:../Dune.kepub.epub"));
