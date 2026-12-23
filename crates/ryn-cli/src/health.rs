@@ -19,7 +19,7 @@ use ryn_api::{BookId, Format, LibraryId};
 use serde_json::{Value, json};
 
 use crate::commands::{Ctx, choice};
-use crate::{CliError, CliResult, Output, PROGRAM, json};
+use crate::{CliError, CliResult, Output, PROGRAM, json, lists};
 
 /// The ID of a finding: the check and the book, `case:42`.
 fn finding_id(check: Check, book: BookId) -> String {
@@ -114,6 +114,15 @@ pub(crate) fn findings(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     ))
 }
 
+/// A change of a fix with every key of its type: `--fields authors` is no unknown key if each
+/// change is about a title.
+fn change(change: &FixChange) -> Value {
+    let mut value = json::value(change);
+    value["authors"] = json!(change.authors);
+    value["series"] = json::value(&change.series);
+    value
+}
+
 /// `health fix`. A check without a fix (`missing-details`, for example) is a usage error
 /// that names `book edit` and `details fetch`. Two findings that give one field of a book two
 /// values are a usage error too: the changes of one fix belong together (a title without the
@@ -167,18 +176,19 @@ pub(crate) fn fix(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     }
     let changes: Vec<FixChange> = found.into_iter().map(|(_, change)| change).collect();
     let apply = ctx.flag("--apply");
+    let answer = json!({
+        "applied": apply,
+        "changes": changes.iter().map(change).collect::<Vec<_>>(),
+        "spellings": json::value(&spellings),
+        "keep": keep,
+    });
+    let lists = &["/changes"];
     if apply && !changes.is_empty() {
+        // A wrong key of `--fields` ends the command before the change, not after it.
+        lists::check(&answer, lists, ctx.call)?;
         api.apply_fix(&library.id, &changes)?;
     }
-    Ok(Output::List(
-        json!({
-            "applied": apply,
-            "changes": json::value(&changes),
-            "spellings": json::value(&spellings),
-            "keep": keep,
-        }),
-        &["/changes"],
-    ))
+    Ok(Output::List(answer, lists))
 }
 
 pub(crate) fn ignore(ctx: &mut Ctx<'_>) -> CliResult<Output> {

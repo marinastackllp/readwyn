@@ -127,6 +127,22 @@ fn a_place_is_saved_once() {
     assert_eq!(state.begin_save_position(), None);
 }
 
+/// The library is on a drive that goes away while the comic is open: the store of the last
+/// page fails. The close stores that page again. Before the fix, the page counted as stored,
+/// and the comic opened at an earlier page.
+#[test]
+fn the_close_stores_the_place_whose_store_failed() {
+    let mut state = state(5);
+    state.page = 2;
+    // The store of this request ends with an error.
+    assert!(state.begin_save_position().is_some());
+    assert_eq!(state.begin_save_position(), None, "no frame tries again");
+    assert_eq!(state.close_request().position, Some(place(2)));
+    // A store that worked leaves nothing for the close.
+    state.position_stored(&place(2));
+    assert_eq!(state.close_request().position, None);
+}
+
 #[test]
 fn private_reading_and_a_file_save_no_place() {
     let mut state = state(5);

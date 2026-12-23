@@ -127,6 +127,9 @@ impl LibraryWindow {
                 }
             }
             FoundBookStep::Open { select, notice } => {
+                if select.is_some() && self.asks_before_switch(cx) {
+                    return;
+                }
                 self.close_open_reader(cx);
                 if let Some(library) = select {
                     self.select_library(library, cx);
@@ -193,6 +196,10 @@ impl LibraryWindow {
         let Some((_, copy)) = self.reader_file(cx) else {
             return;
         };
+        // The window shows the library of the added book.
+        if self.state.is_other_library(&library) && self.asks_before_switch(cx) {
+            return;
+        }
         let target = library.clone();
         self.call(
             None,

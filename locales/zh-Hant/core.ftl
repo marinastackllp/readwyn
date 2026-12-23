@@ -368,6 +368,7 @@ core-service-busy = { $service } 目前忙碌。請過幾分鐘再試一次。
 core-service-failed = { $service } 目前無法回應。請稍後再試一次。
 # The service answered with a text that is not what it gives.
 core-service-unreadable = { $service } 傳回了 { -brand-name } 無法讀取的回應。請稍後再試一次。
+core-service-another-book = 此書庫中的另一本書已與 { $service } 上的這本書同步。
 # A reading service refused the access (an answer 401 or 403). The message takes no text of
 # the answer: `$service` is the name that the app gives the service, for example "Goodreads".
 core-service-access-refused = { $service } 拒絕了存取。請重新連結你的 { $service } 帳號。

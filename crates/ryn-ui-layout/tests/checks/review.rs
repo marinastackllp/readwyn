@@ -42,6 +42,7 @@ fn review_fake() -> Fake {
                 text: QUOTE.into(),
                 from: version(long_note("Old:")),
                 to: version(long_note("New:")),
+                new_words: false,
             },
             target_newer: false,
             target_modified: None,

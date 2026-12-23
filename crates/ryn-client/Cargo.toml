@@ -53,6 +53,8 @@ ryn-http.workspace = true
 ryn-dict.workspace = true
 ryn-speech.workspace = true
 ryn-sync.workspace = true
+# The stamp of a voice pack, for the audiobook of a book of another Mac.
+ryn-tts.workspace = true
 
 
 [lints]

@@ -359,3 +359,26 @@ fn a_fetch_of_details_and_covers_runs_as_a_job_and_its_review_applies() {
     assert!(started["id"].is_u64());
     assert_eq!(home.run(&["details", "found", "999999"]).code, 3);
 }
+
+/// A wrong key of `--fields` is a mistake in the command: the fix does not run. A key that a
+/// change of another field has, as `authors` for the title, is no mistake.
+#[test]
+fn a_fix_with_a_wrong_key_of_fields_changes_nothing() {
+    let home = Home::new();
+    let book = wrong_case(&home).to_string();
+    let title = || home.run(&["book", "show", &book]).json()["title"].clone();
+    for fields in ["book,colour", ","] {
+        let run = home.run(&["health", "fix", "case", "--apply", "--fields", fields]);
+        assert_eq!(run.code, 2, "{fields}: {}", run.stderr);
+        assert_eq!(title(), "the remains of the day", "{fields}");
+    }
+    let fields = "before,authors,series";
+    let fixed = home
+        .run(&["health", "fix", "case", "--apply", "--fields", fields])
+        .json();
+    assert_eq!(
+        fixed["changes"],
+        json!([{ "before": "the remains of the day", "authors": [], "series": null }])
+    );
+    assert_eq!(title(), "The Remains of the Day");
+}

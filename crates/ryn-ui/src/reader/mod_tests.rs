@@ -178,10 +178,12 @@ fn space_in_a_panel_presses_its_control_while_the_voice_reads() {
     assert!(!pauses(&contexts(&["Reader listening", BAR_CONTEXT])));
 }
 
-/// A backend that records each stored reading position and answers no other call.
+/// A backend that records each stored reading position and answers no other call. While
+/// `away` is true, the library cannot be written.
 #[derive(Default)]
 struct PositionsBackend {
     stored: std::sync::Mutex<Vec<ryn_api::ReadingPosition>>,
+    away: std::sync::atomic::AtomicBool,
 }
 
 impl ryn_api::PartialBackend for PositionsBackend {
@@ -191,22 +193,21 @@ impl ryn_api::PartialBackend for PositionsBackend {
         _book: BookId,
         position: &ryn_api::ReadingPosition,
     ) -> ApiResult<()> {
+        if self.away.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(ryn_api::ApiError::invalid("The drive is away."));
+        }
         self.stored.lock().unwrap().push(position.clone());
         Ok(())
     }
 }
 
-/// A finished page turn stores the place of the new spread (`set_reading_position`): a
-/// quit or a crash after the turn opens the book on the page that the user turned to. The
-/// tests of `ryn-view` check the model; this test checks that the view sends the request.
-#[test]
-fn a_finished_turn_stores_the_place_of_the_new_spread() {
+/// A reader of a book of one chapter, whose six pages are laid out.
+fn laid_out_reader(
+    cx: &mut gpui::TestAppContext,
+    backend: &Arc<PositionsBackend>,
+) -> gpui::Entity<ReaderView> {
     use ryn_view::reader::layout::{ChapterLayout, Page};
-    use ryn_view::reader::model::Turn;
-    use ryn_view::reader::turn::Direction;
 
-    let mut cx = gpui::TestAppContext::single();
-    let backend = Arc::new(PositionsBackend::default());
     let book = ReaderBook {
         opened_from_device: None,
         book: BookId(7),
@@ -238,7 +239,7 @@ fn a_finished_turn_stores_the_place_of_the_new_spread() {
             height: 100.0,
         })
     };
-    let turned_to = view.update(&mut cx, |view, cx| {
+    view.update(cx, |view, _| {
         view.model.pages.layouts.insert(
             0,
             Arc::new(ChapterLayout {
@@ -246,9 +247,23 @@ fn a_finished_turn_stores_the_place_of_the_new_spread() {
                 complete: true,
             }),
         );
+    });
+    view
+}
+
+/// Turns the page of `view` to page `page`, and gives the offset of that page.
+fn turn_to(
+    view: &gpui::Entity<ReaderView>,
+    page: usize,
+    cx: &mut gpui::TestAppContext,
+) -> Option<u32> {
+    use ryn_view::reader::model::Turn;
+    use ryn_view::reader::turn::Direction;
+
+    view.update(cx, |view, cx| {
         let from = view.model.place.spread;
         let mut to = from;
-        to.page = 2;
+        to.page = page;
         view.model.place.turn = Some(Turn {
             from,
             to,
@@ -257,10 +272,21 @@ fn a_finished_turn_stores_the_place_of_the_new_spread() {
             started: std::time::Instant::now(),
             duration: std::time::Duration::ZERO,
         });
-        backend.stored.lock().unwrap().clear();
         view.finish_turn(cx);
         view.model.current_offset()
-    });
+    })
+}
+
+/// A finished page turn stores the place of the new spread (`set_reading_position`): a
+/// quit or a crash after the turn opens the book on the page that the user turned to. The
+/// tests of `ryn-view` check the model; this test checks that the view sends the request.
+#[test]
+fn a_finished_turn_stores_the_place_of_the_new_spread() {
+    let mut cx = gpui::TestAppContext::single();
+    let backend = Arc::new(PositionsBackend::default());
+    let view = laid_out_reader(&mut cx, &backend);
+    backend.stored.lock().unwrap().clear();
+    let turned_to = turn_to(&view, 2, &mut cx);
     assert!(
         turned_to.is_some_and(|offset| offset > 0),
         "the turn left the first page: {turned_to:?}"
@@ -272,4 +298,48 @@ fn a_finished_turn_stores_the_place_of_the_new_spread() {
         Some(("c0.xhtml", turned_to)),
         "the turn stored no position of its new spread: {stored:?}"
     );
+}
+
+/// The library is on a drive that goes away: the store of the last turn fails. The close of
+/// the book stores that place again. Before the fix, the place counted as stored, the close
+/// wrote nothing, and the book opened at the last place before the drive went.
+#[test]
+fn the_close_stores_the_place_whose_store_failed() {
+    use std::sync::atomic::Ordering;
+
+    let mut cx = gpui::TestAppContext::single();
+    let backend = Arc::new(PositionsBackend::default());
+    let view = laid_out_reader(&mut cx, &backend);
+    turn_to(&view, 1, &mut cx);
+    cx.run_until_parked();
+    backend.away.store(true, Ordering::SeqCst);
+    let turned_to = turn_to(&view, 2, &mut cx);
+    assert_eq!(turned_to, Some(20));
+    cx.run_until_parked();
+    let offsets = || -> Vec<u32> {
+        let stored = backend.stored.lock().unwrap();
+        stored.iter().map(|position| position.offset).collect()
+    };
+    assert_eq!(offsets(), [10]);
+    backend.away.store(false, Ordering::SeqCst);
+    // A frame does not try again: a drive that stays away would fail in each frame.
+    view.update(&mut cx, |view, cx| view.save_position(cx));
+    cx.run_until_parked();
+    assert_eq!(offsets(), [10]);
+    view.update(&mut cx, |view, cx| view.close_book(cx));
+    cx.run_until_parked();
+    assert_eq!(offsets(), [10, 20], "the close stores the last place");
+}
+
+/// The close stores no place that the library has already.
+#[test]
+fn the_close_does_not_store_a_stored_place_again() {
+    let mut cx = gpui::TestAppContext::single();
+    let backend = Arc::new(PositionsBackend::default());
+    let view = laid_out_reader(&mut cx, &backend);
+    turn_to(&view, 2, &mut cx);
+    cx.run_until_parked();
+    view.update(&mut cx, |view, cx| view.close_book(cx));
+    cx.run_until_parked();
+    assert_eq!(backend.stored.lock().unwrap().len(), 1);
 }

@@ -679,3 +679,34 @@ fn open_readwyn_brings_the_library_window_to_the_front() {
     assert!(comes_to_the_front_for("file:///books/Emma.epub"));
     assert!(!comes_to_the_front_for("readwyn://server"));
 }
+
+/// Only Admin adds books: with Read, "Add Books…" and "Import from calibre…" of the menu
+/// File are off, and the key of "Add Books…" opens no file chooser.
+#[test]
+fn the_menu_file_adds_books_only_with_admin() {
+    use ryn_ui::menus::{AddBooks, ImportCalibre};
+    let on = |vcx: &mut VisualTestContext| {
+        vcx.update(|w, cx| {
+            (
+                w.is_action_available(&AddBooks, cx),
+                w.is_action_available(&ImportCalibre, cx),
+            )
+        })
+    };
+    let mut cx = TestAppContext::single();
+    let (_view, vcx) = open(
+        &mut cx,
+        two_books_counted(),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    assert_eq!(on(vcx), (true, true), "Admin");
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_remote(&mut cx);
+    assert_eq!(on(vcx), (false, false), "Read");
+    // The file chooser of the test platform panics.
+    press(vcx, &shortcut("cmd-o"));
+    update(&view, vcx, |v, _, cx| v.add_books(cx));
+}

@@ -615,7 +615,11 @@ impl Offline {
             .into_iter()
             .map(str::to_owned)
             .collect();
-        let position = read_json::<ReadingPosition>(&dir.join("position.json"));
+        // A copy that was made while a page turn waits has no `position.json`
+        // ([`Offline::remember_server_position`]).
+        let position = self
+            .queued_position(library, book)
+            .or_else(|| read_json(&dir.join("position.json")));
         let mut reader = ReaderBook {
             opened_from_device: None,
             book,
@@ -956,6 +960,36 @@ impl Offline {
         let key = (library.clone(), book);
         self.reading.lock().remove(&key);
         self.reopen.lock().remove(&key);
+    }
+
+    /// The place of the last page turn of `book` that waits in the queue: newer than the
+    /// place that the server stored.
+    pub fn queued_position(&self, library: &LibraryId, book: BookId) -> Option<ReadingPosition> {
+        self.queued()
+            .into_iter()
+            .rev()
+            .find_map(|change| match change {
+                Queued::Position {
+                    library: l,
+                    book: b,
+                    position,
+                    ..
+                } if l == *library && b == book => Some(position),
+                _ => None,
+            })
+    }
+
+    /// True if a change that the reader of `book` shows waits in the queue: a page turn, a
+    /// highlight, or a bookmark. A queue that does not read can hold one.
+    pub fn reading_waits(&self, library: &LibraryId, book: BookId) -> bool {
+        let Ok(queued) = self.read_queued() else {
+            return true;
+        };
+        queued.iter().any(|change| {
+            change.book() == (library, book)
+                && (matches!(change, Queued::Position { .. })
+                    || change.changes_highlights_or_bookmarks())
+        })
     }
 
     /// Keeps the reading position of a kept book while the other Mac can be reached, so

@@ -24,6 +24,8 @@ use serde_json::Value;
 /// A home of its own. The command host of the home stops with the home.
 struct Home {
     dir: tempfile::TempDir,
+    /// The program of the commands: a copy that a test can replace, or the built program.
+    program: PathBuf,
     /// `READWYN_HOST_IDLE` of the commands: the idle time of the command host.
     idle: &'static str,
     /// `READWYN_HOST_HOLD_JOBS` of the commands: the jobs of the command host wait before
@@ -39,6 +41,7 @@ impl Home {
     fn with_idle(idle: &'static str) -> Home {
         Home {
             dir: tempfile::tempdir().unwrap(),
+            program: PathBuf::from(env!("CARGO_BIN_EXE_readwyn")),
             idle,
             hold_jobs: false,
         }
@@ -48,6 +51,7 @@ impl Home {
     fn holding_jobs() -> Home {
         Home {
             dir: tempfile::tempdir().unwrap(),
+            program: PathBuf::from(env!("CARGO_BIN_EXE_readwyn")),
             idle: "20",
             hold_jobs: true,
         }
@@ -68,7 +72,7 @@ impl Home {
 
     /// [`Home::cli`] while `READWYN_LIBRARY` is `library`.
     fn cli_with(&self, library: Option<&str>, args: &[&str]) -> Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_readwyn"));
+        let mut command = Command::new(&self.program);
         if self.hold_jobs {
             command.env(ryn_knobs::HOST_HOLD_JOBS.name(), "1");
         }
@@ -441,4 +445,39 @@ fn a_completion_reads_the_library_of_the_variable() {
     };
     assert_eq!(books(Some("Work")), "1\tEmma\n");
     assert_eq!(books(None), "");
+}
+
+/// A new package replaces the program while the command host of the old one still runs. Then
+/// `book open` starts the new program: Linux names the old one `readwyn (deleted)`.
+#[test]
+fn a_book_opens_in_the_app_that_a_new_package_installed() {
+    let mut home = Home::new();
+    let file = home.path().join("emma.epub");
+    let emma = ryn_fixtures::books::BookSpec::new("Emma", "Jane Austen");
+    std::fs::write(&file, ryn_fixtures::books::epub(&emma)).unwrap();
+    let installed = home.path().join("readwyn");
+    let built = std::mem::replace(&mut home.program, installed.clone());
+    ryn_test_rules::script::copy(&built, &installed);
+    let added = home.json(&["book", "add", file.to_str().unwrap()]);
+    let book = added["added"][0].as_u64().unwrap().to_string();
+    let pid = home.host_pid();
+
+    // The new app writes what it gets, in place of a window.
+    let opened = home.path().join("opened");
+    let new = home.path().join("readwyn.new");
+    let script = format!(
+        "#!/bin/sh\nprintf '%s' \"$1\" > '{0}.part' && mv '{0}.part' '{0}'\n",
+        opened.display()
+    );
+    ryn_test_rules::script::write(&new, &script);
+    std::fs::rename(&new, &installed).unwrap();
+    home.program = built;
+    assert_eq!(home.host_pid(), pid);
+    home.json(&["book", "open", &book]);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !opened.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let url = std::fs::read_to_string(&opened).expect("the app did not start");
+    assert!(url.starts_with("file://"), "{url}");
 }

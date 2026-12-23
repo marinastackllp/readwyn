@@ -10,7 +10,8 @@ use std::path::PathBuf;
 
 use ryn_api::calls::*;
 use ryn_api::{BookId, HighlightColor, NewHighlight, SyncDirection};
-use ryn_fixtures::kindle::{MbpEntry, kindle_mbp, write_kindle};
+use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
+use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use support::Env;
 
 const DUNE: BookId = BookId(1);
@@ -236,4 +237,118 @@ fn a_sync_stops_when_the_folder_of_the_library_epub_is_gone() {
         detail.annotations.iter().all(|a| a.source != "kindle"),
         "the sync saved the Kindle highlight without its chapter"
     );
+}
+
+const IN_B: &str = "The last sentence of the second chapter is about the rain.";
+const IN_C: &str = "The third chapter starts with a letter from the harbour.";
+
+/// A book of three chapters.
+fn three_chapters() -> ryn_fixtures::books::BookSpec {
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour Letters", "Ann Author");
+    spec.chapters = vec![
+        vec![
+            "The first chapter starts with a ship that nobody expected.".into(),
+            "It ends when the ship leaves the harbour again at night.".into(),
+        ],
+        vec![
+            "The second chapter starts in the kitchen of the old house.".into(),
+            IN_B.into(),
+        ],
+        vec![
+            IN_C.into(),
+            "It ends with an answer that comes too late.".into(),
+        ],
+    ];
+    spec
+}
+
+/// The library with [`three_chapters`] and a highlight of the reader at the start of its
+/// third chapter.
+fn library_with_a_highlight_in_c(env: &Env) -> (ryn_api::LibraryId, BookId) {
+    let lib = env.imported();
+    let file = env.file(
+        "Harbour.epub",
+        &ryn_fixtures::books::epub(&three_chapters()),
+    );
+    let book = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let path = env.core.book_file(&lib, book).unwrap();
+    let epub = ryn_formats::BookText::open(&path).unwrap();
+    let chapter = epub.chapter(&epub.spine()[2]).unwrap().text();
+    let start = chapter[..chapter.find(IN_C).unwrap()].chars().count() as u32;
+    let highlight = NewHighlight {
+        chapter: 2,
+        start,
+        end: start + IN_C.chars().count() as u32,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    env.core.create_highlight(&lib, book, &highlight).unwrap();
+    (lib, book)
+}
+
+/// The highlights of the book, as the book screen and the Notebook show them, each with its
+/// chapter.
+fn in_order(env: &Env, lib: &ryn_api::LibraryId, book: BookId) -> Vec<(String, Option<u32>)> {
+    let detail = env.core.book(lib, book).unwrap();
+    let annotations = detail.annotations.into_iter();
+    annotations.map(|a| (a.text, a.chapter_index)).collect()
+}
+
+/// The MOBI of another program has a title page before the first chapter, so its parts have
+/// other numbers than the chapters of the library EPUB.
+#[test]
+fn a_kindle_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
+    let env = Env::new();
+    let (lib, book) = library_with_a_highlight_in_c(&env);
+    let mut spec = three_chapters();
+    spec.chapters
+        .insert(0, vec!["Harbour Letters, a novel.".into()]);
+    let mut mobi = KindleBook::new("documents/Harbour Letters - Ann Author.mobi", spec, 77);
+    let start = mobi.position_of(IN_B, 0);
+    let highlight = MbpEntry::Highlight {
+        start,
+        end: start + IN_B.len() as u32,
+        text: IN_B.into(),
+    };
+    mobi.mbp = Some(kindle_mbp(
+        "Harbour Letters",
+        mobi.uid,
+        start,
+        1_790_000_000,
+        &[highlight],
+    ));
+    write_kindle(&kindle(&env), &[mobi]);
+
+    env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
+
+    let expected = [(IN_B.to_owned(), Some(1)), (IN_C.to_owned(), Some(2))];
+    assert_eq!(in_order(&env, &lib, book), expected);
+}
+
+/// The same for a Kobo, which numbers the chapters of its own file: a title page before
+/// them, which another program added.
+#[test]
+fn a_kobo_highlight_of_a_book_with_a_title_page_shows_in_reading_order() {
+    let env = Env::new();
+    let (lib, book) = library_with_a_highlight_in_c(&env);
+    let spec = three_chapters();
+    let path = "Ann Author/Harbour Letters - Ann Author.kepub.epub";
+    let mut kepub = KoboBook::new(path, "Harbour Letters", "Ann Author");
+    kepub.opf_folder = Some("OEBPS".into());
+    kepub.file = Some(ryn_fixtures::books::kepub(&spec, "OEBPS"));
+    kepub.chapters = ["titlepage", "chapter1", "chapter2", "chapter3"]
+        .map(|name| (format!("text/{name}.xhtml"), Some(name.to_owned())))
+        .into();
+    let (span, text) = ryn_fixtures::books::kepub_spans(&spec.chapters[1])[1][0].clone();
+    assert_eq!(text.trim_end(), IN_B);
+    let mut highlight = KoboHighlight::new("kobo-b", "text/chapter2.xhtml", IN_B, None);
+    highlight.start = Some((span.clone(), 0));
+    highlight.end = Some((span, IN_B.chars().count() as u32));
+    kepub.highlights = vec![highlight];
+    write_device(&env.kobo(), &[kepub]);
+
+    env.sync(&lib, SyncDirection::FromDevice);
+
+    let expected = [(IN_B.to_owned(), Some(1)), (IN_C.to_owned(), Some(2))];
+    assert_eq!(in_order(&env, &lib, book), expected);
 }

@@ -354,6 +354,39 @@ fn a_turn_starts_from_the_spread_in_the_kind_of_the_settings() {
     assert!(model.begin_turn(spread(0, 1), Direction::Forward, now));
 }
 
+/// The user clicks a chapter of the contents and turns back before that chapter arrives, or
+/// after its load failed. Before the fix, the place of the jump stayed, and the next frame
+/// put it on the chapter before: the reader showed and stored its first page.
+#[test]
+fn a_turn_back_from_a_chapter_that_did_not_arrive_shows_the_end_of_the_chapter_before() {
+    let settings = ReaderSettings {
+        always_one_page: true,
+        ..ReaderSettings::default()
+    };
+    let geometry = crate::reader::geometry::geometry(1280.0, 700.0, &settings, false);
+    for offset in [0, 25] {
+        let mut model = model(2);
+        model.pages.geometry = Some(geometry);
+        model.go_to(1, offset);
+        model.update_spread_layouts(geometry, &NoMeasure);
+        assert_eq!(model.place.target, Some(offset), "the jump waits");
+        let to = model
+            .turn_destination(Direction::Backward, None)
+            .expect("the chapter before");
+        model.begin_turn(to, Direction::Backward, Instant::now());
+        assert!(model.finish_turn());
+        model.pages.layouts.insert(0, layout(6, true));
+        model.update_spread_layouts(geometry, &NoMeasure);
+        assert_eq!(
+            model.place.spread,
+            spread(0, 5),
+            "after a jump to {offset}, the turn back shows the last page"
+        );
+        let stored = model.save_position_request().expect("a new place").position;
+        assert_eq!((stored.chapter.as_str(), stored.offset), ("c0.xhtml", 50));
+    }
+}
+
 #[test]
 fn the_view_scroll_settles_once_for_each_page() {
     let mut model = model(1);

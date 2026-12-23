@@ -377,6 +377,7 @@ core-service-busy = { $service } está ocupado. Tente novamente em alguns minuto
 core-service-failed = { $service } não conseguiu responder agora. Tente novamente mais tarde.
 # The service answered with a text that is not what it gives.
 core-service-unreadable = { $service } deu uma resposta que o { -brand-name } não conseguiu ler. Tente novamente mais tarde.
+core-service-another-book = Outro livro desta biblioteca já é sincronizado com este livro em { $service }.
 # A reading service refused the access (an answer 401 or 403). The message takes no text of
 # the answer: `$service` is the name that the app gives the service, for example "Goodreads".
 core-service-access-refused = { $service } recusou o acesso. Conecte sua conta de { $service } novamente.

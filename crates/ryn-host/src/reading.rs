@@ -32,25 +32,38 @@ fn open_read(state: &ReadingState) -> Option<&ReadRecord> {
         .find(|r| r.outcome == ReadOutcome::InProgress)
 }
 
-/// The last finished read: the read that finished last, of equal finish dates the read
-/// with the highest number.
+/// The last finished read: the read that finished last ([`last_dated_read`]), or a read
+/// without a day of its end that came after it: the one with the highest number.
 pub fn last_finished_read(state: &ReadingState) -> Option<&ReadRecord> {
+    let dated = last_dated_read(state);
     state
         .reads
         .iter()
-        .filter(|r| r.outcome == ReadOutcome::Finished)
+        .filter(|r| r.outcome == ReadOutcome::Finished && r.finished.is_none())
+        .max_by_key(|r| r.number)
+        .filter(|r| dated.is_none_or(|dated| r.number > dated.number))
+        .or(dated)
+}
+
+/// The finished read with the last day of its end, of equal days the read with the highest
+/// number. Its day is the date read of the book.
+pub fn last_dated_read(state: &ReadingState) -> Option<&ReadRecord> {
+    state
+        .reads
+        .iter()
+        .filter(|r| r.outcome == ReadOutcome::Finished && r.finished.is_some())
         .max_by_key(|r| (r.finished, r.number))
 }
 
-/// The current read: the read in progress, else the read that ended last, of equal finish
-/// dates the read with the highest number.
+/// The current read: the read in progress, else the read with the last day of its end, of
+/// equal days the read with the highest number.
 pub fn current_read(state: &ReadingState) -> Option<&ReadRecord> {
     open_read(state).or_else(|| state.reads.iter().max_by_key(|r| (r.finished, r.number)))
 }
 
 /// The number of a new read, or `None` if a read of a hostile log has the largest number:
 /// then no new read is recorded.
-fn next_read_number(state: &ReadingState) -> Option<u32> {
+pub fn next_read_number(state: &ReadingState) -> Option<u32> {
     state
         .reads
         .iter()
@@ -70,6 +83,18 @@ pub fn status_events(
     state: &ReadingState,
     status: Option<ReadingStatus>,
     at: Timestamp,
+) -> Vec<Event> {
+    status_events_finished(book, state, status, at, Some(at))
+}
+
+/// [`status_events`] where the read that the change closes ends at `finished`: `None` is a
+/// read without a day of its end.
+fn status_events_finished(
+    book: BookId,
+    state: &ReadingState,
+    status: Option<ReadingStatus>,
+    at: Timestamp,
+    finished: Option<Timestamp>,
 ) -> Vec<Event> {
     if state.status == status {
         return Vec::new();
@@ -106,7 +131,7 @@ pub fn status_events(
                     book,
                     read,
                     started,
-                    finished: Some(at),
+                    finished,
                     outcome,
                     rating: state.rating.filter(|_| outcome == ReadOutcome::Finished),
                 });
@@ -289,11 +314,13 @@ pub fn rating_events(
 
 /// Records for a status change and a rating that come together, from a reading-service
 /// pull: the read that the change finishes gets `rating`, and earlier reads keep theirs.
+/// That read ends at `finished`: `None` if the service gives no day.
 pub fn status_and_rating_events(
     book: BookId,
     state: &ReadingState,
     status: Option<ReadingStatus>,
     status_at: Timestamp,
+    finished: Option<Timestamp>,
     rating: Option<u8>,
     rating_at: Timestamp,
 ) -> ApiResult<Vec<Event>> {
@@ -302,11 +329,13 @@ pub fn status_and_rating_events(
         rating,
         ..state.clone()
     };
-    let mut events = status_events(book, &rated, status, status_at);
-    // The rating then goes to the last read of the state after the status change.
+    let mut events = status_events_finished(book, &rated, status, status_at, finished);
+    // The closed read has the rating. No other read takes it: a closed read without a day is
+    // not the last finished read if a merge gave a finished read a higher number.
     let after = ReadingState {
         status,
-        ..with_reads(state, &events)
+        reads: Vec::new(),
+        ..state.clone()
     };
     events.extend(rating_events(book, &after, rating, rating_at)?);
     Ok(events)

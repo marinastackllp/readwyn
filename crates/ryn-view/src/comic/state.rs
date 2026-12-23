@@ -108,7 +108,12 @@ pub struct ComicState {
     pub private: bool,
     /// The place: the last page that shows. Its spread shows.
     pub page: usize,
+    /// The last position that the reader gave to a store or that the comic opened with: the
+    /// next frame does not store it again.
     pub saved: Option<ReadingPosition>,
+    /// The last position that the reader gave to a store, until the store of it worked
+    /// ([`ComicState::position_stored`]). The close of the comic stores it again.
+    pub unstored: Option<ReadingPosition>,
     pub fit: Fit,
     pub zoom: f32,
     pub scroll: (f32, f32),
@@ -130,6 +135,7 @@ impl ComicState {
             notice: None,
             spent_file: None,
             saved: comic.position.clone(),
+            unstored: None,
             comic,
             settings,
             private: false,
@@ -352,11 +358,13 @@ impl ComicState {
         self.comic.position_to_save(self.page, self.saved.as_ref())
     }
 
+    /// The request that ends the reading. If the place is not new, it has the last position
+    /// whose store did not work yet.
     pub fn close_request(&self) -> CloseRequest {
         CloseRequest {
             source: self.source.clone(),
             book: self.comic.book,
-            position: self.unsaved_position(),
+            position: self.unsaved_position().or_else(|| self.unstored.clone()),
             spent: self.spent_file,
         }
     }
@@ -367,11 +375,19 @@ impl ComicState {
         let position = self.unsaved_position()?;
         let library = self.source.library().cloned()?;
         self.saved = Some(position.clone());
+        self.unstored = Some(position.clone());
         Some(SavePosition {
             library,
             book: self.comic.book,
             position,
         })
+    }
+
+    /// The store of `position` worked: the close does not store it again.
+    pub fn position_stored(&mut self, position: &ReadingPosition) {
+        if self.unstored.as_ref() == Some(position) {
+            self.unstored = None;
+        }
     }
 
     /// Starts to read the time left, once for each page. Private reading has none.

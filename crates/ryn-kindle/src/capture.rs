@@ -612,33 +612,36 @@ struct Squeezed<'a> {
 /// The places of a text in a book: the chapter and the range in its canonical text.
 type Places<'a> = Vec<(&'a Squeezed<'a>, Range<usize>)>;
 
+impl Squeezed<'_> {
+    /// The ranges of `needle` (without whitespace, not empty) in the canonical text of the
+    /// chapter, in reading order.
+    fn ranges(&self, needle: &str) -> impl Iterator<Item = Range<usize>> {
+        let count = needle.chars().count();
+        self.text
+            .match_indices(needle)
+            .filter_map(move |(byte, _)| {
+                let first = self.bytes.binary_search(&byte).ok()?;
+                let last = first + count - 1;
+                // The occurrence starts and ends at the edges of composed characters.
+                let origin = |i: usize| self.origins.get(i).map(|r| r.start);
+                if (first > 0 && origin(first - 1) == origin(first))
+                    || origin(last + 1) == origin(last)
+                {
+                    return None;
+                }
+                Some(self.origins[first].start..self.origins[last].end)
+            })
+    }
+}
+
 /// The places of `needle` (without whitespace, not empty) in the chapters, in reading
 /// order: at most `limit`.
 fn places<'a>(chapters: &'a [Squeezed<'a>], needle: &str, limit: usize) -> Places<'a> {
-    let count = needle.chars().count();
-    let mut out = Vec::new();
-    for chapter in chapters {
-        for (byte, _) in chapter.text.match_indices(needle) {
-            if out.len() >= limit {
-                return out;
-            }
-            let Ok(first) = chapter.bytes.binary_search(&byte) else {
-                continue;
-            };
-            let last = first + count - 1;
-            // The occurrence starts and ends at the edges of composed characters.
-            let origin = |i: usize| chapter.origins.get(i).map(|r| r.start);
-            if (first > 0 && origin(first - 1) == origin(first)) || origin(last + 1) == origin(last)
-            {
-                continue;
-            }
-            out.push((
-                chapter,
-                chapter.origins[first].start..chapter.origins[last].end,
-            ));
-        }
-    }
-    out
+    chapters
+        .iter()
+        .flat_map(|chapter| chapter.ranges(needle).map(move |range| (chapter, range)))
+        .take(limit)
+        .collect()
 }
 
 /// The share of the book before a place, from 0 to 1.
@@ -661,6 +664,19 @@ pub fn capture_by_text(
     library: &BookText,
     hash: &str,
     wanted: &[&DeviceAnnotation],
+) -> HashMap<String, (Capture, String)> {
+    capture_by_text_near(library, hash, wanted, &HashMap::new())
+}
+
+/// [`capture_by_text`] with the places `earlier` of the earlier words of the highlights, by
+/// ID: the chapter and the range in its canonical text. A highlight that the reader extended
+/// or shortened is where it was: of several occurrences of its new words, it takes the
+/// nearest one that shares text with its earlier place.
+pub fn capture_by_text_near(
+    library: &BookText,
+    hash: &str,
+    wanted: &[&DeviceAnnotation],
+    earlier: &HashMap<&str, (&str, Range<usize>)>,
 ) -> HashMap<String, (Capture, String)> {
     let mut total = 0;
     let chapters: Vec<Squeezed> = library
@@ -717,6 +733,14 @@ pub fn capture_by_text(
         .collect();
     ratios.sort_by(f64::total_cmp);
     let ratio = ratios.get(ratios.len() / 2).copied();
+    let near = |a: &DeviceAnnotation, needle: &str| {
+        let (path, was) = earlier.get(a.id.as_str())?;
+        let chapter = chapters.iter().find(|c| c.path == *path)?;
+        let shares_text = |r: &Range<usize>| r.start < was.end && was.start < r.end;
+        let shared = chapter.ranges(needle).filter(shares_text);
+        let range = shared.min_by_key(|r| r.start.abs_diff(was.start))?;
+        Some((chapter, range))
+    };
     wanted
         .iter()
         .zip(needles.iter().zip(first))
@@ -724,6 +748,7 @@ pub fn capture_by_text(
             let (squeezed, range) = match found.as_slice() {
                 [] => return None,
                 [only] => only.clone(),
+                _ if let Some(place) = near(a, needle) => place,
                 _ => {
                     let expected = f64::from(crate::clippings::location_of(a)?) * ratio?;
                     let many = places(&chapters, needle, MAX_PLACES + 1);

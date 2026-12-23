@@ -7297,6 +7297,7 @@ dependencies = [
  "ryn-sync",
  "ryn-test-rules",
  "ryn-text",
+ "ryn-tts",
  "serde",
  "serde_json",
  "sha2 0.10.9",

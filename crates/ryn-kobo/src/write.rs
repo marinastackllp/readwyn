@@ -85,10 +85,19 @@ pub struct NewBookmark {
     pub color: HighlightColor,
 }
 
+/// What a change of a highlight does with its note on the Kobo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteChange {
+    /// The note of the Kobo stays as it is.
+    Keep,
+    /// The highlight gets this note, or none.
+    Set(Option<String>),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookmarkChange {
     pub id: String,
-    pub note: Option<String>,
+    pub note: NoteChange,
     pub color: HighlightColor,
     /// The last change of the highlight in the library, as `DateModified`. `None`
     /// writes the time of the write.
@@ -609,9 +618,12 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
     for change in &write.updates {
         match read_row(conn, columns, &change.id)? {
             Some((_, _, note, kind_, color_, _, _, _))
-                if note == change.note
-                    && kind_ == columns.kind.then(|| kind(&change.note).to_owned())
-                    && color_ == columns.color.then(|| color::to_kobo(change.color)) => {}
+                if match &change.note {
+                    NoteChange::Keep => true,
+                    NoteChange::Set(set) => {
+                        note == *set && kind_ == columns.kind.then(|| kind(set).to_owned())
+                    }
+                } && color_ == columns.color.then(|| color::to_kobo(change.color)) => {}
             // Not UI text: an error of the read-back check, for developers.
             _ => return fail(format!("highlight {} is not as changed", change.id)),
         }
@@ -1167,18 +1179,28 @@ impl KoboDevice {
             let change_modified = change
                 .modified
                 .map_or_else(|| modified.clone(), modified_text);
-            let (kind_, color_) = (kind(&change.note), color::to_kobo(change.color));
-            let optional = columns.kind_and_color(&kind_, &color_);
+            let set_note = match &change.note {
+                NoteChange::Keep => None,
+                NoteChange::Set(note) => Some(note),
+            };
+            let (kind_, color_) = (set_note.map_or("", kind), color::to_kobo(change.color));
+            let mut optional = columns.kind_and_color(&kind_, &color_);
+            match set_note {
+                // Not UI text: a column of the device database.
+                Some(note) => optional.push(("Annotation", note)),
+                // Not UI text: a column of the device database.
+                None => optional.retain(|(name, _)| *name != "Type"),
+            }
             let set: String = optional
                 .iter()
-                .zip(4..)
+                .zip(3..)
                 .map(|((name, _), n)| format!(", {name} = ?{n}"))
                 .collect();
-            let mut values: Vec<&dyn ToSql> = vec![&change.id, &change.note, &change_modified];
+            let mut values: Vec<&dyn ToSql> = vec![&change.id, &change_modified];
             values.extend(optional.iter().map(|(_, value)| *value));
             let rows = tx.execute(
                 &format!(
-                    "UPDATE Bookmark SET Annotation = ?2, DateModified = ?3{set}
+                    "UPDATE Bookmark SET DateModified = ?2{set}
                      WHERE BookmarkID = ?1"
                 ),
                 values.as_slice(),

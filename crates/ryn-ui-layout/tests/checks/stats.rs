@@ -2394,3 +2394,89 @@ fn a_full_row_of_finished_books_ends_at_the_edge() {
         );
     }
 }
+
+/// The user steps to the month before and back, and leaves Stats open over the end of the
+/// month: the range does not hold today. When the window comes to the front again, "Today"
+/// shows and Next goes on.
+#[test]
+fn stats_counts_again_when_the_window_comes_back_on_another_day() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let next = fake.next_stats.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.state.stats.day = Some(Day::new(2026, 10, 1));
+        v.go(Screen::Stats, cx)
+    });
+    settle(vcx);
+    assert!(vcx.debug_bounds("stats-today").is_none());
+    *next.lock().unwrap() = Some(ReadingStats {
+        next: Some(Day::new(2026, 11, 1)),
+        today: Day::new(2026, 11, 1),
+        ..stats()
+    });
+    vcx.deactivate_window();
+    settle(vcx);
+    vcx.update(|window, _| window.activate_window());
+    settle(vcx);
+    assert!(vcx.debug_bounds("stats-today").is_some(), "no Today");
+    let shown = view.read_with(vcx, |v, _| v.state.stats.stats.clone().unwrap());
+    assert_eq!(shown.next, Some(Day::new(2026, 11, 1)), "Next is off");
+}
+
+/// Stats stays open in front over the end of the month: it goes on to the new month.
+#[test]
+fn stats_that_stays_open_goes_on_to_the_range_of_the_new_day() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let next = fake.next_stats.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+    settle(vcx);
+    let november = Day::new(2026, 11, 1);
+    *next.lock().unwrap() = Some(ReadingStats {
+        first: november,
+        last: Day::new(2026, 11, 30),
+        today: november,
+        ..stats()
+    });
+    vcx.executor()
+        .advance_clock(ryn_ui::window::REVIEW_CARD_CHECK);
+    settle(vcx);
+    let shown = view.read_with(vcx, |v, _| v.state.stats.stats.clone().unwrap());
+    assert_eq!((shown.first, shown.today), (november, november));
+}
+
+/// The server of the library sleeps when the day changes: the count that the user did not
+/// ask for fails and says nothing, the figures stay, and the next check counts again.
+#[test]
+fn a_failed_count_of_the_new_day_says_nothing() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let next = fake.next_stats.clone();
+    let fails = fake.stats_fail.clone();
+    let queries = fake.stats_queries.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+    settle(vcx);
+    let before = queries.lock().unwrap().len();
+    *fails.lock().unwrap() = true;
+    let check = |vcx: &mut VisualTestContext| {
+        vcx.executor()
+            .advance_clock(ryn_ui::window::REVIEW_CARD_CHECK);
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            let today = v.state.stats.stats.as_ref().map(|s| s.today);
+            (v.state.notices.message.clone(), today)
+        })
+    };
+    assert_eq!(check(vcx), (None, Some(stats().today)));
+    assert!(queries.lock().unwrap().len() > before, "no count");
+    let november = Day::new(2026, 11, 1);
+    *next.lock().unwrap() = Some(ReadingStats {
+        today: november,
+        ..stats()
+    });
+    *fails.lock().unwrap() = false;
+    assert_eq!(check(vcx), (None, Some(november)));
+}

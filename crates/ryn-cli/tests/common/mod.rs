@@ -45,6 +45,19 @@ impl Run {
     }
 }
 
+/// A standard output that takes nothing, as a file on a full disk or a closed pipe.
+struct NoOutput(std::io::ErrorKind);
+
+impl std::io::Write for NoOutput {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(self.0.into())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(self.0.into())
+    }
+}
+
 impl Home {
     pub fn new() -> Home {
         Home::with_clock(Arc::new(ryn_store::SystemClock))
@@ -115,6 +128,21 @@ impl Home {
             code,
             stdout: String::from_utf8_lossy(&stdout).into_owned(),
             bytes: stdout,
+            stderr: String::from_utf8(stderr).unwrap(),
+        }
+    }
+
+    /// Runs `readwyn-cli ARGS` while each write to the standard output fails with `kind`.
+    pub fn run_without_output(&self, kind: std::io::ErrorKind, args: &[&str]) -> Run {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let mut stderr = Vec::new();
+        let env = ryn_cli::Env::default();
+        let out = &mut NoOutput(kind);
+        let code = ryn_cli::run(self.core.as_ref(), &env, &args, out, &mut stderr);
+        Run {
+            code,
+            stdout: String::new(),
+            bytes: Vec::new(),
             stderr: String::from_utf8(stderr).unwrap(),
         }
     }
