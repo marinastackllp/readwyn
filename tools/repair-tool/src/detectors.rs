@@ -1001,7 +1001,7 @@ pub(crate) fn workspace_members(tree: &Path) -> Result<Vec<parse::Member>, Strin
 /// The detector `gate`: the steps of `tools/land` on the commit (`ryn_land::land::QUICK`
 /// and `GATE`), then the daily set (`ryn_land::daily::DAILY_STEP`), each to its end. A test
 /// that fails in the step `nextest` or `daily` runs alone 3 times: if it passes once, it is
-/// unstable.
+/// unstable. If one of these steps did not run each test, no finding of a test passes.
 pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
     let mut outcome = Outcome::default();
     let steps = ryn_land::land::QUICK
@@ -1076,6 +1076,11 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
             continue;
         }
         let tests = ryn_test_rules::log::failed_tests(&ended.text);
+        // 100 is the exit status of nextest for a run with a failed test.
+        let whole = ended.status == Some(100) && parse::nextest_ran_all(&ended.text);
+        if TEST_STEPS.contains(name) && !whole {
+            completed = false;
+        }
         if TEST_STEPS.contains(name) && !tests.is_empty() {
             let (found, closed) = failed_tests(context, &ended, &tests, &command);
             outcome.found.extend(found);
@@ -1085,7 +1090,9 @@ pub fn gate(context: &Context, host_full: Option<&str>) -> Outcome {
                 completed = false;
                 synced = false;
             }
-            continue;
+            if closed || whole {
+                continue;
+            }
         }
         let mut output = diagnostics_or_tail(&ended);
         if !tests.is_empty() {

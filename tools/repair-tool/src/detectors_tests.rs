@@ -1787,6 +1787,75 @@ fn a_test_of_the_daily_set_that_fails_is_a_finding_of_the_gate() {
     assert!(calls.lines().any(|l| l.ends_with(&daily)), "{calls}");
 }
 
+/// The state of the landed finding of the test `ryn-core a::fails` after a run of `gate`
+/// whose step `nextest` prints `output` and exits with `status`. Each other step in the work
+/// container passes, and each run alone fails.
+fn landed_after_nextest(output: &str, status: i32) -> (crate::finding::State, Vec<String>) {
+    let ids = [("linux", "ryn-core a::fails", Kind::Fault)];
+    let dir = landed_state("gate", &ids, "l1", false);
+    let tools = dir.path().join("tools");
+    std::fs::create_dir_all(&tools).expect("tools");
+    ryn_test_rules::script::write(
+        &tools.join("readwyn-linux"),
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in\n*'-E binary_id('*) exit 100;;\n\
+             *'-E not ('*) cat <<'END'\n{output}\nEND\nexit {status};;\nesac\n"
+        ),
+    );
+    let context = Context {
+        dc_lease: linux_status(dir.path(), false),
+        ..context(dir.path())
+    };
+    let outcome = gate(&context, None);
+    let found = outcome.found.iter().map(Observation::id).collect();
+    let run = crate::store::Run {
+        main: "c2".into(),
+        now: "t2".into(),
+        found: outcome.found,
+        passed: outcome.passed,
+    };
+    let store = crate::store::Store::open(dir.path()).expect("store");
+    store.record(&run, &|_, _| true).expect("record");
+    (state_of(&store, "gate-ryn-core-a-fails-linux"), found)
+}
+
+#[test]
+fn a_test_step_that_did_not_run_each_test_confirms_no_test() {
+    use crate::finding::State::{Confirmed, Landed};
+    let other = "        FAIL [   1.000s] (1/9) ryn-core b::fails";
+    for (output, status) in [
+        ("readwyn-linux box: rsync failed: exit status: 12", 1),
+        ("error: could not compile `ryn-core` (lib test)", 101),
+        (other, 255),
+        (
+            &format!(
+                "{other}\n     Summary [   2.000s] 3/9 tests run: 2 passed, 1 failed, 0 skipped"
+            ),
+            100,
+        ),
+    ] {
+        let (state, found) = landed_after_nextest(output, status);
+        assert_eq!(state, Landed, "{output}");
+        assert!(
+            found.contains(&"gate-nextest-linux".to_owned()),
+            "{output}: {found:?}"
+        );
+    }
+    // Each test ran, and another one failed.
+    let output =
+        format!("{other}\n     Summary [   2.000s] 9 tests run: 8 passed, 1 failed, 0 skipped");
+    let (state, found) = landed_after_nextest(&output, 100);
+    assert_eq!(state, Confirmed);
+    assert!(
+        found.contains(&"gate-ryn-core-b-fails-linux".to_owned()),
+        "{found:?}"
+    );
+    assert!(
+        !found.contains(&"gate-nextest-linux".to_owned()),
+        "{found:?}"
+    );
+}
+
 #[test]
 fn old_data_runs_once_for_each_saved_home_of_the_system() {
     let tree = tempfile::tempdir().expect("temp");
