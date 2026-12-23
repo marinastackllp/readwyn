@@ -470,6 +470,7 @@ pub fn decode(
     }
     let align = flag(b"EncodedByteAlign");
     let black_is_1 = flag(b"BlackIs1");
+    let mut has_eol = flag(b"EndOfLine");
     let mut bits = Bits { data, position: 0 };
     let mut out = Vec::with_capacity(columns.div_ceil(8) * rows);
     let mut reference: Vec<usize> = vec![columns, columns];
@@ -481,10 +482,13 @@ pub fn decode(
             }
             line_2d(&mut bits, columns, &reference, &mut changes)
         } else {
-            if align {
-                bits.align();
+            // Without EOL codes, the padding and the first zeros of a run code can look like one.
+            if !has_eol || !bits.skip_eol() {
+                if align {
+                    bits.align();
+                }
+                has_eol |= bits.skip_eol();
             }
-            bits.skip_eol();
             let two_d = k > 0 && bits.bit() == Some(0);
             if two_d {
                 line_2d(&mut bits, columns, &reference, &mut changes)

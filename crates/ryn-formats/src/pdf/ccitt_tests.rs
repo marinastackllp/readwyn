@@ -59,3 +59,40 @@ fn a_long_fill_before_an_eol_does_not_end_the_picture() {
     let out = decode(&doc, &data, params, 8, 2).unwrap();
     assert_eq!(out, [0b1100_0111, 0b1100_0111]);
 }
+
+#[test]
+fn an_eol_that_ends_on_a_byte_boundary_does_not_end_the_picture() {
+    for (params, data) in [
+        (
+            "/K 0 /EndOfLine true",
+            "0111 10 1000 00 000000000001 0111 10 1000",
+        ),
+        (
+            "/K 0",
+            "0000 000000000001 0111 10 1000 00 000000000001 0111 10 1000",
+        ),
+        (
+            "/K 4",
+            "0000 000000000001 1 0111 10 1000 0 000000000001 0 1 1 1",
+        ),
+    ] {
+        let source = format!("%PDF-1.4\n1 0 obj << {params} /EncodedByteAlign true >> endobj");
+        let doc = Document::load(source.as_bytes()).unwrap();
+        let dict = doc.resolve(&Object::Ref(1, 0)).as_dict();
+        let out = decode(&doc, &bytes(data), dict, 8, 2).unwrap();
+        assert_eq!(out, [0b1100_0111, 0b1100_0111], "{params}");
+    }
+}
+
+#[test]
+fn the_fill_before_a_wide_white_row_is_not_an_eol() {
+    let doc =
+        Document::load(b"%PDF-1.4\n1 0 obj << /K 0 /EncodedByteAlign true >> endobj").unwrap();
+    let params = doc.resolve(&Object::Ref(1, 0)).as_dict();
+    let white = "00000001000 00110101 00000";
+    let black = "00110101 00000001000 0000110111";
+    let data = bytes(&format!("{white} {white} {black}"));
+    let out = decode(&doc, &data, params, 1792, 3).unwrap();
+    let rows: Vec<&[u8]> = out.chunks(1792 / 8).collect();
+    assert_eq!(rows, [[0xFF; 224], [0xFF; 224], [0; 224]]);
+}
