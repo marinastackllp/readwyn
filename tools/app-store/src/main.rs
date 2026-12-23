@@ -1,16 +1,3 @@
-//! Calls the App Store Connect API with the team key of the owner.
-//!
-//!   app-store get    <path>           for example /v1/apps
-//!   app-store post   <path> <json>    the body: a file, or - for standard input
-//!   app-store patch  <path> <json>
-//!   app-store delete <path>
-//!
-//! The environment: READWYN_ASC_KEY_ID (the key ID), READWYN_ASC_ISSUER_ID (the issuer ID),
-//! and READWYN_ASC_KEY (the `.p8` file; default
-//! ~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8, where `xcrun altool` also finds it).
-//! The tool prints the body of the answer on standard output and the status on standard
-//! error. It exits with status 1 for an answer outside 2xx.
-
 use std::io::Read;
 use std::time::{SystemTime, UNIX_EPOCH};
 
