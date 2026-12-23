@@ -1675,7 +1675,7 @@ fn the_text_of_an_error_is_found_and_a_name_is_not() {
     assert_eq!(error_texts_in(source), [1, 2]);
 }
 
-const ENVIRONMENT_READS: [(&str, usize, &str); 19] = [
+const ENVIRONMENT_READS: [(&str, usize, &str); 20] = [
     (
         "crates/ryn-app/src/agent_linux.rs",
         1,
@@ -1705,6 +1705,11 @@ const ENVIRONMENT_READS: [(&str, usize, &str); 19] = [
         "crates/ryn-host/src/config.rs",
         3,
         "HOME, USER, XDG_DATA_HOME, and XDG_CACHE_HOME: the folders of the app on Linux",
+    ),
+    (
+        "crates/ryn-host/src/zone.rs",
+        1,
+        "TZ: the file of the time zone on Linux",
     ),
     (
         "crates/ryn-importer/src/lib.rs",

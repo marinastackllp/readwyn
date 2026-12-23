@@ -25,6 +25,7 @@ serde_json.workspace = true
 sha2.workspace = true
 hex.workspace = true
 unicode-normalization.workspace = true
+jiff.workspace = true
 tempfile = { workspace = true, optional = true }
 ryn-test-rules = { workspace = true, optional = true }
 
@@ -34,7 +35,6 @@ objc2-foundation = { workspace = true, features = ["NSDate", "NSString", "NSTime
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_System_Com", "Win32_UI_Shell"] }
-jiff.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }

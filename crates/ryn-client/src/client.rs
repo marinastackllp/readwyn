@@ -3021,8 +3021,7 @@ impl StatsCalls for Client {
         library: &ryn_api::LibraryId,
     ) -> ApiResult<Option<ryn_api::ReviewTeaser>> {
         self.restored()?;
-        let in_process = matches!(&*self.host.read(), Host::InProcess(_));
-        if self.remote_wired().is_none() && in_process {
+        if !self.libraries_are_elsewhere() {
             return self.local.year_review_card(library);
         }
         let Some((year, closed)) = self.local.review_season(library)? else {
@@ -3263,7 +3262,8 @@ impl Client {
 impl Client {
     fn stats_query(&self, query: &ryn_api::StatsQuery) -> ryn_api::StatsQuery {
         let mut query = query.clone();
-        if query.zone.is_none() {
+        // A rule has only the changes of today, and the zone of this process has also the past ones.
+        if query.zone.is_none() && self.libraries_are_elsewhere() {
             query.zone = ryn_core::stats::zone::local_zone_name();
         }
         query

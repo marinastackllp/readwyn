@@ -106,8 +106,8 @@ pub struct StatsQuery {
     pub range: StatsRange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day: Option<Day>,
-    /// An IANA name ("Europe/Berlin"). `None`: the time zone of the Mac that counts, so the client
-    /// of another Mac sends its own.
+    /// An IANA name ("Europe/Berlin") or a POSIX rule ("PST8PDT,M3.2.0,M11.1.0"). `None`: the time
+    /// zone of the Mac that counts, so the client of another Mac sends its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zone: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
