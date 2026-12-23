@@ -44,3 +44,50 @@ fn the_context_after_a_match_is_whole_after_a_paragraph_with_many_readings() {
     assert_eq!(context.before, "");
     assert_eq!(context.after, format!("{}…", "本".repeat(CONTEXT)));
 }
+
+const NOTE: &str = "<a epub:type=\"noteref\" href=\"#n\">[12]</a>";
+
+#[test]
+fn a_footnote_reference_before_a_match_does_not_cut_the_start_of_the_paragraph() {
+    let queen = format!("The queen{NOTE} went away.");
+    let context = context_in(&["First.", &queen], "away");
+    assert_eq!(context.before, "The queen[12] went ");
+    assert_eq!(context.after, ".");
+
+    let ruby = "<ruby>東京<rt>とうきょう</rt></ruby>";
+    let context = context_in(&[ruby, &format!("{ruby}{NOTE} went away.")], "away");
+    assert_eq!(context.before, "東京[12] went ");
+    assert_eq!(context.after, ".");
+}
+
+#[test]
+fn a_footnote_reference_after_a_match_does_not_cut_the_end_of_the_paragraph() {
+    let queen = format!("The queen{NOTE} left.");
+    let context = context_in(&[&queen, "Next."], "queen");
+    assert_eq!(context.before, "The ");
+    assert_eq!(context.after, "[12] left.");
+}
+
+#[test]
+fn the_context_stays_in_its_paragraph_beside_a_long_paragraph_without_spaces() {
+    let long = "前".repeat(800);
+    let context = context_in(&[&long, "これは対象です。", &long], "対象");
+    assert_eq!(context.before, "これは");
+    assert_eq!(context.after, "です。");
+}
+
+#[test]
+fn the_context_does_not_cross_a_hidden_block() {
+    let hidden = "<span hidden=\"hidden\">One.<br/>Two.</span>";
+    let context = context_in(
+        &["Before.", hidden, "The queen left.", hidden, "After."],
+        "queen",
+    );
+    assert_eq!(context.before, "The ");
+    assert_eq!(context.after, " left.");
+
+    let inline = format!("The {hidden} queen {hidden} left.");
+    let context = context_in(&["Before.", &inline, "After."], "queen");
+    assert_eq!(context.before, "The ");
+    assert_eq!(context.after, " left.");
+}

@@ -235,10 +235,7 @@ impl<'a> SpokenText<'a> {
     /// at the canonical range `canonical`, whose shown range is `shown`. The context of a
     /// match stays in them: otherwise the context of a match at the start of a chapter
     /// starts with the end of the table of contents ("59 Chapter 60 Chapter 61 Chapter 1 It
-    /// is a truth…"). [`ryn_formats::ChapterText::context`] gives the text around the range
-    /// with each block boundary as a line break: the characters between the match and the
-    /// nearest line break are the rest of its block. A side without a line break near the
-    /// match is not cut.
+    /// is a truth…").
     fn blocks_of(
         &self,
         canonical: std::ops::Range<usize>,
@@ -248,18 +245,9 @@ impl<'a> SpokenText<'a> {
         let Some(chapter) = self.chapter else {
             return (0, len);
         };
-        let no_note = |_: &ryn_formats::Link| -> Option<String> { None };
-        let context = chapter.context(canonical, &no_note);
-        let count = |text: &str| u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
-        let floor = context.before.rfind('\n').map_or(0, |i| {
-            shown.start.saturating_sub(count(&context.before[i + 1..]))
-        });
-        let ceiling = context.after.find('\n').map_or(len, |i| {
-            shown
-                .end
-                .saturating_add(count(&context.after[..i]))
-                .min(len)
-        });
+        let blocks = chapter.shown_paragraphs(canonical);
+        let at = |p: usize| self.text.shown(u32::try_from(p).unwrap_or(u32::MAX));
+        let (floor, ceiling) = (at(blocks.start), at(blocks.end).min(len));
         (floor.min(shown.start), ceiling.max(shown.end.min(len)))
     }
 

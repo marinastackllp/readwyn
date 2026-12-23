@@ -1075,6 +1075,20 @@ impl ChapterText {
             .unwrap_or(self.len())
     }
 
+    /// From the start of the paragraph of `range.start` to the end of the paragraph of
+    /// `range.end`. A paragraph break in the text that the markup hides does not count.
+    pub fn shown_paragraphs(&self, range: Range<usize>) -> Range<usize> {
+        let mut start = self.paragraph_start(range.start);
+        while let Some(hidden) = start.checked_sub(1).and_then(|b| self.hidden_at(b)) {
+            start = self.paragraph_start(hidden.start);
+        }
+        let mut end = self.paragraph_end(range.end);
+        while let Some(hidden) = self.hidden_at(end) {
+            end = self.paragraph_end(hidden.end);
+        }
+        start..end
+    }
+
     /// The text of a range ([`ChapterText::render_into`] without limits). The tests read it.
     #[cfg(test)]
     fn render(&self, range: Range<usize>, skip: &dyn Fn(&Link) -> bool) -> String {
@@ -1247,10 +1261,15 @@ impl ChapterText {
         }
     }
 
+    /// The hidden range with the character at `at`, if the markup hides it.
+    fn hidden_at(&self, at: usize) -> Option<&Range<usize>> {
+        let next = self.hidden.partition_point(|h| h.end <= at);
+        self.hidden.get(next).filter(|h| h.start <= at)
+    }
+
     /// True if the markup hides the character at `at`.
     fn in_hidden(&self, at: usize) -> bool {
-        let next = self.hidden.partition_point(|h| h.end <= at);
-        self.hidden.get(next).is_some_and(|h| h.start <= at)
+        self.hidden_at(at).is_some()
     }
 
     /// True if `at` is a space that the markup does not hide, after which a word of the
