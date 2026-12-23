@@ -10,6 +10,7 @@ mod conn_pairing_code_stays_off_the_wire;
 mod conn_pairing_proof_hides_the_code;
 mod conn_replies_without_a_body_read_no_body;
 mod conn_server_must_prove_its_key;
+mod device_over_mtp;
 mod device_write_back_checks_the_database_path;
 mod device_write_back_deletes_only_inside_the_copy;
 mod device_write_back_skips_firmware_updates;

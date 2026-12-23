@@ -234,6 +234,12 @@ impl Devices {
         self.refresh_slot(&slot, bus.as_ref())
     }
 
+    /// True if the last refresh of the mirror at `mount` failed ([`Mirror::stale`]).
+    pub fn stale(&self, mount: &Path) -> bool {
+        self.slot(mount)
+            .is_some_and(|slot| slot.inner.lock().mirror.stale())
+    }
+
     /// Opens the session `responder` if there is none.
     fn session<'i>(
         &self,

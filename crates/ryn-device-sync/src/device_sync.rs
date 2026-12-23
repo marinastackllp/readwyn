@@ -2132,6 +2132,9 @@ impl DeviceSync<'_> {
             .iter()
             .find(|p| p.id == preview && &p.library == library)
             .map(|p| p.mount.clone());
+        if let Some(mount) = &mount {
+            self.mtp_refresh_stale(mount)?;
+        }
         let report = self.apply_sync_in_turn(library, preview, choices);
         // On an MTP device, the changes of the mirror go to the device within the turn: a
         // preview that refreshes the mirror waits for them (`crate::mtp`).

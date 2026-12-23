@@ -224,6 +224,16 @@ impl DeviceSync<'_> {
             .map_err(|e| mtp_error(e, maker))
     }
 
+    /// Before the apply of a sync to the device at `mount`, which runs on the mirror that its
+    /// preview refreshed: refreshes the mirror only if a refresh after the preview failed.
+    /// Without it, the library would take the sync, and the write-back would then fail.
+    pub fn mtp_refresh_stale(&self, mount: &Path) -> ApiResult<()> {
+        if self.holds_mtp_mirror(mount) && self.host.device_sync_fields().mtp.stale(mount) {
+            self.mtp_refresh(mount)?;
+        }
+        Ok(())
+    }
+
     /// After a call that wrote to the device at `mount` (the apply of a sync, a send, a
     /// removal): writes each changed, new, or deleted file of its mirror to the device. A
     /// file that changed on the device since the refresh is not written: the error names the

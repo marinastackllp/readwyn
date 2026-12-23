@@ -7287,6 +7287,7 @@ dependencies = [
  "ryn-http",
  "ryn-kindle",
  "ryn-kobo",
+ "ryn-mtp",
  "ryn-parse",
  "ryn-protocol",
  "ryn-reader",

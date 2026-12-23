@@ -48,6 +48,8 @@ tempfile.workspace = true
 # The spine images of the tests of two Macs.
 png.workspace = true
 ryn-fixtures.workspace = true
+# The virtual MTP devices.
+ryn-mtp = { workspace = true, features = ["test-support"] }
 ryn-convert.workspace = true
 ryn-http.workspace = true
 ryn-dict.workspace = true

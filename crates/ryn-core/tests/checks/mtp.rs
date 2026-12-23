@@ -625,6 +625,56 @@ fn the_books_of_an_mtp_device_come_in_whole() {
     }
 }
 
+/// A refresh that stops at a fault of this computer leaves a mirror that is not the state of
+/// the Kindle. No call takes the difference for a change: a send and the apply of an earlier
+/// review write nothing to the Kindle, and the library stays as it was. After the fault, the
+/// same apply works.
+#[test]
+fn a_refresh_that_stops_on_this_computer_changes_nothing_on_the_kindle() {
+    let env = Env::new();
+    let lib = env.imported();
+    let plugged = plug(&env, Band::Kindle5_17_1);
+    let mount = found(&env).mount_point;
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+        .unwrap();
+    let apply = || {
+        let choices = SyncChoices {
+            merge: true,
+            unchecked: Vec::new(),
+        };
+        env.core.apply_device_sync(&lib, preview.id, &choices)
+    };
+    let highlights = || env.core.book(&lib, DUNE).unwrap().annotations;
+    let (device, library) = (files_of(&plugged.device), highlights());
+    // A file at the place of the folder of the reading state of Dune: the files of the
+    // folder cannot come into the mirror.
+    let sdr = mount.join("documents/Dune - Frank Herbert.sdr");
+    fs::remove_dir_all(&sdr).unwrap();
+    fs::write(&sdr, b"x").unwrap();
+
+    let sent = env.core.send_to_device(&lib, &[EMMA]);
+    assert!(sent.is_err(), "{sent:?}");
+    assert!(files_of(&plugged.device) == device, "the send: {sent:?}");
+    let applied = apply();
+    assert!(
+        files_of(&plugged.device) == device,
+        "the apply: {applied:?}"
+    );
+    assert!(applied.is_err(), "{applied:?}");
+    assert_eq!(highlights(), library);
+
+    fs::remove_file(&sdr).unwrap();
+    apply().unwrap();
+    assert!(
+        highlights()
+            .iter()
+            .any(|a| a.text == fixtures::DUNE_HIGHLIGHT)
+    );
+    assert!(plugged.device.join(".readwyn/device-id").is_file());
+}
+
 /// Every file below `folder`, with its bytes.
 fn files_of(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     let mut out = std::collections::BTreeMap::new();

@@ -1453,8 +1453,8 @@ impl Client {
 
     /// A device call that the background server of this Mac runs on the device at `mount`.
     /// For the mirror of an MTP device, this process holds the session: it refreshes the
-    /// mirror before the call if `refresh`, and writes the mirror back to the device after
-    /// it if `writes`. Nothing for a volume.
+    /// mirror before the call if `refresh` or if the last refresh failed, and writes the
+    /// mirror back to the device after it if `writes`. Nothing for a volume.
     fn through_mirror<T>(
         &self,
         mount: &Path,
@@ -1464,6 +1464,8 @@ impl Client {
     ) -> ApiResult<T> {
         if refresh {
             self.local.mtp_refresh(mount)?;
+        } else {
+            self.local.device_sync().mtp_refresh_stale(mount)?;
         }
         let result = call();
         if writes {
@@ -2060,6 +2062,9 @@ impl SyncCalls for Client {
                 },
             });
         };
+        if let Some(mount) = mount.as_deref() {
+            self.local.device_sync().mtp_refresh_stale(mount)?;
+        }
         // The copy of this preview. The copies of the other previews stay if the server
         // refuses the apply: the server may still apply them.
         let mut copy = {

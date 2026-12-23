@@ -23,6 +23,8 @@ struct Counting {
     reads: Arc<AtomicUsize>,
     partial_reads: bool,
     sent: Arc<Mutex<HashMap<String, u64>>>,
+    /// True for a device that gives no modification time of a file.
+    no_times: bool,
 }
 
 impl Counting {
@@ -44,7 +46,13 @@ impl Responder for Counting {
         self.inner.space()
     }
     fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError> {
-        self.inner.list(folder)
+        let mut entries = self.inner.list(folder)?;
+        if self.no_times {
+            for entry in &mut entries {
+                entry.modified = None;
+            }
+        }
+        Ok(entries)
     }
     fn forget(&mut self) {
         self.inner.forget();
@@ -118,6 +126,7 @@ fn setup_with(band: Band, change: impl FnOnce(&mut VirtualDevice)) -> Setup {
         reads: reads.clone(),
         partial_reads,
         sent: sent.clone(),
+        no_times: false,
     };
     let mirror = Mirror::open(&dir.path().join("mirror"), Maker::Kindle);
     Setup {
@@ -413,11 +422,75 @@ fn a_folder_of_the_mirror_that_does_not_read_deletes_nothing_on_the_device() {
         s.mirror.refresh(&mut s.responder),
         Err(MtpError::Local(_))
     ));
-    // The folder reads again: the write-back writes the change, and deletes nothing.
+    // The folder reads again: the refresh brings the state of the device, and the write-back
+    // has nothing to do.
     s.mirror.read_folder = read_folder;
+    s.mirror.refresh(&mut s.responder).unwrap();
     let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
-    assert!(report.deleted.is_empty(), "{report:?}");
+    assert_eq!(report, WriteReport::default());
     assert_eq!(fs::read(&annotations).unwrap(), before);
+}
+
+/// The write of the text of a book on a disk that is full: the head of the book has room,
+/// and its text stops in the middle.
+fn no_room_for_a_text(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let held = fs::metadata(path).map_or(0, |m| m.len() as usize);
+    if path.ends_with(band_fixtures::DUNE_PATH) && held > 0 && bytes.len() > held {
+        fs::write(path, &bytes[..bytes.len() / 2])?;
+        return Err(std::io::ErrorKind::StorageFull.into());
+    }
+    fs::write(path, bytes)
+}
+
+/// A refresh that stops at a full disk of this computer leaves a cut file of a book in the
+/// mirror. The cut file is no change of the sync: the write-back stops, and the book stays
+/// whole on the device. The next refresh makes the mirror whole again.
+#[test]
+fn a_refresh_that_stops_at_a_full_disk_writes_no_cut_book_to_the_device() {
+    let dune = band_fixtures::DUNE_PATH;
+    let mut s = setup(Band::Kindle5_17_1, true);
+    let book = fs::read(s.device.join(dune)).unwrap();
+    s.mirror.write_file = no_room_for_a_text;
+    let stopped = s.mirror.refresh(&mut s.responder);
+    assert!(matches!(stopped, Err(MtpError::Local(_))), "{stopped:?}");
+    let result = s.mirror.write_back(&mut s.responder, &s.backups);
+    assert!(
+        fs::read(s.device.join(dune)).unwrap() == book,
+        "the book on the device changed: {result:?}"
+    );
+    assert_eq!(result, Err(stopped.unwrap_err()));
+
+    s.mirror.write_file = |path, bytes| fs::write(path, bytes);
+    s.mirror.refresh(&mut s.responder).unwrap();
+    let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
+    assert_eq!(report, WriteReport::default());
+    let text = ryn_kindle::capture::text_part(&s.device.join(dune)).unwrap();
+    assert_eq!(fs::read(s.mirror.volume().join(dune)).unwrap(), text);
+}
+
+/// The disk is full after a write-back wrote a book to the device: the copy in the mirror is
+/// cut, and no later write-back sends it, also if the device gives no time and the new book
+/// has the size of the old one.
+#[test]
+fn a_cut_copy_of_a_written_book_never_goes_to_the_device() {
+    let other = band_fixtures::OTHER_PATH;
+    let mut s = setup(Band::Kindle5_17_1, true);
+    s.responder.no_times = true;
+    s.mirror.refresh(&mut s.responder).unwrap();
+    let book = vec![b'n'; len(&s.device.join(other)) as usize];
+    fs::write(s.mirror.volume().join(other), &book).unwrap();
+    s.mirror.write_file = |path, bytes| {
+        fs::write(path, &bytes[..bytes.len() / 2])?;
+        Err(std::io::ErrorKind::StorageFull.into())
+    };
+    let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
+    assert_eq!(report.written, [other]);
+    let later = s.mirror.write_back(&mut s.responder, &s.backups);
+    assert!(
+        fs::read(s.device.join(other)).unwrap() == book,
+        "the book on the device changed: {later:?}"
+    );
+    assert!(matches!(later, Err(MtpError::Local(_))), "{later:?}");
 }
 
 /// A write with a rename and a write without one leave the new file at its path, and no
