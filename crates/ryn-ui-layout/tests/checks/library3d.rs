@@ -75,7 +75,17 @@ fn enter(
     Entity<Library3dView>,
     &'static mut VisualTestContext,
 ) {
-    let cx = Box::leak(Box::new(TestAppContext::single()));
+    enter_in(Box::leak(Box::new(TestAppContext::single())), fake)
+}
+
+fn enter_in(
+    cx: &mut TestAppContext,
+    fake: Fake,
+) -> (
+    Entity<LibraryWindow>,
+    Entity<Library3dView>,
+    &mut VisualTestContext,
+) {
     let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
     update(&view, vcx, |v, w, cx| v.enter_library_3d(w, cx));
     settle(vcx);
@@ -389,12 +399,24 @@ fn with_book_out(
 }
 
 fn book_out(
-    mut fake: Fake,
+    fake: Fake,
     share: Option<f32>,
 ) -> (
     Entity<LibraryWindow>,
     Entity<Library3dView>,
     &'static mut VisualTestContext,
+) {
+    book_out_in(Box::leak(Box::new(TestAppContext::single())), fake, share)
+}
+
+fn book_out_in(
+    cx: &mut TestAppContext,
+    mut fake: Fake,
+    share: Option<f32>,
+) -> (
+    Entity<LibraryWindow>,
+    Entity<Library3dView>,
+    &mut VisualTestContext,
 ) {
     fake.settings_3d.lock().unwrap().controls_shown = true;
     let chapter = chapter(PROSE, 40, vec![]);
@@ -403,8 +425,10 @@ fn book_out(
         chapter: chapter.path.clone(),
         offset: (chapter.length as f32 * s) as u32,
     });
-    fake.reader = Some((book, chapter));
-    let (view, l3d, vcx) = enter(fake);
+    if fake.comic.is_none() {
+        fake.reader = Some((book, chapter));
+    }
+    let (view, l3d, vcx) = enter_in(cx, fake);
     let slot = l3d.read_with(vcx, |l, _| {
         l.library.as_ref().unwrap().slot_of(BookId(1)).unwrap()
     });
@@ -704,6 +728,58 @@ fn continue_reading_shows_the_spread_of_the_place_on_the_open_book() {
     settle(vcx);
     let spread = read_reader(&view, vcx, |r| r.model.place.spread);
     assert_eq!((spread.chapter, spread.page), (pages.chapter, pages.page));
+}
+
+/// Reads the book of `fake` in the 3D library, turns a page, and closes the book before the
+/// turn stored its place. `lists_fail`: the list of the library fails after the close.
+fn turn_and_close(cx: &mut TestAppContext, fake: Fake, lists_fail: bool) {
+    let (order, fails) = (fake.call_order.clone(), fake.lists_fail.clone());
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    order.lock().unwrap().clear();
+    *fails.lock().unwrap() = lists_fail;
+    let (reader, comic) = view.read_with(vcx, |v, _| (v.reader.clone(), v.comic.clone()));
+    if let Some(comic) = comic {
+        comic.update(vcx, |c, cx| {
+            c.next_page(cx);
+            c.close(cx);
+        });
+    } else {
+        reader.expect("the reader is open").update(vcx, |r, cx| {
+            r.next_page(cx);
+            r.close_book(cx);
+        });
+    }
+    settle(vcx);
+    let calls = order.lock().unwrap().clone();
+    let last = |name| calls.iter().rposition(|call| *call == name);
+    let stored = last("set_reading_position").expect("the close stores the place");
+    assert!(last("library_3d_books") > Some(stored), "{calls:?}");
+}
+
+/// The close can make a book "Reading", or change its progress: the 3D library reads the
+/// markers after that.
+#[gpui::test(iterations = 4)]
+fn back_from_the_reader_reads_the_markers_that_the_close_stored(cx: &mut TestAppContext) {
+    turn_and_close(cx, fake(), false);
+}
+
+#[gpui::test(iterations = 4)]
+fn back_from_the_reader_reads_the_markers_also_if_the_list_fails(cx: &mut TestAppContext) {
+    turn_and_close(cx, fake(), true);
+}
+
+#[gpui::test(iterations = 4)]
+fn back_from_a_comic_reads_the_markers_that_the_close_stored(cx: &mut TestAppContext) {
+    let mut fake = fake();
+    fake.details.lock().unwrap()[0].row.formats = vec![Format::Cbz];
+    let mut comic = one_page_comic();
+    comic.pages = vec![comic.pages[0].clone(); 6];
+    fake.comic = Some(comic);
+    turn_and_close(cx, fake, false);
 }
 
 #[test]

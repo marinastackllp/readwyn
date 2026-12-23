@@ -17,6 +17,7 @@ use ryn_api::{ApiResult, Backend, BookId, ComicBook, LibraryId, ReaderSettings, 
 use ryn_view::comic::ComicState;
 use ryn_view::comic::layout::{self, Fit, Spread};
 use ryn_view::comic::state::{AHEAD, ComicEscape, ComicFooter, FooterEnd, Pan, TurnButton};
+use ryn_view::reader::place::BookClose;
 use ryn_view::reader::turn::{SWIPE_DISTANCE, Swipe};
 
 mod bookmarks;
@@ -26,7 +27,10 @@ use crate::background;
 use crate::images::RecentImages;
 use crate::reader::full_screen::{self, FullScreenUi};
 use crate::reader::source::{self, Notice, OutsideFile};
-use crate::reader::{COMIC_FOOTER_HEIGHT, TOOLBAR_HEIGHT, ToggleBookmark, bar, bars, reader_theme};
+use crate::reader::{
+    COMIC_FOOTER_HEIGHT, PendingClose, TOOLBAR_HEIGHT, ToggleBookmark, bar, bars, pending_close,
+    reader_theme,
+};
 use crate::theme::{self, Theme};
 use crate::ui::{self, TextStyled};
 
@@ -97,7 +101,7 @@ const SPINE_FADE: f32 = 16.0;
 
 pub enum ComicEvent {
     AddFile(LibraryId),
-    Closed,
+    Closed(PendingClose),
 }
 
 pub struct ComicView {
@@ -352,13 +356,13 @@ impl ComicView {
         // The window leaves the full screen that the reader made: the next book opens with
         // its bars.
         self.full_screen.close(cx);
-        let request = self.state.close_request();
-        self.call(
-            cx,
-            move |backend| ryn_view::comic::actions::close(backend, &request),
-            |_, (), _| {},
-        );
-        cx.emit(ComicEvent::Closed);
+        let close = BookClose {
+            note: None,
+            save: None,
+            close: self.state.close_request(),
+        };
+        let close = pending_close(&self.backend, close, cx);
+        cx.emit(ComicEvent::Closed(close));
     }
 
     /// The button of full screen and its key: full screen starts or ends.

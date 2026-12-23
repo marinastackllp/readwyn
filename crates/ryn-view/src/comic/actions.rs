@@ -4,26 +4,9 @@ use std::path::PathBuf;
 
 use ryn_api::{ApiResult, Backend, TimeLeft};
 
-use super::state::{CloseRequest, PageRequest, SavePosition, TimeLeftRequest};
+use super::state::{PageRequest, SavePosition, TimeLeftRequest};
 
 pub use crate::reader::bookmarks::{add_bookmark, remove_bookmarks};
-
-/// Closes the comic. The copy of a file that became a book goes first. The place is
-/// stored before the comic closes. A failed store does not stop the close, and it is the
-/// error of the action if the close works.
-pub fn close(backend: &dyn Backend, request: &CloseRequest) -> ApiResult<()> {
-    if let Some(file) = request.spent {
-        backend.close_file(file)?;
-    }
-    let stored = match (request.source.library(), &request.position) {
-        (Some(library), Some(position)) => {
-            backend.set_reading_position(library, request.book, position)
-        }
-        _ => Ok(()),
-    };
-    request.source.close(backend, request.book)?;
-    stored
-}
 
 pub fn save_position(backend: &dyn Backend, request: &SavePosition) -> ApiResult<()> {
     backend.set_reading_position(&request.library, request.book, &request.position)

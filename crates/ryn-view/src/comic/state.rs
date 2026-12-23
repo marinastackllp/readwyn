@@ -16,6 +16,7 @@ use super::bookmarks::ComicMarks;
 use super::layout::{self, Fit, Spread};
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
+use crate::reader::place::CloseRequest;
 use crate::reader::source::{Notice, OutsideFile, Source};
 
 /// The pages around the current spread that the reader extracts and decodes ahead.
@@ -25,16 +26,6 @@ pub const AHEAD: usize = 2;
 /// backend keeps the page files that the reader asked for last, more than the pages
 /// around a spread (`crates/ryn-reading/src/comics.rs`, `MAX_PAGE_FILES`).
 pub const KEEP_AROUND: usize = 4;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CloseRequest {
-    pub source: Source,
-    pub book: BookId,
-    /// The place, if the backend does not have it yet.
-    pub position: Option<ReadingPosition>,
-    /// The file that became a book of a library. Its copy goes.
-    pub spent: Option<FileId>,
-}
 
 /// The request that stores the place.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,8 +3,8 @@
 
 use ryn_text::text;
 use ryn_view::reader::open::{OpenReaderStart, Opened};
-use ryn_view::reader::place::BookClose;
 
+use crate::reader::PendingClose;
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -76,12 +76,13 @@ impl LibraryWindow {
     }
 
     /// Runs what follows the close of a reader or a page reader. `close` is what the close
-    /// of a reader stores: it runs before the list of the library.
-    fn reader_closed(&mut self, close: Option<BookClose>, cx: &mut Context<Self>) {
+    /// stores: it runs before the list of the library and the markers of the 3D library.
+    fn reader_closed(&mut self, close: &PendingClose, cx: &mut Context<Self>) {
         let closed = self.state.close_reader();
         if closed.back_to_3d {
             self.back_from_reader_3d(cx);
         }
+        let close = close.lock().take();
         match close {
             Some(close) => self.refresh_after_close(close, cx),
             None => self.refresh(cx),
@@ -98,10 +99,10 @@ impl LibraryWindow {
         self.watches._comic_subscription =
             Some(cx.subscribe(&comic, |view, _, event, cx| match event {
                 ComicEvent::AddFile(library) => view.add_reader_file(library.clone(), cx),
-                ComicEvent::Closed => {
+                ComicEvent::Closed(close) => {
                     view.comic = None;
                     view.watches._comic_subscription = None;
-                    view.reader_closed(None, cx);
+                    view.reader_closed(close, cx);
                     view.show_waiting_undo(cx);
                 }
             }));
@@ -125,7 +126,7 @@ impl LibraryWindow {
                     }
                     view.reader = None;
                     view.watches._reader_subscription = None;
-                    view.reader_closed(close.lock().take(), cx);
+                    view.reader_closed(close, cx);
                     // The toast of the reader goes with it.
                     view.take_reader_undos(&reader, cx);
                     view.show_waiting_undo(cx);

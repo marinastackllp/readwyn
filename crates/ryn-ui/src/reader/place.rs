@@ -2,9 +2,38 @@
 //! position, and the steps that close the book, a panel, or a footnote.
 //! `ryn_view::reader::place` holds the rules.
 
-use ryn_view::reader::place::{LinkAction, PositionRequest};
+use ryn_view::reader::place::{BookClose, LinkAction, PositionRequest};
 
 use super::*;
+
+/// The close for the event of a book that closed. The window takes it: it stores the place and
+/// ends the reading, then lists the library, so the list reads what the close wrote
+/// (`ryn_view::library::actions::refresh_after_close`). A window that replaced the reader
+/// before the event came does not take it: it then runs here.
+pub(crate) fn pending_close(
+    backend: &Arc<dyn Backend>,
+    close: BookClose,
+    cx: &App,
+) -> PendingClose {
+    let pending = Arc::new(parking_lot::Mutex::new(Some(close)));
+    let (left, backend) = (pending.clone(), backend.clone());
+    cx.spawn(async move |cx| {
+        let left = left.lock().take();
+        if let Some(close) = left {
+            let note = close.note.clone();
+            cx.background_executor()
+                .spawn(async move {
+                    ryn_view::reader::place::finish_close(backend.as_ref(), &close);
+                })
+                .await;
+            if let Some(note) = note {
+                let _ = cx.update(|cx| crate::shared::publish_note_failure(&note, cx));
+            }
+        }
+    })
+    .detach();
+    pending
+}
 
 impl ReaderView {
     /// The chapters whose pages and whose render trees the reader keeps.
@@ -404,31 +433,10 @@ impl ReaderView {
         self.tasks.counting = None;
         self.tasks.settling = None;
         self.tasks.edge_timer = None;
-        // The window takes the close: it stores the place and ends the reading, then lists
-        // the library, so the list reads what the close wrote
-        // (`ryn_view::library::actions::refresh_after_close`). A window that replaced the
-        // reader before the event came does not take it: the reader then runs it itself.
         let typed = self.note_text(cx);
-        let close = Arc::new(parking_lot::Mutex::new(Some(
-            self.model.begin_close(&typed),
-        )));
-        cx.emit(ReaderEvent::Closed(close.clone()));
-        let backend = self.backend.clone();
-        cx.spawn(async move |_, cx| {
-            let left = close.lock().take();
-            if let Some(close) = left {
-                let note = close.note.clone();
-                cx.background_executor()
-                    .spawn(async move {
-                        ryn_view::reader::place::finish_close(backend.as_ref(), &close);
-                    })
-                    .await;
-                if let Some(note) = note {
-                    let _ = cx.update(|cx| crate::shared::publish_note_failure(&note, cx));
-                }
-            }
-        })
-        .detach();
+        let close = self.model.begin_close(&typed);
+        let close = pending_close(&self.backend, close, cx);
+        cx.emit(ReaderEvent::Closed(close));
     }
 
     /// Closes a reader that never showed (a read in the 3D library that stopped): the core

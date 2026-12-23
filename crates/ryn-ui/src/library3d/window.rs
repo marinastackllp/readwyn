@@ -203,6 +203,12 @@ impl LibraryWindow {
         }
     }
 
+    pub(crate) fn refresh_reading_3d(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.library3d {
+            view.update(cx, |view, cx| view.refresh_reading(cx));
+        }
+    }
+
     /// Shows the 3D library again after the book screen, or after a reader that did not
     /// open: the book stands on its shelf, and the markers show a change of status or
     /// progress at once.

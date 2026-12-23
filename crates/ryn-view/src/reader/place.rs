@@ -105,7 +105,7 @@ pub struct PositionRequest {
 }
 
 /// What the end of a reading needs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseRequest {
     pub source: Source,
     pub book: BookId,

@@ -37,25 +37,30 @@ impl Library3dView {
     /// took out is on its shelf, and the panel is closed. The view then loads the books
     /// again and takes their status and progress ([`Self::refresh_reading`]).
     pub fn come_back(&mut self, cx: &mut Context<Self>) {
+        self.show_shelf(cx);
+        self.refresh_reading(cx);
+    }
+
+    fn show_shelf(&mut self, cx: &mut Context<Self>) {
         self.end_read();
         self.end_return();
         self.take = None;
         self.screen.panel_slot = None;
         self.take_focus();
-        self.refresh_reading(cx);
         cx.notify();
     }
 
     /// "‹ Back" from the reader of a read: the read in reverse to the position of the
-    /// click (`Library3d::return_from`). Without a read that opened the reader, it is
-    /// [`Self::come_back`].
+    /// click (`Library3d::return_from`). Without a read that opened the reader, the view
+    /// shows again at once. The close of the book can still store its place: the window calls
+    /// [`Self::refresh_reading`] after it.
     pub fn back_from_reader(&mut self, cx: &mut Context<Self>) {
         let (Some(library), Some(r)) = (&self.library, &self.reading) else {
-            self.come_back(cx);
+            self.show_shelf(cx);
             return;
         };
         if !r.sent {
-            self.come_back(cx);
+            self.show_shelf(cx);
             return;
         }
         let plan = library.return_from(&r.plan, crate::a11y::less_motion(cx));
@@ -87,7 +92,6 @@ impl Library3dView {
         self.pointer.unlock();
         self.keys = Input::default();
         self.take_focus();
-        self.refresh_reading(cx);
         cx.notify();
     }
 

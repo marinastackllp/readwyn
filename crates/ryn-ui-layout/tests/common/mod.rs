@@ -273,6 +273,8 @@ pub struct Fake {
     /// True: the calls of "Save", "Merge", and "Split" of a sheet fail, as they do on a full
     /// disk ([`Fake::saves`]).
     pub saves_fail: Arc<Mutex<bool>>,
+    /// True: `list_books` fails.
+    pub lists_fail: Arc<Mutex<bool>>,
     /// True: `update_highlight` fails, as it does for a book of a computer that is offline.
     pub update_fails: Arc<Mutex<bool>>,
     /// For each page index, the number of `comic_page` calls that fail before the page
@@ -328,7 +330,8 @@ pub struct Fake {
     pub requests_answered: Shared<(String, bool, Level)>,
     pub codes_made: Arc<Mutex<usize>>,
     pub forgotten: Arc<Mutex<Vec<String>>>,
-    /// The order of the `list_books` and `facets` calls: "list_books" or "facets".
+    /// The order of the `list_books`, `facets`, `set_reading_position`, and `library_3d_books`
+    /// calls, by their names.
     pub call_order: Arc<Mutex<Vec<&'static str>>>,
     /// The calls of the timers of the window, in their order: `detect_devices` (the check
     /// for devices), `server_status` (the check of the server), and `jobs` (the watch of
@@ -426,6 +429,7 @@ impl Fake {
             restore_fails: Arc::default(),
             book_fails: Arc::default(),
             saves_fail: Arc::default(),
+            lists_fail: Arc::default(),
             update_fails: Arc::default(),
             stats: None,
             next_stats: Arc::new(Mutex::new(None)),
@@ -700,6 +704,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn library_3d_books(&self, _: &LibraryId) -> ApiResult<Vec<Library3dBook>> {
+        self.call_order.lock().unwrap().push("library_3d_books");
         if self.fail_books_3d {
             return Err(ApiError::other("the books of the 3D library"));
         }
@@ -824,6 +829,9 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn list_books(&self, _: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
         self.call_order.lock().unwrap().push("list_books");
+        if *self.lists_fail.lock().unwrap() {
+            return Err(ApiError::other("The disk is full."));
+        }
         Ok(self.rows.clone())
     }
     fn series_page(&self, _: &LibraryId, _: &str) -> ApiResult<SeriesPage> {
@@ -1141,6 +1149,7 @@ impl ryn_api::PartialBackend for Fake {
         _: BookId,
         position: &ReadingPosition,
     ) -> ApiResult<()> {
+        self.call_order.lock().unwrap().push("set_reading_position");
         self.positions.lock().unwrap().push(position.clone());
         Ok(())
     }
