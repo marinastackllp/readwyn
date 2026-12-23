@@ -521,3 +521,17 @@ fn german_reads_thousands_with_a_space_or_an_apostrophe_as_one_number() {
     assert_eq!(spell("10.000 500", "de"), "zehntausend fünfhundert");
     assert_eq!(spell("0 500", "de"), "null fünfhundert");
 }
+
+#[test]
+fn a_code_that_starts_with_zero_reads_digit_by_digit() {
+    for (text, tag, spoken) in [
+        ("Agent 007 kam", "de", "Agent null null sieben kam"),
+        ("01067 Dresden", "de", "null eins null sechs sieben Dresden"),
+        ("el agente 007", "es-ES", "el agente cero cero siete"),
+        ("0 Grad", "de", "null Grad"),
+        ("um 08:30 Uhr", "de", "um acht dreißig Uhr"),
+        ("3:05", "de", "drei fünf"),
+    ] {
+        assert_eq!(spell(text, tag), spoken);
+    }
+}

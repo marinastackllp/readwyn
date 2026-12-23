@@ -119,7 +119,6 @@ pub fn spell(text: &str, tag: &str) -> String {
                 year(n, lang)
             }
             Some(n) => words_of(n, lang),
-            // Too long for a number: each digit.
             None => digits(&chars[i..end], lang),
         };
         let mut next = end;
@@ -213,8 +212,8 @@ impl Lang {
     }
 }
 
-/// Reads the whole number at `start`: its value (`None` if it is too long: a number of
-/// more than 12 digits, which [`spell`] reads digit by digit), true if a separator of
+/// Reads the whole number at `start`: its value (`None` if [`spell`] reads it digit by
+/// digit: a number of more than 12 digits, or a code such as "007"), true if a separator of
 /// thousands joined groups, and the index after it.
 fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, usize) {
     let mut i = start;
@@ -240,7 +239,9 @@ fn read_whole(chars: &[char], start: usize, lang: Lang) -> (Option<u64>, bool, u
             grouped = true;
         }
     }
-    let value = if text.len() <= 12 {
+    // Two digits with a zero are a part of a time or a date ("08:30", "03.05.").
+    let code = text.len() >= 3 && text.starts_with('0');
+    let value = if text.len() <= 12 && !code {
         text.parse().ok()
     } else {
         None
