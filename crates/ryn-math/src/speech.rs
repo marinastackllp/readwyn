@@ -533,6 +533,15 @@ pub(crate) fn is_simple(node: &Node) -> bool {
     }
 }
 
+fn is_negative(node: &Node) -> bool {
+    let item = unwrap(node);
+    match item.kind {
+        Kind::Row => is_simple(item),
+        Kind::Number => item.text.starts_with(['-', '\u{2212}']),
+        _ => false,
+    }
+}
+
 fn is_simple_content(nodes: &[Node]) -> bool {
     only(nodes).is_some_and(is_simple)
 }
@@ -638,6 +647,18 @@ fn is_simple_list(items: &[Item<'_>]) -> bool {
         })
 }
 
+fn only_fenced(node: &Node) -> Option<Fenced<'_>> {
+    let row = unwrap(node);
+    if row.kind != Kind::Row {
+        return None;
+    }
+    let mut items = group(&row.children);
+    match items.pop() {
+        Some(Item::Fenced(fenced)) if items.is_empty() => Some(fenced),
+        _ => None,
+    }
+}
+
 fn function_name(node: &Node) -> Option<&Node> {
     let node = unwrap(node);
     let name = match node.kind {
@@ -685,11 +706,19 @@ fn items_words(items: &[Item<'_>], ctx: Ctx, out: &mut Out) {
             }
             if let Some(argument) = rest.get(next).filter(|item| is_operand(item)) {
                 out.word(Word::Of);
-                match argument {
-                    Item::Fenced(fenced) if fenced.is_parens() && is_simple_list(&fenced.inner) => {
-                        items_words(&fenced.inner, ctx, out);
+                let nested = match argument {
+                    Item::Node(node) if unwrap(node).attr(names::INTENT).is_none() => {
+                        only_fenced(node)
                     }
-                    _ => item_words(argument, ctx, out),
+                    _ => None,
+                };
+                let fenced = match argument {
+                    Item::Fenced(fenced) => Some(fenced),
+                    Item::Node(_) | Item::Fence(_) => nested.as_ref(),
+                };
+                match fenced.filter(|f| f.is_parens() && is_simple_list(&f.inner)) {
+                    Some(fenced) => items_words(&fenced.inner, ctx, out),
+                    None => item_words(argument, ctx, out),
                 }
                 next += 1;
             }
@@ -732,7 +761,8 @@ fn fenced_words(fenced: &Fenced<'_>, ctx: Ctx, out: &mut Out) {
         }
         return;
     }
-    if simple && fenced.is_parens() {
+    let negative = matches!(fenced.inner.as_slice(), [Item::Node(node)] if is_negative(node));
+    if simple && !negative && fenced.is_parens() {
         items_words(&fenced.inner, ctx, out);
         return;
     }
@@ -835,8 +865,7 @@ fn fraction_words(node: &Node, ctx: Ctx, out: &mut Out) {
 
 fn stack_words(stack: &Node, between: Word, ctx: Ctx, out: &mut Out) {
     let part = |node: Option<&Node>, out: &mut Out| {
-        let negative = node.is_some_and(|node| is_simple(node) && unwrap(node).kind == Kind::Row);
-        if let Some(node) = node.filter(|_| negative) {
+        if let Some(node) = node.filter(|node| is_negative(node)) {
             quantity_words(node, ctx, out);
         } else {
             base_words(node, ctx, out);
@@ -907,8 +936,7 @@ fn is_bounded(node: &Node) -> bool {
         }
         Kind::SquareRoot | Kind::Root | Kind::Table | Kind::Enclose => true,
         Kind::Fraction => !is_stack(node),
-        Kind::Row => matches!(group(&node.children).as_slice(),
-            [Item::Fenced(fenced)] if fenced.binomial().is_none()),
+        Kind::Row => only_fenced(node).is_some_and(|fenced| fenced.binomial().is_none()),
         Kind::Operator => true,
         _ => false,
     }

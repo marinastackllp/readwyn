@@ -849,3 +849,42 @@ fn a_bar_with_a_wrong_form_pairs_by_its_place() {
         "open paren x vertical bar y close paren"
     );
 }
+
+#[test]
+fn a_negative_item_keeps_its_parentheses() {
+    let negative = |item: &str| format!("<mrow><mo>&#x2212;</mo>{item}</mrow>");
+    let three = negative("<mn>3</mn>");
+    let x = negative("<mi>x</mi>");
+    check(
+        &format!("<mn>2</mn><mfenced>{three}</mfenced>"),
+        "2 open paren minus 3 close paren",
+    );
+    check(
+        &format!("<mn>2</mn><mo>(</mo>{three}<mo>)</mo>"),
+        "2 open paren minus 3 close paren",
+    );
+    check(
+        "<mn>2</mn><mo>(</mo><mn>-3</mn><mo>)</mo>",
+        "2 open paren -3 close paren",
+    );
+    check(
+        &format!("<msup><mfenced>{x}</mfenced><mn>2</mn></msup>"),
+        "open paren minus x close paren squared",
+    );
+    check(
+        &format!("<msup><mfenced>{three}</mfenced><mi>n</mi></msup>"),
+        "open paren minus 3 close paren to the n",
+    );
+    check(
+        &format!("<mi>a</mi><mfenced>{x}</mfenced>"),
+        "a open paren minus x close paren",
+    );
+    check(
+        &format!("<mi>f</mi><mo>(</mo>{x}<mo>)</mo>"),
+        "f of minus x",
+    );
+    check(
+        &format!("<mi>sin</mi><mfenced>{x}</mfenced>"),
+        "sine of minus x",
+    );
+}
