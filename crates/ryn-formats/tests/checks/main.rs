@@ -29,3 +29,4 @@ mod pdf_object_scan_and_metadata_time;
 mod pdf_text_inline_font_loads_once;
 mod pdf_text_long_font_dictionary_time;
 mod point_kobo_points_of_a_deep_chapter_time;
+mod svg_copies_of_references;

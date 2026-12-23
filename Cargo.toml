@@ -121,6 +121,9 @@ ryn-ax-probe = { path = "tools/ax-probe" }
 ryn-test-rules = { path = "tools/test-rules" }
 ryn-land = { path = "tools/land-tool" }
 ryn-repo-rules = { path = "tools/repo-rules" }
+# The versions of usvg: `ryn_formats::svg` reads the styles and the links of an image as usvg does.
+simplecss = "0.2"
+svgtypes = "0.15"
 skrifa = "0.49"
 tar = { version = "0.4", default-features = false }
 sevenz-rust2 = { version = "=0.23.0", default-features = false }

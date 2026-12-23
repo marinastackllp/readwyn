@@ -10,6 +10,9 @@ use ryn_parse::xml_nesting::xml_nesting;
 
 use crate::comic::image_size;
 
+mod copies;
+mod nodes;
+
 /// `SMOOTH_SVG_SCALE_FACTOR` of GPUI.
 pub const SVG_SCALE: f32 = 2.0;
 
@@ -64,6 +67,7 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
     let names_files = Arc::new(AtomicBool::new(false));
     let named = names_files.clone();
     let named_inside = names_files.clone();
+    let nested = parking_lot::Mutex::new(copies::Copied::default());
     let default_data = usvg::ImageHrefResolver::default_data_resolver();
     let options = usvg::Options {
         resources_dir: None,
@@ -74,7 +78,7 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
                     let parses_svg = mime == "image/svg+xml"
                         || (mime == "text/plain" && image_size(&data).is_none());
                     if parses_svg {
-                        match nested_svg(&data) {
+                        match nested_svg(&data).and_then(|copied| nested.lock().add_all(&copied)) {
                             Ok(()) => {}
                             Err(SvgRefusal::NamesFiles) => {
                                 named_inside.store(true, Ordering::Relaxed);
@@ -98,20 +102,7 @@ pub fn check_svg(bytes: &[u8], max_pixels: u64) -> Result<(u32, u32), SvgRefusal
     };
     // The text is decompressed already: a second layer of gzip stays text.
     let text = std::str::from_utf8(&text).map_err(|_| SvgRefusal::NotSvg)?;
-    // Before the parse: the XML parser of usvg recurses into nested elements.
-    if xml_nesting(text.as_bytes()) > MAX_SVG_DEPTH {
-        return Err(SvgRefusal::TooComplex);
-    }
-    let xml =
-        usvg::roxmltree::Document::parse_with_options(text, xml_options()).map_err(
-            |e| match e {
-                usvg::roxmltree::Error::NodesLimitReached => SvgRefusal::TooComplex,
-                _ => SvgRefusal::NotSvg,
-            },
-        )?;
-    if depth(&xml) > MAX_SVG_DEPTH {
-        return Err(SvgRefusal::TooComplex);
-    }
+    let (xml, _) = limited_xml(text)?;
     let tree = usvg::Tree::from_xmltree(&xml, &options).map_err(|_| SvgRefusal::NotSvg)?;
     if nested_refused.load(Ordering::Relaxed) {
         return Err(SvgRefusal::TooComplex);
@@ -255,16 +246,28 @@ fn xml_options() -> usvg::roxmltree::ParsingOptions {
     }
 }
 
-fn nested_svg(data: &[u8]) -> Result<(), SvgRefusal> {
-    let text = std::str::from_utf8(data).map_err(|_| SvgRefusal::TooComplex)?;
+fn limited_xml(text: &str) -> Result<(usvg::roxmltree::Document<'_>, copies::Copied), SvgRefusal> {
+    // Before the parse: the XML parser of usvg recurses into nested elements.
     if xml_nesting(text.as_bytes()) > MAX_SVG_DEPTH {
         return Err(SvgRefusal::TooComplex);
     }
-    let xml = usvg::roxmltree::Document::parse_with_options(text, xml_options())
-        .map_err(|_| SvgRefusal::TooComplex)?;
+    let xml =
+        usvg::roxmltree::Document::parse_with_options(text, xml_options()).map_err(
+            |e| match e {
+                usvg::roxmltree::Error::NodesLimitReached => SvgRefusal::TooComplex,
+                _ => SvgRefusal::NotSvg,
+            },
+        )?;
     if depth(&xml) > MAX_SVG_DEPTH {
         return Err(SvgRefusal::TooComplex);
     }
+    let copied = copies::copied(&xml)?;
+    Ok((xml, copied))
+}
+
+fn nested_svg(data: &[u8]) -> Result<copies::Copied, SvgRefusal> {
+    let text = std::str::from_utf8(data).map_err(|_| SvgRefusal::TooComplex)?;
+    let (xml, copied) = limited_xml(text).map_err(|_| SvgRefusal::TooComplex)?;
     let names_files = xml
         .descendants()
         .filter(|node| node.is_element() && node.tag_name().name() == "image")
@@ -280,7 +283,7 @@ fn nested_svg(data: &[u8]) -> Result<(), SvgRefusal> {
     if names_files {
         return Err(SvgRefusal::NamesFiles);
     }
-    Ok(())
+    Ok(copied)
 }
 
 fn depth(xml: &usvg::roxmltree::Document<'_>) -> usize {
