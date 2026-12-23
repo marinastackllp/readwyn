@@ -252,7 +252,13 @@ pub fn paragraph_at(chapter: &RenderChapter, offset: u32) -> Option<(String, Vec
                     }
                 }
                 Inline::LineBreak => {
-                    if let Some(at) = offsets.last().map_or(Some(0), |o| o.checked_add(1)) {
+                    // White space in a row is one space of the canonical text.
+                    let at = match offsets.last() {
+                        Some(last) if text.ends_with(char::is_whitespace) => Some(*last),
+                        Some(last) => last.checked_add(1),
+                        None => Some(0),
+                    };
+                    if let Some(at) = at {
                         text.push('\n');
                         offsets.push(at);
                     }

@@ -307,4 +307,35 @@ mod paragraphs {
         assert_eq!(text, "one\ntwo");
         assert_eq!(offsets, [0, 1, 2, 3, 4, 5, 6]);
     }
+
+    /// A run of white space is one space of the canonical text, whatever it holds.
+    #[test]
+    fn the_line_breaks_between_two_words_share_one_offset() {
+        let verse = |first: &str| TextBlock {
+            inlines: vec![
+                run(first, 0),
+                Inline::LineBreak,
+                Inline::LineBreak,
+                run("two", 4),
+            ],
+            ..TextBlock::default()
+        };
+        for first in ["one", "one "] {
+            let chapter = chapter(vec![RenderBlock::Text(verse(first))]);
+            let (text, offsets) = paragraph_at(&chapter, 4).unwrap();
+            let at = offsets.iter().position(|o| *o == 4).unwrap();
+            assert_eq!(text.chars().nth(at), Some('t'), "{text:?} {offsets:?}");
+        }
+    }
+
+    #[test]
+    fn a_paragraph_that_ends_with_line_breaks_does_not_hold_the_next_one() {
+        let mut first = paragraph("one", 0);
+        first.inlines.extend([Inline::LineBreak, Inline::LineBreak]);
+        let chapter = chapter(vec![
+            RenderBlock::Text(first),
+            RenderBlock::Text(paragraph("two", 4)),
+        ]);
+        assert_eq!(paragraph_at(&chapter, 4).unwrap().0, "two");
+    }
 }
