@@ -198,3 +198,30 @@ fn the_table_of_contents_comes_from_the_ncx_that_the_spine_names() {
         assert_eq!(toc(&package), current, "{items} {toc_attribute}");
     }
 }
+
+/// The converted OEB package whose guide names the contents page `guide_href`. The
+/// archive holds the page as `file`, and the manifest names it `item_href`.
+fn oeb_with_contents_page(file: &str, item_href: &str, guide_href: &str, links: &str) -> Package {
+    let opf = format!(
+        r#"<!DOCTYPE package PUBLIC "+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN" "oebpkg12.dtd"><package unique-identifier="uid"><metadata><dc-metadata><dc:Identifier id="uid">oeb-0001</dc:Identifier><dc:Title>Zoo Book</dc:Title></dc-metadata></metadata><manifest>{CHAPTER_ITEMS}<item id="toc" href="{item_href}" media-type="text/x-oeb1-document"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine><guide><reference type="toc" title="Contents" href="{guide_href}"/></guide></package>"#
+    );
+    converted(Kind::Oeb, &opf, &[(file, &page(links))])
+}
+
+#[test]
+fn the_guide_of_an_oeb_book_names_its_contents_page_in_any_case_and_folder() {
+    let expected = [("One", "ch1.html"), ("Two", "ch2.html")];
+    let beside = r#"<p><a href="ch1.html">One</a></p><p><a href="ch2.html">Two</a></p>"#;
+    for guide_href in ["contents.htm", "Contents.htm", "Contents.HTM#top"] {
+        let package =
+            oeb_with_contents_page("OEBPS/contents.htm", "contents.htm", guide_href, beside);
+        assert_eq!(toc(&package), expected, "{guide_href}");
+    }
+    let package = oeb_with_contents_page(
+        "Text/toc.html",
+        "../Text/toc.html",
+        "../Text/toc.html",
+        r#"<p><a href="../OEBPS/ch1.html">One</a></p><p><a href="../OEBPS/ch2.html">Two</a></p>"#,
+    );
+    assert_eq!(toc(&package), expected);
+}

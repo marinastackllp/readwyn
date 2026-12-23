@@ -578,31 +578,15 @@ fn the_table_of_contents_page_gives_at_most_max_toc_entries_entries() {
     let links: String = (0..MAX_TOC_ENTRIES + 5)
         .map(|i| format!("<p><a href=\"chap01.htm\">Entry {i}</a></p>"))
         .collect();
-    let page = Item {
-        id: "toc".into(),
-        href: "toc.htm".into(),
-        media_type: "application/xhtml+xml".into(),
-        properties: Vec::new(),
-        fallback: None,
-        data: format!("<html><body>{links}</body></html>").into_bytes(),
-    };
-    let entries = toc_page(&[page], "", "toc.htm");
+    let page = format!("<html><body>{links}</body></html>");
+    let entries = toc_page("toc.htm", page.as_bytes());
     assert_eq!(entries.len(), MAX_TOC_ENTRIES);
 }
 
 #[test]
 fn the_labels_of_the_table_of_contents_keep_the_clean_text_rule() {
-    let page = Item {
-        id: "toc".into(),
-        href: "toc.htm".into(),
-        media_type: "application/xhtml+xml".into(),
-        properties: Vec::new(),
-        fallback: None,
-        data: "<html><body><p><a href=\"chap01.htm\">Chapter \u{202E}1\t\u{FEFF}\u{E0049}</a></p></body></html>"
-            .as_bytes()
-            .to_vec(),
-    };
-    let entries = toc_page(&[page], "", "toc.htm");
+    let page = "<html><body><p><a href=\"chap01.htm\">Chapter \u{202E}1\t\u{FEFF}\u{E0049}</a></p></body></html>";
+    let entries = toc_page("toc.htm", page.as_bytes());
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].label, "Chapter 1");
 }

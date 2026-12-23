@@ -1729,7 +1729,7 @@ pub fn convert_noting(
     }
     // An OEB package has no NCX: the links of the table-of-contents page that its guide
     // names (a page that need not be in the spine) are the entries.
-    let raw_toc_page = opf.find("guide").and_then(|g| {
+    let guide_toc = opf.find("guide").and_then(|g| {
         g.descendants()
             .into_iter()
             .filter(|e| e.is_local("reference"))
@@ -1738,19 +1738,18 @@ pub fn convert_noting(
                     .is_some_and(|t| t.trim().eq_ignore_ascii_case("toc"))
             })
             .and_then(|r| r.attr("href"))
-            .map(|h| relative(&dir, &full_href(&dir, h)))
+            .and_then(|h| target_of(&full_href(&dir, h)))
     });
     if toc.is_empty()
         && kind == Kind::Oeb
-        && let Some(page) = raw_toc_page
+        && let Some(target) = guide_toc
+        && let page = split_reference(&target, |p| all_paths.contains(p)).0
+        && let Some((item, converted)) = items
+            .iter()
+            .zip(&package_items)
+            .find(|(item, _)| item.full == page)
     {
-        let entries = toc_page(&package_items, &dir, &page)
-            .into_iter()
-            .map(|e| TocEntry {
-                href: format!("{dir}{}", e.href),
-                ..e
-            })
-            .collect();
+        let entries = toc_page(&item.out, &converted.data);
         let mut left = MAX_TOC_ENTRIES;
         toc = fix_entries(entries, &fix_entry, &mut left);
     }
@@ -1780,15 +1779,10 @@ pub fn convert_noting(
     })
 }
 
-/// The links of a table-of-contents page as entries. `href` is relative to the package
-/// folder `dir`.
-fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
-    let (path, _) = href.split_once('#').unwrap_or((href, ""));
-    let Some(item) = items.iter().find(|i| i.href == path) else {
-        return Vec::new();
-    };
-    let page_dir = directory(&item.href).to_owned();
-    let src = decode_text_file(&item.data);
+/// The links of the table-of-contents page `path` of the converted book as entries, with
+/// hrefs as full paths.
+fn toc_page(path: &str, data: &[u8]) -> Vec<TocEntry> {
+    let src = decode_text_file(data);
     let mut out = Vec::new();
     let mut link: Option<(String, String)> = None;
     for token in ryn_formats::Tokenizer::new(&src) {
@@ -1808,14 +1802,13 @@ fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
                     if label.is_empty() || is_external(&h) {
                         continue;
                     }
-                    let full = if let Some(f) = h.strip_prefix('#') {
-                        format!("{}#{f}", item.href)
-                    } else {
-                        full_href(&page_dir, &h)
+                    let href = match h.strip_prefix('#') {
+                        Some(f) => format!("{path}#{}", percent::decode(f)),
+                        None => full_href(path, &h),
                     };
                     out.push(TocEntry {
                         label,
-                        href: percent::decode(&full),
+                        href,
                         children: Vec::new(),
                     });
                 }
@@ -1828,7 +1821,6 @@ fn toc_page(items: &[Item], dir: &str, href: &str) -> Vec<TocEntry> {
             _ => {}
         }
     }
-    let _ = dir;
     out
 }
 
