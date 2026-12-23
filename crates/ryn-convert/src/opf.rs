@@ -1,5 +1,5 @@
 //! A file keeps its path, unless the path is not clean or differs from another one only in case
-//! (`out_path`): a highlight anchor made in one file of the file group is valid in the other.
+//! (`out_path`): an anchor in a chapter that keeps its path is valid in each file of the group.
 
 use ryn_api::conversion::ConversionNote;
 use std::collections::{BTreeMap, HashMap, HashSet};

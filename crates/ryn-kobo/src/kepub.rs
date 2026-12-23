@@ -76,13 +76,21 @@ pub fn capture_at(
         }
     };
     let anchored = library.and_then(|(library, hash)| {
-        let path =
-            chapter_path(library, entry).or_else(|| library.chapter_by_text(kepub_chapter))?;
-        let chapter = library.chapter(path)?;
-        let carried = carry_range(kepub_chapter, chapter, range.clone())?;
-        let exact = chapter.quote(carried, &annotation.text)?;
-        let anchor = make_anchor(path, chapter, exact.clone(), hash);
-        Some((library, path, exact, anchor))
+        let place = |path| {
+            let chapter = library.chapter(path)?;
+            let carried = carry_range(kepub_chapter, chapter, range.clone())?;
+            let exact = chapter.quote(carried, &annotation.text)?;
+            let anchor = make_anchor(path, chapter, exact.clone(), hash);
+            Some((library, path, exact, anchor))
+        };
+        match chapter_path(library, entry) {
+            Some(path) if path == kepub_path => place(path),
+            // The paths of two chapters can differ only in case, so the text decides first.
+            named => library
+                .chapter_by_text(kepub_chapter)
+                .and_then(place)
+                .or_else(|| named.and_then(place)),
+        }
     });
     let (book, path, range) = match &anchored {
         Some((library, path, range, _)) => (*library, *path, range.clone()),

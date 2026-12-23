@@ -176,19 +176,27 @@ fn a_kepub_of_the_epub2_and_one_of_the_epub3_place_each_highlight_at_the_same_te
 fn other_edition() -> Vec<u8> {
     let mut spec = spec();
     spec.chapters[0].insert(2, "A paragraph that only this edition has.".into());
-    let epub = ryn_fixtures::books::epub(&spec);
+    renamed(
+        &ryn_fixtures::books::epub(&spec),
+        &[("text/chapter", "Text/part")],
+    )
+}
+
+fn renamed(epub: &[u8], names: &[(&str, &str)]) -> Vec<u8> {
+    let rename = |text: &str| {
+        names
+            .iter()
+            .fold(text.to_owned(), |text, (from, to)| text.replace(from, to))
+    };
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(epub)).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).unwrap();
-        let name = f.name().replace("text/chapter", "Text/part");
+        let name = rename(f.name());
         let mut data = Vec::new();
         f.read_to_end(&mut data).unwrap();
         if name.ends_with(".opf") || name.ends_with(".ncx") {
-            data = String::from_utf8(data)
-                .unwrap()
-                .replace("text/chapter", "Text/part")
-                .into_bytes();
+            data = rename(&String::from_utf8(data).unwrap()).into_bytes();
         }
         let method = if name == "mimetype" {
             zip::CompressionMethod::Stored
@@ -348,6 +356,79 @@ fn a_mac_highlight_goes_to_an_epub2_kepub_through_the_epub2_file() {
         text_at(&file, "chapter1.xhtml", &rows[0]).as_deref(),
         Some("I will face my fear.")
     );
+}
+
+const TWINS: [(&str, &str); 2] = [
+    ("text/chapter1.xhtml", "text/chap01.htm"),
+    ("text/chapter2.xhtml", "text/CHAP01.HTM"),
+];
+
+const HIDDEN: [(&str, &str); 1] = [("text/chapter2.xhtml", "text/chapter\u{200b}2.xhtml")];
+
+fn library_with_a_renamed_chapter(
+    env: &Env,
+    names: &[(&str, &str)],
+) -> (LibraryId, BookDetail, Vec<u8>) {
+    let epub = ryn_fixtures::books::epub(&spec());
+    let (lib, detail) = library_with(env, &renamed(&epub, names));
+    let paths = |path: &Path| ryn_formats::BookText::open(path).unwrap().spine().to_vec();
+    assert_ne!(
+        paths(&detail.converted_original().unwrap().path),
+        paths(&detail.reading_epub().unwrap().path),
+        "control: the conversion gives a chapter another path"
+    );
+    // `kepubify` gives a clean path too: another tool made this KEPUB and kept the paths.
+    let plain = env.dir.path().join("plain.epub");
+    std::fs::write(&plain, epub).unwrap();
+    let kepub = renamed(&kepub_of(&plain), names);
+    (lib, detail, kepub)
+}
+
+#[test]
+fn a_device_highlight_shows_in_its_chapter_when_the_conversion_renamed_the_chapter() {
+    for names in [&TWINS[..], &HIDDEN[..]] {
+        let env = Env::new();
+        let (lib, detail, kepub) = library_with_a_renamed_chapter(&env, names);
+        let book = detail.row.id;
+        let quotes = [
+            ("text/chapter1.xhtml", "I will face my fear."),
+            ("text/chapter2.xhtml", "The spice must flow."),
+        ];
+        device_with(&env, &kepub, &quotes, &|chapter| {
+            let name = names.iter().find(|(from, _)| *from == chapter);
+            name.map_or(chapter, |(_, to)| to).to_owned()
+        });
+        env.sync(&lib, SyncDirection::FromDevice);
+        let reader = env.core.open_reader(&lib, book).unwrap();
+        let shown = |index: u32| -> Vec<String> {
+            let chapter = env.core.reader_chapter(&lib, book, index).unwrap();
+            chapter.highlights.into_iter().map(|h| h.id).collect()
+        };
+        assert_eq!(shown(0), ["h0"], "{names:?} {:?}", reader.chapters);
+        assert_eq!(shown(1), ["h1"], "{names:?} {:?}", reader.chapters);
+    }
+}
+
+#[test]
+fn a_mac_highlight_goes_to_a_kepub_whose_chapter_the_conversion_renamed() {
+    for names in [&TWINS[..], &HIDDEN[..]] {
+        let env = Env::new();
+        let (lib, detail, kepub) = library_with_a_renamed_chapter(&env, names);
+        mac_highlight(&env, &lib, detail.row.id, 1, "The spice must flow.");
+        device_with(&env, &kepub, &[], &|c| c.to_owned());
+        env.sync(&lib, SyncDirection::ToDevice);
+        let rows = device_rows(&env);
+        assert_eq!(rows.len(), 1, "{names:?} {rows:?}");
+        let file = env
+            .kobo()
+            .join(format!("Books/{AUTHOR} - {TITLE}.kepub.epub"));
+        let chapter = names.last().unwrap().1;
+        assert_eq!(
+            text_at(&file, chapter, &rows[0]).as_deref(),
+            Some("The spice must flow."),
+            "{names:?}"
+        );
+    }
 }
 
 #[test]

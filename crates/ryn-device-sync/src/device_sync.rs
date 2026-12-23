@@ -121,6 +121,29 @@ pub(crate) fn library_file<'d>(
     Ok(detail.reading_epub())
 }
 
+/// The conversion can rename a chapter, and the reader looks for an anchor in the reading EPUB.
+fn anchor_file<'d>(
+    detail: &'d ryn_api::BookDetail,
+    epub: Option<&'d ryn_api::FileInfo>,
+) -> ApiResult<Option<&'d ryn_api::FileInfo>> {
+    let (Some(epub), Some(reading)) = (epub, detail.reading_epub()) else {
+        return Ok(epub);
+    };
+    if epub.path == reading.path {
+        return Ok(Some(epub));
+    }
+    let chapters = |file: &ryn_api::FileInfo| match ryn_formats::Epub::open(&file.path) {
+        Ok(book) => Ok(book.spine_documents()),
+        Err(ryn_formats::FormatError::Io(error)) => {
+            Err(ryn_api::fault::io_error(&file.path, &error))
+        }
+        Err(_) => Ok(Vec::new()),
+    };
+    let kept: HashSet<String> = chapters(reading)?.into_iter().collect();
+    let renamed = chapters(epub)?.iter().any(|path| !kept.contains(path));
+    Ok(Some(if renamed { reading } else { epub }))
+}
+
 use crate::ereader::device_error;
 
 fn kobo_write_error(error: ryn_kobo::KoboError) -> ApiError {
@@ -966,7 +989,8 @@ impl BookPlanner<'_> {
                 })
                 .collect();
             if !wanted.is_empty() {
-                let library_epub = epub.map(|f| (f.path.as_path(), f.content_hash.as_str()));
+                let library_epub =
+                    anchor_file(detail, epub)?.map(|f| (f.path.as_path(), f.content_hash.as_str()));
                 captured = match self.device {
                     // A book file that the disk cannot read stops the plan: a highlight never comes
                     // without its anchor because of a fault.
@@ -1130,7 +1154,7 @@ impl BookPlanner<'_> {
                         continue;
                     }
                     if placer.is_none() {
-                        let opened = match (epub, self.device) {
+                        let opened = match (anchor_file(detail, epub)?, self.device) {
                             (None, _) => Err(text!("core-sync-no-epub").to_owned()),
                             (Some(epub), Ereader::Kobo(kobo)) => {
                                 ryn_kobo::position::Placer::open_with(
