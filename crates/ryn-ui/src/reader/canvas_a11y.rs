@@ -12,7 +12,7 @@ use ryn_view::reader::continuous::{
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
 use ryn_view::reader::links::{PageLink, page_links};
 use ryn_view::reader::structure::{
-    PagePart, PartRole, SpokenFormula, page_language, page_parts, spoken_formulas,
+    CellHeader, PagePart, PartRole, SpokenFormula, page_language, page_parts, spoken_formulas,
 };
 
 use ryn_text::text;
@@ -662,10 +662,10 @@ fn part_a11y(role: &PartRole) -> gpui::A11y {
             column,
             header,
         } => {
-            let role = match (header, row) {
-                (true, 0) => Role::ColumnHeader,
-                (true, _) => Role::RowHeader,
-                (false, _) => Role::Cell,
+            let role = match header {
+                Some(CellHeader::Column) => Role::ColumnHeader,
+                Some(CellHeader::Row) => Role::RowHeader,
+                None => Role::Cell,
             };
             A11y::new(role)
                 .table_cell(*row as usize, Some(*column as usize))

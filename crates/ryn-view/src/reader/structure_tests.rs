@@ -137,18 +137,18 @@ fn a_table_gives_its_rows_and_cells() {
         vec![vec![
             "Table { rows: 2, columns: 2 }",
             "Row { row: 0 }",
-            "Cell { row: 0, column: 0, header: true }",
+            "Cell { row: 0, column: 0, header: Some(Column) }",
             "Day",
             "Close",
-            "Cell { row: 0, column: 1, header: true }",
+            "Cell { row: 0, column: 1, header: Some(Column) }",
             "High",
             "Close",
             "Close",
             "Row { row: 1 }",
-            "Cell { row: 1, column: 0, header: false }",
+            "Cell { row: 1, column: 0, header: None }",
             "Monday",
             "Close",
-            "Cell { row: 1, column: 1, header: false }",
+            "Cell { row: 1, column: 1, header: None }",
             "06:12",
             "Close",
             "Close",
@@ -240,6 +240,109 @@ fn two_pictures_in_a_row_each_give_their_own_description() {
         image_labels(&after_undescribed, 1000.0),
         [["Image None", lighthouse]]
     );
+}
+
+fn table(rows: &[&[(&str, bool)]], style: ryn_api::TableStyle) -> RenderChapter {
+    let mut start = 0;
+    let mut place = |text: &str| {
+        let block = paragraph(text, start);
+        start += text.chars().count() as u32 + 1;
+        vec![block]
+    };
+    chapter(vec![RenderBlock::Table {
+        rows: rows
+            .iter()
+            .map(|row| row.iter().map(|(text, _)| place(text)).collect())
+            .collect(),
+        headers: rows
+            .iter()
+            .map(|row| row.iter().map(|(_, header)| *header).collect())
+            .collect(),
+        style,
+    }])
+}
+
+fn place_of(chapter: &RenderChapter, text: &str) -> (u32, u32, Option<String>) {
+    let offset = chapter
+        .blocks
+        .iter()
+        .flat_map(text_blocks)
+        .find(|block| cell_text(std::slice::from_ref(*block)) == text)
+        .and_then(TextBlock::start)
+        .expect("the text is in a cell");
+    let cell = cell_at(chapter, offset).expect("the offset is in a cell");
+    (cell.row, cell.column, cell.header)
+}
+
+#[test]
+fn the_header_of_a_row_is_not_the_header_of_a_column() {
+    let tides = |corner: (&'static str, bool)| {
+        table(
+            &[
+                &[corner, ("High", true)],
+                &[("Monday", true), ("06:12", false)],
+                &[("Tuesday", true), ("06:58", false)],
+            ],
+            ryn_api::TableStyle::default(),
+        )
+    };
+    let no_corner = tides(("", false));
+    assert_eq!(place_of(&no_corner, "Tuesday"), (2, 0, None));
+    assert_eq!(place_of(&no_corner, "06:58"), (2, 1, Some("High".into())));
+    let corner = tides(("Day", true));
+    assert_eq!(place_of(&corner, "Day"), (0, 0, None));
+    assert_eq!(place_of(&corner, "Tuesday"), (2, 0, Some("Day".into())));
+
+    let facts = table(
+        &[
+            &[("Name", true), ("Ann", false)],
+            &[("Age", true), ("30", false)],
+        ],
+        ryn_api::TableStyle::default(),
+    );
+    assert_eq!(place_of(&facts, "Age"), (1, 0, None));
+    assert_eq!(place_of(&facts, "30"), (1, 1, None));
+
+    let roles = |chapter: &RenderChapter| -> Vec<String> {
+        let page = parts(chapter, 1000.0).remove(0);
+        page.iter()
+            .filter_map(|part| Some(part.split_once("header: ")?.1.to_owned()))
+            .collect()
+    };
+    let [heads_column, heads_row, data] = ["Some(Column) }", "Some(Row) }", "None }"];
+    assert_eq!(roles(&facts), [heads_row, data, heads_row, data]);
+    let totals = table(
+        &[
+            &[("Monday", true), ("1", false)],
+            &[("Tuesday", true), ("2", false)],
+            &[("Total", true), ("3", true)],
+        ],
+        ryn_api::TableStyle::default(),
+    );
+    assert_eq!(roles(&totals)[..4], [heads_row, data, heads_row, data]);
+    let titled_facts = table(
+        &[&[("Facts", true)], &[("Name", true), ("Ann", false)]],
+        ryn_api::TableStyle::default(),
+    );
+    assert_eq!(roles(&titled_facts), [heads_column, heads_row, data]);
+
+    for title_is_header in [false, true] {
+        let titled = table(
+            &[
+                &[("Table 4", title_is_header)],
+                &[("Name", true), ("Score", true)],
+                &[("Ann", true), ("7", false)],
+            ],
+            ryn_api::TableStyle::default(),
+        );
+        assert_eq!(place_of(&titled, "Ann"), (2, 0, Some("Name".into())));
+        assert_eq!(place_of(&titled, "7"), (2, 1, Some("Score".into())));
+        let title = if title_is_header { heads_column } else { data };
+        assert_eq!(
+            roles(&titled),
+            [title, heads_column, heads_column, heads_row, data]
+        );
+    }
 }
 
 #[test]

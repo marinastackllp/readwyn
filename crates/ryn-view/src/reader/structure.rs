@@ -4,6 +4,12 @@ use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 
 use super::layout::{Line, Page};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellHeader {
+    Column,
+    Row,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum PartRole {
     Heading {
@@ -29,7 +35,7 @@ pub enum PartRole {
     Cell {
         row: u32,
         column: u32,
-        header: bool,
+        header: Option<CellHeader>,
     },
     Language(String),
 }
@@ -191,6 +197,40 @@ fn cell_text(cell: &[TextBlock]) -> String {
     text
 }
 
+/// A `th` in the first column is the header of its row, unless the table has no other column.
+fn header_row(rows: &[Vec<Vec<TextBlock>>], headers: &[Vec<bool>]) -> Option<usize> {
+    let first = usize::from(rows.iter().any(|row| row.len() > 1));
+    rows.iter().zip(headers).position(|(cells, flags)| {
+        let mut heads = cells.iter().zip(flags).skip(first);
+        heads.clone().any(|(_, header)| *header)
+            && heads.all(|(cell, header)| *header || cell_text(cell).is_empty())
+    })
+}
+
+fn cell_header(
+    rows: &[Vec<Vec<TextBlock>>],
+    headers: &[Vec<bool>],
+    head: Option<usize>,
+    (row, column): (usize, usize),
+) -> Option<CellHeader> {
+    let flags = headers.get(row)?;
+    if !*flags.get(column)? {
+        return None;
+    }
+    let beside_data = || {
+        rows[row]
+            .iter()
+            .zip(flags)
+            .any(|(cell, header)| !header && !cell_text(cell).is_empty())
+    };
+    let heads_columns = head == Some(row) || (row <= head.unwrap_or(0) && !beside_data());
+    Some(if heads_columns {
+        CellHeader::Column
+    } else {
+        CellHeader::Row
+    })
+}
+
 pub fn cell_at(chapter: &RenderChapter, offset: u32) -> Option<CellPlace> {
     let (table, Some((row, column)), _) = find_block(chapter, 0, offset)? else {
         return None;
@@ -198,13 +238,11 @@ pub fn cell_at(chapter: &RenderChapter, offset: u32) -> Option<CellPlace> {
     let Some(RenderBlock::Table { rows, headers, .. }) = chapter.blocks.get(table) else {
         return None;
     };
-    let header = headers
-        .iter()
-        .enumerate()
-        .filter(|(r, _)| *r != row)
-        .find(|(_, cells)| cells.get(column).copied().unwrap_or(false))
-        .and_then(|(r, _)| rows.get(r)?.get(column))
-        .map(|cell| cell_text(cell.as_slice()))
+    let header = header_row(rows, headers)
+        .filter(|head| *head < row)
+        .filter(|head| headers[*head].get(column).copied().unwrap_or(false))
+        .and_then(|head| rows[head].get(column))
+        .map(|cell| cell_text(cell))
         .filter(|text| !text.is_empty());
     Some(CellPlace {
         table,
@@ -253,6 +291,7 @@ fn holders(
     if let (Some((row, column)), Some(RenderBlock::Table { rows, headers, .. })) =
         (cell, chapter.blocks.get(index))
     {
+        let head = header_row(rows, headers);
         out.push(Holder {
             key: (0, index32, 0, 0),
             role: PartRole::Table {
@@ -269,11 +308,7 @@ fn holders(
             role: PartRole::Cell {
                 row: row as u32,
                 column: column as u32,
-                header: headers
-                    .get(row)
-                    .and_then(|r| r.get(column))
-                    .copied()
-                    .unwrap_or(false),
+                header: cell_header(rows, headers, head, (row, column)),
             },
         });
     }
