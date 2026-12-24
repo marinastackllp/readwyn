@@ -36,14 +36,7 @@ impl ReaderView {
 
     pub fn pick_color(&mut self, color: HighlightColor, cx: &mut Context<Self>) {
         match self.model.marks.pick_color(color) {
-            ColorPicked::Store(edit) => self.store_highlight_saying(
-                edit,
-                Some(text!(
-                    "reader-highlight-colour-saved",
-                    colour = color.label()
-                )),
-                cx,
-            ),
+            ColorPicked::Store(edit) => self.store_color(edit, color, cx),
             ColorPicked::Same => {}
             ColorPicked::NoPopover => {
                 if std::mem::take(&mut self.popovers.selection_open) {
@@ -226,24 +219,30 @@ impl ReaderView {
         }
     }
 
-    fn store_highlight_saying(
-        &mut self,
-        edit: NoteEdit,
-        said: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
+    fn store_color(&mut self, edit: NoteEdit, color: HighlightColor, cx: &mut Context<Self>) {
         let Some(target) = self.model.highlight_target() else {
             return;
         };
-        let chapter = self.chapter_of(&edit.id);
-        self.call(
+        let id = edit.id.clone();
+        let chapter = self.chapter_of(&id);
+        self.call_result(
             cx,
             move |backend| highlights::store_highlight(backend, &target, edit),
-            move |view, (), cx| {
-                if let Some(words) = said {
-                    view.model.say(words);
+            move |view, result, cx| {
+                match result {
+                    Ok(()) => {
+                        view.model.say(text!(
+                            "reader-highlight-colour-saved",
+                            colour = color.label()
+                        ));
+                        view.highlights_changed(chapter, cx);
+                    }
+                    Err(error) => {
+                        view.show_failure(error);
+                        view.model.roll_back_color(&id, color);
+                    }
                 }
-                view.highlights_changed(chapter, cx)
+                true
             },
         );
     }

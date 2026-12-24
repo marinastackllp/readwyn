@@ -204,6 +204,20 @@ impl ReaderModel {
         true
     }
 
+    pub fn roll_back_color(&mut self, id: &str, failed: HighlightColor) {
+        let stored = self
+            .chapter_of_highlight(id)
+            .and_then(|chapter| self.pages.placed_highlight(chapter, id))
+            .map(|h| h.color);
+        if let Some(stored) = stored
+            && let Some(popover) = &mut self.marks.popover
+            && popover.id == id
+            && popover.color == failed
+        {
+            popover.color = stored;
+        }
+    }
+
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
         if !self.pages.chapters.contains_key(&chapter) {
             self.place.awaited_highlight = Some((chapter, id));

@@ -503,6 +503,37 @@ fn a_click_in_the_margin_beside_a_highlight_turns_the_page() {
     assert_eq!(shown(vcx), (2, None));
 }
 
+#[test]
+fn a_failed_change_of_the_colour_can_be_made_again_in_the_same_popover() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let (details, fails) = (backend.details.clone(), backend.update_fails.clone());
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let tea = read_reader(&view, vcx, |r| {
+        r.model.pages.placed_highlight(0, "tea").cloned()
+    })
+    .expect("the highlight");
+    let colour = |vcx: &mut _| {
+        read_reader(&view, vcx, |r| {
+            r.model.marks.popover.as_ref().map(|p| p.color)
+        })
+    };
+    update_reader(&view, vcx, |r, _, cx| r.open_highlight(&tea, cx));
+    *fails.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| {
+        r.pick_color(HighlightColor::Pink, cx);
+        r.pick_color(HighlightColor::Green, cx);
+    });
+    assert_eq!(colour(vcx), Some(HighlightColor::Yellow));
+    *fails.lock().unwrap() = false;
+    update_reader(&view, vcx, |r, _, cx| {
+        r.pick_color(HighlightColor::Green, cx)
+    });
+    assert_eq!(colour(vcx), Some(HighlightColor::Green));
+    let stored = details.lock().unwrap()[0].annotations[0].color;
+    assert_eq!(stored, HighlightColor::Green);
+}
+
 fn placed(note: Option<&str>) -> PlacedHighlight {
     PlacedHighlight {
         id: "h".into(),
