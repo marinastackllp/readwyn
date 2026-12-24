@@ -23,7 +23,9 @@ static COUNTER: LazyLock<Regex> = LazyLock::new(|| regex(r"\(\s*\d+/\d+\)"));
 static NEXTEST_TIME: LazyLock<Regex> = LazyLock::new(|| regex(r"\[\s*\d+(?:\.\d+)?s\]"));
 static TRY: LazyLock<Regex> = LazyLock::new(|| regex(r"\b(TRY|FLAKY) \d+(?:/\d+)?"));
 static NEXTEST_FAULT: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r"^(?:TRY \d+ )?(?:FAIL|SIG[A-Z]+|TIMEOUT|LEAK|LEAK-FAIL|ABORT|FLAKY(?: \d+/\d+)?) \[")
+    regex(
+        r"^(?:TRY \d+ )?(?:FAIL|SIG[A-Z]+|TIMEOUT|LEAK|LEAK-FAIL|ABORT(?: SIG \d+)?|FLAKY(?: \d+/\d+)?) \[",
+    )
 });
 const ROOTS: [&str; 3] = ["crates", "tools", "vendor"];
 static PATH: LazyLock<Regex> =

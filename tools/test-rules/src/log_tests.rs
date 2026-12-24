@@ -148,6 +148,34 @@ error: test run failed
 }
 
 #[test]
+fn failed_tests_reads_each_word_of_nextest_for_a_failure() {
+    for word in [
+        "FAIL",
+        "FAIL + LEAK",
+        "LEAK-FAIL",
+        "XFAIL",
+        "TIMEOUT",
+        "ABORT",
+        "ABORT SIG 34",
+        "SIGSEGV",
+    ] {
+        let log = format!(
+            "        FAIL [   0.100s] ( 4/10) ryn-a::checks t1\n\
+             {word:>12} [   0.231s] ( 5/10) ryn-core books::adds\n"
+        );
+        assert_eq!(
+            failed_tests(&log),
+            ["ryn-a::checks t1", "ryn-core books::adds"],
+            "{word}"
+        );
+    }
+    for word in ["PASS", "LEAK", "SLOW", "TIMEOUT-PASS"] {
+        let log = format!("{word:>12} [   0.231s] ( 5/10) ryn-core books::adds\n");
+        assert!(failed_tests(&log).is_empty(), "{word}");
+    }
+}
+
+#[test]
 fn failed_tests_names_the_binary_of_a_failed_test_of_cargo_test() {
     let log = "\
      Running unittests src/lib.rs (target/debug/deps/ryn_api-0123abcd)
@@ -527,6 +555,27 @@ fn test_output_takes_the_block_of_the_test_under_its_line_of_nextest() {
     assert_eq!(
         out.last().map(String::as_str),
         Some("    assertion `left == right` failed")
+    );
+}
+
+#[test]
+fn test_output_starts_and_ends_at_a_failed_test_that_leaks() {
+    let log = "\
+ FAIL + LEAK [   0.231s] ( 5/10) ryn-core books::adds
+  stdout ───
+    no book
+
+ FAIL + LEAK [   0.100s] ( 6/10) ryn-core books::drops
+  stdout ───
+    other output
+";
+    assert_eq!(
+        test_output(log, "ryn-core books::adds"),
+        [
+            "FAIL + LEAK [   0.231s] ( 5/10) ryn-core books::adds",
+            "  stdout ───",
+            "    no book"
+        ]
     );
 }
 

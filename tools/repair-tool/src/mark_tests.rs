@@ -365,6 +365,7 @@ fn each_result_of_nextest_that_is_a_fault_carries_it_and_its_try_is_noise() {
         "LEAK",
         "LEAK-FAIL",
         "ABORT",
+        "ABORT SIG 34",
         "TRY 2 FAIL",
         "FLAKY 2/3",
     ] {

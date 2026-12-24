@@ -1752,6 +1752,19 @@ fn a_test_step_that_did_not_run_each_test_confirms_no_test() {
 }
 
 #[test]
+fn a_test_that_fails_and_leaks_is_found_again_and_is_not_confirmed() {
+    let output = "        FAIL [   1.000s] (1/9) ryn-core b::fails\n \
+                  FAIL + LEAK [   0.231s] (2/9) ryn-core a::fails\n     \
+                  Summary [   2.000s] 9 tests run: 7 passed, 2 failed, 0 skipped";
+    let (state, found) = landed_after_nextest(output, 100);
+    assert_ne!(state, crate::finding::State::Confirmed);
+    assert!(
+        found.contains(&"gate-ryn-core-a-fails-linux".to_owned()),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn old_data_runs_once_for_each_saved_home_of_the_system() {
     let tree = tempfile::tempdir().expect("temp");
     let ids: Vec<String> = ["gate", "old-data"].map(str::to_owned).to_vec();

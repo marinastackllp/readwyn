@@ -113,7 +113,14 @@ pub fn check_run<'a>(logs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Resu
     Ok(passed)
 }
 
-const NEXTEST_FAILED: [&str; 4] = ["FAIL", "TIMEOUT", "ABORT", "LEAK-FAIL"];
+const NEXTEST_FAILED: [&str; 6] = [
+    "FAIL",
+    "FAIL + LEAK",
+    "LEAK-FAIL",
+    "XFAIL",
+    "TIMEOUT",
+    "ABORT",
+];
 
 pub fn failed_tests(log: &str) -> Vec<String> {
     let mut binary = String::new();
@@ -122,7 +129,7 @@ pub fn failed_tests(log: &str) -> Vec<String> {
         let name = match libtest_line(raw, &mut binary) {
             Some((test, "FAILED")) => Some(format!("{binary} {test}").trim().to_owned()),
             Some(_) => None,
-            None => nextest_failed(raw.trim()),
+            None => nextest_failed(raw),
         };
         if let Some(name) = name
             && !found.contains(&name)
@@ -248,10 +255,13 @@ fn running_binary(rest: &str) -> String {
     }
 }
 
-fn nextest_failed(line: &str) -> Option<String> {
-    let (word, rest) = line.split_once(" [")?;
+pub fn nextest_failed(line: &str) -> Option<String> {
+    let (word, rest) = line.trim().split_once(" [")?;
     let word = word.trim();
-    if !NEXTEST_FAILED.contains(&word) && !word.starts_with("SIG") {
+    if !NEXTEST_FAILED.contains(&word)
+        && !word.starts_with("SIG")
+        && !word.starts_with("ABORT SIG ")
+    {
         return None;
     }
     let (_, rest) = rest.split_once(']')?;
@@ -297,10 +307,11 @@ pub fn test_output(log: &str, test: &str) -> Vec<String> {
 }
 
 fn is_result_line(line: &str) -> bool {
-    line.trim_start().split_once(" [").is_some_and(|(word, _)| {
-        word == "Summary"
-            || (!word.is_empty() && word.chars().all(|c| c.is_ascii_uppercase() || c == '-'))
-    })
+    nextest_failed(line).is_some()
+        || line.trim_start().split_once(" [").is_some_and(|(word, _)| {
+            word == "Summary"
+                || (!word.is_empty() && word.chars().all(|c| c.is_ascii_uppercase() || c == '-'))
+        })
 }
 
 #[cfg(test)]
