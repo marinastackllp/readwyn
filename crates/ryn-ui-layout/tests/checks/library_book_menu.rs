@@ -2034,3 +2034,56 @@ fn a_book_menu_without_its_details_closes() {
         });
     }
 }
+
+fn edited_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<BookId> {
+    settle(vcx);
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        v.edit_open().then_some(v.state.book.selected).flatten()
+    })
+}
+
+#[test]
+fn the_key_of_edit_details_edits_the_one_selected_book() {
+    for right in [false, true] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(8)));
+        let at = tile(vcx, 2).center();
+        if right {
+            assert!(tab_to(vcx, "Book 1", 60), "Tab reaches the books");
+            right_click(vcx, at);
+            press(vcx, "escape");
+            settle(vcx);
+            assert!(tab_to(vcx, "Book 2", 60), "the books: {:?}", focused(vcx));
+        } else {
+            vcx.simulate_click(at, Modifiers::secondary_key());
+            settle(vcx);
+        }
+        press(vcx, "right");
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.desk.cursor_shown, Some(BookId(3)), "right click {right}");
+            assert!(v.selection().contains(BookId(2)), "right click {right}");
+        });
+        press(vcx, &shortcut("cmd-e"));
+        assert_eq!(
+            edited_book(&view, vcx),
+            Some(BookId(2)),
+            "right click {right}"
+        );
+    }
+}
+
+#[test]
+fn the_key_of_edit_details_edits_the_book_of_the_open_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(8)));
+    let at = tile(vcx, 2).center();
+    vcx.simulate_click(at, Modifiers::secondary_key());
+    settle(vcx);
+    press(vcx, "right");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), Some(Menu::More));
+    press(vcx, &shortcut("cmd-e"));
+    assert_eq!(edited_book(&view, vcx), Some(BookId(3)));
+}

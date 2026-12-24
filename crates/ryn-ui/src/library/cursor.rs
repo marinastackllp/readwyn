@@ -114,7 +114,8 @@ impl LibraryWindow {
             self.open_edit(window, cx);
             return;
         }
-        let Some(book) = self.desk.cursor_shown else {
+        let menu = self.open_menu_book();
+        let Some(book) = self.state.edit_key_book(menu, self.desk.cursor_shown) else {
             return;
         };
         if !self.state.is_admin() {

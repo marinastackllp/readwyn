@@ -75,6 +75,14 @@ impl ViewState {
         }
     }
 
+    pub fn edit_key_book(&self, menu: Option<BookId>, cursor: Option<BookId>) -> Option<BookId> {
+        let selected = match self.selected_books()[..] {
+            [book] => Some(book),
+            _ => None,
+        };
+        menu.or(selected).or(cursor)
+    }
+
     pub fn acts_on_book(&self) -> bool {
         let picked = self.book.picked.filter(|b| self.book.selected == Some(*b));
         match self.screen {
