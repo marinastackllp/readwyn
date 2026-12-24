@@ -56,3 +56,4 @@ languages-reader-offer = Idioma deste livro: { $script }. Baixe a fonte desse id
 languages-reader-download = Baixar
 languages-reader-not-now = Agora não
 languages-reader-downloading = Baixando a fonte ({ $script }) · { $progress }
+languages-reader-retry = Tentar novamente

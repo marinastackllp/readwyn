@@ -56,3 +56,4 @@ languages-reader-offer = 이 책은 { $script }(으)로 되어 있습니다. 읽
 languages-reader-download = 다운로드
 languages-reader-not-now = 지금 안 함
 languages-reader-downloading = { $script } 서체 다운로드 중 · { $progress }
+languages-reader-retry = 다시 시도

@@ -56,3 +56,4 @@ languages-reader-offer = This book is in { $script }. Download the { $script } f
 languages-reader-download = Download
 languages-reader-not-now = Not now
 languages-reader-downloading = Downloading the { $script } font · { $progress }
+languages-reader-retry = Retry

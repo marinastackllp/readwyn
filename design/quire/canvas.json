@@ -3829,6 +3829,14 @@
    "title": "Reader · the highlights did not load",
    "page": "reader"
   },
+  "ReaderScriptOfferFailed.dc.html": {
+   "x": 5060,
+   "y": 11960,
+   "w": 1280,
+   "h": 800,
+   "title": "Reader · a book in a script with no font, the download of the font stopped",
+   "page": "reader"
+  },
   "StatsBookMenu.dc.html": {
    "x": 0,
    "y": 3820,

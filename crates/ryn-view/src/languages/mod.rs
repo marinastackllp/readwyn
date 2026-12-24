@@ -171,6 +171,7 @@ pub struct ReaderOffer {
     pub script: Script,
     pub text: String,
     pub progress: Option<f32>,
+    pub failed: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -243,6 +244,13 @@ impl LanguagesState {
         self.font(script)
             .map(|f| &f.download)
             .filter(|d| in_progress(d))
+    }
+
+    fn failed(&self, script: Script) -> Option<String> {
+        match &self.font(script)?.download {
+            DictionaryState::Failed { message } => Some(message.clone()),
+            _ => None,
+        }
     }
 
     pub fn any_download(&self) -> bool {
@@ -400,10 +408,7 @@ impl LanguagesState {
                     FontInUse::Readwyn => text!("languages-font-readwyn").to_owned(),
                     FontInUse::Missing => text!("languages-font-none", system = system),
                 };
-                let failed = self.font(script).and_then(|f| match &f.download {
-                    DictionaryState::Failed { message } => Some(message.clone()),
-                    _ => None,
-                });
+                let failed = self.failed(script);
                 let action = if let Some((share, line)) = self.progress(script) {
                     FontAction::Progress(share, line)
                 } else if let Some(reason) = failed {
@@ -477,10 +482,7 @@ impl LanguagesState {
         let script_words = script_name_in(wanted, script);
         let name = language_name(wanted);
         let size = self.size_of(script);
-        let failed = self.font(script).and_then(|f| match &f.download {
-            DictionaryState::Failed { message } => Some(message.clone()),
-            _ => None,
-        });
+        let failed = self.failed(script);
         let (step, text, main, not_now) = if let Some((share, progress)) = self.progress(script) {
             (
                 OfferStep::Downloading(share),
@@ -563,6 +565,7 @@ impl LanguagesState {
                     progress = progress
                 ),
                 progress: Some(share),
+                failed: None,
             });
         }
         if self.font_in_use(script) != FontInUse::Missing {
@@ -583,6 +586,7 @@ impl LanguagesState {
                 size = self.size_of(script)
             ),
             progress: None,
+            failed: self.failed(script),
         })
     }
 

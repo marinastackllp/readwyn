@@ -443,6 +443,22 @@ fn the_reader_offers_a_font_once_for_a_book_in_a_script_without_one() {
 }
 
 #[test]
+fn the_reader_gives_the_reason_of_a_failed_download_until_not_now() {
+    let mut state = state(&["en-US"], None);
+    let offer = state.reader_offer(Some("ja"), false).unwrap();
+    assert_eq!(offer.failed, None);
+    let reason = "The download stopped: this computer could not reach the server.";
+    state.fonts[1].download = DictionaryState::Failed {
+        message: reason.to_owned(),
+    };
+    let failed = state.reader_offer(Some("ja"), false).unwrap();
+    assert_eq!(failed.failed.as_deref(), Some(reason));
+    assert_eq!(failed.text, offer.text);
+    state.close_reader_offer(Script::Japanese);
+    assert_eq!(state.reader_offer(Some("ja"), false), None);
+}
+
+#[test]
 fn the_script_of_a_book_follows_its_language_tag() {
     assert_eq!(script_of_book("ja"), Some(Script::Japanese));
     assert_eq!(script_of_book("jpn"), Some(Script::Japanese));

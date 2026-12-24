@@ -54,20 +54,26 @@ impl ReaderView {
             .flex_col()
             .gap(px(6.))
             .child(offer.text.clone())
+            .children(offer.failed.as_ref().map(|reason| {
+                ui::sm(t)
+                    .debug_selector(|| "reader-script-offer-failed".into())
+                    .text_color(color(t.colors.negative))
+                    .child(reason.clone())
+            }))
             .children(
                 offer
                     .progress
                     .map(|share| ui::meter(t, share * 100., 4., offer.text.clone())),
             );
+        let spoken = ryn_text::join_sentences(
+            std::iter::once(offer.text.as_str()).chain(offer.failed.as_deref()),
+        );
         let mut panel = div()
             .id("reader-script-offer")
             .debug_selector(|| "reader-script-offer".into())
             .key_context(super::BAR_CONTEXT)
             .occlude()
-            .a11y(
-                gpui::A11y::labeled(gpui::Role::Dialog, offer.text.clone())
-                    .live(gpui::Live::Polite),
-            )
+            .a11y(gpui::A11y::labeled(gpui::Role::Dialog, spoken).live(gpui::Live::Polite))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -96,7 +102,11 @@ impl ReaderView {
                 )
                 .child(
                     ui::button("script-offer-download", ui::Kind::Primary)
-                        .label(ryn_text::text!("languages-reader-download"))
+                        .label(if offer.failed.is_some() {
+                            ryn_text::text!("languages-reader-retry")
+                        } else {
+                            ryn_text::text!("languages-reader-download")
+                        })
                         .build(t)
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.call(

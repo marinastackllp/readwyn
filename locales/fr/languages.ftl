@@ -56,3 +56,4 @@ languages-reader-offer = Langue de ce livre : { $script }. Téléchargez la pol
 languages-reader-download = Télécharger
 languages-reader-not-now = Pas maintenant
 languages-reader-downloading = { $script } : téléchargement de la police · { $progress }
+languages-reader-retry = Réessayer

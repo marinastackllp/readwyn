@@ -56,3 +56,4 @@ languages-reader-offer = この本は{ $script }で書かれています。読�
 languages-reader-download = ダウンロード
 languages-reader-not-now = 今はしない
 languages-reader-downloading = { $script }フォントをダウンロード中 · { $progress }
+languages-reader-retry = 再試行

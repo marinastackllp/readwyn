@@ -56,3 +56,4 @@ languages-reader-offer = 这本书使用{ $script }。下载{ $script }字体（
 languages-reader-download = 下载
 languages-reader-not-now = 暂不
 languages-reader-downloading = 正在下载{ $script }字体 · { $progress }
+languages-reader-retry = 重试

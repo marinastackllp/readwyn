@@ -56,3 +56,4 @@ languages-reader-offer = Język tej książki: { $script }. Pobierz czcionkę dl
 languages-reader-download = Pobierz
 languages-reader-not-now = Nie teraz
 languages-reader-downloading = Pobieranie czcionki (język { $script }) · { $progress }
+languages-reader-retry = Spróbuj ponownie

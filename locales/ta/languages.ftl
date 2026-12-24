@@ -56,3 +56,4 @@ languages-reader-offer = இந்தப் புத்தகம் { $script }
 languages-reader-download = பதிவிறக்கு
 languages-reader-not-now = இப்போது வேண்டாம்
 languages-reader-downloading = { $script } எழுத்துருவைப் பதிவிறக்குகிறது · { $progress }
+languages-reader-retry = மீண்டும் முயல்

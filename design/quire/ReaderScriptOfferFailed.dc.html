@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader · a book in a script with no font, the download of the font stopped</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="quire.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
+<style>
+body{margin:0}
+/* The player bar floats over the foot of the pages: it covers the page number, not the text. */
+.plr-at{position:absolute;left:0;right:0;bottom:70px;display:flex;justify-content:center;align-items:flex-end;padding:0 72px;z-index:4}
+.plr{display:flex;align-items:center;gap:4px;padding:6px 14px 6px 8px;border-radius:14px;background:var(--panel);box-shadow:var(--sh-pop);position:relative}
+.plr .pp{width:36px;height:36px;border-radius:50%;padding:0}
+.plr .left{font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:4px}
+/* A book in a script with no font: each letter draws as an empty box. */
+.tofu{color:var(--reader-ink-2);letter-spacing:.08em;word-break:break-all;font-family:Geist,sans-serif}
+.offer{padding:8px 8px 8px 10px;gap:12px;max-width:760px}
+.offer .tx{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;padding-right:8px}
+.offer .oi{width:32px;height:32px;border-radius:50%;background:var(--accent-wash);color:var(--accent-ink);display:grid;place-items:center;flex:none;align-self:center}
+</style>
+</helmet>
+<div class="rd-win dark">
+  <div class="rtb">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <a class="btn btn-plain" href="Book.dc.html" title="Back to the book"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg><span class="tofu" lang="ja">▯▯▯▯▯▯▯</span></a>
+    <div class="ttl"><span class="sm muted"><span class="tofu" lang="ja">▯▯▯</span></span></div>
+    <span class="grow"></span>
+    <a class="btn btn-plain" href="ReaderContents.dc.html"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg>Contents</a>
+    <a class="btn btn-plain" href="ReaderFind.dc.html" title="Find in this book ⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/></svg>Find</a>
+    <a class="btn btn-plain" href="ReaderTextSimple.dc.html" title="Text and layout"><span class="serif" style="font-size: 15px; color: var(--icon);">Aa</span>Text</a>
+    <a class="btn btn-plain" href="Reader.dc.html" title="Listen · select a word to start there"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg>Listen</a>
+    <button class="btn btn-plain btn-ic" aria-label="Add bookmark" title="Add bookmark · ⌘D"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h7v11L8 10.6l-3.5 2.9z"/></svg></button>
+    <button class="btn btn-plain btn-ic" aria-label="Full screen" title="Full screen · ⌃⌘F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+  </div>
+
+  <div class="spread">
+    <button class="turn" style="left: -56px;" aria-label="Previous page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+    <button class="turn" style="right: -56px;" aria-label="Next page"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+    <section class="page" aria-label="Page 12">
+      <div class="run tofu" lang="ja">▯▯▯▯▯▯▯</div>
+      <div class="prose">
+        <p class="carry tofu" lang="ja">▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯</p>
+        <p class="tofu" lang="ja">▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯</p>
+      </div>
+    </section>
+    <section class="page" aria-label="Page 13">
+      <div class="run tofu" lang="ja">▯▯▯</div>
+      <div class="prose">
+        <p class="carry tofu" lang="ja">▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯</p>
+        <p class="tofu" lang="ja">▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="plr-at">
+    <div class="plr offer" role="dialog" aria-label="Font">
+      <span class="oi"><span class="serif" style="font-size: 15px; font-weight: 500;">Aa</span></span>
+      <div class="tx"><span>This book is in Japanese. Download the Japanese font (23.2 MB) to read it.</span><span class="sm neg">The download stopped: this computer could not reach the server.</span></div>
+      <a class="btn btn-plain" href="ReaderScriptOfferFailed.dc.html">Not now</a>
+      <a class="btn btn-primary" href="ReaderScriptOfferFailed.dc.html">Retry</a>
+    </div>
+  </div>
+
+  <div class="rfoot">
+    <div class="track" role="slider" aria-label="Position in book" aria-valuenow="4" aria-valuemin="0" aria-valuemax="100">
+      <span class="tick" style="left: 6%;"></span><span class="tick" style="left: 14%;"></span><span class="tick" style="left: 27%;"></span><span class="tick" style="left: 39%;"></span><span class="tick" style="left: 52%;"></span><span class="tick" style="left: 64%;"></span><span class="tick" style="left: 77%;"></span><span class="tick" style="left: 90%;"></span>
+      <i style="width: 4%;"></i><span class="thumb" style="left: 4%;"></span>
+    </div>
+    <div class="ln"><button class="btn btn-sm btn-plain" style="margin-left: -10px; color: var(--ink-2); font-weight: 400;" aria-haspopup="dialog" title="Go to page… ⌥⌘G · Pages at this text size">p. 12 of 340<svg class="chev" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span class="grow"></span><span style="color: var(--ink); font-weight: 500;">4%</span><span class="grow"></span><span>12 pages left in chapter</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

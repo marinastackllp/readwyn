@@ -56,3 +56,4 @@ languages-reader-offer = Taal van dit boek: { $script }. Download het lettertype
 languages-reader-download = Download
 languages-reader-not-now = Niet nu
 languages-reader-downloading = Lettertype ({ $script }) wordt gedownload · { $progress }
+languages-reader-retry = Probeer opnieuw

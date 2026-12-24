@@ -1,7 +1,7 @@
 ## The languages of the app and the fonts of their scripts: Settings › Language
 ## (SettingsLanguage*.dc.html, LinuxSettingsLanguage*.dc.html, WindowsSettingsLanguage*.dc.html),
 ## the offer of a language at the top of the library (LibraryLanguageOffer*.dc.html), and the
-## offer of a font in the reader (ReaderScriptOffer.dc.html).
+## offer of a font in the reader (ReaderScriptOffer*.dc.html).
 
 ### The name of each language of the app, in its own language and script. Settings lists
 ### the languages by these names, in every language of the app. A translation leaves them
@@ -113,3 +113,4 @@ languages-reader-offer = This book is in { $script }. Download the { $script } f
 languages-reader-download = Download
 languages-reader-not-now = Not now
 languages-reader-downloading = Downloading the { $script } font · { $progress }
+languages-reader-retry = Retry

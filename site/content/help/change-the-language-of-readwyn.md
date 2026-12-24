@@ -34,7 +34,7 @@ If you remove the font that the language of Readwyn needs, and your computer has
 
 If your system is in one of these languages and your computer has no font for it, Readwyn opens in English. The top of the library then offers the font, in your language, with "Download" and "Not now". After the download, click "Restart in" with the name of your language. "Not now" hides the offer for good; the tab "Language" still has the download.
 
-If your computer has no font for a script, a book in that script shows the offer of its font once in the reader too.
+If your computer has no font for a script, a book in that script shows the offer of its font once in the reader too. If the download fails, the offer gives the reason, and "Retry" tries again.
 
 ## What follows the language
 
