@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -553,7 +553,34 @@ enum Token {
     Drop,
 }
 
+/// Each line of a word that is wider than the line measures the rest of its fragment again, so the
+/// fragments of a very long word stay short.
+const FRAGMENT_CHARS: usize = 1_000;
+
 fn run_fragments(text: &str, start: u32, size: f32, small_caps: bool) -> Vec<(String, u32, f32)> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let runs = same_size_runs(text, start, size, small_caps);
+    if text.len() <= FRAGMENT_CHARS {
+        return runs;
+    }
+    let mut out = Vec::new();
+    for (text, start, size) in runs {
+        let (mut piece, mut chars, mut at) = (String::new(), 0, start);
+        for letter in text.graphemes(true) {
+            let count = letter.chars().count();
+            if chars > 0 && chars + count > FRAGMENT_CHARS {
+                out.push((std::mem::take(&mut piece), at, size));
+                at += std::mem::take(&mut chars) as u32;
+            }
+            piece.push_str(letter);
+            chars += count;
+        }
+        out.push((piece, at, size));
+    }
+    out
+}
+
+fn same_size_runs(text: &str, start: u32, size: f32, small_caps: bool) -> Vec<(String, u32, f32)> {
     if !small_caps {
         return vec![(text.to_owned(), start, size)];
     }
@@ -1064,18 +1091,24 @@ fn tokens(
     tokens
 }
 
-fn split_fragment(fragment: &Fragment, at: usize, measure: &dyn Measure) -> (Fragment, Fragment) {
-    let head: String = fragment.text.chars().take(at).collect();
-    let tail: String = fragment.text.chars().skip(at).collect();
-    let mut first = fragment.clone();
-    first.width = measure.width(&head, first.font, first.size);
-    first.text = head;
-    let mut second = fragment.clone();
-    second.ruby = None;
-    second.start = fragment.start + at as u32;
-    second.width = measure.width(&tail, second.font, second.size);
-    second.text = tail;
-    (first, second)
+fn fragment_head(fragment: &Fragment, at: usize, measure: &dyn Measure) -> Fragment {
+    let text: String = fragment.text.chars().take(at).collect();
+    Fragment {
+        width: measure.width(&text, fragment.font, fragment.size),
+        text,
+        ..fragment.clone()
+    }
+}
+
+fn fragment_tail(fragment: &Fragment, at: usize, measure: &dyn Measure) -> Fragment {
+    let text: String = fragment.text.chars().skip(at).collect();
+    Fragment {
+        width: measure.width(&text, fragment.font, fragment.size),
+        text,
+        start: fragment.start + at as u32,
+        ruby: None,
+        ..fragment.clone()
+    }
 }
 
 pub fn hyphenates(language: Option<&str>) -> bool {
@@ -1115,8 +1148,11 @@ fn word_breaks(word: &[char], hyphenate: bool) -> Vec<(usize, bool)> {
         let letters: String = word[first..=last].iter().collect();
         let lower = letters.to_lowercase();
         if lower.chars().count() == letters.chars().count() {
+            let (mut at, mut seen) = (first, 0);
             for byte in english().hyphenate(&lower).breaks {
-                breaks.push((first + lower[..byte].chars().count(), true));
+                at += lower[seen..byte].chars().count();
+                seen = byte;
+                breaks.push((at, true));
             }
         }
     }
@@ -1147,37 +1183,69 @@ fn is_plain_word(word: &[char]) -> bool {
         .all(|c| c.is_alphabetic() || matches!(c, '\'' | '\u{2019}' | '-' | '\u{2010}'))
 }
 
-fn split_word(
-    fragments: &[Fragment],
+/// `None` if the head is wider than `room`.
+fn word_head(
+    fragments: &VecDeque<Fragment>,
     at: usize,
-    measure: &dyn Measure,
-) -> (Vec<Fragment>, Vec<Fragment>) {
-    let (mut head, mut tail) = (Vec::new(), Vec::new());
-    let mut seen = 0;
-    for fragment in fragments {
-        let chars = fragment.chars() as usize;
-        if seen + chars <= at {
-            head.push(fragment.clone());
-        } else if seen >= at {
-            tail.push(fragment.clone());
-        } else {
-            let (first, second) = split_fragment(fragment, at - seen, measure);
-            head.push(first);
-            tail.push(second);
-        }
-        seen += chars;
-    }
-    (head, tail)
-}
-
-fn hyphenate_word(
-    fragments: &[Fragment],
-    breaks: &[(usize, bool)],
     room: f32,
     measure: &dyn Measure,
-) -> Option<(Vec<Fragment>, Vec<Fragment>, Option<Fragment>)> {
-    breaks.iter().rev().copied().find_map(|(at, needs_hyphen)| {
-        let (head, tail) = split_word(fragments, at, measure);
+) -> Option<Vec<Fragment>> {
+    let mut head = Vec::new();
+    let (mut left, mut width) = (at, 0.0);
+    for fragment in fragments {
+        let chars = fragment.chars() as usize;
+        let whole = chars <= left;
+        let part = if whole {
+            fragment.clone()
+        } else if left > 0 {
+            fragment_head(fragment, left, measure)
+        } else {
+            break;
+        };
+        width += part.width;
+        if width > room {
+            return None;
+        }
+        head.push(part);
+        if !whole {
+            break;
+        }
+        left -= chars;
+    }
+    Some(head)
+}
+
+fn drop_word_head(fragments: &mut VecDeque<Fragment>, at: usize, measure: &dyn Measure) {
+    let mut left = at;
+    while let Some(fragment) = fragments.pop_front() {
+        let chars = fragment.chars() as usize;
+        if chars <= left {
+            left -= chars;
+            continue;
+        }
+        fragments.push_front(if left > 0 {
+            fragment_tail(&fragment, left, measure)
+        } else {
+            fragment
+        });
+        break;
+    }
+}
+
+/// Takes the head from `fragments`. `breaks` counts from the start of the word, of which the lines
+/// before hold `consumed` characters.
+fn hyphenate_word(
+    fragments: &mut VecDeque<Fragment>,
+    breaks: &[(usize, bool)],
+    consumed: usize,
+    room: f32,
+    measure: &dyn Measure,
+) -> Option<(Vec<Fragment>, Option<Fragment>)> {
+    let rest = &breaks[breaks.partition_point(|(at, _)| *at <= consumed)..];
+    // From the shortest head: most heads of a very long word are far wider than the line.
+    let heads = rest.iter().map_while(|&(at, needs_hyphen)| {
+        let at = at - consumed;
+        let head = word_head(fragments, at, room, measure)?;
         let last = head.last()?;
         let hyphen = needs_hyphen.then(|| {
             let width = measure.width("-", last.font, last.size);
@@ -1192,8 +1260,11 @@ fn hyphenate_word(
         });
         let width: f32 =
             head.iter().map(|f| f.width).sum::<f32>() + hyphen.as_ref().map_or(0.0, |h| h.width);
-        (width <= room).then_some((head, tail, hyphen))
-    })
+        (width <= room).then_some((at, head, hyphen))
+    });
+    let (at, head, hyphen) = heads.last()?;
+    drop_word_head(fragments, at, measure);
+    Some((head, hyphen))
 }
 
 struct LineBuild {
@@ -1319,7 +1390,8 @@ fn layout_lines(
                 line.x = x;
                 pending_space = 0.0;
             }
-            Token::Word(mut fragments) => {
+            Token::Word(fragments) => {
+                let mut fragments = VecDeque::from(fragments);
                 let word_width: f32 = fragments.iter().map(|f| f.width).sum();
                 let hyphenate = config.hyphenate
                     && !fragments
@@ -1327,25 +1399,18 @@ fn layout_lines(
                         .any(|f| unhyphenated.iter().any(|run| run.contains(&f.start)));
                 let mut breaks: Option<Vec<(usize, bool)>> = None;
                 let mut consumed = 0;
-                let mut breaks_of_rest =
-                    |fragments: &[Fragment], consumed: usize| -> Vec<(usize, bool)> {
-                        let all = breaks.get_or_insert_with(|| {
-                            if fragments.iter().any(|f| f.math.is_some()) {
-                                return Vec::new();
-                            }
-                            let word: Vec<char> =
-                                fragments.iter().flat_map(|f| f.text.chars()).collect();
-                            word_breaks(&word, hyphenate)
-                        });
-                        all.iter()
-                            .filter(|(at, _)| *at > consumed)
-                            .map(|&(at, hyphen)| (at - consumed, hyphen))
-                            .collect()
-                    };
+                let breaks_of = |fragments: &VecDeque<Fragment>| -> Vec<(usize, bool)> {
+                    if fragments.iter().any(|f| f.math.is_some()) {
+                        return Vec::new();
+                    }
+                    let word: Vec<char> = fragments.iter().flat_map(|f| f.text.chars()).collect();
+                    word_breaks(&word, hyphenate)
+                };
                 if !line.fragments.is_empty() && line.x + pending_space + word_width > fits {
                     let room = available - line.x - pending_space;
-                    if let Some((head, tail, hyphen)) =
-                        hyphenate_word(&fragments, &breaks_of_rest(&fragments, 0), room, measure)
+                    let breaks = breaks.get_or_insert_with(|| breaks_of(&fragments));
+                    if let Some((head, hyphen)) =
+                        hyphenate_word(&mut fragments, breaks, 0, room, measure)
                     {
                         consumed = head.iter().map(|f| f.chars() as usize).sum();
                         line.x += pending_space;
@@ -1360,7 +1425,6 @@ fn layout_lines(
                             line.hyphen = Some(hyphen);
                         }
                         line.words += 1;
-                        fragments = tail;
                     }
                     finish(&mut line, &mut lines, true);
                 } else {
@@ -1369,9 +1433,9 @@ fn layout_lines(
                 pending_space = 0.0;
                 while hyphenate && line.x + fragments.iter().map(|f| f.width).sum::<f32>() > fits {
                     let room = available - line.x;
-                    let rest = breaks_of_rest(&fragments, consumed);
-                    let Some((head, tail, hyphen)) =
-                        hyphenate_word(&fragments, &rest, room, measure)
+                    let breaks = breaks.get_or_insert_with(|| breaks_of(&fragments));
+                    let Some((head, hyphen)) =
+                        hyphenate_word(&mut fragments, breaks, consumed, room, measure)
                     else {
                         break;
                     };
@@ -1387,7 +1451,6 @@ fn layout_lines(
                         line.x += hyphen.width;
                         line.hyphen = Some(hyphen);
                     }
-                    fragments = tail;
                     finish(&mut line, &mut lines, false);
                 }
                 let word = line.words;
@@ -1395,8 +1458,7 @@ fn layout_lines(
                     let chars: Vec<char> = fragments.iter().flat_map(|f| f.text.chars()).collect();
                     is_plain_word(&chars)
                 };
-                while let Some(mut fragment) = (!fragments.is_empty()).then(|| fragments.remove(0))
-                {
+                while let Some(mut fragment) = fragments.pop_front() {
                     let mut split_hyphen = None;
                     let mut split = false;
                     if fragment.math.is_some()
@@ -1404,7 +1466,7 @@ fn layout_lines(
                         && !line.fragments.is_empty()
                     {
                         finish(&mut line, &mut lines, false);
-                        fragments.insert(0, fragment);
+                        fragments.push_front(fragment);
                         continue;
                     }
                     if let Some(drawing) = &fragment.math
@@ -1459,15 +1521,16 @@ fn layout_lines(
                             if let Some((last, _)) = line.fragments.last() {
                                 line.x = last.x + last.width;
                             }
-                            fragments.insert(0, fragment);
+                            fragments.push_front(fragment);
                             for moved in moved.into_iter().rev() {
-                                fragments.insert(0, moved);
+                                fragments.push_front(moved);
                             }
                             finish(&mut line, &mut lines, false);
                             continue;
                         }
                         if at > 0 {
-                            let (head, tail) = split_fragment(&fragment, at, measure);
+                            let head = fragment_head(&fragment, at, measure);
+                            let tail = fragment_tail(&fragment, at, measure);
                             if let Some(width) = hyphen_width {
                                 split_hyphen = Some(Fragment {
                                     text: "-".into(),
@@ -1479,11 +1542,11 @@ fn layout_lines(
                                 });
                             }
                             fragment = head;
-                            fragments.insert(0, tail);
+                            fragments.push_front(tail);
                             split = true;
                         } else if !line.fragments.is_empty() {
                             finish(&mut line, &mut lines, false);
-                            fragments.insert(0, fragment);
+                            fragments.push_front(fragment);
                             continue;
                         }
                     }
@@ -3363,3 +3426,7 @@ mod book_styles_tests;
 #[cfg(test)]
 #[path = "layout_float_tests.rs"]
 mod float_tests;
+
+#[cfg(test)]
+#[path = "layout_long_word_tests.rs"]
+mod long_word_tests;
