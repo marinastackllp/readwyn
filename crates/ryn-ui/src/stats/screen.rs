@@ -272,7 +272,11 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         if let Some(library) = self.state.stats_book_library(library) {
+            // The books that are kept offline are of the library before, until its list comes.
             self.select_library(library, cx);
+        } else if self.state.book_away(book) {
+            self.book_not_available(book, cx);
+            return;
         }
         self.open_book_menu_in_place(book, crate::book::screen::InPlace::Stats(tile), cx);
     }

@@ -1965,3 +1965,72 @@ fn the_menu_key_of_a_guest_leaves_no_unseen_menu_on_the_page_or_the_search() {
     settle(vcx);
     assert_eq!(menu_of(&view, vcx), None, "the page");
 }
+
+fn unreachable(mut books: Fake) -> Fake {
+    books.connection = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state: LinkState::Unreachable,
+        level: Some(Level::Admin),
+        ..Connection::this_mac("Sid's iMac")
+    };
+    books
+}
+
+#[test]
+fn the_menu_key_names_a_book_that_is_not_available_offline() {
+    for screen in [Screen::Library, Screen::Stats] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, unreachable(two_readable_books()));
+        update(&view, vcx, |v, _, cx| v.go(screen, cx));
+        settle(vcx);
+        assert!(
+            move_to(vcx, "tab", 80, |role, n| role == Role::Button
+                && n.starts_with("Middlemarch")),
+            "{screen:?}: Tab reaches Middlemarch: {:?}",
+            focused(vcx)
+        );
+        press(vcx, "shift-f10");
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.desk.menu, None, "{screen:?}");
+            assert_eq!(
+                v.state.notices.message.as_deref(),
+                Some("Middlemarch is not available offline. It opens when its library is back."),
+                "{screen:?}"
+            );
+        });
+    }
+}
+
+#[test]
+fn a_book_menu_without_its_details_closes() {
+    for (key, removed) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut cx = TestAppContext::single();
+        let books = two_readable_books();
+        let (fails, details) = (books.book_fails.clone(), books.details.clone());
+        let (view, vcx) = open_with(&mut cx, books);
+        if removed {
+            details.lock().unwrap().clear();
+        } else {
+            *fails.lock().unwrap() = true;
+        }
+        if key {
+            assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+            press(vcx, "shift-f10");
+        } else {
+            let at = tile(vcx, 2).center();
+            right_click(vcx, at);
+        }
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(
+                v.state.notices.message.as_deref(),
+                (!removed).then_some("The other computer is offline."),
+                "key {key}, removed {removed}"
+            );
+            assert_eq!(v.desk.menu, None, "key {key}, removed {removed}");
+        });
+    }
+}
