@@ -573,6 +573,12 @@ impl Offline {
             .as_ref()
             .filter(|o| o.library == *library && o.book == book)
             .ok_or_else(|| ApiError::not_found(text!("client-book-not-open")))?;
+        if index as usize >= open.doc.chapters().len() {
+            return Err(ApiError::not_found(format!(
+                // Not UI text: an error for developers: the reader asks only for a chapter of the book.
+                "the book has no chapter {index}"
+            )));
+        }
         let mut chapter = open
             .doc
             .chapter(index as usize)

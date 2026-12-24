@@ -2857,6 +2857,80 @@ fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
 }
 
 #[test]
+fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy() {
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 2400])
+        }
+    }
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Here").unwrap().id;
+    let file = epub(&a.paths.home, "One Chapter");
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let folder = b.paths.voices_folder().join("natural");
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
+    std::fs::write(folder.join("ready"), stamp).unwrap();
+    b.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(|_, _| Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)),
+    );
+    let address = a.address();
+    a.server.release();
+
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let request = ryn_api::ListenRequest {
+        source: ryn_api::ListenSource::Book {
+            library: library.clone(),
+            book,
+        },
+        from: ReadingPosition {
+            chapter: reader.chapters.last().unwrap().clone(),
+            offset: 0,
+        },
+        chapters: reader.chapters,
+        word: false,
+        language: Some("eng".into()),
+    };
+    let started = b.client.listen(&request).unwrap();
+    assert!(
+        matches!(started, ryn_api::ListenStart::Started(_)),
+        "{started:?}"
+    );
+    let start = std::time::Instant::now();
+    let status = loop {
+        let status = b.client.listen_state().unwrap().status;
+        let runs = matches!(
+            status,
+            ryn_api::ListenStatus::Preparing | ryn_api::ListenStatus::Playing
+        );
+        if !runs || start.elapsed().as_secs() >= 60 {
+            break status;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert_eq!(status, ryn_api::ListenStatus::Ended);
+
+    let _again = restart(&a, &address);
+    b.client.create_audiobook(&library, book).unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        match b.client.audiobook(&library, book).unwrap() {
+            AudiobookState::Ready { .. } => break,
+            AudiobookState::Failed { message, .. } => panic!("{message}"),
+            state => assert!(start.elapsed().as_secs() < 60, "{state:?}"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[test]
 fn a_looked_up_term_waits_only_once_for_a_mac_that_does_not_answer() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
