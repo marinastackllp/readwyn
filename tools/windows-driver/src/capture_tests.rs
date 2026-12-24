@@ -83,6 +83,19 @@ fn the_language_of_the_captures_comes_before_the_folder() {
 }
 
 #[test]
+fn a_capture_refuses_each_word_that_it_does_not_use() {
+    let args = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+    for wrong in [
+        &["out", "--language", "ta"][..],
+        &["out", "--language=ta"],
+        &["out", "other"],
+        &["--lang=ta"],
+    ] {
+        assert!(arguments(&args(wrong)).is_err(), "{wrong:?}");
+    }
+}
+
+#[test]
 fn the_language_goes_to_the_capture_binary() {
     assert_eq!(
         env_prefix(&[(LANGUAGE_VARIABLE, "ta")]),

@@ -33,6 +33,26 @@ fn a_language_without_a_value_fails() {
 }
 
 #[test]
+fn a_capture_refuses_each_word_that_it_does_not_use() {
+    let read = |list: &[&str]| capture_options(&args(list));
+    let ta = || Some("ta".to_owned());
+    let out = || Some(PathBuf::from("out"));
+    assert_eq!(read(&[]), Ok((None, None)));
+    assert_eq!(read(&["out"]), Ok((None, out())));
+    assert_eq!(read(&["--language", "ta"]), Ok((ta(), None)));
+    assert_eq!(read(&["--language=ta", "out"]), Ok((ta(), out())));
+    for wrong in [
+        &["out", "--language", "ta"][..],
+        &["out", "--language=ta"],
+        &["out", "other"],
+        &["--lang=ta"],
+        &["--wait", "out"],
+    ] {
+        assert!(read(wrong).is_err(), "{wrong:?}");
+    }
+}
+
+#[test]
 fn the_guest_scripts_have_no_rm_and_fill_each_placeholder() {
     for script in [SETUP_VM, SETUP_BUILD] {
         assert!(!script.contains("rm "), "a script deletes a file");

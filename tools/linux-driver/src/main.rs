@@ -146,6 +146,21 @@ pub fn options(args: &[String]) -> Result<Options> {
     Ok(out)
 }
 
+const CAPTURE_USAGE: &str = "usage: readwyn-linux box capture [--language L] [OUT]";
+
+fn capture_options(args: &[String]) -> Result<(Option<String>, Option<PathBuf>)> {
+    let opts = options(args)?;
+    let out = match opts.rest.as_slice() {
+        [] => None,
+        [out] if !out.starts_with('-') => Some(PathBuf::from(out)),
+        _ => return Err(CAPTURE_USAGE.into()),
+    };
+    if opts.wait {
+        return Err(CAPTURE_USAGE.into());
+    }
+    Ok((opts.language, out))
+}
+
 pub const WORK_POOL: &str = "readwyn-linux";
 pub const DESKTOP_POOL: &str = "readwyn-linux-desktop";
 
@@ -262,12 +277,9 @@ fn run(args: &[String]) -> Result<i32> {
             incus.sh(vm, None, &rest.join(" "))
         }
         "capture" => {
-            let opts = options(rest)?;
-            let locale = opts.language.as_deref().map(Locale::parse).transpose()?;
-            let out = opts.rest.first().map_or_else(
-                || config.repo.join("target/linux-box-captures"),
-                PathBuf::from,
-            );
+            let (language, out) = capture_options(rest)?;
+            let locale = language.as_deref().map(Locale::parse).transpose()?;
+            let out = out.unwrap_or_else(|| config.repo.join("target/linux-box-captures"));
             capture::capture(&incus, &config, locale.as_ref(), &out)
         }
         "fonts" => {
