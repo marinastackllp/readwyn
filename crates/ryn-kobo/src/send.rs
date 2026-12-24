@@ -19,7 +19,7 @@ use crate::layout::Layout;
 use crate::schema::Schema;
 use crate::stops::{self, Step};
 use crate::write::{Deadline, DeviceWrite, pages_check};
-use crate::{KoboDevice, KoboError, io_error};
+use crate::{KoboDevice, KoboError, read_error, write_error};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DetailsChange {
@@ -201,7 +201,8 @@ fn entries<R: Read + std::io::Seek>(reader: R) -> std::io::Result<Option<Entries
     fn fault(error: zip::result::ZipError) -> std::io::Result<()> {
         match error {
             zip::result::ZipError::Io(error)
-                if ryn_api::fault::Fault::of_device_io(&error).is_some() =>
+                if ryn_api::fault::Fault::of_device_io(&error, ryn_api::fault::Access::Read)
+                    .is_some() =>
             {
                 Err(error)
             }
@@ -248,11 +249,11 @@ fn only_package_differs(old: &Path, new: &[u8]) -> Result<bool, KoboError> {
     let package = book.package_path().to_owned();
     drop(book);
     let path = old;
-    let file = ryn_device::files::open_device_file(path).map_err(io_error(path))?;
-    let Some(old) = entries(file).map_err(io_error(path))? else {
+    let file = ryn_device::files::open_device_file(path).map_err(read_error(path))?;
+    let Some(old) = entries(file).map_err(read_error(path))? else {
         return Ok(false);
     };
-    let Some(new) = entries(Cursor::new(new)).map_err(io_error(path))? else {
+    let Some(new) = entries(Cursor::new(new)).map_err(read_error(path))? else {
         return Ok(false);
     };
     Ok(old.len() == new.len()
@@ -269,7 +270,7 @@ fn is_file_at(target: &Path) -> Result<bool, KoboError> {
     match fs::symlink_metadata(target) {
         Ok(meta) => Ok(meta.is_file()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(io_error(target)(error)),
+        Err(error) => Err(read_error(target)(error)),
     }
 }
 
@@ -390,10 +391,10 @@ impl KoboDevice {
             return Ok(wrote);
         }
         let size = fs::symlink_metadata(&target)
-            .map_err(io_error(&target))?
+            .map_err(read_error(&target))?
             .len();
         let unchanged = size == bytes.len() as u64
-            && ryn_device::files::read_whole_device_file(&target).map_err(io_error(&target))?
+            && ryn_device::files::read_whole_device_file(&target).map_err(read_error(&target))?
                 == bytes;
         let row = sent.row_of(self, relative, &target)?;
         let only_package = !unchanged && row.is_some() && only_package_differs(&target, bytes)?;
@@ -428,7 +429,7 @@ impl KoboDevice {
             // The new file is whole on the disk before its row changes.
             out.write_all(bytes)
                 .and_then(|()| out.sync_all())
-                .map_err(ryn_device::io_error(&temp))
+                .map_err(ryn_device::write_error(&temp))
         });
         let filled = filled
             .map_err(KoboError::from)
@@ -448,7 +449,7 @@ impl KoboDevice {
             }
         };
         let renamed = stops::reached(Step::SendRowWritten)
-            .and_then(|()| fs::rename(&temp, &target).map_err(io_error(&target)));
+            .and_then(|()| fs::rename(&temp, &target).map_err(write_error(&target)));
         if let Err(error) = renamed {
             let _ = fs::remove_file(&temp);
             self.restore(&report.backup)?;

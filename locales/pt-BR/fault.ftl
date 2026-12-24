@@ -17,3 +17,4 @@ fault-network-portal = A rede pede um login. Faça login na rede em um navegador
 
 fault-device-gone = O e-⁠reader foi desconectado. Conecte-⁠o novamente e tente novamente.
 fault-device-read-only = O e-⁠reader é somente leitura, então o { -brand-name } não pode salvar nele. Torne o e-⁠reader gravável e tente novamente.
+fault-device-unreadable = O { -brand-name } não pode ler o e-⁠reader. Desconecte-⁠o, conecte-⁠o novamente e tente novamente.

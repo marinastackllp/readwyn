@@ -48,7 +48,7 @@ fn a_load_of_a_kindle_that_udisks_just_unmounted_says_that_it_left() {
 }
 
 #[test]
-fn a_load_of_a_read_only_kindle_that_gives_its_list_says_read_only() {
+fn a_load_of_a_read_only_kindle_whose_books_do_not_read_says_that_it_does_not_read() {
     let (dir, host, mount) = kindle_host();
     let documents = mount.join("documents");
     let message = load_after(&host, &mount, &documents, || {
@@ -56,6 +56,19 @@ fn a_load_of_a_read_only_kindle_that_gives_its_list_says_read_only() {
         fs::set_permissions(&mount, fs::Permissions::from_mode(0o555)).unwrap();
     });
     if !superuser(&dir) {
-        assert_eq!(message, Some(Fault::DeviceReadOnly.message()));
+        assert_eq!(message, Some(Fault::DeviceUnreadable.message()));
+    }
+}
+
+#[test]
+fn a_load_of_a_kindle_whose_calibre_list_does_not_read_says_that_it_does_not_read() {
+    let (dir, host, mount) = kindle_host();
+    let list = mount.join("metadata.calibre");
+    fs::write(&list, b"[]").unwrap();
+    let message = load_after(&host, &mount, &mount.join("documents"), || {
+        fs::set_permissions(&list, fs::Permissions::from_mode(0o000)).unwrap();
+    });
+    if !superuser(&dir) {
+        assert_eq!(message, Some(Fault::DeviceUnreadable.message()));
     }
 }

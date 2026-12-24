@@ -17,3 +17,4 @@ fault-network-portal = Das Netzwerk verlangt eine Anmeldung. Melde dich in einem
 
 fault-device-gone = Die Verbindung zum E-⁠Reader wurde getrennt. Verbinde ihn wieder und versuche es dann erneut.
 fault-device-read-only = Der E-⁠Reader ist schreibgeschützt, daher kann { -brand-name } nichts darauf speichern. Hebe den Schreibschutz des E-⁠Readers auf und versuche es dann erneut.
+fault-device-unreadable = { -brand-name } kann den E-⁠Reader nicht lesen. Trenne ihn, verbinde ihn wieder und versuche es dann erneut.

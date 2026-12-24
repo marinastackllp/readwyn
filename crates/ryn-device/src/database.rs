@@ -41,7 +41,7 @@ pub fn check_journal<E: From<DeviceError>>(
         Ok(false) => Ok(()),
         Ok(true) => Err(refused()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(E::from(crate::io_error(&journal)(error))),
+        Err(error) => Err(E::from(crate::read_error(&journal)(error))),
     }
 }
 
@@ -114,7 +114,7 @@ pub fn open_for_reading<E: ReadError>(
         match fs::symlink_metadata(&path) {
             Ok(meta) => Ok(Some(meta.len())),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(E::from(crate::io_error(&path)(error))),
+            Err(error) => Err(E::from(crate::read_error(&path)(error))),
         }
     };
     let wal = state("-wal")?;
@@ -126,7 +126,8 @@ pub fn open_for_reading<E: ReadError>(
                 | OpenFlags::SQLITE_OPEN_URI
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX
                 | flags,
-        )?;
+        )
+        .map_err(|error| refused_read(database).unwrap_or_else(|| E::from(error)))?;
         return Ok(ReadConnection { conn, _copy: None });
     }
     let copied = DatabaseCopy::of(
@@ -138,6 +139,14 @@ pub fn open_for_reading<E: ReadError>(
         return Err(E::refused());
     }
     copied.open()
+}
+
+/// SQLite gives the same error for a file that the system does not let it read and for a file that
+/// is gone.
+fn refused_read<E: ReadError>(database: &Path) -> Option<E> {
+    let error = crate::files::open_device_file(database).err()?;
+    (error.kind() == io::ErrorKind::PermissionDenied)
+        .then(|| E::from(crate::read_error(database)(error)))
 }
 
 /// A copy takes the files in this order. SQLite writes the old content of a page to the `-journal`
@@ -230,7 +239,7 @@ impl FileState {
         let mut states = [None, None, None];
         for (state, suffix) in states.iter_mut().zip(SUFFIXES) {
             let path = beside(database, suffix);
-            *state = FileState::of(&path).map_err(|error| crate::io_error(&path)(error))?;
+            *state = FileState::of(&path).map_err(|error| crate::read_error(&path)(error))?;
         }
         Ok(states)
     }

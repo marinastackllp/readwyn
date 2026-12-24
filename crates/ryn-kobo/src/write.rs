@@ -21,7 +21,7 @@ use crate::layout::Layout;
 use crate::schema::{Part, Schema};
 pub use crate::send::DetailsChange;
 use crate::stops::{self, Step};
-use crate::{KoboDevice, KoboError, color, io_error};
+use crate::{KoboDevice, KoboError, color, read_error, write_error};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewBookmark {
@@ -1154,7 +1154,7 @@ impl KoboDevice {
         // SQLite does not sync the folder after it removes the journal: a power loss could bring
         // the journal back, and the next open would roll the sync back.
         let folder = self.mount.join(crate::files::FOLDER);
-        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(crate::io_error(&folder))?;
+        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(crate::write_error(&folder))?;
         checked
     }
 }
@@ -1272,7 +1272,7 @@ impl KoboDevice {
             match std::io::copy(&mut source_read, &mut out) {
                 Ok(_) => {}
                 Err(error) if source_read.failed => return Err(mac_error(&source)(error)),
-                Err(error) => return Err(io_error(&temp)(error)),
+                Err(error) => return Err(write_error(&temp)(error)),
             }
             drop(out);
             stops::reached(Step::RestoreCopied)?;
@@ -1319,11 +1319,11 @@ impl KoboDevice {
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(io_error(&path)(error)),
+                Err(error) => return Err(write_error(&path)(error)),
             }
         }
         let folder = self.mount.join(crate::files::FOLDER);
-        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(io_error(&folder))
+        ryn_api::fs_temp::sync_folder_checked(&folder).map_err(write_error(&folder))
     }
 }
 
@@ -1500,10 +1500,10 @@ pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<(), KoboError> {
         if fs::symlink_metadata(from).is_ok_and(|m| !m.is_file()) {
             not_a_file(from)
         } else {
-            io_error(from)(error)
+            read_error(from)(error)
         }
     })?;
-    if file.metadata().map_err(io_error(from))?.len() > MAX_BACKUP_FILE {
+    if file.metadata().map_err(read_error(from))?.len() > MAX_BACKUP_FILE {
         return Err(too_large(from, MAX_BACKUP_FILE));
     }
     copy_durably_from(file, from, to, MAX_BACKUP_FILE)
@@ -1537,18 +1537,19 @@ fn copy_durably_from(
     match written {
         Ok(()) => Ok(()),
         Err(ryn_device::DeviceError::Io { source: error, .. }) if source.failed => {
-            Err(io_error(from)(error))
+            Err(read_error(from)(error))
         }
         Err(ryn_device::DeviceError::Io {
             path,
             source: error,
+            ..
         }) => Err(mac_error(&path)(error)),
         Err(error) => Err(KoboError::from(error)),
     }
 }
 
 pub(crate) fn check_backup_file(path: &Path) -> Result<(), KoboError> {
-    let meta = fs::symlink_metadata(path).map_err(io_error(path))?;
+    let meta = fs::symlink_metadata(path).map_err(read_error(path))?;
     if !meta.is_file() {
         return Err(not_a_file(path));
     }

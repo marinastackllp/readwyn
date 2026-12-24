@@ -17,3 +17,4 @@ fault-network-portal = 네트워크에 로그인해야 합니다. 브라우저�
 
 fault-device-gone = 전자책 리더기의 연결이 끊어졌습니다. 다시 연결한 다음 다시 시도하십시오.
 fault-device-read-only = 전자책 리더기가 읽기 전용이므로 { -brand-name }은 이 기기에 저장할 수 없습니다. 전자책 리더기를 쓰기 가능하도록 설정한 다음 다시 시도하십시오.
+fault-device-unreadable = { -brand-name }은 전자책 리더기를 읽을 수 없습니다. 연결을 끊고 다시 연결한 다음 다시 시도하십시오.

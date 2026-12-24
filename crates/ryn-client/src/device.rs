@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ryn_api::fault::Fault;
+use ryn_api::fault::{Access, Fault};
 use ryn_api::{ApiError, ApiResult};
 use ryn_formats::palm;
 use ryn_hash::sha256_hex;
@@ -167,10 +167,10 @@ fn device_fault_error(mount: &Path, fault: Fault) -> ApiError {
     ryn_device::files::device_fault(mount, fault, &ryn_core::devices::SYNCED_FILES).error()
 }
 
-fn device_io(mount: &Path, path: &Path, error: std::io::Error) -> ApiError {
-    match Fault::of_device_io(&error) {
+fn device_io(mount: &Path, path: &Path, error: std::io::Error, access: Access) -> ApiError {
+    match Fault::of_device_io(&error, access) {
         Some(fault) => device_fault_error(mount, fault),
-        None => ryn_api::fault::device_io_error(path, &error),
+        None => ryn_api::fault::device_io_error(path, &error, access),
     }
 }
 
@@ -188,7 +188,7 @@ fn device_read_error(mount: &Path, path: &Path, error: std::io::Error) -> ApiErr
         _ if error.kind() == std::io::ErrorKind::InvalidInput => {
             ApiError::invalid(text!("client-device-changed"))
         }
-        _ => device_io(mount, path, error),
+        _ => device_io(mount, path, error, Access::Read),
     }
 }
 
@@ -528,8 +528,12 @@ impl DeviceCopy {
         for path in paths {
             let stored = match finder.stored_checked(&self.mount, path) {
                 Ok(stored) => stored,
-                Err(ryn_device::DeviceError::Io { path, source }) => {
-                    return Err(device_io(&self.mount, &path, source));
+                Err(ryn_device::DeviceError::Io {
+                    path,
+                    source,
+                    access,
+                }) => {
+                    return Err(device_io(&self.mount, &path, source, access));
                 }
                 Err(error) => return Err(ApiError::other(error.to_string())),
             };
@@ -697,7 +701,7 @@ impl DeviceCopy {
         if error.kind() == std::io::ErrorKind::NotFound {
             return self.still_there();
         }
-        match Fault::of_device_io(error) {
+        match Fault::of_device_io(error, Access::Read) {
             Some(fault) => Err(device_fault_error(&self.mount, fault)),
             None => Ok(()),
         }
@@ -796,7 +800,7 @@ impl DeviceCopy {
         };
         let path = self.mount.join(relative);
         let part = ryn_kindle::capture::text_part_checked(&path)
-            .map_err(|e| device_io(&self.mount, &path, e))?
+            .map_err(|e| device_io(&self.mount, &path, e, Access::Read))?
             .unwrap_or_default();
         let target = self.root.join(relative);
         if let Some(parent) = target.parent() {
@@ -859,7 +863,7 @@ impl DeviceCopy {
         use std::io::ErrorKind::{NotADirectory, NotFound};
         let gone = |error: std::io::Error| match error.kind() {
             NotFound | NotADirectory => self.still_there(),
-            _ => Err(device_io(&self.mount, folder, error)),
+            _ => Err(device_io(&self.mount, folder, error, Access::Read)),
         };
         let mut read = Vec::new();
         let entries = match ryn_device::files::read_folder(folder) {
@@ -1150,7 +1154,7 @@ fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>>
             None => match ryn_api::fs_temp::remove(&target) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(device_io(mount, &target, e)),
+                Err(e) => return Err(device_io(mount, &target, e, Access::Write)),
             },
             Some(staged) => {
                 if same_content(&target, &staged) {
@@ -1162,7 +1166,7 @@ fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>>
                 if let Some(parent) = target.parent() {
                     let levels = relative.split('/').count().saturating_sub(1);
                     ryn_api::fs_temp::make_folders(parent, levels)
-                        .map_err(|e| device_io(mount, parent, e))?;
+                        .map_err(|e| device_io(mount, parent, e, Access::Write))?;
                 }
                 let mut source = fs::File::open(&staged).map_err(|e| io(&staged, e))?;
                 let temp = ryn_device::files::temp_file_of(&target);
@@ -1647,7 +1651,7 @@ impl DeviceCopy {
                 }
                 Err(error) if gone(&error) => None,
                 Err(error) if recorded.is_some() => {
-                    return Err(device_io(&self.mount, &target, error));
+                    return Err(device_io(&self.mount, &target, error, Access::Read));
                 }
                 Ok(metadata) if metadata.file_type().is_symlink() => {
                     return Err(ApiError::invalid(text!("client-device-link")));

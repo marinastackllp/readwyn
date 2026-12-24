@@ -8,7 +8,7 @@ use ryn_device::journal::{FileChange, temp_of};
 use ryn_device::files::{FatFolders, FileFinder};
 
 use crate::{
-    KindleDevice, KindleError, MAX_STATE_FILE, header, io_error, mbp, read_limited, sidecar_in,
+    KindleDevice, KindleError, MAX_STATE_FILE, header, mbp, read_error, read_limited, sidecar_in,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,7 +190,7 @@ impl KindleDevice {
     fn check_position(&self, path: &str, book: &str, position: u32) -> Result<(), KindleError> {
         let file = self.mount.join(path);
         let data = ryn_device::files::read_device_file_checked(&file, MAX_STATE_FILE)
-            .map_err(io_error(&file))?;
+            .map_err(read_error(&file))?;
         let found = data.as_deref().and_then(mbp::read);
         if found.and_then(|m| m.last_read) != Some(position) {
             return Err(KindleError::Invalid(text!(

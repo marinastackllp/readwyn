@@ -220,7 +220,7 @@ impl KindleText {
     }
 
     pub fn open_checked(path: &Path) -> Result<Option<KindleText>, crate::KindleError> {
-        let Some(bytes) = text_part_checked(path).map_err(crate::io_error(path))? else {
+        let Some(bytes) = text_part_checked(path).map_err(crate::read_error(path))? else {
             return Ok(None);
         };
         Ok(ryn_convert::mobi_text(&bytes).ok().map(KindleText::new))

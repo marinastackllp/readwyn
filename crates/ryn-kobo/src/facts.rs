@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use ryn_device::facts::{Space, begin_write, space};
 use ryn_device::files::FileFinder;
 
-use crate::{KoboDevice, KoboError, io_error};
+use crate::{KoboDevice, KoboError, write_error};
 
 impl KoboDevice {
     pub fn space(&self) -> Option<Space> {
@@ -91,7 +91,7 @@ impl KoboDevice {
             }
         }
         let _write = begin_write(&self.mount);
-        ryn_api::fs_temp::remove(&file).map_err(io_error(&file))?;
+        ryn_api::fs_temp::remove(&file).map_err(write_error(&file))?;
         Ok(true)
     }
 }

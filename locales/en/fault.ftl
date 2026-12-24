@@ -26,3 +26,4 @@ fault-network-portal = The network asks for a sign-in. Sign in to the network in
 
 fault-device-gone = The e-reader was disconnected. Connect it again, then try again.
 fault-device-read-only = The e-reader is read-only, so { -brand-name } cannot save on it. Make the e-reader writable, then try again.
+fault-device-unreadable = { -brand-name } can’t read the e-reader. Disconnect it, connect it again, then try again.
