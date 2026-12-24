@@ -16,6 +16,7 @@ fn names() -> WireNames {
     ])
 }
 
+#[cfg(unix)]
 #[test]
 fn a_path_under_a_root_gets_the_name_of_the_nearest_root() {
     let value = serde_json::value::RawValue::from_string(
@@ -28,6 +29,7 @@ fn a_path_under_a_root_gets_the_name_of_the_nearest_root() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_path_in_the_text_of_a_message_gets_its_wire_name_and_other_text_stays() {
     let value = serde_json::value::RawValue::from_string(
@@ -41,6 +43,7 @@ fn a_path_in_the_text_of_a_message_gets_its_wire_name_and_other_text_stays() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_path_in_the_message_of_an_error_gets_its_wire_name() {
     let error = ApiError::other("/srv/a/Libraries/Home/blobs/c.jpg: no access");
@@ -50,6 +53,7 @@ fn a_path_in_the_message_of_an_error_gets_its_wire_name() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_path_that_only_starts_with_the_text_of_a_root_is_not_under_it() {
     let error = ApiError::other("/srv/a/Libraries/Homework/x and /srv/ab");
@@ -59,6 +63,7 @@ fn a_path_that_only_starts_with_the_text_of_a_root_is_not_under_it() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_path_in_json_gets_its_wire_name_with_its_escapes() {
     let names = WireNames::new(vec![(
@@ -69,6 +74,37 @@ fn a_path_in_json_gets_its_wire_name_with_its_escapes() {
     let value =
         serde_json::value::RawValue::from_string(r#"["/srv/\"a\"\\b/x"]"#.to_owned()).unwrap();
     assert_eq!(names.value_to_wire(value).get(), r#"["app/x"]"#);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_path_of_windows_gets_its_wire_name() {
+    let names = WireNames::new(vec![
+        (
+            PathBuf::from(r"C:\srv\a\Libraries\Home"),
+            "library/h".to_owned(),
+            true,
+        ),
+        (PathBuf::from(r"C:\srv\a"), "app".to_owned(), false),
+    ]);
+    let value = serde_json::value::RawValue::from_string(
+        r#"{"cover":"C:\\srv\\a\\Libraries\\Home\\blobs\\c.jpg","note":"C:\\srv\\a","warnings":["in C:\\srv\\a\\x"]}"#
+            .to_owned(),
+    )
+    .unwrap();
+    assert_eq!(
+        names.value_to_wire(value).get(),
+        r#"{"cover":"library/h\\blobs\\c.jpg","note":"C:\\srv\\a","warnings":["in app\\x"]}"#
+    );
+    let error = ApiError::other(r"C:\srv\a\Libraries\Homework\x and C:\srv\ab");
+    assert_eq!(
+        names.error_to_wire(error).message,
+        r"app\Libraries\Homework\x and C:\srv\ab"
+    );
+    assert_eq!(
+        names.resolve(Path::new(r"library/h\blobs\c.jpg")),
+        Path::new(r"C:\srv\a\Libraries\Home\blobs\c.jpg")
+    );
 }
 
 #[test]
