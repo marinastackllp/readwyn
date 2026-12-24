@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use rusqlite::Connection;
-use ryn_api::{AnnotationKind, HighlightColor, Timestamp};
+use ryn_api::{AnnotationKind, DeviceFeature, HighlightColor, Timestamp};
 use ryn_device::Membership;
 use ryn_fixtures::kobo::{
     FIRMWARE_DATABASE_VERSIONS, KoboBook, KoboHighlight, KoboLayout, write_device_at,
@@ -329,6 +329,32 @@ fn a_database_older_than_firmware_3_19_is_not_written() {
     assert!(error.contains("older than 3.19"), "{error}");
     assert!(error.contains("124"), "{error}");
     assert_eq!(device.read_annotations().unwrap().len(), 1);
+}
+
+#[test]
+fn only_a_database_from_firmware_3_19_names_that_firmware_as_the_cause_of_no_time_read() {
+    let reason = |device: &KoboDevice| {
+        device
+            .unavailable()
+            .into_iter()
+            .find(|u| u.feature == DeviceFeature::TimeSpent)
+            .expect("the list names the time read")
+            .reason
+    };
+    let from_3_19 = "comes from firmware 3.19";
+    for version in [121, 124] {
+        let (_root, device) = plain_device_at(version);
+        let old = reason(&device);
+        assert!(old.contains("older than"), "{version}: {old}");
+        assert!(!old.contains(from_3_19), "{version}: {old}");
+    }
+    for version in [126, 176] {
+        let mut layout = KoboLayout::new(version);
+        layout.upgraded_from_3_19 = true;
+        let (_root, device) = device_at(&layout);
+        let left_out = reason(&device);
+        assert!(left_out.contains(from_3_19), "{version}: {left_out}");
+    }
 }
 
 #[test]

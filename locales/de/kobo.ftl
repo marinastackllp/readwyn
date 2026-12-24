@@ -23,6 +23,7 @@ kobo-layout-too-old = Die Firmware dieses Kobo ist älter als 3.19 (Datenbankver
 kobo-layout-too-new = { -brand-name } kennt die Datenbank dieses Kobo nicht (Datenbankversion { $version }) und schreibt daher nichts hinein. Aktualisiere { -brand-name }.
 kobo-layout-table = { -brand-name } kennt die Tabelle { $table } in der Datenbank dieses Kobo nicht (Datenbankversion { $version }) und schreibt daher nichts hinein. Aktualisiere { -brand-name }.
 kobo-lacks-time = Dieser Kobo speichert keine Lesezeit: Seine Datenbank stammt von Firmware 3.19, in der diese Spalte fehlt.
+kobo-lacks-time-old-firmware = Kobo-Firmware vor Version 4.0 speichert keine Lesezeit.
 kobo-lacks-colours = Diese Kobo-Firmware speichert keine Markierungsfarbe. Markierungen werden gelb übernommen, und eine in { -brand-name } festgelegte Farbe bleibt erhalten.
 kobo-lacks-words = Kobo-Firmware vor Version 4.3 hat kein „Meine Wörter“.
 kobo-lacks-collections = Die Datenbank dieses Kobo hat keine Sammlungen.

@@ -19,7 +19,7 @@ A Kobo keeps the time that you read each book, but not the days on which you rea
 
 ## A Kobo that keeps no time read
 
-If the Sync screen lists "Time read" under "Not available on this Kobo", your Kobo keeps no time read, and Stats gets none from it. This happens on a Kobo whose database comes from firmware 3.19, also after later updates.
+If the Sync screen lists "Time read" under "Not available on this Kobo", your Kobo keeps no time read, and Stats gets none from it. This happens on a Kobo with firmware older than 4.0, and on a Kobo whose database comes from firmware 3.19, also after later updates.
 
 ## Why Week, Month, and Year show less
 

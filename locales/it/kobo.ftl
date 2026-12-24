@@ -25,6 +25,7 @@ kobo-layout-too-old = Il firmware di questo Kobo è precedente alla versione 3.1
 kobo-layout-too-new = { -brand-name } non conosce il database di questo Kobo (versione del database { $version }), quindi non vi scrive nulla. Aggiorna { -brand-name }.
 kobo-layout-table = { -brand-name } non conosce la tabella { $table } nel database di questo Kobo (versione del database { $version }), quindi non vi scrive nulla. Aggiorna { -brand-name }.
 kobo-lacks-time = Questo Kobo non conserva il tempo di lettura: il suo database viene dal firmware 3.19, che non ha quella colonna.
+kobo-lacks-time-old-firmware = Il firmware del Kobo precedente alla versione 4.0 non conserva il tempo di lettura.
 kobo-lacks-colours = Questo firmware del Kobo non conserva il colore delle evidenziazioni. Le evidenziazioni arrivano in giallo e un colore impostato in { -brand-name } resta.
 kobo-lacks-words = Il firmware del Kobo precedente alla versione 4.3 non ha Le mie parole.
 kobo-lacks-collections = Il database di questo Kobo non ha raccolte.
