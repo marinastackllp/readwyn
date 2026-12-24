@@ -316,6 +316,9 @@ fn count_comic_pages(
     // A missing cache file is made again when the comic opens.
     let _ = (hooks.keep_comic_in)(comics, &blob.hash, &path, &scan);
     let mut store = lock_store(store)?;
+    if !store.cache().book_exists(book).map_err(store_error)? {
+        return Ok(());
+    }
     let detail = (hooks.detail)(&store, book)?;
     let mut events: Vec<Event> = crate::books::direction_event(book, &scan)
         .into_iter()
@@ -600,3 +603,7 @@ mod comic_blob_links_and_pipes_tests;
 #[cfg(test)]
 #[path = "import_folder_by_name_tests.rs"]
 mod folder_by_name_tests;
+
+#[cfg(test)]
+#[path = "import_comic_removed_meanwhile_tests.rs"]
+mod comic_removed_meanwhile_tests;
