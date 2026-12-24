@@ -502,7 +502,7 @@ impl DeviceSync<'_> {
             return Ok(copy);
         }
         let read = |e: std::io::Error| {
-            let error = ryn_api::fault::device_io_error(&file, &e);
+            let error = ryn_api::fault::device_io_error(&file, &e, ryn_api::fault::Access::Read);
             self.failed_read(mount, error, CannotImport::Damaged)
         };
         let mut source = open_device_file(&file).map_err(read)?;

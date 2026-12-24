@@ -68,9 +68,9 @@ fn a_read_error_of_an_e_reader_that_is_still_there_is_a_disk_error() {
     fs::create_dir_all(&mount).unwrap();
     let eio = || std::io::Error::from_raw_os_error(libc::EIO);
 
-    let there = device_io(&mount, &mount.join(DATABASE), eio());
+    let there = device_io(&mount, &mount.join(DATABASE), eio(), Access::Read);
     let gone = base.path().join("gone");
-    let left = device_io(&gone, &gone.join(DATABASE), eio());
+    let left = device_io(&gone, &gone.join(DATABASE), eio(), Access::Read);
 
     assert_eq!(there.message, Fault::DiskError.message());
     assert_eq!(left.message, Fault::DeviceGone.message());

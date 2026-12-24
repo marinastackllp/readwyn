@@ -7,7 +7,12 @@ const SYNCED_FILES: [&str; 2] = [".kobo/KoboReader.sqlite", "system/collections.
 fn an_e_reader_whose_mount_is_gone_left() {
     let dir = tempfile::tempdir().unwrap();
     let mount = dir.path().join("KOBOeReader");
-    for fault in [Fault::DiskError, Fault::DeviceGone, Fault::DeviceReadOnly] {
+    for fault in [
+        Fault::DiskError,
+        Fault::DeviceGone,
+        Fault::DeviceReadOnly,
+        Fault::DeviceUnreadable,
+    ] {
         assert_eq!(
             device_fault(&mount, fault, &SYNCED_FILES),
             Fault::DeviceGone
@@ -77,11 +82,16 @@ fn the_folder_of_an_e_reader_that_udisks_just_unmounted_is_an_e_reader_that_left
     fs::set_permissions(&mount, fs::Permissions::from_mode(0o000)).unwrap();
     // SAFETY: a call without arguments.
     let root = unsafe { libc::geteuid() } == 0;
-    let faults = [Fault::DeviceReadOnly, Fault::DeviceGone, Fault::DiskError]
-        .map(|fault| device_fault(&mount, fault, &SYNCED_FILES));
+    let faults = [
+        Fault::DeviceReadOnly,
+        Fault::DeviceUnreadable,
+        Fault::DeviceGone,
+        Fault::DiskError,
+    ]
+    .map(|fault| device_fault(&mount, fault, &SYNCED_FILES));
     fs::set_permissions(&mount, fs::Permissions::from_mode(0o755)).unwrap();
     if !root {
-        assert_eq!(faults, [Fault::DeviceGone; 3]);
+        assert_eq!(faults, [Fault::DeviceGone; 4]);
     }
 }
 
@@ -119,4 +129,13 @@ fn a_folder_that_takes_a_new_file_has_no_fault() {
     assert_eq!(probe_file(&file), None);
     fs::write(&file, b"x").unwrap();
     assert_eq!(probe_file(&file), None);
+}
+
+#[test]
+fn a_refused_read_of_an_e_reader_that_takes_a_new_file_stays_a_refused_read() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        device_fault(dir.path(), Fault::DeviceUnreadable, &SYNCED_FILES),
+        Fault::DeviceUnreadable
+    );
 }

@@ -17,3 +17,4 @@ fault-network-portal = La rete richiede l’accesso. Accedi alla rete in un brow
 
 fault-device-gone = L’e-⁠reader è stato scollegato. Collegalo di nuovo, poi riprova.
 fault-device-read-only = L’e-⁠reader è di sola lettura, quindi { -brand-name } non può salvare su di esso. Rendi l’e-reader scrivibile, poi riprova.
+fault-device-unreadable = { -brand-name } non può leggere l’e-⁠reader. Scollegalo, collegalo di nuovo, poi riprova.

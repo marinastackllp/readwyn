@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use parking_lot::Mutex;
 
 use crate::journal::{FileChange, temp_of};
-use crate::{DeviceError, io_error, mac_error};
+use crate::{DeviceError, mac_error, read_error};
 
 pub const KEEP_BACKUPS: usize = 20;
 
@@ -303,10 +303,10 @@ pub fn restore_files(
         let target = crate::files::inside_root(mount, path).ok_or_else(|| not_restorable(path))?;
         let old = match fs::symlink_metadata(&target) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(io_error(&target)(e)),
+            Err(e) => return Err(read_error(&target)(e)),
             Ok(meta) if meta.is_file() && meta.len() <= MAX_RESTORE_FILE => Some(
                 crate::files::read_device_file_checked(&target, MAX_RESTORE_FILE)
-                    .map_err(io_error(&target))?
+                    .map_err(read_error(&target))?
                     .ok_or_else(|| not_restorable(path))?,
             ),
             Ok(_) => return Err(not_restorable(path)),
@@ -333,7 +333,7 @@ pub fn restore_files(
     crate::journal::write_files(mount, &folder, &changes, |_, change: &FileChange| {
         let file = mount.join(&change.path);
         let back = crate::files::read_device_file_checked(&file, MAX_RESTORE_FILE)
-            .map_err(io_error(&file))?;
+            .map_err(read_error(&file))?;
         if back.as_deref() == Some(change.new.as_slice()) {
             Ok(())
         } else {

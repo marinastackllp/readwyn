@@ -17,3 +17,4 @@ fault-network-portal = Sieć wymaga zalogowania. Zaloguj się do sieci w przegl
 
 fault-device-gone = Czytnik został odłączony. Podłącz go jeszcze raz, a potem spróbuj ponownie.
 fault-device-read-only = Czytnik jest tylko do odczytu, więc { -brand-name } nie może na nim zapisywać. Zezwól na zapis na czytniku, a potem spróbuj ponownie.
+fault-device-unreadable = { -brand-name } nie może odczytać danych z czytnika. Odłącz go, podłącz jeszcze raz, a potem spróbuj ponownie.

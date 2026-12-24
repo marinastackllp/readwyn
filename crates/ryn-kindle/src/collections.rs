@@ -13,7 +13,7 @@ use ryn_device::journal::{FileChange, temp_of};
 use serde_json::{Map, Value};
 use sha1::{Digest, Sha1};
 
-use crate::{Generation, KindleDevice, KindleError, header, io_error};
+use crate::{Generation, KindleDevice, KindleError, header, read_error, write_error};
 
 pub const FILE: &str = "system/collections.json";
 
@@ -273,7 +273,7 @@ impl KindleDevice {
         let file = ryn_device::files::device_file(&self.mount, FILE)?;
         let old = match fs::symlink_metadata(&file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(io_error(&file)(e)),
+            Err(e) => return Err(read_error(&file)(e)),
             Ok(_) => Some(
                 crate::read_limited(&file, crate::MAX_STATE_FILE).ok_or_else(|| {
                     KindleError::Invalid(text!("kindle-collections-unreadable").into())
@@ -314,7 +314,7 @@ impl KindleDevice {
         let new = edit(old.as_deref(), &edits, now.0).map_err(KindleError::Invalid)?;
         if old.is_none() {
             let folder = self.mount.join("system");
-            fs::create_dir_all(&folder).map_err(io_error(&folder))?;
+            fs::create_dir_all(&folder).map_err(write_error(&folder))?;
         }
         Ok(FileChange {
             path: FILE.to_owned(),
@@ -331,7 +331,7 @@ impl KindleDevice {
     ) -> Result<(), KindleError> {
         let file = self.mount.join(FILE);
         let json = ryn_device::files::read_device_file_checked(&file, crate::MAX_STATE_FILE)
-            .map_err(io_error(&file))?;
+            .map_err(read_error(&file))?;
         let found = match json {
             Some(json) => self.memberships(&json)?.unwrap_or_default(),
             None => Vec::new(),

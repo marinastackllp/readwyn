@@ -45,6 +45,7 @@ pub(crate) fn reached(step: Step) -> Result<(), KoboError> {
         Some(Fault::Fail) => Err(KoboError::Io {
             path: format!("{step:?}").into(),
             source: std::io::Error::from_raw_os_error(5),
+            access: ryn_api::fault::Access::Write,
         }),
         Some(Fault::Stop) => {
             plan(&[]);

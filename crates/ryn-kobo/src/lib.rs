@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
+use ryn_api::fault::Access;
 use ryn_api::{AnnotationKind, Timestamp};
 use ryn_device::calibre::{
     CalibreEntry, CalibreIndex, read_calibre_list, read_calibre_list_checked,
@@ -40,7 +41,11 @@ pub const DEVICE_KIND: &str = "kobo";
 #[derive(Debug, thiserror::Error)]
 pub enum KoboError {
     #[error("{path}: {source}")]
-    Io { path: PathBuf, source: io::Error },
+    Io {
+        path: PathBuf,
+        source: io::Error,
+        access: Access,
+    },
     /// The text of SQLite is not shown: it can hold a statement, a line break, or bytes of the
     /// device.
     #[error("{}", database_text())]
@@ -56,7 +61,9 @@ pub enum KoboError {
 impl KoboError {
     pub fn fault(&self) -> Option<ryn_api::fault::Fault> {
         match self {
-            KoboError::Io { source, .. } => ryn_api::fault::Fault::of_device_io(source),
+            KoboError::Io { source, access, .. } => {
+                ryn_api::fault::Fault::of_device_io(source, *access)
+            }
             KoboError::AfterCommit(inner) => inner.fault(),
             KoboError::Database(rusqlite::Error::SqliteFailure(error, _)) => {
                 use rusqlite::ErrorCode;
@@ -123,17 +130,26 @@ impl ryn_device::database::ReadError for KoboError {
 impl From<DeviceError> for KoboError {
     fn from(error: DeviceError) -> KoboError {
         match error {
-            DeviceError::Io { path, source } => KoboError::Io { path, source },
+            DeviceError::Io {
+                path,
+                source,
+                access,
+            } => KoboError::Io {
+                path,
+                source,
+                access,
+            },
             DeviceError::Invalid(reason) => KoboError::Invalid(reason),
         }
     }
 }
 
-pub fn io_error(path: &Path) -> impl FnOnce(io::Error) -> KoboError + '_ {
-    move |source| KoboError::Io {
-        path: path.to_owned(),
-        source,
-    }
+pub fn read_error(path: &Path) -> impl FnOnce(io::Error) -> KoboError + '_ {
+    move |source| ryn_device::read_error(path)(source).into()
+}
+
+pub fn write_error(path: &Path) -> impl FnOnce(io::Error) -> KoboError + '_ {
+    move |source| ryn_device::write_error(path)(source).into()
 }
 
 fn opened<T>(
@@ -142,7 +158,7 @@ fn opened<T>(
 ) -> Result<Option<T>, KoboError> {
     match opened {
         Ok(book) => Ok(Some(book)),
-        Err(ryn_formats::FormatError::Io(e)) => Err(io_error(file)(e)),
+        Err(ryn_formats::FormatError::Io(e)) => Err(read_error(file)(e)),
         Err(_) => Ok(None),
     }
 }
@@ -282,7 +298,7 @@ fn read_version(mount: &Path) -> Option<DeviceVersion> {
 fn read_version_checked(mount: &Path) -> Result<Option<DeviceVersion>, KoboError> {
     let file = mount.join(files::VERSION);
     let Some(bytes) = ryn_device::files::read_device_file_checked(&file, MAX_SMALL_DEVICE_FILE)
-        .map_err(io_error(&file))?
+        .map_err(read_error(&file))?
     else {
         return Ok(None);
     };
@@ -376,7 +392,7 @@ impl KoboDevice {
     /// links.
     pub fn checked_database(&self) -> Result<PathBuf, KoboError> {
         let folder = self.mount.join(files::FOLDER);
-        let meta = fs::symlink_metadata(&folder).map_err(io_error(&folder))?;
+        let meta = fs::symlink_metadata(&folder).map_err(read_error(&folder))?;
         if !meta.is_dir() {
             return Err(KoboError::Invalid(text!(
                 "kobo-not-a-folder-open",
@@ -399,7 +415,7 @@ impl KoboDevice {
                 }
                 Ok(meta) if meta.is_file() => {}
                 Err(e) if i > 0 && e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(io_error(&path)(e)),
+                Err(e) => return Err(read_error(&path)(e)),
                 Ok(_) => {
                     return Err(KoboError::Invalid(text!(
                         "kobo-not-a-file-open",
@@ -660,7 +676,7 @@ impl KoboDevice {
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
         if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(io_error(parent))?;
+            fs::create_dir_all(parent).map_err(write_error(parent))?;
         }
         let temp = ryn_device::files::temp_file_of(&target);
         ryn_device::files::write_through(&temp, &target, |out| {
@@ -689,7 +705,7 @@ impl KoboDevice {
         }
         let _write = ryn_device::facts::begin_write(&self.mount);
         let parent = target.parent().expect("a device path is below the mount");
-        fs::create_dir_all(parent).map_err(io_error(parent))?;
+        fs::create_dir_all(parent).map_err(write_error(parent))?;
         let temp = ryn_device::files::temp_file_of(&target);
         ryn_device::files::write_through(&temp, &target, |out| {
             io::copy(&mut input, out).map(|_| ())
@@ -727,19 +743,19 @@ fn file_stem(path: &str) -> String {
 
 pub fn same_content(a: &Path, b: &Path) -> Result<bool, KoboError> {
     use std::io::Read;
-    let ma = fs::metadata(a).map_err(io_error(a))?;
+    let ma = fs::metadata(a).map_err(read_error(a))?;
     let mut device = match ryn_device::files::open_device_file(b) {
         Ok(file) => file,
         Err(_) if fs::symlink_metadata(b).is_ok_and(|m| !m.is_file()) => return Ok(false),
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Ok(false),
-        Err(e) => return Err(io_error(b)(e)),
+        Err(e) => return Err(read_error(b)(e)),
     };
-    if ma.len() != device.metadata().map_err(io_error(b))?.len() {
+    if ma.len() != device.metadata().map_err(read_error(b))?.len() {
         return Ok(false);
     }
     let mut bytes = Vec::new();
-    device.read_to_end(&mut bytes).map_err(io_error(b))?;
-    Ok(fs::read(a).map_err(io_error(a))? == bytes)
+    device.read_to_end(&mut bytes).map_err(read_error(b))?;
+    Ok(fs::read(a).map_err(read_error(a))? == bytes)
 }
 
 /// From a container path such as `span#kobo\.282\.1`.
@@ -1101,7 +1117,7 @@ impl KoboDevice {
         };
         match ryn_formats::epub_version_checked(&file) {
             Ok(version) => Ok(version),
-            Err(ryn_formats::FormatError::Io(error)) => Err(io_error(&file)(error)),
+            Err(ryn_formats::FormatError::Io(error)) => Err(read_error(&file)(error)),
             Err(_) => Ok(None),
         }
     }
@@ -1215,7 +1231,7 @@ fn epub_points(
     for (entry, places) in by_entry {
         let bytes = match epub.read_entry(entry) {
             Ok(bytes) => bytes,
-            Err(ryn_formats::FormatError::Io(e)) => return Err(io_error(file)(e)),
+            Err(ryn_formats::FormatError::Io(e)) => return Err(read_error(file)(e)),
             Err(_) => None,
         };
         let Some(html) = bytes.map(|bytes| ryn_formats::decode_text_file(&bytes)) else {

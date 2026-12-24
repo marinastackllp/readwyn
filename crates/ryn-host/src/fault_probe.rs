@@ -57,6 +57,8 @@ pub fn refine_device(error: ApiError, mount: &Path) -> ApiError {
         Fault::DeviceGone
     } else if error.message == Fault::DeviceReadOnly.message() {
         Fault::DeviceReadOnly
+    } else if error.message == Fault::DeviceUnreadable.message() {
+        Fault::DeviceUnreadable
     } else if unclear(&error) {
         Fault::DiskError
     } else {

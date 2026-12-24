@@ -92,7 +92,11 @@ fn a_folder_with_an_error_that_names_no_fault_is_no_empty_folder() {
     let to_itself = mount.join("loop");
     std::os::unix::fs::symlink(&to_itself, &to_itself).unwrap();
     let error = fs::read_dir(&to_itself).unwrap_err();
-    assert_eq!(Fault::of_device_io(&error), None, "control: {error:?}");
+    assert_eq!(
+        Fault::of_device_io(&error, ryn_api::fault::Access::Read),
+        None,
+        "control: {error:?}"
+    );
     copy.folder_entries(&to_itself).unwrap_err();
     assert!(
         copy.folder_entries(&mount.join("Books"))

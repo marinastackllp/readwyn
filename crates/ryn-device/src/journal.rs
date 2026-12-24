@@ -9,10 +9,10 @@ use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use ryn_api::fault::Fault;
+use ryn_api::fault::{Access, Fault};
 use serde_json::{Value, json};
 
-use crate::{DeviceError, files, identity, io_error, mac_error};
+use crate::{DeviceError, files, identity, mac_error, read_error, write_error};
 
 pub const JOURNAL: &str = "sync-journal.json";
 
@@ -146,11 +146,11 @@ pub fn remove_files(
         && !is_missing(&book)
     {
         end(folder.as_deref());
-        return Err(io_error(&book)(error));
+        return Err(write_error(&book)(error));
     }
     // The removal of the book reaches the disk before a file beside it goes.
     if let Some(parent) = book.parent() {
-        ryn_api::fs_temp::sync_folder_checked(parent).map_err(io_error(parent))?;
+        ryn_api::fs_temp::sync_folder_checked(parent).map_err(write_error(parent))?;
     }
     removal.remove_rest(mount, None)?;
     end(folder.as_deref());
@@ -235,7 +235,7 @@ impl Removal {
         match fs::symlink_metadata(&book) {
             Ok(_) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => self.remove_rest(mount, Some(held)),
-            Err(e) => Err(io_error(&book)(e)),
+            Err(e) => Err(read_error(&book)(e)),
         }
     }
 
@@ -264,7 +264,7 @@ impl Removal {
         }
         changed.dedup();
         for folder in changed.iter().filter(|f| f.is_dir()) {
-            ryn_api::fs_temp::sync_folder_checked(folder).map_err(io_error(folder))?;
+            ryn_api::fs_temp::sync_folder_checked(folder).map_err(write_error(folder))?;
         }
         Ok(())
     }
@@ -288,9 +288,9 @@ fn hold(side: &Path, path: &str, held: &mut BTreeMap<String, String>) -> Result<
 
 fn entries_of(dir: &Path, path: &str) -> Result<Vec<(PathBuf, String)>, DeviceError> {
     fs::read_dir(dir)
-        .map_err(io_error(dir))?
+        .map_err(read_error(dir))?
         .map(|entry| {
-            let entry = entry.map_err(io_error(dir))?;
+            let entry = entry.map_err(read_error(dir))?;
             let name = entry.file_name();
             Ok((entry.path(), format!("{path}/{}", name.to_string_lossy())))
         })
@@ -306,7 +306,7 @@ fn remove_beside(
     let meta = match fs::symlink_metadata(side) {
         Ok(meta) => meta,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(io_error(side)(e)),
+        Err(e) => return Err(read_error(side)(e)),
     };
     let removed = match held {
         None if meta.is_dir() => fs::remove_dir_all(side),
@@ -334,7 +334,7 @@ fn remove_beside(
     if let Err(error) = removed
         && !is_missing(side)
     {
-        return Err(io_error(side)(error));
+        return Err(write_error(side)(error));
     }
     if let Some(parent) = side.parent() {
         changed.push(parent.to_owned());
@@ -632,7 +632,7 @@ fn put_back(mount: &Path, path: &str, temp: &str, old: Option<&[u8]>) -> Result<
         None => match ryn_api::fs_temp::remove(&file) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(io_error(&file)(e)),
+            Err(e) => Err(write_error(&file)(e)),
         },
     }
 }
@@ -644,11 +644,11 @@ fn remove_temps(mount: &Path, entries: &[Entry]) -> Result<(), DeviceError> {
         };
         match fs::symlink_metadata(&temp) {
             Ok(meta) if !meta.is_dir() => {
-                ryn_api::fs_temp::remove(&temp).map_err(io_error(&temp))?;
+                ryn_api::fs_temp::remove(&temp).map_err(write_error(&temp))?;
             }
             Ok(_) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(io_error(&temp)(e)),
+            Err(e) => return Err(read_error(&temp)(e)),
         }
     }
     Ok(())
@@ -670,7 +670,7 @@ fn current(file: &Path) -> Result<Now, DeviceError> {
     let meta = match fs::symlink_metadata(file) {
         Ok(meta) => meta,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Now::Missing),
-        Err(e) => return Err(io_error(file)(e)),
+        Err(e) => return Err(read_error(file)(e)),
     };
     if !meta.is_file() {
         return Ok(Now::Other);
@@ -678,7 +678,9 @@ fn current(file: &Path) -> Result<Now, DeviceError> {
     let mut handle = match crate::files::open_device_file(file) {
         Ok(handle) => handle,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Now::Missing),
-        Err(e) if Fault::of_device_io(&e).is_some() => return Err(io_error(file)(e)),
+        Err(e) if Fault::of_device_io(&e, Access::Read).is_some() => {
+            return Err(read_error(file)(e));
+        }
         Err(_) => return Ok(Now::Other),
     };
     let mut digest = Digest::new();
@@ -688,7 +690,7 @@ fn current(file: &Path) -> Result<Now, DeviceError> {
             Ok(0) => break,
             Ok(n) => digest.update(&buffer[..n]),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(io_error(file)(e)),
+            Err(e) => return Err(read_error(file)(e)),
         }
     }
     Ok(Now::Digest(digest.finish()))

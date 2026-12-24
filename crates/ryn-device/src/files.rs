@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{DeviceError, io_error, nfc};
+use crate::{DeviceError, nfc, read_error, write_error};
 
 pub fn read_device_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
     read_device_file_checked(path, limit).ok().flatten()
@@ -63,7 +63,11 @@ pub fn read_device_file_with_time_checked(
     let file = match open_device_file(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) if ryn_api::fault::Fault::of_device_io(&e).is_some() => return Err(e),
+        Err(e)
+            if ryn_api::fault::Fault::of_device_io(&e, ryn_api::fault::Access::Read).is_some() =>
+        {
+            return Err(e);
+        }
         Err(_) => return Ok(None),
     };
     let meta = file.metadata()?;
@@ -152,7 +156,7 @@ pub fn database_file(root: &Path, relative: &str) -> Result<Option<PathBuf>, Dev
     let database = root.join(relative);
     match fs::symlink_metadata(&database) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io_error(&database)(e)),
+        Err(e) => return Err(read_error(&database)(e)),
         Ok(_) => {}
     }
     if !no_links_below(root, relative) {
@@ -168,7 +172,7 @@ pub fn database_file(root: &Path, relative: &str) -> Result<Option<PathBuf>, Dev
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_file() && !has_other_names(&meta) => {}
             Err(e) if i > 0 && e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(io_error(&path)(e)),
+            Err(e) => return Err(read_error(&path)(e)),
             Ok(_) => {
                 return Err(DeviceError::Invalid(format!(
                     // Not UI text: an error of the device file, for developers.
@@ -200,13 +204,13 @@ pub fn new_temp_file(path: &Path) -> Result<fs::File, DeviceError> {
     match fs::remove_file(path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(io_error(path)(e)),
+        Err(e) => return Err(write_error(path)(e)),
     }
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(io_error(path))
+        .map_err(write_error(path))
 }
 
 /// [`sweep_temps`] tells the file of a stopped write from the file of a write that runs by the ID
@@ -322,7 +326,7 @@ pub fn write_through(
         sweep_once(folder);
     }
     let result = new_temp_file(temp).and_then(|mut file| {
-        write(&mut file).map_err(io_error(temp))?;
+        write(&mut file).map_err(write_error(temp))?;
         drop(file);
         commit(temp, target)
     });
@@ -337,8 +341,8 @@ pub fn commit(temp: &Path, target: &Path) -> Result<(), DeviceError> {
     options.write(true);
     ryn_api::fs_open::open(&options, temp)
         .and_then(|file| file.sync_all())
-        .map_err(io_error(temp))?;
-    fs::rename(temp, target).map_err(io_error(target))?;
+        .map_err(write_error(temp))?;
+    fs::rename(temp, target).map_err(write_error(target))?;
     sync_renamed(target)
 }
 
@@ -350,9 +354,9 @@ pub fn sync_renamed(target: &Path) -> Result<(), DeviceError> {
     options.write(true);
     ryn_api::fs_open::open(&options, target)
         .and_then(|file| file.sync_all())
-        .map_err(io_error(target))?;
+        .map_err(write_error(target))?;
     if let Some(parent) = target.parent() {
-        ryn_api::fs_temp::sync_folder_checked(parent).map_err(io_error(parent))?;
+        ryn_api::fs_temp::sync_folder_checked(parent).map_err(write_error(parent))?;
     }
     Ok(())
 }
@@ -403,7 +407,7 @@ pub fn device_fault(
     use ryn_api::fault::Fault;
     if !matches!(
         fault,
-        Fault::DeviceGone | Fault::DeviceReadOnly | Fault::DiskError
+        Fault::DeviceGone | Fault::DeviceReadOnly | Fault::DeviceUnreadable | Fault::DiskError
     ) {
         return fault;
     }
@@ -412,6 +416,7 @@ pub fn device_fault(
         Some(Fault::NoAccess | Fault::ReadOnly) if fs::read_dir(mount).is_err() => {
             Fault::DeviceGone
         }
+        _ if fault == Fault::DeviceUnreadable => Fault::DeviceUnreadable,
         Some(Fault::NoAccess | Fault::ReadOnly) => Fault::DeviceReadOnly,
         Some(other) => other,
         None if fault == Fault::DiskError => Fault::DiskError,
@@ -440,7 +445,7 @@ pub fn files_below_checked(
         if is_no_folder(&error) {
             Ok(())
         } else {
-            Err(io_error(dir)(error))
+            Err(read_error(dir)(error))
         }
     })
 }
@@ -526,7 +531,7 @@ fn stored_parts(root: &Path, relative: &str) -> Option<(PathBuf, bool)> {
 }
 
 fn checked_entry(dir: &Path, name: &str) -> Result<Option<PathBuf>, DeviceError> {
-    stored_entry_checked(dir, name).map_err(io_error(dir))
+    stored_entry_checked(dir, name).map_err(read_error(dir))
 }
 
 type EntryOf<'a> = dyn FnMut(&Path, &str) -> Result<Option<PathBuf>, DeviceError> + 'a;
@@ -551,7 +556,7 @@ fn stored_parts_by(
             Ok(meta) if meta.file_type().is_symlink() => return Ok(None),
             Ok(_) => {}
             Err(error) if is_no_folder(&error) => return Ok(None),
-            Err(error) => return Err(io_error(&entry)(error)),
+            Err(error) => return Err(read_error(&entry)(error)),
         }
         at = entry;
     }
@@ -799,7 +804,9 @@ impl FatFolders {
         if let Some(names) = self.read.borrow().get(dir) {
             return Ok(names.clone());
         }
-        let names = FolderNames::read(dir).map_err(io_error(dir))?.map(Rc::new);
+        let names = FolderNames::read(dir)
+            .map_err(read_error(dir))?
+            .map(Rc::new);
         self.read.borrow_mut().insert(dir.to_owned(), names.clone());
         Ok(names)
     }
@@ -968,7 +975,7 @@ impl FileFinder {
 
     fn entry(&mut self, dir: &Path, name: &str) -> Result<Option<PathBuf>, DeviceError> {
         if !self.folders.contains_key(dir) {
-            let names = FolderNames::read(dir).map_err(io_error(dir))?;
+            let names = FolderNames::read(dir).map_err(read_error(dir))?;
             self.folders.insert(dir.to_owned(), names);
         }
         Ok(self
@@ -1108,11 +1115,11 @@ pub fn fat_names_checked(dir: &Path) -> Result<HashSet<String>, DeviceError> {
     let entries = match read_folder(dir) {
         Ok(entries) => entries,
         Err(error) if is_no_folder(&error) => return Ok(HashSet::new()),
-        Err(error) => return Err(io_error(dir)(error)),
+        Err(error) => return Err(read_error(dir)(error)),
     };
     let mut names = HashSet::new();
     for entry in entries {
-        let entry = entry.map_err(io_error(dir))?;
+        let entry = entry.map_err(read_error(dir))?;
         names.insert(fat_form(&entry.file_name().to_string_lossy()));
     }
     Ok(names)

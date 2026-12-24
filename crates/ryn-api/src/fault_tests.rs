@@ -35,18 +35,47 @@ fn each_code_of_the_system_has_its_fault() {
 #[cfg(unix)]
 #[test]
 fn on_an_e_reader_a_disk_error_is_an_unplug() {
-    assert_eq!(Fault::of_device_io(&os(libc::EIO)), Some(Fault::DeviceGone));
     assert_eq!(
-        Fault::of_device_io(&os(libc::ENOENT)),
+        Fault::of_device_io(&os(libc::EIO), Access::Read),
         Some(Fault::DeviceGone)
     );
     assert_eq!(
-        Fault::of_device_io(&os(libc::EROFS)),
+        Fault::of_device_io(&os(libc::ENOENT), Access::Read),
+        Some(Fault::DeviceGone)
+    );
+    assert_eq!(
+        Fault::of_device_io(&os(libc::EROFS), Access::Write),
         Some(Fault::DeviceReadOnly)
     );
-    let error = device_io_error(Path::new("/Volumes/KOBOeReader/x"), &os(libc::EIO));
+    let error = device_io_error(
+        Path::new("/Volumes/KOBOeReader/x"),
+        &os(libc::EIO),
+        Access::Read,
+    );
     assert_eq!(error.kind, ErrorKind::NotConnected);
     assert_eq!(error.message, text!("fault-device-gone"));
+}
+
+#[test]
+fn a_refused_read_of_an_e_reader_says_that_it_does_not_read() {
+    let mut refusals = vec![io::Error::from(io::ErrorKind::PermissionDenied)];
+    #[cfg(unix)]
+    refusals.extend([os(libc::EACCES), os(libc::EPERM)]);
+    // ERROR_ACCESS_DENIED.
+    #[cfg(windows)]
+    refusals.push(io::Error::from_raw_os_error(5));
+    for error in refusals {
+        assert_eq!(
+            Fault::of_device_io(&error, Access::Read),
+            Some(Fault::DeviceUnreadable),
+            "{error:?}"
+        );
+        assert_eq!(
+            Fault::of_device_io(&error, Access::Write),
+            Some(Fault::DeviceReadOnly),
+            "{error:?}"
+        );
+    }
 }
 
 #[test]
@@ -125,6 +154,7 @@ fn all_has_every_fault() {
             Fault::NetworkPortal => 11,
             Fault::DeviceGone => 12,
             Fault::DeviceReadOnly => 13,
+            Fault::DeviceUnreadable => 14,
         };
         assert_eq!(Fault::ALL[at], fault);
     }

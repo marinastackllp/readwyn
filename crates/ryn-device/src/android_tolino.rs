@@ -129,7 +129,7 @@ impl AndroidTolino {
     pub fn notes_checked(&self) -> Result<notes::Notes, DeviceError> {
         let path = self.mount.join(notes::NOTES);
         let bytes = crate::files::read_device_file_checked(&path, MAX_NOTES)
-            .map_err(crate::io_error(&path))?;
+            .map_err(crate::read_error(&path))?;
         Ok(bytes
             .map(|bytes| notes::parse(&String::from_utf8_lossy(&bytes)))
             .unwrap_or_default())
@@ -172,7 +172,7 @@ impl AndroidTolino {
         let parent = target
             .parent()
             .expect("a book path has the folder Books above its file");
-        std::fs::create_dir_all(parent).map_err(crate::io_error(parent))?;
+        std::fs::create_dir_all(parent).map_err(crate::write_error(parent))?;
         let temp = crate::files::temp_file_of(&target);
         crate::files::write_through(&temp, &target, |file| {
             std::io::Write::write_all(file, bytes)
@@ -189,7 +189,7 @@ impl AndroidTolino {
             return Ok(false);
         }
         let _write = crate::facts::begin_write(&self.mount);
-        ryn_api::fs_temp::remove(&file).map_err(crate::io_error(&file))?;
+        ryn_api::fs_temp::remove(&file).map_err(crate::write_error(&file))?;
         Ok(true)
     }
 }

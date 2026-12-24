@@ -21,10 +21,18 @@ pub enum Fault {
     NetworkPortal,
     DeviceGone,
     DeviceReadOnly,
+    DeviceUnreadable,
+}
+
+/// The system gives the same error for a read and for a write that it refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Read,
+    Write,
 }
 
 impl Fault {
-    pub const ALL: [Fault; 14] = [
+    pub const ALL: [Fault; 15] = [
         Fault::DiskFull,
         Fault::DiskError,
         Fault::NoAccess,
@@ -39,6 +47,7 @@ impl Fault {
         Fault::NetworkPortal,
         Fault::DeviceGone,
         Fault::DeviceReadOnly,
+        Fault::DeviceUnreadable,
     ];
 
     pub fn message(self) -> String {
@@ -57,6 +66,7 @@ impl Fault {
             Fault::NetworkPortal => text!("fault-network-portal").to_owned(),
             Fault::DeviceGone => text!("fault-device-gone").to_owned(),
             Fault::DeviceReadOnly => text!("fault-device-read-only").to_owned(),
+            Fault::DeviceUnreadable => text!("fault-device-unreadable").to_owned(),
         }
     }
 
@@ -94,18 +104,22 @@ impl Fault {
         }
     }
 
-    pub fn of_device_io(error: &io::Error) -> Option<Fault> {
+    pub fn of_device_io(error: &io::Error, access: Access) -> Option<Fault> {
+        let refused = match access {
+            Access::Read => Fault::DeviceUnreadable,
+            Access::Write => Fault::DeviceReadOnly,
+        };
         match Fault::of_errno(error) {
             Some(Fault::DiskError) => return Some(Fault::DeviceGone),
-            Some(Fault::ReadOnly | Fault::NoAccess) => return Some(Fault::DeviceReadOnly),
+            Some(Fault::ReadOnly) => return Some(Fault::DeviceReadOnly),
+            Some(Fault::NoAccess) => return Some(refused),
             Some(fault) => return Some(fault),
             None => {}
         }
         match error.kind() {
             io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Some(Fault::DiskFull),
-            io::ErrorKind::ReadOnlyFilesystem | io::ErrorKind::PermissionDenied => {
-                Some(Fault::DeviceReadOnly)
-            }
+            io::ErrorKind::ReadOnlyFilesystem => Some(Fault::DeviceReadOnly),
+            io::ErrorKind::PermissionDenied => Some(refused),
             io::ErrorKind::NotFound => Some(Fault::DeviceGone),
             io::ErrorKind::OutOfMemory => Some(Fault::LowMemory),
             _ => None,
@@ -195,8 +209,8 @@ pub fn io_error(path: &Path, error: &io::Error) -> ApiError {
     }
 }
 
-pub fn device_io_error(path: &Path, error: &io::Error) -> ApiError {
-    match Fault::of_device_io(error) {
+pub fn device_io_error(path: &Path, error: &io::Error, access: Access) -> ApiError {
+    match Fault::of_device_io(error, access) {
         Some(fault) => fault.error(),
         // Not UI text: an error for developers: a fault that is not of the computer.
         None => ApiError::new(ErrorKind::Io, format!("{}: {error}", path.display())),

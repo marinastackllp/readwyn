@@ -17,3 +17,4 @@ fault-network-portal = La red pide iniciar sesión. Inicia sesión en la red en 
 
 fault-device-gone = Se desconectó el lector electrónico. Conéctalo de nuevo y vuelve a intentarlo.
 fault-device-read-only = El lector electrónico es de solo lectura, así que { -brand-name } no puede guardar en él. Haz que se pueda escribir en el lector electrónico y vuelve a intentarlo.
+fault-device-unreadable = { -brand-name } no puede leer el lector electrónico. Desconéctalo, conéctalo de nuevo y vuelve a intentarlo.

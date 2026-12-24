@@ -10,7 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::files::read_device_file_checked;
 use crate::titles::title_char;
-use crate::{DeviceBook, DeviceError, io_error, nfc, squeeze};
+use crate::{DeviceBook, DeviceError, nfc, read_error, squeeze};
 
 pub const LIST_FILE: &str = "metadata.calibre";
 
@@ -68,7 +68,7 @@ pub fn read_calibre_list_checked(
     on_card: bool,
 ) -> Result<Vec<CalibreEntry>, DeviceError> {
     let path = root.join(LIST_FILE);
-    let read = read_device_file_checked(&path, MAX_CALIBRE_LIST).map_err(io_error(&path))?;
+    let read = read_device_file_checked(&path, MAX_CALIBRE_LIST).map_err(read_error(&path))?;
     let Some(bytes) = read else {
         return Ok(Vec::new());
     };

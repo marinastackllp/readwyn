@@ -17,3 +17,4 @@ fault-network-portal = 網路要求登入。請在瀏覽器中登入網路，然
 
 fault-device-gone = 電子書閱讀器已中斷連線。請重新連接，然後再試一次。
 fault-device-read-only = 電子書閱讀器為唯讀，因此 { -brand-name } 無法在上面儲存。請讓電子書閱讀器可寫入，然後再試一次。
+fault-device-unreadable = { -brand-name } 無法讀取電子書閱讀器。請中斷連線，重新連接，然後再試一次。

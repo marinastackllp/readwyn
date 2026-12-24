@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-use crate::{DeviceError, io_error};
+use crate::{DeviceError, read_error, write_error};
 
 pub const DEVICE_ID_FILE: &str = ".readwyn/device-id";
 
@@ -36,10 +36,10 @@ pub fn read_device_id_checked(mount: &Path) -> Result<Option<String>, DeviceErro
         Ok(meta) if meta.file_type().is_file() => {}
         Ok(_) => return Ok(None),
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io_error(&path)(e)),
+        Err(e) => return Err(read_error(&path)(e)),
     }
     let Some(bytes) =
-        crate::files::read_device_file_checked(&path, MAX_ID_FILE).map_err(io_error(&path))?
+        crate::files::read_device_file_checked(&path, MAX_ID_FILE).map_err(read_error(&path))?
     else {
         return Ok(None);
     };
@@ -56,7 +56,7 @@ pub fn holds_unread_id(mount: &Path) -> Result<bool, DeviceError> {
     match fs::symlink_metadata(&path) {
         Ok(_) => {}
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(io_error(&path)(e)),
+        Err(e) => return Err(read_error(&path)(e)),
     }
     Ok(read_device_id_checked(mount)?.is_none())
 }
@@ -82,7 +82,7 @@ pub fn write_device_id_at(mount: &Path, id: &str) -> Result<(), DeviceError> {
     match fs::create_dir(&folder) {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(io_error(&folder)(e)),
+        Err(e) => return Err(write_error(&folder)(e)),
     }
     if !is_real_folder(&folder) {
         return Err(DeviceError::Invalid(format!(
