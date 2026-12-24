@@ -513,7 +513,7 @@ impl LibraryWindow {
             self.leave_library_3d(cx);
         }
         self.desk.menu = None;
-        // A tile or a row that leaves the screen gets no event when the pointer goes.
+        // An element that leaves the screen gets no event when the pointer goes.
         self.desk.hovered_book = None;
         self.book.rating_hover = None;
     }

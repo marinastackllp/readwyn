@@ -130,7 +130,6 @@ impl Incus {
     }
 }
 
-/// An `incus exec` whose agent stopped answering never ends by itself.
 pub fn output_within(command: &mut Command, limit: Duration) -> Option<Vec<u8>> {
     let done = ryn_api::child::run(command, None, limit).ok()?;
     done.status.success().then_some(done.stdout)
