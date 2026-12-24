@@ -1,16 +1,16 @@
 use super::*;
 use std::sync::Mutex;
 
-struct FakeService {
+pub(super) struct FakeService {
     found: Option<String>,
     works: HashMap<String, String>,
     works_fail: Option<u16>,
     asked: Mutex<Vec<Vec<String>>>,
-    pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
+    pub(super) pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
 }
 
 impl FakeService {
-    fn new(found: Option<&str>, works: &[(&str, &str)]) -> FakeService {
+    pub(super) fn new(found: Option<&str>, works: &[(&str, &str)]) -> FakeService {
         FakeService {
             found: found.map(str::to_owned),
             works: works
@@ -92,14 +92,14 @@ impl SyncService for FakeService {
     }
 }
 
-fn credentials() -> Credentials {
+pub(super) fn credentials() -> Credentials {
     Credentials {
         token: "token".to_owned(),
         secret: "secret".to_owned(),
     }
 }
 
-fn edition_b_in_the_library() -> Candidate {
+pub(super) fn edition_b_in_the_library() -> Candidate {
     Candidate {
         book: BookId(1),
         title: "Piranesi".to_owned(),

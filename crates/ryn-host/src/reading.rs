@@ -274,6 +274,30 @@ pub fn rating_events(
     Ok(events)
 }
 
+/// Only for a rating that the user gives in the app: a rated book without a status is a read book.
+pub fn app_rating_events(
+    book: BookId,
+    state: &ReadingState,
+    rating: Option<u8>,
+    at: Timestamp,
+) -> ApiResult<Vec<Event>> {
+    if rating.is_none() || state.status.is_some() {
+        return rating_events(book, state, rating, at);
+    }
+    let status = Some(ReadingStatus::Read);
+    // The rating is of the read that the user finished before: a new read would count twice.
+    if open_read(state).is_none() && last_finished_read(state).is_some() {
+        let after = ReadingState {
+            status,
+            ..state.clone()
+        };
+        let mut events = vec![Event::StatusSet { book, status }];
+        events.extend(rating_events(book, &after, rating, at)?);
+        return Ok(events);
+    }
+    status_and_rating_events(book, state, status, at, None, rating, at)
+}
+
 pub fn status_and_rating_events(
     book: BookId,
     state: &ReadingState,

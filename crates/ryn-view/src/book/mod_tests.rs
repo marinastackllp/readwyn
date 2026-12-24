@@ -409,15 +409,14 @@ fn the_rating_says_which_read_it_rates() {
         rating: Some(8),
     };
     let read = Some(ReadingStatus::Read);
-    assert_eq!(
-        rating_read_line(read, std::slice::from_ref(&finished)).as_deref(),
-        Some("Also the rating of your read finished 30\u{a0}May\u{a0}2019.")
-    );
-    for status in [
-        Some(ReadingStatus::NextUp),
-        Some(ReadingStatus::ToRead),
-        None,
-    ] {
+    for status in [read, None] {
+        assert_eq!(
+            rating_read_line(status, std::slice::from_ref(&finished)).as_deref(),
+            Some("Also the rating of your read finished 30\u{a0}May\u{a0}2019."),
+            "{status:?}"
+        );
+    }
+    for status in [Some(ReadingStatus::NextUp), Some(ReadingStatus::ToRead)] {
         assert_eq!(
             rating_read_line(status, std::slice::from_ref(&finished)).as_deref(),
             Some("The read that you finish next gets this rating too."),

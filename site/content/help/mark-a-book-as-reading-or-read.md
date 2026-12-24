@@ -22,7 +22,7 @@ The status of a book says where it stands for you. The status tabs of the librar
 - "Read" finishes the current read with the date of today, and moves the progress of the book to 100 %.
 - "Did not finish" ends the read. The reading history marks it "Did not finish", and it gets no rating.
 - "To read" and "Next up" put the book in their status tab. A rating that you give now goes to the read that you finish next.
-- "No status" takes the book out of every status tab. The progress stays.
+- "No status" takes the book out of every status tab. The progress stays. If you give a rating to a book without a status, the book gets the status "Read".
 
 See [See when you read a book](@/help/see-when-you-read-a-book.md) for the reading history and rereads.
 
