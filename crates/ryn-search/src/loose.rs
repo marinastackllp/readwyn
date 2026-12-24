@@ -30,26 +30,32 @@ pub fn fold_letter(letter: &str, out: &mut String) {
 /// A Cyrillic letter stays whole: "й" and "ё" are letters of their own, not "и" and "е" with an
 /// accent.
 fn fold_char(c: char, out: &mut String) {
-    match c {
+    if c.is_ascii() {
+        write_out(c.to_ascii_lowercase(), out);
+    } else if is_cyrillic(c) {
+        out.extend(c.to_lowercase());
+    } else {
+        std::iter::once(c)
+            .nfkd()
+            .filter(|c| !is_accent(*c))
+            .flat_map(char::to_lowercase)
+            .for_each(|c| write_out(c, out));
+    }
+}
+
+fn write_out(lower: char, out: &mut String) {
+    match lower {
         'ß' => out.push_str("ss"),
         'ς' => out.push('σ'),
-        'æ' | 'Æ' => out.push_str("ae"),
-        'ø' | 'Ø' => out.push('o'),
-        'œ' | 'Œ' => out.push_str("oe"),
-        'ł' | 'Ł' => out.push('l'),
-        'đ' | 'Đ' => out.push('d'),
-        'þ' | 'Þ' => out.push_str("th"),
+        'æ' => out.push_str("ae"),
+        'ø' => out.push('o'),
+        'œ' => out.push_str("oe"),
+        'ł' => out.push('l'),
+        'đ' => out.push('d'),
+        'þ' => out.push_str("th"),
         '’' | '‘' | 'ʼ' | '`' => out.push('\''),
         '\u{200C}' | '\u{200D}' => {}
-        c if c.is_ascii() => out.push(c.to_ascii_lowercase()),
-        c if is_cyrillic(c) => out.extend(c.to_lowercase()),
-        c => {
-            for d in std::iter::once(c).nfkd() {
-                if !is_accent(d) {
-                    out.extend(d.to_lowercase());
-                }
-            }
-        }
+        c => out.push(c),
     }
 }
 
