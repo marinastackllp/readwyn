@@ -1,17 +1,22 @@
 use super::names::fold;
 
 /// The version of the rules below. A text with an older fingerprint is read again.
-pub const PRINT_RULES: u32 = 3;
+pub const PRINT_RULES: u32 = 4;
 
 const RUN: usize = 8;
 /// A shorter text is a sample, a picture book, or a stub, and its runs match too easily.
 const MIN_WORDS: usize = 1_000;
 const SAMPLES: usize = 4;
 const MATCH: usize = SAMPLES - 1;
+/// The licence of Project Gutenberg has about 3 000 words. A longer text outside the lines of
+/// Project Gutenberg is another book of an omnibus.
+const MOST_LICENCE_WORDS: usize = 5_000;
+const GUTENBERG_LINE: usize = 6;
 
 pub fn fingerprint(text: &str) -> Option<String> {
     let folded = fold(text);
     let words: Vec<&str> = folded.split(' ').filter(|w| !w.is_empty()).collect();
+    let words = without_licence(&words);
     if words.len() < MIN_WORDS {
         return None;
     }
@@ -37,6 +42,41 @@ pub fn fingerprint(text: &str) -> Option<String> {
             .collect::<Vec<_>>()
             .join(""),
     )
+}
+
+// Not UI text: the lines of Project Gutenberg around a book, "*** START OF THE PROJECT GUTENBERG
+// EBOOK", data that the check reads.
+fn gutenberg_line(words: &[&str], edge: &str) -> Option<usize> {
+    words.windows(GUTENBERG_LINE).position(|line| {
+        line[0] == edge
+            && line[1] == "of"
+            && matches!(line[2], "the" | "this")
+            && line[3..5] == ["project", "gutenberg"]
+            && matches!(line[5], "ebook" | "etext")
+    })
+}
+
+fn without_licence<'a>(words: &[&'a str]) -> Vec<&'a str> {
+    let mut own = Vec::with_capacity(words.len());
+    let mut rest = words;
+    let mut outside = Vec::new();
+    while let Some(start) = gutenberg_line(rest, "start")
+        && let Some(len) = gutenberg_line(&rest[start..], "end")
+    {
+        outside.push(&rest[..start]);
+        own.extend_from_slice(&rest[start + GUTENBERG_LINE..start + len]);
+        rest = &rest[start + len..];
+    }
+    if outside.is_empty() {
+        return words.to_vec();
+    }
+    outside.push(rest);
+    for text in outside {
+        if text.len() > MOST_LICENCE_WORDS {
+            own.extend_from_slice(text);
+        }
+    }
+    own
 }
 
 pub fn keys(print: &str) -> Vec<String> {
