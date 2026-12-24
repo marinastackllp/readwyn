@@ -8,6 +8,7 @@ use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{self, SPEEDS};
 use ryn_view::listen::picker::PickerBook;
 use ryn_view::listen::reader::{self as reader_listen, ListenOffer};
+use ryn_view::reader::continuous::{Reach, ReadBy};
 
 use crate::job_notice;
 use crate::listen::picker::{PickerEvent, VoicePickerSheet};
@@ -245,9 +246,9 @@ impl ReaderView {
     }
 
     fn shows_sentence(&self, chapter: u32, range: &std::ops::Range<u32>) -> bool {
-        self.shown_pages()
+        self.shown_ranges()
             .iter()
-            .any(|p| p.chapter == chapter && p.page.start < range.end && range.start < p.page.end)
+            .any(|(c, shown)| *c == chapter && shown.start < range.end && range.start < shown.end)
     }
 
     fn away_from_voice(&self) -> bool {
@@ -269,14 +270,13 @@ impl ReaderView {
         if sentence_chapter != chapter {
             return false;
         }
-        let pages = self.shown_pages();
-        let mut of_chapter = pages.iter().filter(|p| p.chapter == chapter);
-        let Some(first) = of_chapter.next() else {
+        let ranges = self.shown_ranges().into_iter();
+        let of_chapter = ranges
+            .filter(|(c, _)| *c == chapter)
+            .map(|(_, range)| range);
+        let Some(shown) = of_chapter.reduce(|a, b| a.start.min(b.start)..a.end.max(b.end)) else {
             return false;
         };
-        let shown = of_chapter.fold(first.page.start..first.page.end, |shown, p| {
-            shown.start.min(p.page.start)..shown.end.max(p.page.end)
-        });
         reader_listen::waits_for_voice(range, &sentence, &shown)
     }
 
@@ -287,7 +287,15 @@ impl ReaderView {
             return;
         }
         let (chapter, range) = new.place;
-        let shown = self.shows_sentence(chapter, &range);
+        let last_line = |(chapter, range): &(u32, std::ops::Range<u32>)| {
+            let last = range.end.saturating_sub(1).max(range.start);
+            let reads = self.model.reads_last_line(*chapter, last, ReadBy::Voice);
+            reads.then_some(last)
+        };
+        let to_end = last_line(&(chapter, range.clone()))
+            .filter(|_| new.previous.as_ref().and_then(last_line).is_none())
+            .and_then(|last| self.model.scroll_to_end(chapter, last, ReadBy::Voice));
+        let shown = self.shows_sentence(chapter, &range) && to_end.is_none();
         let previous = new
             .previous
             .map(|(chapter, range)| self.shows_sentence(chapter, &range));
@@ -295,8 +303,14 @@ impl ReaderView {
             return;
         }
         self.model.end_heard_place();
-        let measure = self.paint.measure.clone().map(|(_, _, _, measure)| measure);
         let offset = self.model.voice_offset(chapter, range.clone());
+        let reach = || self.model.reach(chapter, offset, &self.shown_ranges());
+        if let Reach::Scroll(dy) = to_end.map_or_else(reach, Reach::Scroll) {
+            self.model.read_over_kept_place(chapter, range.start);
+            self.scroll_by(dy, cx);
+            return;
+        }
+        let measure = self.paint.measure.clone().map(|(_, _, _, measure)| measure);
         let next = measure.is_some_and(|measure| {
             self.model
                 .next_spread_holds(chapter, offset, measure.as_ref())

@@ -128,11 +128,17 @@ fn a_line_of_the_spread_that_a_turn_goes_to_needs_no_other_turn() {
 }
 
 #[test]
-fn the_view_scroll_goes_to_a_line_that_does_not_show() {
+fn the_view_scroll_moves_to_a_near_line_that_does_not_show_and_jumps_to_a_far_one() {
     let mut model = model(1);
     model.doc.settings.view = ryn_api::ReadingView::Scroll;
+    model.pages.geometry.as_mut().unwrap().scroll = true;
+    model.pages.chapter_heads = vec![0.0, 0.0];
     assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Shown);
-    assert_eq!(model.reach(0, 35, &shown(&model)), Reach::Go);
+    assert_eq!(model.reach(0, 85, &shown(&model)), Reach::Scroll(600.0));
+    assert_eq!(model.reach(0, 5, &shown(&model)), Reach::Scroll(-200.0));
+    assert_eq!(model.reach(1, 5, &shown(&model)), Reach::Go);
+    model.place.target = Some(25);
+    assert_eq!(model.reach(0, 25, &shown(&model)), Reach::Go);
 }
 
 #[test]

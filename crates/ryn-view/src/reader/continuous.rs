@@ -1,13 +1,24 @@
 use std::ops::Range;
 
+use super::flow::{Place, SCROLL_PAGE_HEIGHT};
+use super::layout::PlacedImage;
 use super::model::{ReaderModel, SpreadRef};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reach {
     Shown,
     Next,
     Previous,
+    /// In pixels, down if positive.
+    Scroll(f32),
     Go,
+}
+
+/// The voice reads no picture, and a screen reader skips a decoration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadBy {
+    ScreenReader,
+    Voice,
 }
 
 const PAGE_KEY: u64 = 1 << 63;
@@ -70,13 +81,28 @@ impl ReaderModel {
     /// when it ends, and the reader must not jump to the start of the spread.
     pub fn reach(&self, chapter: u32, offset: u32, shown: &[(u32, Range<u32>)]) -> Reach {
         let end = self.chapter_end(chapter).filter(|end| offset >= *end);
-        if shown.iter().any(|(c, range)| {
-            *c == chapter && (range.contains(&offset) || end.is_some_and(|end| range.end == end))
-        }) {
-            return Reach::Shown;
-        }
+        let shows = |shown: &[(u32, Range<u32>)]| {
+            shown.iter().any(|(c, range)| {
+                *c == chapter
+                    && (range.contains(&offset) || end.is_some_and(|end| range.end == end))
+            })
+        };
         if self.scrolls() {
-            return Reach::Go;
+            if self.place.target.is_some() {
+                return Reach::Go;
+            }
+            if let Some(dy) = self.scroll_to_end(chapter, offset, ReadBy::ScreenReader) {
+                return Reach::Scroll(dy);
+            }
+            let at_end = end.is_some() && chapter == self.column().last_chapter();
+            if shows(shown) || (at_end && self.at_last_spread()) {
+                return Reach::Shown;
+            }
+            let top = self.near_top(self.column().line_at(chapter, offset));
+            return top.map_or(Reach::Go, |(top, _)| Reach::Scroll(top));
+        }
+        if shows(shown) {
+            return Reach::Shown;
         }
         let Some(layout) = self.pages.layouts.get(&chapter) else {
             return Reach::Go;
@@ -85,22 +111,14 @@ impl ReaderModel {
     }
 
     pub fn reach_picture(&self, chapter: u32, picture: PicturePlace) -> Reach {
-        let page = picture.page;
-        let spread = self.place.spread;
-        let shows = if self.scrolls() {
-            let height = self.pages.geometry.map_or(0.0, |g| g.view_height);
-            self.column()
-                .shows_picture(self.column_place(), height, chapter, picture)
-        } else {
-            (spread.chapter, spread.page) == (chapter, self.pages.spread_start(page))
-        };
-        if shows {
-            Reach::Shown
-        } else if self.scrolls() {
-            Reach::Go
-        } else {
-            self.reach_page(chapter, page)
+        if self.scrolls() {
+            return self.reach_picture_in_column(chapter, picture);
         }
+        let spread = self.place.spread;
+        if (spread.chapter, spread.page) == (chapter, self.pages.spread_start(picture.page)) {
+            return Reach::Shown;
+        }
+        self.reach_page(chapter, picture.page)
     }
 
     fn reach_page(&self, chapter: u32, page: usize) -> Reach {
@@ -138,6 +156,62 @@ impl ReaderModel {
             };
         }
         self.place.target = None;
+    }
+
+    fn reach_picture_in_column(&self, chapter: u32, picture: PicturePlace) -> Reach {
+        let (column, place) = (self.column(), self.column_place());
+        let height = self.pages.geometry.map_or(0.0, |g| g.view_height);
+        let shows_from = |place| column.shows_picture(place, height, chapter, picture);
+        let near = self.near_top(column.place_of_picture(chapter, picture));
+        let to_end = near
+            .filter(|_| column.is_last_picture(chapter, picture) && !self.at_last_spread())
+            .map(|(top, near)| top.max(0.0) + near)
+            .filter(|dy| shows_from(column.moved(place, *dy, height)));
+        match (to_end, near) {
+            (Some(dy), _) => Reach::Scroll(dy),
+            _ if shows_from(place) => Reach::Shown,
+            (None, Some((top, _))) => Reach::Scroll(top),
+            (None, None) => Reach::Go,
+        }
+    }
+
+    /// The top of `at` from the top of the view, and how far from the view is near. `None` if `at`
+    /// is not near.
+    fn near_top(&self, at: Option<Place>) -> Option<(f32, f32)> {
+        let geometry = self
+            .pages
+            .geometry
+            .filter(|_| self.place.target.is_none())?;
+        let near = geometry.view_height.max(SCROLL_PAGE_HEIGHT);
+        let place = self.column_place();
+        let top = self
+            .column()
+            .top_of_place(place, geometry.view_height, near, at?)?;
+        Some((top, near))
+    }
+
+    /// The space under the last line belongs to the book: only the end of the column is 100 %. A
+    /// line that does not show at that end keeps its place, but not the end of the chapter: all of
+    /// the book is read there.
+    pub fn scroll_to_end(&self, chapter: u32, offset: u32, by: ReadBy) -> Option<f32> {
+        if !self.reads_last_line(chapter, offset, by) || self.at_last_spread() {
+            return None;
+        }
+        let column = self.column();
+        let (top, near) = self.near_top(column.line_at(chapter, offset))?;
+        let dy = top.max(0.0) + near;
+        let height = self.pages.geometry?.view_height;
+        let lines = column.lines_in_view(column.moved(self.column_place(), dy, height), height);
+        let shows = lines
+            .iter()
+            .any(|(c, range)| *c == chapter && range.contains(&offset));
+        let at_end = self.chapter_end(chapter).is_some_and(|end| offset >= end);
+        (shows || at_end).then_some(dy)
+    }
+
+    pub fn reads_last_line(&self, chapter: u32, offset: u32, by: ReadBy) -> bool {
+        let skips = |image: &PlacedImage| by == ReadBy::Voice || image.is_decoration();
+        self.scrolls() && self.column().is_last_line(chapter, offset, skips)
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

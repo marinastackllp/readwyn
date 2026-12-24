@@ -933,3 +933,295 @@ fn the_print_of_the_column_is_a_page() {
     assert_eq!(printed.spread, spread);
     assert!(printed.left, "the page before it is on the left");
 }
+
+fn open_at_the_last_pages(
+    cx: &mut TestAppContext,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open_book(cx, fake(), 2, 40);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
+    rest(vcx);
+    let complete = read_reader(&view, vcx, |r| r.layout(1).unwrap().complete);
+    assert!(complete, "the last chapter has its pages");
+    (view, vcx)
+}
+
+fn line_starts(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    chapter: u32,
+) -> Vec<u32> {
+    read_reader(view, vcx, |r| {
+        let layout = r.layout(chapter).unwrap();
+        let lines = layout.pages.iter().flat_map(|page| &page.lines);
+        lines.map(|line| line.fragments[0].start).collect()
+    })
+}
+
+fn line_shows(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    chapter: u32,
+    offset: u32,
+) -> bool {
+    read_reader(view, vcx, |r| {
+        r.column_pages().into_iter().any(|(shown, page, top)| {
+            let page = &r.layout(shown).unwrap().pages[page];
+            shown == chapter
+                && page.lines.iter().any(|line| {
+                    let middle = top + line.top + line.height / 2. - TOOLBAR_HEIGHT;
+                    line.fragments[0].start == offset && (0. ..VIEW).contains(&middle)
+                })
+        })
+    })
+}
+
+#[test]
+fn a_screen_reader_that_reads_to_the_last_line_reads_the_book_to_its_end() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_at_the_last_pages(&mut cx);
+    let lines = line_starts(&view, vcx, 1);
+    for line in &lines {
+        update_reader(&view, vcx, |r, _, cx| r.reach(1, *line, false, cx));
+        settle(vcx);
+    }
+    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+    let end = read_reader(&view, vcx, |r| r.model.chapter_end(1)).unwrap();
+    update_reader(&view, vcx, |r, _, cx| r.reach(1, end, true, cx));
+    settle(vcx);
+    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+}
+
+#[test]
+fn a_screen_reader_that_goes_to_the_far_end_of_the_book_does_not_read_it_to_its_end() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_at_the_last_pages(&mut cx);
+    let last = *line_starts(&view, vcx, 1).last().unwrap();
+    update_reader(&view, vcx, |r, _, cx| r.reach(1, last, false, cx));
+    rest(vcx);
+    assert!(read_reader(&view, vcx, |r| r.at_last_spread()));
+    assert!(read_reader(&view, vcx, |r| r.model.percent()) < 100);
+}
+
+#[test]
+fn each_line_that_a_screen_reader_reads_shows_in_the_column() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_at_the_last_pages(&mut cx);
+    let lines = line_starts(&view, vcx, 1);
+    for line in lines.iter().chain(lines.iter().rev()) {
+        update_reader(&view, vcx, |r, _, cx| r.reach(1, *line, false, cx));
+        settle(vcx);
+        assert!(line_shows(&view, vcx, 1, *line), "the line at {line}");
+    }
+    assert_eq!(place(&view, vcx), (1, 0, 0.));
+}
+
+#[test]
+fn the_column_follows_the_voice_line_by_line_to_the_end_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let listening = fake.listening.clone();
+    let (view, vcx) = open_book(&mut cx, fake, 1, 12);
+    rest(vcx);
+    let reads = |start: u32| {
+        *listening.lock().unwrap() = Some(ListenState {
+            status: ListenStatus::Playing,
+            start,
+            end: start + 4,
+            ..ListenState::default()
+        });
+    };
+    let lines = line_starts(&view, vcx, 0);
+    reads(lines[0]);
+    update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
+    rest(vcx);
+    for line in lines {
+        reads(line);
+        wait(vcx, 112);
+        assert!(line_shows(&view, vcx, 0, line), "the line at {line}");
+    }
+    assert_eq!(read_reader(&view, vcx, |r| r.model.percent()), 100);
+}
+
+#[test]
+fn a_small_scroll_beside_the_voice_does_not_leave_it() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let listening = fake.listening.clone();
+    let (view, vcx) = open_book(&mut cx, fake, 1, 12);
+    rest(vcx);
+    let lines = line_starts(&view, vcx, 0);
+    *listening.lock().unwrap() = Some(ListenState {
+        status: ListenStatus::Playing,
+        start: lines[0],
+        end: lines[1],
+        ..ListenState::default()
+    });
+    update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
+    rest(vcx);
+    let head = read_reader(&view, vcx, |r| r.column_pages()[0].2 - TOOLBAR_HEIGHT);
+    swipe(vcx, -(head + 4.));
+    rest(vcx);
+    assert!(vcx.debug_bounds("listen-back-to-voice").is_none());
+    swipe(vcx, -200.);
+    rest(vcx);
+    assert!(vcx.debug_bounds("listen-back-to-voice").is_some());
+}
+
+fn picture(height: u32, alt: &str, offset: u32) -> RenderBlock {
+    RenderBlock::Image(ImageBlock {
+        path: "plate.png".into(),
+        width: Some(400),
+        height: Some(height),
+        alt: Some(alt.into()),
+        offset,
+        ..ImageBlock::default()
+    })
+}
+
+fn with_table(text: &RenderChapter, at: usize) -> RenderChapter {
+    let mut chapter = text.clone();
+    let paragraphs: Vec<TextBlock> = chapter
+        .blocks
+        .splice(at..at + 4, [])
+        .filter_map(|block| match block {
+            RenderBlock::Text(text) => Some(text),
+            _ => None,
+        })
+        .collect();
+    let row = paragraphs.chunks(2).map(<[TextBlock]>::to_vec).collect();
+    let table = RenderBlock::Table {
+        rows: vec![row],
+        headers: Vec::new(),
+        style: TableStyle::default(),
+    };
+    chapter.blocks.insert(at, table);
+    chapter
+}
+
+#[test]
+fn a_line_beside_a_picture_or_in_a_table_that_a_screen_reader_reads_shows() {
+    let length = PROSE.chars().count() as u32 + 1;
+    let text = chapter(PROSE, 8, vec![]);
+    let with = |at: usize, block: RenderBlock| {
+        let mut chapter = text.clone();
+        chapter.blocks.insert(at, block);
+        chapter
+    };
+    let table = with_table(&text, 1);
+    for (name, chapter) in [
+        ("a picture", with(3, picture(300, "A map", 3 * length))),
+        ("a table", table),
+    ] {
+        let mut cx = TestAppContext::single();
+        let book = book_of(&chapter, 1);
+        let (view, vcx) = open_reader(&mut cx, fake(), book, chapter, WIDTH, HEIGHT);
+        rest(vcx);
+        let lines = line_starts(&view, vcx, 0);
+        for step in 0..10 {
+            for line in &lines[..24] {
+                update_reader(&view, vcx, |r, _, cx| {
+                    r.scroll_by(-10_000., cx);
+                    r.scroll_by(step as f32 * 60., cx);
+                    r.reach(0, *line, false, cx);
+                });
+                settle(vcx);
+                assert!(
+                    line_shows(&view, vcx, 0, *line),
+                    "{name}: the line at {line} from {step}"
+                );
+            }
+        }
+    }
+}
+
+fn reads_to_the_end(chapter: RenderChapter, voice: bool) -> u64 {
+    let book = book_of(&chapter, 1);
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let listening = fake.listening.clone();
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    rest(vcx);
+    let mut lines = line_starts(&view, vcx, 0);
+    lines.sort_unstable();
+    let reads = |start: u32| {
+        *listening.lock().unwrap() = Some(ListenState {
+            status: ListenStatus::Playing,
+            start,
+            end: start + 4,
+            ..ListenState::default()
+        });
+    };
+    if voice {
+        reads(lines[0]);
+        update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
+        rest(vcx);
+    }
+    for line in lines {
+        if voice {
+            reads(line);
+            wait(vcx, 112);
+        } else {
+            update_reader(&view, vcx, |r, _, cx| r.reach(0, line, false, cx));
+            settle(vcx);
+        }
+        assert!(
+            line_shows(&view, vcx, 0, line),
+            "voice: {voice}, the line at {line}"
+        );
+    }
+    read_reader(&view, vcx, |r| r.model.percent())
+}
+
+#[test]
+fn a_picture_that_is_not_read_after_the_last_line_does_not_keep_the_book_from_its_end() {
+    let length = PROSE.chars().count() as u32 + 1;
+    for (voice, alt) in [(false, ""), (true, ""), (true, "A map")] {
+        let mut chapter = chapter(PROSE, 12, vec![]);
+        chapter.blocks.push(picture(300, alt, 12 * length));
+        let percent = reads_to_the_end(chapter, voice);
+        assert_eq!(percent, 100, "voice: {voice}, alt: {alt:?}");
+    }
+}
+
+#[test]
+fn a_table_row_that_is_taller_than_the_view_shows_line_by_line_to_the_end_of_the_book() {
+    for voice in [false, true] {
+        let chapter = with_table(&chapter(PROSE, 14, vec![]), 6);
+        assert_eq!(reads_to_the_end(chapter, voice), 100, "voice: {voice}");
+    }
+}
+
+#[test]
+fn a_new_word_of_the_last_line_leaves_the_column_where_the_user_put_it() {
+    let mut cx = TestAppContext::single();
+    let fake = fake();
+    let listening = fake.listening.clone();
+    let (view, vcx) = open_book(&mut cx, fake, 1, 12);
+    rest(vcx);
+    let lines = line_starts(&view, vcx, 0);
+    let (first, last) = (lines[lines.len() - 3], lines[lines.len() - 1]);
+    let reads = |start: u32| {
+        *listening.lock().unwrap() = Some(ListenState {
+            status: ListenStatus::Playing,
+            start: first,
+            end: last + 8,
+            word: Some(start..start + 2),
+            ..ListenState::default()
+        });
+    };
+    update_reader(&view, vcx, |r, _, cx| r.go_to(0, first, cx));
+    rest(vcx);
+    swipe(vcx, 60.);
+    reads(first);
+    update_reader(&view, vcx, |r, _, cx| r.play_pause(cx));
+    rest(vcx);
+    reads(last);
+    wait(vcx, 112);
+    assert!(read_reader(&view, vcx, |r| r.at_last_spread()));
+    swipe(vcx, 50.);
+    let there = place(&view, vcx);
+    assert!(line_shows(&view, vcx, 0, last));
+    reads(last + 3);
+    wait(vcx, 112);
+    assert_eq!(place(&view, vcx), there);
+}

@@ -371,6 +371,10 @@ pub struct Line {
 }
 
 impl Line {
+    pub fn has_text(&self) -> bool {
+        self.fragments.iter().any(|f| !f.text.trim().is_empty())
+    }
+
     pub fn rule_gap(&self, index: usize) -> f32 {
         let (Some(this), Some(next)) = (self.fragments.get(index), self.fragments.get(index + 1))
         else {
@@ -425,6 +429,13 @@ pub struct PlacedImage {
     pub rect: Rect,
     pub offset: u32,
     pub alt: Option<String>,
+}
+
+impl PlacedImage {
+    /// A screen reader skips it.
+    pub fn is_decoration(&self) -> bool {
+        self.alt.as_deref().is_some_and(|alt| alt.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
