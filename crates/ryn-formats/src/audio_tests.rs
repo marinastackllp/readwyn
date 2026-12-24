@@ -129,3 +129,92 @@ fn a_rate_or_a_count_of_channels_out_of_the_limits_does_not_play() {
     assert!(limits(44_100, 0).is_err());
     assert!(limits(44_100, MAX_CHANNELS + 1).is_err());
 }
+
+fn atom(kind: &[u8; 4], parts: &[&[u8]]) -> Vec<u8> {
+    let content = parts.concat();
+    let mut out = (content.len() as u32 + 8).to_be_bytes().to_vec();
+    out.extend(kind);
+    out.extend(content);
+    out
+}
+
+fn words(values: &[u32]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_be_bytes()).collect()
+}
+
+fn track(id: u32, handler: &[u8; 4], stsd: &[u8]) -> Vec<u8> {
+    let table = atom(
+        b"stbl",
+        &[
+            stsd,
+            &atom(b"stts", &[&words(&[0, 0])]),
+            &atom(b"stsc", &[&words(&[0, 0])]),
+            &atom(b"stsz", &[&words(&[0, 0, 0])]),
+            &atom(b"stco", &[&words(&[0, 0])]),
+        ],
+    );
+    let media = atom(
+        b"mdia",
+        &[
+            &atom(b"mdhd", &[&words(&[0, 0, 0, 12_000, 0, 0])]),
+            &atom(b"hdlr", &[&words(&[0, 0]), handler, &words(&[0, 0, 0])]),
+            &atom(b"minf", &[&table]),
+        ],
+    );
+    let header = atom(b"tkhd", &[&words(&[0, 0, 0, id]), &[0; 64]]);
+    atom(b"trak", &[&header, &media])
+}
+
+fn mp4_with_samples_of_a_text_track(count: u32, data: usize) -> Vec<u8> {
+    let whole = narration::tone_file(Audio::Aac, 1).unwrap();
+    let at = whole.windows(4).position(|w| w == b"stsd").unwrap() - 4;
+    let len = u32::from_be_bytes(whole[at..at + 4].try_into().unwrap()) as usize;
+    let text = atom(b"stsd", &[&words(&[0, 1]), &atom(b"none", &[&[0; 8]])]);
+    let extends = |id| atom(b"trex", &[&words(&[0, id, 1, 0, 0, 0])]);
+    let movie = atom(
+        b"moov",
+        &[
+            &atom(b"mvhd", &[&words(&[0, 0, 0, 1_000, 0]), &[0; 80]]),
+            &track(1, b"text", &text),
+            &track(2, b"soun", &whole[at..at + len]),
+            &atom(b"mvex", &[&extends(1), &extends(2)]),
+        ],
+    );
+    let run = |id, count| {
+        atom(
+            b"traf",
+            &[
+                &atom(b"tfhd", &[&words(&[0, id])]),
+                &atom(b"trun", &[&words(&[0, count])]),
+            ],
+        )
+    };
+    let fragment = atom(
+        b"moof",
+        &[
+            &atom(b"mfhd", &[&words(&[0, 1])]),
+            &run(1, count),
+            &run(2, 1),
+        ],
+    );
+    [
+        atom(b"ftyp", &[b"isom", &words(&[0])]),
+        movie,
+        fragment,
+        atom(b"mdat", &[&vec![0; data]]),
+    ]
+    .concat()
+}
+
+#[test]
+fn a_file_with_endless_samples_of_another_track_gives_an_error() {
+    let few: Arc<[u8]> = Arc::from(mp4_with_samples_of_a_text_track(1_000, 1_000));
+    assert_eq!(check(&few), Ok(()));
+    for (count, data) in [(u32::MAX, 16), (900_000, 1_000_000)] {
+        let endless: Arc<[u8]> = Arc::from(mp4_with_samples_of_a_text_track(count, data));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(check(&endless)));
+        let checked = receiver.recv_timeout(std::time::Duration::from_secs(20));
+        assert!(matches!(checked, Ok(Err(_))), "{count}: {checked:?}");
+    }
+}

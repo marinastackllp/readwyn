@@ -6,10 +6,12 @@ use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use ryn_parse::bytes::be_u32;
 use ryn_parse::wav::{MAX_CLIP_SECONDS, Wav};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_ISOMP4;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, RawValue};
@@ -23,6 +25,10 @@ pub const MAX_CHANNELS: usize = 8;
 
 /// The most packets of a clip that do not decode. A real file has none.
 pub const MAX_BAD_PACKETS: usize = 100;
+
+/// The most packets of a clip that are of another track or have no data. A clip of
+/// [`MAX_CLIP_SECONDS`] beside a video of 60 frames each second has 36,000.
+const MAX_SILENT_PACKETS: usize = 200_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pcm {
@@ -83,6 +89,28 @@ fn limits(rate: u32, channels: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// symphonia loops over each sample of a `trun` box, also if the box gives no field for each sample,
+/// so that a few bytes can declare 2^32 samples. A real sample has data.
+fn runs_fit(bytes: &[u8]) -> bool {
+    const FIELDS_OF_EACH_SAMPLE: u32 = 0xF00;
+    let mut declared = 0;
+    for at in (4..bytes.len()).filter(|&at| bytes[at..].starts_with(b"trun")) {
+        // 0 is a box to the end of the file, and 1 a box with a size of 64 bits after its name.
+        // Another size shows that the four letters are a chance of the audio data.
+        let fields = match be_u32(bytes, at - 4) {
+            Some(1) => at + 12,
+            Some(size) if size == 0 || (8..=bytes.len()).contains(&(size as usize)) => at + 4,
+            _ => continue,
+        };
+        if let (Some(flags), Some(count)) = (be_u32(bytes, fields), be_u32(bytes, fields + 4))
+            && flags & FIELDS_OF_EACH_SAMPLE == 0
+        {
+            declared += u64::from(count);
+        }
+    }
+    declared <= bytes.len() as u64
+}
+
 struct Opened {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
@@ -93,6 +121,7 @@ struct Opened {
     delay: u64,
     valid: Option<u64>,
     bad: usize,
+    silent: usize,
     buffer: Vec<f32>,
 }
 
@@ -108,6 +137,10 @@ impl Opened {
                 MetadataOptions::default(),
             )
             .map_err(error)?;
+        if format.format_info().format == FORMAT_ID_ISOMP4 && !runs_fit(bytes) {
+            // Not UI text: an error of the audio, for developers.
+            return Err("audio: the file declares more samples than it has bytes".to_owned());
+        }
         let track = format
             .default_track(TrackType::Audio)
             .ok_or_else(no_audio)?;
@@ -137,6 +170,7 @@ impl Opened {
             delay: gapless.map_or(0, |g| g.0),
             valid: gapless.map(|g| g.1),
             bad: 0,
+            silent: 0,
             buffer: Vec::new(),
         })
     }
@@ -193,6 +227,13 @@ impl Opened {
                 Err(Error::IoError(_)) => return Ok(None),
                 Err(e) => return Err(error(e)),
             };
+            if packet.track_id != self.track || packet.data.is_empty() {
+                self.silent += 1;
+                if self.silent > MAX_SILENT_PACKETS {
+                    // Not UI text: an error of the audio, for developers.
+                    return Err("audio: too many packets hold no audio".to_owned());
+                }
+            }
             if packet.track_id != self.track {
                 continue;
             }
