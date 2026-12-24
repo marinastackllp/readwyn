@@ -214,15 +214,7 @@ fn run_job(incus: &Incus, vm: &str, command: &str, script: &str, resumable: bool
         }
     };
     let log = dir.join(format!("{id}.log"));
-    if incus
-        .pull(vm, &guest(&format!("{id}.log")), &log)
-        .unwrap_or(false)
-    {
-        print!(
-            "{}",
-            String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default())
-        );
-    }
+    incus.show_output(vm, &guest(&format!("{id}.log")), &log);
     let _ = incus.ps(
         vm,
         &format!("Unregister-ScheduledTask -TaskName {id} -Confirm:$false -ErrorAction SilentlyContinue\nexit 0"),

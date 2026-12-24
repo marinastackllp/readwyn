@@ -34,8 +34,9 @@ vm=$READWYN_WIN_VM
     );
 }
 
-fn driver(folder: &Path, vm: &str, test: &str) -> Child {
-    Command::new(std::env::current_exe().unwrap())
+fn driver_command(folder: &Path, vm: &str, test: &str) -> Command {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
         .args([
             "--exact",
             &format!("fake_incus_tests::{test}"),
@@ -54,9 +55,12 @@ fn driver(folder: &Path, vm: &str, test: &str) -> Child {
         .env("READWYN_INCUS_REMOTE", "fake")
         .env("READWYN_WIN_VM", vm)
         .env("KOBO_IMAGE", folder.join("kobo.img"))
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap()
+        .stdout(Stdio::piped());
+    command
+}
+
+fn driver(folder: &Path, vm: &str, test: &str) -> Child {
+    driver_command(folder, vm, test).spawn().unwrap()
 }
 
 fn passes(folder: &Path, test: &str) {
@@ -161,6 +165,59 @@ esac"#,
     assert!(first.contains("the output of readwyn-win-1"), "{first}");
     assert!(second.contains("the status is Ok(0)"), "{second}");
     assert!(second.contains("the output of readwyn-win-2"), "{second}");
+}
+
+fn output_of_a_command(pull_of_the_log: &str, test: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        &format!(
+            r#"[ "$1 $2" = "file pull" ] || exit 0
+case "$4" in
+*.done) echo 0 > "$5" ;;
+*.log) {pull_of_the_log} ;;
+esac"#
+        ),
+    );
+    let out = driver_command(dir.path(), VMS[0], test)
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{text}");
+    text.into_owned()
+}
+
+fn run_a_command() {
+    let vm = win_vm();
+    let ended = testvm::run_in_session(&Incus::new().unwrap(), &vm, "dir", Duration::from_secs(60));
+    assert_eq!(ended, Ok(0));
+}
+
+#[test]
+fn a_command_whose_output_is_not_utf_8_shows_its_output() {
+    if folder_of_the_child().is_some() {
+        return run_a_command();
+    }
+    let text = output_of_a_command(
+        r#"printf 'caf\202.epub\r\nplain.epub\r\n' > "$5""#,
+        "a_command_whose_output_is_not_utf_8_shows_its_output",
+    );
+    assert!(text.contains("caf\u{fffd}.epub"), "{text}");
+    assert!(text.contains("plain.epub"), "{text}");
+}
+
+#[test]
+fn a_command_whose_output_does_not_come_back_says_so() {
+    if folder_of_the_child().is_some() {
+        return run_a_command();
+    }
+    let text = output_of_a_command(
+        r#"echo "Error: EOF" >&2; exit 1"#,
+        "a_command_whose_output_does_not_come_back_says_so",
+    );
+    assert!(text.contains("the output of the command"), "{text}");
+    assert!(text.contains("EOF"), "{text}");
 }
 
 fn copy(folder: &Path, tree: &[(&str, char)]) -> Result<(), String> {

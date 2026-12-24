@@ -284,14 +284,7 @@ pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(
         }
     };
     let log = dir.join(format!("{id}.log"));
-    let mut output = String::new();
-    if incus
-        .pull(vm, &format!("{JOBS}/{id}.log"), &log)
-        .unwrap_or(false)
-    {
-        output = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
-        print!("{output}");
-    }
+    let output = incus.show_output(vm, &format!("{JOBS}/{id}.log"), &log);
     let status = status.ok_or_else(|| format!("the job {id} wrote no status"))?;
     Ok((status, output))
 }
