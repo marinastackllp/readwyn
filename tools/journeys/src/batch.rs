@@ -229,7 +229,6 @@ pub fn not_run_line(label: &str, id: &str, why: &str) -> String {
     format!("{label}: {}", not_run_summary(id, why))
 }
 
-/// The host prints only the last line of an answer.
 pub fn one_line(text: &str) -> String {
     text.lines()
         .map(str::trim)

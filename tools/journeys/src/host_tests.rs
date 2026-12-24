@@ -479,6 +479,36 @@ fn a_run_that_did_not_run_shows_the_line_that_the_repair_tool_reads() {
     );
 }
 
+#[test]
+fn a_run_whose_record_did_not_come_keeps_its_verdict_and_its_reason_in_its_line() {
+    let options = run_options(&words("linux")).unwrap();
+    let line = "FAIL gate at step \"quit\" in 3.0 s: no page".to_owned();
+    let pulled = Err("incus file pull -r: exit status: 1\nError: connection reset\n".to_owned());
+    let (_, line) = after_pull(&options, Verdict::Fail, Path::new("/tmp/r"), line, pulled);
+    let shown = Tally::shown("gate-1", &line);
+    assert_eq!(
+        shown,
+        "gate-1: FAIL gate at step \"quit\" in 3.0 s: no page \
+         (no record: incus file pull -r: exit status: 1; Error: connection reset)"
+    );
+    let lines = ryn_land::journey::journey_lines(&shown);
+    assert_eq!(lines.len(), 1, "{shown}");
+    assert_eq!(lines[0].id, "gate");
+    assert_eq!(lines[0].verdict, ryn_land::journey::Verdict::Fail);
+}
+
+#[test]
+fn a_reason_of_more_than_one_line_stays_in_the_line_of_the_run() {
+    assert_eq!(
+        Tally::shown("gate-1", "FAIL gate: the page is\n\n  not there\n"),
+        "gate-1: FAIL gate: the page is; not there"
+    );
+    assert_eq!(
+        Tally::shown("gate-1", "\n"),
+        "gate-1: no answer of the guest"
+    );
+}
+
 #[cfg(unix)]
 fn sixty_nine(dir: &Path, closed: bool) -> String {
     let line = if closed {

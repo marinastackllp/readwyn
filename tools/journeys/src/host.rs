@@ -340,7 +340,7 @@ fn after_pull(
     let whole = pulled.is_ok();
     let line = match pulled {
         Ok(_) => line,
-        Err(e) => format!("{line} (no record: {e})"),
+        Err(e) => format!("{line} (no record: {})", crate::batch::one_line(&e)),
     };
     let Some(root) = &options.save_home else {
         return (verdict, line);
@@ -1192,8 +1192,11 @@ impl Tally {
     }
 
     pub fn shown(label: &str, line: &str) -> String {
-        let last = line.lines().last().unwrap_or("no answer of the guest");
-        format!("{label}: {last}")
+        let line = crate::batch::one_line(line);
+        if line.is_empty() {
+            return format!("{label}: no answer of the guest");
+        }
+        format!("{label}: {line}")
     }
 
     pub fn passed_without_homes(&mut self, empty: &[(String, String)]) {
