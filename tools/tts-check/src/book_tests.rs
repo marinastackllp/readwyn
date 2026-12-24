@@ -370,6 +370,36 @@ fn a_second_run_in_the_same_folder_leaves_each_unit_with_its_own_audio() {
 }
 
 #[test]
+fn each_unit_whose_audio_cannot_be_written_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let units: Vec<Unit> = ["One.", "Two."]
+        .iter()
+        .map(|text| Unit {
+            book: "pg1".to_owned(),
+            chapter: 1,
+            heading: false,
+            text: (*text).to_owned(),
+        })
+        .collect();
+    let mark = Mark {
+        voice: "v".to_owned(),
+        model: "m".to_owned(),
+    };
+    std::fs::create_dir(dir.path().join(audio_name(1))).unwrap();
+    let (tx, _rx) = mpsc::sync_channel(16);
+    let speech = speak_units(
+        &mut ShortVoice,
+        &units,
+        Earlier::new(),
+        dir.path(),
+        &mark,
+        &tx,
+    );
+    assert!(dir.path().join(audio_name(0)).is_file());
+    assert_eq!(speech.without_audio, 1);
+}
+
+#[test]
 fn whisper_hears_all_the_audio_of_a_unit_of_more_than_30_seconds() {
     let second = whisper::RATE as usize;
     let voice = |seconds: f64| -> Vec<f32> {

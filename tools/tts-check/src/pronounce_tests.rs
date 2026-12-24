@@ -64,3 +64,38 @@ fn a_voice_that_does_not_load_has_no_word_error_rate() {
     assert!(row.contains("fails: no model.onnx"), "{row}");
     assert!(!row.contains('%'), "{row}");
 }
+
+fn options(dir: &Path) -> Options {
+    Options {
+        tools: dir.join("tools"),
+        voices: Some(vec!["natural-heart".to_owned()]),
+        model: dir.join("no-model"),
+        model_name: "small".to_owned(),
+        out: dir.join("pronounce.md"),
+        wav: None,
+    }
+}
+
+#[test]
+fn a_wav_file_that_cannot_be_written_is_an_error_that_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    save_wav(dir.path(), "voice", 0, &[0.0; 4]).unwrap();
+    assert!(dir.path().join("voice-01.wav").is_file());
+
+    std::fs::create_dir(dir.path().join("voice-02.wav")).unwrap();
+    let error = save_wav(dir.path(), "voice", 1, &[0.0; 4]).unwrap_err();
+    assert!(error.contains("voice-02.wav"), "{error}");
+}
+
+#[test]
+fn a_wav_folder_that_cannot_be_made_is_an_error_before_the_work_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("a-file");
+    std::fs::write(&wav, "of the developer").unwrap();
+    let error = run(&Options {
+        wav: Some(wav),
+        ..options(dir.path())
+    })
+    .unwrap_err();
+    assert!(error.contains("a-file"), "{error}");
+}

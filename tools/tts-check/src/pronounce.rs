@@ -149,10 +149,20 @@ fn write_wav(path: &Path, pcm: &[f32], rate: u32) -> std::io::Result<()> {
     std::fs::write(path, out)
 }
 
+fn save_wav(dir: &Path, voice: &str, sentence: usize, pcm: &[f32]) -> Result<(), String> {
+    let path = dir.join(format!("{voice}-{:02}.wav", sentence + 1));
+    write_wav(&path, pcm, RATE).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 pub fn run(opts: &Options) -> Result<(), String> {
     let voices = chosen(&opts.tools, opts.voices.as_deref());
     if voices.is_empty() {
         return Err("no voice to check".into());
+    }
+    if let Some(dir) = &opts.wav {
+        std::fs::create_dir_all(dir)
+            .and_then(|()| tempfile::tempfile_in(dir))
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let started = Instant::now();
     let device = whisper::device();
@@ -210,6 +220,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
         }
     });
 
+    let mut without_wav = 0;
     for msg in rx {
         match msg {
             Spoken::Failed {
@@ -237,10 +248,11 @@ pub fn run(opts: &Options) -> Result<(), String> {
                 r.synth_seconds += seconds;
                 r.audio_seconds += audio;
                 let pcm16 = resample(&pcm, RATE, whisper::RATE);
-                if let Some(dir) = &opts.wav {
-                    let _ = std::fs::create_dir_all(dir);
-                    let path = dir.join(format!("{}-{:02}.wav", r.voice.id, sentence + 1));
-                    let _ = write_wav(&path, &pcm, RATE);
+                if let Some(dir) = &opts.wav
+                    && let Err(e) = save_wav(dir, r.voice.id, sentence, &pcm)
+                {
+                    eprintln!("no audio: {e}");
+                    without_wav += 1;
                 }
                 let heard = if audio > 30.0 {
                     format!("(audio of {audio:.1} s: longer than Whisper takes)")
@@ -274,6 +286,9 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let report = report(&results, &opts.model_name, total);
     std::fs::write(&opts.out, report).map_err(|e| format!("{}: {e}", opts.out.display()))?;
     eprintln!("wrote {} in {:.0} s", opts.out.display(), total);
+    if without_wav > 0 {
+        return Err(format!("{without_wav} WAV files were not written"));
+    }
     Ok(())
 }
 
