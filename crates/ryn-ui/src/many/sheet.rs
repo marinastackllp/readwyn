@@ -389,6 +389,10 @@ impl LibraryWindow {
     }
 
     fn add_many_name(&mut self, field: ManyField, typed: String, cx: &mut Context<Self>) {
+        if typed.trim().is_empty() {
+            self.save_many_now(cx);
+            return;
+        }
         let Some(sheet) = self.many_to_change() else {
             return;
         };

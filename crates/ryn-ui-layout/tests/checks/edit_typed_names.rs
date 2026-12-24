@@ -166,6 +166,29 @@ fn a_save_of_many_books_saves_the_typed_tag() {
 }
 
 #[test]
+fn return_in_an_empty_field_of_names_saves_many_books() {
+    for well in ["many-well Authors", "many-well Genres", "many-well Tags"] {
+        let mut cx = TestAppContext::single();
+        let fake = Fake::new(numbered_books(2));
+        let edits = fake.book_edits.clone();
+        let (view, vcx) = sheet_of_many(&mut cx, fake);
+        type_in(vcx, well, "To sort");
+        press(vcx, "enter");
+        assert!(
+            view.read_with(vcx, |v, _| v.many_form().is_some()),
+            "{well}"
+        );
+        assert!(edits.lock().unwrap().is_empty(), "{well}");
+        press(vcx, "enter");
+        assert!(
+            view.read_with(vcx, |v, _| v.many_form().is_none()),
+            "{well}"
+        );
+        assert_eq!(edits.lock().unwrap().len(), 1, "{well}");
+    }
+}
+
+#[test]
 fn escape_with_a_typed_tag_for_many_books_asks_first() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = sheet_of_many(&mut cx, Fake::new(numbered_books(2)));

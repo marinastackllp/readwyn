@@ -331,6 +331,23 @@ fn return_in_the_title_takes_the_author_that_is_still_in_the_field() {
 }
 
 #[test]
+fn return_in_the_empty_add_author_of_the_merge_sheet_merges() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(numbered_books(4));
+    let merges = fake.merges.clone();
+    let (view, vcx) = merge_sheet(&mut cx, fake);
+    click_on(vcx, "merge-authors");
+    vcx.simulate_input("Jane Doe");
+    press(vcx, "enter");
+    assert_eq!(merge_authors(&view, vcx), ["Anon", "Jane Doe"]);
+    assert!(merges.lock().unwrap().is_empty());
+    press(vcx, "enter");
+    let sent = merges.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].authors, ["Anon", "Jane Doe"]);
+}
+
+#[test]
 fn tab_out_of_add_author_of_the_merge_sheet_adds_the_typed_name() {
     for key in ["tab", "shift-tab"] {
         let mut cx = TestAppContext::single();
