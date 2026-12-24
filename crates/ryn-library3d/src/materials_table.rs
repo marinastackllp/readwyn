@@ -755,6 +755,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         14
     ),
     file!(
+        "packed/16aaf579269f3ce5.rwt",
+        1398164,
+        "c3ad9bec7f8d496dca5438771d6466b0eb31e3870fd7bcd7767431f6f7af5f0a",
+        8
+    ),
+    file!(
         "packed/17931bccfcd183e6.rwt",
         1398164,
         "e9573a62d2ef3b1e163fb36bbe294aa507fa8c4bf82b8f33229fc9bf6e65d332",
@@ -878,12 +884,6 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/2ee669af83d995ea.rwt",
         5592472,
         "6ee5ec72f8d4c6b3f0886746fb0ecfa07ae79bfac3ac174bc5852357e7e80d32",
-        15
-    ),
-    file!(
-        "packed/2f17f7d5a456e0c5.rwt",
-        1316904,
-        "e7ca40dfcd54584c07e39f6d550ec7168301c152a585e72aa148a2e5fdcc5418",
         15
     ),
     file!(
@@ -1043,6 +1043,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         10
     ),
     file!(
+        "packed/57b54ca343be0f21.rwt",
+        1398164,
+        "c644a5beff91afa9386e36a071a42efd972228fe8192a7d419ee079e9af1624e",
+        8
+    ),
+    file!(
         "packed/58ae8e6800274d5e.rwt",
         349584,
         "54a5f92411db40d916f7aabbdc6855fa33ae525eba64507f4f2b9e9694db0bd4",
@@ -1121,6 +1127,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         15
     ),
     file!(
+        "packed/6686677d46df0b2e.rwt",
+        1398164,
+        "fc125311241b408c570bae650d6f01eb2fcf388669f5f27b7eb94d585954ae72",
+        15
+    ),
+    file!(
         "packed/6a85ed35dfac8040.rwt",
         349584,
         "3a732873cf31d720c1efd2e07449a3c74ad811ba095ea2a92b12954e7d9c2764",
@@ -1137,6 +1149,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         349584,
         "554cdae704dbad66485f1cf2a812602b3201603bfa5c0d78f00e98f5ebf73dfc",
         14
+    ),
+    file!(
+        "packed/6c58774eb246bb2f.rwt",
+        1398164,
+        "faabdd39c0a8d4613a88c06ca9bb8099f9e578cce758c008f88552bfceec17f7",
+        8
     ),
     file!(
         "packed/6f0a6965963b7bad.rwt",
@@ -1161,6 +1179,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         349584,
         "380051fa6ca8ad144118471da4e9e42ea942d6c5809bb591f7053cd7c5bff879",
         7
+    ),
+    file!(
+        "packed/7937e399357c5191.rwt",
+        1316904,
+        "70ba9740fbf75df1693d08719de28dfee68016037262638aa98f6bf362f9612f",
+        15
     ),
     file!(
         "packed/7984a17240b9a161.rwt",
@@ -1251,6 +1275,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         1398164,
         "cd9ed9766058d81b701acefa30c7fa5560193880f9c40ddd94e8a22b41a53c1c",
         11
+    ),
+    file!(
+        "packed/89dedc0c1c2cfb8f.rwt",
+        1398164,
+        "31bfd48c4546ec23e527afe48038e7244a6509c2be7fca633e623ea4bb3887af",
+        8
     ),
     file!(
         "packed/8cf4b034e7f00c45.rwt",
@@ -1347,6 +1377,18 @@ pub(crate) const MAC: &[MaterialFile] = &[
         349584,
         "1643292f36f9634a2ac27d030474d85fbcdc995f8d8a7e7707d6ea688f13c405",
         14
+    ),
+    file!(
+        "packed/9841ba6b776e0089.rwt",
+        1398164,
+        "2097a6b6d3e49dce0f78dda69a9a5c2388ea46134f994e800824d2d757f040e9",
+        8
+    ),
+    file!(
+        "packed/9845cf0f30c6fea1.rwt",
+        1398164,
+        "8dd486d859c957a2fd7cbe8f40594d1044e86bcebe7fc527b56fbfc29c574538",
+        4
     ),
     file!(
         "packed/9b7e7f7167fbb934.rwt",
@@ -1523,6 +1565,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         12
     ),
     file!(
+        "packed/b76d712a4cf3a777.rwt",
+        1398164,
+        "d2f51d1eea351a7f433c076f3455d786a8d05bab1c72f9f00d20115057ee87ce",
+        8
+    ),
+    file!(
         "packed/b8c59422f25db2f0.rwt",
         1398164,
         "74cbe03b1db95f351036b808e21a744129741af73fba8ca58472f3d6184b2dd6",
@@ -1625,6 +1673,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         8
     ),
     file!(
+        "packed/ccb0fa17251f1a67.rwt",
+        1398164,
+        "a09970cb86a803c30d345e565d91c17ea5bb83056205fbf600303d4af50a09ca",
+        4
+    ),
+    file!(
         "packed/ce2aef5e76009987.rwt",
         1398164,
         "9b4474d6e3db43adf1b0ae606689cf4580d6de1b80be9dce4af1f2e23b561dae",
@@ -1725,12 +1779,6 @@ pub(crate) const MAC: &[MaterialFile] = &[
         349584,
         "caf2e50e864e81d90293d6e27e10935df7ce7ee07041853bdc1a389703ec133f",
         3
-    ),
-    file!(
-        "packed/db9a1976599509d5.rwt",
-        1398164,
-        "ed87879e4e8f9fbda83331e2848e0e3ace1f24e896ac07776f5b68a74cb92b98",
-        15
     ),
     file!(
         "packed/dc44932cc2300db7.rwt",
@@ -1893,6 +1941,12 @@ pub(crate) const MAC: &[MaterialFile] = &[
         349584,
         "a7eabc39a0849f3eb7bbbbf1d71e6c90286e32fc0d00fcd367372ef9de47be16",
         7
+    ),
+    file!(
+        "packed/fa86226496fbfc99.rwt",
+        1398164,
+        "9624137871e0786ee5df08ccb62f76c1f488b9725685c6a8560d6670660d9f59",
+        4
     ),
     file!(
         "packed/fb73aa02c7874b03.rwt",

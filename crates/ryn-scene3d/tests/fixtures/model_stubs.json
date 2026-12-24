@@ -1,0 +1,5987 @@
+{
+  "ArmChair_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/Armchair_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/Armchair_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/Armchair_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "ArmChair_01",
+        "scale": [
+          0.848430871963501,
+          1.0650876760482788,
+          0.7657603025436401
+        ],
+        "translation": [
+          -0.4242154359817505,
+          -0.0004314967372920364,
+          -0.4173066020011902
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "GreenChair_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/GreenChair_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/GreenChair_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/GreenChair_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "GreenChair_01",
+        "scale": [
+          0.6730944514274597,
+          1.0585118532180786,
+          0.6643873453140259
+        ],
+        "translation": [
+          -0.3370821177959442,
+          -0.0005302081117406487,
+          -0.37804722785949707
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "Rockingchair_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/Rockingchair_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/Rockingchair_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/Rockingchair_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "Rockingchair_01",
+        "scale": [
+          0.7081280946731567,
+          0.9949284791946411,
+          0.833482027053833
+        ],
+        "translation": [
+          -0.35406404733657837,
+          0.1016392931342125,
+          -0.35447078943252563
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "Sofa_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/Sofa_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/Sofa_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/Sofa_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "Sofa_01",
+        "scale": [
+          1.571467638015747,
+          0.7965150475502014,
+          0.6580145359039307
+        ],
+        "translation": [
+          -0.7781115770339966,
+          -0.0005869903834536672,
+          -0.3612036406993866
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "anthurium_botany_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/anthurium_botany_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/anthurium_botany_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/anthurium_botany_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "MASK",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "anthurium_botany_01_a",
+        "scale": [
+          0.8962162733078003,
+          0.49968433380126953,
+          1.1418907642364502
+        ],
+        "translation": [
+          -1.419987440109253,
+          -0.010338996537029743,
+          -0.49014970660209656
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "anthurium_botany_01_b",
+        "scale": [
+          0.75666743516922,
+          0.4717395007610321,
+          0.5716205835342407
+        ],
+        "translation": [
+          -0.3784608840942383,
+          -0.006753928028047085,
+          -0.3043639361858368
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "anthurium_botany_04_d",
+        "scale": [
+          0.48092740774154663,
+          0.30116552114486694,
+          0.3507418632507324
+        ],
+        "translation": [
+          -1.248124599456787,
+          -0.004888966679573059,
+          -1.146010398864746
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "anthurium_botany_01_c",
+        "scale": [
+          0.6009180545806885,
+          0.35867899656295776,
+          0.65739506483078
+        ],
+        "translation": [
+          0.7751637697219849,
+          -0.006901795510202646,
+          -0.33919140696525574
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "anthurium_botany_05_e",
+        "scale": [
+          0.31986743211746216,
+          0.1586053967475891,
+          0.2901274561882019
+        ],
+        "translation": [
+          -0.20311984419822693,
+          -0.003573094727471471,
+          -1.0675337314605713
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "anthurium_botany_06_f",
+        "scale": [
+          0.3132340908050537,
+          0.1394515335559845,
+          0.2786651849746704
+        ],
+        "translation": [
+          0.8669618368148804,
+          -0.0042652771808207035,
+          -1.1034719944000244
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "antique_ceramic_vase_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/antique_ceramic_vase_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/antique_ceramic_vase_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/antique_ceramic_vase_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "antique_ceramic_vase_01",
+        "scale": [
+          0.25502997636795044,
+          0.43955305218696594,
+          0.25502994656562805
+        ],
+        "translation": [
+          -0.12751498818397522,
+          -0.00011807833652710542,
+          -0.12751497328281403
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "binder_notebook": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/binder_notebook_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/binder_notebook_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/binder_notebook_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "binder_notebook",
+        "scale": [
+          0.36523866653442383,
+          0.017854943871498108,
+          0.19995830953121185
+        ],
+        "translation": [
+          -0.15681171417236328,
+          -0.0020946459844708443,
+          -0.09961403161287308
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "binder_notebook_closed",
+        "scale": [
+          0.1706455647945404,
+          0.025289427489042282,
+          0.19995832443237305
+        ],
+        "translation": [
+          0.25657156109809875,
+          -0.0020946459844708443,
+          -0.09961403161287308
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "brass_pot_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/brass_pot_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_pot_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_pot_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "brass_pot_01",
+        "scale": [
+          0.30194565653800964,
+          0.29094764590263367,
+          0.3016926050186157
+        ],
+        "translation": [
+          -0.15101325511932373,
+          -0.0008529216283932328,
+          -0.15089081227779388
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "brass_vase_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/brass_vase_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_vase_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_vase_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "brass_vase_01",
+        "scale": [
+          0.2273191511631012,
+          0.692471981048584,
+          0.22731918096542358
+        ],
+        "translation": [
+          -0.11365963518619537,
+          0.0014527724124491215,
+          -0.11365959048271179
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "brass_vase_03": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/brass_vase_03_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_vase_03_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_vase_03_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "brass_vase_03",
+        "scale": [
+          0.08250188827514648,
+          0.20036906003952026,
+          0.08250196278095245
+        ],
+        "translation": [
+          -0.04126664251089096,
+          0.0008439713856205344,
+          -0.0412653423845768
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "brass_vase_04": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/brass_vase_04_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_vase_04_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/brass_vase_04_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "brass_vase_04",
+        "scale": [
+          0.08196411281824112,
+          0.17027275264263153,
+          0.06104915961623192
+        ],
+        "translation": [
+          -0.05143953114748001,
+          0.00008732038986636326,
+          -0.03052457980811596
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "calathea_orbifolia_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/calathea_orbifolia_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/calathea_orbifolia_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/calathea_orbifolia_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "MASK",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "calathea_orbifolia_01_a",
+        "scale": [
+          0.6005999445915222,
+          0.42429426312446594,
+          0.5256276726722717
+        ],
+        "translation": [
+          -1.2937182188034058,
+          -0.008426041342318058,
+          -0.315498024225235
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "calathea_orbifolia_01_b",
+        "scale": [
+          0.347423791885376,
+          0.303202748298645,
+          0.44028183817863464
+        ],
+        "translation": [
+          -0.178414985537529,
+          -0.006017263047397137,
+          -0.1974693387746811
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "calathea_orbifolia_01_c",
+        "scale": [
+          0.3752182722091675,
+          0.2839772403240204,
+          0.3838396668434143
+        ],
+        "translation": [
+          0.8225709199905396,
+          -0.004648428410291672,
+          -0.22870343923568726
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "calathea_orbifolia_01_d",
+        "scale": [
+          0.22638532519340515,
+          0.13035880029201508,
+          0.1630842089653015
+        ],
+        "translation": [
+          -0.5789092779159546,
+          -0.003510290291160345,
+          0.7024677991867065
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "calathea_orbifolia_01_e",
+        "scale": [
+          0.2127925157546997,
+          0.15156462788581848,
+          0.2515547275543213
+        ],
+        "translation": [
+          0.39092743396759033,
+          -0.004412822425365448,
+          0.6265394687652588
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "ceramic_pot": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/ceramic_pot_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_pot_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_pot_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "ceramic_pot",
+        "scale": [
+          0.6562502980232239,
+          0.37166544795036316,
+          0.5017523765563965
+        ],
+        "translation": [
+          -0.3281251788139343,
+          -0.0008817671332508326,
+          -0.2505183219909668
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "ceramic_vase_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/ceramic_vase_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "ceramic_vase_01",
+        "scale": [
+          0.20363447070121765,
+          0.4002682864665985,
+          0.20363633334636688
+        ],
+        "translation": [
+          -0.10181723535060883,
+          0.00120898790191859,
+          -0.10181842744350433
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "ceramic_vase_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/ceramic_vase_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_02_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_02_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "ceramic_vase_02",
+        "scale": [
+          0.21837973594665527,
+          0.30918481945991516,
+          0.21838171780109406
+        ],
+        "translation": [
+          -0.10918986052274704,
+          0.0011435861233621836,
+          -0.10919084399938583
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "ceramic_vase_03": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/ceramic_vase_03_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_03_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_03_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "ceramic_vase_03",
+        "scale": [
+          0.1122405156493187,
+          0.4143718183040619,
+          0.11223961412906647
+        ],
+        "translation": [
+          -0.056120797991752625,
+          0.00002455843787174672,
+          -0.056119807064533234
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "ceramic_vase_04": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/ceramic_vase_04_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_04_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/ceramic_vase_04_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "ceramic_vase_04",
+        "scale": [
+          0.18112152814865112,
+          0.34194421768188477,
+          0.1811198890209198
+        ],
+        "translation": [
+          -0.09056074172258377,
+          0.0005259597674012184,
+          -0.09055996686220169
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "coffee_table_round_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/coffee_table_round_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/coffee_table_round_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/coffee_table_round_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "coffee_table_round_01",
+        "scale": [
+          1.3013010025024414,
+          0.4910094439983368,
+          1.3013015985488892
+        ],
+        "translation": [
+          -0.6506505608558655,
+          -0.0013774335384368896,
+          -0.6506507992744446
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "desk_lamp_arm_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/desk_lamp_arm_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/desk_lamp_arm_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/desk_lamp_arm_01_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/desk_lamp_arm_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/desk_lamp_arm_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/desk_lamp_arm_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "desk_lamp_arm_01",
+        "scale": [
+          0.20172932744026184,
+          0.8926106691360474,
+          0.6138725876808167
+        ],
+        "translation": [
+          -0.11847317218780518,
+          -0.08799377083778381,
+          -0.29663750529289246
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "desk_lamp_arm_01",
+        "scale": [
+          0.06471755355596542,
+          0.09363412857055664,
+          0.07099232077598572
+        ],
+        "translation": [
+          -0.03705751523375511,
+          0.6487915515899658,
+          -0.21220247447490692
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "fancy_picture_frame_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/fancy_picture_frame_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/fancy_picture_frame_01_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/fancy_picture_frame_01_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/fancy_picture_frame_01_canvas_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/fancy_picture_frame_01_canvas_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/fancy_picture_frame_01_canvas_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "fancy_picture_frame_01",
+        "scale": [
+          0.603030264377594,
+          0.46412646770477295,
+          0.019993074238300323
+        ],
+        "translation": [
+          -0.301515132188797,
+          -0.23206323385238647,
+          0.001899046590551734
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "fancy_picture_frame_01_canvas",
+        "scale": [
+          0.5393742918968201,
+          0.40028804540634155,
+          3.073364496231079e-8
+        ],
+        "translation": [
+          -0.27005767822265625,
+          -0.2011447250843048,
+          0.006578703876584768
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "fern_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/fern_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/fern_02_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/fern_02_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "MASK",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "fern_02_b",
+        "scale": [
+          0.9897474050521851,
+          0.427694708108902,
+          0.893689751625061
+        ],
+        "translation": [
+          -0.5281425714492798,
+          -0.030510280281305313,
+          -0.421874463558197
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "fern_02_c",
+        "scale": [
+          0.8743258118629456,
+          0.3490203619003296,
+          0.7652256488800049
+        ],
+        "translation": [
+          0.5700613856315613,
+          -0.028773672878742218,
+          -0.4172818064689636
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "fern_02_a",
+        "scale": [
+          0.5519406199455261,
+          0.28680354356765747,
+          0.6134210824966431
+        ],
+        "translation": [
+          -0.2976571321487427,
+          -0.028773518279194832,
+          0.6887320280075073
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "fern_02_d",
+        "scale": [
+          0.5727821588516235,
+          0.2130875587463379,
+          0.5932782888412476
+        ],
+        "translation": [
+          0.7092198133468628,
+          -0.013578944839537144,
+          0.6478629112243652
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "hanging_picture_frame_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/hanging_picture_frame_02_artwork_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_artwork_roughness_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_artwork_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/hanging_picture_frame_02_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      },
+      {
+        "alphaMode": "BLEND",
+        "normalTexture": {
+          "index": 8
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 6
+          },
+          "metallicRoughnessTexture": {
+            "index": 7
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 2
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "hanging_picture_frame_02",
+        "scale": [
+          0.6040612459182739,
+          0.3540136218070984,
+          1.862645149230957e-7
+        ],
+        "translation": [
+          -0.3005182445049286,
+          -0.2083541750907898,
+          0.009396420791745186
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "hanging_picture_frame_02",
+        "scale": [
+          0.7518134117126465,
+          0.4999999701976776,
+          0.03307514265179634
+        ],
+        "translation": [
+          -0.37560656666755676,
+          -0.27864643931388855,
+          0.0020347151439636946
+        ]
+      },
+      {
+        "mesh": 2,
+        "name": "hanging_picture_frame_02",
+        "scale": [
+          0.6012707948684692,
+          0.3510017991065979,
+          1.8905848264694214e-7
+        ],
+        "translation": [
+          -0.30122387409210205,
+          -0.2041473686695099,
+          0.01066209003329277
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      },
+      {
+        "source": 6
+      },
+      {
+        "source": 7
+      },
+      {
+        "source": 8
+      }
+    ]
+  },
+  "horse_statue_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/horse_statue_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/horse_statue_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/horse_statue_01_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/horse_statue_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/horse_statue_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/horse_statue_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "horse_statue_01",
+        "scale": [
+          0.1629924327135086,
+          0.2089827060699463,
+          0.10579752922058105
+        ],
+        "translation": [
+          -0.08515907824039459,
+          0.011014513671398163,
+          -0.05248892307281494
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "horse_statue_01",
+        "scale": [
+          0.11910697817802429,
+          0.011481435969471931,
+          0.10779086500406265
+        ],
+        "translation": [
+          -0.059524279087781906,
+          0.00001830275505199097,
+          -0.05391017720103264
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "jug_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/jug_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/jug_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/jug_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "jug_01",
+        "scale": [
+          0.2753216624259949,
+          0.21131345629692078,
+          0.1675262302160263
+        ],
+        "translation": [
+          -0.1523253619670868,
+          0.0002410906890872866,
+          -0.08376311510801315
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "marble_bust_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/marble_bust_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/marble_bust_01_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/marble_bust_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "marble_bust_01",
+        "scale": [
+          0.2717496156692505,
+          0.5149431824684143,
+          0.299713671207428
+        ],
+        "translation": [
+          -0.12288019061088562,
+          0.0000762939453125,
+          -0.1445964276790619
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "mid_century_lounge_chair": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/mid_century_lounge_chair_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/mid_century_lounge_chair_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/mid_century_lounge_chair_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "mid_century_lounge_chair",
+        "scale": [
+          1.0086143016815186,
+          1.1690846681594849,
+          1.1903107166290283
+        ],
+        "translation": [
+          -0.5043071508407593,
+          -5.651812884366336e-8,
+          -0.6613625288009644
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "modern_arm_chair_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/modern_arm_chair_01_legs_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/modern_arm_chair_01_legs_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/modern_arm_chair_01_legs_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/modern_arm_chair_01_pillow_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/modern_arm_chair_01_pillow_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "modern_arm_chair_01",
+        "scale": [
+          0.8203444480895996,
+          0.8694276809692383,
+          0.9714949131011963
+        ],
+        "translation": [
+          -0.4068087339401245,
+          0.0003815953677985817,
+          -0.56038498878479
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "modern_arm_chair_01",
+        "scale": [
+          0.713288426399231,
+          0.675747275352478,
+          0.9596250057220459
+        ],
+        "translation": [
+          -0.3549351990222931,
+          0.34748637676239014,
+          -0.5754517316818237
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "office_notepads": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/office_notepads_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/office_notepads_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/office_notepads_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "office_notepads_yellow_sheet",
+        "scale": [
+          0.22333772480487823,
+          0.0,
+          0.30733999609947205
+        ],
+        "translation": [
+          0.03833113610744476,
+          0.0,
+          0.02132999897003174
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_yellow_pad",
+        "scale": [
+          0.22333772480487823,
+          0.009999999776482582,
+          0.30733999609947205
+        ],
+        "translation": [
+          0.03833113610744476,
+          0.0,
+          -0.3286699950695038
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_note_stack",
+        "scale": [
+          0.19558000564575195,
+          0.009999999776482582,
+          0.1123349666595459
+        ],
+        "translation": [
+          0.35220998525619507,
+          0.0,
+          -0.33116745948791504
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_sticky_stack",
+        "scale": [
+          0.07177066802978516,
+          0.02199999988079071,
+          0.07177069783210754
+        ],
+        "translation": [
+          0.41411465406417847,
+          0.0,
+          0.0491146482527256
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_sticky_sheet",
+        "scale": [
+          0.07177066802978516,
+          0.0,
+          0.07177068293094635
+        ],
+        "translation": [
+          0.41411465406417847,
+          0.0,
+          0.21911464631557465
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_note_sheet",
+        "scale": [
+          0.19558000564575195,
+          0.0,
+          0.1123349666595459
+        ],
+        "translation": [
+          0.35220998525619507,
+          0.0,
+          -0.1311674863100052
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_a4_stack",
+        "scale": [
+          0.20999997854232788,
+          0.009999999776482582,
+          0.28999999165534973
+        ],
+        "translation": [
+          -0.5550000071525574,
+          0.0,
+          -0.3199999928474426
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_a4_a",
+        "scale": [
+          0.20999997854232788,
+          0.0,
+          0.28999999165534973
+        ],
+        "translation": [
+          -0.5550000071525574,
+          0.0,
+          0.030000001192092896
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_a4_b",
+        "scale": [
+          0.20999999344348907,
+          0.0,
+          0.2900000214576721
+        ],
+        "translation": [
+          -0.25499993562698364,
+          0.0,
+          -0.3149999976158142
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "office_notepads_a4_c",
+        "scale": [
+          0.20999999344348907,
+          0.0,
+          0.28999999165534973
+        ],
+        "translation": [
+          -0.25499993562698364,
+          0.0,
+          0.034999966621398926
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "pachira_aquatica_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/pachira_aquatica_01_bark_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/pachira_aquatica_01_bark_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/pachira_aquatica_01_bark_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/pachira_aquatica_01_leaves_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/pachira_aquatica_01_leaves_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/pachira_aquatica_01_leaves_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "pachira_aquatica_01_bark_a",
+        "scale": [
+          0.23254406452178955,
+          0.8509118556976318,
+          0.2410164773464203
+        ],
+        "translation": [
+          -2.0918402671813965,
+          -0.01765945740044117,
+          -0.13094745576381683
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pachira_aquatica_01_bark_b",
+        "scale": [
+          0.1550859659910202,
+          0.5836933851242065,
+          0.23012612760066986
+        ],
+        "translation": [
+          -0.02270718291401863,
+          -0.007645981386303902,
+          -0.027891818434000015
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pachira_aquatica_01_bark_c",
+        "scale": [
+          0.5933026075363159,
+          1.0016270875930786,
+          0.49481549859046936
+        ],
+        "translation": [
+          1.7555447816848755,
+          -0.006068281829357147,
+          -0.36704644560813904
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pachira_aquatica_01_bark_d",
+        "scale": [
+          0.600787878036499,
+          1.6272460222244263,
+          0.4315468370914459
+        ],
+        "translation": [
+          3.7622931003570557,
+          -0.015593500807881355,
+          -0.308788537979126
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "pachira_aquatica_01_leaves_a",
+        "scale": [
+          0.7439080476760864,
+          0.7402381300926208,
+          0.6465188264846802
+        ],
+        "translation": [
+          -2.3091397285461426,
+          0.5436117053031921,
+          -0.27617719769477844
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "pachira_aquatica_01_leaves_b",
+        "scale": [
+          0.5031452178955078,
+          0.5179132223129272,
+          0.6073569059371948
+        ],
+        "translation": [
+          -0.2374652475118637,
+          0.20948824286460876,
+          -0.2157546728849411
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "pachira_aquatica_01_leaves_c",
+        "scale": [
+          0.9752868413925171,
+          0.8940290212631226,
+          0.9236830472946167
+        ],
+        "translation": [
+          1.620892882347107,
+          0.24894097447395325,
+          -0.5555542707443237
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "pachira_aquatica_01_leaves_d",
+        "scale": [
+          1.0544602870941162,
+          1.648691177368164,
+          0.9970420598983765
+        ],
+        "translation": [
+          3.5054214000701904,
+          0.23772290349006653,
+          -0.5909490585327148
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "painted_wooden_chair_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/painted_wooden_chair_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/painted_wooden_chair_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/painted_wooden_chair_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "painted_wooden_chair_01",
+        "scale": [
+          0.43175143003463745,
+          0.9564821124076843,
+          0.5398241877555847
+        ],
+        "translation": [
+          -0.21740016341209412,
+          -0.0007415645522996783,
+          -0.30059924721717834
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "painted_wooden_sofa": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/painted_wooden_sofa_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/painted_wooden_sofa_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/painted_wooden_sofa_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "painted_wooden_sofa",
+        "scale": [
+          2.4517107009887695,
+          1.2810335159301758,
+          0.7873162031173706
+        ],
+        "translation": [
+          -1.2258553504943848,
+          0.0,
+          -0.41508427262306213
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "painted_wooden_stool": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/painted_wooden_stool_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/painted_wooden_stool_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/painted_wooden_stool_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "painted_wooden_stool",
+        "scale": [
+          0.38483744859695435,
+          0.5789150595664978,
+          0.40607428550720215
+        ],
+        "translation": [
+          -0.18747957050800323,
+          -0.000989402993582189,
+          -0.18980525434017181
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "planter_pot_clay": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/planter_pot_clay_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/planter_pot_clay_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/planter_pot_clay_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "planter_pot_clay",
+        "scale": [
+          0.2659967243671417,
+          0.22187034785747528,
+          0.2634630501270294
+        ],
+        "translation": [
+          -0.13400615751743317,
+          0.00040199398063123226,
+          -0.12028281390666962
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "pocket_watch": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/pocket_watch_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/pocket_watch_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/pocket_watch_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/pocket_watch_glass_rough_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "BLEND",
+        "normalTexture": null,
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": {
+            "index": 3
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "pocket_watch_button",
+        "scale": [
+          0.004451067186892033,
+          0.0029320307075977325,
+          0.002364163286983967
+        ],
+        "translation": [
+          0.012320472858846188,
+          0.02360081672668457,
+          -0.0011750947451218963
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pocket_watch_frame",
+        "scale": [
+          0.057678163051605225,
+          0.06917179375886917,
+          0.013341807760298252
+        ],
+        "translation": [
+          -0.028839079663157463,
+          -0.02897503413259983,
+          -0.00777216674759984
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "pocket_watch_frame",
+        "scale": [
+          0.05158383771777153,
+          0.05158383771777153,
+          0.003234138712286949
+        ],
+        "translation": [
+          -0.025791918858885765,
+          -0.025791918858885765,
+          0.00456822756677866
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pocket_watch_hand_hours",
+        "scale": [
+          0.009796715341508389,
+          0.014745648950338364,
+          0.00012625008821487427
+        ],
+        "translation": [
+          -0.0007103999378159642,
+          -0.014054195024073124,
+          0.004288130439817905
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pocket_watch_ring",
+        "scale": [
+          0.017604293301701546,
+          0.011371619999408722,
+          0.008886474184691906
+        ],
+        "translation": [
+          -0.008799223229289055,
+          0.03524817153811455,
+          -0.007824322208762169
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pocket_watch_hand_secondes",
+        "scale": [
+          0.016739167273044586,
+          0.027880139648914337,
+          0.00012638652697205544
+        ],
+        "translation": [
+          -0.0044188848696649075,
+          -0.006676734425127506,
+          0.0046477108262479305
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "pocket_watch_hand_minutes",
+        "scale": [
+          0.02046123519539833,
+          0.01477810088545084,
+          0.00012625614181160927
+        ],
+        "translation": [
+          -0.019788416102528572,
+          -0.000685624370817095,
+          0.004466594196856022
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      }
+    ]
+  },
+  "potted_plant_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/potted_plant_01_pot_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_01_pot_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_01_pot_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_01_leaves_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_01_leaves_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_01_leaves_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "MASK",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "potted_plant_01_stem",
+        "scale": [
+          0.37134915590286255,
+          0.8559547662734985,
+          0.39321136474609375
+        ],
+        "translation": [
+          -0.23460757732391357,
+          0.41102948784828186,
+          -0.21713386476039886
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "potted_plant_01_pebbles",
+        "scale": [
+          0.4303101897239685,
+          0.5439891219139099,
+          0.430974543094635
+        ],
+        "translation": [
+          -0.21860875189304352,
+          -0.013706624507904053,
+          -0.21785637736320496
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "potted_plant_01_pot",
+        "scale": [
+          0.46620506048202515,
+          0.53143310546875,
+          0.46620500087738037
+        ],
+        "translation": [
+          -0.23310250043869019,
+          0.0,
+          -0.23310253024101257
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "potted_plant_01_leaves",
+        "scale": [
+          0.5873871445655823,
+          0.7531737089157104,
+          0.633564829826355
+        ],
+        "translation": [
+          -0.33836793899536133,
+          0.5832836627960205,
+          -0.36367878317832947
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "potted_plant_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/potted_plant_02_pot_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_02_pot_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_02_pot_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_02_leaves_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_02_leaves_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_02_leaves_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "MASK",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "potted_plant_02_pot",
+        "scale": [
+          0.4741479456424713,
+          0.3361419439315796,
+          0.4741479158401489
+        ],
+        "translation": [
+          -0.23707397282123566,
+          0.00005296462768455967,
+          -0.23707395792007446
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "potted_plant_02_leaves",
+        "scale": [
+          0.7011570334434509,
+          0.6325739026069641,
+          0.6432233452796936
+        ],
+        "translation": [
+          -0.3966600298881531,
+          0.20865781605243683,
+          -0.4203126132488251
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "potted_plant_02_dirt",
+        "scale": [
+          0.4141806364059448,
+          0.04387694597244263,
+          0.41085389256477356
+        ],
+        "translation": [
+          -0.20760971307754517,
+          0.2968846559524536,
+          -0.20791654288768768
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "potted_plant_04": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/potted_plant_04_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_04_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/potted_plant_04_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "potted_plant_04_ground",
+        "scale": [
+          0.1473338007926941,
+          0.021731257438659668,
+          0.14888179302215576
+        ],
+        "translation": [
+          -0.07429894804954529,
+          0.13273943960666656,
+          -0.07550132274627686
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "potted_plant_04_dirt",
+        "scale": [
+          0.15638068318367004,
+          0.019160091876983643,
+          0.15623123943805695
+        ],
+        "translation": [
+          -0.07887636125087738,
+          0.13423533737659454,
+          -0.07863402366638184
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "potted_plant_04_plant",
+        "scale": [
+          0.14611169695854187,
+          0.132341206073761,
+          0.17312735319137573
+        ],
+        "translation": [
+          -0.06238364055752754,
+          0.13549184799194336,
+          -0.07231908291578293
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "potted_plant_04_pot",
+        "scale": [
+          0.16788631677627563,
+          0.15507443249225616,
+          0.16788631677627563
+        ],
+        "translation": [
+          -0.08394315838813782,
+          0.0003753884811885655,
+          -0.08394315838813782
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "round_spectacles": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/round_spectacles_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/round_spectacles_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/round_spectacles_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/round_spectacles_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/round_spectacles_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/round_spectacles_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "BLEND",
+        "normalTexture": {
+          "index": 5
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 3
+          },
+          "metallicRoughnessTexture": {
+            "index": 4
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "round_spectacles",
+        "scale": [
+          0.15781423449516296,
+          0.04626242816448212,
+          0.14903120696544647
+        ],
+        "translation": [
+          -0.07890711724758148,
+          -0.02314120903611183,
+          -0.14814631640911102
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "round_spectacles",
+        "scale": [
+          0.10954469442367554,
+          0.043072428554296494,
+          0.00784419197589159
+        ],
+        "translation": [
+          -0.05477234721183777,
+          -0.021530181169509888,
+          -0.007075721397995949
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      },
+      {
+        "source": 4
+      },
+      {
+        "source": 5
+      }
+    ]
+  },
+  "scandinavian_masonry_heater": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/scandinavian_masonry_heater_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/scandinavian_masonry_heater_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/scandinavian_masonry_heater_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "scandinavian_masonry_heater",
+        "scale": [
+          1.1676969528198242,
+          2.3604822158813477,
+          1.335278868675232
+        ],
+        "translation": [
+          -0.7126761674880981,
+          -0.0003744145215023309,
+          -0.4765990078449249
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "seadogs_compass": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/seadogs_compass_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/seadogs_compass_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/seadogs_compass_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "seadogs_compass",
+        "scale": [
+          0.08129258453845978,
+          0.02065938711166382,
+          0.10364589095115662
+        ],
+        "translation": [
+          -0.037608567625284195,
+          -0.000020149163901805878,
+          -0.04065302386879921
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "seadogs_compass_lid",
+        "scale": [
+          0.0751057043671608,
+          0.0766335278749466,
+          0.04513480141758919
+        ],
+        "translation": [
+          -0.0375528521835804,
+          0.009976091794669628,
+          -0.08114084601402283
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "seadogs_compass_needle",
+        "scale": [
+          0.03115221858024597,
+          0.0012884167954325676,
+          0.03115224465727806
+        ],
+        "translation": [
+          -0.015808098018169403,
+          0.006685914471745491,
+          -0.01580808311700821
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "side_table_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/side_table_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/side_table_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/side_table_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "side_table_01",
+        "scale": [
+          0.5500000715255737,
+          0.5506622791290283,
+          0.45000001788139343
+        ],
+        "translation": [
+          -0.27500003576278687,
+          -0.0023564721923321486,
+          -0.22500000894069672
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "side_table_tall_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/side_table_tall_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/side_table_tall_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/side_table_tall_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "side_table_tall_01",
+        "scale": [
+          0.38398271799087524,
+          0.7611514925956726,
+          0.38398271799087524
+        ],
+        "translation": [
+          -0.19199135899543762,
+          -0.000021163985366001725,
+          -0.19199134409427643
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "sofa_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/sofa_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/sofa_02_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/sofa_02_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "sofa_02_Base",
+        "scale": [
+          1.8071672916412354,
+          0.7094888687133789,
+          0.8110320568084717
+        ],
+        "translation": [
+          -0.9033163785934448,
+          0.00020572543144226074,
+          -0.4776984751224518
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "sofa_02_Seat",
+        "scale": [
+          1.4160672426223755,
+          0.16383416950702667,
+          0.5275927186012268
+        ],
+        "translation": [
+          -0.7059683799743652,
+          0.24675758183002472,
+          -0.18753981590270996
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "stationery_supplies": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/stationery_supplies_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/stationery_supplies_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/stationery_supplies_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pen_red",
+        "scale": [
+          0.14069679379463196,
+          0.00784628838300705,
+          0.0078462865203619
+        ],
+        "translation": [
+          -0.13713321089744568,
+          0.004390683490782976,
+          -0.003923103678971529
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pencilcup",
+        "scale": [
+          0.08366206288337708,
+          0.0838957279920578,
+          0.08366207033395767
+        ],
+        "translation": [
+          0.054916542023420334,
+          -0.07366625964641571,
+          -0.041831035166978836
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_eraser",
+        "scale": [
+          0.044549912214279175,
+          0.010497968643903732,
+          0.01860886812210083
+        ],
+        "translation": [
+          0.0747961774468422,
+          0.05407225713133812,
+          -0.009304434061050415
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pencil_new_a",
+        "scale": [
+          0.1938854455947876,
+          0.007919210940599442,
+          0.007919210940599442
+        ],
+        "translation": [
+          -0.16328339278697968,
+          -0.020587516948580742,
+          -0.0039595747366547585
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pencil_new_b",
+        "scale": [
+          0.1698012351989746,
+          0.00784628838300705,
+          0.00784628838300705
+        ],
+        "translation": [
+          -0.14999711513519287,
+          -0.044818904250860214,
+          -0.003923144191503525
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pencil_used",
+        "scale": [
+          0.11997759342193604,
+          0.00791921466588974,
+          0.007919210940599442
+        ],
+        "translation": [
+          -0.12507249414920807,
+          -0.06619304418563843,
+          -0.003953733015805483
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pencil_old",
+        "scale": [
+          0.09407465904951096,
+          0.007846280932426453,
+          0.007846511900424957
+        ],
+        "translation": [
+          -0.10694515705108643,
+          0.08283515274524689,
+          -0.003927476704120636
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pen_fancy",
+        "scale": [
+          0.1312617063522339,
+          0.01420314610004425,
+          0.010011440142989159
+        ],
+        "translation": [
+          -0.13742920756340027,
+          0.05777592957019806,
+          -0.0050054448656737804
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "stationery_supplies_pen_blue",
+        "scale": [
+          0.16102662682533264,
+          0.010346660390496254,
+          0.009047732688486576
+        ],
+        "translation": [
+          -0.14638689160346985,
+          0.02865266613662243,
+          -0.0045239063911139965
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "tea_set_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/tea_set_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/tea_set_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/tea_set_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "tea_set_01_plate_large_square_01",
+        "scale": [
+          0.18801218271255493,
+          0.01772119849920273,
+          0.18991857767105103
+        ],
+        "translation": [
+          -0.4406336545944214,
+          -0.0008325735689140856,
+          -0.28361284732818604
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_cup_small_01",
+        "scale": [
+          0.10691836476325989,
+          0.06735046952962875,
+          0.1329653263092041
+        ],
+        "translation": [
+          0.09991325438022614,
+          0.002385602565482259,
+          -0.018159717321395874
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_saucer_circular_03",
+        "scale": [
+          0.1489523947238922,
+          0.01591113582253456,
+          0.1489524245262146
+        ],
+        "translation": [
+          0.3288962244987488,
+          -0.0007006535306572914,
+          -0.2631298303604126
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_plate_large_circular_03",
+        "scale": [
+          0.1875191330909729,
+          0.01772119849920273,
+          0.1875191479921341
+        ],
+        "translation": [
+          -0.19038715958595276,
+          -0.0008325648959726095,
+          -0.28241315484046936
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_sugar_cup_01",
+        "scale": [
+          0.1016608327627182,
+          0.06747110188007355,
+          0.14183413982391357
+        ],
+        "translation": [
+          -0.14745798707008362,
+          0.002385602565482259,
+          -0.009570643305778503
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_teapot_01",
+        "scale": [
+          0.16475212574005127,
+          0.12197902053594589,
+          0.26779401302337646
+        ],
+        "translation": [
+          -0.42900362610816956,
+          -0.00018621094932314008,
+          -0.06753028929233551
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_cup_small_02",
+        "scale": [
+          0.10691839456558228,
+          0.06735046952962875,
+          0.1329653263092041
+        ],
+        "translation": [
+          0.34991326928138733,
+          0.002385602565482259,
+          -0.018159732222557068
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_saucer_circular_04",
+        "scale": [
+          0.14895236492156982,
+          0.01591113582253456,
+          0.1489524245262146
+        ],
+        "translation": [
+          0.07889622449874878,
+          -0.0007006535306572914,
+          -0.2631298005580902
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_sugar_cup_01_lid",
+        "scale": [
+          0.09789488464593887,
+          0.033775269985198975,
+          0.09789489209651947
+        ],
+        "translation": [
+          -0.14557503163814545,
+          0.06884658336639404,
+          0.012399017810821533
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "tea_set_01_teapot_01_lid",
+        "scale": [
+          0.12537986040115356,
+          0.0495743528008461,
+          0.12537986040115356
+        ],
+        "translation": [
+          -0.4093174934387207,
+          0.11458612233400345,
+          -0.003051966428756714
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "throw_pillows_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/throw_pillows_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/throw_pillows_01_rough_1k.jpg"
+      },
+      {
+        "uri": "textures/throw_pillows_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "throw_pillows_01_pillow02",
+        "scale": [
+          0.5019961595535278,
+          0.4425937235355377,
+          0.33012092113494873
+        ],
+        "translation": [
+          -0.025462567806243896,
+          -0.0013513433514162898,
+          -0.17580591142177582
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "throw_pillows_01_pillow01",
+        "scale": [
+          0.5719631910324097,
+          0.4501592516899109,
+          0.4267166554927826
+        ],
+        "translation": [
+          -0.463531494140625,
+          -0.0021050202194601297,
+          -0.15066158771514893
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "wall_clock": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/wall_clock_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/wall_clock_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/wall_clock_nor_gl_1k.jpg"
+      },
+      {
+        "uri": "textures/wall_clock_glass_arm_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      },
+      {
+        "alphaMode": "BLEND",
+        "normalTexture": null,
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": null,
+          "metallicRoughnessTexture": {
+            "index": 3
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      },
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 1
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "wall_clock_minute_hand",
+        "scale": [
+          0.11786514520645142,
+          0.07589179277420044,
+          0.00034486502408981323
+        ],
+        "translation": [
+          -0.017366545274853706,
+          -0.011780574917793274,
+          0.02895045094192028
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "wall_clock_second_hand",
+        "scale": [
+          0.02997928485274315,
+          0.16127067804336548,
+          0.006137168034911156
+        ],
+        "translation": [
+          -0.007221389561891556,
+          -0.13276496529579163,
+          0.025152185931801796
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "wall_clock_hours_hand",
+        "scale": [
+          0.08881111443042755,
+          0.06442409008741379,
+          0.000345500186085701
+        ],
+        "translation": [
+          -0.0766337662935257,
+          -0.009838372468948364,
+          0.028000688180327415
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "wall_clock",
+        "scale": [
+          0.3204909861087799,
+          0.3204909861087799,
+          0.03540470451116562
+        ],
+        "translation": [
+          -0.16024549305438995,
+          -0.16024549305438995,
+          -1.832621521202782e-8
+        ]
+      },
+      {
+        "mesh": 1,
+        "name": "wall_clock",
+        "scale": [
+          0.2852720320224762,
+          0.2852720320224762,
+          0.011952362954616547
+        ],
+        "translation": [
+          -0.1426360160112381,
+          -0.1426360160112381,
+          0.03527071326971054
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      },
+      {
+        "source": 3
+      }
+    ]
+  },
+  "wicker_basket_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/wicker_basket_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/wicker_basket_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/wicker_basket_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "wicker_basket_01",
+        "scale": [
+          0.3832242488861084,
+          0.1174229308962822,
+          0.29501521587371826
+        ],
+        "translation": [
+          -0.19188226759433746,
+          -0.0009166551753878593,
+          -0.14794304966926575
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "wicker_basket_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/wicker_basket_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/wicker_basket_02_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/wicker_basket_02_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "wicker_basket_02_base",
+        "scale": [
+          0.2119268923997879,
+          0.2004578560590744,
+          0.21633413434028625
+        ],
+        "translation": [
+          -0.10757288336753845,
+          -0.0002975759853143245,
+          -0.10714860260486603
+        ]
+      },
+      {
+        "mesh": 0,
+        "name": "wicker_basket_02_lid",
+        "scale": [
+          0.15997634828090668,
+          0.1950920671224594,
+          0.22685770690441132
+        ],
+        "translation": [
+          0.07936763763427734,
+          -0.00018578767776489258,
+          -0.14526501297950745
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "wooden_bowl_01": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/wooden_bowl_01_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/wooden_bowl_01_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/wooden_bowl_01_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "wooden_bowl_01",
+        "scale": [
+          0.31308162212371826,
+          0.09369255602359772,
+          0.3091423809528351
+        ],
+        "translation": [
+          -0.15684805810451508,
+          0.0005474991630762815,
+          -0.15391573309898376
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  },
+  "wooden_bowl_02": {
+    "accessors": [
+      {
+        "bufferView": 0,
+        "componentType": 5126,
+        "count": 3,
+        "type": "VEC3"
+      }
+    ],
+    "bufferViews": [
+      {
+        "buffer": 0
+      }
+    ],
+    "buffers": [
+      {
+        "uri": "stub.bin"
+      }
+    ],
+    "images": [
+      {
+        "uri": "textures/wooden_bowl_02_diff_1k.jpg"
+      },
+      {
+        "uri": "textures/wooden_bowl_02_arm_1k.jpg"
+      },
+      {
+        "uri": "textures/wooden_bowl_02_nor_gl_1k.jpg"
+      }
+    ],
+    "materials": [
+      {
+        "alphaMode": "OPAQUE",
+        "normalTexture": {
+          "index": 2
+        },
+        "occlusionTexture": null,
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicRoughnessTexture": {
+            "index": 1
+          }
+        }
+      }
+    ],
+    "meshes": [
+      {
+        "primitives": [
+          {
+            "attributes": {
+              "POSITION": 0
+            },
+            "material": 0
+          }
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "mesh": 0,
+        "name": "wooden_bowl_02",
+        "scale": [
+          0.13071346282958984,
+          0.07309794425964355,
+          0.12453967332839966
+        ],
+        "translation": [
+          -0.06490912288427353,
+          0.000053449926781468093,
+          -0.06200213357806206
+        ]
+      }
+    ],
+    "textures": [
+      {
+        "source": 0
+      },
+      {
+        "source": 1
+      },
+      {
+        "source": 2
+      }
+    ]
+  }
+}
