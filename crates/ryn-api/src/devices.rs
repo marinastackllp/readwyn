@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BookId, SyncDirection, Timestamp};
+use crate::{BookId, Format, SyncDirection, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -54,6 +54,20 @@ impl DeviceKind {
             DeviceKind::AndroidTolino
         } else {
             DeviceKind::Kobo
+        }
+    }
+
+    /// A sync records the path of every book that it matches, also a PDF or an AZW3.
+    pub fn send_replaces(self, sent: Format, convert_to_kepub: bool, path: &str) -> bool {
+        let path = path.to_ascii_lowercase();
+        let extension = format!(".{}", sent.extension());
+        match self {
+            DeviceKind::Kindle => path.ends_with(".mobi"),
+            DeviceKind::Kobo if sent == Format::Epub => {
+                path.ends_with(".epub") && path.ends_with(".kepub.epub") == convert_to_kepub
+            }
+            DeviceKind::Kobo => path.ends_with(&extension),
+            DeviceKind::AndroidTolino => path.starts_with("books/") && path.ends_with(&extension),
         }
     }
 

@@ -279,6 +279,7 @@ book-remove-device-now = 不同步，直接移除
 book-send-again-title = 要再次将《{ $title }》发送到 { $device } 吗？
 book-send-again-text = 新副本会替换 { $device } 上的这本书。设备可能会丢失这本书中 { -brand-name } 尚未拥有的高亮、笔记和阅读进度。要保留它们，请先同步“设备 → { -brand-name }”。
 book-send-again-other-text = { $device } 上的这本书来自其他程序。新副本会替换它，设备上这本书的旧高亮、笔记和阅读进度会被删除。{ -brand-name } 已有的内容仍保留在你的书库中。要保留其余内容，请先同步“设备 → { -brand-name }”。
+book-send-again-beside-text = { $device } 上的这本书会保留，其高亮、笔记和阅读进度也会保留。发送会在旁边添加第二个副本，之后的同步只读取该副本。要将 { -brand-name } 尚未拥有的内容加入你的书库，请先同步“设备 → { -brand-name }”。
 book-send-again-sync-first = 先同步，再发送
 book-send-again-now = 不同步，直接发送
 book-syncing-from-device = 正在从设备同步

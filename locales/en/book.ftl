@@ -443,6 +443,9 @@ book-send-again-text = The new copy replaces the book on { $device }. The device
 # In the place of book-send-again-text, for a book that another program put on a Kindle and
 # that has highlights or reading progress there (BookSendAgainOther.dc.html).
 book-send-again-other-text = This book on { $device } came from another program. The new copy replaces it, and the old highlights, notes, and reading progress of this book on the device are deleted. What { -brand-name } already has stays in your library. To keep the rest, sync Device → { -brand-name } first.
+# In the place of book-send-again-text, if the send keeps the file on the device and
+# adds its own, for example beside a KFX book (BookSendAgainBeside.dc.html).
+book-send-again-beside-text = The book on { $device } stays there with its highlights, notes, and reading progress. The send puts a second copy beside it, and later syncs read only that copy. To bring what { -brand-name } does not have yet into your library, sync Device → { -brand-name } first.
 book-send-again-sync-first = Sync first, then send
 book-send-again-now = Send without syncing
 # The status while the sync Device → Readwyn of the book runs, before the send or the removal.

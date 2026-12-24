@@ -38,15 +38,17 @@ A Kobo adds a book to its list only when it leaves USB mode, after the eject. Un
 
 If a book is on the device, the "…" menu says "Send to device again". After you change the details of a book in Readwyn, the e-reader keeps the old details until you send the book again.
 
-The new copy replaces the book on the e-reader. So Readwyn asks first: "Send “Middlemarch” to Kobo Clara 2E again?" The e-reader can lose the highlights, the notes, and the reading progress of the book that Readwyn does not have yet.
+If the new copy has the same format as the book on the e-reader, it replaces that book. So Readwyn asks first: "Send “Middlemarch” to Kobo Clara 2E again?" The e-reader can lose the highlights, the notes, and the reading progress of the book that Readwyn does not have yet.
 
-If another program put the book on a Kindle as a MOBI file, and you read it there, the question says so. The send then deletes the old highlights, notes, and reading progress of the book on the Kindle, because their places do not fit the new copy. What Readwyn already has stays in your library. A send that does not ask, for example `readwyn-cli device send`, keeps such a book and puts the new copy beside it. Readwyn also keeps a book in another format, for example KFX, with its highlights.
+If another program put the book on a Kindle as a MOBI file, and you read it there, the question says so. The send then deletes the old highlights, notes, and reading progress of the book on the Kindle, because their places do not fit the new copy. What Readwyn already has stays in your library. A send that does not ask, for example `readwyn-cli device send`, keeps such a book and puts the new copy beside it.
+
+If the book on the e-reader is in another format than the new copy, for example KFX, AZW3, or PDF on a Kindle, the question says that the book stays there with its highlights, notes, and reading progress. The send then puts a second copy beside it, and later syncs read only that copy. So sync first if you have new highlights in the old copy.
 
 - Click "Sync first, then send" to keep them. Readwyn runs Device → Readwyn for this book, and sends the book only after that sync. If the sync does not complete, Readwyn sends nothing, and the message says why. The sync with an e-reader is experimental in the beta.
 - Click "Send without syncing" if you do not need them, or "Cancel" to keep the book on the e-reader as it is.
 
 - On a Kobo, a book whose file changed only in its details keeps its place, its highlights, and its collections on the Kobo.
-- On a Kindle, the new file takes the place of the old file, and the Kindle keeps its place and its highlights in the book.
+- On a Kindle, the new file takes the place of a MOBI file that Readwyn sent, and the Kindle keeps its place and its highlights in the book.
 - If nothing changed, Readwyn writes nothing and says "The book is already on the device."
 
 ## Many books at once

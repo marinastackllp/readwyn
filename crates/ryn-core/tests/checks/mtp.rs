@@ -380,6 +380,7 @@ fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
             mount: mount.clone(),
             key: key.clone(),
             other_program: false,
+            stays: false,
         },
         sync_first,
     };
