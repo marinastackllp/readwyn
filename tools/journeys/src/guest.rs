@@ -325,8 +325,13 @@ impl Runner<'_> {
         Ok(())
     }
 
-    fn cli_json(&mut self, args: &[String], record: &Record) -> Done<serde_json::Value> {
-        let answer = self.cli_answer(args, record, self.limits.step)?;
+    fn cli_success(
+        &mut self,
+        args: &[String],
+        record: &Record,
+        limit: Duration,
+    ) -> Done<CliAnswer> {
+        let answer = self.cli_answer(args, record, limit)?;
         if answer.status != 0 {
             return Err(Stop::Fail(format!(
                 "readwyn-cli {} ended with status {}: {}",
@@ -335,6 +340,11 @@ impl Runner<'_> {
                 answer.stderr.trim()
             )));
         }
+        Ok(answer)
+    }
+
+    fn cli_json(&mut self, args: &[String], record: &Record) -> Done<serde_json::Value> {
+        let answer = self.cli_success(args, record, self.limits.step)?;
         serde_json::from_str(&answer.stdout)
             .map_err(|e| Stop::Fail(format!("readwyn-cli {}: {e}", args.join(" "))))
     }
@@ -385,7 +395,7 @@ impl Runner<'_> {
             .ok_or("readwyn-cli version gave no version")?
             .to_owned();
         let stop = ["host".to_owned(), "stop".to_owned()];
-        self.cli_answer(&stop, record, HOST_STOP_LIMIT)?;
+        self.cli_success(&stop, record, HOST_STOP_LIMIT)?;
         let saved = crate::home::Saved {
             build: build.clone(),
             system: std::env::consts::OS.to_owned(),

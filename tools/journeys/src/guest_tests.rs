@@ -1002,6 +1002,50 @@ fn a_run_that_saves_the_home_stops_the_command_host_and_writes_the_archive_and_t
 }
 
 #[test]
+fn a_command_host_that_does_not_stop_fails_the_save_of_the_home_and_leaves_no_archive() {
+    let home = tempfile::tempdir().unwrap();
+    let to = home.path().join("record/home");
+    let homes = Homes {
+        load: None,
+        save: Some(to.clone()),
+    };
+    let journey = Journey::parse(
+        r#"{"id": "s", "about": "A test.", "steps": [{"name": "books", "cli": {"args": ["books"]}}]}"#,
+    )
+    .unwrap();
+    let mut fake = Fake::new(home.path())
+        .answer("[]")
+        .answer("[]")
+        .answer("[]")
+        .answer("[]")
+        .answer("[]")
+        .answer(r#"{"version": "0.9.0"}"#);
+    fake.answers.push_back(CliAnswer {
+        status: 1,
+        stderr: "the command host 7 did not give up the libraries within 20 s".to_owned(),
+        ..CliAnswer::default()
+    });
+    let mut record = Record::new(&home.path().join("record")).unwrap();
+    let outcome = run(
+        &mut fake,
+        &journey,
+        "en",
+        None,
+        &mut record,
+        short(),
+        &homes,
+    );
+    assert_eq!(outcome.verdict, Verdict::Fail, "{outcome:?}");
+    let (step, reason) = outcome.failure.unwrap();
+    assert_eq!(step, "save the home");
+    assert!(
+        reason.contains("host stop") && reason.contains("did not give up the libraries"),
+        "{reason}"
+    );
+    assert!(!to.join(crate::home::ARCHIVE).exists());
+}
+
+#[test]
 fn a_reason_of_more_lines_keeps_the_verdict_the_journey_and_the_step_in_the_shown_line() {
     let outcome = Outcome {
         verdict: Verdict::Fail,
