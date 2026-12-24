@@ -13,7 +13,6 @@ pub struct Package {
     pub publisher: String,
     /// `MAJOR.MINOR.PATCH.0`: the Store keeps the fourth part for itself.
     pub version: String,
-    pub port: u16,
     pub description: String,
     /// English first: the first is the default language of the package.
     pub languages: Vec<String>,
@@ -28,6 +27,11 @@ pub fn package_version_with(cargo: &str, revision: u16) -> Option<String> {
     numbers.then(|| format!("{}.{revision}", parts.join(".")))
 }
 
+const OPEN_PORTS: [u16; 2] = [
+    ryn_api::server::DEFAULT_PORT,
+    ryn_api::opds::DEFAULT_OPDS_PORT,
+];
+
 /// The folders in `%LOCALAPPDATA%` are not virtualized, so that the removal of the package keeps
 /// the libraries and the settings.
 pub fn appx_manifest(p: &Package) -> String {
@@ -39,6 +43,14 @@ pub fn appx_manifest(p: &Package) -> String {
         .languages
         .iter()
         .map(|l| format!("    <Resource Language=\"{}\"/>\n", xml(l)))
+        .collect();
+    let rules: String = OPEN_PORTS
+        .iter()
+        .map(|port| {
+            format!(
+                "        <desktop2:Rule Direction=\"in\" IPProtocol=\"TCP\" Profile=\"all\" LocalPortMin=\"{port}\" LocalPortMax=\"{port}\"/>\n"
+            )
+        })
         .collect();
     format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
@@ -95,8 +107,7 @@ pub fn appx_manifest(p: &Package) -> String {
   <Extensions>
     <desktop2:Extension Category="windows.firewallRules">
       <desktop2:FirewallRules Executable="readwyn.exe">
-        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="all" LocalPortMin="{port}" LocalPortMax="{port}"/>
-      </desktop2:FirewallRules>
+{rules}      </desktop2:FirewallRules>
     </desktop2:Extension>
   </Extensions>
   <Capabilities>
@@ -111,7 +122,7 @@ pub fn appx_manifest(p: &Package) -> String {
         description = xml(&p.description),
         resources = resources,
         task = STARTUP_TASK,
-        port = p.port,
+        rules = rules,
         vclibs = VCLIBS.0,
         vclibs_version = VCLIBS.1,
         microsoft = xml(MICROSOFT),

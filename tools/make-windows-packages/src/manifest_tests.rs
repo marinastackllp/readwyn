@@ -5,7 +5,6 @@ fn sample() -> Package {
         name: "Readwyn.Readwyn".into(),
         publisher: "CN=Readwyn Test".into(),
         version: "0.1.0.0".into(),
-        port: 7313,
         description: "Your ebook library, reader & Kobo companion".into(),
         languages: vec!["en".into()],
     }
@@ -38,8 +37,6 @@ fn the_manifest_is_xml_with_the_identity_and_the_extensions_of_the_app() {
         .find(|n| n.has_tag_name("StartupTask"))
         .unwrap();
     assert_eq!(task.attribute("TaskId"), Some(STARTUP_TASK));
-    let rule = doc.descendants().find(|n| n.has_tag_name("Rule")).unwrap();
-    assert_eq!(rule.attribute("LocalPortMin"), Some("7313"));
     let capabilities: Vec<&str> = doc
         .descendants()
         .filter(|n| n.has_tag_name("Capability"))
@@ -48,6 +45,27 @@ fn the_manifest_is_xml_with_the_identity_and_the_extensions_of_the_app() {
     assert_eq!(capabilities, ["runFullTrust", "unvirtualizedResources"]);
     assert!(text.contains("<desktop6:FileSystemWriteVirtualization>disabled<"));
     assert!(text.contains("reader &amp; Kobo"));
+}
+
+#[test]
+fn the_firewall_lets_devices_and_reader_apps_in() {
+    let text = appx_manifest(&sample());
+    let doc = roxmltree::Document::parse(&text).unwrap();
+    let open: Vec<std::ops::RangeInclusive<u16>> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("Rule"))
+        .filter(|n| n.attribute("Direction") == Some("in"))
+        .map(|n| {
+            let port = |name| n.attribute(name).unwrap().parse().unwrap();
+            port("LocalPortMin")..=port("LocalPortMax")
+        })
+        .collect();
+    for port in [
+        ryn_api::server::DEFAULT_PORT,
+        ryn_api::opds::DEFAULT_OPDS_PORT,
+    ] {
+        assert!(open.iter().any(|range| range.contains(&port)), "{port}");
+    }
 }
 
 #[test]
