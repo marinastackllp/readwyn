@@ -196,6 +196,45 @@ fn a_compaction_that_ends_again_keeps_a_blob_that_a_book_that_stays_names() {
 }
 
 #[test]
+fn a_compaction_after_one_whose_rename_failed_deletes_the_files_of_both() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let cache = dir.path().join("cache/index.db");
+    let mut store = Store::open(&data, &cache, StepClock::at(1_000_000, 1000), "owner-1").unwrap();
+    let blob = store.put_blob_bytes(b"epub", "epub").unwrap();
+    let kept = store.put_blob_bytes(b"kept", "epub").unwrap();
+    store.append(book_with_file(1, &blob)).unwrap();
+    store.writer.rotate();
+    store
+        .append(vec![Event::BookRemoved { book: BookId(1) }])
+        .unwrap();
+    store.append(book_with_file(2, &kept)).unwrap();
+    let second = data.join("log/000002.jsonl");
+    let bytes = fs::read(&second).unwrap();
+
+    let failed = store.compact_with(&mut |percent| {
+        if percent == 90 {
+            fs::remove_file(&second).unwrap();
+            fs::create_dir(&second).unwrap();
+        }
+        true
+    });
+    assert!(failed.is_err());
+    fs::remove_dir(&second).unwrap();
+    fs::write(&second, bytes).unwrap();
+    store.compact().unwrap();
+    store.end_compaction().unwrap();
+
+    assert!(!data.join("log").join(COMMIT_FILE).exists());
+    assert!(
+        !store.blobs().contains(&blob),
+        "the file of the removed book stays, and no list names it"
+    );
+    assert!(store.blobs().contains(&kept));
+    assert!(store.cache().removed_books().unwrap().is_empty());
+}
+
+#[test]
 fn compaction_keeps_a_blob_that_a_record_of_a_newer_build_names() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
