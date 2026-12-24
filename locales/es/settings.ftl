@@ -343,6 +343,14 @@ settings-reader-apps-cancel = Cancelar
 settings-reader-apps-add-a-reader-app-2 = Agregar una app de lectura
 settings-reader-apps-app-makes-user-name-password = { -brand-name } crea un nombre de usuario y una contraseña para una app de lectura. Quita la app aquí para detenerla al instante.
 settings-reader-apps-catalogue-off-turn-share-reader = El catálogo está desactivado. Primero activa Compartir con apps de lectura.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] El uso compartido está en pausa: esta Mac está en una red en la que no compartiste. Para obtener la dirección, haz clic en Listo y luego en “Compartir en esta red”.
+   *[other] El uso compartido está en pausa: este equipo está en una red en la que no compartiste. Para obtener la dirección, haz clic en Listo y luego en “Compartir en esta red”.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Esta Mac no está conectada a ninguna red. Conéctala para obtener la dirección.
+   *[other] Este equipo no está conectado a ninguna red. Conéctalo para obtener la dirección.
+}
 settings-reader-apps-user-name = Nombre de usuario
 settings-reader-apps-password = Contraseña
 settings-reader-apps-shows-only-now-if-you = Solo se muestra ahora. Si la pierdes, quita la app de lectura y vuelve a agregarla.

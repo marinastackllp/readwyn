@@ -342,6 +342,14 @@ settings-reader-apps-cancel = Cancel
 settings-reader-apps-add-a-reader-app-2 = Add a reader app
 settings-reader-apps-app-makes-user-name-password = { -brand-name } makes a user name and a password for one reader app. Remove the app here to stop it at once.
 settings-reader-apps-catalogue-off-turn-share-reader = The catalogue is off. Turn on Share with reader apps first.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Sharing is paused: this Mac is on a network that you did not share on. To get the address, click Done, then “Share on this network”.
+   *[other] Sharing is paused: this computer is on a network that you did not share on. To get the address, click Done, then “Share on this network”.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] This Mac is not connected to a network. Connect it to get the address.
+   *[other] This computer is not connected to a network. Connect it to get the address.
+}
 settings-reader-apps-user-name = User name
 settings-reader-apps-password = Password
 settings-reader-apps-shows-only-now-if-you = Shows only now. If you lose it, remove the reader app and add it again.

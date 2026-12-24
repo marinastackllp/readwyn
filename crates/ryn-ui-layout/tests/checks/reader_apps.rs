@@ -251,3 +251,26 @@ fn a_reader_app_that_is_not_added_shows_why_in_the_sheet() {
         "{sheet:?}"
     );
 }
+
+#[test]
+fn a_new_reader_app_says_that_the_catalogue_is_off_only_if_it_is_off() {
+    let mut cx = TestAppContext::single();
+    let mut port_in_use = apps(vec![]);
+    port_in_use.addresses.clear();
+    port_in_use.listen_error = Some("The catalogue cannot use the port 7314.".into());
+    let (view, vcx, _) = settings(&mut cx, port_in_use);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let add = bounds(vcx, "add-reader-app");
+    vcx.simulate_click(add.center(), Modifiers::none());
+    settle(vcx);
+    vcx.simulate_input("Boox");
+    vcx.simulate_keystrokes("enter");
+    settle(vcx);
+    let sheet = view.read_with(vcx, |v, _| v.opds.state.sheet.clone());
+    assert!(
+        matches!(&sheet, Some(ReaderAppSheet::Added(added)) if added.address.is_none()),
+        "{sheet:?}"
+    );
+    assert!(shows_words(vcx, "boox"), "the sheet shows the user name");
+    assert!(!shows_words(vcx, "The catalogue is off"));
+}

@@ -341,6 +341,14 @@ settings-reader-apps-cancel = 取消
 settings-reader-apps-add-a-reader-app-2 = 加入閱讀器應用程式
 settings-reader-apps-app-makes-user-name-password = { -brand-name } 會為一個閱讀器應用程式建立使用者名稱和密碼。在這裡移除該應用程式，即可立即讓它停止存取。
 settings-reader-apps-catalogue-off-turn-share-reader = 書目已關閉。請先開啟與閱讀器應用程式分享的功能。
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 分享已暫停：這台 Mac 所在的網路不是你選擇分享的網路。若要取得位址，請按一下「完成」，然後按一下「在這個網路上分享」。
+   *[other] 分享已暫停：這台電腦所在的網路不是你選擇分享的網路。若要取得位址，請按一下「完成」，然後按一下「在這個網路上分享」。
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] 這台 Mac 未連接到網路。連接網路後即可取得位址。
+   *[other] 這台電腦未連接到網路。連接網路後即可取得位址。
+}
 settings-reader-apps-user-name = 使用者名稱
 settings-reader-apps-password = 密碼
 settings-reader-apps-shows-only-now-if-you = 只會在此時顯示。如果遺失，請移除該閱讀器應用程式，然後重新加入。

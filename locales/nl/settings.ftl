@@ -342,6 +342,14 @@ settings-reader-apps-cancel = Annuleer
 settings-reader-apps-add-a-reader-app-2 = Voeg leesapp toe
 settings-reader-apps-app-makes-user-name-password = { -brand-name } maakt een gebruikersnaam en een wachtwoord voor één leesapp. Haal de app hier weg om hem meteen te stoppen.
 settings-reader-apps-catalogue-off-turn-share-reader = De catalogus is uit. Schakel eerst ‘Deel met leesapps’ in.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Delen is gepauzeerd: deze Mac zit op een netwerk waarop je niet hebt gedeeld. Klik voor het adres op ‘Gereed’ en dan op ‘Deel op dit netwerk’.
+   *[other] Delen is gepauzeerd: deze computer zit op een netwerk waarop je niet hebt gedeeld. Klik voor het adres op ‘Gereed’ en dan op ‘Deel op dit netwerk’.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Deze Mac is niet met een netwerk verbonden. Verbind de Mac met een netwerk om het adres te krijgen.
+   *[other] Deze computer is niet met een netwerk verbonden. Verbind de computer met een netwerk om het adres te krijgen.
+}
 settings-reader-apps-user-name = Gebruikersnaam
 settings-reader-apps-password = Wachtwoord
 settings-reader-apps-shows-only-now-if-you = Alleen nu zichtbaar. Als je het wachtwoord kwijtraakt, haal dan de leesapp weg en voeg hem opnieuw toe.

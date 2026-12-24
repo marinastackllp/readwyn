@@ -1284,6 +1284,16 @@
    "expand": "fill",
    "is_interactive": true
   },
+  "OpdsAddedNoAddress.dc.html": {
+   "x": 5440,
+   "y": 5122,
+   "w": 1280,
+   "h": 800,
+   "title": "Add a reader app · no address now",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
   "OpdsRemove.dc.html": {
    "x": 2720,
    "y": 5122,
@@ -4676,6 +4686,7 @@
   "OpdsAdd.dc.html",
   "OpdsAdded.dc.html",
   "OpdsAddFailed.dc.html",
+  "OpdsAddedNoAddress.dc.html",
   "OpdsRemove.dc.html",
   "LibrarySelect.dc.html",
   "LibrarySelectList.dc.html",
