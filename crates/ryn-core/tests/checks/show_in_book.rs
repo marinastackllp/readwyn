@@ -118,12 +118,10 @@ fn show_in_book_opens_the_reader_at_a_highlight_that_a_merge_moved() {
         "the Notebook offers \"Show in book\""
     );
 
-    let (mut book, _, placements) =
+    let (book, _, placements) =
         ryn_view::notebook::actions::open_book_at(&env.core, &lib, kept, Some(moved)).unwrap();
-    ryn_view::notebook::state::apply_open_at(&mut book, Some(moved), &placements);
     env.core.close_reader(&lib, kept).unwrap();
-    let position = book
-        .position
+    let position = ryn_view::notebook::state::open_place(&book, Some(moved), &placements)
         .expect("\"Show in book\" puts the reader at the highlight");
     assert_eq!(position.chapter, reader.chapters[0]);
     let offset = position.offset;

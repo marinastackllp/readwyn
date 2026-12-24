@@ -380,6 +380,20 @@ impl ReaderView {
         Self::with_first_chapter(backend, library, book, None, settings, private, cx)
     }
 
+    pub fn new_at(
+        backend: Arc<dyn Backend>,
+        library: LibraryId,
+        book: ReaderBook,
+        at: Option<ryn_api::ReadingPosition>,
+        settings: ReaderSettings,
+        private: bool,
+        cx: &mut Context<Self>,
+    ) -> ReaderView {
+        let source = source::Source::Library(library);
+        let model = ReaderModel::open_at(source, book, at, settings, private);
+        Self::with_model(backend, model, cx)
+    }
+
     pub fn with_first_chapter(
         backend: Arc<dyn Backend>,
         library: LibraryId,

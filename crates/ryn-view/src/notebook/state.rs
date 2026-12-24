@@ -548,21 +548,17 @@ impl ViewState {
     }
 }
 
-pub fn apply_open_at(book: &mut ReaderBook, at: Option<&Annotation>, placed: &[PlacedHighlight]) {
-    if let Some(annotation) = at
-        && let Some((chapter, offset)) = ryn_api::notebook::place_in_book(
-            &book.chapters,
-            &book.chapter_lengths,
-            annotation,
-            placed,
-        )
-        && let Some(name) = book.chapters.get(chapter as usize)
-    {
-        book.position = Some(ReadingPosition {
-            chapter: name.clone(),
-            offset,
-        });
-    }
+pub fn open_place(
+    book: &ReaderBook,
+    at: Option<&Annotation>,
+    placed: &[PlacedHighlight],
+) -> Option<ReadingPosition> {
+    let (chapter, offset) =
+        ryn_api::notebook::place_in_book(&book.chapters, &book.chapter_lengths, at?, placed)?;
+    Some(ReadingPosition {
+        chapter: book.chapters.get(chapter as usize)?.clone(),
+        offset,
+    })
 }
 
 pub fn highlight_rgb(color: HighlightColor) -> u32 {
