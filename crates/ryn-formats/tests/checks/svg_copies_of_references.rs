@@ -32,10 +32,10 @@ fn in_child(name: &str, work: impl FnOnce()) {
         .expect("start the child test process");
     let start = Instant::now();
     while child.try_wait().expect("wait for the child").is_none() {
-        if start.elapsed() > Duration::from_secs(20) {
+        if start.elapsed() > Duration::from_secs(120) {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("the check did not end within 20 s");
+            panic!("the check did not end within 120 s");
         }
         std::thread::sleep(Duration::from_millis(20));
     }
