@@ -76,7 +76,7 @@ fn the_id_of_a_split_element_stays_after_the_copies_run_out() {
     let mut p = Element::new("p");
     p.children.push(Node::Text("Zoo text.".to_owned()));
     b.children.push(Node::Element(p));
-    let pieces = split_around_flow(b, &mut copies);
+    let pieces = open_groups(split_around_flow(b, &mut copies));
     let names: Vec<(&str, Option<&str>)> = pieces
         .iter()
         .filter_map(|n| match n {
