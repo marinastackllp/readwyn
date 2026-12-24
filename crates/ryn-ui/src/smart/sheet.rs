@@ -318,7 +318,7 @@ impl LibraryWindow {
         let Some(library) = self.library() else {
             return;
         };
-        let Some(sheet) = &self.smart else {
+        let Some(sheet) = &mut self.smart else {
             return;
         };
         if sheet.form.is_by_hand() {
@@ -330,20 +330,38 @@ impl LibraryWindow {
         };
         let made = request.makes_shelf();
         let asked = request.sheet;
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::smart::actions::save_smart_shelf(backend, &request),
             move |view, saved, cx| {
-                if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
-                    view.smart = None;
-                    view.desk.menu = None;
-                    view.focus.smart_focus_back = true;
+                if let Some(saved) = view.end_smart_save(asked, saved) {
+                    view.state.library.apply_save_smart_shelf(&saved, made);
+                    view.refresh(cx);
                 }
-                view.state.library.apply_save_smart_shelf(&saved, made);
-                view.refresh(cx);
             },
         );
+    }
+
+    fn end_smart_save<T>(&mut self, asked: u64, reply: ApiResult<T>) -> Option<T> {
+        let open = ryn_view::smart::answers_sheet(self.smart_form(), asked);
+        match reply {
+            Ok(saved) => {
+                if open {
+                    self.smart = None;
+                    self.desk.menu = None;
+                    self.focus.smart_focus_back = true;
+                }
+                Some(saved)
+            }
+            Err(error) => {
+                if open && let Some(form) = self.smart_form_mut() {
+                    form.save_failed();
+                }
+                self.state.notices.error(error.message);
+                None
+            }
+        }
     }
 
     fn rename_hand_shelf(&mut self, cx: &mut Context<Self>) {
@@ -352,25 +370,22 @@ impl LibraryWindow {
         };
         let Some(request) = self
             .smart
-            .as_ref()
+            .as_mut()
             .and_then(|s| s.form.rename_request(library, &self.state.library.facets))
         else {
             return;
         };
         let asked = request.sheet;
         let (shelf, name) = (request.shelf.clone(), request.name.clone());
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::smart::actions::rename_shelf(backend, &request),
-            move |view, (), cx| {
-                if ryn_view::smart::answers_sheet(view.smart.as_ref().map(|s| &s.form), asked) {
-                    view.smart = None;
-                    view.desk.menu = None;
-                    view.focus.smart_focus_back = true;
+            move |view, renamed, cx| {
+                if view.end_smart_save(asked, renamed).is_some() {
+                    view.state.library.apply_rename_shelf(&shelf, &name);
+                    view.refresh(cx);
                 }
-                view.state.library.apply_rename_shelf(&shelf, &name);
-                view.refresh(cx);
             },
         );
     }

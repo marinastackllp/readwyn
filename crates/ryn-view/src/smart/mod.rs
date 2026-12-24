@@ -31,6 +31,7 @@ pub struct SmartForm {
     asked: Asks,
     answered: u64,
     sheet: u64,
+    saving: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,19 +170,24 @@ impl SmartForm {
     }
 
     pub fn can_save(&self, facets: &Facets) -> bool {
-        self.stored_name().is_some()
+        !self.saving
+            && self.stored_name().is_some()
             && !self.name_taken(facets)
             && (self.is_by_hand() || self.rules.can_save())
     }
 
     pub fn rename_request(
-        &self,
+        &mut self,
         library: LibraryId,
         facets: &Facets,
     ) -> Option<ShelfRenameRequest> {
         let shelf = self.shelf.clone()?;
         let name = self.stored_name()?;
-        self.can_save(facets).then(|| ShelfRenameRequest {
+        if !self.can_save(facets) {
+            return None;
+        }
+        self.saving = true;
+        Some(ShelfRenameRequest {
             library,
             shelf,
             name,
@@ -197,11 +203,20 @@ impl SmartForm {
         })
     }
 
-    pub fn save_request(&self, library: LibraryId, facets: &Facets) -> Option<SmartSaveRequest> {
-        if self.is_by_hand() {
+    pub fn save_failed(&mut self) {
+        self.saving = false;
+    }
+
+    pub fn save_request(
+        &mut self,
+        library: LibraryId,
+        facets: &Facets,
+    ) -> Option<SmartSaveRequest> {
+        if self.is_by_hand() || !self.can_save(facets) {
             return None;
         }
-        self.can_save(facets).then(|| SmartSaveRequest {
+        self.saving = true;
+        Some(SmartSaveRequest {
             library,
             id: self.id.clone(),
             name: self.name.clone(),

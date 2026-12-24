@@ -539,6 +539,7 @@ impl ryn_api::PartialBackend for Fake {
         name: &str,
         rules: &SmartRules,
     ) -> ApiResult<SmartShelf> {
+        self.saves()?;
         let saved = (id.map(str::to_owned), name.to_owned(), rules.clone());
         self.smart_saved.lock().unwrap().push(saved);
         Ok(SmartShelf {
@@ -553,6 +554,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn rename_shelf(&self, _: &LibraryId, shelf: &str, name: &str) -> ApiResult<()> {
+        self.saves()?;
         let renamed = (shelf.to_owned(), name.to_owned());
         self.shelves_renamed.lock().unwrap().push(renamed);
         Ok(())

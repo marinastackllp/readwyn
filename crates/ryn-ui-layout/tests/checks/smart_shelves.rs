@@ -209,6 +209,46 @@ fn create_saves_closes_and_chooses_the_new_shelf() {
 }
 
 #[test]
+fn a_second_press_before_the_reply_makes_one_shelf() {
+    let mut cx = TestAppContext::single();
+    let fake = library();
+    let saved = fake.smart_saved.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let form = SmartForm::with("Soon", short_reads().rules);
+    update(&view, vcx, |v, _, cx| {
+        v.open_smart_form(form, cx);
+        v.save_smart_shelf(cx);
+        v.save_smart_shelf(cx);
+    });
+    assert_eq!(saved.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_create_that_fails_keeps_the_sheet_and_works_again() {
+    let mut cx = TestAppContext::single();
+    let fake = library();
+    let (saved, fails) = (fake.smart_saved.clone(), fake.saves_fail.clone());
+    *fails.lock().unwrap() = true;
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let form = SmartForm::with("Soon", short_reads().rules);
+    update(&view, vcx, |v, _, cx| {
+        v.open_smart_form(form, cx);
+        v.save_smart_shelf(cx);
+    });
+    update(&view, vcx, |v, _, cx| {
+        assert_eq!(
+            v.state.notices.message.as_deref(),
+            Some("The disk is full.")
+        );
+        assert_eq!(v.smart_form().unwrap().name, "Soon");
+        *fails.lock().unwrap() = false;
+        v.save_smart_shelf(cx);
+    });
+    assert_eq!(saved.lock().unwrap().len(), 1);
+    update(&view, vcx, |v, _, _| assert!(v.smart_form().is_none()));
+}
+
+#[test]
 fn edit_keeps_the_id_and_delete_asks_first() {
     let mut cx = TestAppContext::single();
     let fake = library();

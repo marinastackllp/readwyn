@@ -423,7 +423,7 @@ fn the_delete_alert_names_the_stored_shelf_and_counts_its_books() {
 #[test]
 fn a_save_makes_a_shelf_only_if_the_sheet_was_a_new_shelf_when_it_saved() {
     let library = LibraryId("main".into());
-    let new = form("Soon", vec![to_read()]);
+    let mut new = form("Soon", vec![to_read()]);
     let request = new.save_request(library.clone(), &facets());
     assert!(request.is_some_and(|r| r.makes_shelf()));
     let mut own = SmartForm::of_shelf(&facets().smart_shelves[0]);
@@ -436,7 +436,7 @@ fn a_save_makes_a_shelf_only_if_the_sheet_was_a_new_shelf_when_it_saved() {
 #[test]
 fn a_reply_closes_only_the_sheet_that_asked() {
     let mut library = LibraryState::default();
-    let first = library.open_smart_sheet(form("Soon", vec![to_read()]));
+    let mut first = library.open_smart_sheet(form("Soon", vec![to_read()]));
     let request = first
         .save_request(LibraryId("main".into()), &facets())
         .expect("the form can be saved");

@@ -68,8 +68,9 @@ fn the_rename_names_the_stored_shelf_and_the_typed_name() {
     assert_eq!(request.shelf, "Victorian");
     assert_eq!(request.name, "Victorian novels");
     assert_eq!(request.library, main());
+    sheet.save_failed();
     assert!(sheet.save_request(main(), &facets).is_none());
-    let smart = SmartForm::of_shelf(&facets.smart_shelves[0]);
+    let mut smart = SmartForm::of_shelf(&facets.smart_shelves[0]);
     assert!(smart.rename_request(main(), &facets).is_none());
     sheet.name = "Book club".into();
     assert!(sheet.rename_request(main(), &facets).is_none());
