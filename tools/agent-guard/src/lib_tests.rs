@@ -72,6 +72,71 @@ fn assert_verdicts(refused: &[&str], passed: &[&str]) {
 }
 
 #[test]
+fn quoted_text_is_no_command() {
+    assert_verdicts(
+        &[],
+        &[
+            "rg -n 'xdotool|zola|pulumi' tools/",
+            "rg -c 'zola' docs/",
+            "git commit -m \"Website: links (zola 0.20)\"",
+            "git commit -m 'Two lines\nzola builds the pages'",
+            "git commit -m \"$(cat <<'EOF'\nIt's the site:\nzola builds the pages\nEOF\n)\"",
+            "cat > notes.md <<EOF\nzola builds the pages\nEOF",
+            "ls # the site; zola builds it",
+            "git grep -n hooksPath",
+            "git commit -m 'core.hooksPath stays'",
+            "echo 'the hook -> .git/hooks/pre-push'",
+            "grep -rn 'RYN_CAPTURE=' crates/",
+            "git commit -m \"RYN_WINDOW_TESTS=1 opens windows\"",
+        ],
+    );
+}
+
+#[test]
+fn a_command_beside_or_inside_quoted_text_is_refused() {
+    assert_verdicts(
+        &[
+            "echo \"$(zola build)\"",
+            "echo \"`zola build`\"",
+            "echo $(zola build)",
+            "echo \"$(echo \")\"; zola build)\"",
+            "(cd site; zola build)",
+            "echo 'a' \"b\"; zola build",
+            "echo \"a \\\" b\"; zola build",
+            "echo $'it\\'s'; zola build",
+            "echo it\\'s; zola build",
+            "# It's the site\nzola build",
+            "cat <<'EOF'\nIt's\nEOF\nzola build",
+            "cat <<-EOF\n\tIt's\n\tEOF\nzola build",
+            "cat <<EOF\nIt's $(zola build)\nEOF",
+            "echo $((1<<4))\nzola build",
+            "bash <<'EOF'\ncd site\nzola build\nEOF",
+            "cat <<'EOF' | sh\nzola build\nEOF",
+            "bash <<< 'cd site; zola build'",
+            "bash -c 'cd site; zola build'",
+            "bash -euo pipefail -c 'zola build'",
+            "find . -name site -exec sh -c 'zola build' \\;",
+            "eval 'zola build'",
+            "ls 2>&1 | xargs zola",
+            "ls &>/dev/null; zola build",
+            "gh pr \\\n merge 12",
+            "\"zola\" build",
+            "git push origin \"HEAD:main\"",
+            "git config core.hooksPath \"/tmp/my hooks\"",
+            "git -c core.hooksPath=/dev/null commit -m x",
+            "git --config-env=core.hooksPath=HOOKS commit -m x",
+            "echo x > \"$(git rev-parse --git-common-dir)/hooks/pre-push\"",
+            "cat < /opt/calibre/lib/reader.py",
+            "python3 - <<'EOF'\nopen('/opt/calibre/lib/reader.py')\nEOF",
+            "sqlite3 <<'EOF'\n.open /media/me/KOBOeReader/.kobo/KoboReader.sqlite\nEOF",
+            "RYN_CAPTURE=\"1\" cargo test -p ryn-ui",
+            "env -u HOME RYN_WINDOW_TESTS=1 cargo test -p ryn-ui",
+        ],
+        &[],
+    );
+}
+
+#[test]
 fn a_command_in_a_loop_or_a_condition_keeps_its_rule() {
     assert_verdicts(
         &[
