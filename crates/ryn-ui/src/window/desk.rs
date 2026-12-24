@@ -92,6 +92,8 @@ pub struct LibraryDesk {
     pub(crate) status_seq: u64,
     pub(crate) eject_from: Option<EjectFrom>,
     pub(crate) focus_offer: bool,
+    /// The focus at the end of a send whose toast waits under a busy toast.
+    pub(crate) offer_waits_from: Option<Option<FocusHandle>>,
     pub(crate) offer_back: Option<FocusHandle>,
     pub(crate) opened_pending: Option<(ryn_api::LibraryId, u64)>,
     pub(crate) opened_said: Option<(u64, ryn_api::LibraryId, String)>,

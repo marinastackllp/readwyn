@@ -382,12 +382,12 @@ impl LibraryWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
-        let shows_busy = busy.is_some();
+        let shown = busy.map(str::to_owned);
         self.state.begin_call(busy);
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                if let Some(value) = view.state.finish_call(shows_busy, result) {
+                if let Some(value) = view.state.finish_call(shown.as_deref(), result) {
                     done(view, value, cx);
                 }
             })
@@ -402,12 +402,12 @@ impl LibraryWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, ApiResult<T>, &mut Context<Self>) + 'static,
     ) {
-        let shows_busy = busy.is_some();
+        let shown = busy.map(str::to_owned);
         self.state.begin_call(busy);
         cx.notify();
         background::run(&self.backend, cx, work, move |view, result, cx| {
             view.take_reply(cx, |view, cx| {
-                view.state.end_call(shows_busy);
+                view.state.end_call(shown.as_deref());
                 done(view, result, cx);
             })
         })
@@ -422,7 +422,7 @@ impl LibraryWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let shows_busy = busy.is_some();
+        let shown = busy.map(str::to_owned);
         self.state.begin_call(busy);
         cx.notify();
         background::run_in(
@@ -432,7 +432,7 @@ impl LibraryWindow {
             work,
             move |view, result, window, cx| {
                 view.take_reply(cx, |view, cx| {
-                    if let Some(value) = view.state.finish_call(shows_busy, result) {
+                    if let Some(value) = view.state.finish_call(shown.as_deref(), result) {
                         done(view, value, window, cx);
                     }
                 })
@@ -455,6 +455,7 @@ impl LibraryWindow {
         {
             self.message_shown(cx);
         }
+        self.show_hidden_message(cx);
         cx.notify();
     }
 

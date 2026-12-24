@@ -137,29 +137,21 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     vcx.update(|window, _| window.set_a11y_forced(true));
     settle(vcx);
     let home = LibraryId("home".into());
+    let adding = Some(ryn_text::text!("import-adding-books"));
 
     update(&view, vcx, |v, _, cx| {
         v.add_files(home.clone(), vec![PathBuf::from("/books/walden.epub")], cx);
         v.add_files(home.clone(), vec![PathBuf::from("/books/emma.epub")], cx);
+        v.state.begin_call(adding);
         v.state.begin_add(&home);
     });
     assert_eq!(*adds.lock().unwrap(), 2);
     assert_eq!(*polls.lock().unwrap(), 0, "the first poll waits 250 ms");
     let toast = view.read_with(vcx, |v, _| v.state.toast());
     let toast = toast.expect("the toast of the runs");
-    assert!(!toast.busy, "the runs of Add books ended: {toast:?}");
-    assert!(
-        toast
-            .text
-            .starts_with("No books added. 1 already in the library."),
-        "{toast:?}"
-    );
+    assert!(toast.busy, "a run of Add books goes on: {toast:?}");
     assert!(vcx.debug_bounds("toast-meter").is_none());
 
-    update(&view, vcx, |v, _, cx| {
-        v.state.notices.busy = Some(ryn_text::text!("import-adding-books").to_owned());
-        cx.notify();
-    });
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(300));
     settle(vcx);
@@ -173,7 +165,7 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
 
     update(&view, vcx, |v, _, cx| {
         v.state.end_add();
-        v.state.notices.busy = None;
+        v.state.end_call(adding);
         cx.notify();
     });
     vcx.executor()
@@ -193,6 +185,86 @@ fn add_books_asks_for_the_progress_while_a_run_goes_on() {
     );
     let progress = view.read_with(vcx, |v, _| v.state.busy_progress());
     assert!(progress.is_none(), "{progress:?}");
+}
+
+#[test]
+fn the_result_of_a_run_waits_for_a_longer_run_and_an_error_shows_at_once() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let answer = fake.add_answer.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let six_seconds = std::time::Duration::from_secs(6);
+    let toast = |vcx: &mut gpui::VisualTestContext| {
+        let toast = view.read_with(vcx, |v, _| v.state.toast());
+        toast.map(|t| t.text).unwrap_or_default()
+    };
+    let add = |vcx: &mut gpui::VisualTestContext, reply: ApiResult<AddReport>| {
+        *answer.lock().unwrap() = Some(reply);
+        let files = vec![PathBuf::from("/books/walden.epub")];
+        update(&view, vcx, |v, _, cx| {
+            v.add_files(LibraryId("home".into()), files, cx)
+        });
+    };
+    let adding = Some(ryn_text::text!("import-adding-books"));
+    update(&view, vcx, |v, _, _| {
+        v.state.begin_call(adding);
+        v.state.begin_add(&LibraryId("home".into()));
+    });
+    let duplicate = AddReport {
+        duplicates: vec![(PathBuf::from("/books/walden.epub"), BookId(1))],
+        ..Default::default()
+    };
+    add(vcx, Ok(duplicate.clone()));
+    assert_eq!(toast(vcx), "Adding books…");
+    vcx.executor().advance_clock(six_seconds);
+    settle(vcx);
+
+    add(vcx, Err(ApiError::other("The disk is full.")));
+    assert_eq!(toast(vcx), "The disk is full.");
+    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+    assert_eq!(toast(vcx), "Adding books…");
+    add(vcx, Err(ApiError::other("The disk is full.")));
+    add(vcx, Ok(duplicate));
+    assert_eq!(toast(vcx), "Adding books…");
+
+    update(&view, vcx, |v, _, cx| {
+        v.state.end_add();
+        v.state.end_call(adding);
+        v.refresh(cx);
+    });
+    assert!(toast(vcx).starts_with("No books added."), "{}", toast(vcx));
+    vcx.executor().advance_clock(six_seconds);
+    settle(vcx);
+    assert_eq!(toast(vcx), "");
+}
+
+#[test]
+fn the_line_of_another_action_shows_in_place_of_the_count() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let copying = Some(ryn_text::text!("book-copying-to-device"));
+    update(&view, vcx, |v, _, cx| {
+        v.state
+            .begin_call(Some(ryn_text::text!("import-adding-books")));
+        v.state.begin_add(&LibraryId("home".into()));
+        let poll = v.state.add_poll().expect("a run goes on");
+        v.state.apply_add_progress(&poll, Some(two_of_twelve()));
+        v.state.begin_call(copying);
+        cx.notify();
+    });
+    let said = names_of_role(vcx, Role::Status);
+    assert!(said.contains(&"Copying to the device…".into()), "{said:?}");
+    assert!(vcx.debug_bounds("toast-meter").is_none());
+
+    update(&view, vcx, |v, _, cx| {
+        v.state.end_call(copying);
+        cx.notify();
+    });
+    let said = names_of_role(vcx, Role::Status);
+    assert!(said.contains(&LINE.into()), "{said:?}");
+    assert!(vcx.debug_bounds("toast-meter").is_some());
 }
 
 #[test]

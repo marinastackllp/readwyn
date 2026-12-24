@@ -353,9 +353,10 @@ fn add_books_lets_go_of_the_focus_while_the_add_runs() {
     });
     assert!(!on_add_books(vcx), "{:?}", focused(vcx));
     update(&view, vcx, |v, _, cx| {
-        let _ = v
-            .state
-            .finish_call::<()>(true, Err(ApiError::other("The file is no book.")));
+        let _ = v.state.finish_call::<()>(
+            Some(ryn_text::text!("import-adding-books")),
+            Err(ApiError::other("The file is no book.")),
+        );
         cx.notify();
     });
     assert!(on_add_books(vcx), "{:?}", focused(vcx));

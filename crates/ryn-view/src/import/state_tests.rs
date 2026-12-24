@@ -952,7 +952,10 @@ fn the_state_says_while_an_add_of_book_files_runs() {
     assert!(!state.adding_books());
     state.begin_call(Some(ryn_text::text!("import-adding-books")));
     assert!(state.adding_books());
-    let _ = state.finish_call::<()>(true, Err(ApiError::other("no")));
+    let _ = state.finish_call::<()>(
+        Some(ryn_text::text!("import-adding-books")),
+        Err(ApiError::other("no")),
+    );
     assert!(!state.adding_books());
     state.begin_call(Some(ryn_text::text!("import-starting")));
     assert!(!state.adding_books());

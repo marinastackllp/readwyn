@@ -475,7 +475,7 @@ pub enum RevealDropped {
 
 impl ViewState {
     pub fn adding_books(&self) -> bool {
-        self.notices.busy.as_deref() == Some(ryn_text::text!("import-adding-books"))
+        self.notices.runs(ryn_text::text!("import-adding-books"))
     }
 
     pub fn name_of_library(&self, library: &LibraryId) -> Option<String> {

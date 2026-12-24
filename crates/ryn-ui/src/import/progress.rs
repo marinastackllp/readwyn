@@ -43,7 +43,8 @@ impl LibraryWindow {
         busy: bool,
         text: String,
     ) -> (String, Option<AnyElement>) {
-        let Some(progress) = busy.then(|| self.state.busy_progress()).flatten() else {
+        let counts = busy && self.state.add_line_shows();
+        let Some(progress) = counts.then(|| self.state.busy_progress()).flatten() else {
             return (text, None);
         };
         let meter = div()
