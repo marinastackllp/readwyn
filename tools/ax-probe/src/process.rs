@@ -4,7 +4,7 @@ use std::time::Duration;
 use ryn_api::child;
 
 const PROGRAM_LIMIT: Duration = Duration::from_secs(10);
-const WINDOWLESS: [&str; 3] = ["--server", "--cli", "--cli-host"];
+const WINDOWLESS: [&str; 4] = ["--server", "--cli", "--cli-host", "--start-failed"];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
