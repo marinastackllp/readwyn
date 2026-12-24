@@ -248,9 +248,9 @@ library-import-problems = { $count ->
     [one] Bei 1 Buch gab es Probleme.
    *[other] Bei { $count } Büchern gab es Probleme.
 }
-library-import-more-problems = { $count ->
-    [one] Bei 1 weiteren Buch gab es Probleme.
-   *[other] Bei { $count } weiteren Büchern gab es Probleme.
+library-import-more-warnings = { $count ->
+    [one] 1 weiteres Problem.
+   *[other] { $count } weitere Probleme.
 }
 library-compact-stopped = Freigabe von Speicherplatz gestoppt. Nichts geändert.
 library-compacted = Speicherplatz von „{ $library }“ freigegeben.

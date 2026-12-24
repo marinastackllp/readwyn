@@ -248,9 +248,9 @@ library-import-problems = { $count ->
     [one] 1 boek had problemen.
    *[other] { $count } boeken hadden problemen.
 }
-library-import-more-problems = { $count ->
-    [one] Nog 1 boek had problemen.
-   *[other] Nog { $count } boeken hadden problemen.
+library-import-more-warnings = { $count ->
+    [one] Nog 1 probleem.
+   *[other] Nog { $count } problemen.
 }
 library-compact-stopped = Vrijmaken van ruimte gestopt. Er is niets gewijzigd.
 library-compacted = Ruimte van { $library } vrijgemaakt.

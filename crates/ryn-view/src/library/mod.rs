@@ -800,7 +800,7 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
             .take(IMPORT_DONE_WARNINGS)
             .cloned()
             .collect(),
-        more: (hidden > 0).then(|| text!("library-import-more-problems", count = hidden)),
+        more: (hidden > 0).then(|| text!("library-import-more-warnings", count = hidden)),
         follow_up: None,
     }
 }

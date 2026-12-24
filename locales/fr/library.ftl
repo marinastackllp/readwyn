@@ -260,10 +260,10 @@ library-import-problems = { $count ->
     [many] { $count } livres ont rencontré des problèmes.
    *[other] { $count } livres ont rencontré des problèmes.
 }
-library-import-more-problems = { $count ->
-    [one] { $count } autre livre a rencontré des problèmes.
-    [many] { $count } autres livres ont rencontré des problèmes.
-   *[other] { $count } autres livres ont rencontré des problèmes.
+library-import-more-warnings = { $count ->
+    [one] { $count } autre problème.
+    [many] { $count } autres problèmes.
+   *[other] { $count } autres problèmes.
 }
 library-compact-stopped = Libération d’espace arrêtée. Rien n’a changé.
 library-compacted = Espace de la bibliothèque « { $library } » libéré.

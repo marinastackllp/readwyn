@@ -236,8 +236,8 @@ library-imported = 已將 { $books }匯入 { $library }。
 library-import-problems = { $count ->
    *[other] 有 { $count } 本書發生問題。
 }
-library-import-more-problems = { $count ->
-   *[other] 另有 { $count } 本書發生問題。
+library-import-more-warnings = { $count ->
+   *[other] 另有 { $count } 個問題。
 }
 library-compact-stopped = 已停止釋放空間。沒有任何變更。
 library-compacted = 已釋放 { $library } 的空間。

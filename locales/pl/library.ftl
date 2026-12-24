@@ -272,11 +272,11 @@ library-import-problems = { $count ->
     [many] { $count } książek miało problemy.
    *[other] { $count } książki miało problemy.
 }
-library-import-more-problems = { $count ->
-    [one] Problemy miała jeszcze 1 książka.
-    [few] Problemy miały jeszcze { $count } książki.
-    [many] Problemy miało jeszcze { $count } książek.
-   *[other] Problemy miało jeszcze { $count } książki.
+library-import-more-warnings = { $count ->
+    [one] Jeszcze 1 problem.
+    [few] Jeszcze { $count } problemy.
+    [many] Jeszcze { $count } problemów.
+   *[other] Jeszcze { $count } problemu.
 }
 library-compact-stopped = Zatrzymano zwalnianie miejsca. Nic się nie zmieniło.
 library-compacted = Zwolniono miejsce w bibliotece „{ $library }”.

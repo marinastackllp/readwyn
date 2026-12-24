@@ -429,7 +429,7 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
     assert_eq!(done.problems.as_deref(), Some("7 books had problems."));
     assert_eq!(done.warnings.len(), IMPORT_DONE_WARNINGS);
     assert_eq!(done.warnings[0], "Book 1 (1): cover.jpg is missing");
-    assert_eq!(done.more.as_deref(), Some("2 more books had problems."));
+    assert_eq!(done.more.as_deref(), Some("2 more problems."));
 
     let clean = import_done(&job(JobState::Stopped, 412, 1206), "Calibre Library");
     assert_eq!(
@@ -439,6 +439,21 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
     assert_eq!(clean.problems, None);
     assert!(clean.warnings.is_empty());
     assert_eq!(clean.more, None);
+}
+
+#[test]
+fn the_notice_of_an_import_that_ended_counts_the_problems_that_it_does_not_list() {
+    let warned = Job {
+        warnings: (1..=7)
+            .map(|n| format!("Middlemarch (12): file {n}.doc is missing"))
+            .collect(),
+        problem_books: 1,
+        device: None,
+        ..job(JobState::Done, 10, 10)
+    };
+    let done = import_done(&warned, "Calibre Library");
+    assert_eq!(done.problems.as_deref(), Some("1 book had problems."));
+    assert_eq!(done.more.as_deref(), Some("2 more problems."));
 }
 
 #[test]

@@ -248,9 +248,9 @@ library-import-problems = { $count ->
     [one] 1 புத்தகத்தில் சிக்கல்கள் இருந்தன.
    *[other] { $count } புத்தகங்களில் சிக்கல்கள் இருந்தன.
 }
-library-import-more-problems = { $count ->
-    [one] மேலும் 1 புத்தகத்தில் சிக்கல்கள் இருந்தன.
-   *[other] மேலும் { $count } புத்தகங்களில் சிக்கல்கள் இருந்தன.
+library-import-more-warnings = { $count ->
+    [one] மேலும் 1 சிக்கல்.
+   *[other] மேலும் { $count } சிக்கல்கள்.
 }
 library-compact-stopped = இடத்தை விடுவித்தல் நிறுத்தப்பட்டது. எதுவும் மாறவில்லை.
 library-compacted = { $library }-இன் இடம் விடுவிக்கப்பட்டது.

@@ -236,8 +236,8 @@ library-imported = { $books }을 { $library }(으)로 가져왔습니다.
 library-import-problems = { $count ->
    *[other] 책 { $count }권에 문제가 있었습니다.
 }
-library-import-more-problems = { $count ->
-   *[other] 그 밖에 책 { $count }권에 문제가 있었습니다.
+library-import-more-warnings = { $count ->
+   *[other] 그 밖에 문제 { $count }개가 더 있습니다.
 }
 library-compact-stopped = 공간 확보를 중단했습니다. 변경된 내용이 없습니다.
 library-compacted = { $library }의 공간을 확보했습니다.
