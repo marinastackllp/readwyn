@@ -30,8 +30,7 @@ const SETUP_BUILD: &str = include_str!("../guest/setup-build.sh");
 /// The espeak-ng of Ubuntu is older than the pinned version and gives other pinyin for Mandarin.
 const ESPEAK: &str = ".tools/espeak/out";
 /// A tmpfs: on the ZFS root of a work container, each sync of a file waits for the disk (275 s for
-/// the tests of the gate, 205 s here). It holds the files in memory. The name of a folder
-/// in it is the process ID of the shell of its run: a run removes only the folders of ended runs.
+/// the tests of the gate, 205 s here).
 const TEST_TMP: &str = "/dev/shm/readwyn-tests";
 const USAGE: &str = "usage: readwyn-linux box COMMAND [ARGS]
 

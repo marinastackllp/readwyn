@@ -243,8 +243,8 @@ in_session() {
     local unit="$1" command dollars='$$' word
     command=$(printf '%q ' "$2")
     shift 2
-    # systemd expands `${NAME}` in the arguments. The systemd of Ubuntu 22.04 and of Debian 12 has no
-    # `--expand-environment=no`.
+    # systemd expands `${NAME}` and `$$` in the arguments. The systemd of Ubuntu 22.04 and of
+    # Debian 12 has no `--expand-environment=no`.
     for word in "$@"; do
         command+=$(printf '%q ' "${word//\$/$dollars}")
     done

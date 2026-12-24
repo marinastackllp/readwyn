@@ -115,7 +115,6 @@ fn a_command_of_the_tart_vm_starts_with_its_exact_words() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    // systemd replaces `$$` with `$`, and `${NAME}` with the value of the variable.
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "bash\n-c\nf='a b'; echo $${f} $$$$\n"
