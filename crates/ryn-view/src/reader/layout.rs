@@ -376,6 +376,7 @@ impl Line {
             && last.math.is_none()
             && first.math.is_none()
             && last.link == first.link
+            && last.end() == first.start
     }
 }
 

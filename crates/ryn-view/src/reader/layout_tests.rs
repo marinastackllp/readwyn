@@ -526,7 +526,7 @@ fn a_deep_left_indent_keeps_the_text_in_the_column() {
     }
 }
 
-fn table(cells: &[&str]) -> RenderBlock {
+pub fn table(cells: &[&str]) -> RenderBlock {
     let mut start = 0;
     RenderBlock::Table {
         headers: Vec::new(),
@@ -591,6 +591,38 @@ fn a_table_row_taller_than_a_page_continues_on_the_next_pages() {
 }
 
 #[test]
+fn a_broken_word_of_a_cell_does_not_go_on_in_another_cell() {
+    let left = format!("Monday {}", ["unaccountableness"; 12].join(" "));
+    let right = format!("Friday {}", ["incomprehensibility"; 12].join(" "));
+    let layout = paginate(
+        &chapter(vec![table(&[&left, &right])]),
+        &LayoutConfig {
+            hyphenate: true,
+            ..config()
+        },
+        &FakeMeasure,
+    );
+    assert!(layout.pages.len() >= 3, "{} pages", layout.pages.len());
+    let lines: Vec<&Line> = layout.pages.iter().flat_map(|p| &p.lines).collect();
+    let (mut goes_on, mut other_cell) = (0, 0);
+    for pair in lines.windows(2) {
+        let (line, next) = (pair[0], pair[1]);
+        if line.hyphen.is_none() {
+            continue;
+        }
+        let meets =
+            line.fragments.last().map(Fragment::end) == next.fragments.first().map(|f| f.start);
+        assert_eq!(line.breaks_word_into(next), meets, "{line:?} {next:?}");
+        if meets {
+            goes_on += 1;
+        } else {
+            other_cell += 1;
+        }
+    }
+    assert!(goes_on > 0 && other_cell > 0, "{goes_on} {other_cell}");
+}
+
+#[test]
 fn a_point_in_the_second_column_of_a_table_finds_its_text() {
     let layout = paginate(
         &chapter(vec![table(&["left cell", "right cell"])]),
@@ -621,7 +653,7 @@ fn a_point_in_the_second_column_of_a_table_finds_its_text() {
     );
 }
 
-fn chapter(blocks: Vec<RenderBlock>) -> RenderChapter {
+pub fn chapter(blocks: Vec<RenderBlock>) -> RenderChapter {
     RenderChapter {
         index: 0,
         path: "c.xhtml".into(),

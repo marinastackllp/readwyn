@@ -411,7 +411,10 @@ fn carried_len(text: impl Iterator<Item = char> + Clone) -> usize {
 pub(super) fn join_hyphenated(lines: &[Line], runs: &mut PageRuns, chapter: Option<u32>) {
     // From the end: a line that holds only a middle part of a word then has the rest of the word.
     for (i, line) in lines.iter().enumerate().rev() {
-        if line.hyphen.is_none() || i + 1 >= runs.len() {
+        let goes_on = lines
+            .get(i + 1)
+            .is_some_and(|next| line.breaks_word_into(next));
+        if !goes_on || i + 1 >= runs.len() {
             continue;
         }
         let (head, tail) = runs.split_at_mut(i + 1);
@@ -1297,20 +1300,14 @@ fn caret_in_layout(
         .chain(page.lines.iter().map(|line| (line, &links, formulas)));
     let mut run_before: Option<u32> = None;
     let mut previous: Option<&Line> = None;
-    for (n, (line, links, formulas)) in lines.enumerate() {
+    for (line, links, formulas) in lines {
         let link_at = |offset: u32| links.iter().position(|l| l.range.contains(&offset));
         let formula_at = |offset: u32| {
             let formula = formulas.iter().find(|f| f.range.contains(&offset))?;
             Some(formula.range.start)
         };
         let mut start: Option<(u32, LinkAndFormula)> = None;
-        let hyphen = previous.is_some_and(|p| {
-            if n == before_lines.len() {
-                p.breaks_word_into(line)
-            } else {
-                p.hyphen.is_some()
-            }
-        });
+        let hyphen = previous.is_some_and(|p| p.breaks_word_into(line));
         let carried = line
             .fragments
             .first()
