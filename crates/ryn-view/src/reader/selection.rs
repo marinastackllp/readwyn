@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ryn_api::HighlightColor;
 
-use super::layout::{Page, without_end_marks, word_range};
+use super::layout::{Fragment, Page, without_end_marks, word_range};
 use super::model::ReaderModel;
 
 pub const QUOTE_LENGTH: usize = 20;
@@ -250,8 +250,23 @@ impl ReaderModel {
         match chapter.cmp(&text_chapter) {
             std::cmp::Ordering::Equal => offset,
             std::cmp::Ordering::Less => 0,
-            std::cmp::Ordering::Greater => self.doc.chapter_length(text_chapter),
+            std::cmp::Ordering::Greater => self.shown_text_end(text_chapter),
         }
+    }
+
+    fn shown_text_end(&self, chapter: u32) -> u32 {
+        self.pages
+            .layouts
+            .get(&chapter)
+            .filter(|layout| layout.complete)
+            .and_then(|layout| {
+                let lines = layout.pages.iter().flat_map(|page| &page.lines);
+                lines
+                    .flat_map(|line| &line.fragments)
+                    .map(Fragment::end)
+                    .max()
+            })
+            .unwrap_or_else(|| self.doc.chapter_length(chapter))
     }
 
     pub fn drag_at_chapter_edge(&self, dy: f32, height: f32) -> bool {
@@ -266,7 +281,7 @@ impl ReaderModel {
             return Some(0);
         }
         if y >= top + height && self.drag_at_chapter_edge(1.0, height) {
-            return Some(self.doc.chapter_length(self.place.text_chapter()));
+            return Some(self.shown_text_end(self.place.text_chapter()));
         }
         None
     }

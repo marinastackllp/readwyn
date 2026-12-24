@@ -58,6 +58,8 @@ fn a_saved_name_shows_at_once_and_closes_the_field() {
         Some(DeviceRename {
             key: "kobo:1".into(),
             name: "Bedside Kobo".into(),
+            old_name: "Kobo Clara 2E".into(),
+            old_custom_name: None,
         })
     );
     assert!(!sync.renames(), "the field closes");
@@ -67,6 +69,32 @@ fn a_saved_name_shows_at_once_and_closes_the_field() {
     assert_eq!(
         device.shown_name(None, sync.known_of(&device)),
         "Bedside Kobo"
+    );
+}
+
+#[test]
+fn a_rename_that_fails_shows_the_old_name_again_and_a_second_save_sends_it() {
+    let mut state = ViewState {
+        sync: sync_with_record(),
+        ..ViewState::default()
+    };
+    state.sync.start_rename();
+    let Some(request) = state.sync.rename_request("Bedside Kobo") else {
+        panic!("the new name is sent");
+    };
+    let refused = || ApiError::other("The disk is full.");
+    state.apply_rename_failed(&request, refused());
+    assert_eq!(state.notices.message.as_deref(), Some("The disk is full."));
+    assert_eq!(state.sync.known[0].name, "Kobo Clara 2E");
+    assert_eq!(state.sync.known[0].custom_name, None);
+    assert_eq!(state.sync.start_rename().as_deref(), Some("Kobo Clara 2E"));
+    assert!(state.sync.rename_request("Bedside Kobo").is_some());
+
+    state.sync.known[0].name = "Travel Kobo".into();
+    state.apply_rename_failed(&request, refused());
+    assert_eq!(
+        state.sync.known[0].name, "Travel Kobo",
+        "a later name stays"
     );
 }
 

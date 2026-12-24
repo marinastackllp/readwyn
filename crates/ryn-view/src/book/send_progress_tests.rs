@@ -1,7 +1,10 @@
 use super::super::tests::middlemarch;
 use super::*;
 use crate::book::MoreAction;
-use ryn_api::{BookId, DeveloperKeyState, LibraryId, ReadingStatus, ServiceInfo, ServiceProgress};
+use crate::state::Screen;
+use ryn_api::{
+    BookId, DeveloperKeyState, LibraryId, LibraryInfo, ReadingStatus, ServiceInfo, ServiceProgress,
+};
 
 const DAY: i64 = 86_400_000;
 
@@ -99,8 +102,34 @@ fn the_alert_asks_first_and_cancel_sends_nothing() {
         "Readwyn sends 43% for “Middlemarch”. Goodreads posts it in your feed."
     );
     assert_eq!(button, "Send 43%");
+    assert!(state.shows_sheet_over_screen());
     state.cancel_send_progress();
     assert!(state.send_progress_request().is_none());
+}
+
+#[test]
+fn the_alert_closes_with_a_switch_of_the_library_or_a_change_of_the_place() {
+    let other = LibraryId("b".into());
+    let leaves: [&dyn Fn(&mut ViewState); 3] = [
+        &|state| {
+            state.choose_library(other.clone());
+        },
+        &|state| {
+            state.set_libraries(vec![LibraryInfo {
+                id: other.clone(),
+                name: "Work".into(),
+                data_folder: "/libraries/work".into(),
+            }])
+        },
+        &|state| state.go(Screen::Library),
+    ];
+    let still_open = leaves.map(|leave| {
+        let mut state = page(true, None);
+        assert!(state.ask_send_progress("goodreads"));
+        leave(&mut state);
+        state.send_progress_alert().is_some()
+    });
+    assert_eq!(still_open, [false; 3]);
 }
 
 #[test]

@@ -241,18 +241,43 @@ impl<M: Measure> Measure for Spaced<M> {
             return self.natural.char_at_x(text, font, size, x);
         }
         let gaps = spacing.gaps(text, size);
-        let boundaries = text
+        let mut gaps = gaps.iter().peekable();
+        let mut room = 0.0;
+        let before: Vec<f32> = text
             .char_indices()
             .map(|(byte, _)| byte)
             .chain([text.len()])
-            .enumerate();
-        boundaries
-            .map(|(index, byte)| {
-                let at = self.natural.x_for_char(text, font, size, index);
-                (index, (at + Spacing::before(&gaps, byte) - x).abs())
+            .map(|byte| {
+                while let Some((_, gap)) = gaps.next_if(|(end, _)| *end <= byte) {
+                    room += gap;
+                }
+                room
             })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map_or(0, |(index, _)| index)
+            .collect();
+        let place = |index: usize| self.natural.x_for_char(text, font, size, index) + before[index];
+        // The places of the characters never go back, also in right-to-left text.
+        let first_from = |x: f32| {
+            let (mut low, mut high) = (0, before.len());
+            while low < high {
+                let middle = low + (high - low) / 2;
+                if place(middle) < x {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            low
+        };
+        let next = first_from(x);
+        let Some(last) = next.checked_sub(1) else {
+            return 0;
+        };
+        let left = place(last);
+        if next < before.len() && place(next) - x < x - left {
+            next
+        } else {
+            first_from(left)
+        }
     }
 }
 
@@ -376,6 +401,7 @@ impl Line {
             && last.math.is_none()
             && first.math.is_none()
             && last.link == first.link
+            && last.end() == first.start
     }
 }
 
@@ -398,6 +424,7 @@ pub struct PlacedImage {
     pub path: PathBuf,
     pub rect: Rect,
     pub offset: u32,
+    pub alt: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -741,17 +768,22 @@ fn tokens(
         {
             let mut text = first.text.clone();
             let mut end = first.start + first.text.chars().count() as u32;
+            let mut last = first;
             while let Some(Inline::Text(next)) = block.inlines.get(at)
                 && next.formula == first.formula
                 && next.start == end
             {
                 text.push_str(&next.text);
                 end += next.text.chars().count() as u32;
+                last = next;
                 at += 1;
             }
             let scale = font_scale(first.style.scale);
             let size = base * scale;
             if let Some(drawing) = formulas.drawing(first.formula, size, room, measure) {
+                if let Some(text) = first.before.as_deref().filter(|t| !t.is_empty()) {
+                    word.push(text_fragment(first, text, first.start, base, true, measure));
+                }
                 word.push(Fragment {
                     text,
                     start: first.start,
@@ -786,6 +818,9 @@ fn tokens(
                         ruby: None,
                     });
                 }
+                if let Some(text) = last.after.as_deref().filter(|t| !t.is_empty()) {
+                    word.push(text_fragment(last, text, end, base, true, measure));
+                }
                 before = None;
                 continue;
             }
@@ -806,22 +841,8 @@ fn tokens(
         let scale = font_scale(style.scale);
         let size = base * scale;
         let shift = run_shift(&style, base);
-        let generated = |text: &str, start: u32| Fragment {
-            text: text.to_owned(),
-            start,
-            x: 0.0,
-            width: measure.width(text, font, size),
-            size,
-            font,
-            shift,
-            underline: false,
-            strikethrough: false,
-            overline: false,
-            link: None,
-            math: None,
-            generated: true,
-            ruby: None,
-        };
+        let generated =
+            |text: &str, start: u32| text_fragment(run, text, start, base, true, measure);
         if let Some(text) = run.before.as_deref().filter(|t| !t.is_empty()) {
             word.push(generated(text, run.start));
         }
@@ -2101,6 +2122,7 @@ fn place_block_with(
                     height,
                 },
                 offset,
+                alt: image.alt.clone(),
             });
             pager.y += height;
             pager.after = em * 0.6;
@@ -2998,6 +3020,7 @@ pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
 }
 
 pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    use unicode_segmentation::UnicodeSegmentation;
     let mut chars: Vec<(u32, char)> = pages
         .iter()
         .flat_map(|p| &p.lines)
@@ -3006,12 +3029,17 @@ pub fn without_end_marks(pages: &[&Page], range: Range<u32>) -> Range<u32> {
         .filter(|(at, _)| range.contains(at))
         .collect();
     chars.sort_by_key(|(at, _)| *at);
-    let first = chars.iter().find(|(_, c)| c.is_alphanumeric());
-    let last = chars.iter().rev().find(|(_, c)| c.is_alphanumeric());
-    match (first, last) {
-        (Some((start, _)), Some((end, _))) => *start..end + 1,
-        _ => range,
-    }
+    let first = chars.iter().position(|(_, c)| c.is_alphanumeric());
+    let last = chars.iter().rposition(|(_, c)| c.is_alphanumeric());
+    let (Some(first), Some(last)) = (first, last) else {
+        return range;
+    };
+    let tail: String = chars[last..].iter().map(|(_, c)| c).collect();
+    let letter = tail
+        .graphemes(true)
+        .next()
+        .map_or(1, |letter| letter.chars().count());
+    chars[first].0..chars[last + letter - 1].0 + 1
 }
 
 pub fn link_at(page: &Page, x: f32, y: f32) -> Option<&LinkTarget> {

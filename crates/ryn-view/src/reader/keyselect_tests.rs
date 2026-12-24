@@ -774,3 +774,34 @@ fn an_empty_selection_of_the_keyboard_keeps_its_start_on_the_same_pages() {
     model.select_by_key(KeyStep::PreviousWord);
     assert_eq!(model.marks.selection, Some(4..8));
 }
+
+#[test]
+fn shift_down_in_a_table_over_two_pages_stops_at_the_end_of_the_line_of_the_cell() {
+    use crate::reader::layout::tests::{FakeMeasure, chapter, table};
+    let left = format!("Monday Monday so {}", ["unaccountableness"; 12].join(" "));
+    let right = format!("Friday {}", ["incomprehensibility"; 12].join(" "));
+    let config = crate::reader::layout::LayoutConfig {
+        width: 100.0,
+        height: 60.0,
+        font_size: 10.0,
+        line_spacing: 1.5,
+        hyphenate: true,
+    };
+    let row = chapter(vec![table(&[&left, &right])]);
+    let layout = crate::reader::layout::paginate(&row, &config, &FakeMeasure);
+    let cell = left.chars().count() as u32;
+    let line = layout.pages[0]
+        .lines
+        .iter()
+        .rfind(|line| line.fragments[0].start < cell)
+        .expect("a line of the first cell");
+    assert!(line.hyphen.is_some(), "{line:?}");
+    let end = line.fragments.last().map(Fragment::end);
+    let mut model = model();
+    model.pages.layouts.insert(0, Arc::new(layout));
+    let mut ends = Vec::new();
+    while model.select_by_key(KeyStep::NextLine) {
+        ends.push(model.marks.selection.clone().map(|range| range.end));
+    }
+    assert!(ends.contains(&end), "{end:?} is not in {ends:?}");
+}

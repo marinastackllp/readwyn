@@ -111,11 +111,16 @@ impl SettingsWindow {
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             let sid = sid.clone();
+                            let asked = sid.clone();
                             this.call(
                                 None,
                                 cx,
-                                move |backend| settings_actions::finish_connect(backend, &sid),
-                                |view, (), cx| {
+                                move |backend| Ok(settings_actions::finish_connect(backend, &sid)),
+                                move |view, finished: ApiResult<()>, cx| {
+                                    if let Err(error) = finished {
+                                        view.state.apply_finish_connect_failed(&asked, error);
+                                        return;
+                                    }
                                     view.state.apply_finish_connect();
                                     view.load_services(cx);
                                     shared::publish(Change::Services, cx);

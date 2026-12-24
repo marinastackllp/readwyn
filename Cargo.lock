@@ -8015,6 +8015,7 @@ dependencies = [
  "image",
  "ryn-api",
  "ryn-convert",
+ "ryn-fixtures",
  "ryn-formats",
  "ryn-hash",
  "ryn-kobo",

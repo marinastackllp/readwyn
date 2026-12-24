@@ -275,11 +275,15 @@ impl LibraryWindow {
         let Some(request) = request else {
             return;
         };
-        self.call(
+        let asked = request.clone();
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::sync::actions::rename_device(backend, &request),
-            |_, (), cx| crate::shared::publish(crate::shared::Change::Ereaders, cx),
+            move |view, result, cx| match result {
+                Ok(()) => crate::shared::publish(crate::shared::Change::Ereaders, cx),
+                Err(error) => view.state.apply_rename_failed(&asked, error),
+            },
         );
     }
 

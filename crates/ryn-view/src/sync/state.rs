@@ -156,6 +156,8 @@ pub struct EjectRequest {
 pub struct DeviceRename {
     pub key: String,
     pub name: String,
+    pub old_name: String,
+    pub old_custom_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +182,7 @@ pub struct SyncState {
     pub service_review: Option<super::ServiceReview>,
     pub(crate) service_previews_asked: Asks,
     pub only_on_device: bool,
+    pub(crate) device_filter_ended: bool,
     pub connecting: Option<String>,
     pub counts: Option<(PathBuf, SyncCounts)>,
     pub last: Option<AppliedSync>,
@@ -212,6 +215,7 @@ impl SyncState {
         self.counts = None;
         self.recent.clear();
         self.device_contents = None;
+        self.only_on_device = false;
         self.loads_asked.end_all();
         self.contents_asked.end_all();
         self.reviews_asked.end_all();
@@ -277,11 +281,12 @@ impl SyncState {
         if name.is_empty() || known.name == name {
             return None;
         }
-        known.name = name.to_owned();
-        known.custom_name = Some(name.to_owned());
+        let name = name.to_owned();
         Some(DeviceRename {
             key,
-            name: name.to_owned(),
+            old_name: std::mem::replace(&mut known.name, name.clone()),
+            old_custom_name: known.custom_name.replace(name.clone()),
+            name,
         })
     }
 
@@ -397,6 +402,16 @@ impl SyncState {
         true
     }
 
+    fn end_turn_of(&mut self, failed: &SyncPreviewRequest) {
+        if self.reviews_asked.is_latest(failed.seq)
+            && let Some(dialog) = self.dialog.as_mut()
+            && dialog.reads_tab()
+            && dialog.turning == Some(failed.direction)
+        {
+            dialog.turning = None;
+        }
+    }
+
     pub fn finish_turn(&mut self) -> bool {
         let Some(direction) = self.dialog.as_ref().and_then(SyncDialog::turning_to_kept) else {
             return false;
@@ -436,13 +451,17 @@ impl SyncState {
             self.dialog = None;
             self.loads_asked.end_all();
             self.contents_asked.end_all();
-            self.device_contents = None;
-            self.only_on_device = false;
+            self.drop_device_contents();
             self.show_device_extras = false;
         }
         self.devices = devices;
         self.mark_connected();
         true
+    }
+
+    fn drop_device_contents(&mut self) {
+        self.device_contents = None;
+        self.device_filter_ended |= std::mem::take(&mut self.only_on_device);
     }
 
     pub fn waiting_for_eject(&self) -> u32 {
@@ -561,7 +580,7 @@ impl SyncState {
         match library {
             Some(library) if readable => Some(DeviceContentsRequest { library, seq }),
             _ => {
-                self.device_contents = None;
+                self.drop_device_contents();
                 None
             }
         }
@@ -707,6 +726,10 @@ impl SyncState {
         &mut self,
         library: Option<LibraryId>,
     ) -> Option<(ApplySyncRequest, AppliedSummary)> {
+        let turns = |d: &SyncDialog| d.tab_direction() != d.preview.direction;
+        if self.dialog.as_ref().is_some_and(turns) {
+            return None;
+        }
         let (Some(library), Some(dialog)) = (library, self.close_review()) else {
             return None;
         };
@@ -910,6 +933,11 @@ impl SyncState {
 }
 
 impl ViewState {
+    /// This filter turned "Group series" off (`list_query`), so the groups need a new list.
+    pub fn device_filter_ended(&mut self) -> bool {
+        std::mem::take(&mut self.sync.device_filter_ended) && self.appearance.group_series
+    }
+
     pub fn apply_device_contents_reply(
         &mut self,
         asked: &DeviceContentsRequest,
@@ -946,6 +974,20 @@ impl ViewState {
         self.sync.apply_preview(reply, asked.device.clone());
         if let Some(tab) = tab {
             self.sync.show_kept_direction(tab);
+        }
+    }
+
+    pub fn apply_sync_preview_reply(
+        &mut self,
+        asked: &SyncPreviewRequest,
+        reply: ryn_api::ApiResult<SyncPreviewReply>,
+    ) {
+        match reply {
+            Ok(reply) => self.apply_sync_preview(asked, reply),
+            Err(error) => {
+                self.sync.end_turn_of(asked);
+                self.notices.error(error.message);
+            }
         }
     }
 
@@ -1090,11 +1132,25 @@ impl ViewState {
         }
     }
 
+    pub fn apply_connect_failed(&mut self, service: &str, error: ApiError) {
+        end_refused_start(&mut self.sync.connecting, service, &error);
+        self.notices.error(error.message);
+    }
+
     pub fn apply_connect_begun(&mut self, service: String) {
         self.sync.connecting = Some(service);
         self.notices.info(ryn_text::text!(
             "sync-state-allow-access-browser-then-click"
         ));
+    }
+
+    pub fn apply_rename_failed(&mut self, asked: &DeviceRename, error: ApiError) {
+        let known = self.sync.known.iter_mut().find(|k| k.key == asked.key);
+        if let Some(known) = known.filter(|k| k.name == asked.name) {
+            known.name = asked.old_name.clone();
+            known.custom_name = asked.old_custom_name.clone();
+        }
+        self.notices.error(error.message);
     }
 
     pub fn apply_service_disconnected(&mut self, services: Vec<ServiceInfo>) {
@@ -1127,6 +1183,16 @@ impl ViewState {
         self.notices
             .info(ryn_text::text!("sync-state-ejected", name = name));
         self.sync.set_devices(devices)
+    }
+}
+
+/// The backend gives `NotConnected` if the service refused the access, and `Invalid` if the start of
+/// the connection is gone. After each other error, the same start can still finish.
+pub(crate) fn end_refused_start(connecting: &mut Option<String>, service: &str, error: &ApiError) {
+    if matches!(error.kind, ErrorKind::NotConnected | ErrorKind::Invalid)
+        && connecting.as_deref() == Some(service)
+    {
+        *connecting = None;
     }
 }
 
@@ -1223,6 +1289,11 @@ impl SyncDialog {
 
     pub fn turning_to_kept(&self) -> Option<SyncDirection> {
         self.turning.filter(|direction| self.kept_of(*direction))
+    }
+
+    pub fn reads_tab(&self) -> bool {
+        self.turning
+            .is_some_and(|direction| !self.kept_of(direction))
     }
 
     pub fn with_options(mut self, options: DeviceOptions) -> SyncDialog {

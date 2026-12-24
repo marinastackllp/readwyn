@@ -2,7 +2,13 @@ use std::ops::Range;
 
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 
-use super::layout::{Line, Page};
+use super::layout::{Line, Page, cell_columns};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellHeader {
+    Column,
+    Row,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PartRole {
@@ -29,7 +35,7 @@ pub enum PartRole {
     Cell {
         row: u32,
         column: u32,
-        header: bool,
+        header: Option<CellHeader>,
     },
     Language(String),
 }
@@ -191,20 +197,66 @@ fn cell_text(cell: &[TextBlock]) -> String {
     text
 }
 
+/// Ignores the first column if there are others: a `th` there can be the header of its row.
+fn header_row(rows: &[Vec<Vec<TextBlock>>], headers: &[Vec<bool>]) -> Option<usize> {
+    let first = usize::from(rows.iter().any(|row| row.len() > 1));
+    rows.iter().zip(headers).position(|(cells, flags)| {
+        let mut heads = cells.iter().zip(flags).skip(first);
+        heads.clone().any(|(_, header)| *header)
+            && heads.all(|(cell, header)| *header || cell_text(cell).is_empty())
+    })
+}
+
+fn cell_header(
+    rows: &[Vec<Vec<TextBlock>>],
+    headers: &[Vec<bool>],
+    head: Option<usize>,
+    (row, column): (usize, usize),
+) -> Option<CellHeader> {
+    let flags = headers.get(row)?;
+    if !*flags.get(column)? {
+        return None;
+    }
+    let beside_data = || {
+        rows[row]
+            .iter()
+            .zip(flags)
+            .any(|(cell, header)| !header && !cell_text(cell).is_empty())
+    };
+    let heads_columns = head == Some(row) || (row <= head.unwrap_or(0) && !beside_data());
+    Some(if heads_columns {
+        CellHeader::Column
+    } else {
+        CellHeader::Row
+    })
+}
+
 pub fn cell_at(chapter: &RenderChapter, offset: u32) -> Option<CellPlace> {
     let (table, Some((row, column)), _) = find_block(chapter, 0, offset)? else {
         return None;
     };
-    let Some(RenderBlock::Table { rows, headers, .. }) = chapter.blocks.get(table) else {
+    let Some(RenderBlock::Table {
+        rows,
+        headers,
+        style,
+    }) = chapter.blocks.get(table)
+    else {
         return None;
     };
-    let header = headers
-        .iter()
-        .enumerate()
-        .filter(|(r, _)| *r != row)
-        .find(|(_, cells)| cells.get(column).copied().unwrap_or(false))
-        .and_then(|(r, _)| rows.get(r)?.get(column))
-        .map(|cell| cell_text(cell.as_slice()))
+    let grid = cell_columns(rows, style);
+    let column = grid[row][column].0;
+    let header = header_row(rows, headers)
+        .filter(|head| *head < row)
+        .and_then(|head| {
+            let above = grid[head]
+                .iter()
+                .position(|(first, count)| (*first..first + count).contains(&column))?;
+            headers[head]
+                .get(above)
+                .copied()
+                .unwrap_or(false)
+                .then(|| cell_text(&rows[head][above]))
+        })
         .filter(|text| !text.is_empty());
     Some(CellPlace {
         table,
@@ -240,6 +292,14 @@ fn line_language<'a>(block: &'a TextBlock, range: &Range<u32>) -> Option<&'a str
     found.flatten()
 }
 
+struct TableShape {
+    block: usize,
+    cells: Vec<Vec<(usize, usize)>>,
+    /// Only columns in which a cell starts: a title with `colspan="100"` over 2 columns gives 2.
+    columns: usize,
+    head: Option<usize>,
+}
+
 fn holders(
     chapter: &RenderChapter,
     index: usize,
@@ -247,17 +307,39 @@ fn holders(
     block: &TextBlock,
     range: &Range<u32>,
     page_lang: Option<&str>,
+    shape: &mut Option<TableShape>,
 ) -> Vec<Holder> {
     let mut out = Vec::new();
     let index32 = index as u32;
-    if let (Some((row, column)), Some(RenderBlock::Table { rows, headers, .. })) =
-        (cell, chapter.blocks.get(index))
+    if let (
+        Some((row, column)),
+        Some(RenderBlock::Table {
+            rows,
+            headers,
+            style,
+        }),
+    ) = (cell, chapter.blocks.get(index))
     {
+        shape.take_if(|shape| shape.block != index);
+        let shape = shape.get_or_insert_with(|| {
+            let cells = cell_columns(rows, style);
+            TableShape {
+                block: index,
+                columns: cells
+                    .iter()
+                    .flatten()
+                    .map(|(first, _)| first + 1)
+                    .max()
+                    .unwrap_or(0),
+                cells,
+                head: header_row(rows, headers),
+            }
+        });
         out.push(Holder {
             key: (0, index32, 0, 0),
             role: PartRole::Table {
                 rows: rows.len() as u32,
-                columns: rows.iter().map(Vec::len).max().unwrap_or(0) as u32,
+                columns: shape.columns as u32,
             },
         });
         out.push(Holder {
@@ -268,12 +350,8 @@ fn holders(
             key: (2, index32, row as u32, column as u32),
             role: PartRole::Cell {
                 row: row as u32,
-                column: column as u32,
-                header: headers
-                    .get(row)
-                    .and_then(|r| r.get(column))
-                    .copied()
-                    .unwrap_or(false),
+                column: shape.cells[row][column].0 as u32,
+                header: cell_header(rows, headers, shape.head, (row, column)),
             },
         });
     }
@@ -346,13 +424,12 @@ pub fn page_parts(
         .images
         .iter()
         .enumerate()
-        .filter(|(_, image)| {
-            let alt = image_alt(chapter, image.offset);
-            alt.is_none_or(|a| !a.trim().is_empty())
-        })
+        .filter(|(_, image)| image.alt.as_deref().is_none_or(|a| !a.trim().is_empty()))
         .peekable();
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
+    let mut in_word = false;
+    let mut shape = None;
     for (index, line) in page.lines.iter().enumerate() {
         while let Some((i, image)) = images.peek()
             && image.rect.y <= line.top
@@ -360,7 +437,7 @@ pub fn page_parts(
             close_to(&mut parts, &mut open, 0);
             parts.push(PagePart::Image {
                 index: *i,
-                label: image_alt(chapter, image.offset).map(str::to_owned),
+                label: image.alt.clone(),
             });
             images.next();
         }
@@ -371,7 +448,15 @@ pub fn page_parts(
             Some(range) => match find_block(chapter, from, range.start) {
                 Some((at, cell, block)) => {
                     from = at;
-                    holders(chapter, at, cell, block, &range, page_lang.as_deref())
+                    holders(
+                        chapter,
+                        at,
+                        cell,
+                        block,
+                        &range,
+                        page_lang.as_deref(),
+                        &mut shape,
+                    )
                 }
                 None => Vec::new(),
             },
@@ -390,22 +475,20 @@ pub fn page_parts(
         for (_, at) in &open {
             if let Some(PagePart::Open(PartRole::Heading { label, .. })) = parts.get_mut(*at) {
                 let text = line_text(line);
-                if !label.is_empty() && !label.ends_with('-') && !label.ends_with(' ') {
+                if !in_word && !label.is_empty() && !label.ends_with('-') && !label.ends_with(' ') {
                     label.push(' ');
                 }
                 label.push_str(text.trim_start());
-                if line.hyphen.is_some() {
-                    label.push('-');
-                }
             }
         }
+        in_word = line.hyphen.is_some();
         parts.push(PagePart::Line(index));
     }
     close_to(&mut parts, &mut open, 0);
     for (i, image) in images {
         parts.push(PagePart::Image {
             index: i,
-            label: image_alt(chapter, image.offset).map(str::to_owned),
+            label: image.alt.clone(),
         });
     }
     for part in &mut parts {
@@ -414,13 +497,6 @@ pub fn page_parts(
         }
     }
     parts
-}
-
-fn image_alt(chapter: &RenderChapter, offset: u32) -> Option<&str> {
-    chapter.blocks.iter().find_map(|b| match b {
-        RenderBlock::Image(image) if image.offset == offset => image.alt.as_deref(),
-        _ => None,
-    })
 }
 
 #[derive(Debug, Clone, PartialEq)]

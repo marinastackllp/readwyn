@@ -620,11 +620,20 @@ pub fn diff_report(
         };
         parts.push((start, i, ob, oe.max(ob)));
     }
-    for k in 1..a.len() {
-        if let (Some(x), Some(y)) = (alignment.matched(k - 1), alignment.matched(k))
-            && y > x + 1
+    for k in 0..=a.len() {
+        let from = match k {
+            0 => Some(0),
+            _ => alignment.matched(k - 1).map(|x| x + 1),
+        };
+        let to = if k < a.len() {
+            alignment.matched(k)
+        } else {
+            Some(b.len())
+        };
+        if let (Some(from), Some(to)) = (from, to)
+            && to > from
         {
-            parts.push((k, k, x + 1, y));
+            parts.push((k, k, from, to));
         }
     }
     parts.sort_by_key(|&(s, e, ob, oe)| std::cmp::Reverse((e - s) + (oe - ob)));

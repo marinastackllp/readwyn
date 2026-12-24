@@ -84,3 +84,98 @@ fn a_turn_back_before_the_reply_shows_the_tab_of_the_lines() {
         Some(SyncDirection::FromDevice)
     );
 }
+
+fn main_library() -> LibraryId {
+    LibraryId("main".to_owned())
+}
+
+fn lost() -> ApiError {
+    ApiError::new(ErrorKind::Network, "The other Mac does not answer.")
+}
+
+fn turned_before_the_read() -> (ViewState, SyncPreviewRequest) {
+    let mut state = ViewState::default();
+    state.library.current = Some(main_library());
+    state.sync.apply_preview(
+        reply(1, SyncDirection::FromDevice),
+        PathBuf::from("/reader"),
+    );
+    let asked = state
+        .sync
+        .direction_preview_request(Some(main_library()), SyncDirection::ToDevice)
+        .expect("Readwyn → Device never showed");
+    assert!(state.sync.turn_before_read(SyncDirection::ToDevice));
+    (state, asked)
+}
+
+fn tab(state: &ViewState) -> Option<SyncDirection> {
+    state.sync.dialog.as_ref().map(SyncDialog::tab_direction)
+}
+
+#[test]
+fn apply_waits_for_the_lines_of_the_tab_that_shows() {
+    let (mut state, asked) = turned_before_the_read();
+    assert_eq!(
+        state
+            .sync
+            .apply_sync_request(Some(main_library()))
+            .map(|(_, summary)| summary.direction),
+        None,
+        "the tab shows Readwyn → Device, and the lines are of Device → Readwyn"
+    );
+    assert_eq!(tab(&state), Some(SyncDirection::ToDevice));
+    assert!(state.sync.dialog.as_ref().is_some_and(|d| d.reads_tab()));
+
+    state.apply_sync_preview_reply(&asked, Ok(reply(2, SyncDirection::ToDevice)));
+    assert!(state.sync.dialog.as_ref().is_some_and(|d| !d.reads_tab()));
+    let (apply, summary) = state
+        .sync
+        .apply_sync_request(Some(main_library()))
+        .expect("the review applies");
+    assert_eq!(apply.preview, 2);
+    assert_eq!(summary.direction, SyncDirection::ToDevice);
+}
+
+#[test]
+fn a_failed_read_of_the_other_direction_turns_the_tabs_back_to_the_lines() {
+    let (mut state, asked) = turned_before_the_read();
+    state.apply_sync_preview_reply(&asked, Err(lost()));
+    assert_eq!(tab(&state), Some(SyncDirection::FromDevice));
+    assert_eq!(state.notices.message, Some(lost().message));
+    let (apply, summary) = state
+        .sync
+        .apply_sync_request(Some(main_library()))
+        .expect("the review applies");
+    assert_eq!(apply.preview, 1);
+    assert_eq!(summary.direction, SyncDirection::FromDevice);
+}
+
+#[test]
+fn a_failed_read_that_the_tabs_do_not_wait_for_turns_nothing() {
+    let (mut state, turn) = turned_before_the_read();
+    let keep = state
+        .sync
+        .keep_finished_preview_request(Some(main_library()))
+        .expect("the review is open");
+    state.apply_sync_preview_reply(&keep, Err(lost()));
+    assert_eq!(tab(&state), Some(SyncDirection::ToDevice));
+
+    assert!(state.sync.close_review().is_some());
+    let again = state
+        .sync
+        .preview_request(
+            Some(main_library()),
+            PathBuf::from("/reader"),
+            SyncDirection::FromDevice,
+            None,
+        )
+        .expect("a library shows");
+    state.apply_sync_preview(&again, reply(3, SyncDirection::FromDevice));
+    assert!(state.sync.turn_before_read(SyncDirection::ToDevice));
+    state.apply_sync_preview_reply(&turn, Err(lost()));
+    assert_eq!(
+        tab(&state),
+        Some(SyncDirection::ToDevice),
+        "a read of the review before ended the turn of this review"
+    );
+}

@@ -69,7 +69,11 @@ impl LibraryWindow {
     pub fn load_device_contents(&mut self, cx: &mut Context<Self>) {
         self.load_sync(cx);
         let library = self.library();
-        let Some(request) = self.state.sync.device_contents_request(library) else {
+        let request = self.state.sync.device_contents_request(library);
+        if self.state.device_filter_ended() {
+            self.refresh(cx);
+        }
+        let Some(request) = request else {
             return;
         };
         let library = request.library.clone();
@@ -146,11 +150,11 @@ impl LibraryWindow {
     ) {
         let asked = request.clone();
         self.desk.menu = None;
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("sync-ui-actions-reading-the-device")),
             cx,
             move |backend| ryn_view::sync::actions::preview_sync_with(backend, &request),
-            move |view, reply, _| view.state.apply_sync_preview(&asked, reply),
+            move |view, reply, _| view.state.apply_sync_preview_reply(&asked, reply),
         );
     }
 
@@ -248,17 +252,24 @@ impl LibraryWindow {
             ServiceRequest::Sync { library, service } => {
                 self.open_service_review(library, service, window, cx);
             }
-            ServiceRequest::FinishConnect { service } => self.call(
-                Some(ryn_text::text!("sync-ui-actions-connecting")),
-                cx,
-                move |backend| ryn_view::sync::actions::finish_connect(backend, &service),
-                |view, (), cx| {
-                    if view.state.apply_connect_finished().reload_libraries {
-                        view.reload_libraries(cx);
-                    }
-                    crate::shared::publish(crate::shared::Change::Services, cx);
-                },
-            ),
+            ServiceRequest::FinishConnect { service } => {
+                let asked = service.clone();
+                self.call_result(
+                    Some(ryn_text::text!("sync-ui-actions-connecting")),
+                    cx,
+                    move |backend| ryn_view::sync::actions::finish_connect(backend, &service),
+                    move |view, result, cx| {
+                        if let Err(error) = result {
+                            view.state.apply_connect_failed(&asked, error);
+                            return;
+                        }
+                        if view.state.apply_connect_finished().reload_libraries {
+                            view.reload_libraries(cx);
+                        }
+                        crate::shared::publish(crate::shared::Change::Services, cx);
+                    },
+                )
+            }
             ServiceRequest::BeginConnect { service } => self.call(
                 None,
                 cx,

@@ -881,6 +881,7 @@ impl ViewState {
             };
         }
         self.server.connection_seen = true;
+        self.end_only_offline();
         loaded
     }
 
@@ -949,6 +950,10 @@ impl ViewState {
     pub fn set_only_offline(&mut self, only: bool) -> bool {
         self.library.extras.only_offline = only;
         self.appearance.group_series
+    }
+
+    pub(crate) fn end_only_offline(&mut self) {
+        self.library.extras.only_offline &= self.unreachable();
     }
 
     pub fn convert_request(&self) -> Option<LibraryId> {

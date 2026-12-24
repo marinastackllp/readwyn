@@ -137,18 +137,18 @@ fn a_table_gives_its_rows_and_cells() {
         vec![vec![
             "Table { rows: 2, columns: 2 }",
             "Row { row: 0 }",
-            "Cell { row: 0, column: 0, header: true }",
+            "Cell { row: 0, column: 0, header: Some(Column) }",
             "Day",
             "Close",
-            "Cell { row: 0, column: 1, header: true }",
+            "Cell { row: 0, column: 1, header: Some(Column) }",
             "High",
             "Close",
             "Close",
             "Row { row: 1 }",
-            "Cell { row: 1, column: 0, header: false }",
+            "Cell { row: 1, column: 0, header: None }",
             "Monday",
             "Close",
-            "Cell { row: 1, column: 1, header: false }",
+            "Cell { row: 1, column: 1, header: None }",
             "06:12",
             "Close",
             "Close",
@@ -177,6 +177,223 @@ fn a_heading_split_over_two_pages_is_a_heading_on_each_page() {
         pages[0][0],
         "Heading { level: 2, label: \"One two three four five six seven eight\" }"
     );
+}
+
+#[test]
+fn the_name_of_a_heading_has_no_hyphen_of_the_layout() {
+    let text = "The Reconstruction of a Well-known International Bridge";
+    let chapter = chapter(vec![heading(text, 0, 1)]);
+    let hyphenated = LayoutConfig {
+        hyphenate: true,
+        ..config(1000.0)
+    };
+    let layout = paginate(&chapter, &hyphenated, &FakeMeasure);
+    let page = &layout.pages[0];
+    assert!(
+        page.lines.iter().any(|line| line.hyphen.is_some()),
+        "precondition: a word breaks with a hyphen: {:?}",
+        page.lines
+    );
+    let parts = page_parts(&chapter, page, Some("en"), &|_| true);
+    assert_eq!(
+        parts[0],
+        PagePart::Open(PartRole::Heading {
+            level: 1,
+            label: text.to_owned(),
+        })
+    );
+}
+
+fn image_labels(chapter: &RenderChapter, height: f32) -> Vec<Vec<String>> {
+    let mut pages = parts(chapter, height);
+    for page in &mut pages {
+        page.retain(|part| part.starts_with("Image"));
+    }
+    pages
+}
+
+#[test]
+fn two_pictures_in_a_row_each_give_their_own_description() {
+    let plates = |first: Option<&str>, second: Option<&str>| {
+        chapter(vec![
+            RenderBlock::Text(paragraph("Before", 0)),
+            image(7, first),
+            image(7, second),
+            RenderBlock::Text(paragraph("After", 7)),
+        ])
+    };
+    let map = "Image Some(\"A map\")";
+    let lighthouse = "Image Some(\"A lighthouse\")";
+    let both = plates(Some("A map"), Some("A lighthouse"));
+    assert_eq!(image_labels(&both, 1000.0), [[map, lighthouse]]);
+    let pages: Vec<Vec<String>> = image_labels(&both, 30.0)
+        .into_iter()
+        .filter(|page| !page.is_empty())
+        .collect();
+    assert_eq!(pages, [[map], [lighthouse]]);
+    let after_ornament = plates(Some(""), Some("A lighthouse"));
+    assert_eq!(image_labels(&after_ornament, 1000.0), [[lighthouse]]);
+    let before_ornament = plates(Some("A map"), Some(""));
+    assert_eq!(image_labels(&before_ornament, 1000.0), [[map]]);
+    let after_undescribed = plates(None, Some("A lighthouse"));
+    assert_eq!(
+        image_labels(&after_undescribed, 1000.0),
+        [["Image None", lighthouse]]
+    );
+}
+
+fn table(rows: &[&[(&str, bool)]], style: ryn_api::TableStyle) -> RenderChapter {
+    let mut start = 0;
+    let mut place = |text: &str| {
+        let block = paragraph(text, start);
+        start += text.chars().count() as u32 + 1;
+        vec![block]
+    };
+    chapter(vec![RenderBlock::Table {
+        rows: rows
+            .iter()
+            .map(|row| row.iter().map(|(text, _)| place(text)).collect())
+            .collect(),
+        headers: rows
+            .iter()
+            .map(|row| row.iter().map(|(_, header)| *header).collect())
+            .collect(),
+        style,
+    }])
+}
+
+fn place_of(chapter: &RenderChapter, text: &str) -> (u32, u32, Option<String>) {
+    let offset = chapter
+        .blocks
+        .iter()
+        .flat_map(text_blocks)
+        .find(|block| cell_text(std::slice::from_ref(*block)) == text)
+        .and_then(TextBlock::start)
+        .expect("the text is in a cell");
+    let cell = cell_at(chapter, offset).expect("the offset is in a cell");
+    (cell.row, cell.column, cell.header)
+}
+
+#[test]
+fn the_header_of_a_row_is_not_the_header_of_a_column() {
+    let tides = |corner: (&'static str, bool)| {
+        table(
+            &[
+                &[corner, ("High", true)],
+                &[("Monday", true), ("06:12", false)],
+                &[("Tuesday", true), ("06:58", false)],
+            ],
+            ryn_api::TableStyle::default(),
+        )
+    };
+    let no_corner = tides(("", false));
+    assert_eq!(place_of(&no_corner, "Tuesday"), (2, 0, None));
+    assert_eq!(place_of(&no_corner, "06:58"), (2, 1, Some("High".into())));
+    let corner = tides(("Day", true));
+    assert_eq!(place_of(&corner, "Day"), (0, 0, None));
+    assert_eq!(place_of(&corner, "Tuesday"), (2, 0, Some("Day".into())));
+
+    let facts = table(
+        &[
+            &[("Name", true), ("Ann", false)],
+            &[("Age", true), ("30", false)],
+        ],
+        ryn_api::TableStyle::default(),
+    );
+    assert_eq!(place_of(&facts, "Age"), (1, 0, None));
+    assert_eq!(place_of(&facts, "30"), (1, 1, None));
+
+    let roles = |chapter: &RenderChapter| -> Vec<String> {
+        let page = parts(chapter, 1000.0).remove(0);
+        page.iter()
+            .filter_map(|part| Some(part.split_once("header: ")?.1.to_owned()))
+            .collect()
+    };
+    let [heads_column, heads_row, data] = ["Some(Column) }", "Some(Row) }", "None }"];
+    assert_eq!(roles(&facts), [heads_row, data, heads_row, data]);
+    let totals = table(
+        &[
+            &[("Monday", true), ("1", false)],
+            &[("Tuesday", true), ("2", false)],
+            &[("Total", true), ("3", true)],
+        ],
+        ryn_api::TableStyle::default(),
+    );
+    assert_eq!(roles(&totals)[..4], [heads_row, data, heads_row, data]);
+    let titled_facts = table(
+        &[&[("Facts", true)], &[("Name", true), ("Ann", false)]],
+        ryn_api::TableStyle::default(),
+    );
+    assert_eq!(roles(&titled_facts), [heads_column, heads_row, data]);
+
+    for title_is_header in [false, true] {
+        let titled = table(
+            &[
+                &[("Table 4", title_is_header)],
+                &[("Name", true), ("Score", true)],
+                &[("Ann", true), ("7", false)],
+            ],
+            ryn_api::TableStyle::default(),
+        );
+        assert_eq!(place_of(&titled, "Ann"), (2, 0, Some("Name".into())));
+        assert_eq!(place_of(&titled, "7"), (2, 1, Some("Score".into())));
+        let title = if title_is_header { heads_column } else { data };
+        assert_eq!(
+            roles(&titled),
+            [title, heads_column, heads_column, heads_row, data]
+        );
+    }
+}
+
+#[test]
+fn a_cell_after_a_wide_or_a_tall_cell_gives_the_column_that_the_page_shows() {
+    let wide = table(
+        &[
+            &[("Name", true), ("Score", true), ("Rank", true)],
+            &[("Ann", false), ("7", false), ("9", false), ("1", false)],
+        ],
+        ryn_api::TableStyle {
+            spans: vec![vec![1, 2, 1], vec![1, 1, 1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    );
+    assert_eq!(place_of(&wide, "7"), (1, 1, Some("Score".into())));
+    assert_eq!(place_of(&wide, "9"), (1, 2, Some("Score".into())));
+    assert_eq!(place_of(&wide, "1"), (1, 3, Some("Rank".into())));
+    assert_eq!(place_of(&wide, "Rank"), (0, 3, None));
+
+    let tall = table(
+        &[
+            &[("Day", true), ("Tide", true), ("Time", true)],
+            &[("Monday", false), ("High", false), ("06:12", false)],
+            &[("Low", false), ("12:20", false)],
+        ],
+        ryn_api::TableStyle {
+            row_spans: vec![vec![1, 1, 1], vec![2, 1, 1], vec![1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    );
+    assert_eq!(place_of(&tall, "Low"), (2, 1, Some("Tide".into())));
+    assert_eq!(place_of(&tall, "12:20"), (2, 2, Some("Time".into())));
+
+    let page = parts(&wide, 1000.0).remove(0);
+    assert_eq!(page[0], "Table { rows: 2, columns: 4 }");
+    let columns: Vec<&str> = page
+        .iter()
+        .filter_map(|part| part.strip_prefix("Cell { row: ")?.split(", ").nth(1))
+        .collect();
+    let shown = [0, 1, 3, 0, 1, 2, 3].map(|column| format!("column: {column}"));
+    assert_eq!(columns, shown);
+
+    let titled = table(
+        &[&[("Table 4", false)], &[("Ann", false), ("7", false)]],
+        ryn_api::TableStyle {
+            spans: vec![vec![100], vec![1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    );
+    let page = parts(&titled, 1000.0).remove(0);
+    assert_eq!(page[0], "Table { rows: 2, columns: 2 }");
 }
 
 #[test]

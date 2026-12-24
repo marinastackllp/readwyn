@@ -29,3 +29,48 @@ fn splits_words_on_unicode_boundaries() {
     assert_eq!(words.len(), 6);
     assert_eq!(words[1].start, 6);
 }
+
+fn epub_of(text: &str) -> Vec<u8> {
+    let mut spec = ryn_fixtures::books::BookSpec::new("Numbers", "Ada Brook");
+    spec.chapters = vec![vec![text.to_owned()]];
+    ryn_fixtures::books::epub(&spec)
+}
+
+fn parts_of_the_report(reference: &str, output: &str) -> Vec<String> {
+    diff_report(&epub_of(reference), &epub_of(output), 20)
+        .unwrap()
+        .lines()
+        .filter(|line| line.starts_with("---") || line.starts_with("  out: "))
+        .map(|line| line.trim_end().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_diff_report_shows_the_words_before_the_first_match_and_after_the_last() {
+    assert_eq!(
+        parts_of_the_report("one two three", "nine one two three"),
+        [
+            "--- reference words 0..0, output words 0..1",
+            "  out: nine one two three",
+        ]
+    );
+    assert_eq!(
+        parts_of_the_report("one two three", "one two three nine"),
+        [
+            "--- reference words 3..3, output words 3..4",
+            "  out: one two three nine",
+        ]
+    );
+    assert_eq!(
+        parts_of_the_report("one two", "seven eight one six two nine"),
+        [
+            "--- reference words 0..0, output words 0..2",
+            "  out: seven eight one six two",
+            "--- reference words 1..1, output words 3..4",
+            "  out: seven eight one six two nine",
+            "--- reference words 2..2, output words 5..6",
+            "  out: one six two nine",
+        ]
+    );
+    assert!(parts_of_the_report("one two three", "one two three").is_empty());
+}

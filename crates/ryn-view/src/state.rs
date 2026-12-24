@@ -190,6 +190,7 @@ impl ViewState {
             || self.book.confirm_remove
             || self.book.confirm_device_removal.is_some()
             || self.book.confirm_send_again.is_some()
+            || self.book.send_progress.is_some()
             || self.sync.dialog.is_some()
             || self.sync.service_review.is_some()
             || self.find_covers.reviewing
@@ -206,6 +207,7 @@ impl ViewState {
         self.book.confirm_remove = false;
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
+        self.book.send_progress = None;
         self.book.drop_highlights();
         self.sync.close_review();
         self.sync.service_review = None;
@@ -319,6 +321,7 @@ impl ViewState {
         self.book.confirm_remove = false;
         self.book.confirm_device_removal = None;
         self.book.confirm_send_again = None;
+        self.book.send_progress = None;
         self.book.picked = None;
         if !matches!(screen, Screen::Book | Screen::Library3d) {
             self.from_3d = false;
@@ -330,7 +333,13 @@ impl ViewState {
     }
 
     pub fn screen_loads(&self, screen: Screen) -> Option<ScreenLoads> {
-        if screen == Screen::Stats && !self.shows_stats() {
+        let hidden = match screen {
+            Screen::Stats => !self.shows_stats(),
+            Screen::Health => !self.can_save(),
+            Screen::Sync => sync_place(self) == SyncPlace::Hidden,
+            _ => false,
+        };
+        if hidden {
             return None;
         }
         let none = ScreenLoads::default();
@@ -541,10 +550,13 @@ impl ViewState {
         // A set that grows leaves freed blocks of each size at each list of a large library.
         let mut listed = std::collections::HashSet::with_capacity(rows.len());
         listed.extend(ryn_api::book_rows(&rows).map(|r| r.id));
-        // A book of a series page or of the book screen can be outside the filters of the list.
+        let in_notebook =
+            self.screen == Screen::Notebook && self.notebook.book == self.book.selected;
+        // A book of a series page, the book screen, or the Notebook can be outside these filters.
         if let Some(selected) = self.book.selected
             && !self.series.from_series
             && self.screen != Screen::Book
+            && !in_notebook
             && !listed.contains(&selected)
         {
             self.book.selected = None;

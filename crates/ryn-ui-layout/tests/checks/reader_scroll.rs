@@ -756,8 +756,8 @@ fn a_drag_stops_at_the_end_of_the_chapter_of_its_press() {
     let past = TOOLBAR_HEIGHT + VIEW + 50.;
     drag_to(vcx, x, past);
     wait(vcx, 8000);
-    let length = read_reader(&view, vcx, |r| r.model.doc.book.chapter_lengths[0]);
-    assert_eq!(selection(&view, vcx).end, length, "the end of the chapter");
+    let end = read_reader(&view, vcx, |r| r.model.chapter_end(0)).expect("the end");
+    assert_eq!(selection(&view, vcx).end, end, "the end of the chapter");
     let (chapter, last) = read_reader(&view, vcx, |r| {
         let pages = r.column_pages();
         (r.model.place.spread.chapter, *pages.last().unwrap())
@@ -779,7 +779,7 @@ fn a_drag_stops_at_the_end_of_the_chapter_of_its_press() {
         r.pick_color(HighlightColor::Blue, cx)
     });
     let made = made.lock().unwrap().clone();
-    assert_eq!((made[0].chapter, made[0].end), (0, length));
+    assert_eq!((made[0].chapter, made[0].end), (0, end));
 }
 
 #[test]
@@ -816,8 +816,8 @@ fn a_press_near_the_end_of_a_chapter_that_shows_moves_no_column() {
     drag_to(vcx, x, TOOLBAR_HEIGHT + VIEW + 30.);
     wait(vcx, 320);
     assert_eq!(place(&view, vcx), (0, 0, 0.));
-    let length = read_reader(&view, vcx, |r| r.model.doc.book.chapter_lengths[0]);
-    assert_eq!(selection(&view, vcx).end, length);
+    let end = read_reader(&view, vcx, |r| r.model.chapter_end(0)).expect("the end");
+    assert_eq!(selection(&view, vcx).end, end);
 }
 
 #[test]

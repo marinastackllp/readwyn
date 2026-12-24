@@ -125,6 +125,33 @@ fn the_caret_at_the_start_of_a_broken_line_is_on_that_line() {
 }
 
 #[test]
+fn a_word_that_the_layout_breaks_in_a_cell_does_not_take_a_word_of_the_next_cell() {
+    let lines = vec![
+        line(
+            0.0,
+            vec![fragment("in compli", 0, 0.0)],
+            Some(fragment("-", 9, 90.0)),
+        ),
+        line(0.0, vec![fragment("The second", 40, 200.0)], None),
+    ];
+    let runs = runs_of(&lines);
+    assert_eq!(texts(&runs), vec!["in compli-", "The second "]);
+    let page = Page {
+        lines,
+        images: Vec::new(),
+        rules: Vec::new(),
+        start: 0,
+        end: 50,
+        height: 20.0,
+    };
+    for (caret, place) in [(40, 0), (42, 2), (45, 5)] {
+        let place = Some((run_key(0, 40), place));
+        assert_eq!(caret_in(&runs, Some(caret)), place);
+        assert_eq!(caret_in_layout(None, (&page, &[]), caret, 0), place);
+    }
+}
+
+#[test]
 fn a_word_that_the_layout_breaks_over_three_lines_is_whole_on_its_first_line() {
     let lines = vec![
         line(
@@ -358,6 +385,7 @@ fn a_page_of_pictures_says_them_in_its_line() {
                 height: 600.0,
             },
             offset: 0,
+            alt: None,
         }],
         rules: Vec::new(),
         start: 0,
