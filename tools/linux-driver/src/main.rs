@@ -953,10 +953,10 @@ pub fn session_ready(incus: &Incus, config: &Config, limit: Duration) -> bool {
     );
     let start = Instant::now();
     loop {
-        if incus.sh_test(&config.vm, None, &script) {
+        if incus.answers(&config.vm, &script, limit) {
             return true;
         }
-        if start.elapsed() > limit {
+        if start.elapsed() >= limit {
             return false;
         }
         std::thread::sleep(Duration::from_secs(3));

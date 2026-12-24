@@ -59,6 +59,24 @@ fn driver(folder: &Path, vm: &str, test: &str) -> Child {
         .unwrap()
 }
 
+fn passes(folder: &Path, test: &str) {
+    let out = driver(folder, VMS[0], test).wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+fn within<T: Send + 'static>(
+    limit: Duration,
+    call: impl FnOnce(&Incus) -> T + Send + 'static,
+) -> Option<T> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(call(&Incus::new().unwrap())));
+    receive.recv_timeout(limit).ok()
+}
+
 const VMS: [&str; 2] = ["readwyn-win-1", "readwyn-win-2"];
 
 fn on_both_vms(folder: &Path, test: &str) -> [String; 2] {
@@ -356,5 +374,22 @@ fn the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs() {
             "readwyn-win-1-kobo",
             "readwyn-win-2-kobo"
         ])
+    );
+}
+
+#[test]
+fn the_wait_for_an_agent_that_never_answers_ends_with_an_error() {
+    if folder_of_the_child().is_some() {
+        let waited = within(Duration::from_secs(30), |incus| {
+            incus.wait_agent(&win_vm(), Duration::from_secs(1))
+        });
+        assert!(matches!(waited, Some(Err(_))), "{waited:?}");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(dir.path(), "exec sleep 90");
+    passes(
+        dir.path(),
+        "the_wait_for_an_agent_that_never_answers_ends_with_an_error",
     );
 }

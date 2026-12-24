@@ -4,7 +4,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-pub use ryn_incus::Result;
+use ryn_incus::output_within;
+pub use ryn_incus::{ANSWER_LIMIT, Result};
 
 pub const PART: u64 = 64 << 20;
 const TRIES: usize = 3;
@@ -310,48 +311,14 @@ impl Incus {
     }
 
     pub fn answers(&self, vm: &str, limit: Duration) -> bool {
-        let name = self.name(vm);
-        let Ok(mut child) = self
-            .command(&["exec", &name, "--", "cmd", "/c", "ver"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        else {
-            return false;
-        };
-        let start = Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) => return status.success(),
-                Ok(None) if start.elapsed() < limit => {
-                    std::thread::sleep(Duration::from_millis(250));
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return false;
-                }
-            }
-        }
+        let mut probe = self.command(&["exec", &self.name(vm), "--", "cmd", "/c", "ver"]);
+        output_within(&mut probe, limit).is_some()
     }
 
     pub fn wait_agent(&self, vm: &str, limit: Duration) -> Result<()> {
         let start = Instant::now();
-        let name = self.name(vm);
-        loop {
-            let ok = self
-                .command(&["exec", &name, "--", "cmd", "/c", "ver"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if ok {
-                return Ok(());
-            }
-            if start.elapsed() > limit {
+        while !self.answers(vm, ANSWER_LIMIT.min(limit)) {
+            if start.elapsed() >= limit {
                 return Err(format!(
                     "the agent of {vm} did not answer in {} s",
                     limit.as_secs()
@@ -359,6 +326,7 @@ impl Incus {
             }
             std::thread::sleep(Duration::from_secs(10));
         }
+        Ok(())
     }
 }
 

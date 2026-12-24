@@ -48,3 +48,37 @@ fn an_error_of_the_script_is_no_drop() {
     assert_eq!(dropped("bash: line 1: foo: command not found\n"), None);
     assert_eq!(dropped(""), None);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_waits_for_an_agent_that_never_answers_end() {
+    const CHILD: &str = "INCUS_WITHOUT_AN_ANSWER";
+    if std::env::var_os(CHILD).is_some() {
+        let start = Instant::now();
+        let incus = Incus::named("fake");
+        let limit = Duration::from_secs(1);
+        assert!(incus.wait_agent("vm", limit).is_err());
+        assert!(!crate::session_ready(&incus, &crate::config(), limit));
+        assert!(start.elapsed() < Duration::from_secs(30));
+        return;
+    }
+    let bin = tempfile::tempdir().unwrap();
+    ryn_test_rules::script::write(&bin.path().join("incus"), "#!/bin/sh\nexec sleep 60\n");
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "incus::tests::the_waits_for_an_agent_that_never_answers_end",
+        ])
+        .env(CHILD, "1")
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                bin.path().display(),
+                std::env::var("PATH").unwrap()
+            ),
+        )
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

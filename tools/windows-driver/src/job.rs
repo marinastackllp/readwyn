@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use crate::incus::{Incus, Result};
+use crate::incus::{ANSWER_LIMIT, Incus, Result};
 use crate::{ps, scratch};
 
 const JOBS: &str = r"C:\work\jobs";
@@ -150,7 +150,7 @@ fn run_job(incus: &Incus, vm: &str, command: &str, script: &str, resumable: bool
                 .ok()
                 .and_then(|t| parse_status(&t));
         }
-        if incus.answers(vm, Duration::from_secs(30)) {
+        if incus.answers(vm, ANSWER_LIMIT) {
             heard = Instant::now();
         } else {
             match on_silence(heard.elapsed(), restarts, resumable) {
