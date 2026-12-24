@@ -7,6 +7,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
 use std::time::{Duration, Instant};
 
+use crate::keys;
 use crate::tree::{Node, Rect, atspi_role, is_document};
 use crate::x11::Display;
 
@@ -655,13 +656,7 @@ fn read_node<'a>(
 
 /// The X11 key codes of the US layout (evdev).
 pub fn parse_key(spec: &str) -> Result<(Vec<i32>, i32)> {
-    let mut parts: Vec<&str> = spec.split('-').collect();
-    if spec.ends_with("--") {
-        parts.pop();
-        parts.pop();
-        parts.push("-");
-    }
-    let key = parts.pop().ok_or_else(|| format!("no key in {spec}"))?;
+    let (parts, key) = keys::split(spec);
     let mut modifiers = Vec::new();
     for modifier in parts {
         modifiers.push(match modifier {

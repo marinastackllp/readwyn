@@ -69,7 +69,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-api` | `ryn-math`, `ryn-parse`, `ryn-search`, `ryn-text` | – |
 | `ryn-app` | `ryn-api`, `ryn-cli`, `ryn-client`, `ryn-core`, `ryn-knobs`, `ryn-parse`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-ui` | `ryn-dict`, `ryn-fixtures`, `ryn-http`, `ryn-protocol`, `ryn-speech`, `ryn-test-rules`, `ryn-view` |
 | `ryn-assets` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-host`, `ryn-http`, `ryn-library3d`, `ryn-text` | `ryn-test-rules` |
-| `ryn-ax-probe` | – | – |
+| `ryn-ax-probe` | `ryn-api` | – |
 | `ryn-book-styles` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-reader`, `ryn-test-rules`, `ryn-ui`, `ryn-view` | – |
 | `ryn-capture-diff` | – | – |
 | `ryn-cli` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-dict`, `ryn-knobs`, `ryn-server`, `ryn-store`, `ryn-text`, `ryn-view` | `ryn-fixtures`, `ryn-http`, `ryn-speech`, `ryn-sync`, `ryn-test-rules` |

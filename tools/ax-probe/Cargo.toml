@@ -13,6 +13,9 @@ path = "src/lib.rs"
 name = "ryn-ax-probe"
 path = "src/main.rs"
 
+[dependencies]
+ryn-api.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation.workspace = true
 

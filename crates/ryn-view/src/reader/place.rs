@@ -16,10 +16,10 @@ use super::model::{
     KeptFor, LayoutKey, ReaderDoc, ReaderModel, ReaderPlace, SpreadRef, Turn, turn_duration,
 };
 use super::pages::spread_need;
-use super::place_order::PlaceTurn;
 use super::source::Source;
 use super::turn::Direction;
 use super::unsaved::NoteStore;
+use crate::store_order::StoreTurn;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkAction {
@@ -101,7 +101,7 @@ pub struct BookClose {
     pub note: Option<NoteStore>,
     pub save: Option<PositionRequest>,
     pub close: CloseRequest,
-    pub turn: PlaceTurn,
+    pub turn: StoreTurn,
 }
 
 impl BookClose {

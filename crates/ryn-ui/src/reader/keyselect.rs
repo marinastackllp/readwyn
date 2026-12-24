@@ -67,6 +67,7 @@ impl ReaderView {
     }
 
     pub(super) fn open_selection_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_turn(cx);
         let Some(range) = self
             .model
             .marks

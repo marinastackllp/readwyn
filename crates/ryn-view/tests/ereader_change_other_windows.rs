@@ -258,10 +258,7 @@ fn from_device_changes(state: &ViewState) -> Option<u32> {
 
 fn settings_load(settings: &mut SettingsState, backend: &Records) {
     let request = settings.ereaders_request();
-    let Ok(reply) = load_ereaders(backend) else {
-        panic!("load_ereaders failed");
-    };
-    settings.apply_ereaders(&request, reply);
+    settings.apply_ereaders(&request, load_ereaders(backend));
 }
 
 fn settings_window(backend: &Records) -> SettingsState {
@@ -439,9 +436,7 @@ fn settings_ereaders_follows_the_device_checks_while_the_tab_is_open() {
     );
 
     let asked = settings.ereaders_request();
-    let Ok(late) = load_ereaders(&backend) else {
-        panic!("load_ereaders failed");
-    };
+    let late = load_ereaders(&backend);
     backend.plugged.lock().clear();
     device_check(&mut state, &backend);
     settings.apply_detected_devices(state.sync.devices.clone());

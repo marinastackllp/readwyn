@@ -796,7 +796,7 @@ impl LibraryWindow {
                 .a11y(a11y)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.close_more(cx);
-                    if sub && this.reread_said(status).is_none() {
+                    if sub && this.state.reread_said(status).is_none() {
                         this.say_on_page(view::status_said(status));
                     }
                     this.set_status(status, cx)

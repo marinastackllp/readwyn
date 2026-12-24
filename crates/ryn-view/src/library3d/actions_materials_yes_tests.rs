@@ -33,7 +33,7 @@ fn a_save_of_the_settings_after_download_keeps_the_yes_to_the_materials() {
     let backend = ThisMac::default();
     let library = LibraryId("home".to_owned());
 
-    let visited = load(&backend, &library).expect("the visit loads");
+    let visited = load(&backend, &library, &StoreOrder::default()).expect("the visit loads");
     let mut screen = Library3dScreen::new(library, Level::Admin, visited.books.len());
     screen.apply_loaded(
         visited.books.len(),

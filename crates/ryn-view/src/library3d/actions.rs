@@ -6,6 +6,7 @@ use ryn_library3d::Tier;
 
 use super::screen::PrepareRequest;
 use super::state::{self, Visit};
+use crate::store_order::StoreOrder;
 
 pub struct Visited {
     pub books: Vec<Library3dBook>,
@@ -16,21 +17,23 @@ pub struct Visited {
 
 /// If the settings do not read, nothing is stored: a save writes all the settings, so the defaults
 /// would replace those of the user.
-pub fn load(backend: &dyn Backend, library: &LibraryId) -> ApiResult<Visited> {
+pub fn load(backend: &dyn Backend, library: &LibraryId, order: &StoreOrder) -> ApiResult<Visited> {
     let books = backend.library_3d_books(library)?;
-    let read = backend.library_3d_settings();
-    let settings_unread = read.is_err();
-    let mut settings = read.unwrap_or_default();
-    let visit = state::visit(books.len(), &settings.library(library));
-    settings.set_library(library, visit.stored.clone());
-    if !settings_unread {
-        backend.set_library_3d_settings(&settings).ok();
-    }
-    Ok(Visited {
-        books,
-        settings,
-        settings_unread,
-        visit,
+    order.hold(|| {
+        let read = backend.library_3d_settings();
+        let settings_unread = read.is_err();
+        let mut settings = read.unwrap_or_default();
+        let visit = state::visit(books.len(), &settings.library(library));
+        settings.set_library(library, visit.stored.clone());
+        if !settings_unread {
+            backend.set_library_3d_settings(&settings).ok();
+        }
+        Ok(Visited {
+            books,
+            settings,
+            settings_unread,
+            visit,
+        })
     })
 }
 

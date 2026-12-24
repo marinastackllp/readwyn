@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role, Toggled};
 use gpui::{
-    Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
-    VisualTestContext, point, px,
+    Bounds, Entity, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext,
+    TouchPhase, VisualTestContext, point, px,
 };
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -443,6 +443,52 @@ fn two_saved_words() -> Fake {
         total: 2,
     };
     fake
+}
+
+#[test]
+fn a_drag_over_a_note_selects_its_words_and_a_click_opens_its_editor() {
+    let mut cx = TestAppContext::single();
+    let mut noted = highlight("a", "One");
+    noted.note = Some("Ask the book club about this sentence".into());
+    let (view, vcx) = open(
+        &mut cx,
+        annotated_middlemarch(vec![noted]),
+        Appearance::default(),
+        1280.,
+        800.,
+    );
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    let (button, none) = (MouseButton::Left, Modifiers::none());
+    let row = bounds(vcx, "highlight 0").center();
+    vcx.simulate_mouse_move(row, None, none);
+    settle(vcx);
+    let text = view.read_with(vcx, |v, cx| {
+        let note = v.note_input(0).expect("the note");
+        note.read(cx).text_bounds().expect("the note is drawn")
+    });
+    let from = text.origin + point(px(1.), px(8.));
+    let to = from + point(px(60.), px(0.));
+    vcx.simulate_mouse_down(from, button, none);
+    vcx.simulate_mouse_move(to, button, none);
+    vcx.simulate_mouse_up(to, button, none);
+    settle(vcx);
+    let selected = view.read_with(vcx, |v, cx| {
+        assert!(
+            v.annotation_editor(0).is_none(),
+            "the drag opened the editor"
+        );
+        v.note_input(0).expect("the note").read(cx).selected_text()
+    });
+    assert!(
+        selected.as_deref().is_some_and(|s| s.starts_with("Ask")),
+        "{selected:?}"
+    );
+
+    vcx.simulate_click(to, none);
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(v.annotation_editor(0).is_some(), "a click opens the editor")
+    });
 }
 
 fn open_notebook(

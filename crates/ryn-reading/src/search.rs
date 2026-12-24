@@ -75,15 +75,6 @@ struct SpokenText<'a> {
     formulas: Vec<ShownFormula>,
 }
 
-fn formula_words(description: Option<&str>, mathml: &str) -> Option<String> {
-    description
-        .map(str::trim)
-        .filter(|d| !d.is_empty())
-        .map(str::to_owned)
-        .or_else(|| ryn_api::math::parse(mathml).ok().map(|f| f.words()))
-        .filter(|w| !w.trim().is_empty())
-}
-
 impl<'a> SpokenText<'a> {
     fn of(doc: &'a ReaderDoc, index: usize) -> SpokenText<'a> {
         let text = ShownText::of(doc, index);
@@ -133,7 +124,7 @@ impl<'a> SpokenText<'a> {
         let words = formula.words.get_or_insert_with(|| {
             chapter
                 .and_then(|c| c.formulas().get(index))
-                .and_then(|f| formula_words(f.description.as_deref(), &f.mathml))
+                .and_then(|f| ryn_api::math::words_of(f.description.as_deref(), &f.mathml))
         });
         match words {
             Some(words) if from_end => {

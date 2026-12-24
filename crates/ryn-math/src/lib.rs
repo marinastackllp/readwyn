@@ -67,6 +67,16 @@ pub fn parse(source: &str) -> Result<Formula, MathError> {
     Ok(Formula { root, description })
 }
 
+/// `None`: the formula keeps its characters.
+pub fn words_of(description: Option<&str>, mathml: &str) -> Option<String> {
+    description
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(str::to_owned)
+        .or_else(|| parse(mathml).ok().map(|f| f.words()))
+        .filter(|w| !w.trim().is_empty())
+}
+
 fn description(root: &Node) -> Option<String> {
     let clean = |text: &str| Some(parse::collapse(text)).filter(|text| !text.is_empty());
     root.attr(names::ARIA_LABEL)

@@ -578,6 +578,7 @@ struct Rendered {
     steps: usize,
     more: bool,
     last_space: bool,
+    formula_words: bool,
     /// The label, and its start in `text` in bytes.
     labels: Vec<(Range<usize>, usize)>,
 }
@@ -591,6 +592,7 @@ impl Rendered {
             steps,
             more: false,
             last_space: true,
+            formula_words: false,
             labels: Vec::new(),
         }
     }
@@ -603,12 +605,35 @@ impl Rendered {
     }
 
     fn step(&mut self) -> bool {
-        if self.steps == 0 {
+        self.take_steps(1)
+    }
+
+    fn take_steps(&mut self, count: usize) -> bool {
+        let Some(left) = self.steps.checked_sub(count) else {
+            self.steps = 0;
             self.more = true;
             return true;
-        }
-        self.steps -= 1;
+        };
+        self.steps = left;
         false
+    }
+
+    /// The text of a book can touch a formula: "n" stays joined in "nth", but "×" becomes "times"
+    /// between two numbers.
+    fn push_words(&mut self, words: &str, formula: &[char], next: Option<char>) -> bool {
+        let apart = !words.chars().eq(formula.iter().copied());
+        if apart && self.text.ends_with(char::is_alphanumeric) && self.push(' ') {
+            return true;
+        }
+        for c in words.chars() {
+            if self.push(c) {
+                return true;
+            }
+        }
+        apart
+            && words.ends_with(char::is_alphanumeric)
+            && next.is_some_and(char::is_alphanumeric)
+            && self.push(' ')
     }
 
     fn push(&mut self, c: char) -> bool {
@@ -1003,6 +1028,11 @@ impl ChapterText {
         let mut at = range.start;
         // The links are in document order, so their starts never decrease.
         let mut next = self.links.partition_point(|l| l.range.start < at);
+        let mut formulas = if out.formula_words {
+            &self.formulas[self.formulas.partition_point(|f| f.range.start < at)..]
+        } else {
+            &[]
+        };
         while at < end {
             if out.step() {
                 return;
@@ -1049,6 +1079,32 @@ impl ChapterText {
                     continue;
                 }
                 _ => {}
+            }
+            while let Some((formula, rest)) = formulas.split_first()
+                && (formula.range.start < at || formula.range.is_empty())
+            {
+                formulas = rest;
+                if out.step() {
+                    return;
+                }
+            }
+            if let Some(formula) = formulas.first()
+                && formula.range.start == at
+                && formula.range.end <= end
+            {
+                formulas = &formulas[1..];
+                if out.take_steps(formula.mathml.len()) {
+                    return;
+                }
+                let description = formula.description.as_deref();
+                if let Some(words) = ryn_api::math::words_of(description, &formula.mathml) {
+                    at = formula.range.end;
+                    let next = self.chars[at..end].first().copied();
+                    if out.push_words(&words, &self.chars[formula.range.clone()], next) {
+                        return;
+                    }
+                    continue;
+                }
             }
             let c = self.chars[at];
             let line = c == ' ' && self.breaks.contains(&at);
@@ -1266,9 +1322,10 @@ impl ChapterText {
         (len, false)
     }
 
+    /// A formula keeps its characters here, as in the other texts that a highlight stores.
     pub fn note(&self, id: &str, reference: Option<&str>) -> Option<String> {
         let mut steps = NOTE_STEPS;
-        self.note_within(id, reference, &mut steps)
+        self.render_note(id, reference, &mut steps, false)
     }
 
     /// `steps` is the budget that all notes of a chapter share: the note takes its steps from it.
@@ -1277,6 +1334,16 @@ impl ChapterText {
         id: &str,
         reference: Option<&str>,
         steps: &mut usize,
+    ) -> Option<String> {
+        self.render_note(id, reference, steps, true)
+    }
+
+    fn render_note(
+        &self,
+        id: &str,
+        reference: Option<&str>,
+        steps: &mut usize,
+        formula_words: bool,
     ) -> Option<String> {
         if *steps == 0 || self.duplicated.contains(id) {
             return None;
@@ -1296,7 +1363,10 @@ impl ChapterText {
                 })
         };
         let given = NOTE_STEPS.min(*steps);
-        let mut out = Rendered::new(MAX_NOTE, given);
+        let mut out = Rendered {
+            formula_words,
+            ..Rendered::new(MAX_NOTE, given)
+        };
         let first = self
             .hidden_elements
             .partition_point(|h| h.start < range.start);

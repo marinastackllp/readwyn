@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use ryn_api::{AddReport, ApiError, ApiResult, Backend, FileId, FileOpening, LibraryId};
 
-use super::{AttachRequest, Attached, OpenFileAnswer, OpenFileRequest};
+use super::{AttachAnswer, AttachRequest, Attached, OpenFileAnswer, OpenFileRequest};
 use crate::reader::source::AddTarget;
 
 pub fn add_targets(
@@ -68,7 +68,12 @@ pub fn add_reader_file(
 pub fn attach_reader(
     backend: &dyn Backend,
     request: &AttachRequest,
-) -> ApiResult<Result<Attached, String>> {
+) -> ApiResult<Result<AttachAnswer, String>> {
+    // An unknown progress counts as progress: the page of the file must not replace it.
+    let has_progress = backend
+        .book(&request.library, request.book)
+        .ok()
+        .is_none_or(|detail| detail.row.percent_read.is_some_and(|p| p > 0.0));
     let opened = if request.comic {
         backend
             .open_comic(&request.library, request.book)
@@ -78,7 +83,12 @@ pub fn attach_reader(
             .open_reader(&request.library, request.book)
             .map(Attached::Book)
     };
-    Ok(opened.map_err(|e| e.message))
+    Ok(opened
+        .map(|opened| AttachAnswer {
+            opened,
+            has_progress,
+        })
+        .map_err(|e| e.message))
 }
 
 pub fn close_copy(backend: &dyn Backend, file: FileId) -> ApiResult<()> {

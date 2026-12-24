@@ -220,6 +220,7 @@ fn the_add_keeps_the_place_and_saves_it_from_now_on() {
     // No curl turn: it ends in the first frame after 300 ms of the wall clock, and a slow run ended
     // it during the add.
     backend.reader_settings.page_turn = PageTurn::None;
+    backend.details.lock().unwrap()[0].row.percent_read = None;
     *backend.add_answer.lock().unwrap() = Some(Ok(AddReport {
         added: vec![BookId(1)],
         ..AddReport::default()
@@ -262,6 +263,37 @@ fn the_add_keeps_the_place_and_saves_it_from_now_on() {
         *closed.lock().unwrap(),
         [FILE],
         "the copy goes with the reader"
+    );
+}
+
+#[test]
+fn an_add_to_a_book_read_to_its_end_opens_it_at_its_start_and_keeps_its_progress() {
+    let mut cx = TestAppContext::single();
+    let mut backend = fake(&[("home", "Home library")]);
+    backend.reader_settings.page_turn = PageTurn::None;
+    backend.details.lock().unwrap()[0].row.percent_read = Some(100.);
+    *backend.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        added_to: vec![("/Downloads/Frankenstein.epub".into(), BookId(1))],
+        ..AddReport::default()
+    }));
+    let positions = backend.positions.clone();
+    let (view, vcx) = open_window(&mut cx, backend);
+    double_click(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+    settle(vcx);
+    assert!(read_reader(&view, vcx, |r| r.model.place.spread).page > 0);
+    click_on(vcx, "reader-add");
+    update_reader(&view, vcx, |_, _, cx| cx.notify());
+    settle(vcx);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.model.doc.book.book),
+        BookId(1)
+    );
+    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread.page), 0);
+    // The core stores no progress for the start of a book.
+    assert!(
+        positions.lock().unwrap().iter().all(|p| p.offset == 0),
+        "the page of the file does not replace the progress"
     );
 }
 

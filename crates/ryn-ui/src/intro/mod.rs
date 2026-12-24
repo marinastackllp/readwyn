@@ -177,10 +177,11 @@ impl LibraryWindow {
                 sheet.reader = Some(next);
             }
             crate::shared::publish(crate::shared::Change::Reader(next), cx);
+            let turn = crate::shared::store_orders(cx).reader.next();
             self.call(
                 None,
                 cx,
-                move |backend| actions::set_reader(backend, next),
+                move |backend| turn.store(|| actions::set_reader(backend, next)),
                 |_, (), _| {},
             );
         }

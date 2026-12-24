@@ -1,5 +1,5 @@
 use ryn_text::text;
-use ryn_view::book::{self as view, BookChange, ReviewSave};
+use ryn_view::book::{self as view, BookChange, ReviewSave, ReviewSaved};
 
 use super::screen::{REVIEW_DELAY, REVIEW_RETRY, big_star};
 use crate::window::prelude::*;
@@ -275,7 +275,7 @@ impl LibraryWindow {
     }
 
     fn set_review_spoilers(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.change_field(BookChange::Spoilers(on), None, None, cx);
+        self.change_field(BookChange::Spoilers(on), cx);
     }
 
     pub(crate) fn review_changed(&mut self, cx: &mut Context<Self>) {
@@ -302,6 +302,9 @@ impl LibraryWindow {
     }
 
     pub(crate) fn send_review(&mut self, save: ReviewSave, again: bool, cx: &mut Context<Self>) {
+        if !self.state.book.review.begin_save(&save) {
+            return;
+        }
         let ReviewSave {
             target,
             text: save,
@@ -314,6 +317,7 @@ impl LibraryWindow {
             move |backend| ryn_view::book::actions::flush_review(backend, &target, review),
             move |view, result, cx| {
                 if let Err(error) = result {
+                    view.state.book.review.save_failed(&saved);
                     if !again {
                         view.state.notices.error(error.message);
                     }
@@ -321,9 +325,13 @@ impl LibraryWindow {
                     return;
                 }
                 let current = view.inputs.review.read(cx).text();
-                view.state.book.apply_review_saved(&saved, &save, &current);
-                if view.state.book.selected == Some(saved.book) {
-                    view.say_on_page(text!("book-review-saved").to_owned());
+                match view.state.book.apply_review_saved(&saved, &save, &current) {
+                    ReviewSaved::Edited => view.review_changed(cx),
+                    ReviewSaved::Next(next) => view.send_review(next, false, cx),
+                    ReviewSaved::Done if view.state.book.selected == Some(saved.book) => {
+                        view.say_on_page(text!("book-review-saved").to_owned());
+                    }
+                    ReviewSaved::Done => {}
                 }
                 cx.notify();
             },

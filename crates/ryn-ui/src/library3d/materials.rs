@@ -55,7 +55,6 @@ impl Library3dView {
 
     fn accept_materials(&mut self, cx: &mut Context<Self>) {
         let step = self.screen.accept_materials();
-        // Settings › 3D library takes the settings of the visit, so its next save keeps the yes.
         self.share_settings(cx);
         self.materials_step(step, cx);
     }

@@ -6,6 +6,7 @@ use ryn_view::notebook as view;
 use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
 
 use crate::notebook::screen::TEXT_MAX;
+use crate::reader::DRAG_DISTANCE;
 use crate::window::prelude::*;
 
 type ChapterRows<'a> = (
@@ -493,11 +494,14 @@ impl LibraryWindow {
             (None, None) => row
                 .child(quote(t, item).debug_selector(move || format!("quote {index}")))
                 .children(item.note.clone().map(|note| {
-                    note_box(t, note)
+                    note_box(t, note.clone())
                         .id(("edit-note", index))
                         .cursor_pointer()
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            this.edit_annotation(index, window, cx)
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            let selected = note.read(cx).selected_text().is_some();
+                            if !(selected && dragged(event)) {
+                                this.edit_annotation(index, window, cx)
+                            }
                         }))
                 })),
         };
@@ -1017,6 +1021,15 @@ pub(crate) fn undo_button(t: &Theme) -> Stateful<Div> {
     ui::small_button("undo-delete", Kind::Normal, ryn_text::text!("book-undo"))
         .build(t)
         .debug_selector(|| "undo-delete".into())
+}
+
+fn dragged(event: &ClickEvent) -> bool {
+    match event {
+        ClickEvent::Mouse(mouse) => {
+            (mouse.up.position - mouse.down.position).magnitude() >= f64::from(DRAG_DISTANCE)
+        }
+        ClickEvent::Keyboard(_) => false,
+    }
 }
 
 fn rows_list() -> Div {

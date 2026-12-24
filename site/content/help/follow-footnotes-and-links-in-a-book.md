@@ -9,7 +9,7 @@ area = "reading"
 
 A book can have footnotes and links. The reader shows a link in the colour of links of the page.
 
-1. To read a footnote, click its mark in the text, for example a small "1". The note opens in a box under the mark, with the title "Note 1".
+1. To read a footnote, click its mark in the text, for example a small "1". The note opens in a box under the mark, with the title "Note 1". A formula in the note shows in words, for example "x squared".
 2. To see the note at its place in the book, click "Go to the note". To close the box, press Esc.
 3. To follow another link, click it. A link to another part of the book goes there.
 4. A link to a web page opens in your browser, and a link to a mail address opens your mail app. While the pointer is on such a link, the footer shows its address.

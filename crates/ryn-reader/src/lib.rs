@@ -356,7 +356,6 @@ impl ReaderDoc {
             return None;
         };
         let hash = ryn_hash::sha256_hex(path.as_bytes());
-        // The picture of a page turn finds its decoder by the extension.
         let extension =
             ryn_formats::raster::format_of(&bytes).map_or("svg", ryn_formats::raster::extension);
         let file = self.image_dir.join(format!("{}.{extension}", &hash[..40]));

@@ -808,14 +808,15 @@ impl SettingsWindow {
         );
     }
 
-    fn move_library(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+    pub(super) fn move_library(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
         let Some(order) = self.state.begin_move_library(from, to) else {
             return;
         };
+        let turn = shared::store_orders(cx).libraries.next();
         self.call(
             None,
             cx,
-            move |backend| settings_actions::set_library_order(backend, &order),
+            move |backend| turn.store(|| settings_actions::set_library_order(backend, &order)),
             |view, (), cx| view.run_reload(state::library_order_set(), cx),
         );
         cx.notify();

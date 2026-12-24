@@ -14,18 +14,23 @@ pub(crate) struct RenderSvgParams {
     pub(crate) size: Size<DevicePixels>,
 }
 
+/// Renders SVGs with the options and the system fonts of `img`.
 #[derive(Clone)]
 pub struct SvgRenderer {
     asset_source: Arc<dyn AssetSource>,
     usvg_options: Arc<usvg::Options<'static>>,
 }
 
+/// The size of a rendered SVG.
 pub enum SvgSize {
+    /// The width in device pixels. The height keeps the proportions of the SVG.
     Size(Size<DevicePixels>),
+    /// A factor of the size that the SVG gives.
     ScaleFactor(f32),
 }
 
 impl SvgRenderer {
+    /// `render_pixmap` takes nothing from `asset_source`.
     pub fn new(asset_source: Arc<dyn AssetSource>) -> Self {
         static FONT_DB: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
             let mut db = usvg::fontdb::Database::new();
@@ -80,6 +85,7 @@ impl SvgRenderer {
         Ok(Some((size, alpha_mask)))
     }
 
+    /// The pixels are premultiplied RGBA.
     pub fn render_pixmap(&self, bytes: &[u8], size: SvgSize) -> Result<Pixmap, usvg::Error> {
         let tree = usvg::Tree::from_data(bytes, &self.usvg_options)?;
         let svg_size = tree.size();

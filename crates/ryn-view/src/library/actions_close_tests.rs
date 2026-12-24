@@ -4,8 +4,8 @@ use ryn_api::{BookQuery, PartialBackend, ReadingPosition};
 
 use super::*;
 use crate::reader::place::{BookClose, CloseRequest, PositionRequest};
-use crate::reader::place_order::PlaceOrder;
 use crate::reader::source::Source;
+use crate::store_order::StoreOrder;
 
 #[derive(Default)]
 struct Calls(Mutex<Vec<&'static str>>);
@@ -58,7 +58,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
             spent: None,
             position: Some(position(80)),
         },
-        turn: PlaceOrder::default().next(),
+        turn: StoreOrder::default().next(),
     };
     let request = RefreshRequest {
         library,
