@@ -156,6 +156,39 @@ fn the_note_of_a_reference_has_the_words_of_its_formulas() {
 }
 
 #[test]
+fn a_short_link_to_no_note_goes_to_its_place() {
+    let (_dir, doc) = zip_book(
+        "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body>\
+         <h3 id=\"c3\">3</h3>\
+         <p>The boat <span id=\"page_245\" epub:type=\"pagebreak\"></span>left the \
+         harbour<a id=\"ref1\" href=\"#n1\">1</a> at noon<sup id=\"ref2\">\
+         <a href=\"#n2\">2</a></sup> and <a id=\"ref4\"></a><a href=\"#n4\">4</a>.</p>\
+         <p>Harbour <a href=\"#page_245\">245</a> Chapter <a href=\"#c3\">3</a></p>\
+         <p id=\"n1\"><a epub:type=\"backlink\" href=\"#ref1\">[1]</a> The first note.</p>\
+         <p id=\"n2\"><a href=\"#ref2\">[2]</a> The second note.</p>\
+         <p>Later <a id=\"n4\" href=\"#ref4\">[4]</a> The fourth note.</p></body></html>",
+    );
+    let chapter = doc.chapter(0).unwrap();
+    let links: Vec<(String, Option<String>)> = text_blocks(&chapter.blocks)
+        .into_iter()
+        .flat_map(runs)
+        .filter_map(|r| Some((r.text.clone(), r.link.as_ref()?.footnote.clone())))
+        .collect();
+    let note = |words: &str| Some(words.to_owned());
+    let expected = [
+        ("1", note("The first note.")),
+        ("2", note("[2] The second note.")),
+        ("4", note("Later [4] The fourth note.")),
+        ("245", None),
+        ("3", None),
+        ("[1]", None),
+        ("[2]", None),
+        ("[4]", None),
+    ];
+    assert_eq!(links, expected.map(|(text, note)| (text.to_owned(), note)));
+}
+
+#[test]
 fn footnote_references_carry_their_note_and_the_notes_chapter_prints_its_notes() {
     let (_dir, doc) = showcase();
     let chapter = doc.chapter(0).unwrap();
