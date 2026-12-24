@@ -462,10 +462,7 @@ impl Journey {
         if let Some(home) = &self.home {
             crate::home::validate(home)?;
         }
-        let mut context = Context::default();
-        for key in self.home.iter().flat_map(|home| &home.values) {
-            context.saved.insert(key);
-        }
+        let mut context = self.start_context();
         let mut open = false;
         for step in &self.steps {
             open = self.validate_step(step, open, &mut context)?;
@@ -475,6 +472,14 @@ impl Journey {
                 .map_err(|e| format!("fault {name:?}: {e}"))?;
         }
         Ok(())
+    }
+
+    fn start_context(&self) -> Context<'_> {
+        let values = self.home.iter().flat_map(|home| &home.values);
+        Context {
+            saved: values.map(String::as_str).collect(),
+            ..Context::default()
+        }
     }
 
     fn validate_books(&self) -> Result<()> {
@@ -753,7 +758,7 @@ impl Journey {
         if fault.kind == FaultKind::E && self.device.is_none() {
             return Err("the fault E needs a device section".into());
         }
-        let mut context = Context::default();
+        let mut context = self.start_context();
         let mut open = false;
         let mut before = false;
         let mut connected_before = false;

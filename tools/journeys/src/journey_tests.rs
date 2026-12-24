@@ -656,3 +656,21 @@ fn no_journey_wants_the_page_button_while_the_way_back_shows() {
         );
     }
 }
+
+#[test]
+fn a_fault_run_on_a_saved_home_uses_the_values_of_the_home() {
+    let title = r#"{"role": "button", "name": {"saved": "title"}}"#;
+    let on_home = |values: &str| {
+        journey(
+            &format!(r#"{OPEN}, {{"name": "see the title", "see": {title}}}"#),
+            &format!(
+                r#", "home": {{"values": [{values}]}}, "faults": {{"K": {{"kind": "K", "after": "see the title",
+                "recover": [{{"name": "see it again", "see": {title}}}],
+                "checks": [{{"file": {{"path": "x.json", "expect": [{{"pointer": "/t", "equals_saved": "title"}}]}}}}]}}}}"#
+            ),
+        )
+    };
+    let read = on_home(r#""title""#);
+    assert!(read.is_ok(), "{read:?}");
+    assert!(on_home("").is_err());
+}
