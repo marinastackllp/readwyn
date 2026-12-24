@@ -142,8 +142,7 @@ pub fn remove_files(
     Ok(())
 }
 
-/// Puts another book in the place of `removal.book`, and removes the files beside the old one only
-/// after the new one is complete.
+/// The files beside the old book go only after the new book is complete.
 pub fn replace_book<E: From<DeviceError>>(
     mount: &Path,
     backup_root: Option<&Path>,
@@ -276,18 +275,17 @@ impl Removal {
         Ok(held)
     }
 
-    /// `new` is the digest of the book that takes the place of the removed one.
     fn finish(
         &self,
         mount: &Path,
         held: &BTreeMap<String, String>,
-        new: Option<&str>,
+        new_book_digest: Option<&str>,
     ) -> Result<(), DeviceError> {
         let Some(book) = removal_path(mount, &self.book) else {
             return Ok(());
         };
         match fs::symlink_metadata(&book) {
-            Ok(_) => match (new, current(&book)?) {
+            Ok(_) => match (new_book_digest, current(&book)?) {
                 (Some(new), Now::Digest(now)) if now == new => self.remove_rest(mount, Some(held)),
                 _ => Ok(()),
             },

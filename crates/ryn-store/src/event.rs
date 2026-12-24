@@ -190,8 +190,8 @@ pub enum Event {
         book: BookId,
         seconds: u64,
         at: Timestamp,
-        /// The device key of the e-reader. `None` for a time that calibre kept: it counts only
-        /// until an e-reader gives its own time (`ryn_store::DeviceTime`).
+        /// The device key of the e-reader. `None` for a time that calibre kept
+        /// (`ryn_store::DeviceTime`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device: Option<String>,
     },
@@ -227,8 +227,7 @@ pub enum Event {
         sources: Vec<String>,
         at: Timestamp,
     },
-    /// `seconds` adds to the time in the reader; [`Event::TimeSpentRecorded`] keeps the time on an
-    /// e-reader.
+    /// `seconds` adds to the time in the reader.
     ReadingTimeRecorded {
         book: BookId,
         started: Timestamp,

@@ -157,7 +157,7 @@ fn read_counted(file: impl Read, name: &str, total: &mut u64) -> Result<Vec<u8>,
 }
 
 /// By [`ryn_formats::archive_path`], so that no path of the converted book starts with `/`, names a
-/// drive, holds `\`, or climbs out of the book. The reader has the same limit of a path.
+/// drive, holds `\`, or climbs out of the book.
 fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     let mut paths = BTreeMap::new();
     for index in 0..zip.len() {
