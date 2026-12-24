@@ -423,6 +423,26 @@ fn the_offer_shows_in_each_step_until_not_now() {
 }
 
 #[test]
+fn a_fault_of_the_computer_shows_in_the_language_of_the_offer() {
+    let mut state = state(&["ta-IN"], None);
+    for fault in ryn_api::fault::Fault::ALL {
+        state.fonts[0].download = DictionaryState::Failed {
+            message: fault.message(),
+        };
+        let shown = state.offer("en", "ta").unwrap().text;
+        let tamil = shown.chars().any(|c| Script::Tamil.has_char(c));
+        assert!(tamil, "{fault:?}: {shown}");
+    }
+    state.fonts[0].download = DictionaryState::Failed {
+        message: ryn_api::fault::Fault::DiskFull.message(),
+    };
+    assert_eq!(
+        state.offer("en", "ta").unwrap().text,
+        ryn_text::text_in!("ta", "fault-disk-full")
+    );
+}
+
+#[test]
 fn the_reader_offers_a_font_once_for_a_book_in_a_script_without_one() {
     let mut state = state(&["en-US"], None);
     let offer = state.reader_offer(Some("ja-JP"), false).unwrap();

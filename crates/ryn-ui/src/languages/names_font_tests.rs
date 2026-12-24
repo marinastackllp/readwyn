@@ -1,3 +1,4 @@
+use ryn_api::fault::Fault;
 use ryn_api::{DictionaryState, LanguageSetting, Script, ScriptFont};
 use ryn_text::text;
 use ryn_view::languages::LanguagesState;
@@ -82,6 +83,7 @@ fn the_small_font_of_each_script_draws_the_reason_of_a_failed_download() {
             .iter()
             .map(|clause| text!("core-download-stopped", reason = clause.as_str())),
     );
+    reasons.extend(Fault::ALL.map(Fault::message));
     for script in Script::ALL {
         let font = FontRef::new(small_font(script)).expect("a font");
         let charmap = font.charmap();
@@ -122,8 +124,8 @@ fn the_small_font_of_each_script_has_a_family_of_its_own() {
 
 #[test]
 fn the_small_fonts_stay_small() {
-    // The fonts had 136,844 bytes with 12 translations. A much larger size means that a text that is
+    // The fonts had 201,556 bytes with 12 translations. A much larger size means that a text that is
     // no name, offer, or reason of a failed download is in them.
     let total: usize = Script::ALL.into_iter().map(|s| small_font(s).len()).sum();
-    assert!(total < 170_000, "the small fonts are {total} bytes");
+    assert!(total < 250_000, "the small fonts are {total} bytes");
 }

@@ -130,6 +130,20 @@ fn reason_in(language: &str, reason: String) -> String {
         "core-download-not-expected",
         "core-download-cannot-start",
         "core-script-font-gone",
+        "fault-disk-full",
+        "fault-disk-error",
+        "fault-no-access",
+        "fault-read-only",
+        "fault-folder-gone",
+        "fault-file-gone",
+        "fault-file-in-use",
+        "fault-low-memory",
+        "fault-network-lost",
+        "fault-network-slow",
+        "fault-network-offline",
+        "fault-network-portal",
+        "fault-device-gone",
+        "fault-device-read-only",
     ];
     if let Some((_, text)) = whole.iter().find(|(text, _)| *text == reason) {
         return (*text).to_owned();
