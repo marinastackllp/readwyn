@@ -45,6 +45,7 @@ mod library_toolbar;
 mod library_window;
 mod listen;
 mod many;
+mod many_number_in_order;
 mod menus;
 mod notebook;
 mod notebook_fresh_highlights;

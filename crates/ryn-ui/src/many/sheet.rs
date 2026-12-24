@@ -294,8 +294,8 @@ impl LibraryWindow {
         self.call(
             Some(text!("many-reading")),
             cx,
-            move |backend| ryn_view::many::actions::open_edit_many(backend, &target),
-            move |view, shared, cx| {
+            move |backend| ryn_view::many::actions::open_edit_many(backend, &target, draft),
+            move |view, (draft, shared), cx| {
                 if let Some(form) = view.state.apply_open_edit_many(draft, shared)
                     && !view.an_edit_sheet_is_open()
                 {

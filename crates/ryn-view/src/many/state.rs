@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ryn_api::{
-    BookId, BookRow, BooksDetails, BooksEdit, BooksEditReport, DeviceKind, LibraryId, ReadingStatus,
+    BookId, BookQuery, BookRow, BooksDetails, BooksEdit, BooksEditReport, DeviceKind, LibraryId,
+    ReadingStatus,
 };
 
 use super::{ManyForm, remove_alert, shelf_share};
@@ -26,9 +28,23 @@ pub struct ManyDraft {
     pub device: Option<String>,
     pub device_kind: DeviceKind,
     pub order: String,
+    /// Set if the list shows a series as one row: such a row holds its books by number.
+    pub ungrouped: Option<BookQuery>,
 }
 
 impl ManyDraft {
+    pub(super) fn put_in_order(&mut self, rows: &[BookRow]) {
+        let places: HashMap<BookId, usize> = rows.iter().map(|r| r.id).zip(0..).collect();
+        let titles = std::mem::take(&mut self.titles);
+        let covers = std::mem::take(&mut self.covers);
+        let mut books: Vec<_> = std::mem::take(&mut self.books)
+            .into_iter()
+            .zip(titles.into_iter().zip(covers))
+            .collect();
+        books.sort_by_key(|(book, _)| places.get(book).copied().unwrap_or(usize::MAX));
+        (self.books, (self.titles, self.covers)) = books.into_iter().unzip();
+    }
+
     pub fn apply_open_edit_many(self, shared: BooksDetails) -> ManyForm {
         let mut form = ManyForm::new(
             self.library,
@@ -196,7 +212,6 @@ impl ViewState {
         let titles: Vec<String> = rows.iter().map(|r| r.title.clone()).collect();
         let covers: Vec<Option<PathBuf>> = rows
             .iter()
-            .take(3)
             .map(|r| crate::covers::picture(r).cloned())
             .collect();
         let mut authors: Vec<String> = Vec::new();
@@ -213,6 +228,11 @@ impl ViewState {
             .count();
         let device = (on_device > 0).then(|| device_label(self.sync.device()));
         let order = order_words(&self.library.query);
+        let grouped = self.library.rows.iter().any(|r| r.series_group.is_some());
+        let ungrouped = grouped.then(|| BookQuery {
+            group_series: false,
+            ..self.list_query()
+        });
         let target = SelectionTarget {
             library: library.clone(),
             books: books.clone(),
@@ -229,6 +249,7 @@ impl ViewState {
                 device,
                 device_kind: self.sync.device().map(|d| d.kind).unwrap_or_default(),
                 order,
+                ungrouped,
             },
         ))
     }

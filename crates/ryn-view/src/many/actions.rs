@@ -1,9 +1,18 @@
 use ryn_api::{ApiResult, Backend, BooksDetails, BooksEditReport, ReadingStatus};
 
-use super::state::{SaveManyRequest, SelectionTarget};
+use super::state::{ManyDraft, SaveManyRequest, SelectionTarget};
 
-pub fn open_edit_many(backend: &dyn Backend, target: &SelectionTarget) -> ApiResult<BooksDetails> {
-    backend.books_details(&target.library, &target.books)
+pub fn open_edit_many(
+    backend: &dyn Backend,
+    target: &SelectionTarget,
+    mut draft: ManyDraft,
+) -> ApiResult<(ManyDraft, BooksDetails)> {
+    if let Some(query) = &draft.ungrouped {
+        let rows = backend.list_books(&target.library, query)?;
+        draft.put_in_order(&rows);
+    }
+    let shared = backend.books_details(&target.library, &target.books)?;
+    Ok((draft, shared))
 }
 
 pub fn save_many_now(
