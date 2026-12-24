@@ -900,6 +900,7 @@ impl Client {
                 status,
                 message,
                 server_name,
+                headless,
                 sent_nothing,
                 refused_pin,
                 ..
@@ -915,6 +916,7 @@ impl Client {
                 let waits = asked.filter(|_| state == LinkState::Waiting);
                 self.set_state(Connection {
                     pairing_number: waits.map(|a| a.number),
+                    headless,
                     sent_nothing,
                     refused_pin,
                     ..self.remote_connection(address, state, &server_name, None, Some(message))
@@ -2921,24 +2923,18 @@ impl ServerCalls for Client {
                 return Err(ApiError::invalid(text!("client-forget-only-another-key")));
             }
         };
-        let endpoint = Endpoint::tcp(&address)?;
-        let _chosen = self.new_choice();
         self.secrets
             .delete(&secret_name(server_id))
             .map_err(ApiError::other)?;
-        *self.pending.lock() = Some(Pending {
-            address: address.clone(),
-            endpoint,
-            key: None,
-            asked: None,
-        });
-        Ok(self.set_state(self.remote_connection(
-            &address,
-            LinkState::NeedsPairing,
-            &state.name,
-            None,
-            None,
-        )))
+        // An old request to pair pins the same server: with it, the new key is refused again.
+        if let Some((_, Some(asked))) = self.pending_of(&address)
+            && asked.server_id == server_id
+        {
+            self.secrets
+                .delete(&pending_secret_name(&address))
+                .map_err(ApiError::other)?;
+        }
+        self.connect_to(&address)
     }
 
     fn check_connection(&self) -> ApiResult<Connection> {

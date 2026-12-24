@@ -379,6 +379,7 @@ fn a_headless_server_tells_the_app_where_its_code_is() {
         connection.message.as_deref(),
         Some("home-nas has no pairing code. Run ryn-server code there first.")
     );
+    assert_code_of_a_headless_server(&connection);
     let code = a.client.new_pairing_code(Level::Reading).unwrap();
     let wrong = if code.code == "000000" {
         "111111"
@@ -391,6 +392,47 @@ fn a_headless_server_tells_the_app_where_its_code_is() {
         connection.message.as_deref(),
         Some("The code is not right. Run ryn-server code on home-nas again.")
     );
+    assert_code_of_a_headless_server(&connection);
+}
+
+fn assert_code_of_a_headless_server(connection: &Connection) {
+    assert!(connection.must_pair(), "{connection:?}");
+    assert_eq!(connection.pair_title(), "Type the code that home-nas gives");
+    assert_eq!(
+        connection.pair_hint(),
+        ("On home-nas, run".to_owned(), Some("ryn-server code"))
+    );
+}
+
+#[test]
+fn a_headless_server_that_removed_this_mac_tells_the_app_where_its_code_is() {
+    let a = Mac::new("home-nas");
+    let b = Mac::new("Mac B");
+    a.server.set_headless();
+    b.pair_with(&a, Level::Reading);
+    let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+    a.client.remove_mac(&id).unwrap();
+
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Removed, "{connection:?}");
+    assert_code_of_a_headless_server(&connection);
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_eq!(connection.state, LinkState::Removed, "{connection:?}");
+    assert_code_of_a_headless_server(&connection);
+}
+
+#[test]
+fn a_forgotten_headless_server_tells_the_app_where_its_code_is() {
+    let a = Mac::new("home-nas");
+    let mut b = Mac::new("Mac B");
+    a.server.set_headless();
+    b.pair_with(&a, Level::Reading);
+    pin_another_key(&mut b, &a);
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
+
+    let connection = b.client.forget_server(a.server.id()).unwrap();
+    assert_code_of_a_headless_server(&connection);
 }
 
 #[test]
@@ -1414,15 +1456,42 @@ fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
 }
 
 fn pin_another_key(mac: &mut Mac, server: &Mac) -> serde_json::Value {
-    let name = format!("server-key:{}", server.server.id());
+    let before = pin_another_key_in(mac, &format!("server-key:{}", server.server.id()));
+    mac.reopen_app();
+    before
+}
+
+fn pin_another_key_in(mac: &Mac, name: &str) -> serde_json::Value {
     let mut item: serde_json::Value =
-        serde_json::from_str(&mac.secrets.get(&name).unwrap().unwrap()).unwrap();
+        serde_json::from_str(&mac.secrets.get(name).unwrap().unwrap()).unwrap();
     let before = item["server"]["key"].clone();
     item["server"]["key"] =
         serde_json::to_value(ryn_protocol::keys::HybridKey::generate().public()).unwrap();
-    mac.secrets.set(&name, &item.to_string()).unwrap();
-    mac.reopen_app();
+    mac.secrets.set(name, &item.to_string()).unwrap();
     before
+}
+
+#[test]
+fn forget_also_drops_the_key_of_an_old_request_to_pair() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    b.client.ask_to_pair().unwrap();
+    b.client.use_this_mac().unwrap();
+    b.client.connect_to(&a.address()).unwrap();
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    pin_another_key_in(&b, &format!("pending-key:{}", a.address()));
+    pin_another_key(&mut b, &a);
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
+
+    let connection = b.client.forget_server(a.server.id()).unwrap();
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
 }
 
 #[test]

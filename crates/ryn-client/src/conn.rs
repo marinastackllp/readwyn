@@ -92,6 +92,7 @@ pub enum Failure {
         message: String,
         server_id: String,
         server_name: String,
+        headless: bool,
         sent_nothing: bool,
         refused_pin: Option<String>,
     },
@@ -127,6 +128,7 @@ impl Failure {
             message,
             server_id: greeting.server_id,
             server_name: greeting.server_name,
+            headless: greeting.headless,
             sent_nothing: false,
             refused_pin: None,
         }
@@ -284,6 +286,7 @@ fn wrong_server(proof: &ServerProof, pinned_id: &str, name: &str) -> Failure {
         message: not_the_paired_server(name),
         server_id: proof.server_id.clone(),
         server_name: name.to_owned(),
+        headless: false,
         sent_nothing: true,
         refused_pin: Some(pinned_id.to_owned()),
     }
@@ -454,6 +457,7 @@ pub fn only(
                 message: message.clone(),
                 server_id: proof.server_id.clone(),
                 server_name: pinned.name.clone(),
+                headless: false,
                 sent_nothing: true,
                 refused_pin: None,
             })
@@ -509,6 +513,7 @@ fn admission_failure(admission: Admission, greeting: &Greeting, address: &str) -
             message: ryn_api::system::of_this_device(ryn_parse::clean::clean_text(&message)),
             server_id: greeting.server_id.clone(),
             server_name: greeting.server_name.clone(),
+            headless: greeting.headless,
             sent_nothing: false,
             refused_pin: None,
         },
@@ -652,6 +657,7 @@ impl Link {
                 ),
                 server_id: greeting.server_id,
                 server_name: greeting.server_name,
+                headless: greeting.headless,
                 sent_nothing: false,
                 refused_pin: None,
             });
@@ -715,6 +721,7 @@ impl Link {
                         message: text!("client-mac-paired").into(),
                         server_id: greeting.server_id,
                         server_name: greeting.server_name,
+                        headless: greeting.headless,
                         sent_nothing: false,
                         refused_pin: None,
                     },

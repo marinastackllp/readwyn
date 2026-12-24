@@ -260,6 +260,7 @@ fn a_server_with_another_key_at_the_address_of_a_paired_server_gets_no_hello() {
             message: not_the_paired_server("Mac A"),
             server_id: "a".into(),
             server_name: "Mac A".into(),
+            headless: false,
             sent_nothing: true,
             refused_pin: Some("a".into()),
         }
@@ -293,6 +294,7 @@ fn a_server_whose_mldsa65_signature_is_wrong_gets_no_hello() {
             message: not_the_paired_server("Mac A"),
             server_id: "a".into(),
             server_name: "Mac A".into(),
+            headless: false,
             sent_nothing: true,
             refused_pin: Some("a".into()),
         }
