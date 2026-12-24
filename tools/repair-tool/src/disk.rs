@@ -41,6 +41,10 @@ pub fn ended_why(finding: &Finding) -> Option<String> {
             "the fix {commit} that the owner named for {} landed",
             finding.id
         )),
+        State::Confirmed if !finding.landing_attempt() => Some(format!(
+            "{} was confirmed without a landing of its repair",
+            finding.id
+        )),
         State::Landed | State::Confirmed => Some(format!(
             "the repair of {} landed{}",
             finding.id,

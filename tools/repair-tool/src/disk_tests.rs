@@ -107,6 +107,28 @@ fn a_fix_that_the_owner_named_is_no_landing_of_a_repair() {
     );
 }
 
+#[test]
+fn a_confirmed_finding_whose_repair_failed_is_no_landing_of_a_repair() {
+    let mut confirmed = finding("x", State::Confirmed, &["repair/x"]);
+    confirmed.kind = Kind::NotRun;
+    for (landing, result) in [
+        (None, "failed: no fix"),
+        (Some("c1"), "landed c1; failed: found again on c2"),
+        (Some("c1"), "failed: no fix"),
+    ] {
+        confirmed.landing = landing.map(str::to_owned);
+        confirmed.attempts[0].result = Some(result.into());
+        let made = made_for(&confirmed).expect("made");
+        assert_eq!(
+            made.why, "x was confirmed without a landing of its repair",
+            "{result}"
+        );
+    }
+    confirmed.attempts[0].result = Some("landed c1".into());
+    let made = made_for(&confirmed).expect("made");
+    assert_eq!(made.why, "the repair of x landed as c1");
+}
+
 struct Fixture {
     _dir: tempfile::TempDir,
     dir: PathBuf,
