@@ -34,14 +34,13 @@ pub struct LibraryExtras {
     pub library_offline: HashMap<LibraryId, u32>,
     pub checked_message: Option<String>,
     pub added: Option<Added>,
-    pub import_done: Option<ImportDone>,
+    pub imports_done: HashMap<LibraryId, ImportDone>,
     pub search_open: bool,
     pub search_index: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportDone {
-    pub library: LibraryId,
     pub headline: String,
     pub problems: Option<String>,
     pub warnings: Vec<String>,
@@ -763,7 +762,6 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
     let problem_books = job.problem_books;
     let hidden = job.warnings.len().saturating_sub(IMPORT_DONE_WARNINGS);
     ImportDone {
-        library: job.library.clone(),
         headline,
         problems: (problem_books > 0)
             .then(|| text!("library-import-problems", count = problem_books)),

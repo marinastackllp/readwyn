@@ -44,7 +44,7 @@ pub(super) fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
     }
 }
 
-fn info(id: &str, name: &str) -> LibraryInfo {
+pub(super) fn info(id: &str, name: &str) -> LibraryInfo {
     LibraryInfo {
         id: LibraryId(id.into()),
         name: name.into(),
@@ -372,8 +372,8 @@ fn a_finished_import_sets_the_notice_of_its_library_and_loads_the_libraries_agai
     assert!(applied.changed);
     assert!(!applied.running);
     assert_eq!(state.notices.message, None);
-    let done = state.library.extras.import_done.as_ref().unwrap();
-    assert_eq!(done.library, LibraryId("calibre".into()));
+    let calibre = LibraryId("calibre".into());
+    let done = &state.library.extras.imports_done[&calibre];
     assert_eq!(done.headline, "Imported 10 books into Old Books.");
     assert_eq!(done.problems, None);
 }
@@ -389,7 +389,7 @@ fn a_finished_import_of_an_unknown_library_names_the_library_in_general_words() 
     );
 
     assert_eq!(
-        state.library.extras.import_done.unwrap().headline,
+        state.library.extras.imports_done[&LibraryId("calibre".into())].headline,
         "Imported 2 books into the library."
     );
 }

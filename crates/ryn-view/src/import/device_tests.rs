@@ -251,7 +251,7 @@ fn the_end_says_what_came_in_what_did_not_and_leads_to_the_books_and_the_sync() 
     done.report.duplicates = vec![("Sanditon.epub".into(), BookId(3))];
     done.not_imported = vec![("Rented".into(), CannotImport::Protected)];
     state.apply_device_import(&request(), &done);
-    let notice = state.library.extras.import_done.clone().unwrap();
+    let notice = state.import_done().cloned().unwrap();
     assert_eq!(
         notice.headline,
         "Imported 2 books from Kobo Clara 2E into Home."
@@ -270,7 +270,7 @@ fn the_end_says_what_came_in_what_did_not_and_leads_to_the_books_and_the_sync() 
 
     state.show_imported();
     assert_eq!(state.just_added(), Some(&[BookId(7), BookId(8)][..]));
-    assert_eq!(state.library.extras.import_done, None);
+    assert_eq!(state.import_done(), None);
 }
 
 #[test]
@@ -279,7 +279,7 @@ fn a_pulled_cable_and_a_full_disk_say_what_is_in_and_what_to_do() {
     let mut done = report(&[7, 8], 12);
     done.fault = Some(Fault::DeviceGone.message());
     state.apply_device_import(&request(), &done);
-    let notice = state.library.extras.import_done.clone().unwrap();
+    let notice = state.import_done().cloned().unwrap();
     assert_eq!(
         notice.headline,
         "The import stopped: the e-reader was disconnected."
@@ -292,7 +292,7 @@ fn a_pulled_cable_and_a_full_disk_say_what_is_in_and_what_to_do() {
 
     done.fault = Some(Fault::DiskFull.message());
     state.apply_device_import(&request(), &done);
-    let notice = state.library.extras.import_done.clone().unwrap();
+    let notice = state.import_done().cloned().unwrap();
     assert_eq!(
         notice.headline,
         "The import stopped. The disk is full. Make space on the disk, then try again."
@@ -332,7 +332,7 @@ fn the_job_of_the_import_sets_no_notice_of_its_own() {
         };
         let applied = state.apply_jobs_found(found, true);
         assert!(applied.reload_libraries);
-        assert_eq!(state.library.extras.import_done.is_some(), notice);
+        assert_eq!(state.import_done().is_some(), notice);
     }
 }
 

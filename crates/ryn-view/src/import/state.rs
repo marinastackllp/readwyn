@@ -497,14 +497,24 @@ impl ViewState {
     /// Returns the live status for a switch of the library. The focus goes to the search, whose
     /// name gives no library, so nothing else says the switch.
     pub fn apply_import_started(&mut self, job: Job) -> Option<&'static str> {
-        self.library.extras.import_done = None;
         let library = job.library.clone();
+        self.library.extras.imports_done.remove(&library);
         self.list_import(job);
         let switched = self.library.current.as_ref() != Some(&library);
         self.go(Screen::Library);
         self.library.current = None;
         self.select_library(library);
         switched.then(|| ryn_text::text!("import-window-shows-library"))
+    }
+
+    pub fn import_done(&self) -> Option<&library::ImportDone> {
+        let current = self.library.current.as_ref()?;
+        self.library.extras.imports_done.get(current)
+    }
+
+    pub fn close_import_done(&mut self) -> Option<library::ImportDone> {
+        let current = self.library.current.as_ref()?;
+        self.library.extras.imports_done.remove(current)
     }
 
     pub fn list_import(&mut self, job: Job) {
@@ -585,7 +595,9 @@ impl ViewState {
                     self.notices.error(message);
                     applied.toast = true;
                 } else {
-                    self.library.extras.import_done = Some(library::import_done(job, &name));
+                    let done = library::import_done(job, &name);
+                    let imports_done = &mut self.library.extras.imports_done;
+                    imports_done.insert(job.library.clone(), done);
                     applied.changed = true;
                 }
             }
@@ -729,6 +741,10 @@ mod tests;
 #[cfg(test)]
 #[path = "state_add_after_switch_tests.rs"]
 mod add_after_switch_tests;
+
+#[cfg(test)]
+#[path = "state_imports_of_two_libraries_tests.rs"]
+mod imports_of_two_libraries_tests;
 
 #[cfg(test)]
 #[path = "state_into_library_tests.rs"]

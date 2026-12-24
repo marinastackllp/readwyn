@@ -607,10 +607,7 @@ impl LibraryWindow {
     }
 
     pub(super) fn render_import_done(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let done = self.state.library.extras.import_done.as_ref()?;
-        if self.state.library.current.as_ref() != Some(&done.library) {
-            return None;
-        }
+        let done = self.state.import_done()?;
         let colors = &t.colors;
         let muted = |line: &String| ui::sm(t).text_color(c(colors.ink_2)).child(line.clone());
         let follow_up = done.follow_up.as_ref();
@@ -645,7 +642,7 @@ impl LibraryWindow {
                         .flex_none()
                         .text_color(c(colors.icon))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.state.library.extras.import_done = None;
+                            this.state.close_import_done();
                             cx.notify();
                         })),
                 ),

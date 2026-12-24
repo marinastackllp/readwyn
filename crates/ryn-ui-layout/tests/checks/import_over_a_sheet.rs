@@ -146,7 +146,12 @@ fn cancel_while_the_import_starts_stops_it_and_keeps_the_library_that_shows() {
     rest(vcx);
     view.read_with(vcx, |v, _| {
         assert_eq!(v.state.library.current, Some(LibraryId("home".into())));
-        let done = v.state.library.extras.import_done.as_ref();
+        let done = v
+            .state
+            .library
+            .extras
+            .imports_done
+            .get(&LibraryId("work".into()));
         assert_eq!(
             done.map(|d| d.headline.as_str()),
             Some("Import stopped. 0 of 1 book are in Work library."),

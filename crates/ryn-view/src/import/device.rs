@@ -436,7 +436,6 @@ fn done_notice(
     }
     let hidden = out.saturating_sub(IMPORT_DONE_WARNINGS);
     ImportDone {
-        library: asked.library.clone(),
         headline,
         problems: (!lines.is_empty())
             .then(|| ryn_text::join_sentences(lines.iter().map(String::as_str))),
@@ -490,8 +489,8 @@ impl ViewState {
         ))
     }
 
-    pub fn begin_device_import(&mut self) {
-        self.library.extras.import_done = None;
+    pub fn begin_device_import(&mut self, library: &LibraryId) {
+        self.library.extras.imports_done.remove(library);
         self.go(Screen::Library);
     }
 
@@ -503,7 +502,9 @@ impl ViewState {
         let name = self
             .name_of_library(&asked.library)
             .unwrap_or_else(|| text!("import-the-library").to_owned());
-        self.library.extras.import_done = Some(done_notice(report, asked, &name));
+        let done = done_notice(report, asked, &name);
+        let imports_done = &mut self.library.extras.imports_done;
+        imports_done.insert(asked.library.clone(), done);
         if self.library.current.as_ref() == Some(&asked.library) {
             self.health
                 .open_add_review(&report.report, asked.library.clone(), false);
@@ -511,7 +512,7 @@ impl ViewState {
     }
 
     pub fn show_imported(&mut self) {
-        let Some(done) = self.library.extras.import_done.take() else {
+        let Some(done) = self.close_import_done() else {
             return;
         };
         if let Some(follow_up) = done.follow_up
@@ -523,8 +524,7 @@ impl ViewState {
     }
 
     pub fn import_sync_offer(&self) -> Option<PathBuf> {
-        let done = self.library.extras.import_done.as_ref()?;
-        let mount = done.follow_up.as_ref()?.sync.as_ref()?;
+        let mount = self.import_done()?.follow_up.as_ref()?.sync.as_ref()?;
         self.sync
             .devices
             .iter()

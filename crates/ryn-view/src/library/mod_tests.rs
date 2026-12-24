@@ -425,7 +425,6 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
         ..job(JobState::Done, 1204, 1206)
     };
     let done = import_done(&warned, "Calibre Library");
-    assert_eq!(done.library, LibraryId("calibre".into()));
     assert_eq!(done.headline, "Imported 1,204 books into Calibre Library.");
     assert_eq!(done.problems.as_deref(), Some("7 books had problems."));
     assert_eq!(done.warnings.len(), IMPORT_DONE_WARNINGS);
