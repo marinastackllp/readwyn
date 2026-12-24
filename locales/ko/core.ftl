@@ -226,6 +226,8 @@ core-job-more-warnings = { $count ->
 }
 core-calibre-choose-folder = calibre 서재 폴더를 선택하십시오.
 core-calibre-not-a-library = { $folder }은(는) calibre 서재가 아닙니다: metadata.db 파일이 없습니다. calibre 서재의 폴더를 선택하십시오.
+core-calibre-not-read = { $folder }을(를) 읽을 수 없습니다: metadata.db 파일이 손상되었거나 calibre 데이터베이스가 아닙니다. calibre에서 서재를 열어 확인하거나 다른 폴더를 선택하십시오.
+core-calibre-too-large = { $folder }을(를) 가져올 수 없습니다: metadata.db 파일에 { -brand-name }이(가) 읽을 수 있는 것보다 많은 데이터가 있습니다. calibre에서 서재를 열어 확인하거나 다른 폴더를 선택하십시오.
 core-calibre-library-name = calibre 서재
 core-import-stopped = 가져오기가 끝나기 전에 중단되었습니다. 다시 시작하십시오.
 core-call-not-run = 호출이 실행되기 전에 서재가 다른 프로세스로 옮겨졌습니다. 잠시 후 다시 시도하십시오.

@@ -232,6 +232,8 @@ core-job-more-warnings = { $count ->
 }
 core-calibre-choose-folder = Kies de map van de calibre-bibliotheek.
 core-calibre-not-a-library = { $folder } is geen calibre-bibliotheek: de map heeft geen bestand metadata.db. Kies de map van je calibre-bibliotheek.
+core-calibre-not-read = { $folder } kan niet worden gelezen: het bestand metadata.db is beschadigd of is geen calibre-database. Open de bibliotheek in calibre om deze te controleren, of kies een andere map.
+core-calibre-too-large = { $folder } kan niet worden geïmporteerd: het bestand metadata.db bevat meer gegevens dan { -brand-name } kan lezen. Open de bibliotheek in calibre om deze te controleren, of kies een andere map.
 core-calibre-library-name = calibre-bibliotheek
 core-import-stopped = De import is gestopt voordat hij klaar was. Start de import opnieuw.
 core-call-not-run = De bibliotheken zijn naar een ander proces gegaan voordat de aanroep werd uitgevoerd. Probeer het zo opnieuw.

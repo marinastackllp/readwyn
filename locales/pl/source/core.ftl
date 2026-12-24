@@ -232,6 +232,8 @@ core-job-more-warnings = { $count ->
 }
 core-calibre-choose-folder = Choose the calibre library folder.
 core-calibre-not-a-library = { $folder } is not a calibre library: it has no file metadata.db. Choose the folder of your calibre library.
+core-calibre-not-read = { $folder } cannot be read: its file metadata.db is damaged or is not a calibre database. Open the library in calibre to check it, or choose another folder.
+core-calibre-too-large = { $folder } cannot be imported: its file metadata.db holds more data than { -brand-name } can read. Open the library in calibre to check it, or choose another folder.
 core-calibre-library-name = Calibre Library
 core-import-stopped = The import stopped before its end. Start it again.
 core-call-not-run = The libraries moved to another process before the call ran. Try again in a moment.
