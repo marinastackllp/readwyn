@@ -342,6 +342,60 @@ fn a_main_that_never_stops_moving_ends_the_landing_with_a_message() {
     );
 }
 
+fn receive_pack(f: &Fixture, after: &str) {
+    let program = f.root().join("receive-pack");
+    ryn_test_rules::script::write(
+        &program,
+        &format!("#!/bin/sh\ngit-receive-pack \"$@\"\n{after}\nexit 1\n"),
+    );
+    git(
+        &f.work(),
+        &[
+            "config",
+            "remote.origin.receivepack",
+            program.to_str().unwrap(),
+        ],
+    );
+}
+
+#[test]
+fn a_push_that_moved_main_and_then_failed_is_a_landing() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    f.move_main("src/new.txt", "new\n");
+    receive_pack(&f, "");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    let landed = f.main();
+    assert!(r.text.contains(&format!("landed {landed}")), "{}", r.text);
+    assert_eq!(
+        git(&f.work(), &["rev-parse", "HEAD"]),
+        git(&f.work(), &["rev-parse", &format!("{landed}^2")])
+    );
+}
+
+#[test]
+fn a_failed_push_to_a_remote_that_is_gone_names_the_commit_that_main_may_hold() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let remote = f.root().join("remote.git");
+    let gone = f.root().join("gone.git");
+    receive_pack(
+        &f,
+        &format!("mv '{}' '{}'", remote.display(), gone.display()),
+    );
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(!r.passed(), "{r:?}");
+    let landed = git(&gone, &["rev-parse", "main"]);
+    assert!(
+        r.text.contains(&format!(
+            "origin/main may be at the landing commit {landed}"
+        )),
+        "{}",
+        r.text
+    );
+}
+
 #[test]
 fn two_landings_at_the_same_time_take_turns() {
     let f = Fixture::new();

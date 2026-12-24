@@ -529,40 +529,43 @@ pub fn land(
             .env(PUSH_VARIABLE, "1")
             .output()
             .map_err(|e| format!("git push: {e}"))?;
-        if out.status.success() {
-            let _ = git.run(&["fetch", "-q", &options.remote]);
-            println!(
-                "landed {landed} on {shown} ({} s in all, attempt {attempt})",
-                step::seconds(total)
-            );
-            if tip != head && git.ok(&["merge", "--ff-only", "-q", &tip]) {
-                println!("the branch {branch} is at the checked merge {tip}");
-            } else if tip != head {
-                println!("the branch {branch} stays as it is: run `git merge --ff-only {tip}`");
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            // A lost connection or a signal can end `git push` after the remote took the commit.
+            let now = fetch(&git, options, &target).map_err(|e| {
+                format!(
+                    "the push failed: {why}\n{shown} may be at the landing commit {landed}: it \
+                     gave no answer after the push ({e})"
+                )
+            })?;
+            if !git.ok(&["merge-base", "--is-ancestor", &landed, &now]) {
+                if now != base {
+                    println!("{shown} moved before the push: merge and check again");
+                    continue;
+                }
+                return Err(format!("the push failed: {why}"));
             }
-            drop(turn);
-            if let Err(e) = docs_review::forget(&git, &branch) {
-                println!("warning: the verdicts of the documents stay: {e}");
-            }
-            match hook::ensure(&git) {
-                Ok((path, true)) => println!("installed the pre-push hook {}", path.display()),
-                Ok((_, false)) => {}
-                Err(e) => println!("warning: the pre-push hook is not installed: {e}"),
-            }
-            return Ok(());
         }
-        if git
-            .remote_head(&options.remote, &options.branch)?
-            .as_deref()
-            != Some(&base)
-        {
-            println!("{shown} moved before the push: merge and check again");
-            continue;
+        let _ = git.run(&["fetch", "-q", &options.remote]);
+        println!(
+            "landed {landed} on {shown} ({} s in all, attempt {attempt})",
+            step::seconds(total)
+        );
+        if tip != head && git.ok(&["merge", "--ff-only", "-q", &tip]) {
+            println!("the branch {branch} is at the checked merge {tip}");
+        } else if tip != head {
+            println!("the branch {branch} stays as it is: run `git merge --ff-only {tip}`");
         }
-        return Err(format!(
-            "the push failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        drop(turn);
+        if let Err(e) = docs_review::forget(&git, &branch) {
+            println!("warning: the verdicts of the documents stay: {e}");
+        }
+        match hook::ensure(&git) {
+            Ok((path, true)) => println!("installed the pre-push hook {}", path.display()),
+            Ok((_, false)) => {}
+            Err(e) => println!("warning: the pre-push hook is not installed: {e}"),
+        }
+        return Ok(());
     }
     Err(format!(
         "{shown} moved {ATTEMPTS} times during the checks: run tools/land again later"
