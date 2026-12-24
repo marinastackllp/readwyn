@@ -174,10 +174,20 @@ impl ReaderView {
             FindStart::Search(request) => request,
         };
         let serial = request.serial;
-        self.call(
+        self.call_result(
             cx,
             move |backend| ryn_view::reader::find::run_find(backend, &request),
-            move |view, reply, cx| {
+            move |view, result, cx| {
+                let reply = match result {
+                    Ok(reply) => reply,
+                    Err(error) => {
+                        let latest = view.model.find_failed(serial);
+                        if latest {
+                            view.show_failure(error);
+                        }
+                        return latest;
+                    }
+                };
                 let applied = view.model.apply_find(reply, serial);
                 if let Some(row) = applied.scroll_to {
                     view.reset_find_list(Some(row));
@@ -188,6 +198,7 @@ impl ReaderView {
                     }
                     view.go_to_match(chapter, start, cx);
                 }
+                true
             },
         );
     }
@@ -276,12 +287,7 @@ impl ReaderView {
     }
 
     pub fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let Some(next) = self
-            .model
-            .find
-            .as_ref()
-            .and_then(|find| find.next_match(forward))
-        else {
+        let Some(next) = self.model.step_match(forward) else {
             if let Some(find) = &mut self.model.find
                 && find.say_again()
             {
@@ -335,11 +341,22 @@ impl ReaderView {
     fn want_contexts(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
         for request in self.model.want_contexts(rows) {
             let (rows, serial) = (request.rows.clone(), request.serial);
-            self.call(
+            self.call_result(
                 cx,
                 move |backend| ryn_view::reader::find::want_contexts(backend, &request),
-                move |view, contexts: Vec<MatchContext>, _| {
-                    view.model.apply_contexts(rows, contexts, serial);
+                move |view, result, cx| match result {
+                    Ok(contexts) => {
+                        view.model.apply_contexts(rows, contexts, serial);
+                        true
+                    }
+                    Err(error) => {
+                        view.retry_loads_later(cx);
+                        let says = view.model.contexts_failed(rows, serial);
+                        if says {
+                            view.show_failure(error);
+                        }
+                        says
+                    }
                 },
             );
         }

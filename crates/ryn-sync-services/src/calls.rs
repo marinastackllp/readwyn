@@ -166,11 +166,15 @@ pub fn sync_service(
             let Some(state) = store.cache().reading_state(book).map_err(store_error)? else {
                 continue;
             };
+            let detail = host.detail(store, book)?;
+            let linked = detail.identifiers.get(service.identifier_scheme());
+            let found = outcome.new_identifier && linked.is_none();
+            let relinked = !found && linked != outcome.remote_id.as_ref();
             // A book that changed here during the network calls keeps its change: it takes no pull
             // and is not synced, so the next sync sends the change.
-            let stale = state.changed_at != outcome.changed_at;
+            let stale = relinked || state.changed_at != outcome.changed_at;
             let mut events = Vec::new();
-            if outcome.new_identifier {
+            if found {
                 events.push(Event::IdentifierSet {
                     book,
                     scheme: service.identifier_scheme().to_owned(),
@@ -185,22 +189,23 @@ pub fn sync_service(
                 }
                 events.extend(pulled_events);
             }
-            let stored = host
-                .detail(store, book)?
-                .service_reviews
-                .into_iter()
-                .find(|r| r.service == service.id())
-                .map(|r| r.updated);
-            events.extend(sync::review_date_event(
-                book,
-                service.id(),
-                stored,
-                outcome.review,
-                store.now(),
-            ));
+            if !relinked {
+                let stored = detail
+                    .service_reviews
+                    .into_iter()
+                    .find(|r| r.service == service.id())
+                    .map(|r| r.updated);
+                events.extend(sync::review_date_event(
+                    book,
+                    service.id(),
+                    stored,
+                    outcome.review,
+                    store.now(),
+                ));
+            }
             let base = if !stale {
                 outcome.base.clone()
-            } else if outcome.pushed {
+            } else if outcome.pushed && !relinked {
                 Some(sync::base_of_changed_book(
                     &outcome.compared,
                     &state,

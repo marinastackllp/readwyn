@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use gpui::{AppContext, Context, Entity, Task, Window};
+use gpui::{AppContext, Context, Entity, Window};
 use ryn_api::{BookId, LibraryId};
 use ryn_view::book::BookTarget;
 use ryn_view::library3d::{PrepareReply, PrepareStart, ReadEnd, actions, state};
@@ -16,6 +16,7 @@ use crate::window::LibraryWindow;
 const PREPARE_BUDGET: Duration = Duration::from_millis(2);
 
 pub struct PreparedReader {
+    seq: u64,
     book: BookId,
     /// In millimetres.
     leaf: [f32; 2],
@@ -24,7 +25,6 @@ pub struct PreparedReader {
     show: bool,
     started: Instant,
     longest_step: Duration,
-    _task: Task<()>,
 }
 
 pub type Places =
@@ -221,21 +221,23 @@ impl LibraryWindow {
         let seq = self.state.book.opens.ask(target.clone());
         let reader_library = request.library.clone();
         let asked = request.clone();
-        let task = background::run(
+        background::run(
             &self.backend,
             cx,
             move |backend| actions::prepare_reader(backend, &asked),
             move |view, opened, cx| {
                 if !view.state.book.opens.answer(seq) {
-                    view.library3d_host.prepared = None;
+                    view.library3d_host.prepared.take_if(|p| p.seq == seq);
                 }
                 let waiting = view
                     .library3d_host
                     .prepared
                     .as_ref()
+                    .filter(|p| p.seq == seq)
                     .map(|p| (p.book, p.show));
-                match (request.reply_step(waiting, opened.is_ok()), opened) {
-                    (PrepareReply::Make { show }, Ok((reader_book, settings))) => {
+                let opened = opened.ok().flatten();
+                match (request.reply_step(waiting, opened.is_some()), opened) {
+                    (PrepareReply::Make { show }, Some((reader_book, settings))) => {
                         let backend = view.backend.clone();
                         let reader = cx.new(|cx| {
                             ReaderView::new_as(
@@ -266,8 +268,10 @@ impl LibraryWindow {
                 }
                 cx.notify();
             },
-        );
+        )
+        .detach();
         self.library3d_host.prepared = Some(PreparedReader {
+            seq,
             book,
             leaf,
             reader: None,
@@ -275,7 +279,6 @@ impl LibraryWindow {
             show: false,
             started: Instant::now(),
             longest_step: Duration::ZERO,
-            _task: task,
         });
     }
 

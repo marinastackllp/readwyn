@@ -64,13 +64,16 @@ pub fn save_settings(backend: &dyn Backend, settings: &Library3dSettings) -> Api
 pub fn prepare_reader(
     backend: &dyn Backend,
     request: &PrepareRequest,
-) -> ApiResult<(ReaderBook, ReaderSettings)> {
+) -> ApiResult<Option<(ReaderBook, ReaderSettings)>> {
+    if backend.book(&request.library, request.book)?.is_comic() {
+        return Ok(None);
+    }
     let book = if request.private {
         backend.open_reader_privately(&request.library, request.book)?
     } else {
         backend.open_reader(&request.library, request.book)?
     };
-    Ok((book, backend.reader_settings()?))
+    Ok(Some((book, backend.reader_settings()?)))
 }
 
 pub fn materials(backend: &dyn Backend, tier: Tier) -> ApiResult<Library3dMaterials> {

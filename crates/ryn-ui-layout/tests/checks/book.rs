@@ -1963,3 +1963,70 @@ fn the_key_back_on_the_page_of_a_book_gives_the_focus_to_the_book() {
         "{book:?}"
     );
 }
+
+fn progress_shown(vcx: &mut VisualTestContext) -> Option<String> {
+    node_named(
+        vcx,
+        Role::TextInput,
+        ryn_text::text!("book-progress-spoken"),
+    )
+    .and_then(|n| n.value().map(str::to_owned))
+}
+
+#[test]
+fn a_progress_that_is_not_set_stays_while_the_book_loads_again() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch_on_shelves();
+    let details = fake.details.clone();
+    let set = fake.progress_set.clone();
+    let (view, vcx) = open_page(&mut cx, fake);
+    assert!(key_to(vcx, "tab", "22% read", 20));
+    press(vcx, "enter");
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    settle(vcx);
+    assert_eq!(progress_shown(vcx).as_deref(), Some("22"));
+
+    press(vcx, &shortcut("cmd-a"));
+    vcx.simulate_input("4");
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    settle(vcx);
+    vcx.simulate_input("5");
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(*set.lock().unwrap(), [(BookId(1), 45.)]);
+
+    details.lock().unwrap()[0].row.percent_read = Some(45.);
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    settle(vcx);
+    press(vcx, &shortcut("cmd-a"));
+    vcx.simulate_input("60");
+    update(&view, vcx, |v, _, cx| v.set_rating(Some(8), cx));
+    settle(vcx);
+    assert_eq!(progress_shown(vcx).as_deref(), Some("60"));
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(set.lock().unwrap().last(), Some(&(BookId(1), 60.)));
+
+    details.lock().unwrap()[0].row.percent_read = Some(70.);
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    settle(vcx);
+    assert_eq!(
+        progress_shown(vcx).as_deref(),
+        Some("70"),
+        "a field that nobody edits"
+    );
+
+    press(vcx, &shortcut("cmd-a"));
+    vcx.simulate_input("9");
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Details, window, cx)
+    });
+    settle(vcx);
+    assert_eq!(
+        progress_shown(vcx).as_deref(),
+        Some("70"),
+        "a new visit of the page"
+    );
+}

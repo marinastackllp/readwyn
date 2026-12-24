@@ -33,6 +33,7 @@ pub struct BookState {
     pub pending_undos: Vec<PendingUndo>,
     pub highlights: Option<super::dialog::HighlightsDialog>,
     pub review: super::ReviewDraft,
+    pub(crate) progress_given: Option<(Option<LibraryId>, BookId, String)>,
     pub(crate) details_asked: u64,
     pub(crate) detail_loads: HashMap<BookId, u64>,
     /// The first load that read the book after the last save of the review: an earlier load can
@@ -131,7 +132,6 @@ pub struct DetailFields {
     pub flush: bool,
     pub save: Option<ReviewSave>,
     pub review: Option<ReviewField>,
-    pub progress: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,7 +269,31 @@ impl BookState {
             flush,
             save,
             review,
-            progress: super::progress_text(detail.row.percent_read),
+        }
+    }
+
+    /// `None`: the field holds a typed text that is not set.
+    pub fn progress_field(
+        &mut self,
+        library: Option<LibraryId>,
+        row: &ryn_api::BookRow,
+        field: &str,
+    ) -> Option<String> {
+        let typed = self
+            .progress_given
+            .as_ref()
+            .is_some_and(|(l, book, given)| *l == library && *book == row.id && given != field);
+        if typed {
+            return None;
+        }
+        let text = super::progress_text(row.percent_read);
+        self.progress_given = Some((library, row.id, text.clone()));
+        Some(text)
+    }
+
+    pub fn progress_field_set(&mut self, field: String) {
+        if let Some((_, _, given)) = &mut self.progress_given {
+            *given = field;
         }
     }
 

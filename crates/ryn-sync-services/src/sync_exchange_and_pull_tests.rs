@@ -188,6 +188,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let without_data = Candidate {
         book: BookId(2),
@@ -200,6 +201,7 @@ fn mut_exchange_looks_up_an_isbn_only_for_a_book_with_reading_data() {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let mut errors = Vec::new();
     let outcomes = exchange_all(
@@ -236,6 +238,7 @@ fn mut_exchange_does_not_add_back_a_book_that_left_the_remote_shelves() {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let mut left_out = Vec::new();
     let planned = plan_books(
@@ -291,6 +294,7 @@ pub(super) fn rated_on_both_sides(local_rating: u8, remote_rating: u8) -> (Candi
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let remote = RemoteBook {
         remote_id: "42".to_owned(),
@@ -422,6 +426,7 @@ fn to_send(book: u64, id: &str) -> Candidate {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     }
 }
 
@@ -609,6 +614,183 @@ fn read_again(status: ReadingStatus, read_at: i64) -> (ReadingState, Candidate, 
 }
 
 #[test]
+fn a_reread_that_the_service_finishes_ends_on_the_day_of_that_change() {
+    let (state, candidate, remote) = read_again(ReadingStatus::Read, 10 * DAY);
+    let service: Arc<dyn SyncService> = Arc::new(FakeService::default());
+    let outcomes = exchange_all(
+        &service,
+        &credentials(),
+        vec![candidate],
+        &[remote],
+        &mut Vec::new(),
+    );
+    let (pulled, updated) = outcomes[0].pull.as_ref().expect("the status comes");
+    let now = Timestamp(430 * DAY);
+    let events = pull_events(BOOK, &state, pulled, *updated, now, &Fixed(0)).unwrap();
+    assert_eq!(
+        read_sets(&events),
+        [(2, Some(Timestamp(400 * DAY)), Some(Timestamp(420 * DAY)))]
+    );
+}
+
+struct PulledFinish {
+    sets: Vec<(u32, Option<Timestamp>, Option<Timestamp>)>,
+    reads: Vec<ReadRecord>,
+    sent_by_the_next_sync: Option<Timestamp>,
+}
+
+fn pulled_finish(
+    status: ReadingStatus,
+    reads: Vec<ReadRecord>,
+    read_at: i64,
+    updated: i64,
+) -> PulledFinish {
+    let state = ReadingState {
+        status: Some(status),
+        reads,
+        ..ReadingState::default()
+    };
+    let (_, mut remote) = rated_on_both_sides(8, 8);
+    remote.state = BookState {
+        status: Some(ReadingStatus::Read),
+        read_at: Some(Timestamp(read_at)),
+        ..BookState::default()
+    };
+    remote.updated_at = Some(Timestamp(updated));
+    let now = Timestamp(430 * DAY);
+    let events = pull_events(
+        BOOK,
+        &state,
+        &remote.state,
+        remote.updated_at,
+        now,
+        &Fixed(0),
+    )
+    .unwrap();
+    let after = ReadingState {
+        status: Some(ReadingStatus::Read),
+        ..reading::with_reads(&state, &events)
+    };
+    let local = service_state(&after, &Fixed(0));
+    let base = remote.state.shown();
+    let next = ryn_sync::plan(&local, Some(now), Some(&remote), Some(now), Some(&base));
+    let sent = next.to_service.contains(&ServiceField::DateRead);
+    PulledFinish {
+        sets: read_sets(&events),
+        reads: after.reads,
+        sent_by_the_next_sync: local.read_at.filter(|_| sent),
+    }
+}
+
+fn day(day: i64) -> Option<Timestamp> {
+    Some(Timestamp(day * DAY))
+}
+
+fn open_since(number: u32, started: i64) -> ReadRecord {
+    record(number, Some(started), None, ReadOutcome::InProgress)
+}
+
+fn finished_on_day_10() -> ReadRecord {
+    record(1, Some(DAY), Some(10 * DAY), ReadOutcome::Finished)
+}
+
+const READING: ReadingStatus = ReadingStatus::CurrentlyReading;
+
+#[test]
+fn a_reread_that_ends_on_the_service_keeps_the_day_of_a_read_that_only_the_service_has() {
+    let start = 400 * DAY + 5_000;
+    let after = pulled_finish(READING, vec![open_since(1, start)], 10 * DAY, 420 * DAY);
+    assert_eq!(
+        after.sets,
+        [(1, Some(Timestamp(start)), day(420)), (2, None, day(10))]
+    );
+    assert_eq!(after.sent_by_the_next_sync, day(420));
+}
+
+#[test]
+fn a_reread_that_ends_on_the_service_keeps_the_corrected_day_of_the_earlier_read() {
+    for corrected in [8, 12] {
+        let reads = vec![finished_on_day_10(), open_since(2, 400 * DAY)];
+        let after = pulled_finish(READING, reads, corrected * DAY, 420 * DAY);
+        assert_eq!(
+            after.sets,
+            [(2, day(400), day(420)), (1, day(1), day(corrected))]
+        );
+        assert_eq!(after.sent_by_the_next_sync, day(420));
+    }
+}
+
+#[test]
+fn a_read_can_start_and_end_on_one_day() {
+    let start = 400 * DAY + 5_000;
+    let after = pulled_finish(READING, vec![open_since(1, start)], 400 * DAY, 420 * DAY);
+    assert_eq!(after.sets, [(1, Some(Timestamp(start)), day(400))]);
+    assert_eq!(after.sent_by_the_next_sync, None);
+}
+
+#[test]
+fn a_finish_older_than_the_open_read_gives_it_no_day() {
+    let hour = DAY / 24;
+    let start = 400 * DAY + 10 * hour;
+    for updated in [30 * DAY, 400 * DAY + 9 * hour] {
+        let pull = |reads, read_at| {
+            let after = pulled_finish(READING, reads, read_at * DAY, updated);
+            assert_eq!(after.sent_by_the_next_sync, None);
+            after.sets
+        };
+        let started = Some(Timestamp(start));
+        assert_eq!(
+            pull(vec![open_since(1, start)], 10),
+            [(1, started, None), (2, None, day(10))]
+        );
+        let both = || vec![finished_on_day_10(), open_since(2, start)];
+        assert_eq!(pull(both(), 10), [(2, started, None)]);
+        for other in [8, 12] {
+            assert_eq!(
+                pull(both(), other),
+                [(2, started, None), (1, day(1), day(other))]
+            );
+        }
+    }
+}
+
+#[test]
+fn a_later_date_read_goes_to_the_reread_that_ended_without_a_day() {
+    let after = pulled_finish(READING, vec![open_since(1, 400 * DAY)], 10 * DAY, 30 * DAY);
+    let (reads, local) = after_a_new_date_read(after.reads, Timestamp(425 * DAY));
+    let days: Vec<_> = reads.iter().map(|r| (r.started, r.finished)).collect();
+    assert_eq!(days, [(day(400), day(425)), (None, day(10))]);
+    assert_eq!(local, day(425));
+}
+
+#[test]
+fn a_second_read_without_a_date_of_its_own_gets_no_day() {
+    let first = finished_on_day_10();
+    let after = pulled_finish(ReadingStatus::ToRead, vec![first], 10 * DAY, 420 * DAY);
+    assert_eq!(after.sets, [(2, None, None)]);
+    assert_eq!(after.sent_by_the_next_sync, None);
+}
+
+#[test]
+fn an_abandoned_read_never_ends_before_its_start() {
+    let ended = |updated: i64| {
+        let state = ReadingState {
+            status: Some(READING),
+            reads: vec![open_since(1, 400 * DAY)],
+            ..ReadingState::default()
+        };
+        let pulled = BookState {
+            status: Some(ReadingStatus::DidNotFinish),
+            ..BookState::default()
+        };
+        let now = Timestamp(430 * DAY);
+        read_sets(&pull_events(BOOK, &state, &pulled, day(updated), now, &Fixed(0)).unwrap())
+    };
+    assert_eq!(ended(420), [(1, day(400), day(420))]);
+    assert_eq!(ended(30), [(1, day(400), None)]);
+}
+
+#[test]
 fn a_new_date_read_of_a_book_that_is_read_again_waits_for_its_finish() {
     let (_, candidate, remote) = read_again(ReadingStatus::CurrentlyReading, 12 * DAY);
     let fake = Arc::new(FakeService::default());
@@ -695,6 +877,34 @@ fn a_date_read_makes_the_read_of_a_read_book_that_has_none() {
     assert_eq!(read_sets(&events), [(1, None, Some(Timestamp(12 * DAY)))]);
 }
 
+#[test]
+fn a_cleared_date_read_clears_the_day_of_the_last_finished_read() {
+    let second = ReadRecord {
+        rating: Some(8),
+        ..record(2, Some(400 * DAY), Some(420 * DAY), ReadOutcome::Finished)
+    };
+    let state = ReadingState {
+        status: Some(ReadingStatus::Read),
+        rating: Some(8),
+        reads: vec![finished_on_day_10(), second.clone()],
+        ..ReadingState::default()
+    };
+    let pulled = BookState {
+        read_at: None,
+        ..service_state(&state, &Fixed(0))
+    };
+    let now = Timestamp(430 * DAY);
+    let events = pull_events(BOOK, &state, &pulled, Some(now), now, &Fixed(0)).unwrap();
+    let cleared = ReadRecord {
+        finished: None,
+        ..second
+    };
+    assert_eq!(
+        reading::with_reads(&state, &events).reads,
+        [finished_on_day_10(), cleared]
+    );
+}
+
 fn after_a_new_date_read(
     reads: Vec<ReadRecord>,
     read_at: Timestamp,
@@ -755,10 +965,10 @@ fn a_new_date_read_goes_to_the_read_that_ended_last_without_a_day() {
             Some(at(8))
         )
     );
-    let only = read(1, day(400), None, Some(6));
+    let only = |rating| read(1, day(400), None, Some(rating));
     assert_eq!(
-        after_a_new_date_read(vec![only.clone()], at(10)),
-        (vec![only, read(2, None, day(10), Some(9))], Some(at(10)))
+        after_a_new_date_read(vec![only(6)], at(10)),
+        (vec![only(9), read(2, None, day(10), Some(9))], Some(at(10)))
     );
 }
 

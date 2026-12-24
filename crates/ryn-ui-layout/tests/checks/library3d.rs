@@ -825,6 +825,74 @@ fn a_stopped_read_closes_the_prepared_reader() {
 }
 
 #[gpui::test(iterations = 4)]
+fn a_comic_with_an_epub_opens_in_the_page_reader(cx: &mut TestAppContext) {
+    let mut fake = fake();
+    fake.details.lock().unwrap()[0].row.formats = vec![Format::Epub, Format::Cbz];
+    fake.comic = Some(one_page_comic());
+    let chapter = chapter(PROSE, 40, vec![]);
+    fake.reader = Some((
+        reader_book("A Winter in Ostrava Road", &chapter, 3),
+        chapter,
+    ));
+    let opens = fake.opens.clone();
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert!(v.comic.is_some(), "the page reader shows");
+        assert!(v.reader.is_none(), "the text reader does not show");
+    });
+    assert_eq!(*opens.lock().unwrap(), 0, "the EPUB does not open");
+}
+
+fn read_until_the_book_opened(
+    l3d: &Entity<Library3dView>,
+    vcx: &mut VisualTestContext,
+    opens: &std::sync::Mutex<usize>,
+) {
+    let before = *opens.lock().unwrap();
+    l3d.update(vcx, |l, cx| l.read(cx));
+    while *opens.lock().unwrap() == before {
+        assert!(vcx.executor().tick(), "the open runs");
+    }
+}
+
+#[gpui::test(iterations = 4)]
+fn a_read_that_stops_while_the_book_opens_closes_the_book(cx: &mut TestAppContext) {
+    let fake = fake();
+    let (opens, closed) = (fake.opens.clone(), fake.closed_books.clone());
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    read_until_the_book_opened(&l3d, vcx, &opens);
+    l3d.update(vcx, |l, cx| l.cancel_read(cx));
+    settle(vcx);
+    assert_eq!(*closed.lock().unwrap(), [BookId(1)]);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+}
+
+#[gpui::test(iterations = 4)]
+fn a_read_again_after_a_stop_keeps_the_book_open(cx: &mut TestAppContext) {
+    let fake = fake();
+    let (opens, closes) = (fake.opens.clone(), fake.closes.clone());
+    let (view, l3d, vcx) = book_out_in(cx, fake, None);
+    let slot = slot_of(&l3d, vcx, 1);
+    read_until_the_book_opened(&l3d, vcx, &opens);
+    l3d.update(vcx, |l, cx| l.cancel_read(cx));
+    l3d.update(vcx, |l, cx| l.take_out(slot, cx));
+    l3d.update(vcx, |l, cx| l.read(cx));
+    settle(vcx);
+    l3d.update(vcx, |l, cx| l.skip_read(cx));
+    settle(vcx);
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.model.doc.book.book),
+        BookId(1)
+    );
+    assert_eq!(*opens.lock().unwrap(), 2, "the prepared reader shows");
+    assert_eq!(*closes.lock().unwrap(), 0);
+}
+
+#[gpui::test(iterations = 4)]
 fn a_read_that_opens_late_does_not_replace_the_next_book(cx: &mut TestAppContext) {
     let fake = fake();
     let next = detail(row(2, "Gardens of the North", &["Ann Lee"]));
@@ -1172,7 +1240,7 @@ fn library_of_the_next_visit(
     view_3d(view, vcx).read_with(vcx, |l, _| l.screen.library_id.clone())
 }
 
-fn with_two_libraries() -> Fake {
+pub fn with_two_libraries() -> Fake {
     let two = crate::import_over_a_sheet::two_libraries();
     Fake {
         libraries: two.libraries,

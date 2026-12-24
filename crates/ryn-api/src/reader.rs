@@ -27,6 +27,8 @@ pub const MAX_PAGE_STARTS: usize = 200_000;
 /// The lengths and the offsets count characters of the canonical text of a chapter.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct PageStarts {
+    #[serde(default)]
+    pub paths: Vec<String>,
     pub lengths: Vec<u32>,
     pub chapters: Vec<Option<Vec<u32>>>,
 }
@@ -35,6 +37,7 @@ impl PageStarts {
     pub fn is_valid(&self) -> bool {
         let starts: usize = self.chapters.iter().flatten().map(Vec::len).sum();
         self.chapters.len() == self.lengths.len()
+            && (self.paths.is_empty() || self.paths.len() == self.lengths.len())
             && self.lengths.len() <= MAX_PAGE_STARTS
             && starts <= MAX_PAGE_STARTS
     }

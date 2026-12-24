@@ -65,6 +65,11 @@ pub struct ReaderPages {
     /// can end in another order than their reads.
     pub reads: Arc<parking_lot::Mutex<u64>>,
     pub loading: HashSet<u32>,
+    /// Their load failed. The frames and the counting ask for them again only after a pause.
+    pub paused: HashSet<u32>,
+    /// It keeps a chapter after its pause, until it loads or the user goes there: a load that fails
+    /// again says no second error.
+    pub failed: HashSet<u32>,
     pub layouts: HashMap<u32, Arc<ChapterLayout>>,
     pub paginators: HashMap<u32, Paginator>,
     pub counts: HashMap<u32, usize>,
@@ -216,6 +221,8 @@ impl ReaderModel {
                 chapter_reads: HashMap::new(),
                 reads: Arc::default(),
                 loading: HashSet::new(),
+                paused: HashSet::new(),
+                failed: HashSet::new(),
                 layouts: HashMap::new(),
                 paginators: HashMap::new(),
                 counts: HashMap::new(),
@@ -338,6 +345,7 @@ pub mod remembered {
     pub struct Key {
         pub source: String,
         pub book: u64,
+        pub paths: Vec<String>,
         pub lengths: Vec<u32>,
         pub sizes: [u32; 6],
         pub family: &'static str,
@@ -367,24 +375,21 @@ pub mod remembered {
         })
     }
 
-    pub fn last(source: &str, book: u64) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+    pub fn last(source: &str, book: u64) -> Option<(Key, HashMap<u32, CountedChapter>)> {
         last_where(|k| k.source == source && k.book == book)
     }
 
-    pub fn last_normal(
-        source: &str,
-        book: u64,
-    ) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+    pub fn last_normal(source: &str, book: u64) -> Option<(Key, HashMap<u32, CountedChapter>)> {
         last_where(|k| k.source == source && k.book == book && !k.private)
     }
 
-    fn last_where(fits: impl Fn(&Key) -> bool) -> Option<(Vec<u32>, HashMap<u32, CountedChapter>)> {
+    fn last_where(fits: impl Fn(&Key) -> bool) -> Option<(Key, HashMap<u32, CountedChapter>)> {
         COUNTS.with(|c| {
             c.borrow()
                 .iter()
                 .rev()
                 .find(|(k, _)| fits(k))
-                .map(|(k, counts)| (k.lengths.clone(), counts.clone()))
+                .map(|(k, counts)| (k.clone(), counts.clone()))
         })
     }
 

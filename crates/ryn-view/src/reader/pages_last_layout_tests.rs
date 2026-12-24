@@ -59,8 +59,8 @@ fn chapter(index: u32) -> RenderChapter {
 }
 
 fn last_counts() -> Vec<Option<usize>> {
-    let (lengths, counted) = remembered::last(SOURCE, BOOK).expect("a last layout");
-    (0..lengths.len() as u32)
+    let (key, counted) = remembered::last(SOURCE, BOOK).expect("a last layout");
+    (0..key.lengths.len() as u32)
         .map(|c| counted.get(&c).map(|k| k.starts.len()))
         .collect()
 }

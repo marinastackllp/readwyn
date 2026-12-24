@@ -104,6 +104,19 @@ pub struct BookClose {
     pub turn: PlaceTurn,
 }
 
+impl BookClose {
+    pub fn without_place(self) -> BookClose {
+        BookClose {
+            save: None,
+            close: CloseRequest {
+                position: None,
+                ..self.close
+            },
+            ..self
+        }
+    }
+}
+
 pub fn save_position(backend: &dyn Backend, request: &PositionRequest) -> ApiResult<()> {
     backend.set_reading_position(&request.library, request.book, &request.position)
 }

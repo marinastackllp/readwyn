@@ -1,0 +1,112 @@
+use crate::common;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::*;
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use ryn_ui::LibraryWindow;
+use ryn_ui::reader::ReaderView;
+
+type Calls = Arc<Mutex<HashMap<u32, u32>>>;
+
+fn open_failing<'a>(
+    cx: &'a mut TestAppContext,
+    paragraphs: usize,
+    chapters: usize,
+    failures: &[(u32, u32)],
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext, Calls) {
+    let fake = middlemarch();
+    fake.chapter_failures
+        .lock()
+        .unwrap()
+        .extend(failures.iter().copied());
+    let calls = fake.chapter_calls.clone();
+    let chapter = chapter(PROSE, paragraphs, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 0);
+    book.chapters = (0..chapters).map(|i| format!("c{i}.xhtml")).collect();
+    book.chapter_lengths = vec![chapter.length; chapters];
+    let (view, vcx) = open_reader(cx, fake, book, chapter, 1280., 800.);
+    (view, vcx, calls)
+}
+
+fn wait_until(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    seconds: u64,
+    done: impl Fn(&ReaderView) -> bool,
+) -> bool {
+    for _ in 0..seconds * 100 {
+        if read_reader(view, vcx, |r| done(r)) {
+            return true;
+        }
+        vcx.executor().advance_clock(Duration::from_millis(10));
+        vcx.run_until_parked();
+    }
+    false
+}
+
+fn asked(calls: &Calls, chapter: u32) -> u32 {
+    calls.lock().unwrap().get(&chapter).copied().unwrap_or(0)
+}
+
+fn shows_error(r: &ReaderView) -> bool {
+    r.model.doc.notices.shown().is_some_and(|n| n.error)
+}
+
+#[test]
+fn a_chapter_that_failed_once_loads_when_the_user_goes_to_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, calls) = open_failing(&mut cx, 40, 3, &[(1, 1)]);
+    assert!(wait_until(&view, vcx, 2, shows_error));
+    assert_eq!(asked(&calls, 1), 1);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
+    assert!(read_reader(&view, vcx, |r| r.layout(1).is_some()));
+    assert!(!read_reader(&view, vcx, |r| r.is_loading()));
+    assert_eq!(asked(&calls, 1), 2);
+}
+
+#[test]
+fn a_book_gets_its_page_total_after_the_connection_drops_for_four_chapters() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_failing(&mut cx, 40, 8, &[(1, 1), (2, 1), (3, 1), (4, 1)]);
+    assert!(wait_until(&view, vcx, 30, |r| (0..8)
+        .all(|c| r.page_count(c).is_some())));
+}
+
+#[test]
+fn four_chapters_that_never_load_do_not_stop_the_count_of_the_others() {
+    const NEVER: u32 = u32::MAX;
+    let mut cx = TestAppContext::single();
+    let failures = [(1, NEVER), (2, NEVER), (3, NEVER), (4, NEVER)];
+    let (view, vcx, _) = open_failing(&mut cx, 40, 8, &failures);
+    assert!(wait_until(&view, vcx, 30, |r| (5..8)
+        .all(|c| r.page_count(c).is_some())));
+}
+
+#[test]
+fn a_turn_to_a_chapter_that_failed_shows_it_after_the_connection_is_back() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_failing(&mut cx, 2, 2, &[(1, 2)]);
+    assert!(wait_until(&view, vcx, 2, shows_error));
+    update_reader(&view, vcx, |r, _, cx| r.next_page(cx));
+    assert!(read_reader(&view, vcx, |r| r.is_turning()));
+    assert!(wait_until(&view, vcx, 30, |r| r.layout(1).is_some()));
+}
+
+#[test]
+fn a_chapter_that_never_loads_is_asked_for_rarely_and_says_its_error_once() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, calls) = open_failing(&mut cx, 40, 3, &[(1, u32::MAX)]);
+    update_reader(&view, vcx, |r, _, cx| r.go_to(1, 0, cx));
+    assert!(wait_until(&view, vcx, 2, shows_error));
+    update_reader(&view, vcx, |r, _, cx| {
+        r.model.doc.notices.end();
+        cx.notify();
+    });
+    let before = asked(&calls, 1);
+    assert!(!wait_until(&view, vcx, 60, shows_error));
+    let asked = asked(&calls, 1) - before;
+    assert!((1..=20).contains(&asked), "{asked} loads in a minute");
+}

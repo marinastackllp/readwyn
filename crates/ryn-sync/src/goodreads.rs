@@ -544,10 +544,13 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
         })
     }));
 
-    let day = |path: &str| {
-        review
-            .text_at(path)
-            .and_then(|text| parse_goodreads_day(&text))
+    // A date that does not read must not look like a date that the user cleared.
+    let read_at = match review.text_at("read_at") {
+        Some(text) => Some(parse_goodreads_day(&text).ok_or_else(|| {
+            // Not UI text: an error of the protocol of Goodreads, for developers.
+            SyncError::Parse("the date read of a review does not read".to_owned())
+        })?),
+        None => None,
     };
     let authors = review
         .at("book/authors")
@@ -575,8 +578,10 @@ fn parse_review(review: &Element) -> Result<RemoteBook, SyncError> {
                 .text_at("spoiler_flag")
                 .is_some_and(|flag| flag.trim() == "true"),
             percent_read: None,
-            started_at: day("started_at"),
-            read_at: day("read_at"),
+            started_at: review
+                .text_at("started_at")
+                .and_then(|text| parse_goodreads_day(&text)),
+            read_at,
         },
         exclusive_shelf: shelves.custom_exclusive,
         // Not the text of `review_text`, which drops white space. The API does not count line

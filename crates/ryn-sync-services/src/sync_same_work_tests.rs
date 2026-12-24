@@ -115,6 +115,7 @@ fn edition_b_in_the_library() -> Candidate {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     }
 }
 

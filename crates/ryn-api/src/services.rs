@@ -1,6 +1,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::{BookId, Timestamp};
 
@@ -131,7 +132,9 @@ impl ServiceBookState {
         shelves.dedup();
         for shelf in shelves {
             let field = ServiceField::Shelf(shelf.clone());
-            if !self.same(other, &field) {
+            let named =
+                |f: &ServiceField| matches!(f, ServiceField::Shelf(s) if same_shelf(s, shelf));
+            if !self.same(other, &field) && !out.iter().any(named) {
                 out.push(field);
             }
         }
@@ -191,7 +194,7 @@ impl ServiceBookState {
         match field {
             ServiceField::Status => self.status = from.status,
             ServiceField::Shelf(name) => {
-                self.shelves.retain(|s| s != name);
+                self.shelves.retain(|s| !same_shelf(s, name));
                 if from.has_shelf(name) {
                     self.shelves.push(name.clone());
                     self.shelves.sort();
@@ -205,8 +208,13 @@ impl ServiceBookState {
     }
 
     pub fn has_shelf(&self, name: &str) -> bool {
-        self.shelves.iter().any(|s| s == name)
+        self.shelves.iter().any(|s| same_shelf(s, name))
     }
+}
+
+/// The library keeps a shelf name in NFC, and a service keeps the form that the user gave it.
+pub fn same_shelf(a: &str, b: &str) -> bool {
+    a == b || (!(a.is_ascii() && b.is_ascii()) && a.nfc().eq(b.nfc()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

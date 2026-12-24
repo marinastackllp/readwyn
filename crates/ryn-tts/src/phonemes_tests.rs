@@ -297,6 +297,29 @@ fn don_and_dona_are_read_as_words() {
 }
 
 #[test]
+fn a_letter_at_the_end_of_a_spanish_or_portuguese_sentence_is_no_title() {
+    for (text, tag) in [
+        ("El sol da vitamina D. La leche la tiene.", "es-ES"),
+        ("Falta vitamina D. El sol ayuda.", "es-ES"),
+        ("Toma vitamina D. Ayuda a los huesos.", "es-ES"),
+        ("Ganaron en el grupo D. Los otros perdieron.", "es-ES"),
+        ("O sol dá vitamina D. A pele precisa dela.", "pt-BR"),
+        ("Falta vitamina D. O leite ajuda.", "pt-PT"),
+        ("Comprou um carro da classe S. O motor falhou.", "pt-BR"),
+    ] {
+        assert_eq!(book_text(text, tag), text);
+    }
+    assert_eq!(
+        book_text("le dijo D. Alonso a D. Elena", "es-ES"),
+        "le dijo don Alonso a doña Elena"
+    );
+    assert_eq!(
+        book_text("Tomó la vitamina. D. Alonso salió.", "es-ES"),
+        "Tomó la vitamina. don Alonso salió."
+    );
+}
+
+#[test]
 fn the_ampersand_and_the_number_sign_are_read_as_words() {
     assert_eq!(
         book_text("FIRENZE R. Bemporad & Figlio — Editori.", "it-IT"),
@@ -346,12 +369,40 @@ fn the_old_dutch_spelling_of_ij_is_read_as_ij() {
 }
 
 #[test]
+fn a_dutch_ordinal_with_e_is_read_as_a_word() {
+    for (text, spoken) in [
+        (
+            "in de 19e eeuw, de 3e verdieping",
+            "in de negentiende eeuw, de derde verdieping",
+        ),
+        ("een 19e-eeuws huis", "een negentiende-eeuws huis"),
+        ("de 1e, 2e en 100e", "de eerste, tweede en honderdste"),
+        ("de 10.001e bezoeker", "de 10.001e bezoeker"),
+        ("ongeveer 1e5 deeltjes", "ongeveer 1e5 deeltjes"),
+    ] {
+        assert_eq!(book_text(text, "nl-NL"), spoken);
+    }
+}
+
+#[test]
 fn an_english_ligature_is_two_letters() {
     assert_eq!(
         book_text("The Phœnicians traded with Cæsar.", "en-GB"),
         "The Phoenicians traded with Caesar."
     );
     assert_eq!(book_text("son cœur", "fr-FR"), "son cœur");
+}
+
+#[test]
+fn an_english_ligature_in_a_word_in_capitals_is_two_capitals() {
+    for (text, spoken) in [
+        ("JULIUS CÆSAR", "Julius Caesar"),
+        ("ÆSOP’S FABLES", "Aesop’s Fables"),
+        ("ŒDIPUS REX", "Oedipus Rex"),
+        ("Æsop and Œdipus", "Aesop and Oedipus"),
+    ] {
+        assert_eq!(book_text(text, "en-GB"), spoken);
+    }
 }
 
 #[test]
@@ -383,6 +434,30 @@ fn the_french_titles_are_read_as_words() {
 }
 
 #[test]
+fn an_initial_m_of_a_french_name_stays() {
+    for text in [
+        "un roman de J. M. Coetzee",
+        "un roman de J.M. Coetzee",
+        "un roman de J. M. G. Le Clézio",
+        "un roman de J.-M. Coetzee",
+    ] {
+        assert_eq!(book_text(text, "fr-FR"), text);
+    }
+    for (text, spoken) in [
+        ("M. G. Dupont arrive", "monsieur G. Dupont arrive"),
+        ("Quand M. Dupont arrive", "Quand monsieur Dupont arrive"),
+        (
+            "j’ai connu en Angleterre M. Dujart",
+            "j’ai connu en Angleterre monsieur Dujart",
+        ),
+    ] {
+        assert_eq!(book_text(text, "fr-FR"), spoken);
+    }
+    let spoken = book_text("le règne de Charles X. M. de Villèle partit", "fr-FR");
+    assert!(spoken.ends_with(" monsieur de Villèle partit"), "{spoken}");
+}
+
+#[test]
 fn the_old_russian_spelling_is_read_as_the_spelling_of_today() {
     assert_eq!(
         book_text(
@@ -403,6 +478,17 @@ fn the_old_russian_spelling_is_read_as_the_spelling_of_today() {
         book_text("подъезд, благо, Чикаго", "ru-RU"),
         "подъезд, благо, Чикаго"
     );
+}
+
+#[test]
+fn a_russian_name_or_word_of_today_in_ago_stays() {
+    for text in [
+        "Юрий Живаго вышел",
+        "Мертваго, Бураго, Дубяго и Сантяго",
+        "у него люмбаго",
+    ] {
+        assert_eq!(book_text(text, "ru-RU"), text);
+    }
 }
 
 #[test]
@@ -495,6 +581,58 @@ fn the_old_portuguese_spelling_and_abbreviations_are_read_as_words() {
         "mal-estar, Portugal-Brasil"
     );
     assert_eq!(book_text("D. Maria", "es-ES"), "doña Maria");
+}
+
+#[test]
+fn the_initials_of_a_portuguese_or_spanish_name_stay() {
+    for text in [
+        "um livro de C. S. Lewis e de J. D. Salinger",
+        "um livro de D. H. Lawrence e de J.S. Bach",
+        "o presidente Harry S. Truman e Franklin D. Roosevelt",
+        "Harry S. Truman falou",
+    ] {
+        assert_eq!(book_text(text, "pt-BR"), text);
+    }
+    for text in [
+        "un libro de J. D. Salinger y de D. H. Lawrence",
+        "el presidente Franklin D. Roosevelt",
+    ] {
+        assert_eq!(book_text(text, "es-ES"), text);
+    }
+}
+
+#[test]
+fn a_title_after_a_word_in_title_case_is_read_as_a_word() {
+    for (text, spoken) in [
+        (
+            "o Infante D. Henrique e El-Rei D. Manuel",
+            "o Infante Dom Henrique e El-Rei Dom Manuel",
+        ),
+        (
+            "na Rua S. José e um Archanjo S. Miguel",
+            "na Rua São José e um Archanjo São Miguel",
+        ),
+        ("Quando D. Maria chegou", "Quando Dona Maria chegou"),
+    ] {
+        assert_eq!(book_text(text, "pt-PT"), spoken);
+    }
+    assert_eq!(
+        book_text("el Virrey D. Francisco y la Reina D. Isabel", "es-ES"),
+        "el Virrey don Francisco y la Reina doña Isabel"
+    );
+    let spoken = book_text("a morte de Pedro V. D. Carlos chorou", "pt-PT");
+    assert!(spoken.ends_with(" Dom Carlos chorou"), "{spoken}");
+}
+
+#[test]
+fn a_portuguese_saint_after_the_preposition_a_is_read_as_sao() {
+    for (text, spoken) in [
+        ("Amanhã vou a S. Paulo.", "Amanhã vou a São Paulo."),
+        ("rezou a S. José", "rezou a São José"),
+        ("a casa da S. JOANNEIRA", "a casa da Senhora Joanneira"),
+    ] {
+        assert_eq!(book_text(text, "pt-BR"), spoken);
+    }
 }
 
 #[test]
@@ -738,6 +876,25 @@ fn rarer_old_dutch_words_with_y_are_read_with_ij() {
 }
 
 #[test]
+fn dutch_words_of_today_with_styl_and_by_stay() {
+    for text in [
+        "De stylist stond stand-by, een lifestyle",
+        "de styling, gestyled haar en de stylus van een tablet",
+        "Een drive-by met een fly-by",
+        "Zij laat haar haar stylen of restylen en gaat freestylen",
+    ] {
+        assert_eq!(book_text(text, "nl-NL"), text);
+    }
+    assert_eq!(
+        book_text(
+            "de styl, de schryfstyl, styls, stylvol, bouwstylen, hy stond by haar",
+            "nl-NL"
+        ),
+        "de stijl, de schrijfstijl, stijls, stijlvol, bouwstijlen, hij stond bij haar"
+    );
+}
+
+#[test]
 fn chinese_wide_digits_and_letters_are_read_and_kana_note_marks_are_not() {
     assert_eq!(
         book_text("那一天正是９月的２２日。", "zh-CN"),
@@ -783,6 +940,40 @@ fn the_dutch_ssch_of_today_stays() {
     );
     assert_eq!(book_text("de bisschop", "nl-NL"), "de bisschop");
     assert_eq!(book_text("Intusschentijd", "nl-NL"), "Intussentijd");
+}
+
+#[test]
+fn a_dutch_compound_of_s_and_sch_keeps_its_sch() {
+    for text in [
+        "de basisschool, een huisschilder, het oorlogsschip",
+        "glasscherven, de rijksschool, een busschema",
+        "een lesschrift, het bosschage, de wetsschending, een visschotel",
+        "de ijsschep, oorlogsschepen, een misschot, de cactusschaal",
+        "flesscherven, een visschep, een visschelp, de asschep",
+    ] {
+        assert_eq!(book_text(text, "nl-NL"), text);
+    }
+    assert_eq!(
+        book_text(
+            "tusschenkomst, tusschendek, de visschers, visscherij en visschersboot",
+            "nl-NL"
+        ),
+        "tussenkomst, tussendek, de vissers, visserij en vissersboot"
+    );
+    assert_eq!(
+        book_text(
+            "wasschende, afwassching, wascht, flesschenrek, onuitwisschelijk, Asschepoester",
+            "nl-NL"
+        ),
+        "wassende, afwassing, wast, flessenrek, onuitwisselijk, Assepoester"
+    );
+    assert_eq!(
+        book_text(
+            "flesschehals, flesschenkelder, musschennest, visschertjes, visscherlui, visscherman, visschendooder",
+            "nl-NL"
+        ),
+        "flessehals, flessenkelder, mussennest, vissertjes, visserlui, visserman, vissendooder"
+    );
 }
 
 #[test]

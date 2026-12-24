@@ -176,6 +176,7 @@ pub type Added = (LibraryId, Vec<PathBuf>);
 
 pub struct Fake {
     pub libraries: Vec<LibraryInfo>,
+    pub deleted_libraries: Shared<LibraryId>,
     pub rows: Vec<BookRow>,
     pub details: Shared<BookDetail>,
     pub facets: Facets,
@@ -187,6 +188,11 @@ pub struct Fake {
     pub reader: Option<(ReaderBook, RenderChapter)>,
     pub book_matches: Vec<BookMatch>,
     pub failing_chapters: Vec<u32>,
+    pub chapter_failures: Arc<Mutex<HashMap<u32, u32>>>,
+    pub chapter_calls: Arc<Mutex<HashMap<u32, u32>>>,
+    pub book_context: Option<MatchContext>,
+    pub book_find_failures: Arc<Mutex<u32>>,
+    pub context_calls: Shared<usize>,
     pub failing_sample: bool,
     pub lookup: Option<Lookup>,
     pub stops: Arc<Mutex<usize>>,
@@ -196,6 +202,7 @@ pub struct Fake {
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
+    pub progress_set: Shared<(BookId, f32)>,
     pub dictionaries: Vec<DictionaryInfo>,
     pub script_fonts: Vec<ScriptFont>,
     pub series_page: SeriesPage,
@@ -236,6 +243,7 @@ pub struct Fake {
     pub listening: Arc<Mutex<Option<ListenState>>>,
     pub time_left_asked: Arc<Mutex<Vec<ReadingPosition>>>,
     pub listens: Shared<ListenRequest>,
+    pub listen_controls: Shared<ListenControl>,
     pub reader_settings: ReaderSettings,
     pub stored_reader: Arc<Mutex<Option<ReaderSettings>>>,
     pub new_highlights: Arc<Mutex<Vec<NewHighlight>>>,
@@ -305,9 +313,27 @@ pub struct Fake {
 }
 
 impl Fake {
+    fn chapter_fails_now(&self, index: u32) -> bool {
+        let mut failures = self.chapter_failures.lock().unwrap();
+        let left = failures.entry(index).or_default();
+        let fails = *left > 0;
+        *left = left.saturating_sub(1);
+        fails
+    }
+
+    fn book_find_answers(&self) -> ApiResult<()> {
+        let mut left = self.book_find_failures.lock().unwrap();
+        if *left == 0 {
+            return Ok(());
+        }
+        *left -= 1;
+        Err(ApiError::other("The other computer does not answer."))
+    }
+
     pub fn new(details: Vec<BookDetail>) -> Fake {
         Fake {
             libraries: vec![library("home", "Home library")],
+            deleted_libraries: Arc::default(),
             rows: details.iter().map(|d| d.row.clone()).collect(),
             details: Arc::new(Mutex::new(details)),
             facets: Facets::default(),
@@ -319,6 +345,11 @@ impl Fake {
             reader: None,
             book_matches: Vec::new(),
             failing_chapters: Vec::new(),
+            chapter_failures: Arc::default(),
+            chapter_calls: Arc::default(),
+            book_context: None,
+            book_find_failures: Arc::default(),
+            context_calls: Arc::default(),
             failing_sample: false,
             lookup: None,
             stops: Arc::new(Mutex::new(0)),
@@ -328,6 +359,7 @@ impl Fake {
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
+            progress_set: Arc::default(),
             dictionaries: vec![],
             script_fonts: vec![],
             series_page: SeriesPage::default(),
@@ -364,6 +396,7 @@ impl Fake {
             listening: Arc::default(),
             time_left_asked: Arc::new(Mutex::new(Vec::new())),
             listens: Arc::default(),
+            listen_controls: Arc::default(),
             reader_settings: ReaderSettings::default(),
             stored_reader: Arc::default(),
             new_highlights: Arc::new(Mutex::new(Vec::new())),
@@ -714,7 +747,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
-        Ok(self.libraries.clone())
+        let deleted = self.deleted_libraries.lock().unwrap();
+        let stays = |library: &&LibraryInfo| !deleted.contains(&library.id);
+        Ok(self.libraries.iter().filter(stays).cloned().collect())
     }
     fn create_library(&self, _: &str) -> ApiResult<LibraryInfo> {
         unsupported()
@@ -922,7 +957,8 @@ impl ryn_api::PartialBackend for Fake {
     fn set_review(&self, _: &LibraryId, _: BookId, _: Option<String>) -> ApiResult<()> {
         Ok(())
     }
-    fn record_progress(&self, _: &LibraryId, _: BookId, _: f32) -> ApiResult<()> {
+    fn record_progress(&self, _: &LibraryId, book: BookId, percent: f32) -> ApiResult<()> {
+        self.progress_set.lock().unwrap().push((book, percent));
         Ok(())
     }
     fn fetch_metadata(&self, _: &LibraryId, _: BookId) -> ApiResult<FetchReport> {
@@ -1066,7 +1102,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn reader_chapter(&self, _: &LibraryId, _: BookId, index: u32) -> ApiResult<RenderChapter> {
-        if self.failing_chapters.contains(&index) {
+        *self.chapter_calls.lock().unwrap().entry(index).or_default() += 1;
+        if self.failing_chapters.contains(&index) || self.chapter_fails_now(index) {
             return Err(ApiError::other("The chapter could not be read."));
         }
         let (_, chapter) = self
@@ -1082,10 +1119,25 @@ impl ryn_api::PartialBackend for Fake {
         Ok(chapter)
     }
     fn search_book(&self, _: &LibraryId, _: BookId, query: &str) -> ApiResult<BookSearch> {
+        self.book_find_answers()?;
         Ok(BookSearch {
             query: query.to_owned(),
             matches: self.book_matches.clone(),
         })
+    }
+    fn match_contexts(
+        &self,
+        _: &LibraryId,
+        _: BookId,
+        matches: &[BookMatch],
+    ) -> ApiResult<Vec<MatchContext>> {
+        self.context_calls.lock().unwrap().push(matches.len());
+        self.book_find_answers()?;
+        Ok(self
+            .book_context
+            .iter()
+            .flat_map(|context| vec![context.clone(); matches.len()])
+            .collect())
     }
     fn look_up(&self, _: &str, _: u32) -> ApiResult<Option<Lookup>> {
         Ok(self.lookup.clone())
@@ -1114,6 +1166,10 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn stop_speaking(&self) -> ApiResult<()> {
         *self.stops.lock().unwrap() += 1;
+        Ok(())
+    }
+    fn listen_control(&self, control: &ListenControl) -> ApiResult<()> {
+        self.listen_controls.lock().unwrap().push(control.clone());
         Ok(())
     }
     fn listen_state(&self) -> ApiResult<ListenState> {

@@ -125,6 +125,33 @@ impl LibraryWindow {
         cx.notify();
     }
 
+    pub(crate) fn close_books_of(
+        &mut self,
+        gone: impl Fn(&LibraryId) -> bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.book.opens.end_of_libraries(&gone);
+        let shows = |source: &Source| source.library().is_some_and(&gone);
+        let reader = self
+            .reader
+            .take_if(|reader| shows(&reader.read(cx).model.doc.source));
+        if let Some(reader) = &reader {
+            self.watches._reader_subscription = None;
+            reader.update(cx, |reader, cx| reader.close_without_library(cx));
+        }
+        let comic = self
+            .comic
+            .take_if(|comic| shows(&comic.read(cx).state.source));
+        if let Some(comic) = &comic {
+            self.watches._comic_subscription = None;
+            comic.update(cx, |comic, cx| comic.close_without_library(cx));
+        }
+        if reader.is_some() || comic.is_some() {
+            self.focus.focus_window = true;
+            self.show_waiting_undo(cx);
+        }
+    }
+
     pub(crate) fn show_comic(&mut self, comic: Entity<ComicView>, cx: &mut Context<Self>) {
         self.watches._comic_subscription =
             Some(cx.subscribe(&comic, |view, _, event, cx| match event {

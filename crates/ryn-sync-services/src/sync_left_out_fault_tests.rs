@@ -96,6 +96,7 @@ fn dune() -> Candidate {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     }
 }
 
@@ -122,6 +123,7 @@ fn a_book_whose_isbn_search_loses_the_connection_is_left_out_with_the_message_of
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     };
     let credentials = Credentials {
         token: "token".to_owned(),

@@ -614,7 +614,6 @@ fn a_loaded_book_fills_the_review_and_the_progress_fields() {
             flush: false,
             save: None,
             review: Some(ReviewField::Set("Old.".into())),
-            progress: "22".into(),
         }
     );
     let fields = book.apply_detail_fields(Some(library()), &detail, "Old.");
@@ -622,6 +621,10 @@ fn a_loaded_book_fills_the_review_and_the_progress_fields() {
     detail.review = Some("Newer.".into());
     let fields = book.apply_detail_fields(Some(library()), &detail, "Old.");
     assert_eq!(fields.review, Some(ReviewField::Sync("Newer.".into())));
+    let mut progress = |field| book.progress_field(Some(library()), &detail.row, field);
+    assert_eq!(progress("").as_deref(), Some("22"));
+    assert_eq!(progress("22").as_deref(), Some("22"));
+    assert_eq!(progress("4"), None);
 }
 
 #[test]

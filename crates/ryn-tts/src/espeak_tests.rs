@@ -116,11 +116,10 @@ fn the_version_line_of_espeak_ng_names_the_shipped_version() {
 }
 
 /// espeak-ng 1.51, the package of Ubuntu 24.04, writes other pinyin ("Øe1_" for "你好").
-#[test]
-fn espeak_ng_writes_pinyin_for_a_voice_that_learned_it() {
+fn shipped_pinyin() -> Option<Espeak> {
     let Some(espeak) = Espeak::pinyin("cmn", None) else {
         ryn_test_rules::skip("espeak-ng is not found: the test does not run");
-        return;
+        return None;
     };
     let out = Command::new(&espeak.program)
         .arg("--version")
@@ -132,10 +131,77 @@ fn espeak_ng_writes_pinyin_for_a_voice_that_learned_it() {
             "espeak-ng is not the version {SHIPPED} ({}): the test does not run",
             line.trim()
         ));
-        return;
+        return None;
     }
+    Some(espeak)
+}
+
+#[test]
+fn espeak_ng_writes_pinyin_for_a_voice_that_learned_it() {
+    let Some(espeak) = shipped_pinyin() else {
+        return;
+    };
     let symbols = espeak.phonemes("你好，世界。").expect("phonemes");
     assert_eq!(symbols, "ni2_hao3_，_shi4_jie4_。_");
+}
+
+#[test]
+fn a_chinese_word_keeps_the_syllables_that_espeak_ng_does_not_know() {
+    let Some(espeak) = shipped_pinyin() else {
+        return;
+    };
+    for (word, symbols) in [
+        ("兄弟", "xiong1_di4_"),
+        ("弟兄", "di4_xiong1_"),
+        ("英雄", "ying1_xiong2_"),
+        ("贫穷", "pin2_qiong2_"),
+        ("窘迫", "jiong3_po4_"),
+        ("这儿", "zhe4_Øer2_"),
+        ("花儿", "hua1_Øer2_"),
+        ("嬰兒", "ying1_Øer2_"),
+        ("他儿子", "ta1_Øer2_zi5_"),
+        ("“兄弟", "xiong1_di4_"),
+        ("看《熊猫》", "kan4_xiong2_mao1_"),
+        ("有点儿冷。", "you2_dian3_Øer2_leng3_。_"),
+    ] {
+        assert_eq!(espeak.phonemes(word).expect("phonemes"), symbols, "{word}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_english_codes_in_chinese_text_give_no_syllable() {
+    let dir = tempfile::tempdir().expect("dir");
+    let program = dir.path().join("espeak-ng");
+    ryn_test_rules::script::write(
+        &program,
+        "#!/bin/sh\n\
+         cat >/dev/null\n\
+         echo \"th'A55_| s.w'o55_| (en)h@22loU11(cmn)_| ni35X'Au214_|\"\n",
+    );
+    let espeak = Espeak {
+        program,
+        data: None,
+        voice: "cmn".to_owned(),
+        pinyin: true,
+    };
+    assert_eq!(
+        espeak.phonemes("他说hello你好").expect("phonemes"),
+        "ta1_shuo1_ni2_hao3_"
+    );
+}
+
+#[test]
+fn a_time_in_chinese_text_reaches_espeak_ng_with_dian() {
+    let phonemizer = crate::phonemes::Phonemizer::Espeak(Espeak {
+        program: PathBuf::from(PROGRAM),
+        data: None,
+        voice: "cmn".to_owned(),
+        pinyin: true,
+    });
+    assert_eq!(phonemizer.input("火车在3:15离开"), "火车在3点15离开");
+    assert_eq!(phonemizer.input("比例为1:200"), "比例为1:二百");
+    assert_eq!(phonemizer.input("比分是98:95"), "比分是98 95");
 }
 
 #[test]

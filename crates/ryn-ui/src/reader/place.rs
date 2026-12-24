@@ -193,7 +193,7 @@ impl ReaderView {
             return;
         };
         self.close_popovers(cx);
-        self.load_chapter(to.chapter, cx);
+        self.visit_chapter(to.chapter, cx);
         if self
             .model
             .begin_turn_with(to, direction, Instant::now(), moves_caret)
@@ -221,7 +221,7 @@ impl ReaderView {
         self.close_popovers(cx);
         self.tasks.settling = None;
         self.model.go_to(chapter, offset);
-        self.load_chapter(chapter, cx);
+        self.visit_chapter(chapter, cx);
         cx.notify();
     }
 
@@ -354,6 +354,17 @@ impl ReaderView {
     }
 
     pub fn close_book(&mut self, cx: &mut Context<Self>) {
+        let close = self.end_book(cx);
+        let close = pending_close(&self.backend, close, cx);
+        cx.emit(ReaderEvent::Closed(close));
+    }
+
+    pub(crate) fn close_without_library(&mut self, cx: &mut Context<Self>) {
+        let close = self.end_book(cx).without_place();
+        pending_close(&self.backend, close, cx);
+    }
+
+    fn end_book(&mut self, cx: &mut Context<Self>) -> BookClose {
         self.full_screen.close(cx);
         if self.model.listen.open {
             self.stop_listening(cx);
@@ -365,12 +376,11 @@ impl ReaderView {
         self.popovers.word_menu = None;
         self.popovers.selection_open = false;
         self.tasks.counting = None;
+        self.tasks.load_retry = None;
         self.tasks.settling = None;
         self.tasks.edge_timer = None;
         let typed = self.note_text(cx);
-        let close = self.model.begin_close(&typed);
-        let close = pending_close(&self.backend, close, cx);
-        cx.emit(ReaderEvent::Closed(close));
+        self.model.begin_close(&typed)
     }
 
     pub fn discard(&mut self, cx: &mut Context<Self>) {

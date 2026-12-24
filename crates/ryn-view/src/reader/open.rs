@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use ryn_api::{ApiResult, Backend, BookId, ComicBook, ReaderBook, ReaderSettings, RenderChapter};
+use ryn_api::{
+    ApiResult, Backend, BookId, ComicBook, LibraryId, ReaderBook, ReaderSettings, RenderChapter,
+};
 
 use crate::asks::Asks;
 use crate::book::BookTarget;
@@ -60,6 +62,13 @@ impl ReaderOpens {
         latest
     }
 
+    pub fn end_of_libraries(&mut self, gone: impl Fn(&LibraryId) -> bool) {
+        if matches!(&self.waiting, Some(Opening::Book(book)) if gone(&book.library)) {
+            self.waiting = None;
+            self.asks.end_all();
+        }
+    }
+
     pub fn waits_for(&self, target: &BookTarget) -> bool {
         matches!(&self.waiting, Some(Opening::Book(book)) if book == target)
     }
@@ -106,12 +115,7 @@ pub fn open_reader_with(
     target: &BookTarget,
     private: bool,
 ) -> ApiResult<(Opened, ReaderSettings)> {
-    let comic = backend
-        .book(&target.library, target.book)?
-        .row
-        .formats
-        .iter()
-        .any(|f| f.is_comic());
+    let comic = backend.book(&target.library, target.book)?.is_comic();
     let opened = if comic {
         Opened::Comic(if private {
             backend.open_comic_privately(&target.library, target.book)?

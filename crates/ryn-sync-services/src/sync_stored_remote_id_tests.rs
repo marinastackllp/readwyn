@@ -121,6 +121,7 @@ fn candidate(remote_id: Option<&str>, isbn: Option<&str>) -> Candidate {
         base: None,
         progress_sent: None,
         status_stays: false,
+        last_read_has_no_day: false,
     }
 }
 

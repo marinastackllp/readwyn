@@ -283,6 +283,7 @@ fn an_export_gives_the_page_that_the_reader_kept_for_a_highlight() {
         })
         .collect();
     let starts = PageStarts {
+        paths: reader.chapters,
         lengths: reader.chapter_lengths,
         chapters,
     };

@@ -288,15 +288,7 @@ fn a_newer_goodreads_change_is_pulled() {
         Method::Get,
         &format!("{GR}/review/list/4242.xml"),
         Response::ok(review_list(&[
-            review(
-                501,
-                234225,
-                "9780441013593",
-                &["read", "favorites", "owned"],
-                5,
-                "A classic.",
-                "Mon Jan 01 10:00:00 +0000 2024",
-            ),
+            as_in_library(&env, &lib, BookId(1), 501, 234225, "9780441013593"),
             review(
                 507,
                 50202953,

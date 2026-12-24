@@ -33,8 +33,8 @@ pub fn last_finished_read(state: &ReadingState) -> Option<&ReadRecord> {
         .reads
         .iter()
         .filter(|r| r.outcome == ReadOutcome::Finished && r.finished.is_none())
+        .filter(|r| dated.is_none_or(|dated| r.number > dated.number || r.started > dated.finished))
         .max_by_key(|r| r.number)
-        .filter(|r| dated.is_none_or(|dated| r.number > dated.number))
         .or(dated)
 }
 

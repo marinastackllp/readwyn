@@ -3,7 +3,6 @@ use std::sync::Arc;
 use ryn_api::{LibraryId, ReaderBook, ReaderSettings};
 
 use super::*;
-use crate::asks::Asks;
 use crate::reader::layout::{ChapterLayout, Page, PlacedImage, Rect};
 use crate::reader::model::SpreadRef;
 
@@ -296,7 +295,7 @@ fn the_context_of_a_chunk_is_asked_for_once() {
     model.start_find(None, true);
     let matches: Vec<BookMatch> = (0..40).map(|i| hit(0, i)).collect();
     model.find.as_mut().unwrap().matches = matches.clone();
-    model.finds_asked = Asks::at(7);
+    model.find.as_mut().unwrap().matches_serial = 7;
     let wanted = model.want_contexts(30..36);
     assert_eq!(wanted.len(), 2);
     assert_eq!(wanted[0].rows, 0..32);
@@ -310,7 +309,7 @@ fn the_context_of_a_chunk_is_asked_for_once() {
 fn the_context_of_an_older_search_is_dropped() {
     let mut model = model();
     model.start_find(None, true);
-    model.finds_asked = Asks::at(3);
+    model.find.as_mut().unwrap().matches_serial = 3;
     model.apply_contexts(0..1, vec![context("old")], 2);
     assert!(model.find.as_ref().unwrap().contexts.is_empty());
     model.apply_contexts(4..6, vec![context("a"), context("b")], 3);
@@ -638,4 +637,97 @@ fn a_text_ends_a_sentence_with_its_stop_before_its_closing_marks() {
     ] {
         assert!(!ends(text), "{text}");
     }
+}
+
+#[test]
+fn the_context_of_the_matches_before_a_new_search_does_not_show_on_its_matches() {
+    let mut model = model();
+    model.start_find(None, true);
+    let first = request_of(model.begin_find("a", (0, 0))).serial;
+    let old: Vec<BookMatch> = (0..40).map(|i| hit(0, i)).collect();
+    model.apply_find(reply(old, Some(35), vec![]), first);
+    let second = request_of(model.begin_find("ab", (0, 0))).serial;
+    let late = model.want_contexts(0..1).remove(0);
+    let new: Vec<BookMatch> = (0..40).map(|i| hit(1, i)).collect();
+    model.apply_find(reply(new, Some(3), vec!["new"; 32]), second);
+    model.apply_contexts(late.rows, vec![context("old"); 32], late.serial);
+    assert_eq!(model.find.as_ref().unwrap().contexts[&3].text, "new");
+}
+
+#[test]
+fn the_list_of_the_search_before_gets_its_context_while_a_new_search_runs() {
+    let mut model = model();
+    model.start_find(None, true);
+    let first = request_of(model.begin_find("a", (0, 0))).serial;
+    let matches: Vec<BookMatch> = (0..40).map(|i| hit(0, i)).collect();
+    model.apply_find(reply(matches, Some(35), vec![]), first);
+    let asked = model.want_contexts(0..1).remove(0);
+    model.begin_find("ab", (0, 0));
+    model.apply_contexts(asked.rows, vec![context("a"); 32], asked.serial);
+    assert_eq!(model.find.as_ref().unwrap().contexts[&3].text, "a");
+}
+
+fn typed(model: &mut ReaderModel, text: &str) -> u64 {
+    assert!(model.find_changed());
+    request_of(model.begin_find(text, (0, 0))).serial
+}
+
+#[test]
+fn an_answer_after_the_user_closed_the_list_stays_on_the_page() {
+    let closes: [fn(&mut ReaderModel); 2] = [
+        |model| assert!(model.escape_find()),
+        |model| model.find.as_mut().unwrap().list_open = false,
+    ];
+    for close in closes {
+        let mut model = model();
+        model.open_find();
+        let first = typed(&mut model, "tid");
+        model.apply_find(reply(vec![hit(1, 24)], Some(0), vec!["tid"]), first);
+        let serial = typed(&mut model, "tide");
+        close(&mut model);
+        let applied = model.apply_find(reply(vec![hit(1, 24)], Some(0), vec!["tide"]), serial);
+        assert_eq!(applied.show, None);
+        let find = model.find.as_ref().unwrap();
+        assert!(!find.shown);
+        assert!(!find.list_open);
+        assert_eq!(find.matches.len(), 1);
+    }
+}
+
+#[test]
+fn the_find_key_during_the_first_search_keeps_the_list_and_the_page() {
+    let mut model = model();
+    model.open_find();
+    let serial = typed(&mut model, "tide");
+    assert!(!model.open_find());
+    let applied = model.apply_find(reply(vec![hit(1, 24)], Some(0), vec!["tide"]), serial);
+    assert_eq!(applied.show, None);
+    assert!(model.find.as_ref().unwrap().list_open);
+}
+
+fn found_then_typed(model: &mut ReaderModel) -> u64 {
+    model.open_find();
+    let first = typed(model, "tid");
+    let matches = vec![hit(0, 4), hit(1, 9)];
+    model.apply_find(reply(matches, Some(0), vec!["tid", "tid"]), first);
+    typed(model, "tide")
+}
+
+#[test]
+fn a_match_that_the_user_chose_stays_when_the_answer_of_a_newer_letter_comes() {
+    let mut model = model();
+    let serial = found_then_typed(&mut model);
+    assert_eq!(model.show_match(1), Some((1, 9)));
+    let applied = model.apply_find(reply(vec![hit(0, 4)], Some(0), vec!["tide"]), serial);
+    assert_eq!(applied.show, None);
+}
+
+#[test]
+fn return_before_the_answer_of_the_last_letter_shows_its_match() {
+    let mut model = model();
+    let serial = found_then_typed(&mut model);
+    let next = model.step_match(true).unwrap();
+    model.show_match(next);
+    let applied = model.apply_find(reply(vec![hit(1, 24)], Some(0), vec!["tide"]), serial);
+    assert_eq!(applied.show, Some((1, 24)));
 }

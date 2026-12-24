@@ -1,5 +1,5 @@
 use ryn_text::text;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -8,7 +8,7 @@ use ryn_api::{
     ApiError, ApiResult, BookId, ErrorKind, ReadOutcome, ReadingStatus, ServiceBookState,
     ServiceChange, ServiceChangeLeftOut, ServiceDirection, ServiceField, ServiceLeftOut,
     ServiceLeftReason, ServiceProgressNote, ServiceProgressSent, ServiceStateChange,
-    ServiceSyncPreview, ServiceSyncReport, Timestamp,
+    ServiceSyncPreview, ServiceSyncReport, Timestamp, same_shelf,
 };
 use ryn_store::{Event, ReadingState, ServiceBase, Store};
 use ryn_sync::{
@@ -206,6 +206,7 @@ pub(crate) struct Candidate {
     pub base: Option<ServiceBase>,
     pub progress_sent: Option<ServiceProgressSent>,
     pub status_stays: bool,
+    pub last_read_has_no_day: bool,
 }
 
 impl Candidate {
@@ -218,6 +219,10 @@ impl Candidate {
         self.status_stays = self.local.status.is_some_and(|s| !copy.takes_status(s));
         self
     }
+}
+
+fn last_read_has_no_day(state: &ReadingState) -> bool {
+    reading::last_finished_read(state).is_some_and(|r| r.finished.is_none())
 }
 
 pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<Vec<Candidate>> {
@@ -248,6 +253,7 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
                 .service_progress_sent(book, service.id())
                 .map_err(store_error)?,
             status_stays: false,
+            last_read_has_no_day: last_read_has_no_day(&state),
         });
     }
     Ok(out)
@@ -257,6 +263,8 @@ pub(crate) fn candidates(store: &Store, service: &dyn SyncService) -> ApiResult<
 pub(crate) enum ReviewOnService {
     None,
     At(Timestamp),
+    /// The time is of the whole entry: it dates the review only if no date is stored.
+    Unchanged(Timestamp),
     Sent,
 }
 
@@ -289,7 +297,11 @@ pub(crate) fn base_of_changed_book(
     state: &ReadingState,
     zone: &dyn Zone,
 ) -> ServiceBookState {
-    let now = service_state(state, zone).shown();
+    let mut now = service_state(state, zone).shown();
+    // `plan_books` hid the day of an earlier read: that day is no change of the user.
+    if compared.local.read_at.is_none() && last_read_has_no_day(state) {
+        now.read_at = None;
+    }
     let newer = state.changed_at >= compared.remote_updated;
     let mut base = compared.on_service.clone();
     for field in &compared.to_library {
@@ -418,6 +430,23 @@ fn syncing_books(
     first.values().map(|(c, _, _)| c.book).collect()
 }
 
+/// By the name in the library. A push with that name would make a second shelf on the service.
+fn shelf_spellings(remote: &[RemoteBook]) -> HashMap<String, &str> {
+    let there: BTreeSet<&str> = remote
+        .iter()
+        .flat_map(|r| r.state.shelves.iter().map(String::as_str))
+        .collect();
+    let mut spellings = HashMap::new();
+    for name in there.iter().filter(|name| !name.is_ascii()) {
+        if let Ok(here) = reading::check_shelf_name(name)
+            && !there.contains(here.as_str())
+        {
+            spellings.entry(here).or_insert(*name);
+        }
+    }
+    spellings
+}
+
 pub(crate) fn plan_books<'a>(
     service: &dyn SyncService,
     credentials: &Credentials,
@@ -434,8 +463,14 @@ pub(crate) fn plan_books<'a>(
         .collect();
     let mut found = Vec::new();
     let mut shelf_works = ShelfWorks::new(remote);
+    let spellings = shelf_spellings(remote);
     let mut stopped: Option<String> = None;
-    for candidate in candidates {
+    for mut candidate in candidates {
+        for shelf in &mut candidate.local.shelves {
+            if let Some(there) = spellings.get(shelf.as_str()) {
+                *shelf = (*there).to_owned();
+            }
+        }
         let mut remote_id = candidate.remote_id.clone();
         let mut new_identifier = false;
         if remote_id.is_none()
@@ -478,7 +513,7 @@ pub(crate) fn plan_books<'a>(
     }
     let syncing = syncing_books(&found, &by_id);
     let mut planned = Vec::new();
-    for (candidate, id, new_identifier) in found {
+    for (mut candidate, id, new_identifier) in found {
         if !syncing.contains(&candidate.book) {
             if has_reading_data(&candidate.local) {
                 left_out.push(ServiceLeftOut {
@@ -490,6 +525,14 @@ pub(crate) fn plan_books<'a>(
             continue;
         }
         let remote_book = by_id.get(id.as_str()).copied();
+        // The day of an earlier read is no new date read for a service without one.
+        if candidate.last_read_has_no_day
+            && candidate.base.as_ref().is_some_and(|b| {
+                b.state.read_at.is_none() || remote_book.is_some_and(|r| r.state.read_at.is_none())
+            })
+        {
+            candidate.local.read_at = None;
+        }
         let removed = remote_book.is_none()
             && !new_identifier
             && candidate
@@ -719,6 +762,16 @@ pub(crate) fn accepted(
     (accepted, changed)
 }
 
+fn review_is_of_last_sync(p: &Planned) -> bool {
+    let (Some(base), Some(remote)) = (&p.candidate.base, p.remote_book) else {
+        return false;
+    };
+    let there = remote.state.shown();
+    [ServiceField::Review, ServiceField::Spoilers]
+        .iter()
+        .all(|f| base.state.same_on_service(&there, f, remote.review_cut))
+}
+
 pub(crate) fn exchange(
     service: &Arc<dyn SyncService>,
     credentials: &Credentials,
@@ -793,6 +846,7 @@ pub(crate) fn exchange(
         let mut failed = false;
         let remote_review = remote_book.filter(|r| r.state.review.is_some());
         let mut review = match remote_review.and_then(|r| r.updated_at) {
+            Some(at) if review_is_of_last_sync(&p) => ReviewOnService::Unchanged(at),
             Some(at) => ReviewOnService::At(at),
             None => ReviewOnService::None,
         };
@@ -1013,6 +1067,31 @@ pub(crate) fn progress_to_send(
     Ok((base, remote_id, percent))
 }
 
+/// The date read of the service can be of a read before the open one. The time of the last change
+/// ends only an open read: the next sync would send it to the service as the date read.
+fn pulled_end(
+    state: &ReadingState,
+    local: &BookState,
+    pulled: &BookState,
+    remote_updated: Option<Timestamp>,
+    zone: &dyn Zone,
+) -> Option<Timestamp> {
+    let open = reading::current_read(state).filter(|r| r.outcome == ReadOutcome::InProgress);
+    let start = open.and_then(|r| r.started);
+    let start_day = start.map(|at| service_day(zone, at));
+    let change =
+        remote_updated.filter(|at| Some(*at) >= start && Some(service_day(zone, *at)) >= start_day);
+    if pulled.status != Some(ReadingStatus::Read) {
+        // The service has no date for an abandoned read.
+        return change;
+    }
+    let date_read = pulled.shown().read_at?;
+    if Some(date_read) > local.read_at && Some(date_read) >= start_day {
+        return pulled.read_at;
+    }
+    change.filter(|_| open.is_some())
+}
+
 pub(crate) fn pull_events(
     book: BookId,
     state: &ReadingState,
@@ -1024,14 +1103,9 @@ pub(crate) fn pull_events(
     let local = service_state(state, zone);
     let mut events = Vec::new();
     let at = remote_updated.unwrap_or(now);
+    let mut finished = None;
     if pulled.status != local.status {
-        // The time of the last change is no date read: the next sync would send it to the service
-        // as one.
-        // The service has no date for an abandoned read: it ends with the change.
-        let finished = match pulled.status {
-            Some(ReadingStatus::Read) => pulled.read_at,
-            _ => remote_updated,
-        };
+        finished = pulled_end(state, &local, pulled, remote_updated, zone);
         let status_at = match pulled.status {
             Some(ReadingStatus::CurrentlyReading) => pulled.started_at,
             _ => finished,
@@ -1047,21 +1121,38 @@ pub(crate) fn pull_events(
             pulled.rating,
             at,
         )?);
-    } else if pulled.status == Some(ReadingStatus::Read)
-        && pulled.read_at.is_some()
-        && pulled.read_at.map(Timestamp::date_string) != local.read_at.map(Timestamp::date_string)
+    }
+    let date_read = pulled.shown().read_at;
+    if pulled.status == Some(ReadingStatus::Read)
+        && pulled.status == local.status
+        && date_read.is_none()
+        && let Some(read) = reading::last_finished_read(state).filter(|r| r.finished.is_some())
+    {
+        events.push(Event::ReadSet {
+            book,
+            read: read.number,
+            started: read.started,
+            finished: None,
+            outcome: read.outcome,
+            rating: read.rating,
+        });
+    }
+    if pulled.status == Some(ReadingStatus::Read)
+        && date_read.is_some()
+        && date_read != local.read_at
+        && finished != pulled.read_at
     {
         // A last read without a day takes only a day after the date read here: else the old date
         // stays the date read here, and the next sync sends it back.
-        let read = reading::last_finished_read(state)
+        let after = reading::with_reads(state, &events);
+        let read = reading::last_finished_read(&after)
             .filter(|read| {
                 let start = read.started.map(|at| service_day(zone, at));
-                read.finished.is_some()
-                    || (pulled.read_at > local.read_at && pulled.read_at >= start)
+                read.finished.is_none() && date_read > local.read_at && date_read >= start
             })
             .or_else(|| reading::last_dated_read(state))
             .map(|read| (read.number, read.started, read.rating))
-            .or_else(|| reading::next_read_number(state).map(|n| (n, None, state.rating)));
+            .or_else(|| reading::next_read_number(&after).map(|n| (n, None, pulled.rating)));
         if let Some((read, started, rating)) = read {
             events.push(Event::ReadSet {
                 book,
@@ -1074,7 +1165,6 @@ pub(crate) fn pull_events(
         }
     }
     let on: HashSet<&str> = state.shelves.iter().map(String::as_str).collect();
-    let pulled_shelves: HashSet<&str> = pulled.shelves.iter().map(String::as_str).collect();
     let mut change = |shelf: &str, put_on: bool| {
         if let Ok(shelf) = reading::check_shelf_name(shelf) {
             let has = on.contains(shelf.as_str());
@@ -1085,7 +1175,7 @@ pub(crate) fn pull_events(
         change(shelf, true);
     }
     for shelf in &local.shelves {
-        if !pulled_shelves.contains(shelf.as_str()) {
+        if !pulled.shelves.iter().any(|s| same_shelf(s, shelf)) {
             change(shelf, false);
         }
     }
@@ -1119,6 +1209,7 @@ pub(crate) fn review_date_event(
     let updated = match review {
         ReviewOnService::None => None,
         ReviewOnService::At(at) => Some(at),
+        ReviewOnService::Unchanged(at) => stored.or(Some(at)),
         ReviewOnService::Sent => Some(now),
     };
     (updated != stored).then(|| Event::ServiceReviewUpdated {

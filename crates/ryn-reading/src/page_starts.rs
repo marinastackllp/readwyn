@@ -24,11 +24,11 @@ pub fn read(path: &Path) -> Option<PageStarts> {
 }
 
 pub fn write(path: &Path, starts: &PageStarts) -> ApiResult<()> {
-    if !starts.is_valid() {
+    let json = serde_json::to_vec(starts).map_err(|e| ApiError::other(e.to_string()))?;
+    if !starts.is_valid() || json.len() as u64 > MAX_FILE_BYTES {
         // Not UI text: an error for developers.
         return Err(ApiError::invalid("the page starts do not fit their limits"));
     }
-    let json = serde_json::to_vec(starts).map_err(|e| ApiError::other(e.to_string()))?;
     ryn_host::config::write_cache_if_changed(path, &json).map(|_| ())
 }
 

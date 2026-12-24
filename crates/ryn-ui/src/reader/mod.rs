@@ -275,6 +275,7 @@ pub enum ReaderEvent {
 }
 
 const COUNT_PAUSE: Duration = Duration::from_millis(4);
+const LOAD_RETRY: Duration = Duration::from_secs(5);
 const COLUMN_REST: Duration = Duration::from_millis(400);
 /// Enough for a view and the views next to it.
 const COLUMN_IMAGES: usize = 24;
@@ -514,6 +515,7 @@ impl ReaderView {
             },
             tasks: ReaderTasks {
                 counting: None,
+                load_retry: None,
                 settling: None,
                 edge_timer: None,
                 sheet_task: None,
@@ -579,13 +581,17 @@ impl ReaderView {
         self.call_result(cx, work, move |view, result, cx| match result {
             Ok(value) => done(view, value, cx),
             Err(error) => {
-                view.model
-                    .doc
-                    .notices
-                    .show(ryn_view::reader::source::Notice::failure(error.message));
+                view.show_failure(error);
                 true
             }
         });
+    }
+
+    fn show_failure(&mut self, error: ryn_api::ApiError) {
+        self.model
+            .doc
+            .notices
+            .show(ryn_view::reader::source::Notice::failure(error.message));
     }
 
     fn call_result<T: Send + 'static>(
@@ -872,6 +878,9 @@ impl ReaderView {
         let geometry = self.area_geometry(window);
         self.model.pages.geometry = Some(geometry);
         self.load_chapter(self.model.place.spread.chapter, cx);
+        if let Some(turn) = self.model.place.turn {
+            self.load_chapter(turn.to.chapter, cx);
+        }
         if geometry.scroll {
             for chapter in self.model.column_loads() {
                 self.load_chapter(chapter, cx);

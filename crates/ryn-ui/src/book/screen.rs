@@ -1436,7 +1436,10 @@ impl LibraryWindow {
         let book = detail.row.id;
         let field = self.inputs.review.read(cx).text();
         let library = self.library();
-        let fields = self.state.book.apply_detail_fields(library, detail, &field);
+        let fields = self
+            .state
+            .book
+            .apply_detail_fields(library.clone(), detail, &field);
         if fields.flush {
             self.book.review_timer = Task::ready(());
         }
@@ -1449,10 +1452,7 @@ impl LibraryWindow {
                 ReviewField::Set(text) => input.set_text(&text, cx),
             });
         }
-        self.inputs.progress.update(cx, |input, cx| {
-            input.set_a11y_label(text!("book-progress-spoken"));
-            input.sync_text(&fields.progress, cx)
-        });
+        self.fill_progress(library, &detail.row, cx);
         self.load_device_files(book, cx);
         self.load_page_starts(book, cx);
         self.load_audiobook(book, cx);

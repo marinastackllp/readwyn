@@ -144,9 +144,15 @@ impl Phonemizer {
         }
     }
 
-    /// `piper-plus-g2p` reads no digits. espeak-ng reads the numbers itself.
+    /// `piper-plus-g2p` reads no digits. espeak-ng reads the numbers itself, but not all in Chinese.
     pub fn input(&self, text: &str) -> String {
-        let text = normalize(text);
+        let text = match self {
+            // Before `normalize`, which takes the colon out of "3:15".
+            Phonemizer::Espeak(espeak) if espeak.is_pinyin() => {
+                normalize(&crate::pinyin::numbers(text))
+            }
+            _ => normalize(text),
+        };
         match self {
             Phonemizer::Plus(_, tag) => crate::numbers::spell(&text, tag),
             Phonemizer::Misaki(_) => straight_apostrophes(&text),
@@ -704,8 +710,6 @@ fn replace(
 /// St."), which espeak-ng reads as "saint". Between two names ("Augustine St. Clare") it stays.
 /// misaki drops "œ" and "æ".
 fn english(text: &str) -> String {
-    // Not UI text: the letters of a ligature of English, which the voice reads.
-    const LIGATURES: [(char, &str); 4] = [('œ', "oe"), ('Œ', "Oe"), ('æ', "ae"), ('Æ', "Ae")];
     // Not UI text: English words that start a sentence and are no name of a saint.
     const STARTERS: [&str; 48] = [
         "A", "After", "All", "An", "And", "As", "At", "But", "By", "For", "From", "He", "Her",
@@ -713,10 +717,7 @@ fn english(text: &str) -> String {
         "That", "The", "Their", "Then", "There", "These", "They", "This", "Those", "To", "We",
         "What", "When", "Where", "While", "Who", "Why", "With", "Yes", "You", "Your",
     ];
-    let text = LIGATURES
-        .iter()
-        .fold(text.to_owned(), |text, (from, to)| text.replace(*from, to));
-    let chars: Vec<char> = text.chars().collect();
+    let chars = english_ligatures(text);
     let words = word_ranges(&chars);
     let mut changes = Vec::new();
     for (k, word) in words.iter().enumerate() {
@@ -756,6 +757,94 @@ fn english(text: &str) -> String {
     replace(&chars, &words, &changes)
 }
 
+fn english_ligatures(text: &str) -> Vec<char> {
+    let source: Vec<char> = text.chars().collect();
+    let capital = |i: Option<usize>| {
+        i.and_then(|i| source.get(i))
+            .is_some_and(|c| c.is_uppercase())
+    };
+    let mut out = Vec::with_capacity(source.len());
+    for (i, &c) in source.iter().enumerate() {
+        let first = match c {
+            'æ' => 'a',
+            'œ' => 'o',
+            'Æ' => 'A',
+            'Œ' => 'O',
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        let in_capitals = c.is_uppercase() && (capital(i.checked_sub(1)) || capital(Some(i + 1)));
+        out.extend([first, if in_capitals { 'E' } else { 'e' }]);
+    }
+    out
+}
+
+fn is_after_initial(chars: &[char], words: &[std::ops::Range<usize>], k: usize) -> bool {
+    let Some(j) = k.checked_sub(1) else {
+        return false;
+    };
+    let gap = &chars[words[j].end..words[k].start];
+    if !matches!(chars[words[j].clone()], [c] if c.is_uppercase())
+        || !matches!(gap, ['.'] | ['.', ' ' | '-'])
+    {
+        return false;
+    }
+    // The numeral of "Charles X. M. de Villèle" ends its sentence.
+    let numeral = matches!(chars[words[j].start], 'I' | 'V' | 'X')
+        && j.checked_sub(1).is_some_and(|name| {
+            let word = &chars[words[name].clone()];
+            word.len() >= 2
+                && word[0].is_uppercase()
+                && chars[words[name].end..words[j].start] == [' ']
+        });
+    !numeral
+}
+
+fn is_name_initial(chars: &[char], words: &[std::ops::Range<usize>], k: usize) -> bool {
+    // After any other word, "S." or "D." can be a title: "el Virrey D. Francisco".
+    // Not UI text: given names of English.
+    const GIVEN: &[&str] = &[
+        "Arthur", "Benjamin", "Charles", "Daniel", "David", "Dwight", "Edward", "Frank",
+        "Franklin", "George", "Harry", "Henry", "Hunter", "James", "John", "Joseph", "Mary",
+        "Michael", "Pearl", "Peter", "Philip", "Richard", "Robert", "Samuel", "Theodore", "Thomas",
+        "Ulysses", "Walter", "William",
+    ];
+    let before_initial = words.get(k + 1).is_some_and(|next| {
+        next.len() == 1
+            && chars[next.start].is_uppercase()
+            && chars.get(next.end) == Some(&'.')
+            && chars[words[k].end..next.start] == ['.', ' ']
+    });
+    let after_given_name = k.checked_sub(1).is_some_and(|j| {
+        chars[words[j].end..words[k].start] == [' ']
+            && GIVEN
+                .iter()
+                .any(|name| name.chars().eq(chars[words[j].clone()].iter().copied()))
+    });
+    is_after_initial(chars, words, k) || before_initial || after_given_name
+}
+
+fn ends_sentence(
+    chars: &[char],
+    words: &[std::ops::Range<usize>],
+    k: usize,
+    first_words: &[&str],
+) -> bool {
+    let word = |at: usize| -> String {
+        chars[words[at].clone()]
+            .iter()
+            .collect::<String>()
+            .to_lowercase()
+    };
+    let before = k.checked_sub(1).is_some_and(|j| {
+        chars[words[j].end..words[k].start] == [' ']
+            && matches!(word(j).as_str(), "vitamina" | "vitaminas" | "letra")
+    });
+    before || (k + 1 < words.len() && first_words.contains(&word(k + 1).as_str()))
+}
+
 /// espeak-ng reads "MM." as millimetres and "M." in capitals as the letter.
 fn french(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -771,7 +860,9 @@ fn french(text: &str) -> String {
         let dot = chars.get(word.end) == Some(&'.');
         // Not UI text: the words that the voice speaks for abbreviations of French.
         let spoken = match &chars[word.clone()] {
-            ['M'] if dot && before_word(1) => Some(("monsieur", 1)),
+            ['M'] if dot && before_word(1) && !is_after_initial(&chars, &words, k) => {
+                Some(("monsieur", 1))
+            }
             ['M', 'M'] if dot && before_word(1) => Some(("messieurs", 1)),
             ['M', 'm', 'e'] if before_word(0) => Some(("madame", 0)),
             ['M', 'l', 'l', 'e'] if before_word(0) => Some(("mademoiselle", 0)),
@@ -814,6 +905,11 @@ fn portuguese(text: &str) -> String {
         ("daquelles", "daqueles"),
         ("daquellas", "daquelas"),
     ];
+    // Not UI text: frequent first words of a sentence of Portuguese.
+    const FIRST_WORDS: &[&str] = &[
+        "o", "a", "os", "as", "um", "uma", "em", "é", "no", "na", "nos", "nas", "ao", "se", "não",
+        "por", "para", "mas", "com", "ele", "ela", "este", "esta", "isso", "quando", "também",
+    ];
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
     let mut changed: Vec<(usize, String, usize)> = Vec::new();
@@ -822,6 +918,12 @@ fn portuguese(text: &str) -> String {
         rest == s
     };
     let name_at = |at: usize| chars.get(at).is_some_and(|c| c.is_uppercase());
+    let name = |at: usize| -> String {
+        chars[at..]
+            .iter()
+            .take_while(|c| c.is_alphabetic())
+            .collect()
+    };
     let feminine = |k: usize| {
         k.checked_sub(1).is_some_and(|j| {
             let article: String = chars[words[j].clone()]
@@ -837,19 +939,26 @@ fn portuguese(text: &str) -> String {
     for (k, word) in words.iter().enumerate() {
         let letters: String = chars[word.clone()].iter().collect();
         let lower = letters.to_lowercase();
+        let letter = matches!(letters.as_str(), "S" | "D")
+            && (is_name_initial(&chars, &words, k)
+                || ends_sentence(&chars, &words, k, FIRST_WORDS));
         // Not UI text: the words that the voice speaks for the abbreviations.
         let abbreviation = match (letters.as_str(), lower.as_str()) {
-            // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira".
-            ("S", _) if after(word.end, ". ") && name_at(word.end + 2) && feminine(k) => {
+            _ if letter => None,
+            // "São" takes no feminine article: "a S. Joanneira" is "a Senhora Joanneira". The "a" of
+            // "vou a S. Paulo" is a preposition.
+            ("S", _)
+                if after(word.end, ". ")
+                    && name_at(word.end + 2)
+                    && feminine(k)
+                    && female_name(&name(word.end + 2)) =>
+            {
                 Some(("Senhora", 1))
             }
             ("S", _) if after(word.end, ". ") && name_at(word.end + 2) => Some(("São", 1)),
             ("D", _) if after(word.end, ". ") && name_at(word.end + 2) => {
-                let name: String = chars[word.end + 2..]
-                    .iter()
-                    .take_while(|c| c.is_alphabetic())
-                    .collect();
-                Some((if female_name(&name) { "Dona" } else { "Dom" }, 1))
+                let female = female_name(&name(word.end + 2));
+                Some((if female { "Dona" } else { "Dom" }, 1))
             }
             (_, "sr" | "snr") if after(word.end, ".a ") || after(word.end, ".ª ") => {
                 Some(("senhora", 2))
@@ -978,6 +1087,20 @@ fn russian(text: &str) -> String {
         ('ѳ', 'ф'),
         ('Ѳ', 'Ф'),
     ];
+    // Not UI text: names and words that end in "-аго" and "-яго" of today.
+    const TODAY: [&str; 11] = [
+        "Чикаго",
+        "Тобаго",
+        "Сантьяго",
+        "Сантяго",
+        "Картаго",
+        "Живаго",
+        "Мертваго",
+        "Бураго",
+        "Веселаго",
+        "Дубяго",
+        "люмбаго",
+    ];
     let text: String = text
         .chars()
         .map(|c| {
@@ -997,11 +1120,11 @@ fn russian(text: &str) -> String {
             letters.pop();
         }
         let n = letters.len();
-        // Not UI text: names that end in "-аго" and "-яго" of today.
-        let name = ["Чикаго", "Тобаго", "Сантьяго"]
-            .iter()
-            .any(|w| w.chars().eq(letters.iter().copied()));
-        if n >= 6 && !name && letters[n - 2..] == ['г', 'о'] && matches!(letters[n - 3], 'а' | 'я')
+        let of_today = TODAY.iter().any(|w| w.chars().eq(letters.iter().copied()));
+        if n >= 6
+            && !of_today
+            && letters[n - 2..] == ['г', 'о']
+            && matches!(letters[n - 3], 'а' | 'я')
         {
             let soft =
                 matches!(letters[n - 3], 'я') || matches!(letters[n - 4], 'ж' | 'ш' | 'щ' | 'ч');
@@ -1135,7 +1258,6 @@ fn dutch(text: &str) -> String {
         "zyt",
         "rytuig",
         "cyfer",
-        "styl",
         "vyf",
         "dikwyls",
         "maatschappy",
@@ -1148,7 +1270,19 @@ fn dutch(text: &str) -> String {
     for (k, word) in words.iter().enumerate() {
         let letters: String = chars[word.clone()].iter().collect();
         let lower = letters.to_lowercase();
-        let old = OLD.contains(&lower.as_str())
+        let foreign_by = lower == "by"
+            && k.checked_sub(1).is_some_and(|j| {
+                let before: String = chars[words[j].clone()].iter().collect();
+                chars[words[j].end..word.start] == ['-']
+                    && matches!(before.to_lowercase().as_str(), "stand" | "drive" | "fly")
+            });
+        let styl = lower.split_once("styl").is_some_and(|(first, rest)| {
+            // Not UI text: "stylen" and "restylen" are verbs of today, "bouwstylen" is an old plural.
+            !rest.starts_with(['a', 'e', 'i', 'o', 'u', 'y'])
+                || (rest == "en" && matches!(first, "bouw" | "deur" | "kunst" | "levens"))
+        });
+        let old = (OLD.contains(&lower.as_str()) && !foreign_by)
+            || styl
             || ["lyk", "lyke", "lyken", "lykheid", "ery", "eryen"]
                 .iter()
                 .any(|end| lower.len() > end.len() + 2 && lower.ends_with(end))
@@ -1222,10 +1356,7 @@ fn dutch_sch(text: &str) -> String {
                 .take_while(|c| c.is_alphabetic())
                 .collect::<String>()
                 .to_lowercase();
-            // "ssch" is old in any place, but not in "mis-schien" and "bis-schop".
-            let old = (matches!(chars[i - 1], 's' | 'S')
-                && !rest.starts_with("ien")
-                && !rest.starts_with("op"))
+            let old = old_ssch(&chars[..i], &rest)
                 || rest.is_empty()
                 || matches!(rest.as_str(), "e" | "en" | "er" | "es" | "ers" | "ere")
                 || rest
@@ -1242,6 +1373,38 @@ fn dutch_sch(text: &str) -> String {
         i += 1;
     }
     out
+}
+
+fn old_ssch(before: &[char], rest: &str) -> bool {
+    let start = before
+        .iter()
+        .rposition(|c| !c.is_alphabetic())
+        .map_or(0, |i| i + 1);
+    let before: String = before[start..].iter().collect::<String>().to_lowercase();
+    if !before.ends_with('s') {
+        return false;
+    }
+    // Not UI text: the words of today "schedel", "schelp", "schep", "scherf", "scherm", "scherp",
+    // "scherven", and "scheur" without "sch".
+    const TODAY: &[&str] = &["edel", "elp", "ep", "erf", "erm", "erp", "erv", "eur"];
+    let today = TODAY.iter().any(|word| rest.starts_with(word))
+        && !rest.starts_with("erman")
+        && !rest.starts_with("epo");
+    let stem = before == "as"
+        || ["fles", "mus", "vis"]
+            .iter()
+            .any(|stem| before.ends_with(stem));
+    // Not UI text: the parts of old Dutch words around "sch". "schend", "schenk", "schennis", and
+    // "schenen" are words of today.
+    (before.ends_with("tus") && rest.starts_with("en"))
+        || (stem && rest.starts_with('e') && !today)
+        || matches!(rest, "end" | "ende" | "enden")
+        || ["elijk", "erij", "ers", "ing"]
+            .iter()
+            .any(|ending| rest.starts_with(ending))
+        || rest
+            .strip_prefix("en")
+            .is_some_and(|next| !next.starts_with(['d', 'e', 'k', 'n']))
 }
 
 fn old_isch(chars: &[char], i: usize) -> bool {
@@ -1270,7 +1433,11 @@ fn dutch_ordinals(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        if chars[i].is_ascii_digit() && (i == 0 || !chars[i - 1].is_alphanumeric()) {
+        let inside_number = matches!(chars[..i], [.., d, '.' | ','] if d.is_ascii_digit());
+        if chars[i].is_ascii_digit()
+            && !inside_number
+            && (i == 0 || !chars[i - 1].is_alphanumeric())
+        {
             let start = i;
             while chars.get(i).is_some_and(char::is_ascii_digit) {
                 i += 1;
@@ -1281,7 +1448,8 @@ fn dutch_ordinals(text: &str) -> String {
                 end += 1;
             }
             let suffix: String = chars[i..end].iter().collect();
-            if matches!(suffix.as_str(), "ste" | "sten" | "de" | "den") {
+            let exponent = chars.get(end).is_some_and(char::is_ascii_digit);
+            if matches!(suffix.as_str(), "ste" | "sten" | "de" | "den" | "e") && !exponent {
                 match digits.parse().ok().and_then(crate::numbers::nl_ordinal) {
                     Some(word) => out.push_str(&word),
                     None => {
@@ -1326,12 +1494,18 @@ fn female_name(name: &str) -> bool {
         "Concepción",
         "Rocío",
     ];
-    name.ends_with('a') || FEMALE.contains(&name)
+    let name = name.to_lowercase();
+    name.ends_with('a') || FEMALE.iter().any(|female| female.to_lowercase() == name)
 }
 
 /// The old "á" alone ("volví á España") is "a": espeak-ng reads it as the name of the letter. It
 /// reads "vol." as "bol".
 fn spanish(text: &str) -> String {
+    // Not UI text: frequent first words of a sentence of Spanish.
+    const FIRST_WORDS: &[&str] = &[
+        "el", "la", "los", "las", "lo", "un", "una", "en", "es", "se", "no", "al", "su", "si",
+        "por", "para", "pero", "con", "este", "esta", "esto", "cuando", "también", "y",
+    ];
     let chars: Vec<char> = text.chars().collect();
     let words = word_ranges(&chars);
     let mut changes = Vec::new();
@@ -1375,7 +1549,11 @@ fn spanish(text: &str) -> String {
         if rest.starts_with(".ª ") && next_name(3) {
             // Not UI text: the word that the voice speaks for an abbreviation of Spanish.
             changes.push((k, "doña", 2));
-        } else if rest.starts_with(". ") && next_name(2) {
+        } else if rest.starts_with(". ")
+            && next_name(2)
+            && !is_name_initial(&chars, &words, k)
+            && !ends_sentence(&chars, &words, k, FIRST_WORDS)
+        {
             let name: String = chars[word.end + 2..]
                 .iter()
                 .take_while(|c| c.is_alphabetic())

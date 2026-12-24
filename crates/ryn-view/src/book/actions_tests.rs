@@ -177,6 +177,7 @@ impl PartialBackend for Kept {
 fn the_kept_pages_load_and_an_error_gives_none() {
     let kept = || {
         Ok(Some(ryn_api::PageStarts {
+            paths: vec!["c0.xhtml".into()],
             lengths: vec![10],
             chapters: vec![Some(vec![0])],
         }))

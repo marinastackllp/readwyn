@@ -222,41 +222,196 @@ pub fn symbols(codes: &str) -> String {
         .collect()
 }
 
-/// Only a year ("1984年", digit by digit) and a time ("3:15" as "3点15"): espeak-ng reads the other
-/// numbers.
+/// espeak-ng 1.52 spells these syllables in English.
+const UNKNOWN: [(&str, &str); 8] = [
+    ("S;jong55", "兄兇凶匈哅忷恟汹洶胷胸芎訩詾讻賯㐫"),
+    ("S;jong35", "熊赨雄䧺"),
+    ("S;jong51", "夐敻詗诇"),
+    ("tS;hjong55", "匔焪"),
+    (
+        "tS;hjong35",
+        "儝卭宆惸桏棾橩焭煢琼瓊睘瞏穷穹窮竆笻筇茕藑藭蛩赹跫輁邛銎㒌㧭㮪㷀㼇䅃䆳䊄䓖䛪䠻",
+    ),
+    ("tS;jong55", "冂冋坰埛扃蘏蘔駫"),
+    (
+        "tS;jong214",
+        "侰僒冏囧幜泂炯烱煚煛熲皛窘絅綗褧迥逈顈颎駉㓏㖥㢠㤯㷗㷡䌹䐃䢛",
+    ),
+    ("tS;jong51", "澃㑋"),
+];
+
+pub fn with_codes(clause: &str) -> String {
+    let mut out = String::with_capacity(clause.len());
+    for c in clause.chars() {
+        if let Some((code, _)) = UNKNOWN.iter().find(|(_, letters)| letters.contains(c)) {
+            // espeak-ng drops a code directly after a mark such as "《".
+            out.push_str(&format!(" [[{code}]]"));
+        } else if matches!(c, '儿' | '兒') {
+            // espeak-ng spells "花儿" and a "兒" alone in English, and a space does not part a word.
+            if !out.is_empty() {
+                out.push(',');
+            }
+            out.push('儿');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+pub fn mandarin(line: &str) -> String {
+    let mut parts = line.split('(');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        if let Some(codes) = part.strip_prefix("cmn)") {
+            out.push_str(codes);
+        }
+    }
+    out
+}
+
+const DIGITS: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+fn digit_words(digits: &[char]) -> String {
+    digits
+        .iter()
+        .filter_map(|d| d.to_digit(10))
+        .map(|d| DIGITS[d as usize])
+        .collect()
+}
+
+/// espeak-ng reads "1000000" as 一万, and "105" as 一百五, which is 150.
 pub fn numbers(text: &str) -> String {
-    const DIGITS: [char; 10] = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        let run = chars[i..].iter().take_while(|c| c.is_ascii_digit()).count();
-        let starts = i == 0 || !chars[i - 1].is_ascii_digit();
-        if run == 0 || !starts {
+        let run = digits_at(&chars, i);
+        if run == 0 {
             out.push(chars[i]);
             i += 1;
             continue;
         }
-        let digits = &chars[i..i + run];
-        let after = chars.get(i + run).copied();
-        if run == 4 && after == Some('年') {
-            for d in digits {
-                out.push(DIGITS[d.to_digit(10).unwrap_or(0) as usize]);
-            }
+        let end = i + run;
+        let decimals = i >= 2 && chars[i - 1] == '.' && chars[i - 2].is_ascii_digit();
+        if decimals {
+            out.extend(&chars[i..end]);
+        } else if run == 4 && chars.get(end) == Some(&'年') && is_calendar_year(&chars, i) {
+            out.push_str(&digit_words(&chars[i..end]));
         } else if run <= 2
-            && after == Some(':')
-            && chars.get(i + run + 1).is_some_and(char::is_ascii_digit)
+            && chars.get(end) == Some(&':')
+            && value(&chars[i..end]) <= 24
+            && digits_at(&chars, end + 1) == 2
+            && value(&chars[end + 1..end + 3]) < 60
         {
-            out.extend(digits);
+            out.extend(&chars[i..end]);
             out.push('点');
-            i += run + 1;
+            i = end + 1;
+            continue;
+        } else if let Some((words, stop)) = whole_number(&chars, i) {
+            out.push_str(&words);
+            i = stop;
             continue;
         } else {
-            out.extend(digits);
+            out.extend(&chars[i..end]);
         }
-        i += run;
+        i = end;
     }
     out
+}
+
+fn digits_at(chars: &[char], at: usize) -> usize {
+    chars
+        .iter()
+        .skip(at)
+        .take_while(|c| c.is_ascii_digit())
+        .count()
+}
+
+fn is_calendar_year(chars: &[char], start: usize) -> bool {
+    let year = value(&chars[start..start + 4]);
+    let after: String = chars[start + 5..].iter().take(3).collect();
+    let starts = |words: &[&str]| words.iter().any(|w| after.starts_with(w));
+    let has = start > 0 && chars[start - 1] == '有';
+    let ends = chars
+        .get(start + 8)
+        .is_none_or(|c| *c == '了' || !c.is_alphanumeric());
+    let round = year.is_multiple_of(100);
+    let counted = (starts(&["的历史", "的歷史"]) && (has || ends || year > 2100))
+        || ((round || year > 2100)
+            && starts(&["前", "后", "後", "来", "來", "间", "間"])
+            && !starts(&["前后", "前後", "来到", "來到"]));
+    let amount = round && (year > 2100 || (year.is_multiple_of(1000) && year != 2000));
+    !counted && !amount
+}
+
+fn value(digits: &[char]) -> u64 {
+    digits
+        .iter()
+        .filter_map(|d| d.to_digit(10))
+        .fold(0, |n, d| n * 10 + u64::from(d))
+}
+
+fn whole_number(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let mut end = start + digits_at(chars, start);
+    if end - start <= 3 && chars[start] != '0' {
+        while chars.get(end) == Some(&',') && digits_at(chars, end + 1) == 3 {
+            end += 4;
+        }
+    }
+    let digits: Vec<char> = chars[start..end]
+        .iter()
+        .copied()
+        .filter(char::is_ascii_digit)
+        .collect();
+    if digits.len() < 3 {
+        return None;
+    }
+    let mut words = if digits[0] == '0' || digits.len() > 16 {
+        digit_words(&digits)
+    } else {
+        let words = amount(value(&digits));
+        match words.strip_prefix("一十") {
+            Some(rest) => format!("十{rest}"),
+            None => words,
+        }
+    };
+    let decimals = digits_at(chars, end + 1);
+    if chars.get(end) == Some(&'.') && decimals > 0 {
+        words.push('点');
+        words.push_str(&digit_words(&chars[end + 1..=end + decimals]));
+        end += 1 + decimals;
+    }
+    Some((words, end))
+}
+
+fn amount(value: u64) -> String {
+    for (unit, name) in [
+        (100_000_000, '亿'),
+        (10_000, '万'),
+        (1000, '千'),
+        (100, '百'),
+        (10, '十'),
+    ] {
+        if value < unit {
+            continue;
+        }
+        let (high, low) = (value / unit, value % unit);
+        let mut out = if high == 2 && unit >= 10_000 {
+            "两".to_owned()
+        } else {
+            amount(high)
+        };
+        out.push(name);
+        if low > 0 {
+            if low < unit / 10 {
+                out.push('零');
+            }
+            out.push_str(&amount(low));
+        }
+        return out;
+    }
+    DIGITS[value as usize].to_string()
 }
 
 #[cfg(test)]

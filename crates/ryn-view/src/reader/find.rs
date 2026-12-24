@@ -34,12 +34,19 @@ pub struct FindFromSelection {
 pub struct Find {
     pub query: String,
     pub matches: Vec<BookMatch>,
+    /// The serial of the search that gave `matches`: a later search can run already.
+    pub matches_serial: u64,
     pub contexts: HashMap<usize, MatchContext>,
     pub asked: HashSet<usize>,
+    /// The chunks of `asked` whose request failed. They leave both sets after a pause.
+    pub failed: HashSet<usize>,
+    pub failure_said: bool,
     pub current: Option<usize>,
     pub shown: bool,
     pub list_open: bool,
     pub searching: bool,
+    /// `list_open` does not give it: the user can close the list while the search runs.
+    pub answer_moves_page: bool,
     pub at: Option<(u32, u32)>,
     pub said: Option<(SaidResult, String)>,
     /// The front end puts it into the key of the status node: a new node makes the screen reader
@@ -53,6 +60,22 @@ pub type SaidResult = (usize, Option<(u32, u32)>, bool, Option<String>);
 impl Find {
     pub fn new() -> Find {
         Find::default()
+    }
+
+    fn clear_matches(&mut self) {
+        self.query = String::new();
+        self.matches.clear();
+        self.matches_serial = 0;
+        self.forget_contexts();
+        self.current = None;
+        self.searching = false;
+    }
+
+    fn forget_contexts(&mut self) {
+        self.contexts.clear();
+        self.asked.clear();
+        self.failed.clear();
+        self.failure_said = false;
     }
 
     pub fn position_text(&self) -> Option<String> {
@@ -314,7 +337,10 @@ impl ReaderModel {
     pub fn open_find(&mut self) -> bool {
         let new = self.find.is_none();
         let find = self.find.get_or_insert_with(Find::new);
-        find.list_open = !find.matches.is_empty();
+        find.list_open = !find.matches.is_empty() || (find.searching && find.list_open);
+        if find.list_open {
+            find.answer_moves_page = false;
+        }
         new
     }
 
@@ -330,6 +356,7 @@ impl ReaderModel {
         let mut find = Find::new();
         find.at = at;
         find.list_open = list;
+        find.answer_moves_page = !list;
         self.find = Some(find);
     }
 
@@ -363,6 +390,7 @@ impl ReaderModel {
             return false;
         };
         find.list_open = true;
+        find.answer_moves_page = false;
         true
     }
 
@@ -372,12 +400,7 @@ impl ReaderModel {
             return FindStart::Closed;
         };
         if text.trim().is_empty() {
-            find.query = String::new();
-            find.matches.clear();
-            find.contexts.clear();
-            find.asked.clear();
-            find.current = None;
-            find.searching = false;
+            find.clear_matches();
             return FindStart::Cleared;
         }
         find.searching = true;
@@ -392,6 +415,14 @@ impl ReaderModel {
         })
     }
 
+    pub fn find_failed(&mut self, serial: u64) -> bool {
+        let latest = self.finds_asked.is_latest(serial);
+        if let Some(find) = self.find.as_mut().filter(|_| latest) {
+            find.clear_matches();
+        }
+        latest
+    }
+
     pub fn apply_find(&mut self, reply: FindReply, serial: u64) -> FindApplied {
         if !self.finds_asked.is_latest(serial) {
             return FindApplied::default();
@@ -402,8 +433,8 @@ impl ReaderModel {
         find.searching = false;
         find.query = reply.result.query;
         find.matches = reply.result.matches;
-        find.contexts.clear();
-        find.asked.clear();
+        find.matches_serial = serial;
+        find.forget_contexts();
         if let Some(chunk) = reply.chunk {
             find.asked.insert(chunk);
             find.contexts.extend(
@@ -420,7 +451,7 @@ impl ReaderModel {
             scroll_to: find.current,
             show: None,
         };
-        if !find.list_open
+        if std::mem::take(&mut find.answer_moves_page)
             && let Some(i) = find.current
         {
             find.shown = true;
@@ -428,6 +459,15 @@ impl ReaderModel {
             applied.show = Some((m.chapter, m.start));
         }
         applied
+    }
+
+    /// If a search still runs, its answer takes the page to its own match: the user pressed the key
+    /// for the text that the field shows.
+    pub fn step_match(&mut self, forward: bool) -> Option<usize> {
+        let find = self.find.as_mut()?;
+        let next = find.next_match(forward)?;
+        find.answer_moves_page = find.searching;
+        Some(next)
     }
 
     pub fn show_match(&mut self, index: usize) -> Option<(u32, u32)> {
@@ -546,7 +586,6 @@ impl ReaderModel {
     }
 
     pub fn want_contexts(&mut self, rows: Range<usize>) -> Vec<ContextsRequest> {
-        let serial = self.finds_asked.last();
         let Some(find) = &mut self.find else {
             return Vec::new();
         };
@@ -560,7 +599,7 @@ impl ReaderModel {
                     book: self.doc.book.book,
                     matches: find.matches[rows.clone()].to_vec(),
                     rows,
-                    serial,
+                    serial: find.matches_serial,
                 });
             }
         }
@@ -568,12 +607,18 @@ impl ReaderModel {
     }
 
     pub fn apply_contexts(&mut self, rows: Range<usize>, contexts: Vec<MatchContext>, serial: u64) {
-        if !self.finds_asked.is_latest(serial) {
-            return;
-        }
-        if let Some(find) = &mut self.find {
+        if let Some(find) = self.find.as_mut().filter(|f| f.matches_serial == serial) {
+            find.failure_said = false;
             find.contexts.extend(rows.zip(contexts));
         }
+    }
+
+    pub fn contexts_failed(&mut self, rows: Range<usize>, serial: u64) -> bool {
+        let Some(find) = self.find.as_mut().filter(|f| f.matches_serial == serial) else {
+            return false;
+        };
+        find.failed.extend(chunks(rows));
+        !std::mem::replace(&mut find.failure_said, true)
     }
 }
 

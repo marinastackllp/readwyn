@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
-use ryn_api::{BookId, BookRow, Facets, LibraryId, ReadingStatus, SeriesPage, SeriesPlace};
+use ryn_api::{
+    BookId, BookRow, Facets, LibraryId, ReadingStats, ReadingStatus, SeriesPage, SeriesPlace,
+};
 
 use crate::state::ViewState;
 
@@ -102,6 +104,26 @@ pub fn page_without_books(page: &mut SeriesPage, gone: &HashSet<BookId>) {
     }
 }
 
+fn uncount_finished(stats: &mut ReadingStats, removal: &PendingRemoval) {
+    let mut books = 0u32;
+    let mut paged = 0u32;
+    let mut pages = 0u64;
+    stats.finished.retain(|book| {
+        let gone = book.library == removal.library && removal.books.contains(&book.row.id);
+        if gone {
+            books += 1;
+            paged += u32::from(book.pages.is_some());
+            pages += u64::from(book.pages.unwrap_or(0));
+        }
+        !gone
+    });
+    stats.finished_count = stats.finished_count.saturating_sub(books);
+    stats.paged_books = stats.paged_books.saturating_sub(paged);
+    stats.pages = stats.pages.saturating_sub(pages);
+    // A finished book does not say if its words are counted.
+    stats.counted_books = stats.counted_books.min(stats.finished_count);
+}
+
 fn uncount_rows(facets: &mut Facets, rows: &[BookRow], gone: &HashSet<BookId>) {
     for row in ryn_api::book_rows(rows).filter(|row| gone.contains(&row.id)) {
         facets.total = facets.total.saturating_sub(1);
@@ -129,7 +151,22 @@ impl ViewState {
     }
 
     pub fn end_removal(&mut self, key: u64) {
+        let ended = self.library.removing.pending.iter().find(|r| r.key == key);
+        if let Some(removal) = ended {
+            let kept = self.stats.kept.iter_mut().map(|(_, stats)| stats);
+            for stats in kept.chain(self.stats.stats.as_mut()) {
+                uncount_finished(stats, removal);
+            }
+        }
         self.library.removing.drop_removal(key);
+    }
+
+    pub fn stats_without_removed(&self) -> Option<ReadingStats> {
+        let mut stats = self.stats.stats.clone()?;
+        for removal in self.library.removing.pending() {
+            uncount_finished(&mut stats, removal);
+        }
+        Some(stats)
     }
 
     pub fn removed_book_text(&self, book: BookId) -> String {

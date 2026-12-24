@@ -166,23 +166,27 @@ impl Espeak {
         })
     }
 
+    pub fn is_pinyin(&self) -> bool {
+        self.pinyin
+    }
+
     pub fn data(&self) -> Option<&Path> {
         self.data.as_deref()
     }
 
     pub fn phonemes(&self, text: &str) -> Result<String, TtsError> {
         let mut out = String::new();
-        let mut text = if self.pinyin {
-            crate::pinyin::numbers(text)
-        } else {
-            text.to_owned()
-        };
+        let mut text = text.to_owned();
         // espeak-ng reads the text after "[[" as phoneme codes.
         while text.contains("[[") {
             text = text.replace("[[", "[");
         }
         for (clause, mark) in clauses(&text) {
-            let mut ipa = self.run(clause)?;
+            let mut ipa = if self.pinyin {
+                self.run(&crate::pinyin::with_codes(clause))?
+            } else {
+                self.run(clause)?
+            };
             if self.voice == "ru" {
                 ipa = crate::phonemes::russian_ipa(clause, &ipa);
             }
@@ -233,12 +237,11 @@ impl Espeak {
         let text = String::from_utf8_lossy(&output.stdout);
         Ok(text
             .lines()
-            .map(clean)
             .map(|line| {
                 if self.pinyin {
-                    crate::pinyin::symbols(&line)
+                    crate::pinyin::symbols(&crate::pinyin::mandarin(line))
                 } else {
-                    line
+                    clean(line)
                 }
             })
             .filter(|l| !l.is_empty())

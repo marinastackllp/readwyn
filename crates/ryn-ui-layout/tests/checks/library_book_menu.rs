@@ -1271,6 +1271,80 @@ fn cancel_of_remove_from_library_over_stats_gives_the_focus_back_to_the_tile() {
     assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Stats);
 }
 
+fn finished_books(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Vec<String> {
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Stats);
+    let mut books: Vec<String> = names_of_role(vcx, Role::Button)
+        .into_iter()
+        .filter(|n| n.contains(", finished"))
+        .map(|n| n.split(',').next().unwrap_or_default().to_owned())
+        .collect();
+    books.sort();
+    books
+}
+
+#[test]
+fn a_book_that_is_removed_over_stats_leaves_books_finished_at_once_and_undo_brings_it_back() {
+    let mut cx = TestAppContext::single();
+    let books = reading_on_goodreads();
+    let next = books.next_stats.clone();
+    let mut middlemarch = finished_in("home", 1, "Middlemarch", 9);
+    middlemarch.pages = Some(880);
+    let others = [
+        finished_in("home", 2, "Persuasion", 3),
+        finished_in("kids", 1, "Heidi", 2),
+    ];
+    let stats = october_with([vec![middlemarch], others.to_vec()].concat());
+    let (view, vcx) = open_stats(&mut cx, books, stats);
+    let remove = |vcx: &mut VisualTestContext| {
+        open_menu_of_button(&view, vcx, "Middlemarch, finished");
+        choose(vcx, "Remove from library");
+        assert!(press_to(vcx, "tab", 6, Role::Button, "Remove book"));
+        press(vcx, "enter");
+        settle(vcx);
+    };
+    let figures = |vcx: &mut VisualTestContext| {
+        let stats = view.read_with(vcx, |v, _| v.state.stats_without_removed());
+        let figures = ryn_view::stats::figures(&stats.expect("the figures"));
+        [figures[0].value.clone(), figures[1].value.clone()]
+    };
+    let all = ["Heidi", "Middlemarch", "Persuasion"];
+    assert_eq!(finished_books(&view, vcx), all);
+    assert_eq!(figures(vcx), ["3", "880"]);
+    remove(vcx);
+    assert_eq!(finished_books(&view, vcx), ["Heidi", "Persuasion"]);
+    assert_eq!(figures(vcx), ["2", "0"]);
+    assert!(
+        focus_on(vcx, "Persuasion, finished"),
+        "the tile at its place takes the focus: {:?}",
+        focused(vcx)
+    );
+    click_on(vcx, "held-toast-undo 0");
+    assert_eq!(finished_books(&view, vcx), all);
+    assert_eq!(figures(vcx), ["3", "880"]);
+    remove(vcx);
+    let mut counted = october_with(others.to_vec());
+    counted.seconds = 3600;
+    *next.lock().unwrap() = Some(counted);
+    click_on(vcx, "held-toast-dismiss 0");
+    assert_eq!(finished_books(&view, vcx), ["Heidi", "Persuasion"]);
+    let seconds = view.read_with(vcx, |v, _| v.state.stats.stats.clone().map(|s| s.seconds));
+    assert_eq!(seconds, Some(3600), "Stats counts again after the removal");
+}
+
+#[test]
+fn the_removal_of_the_only_finished_book_gives_the_focus_to_the_period() {
+    let mut cx = TestAppContext::single();
+    let stats = october_with(vec![finished_in("home", 1, "Middlemarch", 9)]);
+    let (view, vcx) = open_stats(&mut cx, reading_on_goodreads(), stats);
+    open_menu_of_button(&view, vcx, "Middlemarch, finished");
+    choose(vcx, "Remove from library");
+    assert!(press_to(vcx, "tab", 6, Role::Button, "Remove book"));
+    press(vcx, "enter");
+    settle(vcx);
+    assert!(finished_books(&view, vcx).is_empty());
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Tab));
+}
+
 #[test]
 fn cancel_of_send_progress_over_stats_gives_the_focus_back_to_the_tile() {
     let mut cx = TestAppContext::single();

@@ -102,7 +102,7 @@ Reading false {"call":"add_bookmark","library":"l","book":1,"position":{"chapter
 Reading false {"call":"remove_bookmark","library":"l","book":1,"id":"s"}
 Reading false {"call":"put_bookmark","library":"l","book":1,"bookmark":{"id":"s","position":{"chapter":"c","offset":5},"title":"t","text":"x","created":1000}}
 Reading false {"call":"reader_page_starts","library":"l","book":1}
-Reading false {"call":"set_reader_page_starts","library":"l","book":1,"starts":{"lengths":[100,1000],"chapters":[[0],null]}}
+Reading false {"call":"set_reader_page_starts","library":"l","book":1,"starts":{"paths":["c0.xhtml","c1.xhtml"],"lengths":[100,1000],"chapters":[[0],null]}}
 Guest false {"call":"search_highlights","library":"l","query":"s"}
 Reading false {"call":"save_word","term":"s","library":"l","book":1}
 Reading false {"call":"remove_words","terms":["s"]}

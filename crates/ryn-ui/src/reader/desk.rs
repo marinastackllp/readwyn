@@ -105,6 +105,7 @@ pub(super) struct ReaderToast {
 
 pub(super) struct ReaderTasks {
     pub(super) counting: Option<Task<()>>,
+    pub(super) load_retry: Option<Task<()>>,
     pub(super) settling: Option<Task<()>>,
     pub(super) edge_timer: Option<Task<()>>,
     pub(super) sheet_task: Option<(SpreadRef, SpreadRef, Task<()>)>,

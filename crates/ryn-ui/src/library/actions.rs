@@ -25,12 +25,12 @@ impl LibraryWindow {
                 if connection.open_pairing {
                     view.open_settings_at(Some(ryn_view::settings::state::Tab::Devices), cx);
                 }
-                let goes = view.state.library.current.as_ref().is_some_and(|current| {
-                    !reply.libraries.iter().any(|library| &library.id == current)
-                });
-                if goes {
+                let gone =
+                    |id: &LibraryId| !reply.libraries.iter().any(|library| &library.id == id);
+                if view.state.library.current.as_ref().is_some_and(gone) {
                     view.close_library_sheets(cx);
                 }
+                view.close_books_of(gone, cx);
                 let loads = view.state.apply_libraries(
                     reply.libraries,
                     reply.services,
@@ -48,9 +48,6 @@ impl LibraryWindow {
     fn run_library_loads(&mut self, loads: state::LibraryLoads, cx: &mut Context<Self>) {
         if loads.device_contents {
             self.load_device_contents(cx);
-        }
-        if loads.stats {
-            self.reload_stats(cx);
         }
         // The list first: the card of the year in review reads the same store, and the first list
         // of a large library would wait for it.
@@ -111,6 +108,9 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
+        if close.is_none() {
+            self.reload_stats(cx);
+        }
         let Some(request) = self.state.refresh_request() else {
             if let Some(close) = close {
                 self.call(
@@ -122,6 +122,7 @@ impl LibraryWindow {
                     },
                     move |view, (), cx| {
                         view.refresh_reading_3d(cx);
+                        view.reload_stats(cx);
                         then(view, cx);
                     },
                 );
@@ -144,6 +145,7 @@ impl LibraryWindow {
                 // The close stored its place also if the list failed.
                 if closes {
                     view.refresh_reading_3d(cx);
+                    view.reload_stats(cx);
                 }
                 let reply = match reply {
                     Ok(reply) => reply,
@@ -194,6 +196,7 @@ impl LibraryWindow {
         self.clear_many_books();
         self.edit = None;
         self.smart = None;
+        self.book.share = None;
         self.leave_highlights(cx);
         self.stop_audiobook_sample(cx);
         if self.library3d.is_some() {
@@ -204,9 +207,10 @@ impl LibraryWindow {
         }
     }
 
-    fn shows_window_sheet(&self) -> bool {
+    pub(crate) fn shows_window_sheet(&self) -> bool {
         self.edit.is_some()
             || self.smart.is_some()
+            || self.book.share.is_some()
             || self.many.sheet.is_some()
             || self.many.remove
             || self.omnibus.merge.is_some()
