@@ -961,13 +961,11 @@ fn the_status_tabs_choose_one_status_and_count_from_the_facets() {
         ]
     );
     assert!(state.library.status_tab_on(None));
-    assert_eq!(state.library.status_tab_count(None), 412);
+    assert_eq!(state.status_tab_count(None), 412);
     let reading = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
-    assert_eq!(state.library.status_tab_count(reading), 3);
+    assert_eq!(state.status_tab_count(reading), 3);
     assert_eq!(
-        state
-            .library
-            .status_tab_count(Some(StatusFilter::Is(ReadingStatus::NextUp))),
+        state.status_tab_count(Some(StatusFilter::Is(ReadingStatus::NextUp))),
         0
     );
     state.library.set_status_tab(reading);
@@ -1029,11 +1027,9 @@ fn the_status_counts_follow_the_filters_and_the_total_is_the_library() {
         statuses: vec![(ReadingStatus::Read, 1)],
         ..Facets::default()
     });
-    assert_eq!(state.library.status_tab_count(None), 4);
+    assert_eq!(state.status_tab_count(None), 4);
     assert_eq!(
-        state
-            .library
-            .status_tab_count(Some(StatusFilter::Is(ReadingStatus::Read))),
+        state.status_tab_count(Some(StatusFilter::Is(ReadingStatus::Read))),
         1
     );
     assert_eq!(state.library.library_total(), 412);
@@ -1496,15 +1492,15 @@ fn with_filters_on_a_status_tab_without_books_goes() {
         ..ViewState::default()
     };
     assert!(
-        state.library.status_tab_shows(next),
+        state.status_tab_shows(next),
         "without a filter every tab shows"
     );
     state.library.toggle_facet(FacetKind::Tag, "19th century");
-    assert!(state.library.status_tab_shows(None));
-    assert!(state.library.status_tab_shows(reading));
-    assert!(!state.library.status_tab_shows(next));
+    assert!(state.status_tab_shows(None));
+    assert!(state.status_tab_shows(reading));
+    assert!(!state.status_tab_shows(next));
     state.library.set_status_tab(next);
-    assert!(state.library.status_tab_shows(next), "the chosen tab stays");
+    assert!(state.status_tab_shows(next), "the chosen tab stays");
 }
 
 #[test]
@@ -1828,7 +1824,7 @@ fn adding_books_tells_the_counts_and_the_first_failure() {
         add_message(&report, None, 0),
         (
             "Added 1 book. Notes.epub failed: the file is not a valid EPUB.".to_owned(),
-            true
+            false
         )
     );
 }
@@ -2112,6 +2108,45 @@ fn an_empty_library_shows_the_welcome() {
     state.library.extras.jobs.clear();
     state.go(Screen::Notebook);
     assert!(!state.shows_welcome());
+}
+
+#[test]
+fn a_library_whose_list_failed_after_a_switch_does_not_show_as_empty() {
+    let library = |id: &str| LibraryInfo {
+        id: LibraryId(id.into()),
+        name: id.into(),
+        data_folder: PathBuf::from("/l"),
+    };
+    let work = LibraryId("work".into());
+    let mut state = ViewState::default();
+    state.set_libraries(vec![library("home"), library("work")]);
+    let one = Facets {
+        total: 1,
+        ..Facets::default()
+    };
+    state.set_rows(vec![row(1)], one.clone());
+    state.library.query_facets = Some(one);
+    state.library.library_books.insert(work.clone(), 412);
+
+    state.select_library(work.clone());
+    state.finish_call(
+        false,
+        Err::<(), _>(ryn_api::ApiError::new(
+            ryn_api::ErrorKind::Other,
+            "The folder is gone.",
+        )),
+    );
+
+    assert!(!state.shows_welcome());
+    assert_eq!(state.library.library_line(&work), "412 books");
+    assert_eq!(state.switcher_line(), "");
+    assert_eq!(state.status_tab_shown_count(None), None);
+    let file = PathBuf::from("/b/One.epub");
+    assert_eq!(
+        state.queued_files(vec![file.clone()]),
+        crate::server::state::QueuedFiles::Open(vec![file]),
+        "a file from outside still opens"
+    );
 }
 
 #[test]

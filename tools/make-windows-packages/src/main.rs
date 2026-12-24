@@ -121,7 +121,6 @@ fn run() -> Result<(), String> {
         name: options.name.clone(),
         publisher: options.publisher.clone(),
         version: version.clone(),
-        port: ryn_api::server::DEFAULT_PORT,
         description: description.to_owned(),
         languages,
     };

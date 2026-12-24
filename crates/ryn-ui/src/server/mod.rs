@@ -254,7 +254,7 @@ impl LibraryWindow {
             }
         }
         for link in ryn_view::opened::take_book_links(&mut urls) {
-            if self.state.library.loaded {
+            if self.state.library.first_list_came {
                 self.open_book_link(link, cx);
             } else {
                 crate::OPEN_URLS.lock().push(link.url());

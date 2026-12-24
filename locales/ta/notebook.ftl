@@ -54,6 +54,8 @@ notebook-matches = { $count ->
 notebook-no-hits = “{ $query }”-ஐக் கொண்ட ஹைலைட்டுகளோ குறிப்புகளோ இல்லை.
 notebook-no-highlights-yet = இன்னும் ஹைலைட்டுகள் இல்லை. ரீடரில் ஹைலைட் செய்யவும், அல்லது ஒரு சாதனத்தை ஒத்திசைக்கவும்.
 notebook-loading = ஏற்றுகிறது…
+notebook-highlights-not-loaded = ஹைலைட்டுகளை ஏற்ற முடியவில்லை
+notebook-try-again = மீண்டும் முயல்
 notebook-highlight-spoken = { $colour } ஹைலைட்
 notebook-highlight-spoken-page = { $colour } ஹைலைட், { $page }
 notebook-highlight-spoken-note = { $highlight }. குறிப்பு: { $note }
@@ -83,6 +85,7 @@ notebook-all-words = { $count ->
 } · அனைத்து நூலகங்களும்
 notebook-all-books = அனைத்துப் புத்தகங்கள்
 notebook-words-loading = ஏற்றுகிறது…
+notebook-words-not-loaded = சொற்களை ஏற்ற முடியவில்லை
 notebook-no-words-yet = இன்னும் சொற்கள் இல்லை
 notebook-no-words-help = பொருள் பார்க்க, ரீடரில் ஒரு சொல்லை அழுத்திப் பிடிக்கவும், பின்னர் அதை என் சொற்களில் சேமிக்கவும்.
 notebook-no-words-help-sync = பொருள் பார்க்க, ரீடரில் ஒரு சொல்லை அழுத்திப் பிடிக்கவும், பின்னர் அதை என் சொற்களில் சேமிக்கவும். Kobo அல்லது Kindle-இல் சேமித்த சொற்கள் ஒத்திசைவின் மூலம் வரும்: ஒத்திசைவுப் பக்கத்தில் சாதனம் → { -brand-name }-ஐ மதிப்பாய்வுசெய்யவும்.

@@ -467,8 +467,10 @@ impl LibraryWindow {
     }
 
     pub fn skip_all(&mut self, cx: &mut Context<Self>) {
-        if let Some(library) = self.state.skip_add_review() {
-            self.reader_review_done(library, None, cx);
+        if let Some(library) = self.state.skip_add_review()
+            && let Some(file) = self.shown_file(cx)
+        {
+            self.reader_review_done(file, library, None, cx);
         }
         cx.notify();
     }
@@ -477,13 +479,18 @@ impl LibraryWindow {
         let (library, choices) = match self.state.add_review_step() {
             AddReviewStep::Nothing => return,
             AddReviewStep::Skipped { file } => {
-                if let Some(library) = file {
-                    self.reader_review_done(library, None, cx);
+                if let Some(library) = file
+                    && let Some(file) = self.shown_file(cx)
+                {
+                    self.reader_review_done(file, library, None, cx);
                 }
                 cx.notify();
                 return;
             }
             AddReviewStep::File { library, choices } => {
+                let Some((file, _)) = self.begin_file_add(cx) else {
+                    return;
+                };
                 let target = library.clone();
                 self.call(
                     None,
@@ -492,8 +499,8 @@ impl LibraryWindow {
                         ryn_view::health::actions::apply_file_review(backend, &target, &choices)
                     },
                     move |view, report, cx| match report {
-                        Ok(report) => view.reader_review_done(library, Some(&report), cx),
-                        Err(message) => view.add_failed(&message, cx),
+                        Ok(report) => view.reader_review_done(file, library, Some(&report), cx),
+                        Err(message) => view.add_failed(file, &message, cx),
                     },
                 );
                 return;

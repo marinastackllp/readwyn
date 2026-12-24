@@ -392,11 +392,20 @@ impl LibraryWindow {
         words: CardWords,
         cx: &mut Context<Self>,
     ) {
-        let folder = crate::start_folder::chooser_start_folder(
-            crate::start_folder::Chooser::SaveImage,
-            None,
-        );
-        let path = cx.prompt_for_new_path(&folder, Some(&name));
+        let chooser = crate::start_folder::Chooser::SaveImage;
+        crate::start_folder::in_start_folder(chooser, None, cx, move |view, folder, cx| {
+            let path = cx.prompt_for_new_path(&folder, Some(&name));
+            view.save_card_at(path, paint, words, cx)
+        });
+    }
+
+    fn save_card_at(
+        &mut self,
+        path: futures::channel::oneshot::Receiver<gpui::Result<Option<std::path::PathBuf>>>,
+        paint: impl FnOnce() -> image::RgbaImage + Send + 'static,
+        words: CardWords,
+        cx: &mut Context<Self>,
+    ) {
         self.when_chosen(path, cx, move |_, path, cx| {
             cx.spawn(async move |this, cx| {
                 let saved = cx

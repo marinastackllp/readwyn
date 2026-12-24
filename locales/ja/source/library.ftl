@@ -78,6 +78,7 @@ library-series-opens-page = Return opens the page of the series
 library-series-item = { $series } series
 library-book-last-read = Last read { $date }
 library-book-not-read = Not read yet
+library-book-no-last-read = No last read date
 library-book-added = Added { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }
@@ -247,9 +248,9 @@ library-import-problems = { $count ->
     [one] 1 book had problems.
    *[other] { $count } books had problems.
 }
-library-import-more-problems = { $count ->
-    [one] 1 more book had problems.
-   *[other] { $count } more books had problems.
+library-import-more-warnings = { $count ->
+    [one] 1 more problem.
+   *[other] { $count } more problems.
 }
 library-compact-stopped = Freeing space stopped. Nothing changed.
 library-compacted = Freed the space of { $library }.

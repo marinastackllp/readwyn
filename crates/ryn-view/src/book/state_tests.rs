@@ -320,6 +320,33 @@ fn open_in_notebook_shows_the_highlights_of_the_book() {
 }
 
 #[test]
+fn open_in_notebook_ends_the_search_of_the_notebook() {
+    let mut state = ViewState::default();
+    let shown = state.notebook.search.begin("whale").expect("a search runs");
+    let hits = |book| {
+        vec![ryn_api::HighlightHits {
+            book: BookId(book),
+            title: "Moby-Dick".into(),
+            authors: vec![],
+            annotations: vec![highlight("whale")],
+        }]
+    };
+    state.notebook.apply_hits(hits(3), "whale".into(), shown);
+    let runs = state
+        .notebook
+        .search
+        .begin("whales")
+        .expect("a search runs");
+
+    state.open_in_notebook(BookId(4));
+    state.notebook.apply_hits(hits(3), "whales".into(), runs);
+    let marks = [highlight("pond")];
+    let search = Some((&state.notebook.search, BookId(4)));
+    let sections = crate::book::highlight_sections(&marks, search, &state.notebook);
+    assert_eq!(sections.placed.len() + sections.unplaced.len(), 1);
+}
+
+#[test]
 fn a_deleted_highlight_says_so_and_gives_what_the_undo_restores() {
     let mut state = ViewState::default();
     let target = BookTarget {
@@ -1028,6 +1055,25 @@ fn show_in_library_shows_the_books_of_that_shelf_alone() {
     assert!(state.library.facet_active(FacetKind::Shelf, "owned"));
     assert!(!state.library.facet_active(FacetKind::Shelf, "favorites"));
     assert_eq!(state.library.query.filter.text.as_deref(), Some("dune"));
+}
+
+#[test]
+fn show_in_library_shows_also_the_books_that_are_not_on_the_e_reader() {
+    let mut state = ViewState::default();
+    state.library.rows = [1, 2]
+        .map(|id| ryn_api::BookRow {
+            id: BookId(id),
+            ..middlemarch().row
+        })
+        .into();
+    state.sync.device_contents = Some(ryn_api::DeviceContents {
+        in_library: vec![BookId(1)],
+        ..Default::default()
+    });
+    state.sync.only_on_device = true;
+    assert_eq!(state.visible_rows().len(), 1);
+    state.show_in_library(FacetKind::Shelf, "owned");
+    assert_eq!(state.visible_rows().len(), 2);
 }
 
 #[test]

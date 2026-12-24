@@ -1,36 +1,22 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
 use windows::Media::Core::MediaSource;
 use windows::Media::Playback::{MediaPlaybackState, MediaPlayer, MediaPlayerAudioCategory};
 use windows::Media::SpeechSynthesis::{SpeechSynthesizer, VoiceInformation};
 use windows::core::HSTRING;
 
+use crate::thread::{Command, SpeechThread, State};
 use crate::{Speaker, Voice, normalize_tag, voice_of_language};
 
 const POLL: Duration = Duration::from_millis(20);
 const START_LIMIT: Duration = Duration::from_secs(3);
 
-enum Command {
-    Start { text: String, voice: Option<String> },
-    Stop,
-}
-
 #[derive(Default)]
 pub struct WindowsSpeaker {
-    commands: Mutex<Option<Sender<Command>>>,
-    state: Arc<State>,
+    thread: SpeechThread,
     muted: bool,
-}
-
-#[derive(Default)]
-struct State {
-    speaking: AtomicBool,
-    /// While a command waits, the end of an older text does not clear `speaking`.
-    queued: AtomicUsize,
 }
 
 /// Without it, a thread that did not join an apartment of COM cannot call WinRT.
@@ -65,26 +51,9 @@ impl WindowsSpeaker {
         }
     }
 
-    fn send(&self, command: Command) {
-        let mut commands = self.commands.lock();
-        if commands.is_none() {
-            let (tx, rx) = mpsc::channel();
-            let state = self.state.clone();
-            let muted = self.muted;
-            let started = std::thread::Builder::new()
-                .name("ryn-speech".into())
-                .spawn(move || run(rx, state, muted));
-            if started.is_err() {
-                return;
-            }
-            *commands = Some(tx);
-        }
-        if let Some(tx) = commands.as_ref() {
-            self.state.queued.fetch_add(1, Ordering::SeqCst);
-            if tx.send(command).is_err() {
-                self.state.queued.fetch_sub(1, Ordering::SeqCst);
-            }
-        }
+    fn run(&self) -> impl FnOnce(Receiver<Command>, &State) + Send + 'static {
+        let muted = self.muted;
+        move |commands, state| run(commands, state, muted)
     }
 }
 
@@ -109,26 +78,21 @@ impl Speaker for WindowsSpeaker {
     }
 
     fn start(&self, text: &str, voice: Option<&str>) {
-        self.state.speaking.store(true, Ordering::SeqCst);
-        self.send(Command::Start {
-            text: text.to_owned(),
-            voice: voice.map(str::to_owned),
-        });
+        self.thread.start(text, voice, self.run());
     }
 
     fn stop(&self) {
-        self.send(Command::Stop);
+        self.thread.stop(self.run());
     }
 
     fn is_speaking(&self) -> bool {
-        self.state.speaking.load(Ordering::SeqCst)
+        self.thread.is_speaking()
     }
 }
 
-fn run(commands: Receiver<Command>, state: Arc<State>, muted: bool) {
+fn run(commands: Receiver<Command>, state: &State, muted: bool) {
     ensure_apartment();
     let (Ok(synth), Ok(player)) = (SpeechSynthesizer::new(), MediaPlayer::new()) else {
-        state.speaking.store(false, Ordering::SeqCst);
         return;
     };
     let _ = player.SetAudioCategory(MediaPlayerAudioCategory::Speech);

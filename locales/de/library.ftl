@@ -78,6 +78,7 @@ library-series-opens-page = Die Eingabetaste öffnet die Reihenansicht
 library-series-item = Reihe { $series }
 library-book-last-read = Zuletzt gelesen: { $date }
 library-book-not-read = Noch nicht gelesen
+library-book-no-last-read = Zuletzt gelesen: kein Datum
 library-book-added = Hinzugefügt: { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }
@@ -247,9 +248,9 @@ library-import-problems = { $count ->
     [one] Bei 1 Buch gab es Probleme.
    *[other] Bei { $count } Büchern gab es Probleme.
 }
-library-import-more-problems = { $count ->
-    [one] Bei 1 weiteren Buch gab es Probleme.
-   *[other] Bei { $count } weiteren Büchern gab es Probleme.
+library-import-more-warnings = { $count ->
+    [one] 1 weiteres Problem.
+   *[other] { $count } weitere Probleme.
 }
 library-compact-stopped = Freigabe von Speicherplatz gestoppt. Nichts geändert.
 library-compacted = Speicherplatz von „{ $library }“ freigegeben.

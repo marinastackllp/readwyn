@@ -401,3 +401,40 @@ fn a_removal_that_fails_before_the_switch_says_why() {
         assert!(v.state.library.removing.pending().is_empty());
     });
 }
+
+fn adds_and_removals_after(add_to: &str) -> (Vec<&'static str>, usize) {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![
+        detail(row(1, "Middlemarch", &["George Eliot"])),
+        detail(row(2, "Persuasion", &["Jane Austen"])),
+    ]);
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport::default()));
+    let order = fake.call_order.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    remove_middlemarch(&view, vcx);
+    update(&view, vcx, |v, _, cx| {
+        let file = std::path::PathBuf::from("/books/Middlemarch.epub");
+        v.add_files(LibraryId(add_to.into()), vec![file], cx)
+    });
+    let held = held_texts(&view, vcx).len();
+    wait(vcx, 10_000);
+    let calls = order.lock().unwrap().clone();
+    let changes = |call: &&str| matches!(*call, "add_books" | "remove_book");
+    (calls.into_iter().filter(changes).collect(), held)
+}
+
+#[test]
+fn a_book_that_is_added_again_during_its_removal_stays_in_the_library() {
+    assert_eq!(
+        adds_and_removals_after("home"),
+        (vec!["remove_book", "add_books"], 0)
+    );
+}
+
+#[test]
+fn an_add_to_another_library_keeps_undo_for_the_removed_book() {
+    assert_eq!(
+        adds_and_removals_after("work"),
+        (vec!["add_books", "remove_book"], 1)
+    );
+}

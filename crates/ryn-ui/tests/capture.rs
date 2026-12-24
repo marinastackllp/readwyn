@@ -346,7 +346,7 @@ fn main() {
     };
     capture_languages(&screen);
     let request = Request::new(&theme, &screen);
-    ryn_ui::application().run(move |cx: &mut App| {
+    ryn_ui::application().unwrap().run(move |cx: &mut App| {
         ryn_ui::install(cx);
         let backend = Arc::new(DesignBackend::new(&request.screen));
         cx.spawn(async move |cx| {

@@ -8,9 +8,9 @@ use ryn_api::{
 
 use crate::asks::Asks;
 use crate::format::{grouped, own_language_name, switcher_line};
-use crate::library::actions::{LibraryBooksReply, RefreshReply};
+use crate::library::actions::{LibraryBooksReply, RefreshReply, TabBooks};
 use crate::library::{LibraryExtras, SearchEntry, SearchResults, running_import, search_results};
-use crate::state::{Layout, Screen, ViewState};
+use crate::state::{Layout, NotebookView, Screen, ViewState};
 use ryn_text::text;
 
 pub const SORT_KEYS: [SortKey; 7] = [
@@ -217,6 +217,7 @@ pub struct LibraryLoads {
     pub notebook_books: bool,
     pub convert: bool,
     pub health: bool,
+    pub words: bool,
     pub open_urls: bool,
 }
 
@@ -231,10 +232,15 @@ pub struct LibraryState {
     pub rows_version: u64,
     pub facets: Facets,
     pub query_facets: Option<Facets>,
+    /// `None` if "Only books on" the device is off, or if its list did not come yet.
+    pub tab_books: Option<TabBooks>,
     pub filter_panel: FilterPanel,
     pub library_books: HashMap<LibraryId, u32>,
     pub library_had_books: HashSet<LibraryId>,
     pub loaded: bool,
+    /// Unlike `loaded`, a switch of the library keeps it: files and links from outside wait only
+    /// for the first list of the window.
+    pub first_list_came: bool,
     pub offline: BTreeSet<BookId>,
     pub extras: LibraryExtras,
     pub lists_asked: Asks,
@@ -260,6 +266,7 @@ pub struct RefreshRequest {
     pub library: LibraryId,
     pub query: BookQuery,
     pub generation: u64,
+    pub counts_tab_books: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -267,6 +274,7 @@ pub struct RefreshFollowUp {
     pub refresh_again: bool,
     pub load_detail: Option<BookId>,
     pub load_series: bool,
+    pub open_search_result: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,10 +306,12 @@ impl Default for LibraryState {
             rows_version: 0,
             facets: Facets::default(),
             query_facets: None,
+            tab_books: None,
             filter_panel: FilterPanel::default(),
             library_books: HashMap::new(),
             library_had_books: HashSet::new(),
             loaded: false,
+            first_list_came: false,
             offline: BTreeSet::new(),
             extras: LibraryExtras::default(),
             lists_asked: Asks::default(),
@@ -374,10 +384,6 @@ impl LibraryState {
         self.facets.total
     }
 
-    pub fn status_tab_shown_count(&self, status: Option<StatusFilter>) -> Option<u32> {
-        (self.loaded && self.query_facets.is_some()).then(|| self.status_tab_count(status))
-    }
-
     pub fn rows_answer_search(&self) -> bool {
         self.rows_text == self.query.filter.text
     }
@@ -433,19 +439,6 @@ impl LibraryState {
         let filter = &self.query.filter;
         let chosen = filter.chosen_shelves().len() + filter.smart_shelves.len();
         FILTER_SHELVES.max(chosen)
-    }
-
-    pub fn status_tab_count(&self, status: Option<StatusFilter>) -> u32 {
-        let facets = self.query_facets.as_ref().unwrap_or(&self.facets);
-        match status {
-            None => facets.total,
-            Some(StatusFilter::Is(status)) => facets
-                .statuses
-                .iter()
-                .find(|(s, _)| *s == status)
-                .map_or(0, |(_, count)| *count),
-            Some(StatusFilter::NoStatus) => 0,
-        }
     }
 
     pub fn filter_chips(&self) -> Vec<FilterChip> {
@@ -740,7 +733,13 @@ impl LibraryState {
         search_results(&self.rows, &self.facets, &query)
     }
 
+    /// A result that the user moved to is on the screen, so it needs no wait.
+    fn first_result_comes(&self) -> bool {
+        self.extras.search_index == 0 && !self.rows_answer_search()
+    }
+
     pub fn move_search(&mut self, step: isize) -> bool {
+        self.extras.return_waits_for = None;
         let count = self.search_results().len();
         if count == 0 {
             return false;
@@ -767,6 +766,9 @@ impl LibraryState {
     }
 
     pub fn chosen_search_book(&self) -> Option<BookId> {
+        if self.first_result_comes() {
+            return None;
+        }
         let results = self.search_results();
         let index = self
             .extras
@@ -778,31 +780,21 @@ impl LibraryState {
         }
     }
 
-    pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
-        if index.is_none() && !self.extras.search_open {
-            return None;
+    fn take_search_entry(&mut self, index: Option<usize>) -> Option<SearchEntry> {
+        if index.is_none() {
+            if !self.extras.search_open {
+                return None;
+            }
+            if self.first_result_comes() {
+                self.extras.return_waits_for = self.query.filter.text.clone();
+                return None;
+            }
         }
         let results = self.search_results();
         let index = index.unwrap_or(self.extras.search_index);
         let entry = results.entry(index.min(results.len().saturating_sub(1)))?;
         self.extras.search_open = false;
-        let (kind, value) = match entry {
-            SearchEntry::Book(book) => return Some(SearchPicked::Book(book)),
-            SearchEntry::Author(name) => (FacetKind::Author, name),
-            SearchEntry::Series(name) => (FacetKind::Series, name),
-        };
-        self.set_search("");
-        if !self.facet_active(kind, &value) {
-            self.toggle_facet(kind, &value);
-        }
-        Some(SearchPicked::Filter)
-    }
-
-    pub fn status_tab_shows(&self, status: Option<StatusFilter>) -> bool {
-        status.is_none()
-            || self.status_tab_on(status)
-            || self.filter_chips().is_empty()
-            || self.status_tab_count(status) > 0
+        Some(entry)
     }
 
     pub fn drop_gone_smart_shelves(&mut self) -> bool {
@@ -832,6 +824,68 @@ impl LibraryState {
 }
 
 impl ViewState {
+    pub fn status_tab_shown_count(&self, status: Option<StatusFilter>) -> Option<u32> {
+        (self.library.loaded && self.library.query_facets.is_some() && self.tabs_counted())
+            .then(|| self.status_tab_count(status))
+    }
+
+    fn tabs_counted(&self) -> bool {
+        !self.sync.only_on_device || self.library.tab_books.is_some()
+    }
+
+    pub fn status_tab_count(&self, status: Option<StatusFilter>) -> u32 {
+        if self.sync.only_on_device {
+            return self.device_tab_count(status);
+        }
+        let facets = self
+            .library
+            .query_facets
+            .as_ref()
+            .unwrap_or(&self.library.facets);
+        match status {
+            None => facets.total,
+            Some(StatusFilter::Is(status)) => facets
+                .statuses
+                .iter()
+                .find(|(s, _)| *s == status)
+                .map_or(0, |(_, count)| *count),
+            Some(StatusFilter::NoStatus) => 0,
+        }
+    }
+
+    fn device_tab_count(&self, status: Option<StatusFilter>) -> u32 {
+        let (Some(books), Some(contents)) = (&self.library.tab_books, &self.sync.device_contents)
+        else {
+            return 0;
+        };
+        let counts = |book: &&BookId| {
+            books.get(book).is_some_and(|of_book| match status {
+                None => true,
+                Some(StatusFilter::Is(status)) => *of_book == Some(status),
+                Some(StatusFilter::NoStatus) => false,
+            })
+        };
+        contents.in_library.iter().filter(counts).count() as u32
+    }
+
+    pub fn status_tab_shows(&self, status: Option<StatusFilter>) -> bool {
+        status.is_none()
+            || self.library.status_tab_on(status)
+            || self.filter_count() == 0
+            || !self.tabs_counted()
+            || self.status_tab_count(status) > 0
+    }
+
+    pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
+        let (kind, value) = match self.library.take_search_entry(index)? {
+            SearchEntry::Book(book) => return Some(SearchPicked::Book(book)),
+            SearchEntry::Author(name) => (FacetKind::Author, name),
+            SearchEntry::Series(name) => (FacetKind::Series, name),
+        };
+        self.library_with(kind, &value);
+        Some(SearchPicked::Filter)
+    }
+
     pub fn refresh_request(&mut self) -> Option<RefreshRequest> {
         self.end_added();
         let library = self.library.current.clone()?;
@@ -839,6 +893,7 @@ impl ViewState {
             library,
             query: self.list_query(),
             generation: self.library.lists_asked.ask(),
+            counts_tab_books: self.sync.only_on_device,
         })
     }
 
@@ -858,6 +913,9 @@ impl ViewState {
             self.book.detail = detail;
         }
         self.library.query_facets = Some(reply.query_facets);
+        self.library.tab_books = reply
+            .tab_books
+            .map(|books| self.tab_books_without_removed(books));
         self.library.rows_text = self.library.query.filter.text.clone();
         self.library.rows_filter = Some(self.library.query.filter.clone());
         let answer = self.library.current.clone().zip(Some(self.list_query()));
@@ -866,11 +924,22 @@ impl ViewState {
             self.library.rows_start += 1;
         }
         let refresh_again = self.library.drop_gone_smart_shelves();
+        let waits = self.library.extras.return_waits_for.take();
         self.notebook.counts = reply.notebook_counts;
         RefreshFollowUp {
             refresh_again,
             load_detail: self.book.selected,
             load_series: self.screen == Screen::Series,
+            open_search_result: waits.is_some()
+                && waits == self.library.rows_text
+                && self.library.extras.search_open
+                && self.screen == Screen::Library,
+        }
+    }
+
+    pub fn refresh_failed(&mut self, generation: u64) {
+        if self.library.lists_asked.is_latest(generation) {
+            self.library.extras.return_waits_for = None;
         }
     }
 
@@ -900,7 +969,7 @@ impl ViewState {
         &mut self,
         libraries: Vec<LibraryInfo>,
         services: ApiResult<Vec<ServiceInfo>>,
-        device_options: DeviceOptions,
+        device_options: ApiResult<DeviceOptions>,
     ) -> LibraryLoads {
         let before = self.library.current.clone();
         self.set_libraries(libraries);
@@ -912,16 +981,23 @@ impl ViewState {
             Ok(services) => self.sync.services = services,
             Err(error) => self.notices.error(error.message),
         }
-        self.sync.apply_options_of(None, device_options);
+        match device_options {
+            Ok(options) => {
+                self.sync.apply_options_of(None, options);
+            }
+            Err(error) => self.notices.error(error.message),
+        }
         if self.library.current.is_none() {
             self.library.loaded = true;
+            self.library.first_list_came = true;
         }
         LibraryLoads {
             device_contents: true,
             review_card: true,
             notebook_books: true,
             convert: changed,
-            health: false,
+            health: self.screen == Screen::Health,
+            words: self.screen == Screen::Notebook && self.notebook.view == NotebookView::Words,
             open_urls: true,
         }
     }
@@ -935,6 +1011,7 @@ impl ViewState {
             notebook_books: true,
             convert: true,
             health: true,
+            words: false,
             open_urls: false,
         }
     }
@@ -952,10 +1029,12 @@ impl ViewState {
         shown
     }
 
-    /// True if the list loads again: this filter turns "Group series" off and on (`list_query`).
+    /// True if the list loads again: this filter turns "Group series" off and on (`list_query`), and
+    /// the status tabs count the books on the device from `tab_books`.
     pub fn toggle_only_on_device(&mut self) -> bool {
         self.sync.only_on_device = !self.sync.only_on_device;
-        self.appearance.group_series
+        self.library.tab_books = None;
+        self.sync.only_on_device || self.appearance.group_series
     }
 
     pub fn set_only_offline(&mut self, only: bool) -> bool {

@@ -425,12 +425,11 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
         ..job(JobState::Done, 1204, 1206)
     };
     let done = import_done(&warned, "Calibre Library");
-    assert_eq!(done.library, LibraryId("calibre".into()));
     assert_eq!(done.headline, "Imported 1,204 books into Calibre Library.");
     assert_eq!(done.problems.as_deref(), Some("7 books had problems."));
     assert_eq!(done.warnings.len(), IMPORT_DONE_WARNINGS);
     assert_eq!(done.warnings[0], "Book 1 (1): cover.jpg is missing");
-    assert_eq!(done.more.as_deref(), Some("2 more books had problems."));
+    assert_eq!(done.more.as_deref(), Some("2 more problems."));
 
     let clean = import_done(&job(JobState::Stopped, 412, 1206), "Calibre Library");
     assert_eq!(
@@ -440,6 +439,21 @@ fn the_notice_of_an_import_that_ended_lists_its_first_problems() {
     assert_eq!(clean.problems, None);
     assert!(clean.warnings.is_empty());
     assert_eq!(clean.more, None);
+}
+
+#[test]
+fn the_notice_of_an_import_that_ended_counts_the_problems_that_it_does_not_list() {
+    let warned = Job {
+        warnings: (1..=7)
+            .map(|n| format!("Middlemarch (12): file {n}.doc is missing"))
+            .collect(),
+        problem_books: 1,
+        device: None,
+        ..job(JobState::Done, 10, 10)
+    };
+    let done = import_done(&warned, "Calibre Library");
+    assert_eq!(done.problems.as_deref(), Some("1 book had problems."));
+    assert_eq!(done.more.as_deref(), Some("2 more problems."));
 }
 
 #[test]
@@ -899,6 +913,56 @@ fn a_row_of_the_list_says_its_dates() {
     assert_eq!(
         book_item_description(&emma, tile),
         "position 3 of 21, Return opens its page"
+    );
+}
+
+#[test]
+fn a_row_of_the_list_says_not_read_yet_only_for_a_book_that_nobody_started() {
+    let now = Timestamp(1_790_000_000_000);
+    let item = BookItem {
+        place: (1, 1),
+        selected: false,
+        series: false,
+        list_at: Some(now),
+        guest: false,
+        kept: false,
+        only_on: None,
+        audiobook: None,
+    };
+    let says_unread = |row: &BookRow, series: bool| {
+        book_item_description(row, BookItem { series, ..item }).contains("Not read yet")
+    };
+    let book = |status, percent_read| BookRow {
+        status,
+        percent_read,
+        ..row(1, "Emma", "Jane Austen", None)
+    };
+    for unread in [
+        book(None, None),
+        book(Some(ReadingStatus::ToRead), Some(0.)),
+        book(Some(ReadingStatus::NextUp), None),
+    ] {
+        assert!(says_unread(&unread, false), "{:?}", unread.status);
+    }
+    for started in [
+        book(Some(ReadingStatus::Read), None),
+        book(Some(ReadingStatus::DidNotFinish), None),
+        book(Some(ReadingStatus::CurrentlyReading), None),
+        book(None, Some(40.)),
+    ] {
+        assert!(!says_unread(&started, false), "{:?}", started.status);
+    }
+
+    let mut series = book(None, None);
+    series.series_group = Some(Box::new(ryn_api::SeriesGroup {
+        name: "Austen".into(),
+        rows: vec![book(None, None), book(Some(ReadingStatus::Read), None)],
+        size: None,
+        read: Some(1),
+    }));
+    assert!(
+        !says_unread(&series, true),
+        "one book of the series is read"
     );
 }
 

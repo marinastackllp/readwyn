@@ -231,15 +231,84 @@ fn a_request_posts_the_notification_of_the_design() {
 
 #[test]
 #[cfg(unix)]
+fn an_app_that_ended_starts_again_at_the_next_open() {
+    assert!(starts_app(false));
+    app_ended(Duration::from_secs(60));
+    assert!(!starts_app(false), "one open started the app twice");
+    let app = std::process::Command::new("true").spawn();
+    wait_for_the_end(app).unwrap().join().unwrap();
+    assert!(starts_app(false), "the app ended, and nothing opened");
+    assert!(!starts_app(true));
+    let missing = std::process::Command::new("/nonexistent/readwyn").spawn();
+    assert!(wait_for_the_end(missing).is_none());
+    assert!(
+        starts_app(false),
+        "the app did not start, and nothing opened"
+    );
+}
+
+#[cfg(unix)]
+fn without_app_folder<T>(server: &Server, root: &Path, act: impl FnOnce() -> T) -> T {
+    let folder = server.core().paths().app_support.clone();
+    let away = root.join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    let result = act();
+    std::fs::rename(&away, &folder).unwrap();
+    result
+}
+
+#[test]
+#[cfg(unix)]
+fn an_answer_that_is_not_stored_opens_the_requests() {
+    let root = tempfile::tempdir().unwrap();
+    let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
+    agent_notified_requests_stay_bounded_tests::ask_to_pair(&server, "mac-x".into());
+    let key = pair_key(&server.connected_macs().requests[0]);
+    let allow = || {
+        page_after_answer(
+            &server,
+            RequestKind::Pair,
+            "mac-x",
+            Some(&key),
+            Answer::Allow,
+        )
+    };
+
+    let page = without_app_folder(&server, root.path(), allow);
+    let macs = server.connected_macs();
+    assert_eq!((macs.requests.len(), macs.macs.len()), (1, 0));
+    assert_eq!(page, Some("readwyn://server"));
+
+    assert_eq!(allow(), None);
+    assert_eq!(server.connected_macs().macs.len(), 1);
+    assert_eq!(allow(), None, "the request is gone");
+}
+
+#[test]
+#[cfg(unix)]
+fn an_icon_that_stays_is_not_called_hidden() {
+    let root = tempfile::tempdir().unwrap();
+    let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
+    let after = without_app_folder(&server, root.path(), || hide_icon_of(&server));
+    assert!(server.config().menu_bar_icon);
+    assert_ne!(after.title, hidden_notification().0);
+    assert_eq!(after.body, ryn_api::fault::Fault::FolderGone.message());
+    assert_eq!(after.page, "readwyn://server");
+
+    let after = hide_icon_of(&server);
+    assert!(!server.config().menu_bar_icon);
+    assert_eq!((after.title, after.body.as_str()), hidden_notification());
+    assert_eq!(after.page, "readwyn://server/menu-bar");
+}
+
+#[test]
+#[cfg(unix)]
 fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {
     let root = tempfile::tempdir().unwrap();
     let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
     server.save_enabled(true).unwrap();
     let folder = server.core().paths().app_support.clone();
-    let away = root.path().join("away");
-    std::fs::rename(&folder, &away).unwrap();
-    let result = stop_sharing(&server);
-    std::fs::rename(&away, &folder).unwrap();
+    let result = without_app_folder(&server, root.path(), || stop_sharing(&server));
 
     assert!(ServerConfig::read(&folder).unwrap().enabled);
     let error = result.expect_err("the setting is still on, so the turn-off failed");

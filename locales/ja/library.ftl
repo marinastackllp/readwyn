@@ -76,6 +76,7 @@ library-series-opens-page = Returnキーでシリーズのページを開きま�
 library-series-item = { $series }シリーズ
 library-book-last-read = 最後に読んだ日：{ $date }
 library-book-not-read = まだ読んでいません
+library-book-no-last-read = 最後に読んだ日：日付なし
 library-book-added = 追加日：{ $date }
 library-filter-option-spoken = { $name }、{ $books }
 library-filter-language-spoken = { $name }、{ $own }
@@ -235,8 +236,8 @@ library-imported = { $books }を{ $library }にインポートしました。
 library-import-problems = { $count ->
    *[other] { $count }冊の本で問題が発生しました。
 }
-library-import-more-problems = { $count ->
-   *[other] ほかに{ $count }冊の本で問題が発生しました。
+library-import-more-warnings = { $count ->
+   *[other] ほかに{ $count }件の問題があります。
 }
 library-compact-stopped = 容量の解放を停止しました。何も変更されていません。
 library-compacted = { $library }の容量を解放しました。

@@ -397,3 +397,26 @@ fn the_end_of_a_send_leaves_the_focus_in_an_open_sheet() {
     assert!(vcx.debug_bounds("toast-eject").is_some());
     assert_eq!(focused(vcx), Some((Role::Button, "Cancel".to_owned())));
 }
+
+#[test]
+fn add_books_counts_a_chosen_file_that_is_no_book_as_skipped() {
+    let mut cx = TestAppContext::single();
+    let fake = a_library_that_takes_books();
+    let added = fake.added.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.add_files(
+            LibraryId("home".into()),
+            vec!["/books/a.epub".into(), "/books/notes.docx".into()],
+            cx,
+        )
+    });
+    assert_eq!(
+        message(&view, vcx).as_deref(),
+        Some("Added 1 book to Home library. 1 file skipped.")
+    );
+    assert_eq!(
+        *added.lock().unwrap(),
+        [(LibraryId("home".into()), vec!["/books/a.epub".into()])]
+    );
+}

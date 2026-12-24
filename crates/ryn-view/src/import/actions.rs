@@ -56,7 +56,14 @@ pub fn choose_import_folder(backend: &dyn Backend, folder: &Path) -> ApiResult<(
 }
 
 pub fn start_import(backend: &dyn Backend, request: ImportRequest) -> ApiResult<Job> {
-    backend.start_import(Some(request.source), &request.into, &request.skip)
+    let job = backend.start_import(Some(request.source), &request.into, &request.skip)?;
+    // The import runs already, so a note that fails must not fail the start.
+    let _ = backend.note_import(&job);
+    Ok(job)
+}
+
+pub fn note_seen_imports(backend: &dyn Backend, jobs: &[Job]) -> ApiResult<()> {
+    jobs.iter().try_for_each(|job| backend.note_import(job))
 }
 
 pub fn stop_job(backend: &dyn Backend, job: JobId) -> ApiResult<()> {
@@ -68,6 +75,7 @@ pub fn poll_jobs(backend: &dyn Backend, request: JobsRequest) -> JobsFound {
         remote,
         away,
         requests,
+        unseen_imports,
     } = request;
     let jobs = (!away).then(|| backend.jobs().ok()).flatten();
     let pending = remote.then(|| backend.pending_changes().ok()).flatten();
@@ -80,6 +88,7 @@ pub fn poll_jobs(backend: &dyn Backend, request: JobsRequest) -> JobsFound {
         this_mac: None,
         pending,
         macs,
+        unseen_imports: (unseen_imports.then(|| backend.unseen_imports().ok())).flatten(),
     }
 }
 
@@ -93,6 +102,20 @@ pub fn add_files_then(
     files: &[PathBuf],
 ) -> ApiResult<AddReport> {
     backend.add_books(library, files)
+}
+
+pub fn add_chosen_files(
+    backend: &dyn Backend,
+    library: &LibraryId,
+    files: &[PathBuf],
+) -> ApiResult<(AddReport, usize)> {
+    let (files, skipped) = super::drop::addable_and_skipped(&check_files(backend, files));
+    let report = if files.is_empty() {
+        AddReport::default()
+    } else {
+        add_files_then(backend, library, &files)?
+    };
+    Ok((report, skipped))
 }
 
 pub fn list_device_books(

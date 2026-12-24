@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use ryn_api::{
     AddReport, ApiResult, BookId, CalibreBook, CalibreScan, ConnectedMacs, FileCheck, ImportInto,
-    Job, LibraryId, LibraryInfo, PendingChanges,
+    Job, LibraryId, LibraryInfo, PendingChanges, UnseenImports,
 };
 
-use super::add_message;
 use super::drop::{self as drops, DropView};
+use super::{add_message, not_reviewed_sentence};
 use crate::asks::Asks;
 use crate::library;
 use crate::state::{Screen, ViewState};
@@ -403,6 +403,7 @@ pub struct JobsRequest {
     pub remote: bool,
     pub away: bool,
     pub requests: bool,
+    pub unseen_imports: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -412,6 +413,7 @@ pub struct JobsFound {
     pub this_mac: Option<Vec<LibraryInfo>>,
     pub pending: Option<PendingChanges>,
     pub macs: Option<ConnectedMacs>,
+    pub unseen_imports: Option<UnseenImports>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -419,6 +421,7 @@ pub struct JobsApplied {
     pub toast: bool,
     pub reload_libraries: bool,
     pub refresh: bool,
+    pub imports_seen: Vec<Job>,
     pub covers_finished: Vec<Job>,
     pub details_finished: Vec<Job>,
     pub changed: bool,
@@ -497,14 +500,24 @@ impl ViewState {
     /// Returns the live status for a switch of the library. The focus goes to the search, whose
     /// name gives no library, so nothing else says the switch.
     pub fn apply_import_started(&mut self, job: Job) -> Option<&'static str> {
-        self.library.extras.import_done = None;
         let library = job.library.clone();
+        self.library.extras.imports_done.remove(&library);
         self.list_import(job);
         let switched = self.library.current.as_ref() != Some(&library);
         self.go(Screen::Library);
         self.library.current = None;
         self.select_library(library);
         switched.then(|| ryn_text::text!("import-window-shows-library"))
+    }
+
+    pub fn import_done(&self) -> Option<&library::ImportDone> {
+        let current = self.library.current.as_ref()?;
+        self.library.extras.imports_done.get(current)
+    }
+
+    pub fn close_import_done(&mut self) -> Option<library::ImportDone> {
+        let current = self.library.current.as_ref()?;
+        self.library.extras.imports_done.remove(current)
     }
 
     pub fn list_import(&mut self, job: Job) {
@@ -525,6 +538,7 @@ impl ViewState {
             remote: self.server.connection.shows_another_mac(),
             away: self.unreachable(),
             requests,
+            unseen_imports: self.library.extras.unseen_imports.is_none(),
         }
     }
 
@@ -535,6 +549,7 @@ impl ViewState {
             this_mac,
             pending,
             macs,
+            unseen_imports,
         } = found;
         let mut applied = JobsApplied::default();
         if let Some(jobs) = app_jobs {
@@ -544,16 +559,28 @@ impl ViewState {
         if let Some(libraries) = this_mac {
             self.quit.libraries = libraries;
         }
+        if let Some(unseen) = unseen_imports {
+            self.library.extras.unseen_imports.get_or_insert(unseen);
+        }
         if let Some(jobs) = jobs {
+            // The notice names the library, and the first jobs can come before the libraries.
+            let names_known = !self.library.libraries.is_empty();
             let extras = &mut self.library.extras;
             let current = self.library.current.clone();
             let done_before =
                 library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
-            let finished: Vec<Job> = library::finished_jobs(&extras.jobs, &jobs)
+            let mut finished: Vec<Job> = library::finished_jobs(&extras.jobs, &jobs)
                 .into_iter()
                 .filter(|j| j.kind == ryn_api::JobKind::Import)
                 .cloned()
                 .collect();
+            if let Some(unseen) = extras.unseen_imports.as_ref().filter(|_| names_known) {
+                for job in library::unseen_ends(unseen, &jobs) {
+                    if !finished.iter().any(|j| j.id == job.id) {
+                        finished.push(job.clone());
+                    }
+                }
+            }
             applied.covers_finished = crate::covers::finished(&extras.jobs, &jobs)
                 .into_iter()
                 .cloned()
@@ -585,9 +612,15 @@ impl ViewState {
                     self.notices.error(message);
                     applied.toast = true;
                 } else {
-                    self.library.extras.import_done = Some(library::import_done(job, &name));
+                    let done = library::import_done(job, &name);
+                    let imports_done = &mut self.library.extras.imports_done;
+                    imports_done.insert(job.library.clone(), done);
                     applied.changed = true;
                 }
+                if let Some(unseen) = &mut self.library.extras.unseen_imports {
+                    unseen.remove(&job.library);
+                }
+                applied.imports_seen.push(job.clone());
             }
             if !finished.is_empty() {
                 applied.reload_libraries = true;
@@ -628,9 +661,14 @@ impl ViewState {
     ) -> AddApplied {
         let name = self.name_of_library(library);
         if self.library.current.as_ref() != Some(library) {
-            match add_message(report, name.as_deref(), skipped) {
-                (message, false) => self.notices.info(message),
-                (message, true) => self.notices.error(message),
+            let (message, failed) = add_message(report, name.as_deref(), skipped);
+            let message = ryn_text::join_sentences(
+                std::iter::once(message).chain(not_reviewed_sentence(report)),
+            );
+            if failed {
+                self.notices.error(message);
+            } else {
+                self.notices.info(message);
             }
             return AddApplied {
                 clear_search: false,
@@ -644,7 +682,7 @@ impl ViewState {
                 self.show_added(report.added.clone(), message);
                 true
             }
-            (_, false) if !report.review.is_empty() => false,
+            (_, false) if !report.review.is_empty() && skipped == 0 => false,
             (message, false) => {
                 self.notices.info(message);
                 false
@@ -729,6 +767,14 @@ mod tests;
 #[cfg(test)]
 #[path = "state_add_after_switch_tests.rs"]
 mod add_after_switch_tests;
+
+#[cfg(test)]
+#[path = "state_import_without_a_window_tests.rs"]
+mod import_without_a_window_tests;
+
+#[cfg(test)]
+#[path = "state_imports_of_two_libraries_tests.rs"]
+mod imports_of_two_libraries_tests;
 
 #[cfg(test)]
 #[path = "state_into_library_tests.rs"]

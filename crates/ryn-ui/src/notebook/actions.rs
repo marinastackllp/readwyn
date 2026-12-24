@@ -16,13 +16,20 @@ impl LibraryWindow {
         };
         self.search_highlights_again(cx);
         let library = request.library.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| actions::load_notebook_books(backend, &library),
-            move |view, rows, cx| {
-                if let Some(book) = view.state.notebook.apply_books(&request, rows) {
-                    view.show_notebook_book(book, cx);
+            move |view, rows, cx| match rows {
+                Ok(rows) => {
+                    if let Some(book) = view.state.notebook.apply_books(&request, rows) {
+                        view.show_notebook_book(book, cx);
+                    }
+                }
+                Err(error) => {
+                    let notebook = &mut view.state.notebook;
+                    notebook.apply_books_failed(&request, &error.message);
+                    view.state.notices.error(error.message);
                 }
             },
         );
@@ -37,16 +44,39 @@ impl LibraryWindow {
     }
 
     pub fn load_words(&mut self, cx: &mut Context<Self>) {
+        self.ask_for_words(false, cx);
+    }
+
+    /// A reload of the library calls it if My Words is not on the screen, so a new error gives no
+    /// toast.
+    pub(crate) fn load_failed_words_again(&mut self, cx: &mut Context<Self>) {
+        if self.state.notebook.words_failed.is_some() {
+            self.ask_for_words(true, cx);
+        }
+    }
+
+    fn ask_for_words(&mut self, quiet: bool, cx: &mut Context<Self>) {
         let request = self.state.notebook.words_request();
         let asked = request.clone();
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| actions::load_words(backend, &request),
-            move |view, reply: WordsReply, cx| {
+            move |view, reply: ApiResult<WordsReply>, cx| {
+                let reply = match reply {
+                    Ok(reply) => reply,
+                    Err(error) => {
+                        let notebook = &mut view.state.notebook;
+                        notebook.apply_words_failed(&asked, &error.message);
+                        if !quiet {
+                            view.state.notices.error(error.message);
+                        }
+                        return;
+                    }
+                };
                 let applied = view.state.notebook.apply_words_reply(&asked, reply);
                 match applied {
-                    WordsApplied::LoadAgain => view.load_words(cx),
+                    WordsApplied::LoadAgain => view.ask_for_words(quiet, cx),
                     WordsApplied::Shown => view.desk.hovered_word = None,
                     WordsApplied::Stale => {}
                 }
@@ -169,6 +199,9 @@ impl LibraryWindow {
         index: usize,
         cx: &mut Context<Self>,
     ) -> Option<RemoveWordsRequest> {
+        if !self.state.can_save() {
+            return None;
+        }
         let request = self.state.notebook.remove_words_request(index)?;
         if request.speaks {
             self.stop_word_speech(cx);

@@ -724,6 +724,35 @@ fn an_add_to_a_comic_read_to_its_end_opens_it_at_its_start_and_keeps_its_progres
     );
 }
 
+#[gpui::test]
+fn an_add_of_the_open_file_comes_after_the_removal_of_its_book(cx: &mut TestAppContext) {
+    let fake = Fake::new(vec![comic_detail()]);
+    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
+        id: FileId(7),
+        copy: "/cache/opened-files/1/The Lantern Keeper.cb7".into(),
+        content: FileContent::Comic(ComicBook {
+            book: BookId(0),
+            ..comic(ReadingDirection::LeftToRight)
+        }),
+    }))));
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport::default()));
+    let order = fake.call_order.clone();
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.hold_book_removal(BookId(1), cx));
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cb7".into()], cx)
+    });
+    settle(vcx);
+    click_on(vcx, "reader-add");
+    settle(vcx);
+    let calls = order.lock().unwrap().clone();
+    let changes = |call: &&str| matches!(*call, "add_books" | "remove_book");
+    assert_eq!(
+        calls.into_iter().filter(changes).collect::<Vec<_>>(),
+        ["remove_book", "add_books"]
+    );
+}
+
 fn plain_comic(direction: ReadingDirection) -> ComicBook {
     let pages = (1..=10)
         .map(|n| ComicPage {

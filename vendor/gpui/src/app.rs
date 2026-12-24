@@ -43,7 +43,7 @@ use crate::{
     Reservation, ScreenCaptureSource, SharedString, SubscriberSet, Subscription, SvgRenderer, Task,
     TextSystem, Window, WindowAppearance, WindowHandle, WindowId, WindowInvalidator,
     colors::{Colors, GlobalColors},
-    current_platform, hash, init_app_menus,
+    current_platform, hash, init_app_menus, try_current_platform,
 };
 
 mod async_context;
@@ -130,14 +130,19 @@ impl Application {
     /// Builds an app with the given asset source.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
+        Self::try_new().unwrap()
+    }
+
+    /// Readwyn: gives an error if the system has no display or no GPU for the app.
+    pub fn try_new() -> Result<Self> {
         #[cfg(any(test, feature = "test-support"))]
         log::info!("GPUI was compiled in test mode");
 
-        Self(App::new_app(
-            current_platform(false),
+        Ok(Self(App::new_app(
+            try_current_platform(false)?,
             Arc::new(()),
             Arc::new(NullHttpClient),
-        ))
+        )))
     }
 
     /// Build an app in headless mode. This prevents opening windows,

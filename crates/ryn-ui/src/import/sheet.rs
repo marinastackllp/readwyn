@@ -191,13 +191,22 @@ impl LibraryWindow {
             sheet.form.left_for_chooser = true;
             cx.notify();
         }
-        let default = ryn_view::import::actions::default_calibre_library(self.backend.as_ref());
+        let backend = self.backend.clone();
+        let default = move || {
+            vec![ryn_view::import::actions::default_calibre_library(
+                backend.as_ref(),
+            )]
+        };
+        crate::start_folder::in_first_folder(default, cx, Self::choose_import_folder_in);
+    }
+
+    fn choose_import_folder_in(&mut self, default: Option<PathBuf>, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
             prompt: Some(ryn_text::text!("import-choose-prompt").into()),
-            directory: default.is_dir().then_some(default),
+            directory: default,
         });
         self.when_chosen(paths, cx, |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
@@ -273,10 +282,18 @@ impl LibraryWindow {
         sheet.form.starting = true;
         let started = sheet.name.entity_id();
         let target = self.state.server.connection.target.clone();
+        let held = match &request.into {
+            ImportInto::Library(library) => self.held_before_add(library, cx),
+            _ => Default::default(),
+        };
         self.call_result(
             Some(ryn_text::text!("import-starting")),
             cx,
-            move |backend| ryn_view::import::actions::start_import(backend, request),
+            move |backend| {
+                held.run_then(backend, |backend| {
+                    ryn_view::import::actions::start_import(backend, request)
+                })
+            },
             move |view, reply: ApiResult<Job>, cx| {
                 let sheet = view.import.as_mut();
                 let Some(sheet) = sheet.filter(|s| s.name.entity_id() == started) else {
@@ -390,6 +407,17 @@ impl LibraryWindow {
             self.reload_libraries(cx);
         } else if applied.refresh {
             self.refresh(cx);
+        }
+        if !applied.imports_seen.is_empty() {
+            crate::background::run(
+                &self.backend,
+                cx,
+                move |backend| {
+                    ryn_view::import::actions::note_seen_imports(backend, &applied.imports_seen)
+                },
+                |_, _, _| {},
+            )
+            .detach();
         }
         self.covers_jobs_finished(applied.covers_finished, cx);
         self.details_jobs_finished(applied.details_finished, cx);

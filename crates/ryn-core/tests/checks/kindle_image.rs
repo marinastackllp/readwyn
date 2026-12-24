@@ -290,7 +290,7 @@ fn every_feature_with_the_kindle_image() {
     // `diskutil eject` unmounts a disk of the test VM and then reports a failure, because the disk
     // is not removable.
     if !cfg!(target_os = "linux") {
-        env.core.set_ejector(Box::new(|mount| {
+        env.core.set_ejector(Box::new(|mount, _| {
             let output = std::process::Command::new("/usr/sbin/diskutil")
                 .arg("unmount")
                 .arg(mount)

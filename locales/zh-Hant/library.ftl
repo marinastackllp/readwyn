@@ -76,6 +76,7 @@ library-series-opens-page = 按 Return 鍵會打開系列頁面
 library-series-item = { $series } 系列
 library-book-last-read = 上次閱讀：{ $date }
 library-book-not-read = 尚未閱讀
+library-book-no-last-read = 上次閱讀：沒有日期
 library-book-added = 加入日期：{ $date }
 library-filter-option-spoken = { $name }，{ $books }
 library-filter-language-spoken = { $name }，{ $own }
@@ -235,8 +236,8 @@ library-imported = 已將 { $books }匯入 { $library }。
 library-import-problems = { $count ->
    *[other] 有 { $count } 本書發生問題。
 }
-library-import-more-problems = { $count ->
-   *[other] 另有 { $count } 本書發生問題。
+library-import-more-warnings = { $count ->
+   *[other] 另有 { $count } 個問題。
 }
 library-compact-stopped = 已停止釋放空間。沒有任何變更。
 library-compacted = 已釋放 { $library } 的空間。

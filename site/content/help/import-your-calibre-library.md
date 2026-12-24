@@ -51,7 +51,7 @@ If you import the same calibre library again into a new library, you get a secon
 
 {{<plate screen="import-progress" alt="The library during an import: the notice Importing 412 of 1,206 books with the current book and Stop import, and the status card with 34% and About 10 min left." caption="The notice and the status card show the progress." system="help" w={1280} h={800} />}}
 
-- You can read and sync while the import runs. If the Readwyn server runs in the background, you can also close the window or quit, and the import keeps going.
+- You can read and sync while the import runs. If the Readwyn server runs in the background, you can also close the window or quit, and the import keeps going. If it ends meanwhile, Readwyn shows the notice when you open it again.
 - If the import runs in the app, Readwyn asks before it quits or closes its window: "Stop the import from calibre and quit?" Choose "Keep importing" to go on, or "Stop and Quit" to stop the import after the current book. The books that arrived stay in the library. If several imports run, "Stop and Quit" stops them all.
 - "Stop import" stops after the current book. The books that arrived stay, and Readwyn says how many, for example "Import stopped. 412 of 1,206 are in Calibre Library."
 - If the computer stops in the middle of an import into a new library, for example after a power loss, Readwyn removes the unfinished library at its next start. Then you can import again. An import into one of your libraries keeps the books that arrived.

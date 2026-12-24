@@ -386,6 +386,11 @@ fn the_shelves_of_the_selection_say_their_state_and_a_new_shelf_is_said() {
 }
 
 fn new_shelf_saga(vcx: &mut VisualTestContext, view: &gpui::Entity<LibraryWindow>) {
+    type_shelf_saga(vcx, view);
+    assert!(says_saga(vcx), "{:?}", said(vcx));
+}
+
+fn type_shelf_saga(vcx: &mut VisualTestContext, view: &gpui::Entity<LibraryWindow>) {
     update(view, vcx, |v, _, cx| {
         v.state.selection.toggle(BookId(1));
         v.state.selection.toggle(BookId(2));
@@ -397,11 +402,23 @@ fn new_shelf_saga(vcx: &mut VisualTestContext, view: &gpui::Entity<LibraryWindow
     );
     vcx.simulate_input("Saga");
     press(vcx, "enter");
-    assert!(says_saga(vcx), "{:?}", said(vcx));
 }
 
 fn says_saga(vcx: &mut VisualTestContext) -> bool {
     said(vcx).iter().any(|s| s == "Added 2 books to Saga")
+}
+
+#[test]
+fn a_shelf_that_the_library_refuses_is_not_said_as_added() {
+    let mut cx = TestAppContext::single();
+    let fake = victorian_library();
+    *fake.saves_fail.lock().unwrap() = true;
+    let (view, vcx) = open_with(&mut cx, fake);
+    type_shelf_saga(vcx, &view);
+    settle(vcx);
+    let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    assert_eq!(message.as_deref(), Some("The disk is full."));
+    assert!(!says_saga(vcx), "{:?}", said(vcx));
 }
 
 #[test]

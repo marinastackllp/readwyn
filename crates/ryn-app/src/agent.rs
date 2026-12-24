@@ -44,13 +44,12 @@ fn start_arguments(urls: &[String], sandboxed: bool) -> &[String] {
 }
 
 fn open_app_at(urls: &[String], starts_at: bool) {
-    if platform::activate_app() || launched_lately() {
+    if !starts_app(platform::activate_app()) {
         if let Some(state) = STATE.get() {
             state.server.request_show_all(urls);
         }
         return;
     }
-    *LAUNCHED.lock() = Some(Instant::now());
     let urls = if starts_at { urls } else { &[] };
     let sandboxed = ryn_core::access::sandboxed();
     if sandboxed && let Some(state) = STATE.get() {
@@ -59,8 +58,31 @@ fn open_app_at(urls: &[String], starts_at: bool) {
     let arguments = start_arguments(urls, sandboxed);
     match app_bundle() {
         Some(bundle) => platform::launch_app(&bundle, arguments),
-        None => platform::launch_binary(arguments),
+        None => {
+            wait_for_the_end(platform::launch_binary(arguments));
+        }
     }
+}
+
+fn wait_for_the_end(
+    started: std::io::Result<std::process::Child>,
+) -> Option<std::thread::JoinHandle<()>> {
+    let mut app = match started {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("Readwyn could not start: {error}");
+            app_ended(Duration::ZERO);
+            return None;
+        }
+    };
+    let start = Instant::now();
+    std::thread::Builder::new()
+        .name("readwyn-app-end".into())
+        .spawn(move || {
+            let _ = app.wait();
+            app_ended(start.elapsed());
+        })
+        .ok()
 }
 
 /// In the App Sandbox, the system gave this process the access to the files, not the app: a
@@ -80,19 +102,26 @@ fn share_files(urls: &[String]) {
 }
 
 #[cfg(target_os = "linux")]
-pub fn app_runs() -> bool {
-    platform::activate_app()
-}
+pub use platform::older_app_runs;
 
 /// One `open` of Readwyn can give this process an activation and a URL: it starts the app once.
 static LAUNCHED: Mutex<Option<Instant>> = Mutex::new(None);
 #[cfg(target_os = "macos")]
 static URL_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
-fn launched_lately() -> bool {
-    LAUNCHED
-        .lock()
-        .is_some_and(|at| at.elapsed() < Duration::from_secs(10))
+fn starts_app(runs: bool) -> bool {
+    let mut launched = LAUNCHED.lock();
+    let lately = launched.is_some_and(|at| at.elapsed() < Duration::from_secs(10));
+    let starts = !runs && !lately;
+    if starts {
+        *launched = Some(Instant::now());
+    }
+    starts
+}
+
+/// The end of an app from before the last start leaves that start as it is.
+fn app_ended(ran: Duration) {
+    LAUNCHED.lock().take_if(|at| at.elapsed() >= ran);
 }
 
 fn turn_off() {
@@ -105,6 +134,12 @@ fn turn_off() {
         return open_app(Some("readwyn://server"));
     }
     let _ = LoginItem.unregister();
+    exit_after_stop();
+}
+
+fn exit_after_stop() -> ! {
+    #[cfg(windows)]
+    platform::end_icon();
     std::process::exit(0);
 }
 
@@ -182,6 +217,39 @@ fn hidden_notification() -> (&'static str, &'static str) {
         ryn_text::text!("agent-hidden-title"),
         ryn_text::text!("agent-hidden-body"),
     )
+}
+
+struct AfterHide {
+    id: &'static str,
+    title: &'static str,
+    body: String,
+    page: &'static str,
+}
+
+fn hide_icon_of(server: &Arc<Server>) -> AfterHide {
+    if let Err(error) = server.set_menu_bar_icon(false) {
+        return AfterHide {
+            id: "not-hidden",
+            title: ryn_text::text!("agent-not-hidden-title"),
+            body: error.message,
+            page: "readwyn://server",
+        };
+    }
+    let (title, body) = hidden_notification();
+    AfterHide {
+        id: "hidden",
+        title,
+        body: body.to_owned(),
+        page: "readwyn://server/menu-bar",
+    }
+}
+
+fn hide_icon() {
+    let Some(state) = STATE.get() else { return };
+    let after = hide_icon_of(&state.server);
+    platform::notify_text(after.id, after.title, &after.body);
+    // The notification can be off: the app shows the setting too.
+    open_app(Some(after.page));
 }
 
 fn not_off_notification(error: &ApiError) -> (&'static str, String) {
@@ -265,23 +333,36 @@ fn shown_request(macs: &ConnectedMacs, kind: RequestKind, id: &str, shown: Optio
 
 fn answer_shown(kind: RequestKind, id: &str, shown: Option<&str>, answer: Answer) {
     let Some(state) = STATE.get() else { return };
+    if let Some(page) = page_after_answer(&state.server, kind, id, shown, answer) {
+        open_app(Some(page));
+    }
+}
+
+fn page_after_answer(
+    server: &Server,
+    kind: RequestKind,
+    id: &str,
+    shown: Option<&str>,
+    answer: Answer,
+) -> Option<&'static str> {
+    let requests = Some("readwyn://server");
     let allow = match answer {
         Answer::Allow => true,
         Answer::Deny => false,
-        Answer::Open => return open_app(Some("readwyn://server")),
+        Answer::Open => return requests,
     };
-    let result = match shown_request(&state.server.connected_macs(), kind, id, shown) {
-        Target::Gone => return,
-        Target::Changed => return open_app(Some("readwyn://server")),
-        Target::Pair(at) => state
-            .server
-            .answer_request_shown(id, at, allow, Level::Reading),
-        Target::Access(level, at) => state
-            .server
-            .answer_access_request_shown(id, allow, level, at),
+    let result = match shown_request(&server.connected_macs(), kind, id, shown) {
+        Target::Gone => return None,
+        Target::Changed => return requests,
+        Target::Pair(at) => server.answer_request_shown(id, at, allow, Level::Reading),
+        Target::Access(level, at) => server.answer_access_request_shown(id, allow, level, at),
     };
-    if result.is_err_and(|error| error.kind == ErrorKind::Invalid) {
-        open_app(Some("readwyn://server"));
+    match result {
+        Err(error) if error.kind != ErrorKind::NotFound => {
+            eprintln!("The answer to a request was not stored: {error}");
+            requests
+        }
+        _ => None,
     }
 }
 
@@ -464,6 +545,11 @@ pub fn run(home: &Path) -> ! {
         // Not UI text: the log of the background server, `server.log`.
         Err(error) => cannot_start(&format!("Readwyn server could not start: {error}")),
     };
+    let _ = STATE.set(State {
+        server: server.clone(),
+        notified: Mutex::new(Notified::new()),
+    });
+    server.set_on_show(platform::open_shown);
     if let Err(error) = server.start() {
         // Not UI text: the log of the background server, `server.log`.
         cannot_start(&format!("Readwyn server could not listen: {error}"));
@@ -476,17 +562,13 @@ pub fn run(home: &Path) -> ! {
             server.release();
             std::thread::spawn(|| {
                 std::thread::sleep(Duration::from_millis(300));
-                std::process::exit(0);
+                exit_after_stop();
             });
         }
     });
     server.set_on_change(|| {
         platform::refresh_on_main_thread();
         notify_requests();
-    });
-    let _ = STATE.set(State {
-        server: server.clone(),
-        notified: Mutex::new(Notified::new()),
     });
     // Warms the library caches, so the first call of a paired Mac is fast.
     std::thread::spawn(move || {
@@ -510,6 +592,26 @@ mod platform {
     unsafe extern "C" {}
 
     type Id = *mut Object;
+
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {
+        static NSWorkspaceApplicationKey: Id;
+        static NSWorkspaceDidTerminateApplicationNotification: Id;
+    }
+
+    #[repr(C)]
+    struct Queue {
+        _private: [u8; 0],
+    }
+
+    unsafe extern "C" {
+        static _dispatch_main_q: Queue;
+        fn dispatch_async_f(
+            queue: *const Queue,
+            context: *mut c_void,
+            work: extern "C" fn(*mut c_void),
+        );
+    }
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -569,15 +671,23 @@ mod platform {
             .0
     }
 
+    fn app_id() -> Id {
+        // SAFETY: NSBundle is always available.
+        unsafe {
+            let bundle: Id = msg_send![class!(NSBundle), mainBundle];
+            let id: Id = msg_send![bundle, bundleIdentifier];
+            if id.is_null() {
+                string("com.readwyn.Readwyn")
+            } else {
+                id
+            }
+        }
+    }
+
     pub fn activate_app() -> bool {
         // SAFETY: NSRunningApplication calls with valid objects.
         unsafe {
-            let bundle: Id = msg_send![class!(NSBundle), mainBundle];
-            let mut id: Id = msg_send![bundle, bundleIdentifier];
-            if id.is_null() {
-                id = string("com.readwyn.Readwyn");
-            }
-            let apps: Id = msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: id];
+            let apps: Id = msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: app_id()];
             let count: usize = msg_send![apps, count];
             let me = std::process::id() as i32;
             for index in 0..count {
@@ -597,14 +707,24 @@ mod platform {
 
     pub const FRONT_URL: Option<&str> = None;
 
-    pub fn launch_binary(urls: &[String]) {
-        if let Ok(exe) = std::env::current_exe() {
-            let mut command = std::process::Command::new(exe);
-            for url in urls {
-                command.arg("--open").arg(url);
-            }
-            let _ = command.spawn();
+    /// The server calls it on the thread of a connection, and AppKit wants the main thread.
+    pub fn open_shown(urls: &[String]) {
+        extern "C" fn open(urls: *mut c_void) {
+            // SAFETY: the box of `dispatch_async_f` below, which calls this function once.
+            let urls = unsafe { Box::from_raw(urls.cast::<Vec<String>>()) };
+            super::open_app_at(&urls, true);
         }
+        let urls = Box::into_raw(Box::new(urls.to_vec()));
+        // SAFETY: the main queue is a static of libdispatch, and `open` takes the box.
+        unsafe { dispatch_async_f(&_dispatch_main_q, urls.cast(), open) };
+    }
+
+    pub fn launch_binary(urls: &[String]) -> std::io::Result<std::process::Child> {
+        let mut command = std::process::Command::new(std::env::current_exe()?);
+        for url in urls {
+            command.arg("--open").arg(url);
+        }
+        command.spawn()
     }
 
     pub fn launch_app(bundle: &std::path::Path, urls: &[String]) {
@@ -626,6 +746,20 @@ mod platform {
             }
             let nil: Id = std::ptr::null_mut();
             let _: () = msg_send![workspace, openApplicationAtURL: bundle_url configuration: configuration completionHandler: nil];
+        }
+    }
+
+    extern "C" fn other_app_ended(_: &Object, _: Sel, notification: Id) {
+        // SAFETY: a notification of NSWorkspace, whose `userInfo` has the NSRunningApplication.
+        let (id, start): (String, f64) = unsafe {
+            let info: Id = msg_send![notification, userInfo];
+            let app: Id = msg_send![info, objectForKey: NSWorkspaceApplicationKey];
+            let id: Id = msg_send![app, bundleIdentifier];
+            let date: Id = msg_send![app, launchDate];
+            (rust_string(id), msg_send![date, timeIntervalSinceNow])
+        };
+        if id == rust_string(app_id()) {
+            super::app_ended(Duration::try_from_secs_f64(-start).unwrap_or_default());
         }
     }
 
@@ -842,19 +976,13 @@ mod platform {
     }
 
     extern "C" fn hide_icon(_: &Object, _: Sel, _: Id) {
-        if let Some(state) = STATE.get() {
-            let _ = state.server.set_menu_bar_icon(false);
-        }
+        super::hide_icon();
         // The menu of the item still runs: remove the item after its loop ends.
         // SAFETY: the target answers `refresh:`.
         unsafe {
             let nil: Id = std::ptr::null_mut();
             let _: () = msg_send![target(), performSelector: sel!(refresh:) withObject: nil afterDelay: 0.0f64];
         }
-        let (title, body) = super::hidden_notification();
-        notify_text("hidden", title, body);
-        // The notification can be off: the app shows the setting too.
-        super::open_app(Some("readwyn://server/menu-bar"));
     }
 
     extern "C" fn refresh_selector(_: &Object, _: Sel, _: Id) {
@@ -1046,6 +1174,10 @@ mod platform {
                 should_reopen as extern "C" fn(&Object, Sel, Id, BOOL) -> BOOL,
             );
             decl.add_method(
+                sel!(otherAppEnded:),
+                other_app_ended as extern "C" fn(&Object, Sel, Id),
+            );
+            decl.add_method(
                 sel!(openAppLater:),
                 open_app_later as extern "C" fn(&Object, Sel, Id),
             );
@@ -1095,6 +1227,13 @@ mod platform {
             let _: BOOL = msg_send![app, setActivationPolicy: 1isize];
             *TARGET.lock() = Some(Item(declare_target()));
             let _: () = msg_send![app, setDelegate: target()];
+            let workspace: Id = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let center: Id = msg_send![workspace, notificationCenter];
+            let _: () = msg_send![center,
+                addObserver: target()
+                selector: sel!(otherAppEnded:)
+                name: NSWorkspaceDidTerminateApplicationNotification
+                object: std::ptr::null_mut::<Object>()];
             refresh();
             setup_notifications();
             super::notify_requests();

@@ -1,6 +1,6 @@
 use ryn_api::{
-    BookKind, Format, ImportStep, Job, JobId, JobKind, JobState, LinkState, SeriesRef, Target,
-    Timestamp,
+    BookKind, DeviceContents, Format, ImportStep, Job, JobId, JobKind, JobState, LinkState,
+    PartialBackend, SeriesRef, Target, Timestamp,
 };
 
 use super::*;
@@ -76,6 +76,7 @@ fn searched(query: &str) -> LibraryState {
         ..LibraryState::default()
     };
     state.set_search(query);
+    state.rows_text = state.query.filter.text.clone();
     state
 }
 
@@ -211,61 +212,198 @@ fn a_cleared_search_turns_off_and_closes_its_results() {
 
 #[test]
 fn return_with_the_results_closed_keeps_the_search() {
-    let mut state = searched("ishi");
+    let mut state = searching("ishi");
     assert_eq!(state.apply_search_entry(None), None);
-    assert_eq!(state.query.filter.text.as_deref(), Some("ishi"));
+    assert_eq!(state.library.query.filter.text.as_deref(), Some("ishi"));
+}
+
+fn searching(query: &str) -> ViewState {
+    ViewState {
+        library: searched(query),
+        ..ViewState::default()
+    }
+}
+
+fn library_before_a_search() -> ViewState {
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    state.library.rows = vec![
+        row(1, "Emma", "Jane Austen", None),
+        row(2, "Piranesi", "Susanna Clarke", None),
+    ];
+    state
+}
+
+fn answer(rows: Vec<BookRow>) -> RefreshReply {
+    RefreshReply {
+        tab_books: None,
+        rows,
+        facets: Facets::default(),
+        query_facets: Facets::default(),
+        notebook_counts: None,
+        offline: Vec::new(),
+    }
+}
+
+fn found() -> RefreshReply {
+    answer(vec![row(2, "Piranesi", "Susanna Clarke", None)])
 }
 
 #[test]
-fn a_book_result_keeps_the_search_and_closes_the_results() {
-    let mut state = searched("ishi");
-    state.extras.search_open = true;
-    state.extras.search_index = 1;
+fn return_before_the_books_of_the_letters_come_opens_the_first_of_them() {
+    let mut state = library_before_a_search();
+    state.type_search("piranesi");
+    let request = state.refresh_request().expect("a library is open");
+    assert_eq!(state.apply_search_entry(None), None);
+    assert_eq!(state.library.chosen_search_book(), None);
+
+    let follow = state.apply_refresh(found(), request.generation);
+    assert!(follow.open_search_result);
     assert_eq!(
         state.apply_search_entry(None),
         Some(SearchPicked::Book(BookId(2)))
     );
-    assert!(!state.extras.search_open);
-    assert_eq!(state.query.filter.text.as_deref(), Some("ishi"));
+    let request = state.refresh_request().expect("a library is open");
+    let again = state.apply_refresh(found(), request.generation);
+    assert!(!again.open_search_result, "one Return opens one book");
+}
+
+#[test]
+fn a_later_step_of_the_user_ends_a_return_that_waits() {
+    let after = |step: fn(&mut ViewState)| {
+        let mut state = library_before_a_search();
+        state.type_search("piranesi");
+        assert_eq!(state.apply_search_entry(None), None);
+        step(&mut state);
+        let request = state.refresh_request().expect("a library is open");
+        state
+            .apply_refresh(found(), request.generation)
+            .open_search_result
+    };
+    assert!(after(|_| {}));
+    assert!(!after(|state| state.type_search("piranesi c")));
+    assert!(!after(|state| {
+        state.type_search("piranes");
+        state.type_search("piranesi");
+    }));
+    assert!(!after(|state| state.library.extras.search_open = false));
+    assert!(!after(|state| state.library.clear_search()));
+    assert!(!after(|state| {
+        state.library.move_search(1);
+    }));
+    assert!(!after(|state| state.go(Screen::Notebook)));
+}
+
+#[test]
+fn a_failed_list_ends_the_return_that_waits_for_it() {
+    let mut state = library_before_a_search();
+    state.type_search("piranes");
+    let before = state.refresh_request().expect("a library is open");
+    state.type_search("piranesi");
+    let asked = state.refresh_request().expect("a library is open");
+    assert_eq!(state.apply_search_entry(None), None);
+
+    state.refresh_failed(before.generation);
+    assert!(state.library.extras.return_waits_for.is_some());
+    state.refresh_failed(asked.generation);
+    let next = state.refresh_request().expect("a library is open");
+    let follow = state.apply_refresh(found(), next.generation);
+    assert!(!follow.open_search_result);
+}
+
+#[test]
+fn return_opens_the_result_that_the_user_moved_to() {
+    let mut state = library_before_a_search();
+    state.type_search("e");
+    assert!(state.library.move_search(1));
+    assert_eq!(
+        state.apply_search_entry(None),
+        Some(SearchPicked::Book(BookId(2)))
+    );
+}
+
+#[test]
+fn a_book_result_keeps_the_search_and_closes_the_results() {
+    let mut state = searching("ishi");
+    state.library.extras.search_open = true;
+    state.library.extras.search_index = 1;
+    assert_eq!(
+        state.apply_search_entry(None),
+        Some(SearchPicked::Book(BookId(2)))
+    );
+    assert!(!state.library.extras.search_open);
+    assert_eq!(state.library.query.filter.text.as_deref(), Some("ishi"));
 }
 
 #[test]
 fn an_author_or_a_series_result_clears_the_search_and_turns_its_filter_on() {
-    let mut state = searched("ishi");
-    state.extras.search_open = true;
+    let mut state = searching("ishi");
+    state.library.extras.search_open = true;
     assert_eq!(
         state.apply_search_entry(Some(2)),
         Some(SearchPicked::Filter)
     );
-    assert!(!state.extras.search_open);
-    assert_eq!(state.query.filter.text, None);
-    assert!(state.facet_active(FacetKind::Author, "Kazuo Ishiguro"));
+    assert!(!state.library.extras.search_open);
+    assert_eq!(state.library.query.filter.text, None);
+    assert!(
+        state
+            .library
+            .facet_active(FacetKind::Author, "Kazuo Ishiguro")
+    );
 
-    state.set_search("ishi");
+    state.library.set_search("ishi");
     assert_eq!(
         state.apply_search_entry(Some(2)),
         Some(SearchPicked::Filter)
     );
-    assert!(state.facet_active(FacetKind::Author, "Kazuo Ishiguro"));
+    assert!(
+        state
+            .library
+            .facet_active(FacetKind::Author, "Kazuo Ishiguro")
+    );
 
-    state.set_search("ishi");
+    state.library.set_search("ishi");
     assert_eq!(
         state.apply_search_entry(Some(9)),
         Some(SearchPicked::Filter)
     );
     assert_eq!(
-        state.query.filter.series.as_deref(),
+        state.library.query.filter.series.as_deref(),
         Some("Ishiguro Stories")
     );
 }
 
 #[test]
+fn an_author_or_a_series_result_shows_only_its_books() {
+    for (index, kind, value) in [
+        (2, FacetKind::Author, "Kazuo Ishiguro"),
+        (3, FacetKind::Series, "Ishiguro Stories"),
+    ] {
+        let mut state = searching("ishi");
+        state.library.toggle_facet(FacetKind::Author, "Jane Austen");
+        state.library.toggle_facet(FacetKind::Shelf, "Short books");
+        state
+            .library
+            .set_status_tab(Some(StatusFilter::Is(ReadingStatus::Read)));
+        state.sync.only_on_device = true;
+        assert_eq!(
+            state.apply_search_entry(Some(index)),
+            Some(SearchPicked::Filter)
+        );
+        let mut only = ryn_api::Filter::default();
+        only.toggle_facet(kind, value);
+        assert_eq!(state.library.query.filter, only);
+        assert!(!state.sync.only_on_device);
+    }
+}
+
+#[test]
 fn a_search_without_results_opens_nothing() {
-    let mut state = searched("zzz");
-    state.rows.clear();
-    state.extras.search_open = true;
+    let mut state = searching("zzz");
+    state.library.rows.clear();
+    state.library.extras.search_open = true;
     assert_eq!(state.apply_search_entry(Some(0)), None);
-    assert!(state.extras.search_open);
+    assert!(state.library.extras.search_open);
 }
 
 #[test]
@@ -410,18 +548,109 @@ fn the_chip_row_shows_the_filters_then_the_device() {
 }
 
 #[test]
-fn the_row_filters_load_the_list_again_only_with_group_series() {
+fn a_row_filter_that_goes_off_loads_the_list_again_only_with_group_series() {
     let mut state = ViewState::default();
-    assert!(!state.toggle_only_on_device());
+    assert!(state.toggle_only_on_device());
     assert!(state.sync.only_on_device);
+    assert!(!state.toggle_only_on_device());
+    assert!(!state.sync.only_on_device);
     assert!(!state.set_only_offline(true));
     assert!(state.library.extras.only_offline);
 
     state.appearance.group_series = true;
     assert!(state.toggle_only_on_device());
+    assert!(state.toggle_only_on_device());
     assert!(!state.sync.only_on_device);
     assert!(state.set_only_offline(false));
     assert!(!state.library.extras.only_offline);
+}
+
+struct ThreeBooks(Vec<BookRow>);
+
+impl ThreeBooks {
+    fn new() -> ThreeBooks {
+        let read = Some(ReadingStatus::Read);
+        let reading = Some(ReadingStatus::CurrentlyReading);
+        ThreeBooks(
+            [(1, "Emma", read), (2, "Dune", read), (3, "Walden", reading)]
+                .into_iter()
+                .map(|(id, title, status)| BookRow {
+                    status,
+                    ..row(id, title, "", None)
+                })
+                .collect(),
+        )
+    }
+}
+
+impl PartialBackend for ThreeBooks {
+    fn list_books(&self, _: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
+        let shows = |row: &&BookRow| match query.filter.status {
+            Some(StatusFilter::Is(status)) => row.status == Some(status),
+            _ => true,
+        };
+        Ok(self.0.iter().filter(shows).cloned().collect())
+    }
+
+    fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
+        Ok(Facets {
+            total: 3,
+            statuses: vec![
+                (ReadingStatus::Read, 2),
+                (ReadingStatus::CurrentlyReading, 1),
+            ],
+            ..Facets::default()
+        })
+    }
+
+    fn facets_for(&self, library: &LibraryId, _: &ryn_api::Filter) -> ApiResult<Facets> {
+        self.facets(library)
+    }
+}
+
+fn load(state: &mut ViewState) {
+    let request = state.refresh_request().expect("a library is open");
+    let reply =
+        crate::library::actions::refresh_then(&ThreeBooks::new(), &request).expect("a list");
+    state.apply_refresh(reply, request.generation);
+}
+
+#[test]
+fn the_status_tabs_count_only_the_books_on_the_device() {
+    let read = Some(StatusFilter::Is(ReadingStatus::Read));
+    let reading = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
+    let counts = |state: &ViewState| {
+        [None, read, reading].map(|status| state.status_tab_shown_count(status))
+    };
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    state.sync.device_contents = Some(DeviceContents {
+        in_library: vec![BookId(3)],
+        ..DeviceContents::default()
+    });
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(3), Some(2), Some(1)]);
+
+    let loads_again = state.toggle_only_on_device();
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(1), Some(0), Some(1)]);
+    assert!(state.status_tab_shows(None));
+    assert!(state.status_tab_shows(reading));
+    assert!(!state.status_tab_shows(read));
+    assert!(loads_again);
+
+    state.library.set_status_tab(read);
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(1), Some(0), Some(1)]);
+    assert!(state.status_tab_shows(read), "the chosen tab stays");
+
+    state.pend_removal(library(), vec![BookId(3)]);
+    assert_eq!(counts(&state), [Some(0), Some(0), Some(0)]);
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(0), Some(0), Some(0)]);
+
+    state.toggle_only_on_device();
+    assert_eq!(counts(&state)[1], Some(2));
 }
 
 fn library_info(id: &str) -> LibraryInfo {
@@ -438,7 +667,7 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
     let loads = state.apply_libraries(
         vec![library_info("main")],
         Ok(Vec::new()),
-        DeviceOptions::default(),
+        Ok(DeviceOptions::default()),
     );
     assert_eq!(
         loads,
@@ -448,6 +677,7 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
             notebook_books: true,
             convert: true,
             health: false,
+            words: false,
             open_urls: true,
         }
     );
@@ -455,10 +685,32 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
     let again = state.apply_libraries(
         vec![library_info("main")],
         Ok(Vec::new()),
-        DeviceOptions::default(),
+        Ok(DeviceOptions::default()),
     );
     assert!(!again.convert);
     assert!(again.open_urls);
+}
+
+#[test]
+fn a_new_version_loads_the_words_and_the_findings_only_while_they_show() {
+    let mut state = ViewState::default();
+    let mut loads = |screen, view| {
+        state.screen = screen;
+        state.notebook.view = view;
+        let loads = state.apply_libraries(
+            vec![library_info("main")],
+            Ok(Vec::new()),
+            Ok(DeviceOptions::default()),
+        );
+        (loads.words, loads.health)
+    };
+    assert_eq!(loads(Screen::Library, NotebookView::Words), (false, false));
+    assert_eq!(
+        loads(Screen::Notebook, NotebookView::Highlights),
+        (false, false)
+    );
+    assert_eq!(loads(Screen::Notebook, NotebookView::Words), (true, false));
+    assert_eq!(loads(Screen::Health, NotebookView::Words), (false, true));
 }
 
 #[test]
@@ -475,6 +727,7 @@ fn a_chosen_library_loads_its_list_then_converts_and_counts_its_health() {
             notebook_books: true,
             convert: true,
             health: true,
+            words: false,
             open_urls: false,
         }
     );
@@ -488,6 +741,7 @@ fn the_page_of_a_book_keeps_its_book_when_a_change_takes_it_out_of_the_list() {
     let request = state.refresh_request().expect("a library is open");
     let follow = state.apply_refresh(
         RefreshReply {
+            tab_books: None,
             rows: vec![row(2, "Persuasion", "Jane Austen", None)],
             facets: Facets::default(),
             query_facets: Facets::default(),

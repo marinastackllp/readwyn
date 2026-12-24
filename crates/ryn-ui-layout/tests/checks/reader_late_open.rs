@@ -149,3 +149,19 @@ fn a_second_double_click_on_a_file_that_opens_shows_the_file(cx: &mut TestAppCon
         open_file(v, FRANKENSTEIN, cx);
     });
 }
+
+#[test]
+fn a_second_double_click_that_answers_first_keeps_the_file_open() {
+    let mut cx = TestAppContext::single();
+    let fake = with_files();
+    let (slow, closed) = (fake.on_library_stats.clone(), fake.files_closed.clone());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
+    let others = vcx.executor();
+    *slow.lock().unwrap() = Some(Box::new(move || others.run_until_parked()));
+    update(&view, vcx, |v, _, cx| {
+        open_file(v, FRANKENSTEIN, cx);
+        open_file(v, FRANKENSTEIN, cx);
+    });
+    assert!(read_reader(&view, vcx, |r| r.shows_file(FILE)));
+    assert_eq!(*closed.lock().unwrap(), [], "the reader still reads it");
+}

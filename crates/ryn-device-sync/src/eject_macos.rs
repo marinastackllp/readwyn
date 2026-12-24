@@ -121,38 +121,44 @@ fn request(call: impl FnOnce(DiskCallback, *mut c_void)) -> Result<(), Failure> 
     }
 }
 
-pub(super) fn eject(mount: &Path) -> ApiResult<()> {
-    let not_connected =
-        || ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"));
-    let session = Session::new().ok_or_else(|| {
-        log::warn!("an eject: DASessionCreate failed");
-        ApiError::other(text!("core-device-not-ejected"))
-    })?;
-    let url = CFURL::from_path(mount, true).ok_or_else(not_connected)?;
+/// A device with a partition table mounts a volume of a part of the disk, and the eject ejects the
+/// whole disk.
+fn whole_disk(session: &Session, mount: &Path) -> Option<Owned> {
+    let url = CFURL::from_path(mount, true)?;
     // SAFETY: the session and the URL are valid; the disk is a new object (create rule).
     // A path that is no mounted volume gives no disk.
     let volume = Owned::new(unsafe {
         DADiskCreateFromVolumePath(ptr::null(), session.session.0, url.as_concrete_TypeRef())
-    })
-    .ok_or_else(not_connected)?;
-    // A device with a partition table mounts a volume of a part of the disk, and the eject ejects
-    // the whole disk.
+    })?;
     // SAFETY: the volume is valid; the whole disk is a new object (copy rule).
     let whole = unsafe { DADiskCopyWholeDisk(volume.0) };
-    let disk = Owned::new(whole).unwrap_or(volume);
-    with_tries(
-        || {
-            request(|callback, context| {
-                // SAFETY: the disk is valid while the request waits; the context is for the
-                // callback.
-                unsafe { DADiskUnmount(disk.0, UNMOUNT_WHOLE, callback, context) }
-            })
-        },
-        Failure::is_busy,
-        UNMOUNT_PAUSE,
-        UNMOUNT_RETRIES,
-    )
-    .map_err(|failure| failure.error())?;
+    Some(Owned::new(whole).unwrap_or(volume))
+}
+
+pub(super) fn eject(mount: &Path, card: Option<&Path>) -> ApiResult<()> {
+    let session = Session::new().ok_or_else(|| {
+        log::warn!("an eject: DASessionCreate failed");
+        ApiError::other(text!("core-device-not-ejected"))
+    })?;
+    let disk = whole_disk(&session, mount).ok_or_else(|| {
+        ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"))
+    })?;
+    let card = card.and_then(|card| whole_disk(&session, card));
+    for disk in card.iter().chain([&disk]) {
+        with_tries(
+            || {
+                request(|callback, context| {
+                    // SAFETY: the disk is valid while the request waits; the context is for the
+                    // callback.
+                    unsafe { DADiskUnmount(disk.0, UNMOUNT_WHOLE, callback, context) }
+                })
+            },
+            Failure::is_busy,
+            UNMOUNT_PAUSE,
+            UNMOUNT_RETRIES,
+        )
+        .map_err(|failure| failure.error())?;
+    }
     request(|callback, context| {
         // SAFETY: as for the unmount.
         unsafe { DADiskEject(disk.0, EJECT_DEFAULT, callback, context) }

@@ -17,7 +17,7 @@ Remove a book when you do not want it in your library any more. Its files, its h
 
 ## Undo a removal
 
-The message with "Undo" stays for 5 seconds, and longer while the pointer or the keyboard focus is on it. "Undo" brings the book back, and nothing changes in your library. When the message goes, or when you click "Dismiss", press Esc in it, switch to the libraries of another computer, close the window, or quit Readwyn, the removal is final.
+The message with "Undo" stays for 5 seconds, and longer while the pointer or the keyboard focus is on it. "Undo" brings the book back, and nothing changes in your library. When the message goes, or when you click "Dismiss", press Esc in it, add books to the same library, switch to the libraries of another computer, close the window, or quit Readwyn, the removal is final.
 
 To remove many books in one step, see [Remove many books from your library](@/help/remove-many-books-from-your-library.md).
 

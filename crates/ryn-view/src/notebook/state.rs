@@ -177,23 +177,14 @@ impl HighlightSearch {
             select: if keep.is_none() { first } else { None },
         }
     }
+}
 
-    /// A book without hits that the user opened beside the hits stays.
-    pub fn apply_hits_again(
-        &mut self,
-        hits: Vec<HighlightHits>,
-        query: String,
-        turn: u64,
-        current: Option<BookId>,
-    ) -> SearchApplied {
-        let opened = self.results().is_some_and(|old| {
-            !old.is_empty() && current.is_some_and(|book| old.iter().all(|h| h.book != book))
-        });
-        match self.apply_hits(hits, query, turn, current) {
-            SearchApplied::Shown { .. } if opened => SearchApplied::Shown { select: None },
-            applied => applied,
-        }
-    }
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum BooksLoad {
+    #[default]
+    Waits,
+    Loaded,
+    Failed(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,12 +198,14 @@ pub struct NotebookBookRow<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct NotebookState {
     pub books: Vec<BookRow>,
+    pub(crate) books_load: BooksLoad,
     pub book: Option<BookId>,
     pub detail: Option<BookDetail>,
     pub color: Option<HighlightColor>,
     pub view: NotebookView,
     pub counts: Option<NotebookCounts>,
     pub words: Option<MyWords>,
+    pub words_failed: Option<String>,
     pub words_book: Option<WordBook>,
     pub open_words: BTreeSet<String>,
     pub speaking_word: Option<String>,
@@ -283,6 +276,9 @@ impl NotebookState {
 
     pub fn books_request(&mut self, library: Option<LibraryId>) -> Option<NotebookBooksRequest> {
         let library = library?;
+        if matches!(self.books_load, BooksLoad::Failed(_)) {
+            self.books_load = BooksLoad::Waits;
+        }
         Some(NotebookBooksRequest {
             library,
             seq: self.books_asked.ask(),
@@ -291,6 +287,7 @@ impl NotebookState {
 
     pub fn clear_library(&mut self) {
         self.books.clear();
+        self.books_load = BooksLoad::Waits;
         self.book = None;
         self.detail = None;
         self.search.end();
@@ -309,6 +306,7 @@ impl NotebookState {
             return None;
         }
         self.books = rows;
+        self.books_load = BooksLoad::Loaded;
         let keep = self.book.filter(|b| self.books.iter().any(|r| r.id == *b));
         let next = keep.or_else(|| self.books.first().map(|r| r.id));
         if next.is_none() {
@@ -318,7 +316,14 @@ impl NotebookState {
         next
     }
 
+    pub fn apply_books_failed(&mut self, asked: &NotebookBooksRequest, reason: &str) {
+        if self.books_asked.is_latest(asked.seq) && self.books_load != BooksLoad::Loaded {
+            self.books_load = BooksLoad::Failed(reason.to_owned());
+        }
+    }
+
     pub fn words_request(&mut self) -> WordsRequest {
+        self.words_failed = None;
         WordsRequest {
             only: self.words_book.clone(),
             query: self.words_query.clone(),
@@ -384,6 +389,12 @@ impl NotebookState {
             self.words_dictionaries = reply.ready_dictionaries;
         }
         applied
+    }
+
+    pub fn apply_words_failed(&mut self, asked: &WordsRequest, reason: &str) {
+        if self.words_asked.is_latest(asked.seq) && self.words.is_none() {
+            self.words_failed = Some(reason.to_owned());
+        }
     }
 
     pub fn apply_polled_dictionaries(&mut self, ready: Vec<String>) -> bool {
@@ -527,6 +538,13 @@ impl NotebookState {
 }
 
 impl ViewState {
+    pub fn notebook_books_load(&self) -> &BooksLoad {
+        if self.library.loaded && self.library.current.is_none() {
+            return &BooksLoad::Loaded;
+        }
+        &self.notebook.books_load
+    }
+
     pub fn notebook_export_request(&self, format: ExportFormat) -> Option<ExportRequest> {
         self.export_request(self.notebook.book?, format)
     }
@@ -609,14 +627,23 @@ pub fn remove_words_name(headword: &str, terms: usize) -> String {
     ryn_text::text!("notebook-remove-words-name", word = headword, count = terms)
 }
 
-pub fn word_group_description(sense: Option<&str>, terms: usize) -> String {
-    let keys = ryn_text::text!(
-        "notebook-word-remove-keys",
-        remove = remove_words_label(terms)
-    );
-    match sense {
-        Some(sense) => ryn_text::text!("notebook-word-description", sense = sense, keys = keys),
-        None => keys,
+pub fn word_group_description(
+    sense: Option<&str>,
+    removable_terms: Option<usize>,
+) -> Option<String> {
+    let keys = removable_terms.map(|terms| {
+        ryn_text::text!(
+            "notebook-word-remove-keys",
+            remove = remove_words_label(terms)
+        )
+    });
+    match (sense, keys) {
+        (Some(sense), Some(keys)) => Some(ryn_text::text!(
+            "notebook-word-description",
+            sense = sense,
+            keys = keys
+        )),
+        (sense, keys) => keys.or_else(|| sense.map(str::to_owned)),
     }
 }
 

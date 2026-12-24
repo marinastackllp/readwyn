@@ -26,6 +26,6 @@ If you eject while Readwyn writes to the e-reader, an alert says "Readwyn is sti
 
 ## If the eject fails
 
-If another program uses the e-reader, the message says "The device could not be ejected: another program uses it. Close that program, then try again." Close the program and click "Eject device" again.
+If another program uses the e-reader or its SD card, the message says "The device could not be ejected: another program uses it. Close that program, then try again." Close the program and click "Eject device" again.
 
 If the computer does not finish the eject in time, Readwyn stops it, and the message says "The device could not be ejected in time. Try again." Readwyn waits up to two minutes, because an eject first writes the last changes to the e-reader. Click "Eject device" again. The eject of another e-reader does not wait for this one.

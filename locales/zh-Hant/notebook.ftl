@@ -50,6 +50,8 @@ notebook-matches = { $count ->
 notebook-no-hits = 沒有螢光標記或筆記包含「{ $query }」。
 notebook-no-highlights-yet = 還沒有螢光標記。請在閱讀器中標記文字，或同步裝置。
 notebook-loading = 正在載入⋯
+notebook-highlights-not-loaded = 無法載入螢光標記
+notebook-try-again = 重試
 notebook-highlight-spoken = { $colour }螢光標記
 notebook-highlight-spoken-page = { $colour }螢光標記，{ $page }
 notebook-highlight-spoken-note = { $highlight }。筆記：{ $note }
@@ -76,6 +78,7 @@ notebook-all-words = { $count ->
 } · 所有書庫
 notebook-all-books = 所有書籍
 notebook-words-loading = 正在載入⋯
+notebook-words-not-loaded = 無法載入字詞
 notebook-no-words-yet = 還沒有字詞
 notebook-no-words-help = 請在閱讀器中按住字詞來查詢，然後將它儲存到我的字詞。
 notebook-no-words-help-sync = 請在閱讀器中按住字詞來查詢，然後將它儲存到我的字詞。在 Kobo 或 Kindle 上儲存的字詞會透過同步匯入：請在同步頁面上檢閱裝置 → { -brand-name }。

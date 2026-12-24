@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ryn_api::{AddReport, BookId, LibraryId, LibraryInfo};
 
@@ -244,18 +244,20 @@ fn answer(opening: Result<FileOpening, String>) -> OpenFileAnswer {
 
 #[test]
 fn a_file_that_does_not_open_is_said_as_an_error() {
-    let opened = answer(Err("Broken.".to_owned())).step(|_| true);
+    let opened = answer(Err("Broken.".to_owned())).step(1, &mut ReaderOpens::default(), true);
     assert_eq!(opened, FileOpened::Failed("Broken.".to_owned()));
 }
 
 #[test]
 fn a_file_of_a_library_opens_its_book() {
     let library = LibraryId("b".into());
+    let mut opens = ReaderOpens::default();
+    let seq = opens.ask_file(Path::new("/a.epub"));
     let opened = answer(Ok(FileOpening::InLibrary {
         library: library.clone(),
         book: BookId(4),
     }))
-    .step(|_| true);
+    .step(seq, &mut opens, true);
     assert_eq!(
         opened,
         FileOpened::InLibrary {
@@ -268,9 +270,12 @@ fn a_file_of_a_library_opens_its_book() {
 #[test]
 fn an_open_file_releases_its_copy_only_if_no_reader_shows_it() {
     let file = ryn_api::FileId(9);
-    let shown = answer(Ok(FileOpening::AlreadyOpen(file))).step(|f| f == file);
+    let mut opens = ReaderOpens::default();
+    let seq = opens.ask_file(Path::new("/a.epub"));
+    let shown = answer(Ok(FileOpening::AlreadyOpen(file))).step(seq, &mut opens, true);
     assert_eq!(shown, FileOpened::AlreadyOpen { close_copy: None });
-    let gone = answer(Ok(FileOpening::AlreadyOpen(file))).step(|_| false);
+    let seq = opens.ask_file(Path::new("/a.epub"));
+    let gone = answer(Ok(FileOpening::AlreadyOpen(file))).step(seq, &mut opens, false);
     assert_eq!(
         gone,
         FileOpened::AlreadyOpen {
@@ -381,7 +386,7 @@ fn only_the_review_of_an_added_file_opens_with_its_library() {
         ..AddReport::default()
     };
     assert_eq!(
-        state.apply_file_added(LibraryId("b".into()), &attach),
+        state.apply_file_added(LibraryId("b".into()), &attach, true),
         FileAdded::Attach(BookId(1))
     );
     assert_eq!(state.health.review, None);
@@ -390,7 +395,7 @@ fn only_the_review_of_an_added_file_opens_with_its_library() {
         ..AddReport::default()
     };
     assert_eq!(
-        state.apply_file_added(LibraryId("b".into()), &review),
+        state.apply_file_added(LibraryId("b".into()), &review, true),
         FileAdded::Review
     );
     let review = state

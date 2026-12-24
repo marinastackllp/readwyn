@@ -414,3 +414,15 @@ fn a_long_table_without_end_tags_keeps_each_cell() {
         .collect();
     assert_eq!(cell_texts(&built), [expected]);
 }
+
+#[test]
+fn a_chapter_whose_head_has_no_end_tag_shows_its_text() {
+    for head in ["<head><title>T</title>", "<head><title>T</title><head>"] {
+        let built = chapter(&format!("<html>{head}<body><p>Hello</p></body></html>"));
+        let shown: Vec<&str> = runs(&built.blocks)
+            .iter()
+            .map(|r| r.text.as_str())
+            .collect();
+        assert_eq!(shown, ["Hello"], "{head}");
+    }
+}

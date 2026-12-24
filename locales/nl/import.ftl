@@ -21,6 +21,10 @@ import-already = { $count } al in de bibliotheek.
 import-no-pages = ‘{ $name }’ overgeslagen: er staan geen pagina-afbeeldingen in.
 import-failed = { $name } kon niet worden toegevoegd: { $reason }
 import-more-failed = Nog { $count } mislukt.
+import-not-reviewed = { $count ->
+    [one] 1 bestand lijkt op een boek dat je al hebt en is daarom niet toegevoegd.
+   *[other] { $count } bestanden lijken op boeken die je al hebt en zijn daarom niet toegevoegd.
+}
 import-the-library = de bibliotheek
 
 import-drop-accepted = { -brand-name } voegt EPUB-, MOBI-, AZW3-, PDF- en OEB-bestanden en CBZ-, CB7- en CBT-strips toe en converteert MOBI, AZW3, PDF en OEB naar EPUB 3.

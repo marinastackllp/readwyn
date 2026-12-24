@@ -104,7 +104,7 @@ impl LibraryWindow {
         };
         self.device_import = None;
         self.focus.focus_window = true;
-        self.state.begin_device_import();
+        self.state.begin_device_import(&request.library);
         let asked = request.clone();
         crate::background::run(
             &self.backend,

@@ -67,6 +67,7 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
             close: CloseRequest {
                 source: Source::Library(library),
                 book,
+                adding: false,
                 spent: None,
                 position: Some(position(20)),
             },

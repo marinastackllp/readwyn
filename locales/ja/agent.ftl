@@ -15,6 +15,11 @@ agent-hidden-title = { $system ->
    *[other] システムトレイのアイコンは非表示です
 }
 agent-hidden-body = もう一度表示するには、設定 › ほかのデバイスを開いてください。
+agent-not-hidden-title = { $system ->
+    [mac] メニューバーのアイコンは非表示になりませんでした
+    [windows] 通知領域のアイコンは非表示になりませんでした
+   *[other] システムトレイのアイコンは非表示になりませんでした
+}
 agent-not-off-title = { -brand-name }サーバーはオフになりませんでした
 agent-not-off-body = ライブラリは引き続き共有されています。{ $reason }
 agent-allow = 許可

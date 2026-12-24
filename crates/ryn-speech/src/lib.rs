@@ -11,6 +11,8 @@ use parking_lot::{Condvar, Mutex};
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(any(windows, test))]
+mod thread;
 pub mod variety;
 #[cfg(windows)]
 pub mod windows;

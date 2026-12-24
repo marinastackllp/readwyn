@@ -23,6 +23,7 @@ fn list(state: &mut ViewState, books: &[u64]) {
     let request = state.refresh_request().expect("a library shows");
     state.apply_refresh(
         RefreshReply {
+            tab_books: None,
             rows: rows(books),
             facets: Facets::default(),
             query_facets: Facets::default(),

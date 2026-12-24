@@ -50,6 +50,8 @@ notebook-matches = { $count ->
 notebook-no-hits = 「{ $query }」を含むハイライトやメモはありません。
 notebook-no-highlights-yet = ハイライトはまだありません。リーダーでハイライトするか、デバイスを同期してください。
 notebook-loading = 読み込み中…
+notebook-highlights-not-loaded = ハイライトを読み込めませんでした
+notebook-try-again = 再試行
 notebook-highlight-spoken = { $colour }のハイライト
 notebook-highlight-spoken-page = { $colour }のハイライト、{ $page }
 notebook-highlight-spoken-note = { $highlight }。メモ：{ $note }
@@ -76,6 +78,7 @@ notebook-all-words = { $count ->
 } · すべてのライブラリ
 notebook-all-books = すべての本
 notebook-words-loading = 読み込み中…
+notebook-words-not-loaded = 単語を読み込めませんでした
 notebook-no-words-yet = 単語はまだありません
 notebook-no-words-help = リーダーで単語を長押しして調べてから、単語帳に保存してください。
 notebook-no-words-help-sync = リーダーで単語を長押しして調べてから、単語帳に保存してください。KoboやKindleで保存した単語は同期で取り込まれます：「同期」ページでデバイス → { -brand-name }を確認してください。

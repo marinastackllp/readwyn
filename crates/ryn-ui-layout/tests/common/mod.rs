@@ -33,6 +33,13 @@ fn wait_for_others(call: &SlowCall) {
     }
 }
 
+fn call_back(call: &OnCall) {
+    let run = call.lock().unwrap().take();
+    if let Some(run) = run {
+        run();
+    }
+}
+
 fn unsupported<T>() -> ApiResult<T> {
     Err(ApiError::other("not in the layout data"))
 }
@@ -202,6 +209,9 @@ pub struct Fake {
     pub closed_books: Shared<BookId>,
     pub on_close: OnCall,
     pub on_book_voice: OnCall,
+    pub on_library_stats: OnCall,
+    pub on_add_books: OnCall,
+    pub on_open_reader: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -265,6 +275,7 @@ pub struct Fake {
     pub delete_fails: Arc<Mutex<bool>>,
     pub book_fails: Arc<Mutex<bool>>,
     pub search_fails: Arc<Mutex<bool>>,
+    pub words_fail: Arc<Mutex<bool>>,
     pub slow_delete: SlowCall,
     pub slow_restore: SlowCall,
     pub saves_fail: Arc<Mutex<bool>>,
@@ -312,6 +323,7 @@ pub struct Fake {
     pub call_order: Arc<Mutex<Vec<&'static str>>>,
     pub timer_calls: Arc<Mutex<Vec<&'static str>>>,
     pub jobs: Shared<Job>,
+    pub unseen_imports: Arc<Mutex<UnseenImports>>,
     pub spine_preview: Option<SpinePreview>,
     pub metadata: Option<MetadataLookup>,
     pub spine_sources: Arc<Mutex<Vec<SpineSource>>>,
@@ -375,6 +387,9 @@ impl Fake {
             closed_books: Arc::default(),
             on_close: Arc::default(),
             on_book_voice: Arc::default(),
+            on_library_stats: Arc::default(),
+            on_add_books: Arc::default(),
+            on_open_reader: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -434,6 +449,7 @@ impl Fake {
             delete_fails: Arc::default(),
             book_fails: Arc::default(),
             search_fails: Arc::default(),
+            words_fail: Arc::default(),
             slow_delete: Arc::default(),
             slow_restore: Arc::default(),
             saves_fail: Arc::default(),
@@ -479,6 +495,7 @@ impl Fake {
             call_order: Arc::default(),
             timer_calls: Arc::default(),
             jobs: Arc::default(),
+            unseen_imports: Arc::default(),
             spine_preview: None,
             metadata: None,
             spine_sources: Arc::default(),
@@ -858,6 +875,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
+        call_back(&self.on_library_stats);
         if self.library_stats_fail {
             return unsupported();
         }
@@ -932,6 +950,8 @@ impl ryn_api::PartialBackend for Fake {
         Ok(hits.filter(|h| !h.annotations.is_empty()).collect())
     }
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
+        call_back(&self.on_add_books);
+        self.call_order.lock().unwrap().push("add_books");
         self.added
             .lock()
             .unwrap()
@@ -994,6 +1014,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn remove_book(&self, _: &LibraryId, book: BookId) -> ApiResult<()> {
+        self.call_order.lock().unwrap().push("remove_book");
         self.removals
             .lock()
             .unwrap()
@@ -1014,7 +1035,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn set_shelf(&self, _: &LibraryId, _: BookId, _: &str, _: bool) -> ApiResult<()> {
-        Ok(())
+        self.saves()
     }
     fn set_rating(&self, _: &LibraryId, _: BookId, _: Option<u8>) -> ApiResult<()> {
         Ok(())
@@ -1063,6 +1084,18 @@ impl ryn_api::PartialBackend for Fake {
     fn jobs(&self) -> ApiResult<Vec<Job>> {
         self.timer_calls.lock().unwrap().push("jobs");
         Ok(self.jobs.lock().unwrap().clone())
+    }
+    fn unseen_imports(&self) -> ApiResult<UnseenImports> {
+        Ok(self.unseen_imports.lock().unwrap().clone())
+    }
+    fn note_import(&self, job: &Job) -> ApiResult<()> {
+        let mut unseen = self.unseen_imports.lock().unwrap();
+        if job.state == JobState::Running {
+            unseen.insert(job.library.clone(), job.id);
+        } else {
+            unseen.remove(&job.library);
+        }
+        Ok(())
     }
     fn app_jobs(&self) -> ApiResult<Vec<Job>> {
         Ok(self.jobs.lock().unwrap().clone())
@@ -1132,6 +1165,7 @@ impl ryn_api::PartialBackend for Fake {
         unsupported()
     }
     fn open_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        call_back(&self.on_open_reader);
         *self.opens.lock().unwrap() += 1;
         let (reader, _) = self
             .reader
@@ -1436,6 +1470,9 @@ impl ryn_api::PartialBackend for Fake {
         Ok(folders.clone())
     }
     fn my_words(&self, _: Option<&WordBook>) -> ApiResult<MyWords> {
+        if *self.words_fail.lock().unwrap() {
+            return Err(ApiError::other("The other computer cannot be reached."));
+        }
         let removed = self.removed_words.lock().unwrap();
         let mut words = self.words.clone();
         let count = |words: &MyWords| words.groups.iter().map(|g| g.terms.len()).sum::<usize>();

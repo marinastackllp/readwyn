@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
+use parking_lot::ReentrantMutex;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{
@@ -11,19 +12,19 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
     GetCursorPos, GetMessageW, GetSystemMetrics, HICON, IMAGE_ICON, LR_SHARED, LoadImageW,
     MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, RegisterClassW, RegisterWindowMessageW,
     SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CONTEXTMENU,
-    WM_LBUTTONUP, WM_NULL, WNDCLASSW,
+    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_NULL, WNDCLASSW,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 use super::*;
+use crate::tray::{Icon, Menu, NotificationArea, keyboard_anchor};
 
 /// The window reads this URL from the status and comes to the front. It shows no page.
 pub const FRONT_URL: Option<&str> = Some("readwyn://");
@@ -33,7 +34,9 @@ const WM_REFRESH: u32 = WM_APP + 2;
 const ICON_ID: u32 = 1;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
-static SHOWN: Mutex<bool> = Mutex::new(false);
+/// Reentrant: `TaskbarCreated` can arrive while `Shell_NotifyIconW` waits on the same thread.
+static ICON: ReentrantMutex<Icon> = ReentrantMutex::new(Icon::new());
+static MENU: Menu = Menu::new();
 /// Holds each toast until the user clicks it or a newer one replaces it. A dismissed toast stays.
 static TOASTS: Mutex<Option<HashMap<String, ToastNotification>>> = Mutex::new(None);
 
@@ -57,27 +60,26 @@ pub fn activate_app() -> bool {
     }
 }
 
-pub fn launch_app(_bundle: &Path, urls: &[String]) {
-    launch_binary(urls);
+pub fn open_shown(urls: &[String]) {
+    super::open_app_at(urls, true);
 }
 
-pub fn launch_binary(urls: &[String]) {
+pub fn launch_app(_bundle: &Path, urls: &[String]) {
+    super::wait_for_the_end(launch_binary(urls));
+}
+
+pub fn launch_binary(urls: &[String]) -> std::io::Result<std::process::Child> {
     use std::os::windows::process::CommandExt;
     /// `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`.
     const DETACHED: u32 = 0x0000_0008 | 0x0000_0200;
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let mut command = std::process::Command::new(exe);
+    let mut command = std::process::Command::new(std::env::current_exe()?);
     for url in urls {
         command.arg("--open").arg(url);
     }
     command
         .stdin(std::process::Stdio::null())
         .creation_flags(DETACHED);
-    if let Err(error) = command.spawn() {
-        eprintln!("Readwyn could not start: {error}");
-    }
+    command.spawn()
 }
 
 pub fn refresh_on_main_thread() {
@@ -119,34 +121,55 @@ fn icon_data(window: HWND) -> NOTIFYICONDATAW {
     data
 }
 
-fn refresh(window: HWND) {
-    let Some(state) = STATE.get() else { return };
-    let show = state.server.config().menu_bar_icon;
-    let mut shown = SHOWN.lock();
-    let mut data = icon_data(window);
-    // SAFETY: `data` is a valid NOTIFYICONDATAW of this window.
-    unsafe {
-        match (show, *shown) {
-            (true, false) => {
-                if Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
-                    data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-                    let _ = Shell_NotifyIconW(NIM_SETVERSION, &data);
-                    *shown = true;
-                }
-            }
-            (true, true) => {
-                let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
-            }
-            (false, true) => {
-                let _ = Shell_NotifyIconW(NIM_DELETE, &data);
-                *shown = false;
-            }
-            (false, false) => {}
-        }
+struct ServerIcon(NOTIFYICONDATAW);
+
+impl ServerIcon {
+    fn notify(&self, message: NOTIFY_ICON_MESSAGE) -> bool {
+        // SAFETY: the data is a valid NOTIFYICONDATAW of the window of this process.
+        unsafe { Shell_NotifyIconW(message, &self.0) }.as_bool()
     }
 }
 
-fn show_menu(window: HWND) {
+impl NotificationArea for ServerIcon {
+    fn add(&self) -> bool {
+        self.notify(NIM_ADD)
+    }
+
+    fn set_version(&self) {
+        let mut icon = ServerIcon(self.0);
+        icon.0.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        icon.notify(NIM_SETVERSION);
+    }
+
+    fn modify(&self) -> bool {
+        self.notify(NIM_MODIFY)
+    }
+
+    fn delete(&self) {
+        self.notify(NIM_DELETE);
+    }
+}
+
+fn icon_is_on() -> bool {
+    STATE
+        .get()
+        .is_some_and(|state| state.server.config().menu_bar_icon)
+}
+
+fn refresh(window: HWND) {
+    ICON.lock()
+        .refresh(icon_is_on(), &ServerIcon(icon_data(window)));
+}
+
+/// Windows keeps the icon of a process that ended until the pointer moves over it.
+pub fn end_icon() {
+    let window = WINDOW.load(Ordering::Acquire);
+    if window != 0 {
+        ICON.lock().end(&ServerIcon(icon_data(HWND(window as _))));
+    }
+}
+
+fn show_menu(window: HWND, anchor: Option<(i32, i32)>) {
     let Some(state) = STATE.get() else { return };
     let entries = super::menu_entries(&state.server.status());
     let mut actions = Vec::new();
@@ -172,7 +195,12 @@ fn show_menu(window: HWND) {
             let _ = AppendMenuW(menu, flags, id, &text);
         }
         let mut at = POINT::default();
-        let _ = GetCursorPos(&mut at);
+        match anchor {
+            Some((x, y)) => at = POINT { x, y },
+            None => {
+                let _ = GetCursorPos(&mut at);
+            }
+        }
         // The menu closes on a click elsewhere only if its window is in front.
         let _ = SetForegroundWindow(window);
         let chosen = TrackPopupMenu(
@@ -201,13 +229,8 @@ fn perform(action: MenuAction) {
         MenuAction::ConnectedDevices => super::open_app(Some("readwyn://server")),
         MenuAction::TurnOff => super::turn_off(),
         MenuAction::HideIcon => {
-            if let Some(state) = STATE.get() {
-                let _ = state.server.set_menu_bar_icon(false);
-            }
+            super::hide_icon();
             refresh_on_main_thread();
-            let (title, body) = super::hidden_notification();
-            notify_text("hidden", title, body);
-            super::open_app(Some("readwyn://server/menu-bar"));
         }
     }
 }
@@ -308,9 +331,9 @@ extern "system" fn window_proc(
         WM_TRAY => {
             // NOTIFYICON_VERSION_4: the low word of `lparam` is the event.
             let event = (lparam.0 as u32) & 0xffff;
-            if event == WM_CONTEXTMENU || event == WM_LBUTTONUP {
-                show_menu(window);
-            }
+            MENU.on_event(event, || {
+                show_menu(window, keyboard_anchor(event, wparam.0));
+            });
             LRESULT(0)
         }
         WM_REFRESH => {
@@ -318,8 +341,8 @@ extern "system" fn window_proc(
             LRESULT(0)
         }
         _ if message == taskbar_created() => {
-            *SHOWN.lock() = false;
-            refresh(window);
+            ICON.lock()
+                .taskbar_created(icon_is_on(), &ServerIcon(icon_data(window)));
             LRESULT(0)
         }
         // SAFETY: the default procedure of a window of this thread.

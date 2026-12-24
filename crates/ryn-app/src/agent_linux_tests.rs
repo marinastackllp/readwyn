@@ -40,6 +40,31 @@ fn the_app_is_a_process_of_this_binary_without_server() {
     let _ = std::fs::remove_dir_all(&proc);
 }
 
+fn start_time(proc: &Path, pid: u32, ticks: u64) {
+    let fields = "0 ".repeat(18);
+    let stat = format!("{pid} (read ) wyn) S {fields}{ticks} 1000 10\n");
+    std::fs::write(proc.join(pid.to_string()).join("stat"), stat).unwrap();
+}
+
+#[test]
+fn of_two_starts_at_the_same_moment_one_opens_its_window() {
+    let proc = tempfile::tempdir().unwrap();
+    let proc = proc.path();
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let exe = Path::new("/usr/bin/readwyn");
+    let hands_over = |me| older_app_among(proc, exe, uid, me);
+    process(proc, 9, "/usr/bin/readwyn", &["--server"]);
+    start_time(proc, 9, 100);
+    for pid in [20, 21, 7] {
+        process(proc, pid, "/usr/bin/readwyn", &["a.epub"]);
+    }
+    start_time(proc, 20, 500);
+    start_time(proc, 21, 500);
+    start_time(proc, 7, 501);
+    assert_eq!([20, 21, 7].map(hands_over), [false, true, true]);
+}
+
 #[test]
 fn the_buttons_of_a_notification_answer_the_request() {
     let key = "pair:1:192.168.1.31:mac-x";

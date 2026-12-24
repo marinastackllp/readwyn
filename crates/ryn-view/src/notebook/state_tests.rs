@@ -517,11 +517,17 @@ fn another_view_ends_what_a_remove_said() {
 
 #[test]
 fn a_word_group_says_the_key_to_its_remove_button() {
-    assert_eq!(word_group_description(None, 1), "Tab goes to Remove.");
+    let said = |sense, removable| word_group_description(sense, removable);
+    assert_eq!(said(None, Some(1)).as_deref(), Some("Tab goes to Remove."));
     assert_eq!(
-        word_group_description(Some("Sad and alone."), 1),
-        "Sad and alone. Tab goes to Remove."
+        said(Some("Sad and alone."), Some(1)).as_deref(),
+        Some("Sad and alone. Tab goes to Remove.")
     );
+    assert_eq!(
+        said(Some("Sad and alone."), None).as_deref(),
+        Some("Sad and alone.")
+    );
+    assert_eq!(said(None, None), None);
 }
 
 #[test]
@@ -850,4 +856,67 @@ fn a_label_in_the_text_gives_back_its_plain_digits() {
     assert_eq!(label_drawn(&label_in_text("307")), "307");
     assert_eq!(label_drawn("*"), "*");
     assert_eq!(label_drawn("a"), "a");
+}
+
+#[test]
+fn a_library_whose_highlights_did_not_load_does_not_say_that_it_has_none() {
+    use super::super::no_book_text;
+
+    let mut state = ViewState::default();
+    state.library.loaded = true;
+    let none_yet = no_book_text(&BooksLoad::Loaded);
+    assert_eq!(no_book_text(state.notebook_books_load()), none_yet);
+
+    state.select_library(library());
+    let asked = state.notebook.books_request(Some(library())).unwrap();
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    state.notebook.apply_books(&asked, vec![]);
+    assert_eq!(no_book_text(state.notebook_books_load()), none_yet);
+
+    state.select_library(LibraryId("b".into()));
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    let asked = state.notebook.books_request(state.library.current.clone());
+    let asked = asked.unwrap();
+    state
+        .notebook
+        .apply_books_failed(&asked, "The iMac is away.");
+    assert_eq!(
+        *state.notebook_books_load(),
+        BooksLoad::Failed("The iMac is away.".into())
+    );
+    assert_eq!(
+        no_book_text(state.notebook_books_load()),
+        "The highlights did not load"
+    );
+
+    let again = state.notebook.books_request(state.library.current.clone());
+    let again = again.unwrap();
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    state.notebook.apply_books_failed(&asked, "Late.");
+    assert_eq!(no_book_text(state.notebook_books_load()), "Loading…");
+    state.notebook.apply_books(&again, vec![row(1)]);
+    let later = state.notebook.books_request(state.library.current.clone());
+    state
+        .notebook
+        .apply_books_failed(&later.unwrap(), "The iMac is away.");
+    assert_eq!(*state.notebook_books_load(), BooksLoad::Loaded);
+    assert_eq!(state.notebook.books.len(), 1);
+}
+
+#[test]
+fn a_failed_first_load_of_the_words_keeps_its_reason_until_the_next_load() {
+    let mut state = NotebookState::default();
+    let first = state.words_request();
+    let second = state.words_request();
+    state.apply_words_failed(&first, "Late.");
+    assert_eq!(state.words_failed, None);
+    state.apply_words_failed(&second, "The iMac is away.");
+    assert_eq!(state.words_failed.as_deref(), Some("The iMac is away."));
+
+    let again = state.words_request();
+    assert_eq!(state.words_failed, None);
+    state.apply_words(&again, words(vec![], &[]));
+    let later = state.words_request();
+    state.apply_words_failed(&later, "The iMac is away.");
+    assert_eq!(state.words_failed, None, "the words that show stay");
 }

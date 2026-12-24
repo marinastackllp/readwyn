@@ -2,7 +2,7 @@ use gpui::AnyElement;
 use ryn_api::{SavedWord, WordGroup};
 use ryn_view::notebook as view;
 
-use crate::notebook::screen::{book_item, list_row};
+use crate::notebook::screen::{book_item, list_row, not_loaded, page_message};
 use crate::reader::EntryDrawer;
 use crate::window::prelude::*;
 
@@ -81,6 +81,10 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(words) = self.state.notebook.words.clone() else {
+            if let Some(reason) = self.state.notebook.words_failed.clone() {
+                let title = ryn_text::text!("notebook-words-not-loaded");
+                return not_loaded(t, title, reason, cx, |this, cx| this.load_words(cx));
+            }
             return ui::sm(t)
                 .child(ryn_text::text!("notebook-words-loading"))
                 .into_any_element();
@@ -113,31 +117,9 @@ impl LibraryWindow {
                         this.open_place(Screen::Sync, window, cx)
                     }))
             });
-            return div()
-                .children(said)
-                .flex()
-                .flex_col()
-                .items_center()
-                .mt(px(72.))
-                .mx_auto()
-                .max_w(px(380.))
-                .child(
-                    div()
-                        .face(t.text.body.family, 16., 600.)
-                        .line_height(px(20.8))
-                        .text_color(c(t.colors.ink))
-                        .child(ryn_text::text!("notebook-no-words-yet")),
-                )
-                .child(
-                    div()
-                        .mt(px(6.))
-                        .text_size(px(13.5))
-                        .line_height(px(20.))
-                        .text_center()
-                        .text_color(c(t.colors.ink_2))
-                        .child(help),
-                )
+            return page_message(t, ryn_text::text!("notebook-no-words-yet"), help)
                 .children(go_to_sync)
+                .children(said)
                 .into_any_element();
         }
         let viewport = f32::from(window.viewport_size().width);
@@ -251,32 +233,37 @@ impl LibraryWindow {
         head = head.child(div().flex_1());
         // "Remove" is in the tree also at rest, so that Shift-Tab from the next group reaches it.
         let terms = group.terms.len();
-        let remove = ui::button(("remove-words", index), Kind::Normal)
-            .size(Size::Small)
-            .label(state::remove_words_label(terms))
-            .build(t)
-            .a11y(gpui::A11y::labeled(
-                gpui::Role::Button,
-                view::state::remove_words_name(&group.headword, terms),
-            ))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                // The first click of a double click removed its group: the second one must not
-                // remove the group that took its place.
-                if ui::repeats(event) {
+        let removes = self.state.can_save();
+        let remove = removes.then(|| {
+            ui::button(("remove-words", index), Kind::Normal)
+                .size(Size::Small)
+                .label(state::remove_words_label(terms))
+                .build(t)
+                .a11y(gpui::A11y::labeled(
+                    gpui::Role::Button,
+                    view::state::remove_words_name(&group.headword, terms),
+                ))
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    if ui::repeats(event) {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if this.desk.hovered_word != Some(index)
+                        && this.desk.focused_word != Some(index)
+                    {
+                        return;
+                    }
                     cx.stop_propagation();
-                    return;
-                }
-                if this.desk.hovered_word != Some(index) && this.desk.focused_word != Some(index) {
-                    return;
-                }
-                cx.stop_propagation();
-                this.remove_word_group_in(index, window, cx)
-            }));
-        head = head.child(if hovered {
-            remove
-        } else {
-            remove.absolute().top_0().right_0().opacity(0.)
+                    this.remove_word_group_in(index, window, cx)
+                }))
         });
+        head = head.children(remove.map(|remove| {
+            if hovered {
+                remove
+            } else {
+                remove.absolute().top_0().right_0().opacity(0.)
+            }
+        }));
         if entry.is_some() {
             head = head.child(div().flex_none().child(icon(
                 if open {
@@ -354,7 +341,10 @@ impl LibraryWindow {
         if entry.is_some() {
             a11y = a11y.expanded(open);
         }
-        a11y = a11y.description(view::state::word_group_description(sense.as_deref(), terms));
+        let terms = removes.then_some(terms);
+        if let Some(said) = view::state::word_group_description(sense.as_deref(), terms) {
+            a11y = a11y.description(said);
+        }
         let target = self.notebook.word_target == Some(index);
         let row = div()
             .id(gpui::ElementId::NamedChild(

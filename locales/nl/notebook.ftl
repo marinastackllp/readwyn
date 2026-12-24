@@ -54,6 +54,8 @@ notebook-matches = { $count ->
 notebook-no-hits = Geen markering of notitie bevat ‘{ $query }’.
 notebook-no-highlights-yet = Nog geen markeringen. Markeer in de leesweergave of synchroniseer een apparaat.
 notebook-loading = Laden…
+notebook-highlights-not-loaded = De markeringen konden niet worden geladen
+notebook-try-again = Probeer opnieuw
 notebook-highlight-spoken = Markering ({ $colour })
 notebook-highlight-spoken-page = Markering ({ $colour }), { $page }
 notebook-highlight-spoken-note = { $highlight }. Notitie: { $note }
@@ -83,6 +85,7 @@ notebook-all-words = { $count ->
 } · alle bibliotheken
 notebook-all-books = Alle boeken
 notebook-words-loading = Laden…
+notebook-words-not-loaded = De woorden konden niet worden geladen
 notebook-no-words-yet = Nog geen woorden
 notebook-no-words-help = Houd in de leesweergave een woord ingedrukt om het op te zoeken en bewaar het daarna in Mijn woorden.
 notebook-no-words-help-sync = Houd in de leesweergave een woord ingedrukt om het op te zoeken en bewaar het daarna in Mijn woorden. Woorden die op een Kobo of een Kindle zijn bewaard, komen binnen met een synchronisatie: controleer ‘Apparaat → { -brand-name }’ op de pagina Synchronisatie.

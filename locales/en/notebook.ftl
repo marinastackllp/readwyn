@@ -83,6 +83,10 @@ notebook-matches = { $count ->
 notebook-no-hits = No highlights or notes hold “{ $query }”.
 notebook-no-highlights-yet = No highlights yet. Highlight in the reader, or sync a device.
 notebook-loading = Loading…
+# The Notebook whose books with highlights did not load (design/quire/NotebookNotLoaded.dc.html).
+# The reason is under the title, and the button is under the reason.
+notebook-highlights-not-loaded = The highlights did not load
+notebook-try-again = Try again
 # What a screen reader says of a highlight after its text: its colour ("Yellow"), and its
 # page ("page 3").
 notebook-highlight-spoken = { $colour } highlight
@@ -136,6 +140,9 @@ notebook-all-words = { $count ->
 } · every library
 notebook-all-books = All books
 notebook-words-loading = Loading…
+# My Words whose first load failed (design/quire/NotebookWordsNotLoaded.dc.html). The reason and
+# notebook-try-again are under it.
+notebook-words-not-loaded = The words did not load
 notebook-no-words-yet = No words yet
 notebook-no-words-help = Hold a word in the reader to look it up, then save it to My Words.
 # The text of an empty My Words while the sidebar has Sync (NotebookWordsEmpty.dc.html): the

@@ -257,8 +257,8 @@ health-fetch-save-count = { $count ->
 health-fetch-saved = { $count ->
    *[other] { $shown }件の詳細を保存しました。
 }
-health-fetch-saved-kept = { $count ->
-   *[other] { $saved }{ $shown }個のフィールドは、取得の後に値が入ったため、その値のままです。
+health-fetch-saved-left-out = { $count ->
+   *[other] { $saved }{ $shown }件の詳細は保存しませんでした。フィールドにすでに値があるか、本がもうライブラリにありません。
 }
 health-panel-reading-files = ライブラリのファイルを読み込み中です。残り{ $left }。
 health-panel-files-not-read = { $count ->

@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
-    ApiResult, Backend, BookId, ComicBook, LibraryId, ReaderBook, ReaderSettings, RenderChapter,
+    ApiResult, Backend, BookId, ComicBook, FileId, LibraryId, ReaderBook, ReaderSettings,
+    RenderChapter,
 };
 
 use crate::asks::Asks;
 use crate::book::BookTarget;
+use crate::opened::RunningAdd;
 use crate::state::{Screen, ViewState};
 
 pub enum Opened {
@@ -29,12 +31,13 @@ pub enum OpenReaderStart {
 pub struct ReaderOpens {
     asks: Asks,
     waiting: Option<Opening>,
+    adds: Vec<RunningAdd>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Opening {
     Book(BookTarget),
-    File(PathBuf),
+    File { path: PathBuf, calls: u32 },
 }
 
 impl ReaderOpens {
@@ -46,12 +49,41 @@ impl ReaderOpens {
     /// The backend gives the content of a file only once, so a second double click takes the number
     /// of the first one.
     pub fn ask_file(&mut self, path: &Path) -> u64 {
-        let file = Opening::File(path.to_owned());
-        if self.waiting.as_ref() == Some(&file) {
+        if let Some(Opening::File { path: opens, calls }) = &mut self.waiting
+            && opens == path
+        {
+            *calls += 1;
             return self.asks.last();
         }
-        self.waiting = Some(file);
+        self.waiting = Some(Opening::File {
+            path: path.to_owned(),
+            calls: 1,
+        });
         self.asks.ask()
+    }
+
+    /// The calls of one file can answer in any order: true if a later answer brings its content.
+    pub fn leaves_file_to_another_call(&mut self, seq: u64) -> bool {
+        match &mut self.waiting {
+            Some(Opening::File { calls, .. }) if *calls > 1 && self.asks.is_latest(seq) => {
+                *calls -= 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn begin_add(&mut self, add: RunningAdd) {
+        self.adds.push(add);
+    }
+
+    pub fn running_add(&self, file: FileId) -> Option<&RunningAdd> {
+        self.adds.iter().find(|add| add.file.id == file)
+    }
+
+    pub fn end_add(&mut self, file: FileId) -> Option<RunningAdd> {
+        let at = self.adds.iter().position(|add| add.file.id == file)?;
+        Some(self.adds.remove(at))
     }
 
     pub fn answer(&mut self, seq: u64) -> bool {

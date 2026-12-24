@@ -50,6 +50,8 @@ notebook-matches = { $count ->
 notebook-no-hits = “{ $query }”을(를) 포함한 하이라이트 또는 메모가 없습니다.
 notebook-no-highlights-yet = 아직 하이라이트가 없습니다. 리더에서 하이라이트하거나 기기를 동기화하십시오.
 notebook-loading = 불러오는 중…
+notebook-highlights-not-loaded = 하이라이트를 불러오지 못했습니다
+notebook-try-again = 다시 시도
 notebook-highlight-spoken = { $colour } 하이라이트
 notebook-highlight-spoken-page = { $colour } 하이라이트, { $page }
 notebook-highlight-spoken-note = { $highlight }. 메모: { $note }
@@ -76,6 +78,7 @@ notebook-all-words = { $count ->
 } · 모든 서재
 notebook-all-books = 모든 책
 notebook-words-loading = 불러오는 중…
+notebook-words-not-loaded = 단어를 불러오지 못했습니다
 notebook-no-words-yet = 아직 단어가 없습니다
 notebook-no-words-help = 리더에서 단어를 길게 눌러 찾아본 다음 내 단어장에 저장하십시오.
 notebook-no-words-help-sync = 리더에서 단어를 길게 눌러 찾아본 다음 내 단어장에 저장하십시오. Kobo 또는 Kindle에 저장한 단어는 동기화할 때 들어옵니다. 동기화 페이지에서 기기 → { -brand-name } 방향을 검토하십시오.

@@ -92,6 +92,8 @@ pub struct PositionRequest {
 pub struct CloseRequest {
     pub source: Source,
     pub book: BookId,
+    /// The add reads the copy of the file: its end closes the file.
+    pub adding: bool,
     pub spent: Option<FileId>,
     pub position: Option<ReadingPosition>,
 }
@@ -146,7 +148,9 @@ pub fn close_book(backend: &dyn Backend, request: CloseRequest) -> ApiResult<()>
         }
         _ => Ok(()),
     };
-    request.source.close(backend, request.book)?;
+    if !request.adding {
+        request.source.close(backend, request.book)?;
+    }
     stored
 }
 
@@ -687,6 +691,7 @@ impl ReaderModel {
         CloseRequest {
             source: self.doc.source.clone(),
             book: self.doc.book.book,
+            adding: self.doc.is_adding(),
             spent: self.doc.spent_file,
             position,
         }

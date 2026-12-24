@@ -152,6 +152,9 @@ library-series-item = { $series } series
 # "Last read Today", "Added 9 Oct".
 library-book-last-read = Last read { $date }
 library-book-not-read = Not read yet
+# A book without a date in the column Last read, although its status or its progress says that
+# somebody read in it.
+library-book-no-last-read = No last read date
 library-book-added = Added { $date }
 # A filter of the Filter panel, for a screen reader: "Poetry, 3 books".
 library-filter-option-spoken = { $name }, { $books }
@@ -414,9 +417,9 @@ library-import-problems = { $count ->
 }
 # The line under the problems that the notice of an import that ended lists
 # (ImportDone.dc.html).
-library-import-more-problems = { $count ->
-    [one] 1 more book had problems.
-   *[other] { $count } more books had problems.
+library-import-more-warnings = { $count ->
+    [one] 1 more problem.
+   *[other] { $count } more problems.
 }
 library-compact-stopped = Freeing space stopped. Nothing changed.
 library-compacted = Freed the space of { $library }.

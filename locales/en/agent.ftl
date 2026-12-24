@@ -27,6 +27,13 @@ agent-hidden-title = { $system ->
    *[other] The system tray icon is hidden
 }
 agent-hidden-body = To show it again, open Settings › Other devices.
+# The title of the notification after "Don’t show this icon" failed: the icon stays. The body is
+# the error.
+agent-not-hidden-title = { $system ->
+    [mac] The menu bar icon was not hidden
+    [windows] The notification area icon was not hidden
+   *[other] The system tray icon was not hidden
+}
 # The notification after "Turn off Readwyn server" failed: the server runs on. `$reason` is
 # the error, in whole sentences (fault.ftl, core-file-unreadable).
 agent-not-off-title = { -brand-name } server was not turned off

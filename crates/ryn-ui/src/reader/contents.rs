@@ -342,13 +342,12 @@ impl ReaderView {
             cx,
             move |backend| ryn_view::notebook::actions::export_notebook_book(backend, &request),
             |view, export, cx| {
-                let folder = crate::start_folder::chooser_start_folder(
-                    crate::start_folder::Chooser::Export,
-                    view.panels.highlights.last_export.as_deref(),
-                );
-                view.model
-                    .say(crate::notebook::export::chooser_opens(&folder));
-                crate::notebook::export::save_export(export, &folder, cx, |view, saved, cx| {
+                let last = view.panels.highlights.last_export.clone();
+                let opens = |view: &mut Self, folder: &std::path::Path, _: &mut Context<Self>| {
+                    view.model
+                        .say(crate::notebook::export::chooser_opens(folder));
+                };
+                crate::notebook::export::save_export(export, last, cx, opens, |view, saved, cx| {
                     match saved {
                         Ok(saved) => {
                             view.panels.highlights.last_export = saved.folder;

@@ -1485,7 +1485,7 @@ fn main() {
         first: library.clone(),
     });
     let out = PathBuf::from(out);
-    ryn_ui::application().run(move |cx: &mut App| {
+    ryn_ui::application().unwrap().run(move |cx: &mut App| {
         ryn_ui::install(cx);
         let marks = Rc::new(Marks::default());
         *marks.probe.borrow_mut() = Some(Probe {

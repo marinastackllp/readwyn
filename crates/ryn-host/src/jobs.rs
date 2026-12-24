@@ -5,6 +5,8 @@ use parking_lot::Mutex;
 use ryn_api::{ApiResult, Job, JobId, JobKind, JobState, LibraryId};
 use serde::Deserialize;
 
+use crate::config::{Paths, Settings};
+
 pub trait JobSlot<W>: Send + Sync {
     fn change(&self, f: &mut dyn FnMut(&mut Job));
     fn snapshot(&self) -> Job;
@@ -112,6 +114,18 @@ impl JobIds {
     }
 }
 
+pub fn note_import(paths: &Paths, job: &Job) -> ApiResult<()> {
+    Settings::update(paths, |settings| {
+        let unseen = &mut settings.unseen_imports;
+        if job.state == JobState::Running {
+            unseen.insert(job.library.clone(), job.id);
+        } else if unseen.get(&job.library).is_some_and(|id| *id <= job.id) {
+            unseen.remove(&job.library);
+        }
+        Ok(())
+    })
+}
+
 /// A plain [`Job`] reads a kind, a state, or a step of a newer version as `Other` or as no step.
 /// Here it is an error, so that the list stays for the newer process that continues it.
 pub fn strict_job<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Job, D::Error> {
@@ -144,3 +158,7 @@ pub fn listed_jobs(bytes: &[u8]) -> Vec<(JobKind, LibraryId)> {
         .map(|listed| (listed.job.kind, listed.job.library))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "jobs_unseen_imports_tests.rs"]
+mod unseen_imports_tests;

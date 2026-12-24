@@ -84,7 +84,7 @@ fn main() {
     }
     println!("ADDED {}", books.len());
     let backend: Arc<dyn Backend> = core.clone();
-    ryn_ui::application().run(move |cx: &mut App| {
+    ryn_ui::application().unwrap().run(move |cx: &mut App| {
         ryn_ui::install(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(

@@ -783,8 +783,7 @@ impl LibraryWindow {
         if self.desk.menu == Some(Menu::SelectionShelves) {
             let count = self.state.selected_rows().len();
             let said = ryn_view::many::shelf_added(count, &name);
-            self.set_selection_shelf(name, true, cx);
-            self.say_selection(said, cx);
+            self.set_selection_shelf(name, true, Some(said), cx);
             return;
         }
         self.desk.menu = None;
@@ -872,20 +871,24 @@ impl LibraryWindow {
         };
         let text = self.state.removed_book_text(book);
         let key = self.state.pend_removal(library.clone(), vec![book]);
-        let target = BookTarget { library, book };
-        self.hold_removal(key, text, cx, move |backend| {
+        let target = BookTarget {
+            library: library.clone(),
+            book,
+        };
+        self.hold_removal(library, key, text, cx, move |backend| {
             ryn_view::book::actions::remove_book(backend, &target)
         });
     }
 
     pub(crate) fn hold_removal(
         &mut self,
+        library: LibraryId,
         key: u64,
         text: String,
         cx: &mut Context<Self>,
         run: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
     ) {
-        self.hold_change(
+        let id = self.hold_change(
             text,
             run,
             move |view, _, _| view.state.end_removal(key),
@@ -895,6 +898,9 @@ impl LibraryWindow {
             },
             cx,
         );
+        if let Some(entry) = self.desk.held.iter_mut().find(|entry| entry.id == id) {
+            entry.removes_from = Some(library);
+        }
     }
 
     pub fn set_available_offline(&mut self, on: bool, cx: &mut Context<Self>) {

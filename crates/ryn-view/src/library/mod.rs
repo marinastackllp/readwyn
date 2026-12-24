@@ -17,7 +17,7 @@ use ryn_api::server::size_label;
 use ryn_api::{
     AccessRequest, BookId, BookQuery, BookRow, CalibreScan, Facets, ImportStep, Job, JobKind,
     JobState, Level, LibraryId, PendingChanges, ReadingStatus, SeriesGroup, SeriesNext, SeriesPage,
-    SeriesStep, SortKey, search_marks,
+    SeriesStep, SortKey, UnseenImports, search_marks,
 };
 
 use crate::format::books_text;
@@ -34,14 +34,16 @@ pub struct LibraryExtras {
     pub library_offline: HashMap<LibraryId, u32>,
     pub checked_message: Option<String>,
     pub added: Option<Added>,
-    pub import_done: Option<ImportDone>,
+    pub imports_done: HashMap<LibraryId, ImportDone>,
+    /// `None` until the window read them.
+    pub unseen_imports: Option<UnseenImports>,
     pub search_open: bool,
     pub search_index: usize,
+    pub return_waits_for: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportDone {
-    pub library: LibraryId,
     pub headline: String,
     pub problems: Option<String>,
     pub warnings: Vec<String>,
@@ -453,6 +455,17 @@ impl BookAudiobook {
     }
 }
 
+fn unread(row: &BookRow) -> bool {
+    ryn_api::book_rows(std::slice::from_ref(row)).all(|book| {
+        book.last_read.is_none()
+            && book.percent_read.is_none_or(|percent| percent <= 0.0)
+            && matches!(
+                book.status,
+                None | Some(ReadingStatus::ToRead | ReadingStatus::NextUp)
+            )
+    })
+}
+
 /// A book is a push button, and Orca 46 says neither the selected state nor the place of a push
 /// button. So the description says both.
 pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
@@ -490,7 +503,8 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
                 date = crate::format::short_date(row.last_read, now)
             )),
             None if item.guest => {}
-            None => parts.push(text!("library-book-not-read").to_owned()),
+            None if unread(row) => parts.push(text!("library-book-not-read").to_owned()),
+            None => parts.push(text!("library-book-no-last-read").to_owned()),
         }
         parts.push(text!(
             "library-book-added",
@@ -744,6 +758,20 @@ pub fn finished_jobs<'a>(before: &[Job], after: &'a [Job]) -> Vec<&'a Job> {
         .collect()
 }
 
+pub fn unseen_ends<'a>(unseen: &UnseenImports, jobs: &'a [Job]) -> Vec<&'a Job> {
+    unseen
+        .iter()
+        .filter_map(|(library, id)| {
+            // An import that a restarted server could not continue is a new job with a higher ID.
+            jobs.iter()
+                .filter(|job| job.kind == JobKind::Import && job.device.is_none())
+                .filter(|job| &job.library == library && job.id >= *id)
+                .min_by_key(|job| job.id)
+        })
+        .filter(|job| job.state != JobState::Running)
+        .collect()
+}
+
 pub fn import_done(job: &Job, library: &str) -> ImportDone {
     let books = |n: u32| books_text(n.into());
     let headline = if job.state == JobState::Stopped {
@@ -763,7 +791,6 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
     let problem_books = job.problem_books;
     let hidden = job.warnings.len().saturating_sub(IMPORT_DONE_WARNINGS);
     ImportDone {
-        library: job.library.clone(),
         headline,
         problems: (problem_books > 0)
             .then(|| text!("library-import-problems", count = problem_books)),
@@ -773,7 +800,7 @@ pub fn import_done(job: &Job, library: &str) -> ImportDone {
             .take(IMPORT_DONE_WARNINGS)
             .cloned()
             .collect(),
-        more: (hidden > 0).then(|| text!("library-import-more-problems", count = hidden)),
+        more: (hidden > 0).then(|| text!("library-import-more-warnings", count = hidden)),
         follow_up: None,
     }
 }

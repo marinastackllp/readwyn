@@ -58,6 +58,8 @@ notebook-matches = { $count ->
 notebook-no-hits = Nenhum destaque ou nota contém “{ $query }”.
 notebook-no-highlights-yet = Nenhum destaque ainda. Destaque no leitor ou sincronize um dispositivo.
 notebook-loading = Carregando…
+notebook-highlights-not-loaded = Não foi possível carregar os destaques
+notebook-try-again = Tentar novamente
 notebook-highlight-spoken = Destaque { $colour }
 notebook-highlight-spoken-page = Destaque { $colour }, { $page }
 notebook-highlight-spoken-note = { $highlight }. Nota: { $note }
@@ -90,6 +92,7 @@ notebook-all-words = { $count ->
 } · todas as bibliotecas
 notebook-all-books = Todos os livros
 notebook-words-loading = Carregando…
+notebook-words-not-loaded = Não foi possível carregar as palavras
 notebook-no-words-yet = Nenhuma palavra ainda
 notebook-no-words-help = Mantenha uma palavra pressionada no leitor para consultá-⁠la e, depois, salve-⁠a em Minhas palavras.
 notebook-no-words-help-sync = Mantenha uma palavra pressionada no leitor para consultá-⁠la e, depois, salve-⁠a em Minhas palavras. As palavras salvas em um Kobo ou um Kindle chegam com uma sincronização: revise Dispositivo → { -brand-name } na tela Sincronização.

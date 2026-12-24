@@ -1,14 +1,15 @@
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiResult, Backend, BookId, BookMatch, BookSearch, FileId, LibraryId, MatchContext, ReaderBook,
-    RenderChapter,
+    ApiResult, Backend, BookId, BookMatch, BookSearch, FileContent, FileId, LibraryId,
+    MatchContext, OpenFile, ReaderBook, RenderChapter,
 };
 
 use ryn_text::text;
 
 use super::model::{ReaderDoc, ReaderModel};
 use crate::book::{BookTarget, UndoDelete, deleted_highlight_text};
+use crate::opened::RunningAdd;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -106,6 +107,17 @@ impl OutsideFile {
             targets,
             menu: false,
             adding: false,
+        }
+    }
+
+    pub fn running_add(&self, content: FileContent) -> RunningAdd {
+        RunningAdd {
+            file: OpenFile {
+                id: self.id,
+                copy: self.copy.clone(),
+                content,
+            },
+            targets: self.targets.clone(),
         }
     }
 
@@ -280,6 +292,15 @@ pub fn other_files(count: usize) -> Option<String> {
 }
 
 impl ReaderDoc {
+    pub fn is_adding(&self) -> bool {
+        self.file.as_ref().is_some_and(|file| file.adding)
+    }
+
+    pub fn running_add(&self) -> Option<RunningAdd> {
+        let file = self.file.as_ref()?;
+        Some(file.running_add(FileContent::Book(self.book.clone())))
+    }
+
     pub fn set_adding(&mut self, adding: bool) {
         if let Some(file) = &mut self.file {
             file.adding = adding;

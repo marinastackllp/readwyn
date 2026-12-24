@@ -21,6 +21,10 @@ import-already = { $count } already in the library.
 import-no-pages = Skipped “{ $name }”: it has no page images.
 import-failed = { $name } failed: { $reason }
 import-more-failed = { $count } more failed.
+import-not-reviewed = { $count ->
+    [one] 1 file looks like a book you have, so it was not added.
+   *[other] { $count } files look like books you have, so they were not added.
+}
 import-the-library = the library
 
 import-drop-accepted = { -brand-name } adds EPUB, MOBI, AZW3, PDF and OEB files and CBZ, CB7 and CBT comics, and converts MOBI, AZW3, PDF and OEB to EPUB 3.

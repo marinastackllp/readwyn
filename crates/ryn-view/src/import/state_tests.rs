@@ -44,7 +44,7 @@ pub(super) fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
     }
 }
 
-fn info(id: &str, name: &str) -> LibraryInfo {
+pub(super) fn info(id: &str, name: &str) -> LibraryInfo {
     LibraryInfo {
         id: LibraryId(id.into()),
         name: name.into(),
@@ -348,6 +348,7 @@ fn the_watch_asks_for_macs_only_while_a_request_waits_on_this_mac() {
             remote: false,
             away: false,
             requests: false,
+            unseen_imports: true,
         }
     );
 
@@ -372,8 +373,8 @@ fn a_finished_import_sets_the_notice_of_its_library_and_loads_the_libraries_agai
     assert!(applied.changed);
     assert!(!applied.running);
     assert_eq!(state.notices.message, None);
-    let done = state.library.extras.import_done.as_ref().unwrap();
-    assert_eq!(done.library, LibraryId("calibre".into()));
+    let calibre = LibraryId("calibre".into());
+    let done = &state.library.extras.imports_done[&calibre];
     assert_eq!(done.headline, "Imported 10 books into Old Books.");
     assert_eq!(done.problems, None);
 }
@@ -389,7 +390,7 @@ fn a_finished_import_of_an_unknown_library_names_the_library_in_general_words() 
     );
 
     assert_eq!(
-        state.library.extras.import_done.unwrap().headline,
+        state.library.extras.imports_done[&LibraryId("calibre".into())].headline,
         "Imported 2 books into the library."
     );
 }
@@ -642,20 +643,73 @@ fn an_add_without_new_books_keeps_the_search_and_sets_the_toast() {
 }
 
 #[test]
-fn a_failed_file_sets_an_error_toast_even_if_books_came_in() {
+fn an_add_with_a_failed_file_shows_the_new_books_and_names_the_file() {
     let mut state = ViewState::default();
+    let library = home(&mut state);
+    state.library.query.filter.text = Some("hidden".into());
+    state.library.extras.search_open = true;
     let report = AddReport {
         added: vec![BookId(4)],
         failed: vec![(PathBuf::from("/x/bad.epub"), "broken".into())],
         ..AddReport::default()
     };
 
+    let applied = state.apply_add_report(&report, &library, 0, false);
+
+    assert!(applied.clear_search);
+    assert!(!state.library.extras.search_open);
+    assert_eq!(state.library.query.filter, ryn_api::Filter::default());
+    assert_eq!(state.library.query.sort, ryn_api::SortKey::DateAdded);
+    assert_eq!(state.just_added(), Some(&[BookId(4)][..]));
+    assert_eq!(state.book.selected, Some(BookId(4)));
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("Added 1 book to Home. bad.epub failed: broken")
+    );
+    assert!(!state.notices.is_error);
+}
+
+#[test]
+fn an_add_of_which_every_file_failed_sets_an_error_toast_and_keeps_the_search() {
+    let mut state = ViewState::default();
     let library = home(&mut state);
+    let report = AddReport {
+        failed: vec![(PathBuf::from("/x/bad.epub"), "broken".into())],
+        ..AddReport::default()
+    };
+
     let applied = state.apply_add_report(&report, &library, 0, false);
 
     assert!(!applied.clear_search);
     assert!(state.notices.is_error);
-    assert_eq!(state.book.selected, Some(BookId(4)));
+}
+
+#[test]
+fn an_add_that_opens_only_the_review_counts_the_skipped_files() {
+    let mut state = ViewState::default();
+    let library = home(&mut state);
+    let report = AddReport {
+        review: vec![ryn_api::health::AddMatch {
+            path: PathBuf::from("/x/emma.epub"),
+            title: "Emma".into(),
+            authors: vec!["Jane Austen".into()],
+            format: Format::Epub,
+            book: row(4),
+            strength: ryn_api::health::MatchStrength::SameText,
+            can_add_to: true,
+        }],
+        ..AddReport::default()
+    };
+
+    state.apply_add_report(&report, &library, 0, false);
+    assert_eq!(state.notices.message, None);
+
+    state.apply_add_report(&report, &library, 1, false);
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("No books added. 1 file skipped.")
+    );
+    assert!(!state.notices.is_error);
 }
 
 #[test]

@@ -409,6 +409,14 @@ impl LibraryCalls for Wired {
         self.jobs()
     }
 
+    fn unseen_imports(&self) -> ApiResult<ryn_api::UnseenImports> {
+        Ok(ryn_api::UnseenImports::new())
+    }
+
+    fn note_import(&self, _job: &ryn_api::Job) -> ApiResult<()> {
+        Ok(())
+    }
+
     fn stop_job(&self, job: ryn_api::JobId) -> ApiResult<()> {
         self.call(Call::StopJob { job })
     }

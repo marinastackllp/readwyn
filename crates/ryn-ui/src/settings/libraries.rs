@@ -601,8 +601,13 @@ impl SettingsWindow {
     fn add_command_line_folder(&mut self, cx: &mut Context<Self>) {
         self.state.message = None;
         cx.notify();
-        let folder =
-            crate::start_folder::chooser_start_folder(crate::start_folder::Chooser::Books, None);
+        let chooser = crate::start_folder::Chooser::Books;
+        crate::start_folder::in_start_folder(chooser, None, cx, |_, folder, cx| {
+            Self::choose_command_line_folder(folder, cx)
+        });
+    }
+
+    fn choose_command_line_folder(folder: std::path::PathBuf, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,

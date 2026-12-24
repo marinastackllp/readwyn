@@ -312,10 +312,10 @@ health-fetch-saved = { $count ->
     [many] { $shown } di dettagli salvati.
    *[other] { $shown } dettagli salvati.
 }
-health-fetch-saved-kept = { $count ->
-    [one] { $saved } 1 campo ha ricevuto un valore dopo il recupero e lo conserva.
-    [many] { $saved } { $shown } di campi hanno ricevuto un valore dopo il recupero e lo conservano.
-   *[other] { $saved } { $shown } campi hanno ricevuto un valore dopo il recupero e lo conservano.
+health-fetch-saved-left-out = { $count ->
+    [one] { $saved } 1 dettaglio non è stato salvato: il campo ha già un valore o il libro non è più nella biblioteca.
+    [many] { $saved } { $shown } di dettagli non sono stati salvati: i campi hanno già un valore o i libri non sono più nella biblioteca.
+   *[other] { $saved } { $shown } dettagli non sono stati salvati: i campi hanno già un valore o i libri non sono più nella biblioteca.
 }
 health-panel-reading-files = Lettura dei file della biblioteca in corso. File rimanenti: { $left }.
 health-panel-files-not-read = { $count ->

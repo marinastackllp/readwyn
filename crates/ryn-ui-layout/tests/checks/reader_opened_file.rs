@@ -2,8 +2,10 @@ use crate::common;
 
 use std::path::PathBuf;
 
+use std::time::Duration;
+
 use common::*;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::reader::source::Notice;
@@ -747,4 +749,282 @@ fn a_file_over_a_book_does_not_hold_an_undo_without_a_failure() {
         assert_eq!(close_later(&view, vcx), None, "{file}");
         assert!(view.read_with(vcx, |v, _| v.state.book.pending_undos.is_empty()));
     }
+}
+
+const FRANKENSTEIN: &str = "/Downloads/Frankenstein.epub";
+const DRACULA: &str = "/Downloads/Dracula.epub";
+const DRACULA_FILE: FileId = FileId(8);
+
+fn with_dracula() -> Fake {
+    let fake = fake(&[("home", "Home library")]);
+    let Some(Ok(FileOpening::Outside(first))) = fake.opening.lock().unwrap().take() else {
+        panic!("the file is outside the libraries");
+    };
+    let mut second = first.clone();
+    second.id = DRACULA_FILE;
+    second.copy = PathBuf::from("/cache/opened-files/2/Dracula.epub");
+    let files = [(FRANKENSTEIN, first), (DRACULA, second)];
+    *fake.files.lock().unwrap() = files
+        .into_iter()
+        .map(|(path, file)| (path.into(), FileOpening::Outside(file)))
+        .collect();
+    fake.details.lock().unwrap()[0].row.percent_read = None;
+    fake
+}
+
+fn answer_add(fake: &Fake, report: AddReport) {
+    *fake.add_answer.lock().unwrap() = Some(Ok(report));
+}
+
+fn added() -> AddReport {
+    AddReport {
+        added: vec![BookId(1)],
+        ..AddReport::default()
+    }
+}
+
+fn act_during(
+    call: &OnCall,
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    act: impl FnOnce(&mut LibraryWindow, &mut Context<LibraryWindow>) + 'static,
+) {
+    const SOON: Duration = Duration::from_millis(10);
+    let executor = vcx.executor();
+    let (view, starts) = (view.downgrade(), executor.timer(SOON));
+    vcx.spawn(async move |mut cx| {
+        starts.await;
+        let _ = view.update(&mut cx, act);
+    })
+    .detach();
+    *call.lock().unwrap() = Some(Box::new(move || {
+        executor.advance_clock(SOON);
+        executor.run_until_parked();
+    }));
+}
+
+fn back(view: &mut LibraryWindow, cx: &mut Context<LibraryWindow>) {
+    if let Some(comic) = view.comic.clone() {
+        comic.update(cx, |comic, cx| comic.close(cx));
+    } else {
+        let reader = view.reader.clone().expect("the reader is open");
+        reader.update(cx, |reader, cx| reader.close_book(cx));
+    }
+}
+
+fn open_path(view: &mut LibraryWindow, path: &str, cx: &mut Context<LibraryWindow>) {
+    view.open_book_files(vec![PathBuf::from(path)], cx);
+}
+
+fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
+    let message = view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    message.unwrap_or_default()
+}
+
+#[test]
+fn a_reader_that_closes_during_the_add_keeps_the_copy_until_the_add_ends() {
+    for comic in [false, true] {
+        let mut cx = TestAppContext::single();
+        let mut fake = with_dracula();
+        fake.comic = Some(one_page_comic());
+        if comic
+            && let Some(FileOpening::Outside(file)) = fake
+                .files
+                .lock()
+                .unwrap()
+                .get_mut(&PathBuf::from(FRANKENSTEIN))
+        {
+            file.content = FileContent::Comic(one_page_comic());
+        }
+        answer_add(&fake, added());
+        let (adds, closed) = (fake.on_add_books.clone(), fake.files_closed.clone());
+        let lists = fake.call_order.clone();
+        let (view, vcx) = open_window(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+        act_during(&adds, &view, vcx, back);
+        let closed_in_add = common::Shared::<FileId>::default();
+        let waits = adds.lock().unwrap().take().expect("the act");
+        let (now, seen) = (closed.clone(), closed_in_add.clone());
+        let listed = lists.clone();
+        *adds.lock().unwrap() = Some(Box::new(move || {
+            waits();
+            *seen.lock().unwrap() = now.lock().unwrap().clone();
+            listed.lock().unwrap().clear();
+        }));
+        click_on(vcx, "reader-add");
+        view.read_with(vcx, |v, _| assert!(v.reader.is_none() && v.comic.is_none()));
+        assert_eq!(*closed_in_add.lock().unwrap(), [], "the add reads the copy");
+        assert_eq!(*closed.lock().unwrap(), [FILE], "the copy goes after it");
+        assert!(lists.lock().unwrap().contains(&"list_books"));
+        assert_eq!(message(&view, vcx), "Added to Home library.");
+    }
+}
+
+#[test]
+fn a_reader_that_closes_while_the_added_book_opens_stays_closed() {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    answer_add(&fake, added());
+    let (opens, closed) = (fake.on_open_reader.clone(), fake.files_closed.clone());
+    let books = fake.closed_books.clone();
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    act_during(&opens, &view, vcx, back);
+    click_on(vcx, "reader-add");
+    view.read_with(vcx, |v, _| assert!(v.reader.is_none()));
+    assert_eq!(*closed.lock().unwrap(), [FILE]);
+    assert_eq!(*books.lock().unwrap(), [BookId(1)]);
+    assert_eq!(message(&view, vcx), "Added to Home library.");
+}
+
+#[test]
+fn an_add_that_needs_a_review_after_its_reader_closed_says_so() {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    let review = vec![found("/cache/opened-files/1/Frankenstein.epub")];
+    answer_add(
+        &fake,
+        AddReport {
+            review,
+            ..AddReport::default()
+        },
+    );
+    let (adds, closed) = (fake.on_add_books.clone(), fake.files_closed.clone());
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    act_during(&adds, &view, vcx, back);
+    click_on(vcx, "reader-add");
+    view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
+    assert_eq!(*closed.lock().unwrap(), [FILE]);
+    let said = message(&view, vcx);
+    assert!(said.starts_with("Could not add “Frankenstein”."), "{said}");
+}
+
+#[test]
+fn a_file_that_closes_with_its_review_closes_its_copy() {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    let review = vec![found("/cache/opened-files/1/Frankenstein.epub")];
+    answer_add(
+        &fake,
+        AddReport {
+            review,
+            ..AddReport::default()
+        },
+    );
+    let closed = fake.files_closed.clone();
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    click_on(vcx, "reader-add");
+    view.read_with(vcx, |v, _| assert!(v.state.health.review.is_some()));
+    update(&view, vcx, |v, _, cx| back(v, cx));
+    view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
+    assert_eq!(*closed.lock().unwrap(), [FILE]);
+}
+
+#[test]
+fn a_file_that_opens_again_during_its_add_becomes_the_book_of_the_library() {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    answer_add(&fake, added());
+    let (adds, closed) = (fake.on_add_books.clone(), fake.files_closed.clone());
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    act_during(&adds, &view, vcx, |v, cx| {
+        back(v, cx);
+        let view = cx.entity();
+        cx.defer(move |cx| view.update(cx, |v, cx| open_path(v, FRANKENSTEIN, cx)));
+    });
+    click_on(vcx, "reader-add");
+    assert!(read_reader(&view, vcx, |r| r
+        .shows_book(&LibraryId("home".into()), BookId(1))));
+    assert_eq!(
+        *closed.lock().unwrap(),
+        [],
+        "the reader still reads the copy"
+    );
+}
+
+#[test]
+fn an_add_leaves_the_next_file_that_shows_alone() {
+    let review = AddReport {
+        review: vec![found("/cache/opened-files/1/Frankenstein.epub")],
+        ..AddReport::default()
+    };
+    let failed = AddReport {
+        failed: vec![(FRANKENSTEIN.into(), "The disk is full.".to_owned())],
+        ..AddReport::default()
+    };
+    for (report, says) in [
+        (added(), None),
+        (review, Some("Could not add “Frankenstein”.")),
+        (
+            failed,
+            Some("Could not add “Frankenstein”. The disk is full."),
+        ),
+    ] {
+        for opens_the_book in [false, true] {
+            if opens_the_book && says.is_some() {
+                continue;
+            }
+            let mut cx = TestAppContext::single();
+            let fake = with_dracula();
+            answer_add(&fake, report.clone());
+            let call = if opens_the_book {
+                fake.on_open_reader.clone()
+            } else {
+                fake.on_add_books.clone()
+            };
+            let closed = fake.files_closed.clone();
+            let (view, vcx) = open_window(&mut cx, fake);
+            update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+            act_during(&call, &view, vcx, |v, cx| open_path(v, DRACULA, cx));
+            click_on(vcx, "reader-add");
+            assert!(read_reader(&view, vcx, |r| r.shows_file(DRACULA_FILE)));
+            view.read_with(vcx, |v, _| assert!(v.state.health.review.is_none()));
+            assert_eq!(
+                *closed.lock().unwrap(),
+                [FILE],
+                "the copy of the first file"
+            );
+            let notice = read_reader(&view, vcx, |r| r.model.doc.notices.shown().cloned());
+            let text = notice.map(|notice| notice.text);
+            match says {
+                Some(says) => assert!(text.is_some_and(|t| t.starts_with(says))),
+                None => assert_eq!(text, None),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_book_that_is_added_but_does_not_open_says_that_it_is_in_the_library() {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    if let Some(FileOpening::Outside(file)) = fake
+        .files
+        .lock()
+        .unwrap()
+        .get_mut(&PathBuf::from(FRANKENSTEIN))
+    {
+        file.content = FileContent::Comic(one_page_comic());
+    }
+    answer_add(&fake, added());
+    let lists = fake.call_order.clone();
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    lists.lock().unwrap().clear();
+    click_on(vcx, "reader-add");
+    let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic stays"));
+    let (notice, adding) = comic.read_with(vcx, |c, _| {
+        let file = c.state.file.as_ref().expect("the file");
+        (c.state.notice.clone().expect("a message"), file.adding)
+    });
+    assert!(notice.error);
+    assert!(!adding);
+    assert_eq!(
+        notice.text,
+        "Added to Home library, but the book did not open. no comic"
+    );
+    assert!(lists.lock().unwrap().contains(&"list_books"));
 }

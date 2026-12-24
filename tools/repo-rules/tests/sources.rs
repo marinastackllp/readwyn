@@ -354,7 +354,7 @@ fn no_source_file_of_the_ui_crate_passes_2000_lines() {
 
 const SPAWNS: [(&str, usize); 7] = [
     ("crates/ryn-app/src/agent.rs", 2),
-    ("crates/ryn-app/src/agent_linux.rs", 4),
+    ("crates/ryn-app/src/agent_linux.rs", 3),
     ("crates/ryn-app/src/agent_windows.rs", 1),
     ("crates/ryn-headless/src/main.rs", 1),
     ("crates/ryn-speech/src/linux.rs", 1),

@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use ryn_view::sync::ServiceReview;
 
-use crate::start_folder::{Chooser, chooser_start_folder, folder_of};
+use crate::start_folder::{Chooser, folder_of, in_start_folder};
 use crate::window::prelude::*;
 
 pub(crate) const START_WIDTH: f32 = 560.0;
@@ -23,23 +23,29 @@ impl LibraryWindow {
     pub(crate) fn choose_goodreads_export(&mut self, cx: &mut Context<Self>) {
         let review = |view: &Self| view.state.sync.service_review.as_ref().map(|r| r.seq);
         let asked = review(self);
-        let folder =
-            chooser_start_folder(Chooser::Downloaded, self.desk.goodreads_folder.as_deref());
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(ryn_text::text!("import-goodreads-prompt").into()),
-            directory: Some(folder),
-        });
-        self.when_chosen(paths, cx, move |view, mut files, cx| {
-            let folder = folder_of(&files);
-            let Some(file) = files.pop() else { return };
-            view.desk.goodreads_folder = folder;
-            if review(view) == asked {
-                view.read_goodreads_export(file, cx);
-            }
-        });
+        let last = self.desk.goodreads_folder.clone();
+        in_start_folder(
+            Chooser::Downloaded,
+            last.as_deref(),
+            cx,
+            move |view, folder, cx| {
+                let paths = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some(ryn_text::text!("import-goodreads-prompt").into()),
+                    directory: Some(folder),
+                });
+                view.when_chosen(paths, cx, move |view, mut files, cx| {
+                    let folder = folder_of(&files);
+                    let Some(file) = files.pop() else { return };
+                    view.desk.goodreads_folder = folder;
+                    if review(view) == asked {
+                        view.read_goodreads_export(file, cx);
+                    }
+                });
+            },
+        );
     }
 
     pub fn read_goodreads_export(&mut self, file: std::path::PathBuf, cx: &mut Context<Self>) {

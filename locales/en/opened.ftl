@@ -10,5 +10,11 @@ opened-no-pages = The file has no pages.
 opened-library-gone = Could not open the book: its library is no longer there. Choose another book.
 # The reason is a sentence of the importer.
 opened-add-failed = Could not add the book. { $reason }
+# The same error if the reader of the file closed before the add ended.
+opened-file-add-failed = Could not add “{ $title }”. { $reason }
+# The $reason of opened-file-add-failed if the add needs a choice of the user.
+opened-review-gone = The library already has a similar book. To choose what to do, open the file and add it again.
 # The toast after the add: "Added to Fiction.". The name is the name of the library.
 opened-added-to = Added to { $name }.
+# The error if the add worked but the book cannot open: the reason is a sentence.
+opened-added-not-open = Added to { $name }, but the book did not open. { $reason }

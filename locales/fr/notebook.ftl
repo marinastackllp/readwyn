@@ -58,6 +58,8 @@ notebook-matches = { $count ->
 notebook-no-hits = Aucun surlignage ni aucune note ne contient « { $query } ».
 notebook-no-highlights-yet = Aucun surlignage pour l’instant. Surlignez dans le lecteur, ou synchronisez un appareil.
 notebook-loading = Chargement…
+notebook-highlights-not-loaded = Impossible de charger les surlignages
+notebook-try-again = Réessayer
 notebook-highlight-spoken = Surlignage { $colour }
 notebook-highlight-spoken-page = Surlignage { $colour }, { $page }
 notebook-highlight-spoken-note = { $highlight }. Note : { $note }
@@ -90,6 +92,7 @@ notebook-all-words = { $count ->
 } · toutes les bibliothèques
 notebook-all-books = Tous les livres
 notebook-words-loading = Chargement…
+notebook-words-not-loaded = Impossible de charger les mots
 notebook-no-words-yet = Aucun mot pour l’instant
 notebook-no-words-help = Maintenez un mot dans le lecteur pour le chercher, puis enregistrez-le dans Mes mots.
 notebook-no-words-help-sync = Maintenez un mot dans le lecteur pour le chercher, puis enregistrez-le dans Mes mots. Les mots enregistrés sur votre Kobo ou votre Kindle arrivent avec une synchronisation : vérifiez Appareil → { -brand-name } sur la page Synchronisation.

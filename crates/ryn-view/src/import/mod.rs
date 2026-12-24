@@ -32,7 +32,7 @@ pub fn add_message(report: &AddReport, library: Option<&str>, skipped: usize) ->
     sentences.extend(not_added_sentences(report));
     (
         ryn_text::join_sentences(sentences),
-        !report.failed.is_empty(),
+        added == 0 && !report.failed.is_empty(),
     )
 }
 
@@ -66,6 +66,11 @@ pub(crate) fn not_added_sentences(report: &AddReport) -> Vec<String> {
         }
     }
     sentences
+}
+
+pub(crate) fn not_reviewed_sentence(report: &AddReport) -> Option<String> {
+    let files = report.review.len();
+    (files > 0).then(|| text!("import-not-reviewed", count = files))
 }
 
 /// Without this line, Orca reads the items as one run without a pause when the sheet opens.

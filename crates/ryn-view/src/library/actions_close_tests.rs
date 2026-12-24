@@ -55,6 +55,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
         close: CloseRequest {
             source: Source::Library(library.clone()),
             book: BookId(7),
+            adding: false,
             spent: None,
             position: Some(position(80)),
         },
@@ -64,6 +65,7 @@ fn the_list_after_a_close_comes_after_the_writes_of_the_close() {
         library,
         query: BookQuery::default(),
         generation: 1,
+        counts_tab_books: false,
     };
     let backend = Calls::default();
     refresh_after_close(&backend, &close, &request).unwrap();

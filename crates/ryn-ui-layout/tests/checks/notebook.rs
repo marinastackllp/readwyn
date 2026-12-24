@@ -643,6 +643,42 @@ fn after_remove_the_focus_goes_to_a_word_and_a_live_status_says_which_word_went(
 }
 
 #[test]
+fn a_guest_sees_the_words_and_no_remove() {
+    let removes = |level: Level| {
+        let mut cx = TestAppContext::single();
+        let mut fake = two_saved_words();
+        fake.connection = Connection {
+            target: ryn_api::server::Target::AnotherMac {
+                address: "192.168.1.20:7313".into(),
+            },
+            level: Some(level),
+            ..Connection::this_mac("Sid’s iMac")
+        };
+        let removed = fake.removed_words.clone();
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| {
+            v.go(Screen::Notebook, cx);
+            v.set_notebook_view(NotebookView::Words, cx);
+        });
+        settle(vcx);
+        assert!(key_to(vcx, "tab", "forlorn", 60), "Tab reaches forlorn");
+        let said = focused_node(vcx).and_then(|n| n.description().map(str::to_owned));
+        let nodes = tree(vcx);
+        let buttons = nodes
+            .values()
+            .filter(|n| n.role() == Role::Button && name(&nodes, n).starts_with("Remove"))
+            .count();
+        update(&view, vcx, |v, _, cx| v.remove_word_group(0, cx));
+        settle(vcx);
+        let removed = removed.lock().unwrap().len();
+        (buttons, said, removed)
+    };
+    assert_eq!(removes(Level::Guest), (0, None, 0));
+    let said = Some("Tab goes to Remove.".to_owned());
+    assert_eq!(removes(Level::Reading), (2, said, 1));
+}
+
+#[test]
 fn the_tab_my_words_counts_the_words_that_show() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_notebook(&mut cx, true);
@@ -919,6 +955,32 @@ fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
     });
     settle(vcx);
     (view, vcx)
+}
+
+#[test]
+fn a_word_that_a_command_removes_leaves_the_open_list() {
+    let mut cx = TestAppContext::single();
+    let fake = two_saved_words();
+    let removed = fake.removed_words.clone();
+    let term = fake.words.groups[0].terms[0].term.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    let listed = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let words = v.state.notebook.words.as_ref().expect("the words show");
+            words
+                .groups
+                .iter()
+                .any(|g| g.terms.iter().any(|t| t.term == term))
+        })
+    };
+    assert!(listed(vcx));
+    removed.lock().unwrap().push(term.clone());
+    update(&view, vcx, |v, _, cx| v.reload_libraries(cx));
+    assert!(!listed(vcx));
 }
 
 #[test]
@@ -1275,4 +1337,102 @@ fn my_words_follow_a_dictionary_that_gets_ready_while_they_show() {
         .advance_clock(std::time::Duration::from_secs(3));
     settle(vcx);
     assert!(shows_words(vcx, "No dictionary is ready"));
+}
+
+#[test]
+fn highlights_that_do_not_load_say_so_and_load_with_try_again() {
+    let mut cx = TestAppContext::single();
+    let mut fake = fake_with_highlights();
+    fake.libraries = vec![library("home", "Home"), library("work", "Work")];
+    let fails = fake.lists_fail.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| {
+        v.select_library(LibraryId("work".into()), cx);
+        v.go(Screen::Notebook, cx);
+    });
+    settle(vcx);
+    assert!(!shows_words(vcx, "No highlights yet"));
+    assert!(shows_words(vcx, "The highlights did not load"));
+
+    *fails.lock().unwrap() = false;
+    press_button(vcx, "Try again");
+    settle(vcx);
+    assert!(vcx.debug_bounds("notebook-book 1").is_some());
+    assert!(!shows_words(vcx, "The highlights did not load"));
+}
+
+#[test]
+fn words_that_do_not_load_say_so_and_load_with_try_again() {
+    let mut cx = TestAppContext::single();
+    let fake = two_saved_words();
+    let fails = fake.words_fail.clone();
+    *fails.lock().unwrap() = true;
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    settle(vcx);
+    assert!(!shows_words(vcx, "Loading…"));
+    assert!(shows_words(vcx, "The words did not load"));
+
+    *fails.lock().unwrap() = false;
+    press_button(vcx, "Try again");
+    settle(vcx);
+    assert!(shows_words(vcx, "forlorn"));
+    assert!(!shows_words(vcx, "The words did not load"));
+}
+
+#[test]
+fn words_that_do_not_load_again_give_no_toast_over_the_library() {
+    let mut cx = TestAppContext::single();
+    let fake = two_saved_words();
+    let fails = fake.words_fail.clone();
+    *fails.lock().unwrap() = true;
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    let message =
+        |vcx: &VisualTestContext| view.read_with(vcx, |v, _| v.state.notices.message.clone());
+    assert!(message(vcx).is_some(), "the visit says why");
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+
+    update(&view, vcx, |v, _, cx| v.reload_libraries(cx));
+    assert_eq!(message(vcx), None);
+    let reason = view.read_with(vcx, |v, _| v.state.notebook.words_failed.clone());
+    assert!(reason.is_some(), "My Words still says why");
+}
+
+#[test]
+fn words_that_did_not_load_come_when_the_other_computer_is_back() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_saved_words();
+    let away = |state| Connection {
+        target: ryn_api::server::Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state,
+        ..Connection::this_mac("Sid’s iMac")
+    };
+    fake.connection = away(LinkState::Unreachable);
+    let (fails, next) = (fake.words_fail.clone(), fake.next_connection.clone());
+    *fails.lock().unwrap() = true;
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    settle(vcx);
+    assert!(!shows_words(vcx, "forlorn"));
+
+    *fails.lock().unwrap() = false;
+    *next.lock().unwrap() = Some(away(LinkState::Connected));
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(60));
+    settle(vcx);
+    assert!(shows_words(vcx, "forlorn"));
 }

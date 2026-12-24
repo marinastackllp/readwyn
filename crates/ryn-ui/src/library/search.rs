@@ -29,6 +29,9 @@ impl LibraryWindow {
     ) -> Div {
         let colors = &t.colors;
         let focused = self.inputs.search.focus_handle(cx).is_focused(window);
+        if !focused {
+            self.state.library.extras.return_waits_for = None;
+        }
         let query = self.state.library.query.filter.text.clone();
         let width = if focused {
             SEARCH_WIDTH_FOCUSED
@@ -321,7 +324,7 @@ impl LibraryWindow {
     }
 
     pub(crate) fn open_search_result(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
-        match self.state.library.apply_search_entry(index) {
+        match self.state.apply_search_entry(index) {
             None => {}
             Some(ryn_view::library::SearchPicked::Book(book)) => match self.state.book_open(book) {
                 state::BookOpen::Away => self.book_not_available(book, cx),

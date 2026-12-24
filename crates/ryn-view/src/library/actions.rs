@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use ryn_api::{
     ApiResult, Backend, BookId, BookRow, Connection, ConversionReport, DeviceOptions, Facets,
-    Filter, LibraryId, LibraryInfo, NotebookCounts, ServiceInfo,
+    Filter, LibraryId, LibraryInfo, NotebookCounts, ReadingStatus, ServiceInfo,
 };
 
 use crate::library::state::{LibraryBooksRequest, RefreshRequest};
@@ -10,17 +12,17 @@ pub struct LibrariesReply {
     pub connection: Connection,
     pub libraries: Vec<LibraryInfo>,
     pub services: ApiResult<Vec<ServiceInfo>>,
-    pub device_options: DeviceOptions,
+    pub device_options: ApiResult<DeviceOptions>,
 }
 
-/// The sync services read the keychain. If it cannot be read, the libraries still show, with the
-/// error.
+/// The sync services read the keychain, and the device options read the settings file. If one
+/// cannot be read, the libraries still show, with the error.
 pub fn reload_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
     Ok(LibrariesReply {
         connection: backend.connection()?,
         libraries: backend.libraries()?,
         services: backend.services(),
-        device_options: backend.device_options()?,
+        device_options: backend.device_options(),
     })
 }
 
@@ -30,6 +32,27 @@ pub struct RefreshReply {
     pub query_facets: Facets,
     pub notebook_counts: Option<NotebookCounts>,
     pub offline: Vec<BookId>,
+    pub tab_books: Option<TabBooks>,
+}
+
+pub type TabBooks = HashMap<BookId, Option<ReadingStatus>>;
+
+fn tab_books(
+    backend: &dyn Backend,
+    request: &RefreshRequest,
+    rows: &[BookRow],
+) -> ApiResult<TabBooks> {
+    let statuses = |rows: &[BookRow]| {
+        ryn_api::book_rows(rows)
+            .map(|row| (row.id, row.status))
+            .collect()
+    };
+    if request.query.filter.status.is_none() {
+        return Ok(statuses(rows));
+    }
+    let mut query = request.query.clone();
+    query.filter.status = None;
+    Ok(statuses(&backend.list_books(&request.library, &query)?))
 }
 
 pub fn refresh_then(backend: &dyn Backend, request: &RefreshRequest) -> ApiResult<RefreshReply> {
@@ -42,7 +65,12 @@ pub fn refresh_then(backend: &dyn Backend, request: &RefreshRequest) -> ApiResul
     } else {
         backend.facets_for(library, &query.filter)?
     };
+    let tab_books = request
+        .counts_tab_books
+        .then(|| tab_books(backend, request, &rows))
+        .transpose()?;
     Ok(RefreshReply {
+        tab_books,
         rows,
         facets,
         query_facets,
@@ -104,3 +132,7 @@ pub fn load_library_books(
 #[cfg(test)]
 #[path = "actions_close_tests.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "actions_unread_settings_tests.rs"]
+mod unread_settings_tests;

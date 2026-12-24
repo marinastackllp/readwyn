@@ -10,7 +10,7 @@ area = "adding-books"
 Readwyn checks each file that you add with "Add books" or a drop. If a file looks like a book that you have, Readwyn asks you before it adds the file.
 
 1. Add the files with "Add books" or a drop. The files without a match come in at once.
-2. If a file looks like a book that you have, a review opens, for example "2 books look like books you have".
+2. If a file looks like a book that you have, a review opens, for example "2 books look like books you have". If you open another library before the add ends, no review opens, and the message counts the files that were not added. Open the library of the add and add these files again.
 3. For each file, compare it with the book that you have: its formats, the date you added it, and how close the match is ("Same edition", "Same text", or "Same book, other edition").
 4. Choose "Add to that book", "Add as a new book", or "Skip".
 5. Click the button that counts the files that come in, for example "Add 1 file", or "Done" if every file is set to "Skip". To add none of them, click "Skip all".

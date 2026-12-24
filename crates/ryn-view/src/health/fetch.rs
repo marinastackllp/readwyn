@@ -430,7 +430,7 @@ pub fn applied_message(stored: u32, ticked: usize) -> String {
     match ticked.saturating_sub(stored as usize) {
         0 => done,
         n => ryn_text::text!(
-            "health-fetch-saved-kept",
+            "health-fetch-saved-left-out",
             saved = done,
             count = n,
             shown = grouped(n as u64)

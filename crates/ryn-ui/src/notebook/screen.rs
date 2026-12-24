@@ -98,6 +98,13 @@ impl LibraryWindow {
                 .words
                 .as_ref()
                 .is_some_and(|words| words.total == 0);
+        let not_loaded = count == 0
+            && match view {
+                NotebookView::Highlights => {
+                    matches!(self.state.notebook_books_load(), view::BooksLoad::Failed(_))
+                }
+                NotebookView::Words => self.state.notebook.words_failed.is_some(),
+            };
         self.page(t)
             .child(toolbar)
             .child(
@@ -105,7 +112,7 @@ impl LibraryWindow {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(!no_words, |row| {
+                    .when(!no_words && !not_loaded, |row| {
                         row.child(
                             div()
                                 .id("notebook-books")
@@ -297,9 +304,14 @@ impl LibraryWindow {
             .and_then(|id| self.state.notebook.books.iter().find(|r| r.id == id))
             .cloned();
         let Some(book) = current else {
+            let load = self.state.notebook_books_load().clone();
+            let text = view::no_book_text(&load);
+            if let view::BooksLoad::Failed(reason) = load {
+                return not_loaded(t, text, reason, cx, |this, cx| this.load_notebook_books(cx));
+            }
             return ui::sm(t)
                 .text_color(c(t.colors.ink_2))
-                .child(view::no_book_text(self.state.library.loaded))
+                .child(text)
                 .into_any_element();
         };
         let loaded = self.state.book.loaded_annotations(book.id);
@@ -425,13 +437,7 @@ impl LibraryWindow {
                         return;
                     }
                 };
-                let notebook = &mut view.state.notebook;
-                let applied = if again {
-                    let current = notebook.book;
-                    notebook.search.apply_hits_again(hits, query, turn, current)
-                } else {
-                    notebook.apply_hits(hits, query, turn)
-                };
+                let applied = view.state.notebook.apply_hits(hits, query, turn);
                 let SearchApplied::Shown { select } = applied else {
                     return;
                 };
@@ -486,20 +492,25 @@ impl LibraryWindow {
             cx,
             move |backend| actions::export_notebook_book(backend, &request),
             |this, export, cx| {
-                let folder = crate::start_folder::chooser_start_folder(
-                    crate::start_folder::Chooser::Export,
-                    this.notebook.last_export.as_deref(),
+                let last = this.notebook.last_export.clone();
+                let opens = |view: &mut Self, folder: &std::path::Path, cx: &mut Context<Self>| {
+                    view.say_in_highlights(super::export::chooser_opens(folder), cx);
+                };
+                super::export::save_export(
+                    export,
+                    last,
+                    cx,
+                    opens,
+                    |view, saved, cx| match saved {
+                        Ok(saved) => {
+                            view.notebook.last_export = saved.folder;
+                            view.info(ryn_view::notebook::exported_text(&saved.path), cx);
+                            view.desk.exported = Some((view.desk.message_seq, saved.path));
+                            view.say_in_highlights(saved.said, cx);
+                        }
+                        Err(message) => view.error(message, cx),
+                    },
                 );
-                this.say_in_highlights(super::export::chooser_opens(&folder), cx);
-                super::export::save_export(export, &folder, cx, |view, saved, cx| match saved {
-                    Ok(saved) => {
-                        view.notebook.last_export = saved.folder;
-                        view.info(ryn_view::notebook::exported_text(&saved.path), cx);
-                        view.desk.exported = Some((view.desk.message_seq, saved.path));
-                        view.say_in_highlights(saved.said, cx);
-                    }
-                    Err(message) => view.error(message, cx),
-                });
             },
         );
     }
@@ -538,6 +549,54 @@ impl LibraryWindow {
             },
         );
     }
+}
+
+pub(crate) fn page_message(t: &Theme, title: &'static str, text: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .mt(px(72.))
+        .mx_auto()
+        .max_w(px(380.))
+        .child(
+            div()
+                .face(t.text.body.family, 16., 600.)
+                .line_height(px(20.8))
+                .text_center()
+                .text_color(c(t.colors.ink))
+                .child(title),
+        )
+        .child(
+            div()
+                .mt(px(6.))
+                .text_size(px(13.5))
+                .line_height(px(20.))
+                .text_center()
+                .text_color(c(t.colors.ink_2))
+                .child(text),
+        )
+}
+
+pub(crate) fn not_loaded(
+    t: &Theme,
+    title: &'static str,
+    reason: String,
+    cx: &mut Context<LibraryWindow>,
+    load: fn(&mut LibraryWindow, &mut Context<LibraryWindow>),
+) -> AnyElement {
+    let again = ui::button("notebook-try-again", Kind::Normal)
+        .size(Size::Small)
+        .label(ryn_text::text!("notebook-try-again"))
+        .build(t)
+        .mt(px(14.))
+        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            window.focus(&this.notebook.tabs);
+            load(this, cx);
+        }));
+    page_message(t, title, reason)
+        .child(again)
+        .into_any_element()
 }
 
 pub(crate) fn list_row(item: Stateful<Div>) -> AnyElement {

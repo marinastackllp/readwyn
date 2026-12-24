@@ -62,6 +62,8 @@ notebook-matches = { $count ->
 notebook-no-hits = Żadne zakreślenie ani żadna notatka nie zawiera „{ $query }”.
 notebook-no-highlights-yet = Nie ma jeszcze zakreśleń. Zakreślaj w widoku czytania lub zsynchronizuj urządzenie.
 notebook-loading = Wczytywanie…
+notebook-highlights-not-loaded = Nie udało się wczytać zakreśleń
+notebook-try-again = Spróbuj ponownie
 notebook-highlight-spoken = Zakreślenie, kolor { $colour }
 notebook-highlight-spoken-page = Zakreślenie, kolor { $colour }, { $page }
 notebook-highlight-spoken-note = { $highlight }. Notatka: { $note }
@@ -97,6 +99,7 @@ notebook-all-words = { $count ->
 } · wszystkie biblioteki
 notebook-all-books = Wszystkie książki
 notebook-words-loading = Wczytywanie…
+notebook-words-not-loaded = Nie udało się wczytać słów
 notebook-no-words-yet = Nie ma jeszcze słów
 notebook-no-words-help = Przytrzymaj słowo w widoku czytania, aby sprawdzić je w słowniku, a potem zapisz je na liście „Moje słowa”.
 notebook-no-words-help-sync = Przytrzymaj słowo w widoku czytania, aby sprawdzić je w słowniku, a potem zapisz je na liście „Moje słowa”. Słowa zapisane na czytniku Kobo lub Kindle trafiają tu podczas synchronizacji: przejrzyj kierunek Urządzenie → { -brand-name } na ekranie „Synchronizacja”.

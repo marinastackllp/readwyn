@@ -15,6 +15,11 @@ agent-hidden-title = { $system ->
    *[other] 系统托盘图标已隐藏
 }
 agent-hidden-body = 如需再次显示，请打开设置 › 其他设备。
+agent-not-hidden-title = { $system ->
+    [mac] 菜单栏图标未能隐藏
+    [windows] 通知区域图标未能隐藏
+   *[other] 系统托盘图标未能隐藏
+}
 agent-not-off-title = { -brand-name } 服务器未能关闭
 agent-not-off-body = 它仍在共享你的书库。{ $reason }
 agent-allow = 允许

@@ -80,6 +80,7 @@ library-series-opens-page = Return abre a ficha da série
 library-series-item = Série { $series }
 library-book-last-read = Última leitura: { $date }
 library-book-not-read = Ainda não lido
+library-book-no-last-read = Última leitura: sem data
 library-book-added = Adicionado: { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }
@@ -259,10 +260,10 @@ library-import-problems = { $count ->
     [many] { $count } de livros tiveram problemas.
    *[other] { $count } livros tiveram problemas.
 }
-library-import-more-problems = { $count ->
-    [one] Mais { $count } livro teve problemas.
-    [many] Mais { $count } de livros tiveram problemas.
-   *[other] Mais { $count } livros tiveram problemas.
+library-import-more-warnings = { $count ->
+    [one] Mais { $count } problema.
+    [many] Mais { $count } de problemas.
+   *[other] Mais { $count } problemas.
 }
 library-compact-stopped = A liberação de espaço foi interrompida. Nada foi alterado.
 library-compacted = Espaço de { $library } liberado.

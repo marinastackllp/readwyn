@@ -1,5 +1,82 @@
 use super::*;
 
+use gpui::{AppContext as _, TestAppContext};
+
+fn start_folder(
+    chooser: Chooser,
+    last: Option<&Path>,
+    env: &dyn Fn(&str) -> Option<OsString>,
+    user_dirs: Option<&str>,
+    is_dir: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
+    candidates(chooser, last, env, user_dirs)
+        .into_iter()
+        .find(|folder| is_dir(folder))
+        .unwrap_or_default()
+}
+
+const SHARE_THAT_IS_AWAY: &str = "/mnt/nas/books";
+
+struct Opened(Vec<PathBuf>);
+
+fn click(view: &gpui::Entity<Opened>, cx: &mut TestAppContext) {
+    view.update(cx, |_, cx| {
+        in_start_folder(
+            Chooser::Books,
+            Some(Path::new(SHARE_THAT_IS_AWAY)),
+            cx,
+            |view, folder, _| view.0.push(folder),
+        );
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_last_folder_that_does_not_answer_holds_neither_the_window_nor_the_chooser(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| {
+        cx.default_global::<FolderChecks>().is_dir = |folder| {
+            if folder == Path::new(SHARE_THAT_IS_AWAY) {
+                futures::future::pending().boxed()
+            } else {
+                futures::future::ready(true).boxed()
+            }
+        };
+    });
+    let view = cx.new(|_| Opened(Vec::new()));
+    let opened = |cx: &mut TestAppContext| view.read_with(cx, |view, _| view.0.clone());
+    click(&view, cx);
+    assert_eq!(opened(cx), Vec::<PathBuf>::new());
+    cx.executor().advance_clock(FOLDER_ANSWERS_WITHIN);
+    cx.run_until_parked();
+    let first = opened(cx);
+    assert_eq!(first.len(), 1);
+    assert_ne!(first[0], Path::new(SHARE_THAT_IS_AWAY));
+
+    click(&view, cx);
+    assert_eq!(
+        opened(cx).len(),
+        2,
+        "the folder that did not answer waits no second time"
+    );
+}
+
+#[gpui::test]
+fn a_second_click_during_the_wait_opens_one_chooser(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.default_global::<FolderChecks>().is_dir = |_| futures::future::pending().boxed();
+    });
+    let view = cx.new(|_| Opened(Vec::new()));
+    click(&view, cx);
+    click(&view, cx);
+    for _ in 0..10 {
+        cx.executor().advance_clock(FOLDER_ANSWERS_WITHIN);
+        cx.run_until_parked();
+    }
+    assert_eq!(view.read_with(cx, |view, _| view.0.len()), 1);
+}
+
 fn home_only(name: &str) -> Option<OsString> {
     (name == "HOME").then(|| OsString::from("/home/ann"))
 }

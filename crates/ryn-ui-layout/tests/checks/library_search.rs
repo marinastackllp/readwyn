@@ -52,6 +52,37 @@ fn down_in_an_empty_search_goes_to_the_books() {
     );
 }
 
+fn screen_after_quick_keys(keys: &[&str]) -> (Screen, Option<BookId>) {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_two_books(&mut cx);
+    update(&view, vcx, |v, window, cx| {
+        v.focus_search(window, cx);
+        v.state.library.rows.retain(|row| row.id == BookId(2));
+        cx.notify();
+    });
+    for key in keys {
+        vcx.update(|window, cx| {
+            window.dispatch_keystroke(gpui::Keystroke::parse(key).expect("a key"), cx)
+        });
+    }
+    settle(vcx);
+    view.read_with(vcx, |v, _| (v.state.screen, v.state.book.selected))
+}
+
+#[test]
+fn return_before_the_answer_of_the_search_opens_the_first_book_of_the_answer() {
+    assert_eq!(
+        screen_after_quick_keys(&["m", "enter"]),
+        (Screen::Book, Some(BookId(1)))
+    );
+}
+
+#[test]
+fn tab_after_return_in_the_search_keeps_the_library() {
+    let (screen, _) = screen_after_quick_keys(&["m", "enter", "tab"]);
+    assert_eq!(screen, Screen::Library);
+}
+
 #[test]
 fn the_menu_key_on_a_book_result_of_the_search_opens_its_menu() {
     let mut cx = TestAppContext::single();

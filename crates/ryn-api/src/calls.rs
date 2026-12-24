@@ -96,6 +96,9 @@ LibraryCalls {
         fn libraries(&self) -> ApiResult<Vec<LibraryInfo>>;
         fn jobs(&self) -> ApiResult<Vec<Job>> = Ok(Vec::new());
         fn app_jobs(&self) -> ApiResult<Vec<Job>> = self.jobs();
+        fn unseen_imports(&self) -> ApiResult<UnseenImports> = Ok(UnseenImports::new());
+        /// A running import becomes unseen, and an ended one is seen.
+        fn note_import(&self, job: &Job) -> ApiResult<()> = Ok(());
         fn stop_job(&self, job: JobId) -> ApiResult<()> =
             // Not UI text: the answer of a fake.
             Err(ApiError::not_found("no such job"));

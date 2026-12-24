@@ -668,7 +668,7 @@ fn eject_waits_for_a_write_and_ejects() {
     kobo_with(&env, &[]);
     let ejected = Arc::new(Mutex::new(Vec::new()));
     let seen = ejected.clone();
-    env.core.set_ejector(Box::new(move |mount| {
+    env.core.set_ejector(Box::new(move |mount, _| {
         seen.lock().unwrap().push(mount.to_owned());
         Ok(())
     }));

@@ -1,7 +1,8 @@
 use super::*;
 use crate::health::AddReviewStep;
+use crate::import::{DeviceImportRequest, ImportSource};
 use ryn_api::health::{AddAction, AddMatch, MatchStrength};
-use ryn_api::{BookRow, Format, Timestamp};
+use ryn_api::{BookRow, DeviceImportReport, Format, Timestamp};
 
 fn row(id: u64, title: &str, formats: Vec<Format>) -> BookRow {
     BookRow {
@@ -27,6 +28,76 @@ fn row(id: u64, title: &str, formats: Vec<Format>) -> BookRow {
     }
 }
 
+fn a_match(title: &str) -> AddMatch {
+    AddMatch {
+        path: PathBuf::from(format!("/Users/reader/Books/{title}.epub")),
+        title: title.into(),
+        authors: vec!["Jane Austen".into()],
+        format: Format::Epub,
+        book: row(7, title, vec![Format::Pdf]),
+        strength: MatchStrength::SameText,
+        can_add_to: true,
+    }
+}
+
+#[test]
+fn the_toast_of_an_add_to_another_library_counts_the_files_that_were_not_added() {
+    let mut state = ViewState::default();
+    state.library.libraries = ["Home", "Work"]
+        .map(|name| LibraryInfo {
+            id: LibraryId(name.to_lowercase()),
+            name: name.into(),
+            data_folder: PathBuf::new(),
+        })
+        .into();
+    state.select_library(LibraryId("work".into()));
+    let report = AddReport {
+        added: vec![BookId(1)],
+        review: vec![a_match("Persuasion"), a_match("Emma")],
+        ..AddReport::default()
+    };
+
+    state.apply_add_report(&report, &LibraryId("home".into()), 0, false);
+
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("Added 1 book to Home. 2 files look like books you have, so they were not added.")
+    );
+    assert!(!state.notices.is_error);
+}
+
+#[test]
+fn the_notice_of_an_e_reader_import_to_another_library_counts_the_files_that_were_not_added() {
+    let mut state = ViewState::default();
+    let home = LibraryId("home".into());
+    state.select_library(LibraryId("work".into()));
+    let asked = DeviceImportRequest {
+        library: home.clone(),
+        source: ImportSource {
+            mount: PathBuf::from("/x/reader"),
+            name: "Reader".into(),
+        },
+        keys: Vec::new(),
+    };
+    let report = DeviceImportReport {
+        report: AddReport {
+            added: vec![BookId(1)],
+            review: vec![a_match("Persuasion")],
+            ..AddReport::default()
+        },
+        total: 2,
+        ..DeviceImportReport::default()
+    };
+
+    state.apply_device_import(&asked, &report);
+
+    state.select_library(home);
+    assert_eq!(
+        state.import_done().unwrap().problems.as_deref(),
+        Some("1 file looks like a book you have, so it was not added.")
+    );
+}
+
 #[test]
 fn the_review_of_an_add_goes_to_the_library_of_the_add() {
     let home = LibraryId("home".into());
@@ -37,15 +108,7 @@ fn the_review_of_an_add_goes_to_the_library_of_the_add() {
     state.select_library(work.clone());
 
     let report = AddReport {
-        review: vec![AddMatch {
-            path: PathBuf::from("/Users/reader/Books/persuasion.epub"),
-            title: "Persuasion".into(),
-            authors: vec!["Jane Austen".into()],
-            format: Format::Epub,
-            book: row(7, "Persuasion", vec![Format::Pdf]),
-            strength: MatchStrength::SameText,
-            can_add_to: true,
-        }],
+        review: vec![a_match("Persuasion")],
         ..AddReport::default()
     };
     state.apply_add_report(&report, &home, 0, false);

@@ -14,9 +14,11 @@ use ryn_store::{Event, Store};
 use crate::ereader::{self, Ereader};
 use crate::{DeviceSync, config, store_error};
 
-pub type Ejector = Box<dyn Fn(&Path) -> ApiResult<()> + Send + Sync>;
+/// The volume of the e-reader, and the volume of its SD card.
+pub type Ejector = Box<dyn Fn(&Path, Option<&Path>) -> ApiResult<()> + Send + Sync>;
 
-pub(crate) type SharedEjector = std::sync::Arc<dyn Fn(&Path) -> ApiResult<()> + Send + Sync>;
+pub(crate) type SharedEjector =
+    std::sync::Arc<dyn Fn(&Path, Option<&Path>) -> ApiResult<()> + Send + Sync>;
 
 const EJECT_WAIT: Duration = Duration::from_secs(30);
 
@@ -430,12 +432,16 @@ impl DeviceSync<'_> {
         if self.holds_mtp_mirror(mount) && !self.ereaders().iter().any(|d| d.mount() == mount) {
             return self.mtp_eject(mount);
         }
-        if !self.ereaders().iter().any(|d| d.mount() == mount) {
-            return Err(ApiError::new(
-                ErrorKind::NotConnected,
-                text!("core-device-not-connected"),
-            ));
-        }
+        let card = match self.ereaders().into_iter().find(|d| d.mount() == mount) {
+            Some(Ereader::Kobo(kobo)) => kobo.card,
+            Some(_) => None,
+            None => {
+                return Err(ApiError::new(
+                    ErrorKind::NotConnected,
+                    text!("core-device-not-connected"),
+                ));
+            }
+        };
         if !ryn_device::facts::wait_until_idle(mount, EJECT_WAIT) {
             return Err(ApiError::other(text!("core-device-still-writing")));
         }
@@ -445,7 +451,7 @@ impl DeviceSync<'_> {
         // The eject runs without the lock: one that hangs does not stop the eject of another
         // device.
         let ejector = self.host.device_sync_fields().ejector.lock().clone();
-        ejector(mount)
+        ejector(mount, card.as_deref())
     }
 
     pub fn set_ejector(&self, ejector: Ejector) {
@@ -556,3 +562,7 @@ mod eject_runs_without_the_lock_tests;
 #[cfg(test)]
 #[path = "devices_drawing_tests.rs"]
 mod drawing_tests;
+
+#[cfg(test)]
+#[path = "devices_eject_takes_the_card_tests.rs"]
+mod eject_takes_the_card_tests;

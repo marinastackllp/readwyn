@@ -37,6 +37,12 @@ import-no-pages = Skipped “{ $name }”: it has no page images.
 # The reason is a sentence of the importer.
 import-failed = { $name } failed: { $reason }
 import-more-failed = { $count } more failed.
+# The end of "Add books" or of an import from an e-reader, if the window shows another library then,
+# so no review of these files opens.
+import-not-reviewed = { $count ->
+    [one] 1 file looks like a book you have, so it was not added.
+   *[other] { $count } files look like books you have, so they were not added.
+}
 # A library without a name, in the message of a finished import: the $library of
 # library-imported, library-import-stopped, and library-compacted. It takes the place of the
 # name of the library in these sentences.

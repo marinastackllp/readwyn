@@ -15,6 +15,11 @@ agent-hidden-title = { $system ->
    *[other] Ikona w zasobniku systemowym jest ukryta
 }
 agent-hidden-body = Aby znów ją pokazać, otwórz Ustawienia › Inne urządzenia.
+agent-not-hidden-title = { $system ->
+    [mac] Ikona na pasku menu nie została ukryta
+    [windows] Ikona w obszarze powiadomień nie została ukryta
+   *[other] Ikona w zasobniku systemowym nie została ukryta
+}
 agent-not-off-title = Serwer { -brand-name } nie został wyłączony
 agent-not-off-body = Nadal udostępnia Twoje biblioteki. { $reason }
 agent-allow = Zezwól
