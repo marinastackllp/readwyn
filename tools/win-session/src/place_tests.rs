@@ -44,3 +44,37 @@ fn the_client_area_of_the_window_holds_the_content() {
         "another bottom edge"
     );
 }
+
+const CONTENT: Bounds = (0, 0, 800, 600);
+const PANIC: i32 = 101;
+
+#[test]
+fn a_capture_shoots_the_place_of_its_window() {
+    let moved = (0, 20, 800, 600);
+    assert_eq!(to_shoot(Some(CONTENT), |_| Ok(moved), || None), Ok(moved));
+}
+
+#[test]
+fn a_capture_without_its_window_gives_no_place_to_shoot() {
+    let gone = |_| Err("no window of the capture shows".to_owned());
+    assert_eq!(
+        to_shoot(Some(CONTENT), gone, || None),
+        Err("no window of the capture shows".to_owned())
+    );
+    assert_eq!(
+        to_shoot(Some(CONTENT), gone, || Some(PANIC)),
+        Err("no window of the capture shows, ended with 0x65".to_owned())
+    );
+}
+
+#[test]
+fn a_capture_that_ended_gives_no_place_to_shoot() {
+    assert_eq!(
+        to_shoot(Some(CONTENT), Ok, || Some(PANIC)),
+        Err("no window to shoot, ended with 0x65".to_owned())
+    );
+    assert_eq!(
+        to_shoot(None, Ok, || Some(PANIC)),
+        Err("no CONTENT line in 90 s, ended with 0x65".to_owned())
+    );
+}

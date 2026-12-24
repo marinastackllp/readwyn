@@ -78,7 +78,7 @@ fn capture(bin: &Path, out: &Path, pairs: &[String]) -> Result<(), String> {
             .args([theme, screen])
             .env("RYN_CAPTURE", "1")
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .spawn()
             .map_err(|e| format!("{}: {e}", bin.display()))?;
         let log = Arc::new(Mutex::new(String::new()));
@@ -108,35 +108,20 @@ fn capture(bin: &Path, out: &Path, pairs: &[String]) -> Result<(), String> {
         std::thread::sleep(Duration::from_secs(3));
         let bounds = actions::content_bounds(&text()).or(bounds);
         let path = out.join(format!("{theme}-{screen}.png"));
-        let bounds = bounds.map(|b| {
+        let pid = child.id();
+        let fit = |b| {
             let b = scaled(b, &text());
-            match win::fit_in_work_area(child.id(), b) {
-                Ok(moved) => {
-                    if moved != b {
-                        std::thread::sleep(Duration::from_secs(1));
-                    }
-                    moved
-                }
-                Err(e) => {
-                    eprintln!("{theme} {screen}: {e}");
-                    b
-                }
+            let moved = win::fit_in_work_area(pid, b)?;
+            if moved != b {
+                std::thread::sleep(Duration::from_secs(1));
             }
-        });
-        match bounds {
-            Some(b) => match win::shot(&path, Some(b)) {
-                Ok(()) => println!("{}", path.display()),
-                Err(e) => {
-                    eprintln!("{theme} {screen}: {e}");
-                    failed += 1;
-                }
-            },
-            None => {
-                let ended = match child.try_wait() {
-                    Ok(Some(status)) => format!(", ended with {:#X}", status.code().unwrap_or(0)),
-                    _ => String::new(),
-                };
-                eprintln!("{theme} {screen}: no CONTENT line in 90 s{ended}");
+            Ok(moved)
+        };
+        let ended = || Some(child.try_wait().ok()??.code().unwrap_or(0));
+        match place::to_shoot(bounds, fit, ended).and_then(|b| win::shot(&path, Some(b))) {
+            Ok(()) => println!("{}", path.display()),
+            Err(e) => {
+                eprintln!("{theme} {screen}: {e}");
                 failed += 1;
             }
         }
