@@ -457,6 +457,60 @@ fn a_count_shows_the_kept_figures_of_its_query_at_once() {
     assert!(state.stale);
 }
 
+fn counted(library: &LibraryId, figures: ReadingStats) -> StatsState {
+    let mut state = StatsState::default();
+    let request = state.load_request(Some(library)).unwrap();
+    state.apply_stats(figures, request);
+    state
+}
+
+#[test]
+fn a_failed_count_of_another_scope_leaves_no_figures() {
+    let home = LibraryId("home".into());
+    let kids = LibraryId("kids".into());
+
+    let mut state = counted(&home, october());
+    let request = state.load_request(Some(&kids)).unwrap();
+    assert_eq!(state.stats, Some(october()), "until the reply");
+    state.fail_count(&request);
+    assert_eq!(state.stats, None, "another library");
+
+    let mut state = counted(&home, october());
+    state.choose_scope(true);
+    let request = state.load_request(Some(&home)).unwrap();
+    state.fail_count(&request);
+    assert_eq!(state.stats, None, "all libraries");
+
+    let mut state = StatsState::default();
+    state.choose_scope(true);
+    let request = state.load_request(Some(&home)).unwrap();
+    state.apply_stats(october(), request);
+    let of_imac = LibraryId("imac".into());
+    let request = state.load_request(Some(&of_imac)).unwrap();
+    state.fail_count(&request);
+    assert_eq!(state.stats, None, "all libraries of another Mac");
+}
+
+#[test]
+fn a_failed_count_keeps_the_figures_of_its_own_scope() {
+    let home = LibraryId("home".into());
+    let kids = LibraryId("kids".into());
+
+    let mut state = counted(&home, october());
+    state.choose_range(StatsRange::Week);
+    let request = state.load_request(Some(&home)).unwrap();
+    state.fail_count(&request);
+    assert_eq!(state.stats, Some(october()), "another range");
+
+    let of_kids = state.load_request(Some(&kids)).unwrap();
+    state.choose_range(StatsRange::Month);
+    let of_home = state.load_request(Some(&home)).unwrap();
+    state.fail_count(&of_kids);
+    assert_eq!(state.stats, Some(october()), "an older count");
+    state.fail_count(&of_home);
+    assert_eq!(state.stats, Some(october()), "the kept figures");
+}
+
 #[test]
 fn an_older_count_is_kept_and_does_not_show() {
     let id = ryn_api::LibraryId("l".into());

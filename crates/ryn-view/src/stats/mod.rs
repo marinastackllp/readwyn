@@ -202,6 +202,7 @@ pub struct StatsState {
     pub all: bool,
     pub order: TopOrder,
     pub stats: Option<ReadingStats>,
+    shown_query: Option<StatsQuery>,
     pub stale: bool,
     pub kept: Vec<(StatsQuery, ReadingStats)>,
     pub story: Option<StoryState>,
@@ -317,6 +318,7 @@ impl StatsState {
         let kept_shows = kept.is_some();
         if let Some(kept) = kept {
             self.stats = Some(kept);
+            self.shown_query = Some(query.clone());
             self.stale = true;
         }
         Some(StatsRequest {
@@ -327,13 +329,25 @@ impl StatsState {
     }
 
     pub fn apply_stats(&mut self, stats: ReadingStats, request: StatsRequest) -> StatsApplied {
-        self.keep(request.query, stats.clone());
+        self.keep(request.query.clone(), stats.clone());
         if !self.counts_asked.is_latest(request.turn) {
             return StatsApplied::Stale;
         }
         self.stats = Some(stats);
+        self.shown_query = Some(request.query);
         self.stale = false;
         StatsApplied::Shown
+    }
+
+    pub fn fail_count(&mut self, request: &StatsRequest) {
+        let asked = &request.query;
+        let answers = self
+            .shown_query
+            .as_ref()
+            .is_some_and(|q| q.scope == asked.scope && q.years_of == asked.years_of);
+        if self.counts_asked.is_latest(request.turn) && !answers {
+            self.stats = None;
+        }
     }
 
     pub fn story_closes_card(&self, year: i32) -> bool {
