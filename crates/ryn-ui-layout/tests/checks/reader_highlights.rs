@@ -534,6 +534,57 @@ fn a_failed_change_of_the_colour_can_be_made_again_in_the_same_popover() {
     assert_eq!(stored, HighlightColor::Green);
 }
 
+#[test]
+fn the_popover_of_a_new_highlight_stays_closed_over_what_opened_before_its_store_answered() {
+    type Open = fn(
+        &mut ryn_ui::reader::ReaderView,
+        &mut gpui::Window,
+        &mut gpui::Context<ryn_ui::reader::ReaderView>,
+    );
+    let ways: [(&str, Open); 4] = [
+        ("the menu of another highlight", |r, _, cx| {
+            r.open_word_menu_at(210, (300., 300.), cx)
+        }),
+        ("a footnote", |r, _, cx| {
+            let link = LinkTarget {
+                chapter: 0,
+                offset: 0,
+                footnote: Some("The note.".into()),
+                web: None,
+            };
+            r.follow_link(&link, cx)
+        }),
+        ("the Text panel", |r, _, cx| {
+            r.toggle_panel(ReaderPanel::Settings, cx)
+        }),
+        ("the find bar", |r, window, cx| r.open_find(window, cx)),
+    ];
+    let mut beside = Vec::new();
+    for (way, open) in ways {
+        let mut cx = TestAppContext::single();
+        let backend = annotated_middlemarch(two_highlights());
+        let made = backend.new_highlights.clone();
+        let (view, vcx) = open_highlighted(&mut cx, backend);
+        update_reader(&view, vcx, |r, window, cx| {
+            r.select(5..19, cx);
+            r.pick_color(HighlightColor::Green, cx);
+            open(r, window, cx);
+        });
+        assert_eq!(made.lock().unwrap().len(), 1, "{way}");
+        read_reader(&view, vcx, |r| {
+            let other = r.popovers.word_menu.is_some()
+                || r.popovers.footnote.is_some()
+                || r.panels.panel.is_some()
+                || r.model.find.is_some();
+            assert!(other, "{way} stays open");
+            if r.model.marks.popover.is_some() {
+                beside.push(way);
+            }
+        });
+    }
+    assert!(beside.is_empty(), "the popover opened beside {beside:?}");
+}
+
 fn placed(note: Option<&str>) -> PlacedHighlight {
     PlacedHighlight {
         id: "h".into(),

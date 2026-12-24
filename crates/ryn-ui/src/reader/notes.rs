@@ -54,6 +54,7 @@ impl ReaderView {
         let number = request.number;
         let chapter = request.highlight.chapter;
         let range = request.range();
+        let before = self.beside();
         cx.notify();
         self.call_result(
             cx,
@@ -62,7 +63,9 @@ impl ReaderView {
                 if view.popovers.word_menu.as_ref().is_some_and(|m| m.storing) {
                     view.popovers.word_menu = None;
                 }
-                let pressing = view.pointer.press.is_some();
+                let pressing = view.pointer.press.is_some()
+                    || view.other_popover_open()
+                    || view.beside() != before;
                 let made = match result {
                     Ok(made) => made,
                     Err(error) => {
@@ -136,10 +139,9 @@ impl ReaderView {
         let Some(note) = self.model.save_note(text) else {
             return;
         };
-        let beside = |view: &Self| (view.panels.panel, view.model.find.is_some());
-        let before = beside(self);
+        let before = self.beside();
         self.store_note(note, said, cx, move |view, note, cx| {
-            if beside(view) == before {
+            if view.beside() == before {
                 view.reopen_note(note, cx);
             }
         });
@@ -186,11 +188,7 @@ impl ReaderView {
     fn reopen_note(&mut self, note: &NoteStore, cx: &mut Context<Self>) {
         let busy = self.pointer.press.is_some()
             || self.model.place.turn.is_some()
-            || self.popovers.word_menu.is_some()
-            || self.popovers.footnote.is_some()
-            || self.popovers.listen_menu.is_some()
-            || self.popovers.voice_picker.is_some()
-            || self.popovers.go_to_page.is_some();
+            || self.other_popover_open();
         if busy || !self.shows_highlight(&note.edit.id) {
             return;
         }
@@ -198,6 +196,18 @@ impl ReaderView {
             self.set_note_text(&text, cx);
             self.note.focus_note = true;
         }
+    }
+
+    fn beside(&self) -> (Option<ReaderPanel>, bool) {
+        (self.panels.panel, self.model.find.is_some())
+    }
+
+    fn other_popover_open(&self) -> bool {
+        self.popovers.word_menu.is_some()
+            || self.popovers.footnote.is_some()
+            || self.popovers.listen_menu.is_some()
+            || self.popovers.voice_picker.is_some()
+            || self.popovers.go_to_page.is_some()
     }
 
     fn shows_highlight(&self, id: &str) -> bool {
