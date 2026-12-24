@@ -957,6 +957,7 @@ impl LibraryWindow {
         cx: &mut Context<Self>,
     ) {
         self.state.book.book_tab = tab;
+        self.book.rating_hover = None;
         if tab == BookTab::Highlights {
             self.show_annotations(opened, window, cx);
         } else if tab == BookTab::Accessibility {

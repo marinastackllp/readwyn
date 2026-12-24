@@ -515,6 +515,7 @@ impl LibraryWindow {
         self.desk.menu = None;
         // A tile or a row that leaves the screen gets no event when the pointer goes.
         self.desk.hovered_book = None;
+        self.book.rating_hover = None;
     }
 
     pub fn toggle_menu(&mut self, menu: Menu, cx: &mut Context<Self>) {

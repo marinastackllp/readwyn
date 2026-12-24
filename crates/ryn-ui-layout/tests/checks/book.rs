@@ -266,6 +266,81 @@ fn the_pointer_over_a_part_of_a_star_shows_its_fill() {
     assert_eq!(bounds(vcx, "review-rating-text"), words, "4 of 5 again");
 }
 
+fn over_the_stars_of_an_unrated_book(
+    cx: &mut TestAppContext,
+) -> (gpui::Entity<ryn_ui::LibraryWindow>, &mut VisualTestContext) {
+    let chapter = chapter(PROSE, 4, Vec::new());
+    let mut fake = two_books();
+    for book in fake.details.lock().unwrap().iter_mut() {
+        book.row.rating = None;
+    }
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 0), chapter));
+    let (view, vcx) = book_screen(cx, fake, BookTab::Review, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    assert_eq!(ratings_shown(vcx), [""; 0], "no rating");
+    let part = bounds(vcx, "review-star-part-18").center();
+    vcx.simulate_mouse_move(part, None, gpui::Modifiers::none());
+    assert_eq!(
+        ratings_shown(vcx),
+        ["4½ of 5"],
+        "the stars under the pointer"
+    );
+    (view, vcx)
+}
+
+fn ratings_shown(vcx: &mut VisualTestContext) -> Vec<String> {
+    settle(vcx);
+    read_texts(&tree(vcx), " of 5")
+}
+
+fn pointer_to_the_corner(vcx: &mut VisualTestContext) {
+    let corner = gpui::point(gpui::px(1.), gpui::px(799.));
+    vcx.simulate_mouse_move(corner, None, gpui::Modifiers::none());
+    settle(vcx);
+}
+
+#[test]
+fn the_review_of_the_next_book_does_not_show_the_stars_under_the_pointer_of_the_last_one() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
+    press(vcx, &shortcut("cmd-["));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+    pointer_to_the_corner(vcx);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Review, w, cx)
+    });
+    assert_eq!(ratings_shown(vcx), [""; 0]);
+}
+
+#[test]
+fn the_review_does_not_show_the_stars_under_the_pointer_after_another_tab() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Details, w, cx)
+    });
+    pointer_to_the_corner(vcx);
+    update(&view, vcx, |v, w, cx| {
+        v.set_book_tab(BookTab::Review, w, cx)
+    });
+    assert_eq!(ratings_shown(vcx), [""; 0]);
+}
+
+#[test]
+fn the_review_does_not_show_the_stars_under_the_pointer_after_the_reader() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = over_the_stars_of_an_unrated_book(&mut cx);
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    pointer_to_the_corner(vcx);
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.shown_book_tab()),
+        BookTab::Review
+    );
+    assert_eq!(ratings_shown(vcx), [""; 0]);
+}
+
 #[test]
 fn the_device_row_keeps_its_remove_button_in_the_column() {
     for width in [960., 1600.] {

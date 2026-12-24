@@ -113,6 +113,7 @@ impl LibraryWindow {
 
     fn reader_closed(&mut self, close: &PendingClose, cx: &mut Context<Self>) {
         let closed = self.state.close_reader();
+        self.book.rating_hover = None;
         if closed.back_to_3d {
             self.back_from_reader_3d(cx);
         }
