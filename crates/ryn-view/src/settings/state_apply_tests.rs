@@ -201,7 +201,7 @@ fn the_devices_give_the_new_port_once_and_the_new_pairing() {
             macs: vec![mac("a", "Old"), mac("b", "New")],
             ..ConnectedMacs::default()
         },
-        connection: Connection::this_mac("This Mac"),
+        connection: Ok(Connection::this_mac("This Mac")),
         this_mac: None,
         offline: None,
         pending: None,

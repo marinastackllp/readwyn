@@ -445,7 +445,7 @@ impl SettingsWindow {
 
     fn load_connection(&mut self, cx: &mut Context<Self>) {
         self.load(
-            ("connection", Self::load_connection),
+            (state::CONNECTION_LOAD, Self::load_connection),
             cx,
             settings_actions::load_connection,
             |view, connection, cx| view.set_connection(connection, cx),
@@ -609,7 +609,7 @@ impl SettingsWindow {
         self.load(
             ("devices", Self::load_devices),
             cx,
-            settings_actions::load_devices,
+            |backend| Ok(settings_actions::load_devices(backend)),
             |view, reply, cx| {
                 let applied = view.state.apply_devices(reply);
                 view.close_menu_of_gone_row();
@@ -618,7 +618,9 @@ impl SettingsWindow {
                     view.port_input
                         .update(cx, |input, cx| input.set_text(&port, cx));
                 }
-                view.set_connection(applied.connection, cx);
+                if let Some(connection) = applied.connection {
+                    view.set_connection(connection, cx);
+                }
             },
         );
     }

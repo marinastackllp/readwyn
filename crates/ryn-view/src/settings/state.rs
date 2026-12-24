@@ -976,7 +976,7 @@ pub struct EreadersRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DevicesApplied {
     pub port: Option<u16>,
-    pub connection: Connection,
+    pub connection: Option<Connection>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1107,6 +1107,8 @@ impl Default for SettingsState {
         }
     }
 }
+
+pub const CONNECTION_LOAD: &str = "connection";
 
 impl SettingsState {
     /// The work sets the mark before it reads: a change after that can be missing in its reply.
@@ -1429,9 +1431,11 @@ impl SettingsState {
         self.this_mac_libraries = reply.this_mac.flatten();
         self.offline = reply.offline.unwrap_or_default();
         self.pending = reply.pending.unwrap_or_default();
+        let unread = reply.connection.as_ref().err().map(|e| e.message.clone());
+        self.set_load_error(CONNECTION_LOAD, unread);
         DevicesApplied {
             port,
-            connection: reply.connection,
+            connection: reply.connection.ok(),
         }
     }
 

@@ -42,7 +42,7 @@ pub struct EreaderOptionsReply {
 pub struct DevicesReply {
     pub status: Option<ServerStatus>,
     pub macs: ConnectedMacs,
-    pub connection: Connection,
+    pub connection: ApiResult<Connection>,
     pub this_mac: Option<Option<usize>>,
     pub offline: Option<OfflineBooks>,
     pub pending: Option<PendingChanges>,
@@ -140,17 +140,17 @@ pub fn load_ereader_options(backend: &dyn Backend) -> ApiResult<EreaderOptionsRe
     })
 }
 
-pub fn load_devices(backend: &dyn Backend) -> ApiResult<DevicesReply> {
-    let connection = backend.connection()?;
-    let remote = connection.is_remote();
-    Ok(DevicesReply {
+pub fn load_devices(backend: &dyn Backend) -> DevicesReply {
+    let connection = backend.connection();
+    let remote = connection.as_ref().is_ok_and(Connection::is_remote);
+    DevicesReply {
         status: backend.server_status().ok(),
         macs: backend.connected_macs().unwrap_or_default(),
         connection,
         this_mac: remote.then(|| backend.this_mac_libraries().map(|l| l.len()).ok()),
         offline: remote.then(|| backend.offline_storage().unwrap_or_default()),
         pending: remote.then(|| backend.pending_changes().unwrap_or_default()),
-    })
+    }
 }
 
 pub fn save_name(backend: &dyn Backend, request: &NameRequest) -> ApiResult<NameSaved> {

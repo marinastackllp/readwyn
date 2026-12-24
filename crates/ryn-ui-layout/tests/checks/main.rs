@@ -103,6 +103,7 @@ mod settings_reading;
 mod settings_reading_services;
 mod settings_rows_that_move;
 mod settings_tabs;
+mod settings_unread_connection;
 mod shelves_by_hand;
 mod shortcuts;
 mod smart_shelves;
