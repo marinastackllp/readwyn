@@ -180,6 +180,31 @@ fn a_heading_split_over_two_pages_is_a_heading_on_each_page() {
 }
 
 #[test]
+fn the_name_of_a_heading_has_no_hyphen_of_the_layout() {
+    let text = "The Reconstruction of a Well-known International Bridge";
+    let chapter = chapter(vec![heading(text, 0, 1)]);
+    let hyphenated = LayoutConfig {
+        hyphenate: true,
+        ..config(1000.0)
+    };
+    let layout = paginate(&chapter, &hyphenated, &FakeMeasure);
+    let page = &layout.pages[0];
+    assert!(
+        page.lines.iter().any(|line| line.hyphen.is_some()),
+        "precondition: a word breaks with a hyphen: {:?}",
+        page.lines
+    );
+    let parts = page_parts(&chapter, page, Some("en"), &|_| true);
+    assert_eq!(
+        parts[0],
+        PagePart::Open(PartRole::Heading {
+            level: 1,
+            label: text.to_owned(),
+        })
+    );
+}
+
+#[test]
 fn only_the_visible_lines_are_parts() {
     let chapter = chapter(vec![
         heading("Title", 0, 1),

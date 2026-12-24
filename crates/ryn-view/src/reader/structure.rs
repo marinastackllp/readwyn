@@ -353,6 +353,7 @@ pub fn page_parts(
         .peekable();
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
+    let mut in_word = false;
     for (index, line) in page.lines.iter().enumerate() {
         while let Some((i, image)) = images.peek()
             && image.rect.y <= line.top
@@ -390,15 +391,13 @@ pub fn page_parts(
         for (_, at) in &open {
             if let Some(PagePart::Open(PartRole::Heading { label, .. })) = parts.get_mut(*at) {
                 let text = line_text(line);
-                if !label.is_empty() && !label.ends_with('-') && !label.ends_with(' ') {
+                if !in_word && !label.is_empty() && !label.ends_with('-') && !label.ends_with(' ') {
                     label.push(' ');
                 }
                 label.push_str(text.trim_start());
-                if line.hyphen.is_some() {
-                    label.push('-');
-                }
             }
         }
+        in_word = line.hyphen.is_some();
         parts.push(PagePart::Line(index));
     }
     close_to(&mut parts, &mut open, 0);
