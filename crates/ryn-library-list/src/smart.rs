@@ -247,8 +247,17 @@ pub fn rename_in_rules(store: &Store, shelf: &str, name: &str) -> ApiResult<Vec<
 pub fn check_not_smart(store: &Store, shelf: &str) -> ApiResult<()> {
     let key = name_key(shelf);
     let shelves = store.cache().smart_shelves().map_err(store_error)?;
-    if shelves.iter().any(|s| name_key(&s.name) == key) {
-        return Err(ApiError::invalid(text!("core-smart-name-taken")));
+    if !shelves.iter().any(|s| name_key(&s.name) == key) {
+        return Ok(());
     }
-    Ok(())
+    // A sync can bring a shelf by hand with the name of a smart shelf.
+    let shelf = ryn_api::smart::shelf_name(shelf);
+    let by_hand = store.cache().names("shelves").map_err(store_error)?;
+    if by_hand
+        .iter()
+        .any(|other| Some(&other.value) == shelf.as_ref())
+    {
+        return Ok(());
+    }
+    Err(ApiError::invalid(text!("core-smart-name-taken")))
 }
