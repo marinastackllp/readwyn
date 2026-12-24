@@ -77,6 +77,17 @@ fn a_test_that_reads_the_user_id_or_names_the_superuser_checks_for_the_superuser
 }
 
 #[test]
+fn a_test_that_takes_a_permission_away_checks_for_the_superuser() {
+    let source = "#[test]\nfn a() {\n    PermissionsExt::set_mode(&mut perms, 0o000);\n    \
+                  if File::open(&f).is_err() {\n        assert_eq!(status(), 500);\n    }\n}\n\
+                  #[test]\nfn b() {\n    set_permissions(&dir, Permissions::from_mode(0o555)).unwrap();\n}\n\
+                  #[test]\nfn c() {\n    perms.set_mode(0o400);\n}\n\
+                  #[test]\nfn d() {\n    perms.set_mode(0o644);\n    file.set_mode(0o4775);\n}\n\
+                  #[test]\nfn e() {\n    form.set_mode(Field::Tags, Mode::Add);\n}\n";
+    assert_eq!(superuser_tests("x.rs", source), ["a", "b", "c"]);
+}
+
+#[test]
 fn a_part_that_leaves_out_a_test_of_the_superuser_breaks_the_rule() {
     let parts = alternatives("test(/^(a_fault|other)$/) | package(p)");
     assert!(superuser_faults(&parts, &["a_faults".to_owned()]).is_empty());

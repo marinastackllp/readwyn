@@ -220,9 +220,47 @@ pub fn user_data_faults(filter: &str) -> Vec<String> {
         .collect()
 }
 
-pub const SUPERUSER_WORDS: [&str; 2] = ["geteuid", "superuser"];
+const SUPERUSER_WORDS: [&str; 2] = ["geteuid", "superuser"];
+const MODE_CALLS: [&str; 2] = ["from_mode", "set_mode"];
+
+type Args = syn::punctuated::Punctuated<syn::Expr, syn::Token![,]>;
 
 pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
+    let marked = SUPERUSER_WORDS
+        .iter()
+        .chain(&MODE_CALLS)
+        .any(|w| source.contains(w));
+    if !marked || !source.contains("#[test]") {
+        return Vec::new();
+    }
+    #[derive(Default)]
+    struct Modes {
+        takes_away: bool,
+    }
+    impl Modes {
+        fn call(&mut self, name: &syn::Ident, args: &Args) {
+            if MODE_CALLS.iter().any(|call| name == call) {
+                self.takes_away |= args.iter().any(|arg| {
+                    matches!(arg, syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(mode), .. })
+                        if mode.base10_parse::<u32>().is_ok_and(|mode| mode & 0o600 != 0o600))
+                });
+            }
+        }
+    }
+    impl<'a> syn::visit::Visit<'a> for Modes {
+        fn visit_expr_call(&mut self, call: &'a syn::ExprCall) {
+            if let syn::Expr::Path(function) = &*call.func
+                && let Some(last) = function.path.segments.last()
+            {
+                self.call(&last.ident, &call.args);
+            }
+            syn::visit::visit_expr_call(self, call);
+        }
+        fn visit_expr_method_call(&mut self, call: &'a syn::ExprMethodCall) {
+            self.call(&call.method, &call.args);
+            syn::visit::visit_expr_method_call(self, call);
+        }
+    }
     struct Tests<'s> {
         lines: Vec<&'s str>,
         found: Vec<String>,
@@ -233,7 +271,9 @@ pub fn superuser_tests(path: &str, source: &str) -> Vec<String> {
                 let first = f.sig.fn_token.span.start().line;
                 let last = f.block.brace_token.span.close().end().line;
                 let body = self.lines[first - 1..last].join("\n");
-                if SUPERUSER_WORDS.iter().any(|w| body.contains(w)) {
+                let mut modes = Modes::default();
+                modes.visit_block(&f.block);
+                if modes.takes_away || SUPERUSER_WORDS.iter().any(|w| body.contains(w)) {
                     self.found.push(f.sig.ident.to_string());
                 }
             }
@@ -255,7 +295,8 @@ pub fn superuser_faults(parts: &[String], names: &[String]) -> Vec<String> {
         for part in parts.iter().filter(|part| has_word(part, name)) {
             faults.push(format!(
                 "the profile `container` leaves out `{name}`, a test that checks whether it \
-                 runs as the superuser (`{part}`): the container runs it as a normal user"
+                 runs as the superuser or takes a permission away (`{part}`): the container \
+                 runs it as a normal user"
             ));
         }
     }
@@ -268,9 +309,9 @@ pub fn wrapper_faults(filter: &str, names: &[String]) -> Vec<String> {
         .filter(|name| !has_word(filter, name))
         .map(|name| {
             format!(
-                "`{name}` checks whether it runs as the superuser, and the filter of the \
-                 wrapper `normal-user` in .config/nextest.toml does not name it: the container \
-                 runs it as root"
+                "`{name}` checks whether it runs as the superuser or takes a permission away, \
+                 and the filter of the wrapper `normal-user` in .config/nextest.toml does not \
+                 name it: the container runs it as root"
             )
         })
         .collect()
