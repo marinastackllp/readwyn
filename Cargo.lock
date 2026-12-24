@@ -8590,6 +8590,8 @@ dependencies = [
  "des",
  "hex",
  "image",
+ "ryn-test-rules",
+ "tempfile",
 ]
 
 [[package]]

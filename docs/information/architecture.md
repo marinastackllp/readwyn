@@ -147,7 +147,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-uinput-mouse` | – | – |
 | `ryn-view` | `ryn-api`, `ryn-knobs`, `ryn-library3d`, `ryn-text` | `ryn-test-rules` |
 | `ryn-vm-relay` | `ryn-parse` | – |
-| `ryn-vnc` | – | – |
+| `ryn-vnc` | – | `ryn-test-rules` |
 | `ryn-win-session` | – | – |
 | `ryn-windows` | `ryn-hash`, `ryn-incus`, `ryn-knobs`, `ryn-test-rules` | `ryn-land`, `ryn-repo-rules` |
 | `ryn-words` | `ryn-api`, `ryn-covers`, `ryn-dict`, `ryn-host`, `ryn-http`, `ryn-store`, `ryn-text` | – |

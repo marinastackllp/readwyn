@@ -445,13 +445,15 @@ read-capture)
     running || start_vm >/dev/null
     push "$binary" /tmp/ryn-read-capture
     tar -C "$bundle" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /tmp/read-books && mkdir -p /tmp/read-books && tar -C /tmp/read-books -xf -'
+    started="$STATE/read-capture-started"
+    touch "$started"
     for attempt in 1 2 3 4 5; do
         running || { start_vm >/dev/null; push "$binary" /tmp/ryn-read-capture; tar -C "$bundle" -cf - . | tart exec -i "$VM" bash -lc 'rm -rf /tmp/read-books && mkdir -p /tmp/read-books && tar -C /tmp/read-books -xf -'; }
         guest 'pkill -f ryn-read-capture; rm -f /tmp/ryn-read-ack /tmp/read-capture.log; true'
         guest "launchctl asuser \$(id -u admin) env RYN_CAPTURE=1 /tmp/ryn-read-capture /tmp/read-books/list.tsv >/tmp/read-capture.log 2>&1 &"
         endpoint=$(vnc_endpoint) || exit 1
         read -r server pw <<<"$endpoint"
-        timeout 14400 "$VNC_CLIENT" read-capture "$VM" "$server" "$pw" "$out" && break
+        timeout 14400 "$VNC_CLIENT" read-capture "$VM" "$server" "$pw" "$out" "$started" && break
         if ! running; then
             echo "the VM stopped; starting it again" >&2
             start_vm >/dev/null
@@ -460,7 +462,7 @@ read-capture)
         fi
     done
     guest 'pkill -f ryn-read-capture; grep -v "^READY\|^DISPLAY" /tmp/read-capture.log | tail -20; true'
-    ls "$out" | wc -l
+    find "$out/" -name '*.png' -newer "$started" | wc -l
     ;;
 perf-libraries)
     # Makes the test libraries of `perf` in the guest, in about half an hour. SIZES narrows the set.
