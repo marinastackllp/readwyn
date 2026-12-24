@@ -2,12 +2,14 @@ use crate::common;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_view::settings::state::Tab;
 use ryn_view::state::Screen;
 use ryn_view::sync::direction_title;
 
@@ -1281,5 +1283,33 @@ fn the_reading_services_of_another_computer_show_only_with_the_level_admin() {
                 "{level:?}, connected {connected}: {buttons:?}"
             );
         }
+    }
+}
+
+#[test]
+fn options_of_an_e_reader_opens_the_tab_e_readers_of_settings() {
+    for open_at in [None, Some(Tab::Reading)] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_devices(&mut cx, Devices::new(Vec::new()));
+        vcx.update(|_, cx| ryn_ui::shared::set_backend(Arc::new(middlemarch()), cx));
+        if let Some(tab) = open_at {
+            vcx.update(|_, cx| ryn_ui::settings::open(Some(tab), cx));
+            settle(vcx);
+        }
+        update(&view, vcx, |v, window, cx| {
+            v.open_place(Screen::Sync, window, cx)
+        });
+        assert!(
+            press_to(vcx, "tab", 60, Role::Button, "Options"),
+            "Tab reaches Options: {:?}",
+            focused(vcx)
+        );
+        press(vcx, "enter");
+        settle(vcx);
+        let tab = vcx.update(|_, cx| {
+            let settings = ryn_ui::settings::window(cx).expect("the Settings window");
+            settings.read(cx).expect("its view").tab
+        });
+        assert_eq!(tab, Tab::Ereaders, "Settings was open at {open_at:?}");
     }
 }

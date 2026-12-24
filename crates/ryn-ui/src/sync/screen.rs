@@ -1,5 +1,6 @@
 use gpui::{ObjectFit, StyledImage, img, svg};
 use ryn_api::{DeviceInfo, ServiceInfo, Timestamp};
+use ryn_view::settings::state::Tab;
 use ryn_view::sync::{self as view, DirectionCard};
 use ryn_view::sync::{DeviceOption, EjectRequest};
 
@@ -434,9 +435,11 @@ impl LibraryWindow {
                                 .build(t),
                             device.name.clone(),
                         )
-                        .on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.open_settings(cx)),
-                        ),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_settings_at(Some(Tab::Ereaders), cx)
+                            },
+                        )),
                     ),
             );
         }
