@@ -92,6 +92,23 @@ fn nested_lists_keep_their_markers() {
 }
 
 #[test]
+fn sec_many_readings_after_a_base_of_many_runs_build_in_bounded_time() {
+    const RUNS: usize = 50_000;
+    let base = "\u{a0}".repeat(RUNS);
+    let readings = "<rt>x</rt>".repeat(RUNS);
+    for html in [
+        format!("<p><ruby>{base}{readings}</ruby></p>"),
+        format!("<p><ruby><rb>{base}</rb>{readings}</ruby></p>"),
+    ] {
+        ryn_test_rules::cpu::within(
+            Duration::from_secs(10),
+            &format!("the render tree of a ruby of {RUNS} runs and {RUNS} readings"),
+            move || build_plain(&html).len(),
+        );
+    }
+}
+
+#[test]
 fn text_deeper_than_the_depth_limit_still_shows() {
     let mut html = String::from("<html><body>");
     for _ in 0..MAX_DEPTH + 50 {

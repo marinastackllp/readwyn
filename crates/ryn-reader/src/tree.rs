@@ -202,6 +202,7 @@ const UNKNOWN_FRAME: u64 = u64::MAX;
 struct BlockBuild {
     block: TextBlock,
     runs: Vec<Option<RunBuild>>,
+    last_reading: Option<usize>,
 }
 
 enum Out {
@@ -2059,6 +2060,7 @@ impl<'a> Builder<'a> {
                     shrink: block_frame.shrink,
                 },
                 runs: Vec::new(),
+                last_reading: None,
             });
         }
         self.current
@@ -2268,19 +2270,20 @@ impl<'a> Builder<'a> {
         let (Some(end), false) = (end, reading.is_empty()) else {
             return;
         };
-        let Some(runs) = self.current.as_mut().map(|b| &mut b.runs) else {
+        let Some(BlockBuild {
+            runs, last_reading, ..
+        }) = &mut self.current
+        else {
             return;
         };
         if end <= start {
             let ends_base = rb
                 && matches!(runs.last(), Some(Some(run))
                     if run.ruby.is_some() && run.start + run.chars == end && run.start >= open);
-            let head = runs
-                .iter_mut()
-                .rev()
-                .map_while(Option::as_mut)
-                .find(|run| run.ruby.as_ref().is_none_or(|r| !r.is_empty()));
-            if ends_base && let Some(before) = head.and_then(|run| run.ruby.as_mut()) {
+            if ends_base
+                && let Some(Some(head)) = last_reading.and_then(|at| runs.get_mut(at))
+                && let Some(before) = &mut head.ruby
+            {
                 let room = MAX_RUBY_CHARS.saturating_sub(before.chars().count());
                 before.extend(reading.chars().take(room));
             }
@@ -2342,6 +2345,7 @@ impl<'a> Builder<'a> {
             first += 1;
             runs.insert(first, Some(base));
         }
+        *last_reading = Some(first);
         for (index, run) in runs[first..].iter_mut().flatten().enumerate() {
             run.ruby = Some(if index == 0 {
                 reading.clone()
