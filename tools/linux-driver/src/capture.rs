@@ -180,7 +180,7 @@ pub fn capture(incus: &Incus, config: &Config, locale: Option<&Locale>, out: &Pa
         })
     };
     let missing = in_attempts(left, |attempt, pairs| {
-        if incus.state(vm).as_deref() != Some("Running") {
+        if incus.state(vm)?.as_deref() != Some("Running") {
             pushed = false;
         }
         incus.up(vm, Duration::from_secs(300))?;

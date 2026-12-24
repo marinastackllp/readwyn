@@ -220,6 +220,10 @@ impl BookState {
         self.details_asked
     }
 
+    pub fn detail_loads(&self, book: BookId) -> bool {
+        self.detail_loads.contains_key(&book)
+    }
+
     pub(crate) fn highlights_changed(&mut self, book: BookId) {
         self.highlights_fresh_from
             .insert(book, self.details_asked + 1);

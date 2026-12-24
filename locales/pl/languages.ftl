@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] Język aplikacji { -brand-name } to { $language }, a ten Mac nie ma dla niego innej czcionki. Przy następnym uruchomieniu { -brand-name } będzie po angielsku.
    *[other] Język aplikacji { -brand-name } to { $language }, a ten komputer nie ma dla niego innej czcionki. Przy następnym uruchomieniu { -brand-name } będzie po angielsku.
 }
+languages-remove-message-next = { $system ->
+    [mac] Język aplikacji { -brand-name } to { $language }, a ten Mac nie ma dla niego innej czcionki. Przy następnym uruchomieniu językiem aplikacji { -brand-name } będzie { $next }.
+   *[other] Język aplikacji { -brand-name } to { $language }, a ten komputer nie ma dla niego innej czcionki. Przy następnym uruchomieniu językiem aplikacji { -brand-name } będzie { $next }.
+}
 languages-font-ready-spoken = Pobrano czcionkę (język { $script }).
 languages-font-progress-spoken = Czcionka (język { $script }), { $percent } procent
 
@@ -52,3 +56,4 @@ languages-reader-offer = Język tej książki: { $script }. Pobierz czcionkę dl
 languages-reader-download = Pobierz
 languages-reader-not-now = Nie teraz
 languages-reader-downloading = Pobieranie czcionki (język { $script }) · { $progress }
+languages-reader-retry = Spróbuj ponownie

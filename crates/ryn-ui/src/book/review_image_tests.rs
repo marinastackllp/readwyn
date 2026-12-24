@@ -173,3 +173,19 @@ fn the_pngs_match_their_reference_images() {
         }
     }
 }
+
+#[test]
+fn a_review_with_paragraphs_in_two_directions_paints() {
+    #[cfg(target_os = "macos")]
+    crate::fonts::register_with_core_text();
+    for separator in ['\u{2029}', '\u{85}', '\u{1c}', '\u{1d}', '\u{1e}'] {
+        let review = format!("\u{5e1}\u{5e4}\u{5e8}{separator}A great book");
+        for (shape, (w, h)) in [
+            (ReviewShape::Portrait, (840, 1280)),
+            (ReviewShape::Wide, (1200, 630)),
+        ] {
+            let image = paint(&card(&review, false), shape);
+            assert_eq!((image.width(), image.height()), (w, h), "{separator:?}");
+        }
+    }
+}

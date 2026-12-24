@@ -124,6 +124,11 @@ pub fn break_points(text: &str) -> Vec<usize> {
     points
 }
 
+/// The bidi class B of Unicode: each side of such a character has its own direction.
+pub fn separates_paragraphs(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}')
+}
+
 pub fn breaks_at_space(c: char) -> bool {
     c.is_whitespace() && !matches!(c, '\u{00A0}' | '\u{202F}' | '\u{2007}')
 }

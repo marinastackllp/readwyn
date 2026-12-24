@@ -294,14 +294,18 @@ pub(crate) fn run_of(
                 "the runner ended with the exit status 69, and {POOL} is open: {}",
                 last_words(text)
             )),
-            _ => match machine_reason(text) {
-                Some(reason) => Ended::NotRun(reason),
-                None => Ended::Fail(format!(
-                    "the runner says NOT RUN for a reason that is no reason of the machine \
-                     of the step: {}",
-                    not_run_reason(text)
-                )),
-            },
+            _ => {
+                let reason = not_run_reason(text);
+                if MACHINE_REASONS.iter().any(|r| reason.contains(r)) {
+                    Ended::NotRun(one_line(&reason))
+                } else {
+                    Ended::Fail(format!(
+                        "the runner says NOT RUN for a reason that is no reason of the machine \
+                         of the step: {}",
+                        one_line(&reason)
+                    ))
+                }
+            }
         },
         End::Exit(Some(1)) => Ended::Fail(failure(text, tree)),
         _ => Ended::Fail(format!("{}: {}", end.describe(), last_words(text))),
@@ -320,31 +324,22 @@ fn closed_note(line: &str) -> String {
     }
 }
 
-fn machine_reason(text: &str) -> Option<String> {
-    text.lines()
-        .map(str::trim)
-        .find(|l| MACHINE_REASONS.iter().any(|r| l.contains(r)))
-        .map(|l| {
-            let l = l.strip_prefix("NOT RUN: ").unwrap_or(l);
-            one_line(l.strip_prefix("ryn-journeys: ").unwrap_or(l))
-        })
-}
-
 fn not_run_reason(text: &str) -> String {
     if let Some(line) = journey_lines(text)
         .into_iter()
         .find(|l| l.verdict == Verdict::NotRun)
     {
-        return one_line(&line.line);
+        return line.line;
     }
-    match text
-        .lines()
-        .rev()
-        .find_map(|l| l.trim().strip_prefix("ryn-journeys: "))
-    {
-        Some(error) => one_line(error),
-        None => last_words(text),
-    }
+    // The runner also logs each fault that it repaired, so only its last error counts.
+    let last = |prefix: &str| {
+        text.lines()
+            .rev()
+            .find_map(|l| l.trim().strip_prefix(prefix))
+    };
+    last("NOT RUN: ")
+        .or_else(|| last("ryn-journeys: "))
+        .map_or_else(|| last_words(text), str::to_owned)
 }
 
 fn failure(text: &str, tree: &Path) -> String {

@@ -3,7 +3,7 @@ use ryn_api::{
     PairRequest, PairingCode, ServerStatus, Target, Timestamp,
 };
 
-use super::state::{Confirm, SettingsState};
+use super::state::{CONNECTION_LOAD, Confirm, SettingsState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestAnswer {
@@ -363,16 +363,45 @@ pub enum AnswerFocus {
     PairButton,
 }
 
-pub fn server_while_remote(status: Option<&ServerStatus>) -> (&'static str, &'static str) {
-    if status.is_some_and(|s| s.enabled) {
-        (
-            ryn_text::text!("settings-devices-on-while-mac-shows-another"),
-            ryn_text::text!("settings-devices-server-shares-libraries-mac-turn-off"),
-        )
-    } else {
-        (
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerWhileRemote {
+    pub line: String,
+    pub fault: bool,
+    pub note: &'static str,
+}
+
+pub fn server_while_remote(status: Option<&ServerStatus>) -> ServerWhileRemote {
+    let row = |line: &str, note| ServerWhileRemote {
+        line: line.to_owned(),
+        fault: false,
+        note,
+    };
+    let Some(status) = status.filter(|status| status.enabled) else {
+        return row(
             ryn_text::text!("settings-devices-off-while-mac-shows-another"),
             ryn_text::text!("settings-devices-server-shares-libraries-mac-choose"),
+        );
+    };
+    let change = ryn_text::text!("settings-devices-server-while-remote-change");
+    if let Some(error) = &status.listen_error {
+        ServerWhileRemote {
+            fault: true,
+            ..row(error, change)
+        }
+    } else if status.network_paused {
+        row(
+            ryn_text::text!("settings-devices-on-while-remote-paused"),
+            change,
+        )
+    } else if !status.listen.is_open() {
+        row(
+            ryn_text::text!("settings-devices-on-while-remote-this-mac-only"),
+            change,
+        )
+    } else {
+        row(
+            ryn_text::text!("settings-devices-on-while-mac-shows-another"),
+            ryn_text::text!("settings-devices-server-shares-libraries-mac-turn-off"),
         )
     }
 }
@@ -513,18 +542,33 @@ impl SettingsState {
         Some(ListenRequest { address, port })
     }
 
+    pub fn can_pair(&self, typed: &str) -> bool {
+        !self.pairing_runs && code_complete(typed)
+    }
+
+    pub fn begin_pair_with_code(&mut self, typed: &str) -> Option<String> {
+        if !self.can_pair(typed) {
+            return None;
+        }
+        self.pairing_runs = true;
+        Some(typed_code(typed))
+    }
+
     pub fn begin_pairing(&mut self, level: Level) {
         self.pairing_level = level;
-        self.paired_before = self.macs.macs.iter().map(|m| m.id.clone()).collect();
-        self.newly_paired = None;
+        if self.newly_paired.take().is_some() {
+            self.pairing_since = None;
+        }
     }
 
     pub fn apply_pairing_code(&mut self, code: PairingCode) {
+        self.pairing_since.get_or_insert(code.made());
         self.pairing = Some(code);
     }
 
     pub fn end_pairing(&mut self) {
         self.pairing = None;
+        self.pairing_since = None;
         self.newly_paired = None;
     }
 
@@ -595,6 +639,10 @@ impl SettingsState {
         }
     }
 
+    pub fn offers_offline_books(&self) -> bool {
+        self.connection.effective_level().can_save() || self.offline.books > 0
+    }
+
     pub fn devices_waiting(&self) -> bool {
         !self.connection.shows_another_mac()
             && self
@@ -603,14 +651,19 @@ impl SettingsState {
                 .is_some_and(|s| s.waiting_requests() > 0)
     }
 
+    pub fn connection_unread(&self) -> bool {
+        self.load_errors.contains_key(CONNECTION_LOAD)
+    }
+
     pub fn choose_this_mac(&mut self) -> ThisMacChoice {
-        if self.connection.is_remote() {
-            if self.connection.shows_another_mac() {
-                let name = self.connection.name.clone();
-                ThisMacChoice::Confirm(Confirm::Disconnect { name })
-            } else {
-                ThisMacChoice::UseThisMac
-            }
+        if self.connection.shows_another_mac() {
+            let name = self.connection.name.clone();
+            ThisMacChoice::Confirm(Confirm::Disconnect { name })
+        } else if self.connection.is_remote()
+            || self.connection_unread()
+            || self.running_connects > 0
+        {
+            ThisMacChoice::UseThisMac
         } else {
             self.choosing_another = false;
             ThisMacChoice::Chosen

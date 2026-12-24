@@ -114,6 +114,8 @@ library3d-back-label = 서재
 library3d-entered = 3D 서재, { $tier }, { $books }. 화살표 키로 책과 책 사이, 선반과 선반 사이를 이동합니다. L 키를 누르면 현재 위치를 알려 줍니다. Escape 키를 누르면 서재로 돌아갑니다.
 library3d-entered-card = 3D 서재, { $tier }, { $books }. 서재 위에 카드가 표시됩니다. Return 키 또는 Escape 키를 누르면 카드가 닫힙니다. 그런 다음 화살표 키로 책과 책 사이, 선반과 선반 사이를 이동하고, Escape 키를 누르면 서재로 돌아갑니다.
 library3d-card-closed = 카드가 닫혔습니다. Escape 키를 누르면 서재로 돌아갑니다.
+library3d-card-closed-next = 카드가 닫혔습니다. 다른 카드가 표시됩니다. Escape 키를 누르면 그 카드가 닫힙니다.
+library3d-card-closed-book = 카드가 닫혔습니다. Escape 키를 누르면 책을 다시 꽂습니다.
 library3d-key-return = { $system ->
     [mac] Return
    *[other] Enter

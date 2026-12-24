@@ -131,6 +131,7 @@ settings-library3d-moving = Moverse
 settings-library3d-materials = Materiales
 settings-library3d-changes-apply-right-away = Los cambios se aplican al instante.
 settings-library3d-remove = Quitar…
+settings-library3d-ask-first = Preguntar antes
 settings-library3d-stop = Detener
 settings-library3d-automatic-chooses-space-from-number = Automático elige el espacio según el número de libros. Puedes elegir un espacio más grande, no uno más pequeño: cada libro siempre tiene su lugar.
 
@@ -235,6 +236,7 @@ settings-ereaders-restore-sync-first = Sincronizar primero y luego restaurar
 settings-ereaders-restore-now = Restaurar sin sincronizar
 settings-ereaders-restore-go = Restaurar
 settings-ereaders-restored = Se restauró la copia de seguridad ({ $time }) en { $device }. La copia de seguridad ({ $new }) guarda lo que la restauración reemplazó: restáurala para deshacer la restauración.
+settings-ereaders-restored-missing-files = Se restauró la copia de seguridad ({ $time }) en { $device }.
 settings-ereaders-restored-nothing = { $device } ya tenía los archivos de la copia de seguridad ({ $time }). No cambió nada.
 
 settings-devices-app-server = Servidor de { -brand-name }
@@ -256,6 +258,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] El servidor comparte las bibliotecas de esta Mac. Elige Esta Mac arriba para desactivarlo o para vincular dispositivos.
    *[other] El servidor comparte las bibliotecas de este equipo. Elige Este equipo arriba para desactivarlo o para vincular dispositivos.
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] Activado. Ahora solo esta Mac puede contactar con el servidor.
+   *[other] Activado. Ahora solo este equipo puede contactar con el servidor.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] Activado, pero el uso compartido está en pausa: esta Mac está en una red en la que no compartiste. Los otros dispositivos de esta red no pueden contactar con ella.
+   *[other] Activado, pero el uso compartido está en pausa: este equipo está en una red en la que no compartiste. Los otros dispositivos de esta red no pueden contactar con él.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Elige Esta Mac arriba para cambiar los ajustes del servidor, desactivarlo o vincular dispositivos.
+   *[other] Elige Este equipo arriba para cambiar los ajustes del servidor, desactivarlo o vincular dispositivos.
 }
 settings-devices-listen-on = Red
 settings-devices-paired-devices = Dispositivos vinculados
@@ -329,6 +343,14 @@ settings-reader-apps-cancel = Cancelar
 settings-reader-apps-add-a-reader-app-2 = Agregar una app de lectura
 settings-reader-apps-app-makes-user-name-password = { -brand-name } crea un nombre de usuario y una contraseña para una app de lectura. Quita la app aquí para detenerla al instante.
 settings-reader-apps-catalogue-off-turn-share-reader = El catálogo está desactivado. Primero activa Compartir con apps de lectura.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] El uso compartido está en pausa: esta Mac está en una red en la que no compartiste. Para obtener la dirección, haz clic en Listo y luego en “Compartir en esta red”.
+   *[other] El uso compartido está en pausa: este equipo está en una red en la que no compartiste. Para obtener la dirección, haz clic en Listo y luego en “Compartir en esta red”.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Esta Mac no está conectada a ninguna red. Conéctala para obtener la dirección.
+   *[other] Este equipo no está conectado a ninguna red. Conéctalo para obtener la dirección.
+}
 settings-reader-apps-user-name = Nombre de usuario
 settings-reader-apps-password = Contraseña
 settings-reader-apps-shows-only-now-if-you = Solo se muestra ahora. Si la pierdes, quita la app de lectura y vuelve a agregarla.
@@ -409,6 +431,7 @@ settings-state-never-connected = Nunca conectado
 settings-state-1-week-ago = hace 1 semana
 settings-state-just-now = Ahora mismo
 settings-state-no-code-is-open = No hay ningún código abierto.
+settings-state-code-expired = Este código ha caducado. Crea un código nuevo.
 settings-state-waiting-other-device = Esperando al otro dispositivo…
 settings-state-no-libraries-yet = Aún no hay bibliotecas
 settings-state-shelves-ratings-reviews-progress-dates = estantes, valoraciones, reseñas y fechas de lectura
@@ -442,6 +465,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = La madera, el yeso y los muebles de tus bibliotecas 3D. Una biblioteca más grande solo descarga lo que agrega.
 settings-state-not-downloaded-3d-library-asks = No descargados. La biblioteca 3D pregunta cuando la abres.
+settings-state-not-downloaded-3d-library-downloads = No descargados. La biblioteca 3D descarga los materiales cuando la abres.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

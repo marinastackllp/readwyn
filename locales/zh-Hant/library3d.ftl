@@ -123,6 +123,8 @@ library3d-back-label = 書庫
 library3d-entered = 3D 書庫，{ $tier }，{ $books }。方向鍵可在書與書之間、層板與層板之間移動。按 L 鍵會說出你所在的位置。按 Escape 鍵會返回書庫。
 library3d-entered-card = 3D 書庫，{ $tier }，{ $books }。書庫上方顯示一張卡片：按 Return 或 Escape 鍵會關閉它。然後方向鍵可在書與書之間、層板與層板之間移動，按 Escape 鍵會返回書庫。
 library3d-card-closed = 卡片已關閉。按 Escape 鍵會返回書庫。
+library3d-card-closed-next = 卡片已關閉。顯示另一張卡片：按 Escape 鍵會關閉它。
+library3d-card-closed-book = 卡片已關閉。按 Escape 鍵會放回書籍。
 library3d-key-return = { $system ->
     [mac] Return
    *[other] Enter

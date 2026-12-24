@@ -113,7 +113,7 @@ impl Incus {
     }
 
     pub fn up(&self, instance: &str, limit: Duration) -> Result<()> {
-        match self.state(instance).as_deref() {
+        match self.state(instance)?.as_deref() {
             None => return Err(format!("{instance} does not exist; run setup")),
             Some("Running") => {}
             Some(_) => self.run(&["start", &self.name(instance)])?,

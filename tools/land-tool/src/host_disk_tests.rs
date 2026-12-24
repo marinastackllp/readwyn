@@ -174,6 +174,7 @@ impl Fixture {
             repair_root: &self.roots[0],
             proc_dir: &self.proc_dir,
             free_kib: free,
+            pause: &|_| {},
             now,
             stop: &never,
             holders: &*self.holders,
@@ -932,6 +933,32 @@ fn the_measure_stops_the_ladder_at_the_limit() {
             .removed
             .is_empty()
     );
+    assert!(second.join("target/debug/file").exists());
+}
+
+#[test]
+fn space_that_the_disk_shows_later_keeps_the_next_worktree() {
+    let f = Fixture::new();
+    let first = f.roots[0].join("a-landed");
+    let second = f.roots[0].join("b-landed");
+    f.folder(&first, &["debug"]);
+    f.folder(&second, &["debug"]);
+    f.list(&[
+        (&first, "a-head", Some("sid/a")),
+        (&second, "b-head", Some("sid/b")),
+    ]);
+    f.in_base(&["a-head", "b-head"]);
+    let waited = Cell::new(Duration::ZERO);
+    let free = || {
+        let shown = waited.get() >= Duration::from_secs(5);
+        Ok(if shown { 50 } else { 44 } * GIB)
+    };
+    let pause = |time| waited.set(waited.get() + time);
+    let mut host = f.host(&free);
+    host.pause = &pause;
+    let rung = clean_targets(&host, "origin/main", LIMIT, false, &mut |_| {});
+    assert_eq!(rung.removed, [first.join("target/debug")]);
+    assert_eq!(rung.free_kib, Some(50 * GIB));
     assert!(second.join("target/debug/file").exists());
 }
 

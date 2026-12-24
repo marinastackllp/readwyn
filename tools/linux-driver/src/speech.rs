@@ -241,7 +241,7 @@ pub fn run(args: &[String]) -> Result<i32> {
                 let _ = seats.seat(seat, &["stop"]);
                 detach_device(&seats, seat);
             }
-            if seats.incus.state(&seats.vm).as_deref() == Some("Running") {
+            if seats.incus.state(&seats.vm)?.as_deref() == Some("Running") {
                 // The desktop of 12 seats takes more than the default 30 s to shut down.
                 seats
                     .incus
@@ -260,7 +260,7 @@ const VM_IMAGE: &str = "images:ubuntu/24.04/desktop";
 
 fn setup(seats: &Seats) -> Result<()> {
     let vm = &seats.vm;
-    if seats.incus.state(vm).is_none() {
+    if seats.incus.state(vm)?.is_none() {
         seats.incus.run(&[
             "launch",
             VM_IMAGE,

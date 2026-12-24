@@ -135,12 +135,20 @@ impl SettingsWindow {
         let Some(request) = self.opds.state.add_request(&typed) else {
             return;
         };
+        self.opds.state.add_error = None;
         self.change(
             cx,
-            move |backend| actions::add_reader_app(backend, &request),
-            |view, added, cx| {
-                view.opds.state.apply_added(added);
-                view.load_reader_apps(cx);
+            move |backend| Ok(actions::add_reader_app(backend, &request)),
+            |view, added, cx| match added {
+                Ok(added) => {
+                    view.opds.state.apply_added(added);
+                    view.load_reader_apps(cx);
+                }
+                Err(error) => {
+                    if let Some(message) = view.opds.state.apply_add_error(error.message) {
+                        view.state.message = Some(message);
+                    }
+                }
             },
         );
     }
@@ -425,7 +433,7 @@ impl SettingsWindow {
                     .opds
                     .state
                     .can_add(&self.opds.name_input.read(cx).text());
-                let body = div()
+                let mut body = div()
                     .flex()
                     .flex_col()
                     .gap(px(18.))
@@ -464,6 +472,20 @@ impl SettingsWindow {
                             },
                         )),
                     );
+                if let Some(error) = self.opds.state.add_error.clone() {
+                    body = body.child(
+                        ui::sm(t)
+                            .id("reader-app-error")
+                            .debug_selector(|| "reader-app-error".into())
+                            .a11y(
+                                gpui::A11y::new(gpui::Role::Alert)
+                                    .label(error.clone())
+                                    .live(gpui::Live::Assertive),
+                            )
+                            .text_color(c(colors.negative))
+                            .child(div().a11y_hidden().child(error)),
+                    );
+                }
                 let mut add = ui::button("add-reader-app-go", Kind::Primary)
                     .label(ryn_text::text!("settings-reader-apps-add"));
                 if !named {
@@ -532,13 +554,10 @@ impl SettingsWindow {
                         .child(label(name))
                         .child(div().flex_1().min_w_0().child(content))
                 };
-                let address = match added.address.clone() {
-                    Some(address) => value("copy-reader-address", address),
-                    None => ui::sm(t)
-                        .text_color(c(colors.negative))
-                        .child(ryn_text::text!(
-                            "settings-reader-apps-catalogue-off-turn-share-reader"
-                        )),
+                let server = self.state.server.as_ref();
+                let address = match self.opds.state.address_of(&added, server) {
+                    Ok(address) => value("copy-reader-address", address),
+                    Err(why) => ui::sm(t).text_color(c(colors.negative)).child(why),
                 };
                 let body = div()
                     .flex()

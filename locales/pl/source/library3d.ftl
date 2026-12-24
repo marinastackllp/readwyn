@@ -125,6 +125,8 @@ library3d-back-label = Library
 library3d-entered = 3D library, { $tier }, { $books }. The arrow keys go from book to book and from shelf to shelf. L says where you are. Escape goes back to the library.
 library3d-entered-card = 3D library, { $tier }, { $books }. A card shows over the library: Return or Escape closes it. Then the arrow keys go from book to book and from shelf to shelf, and Escape goes back to the library.
 library3d-card-closed = The card is closed. Escape goes back to the library.
+library3d-card-closed-next = The card is closed. Another card shows: Escape closes it.
+library3d-card-closed-book = The card is closed. Escape puts the book back.
 library3d-key-return = { $system ->
     [mac] Return
    *[other] Enter

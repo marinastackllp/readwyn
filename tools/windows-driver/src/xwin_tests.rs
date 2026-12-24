@@ -35,6 +35,27 @@ fn a_build_subcommand_gets_the_target_of_windows_once() {
 }
 
 #[test]
+fn a_build_by_a_short_name_or_by_nextest_gets_the_target_of_windows() {
+    let args = |words: &[&str]| -> Vec<String> { words.iter().map(|w| (*w).to_owned()).collect() };
+    for sub in ["b", "c", "t", "d", "r", "rustdoc"] {
+        assert_eq!(
+            cargo_args(sub, &args(&["-p", "ryn-app"])),
+            [sub, "--target", TARGET, "-p", "ryn-app"]
+        );
+    }
+    for sub in ["run", "r", "list", "archive"] {
+        assert_eq!(
+            cargo_args("nextest", &args(&[sub, "-p", "ryn-app"])),
+            ["nextest", sub, "--target", TARGET, "-p", "ryn-app"]
+        );
+    }
+    assert_eq!(
+        cargo_args("nextest", &args(&["show-config", "version"])),
+        ["nextest", "show-config", "version"]
+    );
+}
+
+#[test]
 fn the_environment_takes_the_variables_of_cargo_xwin_and_gives_clang_cl_its_flags() {
     let env = env_script(false);
     assert!(env.contains("XWIN_ACCEPT_LICENSE=1"), "{env}");

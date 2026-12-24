@@ -90,7 +90,7 @@ impl Drive<'_> {
         self.incus.volume_exists(&self.clone)
     }
 
-    pub fn plugged(&self) -> bool {
+    pub fn plugged(&self) -> Result<bool> {
         self.incus.has_device(&self.vm, &self.device)
     }
 
@@ -103,7 +103,7 @@ impl Drive<'_> {
         )?;
         again(
             &format!("the drive {}", self.device),
-            || self.plugged(),
+            || self.plugged().is_ok_and(|plugged| plugged),
             || self.plug(),
         )
     }
@@ -112,7 +112,7 @@ impl Drive<'_> {
         self.deletes_no_image()?;
         again(
             &format!("the removal of the drive {}", self.device),
-            || !self.plugged(),
+            || self.plugged().is_ok_and(|plugged| !plugged),
             || run(self.incus, &self.unplug_words()),
         )?;
         again(
@@ -138,26 +138,29 @@ impl Drive<'_> {
 }
 
 impl Incus {
+    /// None: the server has no such thing.
+    fn shown(&self, words: &[&str]) -> Result<Option<String>> {
+        let mut last = String::new();
+        for _ in 0..3 {
+            match self.command(words).stdin(Stdio::null()).output() {
+                Ok(o) if o.status.success() => {
+                    return Ok(Some(String::from_utf8_lossy(&o.stdout).into_owned()));
+                }
+                Ok(o) => last = String::from_utf8_lossy(&o.stderr).trim().to_owned(),
+                Err(e) => last = e.to_string(),
+            }
+            if not_found(&last) {
+                return Ok(None);
+            }
+            std::thread::sleep(Duration::from_secs(5));
+        }
+        Err(format!("incus {}: {last}", words.join(" ")))
+    }
+
     /// After three dropped calls the volume counts as existing, so that a cleanup tries its delete.
     pub fn volume_exists(&self, volume: &str) -> bool {
-        for _ in 0..3 {
-            let out = Command::new("incus")
-                .args([
-                    "storage",
-                    "volume",
-                    "show",
-                    &format!("{}:{POOL}", self.remote()),
-                    volume,
-                ])
-                .stdin(Stdio::null())
-                .output();
-            match out {
-                Ok(o) if o.status.success() => return true,
-                Ok(o) if not_found(&String::from_utf8_lossy(&o.stderr)) => return false,
-                _ => std::thread::sleep(Duration::from_secs(5)),
-            }
-        }
-        true
+        let pool = format!("{}:{POOL}", self.remote());
+        self.shown(&["storage", "volume", "show", &pool, volume]) != Ok(None)
     }
 
     /// The users of an image volume ask only for its existence: write the image into another volume,
@@ -171,18 +174,10 @@ impl Incus {
         )
     }
 
-    pub fn has_device(&self, instance: &str, device: &str) -> bool {
-        Command::new("incus")
-            .args(["config", "device", "show", &self.name(instance)])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .is_ok_and(|o| {
-                o.status.success()
-                    && String::from_utf8_lossy(&o.stdout)
-                        .lines()
-                        .any(|l| l == format!("{device}:"))
-            })
+    pub fn has_device(&self, instance: &str, device: &str) -> Result<bool> {
+        let devices = self.shown(&["config", "device", "show", &self.name(instance)])?;
+        let key = format!("{device}:");
+        Ok(devices.is_some_and(|devices| devices.lines().any(|line| line == key)))
     }
 }
 

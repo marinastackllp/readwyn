@@ -4,7 +4,7 @@ fn git_in(dir: &Path, args: &[&str]) {
     git(dir, args).expect("git");
 }
 
-fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
+pub(crate) fn clone_and_store() -> (tempfile::TempDir, PathBuf, Store) {
     let dir = tempfile::tempdir().expect("temp");
     let repo = dir.path().join("clone");
     std::fs::create_dir_all(&repo).expect("clone");
@@ -267,7 +267,7 @@ fn the_report_names_each_list_of_the_tally_on_its_own_line() {
     }
 }
 
-fn land(repo: &Path, subject: &str) -> String {
+pub(crate) fn land(repo: &Path, subject: &str) -> String {
     let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
     let words = [&id[..], &["commit", "-q", "--allow-empty", "-m", subject]].concat();
     git_in(repo, &words);
@@ -458,4 +458,13 @@ fn a_repair_fails_only_if_a_fetch_shows_that_main_does_not_hold_its_landing() {
     push(&old);
     git_in(&repo, &["update-ref", "refs/remotes/origin/main", &old]);
     assert_eq!(find(), State::Open, "the fetched main does not hold it");
+}
+
+#[test]
+fn a_run_makes_its_tree_again_after_a_person_deleted_the_folder() {
+    let (_dir, repo, _store) = clone_and_store();
+    let tree = tree_at(&repo, "tree", "HEAD").expect("the first tree");
+    std::fs::remove_dir_all(&tree).expect("delete");
+    let again = tree_at(&repo, "tree", "HEAD").expect("the tree again");
+    assert!(again.join("README.md").exists());
 }

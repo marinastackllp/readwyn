@@ -96,6 +96,8 @@ book-loading = Loading…
 book-back-library = Library
 book-back-library-spoken = Back to the library
 book-back-stats-spoken = Back to Stats
+book-back-series-spoken = Back to the series
+book-back-library3d-spoken = Back to the 3D library
 book-page-spoken = The page of { $book }
 book-page-spoken-status = { $book }, status { $status }
 book-action-read-spoken = Read { $title }
@@ -351,6 +353,7 @@ book-restoring-highlight = Restoring the highlight
 book-your-review = Your review
 book-spoilers = Contains spoilers
 book-review-saving = Saving…
+book-review-not-saved = Your review is not saved yet. { -brand-name } tries again.
 book-review-saved = Saved as you type
 
 book-share-review = Share review…

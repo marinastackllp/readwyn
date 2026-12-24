@@ -424,6 +424,22 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
 }
 
 #[test]
+fn a_restore_of_files_that_the_e_reader_no_longer_had_says_that_the_backup_is_restored() {
+    let mut state = loaded();
+    assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
+    let request = state.take_restore(None, false, now(), 0).unwrap();
+    let report = RestoreReport {
+        files: vec![".kobo/KoboReader.sqlite".into()],
+        ..RestoreReport::default()
+    };
+    assert_eq!(state.apply_restore(&request, Ok(report), now(), 0), None);
+    assert_eq!(
+        state.note(),
+        Some("Restored the backup of 3\u{a0}Dec, 20:19 on Kobo Clara 2E.")
+    );
+}
+
+#[test]
 fn a_list_that_does_not_load_shows_no_backups() {
     let mut state = loaded();
     let error = ApiError::other("device backups are not supported");

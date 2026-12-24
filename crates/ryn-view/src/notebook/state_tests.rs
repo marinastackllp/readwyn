@@ -201,6 +201,7 @@ fn a_term_without_an_entry_says_if_no_dictionary_is_ready() {
     let reply = |ready: bool| WordsReply {
         words: words(vec![], &[3]),
         dictionary_ready: ready,
+        ready_dictionaries: None,
     };
     let asked = state.words_request();
     assert_eq!(
@@ -217,6 +218,32 @@ fn a_term_without_an_entry_says_if_no_dictionary_is_ready() {
         WordsApplied::Shown
     );
     assert_eq!(state.no_entry_text(), ryn_text::text!("notebook-no-entry"));
+}
+
+#[test]
+fn a_change_of_the_ready_dictionaries_or_of_their_order_loads_the_words_once() {
+    let names = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    let mut state = NotebookState::default();
+    assert!(!state.apply_polled_dictionaries(names(&["WordNet"])));
+    let asked = state.words_request();
+    let reply = WordsReply {
+        words: words(vec![], &[3]),
+        dictionary_ready: true,
+        ready_dictionaries: Some(names(&["WordNet", "macOS Dictionary"])),
+    };
+    state.apply_words_reply(&asked, reply);
+    for (ready, loads) in [
+        (names(&["WordNet", "macOS Dictionary"]), false),
+        (names(&["macOS Dictionary", "WordNet"]), true),
+        (names(&["macOS Dictionary", "WordNet"]), false),
+        (names(&["macOS Dictionary"]), true),
+    ] {
+        assert_eq!(
+            state.apply_polled_dictionaries(ready.clone()),
+            loads,
+            "{ready:?}"
+        );
+    }
 }
 
 #[test]

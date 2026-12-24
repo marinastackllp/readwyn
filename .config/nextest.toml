@@ -82,6 +82,7 @@ filter = """
 | (binary_id(ryn-server) & test(=server::tests::a_folder_of_the_user_with_a_long_path_gives_the_private_folder_in_tmp))
 | (binary_id(ryn-server) & test(=server::tests::a_folder_that_others_can_open_does_not_hold_the_socket))
 | (binary_id(ryn-server) & test(=server::tests::a_private_folder_of_the_user_holds_the_socket))
+| (binary_id(ryn-server::opds) & test(=a_missing_cover_file_is_not_found_and_an_error_tells_no_detail))
 """
 run-wrapper = "normal-user"
 

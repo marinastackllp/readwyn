@@ -10,10 +10,11 @@ fn the_files_to_remove_are_paths_of_the_tree() {
 
 #[test]
 fn the_tests_leave_out_the_crates_of_the_desktop() {
-    let args = default_args("test");
+    let (_, args) = default_command("test");
     assert!(args.contains(&"ryn-ui".to_owned()));
     assert!(args.contains(&"ryn-library3d".to_owned()));
-    assert_eq!(default_args("clippy"), ["--workspace", "--all-targets"]);
+    let clippy = ["--workspace", "--all-targets"].map(str::to_owned);
+    assert_eq!(default_command("clippy"), ("clippy", clippy.to_vec()));
 }
 
 #[test]
@@ -22,16 +23,6 @@ fn each_argument_of_bash_is_a_literal() {
         bash_line("cargo", &["test".to_owned(), "it's".to_owned()]),
         r"cargo 'test' 'it'\''s'"
     );
-}
-
-#[test]
-fn the_tests_skip_what_needs_a_desktop_session_or_a_user_other_than_root() {
-    let args = default_args("test");
-    let skips: Vec<&String> = args.iter().skip_while(|a| *a != "--").collect();
-    assert_eq!(skips[0], "--");
-    for name in SKIPPED_IN_THE_CONTAINER {
-        assert!(args.iter().any(|a| a == name), "{name}");
-    }
 }
 
 #[test]
@@ -139,6 +130,37 @@ fn a_file_that_another_tool_put_into_the_tree_goes_and_an_ignored_file_stays() {
     assert_eq!(remove, stale.remove);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_sync_leaves_no_folder_of_a_crate_that_the_checkout_does_not_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().to_str().unwrap();
+    let tree = dir.path().join("readwyn");
+    for path in ["crates/a/Cargo.toml", "crates/gone/src/lib.rs"] {
+        let file = tree.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "x").unwrap();
+    }
+    std::fs::create_dir_all(tree.join("target/empty")).unwrap();
+    let tar = std::fs::File::create(dir.path().join("sync.tar")).unwrap();
+    tar::Builder::new(tar).into_inner().unwrap();
+    let remove = removal_lines(&["crates/gone/src/lib.rs".to_owned()]);
+    std::fs::write(
+        dir.path().join("sync-remove.txt"),
+        remove.replace(TREE, tree.to_str().unwrap()),
+    )
+    .unwrap();
+    let status = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(unpack_script().replace("/work", work))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(!tree.join("crates/gone").exists());
+    assert!(tree.join("crates/a/Cargo.toml").exists());
+    assert!(tree.join("target/empty").is_dir());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_job_writes_the_status_of_a_command_that_exits_and_the_output_of_each_line() {
@@ -161,12 +183,12 @@ fn a_job_writes_the_status_of_a_command_that_exits_and_the_output_of_each_line()
 
 #[test]
 fn a_cargo_command_of_the_container_gets_the_folder_of_the_private_files() {
-    let script = cargo_script(&["test".to_owned()], "/work/readwyn-private/0123");
-    assert!(script.starts_with("cd /work/readwyn && "), "{script}");
-    assert!(
-        script.ends_with(" READWYN_PRIVATE=/work/readwyn-private/0123 cargo 'test'"),
-        "{script}"
-    );
+    for (sub, program) in [("build", "cargo 'build'"), ("test", "env ")] {
+        let script = cargo_script(&[sub.to_owned()], "/work/readwyn-private/0123");
+        assert!(script.starts_with("cd /work/readwyn && "), "{script}");
+        let set = format!(" READWYN_PRIVATE=/work/readwyn-private/0123 {program}");
+        assert!(script.contains(&set), "{script}");
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -191,4 +213,43 @@ fn a_job_lives_until_the_end_of_its_command() {
     drop(job.stdin.take());
     job.wait().unwrap();
     assert_eq!(state(), "gone\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_run_of_tests_in_the_container_requires_every_test() {
+    let dir = tempfile::tempdir().unwrap();
+    let cargo = dir.path().join("cargo");
+    ryn_test_rules::script::write(
+        &cargo,
+        "#!/bin/sh\necho \"require=${RYN_REQUIRE_ALL:-no} $*\"\n",
+    );
+    let path = std::env::var("PATH").unwrap();
+    let ran = |(sub, args): (&str, Vec<String>)| {
+        let words: Vec<String> = [sub.to_owned()].into_iter().chain(args).collect();
+        let script = cargo_script(&words, "/private").replace(TREE, dir.path().to_str().unwrap());
+        let out = std::process::Command::new("bash")
+            .args(["-c", &script])
+            .env("PATH", format!("{}:{path}", dir.path().display()))
+            .env_remove(ryn_test_rules::REQUIRE_ALL)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    let args = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect();
+    assert_eq!(
+        ran(("test", args(&["-p", "ryn-server"]))),
+        "require=1 test -p ryn-server"
+    );
+    let nextest = ran(("nextest", args(&["run", "-p", "ryn-server"])));
+    assert!(nextest.starts_with("require=1 nextest run "), "{nextest}");
+    assert!(nextest.contains("--profile container"), "{nextest}");
+    let default = ran(default_command("test"));
+    assert!(default.starts_with("require=1 nextest run "), "{default}");
+    assert!(default.contains("--profile container"), "{default}");
+    assert_eq!(
+        ran(("build", args(&["-p", "ryn-app"]))),
+        "require=no build -p ryn-app"
+    );
 }

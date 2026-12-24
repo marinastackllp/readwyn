@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 use ryn_land::host_disk::{self, Ended, Host, KIB_IN_GIB, LIMIT_GIB, Made, Worktree};
 
 use crate::finding::{Decision, Finding, Kind, Observation, State};
-use crate::store::Pass;
+use crate::store::{Pass, Run, Store, Tally, holds_landing};
 
 pub const DETECTOR: &str = "host-disk";
 pub const NAME: &str = "free-space";
@@ -39,6 +39,10 @@ pub fn ended_why(finding: &Finding) -> Option<String> {
     match finding.state {
         State::Landed | State::Confirmed if let Some(commit) = named => Some(format!(
             "the fix {commit} that the owner named for {} landed",
+            finding.id
+        )),
+        State::Confirmed if !finding.landing_attempt() => Some(format!(
+            "{} was confirmed without a landing of its repair",
             finding.id
         )),
         State::Landed | State::Confirmed => Some(format!(
@@ -88,7 +92,11 @@ pub fn clean(
     let made = ended(findings);
     let worktrees =
         host_disk::remove_worktrees(host, &made, dry_run, &mut |l| lines.push(l.to_owned()));
-    let free = worktrees.free_kib.or_else(|| (host.free_kib)().ok());
+    let free = if dry_run || worktrees.removed.is_empty() {
+        worktrees.free_kib.or_else(|| (host.free_kib)().ok())
+    } else {
+        host.free_after_removal(limit_kib)
+    };
     let Some(free) = free else {
         lines.push("the measure of the free space of the host failed".into());
         return cleanup;
@@ -170,6 +178,18 @@ pub fn clean(
         .with_output(output),
     );
     cleanup
+}
+
+pub fn record(repo: &Path, store: &Store, cleanup: Cleanup, now: &str) -> Result<Tally, String> {
+    let main = crate::detect::git(repo, &["rev-parse", "--verify", "origin/main^{commit}"])?;
+    let run = Run {
+        main,
+        now: now.to_owned(),
+        found: cleanup.found,
+        passed: cleanup.passed,
+    };
+    let _lock = store.lock()?;
+    store.record(&run, &|landing, main| holds_landing(repo, landing, main))
 }
 
 pub fn free_gib(output: &[String]) -> Option<(u64, &String)> {
@@ -258,6 +278,7 @@ pub fn with_host<T>(repo: &Path, run: impl FnOnce(&Host) -> T) -> Result<T, Stri
         repair_root: &roots[0],
         proc_dir: Path::new("/proc"),
         free_kib: &free,
+        pause: &std::thread::sleep,
         now: SystemTime::now(),
         stop: &stop,
         holders: &host_disk::lease_holders,

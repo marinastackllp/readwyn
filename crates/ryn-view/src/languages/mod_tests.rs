@@ -110,7 +110,7 @@ fn a_font_of_the_system_or_of_readwyn_draws_the_language() {
 #[test]
 fn a_choice_of_a_language_without_a_font_downloads_it() {
     let mut state = state(&["en-US"], None);
-    let request = state.choose(Some("ta".to_owned()));
+    let request = state.choose(Some("ta".to_owned()), ALL);
     assert_eq!(
         request,
         ChooseRequest {
@@ -121,19 +121,107 @@ fn a_choice_of_a_language_without_a_font_downloads_it() {
     assert!(!state.restart_shown("en", ALL));
     state.fonts[0] = font(Script::Tamil, true);
     assert!(state.restart_shown("en", ALL));
-    let request = state.choose(Some("de".to_owned()));
+    let request = state.choose(Some("de".to_owned()), ALL);
     assert_eq!(request.download, None);
     assert!(state.restart_shown("en", ALL));
     assert!(
         !state.restart_shown("de", ALL),
         "the app is in German already"
     );
-    state.choose(None);
+    state.choose(None, ALL);
     assert!(!state.restart_shown("en", ALL));
     let mut tamil = self::state(&["ta-IN"], None);
     assert!(!tamil.restart_shown("en", ALL));
     tamil.fonts[0] = font(Script::Tamil, true);
     assert!(tamil.restart_shown("en", ALL));
+}
+
+#[test]
+fn same_as_the_system_downloads_the_font_that_the_language_of_the_system_needs() {
+    let mut state = state(&["ta-IN"], Some("de"));
+    assert_eq!(
+        state.choices(ALL)[0].line.as_deref(),
+        Some("Needs a font · 9.4 MB")
+    );
+    let request = state.choose(None, ALL);
+    assert_eq!(request.language, None);
+    assert_eq!(request.download, Some(Script::Tamil));
+    assert!(
+        !state.restart_shown("de", ALL),
+        "a start now would not give Tamil"
+    );
+    state.fonts[0].download = DictionaryState::Downloading {
+        done: 3_100_000,
+        total: Some(9_400_000),
+        seconds_left: None,
+    };
+    let system = &state.choices(ALL)[0];
+    assert_eq!(
+        system.line.as_deref(),
+        Some("Downloading the font · 3.1 of 9.4 MB")
+    );
+    assert_eq!(system.progress, Some(0.33));
+    assert_eq!(state.choose(None, ALL).download, None, "it downloads");
+    state.fonts[0] = font(Script::Tamil, true);
+    let system = &state.choices(ALL)[0];
+    assert_eq!(system.line.as_deref(), Some("Now தமிழ்"));
+    assert_eq!(system.progress, None);
+    assert_eq!(state.choose(None, ALL).download, None);
+    assert!(state.restart_shown("de", ALL));
+}
+
+fn load_fonts(state: &mut LanguagesState, fonts: [(Script, bool, bool); 2]) {
+    let counter = state.load();
+    let fonts = fonts
+        .into_iter()
+        .map(|(script, ready, downloading)| ScriptFont {
+            download: if downloading {
+                DictionaryState::Downloading {
+                    done: 4_000_000,
+                    total: Some(9_400_000),
+                    seconds_left: None,
+                }
+            } else {
+                DictionaryState::NotDownloaded
+            },
+            ..font(script, ready)
+        })
+        .collect();
+    state.apply_load(counter, (LanguageSetting::default(), fonts));
+}
+
+#[test]
+fn a_screen_reader_hears_only_the_font_that_just_became_ready() {
+    let mut state = LanguagesState::default();
+    let mut spoken = |tamil: (bool, bool), japanese: (bool, bool)| {
+        load_fonts(
+            &mut state,
+            [
+                (Script::Tamil, tamil.0, tamil.1),
+                (Script::Japanese, japanese.0, japanese.1),
+            ],
+        );
+        state.spoken()
+    };
+    let (missing, downloading, ready) = ((false, false), (false, true), (true, false));
+    let tamil_is_ready = Some("The Tamil font is downloaded.".to_owned());
+    let japanese_is_ready = Some("The Japanese font is downloaded.".to_owned());
+
+    assert_eq!(spoken(missing, missing), None);
+    spoken(downloading, missing);
+    assert_eq!(spoken(ready, missing), tamil_is_ready);
+    assert_eq!(spoken(ready, missing), tamil_is_ready, "it stays");
+    assert_eq!(
+        spoken(ready, downloading).as_deref(),
+        Some("Japanese font, 40 percent")
+    );
+    assert_eq!(spoken(ready, missing), None, "the download was cancelled");
+    spoken(ready, downloading);
+    assert_eq!(spoken(ready, ready), japanese_is_ready);
+    assert_eq!(spoken(missing, ready), japanese_is_ready);
+    spoken(downloading, ready);
+    assert_eq!(spoken(ready, ready), tamil_is_ready);
+    assert_eq!(spoken(missing, ready), None, "the font was removed");
 }
 
 #[test]
@@ -181,17 +269,49 @@ fn the_rows_of_the_fonts_show_each_state() {
 fn remove_asks_first_only_for_the_font_that_the_app_needs() {
     let mut state = state(&["ta-IN"], None);
     state.fonts[0] = font(Script::Tamil, true);
-    let question = state.ask_remove(Script::Tamil, "ta", "linux").unwrap();
+    let question = state.ask_remove(Script::Tamil, "ta", ALL, "linux").unwrap();
     assert_eq!(question.title, "Remove the Tamil font?");
     assert!(
         question.message.contains("starts in English next time"),
         "{}",
         question.message
     );
-    assert!(state.ask_remove(Script::Japanese, "ta", "linux").is_none());
-    assert!(state.ask_remove(Script::Tamil, "en", "linux").is_none());
+    assert!(
+        state
+            .ask_remove(Script::Japanese, "ta", ALL, "linux")
+            .is_none()
+    );
+    assert!(
+        state
+            .ask_remove(Script::Tamil, "en", ALL, "linux")
+            .is_none()
+    );
     state.system_fonts = vec![(Script::Tamil, Some("Noto Sans Tamil".to_owned()))];
-    assert!(state.ask_remove(Script::Tamil, "ta", "linux").is_none());
+    assert!(
+        state
+            .ask_remove(Script::Tamil, "ta", ALL, "linux")
+            .is_none()
+    );
+}
+
+#[test]
+fn the_question_before_a_remove_names_the_language_of_the_next_start() {
+    let mut state = state(&["ta-IN"], None);
+    state.fonts[0] = font(Script::Tamil, true);
+    let mut message = |chosen: Option<&str>| {
+        state.choose(chosen.map(str::to_owned), ALL);
+        let question = state.ask_remove(Script::Tamil, "ta", ALL, "linux");
+        question.unwrap().message
+    };
+    let german = message(Some("de"));
+    assert!(german.contains("starts in Deutsch next time"), "{german}");
+    for chosen in [Some("ta"), Some("ja"), Some("en"), None] {
+        let english = message(chosen);
+        assert!(
+            english.contains("starts in English next time"),
+            "{chosen:?}: {english}"
+        );
+    }
 }
 
 #[test]
@@ -320,6 +440,22 @@ fn the_reader_offers_a_font_once_for_a_book_in_a_script_without_one() {
     assert!(state.reader_offer(Some("ja"), false).is_none());
     state.system_fonts = vec![(Script::Korean, Some("Malgun Gothic".to_owned()))];
     assert!(state.reader_offer(Some("ko"), false).is_none());
+}
+
+#[test]
+fn the_reader_gives_the_reason_of_a_failed_download_until_not_now() {
+    let mut state = state(&["en-US"], None);
+    let offer = state.reader_offer(Some("ja"), false).unwrap();
+    assert_eq!(offer.failed, None);
+    let reason = "The download stopped: this computer could not reach the server.";
+    state.fonts[1].download = DictionaryState::Failed {
+        message: reason.to_owned(),
+    };
+    let failed = state.reader_offer(Some("ja"), false).unwrap();
+    assert_eq!(failed.failed.as_deref(), Some(reason));
+    assert_eq!(failed.text, offer.text);
+    state.close_reader_offer(Script::Japanese);
+    assert_eq!(state.reader_offer(Some("ja"), false), None);
 }
 
 #[test]

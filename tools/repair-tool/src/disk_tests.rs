@@ -107,6 +107,28 @@ fn a_fix_that_the_owner_named_is_no_landing_of_a_repair() {
     );
 }
 
+#[test]
+fn a_confirmed_finding_whose_repair_failed_is_no_landing_of_a_repair() {
+    let mut confirmed = finding("x", State::Confirmed, &["repair/x"]);
+    confirmed.kind = Kind::NotRun;
+    for (landing, result) in [
+        (None, "failed: no fix"),
+        (Some("c1"), "landed c1; failed: found again on c2"),
+        (Some("c1"), "failed: no fix"),
+    ] {
+        confirmed.landing = landing.map(str::to_owned);
+        confirmed.attempts[0].result = Some(result.into());
+        let made = made_for(&confirmed).expect("made");
+        assert_eq!(
+            made.why, "x was confirmed without a landing of its repair",
+            "{result}"
+        );
+    }
+    confirmed.attempts[0].result = Some("landed c1".into());
+    let made = made_for(&confirmed).expect("made");
+    assert_eq!(made.why, "the repair of x landed as c1");
+}
+
 struct Fixture {
     _dir: tempfile::TempDir,
     dir: PathBuf,
@@ -209,6 +231,7 @@ impl Fixture {
             repair_root: &self.roots[0],
             proc_dir: &self.proc_dir,
             free_kib: free,
+            pause: &|_| {},
             now: SystemTime::now() + host_disk::QUIET + Duration::from_secs(60),
             stop: &|| false,
             holders: &|| Ok(Vec::new()),
@@ -372,6 +395,53 @@ fn the_owner_gets_no_finding_if_the_cargo_output_freed_the_disk() {
     assert_eq!(cleanup.passed.len(), 1);
 }
 
+fn clean_with_late_space(f: &Fixture, findings: &[Finding]) -> Cleanup {
+    let waited = Cell::new(Duration::ZERO);
+    let free = || {
+        let shown = waited.get() >= Duration::from_secs(5);
+        Ok(if shown { LIMIT_KIB } else { LIMIT_KIB - GIB })
+    };
+    let pause = |time| waited.set(waited.get() + time);
+    f.on_host(&free, |host| {
+        let host = Host {
+            pause: &pause,
+            ..*host
+        };
+        clean(&host, findings, LIMIT_KIB, &|_| None, &f.sessions, false)
+    })
+}
+
+#[test]
+fn the_owner_gets_no_finding_if_the_disk_shows_the_freed_space_later() {
+    let f = Fixture::new(
+        &[(0, "landed", "landed-head", "sid/landed")],
+        &["landed-head"],
+    );
+    let cleanup = clean_with_late_space(&f, &[]);
+    assert!(!f.path(0, "landed/target/debug").exists());
+    assert!(cleanup.found.is_empty(), "{:?}", cleanup.found);
+    assert_eq!(cleanup.passed.len(), 1);
+}
+
+#[test]
+fn the_build_folders_stay_if_the_disk_shows_the_space_of_a_removed_worktree_later() {
+    let f = Fixture::new(
+        &[
+            (0, "done", "done-head", "repair/done"),
+            (0, "landed", "landed-head", "sid/landed"),
+        ],
+        &["done-head", "landed-head"],
+    );
+    let findings = [finding("done", State::Landed, &["repair/done"])];
+    let cleanup = clean_with_late_space(&f, &findings);
+    assert_eq!(
+        f.removals(),
+        [format!("cow remove --warm {}", f.path(0, "done").display())]
+    );
+    assert!(f.path(0, "landed/target/debug/file").exists());
+    assert_eq!(cleanup.passed.len(), 1, "{:?}", cleanup.lines);
+}
+
 #[test]
 fn a_dry_run_names_each_rung_and_records_nothing() {
     let f = Fixture::new(
@@ -421,4 +491,41 @@ fn a_kept_free_space_comes_back_only_with_clearly_less_free_space() {
     let (before, now) = question.split_once("; now: ").expect("now");
     assert!(before.contains(": 40 GiB free"), "{question}");
     assert!(now.contains(": 36 GiB free"), "{question}");
+}
+
+#[test]
+fn enough_free_space_confirms_the_finding_only_after_the_landing_of_its_fix() {
+    let (_dir, repo, store) = crate::detect::tests::clone_and_store();
+    let enough = |now: &str| {
+        let cleanup = Cleanup {
+            passed: vec![Pass::these(DETECTOR, "any", vec![NAME.into()])],
+            ..Cleanup::default()
+        };
+        record(&repo, &store, cleanup, now).expect("record")
+    };
+    let less = Cleanup {
+        found: vec![Observation::new(DETECTOR, Kind::Fault, "any", NAME, "df")],
+        ..Cleanup::default()
+    };
+    record(&repo, &store, less, "t1").expect("record");
+    let id = "host-disk-free-space-any";
+    let old = crate::detect::git(&repo, &["rev-parse", "HEAD"]).expect("old");
+    let fix = crate::detect::tests::land(&repo, "The cleanup frees more");
+    store.escalate(id, "What now?", &[], "t2").expect("asked");
+    let named = Decision::Landed(fix.clone());
+    let git = crate::store::Git(&repo);
+    store
+        .answer(id, &named, "This commit.", "t3", &git)
+        .expect("answer");
+
+    let set_main = |commit: &str| {
+        crate::detect::git(&repo, &["update-ref", "refs/remotes/origin/main", commit])
+            .expect("main");
+    };
+    set_main(&old);
+    enough("t4");
+    assert_eq!(store.need(id).expect("finding").state, State::Landed);
+    set_main(&fix);
+    assert_eq!(enough("t5").confirmed, [id]);
+    assert_eq!(store.need(id).expect("finding").state, State::Confirmed);
 }

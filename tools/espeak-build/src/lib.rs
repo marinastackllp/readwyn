@@ -338,6 +338,35 @@ pub fn compile(root: &Path, out: &Path, target: Target) -> Result<PathBuf, Strin
     Ok(program)
 }
 
+const BUILD_STAMP: &str = "build.sha256";
+
+/// The program and its data come from this code and the source that it pins.
+fn build_stamp() -> String {
+    ryn_hash::sha256_hex(
+        [include_str!("lib.rs"), include_str!("main.rs")]
+            .concat()
+            .as_bytes(),
+    )
+}
+
+pub fn unless_built(
+    out: &Path,
+    target: Target,
+    build: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    let dir = out.join(program_dir(target));
+    let program = dir.join(program_name(target));
+    let stamp = dir.join(BUILD_STAMP);
+    if program.is_file() && fs::read_to_string(&stamp).is_ok_and(|have| have == build_stamp()) {
+        return Ok(program);
+    }
+    // A build that fails half way must not keep the stamp of an earlier one.
+    let _ = fs::remove_file(&stamp);
+    let built = build()?;
+    fs::write(&stamp, build_stamp()).map_err(|e| format!("{}: {e}", stamp.display()))?;
+    Ok(built)
+}
+
 pub fn target_flags(target: Target) -> Vec<&'static str> {
     match target {
         Target::Mac => vec!["-arch", "arm64", "-mmacosx-version-min=11.0"],
@@ -453,6 +482,35 @@ pub struct Entry {
     pub sha256: String,
 }
 
+impl Entry {
+    fn of(path: &str, bytes: &[u8]) -> Entry {
+        Entry {
+            path: path.to_owned(),
+            size: bytes.len() as u64,
+            sha256: ryn_hash::sha256_hex(bytes),
+        }
+    }
+}
+
+fn published(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+fn write_published(to: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    // A later run keeps each file that it finds, so a cut file must not get the name.
+    let new = to.with_extension("new");
+    fs::write(&new, bytes)
+        .and_then(|()| fs::rename(&new, to))
+        .map_err(|e| format!("{}: {e}", to.display()))
+}
+
 pub fn site_folder() -> String {
     format!("voices/espeak-ng/{VERSION}/espeak-ng-data")
 }
@@ -461,22 +519,23 @@ pub fn publish(out: &Path, site_static: &Path) -> Result<Vec<Entry>, String> {
     let dest = site_static.join(site_folder());
     let all: Vec<&str> = files(&LANGUAGES.iter().map(|(tag, _)| *tag).collect::<Vec<_>>());
     let mut entries = Vec::new();
+    let mut missing = Vec::new();
     for path in all {
+        let to = dest.join(path);
+        if let Some(bytes) = published(&to)? {
+            entries.push(Entry::of(path, &bytes));
+            continue;
+        }
         let from = match path {
             "COPYING" | "SOURCE.txt" => out.join(path),
             _ => out.join("espeak-ng-data").join(path),
         };
         let bytes = fs::read(&from).map_err(|e| format!("{}: {e}", from.display()))?;
-        let to = dest.join(path);
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(&to, &bytes).map_err(|e| format!("{}: {e}", to.display()))?;
-        entries.push(Entry {
-            path: path.to_owned(),
-            size: bytes.len() as u64,
-            sha256: ryn_hash::sha256_hex(&bytes),
-        });
+        entries.push(Entry::of(path, &bytes));
+        missing.push((to, bytes));
+    }
+    for (to, bytes) in &missing {
+        write_published(to, bytes)?;
     }
     Ok(entries)
 }

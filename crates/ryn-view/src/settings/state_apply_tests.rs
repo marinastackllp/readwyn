@@ -189,7 +189,7 @@ fn the_devices_give_the_new_port_once_and_the_new_pairing() {
             name: "This Mac".into(),
             addresses: Vec::new(),
         }),
-        paired_before: vec!["a".into()],
+        pairing_since: Some(Timestamp(1)),
         ..SettingsState::default()
     };
     let reply = |port| DevicesReply {
@@ -198,10 +198,16 @@ fn the_devices_give_the_new_port_once_and_the_new_pairing() {
             ..ServerStatus::default()
         }),
         macs: ConnectedMacs {
-            macs: vec![mac("a", "Old"), mac("b", "New")],
+            macs: vec![
+                mac("a", "Old"),
+                PairedMac {
+                    paired_at: Timestamp(1),
+                    ..mac("b", "New")
+                },
+            ],
             ..ConnectedMacs::default()
         },
-        connection: Connection::this_mac("This Mac"),
+        connection: Ok(Connection::this_mac("This Mac")),
         this_mac: None,
         offline: None,
         pending: None,
@@ -210,6 +216,80 @@ fn the_devices_give_the_new_port_once_and_the_new_pairing() {
     assert_eq!(applied.port, Some(7313));
     assert_eq!(state.newly_paired.as_deref(), Some("New"));
     assert_eq!(state.apply_devices(reply(7313)).port, None);
+}
+
+fn code_made_at(made: i64) -> PairingCode {
+    PairingCode {
+        code: "123456".into(),
+        level: Level::Reading,
+        expires: Timestamp(made + ryn_api::server::CODE_LIFETIME_MS),
+        name: "This Mac".into(),
+        addresses: Vec::new(),
+    }
+}
+
+fn paired_devices(devices: &[(&str, i64)]) -> DevicesReply {
+    DevicesReply {
+        status: None,
+        macs: ConnectedMacs {
+            macs: devices
+                .iter()
+                .map(|(name, paired_at)| PairedMac {
+                    paired_at: Timestamp(*paired_at),
+                    ..mac(name, name)
+                })
+                .collect(),
+            ..ConnectedMacs::default()
+        },
+        connection: Ok(Connection::this_mac("This Mac")),
+        this_mac: None,
+        offline: None,
+        pending: None,
+    }
+}
+
+#[test]
+fn a_pairing_before_the_first_load_names_only_a_device_that_pairs_after_its_code() {
+    let mut state = SettingsState::default();
+    state.begin_pairing(Level::Reading);
+    state.apply_pairing_code(code_made_at(5_000));
+    state.apply_devices(paired_devices(&[("iPad", 4_999)]));
+    assert_eq!(state.newly_paired, None);
+    state.apply_devices(paired_devices(&[("iPad", 4_999), ("Phone", 6_000)]));
+    assert_eq!(state.newly_paired.as_deref(), Some("Phone"));
+}
+
+#[test]
+fn a_listed_device_that_pairs_again_is_newly_paired() {
+    let mut state = SettingsState::default();
+    state.apply_devices(paired_devices(&[("iPad", 1_000)]));
+    state.begin_pairing(Level::Reading);
+    state.apply_pairing_code(code_made_at(5_000));
+    state.apply_devices(paired_devices(&[("iPad", 1_000)]));
+    assert_eq!(state.newly_paired, None);
+    state.apply_devices(paired_devices(&[("iPad", 6_000)]));
+    assert_eq!(state.newly_paired.as_deref(), Some("iPad"));
+}
+
+#[test]
+fn another_code_of_the_sheet_waits_for_the_next_device() {
+    let mut state = SettingsState::default();
+    state.begin_pairing(Level::Reading);
+    state.apply_pairing_code(code_made_at(5_000));
+    state.begin_pairing(Level::Admin);
+    state.apply_pairing_code(code_made_at(7_000));
+    state.apply_devices(paired_devices(&[("iPad", 6_000)]));
+    assert_eq!(
+        state.newly_paired.as_deref(),
+        Some("iPad"),
+        "it paired with the first code"
+    );
+    state.begin_pairing(Level::Reading);
+    state.apply_pairing_code(code_made_at(8_000));
+    state.apply_devices(paired_devices(&[("iPad", 6_000)]));
+    assert_eq!(state.newly_paired, None, "the sheet already named it");
+    state.apply_devices(paired_devices(&[("iPad", 6_000), ("Phone", 9_000)]));
+    assert_eq!(state.newly_paired.as_deref(), Some("Phone"));
 }
 
 #[test]

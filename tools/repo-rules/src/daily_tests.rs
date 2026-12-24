@@ -73,7 +73,18 @@ fn a_test_that_reads_the_user_id_or_names_the_superuser_checks_for_the_superuser
                   #[test]\nfn b() {\n    let root = unsafe { libc::geteuid() } == 0;\n}\n\
                   #[test]\nfn c() {\n    assert!(true);\n}\n\
                   mod inner {\n    #[test]\n    fn d() {\n        skip(\"the test runs as the superuser\");\n    }\n}\n";
-    assert_eq!(superuser_tests("x.rs", source), ["a", "b", "d"]);
+    assert_eq!(superuser_tests("x.rs", source), ["a", "b", "inner::d"]);
+}
+
+#[test]
+fn a_test_that_takes_a_permission_away_checks_for_the_superuser() {
+    let source = "#[test]\nfn a() {\n    PermissionsExt::set_mode(&mut perms, 0o000);\n    \
+                  if File::open(&f).is_err() {\n        assert_eq!(status(), 500);\n    }\n}\n\
+                  #[test]\nfn b() {\n    set_permissions(&dir, Permissions::from_mode(0o555)).unwrap();\n}\n\
+                  #[test]\nfn c() {\n    perms.set_mode(0o400);\n}\n\
+                  #[test]\nfn d() {\n    perms.set_mode(0o644);\n    file.set_mode(0o4775);\n}\n\
+                  #[test]\nfn e() {\n    form.set_mode(Field::Tags, Mode::Add);\n}\n";
+    assert_eq!(superuser_tests("x.rs", source), ["a", "b", "c"]);
 }
 
 #[test]
@@ -85,13 +96,71 @@ fn a_part_that_leaves_out_a_test_of_the_superuser_breaks_the_rule() {
     assert!(faults[0].contains("`a_fault`"), "{faults:?}");
 }
 
+fn superuser_wrapper_faults(filter: &str, name: &str, sources: &[(&str, &str)]) -> Vec<String> {
+    let files: Vec<String> = sources.iter().map(|(file, _)| (*file).to_owned()).collect();
+    let read = |file: &str| {
+        let (_, source) = sources.iter().find(|(f, _)| *f == file).expect("a source");
+        (*source).to_owned()
+    };
+    let tests = superuser_entries(&Package {
+        name,
+        folder: "crates/p",
+        manifest: &toml::Table::new(),
+        files: &files,
+        read: &read,
+    });
+    assert!(!tests.is_empty(), "{sources:?}");
+    wrapper_faults(filter, &tests)
+}
+
 #[test]
 fn a_test_of_the_superuser_that_the_wrapper_does_not_name_breaks_the_rule() {
-    let filter = "test(/(^|::)(a_fault|other)$/)";
-    let names = ["a_fault".to_owned(), "a_faults".to_owned()];
-    let faults = wrapper_faults(filter, &names);
-    assert_eq!(faults.len(), 1, "{faults:?}");
-    assert!(faults[0].contains("`a_faults`"), "{faults:?}");
+    const FILTER: &str = "\n  (binary_id(p) & test(=m::tests::a_fault))\n\
+                          | (binary_id(p::checks) & test(/^faults::/))\n";
+    const TEST: &str = "#[test]\nfn a_fault() {\n    superuser();\n}\n";
+    let unit = |module: &str, name: &str| {
+        let module = format!("#[cfg(test)]\n#[path = \"m_tests.rs\"]\nmod {module};\n");
+        superuser_wrapper_faults(
+            FILTER,
+            name,
+            &[
+                ("crates/p/src/lib.rs", "mod m;\n"),
+                ("crates/p/src/m.rs", &module),
+                ("crates/p/src/m_tests.rs", TEST),
+            ],
+        )
+    };
+    let named = unit("tests", "p");
+    assert!(named.is_empty(), "{named:?}");
+    let renamed = unit("other_tests", "p");
+    assert_eq!(renamed.len(), 1, "{renamed:?}");
+    assert!(
+        renamed[0].contains("`m::other_tests::a_fault` of `p`"),
+        "{renamed:?}"
+    );
+    let other_package = unit("tests", "q");
+    assert_eq!(other_package.len(), 1, "{other_package:?}");
+    assert!(
+        other_package[0].contains("`m::tests::a_fault` of `q`"),
+        "{other_package:?}"
+    );
+    let checks = superuser_wrapper_faults(
+        FILTER,
+        "p",
+        &[
+            (
+                "crates/p/tests/checks/main.rs",
+                "mod faults;\nmod others;\n",
+            ),
+            ("crates/p/tests/checks/faults.rs", TEST),
+            ("crates/p/tests/checks/others.rs", TEST),
+        ],
+    );
+    assert_eq!(checks.len(), 1, "{checks:?}");
+    assert!(
+        checks[0].contains("`others::a_fault` of `p::checks`"),
+        "{checks:?}"
+    );
 }
 
 #[test]
@@ -126,4 +195,18 @@ fn an_ignored_test_names_its_place_unless_linux_runs_it() {
     assert_eq!(ignored, ["a", "b", "c", "f", "g"]);
     assert_eq!(faults.len(), 3, "{faults:?}");
     assert!(faults[0].contains("`b`") && faults[1].contains("`c`") && faults[2].contains("`f`"));
+}
+
+#[test]
+fn each_form_of_the_test_attribute_makes_a_test() {
+    let forms = "#[gpui::test]\n#[ignore]\nfn a(cx: &mut TestAppContext) {}\n\
+                 #[gpui::test(iterations = 8)]\n#[ignore]\nfn b(cx: &mut TestAppContext) {}\n\
+                 #[core::prelude::v1::test]\n#[ignore]\nfn c() {}\n\
+                 #[cfg(test)]\n#[ignore]\nfn helper() {}\n";
+    let (ignored, faults) = ignore_faults("x.rs", forms);
+    assert_eq!(ignored, ["a", "b", "c"]);
+    assert_eq!(faults.len(), 3, "{faults:?}");
+    let superuser = "#[gpui::test]\nfn a(cx: &mut TestAppContext) {\n    superuser();\n}\n\
+                     #[core::prelude::v1::test]\nfn b() {\n    superuser();\n}\n";
+    assert_eq!(superuser_tests("x.rs", superuser), ["a", "b"]);
 }

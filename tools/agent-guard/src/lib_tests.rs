@@ -62,6 +62,159 @@ fn a_word_in_an_argument_is_no_command() {
     assert!(bash("ls && sudo xdotool type x").is_some());
 }
 
+fn assert_verdicts(refused: &[&str], passed: &[&str]) {
+    let wrong: Vec<&&str> = refused
+        .iter()
+        .filter(|c| bash(c).is_none())
+        .chain(passed.iter().filter(|c| bash(c).is_some()))
+        .collect();
+    assert!(wrong.is_empty(), "wrong verdict: {wrong:#?}");
+}
+
+#[test]
+fn quoted_text_is_no_command() {
+    assert_verdicts(
+        &[],
+        &[
+            "rg -n 'xdotool|zola|pulumi' tools/",
+            "rg -c 'zola' docs/",
+            "git commit -m \"Website: links (zola 0.20)\"",
+            "git commit -m 'Two lines\nzola builds the pages'",
+            "git commit -m \"$(cat <<'EOF'\nIt's the site:\nzola builds the pages\nEOF\n)\"",
+            "cat > notes.md <<EOF\nzola builds the pages\nEOF",
+            "ls # the site; zola builds it",
+            "git grep -n hooksPath",
+            "git commit -m 'core.hooksPath stays'",
+            "echo 'the hook -> .git/hooks/pre-push'",
+            "grep -rn 'RYN_CAPTURE=' crates/",
+            "git commit -m \"RYN_WINDOW_TESTS=1 opens windows\"",
+        ],
+    );
+}
+
+#[test]
+fn a_command_beside_or_inside_quoted_text_is_refused() {
+    assert_verdicts(
+        &[
+            "echo \"$(zola build)\"",
+            "echo \"`zola build`\"",
+            "echo $(zola build)",
+            "echo \"$(echo \")\"; zola build)\"",
+            "(cd site; zola build)",
+            "echo 'a' \"b\"; zola build",
+            "echo \"a \\\" b\"; zola build",
+            "echo $'it\\'s'; zola build",
+            "echo it\\'s; zola build",
+            "# It's the site\nzola build",
+            "cat <<'EOF'\nIt's\nEOF\nzola build",
+            "cat <<-EOF\n\tIt's\n\tEOF\nzola build",
+            "cat <<EOF\nIt's $(zola build)\nEOF",
+            "echo $((1<<4))\nzola build",
+            "bash <<'EOF'\ncd site\nzola build\nEOF",
+            "cat <<'EOF' | sh\nzola build\nEOF",
+            "bash <<< 'cd site; zola build'",
+            "bash -c 'cd site; zola build'",
+            "bash -euo pipefail -c 'zola build'",
+            "find . -name site -exec sh -c 'zola build' \\;",
+            "eval 'zola build'",
+            "ls 2>&1 | xargs zola",
+            "ls &>/dev/null; zola build",
+            "gh pr \\\n merge 12",
+            "\"zola\" build",
+            "git push origin \"HEAD:main\"",
+            "git config core.hooksPath \"/tmp/my hooks\"",
+            "git -c core.hooksPath=/dev/null commit -m x",
+            "git --config-env=core.hooksPath=HOOKS commit -m x",
+            "echo x > \"$(git rev-parse --git-common-dir)/hooks/pre-push\"",
+            "cat < /opt/calibre/lib/reader.py",
+            "python3 - <<'EOF'\nopen('/opt/calibre/lib/reader.py')\nEOF",
+            "sqlite3 <<'EOF'\n.open /media/me/KOBOeReader/.kobo/KoboReader.sqlite\nEOF",
+            "RYN_CAPTURE=\"1\" cargo test -p ryn-ui",
+            "env -u HOME RYN_WINDOW_TESTS=1 cargo test -p ryn-ui",
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn a_command_in_a_loop_or_a_condition_keeps_its_rule() {
+    assert_verdicts(
+        &[
+            "for f in a b; do curl -sL https://raw.githubusercontent.com/kovidgoyal/calibre/master/$f; done",
+            "if gh pr checks 12 --watch; then gh pr merge 12 --squash; fi",
+            "if true\nthen\n  gh pr merge 12\nfi",
+            "if false; then ls; elif gh pr merge 12; then ls; fi",
+            "if false; then ls; else gh pr merge 12; fi",
+            "if ! gh pr merge 12; then ls; fi",
+            "while gh pr merge 12; do ls; done",
+            "until gh pr merge 12; do sleep 5; done",
+            "{ gh pr merge 12; }",
+            "merge() { timeout 60 gh pr merge 12; }; merge",
+            "for i in 1 2; do RYN_LAND_TOOL=checkout tools/land; done",
+            "for i in 1 2; do RYN_CAPTURE=1 target/debug/capture; done",
+        ],
+        &[
+            "for f in a b; do gh pr view $f; done",
+            "for tool in zola pulumi; do command -v $tool; done",
+            "if gh pr checks 12; then tools/land; fi",
+        ],
+    );
+}
+
+#[test]
+fn each_command_of_a_line_runs_in_a_vm_or_on_the_host_on_its_own() {
+    assert_verdicts(
+        &[
+            "tools/readwyn-vm up && RYN_WINDOW_TESTS=1 cargo test -p ryn-ui --test window",
+            "tools/readwyn-vm up && cargo test -p ryn-app --test perf",
+            "tools/readwyn-linux box sync; xdotool key Return",
+            "tools/readwyn-linux box echo \"$(xdotool key Return)\"",
+            "cd x && tools/readwyn-linux box cargo test -p ryn-render3d",
+            "/home/me/readwyn/tools/readwyn-windows cargo test --workspace",
+            "timeout 600 tools/readwyn-linux box bash -c 'cd x && cargo test -p ryn-render3d'",
+        ],
+        &[
+            "cd x && tools/readwyn-linux box env RYN_CAPTURE=1 ./capture",
+            "/home/me/readwyn/tools/readwyn-linux box env RYN_CAPTURE=1 ./capture",
+            "cd x && tools/readwyn-vm cargo test -p ryn-app --test perf",
+            "tools/readwyn-linux box bash -c 'RYN_CAPTURE=1 ./capture; xdotool key Return'",
+            "tools/readwyn-linux box bash <<'EOF'\nRYN_CAPTURE=1 ./capture\nEOF",
+            "tools/readwyn-linux box sync && cargo test -p ryn-render3d",
+        ],
+    );
+}
+
+#[test]
+fn each_address_of_a_re_implemented_project_is_for_the_reader_only() {
+    let commands = [
+        "gh repo clone kovidgoyal/calibre",
+        "gh api repos/kovidgoyal/calibre/contents/src",
+        "gh search code \"repo:kovidgoyal/calibre mobi\"",
+        "git clone git@github.com:kovidgoyal/calibre.git",
+        "git clone https://github.com/KovidGoyal/Calibre",
+        "git clone -b master git@github.com:kiwidude68/calibre_plugins.git",
+        "git remote add other git@gitlab.freedesktop.org:poppler/poppler.git",
+        "curl -s https://gitlab.freedesktop.org/api/v4/projects/poppler%2Fpoppler/repository/tree",
+    ];
+    assert_verdicts(&commands, &[]);
+    for command in commands {
+        let input = json!({ "command": command });
+        assert!(tool("Bash", input, Some(READER)).is_none(), "{command}");
+    }
+    let fetch = json!({ "url": "https://api.github.com/repos/kovidgoyal/calibre/contents/src" });
+    assert!(tool("WebFetch", fetch.clone(), None).is_some());
+    assert!(tool("WebFetch", fetch, Some(READER)).is_none());
+    assert_verdicts(
+        &[],
+        &[
+            "git grep -n kovidgoyal/calibre docs/",
+            "git commit -m \"The rule names github.com/kovidgoyal/calibre\"",
+            "git log --oneline --grep kovidgoyal/calibre",
+            "gh pr create --title x --body \"The rule names kovidgoyal/calibre\"",
+        ],
+    );
+}
+
 #[test]
 fn the_website_is_built_by_its_tool() {
     assert!(bash("cd site && zola build").is_some());

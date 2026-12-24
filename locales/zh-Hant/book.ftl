@@ -96,6 +96,8 @@ book-loading = 正在載入⋯
 book-back-library = 書庫
 book-back-library-spoken = 返回書庫
 book-back-stats-spoken = 返回統計資料
+book-back-series-spoken = 返回系列
+book-back-library3d-spoken = 返回 3D 書庫
 book-page-spoken = 書籍頁面：{ $book }
 book-page-spoken-status = { $book }，狀態：{ $status }
 book-action-read-spoken = 閱讀 { $title }
@@ -348,6 +350,7 @@ book-restoring-highlight = 正在還原螢光標記
 book-your-review = 你的書評
 book-spoilers = 含有爆雷內容
 book-review-saving = 正在儲存⋯
+book-review-not-saved = 你的書評尚未儲存。{ -brand-name } 會重試。
 book-review-saved = 輸入時自動儲存
 
 book-share-review = 分享書評⋯

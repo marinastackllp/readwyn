@@ -15,7 +15,8 @@
      same after a failed Connect (NoAnswer), while this Mac waits for Allow (PairWaiting.dc.html), and after a refusal.
      Once the other device shows its libraries, they give way to "Your access" and the line of the server of this Mac
      (SettingsRemoteServerOn.dc.html). The row "If something goes wrong" lists the messages that show under the
-     address instead of the line "Found …". -->
+     address instead of the line "Found …".
+     "Pair" is dimmed until the code has 6 digits, and while a pairing runs: the sixth digit starts it. -->
 <x-dc>
 <helmet>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;1,7..72,400&amp;display=swap">
@@ -62,7 +63,7 @@ body{margin:0}
               <span style="font-weight: 600;">Type the code that Sid’s iMac shows</span>
               <span class="sm muted">On Sid’s iMac: Settings › Other devices › Pair a device…</span>
               <span class="cbx" role="group" aria-label="Six-digit code"><span>4</span><span>8</span><span>2</span><i></i><span>9</span><span class="f"></span><span></span></span>
-              <span style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;"><a class="btn btn-primary" href="BookGuest.dc.html">Pair</a><a class="btn btn-link" href="PairEnter.dc.html">Ask Sid’s iMac to allow this Mac instead</a></span>
+              <span style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;"><span class="btn btn-primary dis">Pair</span><a class="btn btn-link" href="PairEnter.dc.html">Ask Sid’s iMac to allow this Mac instead</a></span>
             </span>
           </span></span>
         </div>

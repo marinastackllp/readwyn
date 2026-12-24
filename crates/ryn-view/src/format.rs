@@ -129,8 +129,7 @@ pub fn short_date(value: Option<Timestamp>, now: Timestamp) -> String {
     let Some(at) = value else {
         return "–".to_owned();
     };
-    let days = local_day(now) - local_day(at);
-    match (days, date_parts(at), date_parts(now)) {
+    match (days_between(at, now), date_parts(at), date_parts(now)) {
         (0, ..) => text!("format-today").to_owned(),
         (1, ..) => text!("format-yesterday").to_owned(),
         (_, Some((day, month, year)), Some((_, _, this_year))) if year == this_year => {
@@ -167,6 +166,10 @@ pub(crate) fn short_date_on_clock(value: Option<Timestamp>, now: Timestamp) -> S
         (_, Some((day, month, year)), _) => format!("{day}\u{a0}{month}\u{a0}{year}"),
         _ => at.date_string(),
     }
+}
+
+pub(crate) fn days_between(at: Timestamp, now: Timestamp) -> i64 {
+    local_day(now) - local_day(at)
 }
 
 fn local_day(at: Timestamp) -> i64 {

@@ -70,6 +70,16 @@ fn the_timeout_keeps_its_python_type() {
 }
 
 #[test]
+fn a_timeout_that_is_no_length_of_time_is_an_error_of_the_options() {
+    // An `Instant` of Windows can hold a time 1e19 seconds from now.
+    let too_late = cfg!(unix).then_some("1e19");
+    for text in ["-1", "nan", "inf", "1e30"].into_iter().chain(too_late) {
+        let error = Options::parse(["--timeout", text].map(String::from)).expect_err(text);
+        assert_eq!(error, format!("--timeout takes seconds\n{USAGE}"), "{text}");
+    }
+}
+
+#[test]
 fn the_options_parse() {
     let options = Options::parse(
         ["--only", "1,22", "--keep", "k", "--corpus=c", "--fresh"].map(String::from),

@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } { $language } மொழியில் உள்ளது, இந்த Mac-இல் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } ஆங்கிலத்தில் தொடங்கும்.
    *[other] { -brand-name } { $language } மொழியில் உள்ளது, இந்தக் கணினியில் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } ஆங்கிலத்தில் தொடங்கும்.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } { $language } மொழியில் உள்ளது, இந்த Mac-இல் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } { $next } மொழியில் தொடங்கும்.
+   *[other] { -brand-name } { $language } மொழியில் உள்ளது, இந்தக் கணினியில் அதற்கு வேறு எழுத்துரு இல்லை. அடுத்த முறை { -brand-name } { $next } மொழியில் தொடங்கும்.
+}
 languages-font-ready-spoken = { $script } எழுத்துரு பதிவிறக்கப்பட்டது.
 languages-font-progress-spoken = { $script } எழுத்துரு, { $percent } சதவீதம்
 
@@ -52,3 +56,4 @@ languages-reader-offer = இந்தப் புத்தகம் { $script }
 languages-reader-download = பதிவிறக்கு
 languages-reader-not-now = இப்போது வேண்டாம்
 languages-reader-downloading = { $script } எழுத்துருவைப் பதிவிறக்குகிறது · { $progress }
+languages-reader-retry = மீண்டும் முயல்

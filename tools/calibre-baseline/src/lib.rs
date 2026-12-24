@@ -72,7 +72,12 @@ impl Options {
                     let seconds: f64 = value()?
                         .trim()
                         .parse()
-                        .map_err(|_| format!("--timeout takes seconds\n{USAGE}"))?;
+                        .ok()
+                        .filter(|s| {
+                            Duration::try_from_secs_f64(*s)
+                                .is_ok_and(|limit| Instant::now().checked_add(limit).is_some())
+                        })
+                        .ok_or_else(|| format!("--timeout takes seconds\n{USAGE}"))?;
                     options.timeout = Json::Float(seconds);
                 }
                 "--fresh" if inline.is_none() => options.fresh = true,

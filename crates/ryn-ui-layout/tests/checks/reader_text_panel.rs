@@ -364,3 +364,27 @@ fn the_menu_of_the_page_turns_stays_in_a_small_window() {
         PageTurn::None
     );
 }
+
+#[test]
+fn the_text_panel_says_that_pages_fade_only_if_the_page_turn_fades() {
+    for (page_turn, fades) in [(PageTurn::Curl, true), (PageTurn::None, false)] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_laid_out(&mut cx);
+        let less_motion = Appearance {
+            accessibility: Accessibility {
+                less_motion: Some(true),
+                ..Accessibility::default()
+            },
+            ..Appearance::default()
+        };
+        vcx.update(|_, cx| ryn_ui::theme::apply(less_motion, cx));
+        update_reader(&view, vcx, |r, _, cx| {
+            r.model.doc.settings.page_turn = page_turn;
+            r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
+            r.open_customize(Some(ryn_ui::reader::text::TextRow::Layout), cx)
+        });
+        settle(vcx);
+        assert!(shows_words(vcx, ryn_text::text!("reader-text-page-turn")));
+        assert_eq!(shows_words(vcx, "pages fade"), fades, "{page_turn:?}");
+    }
+}

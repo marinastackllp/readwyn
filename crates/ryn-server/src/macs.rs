@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ryn_api::server::CODE_LIFETIME_MS;
 use ryn_api::{
     AccessRequest, ApiError, ApiResult, ConnectedMacs, Level, PairRequest, PairedMac, PairingCode,
     Timestamp,
@@ -15,7 +16,6 @@ use ryn_protocol::tls::Exporter;
 use ryn_protocol::wire::{MacStatus, Standing};
 use serde::{Deserialize, Serialize};
 
-pub const CODE_LIFETIME_MS: i64 = 10 * 60 * 1000;
 /// The wrong proofs from one address after which it cannot pair until the owner makes a new code.
 pub const MAX_WRONG_CODES_PER_ADDRESS: u32 = 5;
 /// The wrong proofs from all addresses after which the open code closes.

@@ -17,7 +17,7 @@ use super::actions::{DevicesReply, EreaderOptionsReply, EreadersReply, Libraries
 use super::reader_apps::ReaderAppsState;
 use crate::asks::Asks;
 use crate::download_line::DownloadLine;
-use crate::format::{books_text, spoken_line};
+use crate::format::{books_text, days_between, spoken_line};
 use crate::listen::sample::VoiceSample;
 use crate::state::{day_month_year, short_date};
 
@@ -208,8 +208,7 @@ fn library_bytes(bytes: u64) -> String {
 }
 
 fn lower_date(at: Timestamp, now: Timestamp) -> String {
-    const DAY: i64 = 86_400_000;
-    match now.0.div_euclid(DAY) - at.0.div_euclid(DAY) {
+    match days_between(at, now) {
         0 => ryn_text::text!("settings-state-today").to_owned(),
         1 => ryn_text::text!("settings-state-yesterday").to_owned(),
         _ => short_date(Some(at), now),
@@ -455,8 +454,7 @@ fn seen_line(last: Option<Timestamp>, now: Timestamp) -> String {
     let Some(at) = last else {
         return ryn_text::text!("settings-state-never-connected").to_owned();
     };
-    const DAY: i64 = 86_400_000;
-    let days = now.0.div_euclid(DAY) - at.0.div_euclid(DAY);
+    let days = days_between(at, now);
     let when = match days {
         ..=0 => ryn_text::text!("settings-state-today").to_owned(),
         1 => ryn_text::text!("settings-state-yesterday").to_owned(),
@@ -483,8 +481,15 @@ pub struct SheetCode {
     pub foot: &'static str,
 }
 
-pub fn sheet_code(code: &ryn_api::PairingCode, macs: &ryn_api::ConnectedMacs) -> SheetCode {
-    let closed = macs.code_message();
+pub fn sheet_code(
+    code: &ryn_api::PairingCode,
+    macs: &ryn_api::ConnectedMacs,
+    now: Timestamp,
+) -> SheetCode {
+    let expired = code.expires <= now;
+    let closed = macs
+        .code_message()
+        .or_else(|| expired.then(|| ryn_text::text!("settings-state-code-expired")));
     SheetCode {
         code: code.grouped(),
         closed,
@@ -976,7 +981,7 @@ pub struct EreadersRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DevicesApplied {
     pub port: Option<u16>,
-    pub connection: Connection,
+    pub connection: Option<Connection>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1040,13 +1045,15 @@ pub struct SettingsState {
     pub editing: Option<Editing>,
     pub pairing: Option<PairingCode>,
     pub pairing_level: Level,
-    pub paired_before: Vec<String>,
+    pub pairing_since: Option<Timestamp>,
     pub newly_paired: Option<String>,
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
     pub message: Option<String>,
     pub load_errors: BTreeMap<&'static str, String>,
     pub choosing_another: bool,
+    pub running_connects: u32,
+    pub pairing_runs: bool,
     pub port_shown: Option<u16>,
     pub(crate) loads: HashMap<&'static str, RunningLoad>,
     pub ticks: u64,
@@ -1094,19 +1101,23 @@ impl Default for SettingsState {
             editing: None,
             pairing: None,
             pairing_level: Level::Reading,
-            paired_before: Vec::new(),
+            pairing_since: None,
             newly_paired: None,
             request_levels: Vec::new(),
             answered: None,
             message: None,
             load_errors: BTreeMap::new(),
             choosing_another: false,
+            running_connects: 0,
+            pairing_runs: false,
             port_shown: None,
             loads: HashMap::new(),
             ticks: 0,
         }
     }
 }
+
+pub const CONNECTION_LOAD: &str = "connection";
 
 impl SettingsState {
     /// The work sets the mark before it reads: a change after that can be missing in its reply.
@@ -1405,6 +1416,16 @@ impl SettingsState {
         self.detected = Some(devices);
     }
 
+    pub fn needs_server_status(&self, tab: Tab) -> bool {
+        tab != Tab::Devices && !self.connection.shows_another_mac()
+    }
+
+    pub fn apply_server_status(&mut self, tab: Tab, status: Option<ServerStatus>) {
+        if self.needs_server_status(tab) {
+            self.server = status;
+        }
+    }
+
     pub fn apply_devices(&mut self, reply: DevicesReply) -> DevicesApplied {
         let port = reply
             .status
@@ -1417,21 +1438,23 @@ impl SettingsState {
         self.server = reply.status;
         self.end_server_switch();
         if self.pairing.is_some() {
-            self.newly_paired = reply
-                .macs
-                .macs
-                .iter()
-                .find(|m| !self.paired_before.contains(&m.id))
-                .map(|m| m.name.clone());
+            self.newly_paired = self.pairing_since.and_then(|since| {
+                let macs = reply.macs.macs.iter();
+                macs.filter(|mac| mac.paired_at >= since)
+                    .max_by_key(|mac| mac.paired_at)
+                    .map(|mac| mac.name.clone())
+            });
         }
         self.macs = reply.macs;
         self.note_answered_rows();
         self.this_mac_libraries = reply.this_mac.flatten();
         self.offline = reply.offline.unwrap_or_default();
         self.pending = reply.pending.unwrap_or_default();
+        let unread = reply.connection.as_ref().err().map(|e| e.message.clone());
+        self.set_load_error(CONNECTION_LOAD, unread);
         DevicesApplied {
             port,
-            connection: reply.connection,
+            connection: reply.connection.ok(),
         }
     }
 
@@ -1601,6 +1624,7 @@ pub enum MaterialsLine {
     Kept(String),
     Progress(f32, String),
     None(String),
+    Agreed(String),
     Error(String),
 }
 
@@ -1635,6 +1659,11 @@ pub fn materials_line(m: &ryn_api::Library3dMaterials) -> MaterialsLine {
                 "settings-state-size-here",
                 size = size_label(m.kept)
             ))
+        }
+        DictionaryState::NotDownloaded | DictionaryState::Ready if m.accepted => {
+            MaterialsLine::Agreed(
+                ryn_text::text!("settings-state-not-downloaded-3d-library-downloads").to_owned(),
+            )
         }
         DictionaryState::NotDownloaded | DictionaryState::Ready => MaterialsLine::None(
             ryn_text::text!("settings-state-not-downloaded-3d-library-asks").to_owned(),

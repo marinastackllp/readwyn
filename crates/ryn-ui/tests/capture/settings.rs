@@ -719,7 +719,12 @@ pub(crate) async fn open_settings(
                 let question = view
                     .state
                     .languages
-                    .ask_remove(Script::Tamil, "ta", ryn_api::system::NAME)
+                    .ask_remove(
+                        Script::Tamil,
+                        "ta",
+                        &ryn_text::languages(),
+                        ryn_api::system::NAME,
+                    )
                     .expect("the question of the remove");
                 view.ask(
                     Confirm::RemoveScriptFont {

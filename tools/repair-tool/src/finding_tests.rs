@@ -216,6 +216,36 @@ fn the_row_of_a_carried_finding_names_its_carrier_and_the_state_of_the_carrier()
     );
 }
 
+fn end_of(finding: &Finding) -> String {
+    let row = finding.row(None);
+    row.rsplit('\t').next().expect("end").to_owned()
+}
+
+#[test]
+fn the_row_never_gives_a_landing_that_did_not_fix_the_fault() {
+    let mut finding = answered("a", State::Escalated, None);
+    finding.landing = Some("c1".into());
+    finding.attempts = vec![Attempt {
+        started: "t".into(),
+        branch: "repair/a".into(),
+        result: Some("landed c1; failed: found again on c2".into()),
+    }];
+    assert_eq!(end_of(&finding), "Which?");
+    for state in [State::Open, State::InRepair, State::Confirmed] {
+        finding.state = state;
+        finding.question = None;
+        assert_eq!(end_of(&finding), "", "{state:?}");
+    }
+    finding.attempts[0].result = Some("landed c1".into());
+    for state in [State::Landed, State::Confirmed] {
+        finding.state = state;
+        assert_eq!(end_of(&finding), "c1", "{state:?}");
+    }
+    finding.attempts[0].result = Some("failed: no fix".into());
+    finding.answer = answered("a", State::Landed, Some(Decision::Landed("c1".into()))).answer;
+    assert_eq!(end_of(&finding), "c1");
+}
+
 #[test]
 fn the_row_gives_the_answer_of_the_owner_else_the_landing_else_the_question() {
     let end = |finding: &Finding| finding.row(None).rsplit('\t').next().map(str::to_owned);

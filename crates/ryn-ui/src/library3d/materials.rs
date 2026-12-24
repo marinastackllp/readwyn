@@ -8,44 +8,55 @@ impl Library3dView {
         let Some(tier) = self.screen.tier else {
             return;
         };
-        if step.download {
-            background::send(&self.backend, cx, move |backend| {
-                if let Err(e) = ryn_view::library3d::actions::download_materials(backend, tier) {
-                    eprintln!("3D library: the materials: {}", e.message);
-                }
-            });
-        }
         if step.rebuild {
             self.use_materials(cx);
         }
-        if step.poll {
-            let backend = self.backend.clone();
-            let task = cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(POLL).await;
-                let read = cx
-                    .background_executor()
-                    .spawn(async move {
-                        ryn_view::library3d::actions::materials(backend.as_ref(), tier)
-                    })
-                    .await;
-                let Ok(read) = read else { return };
-                let _ = this.update(cx, |view, cx| {
-                    if matches!(view.screen.materials, MaterialsView::Declined) {
-                        return;
+        if step.download {
+            background::run(
+                &self.backend,
+                cx,
+                move |backend| ryn_view::library3d::actions::download_materials(backend, tier),
+                move |view, started, cx| match started {
+                    Ok(()) => view.poll_materials(tier, cx),
+                    Err(e) => {
+                        view.screen.materials_not_started(e.message);
+                        cx.notify();
                     }
-                    let step = view.screen.apply_materials(&read);
-                    if step.rebuild {
-                        ryn_scene3d::assets::use_folder(
-                            m::scene_folder(&read).map(std::path::PathBuf::from),
-                        );
-                    }
-                    view.materials_step(step, cx);
-                    cx.notify();
-                });
-            });
-            self._tasks.push(task);
+                },
+            )
+            .detach();
+        } else if step.poll {
+            self.poll_materials(tier, cx);
         }
         cx.notify();
+    }
+
+    fn poll_materials(&mut self, tier: Tier, cx: &mut Context<Self>) {
+        let backend = self.backend.clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(POLL).await;
+            let read = cx
+                .background_executor()
+                .spawn(
+                    async move { ryn_view::library3d::actions::materials(backend.as_ref(), tier) },
+                )
+                .await;
+            let Ok(read) = read else { return };
+            let _ = this.update(cx, |view, cx| {
+                if matches!(view.screen.materials, MaterialsView::Declined) {
+                    return;
+                }
+                let step = view.screen.apply_materials(&read);
+                if step.rebuild {
+                    ryn_scene3d::assets::use_folder(
+                        m::scene_folder(&read).map(std::path::PathBuf::from),
+                    );
+                }
+                view.materials_step(step, cx);
+                cx.notify();
+            });
+        });
+        self._tasks.push(task);
     }
 
     fn use_materials(&mut self, cx: &mut Context<Self>) {
@@ -185,3 +196,7 @@ impl Library3dView {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "materials_start_tests.rs"]
+mod start_tests;

@@ -131,6 +131,7 @@ settings-library3d-moving = 移動
 settings-library3d-materials = 素材
 settings-library3d-changes-apply-right-away = 変更はすぐに適用されます。
 settings-library3d-remove = 削除…
+settings-library3d-ask-first = 先に確認する
 settings-library3d-stop = 停止
 settings-library3d-automatic-chooses-space-from-number = 「自動」では、本の数に合わせてスペースを選びます。大きいスペースは選べますが、小さいスペースは選べません。どの本にも必ず置き場所があるためです。
 
@@ -233,6 +234,7 @@ settings-ereaders-restore-sync-first = 先に同期してから復元
 settings-ereaders-restore-now = 同期せずに復元
 settings-ereaders-restore-go = 復元
 settings-ereaders-restored = { $device }に{ $time }のバックアップを復元しました。復元で置き換えられた内容は{ $new }のバックアップにあります。復元を取り消すには、そのバックアップを復元してください。
+settings-ereaders-restored-missing-files = { $device }に{ $time }のバックアップを復元しました。
 settings-ereaders-restored-nothing = { $device }には{ $time }のバックアップのファイルがすでにありました。何も変更されていません。
 
 settings-devices-app-server = { -brand-name }サーバー
@@ -254,6 +256,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] サーバーはこのMacのライブラリを共有します。サーバーをオフにするか、デバイスをペアリングするには、上で「このMac」を選択してください。
    *[other] サーバーはこのコンピューターのライブラリを共有します。サーバーをオフにするか、デバイスをペアリングするには、上で「このコンピューター」を選択してください。
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] オン。現在、このMacだけがサーバーに接続できます。
+   *[other] オン。現在、このコンピューターだけがサーバーに接続できます。
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] オンですが、共有は一時停止中です：このMacは、共有を設定していないネットワークに接続しています。このネットワーク上のほかのデバイスからは接続できません。
+   *[other] オンですが、共有は一時停止中です：このコンピューターは、共有を設定していないネットワークに接続しています。このネットワーク上のほかのデバイスからは接続できません。
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] サーバーの設定を変更するか、サーバーをオフにするか、デバイスをペアリングするには、上で「このMac」を選択してください。
+   *[other] サーバーの設定を変更するか、サーバーをオフにするか、デバイスをペアリングするには、上で「このコンピューター」を選択してください。
 }
 settings-devices-listen-on = ネットワーク
 settings-devices-paired-devices = ペアリング済みのデバイス
@@ -327,6 +341,14 @@ settings-reader-apps-cancel = キャンセル
 settings-reader-apps-add-a-reader-app-2 = リーダーアプリを追加
 settings-reader-apps-app-makes-user-name-password = { -brand-name }は、1つのリーダーアプリ用にユーザー名とパスワードを作成します。ここでアプリを取り除くと、すぐに利用を停止できます。
 settings-reader-apps-catalogue-off-turn-share-reader = カタログはオフです。先に「リーダーアプリと共有」をオンにしてください。
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 共有は一時停止中です：このMacは、共有を設定していないネットワークに接続しています。アドレスを表示するには、「完了」をクリックしてから「このネットワークで共有」をクリックしてください。
+   *[other] 共有は一時停止中です：このコンピューターは、共有を設定していないネットワークに接続しています。アドレスを表示するには、「完了」をクリックしてから「このネットワークで共有」をクリックしてください。
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] このMacはネットワークに接続していません。アドレスを表示するには、ネットワークに接続してください。
+   *[other] このコンピューターはネットワークに接続していません。アドレスを表示するには、ネットワークに接続してください。
+}
 settings-reader-apps-user-name = ユーザー名
 settings-reader-apps-password = パスワード
 settings-reader-apps-shows-only-now-if-you = 表示されるのは今だけです。わからなくなった場合は、リーダーアプリを取り除いてから、もう一度追加してください。
@@ -407,6 +429,7 @@ settings-state-never-connected = 接続履歴なし
 settings-state-1-week-ago = 1週間前
 settings-state-just-now = たった今
 settings-state-no-code-is-open = 有効なコードはありません。
+settings-state-code-expired = このコードは有効期限が切れました。新しいコードを作成してください。
 settings-state-waiting-other-device = 相手のデバイスを待機中…
 settings-state-no-libraries-yet = ライブラリはまだありません
 settings-state-shelves-ratings-reviews-progress-dates = 本棚、評価、レビュー、読んだ日付
@@ -440,6 +463,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = 3Dライブラリの木材、しっくい、家具です。より大きいライブラリでは、追加分だけをダウンロードします。
 settings-state-not-downloaded-3d-library-asks = ダウンロードされていません。3Dライブラリを開いたときに、ダウンロードするかどうか確認します。
+settings-state-not-downloaded-3d-library-downloads = ダウンロードされていません。3Dライブラリを開いたときに、素材をダウンロードします。
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

@@ -135,6 +135,23 @@ fn server_with_request(backend: &mut Fake) {
     }];
 }
 
+struct Asked {
+    status: ryn_api::ServerStatus,
+    requests: Arc<std::sync::atomic::AtomicU32>,
+}
+
+impl ryn_api::PartialBackend for Asked {
+    fn connection(&self) -> ryn_api::ApiResult<Connection> {
+        Ok(Connection::this_mac("Sid’s iMac"))
+    }
+    fn server_status(&self) -> ryn_api::ApiResult<ryn_api::ServerStatus> {
+        Ok(ryn_api::ServerStatus {
+            requests: self.requests.load(std::sync::atomic::Ordering::SeqCst),
+            ..self.status.clone()
+        })
+    }
+}
+
 fn settings_over(
     cx: &mut TestAppContext,
     backend: Fake,
@@ -310,6 +327,60 @@ fn the_sheet_after_too_many_wrong_codes_strikes_the_code_and_makes_a_new_one() {
 }
 
 #[test]
+fn the_sheet_strikes_a_code_that_expired_and_makes_a_new_one() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    server_with_request(&mut backend);
+    let (view, vcx) = settings_over(&mut cx, backend);
+    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
+    settle(vcx);
+    bounds(vcx, "pairing-code");
+    view.update(vcx, |v, _| {
+        v.state.pairing.as_mut().unwrap().expires = ryn_api::Timestamp::now();
+    });
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    settle(vcx);
+    bounds(vcx, "pairing-code-closed");
+    bounds(vcx, "pairing-foot-closed");
+    let new_code = bounds(vcx, "pairing-new-code");
+    vcx.simulate_click(new_code.center(), Modifiers::none());
+    settle(vcx);
+    let expires = view.read_with(vcx, |v, _| v.state.pairing.as_ref().unwrap().expires);
+    assert!(expires > ryn_api::Timestamp::now());
+}
+
+#[test]
+fn the_tab_other_devices_has_its_dot_while_a_request_waits_and_another_tab_shows() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    server_with_request(&mut backend);
+    let waiting = backend.server.clone().unwrap();
+    let requests = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let backend = Arc::new(Asked {
+        status: waiting,
+        requests: requests.clone(),
+    });
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (view, vcx) = cx
+        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx));
+    vcx.simulate_resize(size(px(1280.), px(1080.)));
+    settle(vcx);
+    assert!(vcx.debug_bounds("settings-tab-waiting").is_none());
+    let mut after = |count| {
+        requests.store(count, std::sync::atomic::Ordering::SeqCst);
+        crate::settings_appearance::wait(vcx, 3_000);
+        let drawn = vcx.debug_bounds("settings-tab-waiting").is_some();
+        (drawn, view.read_with(vcx, |v, _| v.state.devices_waiting()))
+    };
+    assert_eq!(after(1), (true, true), "no dot while a request waits");
+    assert!(!after(0).1, "a dot without a request");
+}
+
+#[test]
 fn the_status_card_shows_the_pairing_number_of_a_request() {
     let mut cx = TestAppContext::single();
     let mut backend = Fake::new(vec![]);
@@ -450,4 +521,49 @@ fn the_open_menu_of_it_can_ends_near_the_foot_of_the_sheet() {
         f(menu.bottom()) - f(sheet.bottom()) <= 60.,
         "{menu:?} {sheet:?}"
     );
+}
+
+struct RefusesCodes {
+    codes: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl ryn_api::PartialBackend for RefusesCodes {
+    fn connection(&self) -> ryn_api::ApiResult<Connection> {
+        Ok(needs_pairing(LinkState::NeedsPairing, None))
+    }
+    fn pair_with_code(&self, code: &str) -> ryn_api::ApiResult<Connection> {
+        self.codes.lock().unwrap().push(code.to_owned());
+        Err(ryn_api::ApiError::other("The code is not right."))
+    }
+}
+
+#[test]
+fn return_after_the_sixth_digit_starts_no_second_pairing() {
+    let mut cx = TestAppContext::single();
+    let codes = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let backend = Arc::new(RefusesCodes {
+        codes: codes.clone(),
+    });
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (_view, vcx) = cx
+        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Devices, window, cx));
+    vcx.simulate_resize(size(px(780.), px(900.)));
+    settle(vcx);
+    // The test runs the call of the backend only after the last key of one `simulate_keystrokes`.
+    vcx.simulate_keystrokes("4 8 2 9 1 3 enter");
+    settle(vcx);
+    assert_eq!(*codes.lock().unwrap(), ["482913"]);
+    vcx.simulate_keystrokes("enter 4 8 enter");
+    settle(vcx);
+    assert_eq!(
+        *codes.lock().unwrap(),
+        ["482913"],
+        "a code without 6 digits"
+    );
+    vcx.simulate_keystrokes("2 9 1 4");
+    settle(vcx);
+    assert_eq!(*codes.lock().unwrap(), ["482913", "482914"]);
 }

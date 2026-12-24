@@ -130,6 +130,7 @@ pub struct Motion {
     pub renderer: bool,
     pub animation: bool,
     pub keys: bool,
+    pub stance: bool,
     pub camera: bool,
     pub run: bool,
 }
@@ -141,10 +142,11 @@ impl Motion {
             renderer,
             animation,
             keys,
+            stance,
             camera,
             run,
         } = *self;
-        opening || renderer || animation || keys || camera || run
+        opening || renderer || animation || keys || stance || camera || run
     }
 }
 
@@ -400,8 +402,14 @@ pub fn entered_with_card(tier: Tier, books: usize) -> String {
     )
 }
 
-pub fn card_closed() -> &'static str {
-    text!("library3d-card-closed")
+pub fn card_closed(next: Option<&Card>, book_out: bool) -> &'static str {
+    if next.is_some() {
+        text!("library3d-card-closed-next")
+    } else if book_out {
+        text!("library3d-card-closed-book")
+    } else {
+        text!("library3d-card-closed")
+    }
 }
 
 pub fn enter_description() -> &'static str {

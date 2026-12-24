@@ -1,8 +1,10 @@
 use crate::common;
 
 use common::*;
-use gpui::TestAppContext;
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
+use ryn_ui::LibraryWindow;
+use ryn_view::state::{Layout, Screen};
 
 fn books() -> Fake {
     let mut fake = Fake::new(vec![
@@ -172,6 +174,93 @@ fn an_away_device_shows_all_or_the_books_offline() {
         wash.size.height >= tile.size.height,
         "{wash:?} over {tile:?}"
     );
+}
+
+fn away_with_one_kept_book(
+    cx: &mut TestAppContext,
+    kept: u64,
+) -> (Entity<LibraryWindow>, &mut VisualTestContext) {
+    let (view, vcx) = open(cx, books(), Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.state.server.connection = Connection {
+            target: Target::AnotherMac {
+                address: "192.168.1.20:7313".into(),
+            },
+            state: LinkState::Unreachable,
+            level: Some(Level::Reading),
+            ..Connection::this_mac("Sid’s iMac")
+        };
+        v.state.library.offline = [BookId(kept)].into();
+        cx.notify();
+    });
+    (view, vcx)
+}
+
+#[test]
+fn the_list_of_an_away_device_marks_the_kept_books_and_dims_the_others() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = away_with_one_kept_book(&mut cx, 1);
+    update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
+
+    let kept = bounds(vcx, "list-title 1");
+    let away = bounds(vcx, "list-title 2");
+    let mark = bounds(vcx, "kept-mark 1");
+    assert!(kept.contains(&mark.center()), "{mark:?} in {kept:?}");
+    let wash = bounds(vcx, "away-wash");
+    assert!(
+        wash.top() <= away.top() && wash.bottom() >= away.bottom(),
+        "{wash:?} over {away:?}"
+    );
+    let row = bounds(vcx, "library-body");
+    assert!(
+        wash.left() <= away.left() && f(wash.size.width) >= f(row.size.width) - 2. * 28.,
+        "{wash:?} over the whole row"
+    );
+    assert!(
+        wash.top() >= kept.bottom() || wash.bottom() <= kept.top(),
+        "{wash:?} not over {kept:?}"
+    );
+    assert!(vcx.debug_bounds("kept-mark 2").is_none());
+}
+
+#[test]
+fn the_title_column_has_room_for_the_mark_of_a_kept_book() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = away_with_one_kept_book(&mut cx, 2);
+    vcx.simulate_resize(gpui::size(gpui::px(1040.), gpui::px(640.)));
+    update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
+    let title = bounds(vcx, "list-title 2");
+    let text = "The Remains of the Day".chars().count() as f32 * 0.6 * 13.;
+    assert!(f(title.size.width) >= text + 16., "{title:?} for {text} px");
+}
+
+#[test]
+fn a_search_result_that_is_not_available_offline_does_not_open() {
+    for key in ["enter", "shift-f10"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = away_with_one_kept_book(&mut cx, 2);
+        update(&view, vcx, |v, window, cx| {
+            v.focus_search(window, cx);
+            v.state.library.set_search("Klara");
+            v.state.library.extras.search_open = true;
+            cx.notify();
+        });
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.library.chosen_search_book()),
+            Some(BookId(1))
+        );
+        press(vcx, key);
+        settle(vcx);
+        let (screen, message) = view.read_with(vcx, |v, _| {
+            (v.state.screen, v.state.notices.message.clone())
+        });
+        assert_eq!(screen, Screen::Library, "{key}");
+        assert_eq!(
+            message.as_deref(),
+            Some("Klara and the Sun is not available offline. It opens when its library is back."),
+            "{key}"
+        );
+    }
 }
 
 #[test]

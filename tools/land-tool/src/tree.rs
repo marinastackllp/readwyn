@@ -6,6 +6,9 @@ use std::path::PathBuf;
 
 use crate::git::Git;
 
+/// Without `-f`, git refuses a path whose folder a person deleted: it keeps the registration.
+pub const ADD: [&str; 5] = ["worktree", "add", "-f", "-q", "--detach"];
+
 pub struct Tree {
     pub git: Git,
     _lock: File,
@@ -21,14 +24,7 @@ impl Tree {
         std::fs::create_dir_all(&land).map_err(|e| format!("{}: {e}", land.display()))?;
         let lock_path = land.join("landing.lock");
         let lock = File::create(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        if lock.try_lock().is_err() {
-            println!(
-                "waiting for the tree of the landings ({})",
-                lock_path.display()
-            );
-            lock.lock()
-                .map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        }
+        crate::signals::lock(&lock, &lock_path, "the tree of the landings")?;
         let path = land.join("landing");
         let tree = Git::at(&path);
         let ours = path.is_dir()
@@ -43,7 +39,7 @@ impl Tree {
                 ));
             }
             let text = path.to_string_lossy().into_owned();
-            git.run(&["worktree", "add", "-q", "--detach", &text, at])?;
+            git.run(&[&ADD[..], &[&text, at]].concat())?;
         }
         let tree = Tree {
             git: tree,

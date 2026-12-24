@@ -635,6 +635,12 @@ The changed file: `src/text_system/line_layout.rs`.
 
 To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_glyph_origin`.
 
+## The change: a line with a paragraph separator on Linux
+
+cosmic-text panics on a line of two paragraphs with different directions, for example a Hebrew text, U+2029, and a Latin text. `CosmicTextSystemState::layout_line` gives cosmic-text a space of the same byte length in place of each paragraph separator (`one_paragraph`).
+
+The changed file: `src/platform/linux/text_system.rs`, with the test `readwyn_a_line_with_paragraphs_in_two_directions_has_a_layout`.
+
 ## The change: an image too large for a texture on Linux
 
 GPUI 0.2.2 asks the graphics card for a texture as large as the image, and `blade-graphics` panics if the card refuses it. `BladeAtlas::get_or_insert_with` (`src/platform/blade/blade_atlas.rs`) now gives an error for an image with a side over 16,384 pixels, as the atlases of Metal and Direct3D do. No test of GPUI covers it: it needs a graphics card.

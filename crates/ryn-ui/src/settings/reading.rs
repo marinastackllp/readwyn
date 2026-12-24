@@ -1,6 +1,7 @@
 use ryn_api::{PageTheme, PageTurn};
 
 use ryn_view::reader::text::{size_number, stepped_size};
+use ryn_view::reader::turn::less_motion_fades;
 use ryn_view::settings::reading::{self as actions, DictionaryAction, TextSlider};
 
 use super::*;
@@ -193,7 +194,7 @@ impl SettingsWindow {
                                 )),
                         ),
                 )
-                .when(less_motion, |d| {
+                .when(less_motion_fades(less_motion, settings.page_turn), |d| {
                     d.child(
                         ui::sm(t)
                             .pl(px(turn_label + TURN_LABEL_GAP))

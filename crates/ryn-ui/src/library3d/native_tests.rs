@@ -56,3 +56,16 @@ fn the_first_movement_since_a_frame_wakes_the_view() {
     sink(gpui::point(0.0, 1.0));
     assert_eq!(wakes_in(&mut wakes), 1);
 }
+
+#[test]
+fn a_screen_without_the_rate_is_not_asked_for_it() {
+    let asked = std::cell::Cell::new(false);
+    let read = || {
+        asked.set(true);
+        120
+    };
+    assert_eq!(frames_per_second(false, read), None);
+    assert!(!asked.get(), "macOS 11 raises an exception");
+    assert_eq!(frames_per_second(true, read), Some(120.0));
+    assert_eq!(frames_per_second(true, || 0), None);
+}

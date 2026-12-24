@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -318,6 +319,27 @@ fn a_main_that_moves_during_the_checks_is_merged_and_checked_again() {
 }
 
 #[test]
+fn a_landing_moves_no_other_branch_that_the_checkout_switched_to() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let head = git(&f.work(), &["rev-parse", "HEAD"]);
+    f.move_main("src/new.txt", "new\n");
+    let gate = format!("git -C '{}' switch -q -c next", f.work().display());
+    let r = f.run(&f.work(), &[], &[env("RYN_LAND_GATE", gate)]);
+    assert!(r.passed(), "{r:?}");
+    let at = |branch: &str| git(&f.work(), &["rev-parse", branch]);
+    assert_eq!(at("next"), head);
+    assert_eq!(at("feature"), head);
+    assert!(!r.text.contains("is at the checked merge"), "{}", r.text);
+    let (_, rest) = r.text.split_once("run `git ").unwrap();
+    let (command, _) = rest.split_once('`').unwrap();
+    let words: Vec<&str> = command.split(' ').collect();
+    git(&f.work(), &words);
+    assert_eq!(at("feature"), at("origin/main^2"));
+    assert_eq!(at("next"), head);
+}
+
+#[test]
 fn a_main_that_never_stops_moving_ends_the_landing_with_a_message() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
@@ -338,6 +360,60 @@ fn a_main_that_never_stops_moving_ends_the_landing_with_a_message() {
             &["log", "-1", "--format=%s", "main"]
         ),
         "Other"
+    );
+}
+
+fn receive_pack(f: &Fixture, after: &str) {
+    let program = f.root().join("receive-pack");
+    ryn_test_rules::script::write(
+        &program,
+        &format!("#!/bin/sh\ngit-receive-pack \"$@\"\n{after}\nexit 1\n"),
+    );
+    git(
+        &f.work(),
+        &[
+            "config",
+            "remote.origin.receivepack",
+            program.to_str().unwrap(),
+        ],
+    );
+}
+
+#[test]
+fn a_push_that_moved_main_and_then_failed_is_a_landing() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    f.move_main("src/new.txt", "new\n");
+    receive_pack(&f, "");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    let landed = f.main();
+    assert!(r.text.contains(&format!("landed {landed}")), "{}", r.text);
+    assert_eq!(
+        git(&f.work(), &["rev-parse", "HEAD"]),
+        git(&f.work(), &["rev-parse", &format!("{landed}^2")])
+    );
+}
+
+#[test]
+fn a_failed_push_to_a_remote_that_is_gone_names_the_commit_that_main_may_hold() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let remote = f.root().join("remote.git");
+    let gone = f.root().join("gone.git");
+    receive_pack(
+        &f,
+        &format!("mv '{}' '{}'", remote.display(), gone.display()),
+    );
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(!r.passed(), "{r:?}");
+    let landed = git(&gone, &["rev-parse", "main"]);
+    assert!(
+        r.text.contains(&format!(
+            "origin/main may be at the landing commit {landed}"
+        )),
+        "{}",
+        r.text
     );
 }
 
@@ -1161,6 +1237,40 @@ fn check_macos_runs_the_macos_check_on_the_head_of_main() {
 }
 
 #[test]
+fn check_macos_checks_the_main_that_it_finds_after_the_wait_for_the_turn() {
+    let f = Fixture::new();
+    let turn = std::fs::File::create(f.root().join("turn.lock")).unwrap();
+    turn.try_lock().unwrap();
+    let checked = f.root().join("checked");
+    let mac = format!("git rev-parse HEAD > '{}'", checked.display());
+    let mut child = f
+        .land(
+            &f.work(),
+            &["check", "--macos"],
+            &[env("RYN_LAND_MACOS", mac)],
+        )
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("waiting for the turn") {
+        line.clear();
+        assert_ne!(output.read_line(&mut line).unwrap(), 0, "no wait");
+    }
+    f.move_main("src/new.txt", "new\n");
+    drop(turn);
+    let mut rest = String::new();
+    output.read_to_string(&mut rest).unwrap();
+    assert!(child.wait().unwrap().success(), "{rest}");
+    assert_eq!(
+        std::fs::read_to_string(&checked).unwrap().trim(),
+        f.main(),
+        "{rest}"
+    );
+}
+
+#[test]
 fn check_refuses_a_record_of_injected_checks() {
     let f = Fixture::new();
     commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
@@ -1517,6 +1627,11 @@ fn the_script_runs_the_tool_of_main_and_the_owner_can_choose_the_checkout() {
         assert!(bin.join(name).exists(), "{name}");
     }
     assert!(bin.join(format!("ryn-land-{main}")).exists());
+    std::fs::remove_dir_all(land.join("tool")).unwrap();
+    std::fs::remove_file(bin.join(format!("ryn-land-{main}"))).unwrap();
+    let r = script(&f, &[]);
+    assert!(r.passed(), "{r:?}");
+    assert!(r.text.contains(&tool), "{}", r.text);
 }
 
 fn closed_pool(f: &Fixture) -> (PathBuf, PathBuf) {
@@ -2286,4 +2401,229 @@ fn check_lists_the_landings_without_a_journey_and_refuses_a_record_without_it_af
         "{}",
         r.text
     );
+}
+
+#[test]
+fn a_landing_makes_its_tree_again_after_a_person_deleted_the_folder() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    std::fs::remove_dir_all(f.work().join(".git/land/landing")).unwrap();
+    commit(&f.work(), "src/lib.txt", "three\n", "Count to three");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    let remote = f.root().join("remote.git");
+    assert_eq!(git(&remote, &["show", "main:src/lib.txt"]), "three");
+}
+
+fn signalled_at(f: &Fixture, mut command: Command, line: &str, signal: i32) -> Result {
+    let output = f.root().join("signalled.log");
+    let file = std::fs::File::create(&output).unwrap();
+    let mut child = command
+        .stdout(file.try_clone().unwrap())
+        .stderr(file)
+        .spawn()
+        .unwrap();
+    let text = || std::fs::read_to_string(&output).unwrap();
+    let start = Instant::now();
+    while !text().contains(line) {
+        if start.elapsed() > Duration::from_secs(30) {
+            stop(&mut child);
+            panic!("no {line:?} in {}", text());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // SAFETY: kill(2) with the id of a child that was not waited for yet.
+    unsafe { libc::kill(child.id() as i32, signal) };
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return Result {
+                code: status.code(),
+                text: text(),
+            };
+        }
+        if start.elapsed() > Duration::from_secs(15) {
+            stop(&mut child);
+            panic!("signal {signal} did not end the command: {}", text());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_signal_in_the_queue_of_the_turn_ends_the_landing_and_its_place_in_the_queue() {
+    for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        let f = Fixture::new();
+        commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+        let before = f.main();
+        let log = f.root().join("dc-lease.log");
+        let queued = f.root().join("queued");
+        let program = f.root().join("dc-lease");
+        executable(
+            &program,
+            &format!(
+                "#!/bin/sh\necho \"$*\" >> '{}'\n[ \"$1\" = run ] || exit 0\n\
+                 echo $$ > '{}'\necho in the queue\nexec sleep 60\n",
+                log.display(),
+                queued.display()
+            ),
+        );
+        let mut command = f.land(&f.work(), &[], &[]);
+        command
+            .env_remove("RYN_LAND_TURN_FILE")
+            .env("RYN_LAND_DC_LEASE", &program);
+        let r = signalled_at(&f, command, "in the queue", signal);
+        assert_eq!(r.code, Some(1), "{r:?}");
+        assert!(r.text.contains("stopped by a signal"), "{r:?}");
+        let waiter: i32 = std::fs::read_to_string(&queued)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // SAFETY: signal 0 only asks if the process is there.
+        assert_eq!(unsafe { libc::kill(waiter, 0) }, -1, "the waiter runs on");
+        assert_eq!(
+            turn_calls(&log),
+            ["run readwyn-land", "release readwyn-land"]
+        );
+        assert_eq!(f.main(), before);
+    }
+}
+
+#[test]
+fn a_signal_ends_the_wait_for_a_lock_of_another_landing() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let before = f.main();
+    let land = f.work().join(".git/land");
+    std::fs::create_dir_all(&land).unwrap();
+    for (lock, line) in [
+        (f.root().join("turn.lock"), "waiting for the turn ("),
+        (land.join("landing.lock"), "waiting for the tree"),
+    ] {
+        let held = std::fs::File::create(&lock).unwrap();
+        held.try_lock().unwrap();
+        for args in [&[][..], &["check", "--macos"]] {
+            let command = f.land(&f.work(), args, &[]);
+            let r = signalled_at(&f, command, line, libc::SIGTERM);
+            assert_eq!(r.code, Some(1), "{args:?}: {r:?}");
+            assert!(r.text.contains("stopped by a signal"), "{args:?}: {r:?}");
+        }
+    }
+    assert_eq!(f.main(), before);
+}
+
+fn at_commit_tree(f: &Fixture, action: &str) -> String {
+    let path = std::env::var("PATH").unwrap();
+    let folder = f.root().join("git-first");
+    executable(
+        &folder.join("git"),
+        &format!(
+            "#!/bin/sh\nPATH='{path}'\nif [ \"$1\" = commit-tree ]; then\n{action}\nfi\n\
+             exec git \"$@\"\n"
+        ),
+    );
+    format!("{}:{path}", folder.display())
+}
+
+#[test]
+fn a_signal_after_the_checks_stops_the_landing_before_its_push() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let before = f.main();
+    let path = at_commit_tree(&f, "kill -TERM $PPID");
+    let r = f.run(&f.work(), &[], &[env("PATH", path)]);
+    assert_eq!(r.code, Some(1), "{r:?}");
+    assert!(r.text.contains("stopped by a signal"), "{r:?}");
+    assert_eq!(f.main(), before);
+}
+
+fn turn_that_ends(f: &Fixture, code: i32, status: &str) -> (PathBuf, PathBuf) {
+    let end = f.root().join("end");
+    let program = f.root().join("dc-lease");
+    executable(
+        &program,
+        &format!(
+            "#!/bin/sh\n[ \"$1\" = status ] && {{ echo '{status}'; exit 0; }}\n\
+             [ \"$1\" = run ] || exit 0\n\
+             echo 'ryn-land: turn'\n\
+             while [ ! -e '{end}' ]; do sleep 0.1; done\n\
+             touch '{end}ed'\nexit {code}\n",
+            end = end.display()
+        ),
+    );
+    (program, end)
+}
+
+const CLOSED_TURN: &str = "  closed since 2026-12-19 08:00:00 UTC (1 min) by user@machine: a test";
+
+#[test]
+fn a_turn_that_ends_during_the_checks_stops_them_and_the_landing() {
+    for (code, status, why) in [
+        (
+            69,
+            CLOSED_TURN,
+            "the owner closed the pool readwyn-land: no landing now; do not retry",
+        ),
+        (1, "", "the lease of the turn ended"),
+    ] {
+        let f = Fixture::new();
+        commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+        let before = f.main();
+        let (program, end) = turn_that_ends(&f, code, status);
+        let check = format!("touch '{}'; sleep 30", end.display());
+        for (args, variable) in [
+            (&[][..], "RYN_LAND_GATE"),
+            (&["check", "--macos"], "RYN_LAND_MACOS"),
+        ] {
+            let _ = std::fs::remove_file(&end);
+            let mut command = f.land(&f.work(), args, &[env(variable, check.clone())]);
+            command
+                .env_remove("RYN_LAND_TURN_FILE")
+                .env("RYN_LAND_DC_LEASE", &program);
+            let start = Instant::now();
+            let out = command.output().unwrap();
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(out.status.code(), Some(1), "{text}");
+            assert!(text.contains(why), "{text}");
+            assert!(
+                start.elapsed() < Duration::from_secs(25),
+                "the check ran on: {text}"
+            );
+        }
+        assert_eq!(f.main(), before);
+    }
+}
+
+#[test]
+fn a_turn_that_ends_after_the_checks_stops_the_landing_before_its_push() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let before = f.main();
+    let (program, end) = turn_that_ends(&f, 69, CLOSED_TURN);
+    let path = at_commit_tree(
+        &f,
+        &format!(
+            "touch '{end}'; until [ -e '{end}ed' ]; do sleep 0.1; done; sleep 1",
+            end = end.display()
+        ),
+    );
+    let mut command = f.land(&f.work(), &[], &[env("PATH", path)]);
+    command
+        .env_remove("RYN_LAND_TURN_FILE")
+        .env("RYN_LAND_DC_LEASE", &program);
+    let out = command.output().unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("the owner closed the pool readwyn-land"),
+        "{text}"
+    );
+    assert_eq!(f.main(), before);
 }

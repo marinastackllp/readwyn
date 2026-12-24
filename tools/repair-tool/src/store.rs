@@ -674,6 +674,15 @@ impl Repo for Git<'_> {
     }
 }
 
+pub fn holds_landing(repo: &Path, landing: &str, main: &str) -> bool {
+    let holds = || Git(repo).holds(main, landing);
+    // Another clone can land the repair during the run. Without a fetch, nothing shows that it did
+    // not land.
+    holds()
+        || (main == MAIN
+            && (crate::detect::git(repo, &["fetch", "-q", "origin", "main"]).is_err() || holds()))
+}
+
 /// A date does not show if the last find held the fix: a fix that a fast-forward landed keeps its
 /// old date.
 fn fix_of(finding: &Finding, commit: &str, repo: &dyn Repo) -> Result<String, String> {

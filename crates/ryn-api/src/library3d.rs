@@ -400,6 +400,8 @@ pub struct Library3dMaterials {
     pub kept: u64,
     pub download: crate::DictionaryState,
     pub accepted: bool,
+    #[serde(default)]
+    pub stopped: bool,
 }
 
 impl Default for Library3dMaterials {
@@ -410,6 +412,7 @@ impl Default for Library3dMaterials {
             kept: 0,
             download: crate::DictionaryState::NotDownloaded,
             accepted: false,
+            stopped: false,
         }
     }
 }

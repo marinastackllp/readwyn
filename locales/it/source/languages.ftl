@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name } is in { $language }, and this Mac has no other font for it. { -brand-name } starts in English next time.
    *[other] { -brand-name } is in { $language }, and this computer has no other font for it. { -brand-name } starts in English next time.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name } is in { $language }, and this Mac has no other font for it. { -brand-name } starts in { $next } next time.
+   *[other] { -brand-name } is in { $language }, and this computer has no other font for it. { -brand-name } starts in { $next } next time.
+}
 languages-font-ready-spoken = The { $script } font is downloaded.
 languages-font-progress-spoken = { $script } font, { $percent } percent
 
@@ -52,3 +56,4 @@ languages-reader-offer = This book is in { $script }. Download the { $script } f
 languages-reader-download = Download
 languages-reader-not-now = Not now
 languages-reader-downloading = Downloading the { $script } font · { $progress }
+languages-reader-retry = Retry

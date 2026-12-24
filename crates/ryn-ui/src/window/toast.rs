@@ -402,7 +402,12 @@ impl LibraryWindow {
         if !std::mem::take(&mut self.desk.focus_offer) || !self.state.eject_offered() {
             return;
         }
-        self.desk.offer_back = window.focused(cx);
+        // The button "Send" of a book goes when the book is on the device.
+        self.desk.offer_back = if self.focus.books.contains_focused(window, cx) {
+            Some(self.focus.books.clone())
+        } else {
+            window.focused(cx)
+        };
         cx.defer_in(window, |this, window, _| {
             if this.state.eject_offered() {
                 window.focus(&this.focus.toast_eject);

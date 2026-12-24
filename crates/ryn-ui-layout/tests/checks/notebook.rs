@@ -1221,3 +1221,41 @@ fn a_book_whose_last_highlight_goes_in_the_reader_leaves_the_book_list() {
     assert_eq!(book_lines(&view, vcx), ["1 highlight"]);
     assert!(vcx.debug_bounds("highlight 0").is_some());
 }
+
+#[test]
+fn my_words_follow_a_dictionary_that_gets_ready_while_they_show() {
+    let mut cx = TestAppContext::single();
+    let wordnet = |state| DictionaryInfo {
+        name: "Open English WordNet".into(),
+        state,
+        downloadable: true,
+        download_size: Some(11_400_000),
+        disk_size: Some(900_000_000),
+        kept: 0,
+        installed_at: None,
+        language: Some("English".into()),
+        attribution: None,
+    };
+    let mut fake = two_saved_words();
+    fake.dictionaries = vec![wordnet(DictionaryState::NotDownloaded)];
+    let next = fake.next_dictionaries.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    settle(vcx);
+    assert!(shows_words(vcx, "No dictionary is ready"));
+
+    *next.lock().unwrap() = Some(vec![wordnet(DictionaryState::Ready)]);
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    settle(vcx);
+    assert!(!shows_words(vcx, "No dictionary is ready"));
+
+    *next.lock().unwrap() = Some(vec![wordnet(DictionaryState::NotDownloaded)]);
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    settle(vcx);
+    assert!(shows_words(vcx, "No dictionary is ready"));
+}

@@ -131,6 +131,7 @@ settings-library3d-moving = Bewegen
 settings-library3d-materials = Materialen
 settings-library3d-changes-apply-right-away = Wijzigingen gelden meteen.
 settings-library3d-remove = Haal weg…
+settings-library3d-ask-first = Eerst vragen
 settings-library3d-stop = Stop
 settings-library3d-automatic-chooses-space-from-number = ‘Automatisch’ kiest de grootte op basis van het aantal boeken. Je kunt een grotere kiezen, geen kleinere: elk boek heeft altijd zijn plek.
 
@@ -234,6 +235,7 @@ settings-ereaders-restore-sync-first = Synchroniseer eerst, zet dan terug
 settings-ereaders-restore-now = Zet terug zonder te synchroniseren
 settings-ereaders-restore-go = Zet terug
 settings-ereaders-restored = De reservekopie van { $time } is teruggezet op { $device }. De reservekopie van { $new } bevat wat het terugzetten verving: zet die terug om het terugzetten ongedaan te maken.
+settings-ereaders-restored-missing-files = De reservekopie van { $time } is teruggezet op { $device }.
 settings-ereaders-restored-nothing = { $device } had de bestanden van de reservekopie van { $time } al. Er is niets veranderd.
 
 settings-devices-app-server = { -brand-name }-server
@@ -255,6 +257,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] De server deelt de bibliotheken van deze Mac. Kies hierboven ‘Deze Mac’ om de server uit te schakelen of apparaten te koppelen.
    *[other] De server deelt de bibliotheken van deze computer. Kies hierboven ‘Deze computer’ om de server uit te schakelen of apparaten te koppelen.
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] Aan. Alleen deze Mac kan de server nu bereiken.
+   *[other] Aan. Alleen deze computer kan de server nu bereiken.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] Aan, maar delen is gepauzeerd: deze Mac zit op een netwerk waarop je niet hebt gedeeld. Andere apparaten op dit netwerk kunnen de Mac niet bereiken.
+   *[other] Aan, maar delen is gepauzeerd: deze computer zit op een netwerk waarop je niet hebt gedeeld. Andere apparaten op dit netwerk kunnen de computer niet bereiken.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Kies hierboven ‘Deze Mac’ om de instellingen van de server te wijzigen, de server uit te schakelen of apparaten te koppelen.
+   *[other] Kies hierboven ‘Deze computer’ om de instellingen van de server te wijzigen, de server uit te schakelen of apparaten te koppelen.
 }
 settings-devices-listen-on = Netwerk
 settings-devices-paired-devices = Gekoppelde apparaten
@@ -328,6 +342,14 @@ settings-reader-apps-cancel = Annuleer
 settings-reader-apps-add-a-reader-app-2 = Voeg leesapp toe
 settings-reader-apps-app-makes-user-name-password = { -brand-name } maakt een gebruikersnaam en een wachtwoord voor één leesapp. Haal de app hier weg om hem meteen te stoppen.
 settings-reader-apps-catalogue-off-turn-share-reader = De catalogus is uit. Schakel eerst ‘Deel met leesapps’ in.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Delen is gepauzeerd: deze Mac zit op een netwerk waarop je niet hebt gedeeld. Klik voor het adres op ‘Gereed’ en dan op ‘Deel op dit netwerk’.
+   *[other] Delen is gepauzeerd: deze computer zit op een netwerk waarop je niet hebt gedeeld. Klik voor het adres op ‘Gereed’ en dan op ‘Deel op dit netwerk’.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] Deze Mac is niet met een netwerk verbonden. Verbind de Mac met een netwerk om het adres te krijgen.
+   *[other] Deze computer is niet met een netwerk verbonden. Verbind de computer met een netwerk om het adres te krijgen.
+}
 settings-reader-apps-user-name = Gebruikersnaam
 settings-reader-apps-password = Wachtwoord
 settings-reader-apps-shows-only-now-if-you = Alleen nu zichtbaar. Als je het wachtwoord kwijtraakt, haal dan de leesapp weg en voeg hem opnieuw toe.
@@ -408,6 +430,7 @@ settings-state-never-connected = Nooit verbonden
 settings-state-1-week-ago = 1 week geleden
 settings-state-just-now = Zojuist
 settings-state-no-code-is-open = Er is geen code actief.
+settings-state-code-expired = Deze code is verlopen. Maak een nieuwe code aan.
 settings-state-waiting-other-device = Wachten op het andere apparaat…
 settings-state-no-libraries-yet = Nog geen bibliotheken
 settings-state-shelves-ratings-reviews-progress-dates = planken, beoordelingen, recensies en leesdatums
@@ -441,6 +464,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = Het hout, het pleisterwerk en de meubels van je 3D-bibliotheken. Een grotere bibliotheek downloadt alleen wat erbij komt.
 settings-state-not-downloaded-3d-library-asks = Niet gedownload. De 3D-bibliotheek vraagt erom als je hem opent.
+settings-state-not-downloaded-3d-library-downloads = Niet gedownload. De 3D-bibliotheek downloadt de materialen als je hem opent.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

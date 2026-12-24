@@ -131,6 +131,7 @@ settings-library3d-moving = நகர்தல்
 settings-library3d-materials = மெட்டீரியல்கள்
 settings-library3d-changes-apply-right-away = மாற்றங்கள் உடனே செயல்படும்.
 settings-library3d-remove = அகற்று…
+settings-library3d-ask-first = முதலில் கேள்
 settings-library3d-stop = நிறுத்து
 settings-library3d-automatic-chooses-space-from-number = தானியங்கு என்ற தேர்வு புத்தகங்களின் எண்ணிக்கையைக் கொண்டு இடத்தைத் தேர்வுசெய்கிறது. நீங்கள் பெரிய இடத்தைத் தேர்வுசெய்யலாம், சிறியதை அல்ல: ஒவ்வொரு புத்தகத்துக்கும் எப்போதும் அதற்கான இடம் உண்டு.
 
@@ -234,6 +235,7 @@ settings-ereaders-restore-sync-first = முதலில் ஒத்திச�
 settings-ereaders-restore-now = ஒத்திசைக்காமல் மீட்டமை
 settings-ereaders-restore-go = மீட்டமை
 settings-ereaders-restored = { $device }-இல் { $time } காப்புப்பிரதி மீட்டமைக்கப்பட்டது. மீட்டமைப்பு மாற்றியவற்றை { $new } காப்புப்பிரதி வைத்திருக்கிறது: மீட்டமைப்பைச் செயல்தவிர்க்க அதை மீட்டமைக்கவும்.
+settings-ereaders-restored-missing-files = { $device }-இல் { $time } காப்புப்பிரதி மீட்டமைக்கப்பட்டது.
 settings-ereaders-restored-nothing = { $device }-இல் { $time } காப்புப்பிரதியின் கோப்புகள் ஏற்கெனவே இருந்தன. எதுவும் மாறவில்லை.
 
 settings-devices-app-server = { -brand-name } சர்வர்
@@ -255,6 +257,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] சர்வர் இந்த Mac-இன் நூலகங்களைப் பகிர்கிறது. இதை முடக்கவும் சாதனங்களை ஜோடிசேர்க்கவும், மேலே இந்த Mac என்பதைத் தேர்வுசெய்யவும்.
    *[other] சர்வர் இந்தக் கணினியின் நூலகங்களைப் பகிர்கிறது. இதை முடக்கவும் சாதனங்களை ஜோடிசேர்க்கவும், மேலே இந்தக் கணினி என்பதைத் தேர்வுசெய்யவும்.
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] ஆன். இப்போது இந்த Mac மட்டுமே சர்வரைத் தொடர்புகொள்ள முடியும்.
+   *[other] ஆன். இப்போது இந்தக் கணினி மட்டுமே சர்வரைத் தொடர்புகொள்ள முடியும்.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] ஆன், ஆனால் பகிர்தல் இடைநிறுத்தப்பட்டுள்ளது: நீங்கள் பகிராத ஒரு நெட்வொர்க்கில் இந்த Mac உள்ளது. இந்த நெட்வொர்க்கில் உள்ள பிற சாதனங்களால் அதைத் தொடர்புகொள்ள முடியாது.
+   *[other] ஆன், ஆனால் பகிர்தல் இடைநிறுத்தப்பட்டுள்ளது: நீங்கள் பகிராத ஒரு நெட்வொர்க்கில் இந்தக் கணினி உள்ளது. இந்த நெட்வொர்க்கில் உள்ள பிற சாதனங்களால் அதைத் தொடர்புகொள்ள முடியாது.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] சர்வரின் அமைப்புகளை மாற்றவும், அதை முடக்கவும், சாதனங்களை ஜோடிசேர்க்கவும், மேலே இந்த Mac என்பதைத் தேர்வுசெய்யவும்.
+   *[other] சர்வரின் அமைப்புகளை மாற்றவும், அதை முடக்கவும், சாதனங்களை ஜோடிசேர்க்கவும், மேலே இந்தக் கணினி என்பதைத் தேர்வுசெய்யவும்.
 }
 settings-devices-listen-on = நெட்வொர்க்
 settings-devices-paired-devices = ஜோடிசேர்க்கப்பட்ட சாதனங்கள்
@@ -328,6 +342,14 @@ settings-reader-apps-cancel = ரத்துசெய்
 settings-reader-apps-add-a-reader-app-2 = ரீடர் ஆப்பைச் சேர்
 settings-reader-apps-app-makes-user-name-password = { -brand-name } ஒரு ரீடர் ஆப்புக்கு ஒரு பயனர்பெயரையும் ஒரு கடவுச்சொல்லையும் உருவாக்குகிறது. அதை உடனே நிறுத்த, ஆப்பை இங்கே அகற்றவும்.
 settings-reader-apps-catalogue-off-turn-share-reader = நூற்பட்டியல் ஆஃப் நிலையில் உள்ளது. முதலில் ரீடர் ஆப்ஸுடன் பகிர் என்பதை இயக்கவும்.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] பகிர்தல் இடைநிறுத்தப்பட்டுள்ளது: நீங்கள் பகிராத ஒரு நெட்வொர்க்கில் இந்த Mac உள்ளது. முகவரியைப் பெற, “முடிந்தது” என்பதைக் கிளிக் செய்து, பின்னர் “இந்த நெட்வொர்க்கில் பகிர்” என்பதைக் கிளிக் செய்யவும்.
+   *[other] பகிர்தல் இடைநிறுத்தப்பட்டுள்ளது: நீங்கள் பகிராத ஒரு நெட்வொர்க்கில் இந்தக் கணினி உள்ளது. முகவரியைப் பெற, “முடிந்தது” என்பதைக் கிளிக் செய்து, பின்னர் “இந்த நெட்வொர்க்கில் பகிர்” என்பதைக் கிளிக் செய்யவும்.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] இந்த Mac எந்த நெட்வொர்க்குடனும் இணைக்கப்படவில்லை. முகவரியைப் பெற, அதை ஒரு நெட்வொர்க்குடன் இணைக்கவும்.
+   *[other] இந்தக் கணினி எந்த நெட்வொர்க்குடனும் இணைக்கப்படவில்லை. முகவரியைப் பெற, அதை ஒரு நெட்வொர்க்குடன் இணைக்கவும்.
+}
 settings-reader-apps-user-name = பயனர்பெயர்
 settings-reader-apps-password = கடவுச்சொல்
 settings-reader-apps-shows-only-now-if-you = இப்போது மட்டுமே காட்டப்படும். இதை இழந்தால், ரீடர் ஆப்பை அகற்றி மீண்டும் சேர்க்கவும்.
@@ -408,6 +430,7 @@ settings-state-never-connected = ஒருபோதும் இணைக்க�
 settings-state-1-week-ago = 1 வாரத்துக்கு முன்பு
 settings-state-just-now = இப்போதுதான்
 settings-state-no-code-is-open = எந்தக் குறியீடும் திறந்திருக்கவில்லை.
+settings-state-code-expired = இந்தக் குறியீடு காலாவதியாகிவிட்டது. புதிய குறியீட்டை உருவாக்கவும்.
 settings-state-waiting-other-device = மற்ற சாதனத்துக்காகக் காத்திருக்கிறது…
 settings-state-no-libraries-yet = இன்னும் நூலகங்கள் இல்லை
 settings-state-shelves-ratings-reviews-progress-dates = அலமாரிகள், மதிப்பீடுகள், மதிப்புரைகள் மற்றும் படித்த தேதிகள்
@@ -441,6 +464,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = உங்கள் 3D நூலகங்களின் மரம், சுவர்ப் பூச்சு, அறைகலன்கள். இன்னும் பெரிய நூலகம் தான் கூடுதலாகச் சேர்ப்பதை மட்டுமே பதிவிறக்கும்.
 settings-state-not-downloaded-3d-library-asks = பதிவிறக்கப்படவில்லை. நீங்கள் 3D நூலகத்தைத் திறக்கும்போது அது அனுமதி கோரும்.
+settings-state-not-downloaded-3d-library-downloads = பதிவிறக்கப்படவில்லை. நீங்கள் 3D நூலகத்தைத் திறக்கும்போது அது மெட்டீரியல்களைப் பதிவிறக்கும்.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

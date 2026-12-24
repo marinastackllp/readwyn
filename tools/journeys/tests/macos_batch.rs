@@ -396,3 +396,85 @@ fn a_macos_build_that_fails_is_a_fail_with_the_error_and_a_lost_vm_is_not_run() 
         "{text}"
     );
 }
+
+fn run_part_in_a_stand_in_vm(dir: &Path, outcome: &str) -> Command {
+    let run = dir.join("run");
+    std::fs::create_dir_all(&run).unwrap();
+    std::fs::write(run.join("stamp.txt"), "the stamp").unwrap();
+    std::fs::write(dir.join("jobs"), "com.readwyn.journeys.navigate-K-1\n").unwrap();
+    ryn_test_rules::script::write(&dir.join("sudo"), "#!/bin/sh\nexec \"$@\"\n");
+    ryn_test_rules::script::write(
+        &dir.join("launchctl"),
+        &format!(
+            "#!/bin/sh\n\
+             jobs='{jobs}'\n\
+             case \"$1\" in\n\
+             print) sed 's/^/  71  -  /' \"$jobs\" ;;\n\
+             bootout) grep -vxF \"${{2##*/}}\" \"$jobs\" > \"$jobs.new\"; mv \"$jobs.new\" \"$jobs\" ;;\n\
+             esac\n",
+            jobs = dir.join("jobs").display()
+        ),
+    );
+    ryn_test_rules::script::write(
+        &dir.join("orchard"),
+        &format!(
+            "#!/bin/sh\n\
+             cd '{dir}' || exit 1\n\
+             case \"$4\" in\n\
+             *shasum*) echo 'the stamp' ;;\n\
+             *'launchctl bootstrap'*) cp jobs jobs-at-the-start\n\
+             \x20   printf 'com.readwyn.journeys.first-books-%s\\n' 1 10 >> jobs; touch started ;;\n\
+             *'launchctl bootout'*) exec sh -c \"$4\" ;;\n\
+             *outcome.txt*) printf '{outcome}' ;;\n\
+             *'tar '*) exit 1 ;;\n\
+             esac\n",
+            dir = dir.display()
+        ),
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ryn-journeys"));
+    command
+        .args(["run", "macos", "first-books", "--inside"])
+        .arg(&run)
+        .args(["--part", "1:first-books"])
+        .env("READWYN_VM", "vm-1")
+        .env(
+            "PATH",
+            format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()),
+        )
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    command
+}
+
+#[test]
+fn a_hold_ends_the_guest_of_a_stopped_run_before_it_starts_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let status = run_part_in_a_stand_in_vm(dir.path(), "PASS first-books in 1.0 s")
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+    let at_the_start = std::fs::read_to_string(dir.path().join("jobs-at-the-start")).unwrap();
+    assert_eq!(at_the_start, "");
+}
+
+#[test]
+fn a_signal_during_a_run_ends_the_guest_in_the_vm_before_the_end_of_the_hold() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut command = run_part_in_a_stand_in_vm(dir.path(), "");
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut run = command.spawn().unwrap();
+    let start = Instant::now();
+    while !dir.path().join("started").exists() {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // The rounds of a stop of `tools/repair`.
+    let group = format!("-{}", run.id());
+    while run.try_wait().unwrap().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let jobs = std::fs::read_to_string(dir.path().join("jobs")).unwrap();
+    assert_eq!(jobs, "com.readwyn.journeys.first-books-10\n");
+}

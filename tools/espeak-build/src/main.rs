@@ -10,42 +10,7 @@ use espeak_build::Target;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // Absolute: the data step runs the program from another folder.
-    let tools = |at: usize| {
-        let path = args
-            .get(at)
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(".tools"));
-        std::path::absolute(&path).unwrap_or(path)
-    };
-    let result = match args.first().map(String::as_str) {
-        Some("linux") => match args.get(1).map(String::as_str) {
-            Some(arch @ ("x86_64" | "aarch64")) => {
-                let arch: &'static str = if arch == "x86_64" {
-                    "x86_64"
-                } else {
-                    "aarch64"
-                };
-                program(&tools(2), Target::Linux(arch))
-            }
-            _ => Err("usage: espeak-build linux x86_64|aarch64 [TOOLS]".to_owned()),
-        },
-        Some("windows") => program(&tools(1), Target::Windows).and_then(|program| {
-            let base = tools(1).join("espeak");
-            let root = espeak_build::unpack(
-                &base.join("download").join(archive_name()),
-                &base.join("src"),
-            )?;
-            espeak_build::licence(&root, &base.join("out"))?;
-            Ok(program)
-        }),
-        Some("container") => {
-            program(&tools(1), Target::Container).and_then(|program| with_data(&tools(1), program))
-        }
-        Some("site") => site(&tools(1)).and_then(|_| pronunciation()),
-        _ => program(&tools(0), Target::Mac).and_then(|program| with_data(&tools(0), program)),
-    };
-    match result {
+    match output(&args, program) {
         Ok(path) => {
             println!("{}", path.display());
             ExitCode::SUCCESS
@@ -57,18 +22,68 @@ fn main() -> ExitCode {
     }
 }
 
+fn output(
+    args: &[String],
+    program: impl Fn(&Path, Target) -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    // Absolute: the data step runs the program from another folder.
+    let tools = |at: usize| {
+        let path = args
+            .get(at)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(".tools"));
+        std::path::absolute(&path).unwrap_or(path)
+    };
+    match args.first().map(String::as_str) {
+        Some("linux") => match args.get(1).map(String::as_str) {
+            Some(arch @ ("x86_64" | "aarch64")) => {
+                let arch: &'static str = if arch == "x86_64" {
+                    "x86_64"
+                } else {
+                    "aarch64"
+                };
+                program(&tools(2), Target::Linux(arch))
+                    .and_then(|program| with_licence(&tools(2), program))
+            }
+            _ => Err("usage: espeak-build linux x86_64|aarch64 [TOOLS]".to_owned()),
+        },
+        Some("windows") => {
+            program(&tools(1), Target::Windows).and_then(|program| with_licence(&tools(1), program))
+        }
+        Some("container") => program_and_data(&tools(1), Target::Container, program),
+        Some("site") => site(&tools(1)).and_then(|_| pronunciation()),
+        _ => program_and_data(&tools(0), Target::Mac, program),
+    }
+}
+
 fn archive_name() -> String {
     format!("espeak-ng-{}.tar.gz", espeak_build::VERSION)
 }
 
-fn with_data(tools: &Path, program: PathBuf) -> Result<PathBuf, String> {
+fn unpacked(tools: &Path) -> Result<PathBuf, String> {
     let base = tools.join("espeak");
-    let root = espeak_build::unpack(
+    espeak_build::unpack(
         &base.join("download").join(archive_name()),
         &base.join("src"),
-    )?;
-    espeak_build::data(&root, &program, &base.join("out"))?;
+    )
+}
+
+fn with_licence(tools: &Path, program: PathBuf) -> Result<PathBuf, String> {
+    espeak_build::licence(&unpacked(tools)?, &tools.join("espeak/out"))?;
     Ok(program)
+}
+
+fn program_and_data(
+    tools: &Path,
+    target: Target,
+    program: impl Fn(&Path, Target) -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    let out = tools.join("espeak/out");
+    espeak_build::unless_built(&out, target, || {
+        let program = program(tools, target)?;
+        espeak_build::data(&unpacked(tools)?, &program, &out)?;
+        Ok(program)
+    })
 }
 
 fn program(tools: &Path, target: Target) -> Result<PathBuf, String> {
@@ -101,7 +116,7 @@ fn pronunciation() -> Result<PathBuf, String> {
     let plus = p::registry_crate("piper-plus-g2p", PLUS_VERSION)?;
     let sources = p::sources(Path::new("vendor/misaki-rs"), &plus);
     let entries = p::publish(&sources, Path::new("site/static"))?;
-    p::publish(
+    p::publish_notices(
         &p::notices(Path::new("vendor/misaki-rs")),
         Path::new("site/static"),
     )?;
@@ -127,3 +142,7 @@ fn rustfmt(file: &Path) -> Result<(), String> {
         Err(format!("rustfmt: {status}"))
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

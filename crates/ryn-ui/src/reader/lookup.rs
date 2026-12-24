@@ -711,7 +711,7 @@ impl ReaderView {
                 self.tasks.offer_poll = None;
                 self.look_up_again(cx);
             }
-            OfferProgress::Busy => self.poll_offer(cx),
+            OfferProgress::Waits => self.poll_offer(cx),
         }
     }
 

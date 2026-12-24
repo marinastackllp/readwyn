@@ -119,7 +119,10 @@ impl LibraryWindow {
         }
         let close = close.lock().take();
         match close {
-            Some(close) => self.refresh_after_close(close, closed.notebook_books, cx),
+            Some(close) => {
+                self.book.close_runs = true;
+                self.refresh_after_close(close, closed.notebook_books, cx);
+            }
             None => {
                 self.refresh(cx);
                 if closed.notebook_books {

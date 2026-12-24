@@ -312,8 +312,28 @@ pub fn onnxruntime_release(arch: &str) -> Option<(String, &'static str)> {
     ))
 }
 
+/// The SHA-256 of the unpacked release. It is written last: a folder without it is not whole.
+const ONNXRUNTIME_STAMP: &str = "release.sha256";
+
+pub fn renew_onnxruntime(
+    arch: &str,
+    target: &Path,
+    get: impl FnOnce(&str) -> Result<Vec<u8>>,
+) -> Result<()> {
+    let (url, sha256) =
+        onnxruntime_release(arch).ok_or_else(|| format!("no ONNX Runtime for {arch}"))?;
+    let stamp = target.join("onnxruntime").join(ONNXRUNTIME_STAMP);
+    if std::fs::read_to_string(stamp).is_ok_and(|have| have == sha256) {
+        return Ok(());
+    }
+    let bytes = get(&url)?;
+    check_sha256(&url, &bytes, sha256)?;
+    onnxruntime_files(&bytes, target)
+}
+
 pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
     let folder = target.join("onnxruntime");
+    remove(&folder)?;
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(tgz));
     let mut library = false;
@@ -346,13 +366,14 @@ pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
         let file = folder.join(out);
         std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
     }
-    if library {
-        Ok(())
-    } else {
-        Err(format!(
+    if !library {
+        return Err(format!(
             "onnxruntime: no libonnxruntime.so.{ONNXRUNTIME_VERSION} in the release"
-        ))
+        ));
     }
+    let stamp = folder.join(ONNXRUNTIME_STAMP);
+    std::fs::write(&stamp, ryn_hash::sha256_hex(tgz))
+        .map_err(|e| format!("{}: {e}", stamp.display()))
 }
 
 /// One client for each download: a mirror closes an idle connection after 1 s to 5 s, about as long

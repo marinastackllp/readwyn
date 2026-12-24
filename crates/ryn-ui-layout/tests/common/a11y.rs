@@ -76,6 +76,15 @@ pub fn dialog_of_sheet(nodes: &HashMap<NodeId, Node>) -> (NodeId, Node) {
         .expect("the sheet is a dialog")
 }
 
+pub fn shows_words(vcx: &mut VisualTestContext, words: &str) -> bool {
+    tree(vcx).values().any(|n| {
+        [n.label(), n.value(), n.description()]
+            .into_iter()
+            .flatten()
+            .any(|text| text.contains(words))
+    })
+}
+
 pub fn drawn(vcx: &mut VisualTestContext, text: String) -> bool {
     vcx.debug_bounds(leak(text)).is_some()
 }

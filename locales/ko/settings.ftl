@@ -131,6 +131,7 @@ settings-library3d-moving = 이동
 settings-library3d-materials = 재질
 settings-library3d-changes-apply-right-away = 변경 사항이 즉시 적용됩니다.
 settings-library3d-remove = 제거…
+settings-library3d-ask-first = 먼저 묻기
 settings-library3d-stop = 중단
 settings-library3d-automatic-chooses-space-from-number = 자동을 선택하면 책 수에 따라 공간이 정해집니다. 더 큰 공간은 선택할 수 있지만 더 작은 공간은 선택할 수 없습니다: 모든 책에는 항상 자리가 있습니다.
 
@@ -233,6 +234,7 @@ settings-ereaders-restore-sync-first = 먼저 동기화한 후 복원
 settings-ereaders-restore-now = 동기화하지 않고 복원
 settings-ereaders-restore-go = 복원
 settings-ereaders-restored = { $device }에 { $time } 백업을 복원했습니다. 복원으로 대체된 내용은 { $new } 백업에 있습니다. 복원을 되돌리려면 그 백업을 복원하십시오.
+settings-ereaders-restored-missing-files = { $device }에 { $time } 백업을 복원했습니다.
 settings-ereaders-restored-nothing = { $device }에 이미 { $time } 백업의 파일이 있었습니다. 변경된 내용이 없습니다.
 
 settings-devices-app-server = { -brand-name } 서버
@@ -254,6 +256,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] 서버는 이 Mac의 서재를 공유합니다. 서버를 끄거나 기기를 페어링하려면 위에서 “이 Mac”을 선택하십시오.
    *[other] 서버는 이 컴퓨터의 서재를 공유합니다. 서버를 끄거나 기기를 페어링하려면 위에서 “이 컴퓨터”를 선택하십시오.
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] 켬. 지금은 이 Mac만 서버에 접속할 수 있습니다.
+   *[other] 켬. 지금은 이 컴퓨터만 서버에 접속할 수 있습니다.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] 켜져 있지만 공유가 일시 정지되었습니다: 이 Mac이 공유하도록 설정하지 않은 네트워크에 있습니다. 이 네트워크의 다른 기기는 이 Mac에 접속할 수 없습니다.
+   *[other] 켜져 있지만 공유가 일시 정지되었습니다: 이 컴퓨터가 공유하도록 설정하지 않은 네트워크에 있습니다. 이 네트워크의 다른 기기는 이 컴퓨터에 접속할 수 없습니다.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] 서버 설정을 변경하거나 서버를 끄거나 기기를 페어링하려면 위에서 “이 Mac”을 선택하십시오.
+   *[other] 서버 설정을 변경하거나 서버를 끄거나 기기를 페어링하려면 위에서 “이 컴퓨터”를 선택하십시오.
 }
 settings-devices-listen-on = 네트워크
 settings-devices-paired-devices = 페어링된 기기
@@ -327,6 +341,14 @@ settings-reader-apps-cancel = 취소
 settings-reader-apps-add-a-reader-app-2 = 리더 앱 추가
 settings-reader-apps-app-makes-user-name-password = { -brand-name }이 리더 앱 하나에 사용할 사용자 이름과 암호를 만듭니다. 즉시 중단하려면 여기에서 앱을 제거하십시오.
 settings-reader-apps-catalogue-off-turn-share-reader = 카탈로그가 꺼져 있습니다. 먼저 “리더 앱과 공유”를 켜십시오.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 공유가 일시 정지되었습니다: 이 Mac이 공유하도록 설정하지 않은 네트워크에 있습니다. 주소를 받으려면 “완료”를 클릭한 다음 “이 네트워크에서 공유”를 클릭하십시오.
+   *[other] 공유가 일시 정지되었습니다: 이 컴퓨터가 공유하도록 설정하지 않은 네트워크에 있습니다. 주소를 받으려면 “완료”를 클릭한 다음 “이 네트워크에서 공유”를 클릭하십시오.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] 이 Mac이 네트워크에 연결되어 있지 않습니다. 주소를 받으려면 네트워크에 연결하십시오.
+   *[other] 이 컴퓨터가 네트워크에 연결되어 있지 않습니다. 주소를 받으려면 네트워크에 연결하십시오.
+}
 settings-reader-apps-user-name = 사용자 이름
 settings-reader-apps-password = 암호
 settings-reader-apps-shows-only-now-if-you = 지금만 표시됩니다. 잊어버리면 리더 앱을 제거하고 다시 추가하십시오.
@@ -407,6 +429,7 @@ settings-state-never-connected = 연결한 적 없음
 settings-state-1-week-ago = 1주 전
 settings-state-just-now = 방금
 settings-state-no-code-is-open = 사용 가능한 코드가 없습니다.
+settings-state-code-expired = 이 코드는 만료되었습니다. 새 코드를 생성하십시오.
 settings-state-waiting-other-device = 상대 기기 기다리는 중…
 settings-state-no-libraries-yet = 아직 서재 없음
 settings-state-shelves-ratings-reviews-progress-dates = 책장, 평점, 리뷰 및 읽은 날짜
@@ -440,6 +463,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = 3D 서재의 목재, 석고 및 가구입니다. 더 큰 서재는 추가되는 부분만 다운로드합니다.
 settings-state-not-downloaded-3d-library-asks = 다운로드되지 않았습니다. 3D 서재를 열 때 묻습니다.
+settings-state-not-downloaded-3d-library-downloads = 다운로드되지 않았습니다. 3D 서재를 열면 재질을 다운로드합니다.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

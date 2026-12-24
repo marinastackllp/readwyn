@@ -1460,6 +1460,177 @@ fn the_page_says_its_book_once_and_not_again_after_a_change() {
     );
 }
 
+fn next_up_books_with_a_reader() -> Fake {
+    let chapter = chapter(PROSE, 4, Vec::new());
+    let mut fake = two_books();
+    for book in fake.details.lock().unwrap().iter_mut() {
+        book.row.status = Some(ReadingStatus::NextUp);
+        book.row.percent_read = None;
+    }
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 0), chapter));
+    fake
+}
+
+fn said_of_the_page(vcx: &mut VisualTestContext) -> Vec<String> {
+    let mut heard = said(vcx);
+    heard.retain(|s| s.starts_with("The page of"));
+    heard
+}
+
+#[test]
+fn the_page_says_the_status_and_the_progress_after_the_reading() {
+    let mut cx = TestAppContext::single();
+    let fake = next_up_books_with_a_reader();
+    let (details, on_close) = (fake.details.clone(), fake.on_close.clone());
+    let (view, vcx) = open_page(&mut cx, fake);
+    assert_eq!(
+        said_of_the_page(vcx),
+        ["The page of Middlemarch, by George Eliot, status Next up"]
+    );
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    let others = vcx.executor();
+    *on_close.lock().unwrap() = Some(Box::new(move || {
+        others.run_until_parked();
+        for book in details.lock().unwrap().iter_mut() {
+            book.row.status = Some(ReadingStatus::CurrentlyReading);
+            book.row.percent_read = Some(40.0);
+        }
+    }));
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(
+        said_of_the_page(vcx),
+        ["The page of Middlemarch, by George Eliot, status Reading, 40 %"]
+    );
+}
+
+#[test]
+fn the_page_says_its_book_after_the_reader_if_the_book_does_not_load() {
+    let mut cx = TestAppContext::single();
+    let fake = next_up_books_with_a_reader();
+    let book_fails = fake.book_fails.clone();
+    let (view, vcx) = open_page(&mut cx, fake);
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    *book_fails.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(
+        said_of_the_page(vcx),
+        ["The page of Middlemarch, by George Eliot, status Next up"]
+    );
+}
+
+fn choose_did_not_finish(vcx: &mut VisualTestContext) {
+    assert!(
+        press_to(vcx, "down", 30, Role::MenuItem, "Status"),
+        "Down reaches Status: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "right");
+    settle(vcx);
+    assert!(
+        press_to(vcx, "down", 10, Role::MenuItemRadio, "Did not finish"),
+        "Down reaches Did not finish: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    settle(vcx);
+}
+
+fn says_did_not_finish(vcx: &mut VisualTestContext) -> bool {
+    said(vcx).iter().any(|s| s == "Status: Did not finish")
+}
+
+#[test]
+fn a_change_that_the_page_said_is_not_said_again_after_the_reader() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_page(&mut cx, next_up_books_with_a_reader());
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_another_screen() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books());
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_the_year_in_review() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_books();
+    fake.review = Some(YearReview {
+        year: 2025,
+        shelf: Vec::new(),
+        authors: None,
+        cards: vec![ReviewCard::Totals {
+            seconds: 200 * 3600,
+            finished: 30,
+            pages: 9000,
+            covers: Vec::new(),
+        }],
+    });
+    let (view, vcx) = open_with(&mut cx, fake);
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.state.stats.story.is_some()));
+    update(&view, vcx, |v, _, cx| v.close_story(cx));
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_change_that_the_library_said_is_not_said_again_after_a_search_without_a_match() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books());
+    assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    choose_did_not_finish(vcx);
+    assert!(says_did_not_finish(vcx), "{:?}", said(vcx));
+    let books = update(&view, vcx, |v, _, cx| {
+        let library = &mut v.state.library;
+        library.query.filter.text = Some("Meditations".into());
+        library.rows_version += 1;
+        cx.notify();
+        std::mem::take(&mut library.rows)
+    });
+    update(&view, vcx, |v, _, cx| {
+        let library = &mut v.state.library;
+        library.query.filter.text = None;
+        library.rows = books;
+        library.rows_version += 1;
+        cx.notify();
+    });
+    assert!(
+        names_of(&tree(vcx), Role::Button)
+            .iter()
+            .any(|n| n.contains("Middlemarch"))
+    );
+    assert!(!says_did_not_finish(vcx), "{:?}", said(vcx));
+}
+
 #[test]
 fn set_says_the_stored_progress() {
     let mut cx = TestAppContext::single();

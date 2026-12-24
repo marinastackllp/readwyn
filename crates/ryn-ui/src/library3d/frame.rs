@@ -106,6 +106,7 @@ impl Library3dView {
                 || self.returning.is_some()
                 || self.unwash.is_some(),
             keys: self.keys.moves(),
+            stance: self.player.as_ref().is_some_and(Player::changes_stance),
             camera: self.camera_moved,
             run: self.run.is_some(),
         }
@@ -176,10 +177,7 @@ impl Library3dView {
         if let Some(m) = &mut self.moving {
             m.time += dt;
             if m.time >= m.transition.duration() {
-                let end = match &m.transition {
-                    Transition::Glide(g) => g.pose_at(g.duration()),
-                    Transition::Fade(f) => f.to,
-                };
+                let end = m.end();
                 let then = m.then;
                 self.moving = None;
                 if let Some(words) = self.arrival.take() {

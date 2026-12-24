@@ -53,7 +53,7 @@ if [[ ! -x "$BIN" ]]; then
     mv -f "$LOCK/pid.new" "$LOCK/pid"
     if [[ ! -x "$BIN" ]]; then
         TOOL="$LAND/tool"
-        [[ -d "$TOOL" ]] || git worktree add -q --detach "$TOOL" "$MAIN"
+        [[ -d "$TOOL" ]] || git worktree add -f -q --detach "$TOOL" "$MAIN"
         git -C "$TOOL" checkout -q -f --detach "$MAIN"
         echo "tools/land: building the tool of origin/main ${MAIN:0:12}" >&2
         if ! cargo build -q --release --manifest-path "$TOOL/Cargo.toml" \

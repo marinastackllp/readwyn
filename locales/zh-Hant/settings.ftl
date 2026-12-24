@@ -131,6 +131,7 @@ settings-library3d-moving = 移動
 settings-library3d-materials = 素材
 settings-library3d-changes-apply-right-away = 變更會立即生效。
 settings-library3d-remove = 移除⋯
+settings-library3d-ask-first = 先詢問
 settings-library3d-stop = 停止
 settings-library3d-automatic-chooses-space-from-number = 選擇自動時，會依書籍數量選擇空間。你可以選擇較大的空間，但不能選擇較小的：每本書都一定有自己的位置。
 
@@ -233,6 +234,7 @@ settings-ereaders-restore-sync-first = 先同步，再回復
 settings-ereaders-restore-now = 不同步，直接回復
 settings-ereaders-restore-go = 回復
 settings-ereaders-restored = 已將 { $time } 的備份回復到 { $device }。{ $new } 的備份保存了回復所取代的內容：回復該備份即可撤銷這次回復。
+settings-ereaders-restored-missing-files = 已將 { $time } 的備份回復到 { $device }。
 settings-ereaders-restored-nothing = { $device } 已有 { $time } 的備份中的檔案。沒有任何變更。
 
 settings-devices-app-server = { -brand-name } 伺服器
@@ -254,6 +256,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] 伺服器會分享這台 Mac 的書庫。在上方選擇這台 Mac，即可關閉伺服器或配對裝置。
    *[other] 伺服器會分享這台電腦的書庫。在上方選擇這台電腦，即可關閉伺服器或配對裝置。
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] 開啟。目前只有這台 Mac 可以連線到伺服器。
+   *[other] 開啟。目前只有這台電腦可以連線到伺服器。
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] 已開啟，但分享已暫停：這台 Mac 所在的網路不是你選擇分享的網路。這個網路上的其他裝置無法連線到它。
+   *[other] 已開啟，但分享已暫停：這台電腦所在的網路不是你選擇分享的網路。這個網路上的其他裝置無法連線到它。
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] 在上方選擇這台 Mac，即可變更伺服器的設定、關閉伺服器或配對裝置。
+   *[other] 在上方選擇這台電腦，即可變更伺服器的設定、關閉伺服器或配對裝置。
 }
 settings-devices-listen-on = 網路
 settings-devices-paired-devices = 已配對的裝置
@@ -327,6 +341,14 @@ settings-reader-apps-cancel = 取消
 settings-reader-apps-add-a-reader-app-2 = 加入閱讀器應用程式
 settings-reader-apps-app-makes-user-name-password = { -brand-name } 會為一個閱讀器應用程式建立使用者名稱和密碼。在這裡移除該應用程式，即可立即讓它停止存取。
 settings-reader-apps-catalogue-off-turn-share-reader = 書目已關閉。請先開啟與閱讀器應用程式分享的功能。
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] 分享已暫停：這台 Mac 所在的網路不是你選擇分享的網路。若要取得位址，請按一下「完成」，然後按一下「在這個網路上分享」。
+   *[other] 分享已暫停：這台電腦所在的網路不是你選擇分享的網路。若要取得位址，請按一下「完成」，然後按一下「在這個網路上分享」。
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] 這台 Mac 未連接到網路。連接網路後即可取得位址。
+   *[other] 這台電腦未連接到網路。連接網路後即可取得位址。
+}
 settings-reader-apps-user-name = 使用者名稱
 settings-reader-apps-password = 密碼
 settings-reader-apps-shows-only-now-if-you = 只會在此時顯示。如果遺失，請移除該閱讀器應用程式，然後重新加入。
@@ -407,6 +429,7 @@ settings-state-never-connected = 從未連線
 settings-state-1-week-ago = 1 週前
 settings-state-just-now = 剛剛
 settings-state-no-code-is-open = 目前沒有開放的配對碼。
+settings-state-code-expired = 此配對碼已過期。請產生新的配對碼。
 settings-state-waiting-other-device = 正在等待另一台裝置⋯
 settings-state-no-libraries-yet = 還沒有書庫
 settings-state-shelves-ratings-reviews-progress-dates = 書架、評分、書評和閱讀日期
@@ -440,6 +463,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = 你的 3D 書庫的木材、灰泥和家具。較大的書庫只會下載它新增的部分。
 settings-state-not-downloaded-3d-library-asks = 尚未下載。打開 3D 書庫時會詢問你。
+settings-state-not-downloaded-3d-library-downloads = 尚未下載。打開 3D 書庫時會下載素材。
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

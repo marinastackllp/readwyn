@@ -131,6 +131,7 @@ settings-library3d-moving = Moving
 settings-library3d-materials = Materials
 settings-library3d-changes-apply-right-away = Changes apply right away.
 settings-library3d-remove = Remove…
+settings-library3d-ask-first = Ask first
 settings-library3d-stop = Stop
 settings-library3d-automatic-chooses-space-from-number = Automatic chooses the space from the number of books. You can choose a larger space, not a smaller one: every book always has its place.
 
@@ -234,6 +235,7 @@ settings-ereaders-restore-sync-first = Sync first, then restore
 settings-ereaders-restore-now = Restore without syncing
 settings-ereaders-restore-go = Restore
 settings-ereaders-restored = Restored the backup of { $time } on { $device }. The backup of { $new } holds what the restore replaced: restore it to undo the restore.
+settings-ereaders-restored-missing-files = Restored the backup of { $time } on { $device }.
 settings-ereaders-restored-nothing = { $device } already had the files of the backup of { $time }. Nothing changed.
 
 settings-devices-app-server = { -brand-name } server
@@ -255,6 +257,18 @@ settings-devices-on-while-mac-shows-another = { $system ->
 settings-devices-server-shares-libraries-mac-turn-off = { $system ->
     [mac] The server shares the libraries of this Mac. Choose This Mac above to turn it off or to pair devices.
    *[other] The server shares the libraries of this computer. Choose This computer above to turn it off or to pair devices.
+}
+settings-devices-on-while-remote-this-mac-only = { $system ->
+    [mac] On. Only this Mac can reach the server now.
+   *[other] On. Only this computer can reach the server now.
+}
+settings-devices-on-while-remote-paused = { $system ->
+    [mac] On, but sharing is paused: this Mac is on a network that you did not share on. Other devices on this network cannot reach it.
+   *[other] On, but sharing is paused: this computer is on a network that you did not share on. Other devices on this network cannot reach it.
+}
+settings-devices-server-while-remote-change = { $system ->
+    [mac] Choose This Mac above to change the settings of the server, to turn it off or to pair devices.
+   *[other] Choose This computer above to change the settings of the server, to turn it off or to pair devices.
 }
 settings-devices-listen-on = Network
 settings-devices-paired-devices = Paired devices
@@ -328,6 +342,14 @@ settings-reader-apps-cancel = Cancel
 settings-reader-apps-add-a-reader-app-2 = Add a reader app
 settings-reader-apps-app-makes-user-name-password = { -brand-name } makes a user name and a password for one reader app. Remove the app here to stop it at once.
 settings-reader-apps-catalogue-off-turn-share-reader = The catalogue is off. Turn on Share with reader apps first.
+settings-reader-apps-no-address-paused = { $system ->
+    [mac] Sharing is paused: this Mac is on a network that you did not share on. To get the address, click Done, then “Share on this network”.
+   *[other] Sharing is paused: this computer is on a network that you did not share on. To get the address, click Done, then “Share on this network”.
+}
+settings-reader-apps-no-address-no-network = { $system ->
+    [mac] This Mac is not connected to a network. Connect it to get the address.
+   *[other] This computer is not connected to a network. Connect it to get the address.
+}
 settings-reader-apps-user-name = User name
 settings-reader-apps-password = Password
 settings-reader-apps-shows-only-now-if-you = Shows only now. If you lose it, remove the reader app and add it again.
@@ -408,6 +430,7 @@ settings-state-never-connected = Never connected
 settings-state-1-week-ago = 1 week ago
 settings-state-just-now = Just now
 settings-state-no-code-is-open = No code is open.
+settings-state-code-expired = This code has expired. Make a new code.
 settings-state-waiting-other-device = Waiting for the other device…
 settings-state-no-libraries-yet = No libraries yet
 settings-state-shelves-ratings-reviews-progress-dates = shelves, ratings, reviews and dates read
@@ -441,6 +464,7 @@ settings-state-this-mac = { $system ->
 }
 settings-state-wood-plaster-furniture-3d-libraries = The wood, the plaster, and the furniture of your 3D libraries. A larger library downloads only what it adds.
 settings-state-not-downloaded-3d-library-asks = Not downloaded. The 3D library asks when you open it.
+settings-state-not-downloaded-3d-library-downloads = Not downloaded. The 3D library downloads the materials when you open it.
 
 settings-devices-mac-mini = mac mini
 settings-devices-this-mac-only = { $system ->

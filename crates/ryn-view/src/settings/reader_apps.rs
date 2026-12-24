@@ -1,4 +1,4 @@
-use ryn_api::{ApiResult, Backend, NewReaderApp, ReaderApps};
+use ryn_api::{ApiResult, Backend, ListenAddress, NewReaderApp, ReaderApps, ServerStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReaderAppSheet {
@@ -10,6 +10,7 @@ pub enum ReaderAppSheet {
 pub struct ReaderAppsState {
     pub apps: Option<ReaderApps>,
     pub sheet: Option<ReaderAppSheet>,
+    pub add_error: Option<String>,
     /// The port that the field shows, so that a reload does not overwrite a typed port.
     pub port_shown: Option<u16>,
     pub names_shown: Option<Vec<String>>,
@@ -32,6 +33,25 @@ pub fn sharing_switch(apps: &ReaderApps) -> SharingSwitch {
         } else {
             ryn_text::text!("settings-reader-apps-turn-app-server-share-reader")
         },
+    }
+}
+
+fn why_no_address(apps: &ReaderApps, paused: bool) -> String {
+    let switch = sharing_switch(apps);
+    if !switch.enabled {
+        return switch.note.to_owned();
+    }
+    if !switch.on {
+        return ryn_text::text!("settings-reader-apps-catalogue-off-turn-share-reader").to_owned();
+    }
+    if let Some(error) = &apps.listen_error {
+        return error.clone();
+    }
+    // Only a pause takes the address of one chosen network away.
+    if paused || apps.listen != ListenAddress::AllNetworks {
+        ryn_text::text!("settings-reader-apps-no-address-paused").to_owned()
+    } else {
+        ryn_text::text!("settings-reader-apps-no-address-no-network").to_owned()
     }
 }
 
@@ -116,11 +136,36 @@ impl ReaderAppsState {
         self.add_request(typed).is_some()
     }
 
+    pub fn apply_add_error(&mut self, message: String) -> Option<String> {
+        if !matches!(self.sheet, Some(ReaderAppSheet::Add { .. })) {
+            return Some(message);
+        }
+        self.add_error = Some(message);
+        None
+    }
+
     pub fn apply_added(&mut self, added: NewReaderApp) {
+        self.add_error = None;
         self.sheet = Some(ReaderAppSheet::Added(added));
     }
 
+    pub fn address_of(
+        &self,
+        added: &NewReaderApp,
+        server: Option<&ServerStatus>,
+    ) -> Result<String, String> {
+        let apps = self.apps.as_ref();
+        let now = || apps.and_then(|apps| apps.address().map(str::to_owned));
+        let paused = server.is_some_and(|s| s.network_paused);
+        added
+            .address
+            .clone()
+            .or_else(now)
+            .ok_or_else(|| why_no_address(&apps.cloned().unwrap_or_default(), paused))
+    }
+
     pub fn close_sheet(&mut self) {
+        self.add_error = None;
         self.sheet = None;
     }
 }

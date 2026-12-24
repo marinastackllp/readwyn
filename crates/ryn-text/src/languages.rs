@@ -174,9 +174,15 @@ const HANGUL: &[(u32, u32)] = &[
 ];
 
 pub fn draws_before_font(id: &str) -> bool {
-    ["languages-name-", "languages-script-", "languages-offer"]
-        .iter()
-        .any(|prefix| id.starts_with(prefix))
+    [
+        "languages-name-",
+        "languages-script-",
+        "languages-offer",
+        "core-download-",
+    ]
+    .iter()
+    .any(|prefix| id.starts_with(prefix))
+        || matches!(id, "core-icon-stopped" | "core-script-font-gone")
 }
 
 /// French groups with U+00A0, not with the U+202F of its typography: the faces of the UI have no

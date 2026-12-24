@@ -229,7 +229,6 @@ pub fn not_run_line(label: &str, id: &str, why: &str) -> String {
     format!("{label}: {}", not_run_summary(id, why))
 }
 
-/// The host prints only the last line of an answer.
 pub fn one_line(text: &str) -> String {
     text.lines()
         .map(str::trim)
@@ -242,15 +241,15 @@ pub fn not_run_summary(id: &str, why: &str) -> String {
     format!("NOT RUN {id} ({})", one_line(why))
 }
 
-const SIGNALLED: &str = "a signal stopped the run";
+pub const SIGNALLED: &str = "a signal stopped the run";
 
 #[cfg(unix)]
-fn signalled() -> bool {
+pub fn signalled() -> bool {
     ryn_land::signals::signalled()
 }
 
 #[cfg(not(unix))]
-fn signalled() -> bool {
+pub fn signalled() -> bool {
     false
 }
 

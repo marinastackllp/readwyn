@@ -1135,9 +1135,23 @@ pub struct ReviewDraft {
     /// The texts of books that the draft left before their save succeeded. The book of the draft is
     /// never one of them.
     unsaved: HashMap<(LibraryId, BookId), String>,
-    /// The books with a save that did not succeed yet: `true` while it runs. The library can hold
-    /// its text also after a failure, which can be a lost reply.
-    sent: HashMap<(LibraryId, BookId), bool>,
+    /// The books with a save that did not succeed yet. The library can hold its text also after a
+    /// failure, which can be a lost reply.
+    sent: HashMap<(LibraryId, BookId), SentSave>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SentSave {
+    Runs,
+    Failed,
+    RunsAgain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewLine {
+    Saved,
+    Saving,
+    NotSaved,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1222,12 +1236,27 @@ impl ReviewDraft {
     /// `false` while a save of the book runs.
     pub fn begin_save(&mut self, save: &ReviewSave) -> bool {
         let key = (save.target.library.clone(), save.target.book);
-        self.sent.insert(key, true) != Some(true)
+        let next = match self.sent.get(&key) {
+            None => SentSave::Runs,
+            Some(SentSave::Failed) => SentSave::RunsAgain,
+            Some(SentSave::Runs | SentSave::RunsAgain) => return false,
+        };
+        self.sent.insert(key, next);
+        true
     }
 
     pub fn save_failed(&mut self, target: &BookTarget) {
         let key = (target.library.clone(), target.book);
-        self.sent.insert(key, false);
+        self.sent.insert(key, SentSave::Failed);
+    }
+
+    pub fn line(&self) -> ReviewLine {
+        let key = self.library.clone().zip(self.book);
+        match key.and_then(|key| self.sent.get(&key)) {
+            Some(SentSave::Failed | SentSave::RunsAgain) => ReviewLine::NotSaved,
+            _ if self.dirty => ReviewLine::Saving,
+            _ => ReviewLine::Saved,
+        }
     }
 
     pub fn save_request(&self, text: &str) -> Option<ReviewSave> {

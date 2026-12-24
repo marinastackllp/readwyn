@@ -1,4 +1,3 @@
-use std::io::Read;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const BASE: &str = "https://api.appstoreconnect.apple.com";
@@ -20,24 +19,7 @@ fn env(name: &str) -> Result<String, String> {
 
 fn run() -> Result<bool, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let (method, path) = match args.as_slice() {
-        [method, path, ..] => (method.as_str(), path.as_str()),
-        _ => return Err("usage: app-store get|post|patch|delete <path> [<json>|-]".to_owned()),
-    };
-    let body = match (method, args.get(2)) {
-        ("post" | "patch", Some(source)) if source == "-" => {
-            let mut text = String::new();
-            std::io::stdin()
-                .read_to_string(&mut text)
-                .map_err(|e| format!("standard input: {e}"))?;
-            Some(text)
-        }
-        ("post" | "patch", Some(source)) => {
-            Some(std::fs::read_to_string(source).map_err(|e| format!("{source}: {e}"))?)
-        }
-        ("post" | "patch", None) => return Err(format!("{method} needs a JSON body")),
-        _ => None,
-    };
+    let request = app_store::request(&args, &mut std::io::stdin())?;
 
     let key_id = env("READWYN_ASC_KEY_ID")?;
     let issuer = env("READWYN_ASC_ISSUER_ID")?;
@@ -56,37 +38,13 @@ fn run() -> Result<bool, String> {
         .as_secs();
     let token = app_store::token(&key_id, &issuer, &der, now)?;
 
+    let (method, path) = (request.method.as_str(), request.path.as_str());
     let url = if path.starts_with("https://") {
         path.to_owned()
     } else {
         format!("{BASE}{path}")
     };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let auth = format!("Bearer {token}");
-    let answer = match (method, body) {
-        ("get", _) => agent.get(&url).header("Authorization", &auth).call(),
-        ("delete", _) => agent.delete(&url).header("Authorization", &auth).call(),
-        ("post", Some(body)) => agent
-            .post(&url)
-            .header("Authorization", &auth)
-            .header("Content-Type", "application/json")
-            .send(body.as_bytes()),
-        ("patch", Some(body)) => agent
-            .patch(&url)
-            .header("Authorization", &auth)
-            .header("Content-Type", "application/json")
-            .send(body.as_bytes()),
-        _ => return Err(format!("unknown method {method}")),
-    };
-    let mut answer = answer.map_err(|e| format!("{url}: {e}"))?;
-    let status = answer.status().as_u16();
-    let text = answer
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| format!("{url}: {e}"))?;
+    let (status, text) = app_store::send(&url, &request, &token)?;
     eprintln!("{status} {method} {path}");
     println!("{text}");
     Ok((200..300).contains(&status))

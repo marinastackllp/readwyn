@@ -96,6 +96,8 @@ book-loading = 正在加载…
 book-back-library = 书库
 book-back-library-spoken = 返回书库
 book-back-stats-spoken = 返回统计
+book-back-series-spoken = 返回系列
+book-back-library3d-spoken = 返回 3D 书库
 book-page-spoken = 图书页面：{ $book }
 book-page-spoken-status = { $book }，状态：{ $status }
 book-action-read-spoken = 阅读 { $title }
@@ -348,6 +350,7 @@ book-restoring-highlight = 正在恢复高亮
 book-your-review = 你的书评
 book-spoilers = 包含剧透
 book-review-saving = 正在保存…
+book-review-not-saved = 你的书评尚未保存。{ -brand-name } 会重试。
 book-review-saved = 输入时自动保存
 
 book-share-review = 分享书评…

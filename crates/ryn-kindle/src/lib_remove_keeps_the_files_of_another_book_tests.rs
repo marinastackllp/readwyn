@@ -143,6 +143,10 @@ fn removing_a_mobi_keeps_the_sdr_files_of_a_pdf_whose_extension_is_in_capitals()
 
 #[test]
 #[cfg_attr(windows, ignore = "NTFS finds a name in any letter case by design")]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS of macOS finds a name in any letter case by design"
+)]
 fn removing_a_book_takes_its_sdr_folder_in_another_letter_case() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -198,6 +202,10 @@ fn two_books_of_one_name_in_two_forms(mount: &std::path::Path) -> Option<()> {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS finds a name in any Unicode form by design"
+)]
 fn removing_a_book_keeps_the_sdr_folder_of_a_book_whose_name_differs_only_in_unicode_form() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");
@@ -245,6 +253,10 @@ fn removing_a_book_keeps_the_sdr_folder_of_a_book_whose_name_differs_only_in_uni
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "APFS finds a name in any Unicode form by design"
+)]
 fn removing_a_book_without_a_sdr_folder_keeps_the_sdr_folder_of_its_name_in_another_form() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

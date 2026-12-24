@@ -386,10 +386,18 @@ pub fn has_alias(lo0: &str) -> bool {
         .any(|line| line.split_whitespace().take(2).eq(["inet", IP]))
 }
 
+/// The `/` after the folder: `/tmp` is a symlink on macOS, and `find` does not follow it.
+fn remove_homes_script(folder: &str) -> String {
+    format!(
+        "find {folder}/ -maxdepth 1 -type d -name '{}*' -exec rm -rf {{}} +\n",
+        HOMES.1
+    )
+}
+
 pub fn teardown_script() -> String {
-    let (folder, start) = HOMES;
     let mut script = format!(
-        "pkill -x ryn-server 2>/dev/null && sleep 2\npkill -9 -x ryn-server 2>/dev/null\nfind {folder} -maxdepth 1 -type d -name '{start}*' -exec rm -rf {{}} +\n"
+        "pkill -x ryn-server 2>/dev/null && sleep 2\npkill -9 -x ryn-server 2>/dev/null\n{}",
+        remove_homes_script(HOMES.0)
     );
     if cfg!(target_os = "macos") {
         script.push_str(&format!("ifconfig lo0 -alias {IP} 2>/dev/null\n"));

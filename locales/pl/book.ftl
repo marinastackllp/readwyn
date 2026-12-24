@@ -96,6 +96,8 @@ book-loading = Wczytywanie…
 book-back-library = Biblioteka
 book-back-library-spoken = Wróć do biblioteki
 book-back-stats-spoken = Wróć do statystyk
+book-back-series-spoken = Wróć do serii
+book-back-library3d-spoken = Wróć do biblioteki 3D
 book-page-spoken = Karta książki: { $book }
 book-page-spoken-status = { $book }, status { $status }
 book-action-read-spoken = Czytaj książkę „{ $title }”
@@ -359,6 +361,7 @@ book-restoring-highlight = Przywracanie zakreślenia
 book-your-review = Twoja recenzja
 book-spoilers = Zawiera spoilery
 book-review-saving = Zapisywanie…
+book-review-not-saved = Twoja recenzja nie jest jeszcze zapisana. { -brand-name } ponowi próbę.
 book-review-saved = Zapisywane podczas pisania
 
 book-share-review = Udostępnij recenzję…

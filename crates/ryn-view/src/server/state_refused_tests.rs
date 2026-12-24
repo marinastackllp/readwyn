@@ -277,6 +277,7 @@ fn the_check_takes_the_refused_books_after_the_check_of_the_connection() {
             remote: true,
             away: false,
             asks: false,
+            words: false,
             library: Some(main_library()),
         },
     );

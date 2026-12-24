@@ -107,6 +107,10 @@ fn the_softness_of_the_lens_spreads_an_edge_over_two_pixels() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the paravirtual GPU of the macOS VM has another upscale: run it on a Mac with --ignored"
+)]
 fn the_upscale_of_a_lower_render_scale_draws_no_halo_at_an_edge() {
     if paravirtual_driver() {
         ryn_test_rules::skip("the GPU is the paravirtual GPU of a VM: the test does not run");
@@ -160,6 +164,10 @@ fn the_upscale_of_a_lower_render_scale_draws_no_halo_at_an_edge() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the paravirtual GPU of the macOS VM has another upscale: run it on a Mac with --ignored"
+)]
 fn below_half_the_render_scale_the_upscale_is_one_bilinear_sample() {
     if paravirtual_driver() {
         ryn_test_rules::skip("the GPU is the paravirtual GPU of a VM: the test does not run");

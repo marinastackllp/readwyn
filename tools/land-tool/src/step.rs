@@ -221,7 +221,7 @@ fn wait_ticking(
 }
 
 /// SIGTERM first, so that a wrapper (`dc-lease run`) can end its own command.
-fn end_child(child: &mut Child, group: bool) {
+pub(crate) fn end_child(child: &mut Child, group: bool) {
     let Ok(pid) = i32::try_from(child.id()) else {
         let _ = child.kill();
         let _ = child.wait();

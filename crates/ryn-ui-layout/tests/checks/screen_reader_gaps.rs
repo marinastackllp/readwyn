@@ -278,6 +278,45 @@ fn back_on_a_book_that_stats_opened_says_back_to_stats() {
     );
 }
 
+fn back_buttons(vcx: &mut VisualTestContext) -> Vec<String> {
+    let nodes = tree(vcx);
+    nodes
+        .values()
+        .filter(|n| n.role() == Role::Button)
+        .map(|n| name(&nodes, n))
+        .filter(|n| n.starts_with("Back"))
+        .collect()
+}
+
+#[test]
+fn back_on_a_book_that_a_series_opened_says_back_to_the_series() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two();
+    fake.series_page = SeriesPage {
+        name: "Provincial Life".into(),
+        books: 1,
+        places: vec![SeriesPlace::Book {
+            number: 1.,
+            row: row(1, "Middlemarch", &["George Eliot"]),
+            finished: false,
+        }],
+        ..SeriesPage::default()
+    };
+    let (view, vcx) = open_fake(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.open_series("Provincial Life", cx));
+    settle(vcx);
+    assert!(
+        key_to(vcx, "tab", 60, |r, n| r == Role::Button
+            && n.starts_with("Middlemarch")),
+        "Tab reaches Middlemarch: {:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    settle(vcx);
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+    assert_eq!(back_buttons(vcx), ["Back to the series"]);
+}
+
 const MOUNT: &str = "/Volumes/KOBOeReader";
 
 fn kobo() -> DeviceInfo {

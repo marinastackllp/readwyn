@@ -37,6 +37,10 @@ languages-remove-message = { $system ->
     [mac] { -brand-name }이 { $language }로 표시되고 있으며, 이 Mac에는 이 언어를 위한 다른 서체가 없습니다. 다음에는 { -brand-name }이 영어로 시작됩니다.
    *[other] { -brand-name }이 { $language }로 표시되고 있으며, 이 컴퓨터에는 이 언어를 위한 다른 서체가 없습니다. 다음에는 { -brand-name }이 영어로 시작됩니다.
 }
+languages-remove-message-next = { $system ->
+    [mac] { -brand-name }이 { $language }로 표시되고 있으며, 이 Mac에는 이 언어를 위한 다른 서체가 없습니다. 다음에는 { -brand-name }이 { $next }로 시작됩니다.
+   *[other] { -brand-name }이 { $language }로 표시되고 있으며, 이 컴퓨터에는 이 언어를 위한 다른 서체가 없습니다. 다음에는 { -brand-name }이 { $next }로 시작됩니다.
+}
 languages-font-ready-spoken = { $script } 서체를 다운로드했습니다.
 languages-font-progress-spoken = { $script } 서체, { $percent }퍼센트
 
@@ -52,3 +56,4 @@ languages-reader-offer = 이 책은 { $script }(으)로 되어 있습니다. 읽
 languages-reader-download = 다운로드
 languages-reader-not-now = 지금 안 함
 languages-reader-downloading = { $script } 서체 다운로드 중 · { $progress }
+languages-reader-retry = 다시 시도

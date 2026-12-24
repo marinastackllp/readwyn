@@ -96,6 +96,8 @@ book-loading = ஏற்றுகிறது…
 book-back-library = நூலகம்
 book-back-library-spoken = நூலகத்துக்குத் திரும்பு
 book-back-stats-spoken = புள்ளிவிவரங்களுக்குத் திரும்பு
+book-back-series-spoken = தொடருக்குத் திரும்பு
+book-back-library3d-spoken = 3D நூலகத்துக்குத் திரும்பு
 book-page-spoken = புத்தகப் பக்கம்: { $book }
 book-page-spoken-status = { $book }, நிலை { $status }
 book-action-read-spoken = { $title }-ஐப் படி
@@ -351,6 +353,7 @@ book-restoring-highlight = ஹைலைட்டை மீட்டெடுக�
 book-your-review = உங்கள் மதிப்புரை
 book-spoilers = ஸ்பாய்லர்கள் உள்ளன
 book-review-saving = சேமிக்கிறது…
+book-review-not-saved = உங்கள் மதிப்புரை இன்னும் சேமிக்கப்படவில்லை. { -brand-name } மீண்டும் முயலும்.
 book-review-saved = நீங்கள் தட்டச்சு செய்யும்போதே சேமிக்கப்படுகிறது
 
 book-share-review = மதிப்புரையைப் பகிர்…

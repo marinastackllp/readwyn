@@ -9,6 +9,7 @@ fn materials(kept: u64, download: DictionaryState) -> Library3dMaterials {
         kept,
         download,
         accepted: true,
+        stopped: false,
     }
 }
 
@@ -18,8 +19,12 @@ fn the_row_shows_the_kept_bytes_the_progress_or_none() {
         materials_line(&materials(84_000_000, DictionaryState::NotDownloaded)),
         MaterialsLine::Kept(ryn_api::system::words_of("84 MB on this Mac".to_owned()))
     );
+    let not_accepted = Library3dMaterials {
+        accepted: false,
+        ..materials(0, DictionaryState::NotDownloaded)
+    };
     assert_eq!(
-        materials_line(&materials(0, DictionaryState::NotDownloaded)),
+        materials_line(&not_accepted),
         MaterialsLine::None("Not downloaded. The 3D library asks when you open it.".to_owned())
     );
     assert_eq!(
@@ -32,6 +37,23 @@ fn the_row_shows_the_kept_bytes_the_progress_or_none() {
             }
         )),
         MaterialsLine::Progress(0.4, "34 of 84 MB · about 1 min left".to_owned())
+    );
+}
+
+#[test]
+fn a_download_that_stopped_before_its_first_file_goes_on_without_a_question() {
+    use crate::library3d::Library3dScreen;
+
+    let stopped = Library3dMaterials {
+        missing: 84_000_000,
+        ..materials(0, DictionaryState::NotDownloaded)
+    };
+    let mut screen = Library3dScreen::new(LibraryId("home".into()), Level::Admin, 640);
+    assert!(screen.apply_materials(&stopped).download);
+    let line = format!("{:?}", materials_line(&stopped));
+    assert!(
+        line.contains("Not downloaded. The 3D library downloads the materials when you open it."),
+        "{line}"
     );
 }
 

@@ -288,7 +288,7 @@ fn run(args: &[String]) -> Result<i32> {
         "up" => up(&incus, &win_vm()).map(|()| 0),
         "down" => {
             let vm = win_vm();
-            if incus.state(&vm).as_deref() == Some("Running") {
+            if incus.state(&vm)?.as_deref() == Some("Running") {
                 incus.run(&["stop", &incus.name(&vm)])?;
             }
             Ok(0)
@@ -496,7 +496,7 @@ pub(crate) fn send_to_vm_with_private(
 }
 
 pub(crate) fn up(incus: &Incus, vm: &str) -> Result<()> {
-    if incus.state(vm).as_deref() != Some("Running") {
+    if incus.state(vm)?.as_deref() != Some("Running") {
         incus.run(&["start", &incus.name(vm)])?;
     }
     if incus.wait_agent(vm, Duration::from_secs(600)).is_ok() {
