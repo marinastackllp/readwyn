@@ -251,3 +251,12 @@ fn a_first_name_or_initials_like_a_suffix_stay_a_first_name() {
         assert_eq!(author_key(one), author_key(other), "{one} and {other}");
     }
 }
+
+#[test]
+fn an_isbn_that_no_book_can_have_is_invalid() {
+    assert_eq!(isbn13("0000000000"), None);
+    assert_eq!(isbn13("0-00-000000-0"), None);
+    assert_eq!(isbn13("0000000000000"), None);
+    assert_eq!(isbn13("5901234123457"), None, "no prefix 978 or 979");
+    assert_eq!(isbn13("9791090636071").as_deref(), Some("9791090636071"));
+}

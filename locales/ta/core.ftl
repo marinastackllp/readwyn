@@ -169,6 +169,7 @@ core-health-missing = { $fields } இல்லை
 core-health-small-cover = அட்டைப்படத்தின் உயரம் { $height } பிக்சல்கள்
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn }-இன் சரிபார்ப்பு இலக்கம் தவறு
+    [number] ISBN { $isbn } எந்தப் புத்தகத்துக்கும் இல்லை
    *[length] ISBN { $isbn }-இன் நீளம் தவறு
 }
 core-health-series-in-title = தலைப்பில் “{ $part }”

@@ -173,6 +173,7 @@ core-health-missing = Sans { $fields }
 core-health-small-cover = La couverture fait { $height } pixels de haut
 core-health-isbn = { $why ->
     [digit] L’ISBN { $isbn } a une clé de contrôle incorrecte
+    [number] Aucun livre n’a l’ISBN { $isbn }
    *[length] L’ISBN { $isbn } n’a pas la bonne longueur
 }
 core-health-series-in-title = « { $part } » dans le titre

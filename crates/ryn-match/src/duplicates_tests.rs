@@ -119,3 +119,15 @@ fn a_comic_matches_only_by_series_number_and_volume() {
     assert_eq!(groups[0].books, vec![BookId(1), BookId(2)]);
     assert_eq!(groups[0].reason, "Same series, number, and volume");
 }
+
+#[test]
+fn two_books_with_a_placeholder_isbn_are_no_duplicates() {
+    for isbn in ["0000000000", "0000000000000"] {
+        let mut a = row(1, "Dune", "Frank Herbert");
+        let mut b = row(2, "Emma", "Jane Austen");
+        a.identifiers.insert("isbn".into(), isbn.into());
+        b.identifiers.insert("isbn".into(), isbn.into());
+        let groups = groups(&[a, b], &NotDuplicateMarks::default());
+        assert!(groups.is_empty(), "{isbn}: {groups:?}");
+    }
+}

@@ -169,6 +169,7 @@ core-health-missing = Geen { $fields }
 core-health-small-cover = De omslag is { $height } pixels hoog
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn } heeft een verkeerd controlecijfer
+    [number] Geen enkel boek heeft ISBN { $isbn }
    *[length] ISBN { $isbn } heeft de verkeerde lengte
 }
 core-health-series-in-title = ‘{ $part }’ in de titel

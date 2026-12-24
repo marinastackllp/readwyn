@@ -163,6 +163,8 @@ fn classifies_identifiers() {
     assert_eq!(id(Some("GOODREADS"), "7"), pair("goodreads", "7"));
     assert_eq!(id(None, "9780306406157"), pair("isbn", "9780306406157"));
     assert_eq!(id(None, "9780306406158"), None);
+    assert_eq!(id(None, "5901234123457"), None);
+    assert_eq!(id(None, "0000000000"), None);
     assert_eq!(id(None, "http://example.com/book"), None);
     assert_eq!(id(None, "  "), None);
     assert_eq!(id(Some("isbn"), "not an isbn"), None);
@@ -189,4 +191,10 @@ fn detects_image_magic() {
     assert_eq!(image_extension(b"RIFF\0\0\0\0WEBPVP8 "), Some("webp"));
     assert_eq!(image_extension(b"<svg"), None);
     assert_eq!(image_extension(b""), None);
+}
+
+#[test]
+fn an_isbn_of_zeros_is_not_checked() {
+    assert_eq!(checked_isbn("0000000000"), None);
+    assert_eq!(checked_isbn("0000000000000"), None);
 }

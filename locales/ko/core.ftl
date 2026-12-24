@@ -165,6 +165,7 @@ core-health-missing = { $fields } 없음
 core-health-small-cover = 표지 높이가 { $height }픽셀입니다
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn }의 체크기호가 잘못되었습니다
+    [number] ISBN이 { $isbn }인 책은 없습니다
    *[length] ISBN { $isbn }의 길이가 잘못되었습니다
 }
 core-health-series-in-title = 제목에 “{ $part }” 포함

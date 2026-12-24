@@ -165,6 +165,7 @@ core-health-missing = { $fields }なし
 core-health-small-cover = 表紙の高さが{ $height }ピクセルです
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn }のチェックディジットが正しくありません
+    [number] ISBN { $isbn }の本は存在しません
    *[length] ISBN { $isbn }の桁数が正しくありません
 }
 core-health-series-in-title = タイトル内の「{ $part }」

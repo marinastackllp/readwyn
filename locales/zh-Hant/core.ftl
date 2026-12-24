@@ -165,6 +165,7 @@ core-health-missing = 缺少：{ $fields }
 core-health-small-cover = 封面高度為 { $height } 像素
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn } 的檢查碼錯誤
+    [number] 沒有書使用 ISBN { $isbn }
    *[length] ISBN { $isbn } 的長度錯誤
 }
 core-health-series-in-title = 書名中有「{ $part }」
