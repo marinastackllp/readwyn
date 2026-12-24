@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use parking_lot::Mutex;
 use ryn_api::{ApiError, ApiResult, BookDetail, BookId, ErrorKind, LibraryId, PartialBackend};
 
-use super::{ReviewField, ReviewSave, ReviewSaved, actions};
+use super::{ReviewField, ReviewLine, ReviewSave, ReviewSaved, actions};
 use crate::state::ViewState;
 
 const A: BookId = BookId(1);
@@ -221,4 +221,33 @@ fn a_text_taken_back_goes_again_until_a_save_succeeds() {
     assert_eq!(window.stored(A).as_deref(), Some("Old."));
     assert!(!window.state.book.review.dirty);
     assert_eq!(window.state.book.review.save_request("Old."), None);
+}
+
+#[test]
+fn a_review_stays_not_saved_from_a_failure_to_the_next_save_that_succeeds() {
+    let mut window = Window::new();
+    let line = |window: &Window| window.state.book.review.line();
+    window.open(A);
+    assert_eq!(line(&window), ReviewLine::Saved);
+    window.types("A long new review.");
+    assert_eq!(line(&window), ReviewLine::Saving);
+    *window.mac.away.lock() = true;
+    window.flush();
+    assert_eq!(line(&window), ReviewLine::NotSaved);
+    window.types("A longer new review.");
+    assert_eq!(line(&window), ReviewLine::NotSaved, "the user types on");
+    let save = window.state.book.review.save_request(&window.field);
+    let save = save.expect("the review changed");
+    assert!(window.state.book.review.begin_save(&save));
+    assert_eq!(line(&window), ReviewLine::NotSaved, "the next try runs");
+    window.state.book.review.save_failed(&save.target);
+
+    window.open(B);
+    assert_eq!(line(&window), ReviewLine::Saved, "the review of book B");
+    window.open(A);
+    assert_eq!(line(&window), ReviewLine::NotSaved, "the review of book A");
+
+    *window.mac.away.lock() = false;
+    window.flush();
+    assert_eq!(line(&window), ReviewLine::Saved);
 }

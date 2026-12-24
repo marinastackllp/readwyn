@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use common::*;
 use common::{Shared, SlowCall};
+use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -202,4 +203,43 @@ fn the_library_keeps_no_review_that_the_user_deleted_while_it_was_saved() {
         assert_eq!(library.stored(BookId(1)), None, "leaves: {leaves}");
         view.read_with(vcx, |v, _| assert!(!v.state.book.review.dirty));
     }
+}
+
+#[test]
+fn the_review_tab_says_that_a_review_is_not_saved_until_a_save_succeeds() {
+    let mut cx = TestAppContext::single();
+    let library = TwoBooks::default();
+    let (view, vcx) = open_library(&mut cx, &library);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    const NOT_SAVED: &str = "Your review is not saved yet. Readwyn tries again.";
+    let line = |vcx: &mut VisualTestContext| -> Vec<String> {
+        let mut texts = names_of_role(vcx, Role::Label);
+        texts.retain(|t| [NOT_SAVED, "Saving…", "Saved as you type"].contains(&t.as_str()));
+        texts
+    };
+    let wait = |vcx: &mut VisualTestContext, seconds: u64| {
+        for _ in 0..seconds {
+            vcx.executor().advance_clock(Duration::from_secs(1));
+            vcx.run_until_parked();
+        }
+        settle(vcx);
+    };
+
+    *library.away.lock().unwrap() = true;
+    type_review(&view, vcx, 1, "A calm book.");
+    assert_eq!(line(vcx), ["Saving…"], "the save waits for the typing");
+    wait(vcx, 2);
+    assert_eq!(line(vcx), [NOT_SAVED]);
+    wait(vcx, 40);
+    assert_eq!(line(vcx), [NOT_SAVED], "a try that fails keeps the words");
+
+    type_review(&view, vcx, 2, "");
+    assert_eq!(line(vcx), ["Saved as you type"], "the review of book 2");
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    assert_eq!(line(vcx), [NOT_SAVED], "the review of book 1");
+
+    *library.away.lock().unwrap() = false;
+    wait(vcx, 40);
+    assert_eq!(line(vcx), ["Saved as you type"]);
 }

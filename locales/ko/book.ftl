@@ -347,6 +347,7 @@ book-restoring-highlight = 하이라이트 복원 중
 book-your-review = 내 리뷰
 book-spoilers = 스포일러 포함
 book-review-saving = 저장 중…
+book-review-not-saved = 내 리뷰가 아직 저장되지 않았습니다. { -brand-name }은 다시 시도합니다.
 book-review-saved = 입력하는 대로 저장됨
 
 book-share-review = 리뷰 공유…

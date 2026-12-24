@@ -355,6 +355,7 @@ book-restoring-highlight = Restauration du surlignage
 book-your-review = Votre avis
 book-spoilers = Contient des spoilers
 book-review-saving = Enregistrement…
+book-review-not-saved = Votre avis n’est pas encore enregistré. { -brand-name } réessaiera.
 book-review-saved = Enregistré pendant la saisie
 
 book-share-review = Partager l’avis…

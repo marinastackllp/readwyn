@@ -351,6 +351,7 @@ book-restoring-highlight = ஹைலைட்டை மீட்டெடுக�
 book-your-review = உங்கள் மதிப்புரை
 book-spoilers = ஸ்பாய்லர்கள் உள்ளன
 book-review-saving = சேமிக்கிறது…
+book-review-not-saved = உங்கள் மதிப்புரை இன்னும் சேமிக்கப்படவில்லை. { -brand-name } மீண்டும் முயலும்.
 book-review-saved = நீங்கள் தட்டச்சு செய்யும்போதே சேமிக்கப்படுகிறது
 
 book-share-review = மதிப்புரையைப் பகிர்…

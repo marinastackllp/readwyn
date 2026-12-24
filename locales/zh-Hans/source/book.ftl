@@ -351,6 +351,7 @@ book-restoring-highlight = Restoring the highlight
 book-your-review = Your review
 book-spoilers = Contains spoilers
 book-review-saving = Saving…
+book-review-not-saved = Your review is not saved yet. { -brand-name } tries again.
 book-review-saved = Saved as you type
 
 book-share-review = Share review…

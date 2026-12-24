@@ -351,6 +351,7 @@ book-restoring-highlight = De markering wordt teruggezet
 book-your-review = Je recensie
 book-spoilers = Bevat spoilers
 book-review-saving = Bewaren…
+book-review-not-saved = Je recensie is nog niet bewaard. { -brand-name } probeert het opnieuw.
 book-review-saved = Bewaard terwijl je typt
 
 book-share-review = Deel recensie…

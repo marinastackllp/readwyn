@@ -347,6 +347,7 @@ book-restoring-highlight = ハイライトを復元中
 book-your-review = 自分のレビュー
 book-spoilers = ネタバレを含む
 book-review-saving = 保存中…
+book-review-not-saved = レビューはまだ保存されていません。{ -brand-name }が再試行します。
 book-review-saved = 入力すると自動で保存されます
 
 book-share-review = レビューを共有…

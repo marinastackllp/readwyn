@@ -355,6 +355,7 @@ book-restoring-highlight = Ripristino dell’evidenziazione
 book-your-review = La tua recensione
 book-spoilers = Contiene spoiler
 book-review-saving = Salvataggio…
+book-review-not-saved = La tua recensione non è ancora stata salvata. { -brand-name } riproverà.
 book-review-saved = Salvata mentre scrivi
 
 book-share-review = Condividi recensione…

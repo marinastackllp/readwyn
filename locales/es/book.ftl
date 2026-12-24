@@ -355,6 +355,7 @@ book-restoring-highlight = Restaurando el resaltado
 book-your-review = Tu reseña
 book-spoilers = Contiene spoilers
 book-review-saving = Guardando…
+book-review-not-saved = Tu reseña aún no se ha guardado. { -brand-name } lo volverá a intentar.
 book-review-saved = Se guarda mientras escribes
 
 book-share-review = Compartir reseña…

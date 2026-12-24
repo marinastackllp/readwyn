@@ -348,6 +348,7 @@ book-restoring-highlight = 正在還原螢光標記
 book-your-review = 你的書評
 book-spoilers = 含有爆雷內容
 book-review-saving = 正在儲存⋯
+book-review-not-saved = 你的書評尚未儲存。{ -brand-name } 會重試。
 book-review-saved = 輸入時自動儲存
 
 book-share-review = 分享書評⋯

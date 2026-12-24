@@ -348,6 +348,7 @@ book-restoring-highlight = 正在恢复高亮
 book-your-review = 你的书评
 book-spoilers = 包含剧透
 book-review-saving = 正在保存…
+book-review-not-saved = 你的书评尚未保存。{ -brand-name } 会重试。
 book-review-saved = 输入时自动保存
 
 book-share-review = 分享书评…

@@ -359,6 +359,7 @@ book-restoring-highlight = Przywracanie zakreślenia
 book-your-review = Twoja recenzja
 book-spoilers = Zawiera spoilery
 book-review-saving = Zapisywanie…
+book-review-not-saved = Twoja recenzja nie jest jeszcze zapisana. { -brand-name } ponowi próbę.
 book-review-saved = Zapisywane podczas pisania
 
 book-share-review = Udostępnij recenzję…

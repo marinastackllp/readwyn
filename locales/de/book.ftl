@@ -351,6 +351,7 @@ book-restoring-highlight = Markierung wird wiederhergestellt
 book-your-review = Deine Rezension
 book-spoilers = Enthält Spoiler
 book-review-saving = Wird gespeichert …
+book-review-not-saved = Deine Rezension ist noch nicht gespeichert. { -brand-name } versucht es erneut.
 book-review-saved = Wird beim Tippen gespeichert
 
 book-share-review = Rezension teilen …

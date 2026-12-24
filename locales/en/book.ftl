@@ -552,6 +552,9 @@ book-restoring-highlight = Restoring the highlight
 book-your-review = Your review
 book-spoilers = Contains spoilers
 book-review-saving = Saving…
+# The line under the review after a save that failed (BookReviewNotSaved.dc.html). The app tries
+# again until a save succeeds.
+book-review-not-saved = Your review is not saved yet. { -brand-name } tries again.
 book-review-saved = Saved as you type
 
 ## The image of a review (design/quire/BookReviewShare.dc.html,
