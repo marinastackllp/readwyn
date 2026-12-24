@@ -136,6 +136,60 @@ fn a_choice_of_a_language_without_a_font_downloads_it() {
     assert!(tamil.restart_shown("en", ALL));
 }
 
+fn load_fonts(state: &mut LanguagesState, fonts: [(Script, bool, bool); 2]) {
+    let counter = state.load();
+    let fonts = fonts
+        .into_iter()
+        .map(|(script, ready, downloading)| ScriptFont {
+            download: if downloading {
+                DictionaryState::Downloading {
+                    done: 4_000_000,
+                    total: Some(9_400_000),
+                    seconds_left: None,
+                }
+            } else {
+                DictionaryState::NotDownloaded
+            },
+            ..font(script, ready)
+        })
+        .collect();
+    state.apply_load(counter, (LanguageSetting::default(), fonts));
+}
+
+#[test]
+fn a_screen_reader_hears_only_the_font_that_just_became_ready() {
+    let mut state = LanguagesState::default();
+    let mut spoken = |tamil: (bool, bool), japanese: (bool, bool)| {
+        load_fonts(
+            &mut state,
+            [
+                (Script::Tamil, tamil.0, tamil.1),
+                (Script::Japanese, japanese.0, japanese.1),
+            ],
+        );
+        state.spoken()
+    };
+    let (missing, downloading, ready) = ((false, false), (false, true), (true, false));
+    let tamil_is_ready = Some("The Tamil font is downloaded.".to_owned());
+    let japanese_is_ready = Some("The Japanese font is downloaded.".to_owned());
+
+    assert_eq!(spoken(missing, missing), None);
+    spoken(downloading, missing);
+    assert_eq!(spoken(ready, missing), tamil_is_ready);
+    assert_eq!(spoken(ready, missing), tamil_is_ready, "it stays");
+    assert_eq!(
+        spoken(ready, downloading).as_deref(),
+        Some("Japanese font, 40 percent")
+    );
+    assert_eq!(spoken(ready, missing), None, "the download was cancelled");
+    spoken(ready, downloading);
+    assert_eq!(spoken(ready, ready), japanese_is_ready);
+    assert_eq!(spoken(missing, ready), japanese_is_ready);
+    spoken(downloading, ready);
+    assert_eq!(spoken(ready, ready), tamil_is_ready);
+    assert_eq!(spoken(missing, ready), None, "the font was removed");
+}
+
 #[test]
 fn the_rows_of_the_fonts_show_each_state() {
     let mut state = state(&["en-US"], None);

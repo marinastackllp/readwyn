@@ -187,7 +187,7 @@ pub struct LanguagesState {
     /// The scripts whose offer in the reader the user closed with "Not now".
     pub reader_offers: Vec<Script>,
     pub question: Option<RemoveQuestion>,
-    pub finished: Vec<Script>,
+    pub finished: Option<Script>,
     pub loads_asked: Asks,
 }
 
@@ -207,12 +207,14 @@ impl LanguagesState {
             return;
         }
         let (setting, fonts) = reply;
-        for font in &fonts {
-            let was_downloading = self.downloading(font.script).is_some();
-            if font.ready && was_downloading && !self.finished.contains(&font.script) {
-                self.finished.push(font.script);
-            }
-        }
+        let ready = |script| fonts.iter().any(|f| f.script == script && f.ready);
+        let started = fonts
+            .iter()
+            .any(|f| in_progress(&f.download) && self.downloading(f.script).is_none());
+        let ended = Script::ALL
+            .into_iter()
+            .find(|script| ready(*script) && self.downloading(*script).is_some());
+        self.finished = ended.or(self.finished.filter(|script| ready(*script) && !started));
         self.setting = Some(setting);
         self.fonts = fonts;
     }
@@ -237,12 +239,9 @@ impl LanguagesState {
     }
 
     fn downloading(&self, script: Script) -> Option<&DictionaryState> {
-        self.font(script).map(|f| &f.download).filter(|d| {
-            matches!(
-                d,
-                DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
-            )
-        })
+        self.font(script)
+            .map(|f| &f.download)
+            .filter(|d| in_progress(d))
     }
 
     pub fn any_download(&self) -> bool {
@@ -381,8 +380,7 @@ impl LanguagesState {
             }
         }
         self.finished
-            .last()
-            .map(|script| text!("languages-font-ready-spoken", script = script_name(*script)))
+            .map(|script| text!("languages-font-ready-spoken", script = script_name(script)))
     }
 
     pub fn font_rows(&self, system: &str) -> Vec<FontRow> {
@@ -611,6 +609,13 @@ impl LanguagesState {
         }
         families
     }
+}
+
+fn in_progress(download: &DictionaryState) -> bool {
+    matches!(
+        download,
+        DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. }
+    )
 }
 
 fn share(done: u64, total: u64) -> f32 {
