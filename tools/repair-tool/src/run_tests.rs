@@ -50,3 +50,20 @@ fn a_stop_also_ends_a_command_that_starts_just_after_the_signal() {
         start.elapsed()
     );
 }
+
+#[test]
+fn a_followed_command_shows_its_output_while_it_runs_and_keeps_it_after_its_limit() {
+    let dir = tempfile::tempdir().expect("temp");
+    let log = dir.path().join("x.log");
+    std::fs::write(&log, "the run before\n").expect("log");
+    let mut seen = Vec::new();
+    let words = ["sh", "-c", "echo one; sleep 1; echo two >&2; exec sleep 60"];
+    let limit = Duration::from_secs(3);
+    let ended = follow(dir.path(), dir.path(), "x", &words, limit, &mut |text| {
+        seen.push(text.to_owned());
+    });
+    assert!(ended.timed_out, "{ended:?}");
+    assert_eq!(ended.text, "one\ntwo\n");
+    assert_eq!(seen, ["one\n", "one\ntwo\n"]);
+    assert_eq!(std::fs::read_to_string(&log).expect("log"), "one\ntwo\n");
+}

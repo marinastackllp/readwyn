@@ -15,7 +15,7 @@ The run needs no human from the finding to the landing: do not stop to wait for 
 
 1. Go to the worktree `~/.worktrees/readwyn/repair-run`. If it is missing, run `git cow add -b repair-run ~/.worktrees/readwyn/repair-run origin/main` in the main checkout. Then run `git fetch origin && git reset --hard origin/main` in the worktree, so that `tools/repair` is the version of `main`.
 2. Run `tools/repair clean`, also in a "repair only" run.
-3. Run `tools/repair detect` as a background task with a time limit of 2 hours. An earlier stop loses all macOS results. If the message says "repair only", skip this step and work on the findings that are open already.
+3. Run `tools/repair detect` as a background task with a time limit of 2 hours. A stop keeps the results of the macOS parts that ended. `tools/repair list` names each macOS part that did not end on a line `not run:`. If the message says "repair only", skip this step and work on the findings that are open already.
 4. Record each answer of the owner ("The answer of the owner"), before you start a repair.
 5. Read the open findings with `tools/repair list` and `tools/repair show ID`. Sort them by cause ("One cause, several findings"). Give each one its class ("The classes"), and escalate each finding of the owner:
    `tools/repair escalate ID --question TEXT --option TEXT --option TEXT`
@@ -136,7 +136,7 @@ The file `~/.local/state/readwyn-repair/STOP` stops only the repairs: the detect
 - Each escalated finding as a question with its options.
 - The answers of the owner that the run recorded.
 - The findings that the owner decided already. They are not questions. For an escalated finding whose carrier is open, in repair, or landed, name the carrier and its state. For a `kept` finding that came back with the same fault, write one line.
-- "The detectors that did not run": each one, with the reason.
+- "The detectors that did not run": each one, with the reason, and each line `not run:` of `tools/repair list`.
 - The leases that the tool and you released.
 - What the cleanup removed, each worktree that it kept, with the reason, and the free space of the host.
 - The number of lines in `later.md`, and each new line.

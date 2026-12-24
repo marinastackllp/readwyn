@@ -232,7 +232,9 @@ fn a_full_host_disk_gives_not_run_findings_of_each_build_detector() {
     let context = context(dir.path());
     let why = Some("the disk of the host has 3 GiB free");
     let mut outcome = gate(&context, why);
-    outcome.join(journeys(&context, "linux", why, &|_| JOURNEYS_LIMIT));
+    let all = crate::cut::Joined::default();
+    journeys(&context, "linux", why, &|_| JOURNEYS_LIMIT, &all);
+    outcome.join(all.outcome());
     let ids: Vec<String> = outcome.found.iter().map(Observation::id).collect();
     assert_eq!(
         ids,
@@ -540,12 +542,12 @@ fn record_run_of_list(
     };
     let command = "cargo run -p ryn-journeys -- run linux";
     let outcome = journeys_ran(
-        Outcome::default(),
         "linux",
         command,
         list,
         &ended,
         JOURNEYS_LIMIT,
+        &BTreeSet::new(),
     );
     let second = crate::store::Run {
         main: "c2".into(),
@@ -2360,4 +2362,40 @@ fn a_kept_unstable_test_stays_kept_if_no_landing_has_a_failure_text() {
     let saw = landing_found(&[old(10), old(11)]);
     let again = landing_found(&[old(11), old(12), old(13)]);
     assert_eq!(kept_then(&saw, &again).state, State::Kept);
+}
+
+fn ended_ids(text: &str) -> Vec<String> {
+    ended_lines(text).into_iter().map(|l| l.id).collect()
+}
+
+#[test]
+fn a_journey_ended_when_another_line_follows_its_lines() {
+    let text = "VM start: 2 s\ngate-1: PASS gate\nlisten-1: FAIL listen\n  record: /r\nend\n";
+    let at = |part: &str| text.find(part).expect("part") + part.len();
+    assert!(ended_ids(&text[..at("PASS gate\n")]).is_empty());
+    assert!(ended_ids(&text[..at("listen-1: ")]).is_empty());
+    assert_eq!(ended_ids(&text[..at("FAIL listen\n")]), ["gate"]);
+    assert_eq!(ended_ids(&text[..at("/r\n")]), ["gate"]);
+    assert_eq!(ended_ids(&text[..at("/r\nen")]), ["gate"]);
+    let lines = ended_lines(text);
+    assert_eq!(lines[1].record.as_deref(), Some("/r"));
+}
+
+#[test]
+fn a_journey_of_each_saved_home_is_saved_after_its_last_home() {
+    let tree = tempfile::tempdir().expect("temp");
+    for home in ["a", "b"] {
+        let home = tree.path().join("tools/journeys/homes/macos").join(home);
+        std::fs::create_dir_all(home).expect("home");
+    }
+    let all = crate::cut::Joined::default();
+    let mut saved = BTreeSet::new();
+    let first = "old-data-a-1: PASS old-data\nend\n";
+    save_ended_journeys(first, "macos", tree.path(), &mut saved, &all);
+    assert!(saved.is_empty(), "{saved:?}");
+    let both = format!("{first}old-data-b-1: FAIL old-data\nend\n");
+    save_ended_journeys(&both, "macos", tree.path(), &mut saved, &all);
+    save_ended_journeys(&both, "macos", tree.path(), &mut saved, &all);
+    let ids: Vec<String> = all.outcome().found.iter().map(Observation::id).collect();
+    assert_eq!(ids, ["journeys-old-data-macos"]);
 }
