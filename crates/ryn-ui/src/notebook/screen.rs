@@ -437,13 +437,7 @@ impl LibraryWindow {
                         return;
                     }
                 };
-                let notebook = &mut view.state.notebook;
-                let applied = if again {
-                    let current = notebook.book;
-                    notebook.search.apply_hits_again(hits, query, turn, current)
-                } else {
-                    notebook.apply_hits(hits, query, turn)
-                };
+                let applied = view.state.notebook.apply_hits(hits, query, turn);
                 let SearchApplied::Shown { select } = applied else {
                     return;
                 };

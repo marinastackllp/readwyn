@@ -872,6 +872,9 @@ impl LibraryWindow {
 
     pub fn open_in_notebook(&mut self, book: BookId, window: &mut Window, cx: &mut Context<Self>) {
         self.state.open_in_notebook(book);
+        self.notebook
+            .search
+            .update(cx, |input, cx| input.set_text("", cx));
         self.go(Screen::Notebook, cx);
         self.select_notebook_book(book, cx);
         window.focus(&self.notebook.tabs);

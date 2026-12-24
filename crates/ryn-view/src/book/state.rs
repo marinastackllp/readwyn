@@ -859,6 +859,7 @@ impl ViewState {
     }
 
     pub fn open_in_notebook(&mut self, book: BookId) {
+        self.notebook.search.end();
         self.notebook.view = NotebookView::Highlights;
         self.notebook.book = Some(book);
     }

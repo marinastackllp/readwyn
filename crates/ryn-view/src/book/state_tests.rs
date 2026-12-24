@@ -320,6 +320,33 @@ fn open_in_notebook_shows_the_highlights_of_the_book() {
 }
 
 #[test]
+fn open_in_notebook_ends_the_search_of_the_notebook() {
+    let mut state = ViewState::default();
+    let shown = state.notebook.search.begin("whale").expect("a search runs");
+    let hits = |book| {
+        vec![ryn_api::HighlightHits {
+            book: BookId(book),
+            title: "Moby-Dick".into(),
+            authors: vec![],
+            annotations: vec![highlight("whale")],
+        }]
+    };
+    state.notebook.apply_hits(hits(3), "whale".into(), shown);
+    let runs = state
+        .notebook
+        .search
+        .begin("whales")
+        .expect("a search runs");
+
+    state.open_in_notebook(BookId(4));
+    state.notebook.apply_hits(hits(3), "whales".into(), runs);
+    let marks = [highlight("pond")];
+    let search = Some((&state.notebook.search, BookId(4)));
+    let sections = crate::book::highlight_sections(&marks, search, &state.notebook);
+    assert_eq!(sections.placed.len() + sections.unplaced.len(), 1);
+}
+
+#[test]
 fn a_deleted_highlight_says_so_and_gives_what_the_undo_restores() {
     let mut state = ViewState::default();
     let target = BookTarget {

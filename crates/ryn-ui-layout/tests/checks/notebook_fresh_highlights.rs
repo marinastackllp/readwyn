@@ -156,20 +156,57 @@ fn a_repeated_search_that_fails_leaves_the_toast_and_the_hits() {
     assert!(vcx.debug_bounds("undo-delete").is_some(), "the Undo shows");
 }
 
-#[test]
-fn a_book_that_opens_in_the_notebook_stays_when_the_search_runs_again() {
+fn open_walden_after_a_search(
+    walden: Vec<Annotation>,
+    query: &str,
+    then: fn(&mut Vec<BookDetail>),
+) {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(vec![
-        book(1, "Moby-Dick", vec![marked("a", "The whale")]),
-        book(2, "Walden", vec![marked("b", "The pond")]),
+        book(1, "Moby-Dick", vec![marked("a", "The ocean")]),
+        book(2, "Walden", walden),
     ]);
+    let details = fake.details.clone();
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
-    update(&view, vcx, |v, _, cx| v.set_notebook_query("whale", cx));
+    update(&view, vcx, |v, _, cx| v.set_notebook_query(query, cx));
+    settle(vcx);
+    assert!(shows_words(vcx, query), "the field shows the search");
+
+    update(&view, vcx, |v, _, cx| v.go(Screen::Library, cx));
+    then(&mut details.lock().unwrap());
     update(&view, vcx, |v, window, cx| {
         v.open_in_notebook(BookId(2), window, cx)
     });
     settle(vcx);
     let book = view.read_with(vcx, |v, _| v.state.notebook.book);
     assert_eq!(book, Some(BookId(2)));
+    assert_eq!(shown(&view, vcx), ["b"]);
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.notebook.book_row_count()),
+        2,
+        "the list shows each book again"
+    );
+    assert!(!shows_words(vcx, query), "the field is empty");
+}
+
+#[test]
+fn open_in_notebook_ends_a_search_without_a_hit_in_the_book() {
+    open_walden_after_a_search(vec![marked("b", "The pond")], "ocean", |_| {});
+}
+
+#[test]
+fn open_in_notebook_ends_a_search_whose_last_hit_in_the_book_went() {
+    let walden = vec![marked("b", "The pond"), marked("c", "An ocean of ice")];
+    open_walden_after_a_search(walden, "ocean", |details| {
+        details[1].annotations.pop();
+    });
+}
+
+#[test]
+fn open_in_notebook_ends_a_search_that_now_has_its_first_hit_in_another_book() {
+    open_walden_after_a_search(vec![marked("b", "The pond")], "harpoon", |details| {
+        details[0].annotations.push(marked("d", "A harpoon"));
+    });
 }
