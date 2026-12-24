@@ -36,6 +36,17 @@ impl FetchDetails {
         }
     }
 
+    pub fn take_over(&mut self, jobs: &[Job]) -> bool {
+        if self.job.is_some() {
+            return false;
+        }
+        let Some(job) = jobs.iter().find(|j| j.runs(JobKind::FetchDetails)) else {
+            return false;
+        };
+        *self = FetchDetails::started(job);
+        true
+    }
+
     pub fn running<'a>(&self, jobs: &'a [Job]) -> Option<&'a Job> {
         let id = self.job?;
         jobs.iter()

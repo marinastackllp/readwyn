@@ -25,7 +25,7 @@ fn home(state: &mut ViewState) -> LibraryId {
     home
 }
 
-fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
+pub(super) fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
     Job {
         id: JobId(id),
         kind,
@@ -76,7 +76,7 @@ fn row(id: u64) -> BookRow {
     }
 }
 
-fn found_jobs(jobs: Vec<Job>) -> JobsFound {
+pub(super) fn found_jobs(jobs: Vec<Job>) -> JobsFound {
     JobsFound {
         jobs: Some(jobs),
         ..JobsFound::default()

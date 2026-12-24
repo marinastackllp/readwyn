@@ -329,7 +329,7 @@ impl dyn DetailsHost + '_ {
             .get(&job)
             .cloned()
             .ok_or_else(|| {
-                // Not UI text: an error for developers: the app names only a run that it started.
+                // Not UI text: an error for developers: the app names only a run of the job list.
                 ApiError::not_found(format!("no run of Fetch missing details {}", job.0))
             })
     }

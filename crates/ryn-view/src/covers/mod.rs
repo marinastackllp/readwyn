@@ -63,6 +63,17 @@ impl FindCovers {
         }
     }
 
+    pub fn take_over(&mut self, jobs: &[Job]) -> bool {
+        if self.job.is_some() {
+            return false;
+        }
+        let Some(job) = jobs.iter().find(|j| j.runs(JobKind::FindCovers)) else {
+            return false;
+        };
+        *self = FindCovers::started(job);
+        true
+    }
+
     pub fn running<'a>(&self, jobs: &'a [Job]) -> Option<&'a Job> {
         let id = self.job?;
         jobs.iter()

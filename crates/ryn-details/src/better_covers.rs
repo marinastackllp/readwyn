@@ -454,7 +454,7 @@ impl dyn DetailsHost + '_ {
             .lock()
             .get(&job)
             .cloned()
-            // Not UI text: an error for developers: the app names only a run that it started.
+            // Not UI text: an error for developers: the app names only a run of the job list.
             .ok_or_else(|| ApiError::not_found(format!("no run of Find better covers {}", job.0)))
     }
 

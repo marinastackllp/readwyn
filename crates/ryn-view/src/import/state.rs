@@ -551,6 +551,12 @@ impl ViewState {
             applied.changed |= extras.jobs != jobs;
             extras.jobs = jobs;
             let done_now = library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
+            // Only an admin may read what a run found.
+            if self.is_admin() {
+                let jobs = &self.library.extras.jobs;
+                applied.changed |= self.find_covers.take_over(jobs);
+                applied.changed |= self.fetch_details.take_over(jobs);
+            }
             // The call of an import from an e-reader gives its end
             // (`ViewState::apply_device_import`): the job here only loads the books again.
             for job in finished
@@ -713,3 +719,7 @@ mod add_after_switch_tests;
 #[cfg(test)]
 #[path = "state_into_library_tests.rs"]
 mod into_library_tests;
+
+#[cfg(test)]
+#[path = "state_take_over_run_tests.rs"]
+mod take_over_run_tests;
