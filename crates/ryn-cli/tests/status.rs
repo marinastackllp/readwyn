@@ -152,3 +152,19 @@ fn a_timeout_beyond_the_clock_is_a_usage_error() {
     assert_eq!(code, 2);
     assert_eq!(kind(&error), "usage");
 }
+
+#[test]
+fn a_job_that_fails_fails_the_command_that_waits_for_it() {
+    let backend = Compacting::new(JobState::Failed, Some("disk full"));
+    for args in [&["job", "wait", "7"][..], &["library", "compact"]] {
+        let (code, error) = run(&backend, args);
+        assert_eq!(code, 1, "{args:?}");
+        assert_eq!(kind(&error), "other", "{args:?}");
+        let message = error.as_ref().unwrap()["error"]["message"]
+            .as_str()
+            .unwrap();
+        for part in ["job 7", "disk full"] {
+            assert!(message.contains(part), "{args:?}: {message}");
+        }
+    }
+}

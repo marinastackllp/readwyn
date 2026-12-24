@@ -3,7 +3,7 @@ use std::str::FromStr;
 use std::time::{Duration, Instant};
 
 use ryn_api::calls::Backend;
-use ryn_api::{BookId, Job, JobId, JobState, LibraryInfo};
+use ryn_api::{ApiError, BookId, Job, JobId, JobState, LibraryInfo};
 
 use crate::args::{Call, GLOBAL};
 use crate::{
@@ -258,8 +258,13 @@ impl<'a> Ctx<'a> {
                 .into_iter()
                 .find(|j| j.id == id)
                 .ok_or_else(|| CliError::not_found(format!("no job {}", id.0)))?;
-            if job.state != JobState::Running {
-                return Ok(Waited::Done(job));
+            match job.state {
+                JobState::Running => {}
+                JobState::Failed => {
+                    let why = job.message.map(|m| format!(": {m}")).unwrap_or_default();
+                    return Err(ApiError::other(format!("job {} failed{why}", id.0)).into());
+                }
+                _ => return Ok(Waited::Done(job)),
             }
             let kind = crate::json::value(&job.kind);
             let kind = kind.as_str().unwrap_or("job");
