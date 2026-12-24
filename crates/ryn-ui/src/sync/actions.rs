@@ -146,11 +146,11 @@ impl LibraryWindow {
     ) {
         let asked = request.clone();
         self.desk.menu = None;
-        self.call(
+        self.call_result(
             Some(ryn_text::text!("sync-ui-actions-reading-the-device")),
             cx,
             move |backend| ryn_view::sync::actions::preview_sync_with(backend, &request),
-            move |view, reply, _| view.state.apply_sync_preview(&asked, reply),
+            move |view, reply, _| view.state.apply_sync_preview_reply(&asked, reply),
         );
     }
 

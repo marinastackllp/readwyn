@@ -397,6 +397,16 @@ impl SyncState {
         true
     }
 
+    fn end_turn_of(&mut self, failed: &SyncPreviewRequest) {
+        if self.reviews_asked.is_latest(failed.seq)
+            && let Some(dialog) = self.dialog.as_mut()
+            && dialog.reads_tab()
+            && dialog.turning == Some(failed.direction)
+        {
+            dialog.turning = None;
+        }
+    }
+
     pub fn finish_turn(&mut self) -> bool {
         let Some(direction) = self.dialog.as_ref().and_then(SyncDialog::turning_to_kept) else {
             return false;
@@ -707,6 +717,10 @@ impl SyncState {
         &mut self,
         library: Option<LibraryId>,
     ) -> Option<(ApplySyncRequest, AppliedSummary)> {
+        let turns = |d: &SyncDialog| d.tab_direction() != d.preview.direction;
+        if self.dialog.as_ref().is_some_and(turns) {
+            return None;
+        }
         let (Some(library), Some(dialog)) = (library, self.close_review()) else {
             return None;
         };
@@ -946,6 +960,20 @@ impl ViewState {
         self.sync.apply_preview(reply, asked.device.clone());
         if let Some(tab) = tab {
             self.sync.show_kept_direction(tab);
+        }
+    }
+
+    pub fn apply_sync_preview_reply(
+        &mut self,
+        asked: &SyncPreviewRequest,
+        reply: ryn_api::ApiResult<SyncPreviewReply>,
+    ) {
+        match reply {
+            Ok(reply) => self.apply_sync_preview(asked, reply),
+            Err(error) => {
+                self.sync.end_turn_of(asked);
+                self.notices.error(error.message);
+            }
         }
     }
 
@@ -1223,6 +1251,11 @@ impl SyncDialog {
 
     pub fn turning_to_kept(&self) -> Option<SyncDirection> {
         self.turning.filter(|direction| self.kept_of(*direction))
+    }
+
+    pub fn reads_tab(&self) -> bool {
+        self.turning
+            .is_some_and(|direction| !self.kept_of(direction))
     }
 
     pub fn with_options(mut self, options: DeviceOptions) -> SyncDialog {
