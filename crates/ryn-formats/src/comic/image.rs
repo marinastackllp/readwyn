@@ -257,38 +257,39 @@ fn jpeg(b: &[u8]) -> Probe {
         }
     };
     loop {
-        if i + 2 > b.len() {
-            return more(i, i + 2);
+        // zune-jpeg, the decoder of the window, passes over each byte before a marker, and over
+        // each FF and 00 between the FF of the marker and its code.
+        while b.get(i).is_some_and(|&byte| byte != 0xFF) {
+            i += 1;
         }
-        if b[i] != 0xFF {
-            return Probe::Invalid;
+        let mut at = i + 1;
+        while matches!(b.get(at), Some(0x00 | 0xFF)) {
+            at += 1;
         }
-        let marker = b[i + 1];
+        let Some(&marker) = b.get(at) else {
+            return more(i, at + 1);
+        };
         match marker {
-            0xFF => {
-                i += 1;
-                continue;
-            }
             0x01 | 0xD8 | 0xD0..=0xD7 => {
-                i += 2;
+                i = at + 1;
                 continue;
             }
-            0xD9 | 0xDA | 0x00 => return Probe::Invalid,
+            0xD9 | 0xDA => return Probe::Invalid,
             _ => {}
         }
-        let Some(len) = be_u16(b, i + 2).map(usize::from) else {
-            return more(i, i + 4);
+        let Some(len) = be_u16(b, at + 1).map(usize::from) else {
+            return more(i, at + 3);
         };
         if len < 2 {
             return Probe::Invalid;
         }
         if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
-            let (Some(height), Some(width)) = (be_u16(b, i + 5), be_u16(b, i + 7)) else {
-                return more(i, i + 9);
+            let (Some(height), Some(width)) = (be_u16(b, at + 4), be_u16(b, at + 6)) else {
+                return more(i, at + 8);
             };
             return sized(width.into(), height.into());
         }
-        i += 2 + len;
+        i = at + 1 + len;
     }
 }
 

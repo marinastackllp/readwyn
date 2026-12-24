@@ -45,6 +45,29 @@ fn a_jpeg_without_a_frame_header_gives_no_size() {
 }
 
 #[test]
+fn a_jpeg_with_stray_bytes_between_its_segments_gives_its_size() {
+    let mut whole = Vec::new();
+    ::image::DynamicImage::new_rgb8(40, 30)
+        .write_to(
+            &mut std::io::Cursor::new(&mut whole),
+            ::image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    let app0 = 2 + 2 + usize::from(be_u16(&whole, 4).unwrap());
+    let long = vec![0x12; 100_000];
+    for stray in [&[0x00][..], &[0xFF, 0x00], &[0x12, 0x34, 0x00], &long] {
+        let mut bytes = whole.clone();
+        bytes.splice(app0..app0, stray.iter().copied());
+        let head = &stray[..stray.len().min(4)];
+        let decoded = ::image::load_from_memory(&bytes).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (40, 30), "{head:?}");
+        assert_eq!(image_size(&bytes), Some((40, 30)), "{head:?}");
+        let read = read_size(&mut bytes.as_slice()).unwrap();
+        assert_eq!(read, Some((40, 30)), "{head:?}");
+    }
+}
+
+#[test]
 fn a_png_gif_and_webp_give_their_size() {
     let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
     png.extend(800u32.to_be_bytes());
