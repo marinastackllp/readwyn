@@ -1,7 +1,10 @@
 use crate::common;
 
 use common::*;
-use gpui::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
+use gpui::{
+    Bounds, Entity, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
+    VisualTestContext, point, px,
+};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::reader::full_screen::{GROUND_BOTTOM, GROUND_TOP, HIDE_AFTER, POINTER_REST};
@@ -103,6 +106,45 @@ fn the_bottom_edge_shows_the_footer() {
         !in_window(bounds(vcx, "reader-close")),
         "the top bar stays hidden"
     );
+}
+
+#[test]
+fn a_press_on_a_bar_over_the_page_ends_the_selection_and_the_wheel_turns_the_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_book(&mut cx);
+    enter(vcx);
+    update_reader(&view, vcx, |r, _, _| {
+        r.model.doc.settings.turn_on_side_click = true
+    });
+    let target =
+        |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.turn_target().map(|s| s.page));
+    let start = target(vcx);
+    for (edge, beside) in [(1., "reader-chapter"), (HEIGHT - 1., "reader-percent")] {
+        move_to(vcx, HEIGHT / 2.);
+        move_to(vcx, edge);
+        update_reader(&view, vcx, |r, _, cx| r.select(5..19, cx));
+        let shown = bounds(vcx, beside);
+        assert!(in_window(shown), "{beside}: {shown:?}");
+        let x = if edge > 1. {
+            px(WIDTH - 60.)
+        } else {
+            shown.right() + px(12.)
+        };
+        vcx.simulate_click(point(x, shown.center().y), Modifiers::none());
+        settle(vcx);
+        let selected = read_reader(&view, vcx, |r| r.model.marks.selection.is_some());
+        assert!(!selected, "{beside}");
+        assert_eq!(target(vcx), start, "{beside}");
+    }
+    let footer = bounds(vcx, "reader-percent").center().y;
+    vcx.simulate_event(ScrollWheelEvent {
+        position: point(px(WIDTH - 60.), footer),
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        modifiers: Modifiers::none(),
+        touch_phase: TouchPhase::Moved,
+    });
+    settle(vcx);
+    assert_ne!(target(vcx), start, "the wheel turns the page");
 }
 
 #[test]

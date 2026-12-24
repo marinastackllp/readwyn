@@ -245,6 +245,7 @@ pub fn over_top(t: &Theme, bar: Div, shown: bool, cover: f32) -> Div {
         .shadow(theme::shadows(&[theme::Shadow::new(
             0., 16., 32., -20., 0x00000080,
         )]))
+        .block_mouse_except_scroll()
         .child(bar)
 }
 
@@ -263,6 +264,7 @@ pub fn over_bottom(t: &Theme, footer: Div, shown: bool) -> Div {
         .shadow(theme::shadows(&[theme::Shadow::new(
             0., -16., 32., -20., 0x00000080,
         )]))
+        .block_mouse_except_scroll()
         .child(footer)
 }
 

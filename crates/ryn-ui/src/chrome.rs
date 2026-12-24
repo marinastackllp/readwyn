@@ -424,16 +424,21 @@ pub fn moved_enough(start: gpui::Point<Pixels>, now: gpui::Point<Pixels>) -> boo
 }
 
 pub fn claim<E: InteractiveElement>(item: E) -> E {
-    #[cfg(target_os = "linux")]
-    {
-        item.on_any_mouse_down(|_, _, _| CLAIMED.set(true))
-    }
     #[cfg(windows)]
-    {
-        item.window_control_area(gpui::WindowControlArea::Client)
-    }
-    #[cfg(not(any(target_os = "linux", windows)))]
-    item
+    let item = item.window_control_area(gpui::WindowControlArea::Client);
+    item.on_any_mouse_down(|_, _, _| CLAIMED.set(true))
+}
+
+pub fn on_unclaimed_press<E: InteractiveElement>(
+    area: E,
+    on_press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> E {
+    area.capture_any_mouse_down(|_, _, _| CLAIMED.set(false))
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            if !CLAIMED.get() {
+                on_press(event, window, cx);
+            }
+        })
 }
 
 /// The corners come last: where they overlap a band, the corner takes the press.

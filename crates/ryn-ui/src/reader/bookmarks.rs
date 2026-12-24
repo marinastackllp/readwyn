@@ -354,7 +354,7 @@ impl ReaderView {
                 }))
         });
         let (hover_id, open_id) = (id.clone(), id);
-        div()
+        crate::chrome::claim(div())
             .id(("bookmark", index))
             .debug_selector(move || format!("bookmark-row {index}"))
             .relative()

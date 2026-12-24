@@ -431,7 +431,7 @@ impl ReaderView {
         let said_serial = find.said_serial;
         let list_open = find.list_open;
         let bar_middle = self.find_ui.bar_middle.clone();
-        let field = ui::field(t, focused)
+        let field = crate::chrome::claim(ui::field(t, focused))
             .debug_selector(|| "find-field".into())
             .flex_shrink()
             .min_w(px(FIELD_MIN))

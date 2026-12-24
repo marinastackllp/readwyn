@@ -122,7 +122,7 @@ pub(crate) fn side_panel(
     description: Option<&'static str>,
     head: Div,
     list: impl IntoElement,
-) -> AnyElement {
+) -> Stateful<Div> {
     let mut a11y = gpui::A11y::labeled(gpui::Role::Group, name);
     if let Some(description) = description {
         a11y = a11y.description(description);
@@ -149,7 +149,6 @@ pub(crate) fn side_panel(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(head)
         .child(list)
-        .into_any_element()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -447,7 +446,7 @@ impl ReaderView {
             .when(on_contents, |head| {
                 let has_rows = !rows.is_empty();
                 head.child(
-                    ui::field(t, false)
+                    crate::chrome::claim(ui::field(t, false))
                         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
                             if has_rows
                                 && !event.keystroke.modifiers.modified()
@@ -510,7 +509,7 @@ impl ReaderView {
         } else {
             text!("reader-contents-panel")
         };
-        Some(side_panel(
+        let panel = side_panel(
             t,
             "reader-panel",
             CONTENTS_WIDTH,
@@ -518,7 +517,8 @@ impl ReaderView {
             Some(panel_spoken(has_highlights)),
             head,
             list,
-        ))
+        );
+        Some(Self::dismissed_beside_controls(panel, cx).into_any_element())
     }
 
     /// `highlights` is `None` without the tab Highlights, else the count once the highlights
@@ -767,7 +767,7 @@ impl ReaderView {
         });
         let last = index + 1 == count;
         let id = row.id;
-        div()
+        crate::chrome::claim(div())
             .id(("highlight-row", index))
             .debug_selector(move || format!("highlight-row {index}"))
             .flex()
@@ -960,7 +960,7 @@ impl ReaderView {
         } else {
             indent
         };
-        div()
+        crate::chrome::claim(div())
             .id(("toc", index))
             .debug_selector(move || format!("contents-row {index}"))
             .a11y(gpui::A11y::labeled(gpui::Role::Button, spoken))
