@@ -18,6 +18,10 @@ fn line_breaks_are_drawn_as_spaces_and_offsets_stay_valid() {
     assert_eq!(shown.len(), text.len());
     assert_eq!(&shown[..11], "First line.");
     assert_eq!(display_text("plain").as_ref(), "plain");
+    let text = "שלום\u{2029}abc\u{85}def\u{1c}ghi";
+    let shown = display_text(text);
+    assert!(!shown.contains(ryn_text::line_break::separates_paragraphs));
+    assert_eq!(shown.len(), text.len());
 }
 
 #[test]
@@ -190,6 +194,10 @@ fn text_fields_take_the_linux_editing_keys() {
 #[test]
 fn pasted_line_breaks_become_line_feeds() {
     assert_eq!(normalize_newlines("a\r\nb\rc\nd"), "a\nb\nc\nd");
+    assert_eq!(
+        normalize_newlines("שלום\u{2029}a\u{2028}b\u{85}c\u{b}d\u{c}e\u{1c}f"),
+        "שלום\na\nb\nc\nd\ne\nf"
+    );
 }
 
 #[test]

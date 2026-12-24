@@ -10,6 +10,7 @@ use gpui::{
     UTF16Selection, UnderlineStyle, WeakEntity, Window, WrappedLine, actions, anchored, deferred,
     div, fill, point, prelude::*, px, relative, size,
 };
+use ryn_text::line_break;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::{self, Theme};
@@ -79,11 +80,7 @@ use line::TextElement;
 pub const CONTEXT: &str = "TextInput";
 
 pub(crate) fn display_text(content: &str) -> SharedString {
-    if content.contains(['\n', '\r']) {
-        content.replace(['\n', '\r'], " ").into()
-    } else {
-        SharedString::from(content.to_owned())
-    }
+    SharedString::from(line_break::one_paragraph(content).into_owned())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,8 +130,12 @@ pub(crate) fn menu_items(
     ]
 }
 
+fn starts_a_line(c: char) -> bool {
+    line_break::separates_paragraphs(c) || matches!(c, '\u{b}' | '\u{c}' | '\u{2028}')
+}
+
 pub(crate) fn normalize_newlines(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
+    text.replace("\r\n", "\n").replace(starts_a_line, "\n")
 }
 
 pub fn bindings() -> Vec<KeyBinding> {
@@ -388,7 +389,9 @@ impl TextInput {
             ..TextInput::new("", cx)
         };
         input.focus_handle = input.focus_handle.clone().tab_stop(false);
-        input.content = normalize_newlines(text).into();
+        // Not `normalize_newlines`: it makes a separator shorter, and the ranges of the mark and of
+        // the labels are offsets in the text of the caller.
+        input.content = text.replace("\r\n", "\n").replace('\r', "\n").into();
         input
     }
 
@@ -457,12 +460,16 @@ impl TextInput {
         &self.placeholder
     }
 
-    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        let text = if self.multiline {
+    fn with_own_breaks(&self, text: &str) -> String {
+        if self.multiline {
             normalize_newlines(text)
         } else {
-            text.to_owned()
-        };
+            text.replace(starts_a_line, " ")
+        }
+    }
+
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        let text = self.with_own_breaks(text);
         self.content = text.into();
         self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
@@ -479,11 +486,7 @@ impl TextInput {
     }
 
     pub fn sync_text(&mut self, text: &str, cx: &mut Context<Self>) {
-        let text = if self.multiline {
-            normalize_newlines(text)
-        } else {
-            text.to_owned()
-        };
+        let text = self.with_own_breaks(text);
         if text == self.content.as_ref() {
             return;
         }

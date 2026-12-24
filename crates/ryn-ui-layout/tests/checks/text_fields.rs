@@ -155,3 +155,22 @@ fn a_field_can_give_a_screen_reader_no_placeholder() {
     let series = field_node(&view, vcx, "series");
     assert_eq!(series.placeholder(), Some(label.as_str()));
 }
+
+#[test]
+fn a_pasted_paragraph_separator_breaks_the_line_of_a_multi_line_field_only() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    vcx.write_to_clipboard(gpui::ClipboardItem::new_string(
+        "שלום\u{2029}abc\u{85}def\u{2028}ghi".into(),
+    ));
+    let description = focus_description(&view, vcx, "");
+    press(vcx, &shortcut("cmd-v"));
+    let text = description.read_with(vcx, |input, _| input.text());
+    assert_eq!(text, "שלום\nabc\ndef\nghi");
+
+    let series = view.read_with(vcx, |v, _| v.edit_input("series").expect("the field"));
+    field_node(&view, vcx, "series");
+    press(vcx, &shortcut("cmd-v"));
+    let text = series.read_with(vcx, |input, _| input.text());
+    assert_eq!(text, "שלום abc def ghi");
+}

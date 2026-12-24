@@ -2,6 +2,8 @@
 //! breaks of Japanese, Chinese, and Korean"). If you change the rule, change both copies and their
 //! tests.
 
+use std::borrow::Cow;
+
 pub fn breaks_between_characters(c: char) -> bool {
     matches!(c,
         '\u{2E80}'..='\u{2FFF}'
@@ -127,6 +129,23 @@ pub fn break_points(text: &str) -> Vec<usize> {
 /// The bidi class B of Unicode: each side of such a character has its own direction.
 pub fn separates_paragraphs(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2029}')
+}
+
+/// cosmic-text panics on a line of two paragraphs with different directions. Each space has the
+/// byte length of its separator: the glyphs give byte offsets in `text`.
+pub fn one_paragraph(text: &str) -> Cow<'_, str> {
+    if !text.contains(separates_paragraphs) {
+        return Cow::Borrowed(text);
+    }
+    let space = |c: char| match c.len_utf8() {
+        1 => ' ',
+        2 => '\u{a0}',
+        _ => '\u{2005}',
+    };
+    let spaced = text
+        .chars()
+        .map(|c| if separates_paragraphs(c) { space(c) } else { c });
+    Cow::Owned(spaced.collect())
 }
 
 pub fn breaks_at_space(c: char) -> bool {
