@@ -8,7 +8,7 @@ use ryn_api::{
 use ryn_text::text;
 
 use super::model::{ReaderDoc, ReaderModel};
-use crate::book::{UndoDelete, deleted_highlight_text};
+use crate::book::{BookTarget, UndoDelete, deleted_highlight_text};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -154,6 +154,13 @@ pub struct Notice {
 pub struct UndoHighlight {
     pub delete: UndoDelete,
     pub chapter: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeletedHighlight {
+    pub target: BookTarget,
+    pub chapter: u32,
+    pub undo: Option<UndoDelete>,
 }
 
 impl Notice {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
-use ryn_view::reader::source::UndoHighlight;
+use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +17,7 @@ pub enum Change {
     EreaderOptions,
     Devices(Vec<DeviceInfo>),
     Server,
+    HighlightDeleted(Result<Box<DeletedHighlight>, String>),
     HighlightUndone {
         undo: Box<UndoHighlight>,
         error: Option<String>,

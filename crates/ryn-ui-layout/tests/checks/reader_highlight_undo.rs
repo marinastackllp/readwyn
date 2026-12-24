@@ -12,7 +12,8 @@ use ryn_ui::reader::MenuItem;
 use ryn_ui::reader::source::Notice;
 use ryn_ui::shared::{Change, publish};
 use ryn_view::book::{BookTarget, UndoDelete};
-use ryn_view::reader::source::UndoHighlight;
+use ryn_view::reader::source::{DeletedHighlight, UndoHighlight};
+use ryn_view::state::BookTab;
 
 fn noted() -> Annotation {
     let mut annotation = anchored("tea", 5, 19, HighlightColor::Pink);
@@ -374,6 +375,97 @@ fn an_error_over_the_message_does_not_end_the_undo() {
     assert_eq!(toast(&view, vcx), None);
 }
 
+fn delete_and_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    open_bar(view, vcx);
+    // In one update: the reply of the delete comes after the close.
+    update_reader(view, vcx, |r, _, cx| {
+        r.delete_highlight(cx);
+        r.close_book(cx);
+    });
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+}
+
+#[test]
+fn a_delete_whose_reply_comes_after_the_book_closed_offers_the_undo_in_the_window() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, details) = open_with(&mut cx, vec![noted()]);
+    delete_and_close(&view, vcx);
+    assert!(stored(&details).is_empty());
+    assert_eq!(
+        window_toast(&view, vcx),
+        Some(("Highlight and its note deleted.".to_owned(), false))
+    );
+    click_on(vcx, "undo-delete");
+    assert_eq!(stored(&details), vec![noted()], "the same highlight");
+    assert_eq!(window_toast(&view, vcx), None);
+}
+
+#[test]
+fn a_delete_whose_reply_comes_after_the_book_closed_leaves_the_highlights_tab() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(vec![noted()]);
+    let slow = backend.slow_delete.clone();
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    update(&view, vcx, |v, window, cx| {
+        v.set_book_tab(BookTab::Highlights, window, cx)
+    });
+    let listed = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| v.state.book.dialog_annotation(0).cloned())
+    };
+    assert_eq!(listed(vcx), Some(noted()));
+    *slow.lock().unwrap() = Some(vcx.executor());
+    delete_and_close(&view, vcx);
+    assert_eq!(listed(vcx), None);
+    click_on(vcx, "undo-delete");
+    assert_eq!(listed(vcx), Some(noted()));
+}
+
+#[test]
+fn a_delete_that_fails_after_the_book_closed_says_so_in_the_window() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(vec![noted()]);
+    let (details, fails) = (backend.details.clone(), backend.delete_fails.clone());
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    *fails.lock().unwrap() = true;
+    delete_and_close(&view, vcx);
+    vcx.executor().advance_clock(Duration::from_secs(20));
+    settle(vcx);
+    let shown = view.read_with(vcx, |v, _| {
+        (v.state.notices.message.clone(), v.state.notices.is_error)
+    });
+    assert_eq!(shown, (Some(OFFLINE.to_owned()), true));
+    assert!(!undo_shows(vcx), "nothing is deleted");
+    assert_eq!(stored(&details), vec![noted()]);
+}
+
+#[test]
+fn a_delete_whose_reply_comes_after_the_book_opened_again_shows_in_the_reader() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(vec![noted()]);
+    let (details, slow) = (backend.details.clone(), backend.slow_delete.clone());
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let before = drawn(&view, vcx);
+    open_bar(&view, vcx);
+    *slow.lock().unwrap() = Some(vcx.executor());
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().expect("the reader is open"));
+    reader.update(vcx, |r, cx| {
+        r.delete_highlight(cx);
+        r.close_book(cx);
+    });
+    drop(reader);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+    update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+    assert!(stored(&details).is_empty());
+    assert!(drawn(&view, vcx).is_empty(), "the mark goes from the page");
+    assert_eq!(
+        toast(&view, vcx).as_deref(),
+        Some("Highlight and its note deleted.")
+    );
+    click_on(vcx, "undo-delete");
+    assert_eq!(stored(&details), vec![noted()]);
+    assert_eq!(drawn(&view, vcx), before);
+}
+
 fn undo_ended(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, error: Option<&str>) {
     let library = view.read_with(vcx, |v, _| v.state.library.current.clone());
     let undo = Box::new(UndoHighlight {
@@ -411,17 +503,53 @@ fn the_end_of_an_undo_of_a_closed_book_shows_in_the_open_reader() {
     assert_eq!(toast(&view, vcx), None);
 }
 
-#[test]
-fn a_failed_undo_of_a_closed_book_waits_behind_a_comic() {
-    let mut cx = TestAppContext::single();
+fn open_comic(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTestContext, Details) {
     let mut backend = annotated_middlemarch(vec![]);
     backend.details.lock().unwrap()[0].row.formats = vec![Format::Cbz];
     backend.comic = Some(one_page_comic());
     let details = backend.details.clone();
-    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    let (view, vcx) = open(cx, backend, Appearance::default(), 1280., 800.);
     vcx.update(|window, _| window.set_a11y_forced(true));
     update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
     update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    (view, vcx, details)
+}
+
+#[test]
+fn the_undo_of_a_delete_of_a_closed_book_waits_behind_a_comic() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, details) = open_comic(&mut cx);
+    let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic is open"));
+    let library = view.read_with(vcx, |v, _| v.state.library.current.clone());
+    let target = BookTarget {
+        library: library.expect("a library"),
+        book: BookId(1),
+    };
+    let deleted = DeletedHighlight {
+        target: target.clone(),
+        chapter: 0,
+        undo: Some(UndoDelete {
+            target,
+            annotation: noted(),
+        }),
+    };
+    vcx.update(|_, cx| publish(Change::HighlightDeleted(Ok(Box::new(deleted))), cx));
+    vcx.executor().advance_clock(Duration::from_secs(20));
+    settle(vcx);
+    let deleted = "Highlight and its note deleted.";
+    let said = comic.read_with(vcx, |c, _| c.state.notice.clone());
+    assert_eq!(said, Some(Notice::info(deleted)));
+    comic.update_in(vcx, |comic, _, cx| comic.close(cx));
+    settle(vcx);
+    assert_eq!(window_toast(&view, vcx), Some((deleted.to_owned(), false)));
+    click_on(vcx, "undo-delete");
+    assert_eq!(stored(&details), vec![noted()]);
+}
+
+#[test]
+fn a_failed_undo_of_a_closed_book_waits_behind_a_comic() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, details) = open_comic(&mut cx);
     let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic is open"));
 
     undo_ended(&view, vcx, Some(OFFLINE));
