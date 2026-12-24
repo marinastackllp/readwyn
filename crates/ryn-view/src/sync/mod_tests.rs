@@ -78,7 +78,7 @@ fn the_direction_cards_count_their_changes_before_a_review() {
     assert_eq!(to.button, "Review 5 changes");
     assert_eq!(
         to.text,
-        "Send progress, status, rating, time read, highlights, notes, shelves and My Words from the library to the Kobo."
+        "Send progress, status, rating, highlights, notes, shelves and My Words from the library to the Kobo."
     );
     let [from, _] = direction_cards(None, None, &facts("Kobo", &[]), now);
     assert_eq!((from.count, from.button.as_str()), (None, "Review"));
@@ -467,7 +467,7 @@ fn the_cards_name_the_open_library() {
     );
     assert_eq!(
         to.text,
-        "Send progress, status, rating, time read, highlights, notes, shelves and My Words from Calibre Library to the Kobo."
+        "Send progress, status, rating, highlights, notes, shelves and My Words from Calibre Library to the Kobo."
     );
 }
 
@@ -745,19 +745,6 @@ fn a_change_hints_at_a_newer_target_and_at_values_that_move_back() {
         row_hint(&progress, true, SyncDirection::ToDevice, "Kobo", now),
         Some(RowHint::Warn(
             "The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%."
-                .into()
-        ))
-    );
-    let mut time = row(SyncItem::Field {
-        field: SyncField::TimeSpent,
-        from: Some("7 h 40 min".into()),
-        to: "6 h 55 min".into(),
-    });
-    time.moves_back = true;
-    assert_eq!(
-        row_hint(&time, true, SyncDirection::ToDevice, "Kobo", now),
-        Some(RowHint::Warn(
-            "The Kobo is ahead. This moves it back to 6 h 55 min. Run Device → Readwyn first to keep 7 h 40 min."
                 .into()
         ))
     );

@@ -20,8 +20,8 @@ pub mod upgrade;
 pub use author_sort::{author_sort_key, is_unknown_author};
 pub use blob::{BlobRef, BlobStore, copy_and_hash};
 pub use cache::{
-    AnnotationCapture, Cache, Library3dRow, ReadingState, RegisteredDevice, ServiceBase,
-    StoredSync, StoredWord, shown_name,
+    AnnotationCapture, Cache, DeviceTime, Library3dRow, ReadingState, RegisteredDevice,
+    ServiceBase, StoredSync, StoredWord, shown_name,
 };
 pub use cache::{BookScope, SmartSql, smart_sql};
 pub use cache::{HealthRow, NotDuplicateMarks, StoredConversion, StoredFormat, UncheckedFile};

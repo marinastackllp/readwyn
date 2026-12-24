@@ -35,7 +35,7 @@ Where the two sides disagree, the receiving side ends up with the sender’s val
 
 ## Review, then apply
 
-The card’s button, for example “Review 8 changes”, doesn’t apply anything yet: it opens a [review sheet](/blog/kobo-sync-preview/) that lists every change book by book, each row with its own checkbox. Most rows start ticked. Two kinds don’t: one whose receiving side was changed more recently, and a progress or time-read row that would move the Kobo back. Untick anything you don’t want and click the main button, say “Apply 7 changes”.
+The card’s button, for example “Review 8 changes”, doesn’t apply anything yet: it opens a [review sheet](/blog/kobo-sync-preview/) that lists every change book by book, each row with its own checkbox. Most rows start ticked. Two kinds don’t: one whose receiving side was changed more recently, and a progress row that would move the Kobo back. Untick anything you don’t want and click the main button, say “Apply 7 changes”.
 
 Afterwards a message gives the count, for example “Applied 7 changes from Kobo Clara 2E.” After a Readwyn → Device sync, which writes to the Kobo, it adds “The device database is backed up.”
 
@@ -46,7 +46,8 @@ When you’re done, click “Eject device” at the top of the Sync screen. Read
 A sync only touches books that are both in your library and in the Kobo’s database. For each of them it carries:
 
 - highlights and notes, with their colours,
-- status, progress with the last-read date, rating, and time read,
+- status, progress with the last-read date, and rating,
+- time read, from the Kobo to Readwyn only,
 - shelves, which become Kobo collections of the same name,
 - the words of My Words.
 

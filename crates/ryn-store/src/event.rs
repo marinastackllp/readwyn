@@ -182,10 +182,15 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
     },
+    /// The whole time read on one e-reader: a later record of the same `device` replaces it.
     TimeSpentRecorded {
         book: BookId,
         seconds: u64,
         at: Timestamp,
+        /// The device key of the e-reader. `None` for a time that calibre kept: it counts only
+        /// until an e-reader gives its own time (`ryn_store::DeviceTime`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
     },
     RestEstimateRecorded {
         book: BookId,
@@ -219,7 +224,8 @@ pub enum Event {
         sources: Vec<String>,
         at: Timestamp,
     },
-    /// `seconds` adds to the time read of the book; [`Event::TimeSpentRecorded`] sets it.
+    /// `seconds` adds to the time in the reader; [`Event::TimeSpentRecorded`] keeps the time on an
+    /// e-reader.
     ReadingTimeRecorded {
         book: BookId,
         started: Timestamp,

@@ -285,7 +285,7 @@ fn mut_the_same_percent_at_another_time_is_not_ahead_on_the_device() {
 }
 
 #[test]
-fn mut_time_read_goes_to_the_kobo_and_rows_are_numbered_from_one() {
+fn mut_time_read_stays_off_the_kobo_and_rows_are_numbered_from_one() {
     let env = M24Env::new();
     let lib = env.imported();
     let mut dune = KoboBook::new(DUNE_EPUB, "Dune", "Frank Herbert");
@@ -314,7 +314,8 @@ fn mut_time_read_goes_to_the_kobo_and_rows_are_numbered_from_one() {
         )
         .unwrap();
     let preview = env.preview(&lib, SyncDirection::ToDevice);
-    assert!(field_row(&preview, DUNE, SyncField::TimeSpent).is_some());
+    assert!(field_row(&preview, DUNE, SyncField::TimeSpent).is_none());
+    env.core.record_progress(&lib, DUNE, 50.0).unwrap();
     env.sync(&lib, SyncDirection::ToDevice);
     let spent: i64 = env
         .kobo_db()
@@ -324,7 +325,7 @@ fn mut_time_read_goes_to_the_kobo_and_rows_are_numbered_from_one() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(spent, 7200);
+    assert_eq!(spent, 60);
 }
 
 #[test]

@@ -64,7 +64,6 @@ pub struct BookChange {
     pub progress: Option<(u8, Option<Timestamp>)>,
     /// Whole stars, 1 to 5.
     pub rating: Option<u8>,
-    pub time_spent_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,13 +131,10 @@ impl DeviceWrite {
             if !schema.content.writable {
                 leave_out(
                     Part::ReadingValues,
-                    book.read_status.is_some()
-                        || book.progress.is_some()
-                        || book.time_spent_seconds.is_some(),
+                    book.read_status.is_some() || book.progress.is_some(),
                 );
                 book.read_status = None;
                 book.progress = None;
-                book.time_spent_seconds = None;
             }
             if schema.ratings.exists && !schema.ratings.writable {
                 leave_out(Part::Ratings, book.rating.is_some());
@@ -146,10 +142,7 @@ impl DeviceWrite {
             }
         }
         out.books.retain(|book| {
-            book.read_status.is_some()
-                || book.progress.is_some()
-                || book.time_spent_seconds.is_some()
-                || book.rating.is_some()
+            book.read_status.is_some() || book.progress.is_some() || book.rating.is_some()
         });
         if !schema.content.writable {
             leave_out(Part::ReadingValues, !out.details.is_empty());
@@ -386,13 +379,6 @@ fn write_book_values(
             }
         }
     }
-    if let Some(seconds) = book.time_spent_seconds
-        // Not UI text: the names of a table and a column of the device database.
-        && layout.has("content", "TimeSpentReading")
-    {
-        // Not UI text: a part of a statement of SQL.
-        set("TimeSpentReading = ?2", &(seconds as i64))?;
-    }
     if let Some(stars) = book.rating {
         let exists: i64 = tx.query_row(
             "SELECT COUNT(*) FROM content WHERE ContentID = ?1 AND ContentType = 6",
@@ -413,23 +399,15 @@ fn write_book_values(
     Ok(())
 }
 
-type CheckedBook = (i64, i64, Option<String>, i64, Option<i64>);
+type CheckedBook = (i64, i64, Option<String>, Option<i64>);
 
 /// `rated`: the write set a rating, so the table takes a write. A `ratings` table that is a view
 /// stays unread.
 fn read_book(
     conn: &Connection,
-    layout: &Layout,
     content_id: &str,
     rated: bool,
 ) -> rusqlite::Result<Option<CheckedBook>> {
-    // Not UI text: the names of a table and a column of the device database.
-    let spent = if layout.has("content", "TimeSpentReading") {
-        // Not UI text: a part of a statement of SQL.
-        "CAST(c.TimeSpentReading AS INTEGER)"
-    } else {
-        "NULL"
-    };
     let (rating, join) = if rated {
         (
             // Not UI text: a part of a statement of SQL.
@@ -443,7 +421,7 @@ fn read_book(
     conn.query_row(
         &format!(
             "SELECT CAST(c.ReadStatus AS INTEGER), CAST(c.___PercentRead AS INTEGER),
-                    c.DateLastRead, {spent}, {rating}
+                    c.DateLastRead, {rating}
              FROM content c {join}
              WHERE c.ContentID = ?1 AND c.ContentType = 6"
         ),
@@ -453,8 +431,7 @@ fn read_book(
                 r.get::<_, Option<i64>>(0)?.unwrap_or(0),
                 r.get::<_, Option<i64>>(1)?.unwrap_or(0),
                 crate::schema::lossy(r.get_ref(2)?),
-                r.get::<_, Option<i64>>(3)?.unwrap_or(0),
-                r.get(4)?,
+                r.get(3)?,
             ))
         },
     )
@@ -531,18 +508,14 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
         }
     }
     for book in &write.books {
-        let found = read_book(conn, &layout, &book.content_id, book.rating.is_some())?;
-        let Some((status, percent, last_read, spent, rating)) = found else {
+        let found = read_book(conn, &book.content_id, book.rating.is_some())?;
+        let Some((status, percent, last_read, rating)) = found else {
             // Not UI text: an error for developers: it names the key of the book on the device.
             return fail(format!("{} is not on the Kobo", book.content_id));
         };
         let as_written = book.read_status.is_none_or(|s| s == status)
             && book.progress.is_none_or(|(p, at)| {
                 i64::from(p) == percent && at.is_none_or(|at| last_read == Some(created_text(at)))
-            })
-            && book.time_spent_seconds.is_none_or(|s| {
-                // Not UI text: the names of a table and a column of the device database.
-                s as i64 == spent || !layout.has("content", "TimeSpentReading")
             })
             && book.rating.is_none_or(|r| rating == Some(i64::from(r)));
         if !as_written {

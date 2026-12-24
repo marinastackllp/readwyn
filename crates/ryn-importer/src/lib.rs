@@ -1899,6 +1899,7 @@ impl CalibreLibrary {
                         book,
                         seconds: seconds.max(0) as u64,
                         at: progress_at,
+                        device: None,
                     },
                     None => extra(label, value),
                 }),

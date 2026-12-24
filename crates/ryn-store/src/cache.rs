@@ -17,10 +17,13 @@ use crate::blob::{BlobRef, BlobStore, is_not_regular};
 use crate::event::Event;
 use crate::log::LogRecord;
 
+mod device_time;
 mod health;
 mod reading_stats;
 mod shown;
 mod smart;
+pub use device_time::DeviceTime;
+use device_time::{device_times, set_time_spent};
 pub use health::{HealthRow, NotDuplicateMarks, StoredConversion, StoredFormat, UncheckedFile};
 pub use reading_stats::{StatsBook, StatsHighlight, StatsRead, StatsSession};
 pub use shown::{MAX_NAME_CHARS, name as shown_name};
@@ -28,7 +31,7 @@ pub use smart::{BookScope, SmartSql, smart_sql};
 
 /// Increase this number when the schema or the projection changes: the app then rebuilds the cache
 /// from the log.
-pub const SCHEMA_VERSION: i64 = 51;
+pub const SCHEMA_VERSION: i64 = 52;
 
 /// A larger ID in a hostile record would leave no IDs for the new books of the library.
 pub const MAX_BOOK_ID: u64 = 1 << 40;
@@ -287,7 +290,7 @@ CREATE TABLE books (
     progress_source TEXT,
     last_read INTEGER,
     time_spent INTEGER,
-    time_spent_at INTEGER,
+    time_in_reader INTEGER NOT NULL DEFAULT 0,
     rest_estimate INTEGER,
     rest_estimate_at INTEGER,
     reading_changed_at INTEGER
@@ -371,6 +374,9 @@ CREATE TABLE service_progress (book INTEGER NOT NULL, service TEXT NOT NULL,
 CREATE TABLE reading_time (book INTEGER NOT NULL, started INTEGER NOT NULL,
     seconds INTEGER NOT NULL, sample_words INTEGER NOT NULL, sample_seconds INTEGER NOT NULL,
     sample_pages INTEGER NOT NULL DEFAULT 0);
+-- The device is '' for a time without an e-reader.
+CREATE TABLE device_time (book INTEGER NOT NULL, device TEXT NOT NULL, seconds INTEGER NOT NULL,
+    at INTEGER NOT NULL, PRIMARY KEY (book, device));
 CREATE TABLE cover_colors (cover TEXT PRIMARY KEY, rgb INTEGER);
 CREATE TABLE removed_ids (id INTEGER PRIMARY KEY);
 CREATE TABLE not_duplicates (mark INTEGER NOT NULL, book INTEGER NOT NULL,
@@ -504,8 +510,10 @@ pub struct ReadingState {
     pub progress_at: Option<Timestamp>,
     pub progress_source: Option<String>,
     pub last_read: Option<Timestamp>,
+    /// The time in the reader and the time on the e-readers together.
     pub time_spent: Option<u64>,
-    pub time_spent_at: Option<Timestamp>,
+    pub time_in_reader: u64,
+    pub device_time: Vec<DeviceTime>,
     pub rest_estimate: Option<u64>,
     pub changed_at: Option<Timestamp>,
     pub review_spoilers: bool,
@@ -2217,7 +2225,7 @@ impl Cache {
             .conn
             .query_row(
                 "SELECT status, rating, rating_at, review, review_at, percent_read, progress_at,
-                        last_read, time_spent, time_spent_at, rest_estimate, reading_changed_at,
+                        last_read, time_spent, time_in_reader, rest_estimate, reading_changed_at,
                         review_spoilers, progress_source
                  FROM books WHERE id = ?1 AND removed = 0",
                 [book_key(book)],
@@ -2233,7 +2241,8 @@ impl Cache {
                         progress_source: r.get(13)?,
                         last_read: r.get::<_, Option<i64>>(7)?.map(Timestamp),
                         time_spent: r.get::<_, Option<i64>>(8)?.map(clamp_u64),
-                        time_spent_at: r.get::<_, Option<i64>>(9)?.map(Timestamp),
+                        time_in_reader: clamp_u64(r.get(9)?),
+                        device_time: Vec::new(),
                         rest_estimate: r.get::<_, Option<i64>>(10)?.map(clamp_u64),
                         changed_at: r.get::<_, Option<i64>>(11)?.map(Timestamp),
                         review_spoilers: r.get::<_, i64>(12)? != 0,
@@ -2253,6 +2262,7 @@ impl Cache {
             .query_map([book_key(book)], |r| r.get(0))?
             .collect::<Result<_, _>>()?;
         state.reads = self.reads(book)?;
+        state.device_time = device_times(&self.conn, book_key(book))?;
         Ok(Some(state))
     }
 
@@ -3302,11 +3312,23 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
                 ],
             )?;
         }
-        Event::TimeSpentRecorded { seconds, at, .. } => {
+        Event::TimeSpentRecorded {
+            seconds,
+            at,
+            device,
+            ..
+        } => {
             tx.execute(
-                "UPDATE books SET time_spent = ?2, time_spent_at = ?3 WHERE id = ?1",
-                params![book, capped(*seconds, MAX_SECONDS), at.0],
+                "INSERT OR REPLACE INTO device_time (book, device, seconds, at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    book,
+                    device.as_deref().unwrap_or_default(),
+                    capped(*seconds, MAX_SECONDS),
+                    at.0
+                ],
             )?;
+            set_time_spent(tx, book)?;
         }
         Event::RestEstimateRecorded { seconds, at, .. } => {
             tx.execute(
@@ -3364,15 +3386,12 @@ fn apply_event(tx: &Transaction, event: &Event, ts: Timestamp) -> rusqlite::Resu
             sample_pages,
             ..
         } => {
-            // An overflow of the sum would store a REAL, which the reads of the column refuse.
             let seconds = capped(*seconds, MAX_SECONDS);
             tx.execute(
-                "UPDATE books
-                 SET time_spent = MIN(MIN(COALESCE(time_spent, 0), ?4) + ?2, ?4),
-                     time_spent_at = ?3
-                 WHERE id = ?1",
-                params![book, seconds, ts.0, MAX_SECONDS as i64],
+                "UPDATE books SET time_in_reader = MIN(time_in_reader + ?2, ?3) WHERE id = ?1",
+                params![book, seconds, MAX_SECONDS as i64],
             )?;
+            set_time_spent(tx, book)?;
             tx.execute(
                 "INSERT INTO reading_time
                     (book, started, seconds, sample_words, sample_seconds, sample_pages)

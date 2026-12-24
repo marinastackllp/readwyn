@@ -13,7 +13,7 @@ A Kobo keeps the time that you read each book, but not the days on which you rea
 2. Click "Stats" in the sidebar, then click "All time".
 3. Read the time at the top of the chart. It adds the time from the Kobo to the time from the Readwyn reader.
 4. Read the line under the chart, for example "1,130 h from the Readwyn reader by month, and 64 h from the e-reader without a date." If all your time comes from the Kobo, the place of the chart says it.
-5. To see the time of one book, [open the page of the book](@/help/open-the-page-of-a-book.md). Its time read includes the time from the Kobo.
+5. To see the time of one book, [open the page of the book](@/help/open-the-page-of-a-book.md). Its time read is the time in the Readwyn reader and the time from the Kobo together. If you read the book on two Kobos, it adds the time of each.
 
 {{<plate screen="stats-all-kobo" alt="Stats in All time with 64 hours read, and in place of the chart a line that says the 64 hours come from the e-reader without a date." caption="All time counts the time from the Kobo." system="help" w={1280} h={800} />}}
 

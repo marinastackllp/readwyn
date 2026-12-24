@@ -361,7 +361,7 @@ pub fn direction_carries(
     if goes(F::Rating, F::ReadingToDevice) {
         parts.push(ryn_text::text!("sync-carries-rating"));
     }
-    if goes(F::TimeSpent, F::ReadingToDevice) {
+    if !to_device && has(F::TimeSpent) {
         parts.push(ryn_text::text!("sync-carries-time-read"));
     }
     if !to_device || has(F::HighlightsToDevice) {

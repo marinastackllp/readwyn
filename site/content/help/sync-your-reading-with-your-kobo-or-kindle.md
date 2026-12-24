@@ -26,7 +26,7 @@ You can run only one direction, or start with either. If you read on both sides,
 
 ## What a sync carries
 
-- With a Kobo: progress, reading status, rating, time read, highlights and notes with their colours, My Words, and shelves as collections, in both directions. Some older Kobo firmware lacks a part: the Sync screen lists it under "Not available on this Kobo".
+- With a Kobo: progress, reading status, rating, highlights and notes with their colours, My Words, and shelves as collections, in both directions. Time read comes from the Kobo only. Some older Kobo firmware lacks a part: the Sync screen lists it under "Not available on this Kobo".
 - Each card of the Sync screen names what its direction carries, for example "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo". A part that the e-reader lacks is not named. The review lists every change.
 - With a Kindle: less. See [Send books to a Kindle and sync it](@/help/send-books-to-a-kindle-and-sync-it.md).
 - A sync covers the books of the open library that are on the device. It never adds books to the device and never removes books from it.

@@ -124,6 +124,7 @@ fn expected() -> Vec<Event> {
             book,
             seconds: 3600,
             at,
+            device: None,
         },
         Event::RestEstimateRecorded {
             book,

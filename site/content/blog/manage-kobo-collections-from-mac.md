@@ -27,9 +27,9 @@ The Filter menu counts the books of each shelf. The collection on the Kobo gets 
 
 ## Sending the shelves to the Kobo
 
-Connect the Kobo with a USB cable and tap Connect on its screen. On the Sync screen, the Readwyn → Device card says what it carries: “Send progress, status, rating, time read, highlights, notes, shelves and My Words from the library to the Kobo.”
+Connect the Kobo with a USB cable and tap Connect on its screen. On the Sync screen, the Readwyn → Device card says what it carries: “Send progress, status, rating, highlights, notes, shelves and My Words from the library to the Kobo.”
 
-{{<plate screen="sync" alt="The Sync screen of a Kobo Clara 2E. The card Readwyn → Device reads Send progress, status, rating, time read, highlights, notes, shelves and My Words from the library to the Kobo, with 5 changes in 4 books and the button Review 5 changes" caption="Shelves travel with Readwyn → Device" />}}
+{{<plate screen="sync" alt="The Sync screen of a Kobo Clara 2E. The card Readwyn → Device reads Send progress, status, rating, highlights, notes, shelves and My Words from the library to the Kobo, with 5 changes in 4 books and the button Review 5 changes" caption="Shelves travel with Readwyn → Device" />}}
 
 Its button opens the review. Each new membership is its own row, “Add · Shelf”, with the shelf's name and “a collection on the Kobo”. Nothing is written until you apply the rows you've ticked, and the message afterwards confirms that the device database was backed up first. The write goes into the `Shelf` and `ShelfContent` tables of `.kobo/KoboReader.sqlite`, in the same guarded transaction as everything else the sync changes ([how those writes are kept safe](/blog/how-readwyn-writes-to-kobo-safely/)). A new collection gets the type `UserTag`.
 

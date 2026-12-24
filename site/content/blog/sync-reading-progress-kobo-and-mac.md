@@ -23,7 +23,7 @@ For every book that’s on the Kobo and in your library, a sync carries:
 
 - **Progress**, with the last-read date. The Kobo keeps it as a whole percent.
 - **Status.** “Reading” becomes reading on the Kobo and “Read” becomes finished. “To read”, “Next up”, and “Did not finish” all go over as unread, and an unread Kobo book comes back as “To read”.
-- **Time read**, the time you spent in the book (more in [Kobo time read](/blog/kobo-time-read/)).
+- **Time read**, the time you spent in the book, from the Kobo to your library only (more in [Kobo time read](/blog/kobo-time-read/)).
 - **Rating.** Readwyn has half stars and the Kobo whole ones, so half a star rounds up.
 
 A book you’ve never opened on the Kobo has nothing to send to the library. Going the other way, it counts as unread at 0%, so any progress the library has goes over as a change.
@@ -34,7 +34,7 @@ A sync doesn’t look for the furthest point. It copies, so where the two sides 
 
 The review sheet is there to catch that. It shows each value with both sides, and on the Device → Readwyn tab the same book appears as “Update · Progress” with “18% → 22%”. Over on Readwyn → Device, the row warns you in plain words: “The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%.” A row whose receiving side changed more recently shows when, for example “changed here later, on 9 Oct”. Both kinds start unticked, so nothing goes backwards unless you tick it.
 
-Once Device → Readwyn is applied, its card says “Up to date” and the Readwyn → Device card counts again. That card also names the books whose progress or time read just came forward from the Kobo, so you can see they won’t be moved back.
+Once Device → Readwyn is applied, its card says “Up to date” and the Readwyn → Device card counts again. That card also names the books whose progress just came forward from the Kobo, so you can see they won’t be moved back.
 
 {{<plate screen="sync-done" alt="The Sync screen after Device → Readwyn applied 7 changes. The card Readwyn → Device says: Counted again after the last sync: Middlemarch no longer moves back" caption="After Device → Readwyn, the other direction counts again" />}}
 

@@ -45,7 +45,7 @@ A new sync feature for a Kobo also needs a decision for the Kindle: `docs/inform
 | Send books (EPUB, or KEPUB) | yes | yes | yes |
 | Remove a book from the device | yes | yes | yes |
 | Progress, status, rating, and time read, Kobo → Readwyn | unconfirmed | yes | unconfirmed |
-| Progress, status, rating, and time read, Readwyn → Kobo | no | yes | no |
+| Progress, status, and rating, Readwyn → Kobo | no | yes | no |
 | Highlights and notes, Kobo → Readwyn | unconfirmed | yes | unconfirmed |
 | Highlights and notes, Readwyn → Kobo | no | yes | no |
 | Highlight colours, both ways | no | from 4.39 | no |

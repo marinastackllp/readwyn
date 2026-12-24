@@ -37,7 +37,7 @@ An interval only counts towards your speed if you moved forward through some tex
 
 “Read privately” (⌥⌘R) in the “…” menu stores no position, so it records no time and no samples. Comics count pages rather than words, at a speed of their own, and their samples stay out of your speed in words.
 
-Reading this Mac's copy of a book while the Mac that holds the library is out of reach records no time either. All other time in the reader, comics included, adds to the book's time read. Readwyn saves it when you close the book and every 10 minutes while you read, so a crash loses 10 minutes at most. A sync from a Kobo to the Mac sets the time read to the device's value.
+Reading this Mac's copy of a book while the Mac that holds the library is out of reach records no time either. All other time in the reader, comics included, adds to the book's time read. Readwyn saves it when you close the book and every 10 minutes while you read, so a crash loses 10 minutes at most. A sync from a Kobo to the Mac adds the time that the device counted.
 
 ## A new library starts at 250 words per minute
 

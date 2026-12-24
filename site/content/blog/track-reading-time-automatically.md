@@ -41,6 +41,6 @@ The same page turns also give your [reading speed](/blog/reading-speed-words-per
 
 ## Kobo time and other Macs
 
-A Kobo keeps its own reading time for each book, and a sync from the device replaces Readwyn's figure with the Kobo's. That time has no date, so Stats only adds it under All time, where the line under the chart says how much of it is undated.
+A Kobo keeps its own reading time for each book, and a sync from the device adds the Kobo's figure to Readwyn's. That time has no date, so Stats only adds it under All time, where the line under the chart says how much of it is undated.
 
 If you read on a laptop from a desktop Mac's library, the time is measured on the desktop, from the page turns that the laptop's reader sends. Each Mac gets a session of its own, so opening or closing the book on one doesn't end the session on the other.
