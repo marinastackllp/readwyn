@@ -813,6 +813,27 @@ fn a_reading_service_without_a_developer_key_needs_one() {
 }
 
 #[test]
+fn a_reading_service_that_refused_the_access_offers_connect_again() {
+    let after = |service: &str, kind: ryn_api::ErrorKind| {
+        let mut state = SettingsState::default();
+        state.apply_begin_connect("goodreads".into());
+        state.apply_finish_connect_failed(service, ryn_api::ApiError::new(kind, "It failed."));
+        assert_eq!(state.message.as_deref(), Some("It failed."));
+        state.connecting
+    };
+    assert_eq!(after("goodreads", ryn_api::ErrorKind::NotConnected), None);
+    assert_eq!(after("goodreads", ryn_api::ErrorKind::Invalid), None);
+    assert_eq!(
+        after("goodreads", ryn_api::ErrorKind::Other).as_deref(),
+        Some("goodreads")
+    );
+    assert_eq!(
+        after("readwise", ryn_api::ErrorKind::NotConnected).as_deref(),
+        Some("goodreads")
+    );
+}
+
+#[test]
 fn escape_closes_the_sheet_of_a_developer_key_after_the_items_over_it() {
     let apps = ReaderAppsState::default();
     let mut state = SettingsState::default();

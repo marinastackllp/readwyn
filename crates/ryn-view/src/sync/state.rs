@@ -1118,6 +1118,11 @@ impl ViewState {
         }
     }
 
+    pub fn apply_connect_failed(&mut self, service: &str, error: ApiError) {
+        end_refused_start(&mut self.sync.connecting, service, &error);
+        self.notices.error(error.message);
+    }
+
     pub fn apply_connect_begun(&mut self, service: String) {
         self.sync.connecting = Some(service);
         self.notices.info(ryn_text::text!(
@@ -1155,6 +1160,16 @@ impl ViewState {
         self.notices
             .info(ryn_text::text!("sync-state-ejected", name = name));
         self.sync.set_devices(devices)
+    }
+}
+
+/// The backend gives `NotConnected` if the service refused the access, and `Invalid` if the start of
+/// the connection is gone. After each other error, the same start can still finish.
+pub(crate) fn end_refused_start(connecting: &mut Option<String>, service: &str, error: &ApiError) {
+    if matches!(error.kind, ErrorKind::NotConnected | ErrorKind::Invalid)
+        && connecting.as_deref() == Some(service)
+    {
+        *connecting = None;
     }
 }
 

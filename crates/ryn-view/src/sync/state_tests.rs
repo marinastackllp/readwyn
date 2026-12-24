@@ -1018,3 +1018,39 @@ fn the_button_of_a_service_without_a_developer_key_opens_settings() {
         })
     );
 }
+
+#[test]
+fn a_service_that_refused_the_access_offers_connect_again() {
+    let goodreads = ServiceInfo {
+        id: "goodreads".to_owned(),
+        name: "Goodreads".to_owned(),
+        connected: false,
+        last_synced: None,
+        developer_key: ryn_api::DeveloperKeyState::Saved,
+    };
+    let after = |service: &str, kind: ErrorKind| {
+        let mut view = ViewState::default();
+        view.sync.services = vec![goodreads.clone()];
+        view.apply_connect_begun("goodreads".to_owned());
+        view.apply_connect_failed(service, ApiError::new(kind, "It failed."));
+        assert_eq!(view.notices.message.as_deref(), Some("It failed."));
+        view.sync.service_row(&goodreads, Timestamp(0), 0).label
+    };
+    assert_eq!(
+        after("goodreads", ErrorKind::NotConnected),
+        "Connect Goodreads"
+    );
+    assert_eq!(
+        after("goodreads", ErrorKind::Invalid),
+        "Connect Goodreads",
+        "the start of the connection is gone"
+    );
+    assert_eq!(
+        after("goodreads", ErrorKind::Other),
+        "Finish connecting Goodreads"
+    );
+    assert_eq!(
+        after("readwise", ErrorKind::NotConnected),
+        "Finish connecting Goodreads"
+    );
+}

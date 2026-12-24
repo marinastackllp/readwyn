@@ -1422,6 +1422,11 @@ impl SettingsState {
         self.connecting = None;
     }
 
+    pub fn apply_finish_connect_failed(&mut self, service: &str, error: ryn_api::ApiError) {
+        crate::sync::state::end_refused_start(&mut self.connecting, service, &error);
+        self.message = Some(error.message);
+    }
+
     pub fn look_speed_settings(&self, speed: f64) -> Option<Library3dSettings> {
         if (speed - self.library3d.look_speed).abs() < 1e-9 {
             return None;

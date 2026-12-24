@@ -248,17 +248,24 @@ impl LibraryWindow {
             ServiceRequest::Sync { library, service } => {
                 self.open_service_review(library, service, window, cx);
             }
-            ServiceRequest::FinishConnect { service } => self.call(
-                Some(ryn_text::text!("sync-ui-actions-connecting")),
-                cx,
-                move |backend| ryn_view::sync::actions::finish_connect(backend, &service),
-                |view, (), cx| {
-                    if view.state.apply_connect_finished().reload_libraries {
-                        view.reload_libraries(cx);
-                    }
-                    crate::shared::publish(crate::shared::Change::Services, cx);
-                },
-            ),
+            ServiceRequest::FinishConnect { service } => {
+                let asked = service.clone();
+                self.call_result(
+                    Some(ryn_text::text!("sync-ui-actions-connecting")),
+                    cx,
+                    move |backend| ryn_view::sync::actions::finish_connect(backend, &service),
+                    move |view, result, cx| {
+                        if let Err(error) = result {
+                            view.state.apply_connect_failed(&asked, error);
+                            return;
+                        }
+                        if view.state.apply_connect_finished().reload_libraries {
+                            view.reload_libraries(cx);
+                        }
+                        crate::shared::publish(crate::shared::Change::Services, cx);
+                    },
+                )
+            }
             ServiceRequest::BeginConnect { service } => self.call(
                 None,
                 cx,
