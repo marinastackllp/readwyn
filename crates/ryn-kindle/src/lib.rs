@@ -1057,7 +1057,7 @@ impl KindleDevice {
             let from_clippings = clippings::annotations(path, &clips);
             let mut unread = state.unread_highlights;
             if unread && !from_clippings.is_empty() {
-                // The state files of a protected book give no text, so the clippings are enough.
+                // The `.sdr` files of a protected book give no text, so the clippings are enough.
                 unread = self.header_with(path, &mut finder)?.is_none();
             }
             if clippings_too_large {
