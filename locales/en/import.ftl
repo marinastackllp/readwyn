@@ -359,6 +359,9 @@ import-goodreads-nothing-all-same = { $count ->
 }
 # The note under import-goodreads-nothing, if no book of the export is in the library.
 import-goodreads-nothing-none = No book of the export is in { $library }.
+# The note under import-goodreads-nothing, if the library has a book of the export that is not
+# imported. The list is import-goodreads-not-imported, with the reason of each book.
+import-goodreads-nothing-reasons = No book of the export can be imported into { $library }. The list gives the reasons.
 # The summary of the import (`ImportGoodreadsDone.dc.html`).
 import-goodreads-done-title = Imported from Goodreads
 import-goodreads-done-changed = { $count ->

@@ -235,6 +235,7 @@ import-goodreads-nothing-all-same = { $count ->
    *[other] Os { $count } livros da exportação são iguais em { $library }.
 }
 import-goodreads-nothing-none = Nenhum livro da exportação está em { $library }.
+import-goodreads-nothing-reasons = Nenhum livro da exportação pode ser importado para { $library }. A lista informa os motivos.
 import-goodreads-done-title = Importação do Goodreads concluída
 import-goodreads-done-changed = { $count ->
     [one] { $count } livro alterado em { $library }

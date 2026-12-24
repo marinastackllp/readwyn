@@ -278,6 +278,43 @@ fn nothing_to_import_says_which_books_are_the_same() {
 }
 
 #[test]
+fn nothing_to_import_says_that_no_book_is_in_the_library_only_if_this_is_the_reason_of_each() {
+    let note = |reasons: &[ImportLeftReason]| {
+        let (mut view, request) = chosen();
+        let not_imported = reasons
+            .iter()
+            .map(|reason| ImportNotImported {
+                title: "Emma".to_owned(),
+                author: "Jane Austen".to_owned(),
+                reason: *reason,
+            })
+            .collect();
+        view.apply_goodreads_preview(GoodreadsPreviewReply {
+            seq: request.seq,
+            outcome: Ok((
+                Arc::from("Book Id,Title\n"),
+                GoodreadsImportPreview {
+                    not_imported,
+                    ..GoodreadsImportPreview::default()
+                },
+                Vec::new(),
+            )),
+        });
+        let review = view.sync.service_review.as_ref().unwrap();
+        assert!(review.has_nothing());
+        review.nothing_note()
+    };
+    let none = "No book of the export is in Home library.";
+    let (absent, several) = (
+        ImportLeftReason::NotInLibrary,
+        ImportLeftReason::SeveralBooks(2),
+    );
+    assert_eq!(note(&[absent, absent]), none);
+    assert_ne!(note(&[several]), none);
+    assert_ne!(note(&[absent, several]), none);
+}
+
+#[test]
 fn without_the_sheet_the_end_of_the_import_is_a_notice() {
     let (mut view, _) = planned(vec![change(
         1,

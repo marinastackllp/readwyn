@@ -217,6 +217,7 @@ import-goodreads-nothing-all-same = { $count ->
    *[other] ஏற்றுமதியின் { $count } புத்தகங்களும் { $library }-இலும் அப்படியே உள்ளன.
 }
 import-goodreads-nothing-none = ஏற்றுமதியின் எந்தப் புத்தகமும் { $library }-இல் இல்லை.
+import-goodreads-nothing-reasons = ஏற்றுமதியின் எந்தப் புத்தகத்தையும் { $library }-இல் இறக்குமதிசெய்ய முடியாது. காரணங்கள் பட்டியலில் உள்ளன.
 import-goodreads-done-title = Goodreads-இலிருந்து இறக்குமதிசெய்யப்பட்டது
 import-goodreads-done-changed = { $count ->
     [one] { $library }-இல் 1 புத்தகம் மாற்றப்பட்டது

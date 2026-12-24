@@ -199,6 +199,7 @@ import-goodreads-nothing-all-same = { $count ->
    *[other] 내보내기 파일의 책 { $count }권은 { $library }에서도 동일합니다.
 }
 import-goodreads-nothing-none = 내보내기 파일의 책 중 { $library }에 있는 책이 없습니다.
+import-goodreads-nothing-reasons = 내보내기 파일의 책 중 { $library }에 가져올 수 있는 책이 없습니다. 이유는 목록에 있습니다.
 import-goodreads-done-title = Goodreads에서 가져옴
 import-goodreads-done-changed = { $count ->
    *[other] { $library }의 책 { $count }권 변경됨

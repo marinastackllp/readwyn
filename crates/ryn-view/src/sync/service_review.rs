@@ -567,6 +567,14 @@ impl ServiceReview {
         if let Some(import) = &self.import {
             let library = import.library_name.as_str();
             return match (import.same, import.not_imported.is_empty()) {
+                (0, _)
+                    if import
+                        .not_imported
+                        .iter()
+                        .any(|left| left.reason != ImportLeftReason::NotInLibrary) =>
+                {
+                    ryn_text::text!("import-goodreads-nothing-reasons", library = library)
+                }
                 (0, _) => ryn_text::text!("import-goodreads-nothing-none", library = library),
                 (same, true) => ryn_text::text!(
                     "import-goodreads-nothing-all-same",

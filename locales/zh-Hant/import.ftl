@@ -199,6 +199,7 @@ import-goodreads-nothing-all-same = { $count ->
    *[other] 匯出檔中的 { $count } 本書與 { $library } 中的相同。
 }
 import-goodreads-nothing-none = 匯出檔中沒有任何書籍在 { $library } 中。
+import-goodreads-nothing-reasons = 匯出檔中沒有任何書籍可以匯入 { $library }。清單中說明了原因。
 import-goodreads-done-title = 已從 Goodreads 匯入
 import-goodreads-done-changed = { $count ->
    *[other] 已變更 { $library } 中的 { $count } 本書
