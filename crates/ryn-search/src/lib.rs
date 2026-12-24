@@ -3,7 +3,7 @@
 //! The matching rules of [`find`]:
 //!
 //! - Case does not count, and the final sigma "ς" is "σ". Accents, spaces, and punctuation match as
-//!   typed.
+//!   typed. A letter with its accent apart (NFD) is the composed letter (NFC).
 //! - A query matches inside words too. The matches do not overlap, and a match does not cross a
 //!   chapter.
 //! - An invisible character inside a word (U+00AD, U+2060, U+FEFF) is no character for a match. A

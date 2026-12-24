@@ -18,7 +18,9 @@ impl dyn ReadingHost + '_ {
         }
         check_query(query)?;
         let query_chars = ryn_search::query_chars(query).len();
-        let holds = |text: &str| text.chars().count() >= query_chars && matches_query(text, query);
+        // The composed form of a text can have more characters than the text, but never more than
+        // its bytes.
+        let holds = |text: &str| text.len() >= query_chars && matches_query(text, query);
         self.with_store(library, |store| {
             let mut found: BTreeMap<BookId, HashSet<String>> = BTreeMap::new();
             for (book, id, text, note) in store.cache().annotation_texts().map_err(store_error)? {

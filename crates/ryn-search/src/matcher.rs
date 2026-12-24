@@ -1,5 +1,11 @@
+use std::sync::LazyLock;
+
 use ryn_parse::chars::is_invisible_in_word;
 use ryn_parse::cut::word_reach;
+use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
+
+use crate::loose::is_accent;
 
 /// The range is in characters of the chapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,8 +63,81 @@ pub fn query_chars(query: &str) -> Vec<char> {
     query
         .chars()
         .filter(|&c| !is_invisible_in_word(c))
+        .nfc()
         .map(fold)
         .collect()
+}
+
+struct Composed {
+    chars: Vec<char>,
+    /// The place in the text of each composed character, and the length of the text at the end.
+    /// The characters of one changed letter have one place.
+    places: Vec<usize>,
+}
+
+impl Composed {
+    fn of(text: &[char]) -> Option<Self> {
+        let letters = || text.chunk_by(|_, &next| joins_a_letter(next));
+        if letters().all(is_composed) {
+            return None;
+        }
+        let mut composed = Self {
+            chars: Vec::with_capacity(text.len()),
+            places: Vec::with_capacity(text.len() + 1),
+        };
+        let mut place = 0;
+        for letter in letters() {
+            let mut same = 0;
+            for (i, c) in letter.iter().copied().nfc().enumerate() {
+                composed.chars.push(c);
+                composed.places.push(place + same);
+                if same == i && letter.get(i) == Some(&c) {
+                    same += 1;
+                }
+            }
+            place += letter.len();
+        }
+        composed.places.push(place);
+        Some(composed)
+    }
+
+    /// `None` if the range cuts a letter.
+    fn range_in_text(&self, start: usize, end: usize) -> Option<(usize, usize)> {
+        let cuts = |at: usize| at > 0 && self.places[at - 1] == self.places[at];
+        (!cuts(start) && !cuts(end)).then(|| (self.places[start], self.places[end]))
+    }
+}
+
+/// Without this table, the lookups of each character make the find in Tamil or CJK up to five times
+/// slower.
+static PLAIN: LazyLock<Vec<bool>> = LazyLock::new(|| {
+    let plain = |c| canonical_combining_class(c) == 0 && quick_check(c) == IsNormalized::Yes;
+    (0..0x1_0000)
+        .map(|c| char::from_u32(c).is_some_and(plain))
+        .collect()
+});
+
+fn is_plain(c: char) -> bool {
+    c < '\u{300}' || PLAIN.get(c as usize).is_some_and(|&plain| plain)
+}
+
+fn quick_check(c: char) -> IsNormalized {
+    is_nfc_quick(std::iter::once(c))
+}
+
+fn joins_a_letter(c: char) -> bool {
+    !is_plain(c) && (canonical_combining_class(c) != 0 || quick_check(c) == IsNormalized::Maybe)
+}
+
+fn is_composed(letter: &[char]) -> bool {
+    if letter.iter().all(|&c| is_plain(c)) {
+        return true;
+    }
+    match is_nfc_quick(letter.iter().copied()) {
+        IsNormalized::Yes => true,
+        IsNormalized::No => false,
+        IsNormalized::Maybe => letter.iter().copied().nfc().eq(letter.iter().copied()),
+    }
 }
 
 pub fn find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
@@ -69,21 +148,31 @@ pub fn find(chapters: &[&[char]], query: &[char]) -> Vec<Match> {
     let len = query.len();
     let mut memo = FoldMemo::new();
     for (chapter, text) in chapters.iter().enumerate() {
+        let composed = Composed::of(text);
+        let chars = composed.as_ref().map_or(*text, |c| &c.chars);
         let mut i = 0;
-        while i + len <= text.len() {
-            let end = if memo.fold(text[i]) == first {
-                match_rest(text, i + 1, rest, &mut memo)
+        while i + len <= chars.len() {
+            let found = if memo.fold(chars[i]) == first {
+                match_rest(chars, i + 1, rest, &mut memo)
+                    .filter(|&end| !chars.get(end).copied().is_some_and(is_accent))
+                    .and_then(|end| {
+                        let range = match &composed {
+                            Some(composed) => composed.range_in_text(i, end)?,
+                            None => (i, end),
+                        };
+                        Some((end, range))
+                    })
             } else {
                 None
             };
-            match end {
-                Some(end) => {
+            match found {
+                Some((next, (start, end))) => {
                     matches.push(Match {
                         chapter: chapter as u32,
-                        start: i as u32,
+                        start: start as u32,
                         end: end as u32,
                     });
-                    i = end;
+                    i = next;
                 }
                 None => i += 1,
             }

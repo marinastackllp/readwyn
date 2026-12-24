@@ -258,3 +258,67 @@ fn snippet_at_the_chapter_ends_has_no_ellipsis() {
     assert_eq!(s.text, "beta");
     assert_eq!(s.after, " gamma");
 }
+
+#[test]
+fn a_letter_with_its_mark_apart_is_the_composed_letter() {
+    let apart = "Un cafe\u{301} noir";
+    for query in ["café", "CAFÉ", "cafe\u{301}"] {
+        assert_eq!(
+            find(&[apart], query),
+            [(0, 3, "cafe\u{301}".to_string())],
+            "{query}"
+        );
+        assert_eq!(
+            find(&["Un café noir"], query),
+            [(0, 3, "café".to_string())],
+            "{query}"
+        );
+    }
+    assert_eq!(
+        find(&[apart], "é noir"),
+        [(0, 6, "e\u{301} noir".to_string())]
+    );
+    assert_eq!(find(&[apart], "noir"), [(0, 9, "noir".to_string())]);
+    assert_eq!(
+        find(&["e\u{301}e\u{301}e\u{301}"], "é")
+            .iter()
+            .map(|m| m.1)
+            .collect::<Vec<_>>(),
+        [0, 2, 4]
+    );
+    assert_eq!(find(&["한국"], "한").len(), 1);
+    assert_eq!(
+        find(&["\u{1112}\u{1161}\u{11ab}\u{1100}\u{116e}\u{11a8}"], "국"),
+        [(0, 3, "\u{1100}\u{116e}\u{11a8}".to_string())]
+    );
+}
+
+#[test]
+fn a_letter_does_not_match_without_its_mark() {
+    assert!(find(&["Un cafe\u{301} noir"], "cafe").is_empty());
+    assert!(find(&["Un cafe\u{301} noir"], "e").is_empty());
+    assert!(find(&["Un cafe\u{301} noir"], "\u{301} noir").is_empty());
+    assert!(find(&["за\u{301}мок"], "за").is_empty());
+    assert_eq!(find(&["за\u{301}мок"], "за\u{301}").len(), 1);
+}
+
+#[test]
+fn marks_in_another_order_are_the_same_letter() {
+    let text = "a e\u{302}\u{323} b";
+    for query in ["ệ", "e\u{323}\u{302}", "e\u{302}\u{323}"] {
+        assert_eq!(
+            find(&[text], query),
+            [(0, 2, "e\u{302}\u{323}".to_string())],
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn a_vowel_sign_of_two_parts_is_the_whole_sign() {
+    assert_eq!(
+        find(&["க\u{bc6}\u{bbe}டி"], "க\u{bca}டி"),
+        [(0, 0, "க\u{bc6}\u{bbe}டி".to_string())]
+    );
+    assert_eq!(find(&["க\u{bc6}\u{bbe}டி"], "க").len(), 1);
+}
