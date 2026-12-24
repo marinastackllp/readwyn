@@ -206,6 +206,15 @@ fn fault_a_library_that_is_not_a_calibre_library_is_not_found() {
 }
 
 #[test]
+fn fault_a_calibre_library_on_a_disk_that_left_asks_for_its_disk() {
+    // ERROR_NOT_READY, ENXIO.
+    let code = if cfg!(windows) { 21 } else { 6 };
+    let source = Path::new("Calibre Library");
+    let error = not_opened(source, source, &io::Error::from_raw_os_error(code));
+    assert_eq!(error.fault(), Some(Fault::FolderGone), "{error}");
+}
+
+#[test]
 fn a_name_in_its_other_unicode_form_is_found() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();

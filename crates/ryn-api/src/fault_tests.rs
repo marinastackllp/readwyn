@@ -56,6 +56,31 @@ fn on_an_e_reader_a_disk_error_is_an_unplug() {
     assert_eq!(error.message, text!("fault-device-gone"));
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+fn only_the_error_of_an_e_reader_says_that_the_e_reader_left() {
+    #[cfg(unix)]
+    let codes = [libc::ENXIO, libc::ENODEV];
+    // ERROR_NOT_READY, ERROR_DEVICE_NOT_CONNECTED.
+    #[cfg(windows)]
+    let codes = [21, 1167];
+    for code in codes {
+        let error = io::Error::from_raw_os_error(code);
+        assert_eq!(
+            io_error(Path::new("/"), &error).message,
+            text!("fault-folder-gone"),
+            "{code}"
+        );
+        for access in [Access::Read, Access::Write] {
+            assert_eq!(
+                Fault::of_device_io(&error, access),
+                Some(Fault::DeviceGone),
+                "{code}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_refused_read_of_an_e_reader_says_that_it_does_not_read() {
     let mut refusals = vec![io::Error::from(io::ErrorKind::PermissionDenied)];

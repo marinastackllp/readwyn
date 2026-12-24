@@ -425,6 +425,7 @@ pub fn device_fault(
                 .iter()
                 .find_map(|file| probe_file(&mount.join(file)));
             match held {
+                Some(Fault::FolderGone) => Fault::DeviceGone,
                 Some(Fault::NoAccess | Fault::ReadOnly) => Fault::DeviceReadOnly,
                 Some(other) => other,
                 None => Fault::DiskError,

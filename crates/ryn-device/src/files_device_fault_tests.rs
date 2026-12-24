@@ -41,6 +41,21 @@ fn an_e_reader_that_is_still_there_did_not_leave() {
     assert_eq!(names, vec![std::ffi::OsString::from(".kobo")]);
 }
 
+// Linux gives ENXIO for the open of a socket, the code of a device that left.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_of_an_e_reader_whose_device_left_is_not_a_folder_of_this_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mount = dir.path().join("KOBOeReader");
+    fs::create_dir_all(mount.join(".kobo")).unwrap();
+    let _socket =
+        std::os::unix::net::UnixListener::bind(mount.join(".kobo/KoboReader.sqlite")).unwrap();
+    assert_eq!(
+        device_fault(&mount, Fault::DeviceGone, &SYNCED_FILES),
+        Fault::DeviceGone
+    );
+}
+
 #[test]
 fn another_fault_stays_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
