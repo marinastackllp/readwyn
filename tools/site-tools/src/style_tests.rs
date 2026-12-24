@@ -61,6 +61,19 @@ fn verbatim_text_is_skipped() {
 }
 
 #[test]
+fn a_code_block_in_a_list_step_is_skipped() {
+    let block = "```\n   rm -- x \u{2014} y!\n   ```\n";
+    assert_eq!(
+        problems(&format!("\n1. Run this:\n\n   {block}\n2. Great!\n")),
+        ["p.md: line 7: an exclamation mark"]
+    );
+    assert_eq!(
+        problems(&format!("\n1. {block}\nGreat!\n")),
+        ["p.md: line 5: an exclamation mark"]
+    );
+}
+
+#[test]
 fn banned_words_are_reported_at_word_boundaries() {
     assert_eq!(
         problems("\nIt elevates the reading.\nLet's go.\nA non-robust test.\nDelving.\n"),

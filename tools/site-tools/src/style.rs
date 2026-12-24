@@ -180,7 +180,10 @@ fn is_utc_time(value: &str) -> bool {
 fn prose(text: &str) -> String {
     static STEPS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         vec![
-            (re(r"(?ms)^```.*?^```"), ""),
+            (
+                re(r"(?ms)^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?```.*?^[ \t]*```"),
+                "",
+            ),
             (re(r"`[^`\n]*`"), ""),
             (re(r"\]\([^)]*\)"), "]"),
             (re("\u{201c}[^\u{201d}\n]*\u{201d}"), "\u{201c}\u{201d}"),
