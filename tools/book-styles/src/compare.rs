@@ -149,13 +149,25 @@ impl Column {
 
 fn block_for<'a>(blocks: &'a [BlockRecord], text: &str) -> Option<&'a BlockRecord> {
     let wanted: String = key(text).chars().take(SEARCH).collect();
-    if wanted.len() < 4 {
-        return None;
-    }
-    blocks.iter().find(|b| {
-        let block = key(&b.text);
-        block.starts_with(&wanted) || (block.len() >= 8 && wanted.starts_with(&block))
-    })
+    let keys: Vec<(&BlockRecord, String)> = blocks
+        .iter()
+        .filter(|b| b.kind != "table")
+        .map(|b| (b, key(&b.text)))
+        .filter(|(_, key)| !key.is_empty())
+        .collect();
+    let at = if wanted.len() < 4 {
+        keys.iter().position(|(_, key)| *key == wanted)
+    } else {
+        let goes_on = |at: usize| {
+            let mut letters = keys[at..].iter().flat_map(|(_, key)| key.chars());
+            wanted.chars().all(|c| letters.next() == Some(c))
+        };
+        (0..keys.len()).find(|&at| goes_on(at)).or_else(|| {
+            keys.iter()
+                .position(|(_, key)| key.len() >= 8 && wanted.starts_with(key))
+        })
+    }?;
+    Some(keys[at].0)
 }
 
 type Band<'a> = (f32, f32, Vec<(&'a Element, Vec<String>)>);

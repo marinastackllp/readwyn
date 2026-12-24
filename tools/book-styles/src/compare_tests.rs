@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use ryn_api::{Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
+use ryn_api::{Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TableStyle, TextBlock};
 use ryn_ui::reader::snapshot::{PaintMeasure, Pictures};
 
 use super::*;
-use crate::readwyn::{ColumnLine, FAMILY, render_chapter};
+use crate::readwyn::{ColumnLine, FAMILY, block_records, render_chapter};
 
 fn element(tag: &str) -> Element {
     Element {
@@ -223,4 +223,40 @@ fn a_text_that_the_html_centres_is_a_styled_element() {
     let mut inner = element("p");
     inner.align = "center".into();
     assert!(reasons(&inner, Some(&center)).is_empty());
+}
+
+#[test]
+fn a_short_heading_gives_its_own_block() {
+    let night = "It was a dark night and the rain fell.";
+    let text = |t: &str| RenderBlock::Text(text_block(t));
+    let table = RenderBlock::Table {
+        rows: vec![vec![
+            vec![text_block("Wheat")],
+            vec![text_block("Shillings")],
+        ]],
+        headers: Vec::new(),
+        style: TableStyle::default(),
+    };
+    let chapter = RenderChapter {
+        blocks: vec![
+            text("II"),
+            text("III"),
+            text("II"),
+            text(night),
+            text("Prices"),
+            table,
+            text("End"),
+        ],
+        ..RenderChapter::default()
+    };
+    let blocks = block_records(&chapter);
+    let place = |text: &str| {
+        let block = block_for(&blocks, text)?;
+        blocks.iter().position(|b| std::ptr::eq(b, block))
+    };
+    assert_eq!(place(&format!("II {night}")), Some(2));
+    assert_eq!(place("Prices Wheat Shillings End"), Some(4));
+    assert_eq!(place("End"), Some(8));
+    assert_eq!(place("II The next day was bright and dry."), None);
+    assert_eq!(place("En"), None);
 }
