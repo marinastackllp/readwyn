@@ -595,6 +595,10 @@ impl SettingsState {
         }
     }
 
+    pub fn offers_offline_books(&self) -> bool {
+        self.connection.effective_level().can_save() || self.offline.books > 0
+    }
+
     pub fn devices_waiting(&self) -> bool {
         !self.connection.shows_another_mac()
             && self

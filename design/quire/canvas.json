@@ -2295,6 +2295,16 @@
    "expand": "fill",
    "is_interactive": true
   },
+  "SettingsRemoteGuestOffline.dc.html": {
+   "x": 9520,
+   "y": 10846,
+   "w": 1280,
+   "h": 800,
+   "title": "Settings · Guest level, books still kept offline",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
   "SettingsRemoteAdmin.dc.html": {
    "x": 4080,
    "y": 2650,
@@ -4582,6 +4592,7 @@
   "PairForgetServer.dc.html",
   "SettingsRemoteRead.dc.html",
   "SettingsRemoteGuest.dc.html",
+  "SettingsRemoteGuestOffline.dc.html",
   "SettingsRemoteAdmin.dc.html",
   "SettingsRemoteFlushStopped.dc.html",
   "SettingsWordNet.dc.html",

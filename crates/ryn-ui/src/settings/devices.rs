@@ -81,7 +81,7 @@ impl SettingsWindow {
                 Some(actions::access_set_on(&connection.name)),
                 self.your_access(t, level, cx),
             );
-            if level.can_save() {
+            if self.state.offers_offline_books() {
                 rows.add(
                     t,
                     ryn_text::text!("settings-devices-offline-books"),
@@ -810,6 +810,11 @@ impl SettingsWindow {
 
     fn offline_books(&mut self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let any = self.state.offline.books > 0;
+        let connection = &self.state.connection;
+        let note = connection
+            .effective_level()
+            .can_save()
+            .then(|| ui::sm(t).child(actions::offline_note(&connection.name)));
         div()
             .flex()
             .flex_col()
@@ -835,7 +840,7 @@ impl SettingsWindow {
                         }),
                     ),
             )
-            .child(ui::sm(t).child(actions::offline_note(&self.state.connection.name)))
+            .children(note)
     }
 
     fn listen_on(
