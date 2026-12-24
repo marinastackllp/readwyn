@@ -136,6 +136,9 @@ sync-review-merge-highlights-notes-words-instead = 合併螢光標記、筆記�
 sync-review-keep-finished-books = 保留已讀完的書籍
 sync-review-review-the-sync = 檢閱同步
 sync-review-nothing-change-device-app-agree = 沒有要變更的項目：裝置與 { -brand-name } 一致。
+sync-review-places = { $count ->
+   *[other] 將找到 { $count } 個螢光標記在書中的位置
+}
 sync-review-left-out = 已排除
 
 sync-notice-experimental = 實驗性
@@ -170,6 +173,9 @@ sync-send = 將{ $list }從 { $library } 傳送到 { $maker }。
 sync-device-adding = 你退出 { $maker } 時，它才會加入你傳送的書籍。請退出它，讓它完成，然後重新連接以傳送這些變更。
 sync-applied-ago = { $when }已套用 { $changes }。
 sync-applied-unticked = { $applied }{ $count } 項未勾選。
+sync-places-found = { $count ->
+   *[other] 已找到 { $count } 個螢光標記在書中的位置。
+}
 sync-books-on-device = { $count ->
    *[other] 裝置上有 { $count } 本書
 }
@@ -277,6 +283,7 @@ sync-device-spoken-facts = { $name }，{ $connection }。{ $facts }。
 sync-direction-spoken-done = 已是最新狀態。{ $text }
 sync-direction-spoken-none-shared = 還沒有兩邊都有的書。{ $text }
 sync-direction-spoken-count = { $changes }，{ $books }。{ $text }
+sync-direction-spoken-places = { $places }。{ $text }
 sync-direction-spoken-counting = 正在計算變更。{ $text }
 sync-direction-spoken-nothing = 沒有變更。{ $text }
 sync-review-tab-spoken = { $direction }，{ $changes }

@@ -33,6 +33,7 @@ pub struct AppliedSync {
     pub direction: SyncDirection,
     pub changes: usize,
     pub unticked: usize,
+    pub placed_highlights: u32,
     pub at: Timestamp,
     pub forward: Vec<String>,
 }
@@ -193,6 +194,7 @@ pub struct DirectionCard {
     pub next: bool,
     pub carries_nothing: bool,
     pub none_shared: bool,
+    pub places: Option<String>,
     pub button: String,
     pub enabled: bool,
 }
@@ -206,6 +208,7 @@ pub struct CardFacts<'a> {
     pub library: &'a str,
     pub adding: bool,
     pub shares_no_book: bool,
+    pub placed_highlights: u32,
 }
 
 pub fn direction_cards(
@@ -216,10 +219,14 @@ pub fn direction_cards(
 ) -> [DirectionCard; 2] {
     [SyncDirection::FromDevice, SyncDirection::ToDevice].map(|direction| {
         let count = counts.map(|c| c.of(direction));
+        let finds_places = direction == SyncDirection::FromDevice && facts.placed_highlights > 0;
         let applied = last.filter(|l| {
-            l.direction == direction && count.is_none_or(|c| c.changes as usize <= l.unticked)
+            l.direction == direction
+                && !finds_places
+                && count.is_none_or(|c| c.changes as usize <= l.unticked)
         });
-        let empty = count.is_some_and(|c| c.changes == 0);
+        let no_changes = count.is_some_and(|c| c.changes == 0);
+        let empty = no_changes && !finds_places;
         let carries_nothing = applied.is_none()
             && ryn_api::devices::direction_carries(direction, facts.lacks).is_empty();
         let none_shared = facts.shares_no_book && !carries_nothing && applied.is_none() && empty;
@@ -256,6 +263,7 @@ pub fn direction_cards(
             next: next && !blocked,
             carries_nothing,
             none_shared,
+            places: (no_changes && finds_places).then(|| places_text(facts.placed_highlights)),
             button,
             enabled: !blocked,
         }
@@ -275,7 +283,7 @@ pub fn direction_to_review(cards: &[DirectionCard]) -> Option<SyncDirection> {
             card.enabled
                 && !card.done
                 && !card.carries_nothing
-                && card.count.is_none_or(|c| c.changes > 0)
+                && (card.places.is_some() || card.count.is_none_or(|c| c.changes > 0))
         })
         .map(|card| card.direction)
 }
@@ -338,12 +346,20 @@ fn description(direction: SyncDirection, facts: &CardFacts) -> String {
     }
 }
 
+pub fn places_text(count: u32) -> String {
+    ryn_text::text!("sync-review-places", count = count)
+}
+
 fn applied_text(applied: &AppliedSync, now: Timestamp) -> String {
-    let text = ryn_text::text!(
-        "sync-applied-ago",
-        changes = changes_text(applied.changes as u32),
-        when = ago(applied.at, now)
-    );
+    let text = if applied.changes == 0 && applied.placed_highlights > 0 {
+        ryn_text::text!("sync-places-found", count = applied.placed_highlights)
+    } else {
+        ryn_text::text!(
+            "sync-applied-ago",
+            changes = changes_text(applied.changes as u32),
+            when = ago(applied.at, now)
+        )
+    };
     if applied.unticked > 0 {
         ryn_text::text!(
             "sync-applied-unticked",
@@ -1139,6 +1155,7 @@ pub fn left_out(preview: &SyncPreview) -> Vec<(String, String)> {
 /// file can be of a book of the library (its name is too long for a copy of the device).
 pub fn sides_agree(preview: &SyncPreview) -> bool {
     preview.rows.is_empty()
+        && preview.placed_highlights == 0
         && preview.notes.is_empty()
         && preview
             .left_out_rows
@@ -1149,12 +1166,15 @@ pub fn sides_agree(preview: &SyncPreview) -> bool {
 pub fn applied_message(
     direction: SyncDirection,
     changes: usize,
+    placed_highlights: u32,
     device: &str,
     backed_up: Option<ryn_api::DeviceKind>,
     notice: Option<&str>,
 ) -> String {
+    let only_places = changes == 0 && placed_highlights > 0;
     let changes = changes_text(changes as u32);
     let mut message = match direction {
+        _ if only_places => ryn_text::text!("sync-places-found", count = placed_highlights),
         SyncDirection::FromDevice => {
             ryn_text::text!("sync-applied-from", changes = changes, device = device)
         }
@@ -1330,6 +1350,13 @@ pub fn review_book_line_spoken(title: &str, summary: &str, kinds: &str) -> Strin
 }
 
 pub fn direction_spoken(card: &DirectionCard) -> String {
+    if let Some(places) = &card.places {
+        return ryn_text::text!(
+            "sync-direction-spoken-places",
+            places = places.as_str(),
+            text = card.text.as_str()
+        );
+    }
     match (card.done, card.count) {
         _ if card.carries_nothing => {
             ryn_text::text!("sync-direction-spoken-nothing", text = card.text.as_str())

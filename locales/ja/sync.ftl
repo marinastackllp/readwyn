@@ -136,6 +136,9 @@ sync-review-merge-highlights-notes-words-instead = ハイライト、メモ、�
 sync-review-keep-finished-books = 読み終えた本を残す
 sync-review-review-the-sync = 同期を確認
 sync-review-nothing-change-device-app-agree = 変更はありません：デバイスと{ -brand-name }は一致しています。
+sync-review-places = { $count ->
+   *[other] { $count }件のハイライトの位置を本の中で特定します
+}
 sync-review-left-out = 除外
 
 sync-notice-experimental = 試験運用
@@ -170,6 +173,9 @@ sync-send = { $library }から{ $maker }に{ $list }を送信します。
 sync-device-adding = { $maker }は、送信した本を取り出したときに追加します。取り出して追加が終わるのを待ってから、もう一度接続して、これらの変更を送信してください。
 sync-applied-ago = { $when }、{ $changes }を適用しました。
 sync-applied-unticked = { $applied }{ $count }件はチェックなしのままです。
+sync-places-found = { $count ->
+   *[other] { $count }件のハイライトの位置を本の中で特定しました。
+}
 sync-books-on-device = { $count ->
    *[other] デバイス上の本{ $count }冊
 }
@@ -277,6 +283,7 @@ sync-device-spoken-facts = { $name }、{ $connection }。{ $facts }。
 sync-direction-spoken-done = 最新。{ $text }
 sync-direction-spoken-none-shared = 両方にある本はまだありません。{ $text }
 sync-direction-spoken-count = { $changes }{ $books }。{ $text }
+sync-direction-spoken-places = { $places }。{ $text }
 sync-direction-spoken-counting = 変更を集計中。{ $text }
 sync-direction-spoken-nothing = 変更なし。{ $text }
 sync-review-tab-spoken = { $direction }、{ $changes }

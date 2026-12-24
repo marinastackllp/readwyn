@@ -138,6 +138,12 @@ sync-review-merge-highlights-notes-words-instead = Scalaj zakreślenia, notatki 
 sync-review-keep-finished-books = Nie zmieniaj ukończonych książek
 sync-review-review-the-sync = Przejrzyj synchronizację
 sync-review-nothing-change-device-app-agree = Nic do zmiany: urządzenie i { -brand-name } są zgodne.
+sync-review-places = { $count ->
+    [one] Znajduje miejsce 1 zakreślenia w książce
+    [few] Znajduje miejsce { $count } zakreśleń w książce
+    [many] Znajduje miejsce { $count } zakreśleń w książce
+   *[other] Znajduje miejsce { $count } zakreślenia w książce
+}
 sync-review-left-out = Pominięte
 
 sync-notice-experimental = Eksperymentalne
@@ -178,6 +184,12 @@ sync-send = Wyślij { $list } z { $library } na urządzenie ({ $maker }).
 sync-device-adding = Urządzenie ({ $maker }) dodaje wysłane książki, gdy je wysuniesz. Wysuń je, poczekaj, aż skończy, i podłącz je ponownie, aby wysłać te zmiany.
 sync-applied-ago = Zastosowano: { $changes }, { $when }.
 sync-applied-unticked = { $applied } Niezaznaczone: { $count }.
+sync-places-found = { $count ->
+    [one] Znaleziono miejsce 1 zakreślenia w książce.
+    [few] Znaleziono miejsce { $count } zakreśleń w książce.
+    [many] Znaleziono miejsce { $count } zakreśleń w książce.
+   *[other] Znaleziono miejsce { $count } zakreślenia w książce.
+}
 sync-books-on-device = { $count ->
     [one] 1 książka na urządzeniu
     [few] { $count } książki na urządzeniu
@@ -326,6 +338,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = Aktualne. { $text }
 sync-direction-spoken-none-shared = Żadna książka nie jest jeszcze po obu stronach. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Liczenie zmian. { $text }
 sync-direction-spoken-nothing = Brak zmian. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }

@@ -519,6 +519,34 @@ fn a_later_sync_adds_context_to_highlights_that_have_none() {
 }
 
 #[test]
+fn a_preview_counts_the_highlights_whose_place_the_sync_finds() {
+    let summary = |preview: &ryn_api::SyncPreview| {
+        let changes = preview.rows.iter();
+        let changes = changes.filter(|row| row.action(true) != ryn_api::SyncAction::Keep);
+        (changes.count(), preview.placed_highlights)
+    };
+    let env = Env::new();
+    let lib = env.imported();
+    let mut without_file = dune_kepub_book();
+    without_file.file = None;
+    kobo_with(&env, without_file);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let before = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(summary(&before), (0, 0));
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    kobo_with(&env, dune_kepub_book());
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(summary(&preview), (0, 1));
+    let to_device = env.preview(&lib, SyncDirection::ToDevice);
+    assert_eq!(to_device.placed_highlights, 0);
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let after = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(summary(&after), (0, 0));
+}
+
+#[test]
 fn an_unticked_update_of_a_highlight_still_adds_its_context() {
     let env = Env::new();
     let lib = env.imported();
@@ -540,6 +568,7 @@ fn an_unticked_update_of_a_highlight_still_adds_its_context() {
         .find(|r| matches!(r.item, SyncItem::UpdateHighlight { .. }))
         .unwrap();
     assert!(!update.ticked_by_default(), "{update:?}");
+    assert_eq!(preview.placed_highlights, 1);
     let choices = ryn_api::SyncChoices {
         merge: true,
         unchecked: vec![update.id],

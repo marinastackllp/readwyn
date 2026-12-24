@@ -57,6 +57,10 @@ impl LibraryWindow {
                     .children(notes.iter().map(|note| div().child(note.clone()))),
             );
         }
+        let placed = dialog.preview.placed_highlights;
+        if placed > 0 {
+            body = body.child(ui::sm(t).py(px(16.)).child(view::places_text(placed)));
+        }
         let now = Timestamp::now();
         if !groups.is_empty() {
             // The lines of each direction have their own ID. If a turn of the tabs changes the
@@ -111,7 +115,7 @@ impl LibraryWindow {
                 apply: "sync-apply",
                 summary: view::ticked_summary(checked, dialog.change_count()),
                 apply_label: state::apply_label(checked),
-                ticked: if dialog.waits_for_read() { 0 } else { checked },
+                enabled: dialog.can_apply(),
             },
             cx.listener(|this, _: &ClickEvent, window, cx| this.close_sync(window, cx)),
             cx.listener(|this, _: &ClickEvent, window, cx| this.apply_sync(window, cx)),

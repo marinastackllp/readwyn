@@ -135,6 +135,9 @@ sync-review-merge-highlights-notes-words-instead = 하이라이트, 메모 및 �
 sync-review-keep-finished-books = 다 읽은 상태 유지
 sync-review-review-the-sync = 동기화 검토
 sync-review-nothing-change-device-app-agree = 변경 사항 없음: 기기와 { -brand-name }이 일치합니다.
+sync-review-places = { $count ->
+   *[other] 책에서 하이라이트 { $count }개의 위치를 찾습니다
+}
 sync-review-left-out = 제외됨
 
 sync-notice-experimental = 실험적 기능
@@ -169,6 +172,9 @@ sync-send = { $library }의 { $list }을(를) { $maker }에 보냅니다.
 sync-device-adding = 보낸 책은 { $maker }을(를) 추출할 때 추가됩니다. 이 변경 사항을 보내려면 기기를 추출하고 추가가 끝날 때까지 기다린 다음 다시 연결하십시오.
 sync-applied-ago = { $when } { $changes }를 적용했습니다.
 sync-applied-unticked = { $applied } { $count }개는 체크하지 않았습니다.
+sync-places-found = { $count ->
+   *[other] 책에서 하이라이트 { $count }개의 위치를 찾았습니다.
+}
 sync-books-on-device = { $count ->
    *[other] 기기에 있는 책 { $count }권
 }
@@ -276,6 +282,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = 최신 상태. { $text }
 sync-direction-spoken-none-shared = 아직 양쪽에 모두 있는 책이 없습니다. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = 변경 사항 계산 중. { $text }
 sync-direction-spoken-nothing = 변경 사항 없음. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }

@@ -150,7 +150,7 @@ pub fn sync_from_device(
     let ticked = |row: &ryn_api::SyncRow| {
         of_the_sync(row) && review.checkable(row) && review.is_checked(row.id)
     };
-    if !review.preview.rows.iter().any(ticked) {
+    if !review.preview.rows.iter().any(ticked) && review.preview.placed_highlights == 0 {
         return Ok(None);
     }
     let choices = SyncChoices {

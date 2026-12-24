@@ -100,6 +100,7 @@ fn the_hint_of_progress_that_moves_back_stays_in_the_content_column() {
             reason: "Not on the device. Send it from its book page first.".into(),
         }],
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
@@ -842,6 +843,7 @@ fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
         left_out: vec![],
         left_out_rows: vec![],
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     fake.contents.as_mut().unwrap().not_yet_added = 2;

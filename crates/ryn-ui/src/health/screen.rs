@@ -1333,7 +1333,7 @@ impl LibraryWindow {
                 apply: "fix-apply",
                 summary: ryn_view::sync::ticked_summary(ticked, sheet.count()),
                 apply_label: view::save_label(ticked),
-                ticked: if self.state.health.sending { 0 } else { ticked },
+                enabled: ticked > 0 && !self.state.health.sending,
             },
             cx.listener(|this, _: &ClickEvent, _, cx| this.close_health_sheet(cx)),
             cx.listener(|this, _: &ClickEvent, _, cx| this.apply_fix(cx)),

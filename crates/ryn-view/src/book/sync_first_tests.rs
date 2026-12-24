@@ -356,6 +356,7 @@ fn preview() -> ApiResult<SyncPreview> {
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     })
 }
@@ -379,6 +380,30 @@ fn sync_first_then_send_syncs_the_book_from_the_device_and_then_sends_it() {
     let choices = kobo.applied.lock().clone().expect("the sync applied");
     assert!(choices.merge, "the sync first never deletes in the library");
     assert_eq!(choices.unchecked, [4, 5]);
+}
+
+#[test]
+fn sync_first_then_send_applies_a_sync_that_only_finds_places() {
+    let kobo = Kobo::new(|| {
+        preview().map(|p| SyncPreview {
+            rows: Vec::new(),
+            placed_highlights: 1,
+            ..p
+        })
+    });
+    let request = DeviceCopyRequest {
+        copy: copy(),
+        sync_first: true,
+    };
+    assert_eq!(send_again(&kobo, &request), Ok(SendReport::default()));
+    assert_eq!(
+        kobo.calls(),
+        [
+            "preview FromDevice merge=true",
+            "apply 7",
+            "send [BookId(1)]"
+        ]
+    );
 }
 
 #[test]

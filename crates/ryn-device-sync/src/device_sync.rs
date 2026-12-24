@@ -453,6 +453,23 @@ struct StoredCapture {
     text: Option<String>,
 }
 
+impl StoredCapture {
+    fn has_words_of(&self, current: &Annotation) -> bool {
+        let squeeze = ryn_device::squeeze;
+        let text = self.text.as_deref();
+        text.is_none_or(|text| squeeze(text) == squeeze(&current.text))
+    }
+
+    /// Without this, a highlight whose capture never gets a location counts at each sync.
+    fn completes(&self, stored: Option<&AnnotationCapture>) -> bool {
+        let new = &self.capture;
+        let has = |part: fn(&AnnotationCapture) -> bool| stored.is_some_and(part);
+        (new.location.is_some() && !has(|c| c.location.is_some()))
+            || (new.anchor.is_some() && !has(|c| c.anchor.is_some()))
+            || (new.context.is_some() && !has(|c| c.context.is_some()))
+    }
+}
+
 fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCapture> {
     let (
         SyncItem::UpdateHighlight {
@@ -473,6 +490,23 @@ fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCaptu
         capture: capture.clone(),
         text: from_clippings(annotation).then(|| annotation.text.clone()),
     })
+}
+
+fn placed_highlights(
+    books: &HashMap<BookId, KnownBook>,
+    captures: &[StoredCapture],
+    rows: &[(SyncRow, Action)],
+) -> u32 {
+    let placed = |capture: &StoredCapture| {
+        books.get(&capture.book).is_some_and(|known| {
+            let mut stored = known.detail.annotations.iter();
+            capture.completes(known.captures.get(&capture.id))
+                && stored.any(|a| a.id == capture.id && capture.has_words_of(a))
+        })
+    };
+    let unchanged = captures.iter().filter(|c| placed(c)).count();
+    let updated = rows.iter().filter_map(capture_of_unchanged);
+    (unchanged + updated.filter(placed).count()) as u32
 }
 
 fn captured_event(
@@ -522,13 +556,8 @@ fn captured_events(
                 e.insert(host.detail(store, capture.book)?)
             }
         };
-        let same_words = |a: &Annotation| {
-            let squeeze = ryn_device::squeeze;
-            let text = capture.text.as_deref();
-            text.is_none_or(|text| squeeze(text) == squeeze(&a.text))
-        };
         if let Some(current) = detail.annotations.iter().find(|a| a.id == capture.id)
-            && same_words(current)
+            && capture.has_words_of(current)
         {
             events.push(captured_event(
                 capture.book,
@@ -2918,6 +2947,7 @@ fn build(
         left_out,
         left_out_rows,
         unread_highlights: books_unread,
+        placed_highlights: placed_highlights(&snapshot.books, &captures, &rows),
         notice,
     };
     let pending = PendingSync {

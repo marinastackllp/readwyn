@@ -110,6 +110,7 @@ pub struct AppliedSummary {
     pub direction: SyncDirection,
     pub changes: usize,
     pub unticked: usize,
+    pub placed_highlights: u32,
     pub name: String,
     pub device: Option<PathBuf>,
     pub forward: Vec<String>,
@@ -185,6 +186,8 @@ pub struct SyncState {
     pub(crate) device_filter_ended: bool,
     pub connecting: Option<String>,
     pub counts: Option<(PathBuf, SyncCounts)>,
+    /// The counts skip the highlights whose place a sync finds, so these are from the last review.
+    pub(crate) placed_highlights: Option<(PathBuf, u32)>,
     pub last: Option<AppliedSync>,
     pub recent: Vec<SyncRecord>,
     pub known: Vec<KnownDevice>,
@@ -211,9 +214,19 @@ impl SyncState {
             .map(|(_, counts)| *counts)
     }
 
+    pub fn placed_highlights_of(&self, mount: &Path) -> u32 {
+        self.placed_highlights
+            .as_ref()
+            .filter(|(m, _)| m == mount)
+            .map_or(0, |(_, count)| *count)
+    }
+
     /// Until the next load, the counts are from before the apply, and its card would show them as
     /// new changes.
     fn count_applied(&mut self, device: &Path, direction: SyncDirection, unticked: usize) {
+        if direction == SyncDirection::FromDevice {
+            self.placed_highlights = None;
+        }
         let Some((_, counts)) = self.counts.as_mut().filter(|(mount, _)| mount == device) else {
             return;
         };
@@ -228,6 +241,7 @@ impl SyncState {
     /// `last` stays: it names its library, and shows again when its library does.
     pub(crate) fn clear_library(&mut self) {
         self.counts = None;
+        self.placed_highlights = None;
         self.recent.clear();
         self.device_contents = None;
         self.only_on_device = false;
@@ -478,6 +492,7 @@ impl SyncState {
         if !same {
             self.device_seq += 1;
             self.counts = None;
+            self.placed_highlights = None;
             self.last = None;
             self.dialog = None;
             self.loads_asked.end_all();
@@ -514,7 +529,9 @@ impl SyncState {
         let nothing_to_do = counts.is_some_and(|c| c.total() == 0) && not_in_library == 0;
         if device.readable()
             && nothing_to_do
-            && (self.waiting_for_eject() > 0 || self.shares_no_book())
+            && (self.waiting_for_eject() > 0
+                || self.shares_no_book()
+                || self.placed_highlights_of(&device.mount_point) > 0)
         {
             return ryn_text::text!("sync-rules-connected").to_owned();
         }
@@ -560,8 +577,11 @@ impl SyncState {
     }
 
     pub fn menu_sync_line(&self) -> String {
-        let counts = self.device().and_then(|d| self.counts_of(&d.mount_point));
-        device_menu_sync_line(counts.filter(|c| c.total() > 0 || !self.shares_no_book()))
+        let mount = self.device().map(|d| &d.mount_point);
+        let counts = mount.and_then(|m| self.counts_of(m));
+        let finds_places = mount.is_some_and(|m| self.placed_highlights_of(m) > 0);
+        let agrees = !self.shares_no_book() && !finds_places;
+        device_menu_sync_line(counts.filter(|c| c.total() > 0 || agrees))
     }
 
     fn not_in_library(&self) -> usize {
@@ -726,6 +746,9 @@ impl SyncState {
     }
 
     pub fn apply_preview(&mut self, reply: SyncPreviewReply, device: PathBuf) {
+        if reply.preview.direction == SyncDirection::FromDevice {
+            self.placed_highlights = Some((device.clone(), reply.preview.placed_highlights));
+        }
         let mut dialog = SyncDialog::new(reply.preview).with_options(reply.options);
         if let Some(mut open) = self
             .dialog
@@ -769,6 +792,7 @@ impl SyncState {
             direction: dialog.preview.direction,
             changes,
             unticked: dialog.change_count() - changes,
+            placed_highlights: dialog.preview.placed_highlights,
             name: dialog.preview.device_name.clone(),
             device: dialog.device.clone(),
             forward: dialog.forward_books(),
@@ -1083,6 +1107,7 @@ impl ViewState {
         self.checked(applied_message(
             summary.direction,
             summary.changes,
+            summary.placed_highlights,
             &summary.name,
             report.backup.is_some().then_some(kind),
             report.notice.as_deref(),
@@ -1098,6 +1123,7 @@ impl ViewState {
                 direction: summary.direction,
                 changes: summary.changes,
                 unticked: summary.unticked,
+                placed_highlights: summary.placed_highlights,
                 at: Timestamp::now(),
                 forward: summary.forward,
             });
@@ -1355,6 +1381,10 @@ impl SyncDialog {
             turning: None,
             reads_again: false,
         }
+    }
+
+    pub fn can_apply(&self) -> bool {
+        !self.waits_for_read() && (self.selected_count() > 0 || self.preview.placed_highlights > 0)
     }
 
     pub fn waits_for_read(&self) -> bool {
@@ -1655,6 +1685,9 @@ mod new_changes_after_apply_tests;
 #[cfg(test)]
 #[path = "state_options_before_load_tests.rs"]
 mod options_before_load_tests;
+#[cfg(test)]
+#[path = "state_placed_highlights_tests.rs"]
+mod placed_highlights_tests;
 #[cfg(test)]
 #[path = "state_rename_and_eject_tests.rs"]
 mod rename_and_eject_tests;

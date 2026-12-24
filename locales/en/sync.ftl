@@ -210,6 +210,12 @@ sync-review-merge-highlights-notes-words-instead = Merge highlights, notes and w
 sync-review-keep-finished-books = Keep finished books
 sync-review-review-the-sync = Review the sync
 sync-review-nothing-change-device-app-agree = Nothing to change: the device and { -brand-name } agree.
+# A line of the review and of the direction card: the sync finds where earlier highlights
+# are in the text of the book.
+sync-review-places = { $count ->
+    [one] Finds the place of 1 highlight
+   *[other] Finds the place of { $count } highlights
+}
 sync-review-left-out = Left out
 
 ### The notice of a sync: crates/ryn-ui/src/sync/notice.rs.
@@ -268,6 +274,11 @@ sync-device-adding = The { $maker } adds the books you sent when you eject it. E
 # The text of a direction card after it applied: "Applied 7 changes 2 min ago."
 sync-applied-ago = Applied { $changes } { $when }.
 sync-applied-unticked = { $applied } { $count } left unticked.
+# The text of a direction card and the toast after a sync that only found places.
+sync-places-found = { $count ->
+    [one] Found the place of 1 highlight.
+   *[other] Found the place of { $count } highlights.
+}
 # The facts of the device box.
 sync-books-on-device = { $count ->
     [one] 1 book on the device
@@ -445,6 +456,7 @@ sync-direction-spoken-done = Up to date. { $text }
 # The same button while no book of the library is on the device: sync-screen-none-shared.
 sync-direction-spoken-none-shared = No book is on both sides yet. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Counting changes. { $text }
 # A direction that carries nothing to the device: "No changes", and why.
 sync-direction-spoken-nothing = No changes. { $text }

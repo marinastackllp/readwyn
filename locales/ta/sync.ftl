@@ -136,6 +136,10 @@ sync-review-merge-highlights-notes-words-instead = ஹைலைட்டுக�
 sync-review-keep-finished-books = படித்து முடித்த புத்தகங்களை வைத்திரு
 sync-review-review-the-sync = ஒத்திசைவை மதிப்பாய்வுசெய்
 sync-review-nothing-change-device-app-agree = மாற்ற எதுவுமில்லை: சாதனமும் { -brand-name }-உம் ஒத்துப்போகின்றன.
+sync-review-places = { $count ->
+    [one] புத்தகத்தில் 1 ஹைலைட்டின் இடத்தைக் கண்டறியும்
+   *[other] புத்தகத்தில் { $count } ஹைலைட்டுகளின் இடத்தைக் கண்டறியும்
+}
 sync-review-left-out = விலக்கப்பட்டவை
 
 sync-notice-experimental = பரிசோதனை நிலை
@@ -172,6 +176,10 @@ sync-send = { $library }-இலிருந்து { $list } { $maker }-க்
 sync-device-adding = நீங்கள் அனுப்பிய புத்தகங்களை, நீங்கள் வெளியேற்றும்போது { $maker } சேர்க்கும். அதை வெளியேற்றி, சேர்த்து முடிக்க விட்டு, இந்த மாற்றங்களை அனுப்ப மீண்டும் இணைக்கவும்.
 sync-applied-ago = { $when } செயல்படுத்தப்பட்டவை: { $changes }.
 sync-applied-unticked = { $applied } குறியிடப்படாமல் விடப்பட்டவை: { $count }.
+sync-places-found = { $count ->
+    [one] புத்தகத்தில் 1 ஹைலைட்டின் இடம் கண்டறியப்பட்டது.
+   *[other] புத்தகத்தில் { $count } ஹைலைட்டுகளின் இடம் கண்டறியப்பட்டது.
+}
 sync-books-on-device = { $count ->
     [one] சாதனத்தில் 1 புத்தகம்
    *[other] சாதனத்தில் { $count } புத்தகங்கள்
@@ -292,6 +300,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = புதுப்பித்த நிலையில் உள்ளது. { $text }
 sync-direction-spoken-none-shared = இரு பக்கங்களிலும் உள்ள புத்தகம் இன்னும் எதுவும் இல்லை. { $text }
 sync-direction-spoken-count = { $books } { $changes }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = மாற்றங்களைக் கணக்கிடுகிறது. { $text }
 sync-direction-spoken-nothing = மாற்றங்கள் இல்லை. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }

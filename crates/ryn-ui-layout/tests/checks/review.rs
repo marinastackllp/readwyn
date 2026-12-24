@@ -49,6 +49,7 @@ fn review_fake() -> Fake {
         left_out: vec![],
         left_out_rows: Vec::new(),
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     fake
@@ -151,6 +152,7 @@ fn a_word_that_merging_keeps_is_at_the_body_size() {
         left_out: vec![],
         left_out_rows: Vec::new(),
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     let mut cx = TestAppContext::single();
@@ -1052,6 +1054,7 @@ fn two_changes_fake() -> Fake {
         left_out: vec![],
         left_out_rows: vec![],
         unread_highlights: vec![],
+        placed_highlights: 0,
         notice: None,
     });
     fake
@@ -1228,6 +1231,40 @@ fn a_highlight_that_comes_in_without_a_place_is_not_left_out() {
         !texts.contains(ryn_text::text!("sync-review-left-out")),
         "{texts}"
     );
+}
+
+#[test]
+fn a_review_that_only_finds_places_says_so_and_can_be_applied() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_changes_fake();
+    fake.counts = Some(SyncCounts::default());
+    let preview = fake.sync.as_mut().unwrap();
+    preview.rows.clear();
+    preview.placed_highlights = 3;
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Sync, cx));
+    update(&view, vcx, |v, window, cx| {
+        v.preview_sync(PathBuf::from(MOUNT), SyncDirection::FromDevice, window, cx)
+    });
+    let nodes = tree(vcx);
+    let texts = read_texts(&nodes, "").join("\n");
+    let agree = ryn_text::text!("sync-review-nothing-change-device-app-agree");
+    assert!(!texts.contains(agree), "{texts}");
+    let (_, apply) = find_with_id(&nodes, Role::Button, "Apply").expect("the button Apply");
+    assert!(!apply.is_disabled());
+    assert!(texts.contains("Finds the place of 3 highlights"), "{texts}");
+
+    update(&view, vcx, |v, window, cx| v.close_sync(window, cx));
+    let nodes = tree(vcx);
+    let button = with_role(&nodes, Role::Button)
+        .into_iter()
+        .filter(|(node, _)| {
+            let said = node.description().unwrap_or_default();
+            said.starts_with("Finds the place of 3 highlights. Bring")
+        })
+        .count();
+    assert_eq!(button, 1, "the card of the direction says it");
 }
 
 #[test]

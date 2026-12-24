@@ -541,6 +541,7 @@ impl LibraryWindow {
             library: &library,
             adding: self.state.sync.device_adding_books(),
             shares_no_book: self.state.sync.shares_no_book(),
+            placed_highlights: self.state.sync.placed_highlights_of(mount),
         };
         let cards = view::direction_cards(
             self.state.sync.counts_of(mount),
@@ -664,6 +665,10 @@ impl LibraryWindow {
                 .a11y_hidden()
                 .text_color(c(colors.positive))
                 .child(ryn_text::text!("sync-screen-up-to-date"))
+                .into_any_element(),
+            (false, _) if card.places.is_some() => ui::sm(t)
+                .a11y_hidden()
+                .children(card.places.clone())
                 .into_any_element(),
             (false, Some(count)) => {
                 let (line, bold) = view::direction_count(count.changes, count.books);

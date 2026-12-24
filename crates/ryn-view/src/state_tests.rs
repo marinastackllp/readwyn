@@ -546,6 +546,7 @@ fn preview() -> SyncPreview {
         left_out: vec![],
         left_out_rows: Vec::new(),
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     }
 }
@@ -1646,6 +1647,7 @@ fn the_restart_notice_shows_only_while_a_collection_row_writes() {
         direction: SyncDirection::ToDevice,
         rows: vec![kept.clone()],
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: Some(notice.clone()),
         ..preview()
     };
@@ -1708,6 +1710,7 @@ fn the_sync_screen_keeps_the_counts_and_the_last_sync_of_the_device() {
         direction: SyncDirection::FromDevice,
         changes: 7,
         unticked: 1,
+        placed_highlights: 0,
         at: Timestamp(0),
         forward: Vec::new(),
     });

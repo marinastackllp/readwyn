@@ -136,6 +136,9 @@ sync-review-merge-highlights-notes-words-instead = 合并高亮、笔记和生�
 sync-review-keep-finished-books = 保留已读完的图书
 sync-review-review-the-sync = 审阅同步
 sync-review-nothing-change-device-app-agree = 没有需要更改的内容：设备和 { -brand-name } 一致。
+sync-review-places = { $count ->
+   *[other] 将找到 { $count } 条高亮在书中的位置
+}
 sync-review-left-out = 已排除
 
 sync-notice-experimental = 实验性
@@ -170,6 +173,9 @@ sync-send = 将 { $library } 中的{ $list }发送到 { $maker }。
 sync-device-adding = { $maker } 会在你弹出它时添加你发送的图书。请弹出它，等待添加完成，然后重新连接，以发送这些更改。
 sync-applied-ago = { $when }已应用 { $changes }。
 sync-applied-unticked = { $applied }{ $count } 处未勾选。
+sync-places-found = { $count ->
+   *[other] 已找到 { $count } 条高亮在书中的位置。
+}
 sync-books-on-device = { $count ->
    *[other] 设备上有 { $count } 本书
 }
@@ -277,6 +283,7 @@ sync-device-spoken-facts = { $name }，{ $connection }。{ $facts }。
 sync-direction-spoken-done = 已是最新。{ $text }
 sync-direction-spoken-none-shared = 还没有两边都有的书。{ $text }
 sync-direction-spoken-count = { $changes }，{ $books }。{ $text }
+sync-direction-spoken-places = { $places }。{ $text }
 sync-direction-spoken-counting = 正在计算更改。{ $text }
 sync-direction-spoken-nothing = 无更改。{ $text }
 sync-review-tab-spoken = { $direction }，{ $changes }

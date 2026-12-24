@@ -607,6 +607,7 @@ impl ryn_api::PartialBackend for FakeBackend {
             left_out: vec![],
             left_out_rows: Vec::new(),
             unread_highlights: Vec::new(),
+            placed_highlights: 0,
             notice: None,
         })
     }

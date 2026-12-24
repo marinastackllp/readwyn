@@ -136,6 +136,10 @@ sync-review-merge-highlights-notes-words-instead = Markierungen, Notizen und Wö
 sync-review-keep-finished-books = Ausgelesene Bücher behalten
 sync-review-review-the-sync = Synchronisierung prüfen
 sync-review-nothing-change-device-app-agree = Nichts zu ändern: Das Gerät und { -brand-name } stimmen überein.
+sync-review-places = { $count ->
+    [one] Findet die Stelle von 1 Markierung im Buch
+   *[other] Findet die Stelle von { $count } Markierungen im Buch
+}
 sync-review-left-out = Weggelassen
 
 sync-notice-experimental = Experimentell
@@ -172,6 +176,10 @@ sync-send = { $list } aus { $library } zum { $maker } senden.
 sync-device-adding = Dein { $maker } fügt die gesendeten Bücher beim Auswerfen hinzu. Wirf das Gerät aus, lass es fertig werden und verbinde es erneut, um diese Änderungen zu senden.
 sync-applied-ago = { $changes } { $when } angewendet.
 sync-applied-unticked = { $applied } Nicht abgehakt: { $count }.
+sync-places-found = { $count ->
+    [one] Stelle von 1 Markierung im Buch gefunden.
+   *[other] Stelle von { $count } Markierungen im Buch gefunden.
+}
 sync-books-on-device = { $count ->
     [one] 1 Buch auf dem Gerät
    *[other] { $count } Bücher auf dem Gerät
@@ -292,6 +300,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = Aktuell. { $text }
 sync-direction-spoken-none-shared = Noch kein Buch ist auf beiden Seiten. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Änderungen werden gezählt. { $text }
 sync-direction-spoken-nothing = Keine Änderungen. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }

@@ -72,7 +72,7 @@ pub struct TickFoot {
     pub apply: &'static str,
     pub summary: String,
     pub apply_label: String,
-    pub ticked: usize,
+    pub enabled: bool,
 }
 
 pub fn tick_foot(
@@ -81,7 +81,7 @@ pub fn tick_foot(
     on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_apply: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Div {
-    let ticked = foot_text.ticked;
+    let enabled = foot_text.enabled;
     foot(t)
         .child(ui::sm(t).tnum().flex_1().min_w_0().child(foot_text.summary))
         .child(
@@ -93,9 +93,9 @@ pub fn tick_foot(
         .child(
             ui::button(foot_text.apply, Kind::Primary)
                 .label(foot_text.apply_label)
-                .disabled(ticked == 0)
+                .disabled(!enabled)
                 .build(t)
-                .when(ticked > 0, |b| b.on_click(on_apply)),
+                .when(enabled, |b| b.on_click(on_apply)),
         )
 }
 

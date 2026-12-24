@@ -32,6 +32,7 @@ fn applied_to_device(unticked: usize) -> ViewState {
         direction: SyncDirection::ToDevice,
         changes: 5 - unticked,
         unticked,
+        placed_highlights: 0,
         name: "Kobo Clara 2E".into(),
         device: Some(mount()),
         forward: Vec::new(),
@@ -50,6 +51,7 @@ fn cards(state: &ViewState) -> [DirectionCard; 2] {
         library: "the library",
         adding: false,
         shares_no_book: false,
+        placed_highlights: 0,
     };
     direction_cards(
         state.sync.counts_of(&mount()),

@@ -136,6 +136,10 @@ sync-review-merge-highlights-notes-words-instead = Merge highlights, notes and w
 sync-review-keep-finished-books = Keep finished books
 sync-review-review-the-sync = Review the sync
 sync-review-nothing-change-device-app-agree = Nothing to change: the device and { -brand-name } agree.
+sync-review-places = { $count ->
+    [one] Finds the place of 1 highlight
+   *[other] Finds the place of { $count } highlights
+}
 sync-review-left-out = Left out
 
 sync-notice-experimental = Experimental
@@ -172,6 +176,10 @@ sync-send = Send { $list } from { $library } to the { $maker }.
 sync-device-adding = The { $maker } adds the books you sent when you eject it. Eject it, let it finish, and connect it again to send these changes.
 sync-applied-ago = Applied { $changes } { $when }.
 sync-applied-unticked = { $applied } { $count } left unticked.
+sync-places-found = { $count ->
+    [one] Found the place of 1 highlight.
+   *[other] Found the place of { $count } highlights.
+}
 sync-books-on-device = { $count ->
     [one] 1 book on the device
    *[other] { $count } books on the device
@@ -292,6 +300,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = Up to date. { $text }
 sync-direction-spoken-none-shared = No book is on both sides yet. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Counting changes. { $text }
 sync-direction-spoken-nothing = No changes. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }

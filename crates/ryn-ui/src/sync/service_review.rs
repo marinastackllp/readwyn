@@ -216,7 +216,7 @@ impl LibraryWindow {
                     } else {
                         review.sync_label()
                     },
-                    ticked,
+                    enabled: ticked > 0,
                 },
                 cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.close_service_review(window, cx)

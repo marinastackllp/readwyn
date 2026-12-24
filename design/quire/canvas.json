@@ -666,6 +666,16 @@
    "is_interactive": true,
    "page": "sync"
   },
+  "SyncReviewPlaces.dc.html": {
+   "x": 0,
+   "y": 5800,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Only the places of highlights",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SyncDone.dc.html": {
    "x": 0,
    "y": 1460,
@@ -4698,6 +4708,7 @@
   "SyncReview.dc.html",
   "SyncReviewTo.dc.html",
   "SyncReviewNoneLeftOut.dc.html",
+  "SyncReviewPlaces.dc.html",
   "SyncDeviceOnly.dc.html",
   "SyncDone.dc.html",
   "SyncNoDevice.dc.html",
