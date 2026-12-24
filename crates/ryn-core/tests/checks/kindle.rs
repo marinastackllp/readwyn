@@ -10,7 +10,8 @@ use ryn_api::{
     LeftOutKind, SyncDirection, SyncField, SyncItem,
 };
 use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
-use support::Env;
+use ryn_store::StepClock;
+use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
 const DUNE_PATH: &str = "documents/Dune - Frank Herbert.mobi";
@@ -1068,6 +1069,33 @@ fn progress_to_a_kindle_keeps_the_library_last_read_date() {
          Device → Readwyn offers {progress:?} and would move the last-read date {read_at:?} \
          to the time of the sync"
     );
+}
+
+#[test]
+fn a_kindle_that_took_a_new_last_read_date_has_no_progress_row() {
+    let clock = StepClock::at(START, 1);
+    let env = Env::with_clock(clock.clone());
+    let lib = env.imported();
+    let mut dune = dune_book();
+    let half = dune.html().len() as u32 / 2;
+    dune.mbp = Some(kindle_mbp("Dune", dune.uid, half, 1_790_000_000, &[]));
+    write_kindle(&kindle(&env), &[dune]);
+    env.sync_at(&lib, &kindle(&env), SyncDirection::FromDevice);
+    env.core.record_progress(&lib, DUNE, 80.0).unwrap();
+    env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
+    clock.advance(60);
+    env.core.record_progress(&lib, DUNE, 80.3).unwrap();
+    env.sync_at(&lib, &kindle(&env), SyncDirection::ToDevice);
+
+    let preview = env
+        .core
+        .preview_device_sync(&lib, &kindle(&env), SyncDirection::ToDevice)
+        .unwrap();
+    let progress = preview.rows.iter().find(|r| {
+        let field = SyncField::Progress;
+        r.book == DUNE && matches!(r.item, SyncItem::Field { field: f, .. } if f == field)
+    });
+    assert!(progress.is_none(), "{progress:?}");
 }
 
 #[test]

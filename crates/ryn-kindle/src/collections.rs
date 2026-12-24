@@ -41,18 +41,23 @@ pub fn path_item(path: &str) -> String {
     format!("*{hex}")
 }
 
+/// The most memory of the memberships of a Kindle: one ASIN item names each file with that ASIN, so
+/// a small file can give any number of them. 60,000 books in 10 collections each take 80 MB.
+const MAX_MEMBERSHIP_BYTES: usize = 256 * 1024 * 1024;
+
 pub fn read(json: &[u8], books: &[(String, Option<String>)]) -> Option<Vec<Membership>> {
     let serde_json::Value::Object(collections) = serde_json::from_slice(json).ok()? else {
         return None;
     };
-    let mut by_item: HashMap<String, &str> = HashMap::new();
+    let mut by_item: HashMap<String, Vec<&str>> = HashMap::new();
     for (path, asin) in books {
-        by_item.insert(path_item(path), path);
+        by_item.entry(path_item(path)).or_default().push(path);
         if let Some(asin) = asin {
-            by_item.insert(format!("#{asin}"), path);
+            by_item.entry(format!("#{asin}")).or_default().push(path);
         }
     }
     let mut out = Vec::new();
+    let mut bytes = 0;
     for (key, value) in &collections {
         let name = key.rsplit_once('@').map_or(key.as_str(), |(name, _)| name);
         let name = name.trim();
@@ -60,9 +65,18 @@ pub fn read(json: &[u8], books: &[(String, Option<String>)]) -> Option<Vec<Membe
             continue;
         }
         let items = value.get("items").and_then(|i| i.as_array());
-        for item in items.into_iter().flatten().filter_map(|i| i.as_str()) {
-            let item = item.split('^').next().unwrap_or(item);
-            if let Some(path) = by_item.get(item) {
+        let items: HashSet<&str> = items
+            .into_iter()
+            .flatten()
+            .filter_map(|i| i.as_str())
+            .map(bare)
+            .collect();
+        for item in items {
+            for path in by_item.get(item).into_iter().flatten() {
+                bytes += size_of::<Membership>() + name.len() + path.len();
+                if bytes > MAX_MEMBERSHIP_BYTES {
+                    return None;
+                }
                 out.push(Membership {
                     collection: name.to_owned(),
                     content_id: (*path).to_owned(),
@@ -188,17 +202,18 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
         },
     };
     let language = language(&collections);
-    let mut keys: HashMap<String, String> = HashMap::new();
+    let mut keys: HashMap<String, Vec<String>> = HashMap::new();
     for key in collections.keys() {
         keys.entry(name_of(key).to_owned())
-            .or_insert_with(|| key.clone());
+            .or_default()
+            .push(key.clone());
     }
     for (name, item) in &edits.adds {
         let name = name.trim();
         if name.is_empty() {
             continue;
         }
-        let key = match keys.get(name) {
+        let key = match keys.get(name).and_then(|keys| keys.first()) {
             Some(key) => key.clone(),
             None => {
                 let key = format!("{name}@{language}");
@@ -206,7 +221,7 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
                 fields.insert("items".into(), Value::Array(Vec::new()));
                 fields.insert("lastAccess".into(), Value::from(now_ms));
                 collections.insert(key.clone(), Value::Object(fields));
-                keys.insert(name.to_owned(), key.clone());
+                keys.insert(name.to_owned(), vec![key.clone()]);
                 key
             }
         };
@@ -219,14 +234,13 @@ pub fn edit(old: Option<&[u8]>, edits: &CollectionEdits, now_ms: i64) -> Result<
         }
     }
     for (name, gone) in &edits.removes {
-        let Some(key) = keys.get(name.trim()) else {
-            continue;
-        };
-        let items = items_of(collections.get_mut(key).ok_or_else(form)?)?;
-        items.retain(|i| {
-            i.as_str()
-                .is_none_or(|i| !gone.iter().any(|g| bare(g) == bare(i)))
-        });
+        for key in keys.get(name.trim()).into_iter().flatten() {
+            let items = items_of(collections.get_mut(key).ok_or_else(form)?)?;
+            items.retain(|i| {
+                i.as_str()
+                    .is_none_or(|i| !gone.iter().any(|g| bare(g) == bare(i)))
+            });
+        }
     }
     serde_json::to_vec(&Value::Object(collections)).map_err(|e| e.to_string())
 }

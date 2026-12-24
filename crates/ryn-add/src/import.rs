@@ -332,7 +332,7 @@ fn count_comic_pages(
     Ok(())
 }
 
-fn open_calibre(source: &std::path::Path) -> ApiResult<CalibreLibrary> {
+pub fn open_calibre(source: &std::path::Path) -> ApiResult<CalibreLibrary> {
     CalibreLibrary::open(source).map_err(|e| match e {
         ryn_importer::ImportError::NotALibrary(_) => ApiError::not_found(text!(
             "core-calibre-not-a-library",

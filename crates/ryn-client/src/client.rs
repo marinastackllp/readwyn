@@ -10,7 +10,7 @@ use ryn_api::fault::is_file_fault;
 use ryn_api::*;
 use ryn_core::{Core, SecretStore};
 use ryn_protocol::keys::HybridKey;
-use ryn_protocol::wire::{MacStatus, Standing};
+use ryn_protocol::wire::{Greeting, MacStatus, Standing};
 use ryn_server::{LibraryLock, Server};
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +18,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, OpenReading, Queued};
+use crate::offline::{Offline, OpenReading, Queued, highlight_change};
 use crate::wired::Wired;
 
 pub trait Agent: Send + Sync {
@@ -98,12 +98,13 @@ pub struct Client {
     /// The number of the newest choice of a connection. A call holds the lock while it stores its
     /// result, and stores nothing after a newer choice. Take it before the locks above.
     choice: Mutex<u64>,
+    /// Take it before `choice`.
+    asking: Mutex<()>,
     offline: Arc<Offline>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
     copy_name_limit: std::sync::atomic::AtomicUsize,
-    refused: Mutex<Vec<RefusedBook>>,
     host_finder: Mutex<Option<HostFinder>>,
 }
 
@@ -262,12 +263,12 @@ impl Client {
             taking_back: Mutex::new(()),
             remote: RwLock::new(None),
             pending: Mutex::new(None),
+            asking: Mutex::new(()),
             offline,
             device_copies: Mutex::new(Vec::new()),
             preview_mount: Mutex::new(None),
             unrestored: Mutex::new(None),
             copy_name_limit: std::sync::atomic::AtomicUsize::new(ryn_device::files::MAX_NAME_BYTES),
-            refused: Mutex::new(Vec::new()),
             host_finder: Mutex::new(None),
         };
         if let Err(error) = client.restore() {
@@ -897,6 +898,7 @@ impl Client {
                 status,
                 message,
                 server_name,
+                headless,
                 sent_nothing,
                 refused_pin,
                 ..
@@ -912,6 +914,7 @@ impl Client {
                 let waits = asked.filter(|_| state == LinkState::Waiting);
                 self.set_state(Connection {
                     pairing_number: waits.map(|a| a.number),
+                    headless,
                     sent_nothing,
                     refused_pin,
                     ..self.remote_connection(address, state, &server_name, None, Some(message))
@@ -920,48 +923,36 @@ impl Client {
         }
     }
 
-    fn flush_offline(&self) -> bool {
+    fn not_waiting(&self, pending: &Pending, greeting: Greeting) -> Connection {
+        let request_gone = matches!(greeting.status, MacStatus::Unknown | MacStatus::Removed);
+        let failure = Failure::not_admitted(greeting);
+        let connection = self.store_failure(&pending.address, pending.endpoint.clone(), failure);
+        if request_gone && self.save_connection().is_ok() {
+            let _ = self.secrets.delete(&pending_secret_name(&pending.address));
+        }
+        connection
+    }
+
+    fn flush_offline(&self) -> ApiResult<()> {
         match self.remote_wired() {
             Some(wired) => {
-                let (refused, result) = match self.offline.flush(wired.as_ref()) {
-                    Ok(refused) => (refused, Ok(())),
-                    Err(error) => (self.offline.take_refused(), Err(error)),
-                };
-                self.keep_refused(&refused);
+                let result = self.offline.flush(wired.as_ref());
                 self.note(&wired, &result);
                 self.change_state_of(&wired, |state| {
                     state.message = flush_message(state.message.take(), &result);
                 });
-                result.is_ok()
+                result
             }
-            None => true,
+            None => Ok(()),
         }
     }
 
-    fn keep_refused(&self, changes: &[Queued]) {
-        for change in changes {
-            let (library, book) = change.book();
-            let title = self
-                .offline
-                .detail(library, book)
-                .or_else(|| self.offline.copy_detail(library, book))
-                .map(|detail| detail.row.title);
-            let mut refused = self.refused.lock();
-            if !refused
-                .iter()
-                .any(|known| known.library == *library && known.book == book)
-            {
-                refused.push(RefusedBook {
-                    library: library.clone(),
-                    book,
-                    title,
-                });
-            }
+    fn queue_sent(&self) -> ApiResult<()> {
+        if self.offline.has_queued() || self.offline.wants_reopen() {
+            self.flush_offline()
+        } else {
+            Ok(())
         }
-    }
-
-    fn queue_sent(&self) -> bool {
-        !(self.offline.has_queued() || self.offline.wants_reopen()) || self.flush_offline()
     }
 
     fn change<T>(
@@ -970,7 +961,7 @@ impl Client {
         queue: impl FnOnce() -> ApiResult<T>,
     ) -> ApiResult<T> {
         self.restored()?;
-        if !self.queue_sent() {
+        if self.queue_sent().is_err() {
             return queue();
         }
         let remote = self.remote_wired().is_some();
@@ -1016,14 +1007,7 @@ impl Client {
 
     fn after_queue(&self) -> ApiResult<()> {
         self.restored()?;
-        if self.queue_sent() {
-            Ok(())
-        } else {
-            Err(ApiError::new(
-                ErrorKind::Network,
-                text!("client-other-mac-unreachable"),
-            ))
-        }
+        self.queue_sent()
     }
 
     fn change_after_queue<T>(&self, online: impl Fn(&dyn Backend) -> ApiResult<T>) -> ApiResult<T> {
@@ -1139,6 +1123,16 @@ impl Client {
             .lock()
             .clone()
             .ok_or_else(|| ApiError::invalid(text!("client-connect-first")))
+    }
+
+    fn request_waits(&self) -> bool {
+        let waiting = self.state.lock().state == LinkState::Waiting;
+        waiting
+            && self
+                .pending
+                .lock()
+                .as_ref()
+                .is_some_and(|p| p.asked.is_some())
     }
 
     fn on_device_copy<T>(
@@ -1962,39 +1956,30 @@ impl SyncCalls for Client {
         device: &Path,
     ) -> ApiResult<()> {
         self.after_queue()?;
-        let _write = ryn_device::facts::begin_write(device);
         let Some(wired) = self.remote_wired() else {
             return self.on_host(|host| match host {
+                // No write guard: under a guard of this process, the core takes a removal that
+                // stopped before as one that still runs, and does not finish it.
                 Host::InProcess(server) => server.core().remove_from_device(library, book, device),
                 Host::Socket(wired) => {
                     self.remove_from_mtp(wired, library, book, device)?;
+                    let _write = ryn_device::facts::begin_write(device);
                     wired.remove_from_device(library, book, device)
                 }
             });
         };
         self.remove_from_mtp(&wired, library, book, device)?;
-        let key = self
-            .local
-            .detect_devices()?
-            .into_iter()
-            .find(|found| found.mount_point == device)
-            .and_then(|found| found.key);
-        let ((), mut copy) =
-            self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, copy| {
-                // The removal on the copy would not find a left-out file, and the server would drop
-                // the record of a file that stays.
-                let paths = wired.book_device_paths(library, book)?;
-                let left_out = key.as_ref().is_some_and(|key| {
-                    paths
-                        .iter()
-                        .any(|(of, path, _)| of == key && copy.notes_left_out(path))
-                });
-                if left_out {
-                    return Err(ApiError::invalid(text!("client-device-name-too-long")));
-                }
-                wired.remove_from_device(library, book, server)
+        self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, _| {
+            let paths = wired.book_device_paths(library, book)?;
+            // Before the call to the server, which drops the record of the file.
+            self.local.device_sync().remove_recorded(device, |key| {
+                Ok(paths
+                    .into_iter()
+                    .find(|(of, _, _)| of == key)
+                    .map(|(_, path, _)| path))
             })?;
-        copy.write_back(&wired)?;
+            wired.remove_from_device(library, book, server)
+        })?;
         Ok(())
     }
 
@@ -2024,7 +2009,7 @@ impl Client {
     ) -> ApiResult<ReaderBook> {
         // Not UI text: the name of a thread. Linux keeps at most 15 bytes of a thread name.
         const OFFLINE_COPY_THREAD: &str = "ryn-keep-copy";
-        let sent = self.queue_sent();
+        let sent = self.queue_sent().is_ok();
         let remote = self.remote_wired().is_some();
         if remote
             && !sent
@@ -2050,6 +2035,7 @@ impl Client {
                 let reading = OpenReading {
                     comic: false,
                     private,
+                    chapter_lengths: reader.chapter_lengths.clone(),
                 };
                 self.offline.opened_on_server(library, book, reading);
                 if let Some(wired) = self.remote_wired() {
@@ -2085,7 +2071,7 @@ impl Client {
         book: BookId,
         private: bool,
     ) -> ApiResult<ryn_api::ComicBook> {
-        let sent = self.queue_sent();
+        let sent = self.queue_sent().is_ok();
         let mut comic = self.lib(|b| {
             if private {
                 b.open_comic_privately(library, book)
@@ -2099,6 +2085,7 @@ impl Client {
         let reading = OpenReading {
             comic: true,
             private,
+            chapter_lengths: Vec::new(),
         };
         self.offline.opened_on_server(library, book, reading);
         Ok(comic)
@@ -2120,7 +2107,7 @@ impl ReaderCalls for Client {
         // The bookmark is made here, so a send with a lost answer and the queued change are one
         // bookmark.
         if self.remote_wired().is_some()
-            && let Some(bookmark) = self.offline.comic_bookmark(library, book, position)
+            && let Some(bookmark) = self.offline.made_bookmark(library, book, position)
         {
             self.change_once(
                 Queued::Bookmark {
@@ -2358,6 +2345,18 @@ impl NotebookCalls for Client {
         if self.offline.is_open(library, book) {
             return self.offline.queue_highlight(library, book, highlight);
         }
+        // As in `add_bookmark`: one highlight, also after a lost answer.
+        if self.remote_wired().is_some()
+            && let Some(made) = self.offline.made_highlight(library, book, highlight)
+        {
+            let change = highlight_change(library, book, highlight, &made);
+            self.change_once(
+                change.clone(),
+                |b| b.restore_highlight(library, book, &made),
+                || self.offline.push(&change),
+            )?;
+            return Ok(made);
+        }
         self.change(
             |b| {
                 let made = b.create_highlight(library, book, highlight)?;
@@ -2578,7 +2577,14 @@ impl DictionaryCalls for Client {
         self.restored()?;
         let (language, voice) = self.book_language_and_voice(library, book);
         // An audiobook of this computer shows also while the other Mac cannot be reached.
-        let (language, voice) = (language.ok().flatten(), voice.ok());
+        let language = match language {
+            Err(error) if error.kind == ErrorKind::Network => self
+                .offline
+                .detail(library, book)
+                .and_then(|detail| detail.row.languages.into_iter().next()),
+            language => language.ok().flatten(),
+        };
+        let voice = voice.ok();
         let listening = self.local.listening();
         Ok(listening.audiobook_state_with(
             &*self.local,
@@ -2813,6 +2819,12 @@ impl ServerCalls for Client {
 
     fn ask_to_pair(&self) -> ApiResult<Connection> {
         self.restored()?;
+        self.pending()?;
+        let _one = self.asking.lock();
+        // The server refuses a second key while the first request waits.
+        if self.pending.lock().is_none() || self.request_waits() {
+            return self.connection();
+        }
         let (choice, pending) = self.choose_pending()?;
         let key = HybridKey::generate();
         // Store the key before the request: if the app quits on the way, the server keeps the
@@ -2880,24 +2892,18 @@ impl ServerCalls for Client {
                 return Err(ApiError::invalid(text!("client-forget-only-another-key")));
             }
         };
-        let endpoint = Endpoint::tcp(&address)?;
-        let _chosen = self.new_choice();
         self.secrets
             .delete(&secret_name(server_id))
             .map_err(ApiError::other)?;
-        *self.pending.lock() = Some(Pending {
-            address: address.clone(),
-            endpoint,
-            key: None,
-            asked: None,
-        });
-        Ok(self.set_state(self.remote_connection(
-            &address,
-            LinkState::NeedsPairing,
-            &state.name,
-            None,
-            None,
-        )))
+        // An old request to pair pins the same server: with it, the new key is refused again.
+        if let Some((_, Some(asked))) = self.pending_of(&address)
+            && asked.server_id == server_id
+        {
+            self.secrets
+                .delete(&pending_secret_name(&address))
+                .map_err(ApiError::other)?;
+        }
+        self.connect_to(&address)
     }
 
     fn check_connection(&self) -> ApiResult<Connection> {
@@ -2963,22 +2969,14 @@ impl ServerCalls for Client {
                             )),
                         }
                     }
-                    Ok(greeting) if greeting.status == MacStatus::Denied => {
+                    Ok(greeting) if greeting.status == MacStatus::Waiting => Ok(state),
+                    Ok(greeting) => {
                         let Some(_chosen) = self.still_chosen(choice) else {
                             return self.connection();
                         };
-                        Ok(self.set_state(self.remote_connection(
-                            &pending.address,
-                            LinkState::Denied,
-                            &greeting.server_name,
-                            None,
-                            Some(text!(
-                                "client-did-not-allow-this-mac",
-                                name = greeting.server_name.as_str()
-                            )),
-                        )))
+                        Ok(self.not_waiting(&pending, greeting))
                     }
-                    Ok(_) | Err(Failure::Unreachable(_)) => Ok(state),
+                    Err(Failure::Unreachable(_)) => Ok(state),
                     Err(failure) => {
                         Ok(self.failed(choice, &pending.address, pending.endpoint, failure))
                     }
@@ -3027,7 +3025,27 @@ impl ServerCalls for Client {
     }
 
     fn take_refused_books(&self) -> ApiResult<Vec<ryn_api::RefusedBook>> {
-        Ok(std::mem::take(&mut *self.refused.lock()))
+        let mut books: Vec<RefusedBook> = Vec::new();
+        for change in self.offline.take_refused()? {
+            let (library, book) = change.book();
+            if books
+                .iter()
+                .any(|known| known.library == *library && known.book == book)
+            {
+                continue;
+            }
+            let title = self
+                .offline
+                .detail(library, book)
+                .or_else(|| self.offline.copy_detail(library, book))
+                .map(|detail| detail.row.title);
+            books.push(RefusedBook {
+                library: library.clone(),
+                book,
+                title,
+            });
+        }
+        Ok(books)
     }
 }
 

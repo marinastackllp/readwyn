@@ -2130,7 +2130,7 @@ fn a_library_whose_list_failed_after_a_switch_does_not_show_as_empty() {
 
     state.select_library(work.clone());
     state.finish_call(
-        false,
+        None,
         Err::<(), _>(ryn_api::ApiError::new(
             ryn_api::ErrorKind::Other,
             "The folder is gone.",

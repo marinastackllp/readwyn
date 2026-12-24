@@ -273,6 +273,7 @@ fn a_page_turn_sent_online_whose_answer_was_lost_does_not_move_the_place_back() 
     let ebook = OpenReading {
         comic: false,
         private: false,
+        chapter_lengths: Vec::new(),
     };
     offline.opened_on_server(&library, book, ebook);
 

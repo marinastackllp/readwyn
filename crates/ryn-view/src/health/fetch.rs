@@ -86,7 +86,7 @@ impl FetchDetails {
     }
 
     pub fn job_finished(&mut self, job: Job) -> DetailsJob {
-        if self.job != Some(job.id) {
+        if self.job != Some(job.id) || self.library.as_ref() != Some(&job.library) {
             return DetailsJob::Other;
         }
         if job.state == JobState::Failed {

@@ -94,6 +94,7 @@ pub struct ServerPoll {
     pub status: Option<ServerStatus>,
     pub macs: Option<ConnectedMacs>,
     pub version: Option<SeenVersion>,
+    pub gone: Option<LibraryId>,
     pub refused: Vec<RefusedBook>,
     pub dictionaries: Option<Vec<String>>,
 }
@@ -161,6 +162,14 @@ impl ServerState {
 
     fn ask_is_on(&self, connected: bool) -> bool {
         connected && self.connection.asked_for.is_none()
+    }
+
+    pub fn has_waiting_requests(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|status| status.waiting_requests() > 0)
+            || !self.macs.requests.is_empty()
+            || !self.macs.access_requests.is_empty()
     }
 
     pub fn shows_requests(&self) -> bool {
@@ -243,6 +252,9 @@ impl ServerState {
 impl ViewState {
     pub fn apply_new_connection(&mut self, connection: Connection) -> Option<ConnectionFollowUp> {
         let follow_up = self.server.apply_new_connection(connection)?;
+        if follow_up.other_server {
+            self.forget_jobs_of_server();
+        }
         self.end_only_offline();
         Some(ConnectionFollowUp {
             load_list: follow_up.load_list && self.library.query.filter.status.is_some(),
@@ -258,7 +270,7 @@ impl ViewState {
             check: !switch_waits && connection.checks_at(tick, tick_seconds),
             remote: connection.shows_another_mac(),
             away: connection.is_unreachable(),
-            asks: !self.server.macs.requests.is_empty(),
+            asks: self.server.has_waiting_requests(),
             words: self.screen == crate::state::Screen::Notebook
                 && self.notebook.view == crate::state::NotebookView::Words,
             library: self.library.current.clone(),
@@ -299,17 +311,21 @@ impl ViewState {
             status,
             macs,
             version,
+            gone,
             refused,
             dictionaries,
         } = poll;
+        let waits = open || self.notices.pending > 0;
         let version = match version {
             Some(version) => {
-                let waits = open || self.notices.pending > 0;
                 let step = self.version_step(self.server.seen_version.as_ref(), &version, waits);
                 if step != VersionStep::Ignore {
                     self.server.seen_version = Some(version);
                 }
                 step
+            }
+            None if gone.is_some() && gone == self.library.current && !waits => {
+                VersionStep::Reload { load_detail: None }
             }
             None => VersionStep::Ignore,
         };

@@ -116,7 +116,7 @@ impl FindCovers {
     }
 
     pub fn apply_finished_job(&mut self, job: Job, notices: &mut Notices) -> CoversJobEnd {
-        if self.job != Some(job.id) {
+        if self.job != Some(job.id) || self.library.as_ref() != Some(&job.library) {
             return CoversJobEnd::Other;
         }
         if job.state == JobState::Failed {

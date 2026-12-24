@@ -829,6 +829,8 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
     let creating = |percent| ryn_api::AudiobookState::Creating {
         percent,
         seconds_left: None,
+        voice: None,
+        automatic: false,
     };
     assert_eq!(
         state.apply_audiobook(&audiobook_of(BookId(1)), creating(3)),
@@ -848,7 +850,9 @@ fn the_audiobook_belongs_to_the_selected_book_and_creating_asks_again() {
             &audiobook_of(BookId(1)),
             ryn_api::AudiobookState::Ready {
                 bytes: 9,
-                voice: "Heart".into()
+                voice: "Heart".into(),
+                book_voice: None,
+                automatic: false
             }
         ),
         AudiobookApplied::Stored
@@ -860,6 +864,8 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
     let ready = || ryn_api::AudiobookState::Ready {
         bytes: 9,
         voice: "Heart".into(),
+        book_voice: None,
+        automatic: false,
     };
     let mut state = shows_book(BookId(1));
     state.screen = Screen::Library;
@@ -868,6 +874,8 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
         ryn_api::AudiobookState::Creating {
             percent: 40,
             seconds_left: None,
+            voice: None,
+            automatic: false,
         },
     );
     assert_eq!(state.notices.message, None);
@@ -896,6 +904,8 @@ fn the_end_of_an_audiobook_goes_to_the_toast_while_the_page_does_not_show() {
         ryn_api::AudiobookState::Creating {
             percent: 40,
             seconds_left: None,
+            voice: None,
+            automatic: false,
         },
     );
     state.apply_audiobook(&audiobook_of(BookId(1)), ready());

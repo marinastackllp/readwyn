@@ -155,10 +155,7 @@ server-too-many-requests = { $name }へのペアリングのリクエストが�
 server-request-waits = このMacの別のリクエストが{ $name }で応答を待っています。先にそちらで応答してください。
 server-request-not-open = このリクエストはもう有効ではありません。もう一度リクエストしてください。
 server-request-changed = リクエストが変更されました。
-server-mac-not-paired = { $system ->
-    [mac] Macがペアリングされていません。先にペアリングしてください。
-   *[other] コンピューターがペアリングされていません。先にペアリングしてください。
-}
+server-mac-not-paired = デバイスがペアリングされていません。先にペアリングしてください。
 server-has-access-already = このMacにはすでに{ $access }があります。
 server-sync-not-previewed = このMacはこの同期をプレビューしていません。もう一度同期を開いてください。
 server-only-files-it-sends = このMacが使用できるのは、このMacが送信したファイルだけです。{ $name }のファイルは使用できません。

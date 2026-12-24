@@ -16,27 +16,18 @@ client-this-mac = { $system ->
    *[other] Cet ordinateur
 }
 
-client-enter-address = { $system ->
-    [mac] Saisissez l’adresse de l’autre Mac.
-   *[other] Saisissez l’adresse de l’autre ordinateur.
-}
+client-enter-address = Saisissez l’adresse de l’autre appareil.
 client-cant-reach = Impossible de joindre { $name }. Vérifiez que { $name } est allumé, puis réessayez.
 client-cant-reach-address = Impossible de joindre { $address }. Vérifiez que les deux appareils sont sur le même réseau et que le serveur { -brand-name } y est activé.
 client-not-readwyn = L’appareil à l’adresse { $address } n’a pas répondu comme le fait un serveur { -brand-name }. Vérifiez l’adresse, puis réessayez.
 client-socket-of-another-user = { $path } : le socket appartient à un autre utilisateur
 client-stopped-answering = l’autre appareil ne répond plus
 client-queue-newer = Une modification en attente de l’autre appareil vient d’une version plus récente de { -brand-name }. Mettez à jour { -brand-name } pour l’envoyer, ainsi que les modifications qui la suivent.
-client-other-mac-unreachable = { $system ->
-    [mac] L’autre Mac est injoignable. Vérifiez qu’il est allumé, puis réessayez.
-   *[other] L’autre ordinateur est injoignable. Vérifiez qu’il est allumé, puis réessayez.
-}
-client-connect-first = { $system ->
-    [mac] Connectez-vous d’abord à l’autre Mac.
-   *[other] Connectez-vous d’abord à l’autre ordinateur.
-}
+client-other-mac-unreachable = L’autre appareil est injoignable. Vérifiez qu’il est allumé, puis réessayez.
+client-connect-first = Connectez-vous d’abord à l’autre appareil.
 client-not-here = { $system ->
-    [mac] C’est ce Mac qui répond à cette demande, et non le Mac qui a les bibliothèques. Réessayez.
-   *[other] C’est cet ordinateur qui répond à cette demande, et non l’ordinateur qui a les bibliothèques. Réessayez.
+    [mac] C’est ce Mac qui répond à cette demande, et non l’appareil qui a les bibliothèques. Réessayez.
+   *[other] C’est cet ordinateur qui répond à cette demande, et non l’appareil qui a les bibliothèques. Réessayez.
 }
 
 client-waiting-to-allow = { $system ->
@@ -65,7 +56,7 @@ client-not-the-asked = { $system ->
    *[other] Ceci n’est pas l’appareil { $name } auquel cet ordinateur a demandé l’association. Vérifiez l’adresse, puis refaites l’association.
 }
 client-code-not-right = Le code est incorrect. Vérifiez-le sur { $name }.
-client-mac-paired = Le Mac est associé.
+client-mac-paired = L’appareil est associé.
 client-forget-only-another-key = { $system ->
     [mac] Ce Mac ne peut oublier qu’un appareil qui a présenté une autre clé.
    *[other] Cet ordinateur ne peut oublier qu’un appareil qui a présenté une autre clé.
@@ -85,23 +76,15 @@ client-books-always-available = { $system ->
 }
 client-not-offline = Ce livre n’est pas disponible hors ligne. Il s’ouvrira quand sa bibliothèque sera de nouveau disponible.
 client-book-not-open = Le livre n’est pas ouvert. Ouvrez-le de nouveau.
-client-highlight-cannot-come-back = { $system ->
-    [mac] Le surlignage ne peut pas être rétabli tant que l’autre Mac est injoignable. Réessayez quand il sera de nouveau joignable.
-   *[other] Le surlignage ne peut pas être rétabli tant que l’autre ordinateur est injoignable. Réessayez quand il sera de nouveau joignable.
-}
+client-highlight-cannot-come-back = Le surlignage ne peut pas être rétabli tant que l’autre appareil est injoignable. Réessayez quand il sera de nouveau joignable.
 client-choose-calibre-folder = Choisissez le dossier de la bibliothèque calibre.
 client-folder-empty = { $folder } est vide
+client-file-too-large = Le fichier « { $name } » est trop volumineux pour être envoyé à l’autre appareil : la limite est de { $size } Go.
 client-no-device = Aucun appareil n’est connecté.
 client-preview-out-of-date = Cet aperçu n’est plus à jour. Ouvrez de nouveau la synchronisation.
 client-copy-not-uploaded = La copie de l’appareil n’a pas été transférée.
 client-device-changed = L’appareil a changé pendant la synchronisation. Ouvrez de nouveau la synchronisation.
 client-device-link = Un fichier ou un dossier de l’appareil est un lien vers un autre emplacement. { -brand-name } n’écrit pas à travers un lien. Supprimez le lien, puis réessayez.
-client-device-copy-gone = { $system ->
-    [mac] L’autre Mac n’a plus la copie de la liseuse. Réessayez.
-   *[other] L’autre ordinateur n’a plus la copie de la liseuse. Réessayez.
-}
+client-device-copy-gone = L’autre ordinateur n’a plus la copie de la liseuse. Réessayez.
 client-connect-page-not-web = L’autre appareil n’a pas indiqué de page web pour autoriser l’accès.
-client-device-name-too-long = { $system ->
-    [mac] Le nom de son fichier sur l’appareil est trop long pour une copie sur l’autre Mac : { -brand-name } laisse donc le fichier tel quel. Pour synchroniser tout le livre, branchez l’appareil sur le Mac de la bibliothèque.
-   *[other] Le nom de son fichier sur l’appareil est trop long pour une copie sur l’autre ordinateur : { -brand-name } laisse donc le fichier tel quel. Pour synchroniser tout le livre, branchez l’appareil sur l’ordinateur de la bibliothèque.
-}
+client-device-name-too-long = Le nom de son fichier sur l’appareil est trop long pour une copie sur l’autre ordinateur : { -brand-name } laisse donc le fichier tel quel. Pour synchroniser tout le livre, branchez l’appareil sur l’ordinateur de la bibliothèque.

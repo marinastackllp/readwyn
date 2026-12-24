@@ -74,6 +74,8 @@ fn a_late_audiobook_state_of_the_library_before_does_not_show_on_the_book_screen
         AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            book_voice: None,
+            automatic: false,
         },
     );
 
@@ -101,6 +103,8 @@ fn a_late_audiobook_state_of_the_library_before_keeps_the_shown_book_asking() {
     let creating = AudiobookState::Creating {
         percent: 12,
         seconds_left: None,
+        voice: None,
+        automatic: false,
     };
     assert_eq!(
         state.apply_audiobook(&own, creating.clone()),
@@ -112,6 +116,8 @@ fn a_late_audiobook_state_of_the_library_before_keeps_the_shown_book_asking() {
         AudiobookState::Ready {
             bytes: 290_000_000,
             voice: "Heart".into(),
+            book_voice: None,
+            automatic: false,
         },
     );
     assert_eq!(late, AudiobookApplied::Ignored);
@@ -129,6 +135,8 @@ fn a_book_screen_shows_no_device_file_or_audiobook_of_the_library_before_while_i
     let ready = AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "Heart".into(),
+        book_voice: None,
+        automatic: false,
     };
     assert_eq!(
         state.apply_audiobook(&asked, ready),

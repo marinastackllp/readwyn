@@ -87,10 +87,10 @@ pub use reader::format_error as book_file_error;
 use ryn_assets::reader_fonts;
 use ryn_reading::reader;
 pub mod reading {
-    pub use ryn_host::reading::{MAX_REVIEW, MAX_SHELF_NAME};
+    pub use ryn_host::reading::{MAX_REVIEW, MAX_SHELF_NAME, page_number};
     pub(crate) use ryn_host::reading::{
-        app_status_events, check_review, check_shelf_name, page_number, rating_events,
-        review_events, set_app_status, set_progress, shelf_change, shelf_events, shelf_events_with,
+        app_status_events, check_review, check_shelf_name, rating_events, review_events,
+        set_app_status, set_progress, shelf_change, shelf_events, shelf_events_with,
         spoiler_events,
     };
 }

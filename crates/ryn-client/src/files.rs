@@ -1,12 +1,14 @@
 use ryn_text::text;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::thread;
 
 use parking_lot::Mutex;
+use ryn_add::import::open_calibre;
 use ryn_api::fault::io_error;
-use ryn_api::{ApiError, ApiResult, BookRow};
-use ryn_protocol::wire::Call;
+use ryn_api::{ApiError, ApiResult, BookId, BookRow};
+use ryn_protocol::wire::{Call, MAX_BODY};
 
 use crate::conn::Pool;
 
@@ -66,7 +68,7 @@ impl FileCache {
         max_bytes: Option<u64>,
     ) -> ApiResult<PathBuf> {
         let local = self.local(server);
-        if local.is_file() {
+        if is_kept(&local) {
             return Ok(local);
         }
         let call = Call::GetFile {
@@ -81,7 +83,6 @@ impl FileCache {
     }
 
     fn store(&self, local: &Path, bytes: &[u8]) -> ApiResult<()> {
-        let _guard = self.busy.lock();
         let parent = local.parent().unwrap_or(self.dir.as_path());
         ryn_api::fs_temp::make_folders(parent, CACHE_LEVELS).map_err(|e| io_error(parent, &e))?;
         let name = local
@@ -89,7 +90,10 @@ impl FileCache {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let temp = self.dir.join(ryn_api::fs_temp::temporary_name(&name));
-        let written = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, local));
+        let written = write_to_disk(&temp, bytes).and_then(|()| {
+            let _guard = self.busy.lock();
+            fs::rename(&temp, local)
+        });
         if let Err(error) = written {
             let _ = fs::remove_file(&temp);
             return Err(io_error(local, &error));
@@ -104,7 +108,7 @@ impl FileCache {
         for slot in paths {
             let Some(server) = slot.clone() else { continue };
             let local = self.local(&server);
-            if local.is_file() {
+            if is_kept(&local) {
                 *slot = Some(local);
             } else {
                 missing.push(server);
@@ -156,10 +160,21 @@ impl FileCache {
         for slot in paths {
             if let Some(server) = slot.take() {
                 let local = self.local(&server);
-                *slot = local.is_file().then_some(local);
+                *slot = is_kept(&local).then_some(local);
             }
         }
     }
+}
+
+fn is_kept(local: &Path) -> bool {
+    fs::metadata(local).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
+fn write_to_disk(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(bytes)?;
+    // Without this sync, a power loss can leave a file of 0 bytes under the final name.
+    file.sync_all()
 }
 
 pub fn sweep_caches(remote: &Path) {
@@ -178,8 +193,22 @@ fn part_results(
         .unwrap_or_else(|| vec![None; len])
 }
 
+fn check_length(file: &Path, length: u64) -> ApiResult<()> {
+    if length <= MAX_BODY {
+        return Ok(());
+    }
+    let name = file.file_name().unwrap_or(file.as_os_str());
+    Err(ApiError::invalid(text!(
+        "client-file-too-large",
+        name = name.to_string_lossy().into_owned(),
+        size = MAX_BODY >> 30
+    )))
+}
+
 pub fn upload(pool: &Pool, path: &Path, dir: Option<&str>) -> ApiResult<PathBuf> {
-    let bytes = fs::read(path).map_err(|e| io_error(path, &e))?;
+    let failed = |error| io_error(path, &error);
+    check_length(path, fs::metadata(path).map_err(failed)?.len())?;
+    let bytes = fs::read(path).map_err(failed)?;
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -225,25 +254,38 @@ struct Upload {
     relative: String,
     source: PathBuf,
     path: PathBuf,
-    empty: bool,
+    /// [`MAX_BODY`] if the system does not tell it: the file goes alone.
+    length: u64,
     /// In milliseconds since 1970.
     modified: Option<i64>,
     folder: bool,
 }
 
-/// A library from an archive can hold a link to a private file (`~/.ssh`), so a link that leads out
-/// of `root` does not go.
-/// A device sync needs the file times and the empty folders, such as `documents/` of a Kindle.
-pub fn upload_folder(pool: &Pool, root: &Path) -> ApiResult<PathBuf> {
-    upload_folder_with_empty(pool, root, &[])
+impl Upload {
+    fn of_file(relative: String, source: PathBuf, path: PathBuf) -> Upload {
+        let meta = fs::metadata(&source).ok();
+        let modified = meta
+            .as_ref()
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|since| i64::try_from(since.as_millis()).ok());
+        Upload {
+            relative,
+            source,
+            path,
+            length: meta.map_or(MAX_BODY, |meta| meta.len()),
+            modified,
+            folder: false,
+        }
+    }
 }
 
+/// A link out of `root` does not go: it can lead to a private file (`~/.ssh`).
+/// A device sync needs the file times and the empty folders, such as `documents/` of a Kindle.
 pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> ApiResult<PathBuf> {
-    let dir = uuid::Uuid::new_v4().simple().to_string();
     let real_root = fs::canonicalize(root).map_err(|e| io_error(root, &e))?;
     let mut stack = vec![root.to_owned()];
-    let mut small: Vec<Upload> = Vec::new();
-    let mut large: Vec<Upload> = Vec::new();
+    let mut files: Vec<Upload> = Vec::new();
     while let Some(folder) = stack.pop() {
         let entries = fs::read_dir(&folder).map_err(|e| io_error(&folder, &e))?;
         let mut sent = 0;
@@ -265,35 +307,17 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
                 path.strip_prefix(root)
                     .expect("the walk stays in the folder"),
             );
-            let meta = fs::metadata(&source).ok();
-            let length = meta.as_ref().map_or(u64::MAX, fs::Metadata::len);
-            let modified = meta
-                .and_then(|meta| meta.modified().ok())
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .and_then(|since| i64::try_from(since.as_millis()).ok());
-            let files = if length <= PARALLEL_UPLOAD_BYTES {
-                &mut small
-            } else {
-                &mut large
-            };
-            files.push(Upload {
-                relative,
-                source,
-                path,
-                empty: length == 0,
-                modified,
-                folder: false,
-            });
+            files.push(Upload::of_file(relative, source, path));
         }
         if sent == 0
             && folder != root
             && let Ok(inside) = folder.strip_prefix(root)
         {
-            small.push(Upload {
+            files.push(Upload {
                 relative: ryn_parse::path::slash_path(inside),
                 source: PathBuf::new(),
                 path: folder.clone(),
-                empty: true,
+                length: 0,
                 modified: None,
                 folder: true,
             });
@@ -306,21 +330,46 @@ pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> A
                 .split('/')
                 .all(|part| !part.is_empty() && part != "." && part != "..");
         if plain {
-            small.push(Upload {
+            files.push(Upload {
                 relative: relative.clone(),
                 source: PathBuf::new(),
                 path: root.join(relative),
-                empty: true,
+                length: 0,
                 modified: None,
                 folder: false,
             });
         }
     }
+    send_folder(pool, root, files)
+}
+
+/// Not the other files of the folder: calibre keeps a search index of many GB there, and the root
+/// of a drive has folders that the user cannot read.
+pub fn upload_calibre(pool: &Pool, root: &Path, skip: &[BookId]) -> ApiResult<PathBuf> {
+    let files = open_calibre(root)?
+        .files(skip)
+        .into_iter()
+        .map(|(relative, source)| {
+            let path = root.join(&relative);
+            Upload::of_file(ryn_parse::path::slash_path(&relative), source, path)
+        })
+        .collect();
+    send_folder(pool, root, files)
+}
+
+fn send_folder(pool: &Pool, root: &Path, files: Vec<Upload>) -> ApiResult<PathBuf> {
+    files
+        .iter()
+        .try_for_each(|file| check_length(&file.path, file.length))?;
+    let dir = uuid::Uuid::new_v4().simple().to_string();
+    let (small, large): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .partition(|file| file.length <= PARALLEL_UPLOAD_BYTES);
     let send = |file: &Upload| -> ApiResult<PathBuf> {
         if file.folder {
             return put(pool, &file.relative, Some(&dir), &[], None, true);
         }
-        if file.empty {
+        if file.length == 0 {
             return put(pool, &file.relative, Some(&dir), &[], file.modified, false);
         }
         let bytes = fs::read(&file.source).map_err(|e| io_error(&file.path, &e))?;

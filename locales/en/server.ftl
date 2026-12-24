@@ -256,10 +256,7 @@ server-request-waits = Another request of this Mac waits on { $name }. Answer it
 server-request-not-open = The request is no longer open. Ask again.
 server-request-changed = The request changed.
 # The app of the server asked about a paired device that the server does not know.
-server-mac-not-paired = { $system ->
-    [mac] The Mac is not paired. Pair it first.
-   *[other] The computer is not paired. Pair it first.
-}
+server-mac-not-paired = The device is not paired. Pair it first.
 # The other device asked for a level that it has: "This Mac has Read access already." The
 # access is the text of server-access.
 server-has-access-already = This Mac has { $access } already.

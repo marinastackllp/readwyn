@@ -119,21 +119,38 @@ fn the_picker_asks_again_while_a_voice_of_its_language_downloads() {
 #[test]
 fn a_sample_plays_and_a_second_click_stops_it() {
     let mut picker = VoicePicker::new("en");
-    assert_eq!(
-        picker.sample.toggle("standard-joe"),
-        Sample::Play("standard-joe".into())
-    );
+    let Sample::Play(joe) = picker.sample.toggle("standard-joe") else {
+        panic!("the first click plays");
+    };
     assert!(picker.sample.plays("standard-joe"));
     assert_eq!(picker.sample.toggle("standard-joe"), Sample::Stop);
     assert!(!picker.sample.plays("standard-joe"));
-    picker.sample.toggle("standard-cori");
-    picker.sample.ended("standard-joe");
+    let Sample::Play(cori) = picker.sample.toggle("standard-cori") else {
+        panic!("a click on another voice plays");
+    };
+    picker.sample.ended(joe);
     assert!(picker.sample.plays("standard-cori"));
-    picker.sample.ended("standard-cori");
+    picker.sample.ended(cori);
     assert!(!picker.sample.plays("standard-cori"));
     picker.sample.toggle("standard-joe");
     assert!(picker.sample.stop());
     assert!(!picker.sample.stop());
+}
+
+#[test]
+fn the_end_of_a_stopped_sample_leaves_the_new_sample_of_the_same_voice() {
+    let mut sample = VoiceSample::default();
+    let Sample::Play(stopped) = sample.toggle("natural-emma") else {
+        panic!("the first click plays");
+    };
+    assert_eq!(sample.toggle("natural-emma"), Sample::Stop);
+    let Sample::Play(playing) = sample.toggle("natural-emma") else {
+        panic!("the third click plays");
+    };
+    sample.ended(stopped);
+    assert!(sample.plays("natural-emma"));
+    sample.ended(playing);
+    assert!(!sample.plays("natural-emma"));
 }
 
 #[test]

@@ -155,10 +155,7 @@ server-too-many-requests = { $name }에 페어링 요청이 너무 많습니다.
 server-request-waits = 이 Mac의 다른 요청이 { $name }에서 대기 중입니다. 먼저 그곳에서 응답하십시오.
 server-request-not-open = 이 요청은 더 이상 열려 있지 않습니다. 다시 요청하십시오.
 server-request-changed = 요청이 변경되었습니다.
-server-mac-not-paired = { $system ->
-    [mac] 해당 Mac은 페어링되지 않았습니다. 먼저 페어링하십시오.
-   *[other] 해당 컴퓨터는 페어링되지 않았습니다. 먼저 페어링하십시오.
-}
+server-mac-not-paired = 해당 기기는 페어링되지 않았습니다. 먼저 페어링하십시오.
 server-has-access-already = 이 Mac에는 이미 { $access }이(가) 있습니다.
 server-sync-not-previewed = 이 Mac에서 이 동기화를 미리 보지 않았습니다. 동기화를 다시 여십시오.
 server-only-files-it-sends = 이 Mac은 직접 보내는 파일만 사용할 수 있습니다. { $name }의 파일은 사용할 수 없습니다.

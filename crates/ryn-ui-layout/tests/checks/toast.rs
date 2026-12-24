@@ -420,3 +420,74 @@ fn add_books_counts_a_chosen_file_that_is_no_book_as_skipped() {
         [(LibraryId("home".into()), vec!["/books/a.epub".into()])]
     );
 }
+
+fn shown(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
+    let toast = view.read_with(vcx, |v, _| v.state.toast());
+    toast.map(|t| t.text).unwrap_or_default()
+}
+
+#[test]
+fn a_new_send_shows_its_line_over_the_error_of_the_send_before() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    let copying = Some(ryn_text::text!("book-copying-to-device"));
+    let full = || Err::<(), _>(ApiError::other("The device is full."));
+    update(&view, vcx, |v, _, _| {
+        v.state
+            .begin_call(Some(ryn_text::text!("import-adding-books")));
+        v.state.begin_add(&LibraryId("home".into()));
+    });
+    for another_send in [false, true] {
+        update(&view, vcx, |v, _, _| {
+            if another_send {
+                v.state.begin_call(copying);
+            }
+            v.state.begin_call(copying);
+            let _ = v.state.finish_call(copying, full());
+        });
+        assert_eq!(shown(&view, vcx), "The device is full.");
+        let during = update(&view, vcx, |v, _, cx| {
+            v.send_to_device(cx);
+            v.state.toast()
+        });
+        let during = during.map(|t| t.text);
+        assert_eq!(during.as_deref(), Some("Copying to the device…"));
+        assert_ne!(shown(&view, vcx), "The device is full.", "{another_send}");
+        update(&view, vcx, |v, _, cx| v.dismiss_message(cx));
+    }
+    update(&view, vcx, |v, _, _| v.state.end_call(copying));
+    assert_eq!(shown(&view, vcx), "Adding books…");
+}
+
+#[test]
+fn an_eject_after_a_send_shows_its_line_while_add_books_runs() {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    let adding = Some(ryn_text::text!("import-adding-books"));
+    update(&view, vcx, |v, _, _| {
+        v.state.begin_call(adding);
+        v.state.begin_add(&LibraryId("home".into()));
+    });
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    assert!(shown(&view, vcx).starts_with("Copied to the device."));
+    let during = update(&view, vcx, |v, window, cx| {
+        v.eject_device(window, cx);
+        v.state.toast()
+    });
+    let during = during.map(|t| t.text);
+    assert_eq!(during.as_deref(), Some("Ejecting the device…"));
+    assert_eq!(*ejected.lock().unwrap(), 1);
+    assert!(shown(&view, vcx).starts_with("Ejected "));
+    wait(vcx, 6);
+    assert_eq!(shown(&view, vcx), "Adding books…");
+    update(&view, vcx, |v, _, cx| {
+        v.state.end_add();
+        v.state.end_call(adding);
+        v.refresh(cx);
+    });
+    assert_eq!(shown(&view, vcx), "");
+}

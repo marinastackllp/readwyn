@@ -151,7 +151,7 @@ fn refused_read<E: ReadError>(database: &Path) -> Option<E> {
 
 /// A copy takes the files in this order. SQLite writes the old content of a page to the `-journal`
 /// file before it changes the database file, so the `-journal` file must be copied after it.
-const SUFFIXES: [&str; 3] = ["", "-wal", "-journal"];
+pub const SUFFIXES: [&str; 3] = ["", "-wal", "-journal"];
 
 struct DatabaseCopy {
     folder: tempfile::TempDir,

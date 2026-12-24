@@ -2,7 +2,7 @@ use ryn_api::{AddProgress, AddStep, LibraryId};
 use ryn_text::text;
 
 use crate::asks::Asks;
-use crate::state::ViewState;
+use crate::state::{ViewState, Wait};
 
 #[derive(Debug, Clone, Default)]
 pub struct Adding {
@@ -42,6 +42,8 @@ impl ViewState {
         if adding.runs == 0 {
             adding.library = None;
             adding.progress = None;
+        } else {
+            self.notices.hold(Wait::Kept);
         }
     }
 
@@ -64,6 +66,15 @@ impl ViewState {
         if let Some(progress) = progress {
             adding.progress = Some(progress);
         }
+    }
+
+    pub fn add_line_shows(&self) -> bool {
+        let adds = [
+            text!("import-adding-books"),
+            text!("health-screen-adding-books"),
+        ];
+        let busy = self.notices.busy.as_deref();
+        busy.is_some_and(|busy| adds.contains(&busy))
     }
 
     pub fn busy_progress(&self) -> Option<BusyProgress> {

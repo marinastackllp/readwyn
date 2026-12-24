@@ -16,27 +16,18 @@ client-this-mac = { $system ->
    *[other] 这台电脑
 }
 
-client-enter-address = { $system ->
-    [mac] 请输入另一台 Mac 的地址。
-   *[other] 请输入另一台电脑的地址。
-}
+client-enter-address = 请输入另一台设备的地址。
 client-cant-reach = 无法连接到 { $name }。请检查 { $name } 是否已开机，然后重试。
 client-cant-reach-address = 无法连接到 { $address }。请检查两台设备是否在同一网络中，以及那台设备上的 { -brand-name } 服务器是否已开启。
 client-not-readwyn = 位于 { $address } 的设备没有像 { -brand-name } 服务器那样响应。请检查地址，然后重试。
 client-socket-of-another-user = { $path }：此套接字属于另一个用户
 client-stopped-answering = 另一台设备已停止响应
 client-queue-newer = 一项等待发送到另一台设备的更改来自更新版本的 { -brand-name }。请更新 { -brand-name }，以发送这项更改及其后的更改。
-client-other-mac-unreachable = { $system ->
-    [mac] 无法连接到另一台 Mac。请检查它是否已开机，然后重试。
-   *[other] 无法连接到另一台电脑。请检查它是否已开机，然后重试。
-}
-client-connect-first = { $system ->
-    [mac] 请先连接到另一台 Mac。
-   *[other] 请先连接到另一台电脑。
-}
+client-other-mac-unreachable = 无法连接到另一台设备。请检查它是否已开机，然后重试。
+client-connect-first = 请先连接到另一台设备。
 client-not-here = { $system ->
-    [mac] 此操作由这台 Mac 处理，而不是由存有书库的 Mac 处理。请重试。
-   *[other] 此操作由这台电脑处理，而不是由存有书库的电脑处理。请重试。
+    [mac] 此操作由这台 Mac 处理，而不是由存有书库的设备处理。请重试。
+   *[other] 此操作由这台电脑处理，而不是由存有书库的设备处理。请重试。
 }
 
 client-waiting-to-allow = { $system ->
@@ -65,7 +56,7 @@ client-not-the-asked = { $system ->
    *[other] 这不是这台电脑请求配对的 { $name }。请检查地址，然后重新配对。
 }
 client-code-not-right = 配对码不正确。请在 { $name } 上检查。
-client-mac-paired = Mac 已配对。
+client-mac-paired = 设备已配对。
 client-forget-only-another-key = { $system ->
     [mac] 这台 Mac 只能忘记显示了其他密钥的设备。
    *[other] 这台电脑只能忘记显示了其他密钥的设备。
@@ -85,23 +76,15 @@ client-books-always-available = { $system ->
 }
 client-not-offline = 这本书不可离线使用。它的书库恢复连接后即可打开。
 client-book-not-open = 图书未打开。请重新打开这本书。
-client-highlight-cannot-come-back = { $system ->
-    [mac] 另一台 Mac 无法连接时，无法恢复高亮。请在它恢复连接后重试。
-   *[other] 另一台电脑无法连接时，无法恢复高亮。请在它恢复连接后重试。
-}
+client-highlight-cannot-come-back = 另一台设备无法连接时，无法恢复高亮。请在它恢复连接后重试。
 client-choose-calibre-folder = 请选择 calibre 书库文件夹。
 client-folder-empty = { $folder } 为空
+client-file-too-large = “{ $name }”太大，无法发送到另一台设备：上限为 { $size } GB。
 client-no-device = 没有已连接的设备。
 client-preview-out-of-date = 此预览已过期。请重新打开同步。
 client-copy-not-uploaded = 设备文件的副本未上传。
 client-device-changed = 设备在同步期间已更改。请重新打开同步。
 client-device-link = 设备上的某个文件或文件夹是指向其他位置的链接。{ -brand-name } 不会通过链接写入。请移除该链接，然后重试。
-client-device-copy-gone = { $system ->
-    [mac] 另一台 Mac 上已没有该电子阅读器的副本。请重试。
-   *[other] 另一台电脑上已没有该电子阅读器的副本。请重试。
-}
+client-device-copy-gone = 另一台电脑上已没有该电子阅读器的副本。请重试。
 client-connect-page-not-web = 另一台设备没有提供用于允许访问的网页。
-client-device-name-too-long = { $system ->
-    [mac] 它在设备上的文件名太长，另一台 Mac 上的副本无法容纳，因此 { -brand-name } 保持该文件不变。要同步整本书，请将设备连接到存有书库的 Mac。
-   *[other] 它在设备上的文件名太长，另一台电脑上的副本无法容纳，因此 { -brand-name } 保持该文件不变。要同步整本书，请将设备连接到存有书库的电脑。
-}
+client-device-name-too-long = 它在设备上的文件名太长，另一台电脑上的副本无法容纳，因此 { -brand-name } 保持该文件不变。要同步整本书，请将设备连接到存有书库的电脑。

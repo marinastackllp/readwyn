@@ -88,11 +88,24 @@ pub struct ViewState {
     pub languages: crate::languages::LanguagesState,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    Kept,
+    /// "Eject the device" is false after an eject, so a later message takes its place for good.
+    Replaceable,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Notices {
     pub busy: Option<String>,
+    busy_under: Vec<String>,
     pub message: Option<String>,
     pub is_error: bool,
+    over_busy: bool,
+    busy_over: Vec<String>,
+    waits: Option<Wait>,
+    next_waits: Option<Wait>,
+    covered: Vec<String>,
     pub pending: usize,
     pub given: u64,
     pub held: crate::toasts::HeldToasts,
@@ -100,15 +113,91 @@ pub struct Notices {
 
 impl Notices {
     pub fn info(&mut self, message: impl Into<String>) {
-        self.message = Some(message.into());
-        self.is_error = false;
-        self.given += 1;
+        self.give(message.into(), false);
     }
 
     pub fn error(&mut self, message: impl Into<String>) {
-        self.message = Some(message.into());
-        self.is_error = true;
+        self.give(message.into(), true);
+    }
+
+    fn give(&mut self, message: String, is_error: bool) {
+        let can_wait = self.busy.is_some() && !is_error;
+        let waits = self.next_waits.filter(|_| can_wait);
+        self.covered.retain(|covered| *covered != message);
+        if waits == Some(Wait::Kept) && self.over_busy && self.message.is_some() {
+            self.covered.push(message);
+            return;
+        }
+        if self.waits == Some(Wait::Kept)
+            && let Some(covered) = self.message.take().filter(|covered| *covered != message)
+        {
+            self.covered.push(covered);
+        }
+        self.over_busy = self.busy.is_some() && waits.is_none();
+        self.busy_over.clear();
+        self.waits = waits;
+        self.message = Some(message);
+        self.is_error = is_error;
         self.given += 1;
+    }
+
+    pub fn begin_busy(&mut self, line: &str) {
+        if !self.runs(line) {
+            self.busy_over.push(line.to_owned());
+        } else if self.is_error {
+            // The error can be of an earlier try of this action: it must not come back when the
+            // new try works.
+            self.over_busy = false;
+        }
+        self.busy_under.extend(self.busy.replace(line.to_owned()));
+    }
+
+    pub fn end_busy(&mut self, line: &str) {
+        if self.busy.as_deref() == Some(line) {
+            self.busy = self.busy_under.pop();
+        } else if let Some(at) = self.busy_under.iter().rposition(|under| under == line) {
+            self.busy_under.remove(at);
+        }
+        if !self.runs(line) {
+            self.busy_over.retain(|over| over != line);
+        }
+    }
+
+    pub fn message_over_busy(&self) -> bool {
+        self.over_busy && self.busy_over.is_empty() && self.message.is_some()
+    }
+
+    pub fn runs(&self, line: &str) -> bool {
+        self.busy.iter().chain(&self.busy_under).any(|l| l == line)
+    }
+
+    /// For the messages of this reply, until [`Self::uncover`]. An error shows at once.
+    pub fn hold(&mut self, wait: Wait) {
+        self.next_waits = Some(wait);
+    }
+
+    pub fn waits_for_busy(&self) -> bool {
+        self.waits.is_some() && self.message.is_some()
+    }
+
+    pub fn uncover(&mut self) -> bool {
+        self.next_waits = None;
+        if self.busy.is_some() {
+            return false;
+        }
+        let waited = self.waits_for_busy();
+        self.waits = None;
+        self.over_busy = false;
+        waited
+    }
+
+    pub fn show_covered(&mut self) -> bool {
+        if self.busy.is_some() || self.message.is_some() || self.covered.is_empty() {
+            return false;
+        }
+        let message = self.covered.remove(0);
+        self.info(message);
+        true
     }
 }
 
@@ -157,13 +246,13 @@ impl ViewState {
 
     pub fn begin_call(&mut self, busy: Option<&str>) {
         if let Some(busy) = busy {
-            self.notices.busy = Some(busy.to_owned());
+            self.notices.begin_busy(busy);
         }
         self.notices.pending += 1;
     }
 
-    pub fn finish_call<T>(&mut self, shows_busy: bool, result: ApiResult<T>) -> Option<T> {
-        self.end_call(shows_busy);
+    pub fn finish_call<T>(&mut self, busy: Option<&str>, result: ApiResult<T>) -> Option<T> {
+        self.end_call(busy);
         match result {
             Ok(value) => Some(value),
             Err(error) => {
@@ -173,10 +262,10 @@ impl ViewState {
         }
     }
 
-    pub fn end_call(&mut self, shows_busy: bool) {
+    pub fn end_call(&mut self, busy: Option<&str>) {
         self.notices.pending = self.notices.pending.saturating_sub(1);
-        if shows_busy {
-            self.notices.busy = None;
+        if let Some(busy) = busy {
+            self.notices.end_busy(busy);
         }
     }
 
@@ -446,7 +535,9 @@ impl ViewState {
     }
 
     pub fn toast(&self) -> Option<Toast> {
-        let (text, error, busy) = match (&self.notices.busy, &self.notices.message) {
+        let busy = self.notices.busy.as_ref();
+        let busy = busy.filter(|_| !self.notices.message_over_busy());
+        let (text, error, busy) = match (busy, &self.notices.message) {
             (Some(busy), _) => (format!("{busy}…"), false, true),
             (None, Some(message)) => (message.clone(), self.notices.is_error, false),
             (None, None) => return None,

@@ -651,6 +651,46 @@ fn a_double_click_on_delete_deletes_only_that_highlight_and_undo_restores_it() {
 }
 
 #[test]
+fn the_undo_of_a_delete_shows_while_add_books_runs() {
+    let mut cx = TestAppContext::single();
+    let tea = anchored("tea", 5, 19, HighlightColor::Pink);
+    let backend = annotated_middlemarch(vec![tea.clone()]);
+    *backend.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        duplicates: vec![("/books/walden.epub".into(), BookId(1))],
+        ..Default::default()
+    }));
+    let details = backend.details.clone();
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    go_to_highlights(&view, vcx, Screen::Book);
+    let toast = |vcx: &mut VisualTestContext| {
+        let toast = view.read_with(vcx, |v, _| v.state.toast());
+        toast.map(|t| t.text).unwrap_or_default()
+    };
+    let home = LibraryId("home".into());
+    let adding = Some(ryn_text::text!("import-adding-books"));
+    update(&view, vcx, |v, _, _| {
+        v.state.begin_call(adding);
+        v.state.begin_add(&home);
+    });
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    assert_eq!(toast(vcx), "Highlight deleted.");
+    update(&view, vcx, |v, _, cx| {
+        v.add_files(home.clone(), vec!["/books/walden.epub".into()], cx)
+    });
+    click_on(vcx, "undo-delete");
+    assert_eq!(details.lock().unwrap()[0].annotations, vec![tea]);
+    assert_eq!(toast(vcx), "Adding books…");
+
+    update(&view, vcx, |v, _, cx| {
+        v.state.end_add();
+        v.state.end_call(adding);
+        v.refresh(cx);
+    });
+    assert!(toast(vcx).starts_with("No books added."), "{}", toast(vcx));
+}
+
+#[test]
 fn an_undo_that_fails_stays_in_the_toast_of_the_window() {
     for screen in [Screen::Notebook, Screen::Book] {
         let mut cx = TestAppContext::single();

@@ -731,12 +731,12 @@ impl LibraryWindow {
     fn play_audiobook_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.book.audiobook_sample.toggle(&voice) {
             Sample::Stop => self.call(None, cx, listen::stop_sample, |_, (), _| {}),
-            Sample::Play(played) => self.call_result(
+            Sample::Play(run) => self.call_result(
                 None,
                 cx,
                 move |backend| listen::play_sample(backend, &voice),
                 move |view, result, _| {
-                    view.book.audiobook_sample.ended(&played);
+                    view.book.audiobook_sample.ended(run);
                     if let Err(error) = result {
                         view.state.notices.error(error.message);
                     }

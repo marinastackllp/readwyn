@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use ryn_api::fault::Access;
 use ryn_api::{AnnotationKind, DeviceFeature, Timestamp, UnavailableFeature};
 use ryn_device::calibre::{CalibreEntry, CalibreIndex};
+use ryn_device::drives::Mount;
 use ryn_device::files::{Beside, FatFolders, FileFinder, Owner};
 use ryn_device::titles::NamedBook;
 use ryn_device::{DeviceAnnotation, DeviceBook, DeviceError, nfc};
@@ -219,17 +220,22 @@ pub const SIDECAR_EXTENSIONS: [&str; 10] = [
 ];
 
 pub fn is_kindle(mount: &Path) -> bool {
+    is_kindle_volume(&Mount::at(mount))
+}
+
+fn is_kindle_label(label: &str) -> bool {
+    label.to_ascii_lowercase().starts_with("kindle")
+}
+
+fn is_kindle_volume(volume: &Mount) -> bool {
+    let mount = &volume.path;
     if !mount.join(DOCUMENTS).is_dir()
         || !mount.join("system").is_dir()
         || mount.join(".kobo").exists()
     {
         return false;
     }
-    let named = mount.file_name().is_some_and(|n| {
-        n.to_string_lossy()
-            .to_ascii_lowercase()
-            .starts_with("kindle")
-    });
+    let named = volume.label.as_deref().is_some_and(is_kindle_label);
     let signs = [
         "system/userannotlog",
         "system/version.txt",
@@ -342,7 +348,7 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
 
 fn volume_name(label: Option<String>) -> String {
     label
-        .filter(|n| n.to_ascii_lowercase().starts_with("kindle"))
+        .filter(|label| is_kindle_label(label))
         // Not UI text: the name of a device: the name of a product.
         .unwrap_or_else(|| "Kindle".to_owned())
 }
@@ -350,12 +356,7 @@ fn volume_name(label: Option<String>) -> String {
 pub fn detect_in(mount_roots: &[PathBuf]) -> Vec<KindleDevice> {
     let mut devices: Vec<KindleDevice> = ryn_device::drives::mounts(mount_roots)
         .into_iter()
-        .filter(|volume| is_kindle(&volume.path))
-        .map(|volume| KindleDevice {
-            name: volume_name(volume.label),
-            generation: generation(&volume.path),
-            mount: volume.path,
-        })
+        .filter_map(KindleDevice::of_volume)
         .collect();
     devices.sort_by(|a, b| a.mount.cmp(&b.mount));
     devices
@@ -554,12 +555,16 @@ struct Clipped {
 }
 
 impl KindleDevice {
-    pub fn at(mount: &Path) -> Option<KindleDevice> {
-        is_kindle(mount).then(|| KindleDevice {
-            mount: mount.to_owned(),
-            name: volume_name(mount.file_name().map(|n| n.to_string_lossy().into_owned())),
-            generation: generation(mount),
+    fn of_volume(volume: Mount) -> Option<KindleDevice> {
+        is_kindle_volume(&volume).then(|| KindleDevice {
+            name: volume_name(volume.label),
+            generation: generation(&volume.path),
+            mount: volume.path,
         })
+    }
+
+    pub fn at(mount: &Path) -> Option<KindleDevice> {
+        KindleDevice::of_volume(Mount::at(mount))
     }
 
     pub fn device_id(&self) -> Option<String> {

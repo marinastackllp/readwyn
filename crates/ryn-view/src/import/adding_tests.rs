@@ -118,6 +118,78 @@ fn the_end_of_one_of_two_runs_keeps_the_poll() {
     assert_eq!(state.busy_progress(), None);
 }
 
+#[test]
+fn the_busy_toast_counts_until_the_last_of_two_runs_ends() {
+    let busy = Some(ryn_text::text!("import-adding-books"));
+    let mut state = ViewState::default();
+    for _ in 0..2 {
+        state.begin_call(busy);
+        state.begin_add(&library());
+    }
+    let asked = state.add_poll().expect("two runs go on");
+    state.apply_add_progress(&asked, Some(progress(5, 201, AddStep::Reading)));
+
+    assert_eq!(state.finish_call(busy, Ok(())), Some(()));
+    state.end_add();
+    assert!(state.toast().is_some_and(|t| t.busy), "{:?}", state.toast());
+    assert_eq!(
+        state.busy_progress().map(|p| p.line),
+        Some("Adding book 6 of 201".into())
+    );
+
+    assert_eq!(state.finish_call(busy, Ok(())), Some(()));
+    state.end_add();
+    assert_eq!(state.toast(), None);
+}
+
+#[test]
+fn a_message_shows_again_after_the_line_of_another_action() {
+    let text = |state: &ViewState| state.toast().map(|t| t.text);
+    let mut state = ViewState::default();
+    state.begin_call(Some("Adding books"));
+    state.notices.info("Highlight deleted.");
+    state.begin_call(Some("Adding books"));
+    assert_eq!(text(&state).as_deref(), Some("Highlight deleted."));
+
+    state.begin_call(Some("Saving"));
+    state.begin_call(Some("Saving"));
+    state.end_call(Some("Saving"));
+    assert_eq!(text(&state).as_deref(), Some("Saving…"));
+    state.end_call(Some("Saving"));
+    assert_eq!(text(&state).as_deref(), Some("Highlight deleted."));
+
+    state.notices.message = None;
+    assert_eq!(text(&state).as_deref(), Some("Adding books…"));
+}
+
+#[test]
+fn the_error_of_a_run_goes_when_a_new_run_works() {
+    let busy = Some(ryn_text::text!("import-adding-books"));
+    let mut state = ViewState::default();
+    for _ in 0..2 {
+        state.begin_call(busy);
+        state.begin_add(&library());
+    }
+    state.end_call(busy);
+    state.end_add();
+    state.notices.error("The disk is full.");
+    state.notices.uncover();
+    assert!(state.toast().is_some_and(|t| t.error));
+
+    state.begin_call(busy);
+    state.begin_add(&library());
+    assert!(state.toast().is_some_and(|t| t.busy), "{:?}", state.toast());
+    for _ in 0..2 {
+        state.end_call(busy);
+        state.end_add();
+        state.notices.info("Added 1 book.");
+        state.notices.uncover();
+        assert!(!state.toast().is_some_and(|t| t.error));
+    }
+    state.notices.message = None;
+    assert!(!state.notices.show_covered(), "{:?}", state.toast());
+}
+
 struct Polled {
     answer: ApiResult<Option<AddProgress>>,
     asked: std::sync::Mutex<Vec<LibraryId>>,

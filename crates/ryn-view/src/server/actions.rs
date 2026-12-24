@@ -1,4 +1,4 @@
-use ryn_api::{ApiResult, Backend, Connection, DeviceOptions, Level};
+use ryn_api::{ApiResult, Backend, Connection, DeviceOptions, ErrorKind, Level, LibraryId};
 
 use super::{AccessAnswer, AccessAnswered, PairAnswer, PollRequest, ServerLoad, ServerPoll};
 use crate::sync::{EreadersChanged, EreadersReloaded};
@@ -81,13 +81,13 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
         Vec::new()
     };
     let status = backend.server_status().ok();
-    let wanted = !remote && (asks || status.as_ref().is_some_and(|s| s.requests > 0));
+    let wanted = !remote && (asks || status.as_ref().is_some_and(|s| s.waiting_requests() > 0));
     let macs = wanted.then(|| backend.connected_macs().unwrap_or_default());
-    let version = if away {
-        None
-    } else {
-        backend.version(library.as_ref()).ok()
-    };
+    let version = (!away).then(|| backend.version(library.as_ref()));
+    let library_gone = matches!(&version, Some(Err(error)) if error.kind == ErrorKind::NotFound)
+        && library
+            .as_ref()
+            .is_some_and(|shown| is_not_listed(backend, shown));
     let dictionaries = words
         .then(|| backend.dictionaries().ok())
         .flatten()
@@ -96,8 +96,17 @@ pub fn poll_server(backend: &dyn Backend, request: PollRequest) -> ServerPoll {
         connection: connection.ok(),
         status,
         macs,
-        version: version.map(|v| (library, v)),
+        version: version
+            .and_then(Result::ok)
+            .map(|version| (library.clone(), version)),
+        gone: library.filter(|_| library_gone),
         refused,
         dictionaries,
     }
+}
+
+fn is_not_listed(backend: &dyn Backend, library: &LibraryId) -> bool {
+    backend
+        .libraries()
+        .is_ok_and(|list| list.iter().all(|listed| &listed.id != library))
 }

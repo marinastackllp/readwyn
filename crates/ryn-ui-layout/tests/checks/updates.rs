@@ -1,5 +1,7 @@
 use crate::common;
 
+use std::time::Duration;
+
 use common::*;
 use gpui::TestAppContext;
 use ryn_api::*;
@@ -59,4 +61,44 @@ fn a_window_without_a_new_version_has_no_card() {
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     assert!(view.update(vcx, |v, _| v.state.update_notice().is_none()));
     assert!(vcx.debug_bounds("update-card").is_none());
+}
+
+fn nas() -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state: LinkState::Connected,
+        level: Some(Level::Reading),
+        ..Connection::this_mac("Sid’s NAS")
+    }
+}
+
+#[test]
+fn the_card_of_the_server_shows_at_the_start_when_the_first_ask_comes_before_the_connection() {
+    let mut cx = TestAppContext::single();
+    let mut fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    fake.connection = nas();
+    *fake.updates_after_the_first_ask.lock().unwrap() = vec![notice(UpdateKind::Server)];
+    let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    assert!(vcx.debug_bounds("update-card").is_some());
+}
+
+#[test]
+fn the_card_of_the_server_comes_and_goes_with_the_connection() {
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let updates = fake.updates.clone();
+    let connection = fake.next_connection.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let mut change = |next: Connection, notices: Vec<UpdateNotice>| {
+        *connection.lock().unwrap() = Some(next);
+        *updates.lock().unwrap() = notices;
+        vcx.executor().advance_clock(Duration::from_secs(4));
+        settle(vcx);
+        view.update(vcx, |v, _| v.state.update_notice().map(|n| n.kind))
+    };
+    let card = change(nas(), vec![notice(UpdateKind::Server)]);
+    assert_eq!(card, Some(UpdateKind::Server));
+    assert_eq!(change(Connection::this_mac("This Mac"), Vec::new()), None);
 }

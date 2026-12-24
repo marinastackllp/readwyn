@@ -1,12 +1,15 @@
+use crate::asks::Asks;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sample {
-    Play(String),
+    Play(u64),
     Stop,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VoiceSample {
     playing: Option<String>,
+    runs: Asks,
 }
 
 impl VoiceSample {
@@ -16,7 +19,7 @@ impl VoiceSample {
             Sample::Stop
         } else {
             self.playing = Some(voice.to_owned());
-            Sample::Play(voice.to_owned())
+            Sample::Play(self.runs.ask())
         }
     }
 
@@ -28,8 +31,8 @@ impl VoiceSample {
         self.playing.take().is_some()
     }
 
-    pub fn ended(&mut self, voice: &str) {
-        if self.plays(voice) {
+    pub fn ended(&mut self, run: u64) {
+        if self.runs.is_latest(run) {
             self.playing = None;
         }
     }

@@ -41,6 +41,9 @@ impl LibraryWindow {
                     cx,
                 );
                 view.run_library_loads(loads, cx);
+                // Not earlier: the version of the server is known only after a call opened the
+                // connection.
+                view.load_updates(cx);
             },
         );
     }

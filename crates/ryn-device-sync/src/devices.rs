@@ -418,6 +418,30 @@ impl DeviceSync<'_> {
         })
     }
 
+    pub(crate) fn recorded_book(
+        &self,
+        mount: &Path,
+        path_of: impl FnOnce(&str) -> ApiResult<Option<String>>,
+    ) -> ApiResult<(Ereader, String, Option<PathBuf>)> {
+        let device = self.ereader_at(mount)?;
+        let not_there = || ApiError::not_found(text!("core-device-book-not-there"));
+        let key = device.key_checked()?.ok_or_else(not_there)?;
+        let path = path_of(&key)?.ok_or_else(not_there)?;
+        let journal = self.removal_journal(&device)?;
+        Ok((device, path, journal))
+    }
+
+    pub fn remove_recorded(
+        &self,
+        mount: &Path,
+        path_of: impl FnOnce(&str) -> ApiResult<Option<String>>,
+    ) -> ApiResult<()> {
+        let removed = self
+            .recorded_book(mount, path_of)
+            .and_then(|(device, path, journal)| device.remove_book(&path, journal.as_deref()));
+        self.on_device(mount, removed).map(|_| ())
+    }
+
     pub(crate) fn removal_journal(&self, device: &Ereader) -> ApiResult<Option<PathBuf>> {
         if !matches!(device, Ereader::Kindle(_)) {
             return Ok(None);

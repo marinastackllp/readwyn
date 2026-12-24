@@ -953,6 +953,9 @@ impl ViewState {
         if connection != self.server.connection {
             self.stats.kept.clear();
             let before = std::mem::replace(&mut self.server.connection, connection);
+            if self.server.connection.is_other_server_than(&before) {
+                self.forget_jobs_of_server();
+            }
             loaded = ConnectionLoaded {
                 changed: true,
                 open_pairing: self

@@ -397,6 +397,26 @@ fn a_kindle_that_opened_no_book_takes_no_collections() {
 }
 
 #[test]
+fn a_drive_whose_label_is_kindle_is_a_kindle_without_another_sign() {
+    let root = tempfile::tempdir().unwrap();
+    let drive = root.path().join("E");
+    std::fs::create_dir_all(drive.join("documents")).unwrap();
+    std::fs::create_dir_all(drive.join("system")).unwrap();
+    let detect = |label: Option<&str>| {
+        KindleDevice::of_volume(Mount {
+            path: drive.clone(),
+            label: label.map(str::to_owned),
+        })
+    };
+    let device = detect(Some("KINDLE")).expect("the label names a Kindle");
+    assert_eq!(device.mount, drive);
+    assert_eq!(device.name, "KINDLE");
+    assert_eq!(device.generation, Generation::Unknown);
+    assert_eq!(detect(Some("USB")), None);
+    assert_eq!(detect(None), None);
+}
+
+#[test]
 fn the_books_are_the_files_that_the_kindle_indexes_as_books() {
     let root = tempfile::tempdir().unwrap();
     let mount = root.path().join("Kindle");

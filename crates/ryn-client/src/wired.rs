@@ -365,7 +365,7 @@ impl LibraryCalls for Wired {
     fn import_calibre(&self, source: Option<PathBuf>) -> ApiResult<ImportReport> {
         let source = match (&self.files, source) {
             (None, source) => source,
-            (Some(_), Some(folder)) => Some(files::upload_folder(&self.pool, &folder)?),
+            (Some(_), Some(folder)) => Some(files::upload_calibre(&self.pool, &folder, &[])?),
             (Some(_), None) => {
                 return Err(ApiError::invalid(text!("client-choose-calibre-folder")));
             }
@@ -385,7 +385,7 @@ impl LibraryCalls for Wired {
     ) -> ApiResult<ryn_api::Job> {
         let source = match (&self.files, source) {
             (None, source) => source,
-            (Some(_), Some(folder)) => Some(files::upload_folder(&self.pool, &folder)?),
+            (Some(_), Some(folder)) => Some(files::upload_calibre(&self.pool, &folder, skip)?),
             (Some(_), None) => {
                 return Err(ApiError::invalid(text!("client-choose-calibre-folder")));
             }

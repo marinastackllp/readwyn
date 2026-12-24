@@ -18,7 +18,7 @@ use ryn_api::{
     ApiError, BookId, ErrorKind, Format, ReadOutcome, ReadingStatus, SeriesRef, Timestamp,
 };
 use ryn_device::DeviceError;
-use ryn_device::database::{ReadConnection, ReadError};
+use ryn_device::database::{ReadConnection, ReadError, SUFFIXES};
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::cut::{cut_bytes, cut_text};
 use ryn_store::{BlobStore, Event, Store, StoreError};
@@ -1306,6 +1306,38 @@ impl CalibreLibrary {
             found,
             warnings,
         })
+    }
+
+    /// From the path below the library to the real file: a name can be a link, or in another form.
+    pub fn files(&self, skip: &[BookId]) -> BTreeMap<PathBuf, PathBuf> {
+        // Not UI text: the name of a file.
+        let database = SUFFIXES.map(|suffix| self.source.join(format!("metadata.db{suffix}")));
+        let skip: HashSet<&BookId> = skip.iter().collect();
+        let books = self
+            .rows
+            .iter()
+            .filter(|row| !skip.contains(&row.book))
+            .flat_map(|row| {
+                let folder = self.source.join(&row.path);
+                let cover = row.has_cover.then(|| folder.join("cover.jpg"));
+                book_files(&folder, of(&self.links.files, row.id))
+                    .into_iter()
+                    .filter(|file| file.format.is_some())
+                    .filter_map(|file| file.path)
+                    .chain(cover)
+            });
+        let mut files = BTreeMap::new();
+        for path in database.into_iter().chain(books) {
+            if let LibraryFile::File { path: real, .. } = library_file(&self.root, &path)
+                && let Ok(relative) = path.strip_prefix(&self.source)
+                && relative
+                    .components()
+                    .all(|part| matches!(part, Component::Normal(_)))
+            {
+                files.insert(relative.to_owned(), real);
+            }
+        }
+        files
     }
 
     pub fn books(&self) -> &[ScannedBook] {

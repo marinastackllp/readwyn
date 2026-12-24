@@ -592,6 +592,7 @@ pub fn audiobook_detail(state: &AudiobookState) -> Option<String> {
         AudiobookState::Creating {
             percent: 0,
             seconds_left: None,
+            ..
         } => Some(text!("listen-audiobook-starting").to_owned()),
         AudiobookState::Ready { .. } => Some(text!("listen-audiobook-ready-note").to_owned()),
         AudiobookState::None { kept: Some(_), .. } => {
@@ -679,6 +680,16 @@ pub fn listen_item_line(
         Some(
             AudiobookState::None {
                 voice: Some(voice),
+                automatic,
+                ..
+            }
+            | AudiobookState::Creating {
+                voice: Some(voice),
+                automatic,
+                ..
+            }
+            | AudiobookState::Ready {
+                book_voice: Some(voice),
                 automatic,
                 ..
             }

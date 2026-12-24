@@ -293,6 +293,7 @@ pub struct Fake {
     pub card_libraries: Arc<Mutex<Vec<LibraryId>>>,
     pub story_scopes: Arc<Mutex<Vec<StatsScope>>>,
     pub updates: Arc<Mutex<Vec<UpdateNotice>>>,
+    pub updates_after_the_first_ask: Arc<Mutex<Vec<UpdateNotice>>>,
     pub dismissed: Arc<Mutex<Vec<(UpdateKind, String)>>>,
     pub outline: Option<SplitOutline>,
     pub merges: Arc<Mutex<Vec<MergeRequest>>>,
@@ -465,6 +466,7 @@ impl Fake {
             card_libraries: Arc::default(),
             story_scopes: Arc::default(),
             updates: Arc::default(),
+            updates_after_the_first_ask: Arc::default(),
             dismissed: Arc::default(),
             outline: None,
             merges: Arc::default(),
@@ -616,7 +618,10 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn update_notices(&self) -> ApiResult<Vec<UpdateNotice>> {
-        Ok(self.updates.lock().unwrap().clone())
+        let mut updates = self.updates.lock().unwrap();
+        let now = updates.clone();
+        updates.append(&mut self.updates_after_the_first_ask.lock().unwrap());
+        Ok(now)
     }
     fn dismiss_update(&self, kind: UpdateKind, version: &str) -> ApiResult<()> {
         self.dismissed

@@ -38,6 +38,20 @@ fn a_copy_that_does_not_go_in_place_leaves_no_temporary_file() {
     assert_eq!(hidden(local.parent().unwrap()), Vec::<String>::new());
 }
 
+#[test]
+fn an_empty_copy_does_not_show_as_kept() {
+    let base = tempfile::tempdir().unwrap();
+    let cache = FileCache::new(base.path().join("Remote/server/files"));
+    let server = PathBuf::from("/books/cover.jpg");
+    let local = cache.local(&server);
+    for (bytes, kept) in [(&b"cover"[..], Some(local.clone())), (b"", None)] {
+        cache.store(&local, bytes).unwrap();
+        let mut slot = Some(server.clone());
+        cache.keep_local(vec![&mut slot]);
+        assert_eq!(slot, kept);
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_cache_that_takes_no_file_gives_the_message_of_the_fault() {

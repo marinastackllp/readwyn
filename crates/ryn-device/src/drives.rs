@@ -13,6 +13,16 @@ impl Mount {
             path,
         }
     }
+
+    pub fn at(path: &Path) -> Mount {
+        let mount = Mount::of_folder(path.to_owned());
+        #[cfg(windows)]
+        let mount = Mount {
+            label: mount.label.or_else(|| windows::label(path)),
+            path: mount.path,
+        };
+        mount
+    }
 }
 
 pub fn mounts(mount_roots: &[PathBuf]) -> Vec<Mount> {

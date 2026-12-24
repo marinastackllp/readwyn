@@ -460,12 +460,21 @@ impl DeviceCopy {
         name_limit: usize,
     ) -> ApiResult<DeviceCopy> {
         let taken = ryn_device::files::fat_names(folder);
+        // A volume with the signs of both is a Tolino, as for the sync.
+        let kindle =
+            !on_card && ryn_kindle::is_kindle(mount) && !android_tolino::is_android_tolino(mount);
+        let names: &[&str] = if kindle {
+            // Not UI text: the name of a folder: the volume name of a Kindle.
+            &["Kindle"]
+        } else {
+            // Not UI text: the names of folders: the volume name of a Kobo, and of its card.
+            &["KOBOeReader", "KOBOCard"]
+        };
         let volume = mount
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .into_iter()
-            // Not UI text: the names of folders: the volume name of a Kobo, and of its card.
-            .chain(["KOBOeReader", "KOBOCard"].map(str::to_owned))
+            .chain(names.iter().map(|name| (*name).to_owned()))
             .find(|name| !taken.contains(&ryn_device::files::fat_form(name)))
             .unwrap_or_default();
         let root = folder.join(volume);
@@ -481,10 +490,7 @@ impl DeviceCopy {
             server: None,
             backups: backups.to_owned(),
             backup: None,
-            // A volume with the signs of both is a Tolino, as for the sync.
-            kindle: !on_card
-                && ryn_kindle::is_kindle(mount)
-                && !android_tolino::is_android_tolino(mount),
+            kindle,
             empty: BTreeSet::new(),
             name_limit,
             left: LeftOut::default(),
@@ -1544,19 +1550,6 @@ impl DeviceCopy {
             left_out.iter().map(|(book, _)| *book).collect(),
             go.iter().map(|(book, _)| *book).collect(),
         )
-    }
-
-    /// A path that the copy cannot hold, with no file there, is no left-out file: the removal then
-    /// removes its record.
-    pub fn notes_left_out(&self, key: &str) -> bool {
-        let (copy, path) = match key.strip_prefix("card:") {
-            Some(path) => match self.card.as_deref() {
-                Some(card) => (card, path),
-                None => return false,
-            },
-            None => (self, key),
-        };
-        copy.left.forms.names(path)
     }
 
     pub fn leaves_out_key(&self, key: &str) -> bool {

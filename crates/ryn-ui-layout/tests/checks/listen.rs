@@ -260,6 +260,8 @@ fn listen_in_the_reader_starts_6_px_left_of_the_audiobook_block() {
             AudiobookState::Ready {
                 bytes: 290_000_000,
                 voice: "natural-heart".into(),
+                book_voice: None,
+                automatic: false,
             },
         );
         cx.notify();
@@ -1095,6 +1097,8 @@ fn the_voice_sheet_of_a_book_that_another_window_reads_ahead_does_not_open_for_t
     let creating = AudiobookState::Creating {
         percent: 1,
         seconds_left: None,
+        voice: None,
+        automatic: false,
     };
     apply_audiobook(&view, vcx, creating);
     right_click_menu(&view, vcx, BookId(1));
@@ -1106,6 +1110,8 @@ fn the_alert_of_the_audiobook_of_a_book_that_is_gone_does_not_open_for_the_next_
     let ready = || AudiobookState::Ready {
         bytes: 290_000_000,
         voice: "natural-heart".into(),
+        book_voice: None,
+        automatic: false,
     };
     let mut cx = TestAppContext::single();
     let books = two_books();

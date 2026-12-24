@@ -7,6 +7,7 @@ use ryn_fixtures::books::BookSpec;
 use ryn_fixtures::kindle::{KindleBook, kindle_mbp, write_kindle};
 
 use crate::KindleDevice;
+use crate::collections::{FILE, path_item};
 use crate::write::ProgressChange;
 
 const DUNE: &str = "documents/Dune - Frank Herbert.mobi";
@@ -147,4 +148,96 @@ fn a_sync_of_new_files_only_names_no_backup() {
     assert!(device.mount.join("system/collections.json").is_file());
     assert!(!report.backup.exists());
     assert_eq!(report.made_backup(), None);
+}
+
+#[test]
+fn a_change_of_the_last_read_date_alone_goes_to_the_kindle() {
+    let root = tempfile::tempdir().unwrap();
+    let device = kindle(root.path());
+    let backups = root.path().join("backups");
+    let write = |read_at: i64| {
+        let change = ProgressChange {
+            last_read: Some(Timestamp(read_at)),
+            ..progress(80)
+        };
+        let now = Timestamp(1_795_000_200_000);
+        device
+            .write_sync(&[change], &[], &[], &backups, now)
+            .unwrap()
+    };
+    let last_read = || device.list_books()[0].last_read;
+    write(1_795_000_000_000);
+    let place = device.book_state(DUNE).last_read;
+    assert_eq!(write(1_795_000_100_500).progress, 1);
+    assert_eq!(last_read(), Some(Timestamp(1_795_000_100_000)));
+    assert_eq!(device.book_state(DUNE).last_read, place);
+    assert_eq!(write(1_795_000_100_700).progress, 0);
+}
+
+#[test]
+fn a_removal_takes_the_book_out_of_the_collection_of_each_language() {
+    let root = tempfile::tempdir().unwrap();
+    let device = kindle(root.path());
+    let dune = path_item(DUNE);
+    fs::write(
+        device.mount.join(FILE),
+        format!(
+            r##"{{"Favourites@de-DE":{{"items":[],"lastAccess":1}},
+                "Favourites@en-US":{{"items":["{dune}","#B00EMMA^EBOK"],"lastAccess":2}},
+                "Favourites@fr-FR":{{"items":["{dune}"],"lastAccess":3}}}}"##
+        ),
+    )
+    .unwrap();
+    device
+        .write_collections(
+            &[],
+            &[favourites()],
+            &root.path().join("backups"),
+            Timestamp(1_795_000_000_000),
+        )
+        .unwrap();
+    let json: serde_json::Value =
+        serde_json::from_slice(&fs::read(device.mount.join(FILE)).unwrap()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "Favourites@de-DE": {"items": [], "lastAccess": 1},
+            "Favourites@en-US": {"items": ["#B00EMMA^EBOK"], "lastAccess": 2},
+            "Favourites@fr-FR": {"items": [], "lastAccess": 3},
+        })
+    );
+}
+
+#[test]
+fn a_book_with_two_copies_of_one_asin_goes_to_a_collection() {
+    let root = tempfile::tempdir().unwrap();
+    let device = kindle(root.path());
+    let mut mobi = fs::read(device.mount.join(DUNE)).unwrap();
+    let record = |kind: u32, data: &[u8]| {
+        let length = data.len() as u32 + 8;
+        [&kind.to_be_bytes(), &length.to_be_bytes(), data].concat()
+    };
+    for (old, new) in [
+        (record(503, b"Dune"), record(113, b"u1-0")),
+        (
+            record(100, b"Frank Herbert"),
+            record(501, b"EBOK\0\0\0\0\0\0\0\0\0"),
+        ),
+    ] {
+        let at = mobi.windows(old.len()).position(|b| b == old).unwrap();
+        mobi[at..at + new.len()].copy_from_slice(&new);
+    }
+    fs::write(device.mount.join(DUNE), &mobi).unwrap();
+    fs::write(device.mount.join("documents/Dune.mobi"), &mobi).unwrap();
+    device
+        .write_collections(
+            &[favourites()],
+            &[],
+            &root.path().join("backups"),
+            Timestamp(1_795_000_000_000),
+        )
+        .unwrap();
+    let json = fs::read_to_string(device.mount.join(FILE)).unwrap();
+    assert!(json.contains(r##"["#u1-0^EBOK"]"##), "{json}");
+    assert!(device.read_collections().unwrap().contains(&favourites()));
 }

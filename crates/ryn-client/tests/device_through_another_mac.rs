@@ -1463,7 +1463,7 @@ fn a_folder_fault_of_another_e_reader_does_not_stop_a_send_through_another_mac()
 }
 
 #[test]
-fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file() {
+fn a_removal_through_another_mac_takes_off_a_long_name_and_drops_its_record() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
     let library = a.library_with_books();
@@ -1484,13 +1484,14 @@ fn a_removal_through_another_mac_drops_the_record_of_a_long_name_without_a_file(
     };
     assert_eq!(recorded(), [emma_with_a_long_name()]);
 
-    let refused = b.client.remove_from_device(&library, emma, &mount);
-    assert_eq!(
-        refused.unwrap_err().message,
-        ryn_text::text!("client-device-name-too-long")
-    );
-    assert!(mount.join(emma_with_a_long_name()).is_file());
+    b.client.remove_from_device(&library, emma, &mount).unwrap();
+    assert!(!mount.join(emma_with_a_long_name()).exists());
+    assert!(recorded().is_empty());
 
+    std::fs::remove_dir_all(&mount).unwrap();
+    kobo_with_a_long_name(&mount, false);
+    b.sync(&library, &mount, SyncDirection::FromDevice);
+    assert_eq!(recorded(), [emma_with_a_long_name()]);
     std::fs::remove_file(mount.join(emma_with_a_long_name())).unwrap();
     b.client.remove_from_device(&library, emma, &mount).unwrap();
     assert!(recorded().is_empty());
@@ -1669,4 +1670,115 @@ fn your_devices_through_another_computer_lists_a_tolino_book_whose_file_name_the
         "{:?}",
         preview.left_out_rows
     );
+}
+
+const EMMA_ON_THE_KINDLE: &str = "documents/Jane Austen/Emma.mobi";
+
+fn stop_the_removal_of_emma(mac: &Mac) {
+    let removal = ryn_device::journal::Removal {
+        book: EMMA_ON_THE_KINDLE.into(),
+        beside: vec![
+            "documents/Jane Austen/Emma.mbp".into(),
+            "documents/Jane Austen/Emma.sdr".into(),
+        ],
+        folders: vec!["documents/Jane Austen".into()],
+    };
+    let backups = mac.paths.app_support.join("kobo-backups");
+    ryn_device::journal::begin_removal(&mac.kindle(), &backups, &removal).unwrap();
+    std::fs::remove_file(mac.kindle().join(EMMA_ON_THE_KINDLE)).unwrap();
+}
+
+fn stopped_removals(mac: &Mac) -> usize {
+    std::fs::read_dir(mac.paths.app_support.join("kobo-backups"))
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("removal-"))
+        .count()
+}
+
+fn kindle_with_files_beside_emma(mount: &Path) {
+    write_kindle(
+        mount,
+        &[KindleBook::new(EMMA_ON_THE_KINDLE, spec_of(3), 0xE33A)],
+    );
+    let folder = mount.join("documents/Jane Austen");
+    std::fs::write(folder.join("Emma.mbp"), b"the place of Emma").unwrap();
+    std::fs::create_dir_all(folder.join("Emma.sdr")).unwrap();
+    std::fs::write(folder.join("Emma.sdr/Emma.azw3f"), b"the state of Emma").unwrap();
+}
+
+#[test]
+fn a_second_removal_from_a_kindle_finishes_the_one_that_stopped() {
+    let mac = Mac::new("Mac B");
+    let library = mac.library_with_books();
+    kindle_with_files_beside_emma(&mac.kindle());
+    mac.sync(&library, &mac.kindle(), SyncDirection::FromDevice);
+    let emma = mac.book_titled(&library, "Emma");
+    let files = mac.client.device_files(&library, emma).unwrap();
+    assert_eq!(files.len(), 1, "precondition: {files:?}");
+    stop_the_removal_of_emma(&mac);
+    assert_eq!(stopped_removals(&mac), 1, "precondition");
+
+    mac.client
+        .remove_from_device(&library, emma, &mac.kindle())
+        .unwrap();
+    assert!(
+        !mac.kindle().join("documents/Jane Austen").exists(),
+        "the files beside the book stay on the Kindle"
+    );
+    assert_eq!(stopped_removals(&mac), 0);
+}
+
+#[test]
+fn a_failed_removal_through_another_mac_keeps_the_record_of_the_file() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let mount = b.kobo();
+    piranesi_on_kobo(&mount);
+    b.sync(&library, &mount, SyncDirection::FromDevice);
+    let file = mount.join("Susanna Clarke/Piranesi - Susanna Clarke.kepub.epub");
+    assert!(file.is_file(), "precondition");
+    let files = || b.client.device_files(&library, PIRANESI).unwrap().len();
+    assert_eq!(files(), 1, "precondition");
+
+    let (plugged, unplugged) = (mount.clone(), b.paths.home.join("unplugged"));
+    let away = unplugged.clone();
+    a.server.watch_calls(move |call| {
+        if matches!(call, Call::BookDevicePaths { .. }) {
+            std::fs::rename(&plugged, &away).unwrap();
+        }
+    });
+    let failed = b.client.remove_from_device(&library, PIRANESI, &mount);
+    a.server.watch_calls(|_| {});
+    std::fs::rename(&unplugged, &mount).unwrap();
+    assert!(file.is_file());
+    assert_eq!(files(), 1, "the book page lost the file that stays");
+    assert!(failed.is_err(), "the Kobo was not connected");
+
+    b.client
+        .remove_from_device(&library, PIRANESI, &mount)
+        .unwrap();
+    assert!(!file.exists());
+    assert_eq!(files(), 0);
+}
+
+#[test]
+fn a_second_removal_from_a_kindle_through_another_mac_finishes_the_one_that_stopped() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    kindle_with_files_beside_emma(&b.kindle());
+    b.sync(&library, &b.kindle(), SyncDirection::FromDevice);
+    let emma = b.book_titled(&library, "Emma");
+    stop_the_removal_of_emma(&b);
+
+    b.client
+        .remove_from_device(&library, emma, &b.kindle())
+        .unwrap();
+    assert!(!b.kindle().join("documents/Jane Austen").exists());
+    assert_eq!(stopped_removals(&b), 0);
+    assert!(b.client.device_files(&library, emma).unwrap().is_empty());
 }

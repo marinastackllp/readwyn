@@ -128,7 +128,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Readwyn reads the libraries of your other Macs on this network.</string>
+	<string>Readwyn reads the libraries of your other devices on this network.</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

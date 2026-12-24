@@ -20,6 +20,7 @@ use ryn_api::{
     Timestamp, word_key,
 };
 use ryn_reader::ReaderDoc;
+use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
@@ -44,10 +45,11 @@ struct OpenCopy {
     annotations: Vec<Annotation>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenReading {
     pub comic: bool,
     pub private: bool,
+    pub chapter_lengths: Vec<u32>,
 }
 
 pub struct Offline {
@@ -62,8 +64,6 @@ pub struct Offline {
     reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
-    /// Kept here and not in the result of a flush: a flush that stops with an error loses none.
-    refused: Mutex<Vec<Queued>>,
 }
 
 struct QueueLock<'a> {
@@ -162,7 +162,6 @@ impl Offline {
             reading: Mutex::new(HashMap::new()),
             reopen: Mutex::new(HashSet::new()),
             lost: Mutex::new(None),
-            refused: Mutex::new(Vec::new()),
         }
     }
 
@@ -511,10 +510,7 @@ impl Offline {
         let images = images_dir(&dir, &detail);
         let doc =
             ReaderDoc::open(&file, &images).map_err(|e| ryn_core::book_file_error(&file, e))?;
-        let hash = detail
-            .reading_epub()
-            .map(|f| f.content_hash.clone())
-            .unwrap_or_default();
+        let hash = reading_hash(&detail);
         let group = detail
             .file_group_hashes()
             .into_iter()
@@ -570,20 +566,37 @@ impl Offline {
         book: BookId,
         index: u32,
     ) -> ApiResult<RenderChapter> {
+        self.in_open_copy(library, book, |open| {
+            if index as usize >= open.doc.chapters().len() {
+                return Err(ApiError::not_found(format!(
+                    // Not UI text: an error for developers: the reader asks only for a chapter of the book.
+                    "the book has no chapter {index}"
+                )));
+            }
+            let mut chapter = open
+                .doc
+                .chapter(index as usize)
+                .map_err(|e| ryn_core::book_file_error(&open.file, e))?;
+            let group: Vec<&str> = open.group.iter().map(String::as_str).collect();
+            chapter.highlights =
+                open.doc
+                    .place_highlights(index as usize, &group, &open.annotations);
+            Ok(chapter)
+        })
+    }
+
+    fn in_open_copy<T>(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        read: impl FnOnce(&OpenCopy) -> ApiResult<T>,
+    ) -> ApiResult<T> {
         let open = self.open.lock();
         let open = open
             .as_ref()
             .filter(|o| o.library == *library && o.book == book)
             .ok_or_else(|| ApiError::not_found(text!("client-book-not-open")))?;
-        let mut chapter = open
-            .doc
-            .chapter(index as usize)
-            .map_err(|e| ryn_core::book_file_error(&open.file, e))?;
-        let group: Vec<&str> = open.group.iter().map(String::as_str).collect();
-        chapter.highlights = open
-            .doc
-            .place_highlights(index as usize, &group, &open.annotations);
-        Ok(chapter)
+        read(open)
     }
 
     pub fn close_reader(&self, library: &LibraryId, book: BookId) -> bool {
@@ -598,26 +611,22 @@ impl Offline {
         false
     }
 
-    /// The text for the search is on the server only.
     pub fn search_book(
         &self,
-        _library: &LibraryId,
-        _book: BookId,
+        library: &LibraryId,
+        book: BookId,
         query: &str,
     ) -> ApiResult<BookSearch> {
-        Ok(BookSearch {
-            query: query.to_owned(),
-            matches: Vec::new(),
-        })
+        self.in_open_copy(library, book, |open| Ok(search_doc(&open.doc, query)))
     }
 
     pub fn match_contexts(
         &self,
-        _library: &LibraryId,
-        _book: BookId,
-        _matches: &[BookMatch],
+        library: &LibraryId,
+        book: BookId,
+        matches: &[BookMatch],
     ) -> ApiResult<Vec<MatchContext>> {
-        Ok(Vec::new())
+        self.in_open_copy(library, book, |open| contexts_in_doc(&open.doc, matches))
     }
 
     fn queue_file(&self) -> Option<PathBuf> {
@@ -641,7 +650,7 @@ impl Offline {
         }
     }
 
-    fn push(&self, change: &Queued) -> ApiResult<()> {
+    pub fn push(&self, change: &Queued) -> ApiResult<()> {
         self.push_all(std::slice::from_ref(change))
     }
 
@@ -715,10 +724,8 @@ impl Offline {
             return Ok(Vec::new());
         };
         let _guard = self.hold_queue(&file);
-        Ok(Self::lines(&file, !self.app_folder_gone())?
-            .iter()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect())
+        let lines = Self::lines(&file, !self.app_folder_gone())?;
+        Ok(changes_of(&lines))
     }
 
     pub fn pending(&self) -> PendingChanges {
@@ -992,13 +999,7 @@ impl Offline {
                 uuid::Uuid::new_v4().hyphenated().to_string(),
             )?)
         };
-        self.push(&Queued::Highlight {
-            library: library.clone(),
-            book,
-            local_id: annotation.id.clone(),
-            highlight: new.clone(),
-            annotation: Box::new(annotation.clone()),
-        })?;
+        self.push(&highlight_change(library, book, new, &annotation))?;
         if let Some(open) = self.open.lock().as_mut() {
             open.annotations.push(annotation.clone());
         }
@@ -1038,21 +1039,56 @@ impl Offline {
         Ok(())
     }
 
-    pub fn comic_bookmark(
+    /// The copy can hold an older EPUB than the one that the reader shows: a place in one is no
+    /// place in the other.
+    fn copy_as_shown(&self, library: &LibraryId, book: BookId) -> Option<(ReaderDoc, BookDetail)> {
+        let shown = self.reading.lock().get(&(library.clone(), book)).cloned()?;
+        let detail = self.copy_detail(library, book)?;
+        let dir = self.book_dir(library, book)?;
+        let doc = ReaderDoc::open(&dir.join("book.epub"), &images_dir(&dir, &detail)).ok()?;
+        (doc.chapter_lengths() == shown.chapter_lengths).then_some((doc, detail))
+    }
+
+    pub fn made_bookmark(
         &self,
         library: &LibraryId,
         book: BookId,
         position: &ReadingPosition,
     ) -> Option<Bookmark> {
-        let reading = self.reading.lock();
-        let comic = reading.get(&(library.clone(), book))?.comic;
-        comic.then(|| Bookmark {
-            id: uuid::Uuid::new_v4().hyphenated().to_string(),
-            position: position.clone(),
-            title: None,
-            text: String::new(),
-            created: ryn_api::Timestamp::now(),
-        })
+        let id = uuid::Uuid::new_v4().hyphenated().to_string();
+        let created = ryn_api::Timestamp::now();
+        let comic = self
+            .reading
+            .lock()
+            .get(&(library.clone(), book))
+            .is_some_and(|reading| reading.comic);
+        if comic {
+            return Some(Bookmark {
+                id,
+                position: position.clone(),
+                title: None,
+                text: String::new(),
+                created,
+            });
+        }
+        let (doc, _) = self.copy_as_shown(library, book)?;
+        doc.bookmark(position, id, created)
+    }
+
+    pub fn made_highlight(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        new: &NewHighlight,
+    ) -> Option<Annotation> {
+        let (doc, detail) = self.copy_as_shown(library, book)?;
+        let id = uuid::Uuid::new_v4().hyphenated().to_string();
+        let mut made = made_now(build_highlight(&doc, &reading_hash(&detail), new, id).ok()?);
+        made.page = made
+            .location
+            .as_ref()
+            .map(|l| ryn_core::reading::page_number(l, detail.page_count));
+        Some(made)
     }
 
     pub fn queue_bookmark(
@@ -1173,7 +1209,7 @@ impl Offline {
         }
     }
 
-    pub fn flush(&self, backend: &dyn Backend) -> ApiResult<Vec<Queued>> {
+    pub fn flush(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))?;
         // The reading starts again on the server, so the time after the reconnect counts and the
         // gap does not.
@@ -1182,8 +1218,8 @@ impl Offline {
         let reopen: Vec<(LibraryId, BookId)> = self.reopen.lock().iter().cloned().collect();
         for (library, book) in reopen {
             let key = (library.clone(), book);
-            let reading = self.reading.lock().get(&key).copied();
-            let Some(OpenReading { comic, private }) = reading else {
+            let reading = self.reading.lock().get(&key).cloned();
+            let Some(OpenReading { comic, private, .. }) = reading else {
                 self.reopen.lock().remove(&key);
                 continue;
             };
@@ -1205,17 +1241,31 @@ impl Offline {
                 Err(_) => {}
             }
         }
-        Ok(self.take_refused())
+        Ok(())
     }
 
-    pub fn take_refused(&self) -> Vec<Queued> {
-        std::mem::take(&mut *self.refused.lock())
+    /// In a file: `readwyn-cli` can send the queue, and the app names the refused books.
+    fn refused_file(&self) -> Option<PathBuf> {
+        Some(self.dir()?.join("refused.jsonl"))
+    }
+
+    pub fn take_refused(&self) -> ApiResult<Vec<Queued>> {
+        let Some(file) = self.refused_file().filter(|file| file.exists()) else {
+            return Ok(Vec::new());
+        };
+        let _guard = self.hold_queue(&file);
+        let lines = Self::lines(&file, true)?;
+        self.write_lines(&file, &[])?;
+        Ok(changes_of(&lines))
     }
 
     fn flush_with(&self, send: &Sender) -> ApiResult<()> {
-        let (Some(file), Some(ids_file), Some(sent_file)) =
-            (self.queue_file(), self.ids_file(), self.sent_file())
-        else {
+        let (Some(file), Some(ids_file), Some(sent_file), Some(refused_file)) = (
+            self.queue_file(),
+            self.ids_file(),
+            self.sent_file(),
+            self.refused_file(),
+        ) else {
             return Ok(());
         };
         let _flushing = self.hold_flush(&file);
@@ -1272,7 +1322,11 @@ impl Offline {
                             self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(error);
                         }
-                        (Err(_), _) => self.refused.lock().push(change.clone()),
+                        (Err(_), _) => {
+                            let _guard = self.hold_queue(&file);
+                            append_lines(&refused_file, format!("{line}\n").into_bytes())
+                                .map_err(|e| io(&refused_file, e))?;
+                        }
                         (Ok(Some(server_id)), Queued::Highlight { local_id, .. }) => {
                             // Before the change leaves the queue: if the app stops first, the next
                             // flush skips the highlight.
@@ -1359,6 +1413,13 @@ impl Offline {
     }
 }
 
+fn changes_of(lines: &[String]) -> Vec<Queued> {
+    lines
+        .iter()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
+}
+
 fn chosen(row: &BookRow, filter: &Filter) -> bool {
     let any_of = |chosen: Vec<&str>, values: &[String]| {
         chosen.is_empty() || values.iter().any(|value| chosen.contains(&value.as_str()))
@@ -1427,6 +1488,13 @@ fn sorted(rows: Vec<BookRow>, query: &BookQuery) -> Vec<BookRow> {
     keyed.into_iter().map(|(.., row)| row).collect()
 }
 
+fn reading_hash(detail: &BookDetail) -> String {
+    detail
+        .reading_epub()
+        .map(|f| f.content_hash.clone())
+        .unwrap_or_default()
+}
+
 /// One folder for each EPUB: a document of the old EPUB can still be open and write its images.
 fn images_dir(dir: &Path, detail: &BookDetail) -> PathBuf {
     let key = ryn_hash::sha256_hex(epub_hashes(detail).join(" ").as_bytes());
@@ -1490,6 +1558,21 @@ fn made_now(mut annotation: Annotation) -> Annotation {
     annotation.created = Some(ryn_api::Timestamp(now));
     annotation.modified = Some(ryn_api::Timestamp(now));
     annotation
+}
+
+pub fn highlight_change(
+    library: &LibraryId,
+    book: BookId,
+    new: &NewHighlight,
+    annotation: &Annotation,
+) -> Queued {
+    Queued::Highlight {
+        library: library.clone(),
+        book,
+        local_id: annotation.id.clone(),
+        highlight: new.clone(),
+        annotation: Box::new(annotation.clone()),
+    }
 }
 
 /// As `make_highlight` of `ryn-reading` makes it on the server.

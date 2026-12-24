@@ -311,7 +311,7 @@ impl LibraryWindow {
         self.watches._message_timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(MESSAGE_SHOWN_FOR).await;
             let _ = this.update(cx, |view, cx| {
-                if view.desk.message_seq == seq {
+                if view.desk.message_seq == seq && !view.state.notices.waits_for_busy() {
                     if view.desk.toast_hovered.get() || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
@@ -339,6 +339,16 @@ impl LibraryWindow {
     pub fn dismiss_message(&mut self, cx: &mut Context<Self>) {
         self.drop_message(cx);
         self.show_waiting_undo(cx);
+        self.show_hidden_message(cx);
+    }
+
+    /// Call it after each end of a busy line: the time of a message starts when it shows.
+    pub(crate) fn show_hidden_message(&mut self, cx: &mut Context<Self>) {
+        if self.state.notices.uncover() {
+            self.hide_message_later(self.desk.message_seq, cx);
+        } else if self.state.notices.show_covered() {
+            self.message_shown(cx);
+        }
     }
 
     pub(crate) fn drop_message(&mut self, cx: &mut Context<Self>) {
@@ -393,8 +403,15 @@ impl LibraryWindow {
 
     pub fn sent_to_device(&mut self, report: ryn_api::SendReport) {
         let copied = ryn_view::sync::send_offers_eject(&report);
+        let notices = &mut self.state.notices;
+        if notices.runs(ryn_text::text!("book-copying-to-device"))
+            || notices.runs(ryn_text::text!("book-syncing-from-device"))
+        {
+            notices.hold(ryn_view::state::Wait::Replaceable);
+        }
         self.state.apply_send_to_device(report);
         self.desk.focus_offer = self.state.offer_eject(copied);
+        self.desk.focus_when_offer_waited = None;
     }
 
     /// The focus moves after the frame that draws the button.
@@ -404,11 +421,25 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !std::mem::take(&mut self.desk.focus_offer) || !self.state.eject_offered() {
+        if !self.desk.focus_offer {
+            return;
+        }
+        let focused = window.focused(cx);
+        if self.state.toast().is_some_and(|toast| toast.busy) {
+            self.desk.focus_when_offer_waited.get_or_insert(focused);
+            return;
+        }
+        self.desk.focus_offer = false;
+        let waited_from = self.desk.focus_when_offer_waited.take();
+        if !self.state.eject_offered() {
             return;
         }
         self.desk.offer_back = None;
-        if sheet_open || self.desk.menu.is_some() || self.types_text(window, cx) {
+        if waited_from.is_some_and(|from| from != focused)
+            || sheet_open
+            || self.desk.menu.is_some()
+            || self.types_text(window, cx)
+        {
             return;
         }
         // The button "Send" of a book goes when the book is on the device.
@@ -825,9 +856,13 @@ impl LibraryWindow {
                             this.close_toast(window, cx)
                         }))
                 })
-                .on_click(
-                    cx.listener(|this, _: &ClickEvent, window, cx| this.close_toast(window, cx)),
-                ),
+                .when(!busy, |d| {
+                    d.on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.close_toast(window, cx)
+                        }),
+                    )
+                }),
         )
     }
 

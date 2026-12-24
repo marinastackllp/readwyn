@@ -132,9 +132,12 @@ fn the_flush_gives_the_change_that_the_server_refused() {
     s.core.remove_book(&s.library, gone).unwrap();
 
     let server: &dyn Backend = &*s.core;
-    let refused = offline.flush(server).unwrap();
+    offline.flush(server).unwrap();
 
-    assert_eq!(undated(refused), vec![status(&s.library, gone)]);
+    assert_eq!(
+        undated(offline.take_refused().unwrap()),
+        vec![status(&s.library, gone)]
+    );
     assert!(
         offline.queued().is_empty(),
         "the refused change left the queue: {:?}",
@@ -145,8 +148,9 @@ fn the_flush_gives_the_change_that_the_server_refused() {
         Some(ReadingStatus::Read),
         "the change after the refused one reached the server"
     );
+    offline.flush(server).unwrap();
     assert!(
-        offline.flush(server).unwrap().is_empty(),
+        offline.take_refused().unwrap().is_empty(),
         "a second flush gives the refused change again"
     );
 }
@@ -169,8 +173,9 @@ fn a_refused_change_of_a_flush_that_stopped_comes_with_the_next_flush() {
     assert_eq!(undated(offline.queued()), vec![status(&s.library, kept)]);
 
     let second = Stopper::new(s.core.clone(), None);
+    offline.flush(&second).unwrap();
     assert_eq!(
-        undated(offline.flush(&second).unwrap()),
+        undated(offline.take_refused().unwrap()),
         vec![status(&s.library, gone)],
         "the change that the server refused before the network error is lost"
     );
@@ -222,14 +227,15 @@ fn flush_around_a_damaged_file(
 
     assert!(stopped.is_err(), "the flush went on: {stopped:?}");
     assert_eq!(waiting(), queued, "a change left the queue");
-    assert!(offline.take_refused().is_empty());
+    assert!(offline.take_refused().unwrap().is_empty());
 
     match before {
         Some(before) => std::fs::write(file, before).unwrap(),
         None => std::fs::remove_file(file).unwrap(),
     }
     let again = core(&paths);
-    assert!(offline.flush(&*again).unwrap().is_empty());
+    offline.flush(&*again).unwrap();
+    assert!(offline.take_refused().unwrap().is_empty());
     assert!(offline.queued().is_empty());
     again
 }
@@ -305,6 +311,7 @@ struct Mac {
     paths: Paths,
     server: Arc<Server>,
     client: Client,
+    secrets: Arc<MemorySecrets>,
 }
 
 impl Mac {
@@ -330,22 +337,19 @@ impl Mac {
         )
         .unwrap();
         server.start().unwrap();
-        let client = Client::new(
-            core.clone(),
-            Host::InProcess(server.clone()),
-            Identity {
-                mac_id: core.device_id().to_owned(),
-                mac_name: name.to_owned(),
-            },
-            Arc::new(MemorySecrets::default()),
-            Arc::new(NoAgent),
-        );
+        let secrets = Arc::new(MemorySecrets::default());
+        let client = client_of(&server, &secrets);
         Mac {
             _dir: dir,
             paths,
             server,
             client,
+            secrets,
         }
+    }
+
+    fn start_another_process(&mut self) {
+        self.client = client_of(&self.server, &self.secrets);
     }
 
     fn address(&self) -> String {
@@ -358,6 +362,20 @@ impl Mac {
         let connection = self.client.pair_with_code(&code.code).unwrap();
         assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
     }
+}
+
+fn client_of(server: &Arc<Server>, secrets: &Arc<MemorySecrets>) -> Client {
+    let core = server.core();
+    Client::new(
+        core.clone(),
+        Host::InProcess(server.clone()),
+        Identity {
+            mac_id: core.device_id().to_owned(),
+            mac_name: "Mac".to_owned(),
+        },
+        secrets.clone(),
+        Arc::new(NoAgent),
+    )
 }
 
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
@@ -431,4 +449,48 @@ fn the_client_names_each_refused_book_once_with_its_title() {
         b.client.take_refused_books().unwrap().is_empty(),
         "a second call gives the refused book again"
     );
+}
+
+#[test]
+fn the_app_names_the_books_whose_changes_a_command_sent_and_the_other_mac_refused() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    ryn_fixtures::calibre::write_standard_library(&a.paths.home.join("Calibre Library"));
+    let library = a.client.import_calibre(None).unwrap().library.id;
+    let rows = a
+        .client
+        .list_books(&library, &BookQuery::default())
+        .unwrap();
+    let (gone, kept) = (rows[0].id, rows[1].id);
+    b.pair_with(&a, Level::Reading);
+    let title = b.client.book(&library, gone).unwrap().row.title;
+    let address = a.address();
+    a.server.release();
+    b.client
+        .set_status(&library, gone, Some(ReadingStatus::Read))
+        .unwrap();
+    let again = restart(&a, &address);
+    again.core().remove_book(&library, gone).unwrap();
+
+    b.start_another_process();
+    b.client
+        .set_status(&library, kept, Some(ReadingStatus::Read))
+        .unwrap();
+    assert_eq!(
+        b.client.pending_changes().unwrap(),
+        PendingChanges::default()
+    );
+
+    b.start_another_process();
+    b.client.check_connection().unwrap();
+    assert_eq!(
+        b.client.take_refused_books().unwrap(),
+        vec![RefusedBook {
+            library,
+            book: gone,
+            title: Some(title),
+        }]
+    );
+    b.start_another_process();
+    assert!(b.client.take_refused_books().unwrap().is_empty());
 }

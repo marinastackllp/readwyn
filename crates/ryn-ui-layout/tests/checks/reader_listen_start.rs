@@ -67,6 +67,8 @@ fn a_book_opened_to_read_after_a_listen_that_failed_does_not_listen() {
                 let ready = AudiobookState::Ready {
                     bytes: 290_000_000,
                     voice: "natural-heart".into(),
+                    book_voice: None,
+                    automatic: false,
                 };
                 v.state.apply_audiobook(&target, ready);
                 cx.notify();

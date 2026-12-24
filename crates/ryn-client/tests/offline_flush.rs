@@ -189,6 +189,7 @@ fn a_reading_that_did_not_open_again_opens_at_the_next_flush() {
     let ebook = OpenReading {
         comic: false,
         private: false,
+        chapter_lengths: Vec::new(),
     };
     offline.opened_on_server(&s.library, s.book, ebook);
     offline

@@ -185,10 +185,7 @@ server-too-many-requests = { $name } a trop de demandes d’association. Utilise
 server-request-waits = Une autre demande de ce Mac est en attente sur { $name }. Répondez-y d’abord sur l’autre appareil.
 server-request-not-open = La demande n’est plus ouverte. Faites une nouvelle demande.
 server-request-changed = La demande a changé.
-server-mac-not-paired = { $system ->
-    [mac] Le Mac n’est pas associé. Associez-le d’abord.
-   *[other] L’ordinateur n’est pas associé. Associez-le d’abord.
-}
+server-mac-not-paired = L’appareil n’est pas associé. Associez-le d’abord.
 server-has-access-already = Ce Mac a déjà { $access }.
 server-sync-not-previewed = Ce Mac n’a pas affiché l’aperçu de cette synchronisation. Ouvrez de nouveau la synchronisation.
 server-only-files-it-sends = Ce Mac ne peut utiliser que les fichiers qu’il envoie. Il ne peut pas utiliser un fichier qui se trouve sur { $name }.

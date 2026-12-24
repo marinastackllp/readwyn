@@ -38,4 +38,4 @@ Select a word or a phrase on the page. In the bar over the selection, click "Fin
 
 - Find looks only in the open book. Readwyn does not search the text of all the books of a library. [The search of the library](@/help/find-a-book-with-the-search.md) looks at titles, authors, and series.
 - A comic has no Find, because its pages are pictures.
-- If the book is in the library of another computer and that computer cannot be reached, Find finds nothing.
+- If the book is in the library of another computer and that computer cannot be reached, Find works only in a book that is [available offline](@/help/keep-books-to-read-when-the-other-computer-is-away.md).

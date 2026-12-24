@@ -598,6 +598,39 @@ fn return_on_dismiss_of_the_toast_of_a_send_closes_it_and_gives_the_focus_back()
 }
 
 #[test]
+fn eject_device_of_a_send_takes_the_focus_when_its_toast_shows() {
+    for user_moves in [false, true] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_fake(&mut cx, with_kobo(two()));
+        update(&view, vcx, |v, _, cx| v.load_device_contents(cx));
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        press(vcx, "tab");
+        let before = focused(vcx);
+        let busy = Some(ryn_text::text!("book-copying-to-device"));
+        update(&view, vcx, |v, _, _| v.state.begin_call(busy));
+        update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+        settle(vcx);
+        assert_eq!(focused(vcx), before, "no button shows yet");
+        if user_moves {
+            let toast = bounds(vcx, "toast");
+            vcx.simulate_click(toast.center(), gpui::Modifiers::none());
+            settle(vcx);
+            press(vcx, "tab");
+        }
+        let at = focused(vcx);
+
+        update(&view, vcx, |v, _, cx| {
+            v.state.end_call(busy);
+            cx.notify();
+        });
+        settle(vcx);
+        assert!(vcx.debug_bounds("toast-eject").is_some());
+        let eject = Some((Role::Button, "Eject device".to_owned()));
+        assert_eq!(focused(vcx), if user_moves { at } else { eject });
+    }
+}
+
+#[test]
 fn f1_in_the_reader_names_the_key_of_the_highlights() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_middlemarch(&mut cx);

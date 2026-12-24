@@ -32,6 +32,16 @@ fn collections_name_books_by_path_hash_or_asin() {
 }
 
 #[test]
+fn an_asin_names_each_file_that_has_it() {
+    let copies = ["documents/a/Dune.mobi", "documents/b/Dune.mobi"];
+    let books = copies.map(|path| (path.to_owned(), Some("u1".to_owned())));
+    let json = br##"{"Favourites@en-US":{"items":["#u1^EBOK"],"lastAccess":1}}"##;
+    let found = read(json, &books).unwrap();
+    let paths: Vec<&str> = found.iter().map(|m| m.content_id.as_str()).collect();
+    assert_eq!(paths, copies);
+}
+
+#[test]
 fn the_path_hash_is_the_sha1_of_the_full_path() {
     let item = path_item("documents/a.mobi");
     assert_eq!(item.len(), 41);

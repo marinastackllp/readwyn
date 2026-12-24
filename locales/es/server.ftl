@@ -185,10 +185,7 @@ server-too-many-requests = { $name } tiene demasiadas solicitudes de vinculació
 server-request-waits = Otra solicitud de esta Mac espera en { $name }. Primero respóndela allí.
 server-request-not-open = La solicitud ya no está abierta. Haz una nueva solicitud.
 server-request-changed = La solicitud cambió.
-server-mac-not-paired = { $system ->
-    [mac] La Mac no está vinculada. Vincúlala primero.
-   *[other] El equipo no está vinculado. Vincúlalo primero.
-}
+server-mac-not-paired = El dispositivo no está vinculado. Vincúlalo primero.
 server-has-access-already = Esta Mac ya tiene { $access }.
 server-sync-not-previewed = Esta Mac no hizo la vista previa de esta sincronización. Vuelve a abrir la sincronización.
 server-only-files-it-sends = Esta Mac solo puede usar los archivos que envía. No puede usar un archivo de { $name }.

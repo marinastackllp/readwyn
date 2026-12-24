@@ -1,6 +1,7 @@
 use ryn_api::{
-    ApiError, ConnectedMacs, Connection, Level, LibraryId, LinkState, ReadingStatus, ServerStatus,
-    ShowRequest, StatusFilter, Target, Timestamp,
+    AccessRequest, ApiError, ApiResult, ConnectedMacs, Connection, Level, LibraryId, LibraryInfo,
+    LinkState, PartialBackend, ReadingStatus, ServerStatus, ShowRequest, StatusFilter, Target,
+    Timestamp,
 };
 
 use super::*;
@@ -430,6 +431,7 @@ fn poll(version: Option<SeenVersion>) -> ServerPoll {
         status: None,
         macs: None,
         version,
+        gone: None,
         refused: Vec::new(),
         dictionaries: None,
     }
@@ -516,6 +518,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             status: Some(status.clone()),
             macs: None,
             version: None,
+            gone: None,
             refused: Vec::new(),
             dictionaries: None,
         },
@@ -546,6 +549,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
             status: Some(status),
             macs: None,
             version: None,
+            gone: None,
             refused: Vec::new(),
             dictionaries: None,
         },
@@ -602,4 +606,88 @@ fn an_ask_button_that_is_off_asks_nothing() {
     assert_eq!(asked(LinkState::Connected, None), Some(Level::Reading));
     assert_eq!(asked(LinkState::Connected, Some(Level::Reading)), None);
     assert_eq!(asked(LinkState::Unreachable, None), None);
+}
+
+struct AskedForAccess(ConnectedMacs);
+
+impl PartialBackend for AskedForAccess {
+    fn server_status(&self) -> ApiResult<ServerStatus> {
+        Ok(ServerStatus {
+            access_requests: 1,
+            ..ServerStatus::default()
+        })
+    }
+
+    fn connected_macs(&self) -> ApiResult<ConnectedMacs> {
+        Ok(self.0.clone())
+    }
+}
+
+#[test]
+fn the_card_of_an_access_request_shows_at_each_check_until_an_answer() {
+    let asked = ConnectedMacs {
+        access_requests: vec![AccessRequest {
+            id: "tablet".into(),
+            name: "Tablet".into(),
+            current: Level::Guest,
+            level: Level::Reading,
+            at: Timestamp(5),
+        }],
+        ..ConnectedMacs::default()
+    };
+    let backend = AskedForAccess(asked.clone());
+    let mut state = ViewState::default();
+    for tick in 1..=3 {
+        let found = actions::poll_server(&backend, state.poll_request(tick, 2));
+        let follow_up = state.apply_poll(found, false, Timestamp(0));
+        assert_eq!(state.server.macs, asked, "check {tick}");
+        assert_eq!(follow_up.redraw, tick == 1, "check {tick}");
+    }
+}
+
+struct Deletes {
+    libraries: Vec<&'static str>,
+    fault: ApiError,
+}
+
+impl PartialBackend for Deletes {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(self.libraries.iter().copied().map(library_named).collect())
+    }
+
+    fn version(&self, _library: Option<&LibraryId>) -> ApiResult<u64> {
+        Err(self.fault.clone())
+    }
+}
+
+fn library_named(id: &str) -> LibraryInfo {
+    LibraryInfo {
+        id: LibraryId(id.into()),
+        name: id.to_owned(),
+        data_folder: Default::default(),
+    }
+}
+
+fn check_of_kids(backend: &Deletes, open: bool) -> VersionStep {
+    let mut state = ViewState::default();
+    let kids = Some(LibraryId("kids".into()));
+    state.library.current = kids.clone();
+    state.server.seen_version = Some((kids, 1));
+    let found = actions::poll_server(backend, state.poll_request(1, 2));
+    state.apply_poll(found, open, Timestamp(0)).version
+}
+
+#[test]
+fn a_check_loads_the_libraries_again_if_another_device_deleted_the_shown_one() {
+    let mut backend = Deletes {
+        libraries: vec!["main"],
+        fault: ApiError::not_found("no library kids"),
+    };
+    assert_eq!(check_of_kids(&backend, true), VersionStep::Ignore);
+    assert_eq!(
+        check_of_kids(&backend, false),
+        VersionStep::Reload { load_detail: None }
+    );
+    backend.libraries.push("kids");
+    assert_eq!(check_of_kids(&backend, false), VersionStep::Ignore);
 }

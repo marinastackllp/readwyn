@@ -10,7 +10,6 @@ use ryn_api::{
     DeviceInfo, ErrorKind,
 };
 use ryn_mtp::{Connected, Maker, MtpError, State};
-use ryn_text::text;
 
 use crate::DeviceSync;
 use crate::ereader::{self, Ereader};
@@ -237,11 +236,7 @@ impl DeviceSync<'_> {
         }
         let _turn = self.mtp_write_turn(mount);
         self.mtp_refresh(mount)?;
-        let device = self.ereader_at(mount)?;
-        let not_there = || ApiError::not_found(text!("core-device-book-not-there"));
-        let key = device.key_checked()?.ok_or_else(not_there)?;
-        let path = path_of(&key)?.ok_or_else(not_there)?;
-        let journal = self.removal_journal(&device)?;
+        let (device, path, journal) = self.recorded_book(mount, path_of)?;
         let removed = device
             .remove_book(&path, journal.as_deref())
             .and_then(|_| self.mtp_write_back(mount));

@@ -20,6 +20,7 @@ struct Mac {
     _dir: tempfile::TempDir,
     paths: Paths,
     server: Arc<Server>,
+    server_clock: Arc<StepClock>,
     client: Client,
     secrets: Arc<MemorySecrets>,
     name: String,
@@ -87,13 +88,9 @@ impl Mac {
         let http = Arc::new(ryn_http::FakeHttp::new());
         let core = core(&paths, &http);
         let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
-        let server = Server::with_lock(
-            core.clone(),
-            StepClock::at(1_800_000_000_000, 1000),
-            lock,
-            name.to_owned(),
-        )
-        .unwrap();
+        let server_clock = StepClock::at(1_800_000_000_000, 1000);
+        let server =
+            Server::with_lock(core.clone(), server_clock.clone(), lock, name.to_owned()).unwrap();
         server.start().unwrap();
         let secrets = Arc::new(MemorySecrets::default());
         let client = Client::new(
@@ -110,6 +107,7 @@ impl Mac {
             _dir: dir,
             paths,
             server,
+            server_clock,
             client,
             secrets,
             name: name.to_owned(),
@@ -381,6 +379,7 @@ fn a_headless_server_tells_the_app_where_its_code_is() {
         connection.message.as_deref(),
         Some("home-nas has no pairing code. Run ryn-server code there first.")
     );
+    assert_code_of_a_headless_server(&connection);
     let code = a.client.new_pairing_code(Level::Reading).unwrap();
     let wrong = if code.code == "000000" {
         "111111"
@@ -393,6 +392,47 @@ fn a_headless_server_tells_the_app_where_its_code_is() {
         connection.message.as_deref(),
         Some("The code is not right. Run ryn-server code on home-nas again.")
     );
+    assert_code_of_a_headless_server(&connection);
+}
+
+fn assert_code_of_a_headless_server(connection: &Connection) {
+    assert!(connection.must_pair(), "{connection:?}");
+    assert_eq!(connection.pair_title(), "Type the code that home-nas gives");
+    assert_eq!(
+        connection.pair_hint(),
+        ("On home-nas, run".to_owned(), Some("ryn-server code"))
+    );
+}
+
+#[test]
+fn a_headless_server_that_removed_this_mac_tells_the_app_where_its_code_is() {
+    let a = Mac::new("home-nas");
+    let b = Mac::new("Mac B");
+    a.server.set_headless();
+    b.pair_with(&a, Level::Reading);
+    let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+    a.client.remove_mac(&id).unwrap();
+
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Removed, "{connection:?}");
+    assert_code_of_a_headless_server(&connection);
+    let connection = b.client.connect_to(&a.address()).unwrap();
+    assert_eq!(connection.state, LinkState::Removed, "{connection:?}");
+    assert_code_of_a_headless_server(&connection);
+}
+
+#[test]
+fn a_forgotten_headless_server_tells_the_app_where_its_code_is() {
+    let a = Mac::new("home-nas");
+    let mut b = Mac::new("Mac B");
+    a.server.set_headless();
+    b.pair_with(&a, Level::Reading);
+    pin_another_key(&mut b, &a);
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
+
+    let connection = b.client.forget_server(a.server.id()).unwrap();
+    assert_code_of_a_headless_server(&connection);
 }
 
 #[test]
@@ -672,6 +712,129 @@ fn a_page_of_a_comic_marked_while_the_other_mac_is_away_waits_in_the_queue() {
     b.client.check_connection().unwrap();
     assert_eq!(b.client.pending_changes().unwrap().bookmarks, 0);
     assert_eq!(again.core().book(&library, book).unwrap().bookmarks, [made]);
+}
+
+#[test]
+fn a_mark_in_an_open_book_waits_in_the_queue_when_the_other_mac_goes_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let new = NewHighlight {
+        chapter: 0,
+        start: 0,
+        end: 5,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    let mut address = a.address();
+    a.server.release();
+    for highlight_first in [false, true] {
+        let running = restart(&a, &address);
+        address = running.tcp_address().unwrap().to_string();
+        b.client.check_connection().unwrap();
+        let before = running.core().book(&library, book).unwrap();
+        let reader = b.client.open_reader(&library, book).unwrap();
+        b.client.reader_chapter(&library, book, 0).unwrap();
+        running.release();
+
+        let place = ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset: 1,
+        };
+        let bookmark = || b.client.add_bookmark(&library, book, &place).unwrap();
+        let highlight = || b.client.create_highlight(&library, book, &new).unwrap();
+        let (bookmark, highlight) = if highlight_first {
+            let highlight = highlight();
+            (bookmark(), highlight)
+        } else {
+            (bookmark(), highlight())
+        };
+        let pending = b.client.pending_changes().unwrap();
+        assert_eq!((pending.bookmarks, pending.highlights), (1, 1));
+
+        let again = restart(&a, &address);
+        b.client.check_connection().unwrap();
+        assert_eq!(
+            b.client.pending_changes().unwrap(),
+            PendingChanges::default()
+        );
+        let after = again.core().book(&library, book).unwrap();
+        assert_eq!(after.bookmarks.len(), before.bookmarks.len() + 1);
+        assert!(after.bookmarks.iter().any(|b| b.id == bookmark.id));
+        assert_eq!(after.annotations.len(), before.annotations.len() + 1);
+        assert!(after.annotations.iter().any(|a| a.id == highlight.id));
+        b.client.close_reader(&library, book).unwrap();
+        again.release();
+    }
+}
+
+#[test]
+fn a_mark_in_an_open_book_is_stored_once_after_the_answer_of_the_other_mac_was_lost() {
+    for highlight in [false, true] {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        let (library, book) = a.library_with_books();
+        let relay = Relay::before(&a);
+        let code = a.client.new_pairing_code(Level::Reading).unwrap();
+        b.client.connect_to(&relay.address).unwrap();
+        b.client.pair_with_code(&code.code).unwrap();
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        // The keep of the copy ends with this call. After it, the next call finds a free
+        // connection, and only its answer is lost.
+        let (asked, asks) = std::sync::mpsc::channel();
+        a.server.watch_calls(move |call| {
+            if matches!(call, ryn_protocol::wire::Call::OpenPosition { .. }) {
+                let _ = asked.send(());
+            }
+        });
+        let reader = b.client.open_reader(&library, book).unwrap();
+        asks.recv_timeout(std::time::Duration::from_secs(60))
+            .unwrap();
+        b.client.reader_chapter(&library, book, 0).unwrap();
+        let marks = || {
+            let detail = a.client.book(&library, book).unwrap();
+            let highlights = detail.annotations.into_iter().map(|a| a.id);
+            let bookmarks = detail.bookmarks.into_iter().map(|b| b.id);
+            highlights.chain(bookmarks).collect::<Vec<String>>()
+        };
+        let before = marks();
+
+        relay.lose_answers();
+        let made = if highlight {
+            let new = NewHighlight {
+                chapter: 0,
+                start: 0,
+                end: 5,
+                color: HighlightColor::Yellow,
+                note: None,
+            };
+            let made = b.client.create_highlight(&library, book, &new).unwrap();
+            assert!(made.page.is_some(), "{made:?}");
+            made.id
+        } else {
+            let place = ReadingPosition {
+                chapter: reader.chapters[0].clone(),
+                offset: 1,
+            };
+            b.client.add_bookmark(&library, book, &place).unwrap().id
+        };
+        assert!(marks().contains(&made), "Mac A stored the mark");
+
+        relay.open();
+        b.client.check_connection().unwrap();
+        assert_eq!(
+            b.client.pending_changes().unwrap(),
+            PendingChanges::default()
+        );
+        let after = marks();
+        assert_eq!(after.len(), before.len() + 1, "{before:?} {after:?}");
+    }
 }
 
 #[test]
@@ -998,6 +1161,66 @@ fn a_request_still_waits_after_a_check_without_an_answer() {
 }
 
 #[test]
+fn a_second_ask_keeps_the_request_that_waits() {
+    for at_once in [false, true] {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        b.client.connect_to(&a.address()).unwrap();
+        if at_once {
+            std::thread::scope(|scope| {
+                for _ in 0..2 {
+                    scope.spawn(|| b.client.ask_to_pair().unwrap());
+                }
+            });
+        } else {
+            b.client.ask_to_pair().unwrap();
+            b.client.ask_to_pair().unwrap();
+        }
+        let waiting = b.client.connection().unwrap();
+        assert_eq!(waiting.state, LinkState::Waiting, "{waiting:?}");
+        let requests = a.client.connected_macs().unwrap().requests;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(waiting.pairing_number.as_ref(), Some(&requests[0].number));
+        allow_the_request(&a);
+        let connection = b.client.check_connection().unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+}
+
+#[test]
+fn a_request_that_the_other_mac_no_longer_holds_does_not_wait() {
+    for (removed_before, state) in [(false, LinkState::NeedsPairing), (true, LinkState::Removed)] {
+        let a = Mac::new("Mac A");
+        let mut b = Mac::new("Mac B");
+        if removed_before {
+            b.pair_with(&a, Level::Reading);
+            let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+            a.client.remove_mac(&id).unwrap();
+        }
+        b.client.connect_to(&a.address()).unwrap();
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        a.server_clock.advance(24 * 60 * 60);
+
+        let connection = b.client.check_connection().unwrap();
+
+        assert_eq!(connection.state, state, "{connection:?}");
+        assert_eq!(connection.name, "Mac A");
+        assert_eq!(connection.pairing_number, None);
+        assert_eq!(b.client.connection().unwrap(), connection);
+        b.reopen_app();
+        assert_ne!(b.client.connection().unwrap().state, LinkState::Waiting);
+
+        b.client.connect_to(&a.address()).unwrap();
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        allow_the_request(&a);
+        let connection = b.client.check_connection().unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+}
+
+#[test]
 fn a_new_connect_uses_the_request_that_the_owner_allowed() {
     for removed_before in [false, true] {
         let a = Mac::new("Mac A");
@@ -1233,15 +1456,42 @@ fn a_server_with_another_key_is_refused_before_this_mac_sends_anything() {
 }
 
 fn pin_another_key(mac: &mut Mac, server: &Mac) -> serde_json::Value {
-    let name = format!("server-key:{}", server.server.id());
+    let before = pin_another_key_in(mac, &format!("server-key:{}", server.server.id()));
+    mac.reopen_app();
+    before
+}
+
+fn pin_another_key_in(mac: &Mac, name: &str) -> serde_json::Value {
     let mut item: serde_json::Value =
-        serde_json::from_str(&mac.secrets.get(&name).unwrap().unwrap()).unwrap();
+        serde_json::from_str(&mac.secrets.get(name).unwrap().unwrap()).unwrap();
     let before = item["server"]["key"].clone();
     item["server"]["key"] =
         serde_json::to_value(ryn_protocol::keys::HybridKey::generate().public()).unwrap();
-    mac.secrets.set(&name, &item.to_string()).unwrap();
-    mac.reopen_app();
+    mac.secrets.set(name, &item.to_string()).unwrap();
     before
+}
+
+#[test]
+fn forget_also_drops_the_key_of_an_old_request_to_pair() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    b.client.ask_to_pair().unwrap();
+    b.client.use_this_mac().unwrap();
+    b.client.connect_to(&a.address()).unwrap();
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    pin_another_key_in(&b, &format!("pending-key:{}", a.address()));
+    pin_another_key(&mut b, &a);
+    let connection = b.client.check_connection().unwrap();
+    assert_eq!(connection.state, LinkState::Denied, "{connection:?}");
+
+    let connection = b.client.forget_server(a.server.id()).unwrap();
+    assert_eq!(connection.state, LinkState::NeedsPairing, "{connection:?}");
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let connection = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
 }
 
 #[test]
@@ -1356,6 +1606,44 @@ fn a_removed_mac_cannot_connect_until_it_pairs_again() {
 }
 
 #[test]
+fn an_empty_file_in_the_cache_of_the_other_mac_downloads_again() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let row = || {
+        let rows = b
+            .client
+            .list_books(&library, &BookQuery::default())
+            .unwrap();
+        rows.into_iter().find(|row| row.id == book).unwrap()
+    };
+    let empty = |file: &Path| std::fs::write(file, b"").unwrap();
+    let is_whole = |file: Option<PathBuf>| std::fs::metadata(file.unwrap()).unwrap().len() > 0;
+
+    let file = b.client.book_file(&library, book).unwrap();
+    let whole = std::fs::read(&file).unwrap();
+    empty(&file);
+    assert_eq!(b.client.book_file(&library, book).unwrap(), file);
+    assert!(std::fs::read(&file).unwrap() == whole);
+
+    empty(&row().thumb_path.unwrap());
+    assert!(is_whole(row().thumb_path));
+
+    empty(
+        &b.client
+            .book(&library, book)
+            .unwrap()
+            .row
+            .cover_path
+            .unwrap(),
+    );
+    assert!(is_whole(
+        b.client.book(&library, book).unwrap().row.cover_path
+    ));
+}
+
+#[test]
 fn a_mac_that_needs_pairing_shows_its_own_libraries_and_no_error() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
@@ -1409,6 +1697,30 @@ fn an_app_that_mac_a_forgot_while_it_was_closed_must_pair_again() {
     assert!(!connection.shows_another_mac());
     assert_eq!(b.client.libraries().unwrap().len(), 1);
     b.pair_with(&a, Level::Reading);
+}
+
+#[test]
+fn a_paired_mac_whose_name_no_longer_resolves_shows_as_unreachable() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Reading);
+    let file = b.paths.app_support.join("connection.json");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replace(&a.address(), "readwyn-test.invalid:7313"),
+    )
+    .unwrap();
+    b.reopen_app();
+    b.client
+        .list_books(&LibraryId("x".into()), &BookQuery::default())
+        .unwrap_err();
+    let connection = b.client.connection().unwrap();
+    assert_eq!(connection.state, LinkState::Unreachable, "{connection:?}");
+    assert_eq!(
+        connection.message,
+        Some(ryn_text::text!("client-cant-reach", name = "Mac A"))
+    );
 }
 
 #[test]
@@ -1484,6 +1796,45 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
     );
     let progress = again.core().book(&library, book).unwrap().row.percent_read;
     assert!(progress.is_some_and(|p| p > 0.0), "{progress:?}");
+}
+
+#[test]
+fn find_in_a_kept_copy_gives_the_same_matches_as_the_other_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Kept").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour", "Ann Author");
+    spec.chapters = vec![
+        vec!["The harbour was quiet.".into()],
+        vec!["No ship came to the harbour.".into()],
+    ];
+    let file = a.paths.home.join("Harbour.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    a.client.open_reader(&library, book).unwrap();
+    let there = a.client.search_book(&library, book, "harbour").unwrap();
+    assert_eq!(there.matches.len(), 2);
+    let contexts = a
+        .client
+        .match_contexts(&library, book, &there.matches)
+        .unwrap();
+    a.server.release();
+
+    b.client.open_reader(&library, book).unwrap();
+    let here = b.client.search_book(&library, book, "harbour").unwrap();
+    assert_eq!(here, there);
+    assert_eq!(
+        b.client
+            .match_contexts(&library, book, &here.matches)
+            .unwrap(),
+        contexts
+    );
+    let none = b.client.search_book(&library, book, "lighthouse").unwrap();
+    assert!(none.matches.is_empty());
 }
 
 #[test]
@@ -1659,6 +2010,108 @@ fn an_admin_mac_counts_renames_compacts_and_imports_on_the_other_mac() {
             .iter()
             .any(|l| l.name == "From Mac B")
     );
+}
+
+const OVER_THE_LIMIT_OF_THE_WIRE: u64 = (4 << 30) + 1;
+
+fn lengthen(file: &Path, length: u64) {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+        .unwrap();
+    file.set_len(length).unwrap();
+}
+
+#[test]
+fn an_import_on_the_other_mac_sends_only_the_files_of_the_calibre_library() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    lengthen(
+        &root.join("full-text-search.db"),
+        OVER_THE_LIMIT_OF_THE_WIRE,
+    );
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let job = b.client.start_import(None, &into, &[]).unwrap();
+    let done = finished(&b.client, job.id);
+
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    let own = b.client.local().import_calibre(None).unwrap().library.id;
+    let books = |mac: &dyn ryn_api::Backend, library: &LibraryId| {
+        let mut books: Vec<_> = mac
+            .list_books(library, &BookQuery::default())
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.title, row.formats, row.cover_path.is_some()))
+            .collect();
+        books.sort_by(|a, b| a.0.cmp(&b.0));
+        books
+    };
+    assert_eq!(
+        books(&a.client, &job.library),
+        books(&**b.client.local(), &own)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    let closed = root.join("lost+found");
+    std::fs::create_dir(&closed).unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&closed).is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who opens each folder");
+        return;
+    }
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let started = b.client.start_import(None, &into, &[]);
+
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let done = finished(&b.client, started.unwrap().id);
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    assert_eq!(a.client.library_stats(&done.library).unwrap().books, 8);
+}
+
+#[test]
+fn a_book_over_the_limit_of_the_wire_is_refused_by_its_name() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    let dune = root.join("Frank Herbert/Dune (1)/Dune - Frank Herbert.epub");
+    lengthen(&dune, OVER_THE_LIMIT_OF_THE_WIRE);
+    let library = b.client.libraries().unwrap()[0].id.clone();
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let error = b.client.start_import(None, &into, &[]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Invalid, "{error:?}");
+    assert!(
+        error.message.contains("Dune - Frank Herbert.epub"),
+        "{error:?}"
+    );
+
+    let report = b
+        .client
+        .add_books(&library, std::slice::from_ref(&dune))
+        .unwrap();
+    assert_eq!(report.failed, [(dune, error.message)]);
+
+    let job = b.client.start_import(None, &into, &[BookId(1)]).unwrap();
+    let done = finished(&b.client, job.id);
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    assert_eq!(a.client.library_stats(&job.library).unwrap().books, 7);
 }
 
 #[test]
@@ -2296,15 +2749,18 @@ fn restart(a: &Mac, address: &str) -> Arc<Server> {
     again
 }
 
-fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
+fn offline_server(b: &Mac) -> PathBuf {
     let offline = b.paths.app_support.join("Offline");
-    let server = std::fs::read_dir(&offline)
+    std::fs::read_dir(&offline)
         .unwrap()
         .flatten()
         .find(|e| e.path().is_dir())
         .expect("a folder of the other Mac")
-        .path();
-    server
+        .path()
+}
+
+fn kept_dir(b: &Mac, library: &LibraryId, book: BookId) -> PathBuf {
+    offline_server(b)
         .join(&library.0)
         .join("books")
         .join(book.0.to_string())
@@ -2599,16 +3055,61 @@ fn the_notebook_and_the_filters_choose_their_books_while_the_other_mac_is_away()
     assert_eq!(listed(&b, &library, &queries[0]), online[0]);
 }
 
+#[test]
+fn a_rating_names_the_fault_that_holds_the_queue_and_not_the_network() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    let archive = a.client.create_library("Archive").unwrap().id;
+    let file = epub(&a.paths.home, "Old");
+    let old = a.client.add_books(&archive, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    let address = a.address();
+    let folder = data_folder(&a, &archive);
+    a.server.release();
+    b.client
+        .set_status(&archive, old, Some(ReadingStatus::Read))
+        .unwrap();
+    a.server.core().close_all();
+    let away = folder.with_extension("away");
+    std::fs::rename(&folder, &away).unwrap();
+    let again = restart(&a, &address);
+
+    let error = b
+        .client
+        .set_rating(&library, book, Some(4))
+        .expect_err("a change of the missing library waits");
+    assert_eq!(error.message, ryn_api::fault::Fault::FolderGone.message());
+    assert_eq!(error.kind, ErrorKind::Io);
+    assert_eq!(b.client.pending_changes().unwrap().books, 1);
+
+    std::fs::rename(&away, &folder).unwrap();
+    b.client.set_rating(&library, book, Some(4)).unwrap();
+    let status = |library, book| again.core().book(library, book).unwrap().row.status;
+    assert_eq!(status(&archive, old), Some(ReadingStatus::Read));
+}
+
+#[test]
+fn a_rating_after_a_change_of_a_newer_version_asks_for_the_update() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client.libraries().unwrap();
+    std::fs::write(offline_server(&b).join("queue.jsonl"), "{\"future\":1}\n").unwrap();
+
+    let error = b.client.set_rating(&library, book, Some(4)).unwrap_err();
+    assert_eq!(error.message, ryn_text::text!("client-queue-newer"));
+    assert_ne!(error.kind, ErrorKind::Network);
+}
+
 fn data_folder(mac: &Mac, library: &LibraryId) -> PathBuf {
     let libraries = mac.server.core().libraries().unwrap();
     let found = libraries.into_iter().find(|l| l.id == *library);
     found.unwrap().data_folder
 }
 
-#[test]
-fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
-    let a = Mac::new("Mac A");
-    let b = Mac::new("Mac B");
+fn german_book_of_a(a: &Mac, b: &Mac) -> (LibraryId, BookId) {
     let library = a.client.create_library("German").unwrap().id;
     let mut spec = ryn_fixtures::books::BookSpec::new("Das Buch", "Ann Author");
     spec.language = "de".into();
@@ -2616,13 +3117,45 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
     let file = a.paths.home.join("Das Buch.epub");
     std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
     let book = a.client.add_books(&library, &[file]).unwrap().added[0];
-    b.pair_with(&a, Level::Reading);
+    b.pair_with(a, Level::Reading);
     for pack in ["natural-de", "natural"] {
         let folder = b.paths.voices_folder().join(pack);
         std::fs::create_dir_all(&folder).unwrap();
         let stamp = ryn_tts::catalog::pack(pack).unwrap().stamp();
         std::fs::write(folder.join("ready"), stamp).unwrap();
     }
+    (library, book)
+}
+
+#[test]
+fn an_audiobook_names_the_voice_of_the_language_of_its_book_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
+    b.client.book(&library, book).unwrap();
+    let audio = b
+        .paths
+        .audiobooks_folder()
+        .join(&library.0)
+        .join(book.0.to_string());
+    std::fs::create_dir_all(&audio).unwrap();
+    let manifest = r#"{"voice":"natural-anna-de","revision":"1"}"#;
+    std::fs::write(audio.join("audiobook.json"), manifest).unwrap();
+    let voice = || match b.client.audiobook(&library, book).unwrap() {
+        AudiobookState::Ready { book_voice, .. } => book_voice.map(|voice| voice.id),
+        other => panic!("{other:?}"),
+    };
+    let connected = voice();
+    a.server.release();
+    assert_eq!(voice(), connected);
+    assert_eq!(connected.as_deref(), Some("natural-anna-de"));
+}
+
+#[test]
+fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
     let state = || b.client.audiobook(&library, book).unwrap();
     let AudiobookState::None {
         voice: Some(voice), ..
@@ -2702,6 +3235,80 @@ fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
         panic!("no voice for the book");
     };
     assert_eq!(spoken, [voice.id]);
+}
+
+#[test]
+fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy() {
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 2400])
+        }
+    }
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Here").unwrap().id;
+    let file = epub(&a.paths.home, "One Chapter");
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let folder = b.paths.voices_folder().join("natural");
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = ryn_tts::catalog::pack("natural").unwrap().stamp();
+    std::fs::write(folder.join("ready"), stamp).unwrap();
+    b.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(|_, _| Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)),
+    );
+    let address = a.address();
+    a.server.release();
+
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let request = ryn_api::ListenRequest {
+        source: ryn_api::ListenSource::Book {
+            library: library.clone(),
+            book,
+        },
+        from: ReadingPosition {
+            chapter: reader.chapters.last().unwrap().clone(),
+            offset: 0,
+        },
+        chapters: reader.chapters,
+        word: false,
+        language: Some("eng".into()),
+    };
+    let started = b.client.listen(&request).unwrap();
+    assert!(
+        matches!(started, ryn_api::ListenStart::Started(_)),
+        "{started:?}"
+    );
+    let start = std::time::Instant::now();
+    let status = loop {
+        let status = b.client.listen_state().unwrap().status;
+        let runs = matches!(
+            status,
+            ryn_api::ListenStatus::Preparing | ryn_api::ListenStatus::Playing
+        );
+        if !runs || start.elapsed().as_secs() >= 60 {
+            break status;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert_eq!(status, ryn_api::ListenStatus::Ended);
+
+    let _again = restart(&a, &address);
+    b.client.create_audiobook(&library, book).unwrap();
+    let start = std::time::Instant::now();
+    loop {
+        match b.client.audiobook(&library, book).unwrap() {
+            AudiobookState::Ready { .. } => break,
+            AudiobookState::Failed { message, .. } => panic!("{message}"),
+            state => assert!(start.elapsed().as_secs() < 60, "{state:?}"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
 }
 
 #[test]
@@ -2911,14 +3518,7 @@ fn a_sync_goes_after_the_changes_that_wait() {
 }
 
 fn queued_kinds(b: &Mac) -> Vec<String> {
-    let offline = b.paths.app_support.join("Offline");
-    let server = std::fs::read_dir(&offline)
-        .unwrap()
-        .flatten()
-        .find(|e| e.path().is_dir())
-        .unwrap()
-        .path();
-    std::fs::read_to_string(server.join("queue.jsonl"))
+    std::fs::read_to_string(offline_server(b).join("queue.jsonl"))
         .unwrap_or_default()
         .lines()
         .map(|line| {
