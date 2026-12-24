@@ -1027,3 +1027,51 @@ fn the_focus_of_a_screen_reader_scrolls_its_button_into_the_window() {
         "{far:?} then {shown:?}"
     );
 }
+
+#[test]
+fn each_licence_of_a_voice_and_of_a_dictionary_opens_its_page() {
+    const CC_BY: &str = "https://creativecommons.org/licenses/by/4.0/";
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Reading);
+    vcx.simulate_resize(size(px(880.), px(2600.)));
+    let voice = |name: &str, url: &str| VoiceCredit {
+        voices: vec![name.into()],
+        source: format!("the recordings of {name}"),
+        licence: "CC BY 4.0".into(),
+        licence_url: url.into(),
+    };
+    let words = |name: &str| {
+        let mut ready = dictionary(name, DictionaryState::Ready);
+        ready.attribution = Some(Attribution {
+            text: format!("Definitions from {name}."),
+            licence: "CC BY 4.0".into(),
+            licence_url: CC_BY.into(),
+            source_url: "https://example.org".into(),
+            notice: None,
+        });
+        ready
+    };
+    view.update(vcx, |v, cx| {
+        v.state.speak.credits = vec![
+            voice("Alba", "https://example.org/alba"),
+            voice("Siwis", "https://example.org/siwis"),
+        ];
+        v.state.dictionaries = vec![words("One"), words("Two")];
+        cx.notify();
+    });
+    settle(vcx);
+    let mut opened = Vec::new();
+    for link in [
+        "voice-licence-0",
+        "voice-licence-1",
+        "dictionary-licence-0",
+        "dictionary-licence-1",
+    ] {
+        vcx.update(|_, cx| cx.open_url("nothing"));
+        click_on(vcx, link);
+        opened.push(vcx.opened_url().unwrap());
+    }
+    let alba = "https://example.org/alba";
+    let siwis = "https://example.org/siwis";
+    assert_eq!(opened, [alba, siwis, CC_BY, CC_BY]);
+}

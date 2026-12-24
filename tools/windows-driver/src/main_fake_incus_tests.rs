@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, devices, send, testvm, win_vm};
+use crate::{Incus, capture, devices, job, linux, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -57,6 +57,24 @@ fn driver(folder: &Path, vm: &str, test: &str) -> Child {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap()
+}
+
+fn passes(folder: &Path, test: &str) {
+    let out = driver(folder, VMS[0], test).wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+fn within<T: Send + 'static>(
+    limit: Duration,
+    call: impl FnOnce(&Incus) -> T + Send + 'static,
+) -> Option<T> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(call(&Incus::new().unwrap())));
+    receive.recv_timeout(limit).ok()
 }
 
 const VMS: [&str; 2] = ["readwyn-win-1", "readwyn-win-2"];
@@ -356,5 +374,143 @@ fn the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs() {
             "readwyn-win-1-kobo",
             "readwyn-win-2-kobo"
         ])
+    );
+}
+
+#[test]
+fn the_wait_for_an_agent_that_never_answers_ends_with_an_error() {
+    if folder_of_the_child().is_some() {
+        let waited = within(Duration::from_secs(30), |incus| {
+            incus.wait_agent(&win_vm(), Duration::from_secs(1))
+        });
+        assert!(matches!(waited, Some(Err(_))), "{waited:?}");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(dir.path(), "exec sleep 90");
+    passes(
+        dir.path(),
+        "the_wait_for_an_agent_that_never_answers_ends_with_an_error",
+    );
+}
+
+#[test]
+fn a_dropped_push_into_the_container_goes_again_after_a_moment() {
+    if let Some(folder) = folder_of_the_child() {
+        let file = folder.join("sync.tar");
+        std::fs::write(&file, "tree").unwrap();
+        let pushed = within(Duration::from_secs(60), move |incus| {
+            incus.push(&file, "work", "/work/sync.tar")
+        });
+        assert_eq!(pushed, Some(Ok(())));
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"[ "$1 $2" = "file push" ] || exit 127
+[ -e dropped ] || { : > dropped; exit 1; }"#,
+    );
+    passes(
+        dir.path(),
+        "a_dropped_push_into_the_container_goes_again_after_a_moment",
+    );
+}
+
+#[test]
+fn an_error_text_that_is_not_utf_8_ends_neither_the_command_nor_its_errors() {
+    if folder_of_the_child().is_some() {
+        let incus = Incus::new().unwrap();
+        let exec = |command: &str| incus.exec(&win_vm(), None, &[], &[command]);
+        assert_eq!(exec("succeeds"), Ok(0));
+        let dropped = exec("drops");
+        assert!(
+            dropped
+                .as_ref()
+                .is_err_and(|e| e.contains("Lost connection")),
+            "{dropped:?}"
+        );
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"printf '\202 is missing\n' >&2
+if [ "$4" = drops ]; then
+    echo "Error: Lost connection" >&2
+    exit 1
+fi
+lines=0
+while [ $lines -lt 4000 ]; do
+    echo "a later line of the errors" >&2
+    lines=$((lines + 1))
+done"#,
+    );
+    passes(
+        dir.path(),
+        "an_error_text_that_is_not_utf_8_ends_neither_the_command_nor_its_errors",
+    );
+}
+
+#[test]
+fn a_job_that_a_restart_of_the_vm_ended_starts_again() {
+    if let Some(folder) = folder_of_the_child() {
+        let status = within(Duration::from_secs(60), |incus| {
+            job::run_resumable(incus, &win_vm(), "test", "exit 0")
+        });
+        assert_eq!(status, Some(Ok(0)));
+        let starts = std::fs::read_to_string(folder.join("starts")).unwrap();
+        assert_eq!(starts.lines().count(), 2);
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"case "$1 $2 $4" in
+"file push "*) cp "$4" pushed ;;
+"file pull "*.done)
+    if [ "$(grep -c start starts)" = 1 ]; then
+        echo "Error: file does not exist" >&2
+        exit 1
+    fi
+    echo 0 > "$5" ;;
+"file pull "*) echo "the output" > "$5" ;;
+"exec fake:$vm powershell")
+    case "$*" in
+    *" -File "*) if grep -q "^Start-ScheduledTask" pushed; then echo start >> starts; fi ;;
+    *Get-ScheduledTask*) echo Ready ;;
+    esac ;;
+esac"#,
+    );
+    passes(
+        dir.path(),
+        "a_job_that_a_restart_of_the_vm_ended_starts_again",
+    );
+}
+
+#[test]
+fn a_job_that_a_restart_of_the_container_ended_gives_an_error() {
+    if folder_of_the_child().is_some() {
+        let ended = within(Duration::from_secs(60), |incus| {
+            linux::run_job(incus, "work", "cargo build")
+        });
+        assert!(
+            matches!(&ended, Some(Err(e)) if e.contains("status")),
+            "{ended:?}"
+        );
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"case "$1 $2 $4" in
+"file pull "*.done) echo "Error: file does not exist" >&2; exit 1 ;;
+"file pull "*) echo "the output" > "$5" ;;
+"exec fake:work"*) case "$*" in *pgrep*) echo gone ;; esac ;;
+esac"#,
+    );
+    passes(
+        dir.path(),
+        "a_job_that_a_restart_of_the_container_ended_gives_an_error",
     );
 }

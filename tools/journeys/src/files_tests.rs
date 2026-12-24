@@ -22,6 +22,7 @@ fn sample() -> (tempfile::TempDir, PathBuf) {
         "libraries": [{"id": "1", "name": "My library", "data_folder": library}]
     });
     std::fs::write(app.join("libraries.json"), libraries.to_string()).unwrap();
+    std::fs::write(library.join("library.json"), r#"{"id": "1", "format": 1}"#).unwrap();
     std::fs::write(
         library.join("log").join("000001.jsonl"),
         format!("{}{}", line(1, "A"), line(2, "B")),
@@ -96,6 +97,53 @@ fn a_blob_whose_content_changed_is_a_fault() {
     let report = check(&app_of(&library)).unwrap();
     assert_eq!(report.faults.len(), 1, "{:?}", report.faults);
     assert!(report.faults[0].contains("hash"), "{:?}", report.faults);
+}
+
+#[test]
+fn a_library_whose_folder_is_gone_is_a_fault() {
+    let (_home, library) = sample();
+    std::fs::remove_dir_all(&library).unwrap();
+    let report = check(&app_of(&library)).unwrap();
+    assert_eq!(report.faults.len(), 1, "{:?}", report.faults);
+    let folder = library.display().to_string();
+    assert!(report.faults[0].contains(&folder), "{:?}", report.faults);
+}
+
+#[test]
+fn a_library_whose_folder_is_half_removed_is_a_fault() {
+    let (_home, library) = sample();
+    std::fs::remove_file(library.join("library.json")).unwrap();
+    std::fs::remove_dir_all(library.join("log")).unwrap();
+    let report = check(&app_of(&library)).unwrap();
+    assert_eq!(report.faults.len(), 1, "{:?}", report.faults);
+    assert!(
+        report.faults[0].contains("library.json"),
+        "{:?}",
+        report.faults
+    );
+}
+
+#[test]
+fn a_folder_of_a_library_that_cannot_be_read_is_a_fault() {
+    for name in ["log", "blobs"] {
+        let (_home, library) = sample();
+        let folder = library.join(name);
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::fs::write(&folder, "a file").unwrap();
+        let report = check(&app_of(&library)).unwrap();
+        assert_eq!(report.faults.len(), 1, "{name}: {:?}", report.faults);
+        let folder = folder.display().to_string();
+        assert!(report.faults[0].contains(&folder), "{:?}", report.faults);
+    }
+}
+
+#[test]
+fn a_new_library_without_log_and_blobs_has_no_fault() {
+    let (_home, library) = sample();
+    std::fs::remove_dir_all(library.join("log")).unwrap();
+    std::fs::remove_dir_all(library.join("blobs")).unwrap();
+    let report = check(&app_of(&library)).unwrap();
+    assert_eq!(report.faults, Vec::<String>::new());
 }
 
 #[test]

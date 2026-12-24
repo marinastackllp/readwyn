@@ -44,6 +44,16 @@ pub fn check(app: &Path) -> Result<FilesReport> {
 }
 
 pub fn check_library(folder: &Path, report: &mut FilesReport) {
+    if let Err(e) = std::fs::read_dir(folder) {
+        report
+            .faults
+            .push(format!("the library folder {}: {e}", folder.display()));
+        return;
+    }
+    let identity = folder.join("library.json");
+    if let Err(e) = std::fs::metadata(&identity) {
+        report.faults.push(format!("{}: {e}", identity.display()));
+    }
     for path in entries(&folder.join("log"), "jsonl", report) {
         match read_segment(&path) {
             Ok(segment) => {
@@ -403,8 +413,13 @@ mod events {
 }
 
 fn entries(folder: &Path, extension: &str, report: &mut FilesReport) -> Vec<PathBuf> {
-    let Ok(list) = std::fs::read_dir(folder) else {
-        return Vec::new();
+    let list = match std::fs::read_dir(folder) {
+        Ok(list) => list,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => {
+            report.faults.push(format!("{}: {e}", folder.display()));
+            return Vec::new();
+        }
     };
     let mut paths: Vec<PathBuf> = Vec::new();
     for entry in list {

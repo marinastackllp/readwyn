@@ -1,6 +1,7 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use crate::incus::{Incus, Result};
+use crate::incus::{ANSWER_LIMIT, Incus, Result};
+use crate::job::{LOOK_PAUSE, Silence, at_two_looks, on_silence};
 use crate::{instance_scratch, prepare_sync};
 
 pub const TREE: &str = "/work/readwyn";
@@ -222,6 +223,12 @@ pub fn job_body(command: &str, log: &str, done: &str) -> String {
     format!("( {command}\n) > {log} 2>&1; echo $? > {done}")
 }
 
+/// The command line of each shell of the job holds the path of its `.done` file. The brackets keep
+/// this script from finding itself.
+pub fn job_lives_script(id: &str) -> String {
+    format!("pgrep -f '/{id}[.]done' > /dev/null; case $? in 0) echo lives ;; 1) echo gone ;; esac")
+}
+
 pub(crate) fn run_job(incus: &Incus, vm: &str, command: &str) -> Result<i32> {
     run_job_output(incus, vm, command).map(|(status, _)| status)
 }
@@ -236,16 +243,38 @@ pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(
     let dir = instance_scratch(vm)?;
     let done = dir.join(format!("{id}.done"));
     let _ = std::fs::remove_file(&done);
-    let start = std::time::Instant::now();
+    let start = Instant::now();
+    let mut heard = Instant::now();
+    let mut gone = false;
     let status = loop {
-        std::thread::sleep(Duration::from_secs(15));
-        if incus
-            .pull(vm, &format!("{JOBS}/{id}.done"), &done)
-            .unwrap_or(false)
-        {
+        std::thread::sleep(LOOK_PAUSE);
+        let pulled = incus.pull(vm, &format!("{JOBS}/{id}.done"), &done);
+        if pulled == Ok(true) {
             break std::fs::read_to_string(&done)
                 .ok()
                 .and_then(|t| crate::job::parse_status(&t));
+        }
+        let mut question = incus.command(&[
+            "exec",
+            &incus.name(vm),
+            "--",
+            "bash",
+            "-c",
+            &job_lives_script(&id),
+        ]);
+        let answer = ryn_incus::output_within(&mut question, ANSWER_LIMIT);
+        let now_gone =
+            pulled == Ok(false) && answer.as_ref().is_some_and(|a| a.starts_with(b"gone"));
+        if at_two_looks(&mut gone, now_gone) {
+            break None;
+        }
+        if answer.is_some() && pulled.is_ok() {
+            heard = Instant::now();
+        } else if on_silence(heard.elapsed(), 0, false) == Silence::GiveUp {
+            return Err(format!(
+                "{vm} gave no answer about the job {id} for {} s",
+                heard.elapsed().as_secs()
+            ));
         }
         if start.elapsed() > Duration::from_secs(12 * 3600) {
             return Err(format!("the job {id} of {vm} did not end in 12 hours"));

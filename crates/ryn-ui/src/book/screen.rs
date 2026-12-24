@@ -901,6 +901,10 @@ impl LibraryWindow {
     }
 
     pub fn open_book_menu_over_library(&mut self, book: BookId, cx: &mut Context<Self>) {
+        if self.state.book_away(book) {
+            self.book_not_available(book, cx);
+            return;
+        }
         let place = match self.state.library.layout {
             Layout::List => InPlace::List,
             Layout::Grid => InPlace::Grid,

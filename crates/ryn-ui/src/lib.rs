@@ -146,9 +146,17 @@ fn quit_may_go_on(cx: &mut App) -> bool {
 pub(crate) fn restart(cx: &mut App) {
     cx.defer(|cx| {
         if may_go_on(LibraryWindow::restart_may_go_on, cx) {
-            cx.restart();
+            start_again(cx);
         }
     });
+}
+
+pub(crate) fn start_again(cx: &mut App) {
+    #[cfg(target_os = "linux")]
+    if let Ok(program) = std::env::current_exe() {
+        cx.set_restart_path(ryn_api::child::executable(&program));
+    }
+    cx.restart();
 }
 
 pub(crate) fn switch_may_go_on(cx: &mut App) -> bool {
@@ -301,3 +309,7 @@ fn test_panic(cx: &mut App) {
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "lib_restart_of_a_replaced_app_tests.rs"]
+mod restart_of_a_replaced_app_tests;

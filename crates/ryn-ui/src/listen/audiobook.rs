@@ -312,8 +312,7 @@ impl LibraryWindow {
                                         .label(text!("listen-audiobook-listen"))
                                         .build(t)
                                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                            this.session.listen_after_open = true;
-                                            this.open_reader_as(false, cx);
+                                            this.open_reader_to_listen(cx);
                                         })),
                                 ),
                         )
@@ -737,6 +736,12 @@ impl LibraryWindow {
             self.call(None, cx, listen::stop_sample, |_, (), _| {});
         }
         cx.notify();
+    }
+
+    pub(crate) fn stop_sample_of_closed_sheet(&mut self, cx: &mut Context<Self>) {
+        if self.state.book.audiobook_voice.is_none() {
+            self.stop_audiobook_sample(cx);
+        }
     }
 
     fn close_audiobook_voice(&mut self, window: &mut Window, cx: &mut Context<Self>) {

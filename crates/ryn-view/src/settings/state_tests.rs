@@ -850,3 +850,22 @@ fn escape_closes_the_sheet_of_a_developer_key_after_the_items_over_it() {
     );
     assert_eq!(state.escape_target(true, &apps), SettingsEscape::Menu);
 }
+
+#[test]
+fn a_connection_that_another_window_finished_does_not_come_back_after_a_disconnect() {
+    let service = |connected| ryn_api::ServiceInfo {
+        id: "goodreads".into(),
+        name: "Goodreads".into(),
+        connected,
+        last_synced: None,
+        developer_key: ryn_api::DeveloperKeyState::Configured,
+    };
+    let mut state = SettingsState::default();
+    state.apply_begin_connect("goodreads".into());
+    state.apply_services(vec![service(false)]);
+    assert_eq!(state.connecting.as_deref(), Some("goodreads"));
+    state.apply_services(vec![service(true)]);
+    state.apply_services(vec![service(false)]);
+    let step = service_step(&state.services[0], state.connecting.as_deref());
+    assert_eq!(step, ServiceStep::NotConnected);
+}

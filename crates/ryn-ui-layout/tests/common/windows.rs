@@ -204,6 +204,7 @@ pub fn open_settings(
         ryn_ui::theme::apply(Appearance::default(), cx);
     });
     let backend = Arc::new(backend);
+    cx.update(|cx| ryn_ui::shared::set_backend(backend.clone(), cx));
     let (view, vcx) =
         cx.add_window_view(move |window, cx| SettingsWindow::new(backend, tab, window, cx));
     vcx.simulate_resize(size(px(780.), px(1000.)));

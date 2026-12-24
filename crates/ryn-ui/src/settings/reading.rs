@@ -894,7 +894,8 @@ impl SettingsWindow {
 fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Option<Div> {
     let credits: Vec<Div> = actions::dictionary_credits(dictionaries)
         .into_iter()
-        .map(|credit| {
+        .enumerate()
+        .map(|(index, credit)| {
             div()
                 .flex()
                 .flex_col()
@@ -909,7 +910,10 @@ fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Op
                                 .gap(px(12.))
                                 .children(credit.licence.map(|(licence, url)| {
                                     ui::sm(t)
-                                        .id(SharedString::from(format!("licence-{url}")))
+                                        .id(("dictionary-licence", index))
+                                        .debug_selector(move || {
+                                            format!("dictionary-licence-{index}")
+                                        })
                                         .font_weight(FontWeight(500.))
                                         .text_color(c(t.colors.accent_ink))
                                         .cursor_pointer()
@@ -918,10 +922,7 @@ fn dictionary_credits(t: &Theme, dictionaries: &[ryn_api::DictionaryInfo]) -> Op
                                 }))
                                 .children(credit.notice.map(|(name, path)| {
                                     ui::sm(t)
-                                        .id(SharedString::from(format!(
-                                            "notice-{}",
-                                            path.display()
-                                        )))
+                                        .id(("dictionary-notice", index))
                                         .font_weight(FontWeight(500.))
                                         .text_color(c(t.colors.accent_ink))
                                         .cursor_pointer()

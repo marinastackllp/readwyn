@@ -1919,3 +1919,171 @@ fn the_key_of_read_privately_names_a_book_that_is_not_available_offline() {
         );
     });
 }
+
+fn as_guest(mut books: Fake) -> Fake {
+    books.connection = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        level: Some(Level::Guest),
+        ..Connection::this_mac("Sid's iMac")
+    };
+    books
+}
+
+#[test]
+fn the_menu_key_of_a_guest_opens_no_more_actions() {
+    for layout in [Layout::Grid, Layout::List] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
+        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+        assert!(tab_to(vcx, "Middlemarch", 60), "{layout:?}: Tab reaches it");
+        press(vcx, "shift-f10");
+        settle(vcx);
+        let items = item_labels(vcx);
+        assert!(items.is_empty(), "{layout:?}: {items:?}");
+        assert_eq!(menu_of(&view, vcx), None, "{layout:?}");
+    }
+}
+
+#[test]
+fn the_menu_key_of_a_guest_leaves_no_unseen_menu_on_the_page_or_the_search() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    vcx.simulate_input("Middle");
+    settle(vcx);
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), None, "the search");
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
+    tab_into_middlemarch(vcx);
+    view.read_with(vcx, |v, _| assert_eq!(v.state.screen, Screen::Book));
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), None, "the page");
+}
+
+fn unreachable(mut books: Fake) -> Fake {
+    books.connection = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state: LinkState::Unreachable,
+        level: Some(Level::Admin),
+        ..Connection::this_mac("Sid's iMac")
+    };
+    books
+}
+
+#[test]
+fn the_menu_key_names_a_book_that_is_not_available_offline() {
+    for screen in [Screen::Library, Screen::Stats] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, unreachable(two_readable_books()));
+        update(&view, vcx, |v, _, cx| v.go(screen, cx));
+        settle(vcx);
+        assert!(
+            move_to(vcx, "tab", 80, |role, n| role == Role::Button
+                && n.starts_with("Middlemarch")),
+            "{screen:?}: Tab reaches Middlemarch: {:?}",
+            focused(vcx)
+        );
+        press(vcx, "shift-f10");
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.desk.menu, None, "{screen:?}");
+            assert_eq!(
+                v.state.notices.message.as_deref(),
+                Some("Middlemarch is not available offline. It opens when its library is back."),
+                "{screen:?}"
+            );
+        });
+    }
+}
+
+#[test]
+fn a_book_menu_without_its_details_closes() {
+    for (key, removed) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut cx = TestAppContext::single();
+        let books = two_readable_books();
+        let (fails, details) = (books.book_fails.clone(), books.details.clone());
+        let (view, vcx) = open_with(&mut cx, books);
+        if removed {
+            details.lock().unwrap().clear();
+        } else {
+            *fails.lock().unwrap() = true;
+        }
+        if key {
+            assert!(tab_to(vcx, "Middlemarch", 60), "Tab reaches the book");
+            press(vcx, "shift-f10");
+        } else {
+            let at = tile(vcx, 2).center();
+            right_click(vcx, at);
+        }
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(
+                v.state.notices.message.as_deref(),
+                (!removed).then_some("The other computer is offline."),
+                "key {key}, removed {removed}"
+            );
+            assert_eq!(v.desk.menu, None, "key {key}, removed {removed}");
+        });
+    }
+}
+
+fn edited_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<BookId> {
+    settle(vcx);
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        v.edit_open().then_some(v.state.book.selected).flatten()
+    })
+}
+
+#[test]
+fn the_key_of_edit_details_edits_the_one_selected_book() {
+    for right in [false, true] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(8)));
+        let at = tile(vcx, 2).center();
+        if right {
+            assert!(tab_to(vcx, "Book 1", 60), "Tab reaches the books");
+            right_click(vcx, at);
+            press(vcx, "escape");
+            settle(vcx);
+            assert!(tab_to(vcx, "Book 2", 60), "the books: {:?}", focused(vcx));
+        } else {
+            vcx.simulate_click(at, Modifiers::secondary_key());
+            settle(vcx);
+        }
+        press(vcx, "right");
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.desk.cursor_shown, Some(BookId(3)), "right click {right}");
+            assert!(v.selection().contains(BookId(2)), "right click {right}");
+        });
+        press(vcx, &shortcut("cmd-e"));
+        assert_eq!(
+            edited_book(&view, vcx),
+            Some(BookId(2)),
+            "right click {right}"
+        );
+    }
+}
+
+#[test]
+fn the_key_of_edit_details_edits_the_book_of_the_open_menu() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(8)));
+    let at = tile(vcx, 2).center();
+    vcx.simulate_click(at, Modifiers::secondary_key());
+    settle(vcx);
+    press(vcx, "right");
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), Some(Menu::More));
+    press(vcx, &shortcut("cmd-e"));
+    assert_eq!(edited_book(&view, vcx), Some(BookId(3)));
+}

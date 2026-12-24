@@ -2,6 +2,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub use ryn_incus::Result;
+use ryn_incus::{ANSWER_LIMIT, output_within};
 
 pub struct Incus(ryn_incus::Incus);
 
@@ -120,10 +121,15 @@ impl Incus {
         self.wait_agent(instance, limit)
     }
 
+    pub fn answers(&self, instance: &str, script: &str, limit: Duration) -> bool {
+        let mut question = self.bash(instance, None, script);
+        output_within(&mut question, ANSWER_LIMIT.min(limit)).is_some()
+    }
+
     pub fn wait_agent(&self, instance: &str, limit: Duration) -> Result<()> {
         let start = Instant::now();
-        while !self.sh_test(instance, None, "true") {
-            if start.elapsed() > limit {
+        while !self.answers(instance, "true", limit) {
+            if start.elapsed() >= limit {
                 return Err(format!(
                     "the agent of {instance} did not answer in {} s",
                     limit.as_secs()

@@ -96,7 +96,6 @@ pub struct LibraryDesk {
     pub(crate) opened_pending: Option<(ryn_api::LibraryId, u64)>,
     pub(crate) opened_said: Option<(u64, ryn_api::LibraryId, String)>,
     pub hovered_book: Option<ryn_api::BookId>,
-    pub focused_book: Option<ryn_api::BookId>,
     pub(crate) table: Option<crate::library::grid::TableColumns>,
     pub(crate) books_folder: Option<std::path::PathBuf>,
     pub(crate) images_folder: Option<std::path::PathBuf>,
@@ -257,7 +256,6 @@ pub(crate) struct WindowLists {
 
 pub(crate) struct WindowSession {
     pub(crate) after_open: Option<String>,
-    pub(crate) listen_after_open: bool,
     pub(crate) started: ryn_api::Timestamp,
     pub(crate) run_entered: bool,
     pub(crate) run_wait: Option<String>,

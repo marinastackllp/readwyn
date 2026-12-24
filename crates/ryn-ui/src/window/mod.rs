@@ -333,7 +333,6 @@ impl LibraryWindow {
             },
             session: WindowSession {
                 after_open: None,
-                listen_after_open: false,
                 started: ryn_api::Timestamp::now(),
                 run_entered: false,
                 run_wait: None,
@@ -509,13 +508,14 @@ impl LibraryWindow {
 
     pub(crate) fn nav(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {
         change(&mut self.state);
+        self.stop_sample_of_closed_sheet(cx);
         if !self.state.screen.keeps_library_3d() && self.library3d.is_some() {
             self.leave_library_3d(cx);
         }
         self.desk.menu = None;
-        // A tile or a row that leaves the screen gets no event when the pointer or the focus goes.
+        // An element that leaves the screen gets no event when the pointer goes.
         self.desk.hovered_book = None;
-        self.desk.focused_book = None;
+        self.book.rating_hover = None;
     }
 
     pub fn toggle_menu(&mut self, menu: Menu, cx: &mut Context<Self>) {

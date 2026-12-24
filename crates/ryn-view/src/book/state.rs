@@ -197,6 +197,15 @@ impl BookState {
         self.confirm_device_removal = Some(file);
     }
 
+    pub(crate) fn close_alerts(&mut self) {
+        self.confirm_remove = false;
+        self.confirm_device_removal = None;
+        self.confirm_send_again = None;
+        self.send_progress = None;
+        self.confirm_audiobook_removal = false;
+        self.audiobook_voice = None;
+    }
+
     pub fn cancel_device_removal(&mut self) {
         self.confirm_device_removal = None;
     }
@@ -579,11 +588,18 @@ impl ViewState {
         }
         self.book.selected = None;
         self.book.detail = None;
+        self.book.close_alerts();
         self.screen == Screen::Book
     }
 
     pub fn shows_highlights_tab(&self) -> bool {
         self.screen == Screen::Book && self.book.book_tab == BookTab::Highlights
+    }
+
+    pub fn failed_load_left_no_detail(&mut self, asked: &DetailRequest) -> bool {
+        self.book.detail_answered(asked)
+            && self.shows_book(&asked.target)
+            && self.held_menu_detail(asked.target.book).is_none()
     }
 
     pub fn apply_book_detail(
@@ -724,6 +740,9 @@ impl ViewState {
     }
 
     pub fn hold_book_menu(&mut self, book: BookId) {
+        if !self.book.is_selected(book) {
+            self.book.close_alerts();
+        }
         self.book.selected = Some(book);
         if self.book.detail.as_ref().is_some_and(|d| d.row.id != book) {
             self.book.detail = None;

@@ -753,6 +753,7 @@ fn a_journey_on_saved_homes_runs_once_for_each_home_and_passes_with_an_empty_lis
     ];
     let mut options = run_options(&words("linux")).unwrap();
     options.homes = Some(root.path().to_owned());
+    std::fs::create_dir(root.path().join("linux")).unwrap();
     let (runs, empty) = expand(journeys.clone(), &options).unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].0.id, "gate");
@@ -790,6 +791,58 @@ fn a_journey_on_saved_homes_runs_once_for_each_home_and_passes_with_an_empty_lis
         ["--save-home", "/tmp/r/home"]
     );
     assert!(run_options(&words("macos --homes /tmp/h")).is_err());
+}
+
+#[test]
+fn a_named_list_of_homes_that_is_not_there_is_an_error() {
+    let root = tempfile::tempdir().unwrap();
+    let on_home = Journey::parse(
+        r#"{"id": "old-data", "about": "A test.", "home": {"values": []}, "steps": [{"name": "start", "start": {}}]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.path().join("homes/linux/0.9.0")).unwrap();
+    let mut options = run_options(&words("linux")).unwrap();
+    for wrong in ["hoems", "homes/linux"] {
+        let named = root.path().join(wrong);
+        options.homes = Some(named.clone());
+        let journeys = vec![(on_home.clone(), PathBuf::from("old-data.json"))];
+        let error = expand(journeys, &options).unwrap_err();
+        assert!(error.contains(&named.display().to_string()), "{error}");
+    }
+}
+
+#[test]
+fn a_run_whose_record_did_not_come_whole_keeps_no_home_and_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().join("share/readwyn");
+    std::fs::create_dir_all(&app).unwrap();
+    let saved = crate::home::Saved {
+        build: "0.9.0".into(),
+        system: "linux".into(),
+        date: "2026-12-19".into(),
+        values: std::collections::BTreeMap::new(),
+        facts: std::collections::BTreeMap::new(),
+    };
+    let local = root.path().join("record");
+    crate::home::save(&app, &saved, &local.join("home")).unwrap();
+    let list = root.path().join("list");
+    let mut options = run_options(&words("linux")).unwrap();
+    options.save_home = Some(list.clone());
+    let broken = || Err("incus file pull: connection lost".to_owned());
+    let line = || "PASS home-seed in 9.0 s".to_owned();
+    let (verdict, shown) = after_pull(&options, Verdict::Pass, &local, line(), broken());
+    assert_eq!(verdict, Verdict::Fail, "{shown}");
+    assert!(shown.contains("connection lost"), "{shown}");
+    assert!(shown.contains("the saved home was not kept"), "{shown}");
+    assert!(!list.exists());
+
+    let (verdict, shown) = after_pull(&options, Verdict::Pass, &local, line(), Ok(Vec::new()));
+    assert_eq!(verdict, Verdict::Pass, "{shown}");
+    assert!(list.join("linux/0.9.0").is_dir());
+
+    options.save_home = None;
+    let (verdict, shown) = after_pull(&options, Verdict::Pass, &local, line(), broken());
+    assert_eq!(verdict, Verdict::Pass, "{shown}");
 }
 
 #[cfg(unix)]

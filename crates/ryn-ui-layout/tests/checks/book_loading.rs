@@ -12,6 +12,7 @@ use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_ui::ui::SKELETON_DELAY;
+use ryn_view::state::Screen;
 
 fn middlemarch() -> Fake {
     Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))])
@@ -213,4 +214,54 @@ fn a_new_book_waits_its_own_threshold() {
     assert!(!skeleton_shows(vcx), "Persuasion waits its own threshold");
     wait(vcx, Duration::from_millis(1));
     assert!(skeleton_shows(vcx), "the skeleton of Persuasion");
+}
+
+#[test]
+fn a_book_that_does_not_load_goes_back_to_the_list_with_the_reason() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch();
+    let fails = fake.book_fails.clone();
+    let (view, vcx) = window(&mut cx, fake);
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    wait(vcx, SKELETON_DELAY);
+    assert!(!skeleton_shows(vcx), "nothing loads");
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Library);
+        assert!(v.state.notices.is_error);
+        assert_eq!(
+            v.state.notices.message.as_deref(),
+            Some("The other computer is offline.")
+        );
+    });
+    let tile = focused(vcx);
+    assert!(
+        tile.as_ref()
+            .is_some_and(|(_, name)| name.starts_with("Middlemarch")),
+        "{tile:?}"
+    );
+
+    *fails.lock().unwrap() = false;
+    select_held(&view, vcx, BookId(1));
+    assert!(!skeleton_shows(vcx), "the next load waits its threshold");
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Book);
+    assert!(first_action(vcx).is_some(), "the page shows");
+}
+
+#[test]
+fn a_page_that_does_not_load_again_keeps_its_book() {
+    let mut cx = TestAppContext::single();
+    let fake = middlemarch();
+    let fails = fake.book_fails.clone();
+    let (view, vcx) = window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    *fails.lock().unwrap() = true;
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    wait(vcx, SKELETON_DELAY);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Book);
+        assert!(v.state.notices.is_error);
+    });
+    assert!(first_action(vcx).is_some(), "the page shows");
 }

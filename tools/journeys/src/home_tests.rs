@@ -2,7 +2,7 @@ use serde_json::json;
 
 use super::*;
 
-fn saved_home(root: &Path, build: &str) -> (PathBuf, Saved) {
+fn recorded_home(root: &Path, build: &str) -> (PathBuf, Saved) {
     let app = root.join("source/share/readwyn");
     std::fs::create_dir_all(app.join("Libraries/My library")).unwrap();
     std::fs::write(app.join("Libraries/My library/books.json"), "[1]").unwrap();
@@ -23,6 +23,11 @@ fn saved_home(root: &Path, build: &str) -> (PathBuf, Saved) {
     };
     let run = root.join("record/home");
     save(&app, &saved, &run).unwrap();
+    (run, saved)
+}
+
+fn saved_home(root: &Path, build: &str) -> (PathBuf, Saved) {
+    let (run, saved) = recorded_home(root, build);
     let to = keep(&run, &root.join("list")).unwrap();
     (to, saved)
 }
@@ -60,6 +65,39 @@ fn one_saved_home_is_listed_and_loads_into_an_empty_app_folder() {
     assert_eq!(missing(&loaded, &["page".into()]), Some("page"));
     let again = keep(&root.path().join("record/home"), &root.path().join("list"));
     assert!(again.unwrap_err().contains("stays as it is"));
+}
+
+#[test]
+fn a_home_that_was_not_copied_whole_can_be_kept_again() {
+    let root = tempfile::tempdir().unwrap();
+    let (run, _) = recorded_home(root.path(), "0.9.0");
+    let list = root.path().join("list");
+    let system = std::env::consts::OS;
+    let aside = root.path().join("aside");
+    std::fs::rename(run.join(ARCHIVE), &aside).unwrap();
+    assert!(keep(&run, &list).unwrap_err().contains(ARCHIVE));
+    assert_eq!(listed(&list, system).unwrap(), []);
+
+    std::fs::rename(&aside, run.join(ARCHIVE)).unwrap();
+    let to = keep(&run, &list).unwrap();
+    assert_eq!(to, list.join(system).join("0.9.0"));
+    load(&to, &root.path().join("vm/share/readwyn"), system).unwrap();
+    let left = std::fs::read_dir(&list).unwrap().count();
+    assert_eq!(left, 1, "only the folder of the system");
+}
+
+#[test]
+fn a_cut_archive_is_not_kept() {
+    let root = tempfile::tempdir().unwrap();
+    let (run, _) = recorded_home(root.path(), "0.9.0");
+    let list = root.path().join("list");
+    let archive = run.join(ARCHIVE);
+    let mut bytes = std::fs::read(&archive).unwrap();
+    bytes.truncate(bytes.len() / 2);
+    std::fs::write(&archive, &bytes).unwrap();
+    let refused = keep(&run, &list).unwrap_err();
+    assert!(refused.contains(ARCHIVE), "{refused}");
+    assert_eq!(listed(&list, std::env::consts::OS).unwrap(), []);
 }
 
 #[test]
