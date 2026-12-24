@@ -4,7 +4,8 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
@@ -76,20 +77,62 @@ impl Turn {
                 Err(RecvTimeoutError::Disconnected) => {
                     drop(input);
                     let status = child.wait().map_err(|e| e.to_string())?;
-                    if crate::lease::closed_after(status.code(), &program, POOL) {
-                        return Err(format!(
-                            "{}: no landing now; do not retry (dc-lease status {POOL})",
-                            crate::lease::owner_closed(POOL)
-                        ));
-                    }
-                    return Err(format!(
-                        "dc-lease run {POOL} ended before the turn came ({status})"
-                    ));
+                    return Err(closed(status, &program).unwrap_or_else(|| {
+                        format!("dc-lease run {POOL} ended before the turn came ({status})")
+                    }));
                 }
             }
         }
         Ok(Turn::Lease { child, input })
     }
+
+    /// `dc-lease` ends its command if the owner closes the pool or frees the slot.
+    pub fn held(&mut self) -> Result<(), String> {
+        let Turn::Lease { child, .. } = self else {
+            return Ok(());
+        };
+        match child.try_wait() {
+            Ok(None) => Ok(()),
+            Ok(Some(status)) => Err(closed(status, &crate::dc_lease_program())
+                .unwrap_or_else(|| format!("the lease of the turn ended ({status}): no landing"))),
+            Err(e) => Err(format!("the lease of the turn: {e}")),
+        }
+    }
+
+    pub fn during<T>(&mut self, stop: &AtomicBool, work: impl FnOnce() -> T) -> Result<T, String> {
+        let done = std::thread::scope(|scope| {
+            let (working, end) = channel::<()>();
+            let turn = &mut *self;
+            scope.spawn(move || {
+                while end.recv_timeout(signals::POLL) == Err(RecvTimeoutError::Timeout) {
+                    if !turn.runs() {
+                        stop.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+            });
+            let done = work();
+            drop(working);
+            done
+        });
+        self.held().map(|()| done)
+    }
+
+    fn runs(&mut self) -> bool {
+        match self {
+            Turn::File(_) => true,
+            Turn::Lease { child, .. } => matches!(child.try_wait(), Ok(None)),
+        }
+    }
+}
+
+fn closed(status: ExitStatus, program: &str) -> Option<String> {
+    crate::lease::closed_after(status.code(), program, POOL).then(|| {
+        format!(
+            "{}: no landing now; do not retry (dc-lease status {POOL})",
+            crate::lease::owner_closed(POOL)
+        )
+    })
 }
 
 impl Drop for Turn {

@@ -2539,3 +2539,91 @@ fn a_signal_after_the_checks_stops_the_landing_before_its_push() {
     assert!(r.text.contains("stopped by a signal"), "{r:?}");
     assert_eq!(f.main(), before);
 }
+
+fn turn_that_ends(f: &Fixture, code: i32, status: &str) -> (PathBuf, PathBuf) {
+    let end = f.root().join("end");
+    let program = f.root().join("dc-lease");
+    executable(
+        &program,
+        &format!(
+            "#!/bin/sh\n[ \"$1\" = status ] && {{ echo '{status}'; exit 0; }}\n\
+             [ \"$1\" = run ] || exit 0\n\
+             echo 'ryn-land: turn'\n\
+             while [ ! -e '{end}' ]; do sleep 0.1; done\n\
+             touch '{end}ed'\nexit {code}\n",
+            end = end.display()
+        ),
+    );
+    (program, end)
+}
+
+const CLOSED_TURN: &str = "  closed since 2026-12-19 08:00:00 UTC (1 min) by user@machine: a test";
+
+#[test]
+fn a_turn_that_ends_during_the_checks_stops_them_and_the_landing() {
+    for (code, status, why) in [
+        (
+            69,
+            CLOSED_TURN,
+            "the owner closed the pool readwyn-land: no landing now; do not retry",
+        ),
+        (1, "", "the lease of the turn ended"),
+    ] {
+        let f = Fixture::new();
+        commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+        let before = f.main();
+        let (program, end) = turn_that_ends(&f, code, status);
+        let check = format!("touch '{}'; sleep 30", end.display());
+        for (args, variable) in [
+            (&[][..], "RYN_LAND_GATE"),
+            (&["check", "--macos"], "RYN_LAND_MACOS"),
+        ] {
+            let _ = std::fs::remove_file(&end);
+            let mut command = f.land(&f.work(), args, &[env(variable, check.clone())]);
+            command
+                .env_remove("RYN_LAND_TURN_FILE")
+                .env("RYN_LAND_DC_LEASE", &program);
+            let start = Instant::now();
+            let out = command.output().unwrap();
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(out.status.code(), Some(1), "{text}");
+            assert!(text.contains(why), "{text}");
+            assert!(
+                start.elapsed() < Duration::from_secs(25),
+                "the check ran on: {text}"
+            );
+        }
+        assert_eq!(f.main(), before);
+    }
+}
+
+#[test]
+fn a_turn_that_ends_after_the_checks_stops_the_landing_before_its_push() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let before = f.main();
+    let (program, end) = turn_that_ends(&f, 69, CLOSED_TURN);
+    let path = at_commit_tree(
+        &f,
+        &format!(
+            "touch '{end}'; until [ -e '{end}ed' ]; do sleep 0.1; done; sleep 1",
+            end = end.display()
+        ),
+    );
+    let mut command = f.land(&f.work(), &[], &[env("PATH", path)]);
+    command
+        .env_remove("RYN_LAND_TURN_FILE")
+        .env("RYN_LAND_DC_LEASE", &program);
+    let out = command.output().unwrap();
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("the owner closed the pool readwyn-land"),
+        "{text}"
+    );
+    assert_eq!(f.main(), before);
+}
