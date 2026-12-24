@@ -792,6 +792,40 @@ fn a_journey_on_saved_homes_runs_once_for_each_home_and_passes_with_an_empty_lis
     assert!(run_options(&words("macos --homes /tmp/h")).is_err());
 }
 
+#[test]
+fn a_run_whose_record_did_not_come_whole_keeps_no_home_and_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().join("share/readwyn");
+    std::fs::create_dir_all(&app).unwrap();
+    let saved = crate::home::Saved {
+        build: "0.9.0".into(),
+        system: "linux".into(),
+        date: "2026-12-19".into(),
+        values: std::collections::BTreeMap::new(),
+        facts: std::collections::BTreeMap::new(),
+    };
+    let local = root.path().join("record");
+    crate::home::save(&app, &saved, &local.join("home")).unwrap();
+    let list = root.path().join("list");
+    let mut options = run_options(&words("linux")).unwrap();
+    options.save_home = Some(list.clone());
+    let broken = || Err("incus file pull: connection lost".to_owned());
+    let line = || "PASS home-seed in 9.0 s".to_owned();
+    let (verdict, shown) = after_pull(&options, Verdict::Pass, &local, line(), broken());
+    assert_eq!(verdict, Verdict::Fail, "{shown}");
+    assert!(shown.contains("connection lost"), "{shown}");
+    assert!(shown.contains("the saved home was not kept"), "{shown}");
+    assert!(!list.exists());
+
+    let (verdict, shown) = after_pull(&options, Verdict::Pass, &local, line(), Ok(Vec::new()));
+    assert_eq!(verdict, Verdict::Pass, "{shown}");
+    assert!(list.join("linux/0.9.0").is_dir());
+
+    options.save_home = None;
+    let (verdict, shown) = after_pull(&options, Verdict::Pass, &local, line(), broken());
+    assert_eq!(verdict, Verdict::Pass, "{shown}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_lost_connection_to_the_guest_is_not_run_and_a_fail_line_of_the_guest_stays_a_fail() {

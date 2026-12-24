@@ -272,7 +272,8 @@ fn copy_home(from: &Path, to: &Path) -> Result<()> {
         std::fs::copy(from.join(file), to.join(file))
             .map_err(|e| format!("{}: {e}", from.join(file).display()))?;
     }
-    Ok(())
+    tar(Command::new("tar").arg("-tzf").arg(to.join(ARCHIVE)))
+        .map_err(|e| format!("{}: {e}", from.join(ARCHIVE).display()))
 }
 
 pub fn today() -> Result<String> {

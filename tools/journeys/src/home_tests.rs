@@ -87,6 +87,20 @@ fn a_home_that_was_not_copied_whole_can_be_kept_again() {
 }
 
 #[test]
+fn a_cut_archive_is_not_kept() {
+    let root = tempfile::tempdir().unwrap();
+    let (run, _) = recorded_home(root.path(), "0.9.0");
+    let list = root.path().join("list");
+    let archive = run.join(ARCHIVE);
+    let mut bytes = std::fs::read(&archive).unwrap();
+    bytes.truncate(bytes.len() / 2);
+    std::fs::write(&archive, &bytes).unwrap();
+    let refused = keep(&run, &list).unwrap_err();
+    assert!(refused.contains(ARCHIVE), "{refused}");
+    assert_eq!(listed(&list, std::env::consts::OS).unwrap(), []);
+}
+
+#[test]
 fn a_damaged_archive_or_record_does_not_load() {
     let root = tempfile::tempdir().unwrap();
     let (folder, _) = saved_home(root.path(), "0.9.0");
