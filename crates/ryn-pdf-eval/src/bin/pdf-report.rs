@@ -56,6 +56,7 @@ fn main() {
     let manifest = read("manifest.json");
     let baseline = read("baseline.json");
     let mut rows = Vec::new();
+    let mut failed = Vec::new();
     for entry in manifest.as_array().expect("array") {
         let number = entry["number"].as_u64().unwrap_or(0);
         if only.as_ref().is_some_and(|o| !o.contains(&number)) {
@@ -66,6 +67,7 @@ fn main() {
             .and_then(|b| b.iter().find(|b| b["number"].as_u64() == Some(number)))
         else {
             eprintln!("{number}: no baseline");
+            failed.push(number.to_string());
             continue;
         };
         let pdf = std::fs::read(corpus.join(entry["pdf"].as_str().unwrap_or(""))).expect("the PDF");
@@ -76,6 +78,7 @@ fn main() {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("{number}: conversion failed: {e}");
+                failed.push(number.to_string());
                 continue;
             }
         };
@@ -88,6 +91,7 @@ fn main() {
             Ok(m) => m,
             Err(e) => {
                 eprintln!("{number}: {e}");
+                failed.push(number.to_string());
                 continue;
             }
         };
@@ -125,6 +129,15 @@ fn main() {
             row.title.chars().take(40).collect::<String>()
         );
         rows.push(row);
+    }
+    if !failed.is_empty() {
+        eprintln!(
+            "no result for {} of {} books: {}",
+            failed.len(),
+            failed.len() + rows.len(),
+            failed.join(", ")
+        );
+        std::process::exit(1);
     }
     if rows.is_empty() {
         return;
