@@ -2,9 +2,8 @@ use std::cell::Cell;
 
 pub(crate) use ryn_formats::refs::{Target, references, rewrite_css, rewrite_markup, start_tag};
 
-/// The most bytes that the new paths of a whole merge or split add: a book can have 100,000 files,
-/// and each of them can name a file with a long path. A merge of 1,000 chapters that each show 100
-/// shared pictures adds about 5 MB.
+/// The most bytes that the new paths of a whole merge or split add: a book can have many files, and
+/// each of them can name one file with a long path many times.
 const MAX_NEW_PATHS_SIZE: usize = 64 * 1024 * 1024;
 
 pub(crate) struct NewPaths {
