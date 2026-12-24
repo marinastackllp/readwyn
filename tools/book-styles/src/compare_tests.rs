@@ -210,3 +210,17 @@ fn an_element_without_a_crop_is_no_example_of_its_style() {
     assert_eq!(chapters, [0, 0, 0, 0, 0, 0, 1]);
     assert_eq!(crops[6].0.elements[0].signature, "p.verse");
 }
+
+#[test]
+fn a_text_that_the_html_centres_is_a_styled_element() {
+    let mut center = element("center");
+    center.align = "-webkit-center".into();
+    let mut right = element("p");
+    right.align = "-webkit-right".into();
+    let body = element("div");
+    assert_eq!(reasons(&center, Some(&body)), ["text-align: center"]);
+    assert_eq!(reasons(&right, Some(&body)), ["text-align: right"]);
+    let mut inner = element("p");
+    inner.align = "center".into();
+    assert!(reasons(&inner, Some(&center)).is_empty());
+}
