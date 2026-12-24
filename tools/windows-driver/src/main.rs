@@ -131,6 +131,12 @@ fn scratch() -> Result<PathBuf> {
     Ok(dir)
 }
 
+fn instance_scratch(instance: &str) -> Result<PathBuf> {
+    let dir = scratch()?.join(instance);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
 pub const BUILD_POOL: &str = "readwyn-linux";
 
 pub fn uses_container(command: &str) -> bool {
@@ -369,8 +375,7 @@ pub(crate) fn prepare_sync(
         let sum = sync::file_sum(&root.join(path)).map_err(|e| format!("{path}: {e}"))?;
         new.insert(path.clone(), sum);
     }
-    let dir = scratch()?.join(vm);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = instance_scratch(vm)?;
     let old_file = dir.join("old.sums");
     let old = if incus.pull(vm, sums_guest, &old_file)? {
         sync::parse_sums(&std::fs::read_to_string(&old_file).unwrap_or_default())
@@ -637,3 +642,7 @@ fn build_capture(incus: &Incus) -> Result<String> {
 #[cfg(test)]
 #[path = "main_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "main_fake_incus_tests.rs"]
+mod fake_incus_tests;

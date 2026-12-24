@@ -1,7 +1,7 @@
 use crate::fxc;
 use crate::incus::{Incus, Result};
 use crate::xwin::{CACHE, vm_path};
-use crate::{TREE, lease, linux, package, ps, repo, scratch, testvm, win_vm};
+use crate::{TREE, instance_scratch, lease, linux, package, ps, repo, scratch, testvm, win_vm};
 
 /// The packaging tools of `package` (`Microsoft.Windows.SDK.BuildTools`) have no `fxc.exe`.
 const CPP_PACKAGE: &str = "microsoft.windows.sdk.cpp";
@@ -107,9 +107,7 @@ pub fn shaders(incus: &Incus) -> Result<i32> {
     if code != 0 {
         return Err(format!("fxc.exe in {vm} ended with {code}"));
     }
-    let local_dir = scratch()?.join(&vm);
-    std::fs::create_dir_all(&local_dir).map_err(|e| format!("{}: {e}", local_dir.display()))?;
-    let local_tar = local_dir.join("fxc-headers.tar");
+    let local_tar = instance_scratch(&vm)?.join("fxc-headers.tar");
     if !incus.pull(&vm, &tar_vm, &local_tar)? {
         return Err(format!(
             "the headers of fxc.exe did not come back from {vm}"
