@@ -1183,7 +1183,6 @@ fn is_plain_word(word: &[char]) -> bool {
         .all(|c| c.is_alphabetic() || matches!(c, '\'' | '\u{2019}' | '-' | '\u{2010}'))
 }
 
-/// `None` if the head is wider than `room`.
 fn word_head(
     fragments: &VecDeque<Fragment>,
     at: usize,

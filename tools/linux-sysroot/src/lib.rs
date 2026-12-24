@@ -355,9 +355,8 @@ pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
     }
 }
 
-/// One client for each download: a mirror closes an idle connection after 1 s to 5 s, and the
-/// unpacking of an index takes about as long. A request that meets this close fails with "Peer
-/// disconnected".
+/// One client for each download: a mirror closes an idle connection after 1 s to 5 s, about as long
+/// as the unpacking of an index, and a request that meets this close fails.
 pub fn download(client: UreqClient, url: &str) -> Result<Vec<u8>> {
     client
         .download(&Request::get(url))
