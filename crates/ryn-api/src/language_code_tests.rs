@@ -23,6 +23,14 @@ fn a_bibliographic_code_gets_its_terminology_code() {
 }
 
 #[test]
+fn an_english_name_of_a_language_gets_its_three_letter_code() {
+    assert_eq!(three_letter("English"), "eng");
+    assert_eq!(three_letter(" CHINESE "), "zho");
+    assert_eq!(three_letter("english-us"), "eng");
+    assert_eq!(three_letter("Klingon"), "klingon");
+}
+
+#[test]
 fn an_unknown_code_stays_as_its_primary_subtag() {
     assert_eq!(three_letter("grc"), "grc");
     assert_eq!(three_letter("XX-yy"), "xx");
@@ -52,6 +60,9 @@ fn the_tables_agree() {
             "{bibliographic}"
         );
     }
+    for (name, code) in NAMES {
+        assert!(CODES.iter().any(|(_, t)| *t == code), "{name}");
+    }
 }
 
 #[test]
@@ -73,4 +84,5 @@ fn mut_every_form_of_a_code_becomes_its_two_letter_code() {
     assert_eq!(two_letter_of("xyz"), None);
     assert_eq!(two_letter_of(""), None);
     assert_eq!(two_letter_of("deutsch"), None);
+    assert_eq!(two_letter_of("English").as_deref(), Some("en"));
 }

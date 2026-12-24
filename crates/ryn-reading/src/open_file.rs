@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
+use ryn_api::language_code::code_of_name;
 use ryn_api::{
     ApiError, ApiResult, Backend, BookId, BookMatch, BookSearch, ComicBook, ErrorKind, FileContent,
     FileId, FileOpening, Format, LibraryId, MatchContext, OpenFile, ReaderBook, RenderChapter,
@@ -309,7 +310,9 @@ fn open_book(
     }
     let metadata = contained(|| ryn_formats::read_metadata(copy, format).ok());
     let (title, language) = metadata.map_or((None, None), |metadata| {
-        (metadata.title, metadata.languages.first().cloned())
+        let language = metadata.languages.into_iter().next();
+        let language = language.map(|l| code_of_name(&l).map_or(l, str::to_owned));
+        (metadata.title, language)
     });
     let book = ReaderBook {
         opened_from_device: None,

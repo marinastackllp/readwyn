@@ -210,6 +210,83 @@ const BIBLIOGRAPHIC: [(&str, &str); 20] = [
     ("wel", "cym"),
 ];
 
+// Not UI text: some books name their language in English words instead of a code.
+const NAMES: [(&str, &str); 73] = [
+    ("albanian", "sqi"),
+    ("arabic", "ara"),
+    ("armenian", "hye"),
+    ("basque", "eus"),
+    ("belarusian", "bel"),
+    ("bengali", "ben"),
+    ("bosnian", "bos"),
+    ("bulgarian", "bul"),
+    ("burmese", "mya"),
+    ("catalan", "cat"),
+    ("chinese", "zho"),
+    ("croatian", "hrv"),
+    ("czech", "ces"),
+    ("danish", "dan"),
+    ("dutch", "nld"),
+    ("english", "eng"),
+    ("esperanto", "epo"),
+    ("estonian", "est"),
+    ("finnish", "fin"),
+    ("french", "fra"),
+    ("galician", "glg"),
+    ("georgian", "kat"),
+    ("german", "deu"),
+    ("greek", "ell"),
+    ("gujarati", "guj"),
+    ("hebrew", "heb"),
+    ("hindi", "hin"),
+    ("hungarian", "hun"),
+    ("icelandic", "isl"),
+    ("indonesian", "ind"),
+    ("irish", "gle"),
+    ("italian", "ita"),
+    ("japanese", "jpn"),
+    ("kannada", "kan"),
+    ("kazakh", "kaz"),
+    ("khmer", "khm"),
+    ("korean", "kor"),
+    ("latin", "lat"),
+    ("latvian", "lav"),
+    ("lithuanian", "lit"),
+    ("macedonian", "mkd"),
+    ("malay", "msa"),
+    ("malayalam", "mal"),
+    ("maltese", "mlt"),
+    ("marathi", "mar"),
+    ("mongolian", "mon"),
+    ("nepali", "nep"),
+    ("norwegian", "nor"),
+    ("persian", "fas"),
+    ("polish", "pol"),
+    ("portuguese", "por"),
+    ("punjabi", "pan"),
+    ("romanian", "ron"),
+    ("russian", "rus"),
+    ("sanskrit", "san"),
+    ("serbian", "srp"),
+    ("sinhala", "sin"),
+    ("slovak", "slk"),
+    ("slovenian", "slv"),
+    ("spanish", "spa"),
+    ("swahili", "swa"),
+    ("swedish", "swe"),
+    ("tamil", "tam"),
+    ("telugu", "tel"),
+    ("thai", "tha"),
+    ("tibetan", "bod"),
+    ("turkish", "tur"),
+    ("ukrainian", "ukr"),
+    ("urdu", "urd"),
+    ("uzbek", "uzb"),
+    ("vietnamese", "vie"),
+    ("welsh", "cym"),
+    ("yiddish", "yid"),
+];
+
 fn primary(code: &str) -> String {
     code.trim()
         .split(['-', '_'])
@@ -222,7 +299,18 @@ pub fn is_unknown(code: &str) -> bool {
     primary(code) == "und"
 }
 
+pub fn code_of_name(language: &str) -> Option<&'static str> {
+    let name = primary(language);
+    NAMES
+        .iter()
+        .find(|(english, _)| *english == name)
+        .map(|(_, code)| *code)
+}
+
 pub fn three_letter(code: &str) -> String {
+    if let Some(code) = code_of_name(code) {
+        return code.to_owned();
+    }
     let base = primary(code);
     CODES
         .iter()
@@ -244,6 +332,7 @@ pub fn two_letter(code: &str) -> Option<&'static str> {
 }
 
 pub fn two_letter_of(language: &str) -> Option<String> {
+    let language = code_of_name(language).unwrap_or(language);
     let primary = language
         .trim()
         .split(['-', '_'])

@@ -2,9 +2,16 @@
 mod support;
 
 use ryn_api::calls::*;
-use ryn_api::{BookEdit, Filter};
+use ryn_api::{BookEdit, BookId, FileContent, FileOpening, Filter, LibraryId};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
+
+fn book_in(env: &Env, library: &LibraryId, language: &str) -> BookId {
+    let mut spec = BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = language.into();
+    let file = env.file("harbour.epub", &books::epub(&spec));
+    env.core.add_books(library, &[file]).unwrap().added[0]
+}
 
 #[test]
 fn a_polish_epub_and_a_book_set_to_polish_share_one_language() {
@@ -57,4 +64,31 @@ fn a_polish_epub_and_a_book_set_to_polish_share_one_language() {
         [("pol".to_owned(), 2)],
         "one Polish chip for both books"
     );
+}
+
+#[test]
+fn a_book_that_names_its_language_in_words_is_a_book_of_that_language() {
+    let env = Env::new();
+    let library = env.core.create_library("Main").unwrap().id;
+    let book = book_in(&env, &library, "English");
+    let facets = env.core.facets_for(&library, &Filter::default()).unwrap();
+    let languages: Vec<&str> = facets.languages.iter().map(|v| v.value.as_str()).collect();
+    assert_eq!(languages, ["eng"]);
+    let opened = env.core.open_reader(&library, book).unwrap();
+    assert_eq!(opened.language.as_deref(), Some("eng"));
+}
+
+#[test]
+fn an_opened_file_that_names_its_language_in_words_has_that_language() {
+    let env = Env::new();
+    let mut spec = BookSpec::new("Harbour Sketches", "A. Writer");
+    spec.language = "English".into();
+    let file = env.file("harbour.epub", &books::epub(&spec));
+    let FileOpening::Outside(opened) = env.core.open_file(&file, None).unwrap() else {
+        panic!("the file is in no library");
+    };
+    let FileContent::Book(book) = opened.content else {
+        panic!("the file is no comic");
+    };
+    assert_eq!(book.language.as_deref(), Some("eng"));
 }
