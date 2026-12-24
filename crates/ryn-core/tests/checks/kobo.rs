@@ -1447,7 +1447,7 @@ fn send_to_a_kobo_does_not_write_the_epub_over_a_pdf_of_the_book() {
         };
         let report = env
             .core
-            .send_to_device_at(&lib, &[BookId(1)], &env.kobo(), &options)
+            .send_to_device_at(&lib, &[BookId(1)], &env.kobo(), &options, false)
             .unwrap();
         assert!(
             report.skipped.is_empty(),

@@ -6,7 +6,8 @@ impl SyncCalls for Core {
     }
 
     fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
-        self.send_to_mounted_device(library, books, self.device_sync().first_ereader()?.mount())
+        let device = self.device_sync().first_ereader()?;
+        self.send_to_mounted_device(library, books, device.mount(), false)
     }
 
     fn send_to_mounted_device(
@@ -14,8 +15,10 @@ impl SyncCalls for Core {
         library: &LibraryId,
         books: &[BookId],
         device: &std::path::Path,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
-        self.send_to_device_at(library, books, device, &self.options_of_mount(device)?)
+        let options = self.options_of_mount(device)?;
+        self.send_to_device_at(library, books, device, &options, replace_other)
     }
 
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
@@ -175,7 +178,7 @@ impl SyncCalls for Core {
         book: BookId,
     ) -> ApiResult<Vec<ryn_api::DeviceFile>> {
         let paths = self.book_device_paths(library, book)?;
-        Ok(self.device_files_of(&paths))
+        Ok(self.device_files_of(book, &paths))
     }
 
     fn remove_from_device(

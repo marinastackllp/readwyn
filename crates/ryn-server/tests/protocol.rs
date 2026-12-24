@@ -444,6 +444,7 @@ fn a_paired_mac_uses_only_the_device_copies_that_it_uploaded() {
         books: Vec::new(),
         device: mount.clone(),
         options: DeviceOptions::default(),
+        replace_other: false,
     }));
     refused(b.err(Call::PreviewDeviceSync {
         library: library.clone(),

@@ -92,6 +92,7 @@ fn the_device_files_belong_to_the_selected_book() {
         format: ryn_api::DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: None,
+        other_program: false,
     };
     let asked = |state: &ViewState, book| state.device_files_request(book).expect("a library");
     assert!(state.book.device_files_of(BookId(1)).is_empty());
@@ -139,6 +140,7 @@ fn the_more_menu_removes_a_book_from_the_device_that_holds_it() {
         format: ryn_api::DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: None,
+        other_program: false,
     };
     let asked = state.device_files_request(BookId(1)).expect("a library");
     state.apply_device_files(&asked, vec![file.clone()]);
@@ -569,6 +571,7 @@ fn kobo_copy() -> DeviceFile {
         format: ryn_api::DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: None,
+        other_program: false,
     }
 }
 

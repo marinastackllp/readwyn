@@ -724,6 +724,7 @@ fn a_book_on_the_device_has_remove_from_device_in_its_menu() {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     }];
     let (view, vcx) = open_with(&mut cx, books);
     open_menu_of(&view, vcx, "Middlemarch");

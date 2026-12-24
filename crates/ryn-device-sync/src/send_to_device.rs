@@ -17,10 +17,11 @@ impl DeviceSync<'_> {
         books: &[BookId],
         mount: &std::path::Path,
         options: &DeviceOptions,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         let _turn = SendTurn::take(mount);
         let _mirror = self.mtp_write_turn(mount);
-        let report = self.send_to_device_of(library, books, mount, options);
+        let report = self.send_to_device_of(library, books, mount, options, replace_other);
         self.on_device(mount, self.after_device_write(mount, report))
             .map(|mut report| {
                 for (_, message) in &mut report.skipped {
@@ -37,12 +38,20 @@ impl DeviceSync<'_> {
         books: &[BookId],
         mount: &std::path::Path,
         options: &DeviceOptions,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         self.mtp_refresh(mount)?;
         let device = self.ereader_at(mount)?;
         let kobo = match &device {
             ereader::Ereader::Kindle(kindle) => {
-                return self.send_to_kindle(library, books, kindle, &device, options);
+                return self.send_to_kindle(
+                    library,
+                    books,
+                    kindle,
+                    &device,
+                    options,
+                    replace_other,
+                );
             }
             ereader::Ereader::Tolino(tolino) => {
                 return self.send_to_tolino(library, books, tolino, &device);

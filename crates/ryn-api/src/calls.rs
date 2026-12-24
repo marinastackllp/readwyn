@@ -396,12 +396,14 @@ SyncCalls {
         fn detect_device(&self) -> ApiResult<Option<DeviceInfo>>;
         fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport>;
         /// For a device that the user chose: a device that connects or leaves changes which one is
-        /// the first.
+        /// the first. `replace_other`: the user agreed to lose what [`DeviceFile::other_program`]
+        /// names. Without it, the new file goes beside the old one.
         fn send_to_mounted_device(
             &self,
             library: &LibraryId,
             books: &[BookId],
             device: &std::path::Path,
+            replace_other: bool,
         ) -> ApiResult<SendReport>;
         fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>>;
         fn preview_device_sync(

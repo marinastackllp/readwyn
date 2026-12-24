@@ -56,7 +56,7 @@ Reading false {"call":"remove_shelf","library":"l","shelf":"s"}
 Reading false {"call":"preview_smart_shelf","library":"l","rules":{"matching":"any","rules":[{"field":"status","condition":"is","value":"to-read"}]}}
 Guest false {"call":"list_books","library":"l","query":{"filter":{"status":null,"shelf":null,"author":null,"series":null,"language":null,"text":null,"highlighted":false,"smart_shelves":["a"]},"sort":"date-added","descending":false}}
 Admin false {"call":"remove_books","library":"l","books":[1]}
-Reading false {"call":"send_to_device","library":"l","books":[1],"device":"/p","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"}}
+Reading false {"call":"send_to_device","library":"l","books":[1],"device":"/p","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"},"replace_other":true}
 Reading false {"call":"preview_device_sync","library":"l","device":"/p","direction":"to-device","options":{"skip_finished_when_reopened":false,"convert_to_kepub":true,"merge":true,"kindle_content_type":"ebok"}}
 Reading false {"call":"apply_device_sync","library":"l","preview":9,"choices":{"merge":true,"unchecked":[1]}}
 Reading false {"call":"device_books","library":"l","device":"/p"}

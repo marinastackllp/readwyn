@@ -351,19 +351,25 @@ impl DeviceSync<'_> {
 
     /// A folder or a file that does not read counts as no file, so only a list for the user takes
     /// this. A step that decides from the files takes [`DeviceSync::device_files_of_checked`].
-    pub fn device_files_of(&self, paths: &[(String, String, String)]) -> Vec<DeviceFile> {
-        self.device_files_with(paths, false).unwrap_or_default()
+    pub fn device_files_of(
+        &self,
+        book: BookId,
+        paths: &[(String, String, String)],
+    ) -> Vec<DeviceFile> {
+        self.device_files_with(Some(book), paths, false)
+            .unwrap_or_default()
     }
 
     pub fn device_files_of_checked(
         &self,
         paths: &[(String, String, String)],
     ) -> ApiResult<Vec<DeviceFile>> {
-        self.device_files_with(paths, true)
+        self.device_files_with(None, paths, true)
     }
 
     fn device_files_with(
         &self,
+        book: Option<BookId>,
         paths: &[(String, String, String)],
         checked: bool,
     ) -> ApiResult<Vec<DeviceFile>> {
@@ -395,7 +401,18 @@ impl DeviceSync<'_> {
                 }
                 Err(_) => continue,
             };
+            let other_program = match (device, book) {
+                (Ereader::Kindle(kindle), Some(book))
+                    if crate::kindle_send::is_replaced_by_a_send(device, path) =>
+                {
+                    let uid = crate::kindle_send::mobi_uid(book);
+                    let state = kindle.state_of_another_book(path, uid, &mut finder);
+                    state.is_ok_and(|state| state.is_some())
+                }
+                _ => false,
+            };
             out.push(DeviceFile {
+                other_program,
                 key: key.clone(),
                 device_name: name.clone(),
                 mount: device.mount().clone(),

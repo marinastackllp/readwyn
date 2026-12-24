@@ -321,6 +321,10 @@ pub struct DeviceFile {
     pub format: DeviceFileFormat,
     pub size: u64,
     pub sent: Option<Timestamp>,
+    /// A book of another program on a Kindle that keeps highlights or reading progress for it. Only
+    /// a send with `replace_other` replaces it, and deletes these.
+    #[serde(default)]
+    pub other_program: bool,
 }
 
 pub fn syncing_since(

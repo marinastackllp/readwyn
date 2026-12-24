@@ -721,6 +721,7 @@ fn kobo_file(name: &str) -> DeviceFile {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(at("2026-10-02")),
+        other_program: false,
     }
 }
 

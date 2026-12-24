@@ -140,8 +140,12 @@ impl Core {
         self.device_sync().book_device_paths(library, book)
     }
 
-    pub fn device_files_of(&self, paths: &[(String, String, String)]) -> Vec<DeviceFile> {
-        self.device_sync().device_files_of(paths)
+    pub fn device_files_of(
+        &self,
+        book: BookId,
+        paths: &[(String, String, String)],
+    ) -> Vec<DeviceFile> {
+        self.device_sync().device_files_of(book, paths)
     }
 
     pub fn device_files_of_checked(
@@ -171,9 +175,10 @@ impl Core {
         books: &[BookId],
         mount: &Path,
         options: &DeviceOptions,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         self.device_sync()
-            .send_to_device_at(library, books, mount, options)
+            .send_to_device_at(library, books, mount, options, replace_other)
     }
 }
 

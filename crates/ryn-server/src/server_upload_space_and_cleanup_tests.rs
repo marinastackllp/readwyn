@@ -409,6 +409,7 @@ fn sec_a_failed_device_sync_removes_its_copy() {
             books: vec![BookId(1)],
             device: device.clone(),
             options: Default::default(),
+            replace_other: false,
         },
         &[],
     );

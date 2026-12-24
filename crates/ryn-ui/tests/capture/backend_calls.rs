@@ -1134,6 +1134,7 @@ impl ryn_api::PartialBackend for DesignBackend {
             } else {
                 "2026-10-02T10:00:00Z"
             }),
+            other_program: false,
         }])
     }
     fn services(&self) -> ApiResult<Vec<ServiceInfo>> {

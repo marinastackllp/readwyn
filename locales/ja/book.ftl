@@ -277,6 +277,7 @@ book-remove-device-sync-first = 先に同期してから取り除く
 book-remove-device-now = 同期せずに取り除く
 book-send-again-title = 「{ $title }」を{ $device }にもう一度送信しますか？
 book-send-again-text = 新しいコピーが{ $device }上の本を置き換えます。{ -brand-name }にまだない、この本のハイライト、メモ、読書の進捗が、デバイスから失われることがあります。残すには、先にデバイス → { -brand-name }の同期を実行してください。
+book-send-again-other-text = { $device }上のこの本は、別のプログラムから入ったものです。新しいコピーがこの本を置き換え、デバイス上のこの本の古いハイライト、メモ、読書の進捗は削除されます。{ -brand-name }にすでにあるものはライブラリに残ります。それ以外も残すには、先にデバイス → { -brand-name }の同期を実行してください。
 book-send-again-sync-first = 先に同期してから送信
 book-send-again-now = 同期せずに送信
 book-syncing-from-device = デバイスから同期中

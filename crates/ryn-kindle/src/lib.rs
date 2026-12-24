@@ -227,6 +227,19 @@ pub const SIDECAR_EXTENSIONS: [&str; 10] = [
     "mbp", "tan", "pdr", "ea", "apnx", "phl", "mbp1", "mbs", "han", "sdr",
 ];
 
+/// Another program puts an `.apnx` file, which holds only page numbers, beside a new book.
+fn holds_reading_state(path: &Path) -> bool {
+    let has_state = |path: &Path| {
+        !path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("apnx"))
+    };
+    match fs::read_dir(path) {
+        Ok(entries) => entries.flatten().any(|entry| has_state(&entry.path())),
+        Err(_) => has_state(path),
+    }
+}
+
 pub fn is_kindle(mount: &Path) -> bool {
     is_kindle_volume(&Mount::at(mount))
 }
@@ -1179,6 +1192,43 @@ impl KindleDevice {
         let _write = ryn_device::facts::begin_write(&self.mount);
         ryn_device::journal::remove_files(&self.mount, backup_root, &removal)?;
         Ok(true)
+    }
+
+    /// The old book at `key` and the files beside it, if the unique ID `uid` is not that of the old
+    /// book, and the Kindle keeps highlights or reading progress for it. These hold places in the
+    /// old text, so they would mark other words of a new book of that name.
+    pub fn state_of_another_book(
+        &self,
+        key: &str,
+        uid: u32,
+        finder: &mut FileFinder,
+    ) -> Result<Option<ryn_device::journal::Removal>, KindleError> {
+        let there = self
+            .file_of_checked_with(key, finder)?
+            .is_some_and(|file| file.is_file());
+        let header = self.header_with(key, finder)?;
+        if !there || header.is_some_and(|header| header.unique_id == Some(uid)) {
+            return Ok(None);
+        }
+        let mut removal = self.removal_of(key)?;
+        removal.folders.clear();
+        let mut beside = removal.beside.iter().map(|path| self.mount.join(path));
+        Ok(beside
+            .any(|path| holds_reading_state(&path))
+            .then_some(removal))
+    }
+
+    pub fn replace_book(
+        &self,
+        bytes: &[u8],
+        old: &ryn_device::journal::Removal,
+        backup_root: Option<&Path>,
+        finder: &mut FileFinder,
+    ) -> Result<bool, KindleError> {
+        let _write = ryn_device::facts::begin_write(&self.mount);
+        ryn_device::journal::replace_book(&self.mount, backup_root, old, bytes, || {
+            self.write_book_with(bytes, &old.book, finder)
+        })
     }
 
     pub(crate) fn removal_of(

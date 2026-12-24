@@ -354,6 +354,7 @@ fn the_device_row_keeps_its_remove_button_in_the_column() {
             format: DeviceFileFormat::Kepub,
             size: 1_900_000,
             sent: Some(Timestamp(1_791_000_000_000)),
+            other_program: false,
         }];
         let (_view, vcx) = book_screen(&mut cx, fake, BookTab::Details, width, 800.);
         let main = bounds(vcx, "book-main");
@@ -1142,6 +1143,7 @@ fn remove_from_device_gives_the_focus_to_the_details_tab() {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     }];
     books.devices = vec![DeviceInfo {
         mount_point: books.device_files[0].mount.clone(),
@@ -1224,6 +1226,7 @@ fn the_buttons_of_the_files_name_their_file() {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     }];
     let (view, vcx) = open_page(&mut cx, books);
     update(&view, vcx, |v, window, cx| {

@@ -278,6 +278,7 @@ book-remove-device-sync-first = 先同步，再移除
 book-remove-device-now = 不同步，直接移除
 book-send-again-title = 要再次將《{ $title }》傳送到 { $device } 嗎？
 book-send-again-text = 新的副本會取代 { $device } 上的這本書。裝置可能會遺失這本書中 { -brand-name } 尚未取得的螢光標記、筆記和閱讀進度。若要保留它們，請先同步「裝置 → { -brand-name }」。
+book-send-again-other-text = { $device } 上的這本書來自其他程式。新的副本會取代它，裝置上這本書的舊螢光標記、筆記和閱讀進度會被刪除。{ -brand-name } 已有的內容會保留在你的書庫中。若要保留其餘內容，請先同步「裝置 → { -brand-name }」。
 book-send-again-sync-first = 先同步，再傳送
 book-send-again-now = 不同步，直接傳送
 book-syncing-from-device = 正在從裝置同步

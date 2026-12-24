@@ -15,6 +15,7 @@ fn piranesi_on_the_kobo() -> DeviceFile {
         format: DeviceFileFormat::Kepub,
         size: 812_000,
         sent: Some(Timestamp(1_790_000_000)),
+        other_program: false,
     }
 }
 

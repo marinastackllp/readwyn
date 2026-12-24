@@ -168,6 +168,7 @@ fn book_alerts() -> (String, String) {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: None,
+        other_program: false,
     });
     let (_, remove_text) = state.book_remove_device_alert().expect("the alert");
     (send_again_text, remove_text)
@@ -187,6 +188,7 @@ fn sync_first_failed() -> String {
             device_name: "Kobo Clara 2E".into(),
             mount: PathBuf::from(MOUNT),
             key: Some(format!("kobo:{CLARA_ID}")),
+            other_program: false,
         },
         sync_first: true,
     };

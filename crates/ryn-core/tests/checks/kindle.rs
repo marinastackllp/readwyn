@@ -202,6 +202,194 @@ fn a_library_colour_stays_when_the_kindle_has_none() {
     assert!(preview.rows.is_empty(), "{:?}", preview.rows);
 }
 
+const FOREIGN_PATH: &str = "documents/Dune.mobi";
+
+fn kindle_with_foreign_dune(env: &Env) -> KindleBook {
+    let mut dune = kindle_with_dune(env);
+    let mount = kindle(env);
+    for extension in ["mobi", "mbp"] {
+        fs::rename(
+            mount.join(DUNE_PATH).with_extension(extension),
+            mount.join(FOREIGN_PATH).with_extension(extension),
+        )
+        .unwrap();
+    }
+    dune.path = FOREIGN_PATH.into();
+    dune
+}
+
+fn krds_state_of(env: &Env, dune: &KindleBook) -> [PathBuf; 2] {
+    let mount = kindle(env);
+    fs::remove_file(mount.join(FOREIGN_PATH).with_extension("mbp")).unwrap();
+    fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
+    let folder = mount.join("documents/Dune.sdr");
+    fs::create_dir_all(&folder).unwrap();
+    let html = dune.html();
+    let start = html.find(dune.spec.chapters[1][1].as_str()).unwrap() as u32;
+    let highlight = ryn_fixtures::kindle::KrdsHighlight {
+        start,
+        end: start + dune.spec.chapters[1][1].len() as u32,
+        time: 1_791_201_600_000,
+        color: None,
+    };
+    let (marks, state) = (folder.join("Dune.mbp1"), folder.join("Dune.mbs"));
+    fs::write(&marks, ryn_fixtures::kindle::krds_annotations(&[highlight])).unwrap();
+    fs::write(
+        &state,
+        ryn_fixtures::kindle::krds_reading_state(start, 1_791_201_600_000),
+    )
+    .unwrap();
+    [marks, state]
+}
+
+#[test]
+fn a_send_without_a_warning_keeps_the_book_and_the_highlights_of_another_program() {
+    for krds in [false, true] {
+        let env = Env::new();
+        let lib = env.imported();
+        let dune = kindle_with_foreign_dune(&env);
+        let mount = kindle(&env);
+        let kept = if krds {
+            krds_state_of(&env, &dune).to_vec()
+        } else {
+            vec![mount.join("documents/Dune.mbp")]
+        };
+        let kept = [kept, vec![mount.join(FOREIGN_PATH)]].concat();
+        env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+        let highlights = env.core.book(&lib, DUNE).unwrap().annotations;
+        assert!(!highlights.is_empty());
+        let before: Vec<Vec<u8>> = kept.iter().map(|file| fs::read(file).unwrap()).collect();
+
+        let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+        assert_eq!(report.copied, [DUNE], "{report:?}");
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        assert!(
+            !preview
+                .rows
+                .iter()
+                .any(|r| matches!(r.item, SyncItem::AddHighlight { .. })),
+            "krds {krds}: {:?}",
+            preview.rows
+        );
+        assert_eq!(env.core.book(&lib, DUNE).unwrap().annotations, highlights);
+        let after: Vec<Vec<u8>> = kept.iter().map(|file| fs::read(file).unwrap()).collect();
+        assert!(before == after, "krds {krds}: the send changed a file");
+        assert!(mount.join(DUNE_PATH).is_file(), "the book of Readwyn");
+    }
+}
+
+#[test]
+fn a_send_keeps_a_book_of_another_program_that_has_the_name_of_the_new_one() {
+    let env = Env::new();
+    let lib = env.imported();
+    kindle_with_dune(&env);
+    let mount = kindle(&env);
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let old = fs::read(mount.join(DUNE_PATH)).unwrap();
+    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(report.copied, [DUNE], "{report:?}");
+    assert!(fs::read(mount.join(DUNE_PATH)).unwrap() == old);
+    let files = env.core.device_files(&lib, DUNE).unwrap();
+    assert_ne!(files[0].path, DUNE_PATH);
+    assert!(mount.join(&files[0].path).is_file(), "{files:?}");
+}
+
+#[test]
+fn a_send_over_a_book_of_another_program_removes_its_highlights_from_the_kindle() {
+    for krds in [false, true] {
+        let env = Env::new();
+        let lib = env.imported();
+        let dune = kindle_with_foreign_dune(&env);
+        let mount = kindle(&env);
+        let state = if krds {
+            krds_state_of(&env, &dune).to_vec()
+        } else {
+            vec![mount.join("documents/Dune.mbp")]
+        };
+        env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+        let highlights = env.core.book(&lib, DUNE).unwrap().annotations;
+        assert!(!highlights.is_empty());
+        let old = fs::read(mount.join(FOREIGN_PATH)).unwrap();
+        let files = env.core.device_files(&lib, DUNE).unwrap();
+        assert!(files[0].other_program, "{files:?}");
+
+        let report = env
+            .core
+            .send_to_mounted_device(&lib, &[DUNE], &mount, true)
+            .unwrap();
+        assert_eq!(report.copied, [DUNE], "{report:?}");
+        assert!(fs::read(mount.join(FOREIGN_PATH)).unwrap() != old);
+        assert!(!mount.join(DUNE_PATH).exists(), "one book, not two");
+        for file in &state {
+            assert!(!file.exists(), "{}", file.display());
+        }
+        let preview = env
+            .core
+            .preview_device_sync(&lib, &mount, SyncDirection::FromDevice)
+            .unwrap();
+        assert!(
+            !preview
+                .rows
+                .iter()
+                .any(|r| matches!(r.item, SyncItem::AddHighlight { .. })),
+            "krds {krds}: {:?}",
+            preview.rows
+        );
+        assert_eq!(env.core.book(&lib, DUNE).unwrap().annotations, highlights);
+        let files = env.core.device_files(&lib, DUNE).unwrap();
+        assert!(!files[0].other_program, "{files:?}");
+    }
+}
+
+#[test]
+fn a_send_beside_a_kfx_book_warns_of_no_lost_highlights_and_keeps_them() {
+    const KFX: &str = "documents/Red Rising_ABCDEF0123456789.kfx";
+    let env = Env::new();
+    let lib = env.imported();
+    let book = red_rising(&env, &lib);
+    let mount = kindle(&env);
+    let state = mount.join("documents/Red Rising_ABCDEF0123456789.sdr/marks.yjr");
+    fs::create_dir_all(state.parent().unwrap()).unwrap();
+    fs::write(&state, b"highlights").unwrap();
+    fs::create_dir_all(mount.join("system")).unwrap();
+    fs::write(mount.join("system/version.txt"), "Kindle 5.17.1").unwrap();
+    fs::write(mount.join(KFX), b"\xe0\x01\x00\xea not a MOBI book").unwrap();
+    let clipping = red_rising_clipping("Highlight", "10-10", 1, "I live for the dream");
+    fs::write(mount.join("documents/My Clippings.txt"), clipping).unwrap();
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+
+    let files = env.core.device_files(&lib, book).unwrap();
+    assert_eq!(files[0].path, KFX);
+    assert!(!files[0].other_program, "{files:?}");
+    let report = env
+        .core
+        .send_to_mounted_device(&lib, &[book], &mount, true)
+        .unwrap();
+    assert_eq!(report.copied, [book], "{report:?}");
+    assert!(mount.join(KFX).is_file() && state.is_file());
+}
+
+#[test]
+fn a_send_replaces_a_book_of_another_program_without_highlights() {
+    let env = Env::new();
+    let lib = env.imported();
+    kindle_with_foreign_dune(&env);
+    let mount = kindle(&env);
+    env.sync_at(&lib, &mount, SyncDirection::FromDevice);
+    let documents = mount.join("documents");
+    fs::remove_file(documents.join("Dune.mbp")).unwrap();
+    fs::create_dir_all(documents.join("Dune.sdr")).unwrap();
+    fs::write(documents.join("Dune.sdr/Dune.apnx"), b"page numbers").unwrap();
+    let files = env.core.device_files(&lib, DUNE).unwrap();
+    assert!(!files[0].other_program, "{files:?}");
+    let report = env.core.send_to_device(&lib, &[DUNE]).unwrap();
+    assert_eq!(report.copied, [DUNE], "{report:?}");
+    assert!(!mount.join(DUNE_PATH).exists());
+}
+
 #[test]
 fn a_colour_of_kindle_firmware_5_18_comes_in_and_a_highlight_without_one_keeps_its_colour() {
     let env = Env::new();

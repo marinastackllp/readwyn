@@ -552,6 +552,8 @@ macro_rules! define_call {
                 books: Vec<BookId>,
                 device: PathBuf,
                 options: DeviceOptions,
+                #[serde(default)]
+                replace_other: bool,
             },
             PreviewDeviceSync {
                 library: LibraryId,

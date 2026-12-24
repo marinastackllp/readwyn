@@ -1219,6 +1219,7 @@ impl Client {
         library: &LibraryId,
         books: &[BookId],
         device: &DeviceInfo,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         let _write = ryn_device::facts::begin_write(&device.mount_point);
         let options = self.local.options_of_mount(&device.mount_point)?;
@@ -1226,10 +1227,22 @@ impl Client {
             return self.on_host(|host| match host {
                 Host::InProcess(server) => {
                     let core = server.core();
-                    core.send_to_device_at(library, books, &device.mount_point, &options)
+                    core.send_to_device_at(
+                        library,
+                        books,
+                        &device.mount_point,
+                        &options,
+                        replace_other,
+                    )
                 }
                 Host::Socket(wired) => self.through_mirror(&device.mount_point, true, true, || {
-                    wired.send_to_device_at(library, books, &device.mount_point, &options)
+                    wired.send_to_device_at(
+                        library,
+                        books,
+                        &device.mount_point,
+                        &options,
+                        replace_other,
+                    )
                 }),
             });
         };
@@ -1277,7 +1290,7 @@ impl Client {
                 let mut report = if go.is_empty() {
                     SendReport::default()
                 } else {
-                    wired.send_to_device_at(library, &go, server, &options)?
+                    wired.send_to_device_at(library, &go, server, &options, replace_other)?
                 };
                 report.skipped.extend(
                     left_out
@@ -1719,7 +1732,7 @@ impl SyncCalls for Client {
 
     fn send_to_device(&self, library: &LibraryId, books: &[BookId]) -> ApiResult<SendReport> {
         self.after_queue()?;
-        self.send_books_to(library, books, &self.first_device()?)
+        self.send_books_to(library, books, &self.first_device()?, false)
     }
 
     fn send_to_mounted_device(
@@ -1727,6 +1740,7 @@ impl SyncCalls for Client {
         library: &LibraryId,
         books: &[BookId],
         device: &Path,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         self.after_queue()?;
         let device = self
@@ -1735,7 +1749,7 @@ impl SyncCalls for Client {
             .into_iter()
             .find(|found| found.mount_point == device)
             .ok_or_else(|| ryn_api::fault::Fault::DeviceGone.error())?;
-        self.send_books_to(library, books, &device)
+        self.send_books_to(library, books, &device, replace_other)
     }
 
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
@@ -1947,7 +1961,7 @@ impl SyncCalls for Client {
                 Host::Socket(wired) => wired.book_device_paths(library, book)?,
             },
         };
-        Ok(self.local.device_files_of(&paths))
+        Ok(self.local.device_files_of(book, &paths))
     }
 
     fn remove_from_device(

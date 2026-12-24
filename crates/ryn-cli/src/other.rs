@@ -270,7 +270,7 @@ pub(crate) fn device_send(ctx: &mut Ctx<'_>) -> CliResult<Output> {
     let library = ctx.library()?;
     let books = ctx.books_from(0)?;
     let api = ctx.api()?;
-    let report = api.send_to_mounted_device(&library.id, &books, &device.mount_point)?;
+    let report = api.send_to_mounted_device(&library.id, &books, &device.mount_point, false)?;
     Ok(Output::Json(json!({
         "copied": report.copied.iter().map(|b| b.0).collect::<Vec<_>>(),
         "already_on_device": report.already_on_device.iter().map(|b| b.0).collect::<Vec<_>>(),

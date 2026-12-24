@@ -36,6 +36,7 @@ fn kobo_copy() -> DeviceFile {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: None,
+        other_program: false,
     }
 }
 
@@ -64,6 +65,7 @@ fn copy() -> DeviceCopy {
         device_name: "Kobo Clara 2E".into(),
         mount: MOUNT.into(),
         key: Some("kobo:1".into()),
+        other_program: false,
     }
 }
 
@@ -81,6 +83,45 @@ fn the_alert_of_send_to_device_again_tells_what_the_device_can_lose() {
          notes, and reading progress of this book that Readwyn does not have yet. To keep \
          them, sync Device → Readwyn first."
     );
+}
+
+#[test]
+fn the_alert_of_a_send_over_a_book_of_another_program_says_that_its_highlights_go() {
+    let mut state = shows_middlemarch();
+    let foreign = DeviceFile {
+        other_program: true,
+        ..kobo_copy()
+    };
+    state.book.device_files = (Some(BookId(1)), vec![foreign]);
+    assert!(state.ask_send_again());
+    let (_, text) = state.book_send_again_alert().expect("the alert");
+    assert_eq!(
+        text,
+        "This book on Kobo Clara 2E came from another program. The new copy replaces it, and \
+         the old highlights, notes, and reading progress of this book on the device are \
+         deleted. What Readwyn already has stays in your library. To keep the rest, sync \
+         Device → Readwyn first."
+    );
+    let request = state.take_send_again(false).expect("a send");
+    let kobo = Kobo::new(preview);
+    assert_eq!(send_again(&kobo, &request), Ok(SendReport::default()));
+    assert_eq!(kobo.calls(), ["send [BookId(1)] over another"]);
+}
+
+#[test]
+fn facts_that_come_after_the_question_do_not_let_the_send_delete_highlights() {
+    let mut state = shows_middlemarch();
+    assert!(state.ask_send_again());
+    let (_, before) = state.book_send_again_alert().expect("the alert");
+    let foreign = DeviceFile {
+        other_program: true,
+        ..kobo_copy()
+    };
+    state.book.device_files = (Some(BookId(1)), vec![foreign]);
+    let (_, after) = state.book_send_again_alert().expect("the alert");
+    assert_eq!(after, before);
+    let request = state.take_send_again(false).expect("a send");
+    assert!(!request.copy.other_program);
 }
 
 #[test]
@@ -227,9 +268,11 @@ impl PartialBackend for Kobo {
         _: &LibraryId,
         books: &[BookId],
         device: &Path,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         assert_eq!(device, Path::new(MOUNT));
-        self.calls.lock().push(format!("send {books:?}"));
+        let over = if replace_other { " over another" } else { "" };
+        self.calls.lock().push(format!("send {books:?}{over}"));
         Ok(SendReport::default())
     }
 

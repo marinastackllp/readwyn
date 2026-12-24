@@ -4229,6 +4229,15 @@
    "is_interactive": true,
    "page": "book"
   },
+  "BookSendAgainOther.dc.html": {
+   "x": 10500,
+   "y": 6800,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Send to device again, a book of another program",
+   "is_interactive": true,
+   "page": "book"
+  },
   "BookSendProgress.dc.html": {
    "x": 1480,
    "y": 2540,
@@ -4643,6 +4652,7 @@
   "BookSendProgress.dc.html",
   "BookRemoveFromDevice.dc.html",
   "BookSendAgain.dc.html",
+  "BookSendAgainOther.dc.html",
   "Alerts.dc.html",
   "Reader.dc.html",
   "ReaderSelect.dc.html",

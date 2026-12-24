@@ -568,7 +568,9 @@ fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
         let dune = b.book_titled(library, "Dune");
         write_kindle(&named, &[]);
         assert_eq!(b.client.detect_devices().unwrap()[0].mount_point, first);
-        let report = b.client.send_to_mounted_device(library, &[dune], &named);
+        let report = b
+            .client
+            .send_to_mounted_device(library, &[dune], &named, false);
         assert_eq!(report.unwrap().copied, [dune]);
         assert!(named.join(path).is_file());
         for (mount, books) in [(&first, vec![]), (&named, vec![dune])] {
@@ -577,7 +579,9 @@ fn a_send_to_a_named_e_reader_never_goes_to_another_one() {
         }
 
         std::fs::remove_dir_all(&named).unwrap();
-        let gone = b.client.send_to_mounted_device(library, &[dune], &named);
+        let gone = b
+            .client
+            .send_to_mounted_device(library, &[dune], &named, false);
         assert_eq!(gone.unwrap_err().kind, ryn_api::ErrorKind::NotConnected);
         assert!(!first.join(path).exists(), "the send went to {first:?}");
     };
@@ -1727,6 +1731,42 @@ fn a_second_removal_from_a_kindle_finishes_the_one_that_stopped() {
         "the files beside the book stay on the Kindle"
     );
     assert_eq!(stopped_removals(&mac), 0);
+}
+
+#[test]
+fn a_send_through_another_mac_removes_the_highlights_of_another_program_only_after_a_warning() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let mount = b.kindle();
+    kindle_with_files_beside_emma(&mount);
+    b.sync(&library, &mount, SyncDirection::FromDevice);
+    let emma = b.book_titled(&library, "Emma");
+    let file = mount.join(EMMA_ON_THE_KINDLE);
+    let old = std::fs::read(&file).unwrap();
+    let places = mount.join("documents/Jane Austen/Emma.mbp");
+    let state = mount.join("documents/Jane Austen/Emma.sdr/Emma.azw3f");
+    let files = b.client.device_files(&library, emma).unwrap();
+    assert!(files[0].other_program, "{files:?}");
+
+    let report = b
+        .client
+        .send_to_mounted_device(&library, &[emma], &mount, true)
+        .unwrap();
+    assert_eq!(report.copied, [emma], "{report:?}");
+    assert!(std::fs::read(&file).unwrap() != old);
+    assert!(!places.exists() && !state.exists());
+
+    std::fs::remove_dir_all(&mount).unwrap();
+    kindle_with_files_beside_emma(&mount);
+    let report = b
+        .client
+        .send_to_mounted_device(&library, &[emma], &mount, false)
+        .unwrap();
+    assert_eq!(report.copied, [emma], "{report:?}");
+    assert!(std::fs::read(&file).unwrap() == old);
+    assert!(places.is_file() && state.is_file());
 }
 
 #[test]

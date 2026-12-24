@@ -1146,10 +1146,15 @@ fn refuse_links<T>(mount: &Path, changes: &[(String, Option<T>)]) -> ApiResult<(
 }
 
 /// The removals of the journal files come first: an old `-wal` file would put old pages over the
-/// new database.
+/// new database. The other removals come last: a Kindle loses the highlights of an old book only
+/// after the new book is complete.
 fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>> {
     let journal = format!("{DATABASE}-");
-    changes.sort_by_key(|(relative, staged)| !(staged.is_none() && relative.starts_with(&journal)));
+    changes.sort_by_key(|(relative, staged)| match staged {
+        None if relative.starts_with(&journal) => 0,
+        Some(_) => 1,
+        None => 2,
+    });
     let mut unchanged = Vec::new();
     for (relative, staged) in changes {
         let Some(target) = on_device(mount, &relative) else {
@@ -1302,7 +1307,7 @@ impl DeviceCopy {
         let sidecar = self.kindle
             && !hidden
             && in_documents
-            && (extension == "mbp"
+            && (matches!(extension.as_str(), "mbp" | "han")
                 || parts[..parts.len() - 1]
                     .iter()
                     .any(|part| part.to_ascii_lowercase().ends_with(".sdr")));

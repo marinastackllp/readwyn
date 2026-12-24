@@ -28,6 +28,7 @@ fn on_the_kobo(mut books: Fake) -> Fake {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     }];
     books
 }

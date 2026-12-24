@@ -40,7 +40,7 @@ fn the_files_of_many_books_named_in_nfd_are_found_in_time() {
             })
             .collect();
         let _ = ready_tx.send(());
-        let found = env.core.device_files_of(&paths);
+        let found = env.core.device_files_of(ryn_api::BookId(1), &paths);
         let _ = tx.send(found.into_iter().map(|f| f.path).collect::<Vec<_>>());
     });
     ready_rx
