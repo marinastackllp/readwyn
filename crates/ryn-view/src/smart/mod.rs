@@ -33,6 +33,12 @@ pub struct SmartForm {
     sheet: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question {
+    sheet: u64,
+    asked: u64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SmartSaveRequest {
     pub library: LibraryId,
@@ -288,23 +294,26 @@ impl SmartForm {
     }
 
     /// The question gets a number also if no rule counts: an answer on the way must no longer show.
-    pub fn ask(&mut self) -> Option<(u64, SmartRules)> {
-        let asked = self.asked.ask();
+    pub fn ask(&mut self) -> Option<(Question, SmartRules)> {
+        let question = Question {
+            sheet: self.sheet,
+            asked: self.asked.ask(),
+        };
         let rules = self.rules.counted();
         if rules.is_none() {
             self.count = Count::Waiting;
         }
-        rules.map(|rules| (asked, rules))
+        rules.map(|rules| (question, rules))
     }
 
-    pub fn is_current(&self, asked: u64) -> bool {
-        self.asked.is_latest(asked)
+    pub fn is_current(&self, question: Question) -> bool {
+        self.sheet == question.sheet && self.asked.is_latest(question.asked)
     }
 
-    pub fn answer(&mut self, asked: u64, answer: Option<SmartPreview>) {
-        if self.is_current(asked) {
+    pub fn answer(&mut self, question: Question, answer: Option<SmartPreview>) {
+        if self.is_current(question) {
             self.count = answer.map_or(Count::Failed, Count::Known);
-            self.answered = asked;
+            self.answered = question.asked;
         }
     }
 

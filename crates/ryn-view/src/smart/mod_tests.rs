@@ -102,6 +102,21 @@ fn a_newer_answer_wins_over_an_older_one() {
 }
 
 #[test]
+fn a_late_answer_of_a_closed_sheet_does_not_show_in_the_next_sheet() {
+    let mut library = LibraryState::default();
+    let mut closed = library.open_smart_sheet(form("Soon", vec![to_read()]));
+    let mut open = library.open_smart_sheet(form("Later", vec![to_read()]));
+    let (late, _) = closed.ask().unwrap();
+    let (asked, _) = open.ask().unwrap();
+    assert!(!open.is_current(late));
+    open.answer(late, Some(preview(99)));
+    assert_eq!(open.panel().title, "Counting…");
+    open.answer(asked, Some(preview(3)));
+    open.answer(late, Some(preview(99)));
+    assert_eq!(open.panel().title, "3 books match");
+}
+
+#[test]
 fn the_panel_keeps_the_last_count_while_a_new_one_is_on_the_way() {
     let mut sheet = form("Soon", vec![to_read()]);
     let (first, _) = sheet.ask().unwrap();
