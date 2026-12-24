@@ -10,11 +10,11 @@ server-level-read = Read
 server-level-admin = Admin
 # One line of what a device with the level can do, in the level menu.
 server-level-guest-summary = Read books. Nothing is saved; every book opens privately.
-server-level-read-summary = Also keep progress, highlights, notes and My Words, keep books offline and sync a Kobo.
+server-level-read-summary = Also keep progress, highlights, notes and My Words, keep books offline and sync an e-reader.
 server-level-admin-summary = Everything, also adding and removing books, editing details, libraries and these settings.
 # What a screen reader hears of the level Read in the level menu: a sentence that stands
 # alone. The menu opens on the chosen level, so the reader can hear Read first.
-server-level-read-summary-spoken = Read books, and keep progress, highlights, notes and My Words, keep books offline and sync a Kobo.
+server-level-read-summary-spoken = Read books, and keep progress, highlights, notes and My Words, keep books offline and sync an e-reader.
 # The warning under the level Admin in the level menu.
 server-level-admin-caution = Only for a device you own. It can delete books and libraries for every device.
 # The level as access: "Read access". The level is a name of server-level-*. The text is
@@ -29,7 +29,7 @@ server-ask-for = Ask for { $access }…
 server-ask-name-for = Ask { $name } for { $access }…
 # What this computer can do with the level on the other computer, under "Your access".
 server-your-access-guest = Read every book privately. Nothing is saved.
-server-your-access-read = Read, keep your place, highlight, keep books offline and sync a Kobo.
+server-your-access-read = Read, keep your place, highlight, keep books offline and sync an e-reader.
 server-your-access-admin = Everything, also adding and removing books, editing details, libraries and the settings of the server.
 
 ### The state of the server.

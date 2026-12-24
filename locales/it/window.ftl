@@ -110,7 +110,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, biblioteche su { $name }
-window-switcher-description-remote-read = Scegli una biblioteca. Con Lettura puoi impostare lo stato di lettura di un libro, conservare il punto di lettura, evidenziare, conservare i libri offline e sincronizzare un Kobo.
+window-switcher-description-remote-read = Scegli una biblioteca. Con Lettura puoi impostare lo stato di lettura di un libro, conservare il punto di lettura, evidenziare, conservare i libri offline e sincronizzare un e-⁠reader.
 window-connection-description = Apre Altri dispositivi nelle Impostazioni: la connessione, il tuo accesso e Scollega.
 window-device-status-spoken = { $device }, { $line }. { $action } è nella barra laterale: premi { $back } tre volte dalla ricerca.
 window-pair-request-spoken = { $name } chiede di collegarsi, con il numero di abbinamento { $number }. Consenti e Rifiuta sono nella barra laterale: { $back } dalla ricerca porta lì. Puoi scegliere il suo accesso anche in Altri dispositivi nelle Impostazioni.

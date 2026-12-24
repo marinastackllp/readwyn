@@ -24,7 +24,7 @@ The level menu in Settings › Other devices sums up each one in a line:
 | Level | What the menu says |
 |---|---|
 | Guest | “Read books. Nothing is saved; every book opens privately.” |
-| Read | “Also keep progress, highlights, notes and My Words, keep books offline and sync a Kobo.” |
+| Read | “Also keep progress, highlights, notes and My Words, keep books offline and sync an e-reader.” |
 | Admin | “Everything, also adding and removing books, editing details, libraries and these settings.” |
 
 Admin gets a second line as a warning: “Only for a device you own. It can delete books and libraries for every device.”
@@ -43,7 +43,7 @@ A Read Mac can also see and change your reading data, just as you can on the Mac
 - the rating, the review, and its spoiler flag,
 - highlights, notes, and My Words,
 - keeping books [offline](/blog/keep-book-offline-on-laptop/) with “Available offline”,
-- a Kobo sync and sending books to a Kobo, with “Remove from device”,
+- the sync of an e-reader and sending books to it, with “Remove from device”,
 - the reading stats and year in review.
 
 What it can't do is add or remove a book, convert it, edit its details or its cover, or fetch metadata.
@@ -54,7 +54,7 @@ An Admin Mac can also change the libraries themselves and Readwyn server's setti
 
 ## What the other Mac sees
 
-On a paired Mac, Settings › Other devices has a “Your access” section, marked “Set on Sid’s iMac”, that says what the level allows. At Read it says “Read, keep your place, highlight, keep books offline and sync a Kobo.” A Read Mac never shows “Edit details”: the app leaves out each control the level doesn't allow. The library switcher's menu gives the level as well.
+On a paired Mac, Settings › Other devices has a “Your access” section, marked “Set on Sid’s iMac”, that says what the level allows. At Read it says “Read, keep your place, highlight, keep books offline and sync an e-reader.” A Read Mac never shows “Edit details”: the app leaves out each control the level doesn't allow. The library switcher's menu gives the level as well.
 
 ## Changing a level
 

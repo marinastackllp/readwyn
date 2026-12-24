@@ -10,7 +10,7 @@ area = "libraries"
 When you use the libraries of another computer, your level decides what you can do there. Ask for more, for example when you want to keep your place in a book or add books.
 
 1. Open Settings: press ⌘, on a Mac, Ctrl+, on Windows and Linux. Click the tab "Other devices".
-2. Under "Your access", read your level and what it lets you do, for example "Read, keep your place, highlight, keep books offline and sync a Kobo."
+2. Under "Your access", read your level and what it lets you do, for example "Read, keep your place, highlight, keep books offline and sync an e-reader."
 3. Click "Ask for Read access…", or "Ask" with the name of the computer "for Admin access…".
 4. Readwyn says that you asked and that the answer comes there. The owner clicks "Allow" or "Deny" on the other computer.
 

@@ -103,7 +103,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, libraries on { $name }
-window-switcher-description-remote-read = Choose a library. Read lets you set the reading status of a book, keep your place, highlight, keep books offline and sync a Kobo.
+window-switcher-description-remote-read = Choose a library. Read lets you set the reading status of a book, keep your place, highlight, keep books offline and sync an e-reader.
 window-connection-description = Opens Other devices in Settings: the connection, your access, and Disconnect.
 window-device-status-spoken = { $device }, { $line }. { $action } is in the sidebar: { $back } three times from the search.
 window-pair-request-spoken = { $name } asks to connect, with the pairing number { $number }. Allow and Deny are in the sidebar: { $back } from the search goes to them. Other devices in Settings also chooses its access.

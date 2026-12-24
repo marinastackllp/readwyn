@@ -96,7 +96,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }，{ $line }
 window-title-remote = { -brand-name }，{ $name } 上的书库
-window-switcher-description-remote-read = 选择书库。阅读权限级别可让你设置图书的阅读状态、保存阅读位置、高亮、离线保留图书，并同步 Kobo。
+window-switcher-description-remote-read = 选择书库。阅读权限级别可让你设置图书的阅读状态、保存阅读位置、高亮、离线保留图书，并同步电子阅读器。
 window-connection-description = 打开设置中的“其他设备”：连接、你的访问权限和“断开连接”。
 window-device-status-spoken = { $device }，{ $line }。“{ $action }”位于边栏中：在搜索框中按 { $back } 三次即可到达。
 window-pair-request-spoken = { $name } 请求连接，配对编号为 { $number }。“允许”和“拒绝”位于边栏中：在搜索框中按 { $back } 即可转到它们。也可以在设置的“其他设备”中选择它的访问权限。

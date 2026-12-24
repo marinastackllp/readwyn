@@ -117,7 +117,7 @@ window-chooser-failed = { $system ->
 }
 window-device-spoken = { $device }, { $line }
 window-title-remote = { -brand-name }, biblioteki na urządzeniu { $name }
-window-switcher-description-remote-read = Wybierz bibliotekę. Poziom „Odczyt” pozwala ustawić status czytania książki, zachować miejsce w książce, zakreślać, przechowywać książki offline i synchronizować czytnik Kobo.
+window-switcher-description-remote-read = Wybierz bibliotekę. Poziom „Odczyt” pozwala ustawić status czytania książki, zachować miejsce w książce, zakreślać, przechowywać książki offline i synchronizować czytnik.
 window-connection-description = Otwiera sekcję „Inne urządzenia” w Ustawieniach: połączenie, Twój dostęp i przycisk „Rozłącz”.
 window-device-status-spoken = { $device }, { $line }. Przycisk „{ $action }” jest na pasku bocznym: skrót { $back } trzy razy z pola wyszukiwania.
 window-pair-request-spoken = Urządzenie { $name } prosi o połączenie, numer parowania: { $number }. Przyciski „Zezwól” i „Odmów” są na pasku bocznym: skrót { $back } z pola wyszukiwania przenosi do nich. W sekcji „Inne urządzenia” w Ustawieniach możesz też wybrać jego dostęp.

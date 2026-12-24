@@ -17,7 +17,7 @@ Each paired computer has a level: "Guest", "Read", or "Admin". Change it on the 
 ## What each level can do
 
 - "Guest": reads every book privately. Nothing is saved: no progress, no highlights, no ratings. The page of a book has "Read privately" and no status, no "Edit details", and no "…" menu.
-- "Read": also keeps progress, highlights, notes and My Words, keeps books offline, and syncs a Kobo.
+- "Read": also keeps progress, highlights, notes and My Words, keeps books offline, and syncs an e-reader.
 - "Admin": everything, also adding and removing books, editing details, libraries and the settings of the server. It can delete books and libraries for every device: give it only to a computer that you own.
 
 The other computer gets the new level the next time it checks the connection, within about half a minute.
