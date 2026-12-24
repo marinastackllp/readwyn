@@ -35,7 +35,6 @@ pub struct RefreshReply {
     pub tab_books: Option<TabBooks>,
 }
 
-/// The status of each book that the filters let through without the status tab.
 pub type TabBooks = HashMap<BookId, Option<ReadingStatus>>;
 
 fn tab_books(

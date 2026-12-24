@@ -244,8 +244,6 @@ impl LibraryWindow {
                     view::state::remove_words_name(&group.headword, terms),
                 ))
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    // The first click of a double click removed its group: the second one must not
-                    // remove the group that took its place.
                     if ui::repeats(event) {
                         cx.stop_propagation();
                         return;

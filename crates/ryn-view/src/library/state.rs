@@ -232,7 +232,7 @@ pub struct LibraryState {
     pub rows_version: u64,
     pub facets: Facets,
     pub query_facets: Option<Facets>,
-    /// `None` before the list comes that "Only books on" the device asks for.
+    /// `None` if "Only books on" the device is off, or if its list did not come yet.
     pub tab_books: Option<TabBooks>,
     pub filter_panel: FilterPanel,
     pub library_books: HashMap<LibraryId, u32>,

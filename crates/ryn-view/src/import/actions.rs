@@ -57,7 +57,7 @@ pub fn choose_import_folder(backend: &dyn Backend, folder: &Path) -> ApiResult<(
 
 pub fn start_import(backend: &dyn Backend, request: ImportRequest) -> ApiResult<Job> {
     let job = backend.start_import(Some(request.source), &request.into, &request.skip)?;
-    // The import runs already. Without the note, only an end that no window sees has no notice.
+    // The import runs already, so a note that fails must not fail the start.
     let _ = backend.note_import(&job);
     Ok(job)
 }
