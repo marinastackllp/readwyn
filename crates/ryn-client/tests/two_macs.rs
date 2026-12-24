@@ -325,6 +325,10 @@ fn the_app_says_when_a_new_version_of_a_linux_server_is_out() {
     let linux = cfg!(target_os = "linux");
     let app_only: &[UpdateKind] = if linux { &[UpdateKind::App] } else { &[] };
     assert_eq!(kinds(&b), app_only);
+    let desktop = Mac::new("Mac C");
+    b.pair_with(&desktop, Level::Reading);
+    assert_eq!(kinds(&b), app_only, "the app of a desktop computer");
+    a.server.set_headless();
     b.pair_with(&a, Level::Reading);
     let notices = b.client.update_notices().unwrap();
     if linux {

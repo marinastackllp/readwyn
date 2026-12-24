@@ -99,6 +99,7 @@ pub struct ServerVersion {
     pub name: String,
     pub version: String,
     pub platform: String,
+    pub headless: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -148,7 +149,7 @@ impl Check<'_> {
                 server_name: None,
             });
         }
-        if let Some(server) = server.filter(|s| s.platform == "linux")
+        if let Some(server) = server.filter(|s| s.headless && s.platform == "linux")
             && let Some(release) = latest.server.as_ref().filter(|r| usable(r, any_host))
             && is_newer(&release.version, &server.version)
             && !hidden(UpdateKind::Server, &release.version)

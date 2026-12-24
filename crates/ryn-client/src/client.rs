@@ -3261,6 +3261,7 @@ impl AppCalls for Client {
                 name: remote.server_name.clone(),
                 version: welcome.server_version,
                 platform: welcome.server_platform,
+                headless: welcome.headless,
             })
         });
         Ok(self.local.update_notices_with(server.as_ref()))
