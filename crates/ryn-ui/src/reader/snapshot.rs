@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{Hsla, RenderImage};
+use gpui::{Hsla, RenderImage, SMOOTH_SVG_SCALE_FACTOR, SvgRenderer, SvgSize};
 use parking_lot::Mutex;
 
 use ryn_api::math::layout::{Item as MathItem, MathBox, PathStep as MathStep};
@@ -205,7 +205,7 @@ impl Pictures {
         if let Some(found) = self.0.lock().get(&key) {
             return found.as_ref().map(Picture::image);
         }
-        let made = image::open(path).ok().map(|decoded| {
+        let made = decoded(path).map(|decoded| {
             let rgba = scaled(decoded, width, height);
             Picture {
                 width: rgba.width() as usize,
@@ -222,6 +222,25 @@ impl Pictures {
     fn len(&self) -> usize {
         self.0.lock().len()
     }
+}
+
+fn decoded(path: &Path) -> Option<image::DynamicImage> {
+    let bytes = std::fs::read(path).ok()?;
+    match image::guess_format(&bytes) {
+        Ok(format) => image::load_from_memory_with_format(&bytes, format).ok(),
+        Err(_) => svg_picture(&bytes).map(image::DynamicImage::ImageRgba8),
+    }
+}
+
+fn svg_picture(bytes: &[u8]) -> Option<image::RgbaImage> {
+    let drawn = SvgRenderer::new(Arc::new(()))
+        .render_pixmap(bytes, SvgSize::ScaleFactor(SMOOTH_SVG_SCALE_FACTOR))
+        .ok()?;
+    let straight = drawn.pixels().iter().flat_map(|pixel| {
+        let pixel = pixel.demultiply();
+        [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]
+    });
+    image::RgbaImage::from_raw(drawn.width(), drawn.height(), straight.collect())
 }
 
 /// Scales in premultiplied colour, so the colour of a transparent pixel does not show at the edge

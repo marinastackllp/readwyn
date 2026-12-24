@@ -353,3 +353,55 @@ fn a_scaled_picture_has_no_fringe_of_its_transparent_pixels() {
         assert_eq!([r, g, b], [255, 255, 255]);
     }
 }
+
+#[test]
+fn a_page_picture_shows_an_svg_and_a_picture_whose_name_has_no_extension() {
+    let dir = std::env::temp_dir().join(format!("ryn-picture-kinds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let svg = dir.join("fig.svg");
+    // Not UI text: an SVG whose right half is half transparent.
+    let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><path fill="#ff0000" d="M0 0h40v40H0z"/><path fill="#ff0000" fill-opacity="0.5" d="M40 0h40v40H40z"/></svg>"##;
+    std::fs::write(&svg, markup).unwrap();
+    let png = dir.join("fig");
+    image::RgbaImage::from_fn(80, 40, |x, _| {
+        image::Rgba([255, 0, 0, if x < 40 { 255 } else { 128 }])
+    })
+    .save_with_format(&png, image::ImageFormat::Png)
+    .unwrap();
+    for path in [svg, png] {
+        let name = path.display().to_string();
+        let page = Page {
+            images: vec![ryn_view::reader::layout::PlacedImage {
+                path,
+                rect: Rect {
+                    x: 40.0,
+                    y: 20.0,
+                    width: 80.0,
+                    height: 40.0,
+                },
+                offset: 0,
+                alt: None,
+            }],
+            ..Page::default()
+        };
+        let art = PageArt {
+            page: Some(&page),
+            marks: &[],
+            notes: &[],
+            head: None,
+            number: None,
+            spine: None,
+            ribbon: false,
+        };
+        let bitmap = paint(&art, &look(), Side::Front, &Pictures::default());
+        let opaque = bitmap.rgb(160, 120);
+        assert_eq!(opaque, (255, 0, 0), "{name}");
+        let (r, g, b) = bitmap.rgb(240, 120);
+        assert!(
+            r >= 250 && (120..=130).contains(&g) && (120..=130).contains(&b),
+            "{name}: {:?}",
+            (r, g, b)
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
