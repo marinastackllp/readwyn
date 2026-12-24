@@ -1179,11 +1179,18 @@ impl ryn_api::PartialBackend for DesignBackend {
                     reason: ryn_text::text!("fault-network-lost").to_owned(),
                 }],
                 progress: Vec::new(),
+                unmatched: 0,
             });
         }
         if self.screen == "service-review-none-progress" {
             return Ok(ServiceSyncPreview {
                 progress: vec![service_progress_note()],
+                ..ServiceSyncPreview::default()
+            });
+        }
+        if self.screen == "service-review-none-no-match" {
+            return Ok(ServiceSyncPreview {
+                unmatched: 12,
                 ..ServiceSyncPreview::default()
             });
         }
@@ -1198,6 +1205,7 @@ impl ryn_api::PartialBackend for DesignBackend {
                     })
                     .collect(),
                 progress: Vec::new(),
+                unmatched: 0,
             });
         }
         Ok(service_review_sample())

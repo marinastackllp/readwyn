@@ -393,6 +393,10 @@ sync-service-review-fetching-note = { $service } takes one request a second, so 
 sync-service-review-nothing = Nothing to sync
 sync-service-review-nothing-note = Your shelves, ratings, reviews and dates read are the same in { -brand-name } and on { $service }.
 sync-service-review-nothing-left-out-note = The other books are the same in { -brand-name } and on { $service }.
+sync-service-review-no-match = { $count ->
+    [one] 1 book
+   *[other] { $count } books
+} could not be matched on { $service }.
 sync-service-review-done = Done
 sync-service-field-status = Status
 sync-service-field-shelf = Shelf

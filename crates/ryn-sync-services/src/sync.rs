@@ -319,6 +319,14 @@ fn has_reading_data(state: &BookState) -> bool {
         || state.review.is_some()
 }
 
+pub(crate) fn books_with_reading_data(candidates: &[Candidate]) -> HashSet<BookId> {
+    candidates
+        .iter()
+        .filter(|c| has_reading_data(&c.local))
+        .map(|c| c.book)
+        .collect()
+}
+
 pub(crate) struct Planned<'a> {
     pub candidate: Candidate,
     pub remote_id: String,
@@ -750,8 +758,19 @@ fn progress_note(p: &Planned) -> Option<ServiceProgressNote> {
     })
 }
 
-pub(crate) fn preview(planned: &[Planned], left_out: Vec<ServiceLeftOut>) -> ServiceSyncPreview {
+pub(crate) fn preview(
+    planned: &[Planned],
+    left_out: Vec<ServiceLeftOut>,
+    mut with_data: HashSet<BookId>,
+) -> ServiceSyncPreview {
+    for book in planned.iter().map(|p| p.candidate.book) {
+        with_data.remove(&book);
+    }
+    for left in &left_out {
+        with_data.remove(&left.book);
+    }
     ServiceSyncPreview {
+        unmatched: with_data.len() as u32,
         changes: planned.iter().filter_map(|p| p.change.clone()).collect(),
         left_out,
         progress: planned.iter().filter_map(progress_note).collect(),

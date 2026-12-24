@@ -424,6 +424,11 @@ sync-service-review-fetching-note = { $service } accetta una richiesta al second
 sync-service-review-nothing = Niente da sincronizzare
 sync-service-review-nothing-note = Scaffali, valutazioni, recensioni e date di lettura sono uguali in { -brand-name } e su { $service }.
 sync-service-review-nothing-left-out-note = Gli altri libri sono uguali in { -brand-name } e su { $service }.
+sync-service-review-no-match = Non è stato possibile abbinare { $count ->
+    [one] 1 libro
+    [many] { $count } di libri
+   *[other] { $count } libri
+} a un libro su { $service }.
 sync-service-review-done = Fine
 sync-service-field-status = Stato
 sync-service-field-shelf = Scaffale

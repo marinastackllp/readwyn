@@ -115,6 +115,7 @@ pub fn preview_service_sync(
 ) -> ApiResult<ServiceSyncPreview> {
     let (service, credentials, candidates, remote, _) =
         service_sync_inputs(host, library, service)?;
+    let with_data = sync::books_with_reading_data(&candidates);
     let mut left_out = Vec::new();
     let planned = sync::plan_books(
         service.as_ref(),
@@ -124,7 +125,7 @@ pub fn preview_service_sync(
         &HashMap::new(),
         &mut left_out,
     );
-    Ok(sync::preview(&planned, left_out))
+    Ok(sync::preview(&planned, left_out, with_data))
 }
 
 pub fn sync_service(

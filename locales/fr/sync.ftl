@@ -424,6 +424,11 @@ sync-service-review-fetching-note = { $service } n’accepte qu’une demande pa
 sync-service-review-nothing = Rien à synchroniser
 sync-service-review-nothing-note = Vos étagères, évaluations, avis et dates de lecture sont identiques dans { -brand-name } et sur { $service }.
 sync-service-review-nothing-left-out-note = Les autres livres sont identiques dans { -brand-name } et sur { $service }.
+sync-service-review-no-match = { $count ->
+    [one] { $count } livre n’a pas pu être associé
+    [many] { $count } livres n’ont pas pu être associés
+   *[other] { $count } livres n’ont pas pu être associés
+} à un livre sur { $service }.
 sync-service-review-done = Terminé
 sync-service-field-status = Statut
 sync-service-field-shelf = Étagère

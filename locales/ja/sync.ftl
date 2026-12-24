@@ -368,6 +368,9 @@ sync-service-review-fetching-note = { $service }へのリクエストは1秒に1
 sync-service-review-nothing = 同期するものはありません
 sync-service-review-nothing-note = 本棚、評価、レビュー、読んだ日付は、{ -brand-name }と{ $service }で同じです。
 sync-service-review-nothing-left-out-note = ほかの本は、{ -brand-name }と{ $service }で同じです。
+sync-service-review-no-match = { $count ->
+   *[other] { $count }冊の本
+}は、{ $service }で一致する本が見つかりませんでした。
 sync-service-review-done = 完了
 sync-service-field-status = ステータス
 sync-service-field-shelf = 本棚

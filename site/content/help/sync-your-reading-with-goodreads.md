@@ -60,6 +60,8 @@ If Goodreads refuses the access, asks Readwyn to slow down, or the connection go
 
 Readwyn uses the Goodreads ID of the book. A book without one, but with reading data such as a status, a rating, or a review, is found by its ISBN. If that search fails, the book shows under "Left out", and the next sync tries again.
 
+If such a book has no ISBN, or Goodreads does not know its ISBN, the sync cannot match it and does not send it. The review of the sync gives the number of these books, for example "12 books could not be matched on Goodreads." To match a book, correct its ISBN in "Edit details", or [fetch its details](@/help/fetch-the-details-of-a-book-from-the-internet.md): they can bring its Goodreads ID.
+
 The ISBN can find another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
 
 If two books in your library, such as two editions, are one book on Goodreads, only one of them syncs. The other one shows under "Left out".

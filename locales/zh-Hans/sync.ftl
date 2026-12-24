@@ -364,6 +364,9 @@ sync-service-review-fetching-note = { $service } 每秒只接受一个请求，�
 sync-service-review-nothing = 没有需要同步的内容
 sync-service-review-nothing-note = 你的书架、评分、书评和阅读日期在 { -brand-name } 中和 { $service } 上相同。
 sync-service-review-nothing-left-out-note = 其他图书在 { -brand-name } 中和 { $service } 上相同。
+sync-service-review-no-match = 有 { $count ->
+   *[other] { $count } 本书
+}在 { $service } 上找不到匹配的图书。
 sync-service-review-done = 完成
 sync-service-field-status = 状态
 sync-service-field-shelf = 书架

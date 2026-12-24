@@ -291,6 +291,17 @@ impl ServiceReview {
         self.preview.as_ref().map_or(&[], |p| p.progress.as_slice())
     }
 
+    pub fn unmatched_line(&self) -> Option<String> {
+        let count = self.preview.as_ref().map_or(0, |p| p.unmatched);
+        (count > 0).then(|| {
+            ryn_text::text!(
+                "sync-service-review-no-match",
+                count = count,
+                service = self.name.as_str()
+            )
+        })
+    }
+
     fn changes(&self) -> impl Iterator<Item = &ServiceChange> + Clone {
         self.preview.iter().flat_map(|p| p.changes.iter())
     }
@@ -589,17 +600,18 @@ impl ServiceReview {
                 ),
             };
         }
-        if self.left_out().is_empty() {
-            ryn_text::text!(
+        let unmatched = self.unmatched_line();
+        if unmatched.is_none() && self.left_out().is_empty() {
+            return ryn_text::text!(
                 "sync-service-review-nothing-note",
                 service = self.name.as_str()
-            )
-        } else {
-            ryn_text::text!(
-                "sync-service-review-nothing-left-out-note",
-                service = self.name.as_str()
-            )
+            );
         }
+        let others = ryn_text::text!(
+            "sync-service-review-nothing-left-out-note",
+            service = self.name.as_str()
+        );
+        ryn_text::join_sentences(unmatched.into_iter().chain([others]))
     }
 
     pub fn title(&self) -> String {

@@ -393,6 +393,10 @@ sync-service-review-fetching-note = { $service } ஒரு வினாடிக
 sync-service-review-nothing = ஒத்திசைக்க எதுவுமில்லை
 sync-service-review-nothing-note = உங்கள் அலமாரிகள், மதிப்பீடுகள், மதிப்புரைகள், படித்த தேதிகள் { -brand-name }-இலும் { $service }-இலும் ஒரே மாதிரியாக உள்ளன.
 sync-service-review-nothing-left-out-note = மற்ற புத்தகங்கள் { -brand-name }-இலும் { $service }-இலும் ஒரே மாதிரியாக உள்ளன.
+sync-service-review-no-match = { $count ->
+    [one] 1 புத்தகத்திற்கு
+   *[other] { $count } புத்தகங்களுக்கு
+} { $service }-இல் பொருந்தும் புத்தகம் கிடைக்கவில்லை.
 sync-service-review-done = முடிந்தது
 sync-service-field-status = நிலை
 sync-service-field-shelf = அலமாரி

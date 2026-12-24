@@ -358,3 +358,41 @@ fn a_copy_that_synced_without_reading_data_keeps_no_other_copy_out() {
         assert_eq!(books, [BookId(2)]);
     }
 }
+
+#[test]
+fn the_preview_counts_the_books_with_reading_data_that_the_service_does_not_have() {
+    let book = |id: u64, isbn: Option<&str>| Candidate {
+        book: BookId(id),
+        isbn: isbn.map(str::to_owned),
+        ..edition_b_in_the_library()
+    };
+    let without_data = Candidate {
+        local: BookState::default(),
+        ..book(3, None)
+    };
+    let on_the_service = Candidate {
+        remote_id: Some("100".to_owned()),
+        ..book(4, None)
+    };
+    let candidates = vec![
+        book(1, Some("9780000000222")),
+        book(2, None),
+        without_data,
+        on_the_service,
+    ];
+    let with_data = books_with_reading_data(&candidates);
+    let fake = FakeService::new(None, &[]);
+    let mut left_out = Vec::new();
+    let planned = plan_books(
+        &fake,
+        &credentials(),
+        candidates,
+        &[],
+        &HashMap::new(),
+        &mut left_out,
+    );
+    let found = preview(&planned, left_out, with_data);
+    assert_eq!(found.changes.len(), 1);
+    assert!(found.left_out.is_empty(), "{:?}", found.left_out);
+    assert_eq!(found.unmatched, 2);
+}

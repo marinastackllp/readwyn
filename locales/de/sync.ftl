@@ -393,6 +393,10 @@ sync-service-review-fetching-note = { $service } nimmt eine Anfrage pro Sekunde 
 sync-service-review-nothing = Nichts zu synchronisieren
 sync-service-review-nothing-note = Deine Regale, Bewertungen, Rezensionen und Lesezeiträume sind in { -brand-name } und auf { $service } gleich.
 sync-service-review-nothing-left-out-note = Die anderen Bücher sind in { -brand-name } und auf { $service } gleich.
+sync-service-review-no-match = { $count ->
+    [one] 1 Buch konnte
+   *[other] { $count } Bücher konnten
+} keinem Buch auf { $service } zugeordnet werden.
 sync-service-review-done = Fertig
 sync-service-field-status = Status
 sync-service-field-shelf = Regal

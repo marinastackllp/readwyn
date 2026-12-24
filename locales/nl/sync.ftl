@@ -393,6 +393,10 @@ sync-service-review-fetching-note = { $service } verwerkt één verzoek per seco
 sync-service-review-nothing = Niets te synchroniseren
 sync-service-review-nothing-note = Je planken, beoordelingen, recensies en leesdatums zijn hetzelfde in { -brand-name } en op { $service }.
 sync-service-review-nothing-left-out-note = De andere boeken zijn hetzelfde in { -brand-name } en op { $service }.
+sync-service-review-no-match = { $count ->
+    [one] 1 boek kon
+   *[other] { $count } boeken konden
+} niet aan een boek op { $service } worden gekoppeld.
 sync-service-review-done = Gereed
 sync-service-field-status = Status
 sync-service-field-shelf = Plank

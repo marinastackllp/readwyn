@@ -1370,6 +1370,7 @@ fn a_click_ticks_a_change_of_the_book_after_a_book_with_17_changes() {
         changes: vec![change(5, shelves), change(6, rating)],
         left_out: Vec::new(),
         progress: Vec::new(),
+        unmatched: 0,
     };
     update(&view, vcx, |v, _, cx| {
         v.go(Screen::Sync, cx);

@@ -316,6 +316,10 @@ impl LibraryWindow {
         if !left_out.is_empty() {
             body = body.child(left_out_group(t, &left_out, changes.is_empty()));
         }
+        if let Some(line) = review.unmatched_line() {
+            let first = changes.is_empty() && left_out.is_empty();
+            body = body.child(sheet::group(t, !first).child(ui::sm(t).py(px(4.)).child(line)));
+        }
         body = body
             .children(not_imported_group(t, review, changes.is_empty()))
             .children(same_group(t, review, false));

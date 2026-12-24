@@ -549,8 +549,9 @@ sync-review-kind-shelf = { $count ->
 }
 # The review of a sync with a reading service (the boards SyncServiceReview.dc.html,
 # SyncServiceReviewFrom.dc.html, SyncServiceReviewFetching.dc.html,
-# SyncServiceReviewNone.dc.html, and SyncServiceReviewNoneLeftOut.dc.html). $service is the
-# name of the service, for example "Goodreads".
+# SyncServiceReviewNone.dc.html, SyncServiceReviewNoneLeftOut.dc.html, and
+# SyncServiceReviewNoneNoMatch.dc.html). $service is the name of the service, for example
+# "Goodreads".
 sync-service-review-subtitle-changes = { $service } · tick the changes to sync. Nothing is sent until you sync.
 sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
@@ -586,6 +587,11 @@ sync-service-review-fetching-note = { $service } takes one request a second, so 
 sync-service-review-nothing = Nothing to sync
 sync-service-review-nothing-note = Your shelves, ratings, reviews and dates read are the same in { -brand-name } and on { $service }.
 sync-service-review-nothing-left-out-note = The other books are the same in { -brand-name } and on { $service }.
+# The books with reading data that have no match on the service, so the sync cannot compare them.
+sync-service-review-no-match = { $count ->
+    [one] 1 book
+   *[other] { $count } books
+} could not be matched on { $service }.
 sync-service-review-done = Done
 # The fields of a change in the review: "Update · Rating".
 sync-service-field-status = Status

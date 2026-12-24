@@ -73,6 +73,7 @@ fn preview(changes: Vec<ServiceChange>) -> ServiceSyncPreview {
         changes,
         left_out: Vec::new(),
         progress: Vec::new(),
+        unmatched: 0,
     }
 }
 
@@ -710,6 +711,7 @@ fn the_note_of_nothing_to_sync_speaks_only_of_the_other_books_when_a_book_is_lef
                 changes: Vec::new(),
                 left_out: vec![left_out.clone()],
                 progress: Vec::new(),
+                unmatched: 0,
             },
             Vec::new(),
         )),
@@ -724,6 +726,36 @@ fn the_note_of_nothing_to_sync_speaks_only_of_the_other_books_when_a_book_is_lef
             service = "Goodreads"
         )
     );
+}
+
+#[test]
+fn nothing_to_sync_counts_the_books_without_a_match_and_claims_only_the_other_books() {
+    let review_of = |changes: Vec<ServiceChange>, unmatched: u32| {
+        let mut review = ServiceReview::new(library(), "goodreads".into(), "Goodreads".into(), 1);
+        let preview = ServiceSyncPreview {
+            unmatched,
+            ..preview(changes)
+        };
+        review.show(preview, Vec::new());
+        review
+    };
+    let same = "Your shelves, ratings, reviews and dates read are the same in Readwyn and on \
+                Goodreads.";
+    let others = "The other books are the same in Readwyn and on Goodreads.";
+    let one = "1 book could not be matched on Goodreads.";
+    let twelve = "12 books could not be matched on Goodreads.";
+    for (unmatched, line, note) in [
+        (0, None, same.to_owned()),
+        (1, Some(one.to_owned()), format!("{one} {others}")),
+        (12, Some(twelve.to_owned()), format!("{twelve} {others}")),
+    ] {
+        let review = review_of(Vec::new(), unmatched);
+        assert_eq!(review.nothing_note(), note);
+        assert_eq!(review.unmatched_line(), line);
+    }
+    let change = to_service(1, None, state(None, Some(8)));
+    let review = review_of(vec![change], 12);
+    assert_eq!(review.unmatched_line().as_deref(), Some(twelve));
 }
 
 fn reviewed_parts() -> ViewState {
@@ -877,6 +909,7 @@ fn the_progress_group_names_each_book_with_its_last_progress_sent() {
                         last_sent: None,
                     },
                 ],
+                unmatched: 0,
             },
             Vec::new(),
         )),

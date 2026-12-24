@@ -424,6 +424,11 @@ sync-service-review-fetching-note = { $service } aceita uma solicitação por se
 sync-service-review-nothing = Nada a sincronizar
 sync-service-review-nothing-note = Suas estantes, avaliações, resenhas e datas de leitura são iguais no { -brand-name } e em { $service }.
 sync-service-review-nothing-left-out-note = Os outros livros são iguais no { -brand-name } e em { $service }.
+sync-service-review-no-match = Não foi possível identificar { $count ->
+    [one] { $count } livro
+    [many] { $count } de livros
+   *[other] { $count } livros
+} em { $service }.
 sync-service-review-done = OK
 sync-service-field-status = Status
 sync-service-field-shelf = Estante

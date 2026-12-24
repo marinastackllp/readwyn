@@ -194,6 +194,7 @@ pub(crate) fn set_up_screen(
         | "service-review-none-left-out"
         | "service-review-none-left-out-long"
         | "service-review-none-progress"
+        | "service-review-none-no-match"
         | "service-syncing"
         | "service-done" => {
             view.go(Screen::Sync, cx);

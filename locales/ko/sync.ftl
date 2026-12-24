@@ -367,6 +367,9 @@ sync-service-review-fetching-note = { $service }은(는) 1초에 요청을 1개�
 sync-service-review-nothing = 동기화할 항목 없음
 sync-service-review-nothing-note = 책장, 평점, 리뷰 및 읽은 날짜가 { -brand-name }과 { $service }에서 동일합니다.
 sync-service-review-nothing-left-out-note = 다른 책은 { -brand-name }과 { $service }에서 동일합니다.
+sync-service-review-no-match = { $count ->
+   *[other] 책 { $count }권
+}은 { $service }에서 일치하는 책을 찾지 못했습니다.
 sync-service-review-done = 완료
 sync-service-field-status = 상태
 sync-service-field-shelf = 책장

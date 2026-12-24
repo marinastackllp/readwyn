@@ -428,6 +428,9 @@ pub struct ServiceSyncPreview {
     pub left_out: Vec<ServiceLeftOut>,
     #[serde(default)]
     pub progress: Vec<ServiceProgressNote>,
+    /// The books with reading data that the service has no match for.
+    #[serde(default)]
+    pub unmatched: u32,
 }
 
 impl ServiceSyncPreview {

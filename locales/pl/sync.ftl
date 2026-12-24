@@ -455,6 +455,12 @@ sync-service-review-fetching-note = Usługa { $service } przyjmuje jedno zapytan
 sync-service-review-nothing = Nic do synchronizacji
 sync-service-review-nothing-note = Twoje półki, oceny, recenzje i daty lektury są takie same w aplikacji { -brand-name } i w usłudze { $service }.
 sync-service-review-nothing-left-out-note = Pozostałe książki są takie same w aplikacji { -brand-name } i w usłudze { $service }.
+sync-service-review-no-match = Nie udało się dopasować { $count ->
+    [one] 1 książki
+    [few] { $count } książek
+    [many] { $count } książek
+   *[other] { $count } książki
+} do książek w usłudze { $service }.
 sync-service-review-done = Gotowe
 sync-service-field-status = Status
 sync-service-field-shelf = Półka
