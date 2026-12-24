@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use parking_lot::{Condvar, Mutex};
+use parking_lot::{Condvar, Mutex, MutexGuard};
 
 use crate::TtsError;
 use crate::audio::{self, Mark, RATE};
@@ -344,6 +344,17 @@ impl Shared {
         }
     }
 
+    /// The feeder asks 50 times a second, and a load can use the disk or the network.
+    fn next_loaded(&self, pos: Pos) -> Option<Pos> {
+        let inner = self.inner.lock();
+        let (mut chapter, mut index) = (pos.0, pos.1 + 1);
+        while inner.chapters.get(&chapter)?.len() <= index {
+            chapter += 1;
+            index = 0;
+        }
+        Some((chapter, index))
+    }
+
     fn previous(&self, pos: Pos) -> Result<Option<Pos>, String> {
         if pos.1 > 0 {
             return Ok(Some((pos.0, pos.1 - 1)));
@@ -467,16 +478,27 @@ impl Shared {
 
     fn synthesis(self: &Arc<Self>, mut voices: Voices) {
         background_priority();
-        let mut unspoken = 0;
+        let mut unspoken: Vec<Pos> = Vec::new();
+        let mut last_jumps = 0;
         loop {
-            if self.inner.lock().stop {
-                return;
+            let (chapter, jumps) = {
+                let inner = self.inner.lock();
+                if inner.stop || matches!(inner.status, Status::Failed(_)) {
+                    return;
+                }
+                (inner.cursor.0, inner.jumps)
+            };
+            if jumps != last_jumps {
+                unspoken.clear();
+                last_jumps = jumps;
             }
             let wanted = match self.wanted() {
                 Ok(w) => w,
-                Err(e) => {
-                    self.inner.lock().status = Status::Failed(e);
-                    return;
+                Err(_) => {
+                    // The feeder loads the chapter again when the voice comes to it, and its error
+                    // fails listening.
+                    self.wait_while(jumps, |cursor| cursor.0 == chapter);
+                    continue;
                 }
             };
             let Some(pos) = wanted else {
@@ -493,7 +515,7 @@ impl Shared {
             let partial = head_text(self.inner.lock().head.as_ref(), pos).map(str::to_owned);
             match self.audio_of(pos, &sentence, partial.as_deref(), &mut voices) {
                 Ok((pcm, skip)) => {
-                    unspoken = 0;
+                    unspoken.clear();
                     let mut inner = self.inner.lock();
                     // A jump can change the wanted text while the voice speaks.
                     if head_text(inner.head.as_ref(), pos) != partial.as_deref() {
@@ -519,8 +541,7 @@ impl Shared {
                     });
                     self.changed.notify_all();
                 }
-                Err(Unspoken::Sentence(e)) if unspoken + 1 < UNSPOKEN_IN_A_ROW => {
-                    unspoken += 1;
+                Err(Unspoken::Sentence(e)) if unspoken.len() + 1 < UNSPOKEN_IN_A_ROW => {
                     // Not UI text: a note of the log for developers.
                     log::warn!(
                         "listening skips sentence {} of chapter {}: {e}",
@@ -528,9 +549,10 @@ impl Shared {
                         pos.0
                     );
                     let mut inner = self.inner.lock();
-                    if head_text(inner.head.as_ref(), pos) != partial.as_deref() {
+                    if inner.jumps != jumps {
                         continue;
                     }
+                    unspoken.push(pos);
                     // An empty clip would not play, and the cursor would not pass it.
                     inner
                         .audio
@@ -538,10 +560,31 @@ impl Shared {
                     self.changed.notify_all();
                 }
                 Err(Unspoken::Sentence(e) | Unspoken::Voice(e)) => {
-                    self.inner.lock().status = Status::Failed(e);
-                    return;
+                    let first = unspoken.first().copied().unwrap_or(pos);
+                    {
+                        let mut inner = self.inner.lock();
+                        for silent in unspoken.drain(..) {
+                            inner.audio.remove(&silent);
+                        }
+                    }
+                    if let Some(mut inner) = self.wait_while(jumps, |cursor| cursor < first) {
+                        inner.status = Status::Failed(e);
+                    }
                 }
             }
+        }
+    }
+
+    fn wait_while(&self, jumps: u64, waits: impl Fn(Pos) -> bool) -> Option<MutexGuard<'_, Inner>> {
+        let mut inner = self.inner.lock();
+        loop {
+            if inner.stop || inner.jumps != jumps || matches!(inner.status, Status::Failed(_)) {
+                return None;
+            }
+            if !waits(inner.cursor) {
+                return Some(inner);
+            }
+            self.changed.wait(&mut inner);
         }
     }
 
@@ -573,6 +616,7 @@ impl Shared {
             }
             if self.output.state() == OutputState::Lost && inner.status != Status::Paused {
                 inner.status = Status::Failed(text!("tts-output-not-answering").to_owned());
+                self.changed.notify_all();
                 return;
             }
             let mut finished = None;
@@ -617,6 +661,7 @@ impl Shared {
                 }
                 Err(e) => {
                     inner.status = Status::Failed(e);
+                    self.changed.notify_all();
                     return;
                 }
             }
@@ -660,9 +705,9 @@ impl Shared {
                 inner.pushed.push((id, pos));
                 self.output.push(id, clip);
             }
-            match self.next(pos) {
-                Ok(Some(next)) => pos = next,
-                _ => break,
+            match self.next_loaded(pos) {
+                Some(next) => pos = next,
+                None => break,
             }
         }
         let mut inner = self.inner.lock();

@@ -933,6 +933,123 @@ fn one_clip_of_a_narration_that_does_not_read_is_skipped() {
     play_until(&run, "Three.");
 }
 
+fn two_chapters() -> Arc<FakeBook> {
+    Arc::new(FakeBook(vec![
+        vec!["One.", "Two.", "Three."],
+        vec!["Four.", "Five.", "Six."],
+    ]))
+}
+
+struct DamagedSecondChapter {
+    tries: AtomicUsize,
+    repaired: AtomicBool,
+}
+
+impl Narration for DamagedSecondChapter {
+    fn clip(&self, chapter: u32, _index: usize) -> Result<Vec<f32>, String> {
+        if chapter == 0 || self.repaired.load(Ordering::SeqCst) {
+            return Ok(vec![0.25; 10_000]);
+        }
+        self.tries.fetch_add(1, Ordering::SeqCst);
+        Err("The audio of the book is not readable.".to_owned())
+    }
+}
+
+fn damaged_second_chapter() -> (Run, Arc<DamagedSecondChapter>) {
+    let narration = Arc::new(DamagedSecondChapter {
+        tries: AtomicUsize::new(0),
+        repaired: AtomicBool::new(false),
+    });
+    let run = start_with(Opts {
+        book: two_chapters(),
+        narration: Some(narration.clone()),
+        voice: false,
+        ..opts()
+    });
+    wait(&run, "the damaged parts are read ahead", |_| {
+        narration.tries.load(Ordering::SeqCst) == UNSPOKEN_IN_A_ROW
+    });
+    std::thread::sleep(Duration::from_millis(60));
+    (run, narration)
+}
+
+#[test]
+fn the_audio_before_damaged_parts_plays_and_then_listening_fails() {
+    let (run, narration) = damaged_second_chapter();
+    play_until(&run, "Three.");
+    run.output.advance(10_000);
+    let state = wait(&run, "failed", |s| matches!(s.status, Status::Failed(_)));
+    assert_eq!(
+        state.status,
+        Status::Failed("The audio of the book is not readable.".to_owned())
+    );
+    assert_eq!(text(&state), Some("Four."));
+    assert_eq!(narration.tries.load(Ordering::SeqCst), UNSPOKEN_IN_A_ROW);
+}
+
+#[test]
+fn a_seek_before_the_voice_comes_to_damaged_parts_reads_them_again() {
+    let (run, narration) = damaged_second_chapter();
+    narration.repaired.store(true, Ordering::SeqCst);
+    run.narrator.seek(0, 5).unwrap();
+    play_until(&run, "Six.");
+}
+
+struct UnreadSecondChapter {
+    book: Arc<FakeBook>,
+    tries: AtomicUsize,
+    repaired: AtomicBool,
+}
+
+impl Book for UnreadSecondChapter {
+    fn sentences(&self, chapter: u32) -> Result<Option<Vec<Sentence>>, String> {
+        if chapter == 1 && !self.repaired.load(Ordering::SeqCst) {
+            self.tries.fetch_add(1, Ordering::SeqCst);
+            return Err("The disk could not read a file.".to_owned());
+        }
+        self.book.sentences(chapter)
+    }
+}
+
+fn unread_second_chapter() -> (Run, Arc<UnreadSecondChapter>) {
+    let book = Arc::new(UnreadSecondChapter {
+        book: two_chapters(),
+        tries: AtomicUsize::new(0),
+        repaired: AtomicBool::new(false),
+    });
+    let run = start_with(Opts {
+        book: book.clone(),
+        ..opts()
+    });
+    wait(&run, "the next chapter is read ahead", |_| {
+        book.tries.load(Ordering::SeqCst) > 0
+    });
+    std::thread::sleep(Duration::from_millis(60));
+    (run, book)
+}
+
+#[test]
+fn the_chapter_before_one_that_does_not_read_plays_and_then_listening_fails() {
+    let (run, book) = unread_second_chapter();
+    play_until(&run, "Three.");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(book.tries.load(Ordering::SeqCst), 1, "the reads of it");
+    run.output.advance(CLIP);
+    let state = wait(&run, "failed", |s| matches!(s.status, Status::Failed(_)));
+    assert_eq!(
+        state.status,
+        Status::Failed("The disk could not read a file.".to_owned())
+    );
+    assert_eq!(text(&state), Some("Three."));
+}
+
+#[test]
+fn a_chapter_that_reads_again_before_the_voice_comes_to_it_plays() {
+    let (run, book) = unread_second_chapter();
+    book.repaired.store(true, Ordering::SeqCst);
+    play_until(&run, "Six.");
+}
+
 struct UnreadAfterTheCover;
 
 impl Book for UnreadAfterTheCover {
