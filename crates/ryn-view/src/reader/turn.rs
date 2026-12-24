@@ -168,7 +168,7 @@ impl Scroll {
     }
 }
 
-/// Wayland, Windows, and X11 give no end of a swipe: only a pause ends it.
+/// GPUI gives no end of a swipe on Wayland, Windows, and X11: only a pause ends it.
 const SWIPE_PAUSE: Duration = Duration::from_millis(150);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
