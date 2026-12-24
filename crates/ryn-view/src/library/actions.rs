@@ -1,6 +1,6 @@
 use ryn_api::{
-    ApiResult, Appearance, Backend, BookId, BookRow, Connection, ConversionReport, DeviceOptions,
-    Facets, Filter, LibraryId, LibraryInfo, NotebookCounts, ServiceInfo,
+    ApiResult, Backend, BookId, BookRow, Connection, ConversionReport, DeviceOptions, Facets,
+    Filter, LibraryId, LibraryInfo, NotebookCounts, ServiceInfo,
 };
 
 use crate::library::state::{LibraryBooksRequest, RefreshRequest};
@@ -99,10 +99,6 @@ pub fn load_library_books(
         offline,
         this_mac,
     })
-}
-
-pub fn set_appearance(backend: &dyn Backend, appearance: Appearance) -> ApiResult<()> {
-    crate::settings::actions::set_appearance(backend, appearance)
 }
 
 #[cfg(test)]

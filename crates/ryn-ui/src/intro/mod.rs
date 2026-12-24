@@ -75,7 +75,7 @@ fn first_run_spoken(id: &str) -> &'static str {
 
 impl LibraryWindow {
     pub fn start_first_run(&mut self, cx: &mut Context<Self>) {
-        if let Some(error) = ryn_view::settings::actions::unread_appearance() {
+        if let Some(error) = crate::shared::appearance_store(cx).read_error() {
             self.state.notices.error(error.message);
             self.message_shown(cx);
         } else if !crate::a11y::choices(cx).introduced {
