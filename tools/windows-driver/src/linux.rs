@@ -140,7 +140,7 @@ fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
 }
 
 /// `tools/readwyn-linux box` writes the same tree, so the list of the last sync can be out of date.
-/// It keeps its own paths, because the sync also sends files that git ignores (`sync::CACHE`).
+/// The list keeps its old paths: the sync also sends files that git ignores (`sync::CACHE`).
 pub fn real_sums_script() -> String {
     format!(
         r#"set -e

@@ -83,8 +83,7 @@ const MODIFIERS: [&str; 4] = ["ctrl", "shift", "alt", "super"];
 
 type WindowsKey = (bool, &'static str);
 
-/// The names in lower case, the name of X11, and the key of `do` with its Shift. xdotool ignores a
-/// name of X11 in another case and still ends with success.
+/// xdotool ignores a name of X11 in another case and still ends with success.
 const KEYS: [(&[&str], &str, Option<WindowsKey>); 36] = [
     (
         &["ctrl", "control", "control_l", "control_r"],
