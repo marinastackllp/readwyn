@@ -152,6 +152,21 @@ pub fn name_of(path: &Path) -> String {
     }
 }
 
+/// In bytes: a longer name does not fit ext4 or APFS, so the copy gets a cut name. Windows counts
+/// UTF-16 units, as its file systems do for the name of the user.
+const MAX_COPY_NAME: usize = if cfg!(windows) { usize::MAX } else { 255 };
+/// In bytes, with the dot. A longer one is cut as a part of the name.
+const MAX_COPY_EXTENSION: usize = 32;
+
+fn copy_name(name: &str) -> String {
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if name.len() - dot <= MAX_COPY_EXTENSION => name.split_at(dot),
+        _ => (name, ""),
+    };
+    let end = stem.floor_char_boundary(MAX_COPY_NAME - extension.len());
+    format!("{}{extension}", &stem[..end])
+}
+
 fn unreadable(name: &str) -> ApiError {
     ApiError::invalid(text!("core-open-unreadable", name = name))
 }
@@ -407,7 +422,7 @@ impl dyn ReadingHost + '_ {
         current: Option<&LibraryId>,
     ) -> ApiResult<FileOpening> {
         let name = name_of(path);
-        let copy = folder.join(COPY_FOLDER).join(&name);
+        let copy = folder.join(COPY_FOLDER).join(copy_name(&name));
         let (hash, length) =
             copy_whole(source.take(MAX_OPENED_FILE + 1), &copy).map_err(|error| {
                 match error.fault() {
