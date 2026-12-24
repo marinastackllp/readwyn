@@ -140,13 +140,21 @@ fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
 }
 
 /// `tools/readwyn-linux box` writes the same tree with rsync, so the list of the last sync of this
-/// driver can be out of date.
+/// driver can be out of date. The list also needs its own paths: the sync sends some files that git
+/// ignores (`sync::CACHE`).
 pub fn real_sums_script() -> String {
     format!(
-        "if [ -f {SUMS_FILE} ]; then cd {TREE} && cut -d' ' -f2- {SUMS_FILE} | tr '\\n' '\\0' \
-         | xargs -0 -r sha256sum -- 2>/dev/null \
-         | sed -E 's/^([0-9a-f]{{64}})  /\\1 /' > {SUMS_FILE}.real; \
-         mv {SUMS_FILE}.real {SUMS_FILE}; fi; true"
+        r#"set -e
+[ -d {TREE} ] || exit 0
+cd {TREE}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git init -q --bare "$work/git"
+git --git-dir="$work/git" --work-tree=. ls-files --others --exclude-standard -z > "$work/paths"
+if [ -f {SUMS_FILE} ]; then cut -d' ' -f2- {SUMS_FILE} | tr '\n' '\0' >> "$work/paths"; fi
+sort -zu "$work/paths" | xargs -0 -r sha256sum -- 2>/dev/null \
+    | sed -E 's/^([0-9a-f]{{64}})  /\1 /' > {SUMS_FILE}.real
+mv {SUMS_FILE}.real {SUMS_FILE}"#
     )
 }
 
