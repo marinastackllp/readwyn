@@ -67,7 +67,7 @@ impl Library3dScreen {
                     ..MaterialsStep::default()
                 };
             }
-            DictionaryState::Failed { message } => {
+            DictionaryState::Failed { message } if m.missing > 0 => {
                 if self.materials != MaterialsView::Declined {
                     self.materials = MaterialsView::Failed {
                         message: message.clone(),
@@ -75,7 +75,9 @@ impl Library3dScreen {
                 }
                 return MaterialsStep::default();
             }
-            DictionaryState::NotDownloaded | DictionaryState::Ready => {}
+            DictionaryState::NotDownloaded
+            | DictionaryState::Ready
+            | DictionaryState::Failed { .. } => {}
         }
         if m.missing == 0 {
             self.materials = MaterialsView::Ready;
