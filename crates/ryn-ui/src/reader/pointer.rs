@@ -27,8 +27,14 @@ impl ReaderView {
         }
         let x =
             f32::from(position.x).clamp(geometry.left, geometry.left + geometry.page_width - 1.0);
-        let held = gpui::point(px(x), px(y.clamp(top, top + height - 1.0)));
-        let (shown, x, y) = self.page_point(held)?;
+        self.offset_beside(
+            window,
+            gpui::point(px(x), px(y.clamp(top, top + height - 1.0))),
+        )
+    }
+
+    fn offset_beside(&self, window: &Window, position: gpui::Point<gpui::Pixels>) -> Option<u32> {
+        let (shown, x, y) = self.page_point(position)?;
         let measure = self.page_measure(window);
         let offset = layout::offset_near(&shown.page, x, y, &measure)?;
         Some(self.model.in_text_chapter(shown.chapter, offset))
@@ -107,10 +113,12 @@ impl ReaderView {
         }
         let dismissed = self.close_popovers(cx) || page_entry;
         self.press_chapter(position);
-        let offset = if self.model.place.turn.is_none() {
-            self.offset_under(window, position)
+        let (offset, drag_from) = if self.model.place.turn.is_none() {
+            let offset = self.offset_under(window, position);
+            let beside = || self.offset_beside(window, position);
+            (offset, offset.or_else(beside))
         } else {
-            None
+            (None, None)
         };
         let character = self.character_under(window, position);
         self.model.marks.end_selection();
@@ -120,6 +128,7 @@ impl ReaderView {
             at: position,
             pointer: position,
             offset,
+            drag_from,
             character,
             in_line: self
                 .page_point(position)
@@ -206,8 +215,12 @@ impl ReaderView {
         }
         self.pointer.press = Some(Press {
             pointer: position,
+            moved: true,
             ..press
         });
+        if press.drag_from.is_none() {
+            return;
+        }
         self.select_to(position, window, cx);
         self.follow_edge(window, cx);
     }
@@ -221,11 +234,10 @@ impl ReaderView {
         let Some(press) = self.pointer.press else {
             return;
         };
-        let (Some(from), Some(to)) = (press.offset, self.drag_offset(window, position)) else {
+        let (Some(from), Some(to)) = (press.drag_from, self.drag_offset(window, position)) else {
             return;
         };
         self.pointer.press = Some(Press {
-            moved: true,
             held: false,
             ..press
         });
@@ -255,7 +267,7 @@ impl ReaderView {
         let Some(press) = self.pointer.press.take() else {
             return;
         };
-        if press.moved {
+        if press.moved && !press.held {
             self.popovers.selection_open = self.model.marks.selection.is_some();
             cx.notify();
             return;

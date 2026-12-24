@@ -260,6 +260,7 @@ pub enum ReaderPanel {
 struct Press {
     at: gpui::Point<gpui::Pixels>,
     offset: Option<u32>,
+    drag_from: Option<u32>,
     /// `None` if the pointer is not on a word.
     character: Option<u32>,
     in_line: bool,
