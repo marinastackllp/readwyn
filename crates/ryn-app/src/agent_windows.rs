@@ -19,13 +19,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetMessageW, GetSystemMetrics, HICON, IMAGE_ICON, LR_SHARED, LoadImageW,
     MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, RegisterClassW, RegisterWindowMessageW,
     SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CONTEXTMENU,
-    WM_LBUTTONUP, WM_NULL, WNDCLASSW,
+    TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_NULL, WNDCLASSW,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 use super::*;
-use crate::tray::{Icon, NotificationArea};
+use crate::tray::{Icon, Menu, NotificationArea, keyboard_anchor};
 
 /// The window reads this URL from the status and comes to the front. It shows no page.
 pub const FRONT_URL: Option<&str> = Some("readwyn://");
@@ -37,6 +36,7 @@ const ICON_ID: u32 = 1;
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// Reentrant: `TaskbarCreated` can arrive while `Shell_NotifyIconW` waits on the same thread.
 static ICON: ReentrantMutex<Icon> = ReentrantMutex::new(Icon::new());
+static MENU: Menu = Menu::new();
 /// Holds each toast until the user clicks it or a newer one replaces it. A dismissed toast stays.
 static TOASTS: Mutex<Option<HashMap<String, ToastNotification>>> = Mutex::new(None);
 
@@ -170,7 +170,7 @@ pub fn end_icon() {
     }
 }
 
-fn show_menu(window: HWND) {
+fn show_menu(window: HWND, anchor: Option<(i32, i32)>) {
     let Some(state) = STATE.get() else { return };
     let entries = super::menu_entries(&state.server.status());
     let mut actions = Vec::new();
@@ -196,7 +196,12 @@ fn show_menu(window: HWND) {
             let _ = AppendMenuW(menu, flags, id, &text);
         }
         let mut at = POINT::default();
-        let _ = GetCursorPos(&mut at);
+        match anchor {
+            Some((x, y)) => at = POINT { x, y },
+            None => {
+                let _ = GetCursorPos(&mut at);
+            }
+        }
         // The menu closes on a click elsewhere only if its window is in front.
         let _ = SetForegroundWindow(window);
         let chosen = TrackPopupMenu(
@@ -332,9 +337,9 @@ extern "system" fn window_proc(
         WM_TRAY => {
             // NOTIFYICON_VERSION_4: the low word of `lparam` is the event.
             let event = (lparam.0 as u32) & 0xffff;
-            if event == WM_CONTEXTMENU || event == WM_LBUTTONUP {
-                show_menu(window);
-            }
+            MENU.on_event(event, || {
+                show_menu(window, keyboard_anchor(event, wparam.0));
+            });
             LRESULT(0)
         }
         WM_REFRESH => {
