@@ -51,6 +51,13 @@ pub struct Outcome {
     pub passed: Vec<Pass>,
     pub lines: Vec<String>,
     pub land_check_head: Option<String>,
+    pub inbox_files: Vec<InboxFile>,
+}
+
+#[derive(Debug)]
+pub struct InboxFile {
+    path: PathBuf,
+    finding: String,
 }
 
 impl Outcome {
@@ -78,6 +85,7 @@ impl Outcome {
         self.passed.extend(other.passed);
         self.lines.extend(other.lines);
         self.land_check_head = other.land_check_head.or(self.land_check_head.take());
+        self.inbox_files.extend(other.inbox_files);
     }
 }
 
@@ -117,7 +125,6 @@ fn read_text(path: &Path) -> io::Result<String> {
 pub fn owner(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
     let inbox = context.state.join("inbox");
-    let read = inbox.join("read");
     let command = "none: the owner wrote the fault in free text";
     let entries = std::fs::read_dir(&inbox)
         .and_then(|entries| entries.map(|e| Ok(e?.path())).collect::<io::Result<_>>());
@@ -161,7 +168,27 @@ pub fn owner(context: &Context) -> Outcome {
         }
         let seen =
             Observation::new("owner", Kind::Fault, "any", &name, command).with_output(output);
+        outcome.inbox_files.push(InboxFile {
+            finding: seen.id(),
+            path: file,
+        });
         outcome.found.push(seen);
+    }
+    outcome.passed.push(Pass::all("owner", "any"));
+    outcome.ran("owner", "any", 0);
+    outcome
+}
+
+pub fn move_recorded_files(store: &crate::store::Store, now: &str, files: &[InboxFile]) {
+    let read = store.dir.join("inbox").join("read");
+    for file in files {
+        let recorded = store.get(&file.finding).ok().flatten();
+        let Some(file_name) = file.path.file_name() else {
+            continue;
+        };
+        if recorded.is_none_or(|finding| finding.last_found != now) {
+            continue;
+        }
         let _ = std::fs::create_dir_all(&read);
         let mut kept = read.join(file_name);
         let mut number = 1;
@@ -169,11 +196,8 @@ pub fn owner(context: &Context) -> Outcome {
             number += 1;
             kept = read.join(format!("{number}-{}", file_name.to_string_lossy()));
         }
-        let _ = std::fs::rename(&file, kept);
+        let _ = std::fs::rename(&file.path, kept);
     }
-    outcome.passed.push(Pass::all("owner", "any"));
-    outcome.ran("owner", "any", 0);
-    outcome
 }
 
 pub fn landings(context: &Context) -> Outcome {

@@ -17,20 +17,17 @@ pub(crate) fn context(state: &Path) -> Context {
 
 #[test]
 fn an_inbox_file_becomes_a_finding_of_the_owner_and_moves_to_read() {
-    let dir = tempfile::tempdir().expect("temp");
-    let inbox = dir.path().join("inbox");
-    std::fs::create_dir_all(&inbox).expect("inbox");
+    let (_dir, store) = store_with(vec![]);
+    let inbox = store.dir.join("inbox");
     std::fs::write(
         inbox.join("slow-start.txt"),
         "The app takes 9 s to start.\n",
     )
     .expect("write");
     std::fs::write(inbox.join(".hidden"), "x").expect("write");
-    let outcome = owner(&context(dir.path()));
-    assert_eq!(outcome.found.len(), 1);
-    let seen = &outcome.found[0];
-    assert_eq!(seen.id(), "owner-slow-start-any");
-    assert_eq!(seen.output, ["The app takes 9 s to start."]);
+    let tally = record_owner(&store, "t2");
+    assert_eq!(tally.new, ["owner-slow-start-any"]);
+    assert_eq!(texts(&store), ["The app takes 9 s to start."]);
     assert!(!inbox.join("slow-start.txt").exists());
     assert!(inbox.join("read/slow-start.txt").exists());
 }
@@ -51,7 +48,9 @@ fn record_owner(store: &crate::store::Store, now: &str) -> crate::store::Tally {
         found: outcome.found,
         passed: outcome.passed,
     };
-    store.record(&run, &|_, _| true).expect("record")
+    let tally = store.record(&run, &|_, _| true).expect("record");
+    move_recorded_files(store, now, &outcome.inbox_files);
+    tally
 }
 
 fn texts(store: &crate::store::Store) -> Vec<String> {

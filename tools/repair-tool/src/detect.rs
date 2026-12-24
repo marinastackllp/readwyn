@@ -441,7 +441,10 @@ impl Recorder<'_> {
             self.line(line);
         }
         let head = outcome.land_check_head.take();
-        if let Err(e) = self.save(&self.run_of(outcome)) {
+        let inbox_files = std::mem::take(&mut outcome.inbox_files);
+        let saved = self.save(&self.run_of(outcome));
+        detectors::move_recorded_files(self.store, &self.now, &inbox_files);
+        if let Err(e) = saved {
             self.failed(&e);
             return false;
         }
