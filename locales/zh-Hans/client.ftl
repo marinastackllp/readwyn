@@ -91,6 +91,7 @@ client-highlight-cannot-come-back = { $system ->
 }
 client-choose-calibre-folder = 请选择 calibre 书库文件夹。
 client-folder-empty = { $folder } 为空
+client-file-too-large = “{ $name }”太大，无法发送到另一台设备：上限为 { $size } GB。
 client-no-device = 没有已连接的设备。
 client-preview-out-of-date = 此预览已过期。请重新打开同步。
 client-copy-not-uploaded = 设备文件的副本未上传。

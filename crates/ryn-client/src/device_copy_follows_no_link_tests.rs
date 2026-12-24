@@ -144,7 +144,7 @@ fn sec_no_file_of_this_mac_goes_to_the_other_mac_with_the_device_copy() {
         },
         Some(crate::conn::fake::paired("other")),
     );
-    crate::files::upload_folder(&pool, copy.root()).unwrap();
+    crate::files::upload_folder_with_empty(&pool, copy.root(), &[]).unwrap();
 
     let sent: Vec<(String, Vec<u8>)> = sent_rx.try_iter().collect();
     assert!(

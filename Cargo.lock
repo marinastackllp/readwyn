@@ -7290,6 +7290,7 @@ dependencies = [
  "parking_lot",
  "png 0.18.1",
  "rustls",
+ "ryn-add",
  "ryn-api",
  "ryn-convert",
  "ryn-core",

@@ -87,7 +87,7 @@ fn sec_the_small_files_of_a_folder_go_on_several_connections() {
 
     let received = Arc::new(Received::default());
     let pool = pool_of(&received);
-    let stored = upload_folder(&pool, &root).unwrap();
+    let stored = upload_folder_with_empty(&pool, &root, &[]).unwrap();
 
     assert_eq!(*received.files.lock(), expected);
     assert!(

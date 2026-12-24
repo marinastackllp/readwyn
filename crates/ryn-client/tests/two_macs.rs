@@ -1904,6 +1904,108 @@ fn an_admin_mac_counts_renames_compacts_and_imports_on_the_other_mac() {
     );
 }
 
+const OVER_THE_LIMIT_OF_THE_WIRE: u64 = (4 << 30) + 1;
+
+fn lengthen(file: &Path, length: u64) {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+        .unwrap();
+    file.set_len(length).unwrap();
+}
+
+#[test]
+fn an_import_on_the_other_mac_sends_only_the_files_of_the_calibre_library() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    lengthen(
+        &root.join("full-text-search.db"),
+        OVER_THE_LIMIT_OF_THE_WIRE,
+    );
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let job = b.client.start_import(None, &into, &[]).unwrap();
+    let done = finished(&b.client, job.id);
+
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    let own = b.client.local().import_calibre(None).unwrap().library.id;
+    let books = |mac: &dyn ryn_api::Backend, library: &LibraryId| {
+        let mut books: Vec<_> = mac
+            .list_books(library, &BookQuery::default())
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.title, row.formats, row.cover_path.is_some()))
+            .collect();
+        books.sort_by(|a, b| a.0.cmp(&b.0));
+        books
+    };
+    assert_eq!(
+        books(&a.client, &job.library),
+        books(&**b.client.local(), &own)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_import_on_the_other_mac_passes_over_a_folder_that_does_not_open() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    let closed = root.join("lost+found");
+    std::fs::create_dir(&closed).unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&closed).is_ok() {
+        ryn_test_rules::skip("the test runs as the superuser, who opens each folder");
+        return;
+    }
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let started = b.client.start_import(None, &into, &[]);
+
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let done = finished(&b.client, started.unwrap().id);
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    assert_eq!(a.client.library_stats(&done.library).unwrap().books, 8);
+}
+
+#[test]
+fn a_book_over_the_limit_of_the_wire_is_refused_by_its_name() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Admin);
+    let root = b.paths.home.join("Calibre Library");
+    ryn_fixtures::calibre::write_standard_library(&root);
+    let dune = root.join("Frank Herbert/Dune (1)/Dune - Frank Herbert.epub");
+    lengthen(&dune, OVER_THE_LIMIT_OF_THE_WIRE);
+    let library = b.client.libraries().unwrap()[0].id.clone();
+
+    let into = ImportInto::NewLibrary("From Mac B".into());
+    let error = b.client.start_import(None, &into, &[]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Invalid, "{error:?}");
+    assert!(
+        error.message.contains("Dune - Frank Herbert.epub"),
+        "{error:?}"
+    );
+
+    let report = b
+        .client
+        .add_books(&library, std::slice::from_ref(&dune))
+        .unwrap();
+    assert_eq!(report.failed, [(dune, error.message)]);
+
+    let job = b.client.start_import(None, &into, &[BookId(1)]).unwrap();
+    let done = finished(&b.client, job.id);
+    assert_eq!(done.state, JobState::Done, "{done:?}");
+    assert_eq!(a.client.library_stats(&job.library).unwrap().books, 7);
+}
+
 #[test]
 fn a_guest_mac_sees_the_figures_but_changes_no_library() {
     let a = Mac::new("Mac A");

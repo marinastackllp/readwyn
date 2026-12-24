@@ -13,7 +13,7 @@ pub const PROTOCOL: u32 = 3;
 /// The largest header: the render tree of a chapter can take a few megabytes.
 const MAX_HEADER: u32 = 256 << 20;
 /// The largest body: a book file.
-const MAX_BODY: u64 = 4 << 30;
+pub const MAX_BODY: u64 = 4 << 30;
 /// The most JSON values in the header of one frame. The decode takes about 32 bytes for each value,
 /// so 128 million zeros in [`MAX_HEADER`] would take 4 GiB.
 pub const MAX_VALUES: usize = 16 << 20;

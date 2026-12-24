@@ -91,6 +91,7 @@ client-highlight-cannot-come-back = { $system ->
 }
 client-choose-calibre-folder = calibre 서재 폴더를 선택하십시오.
 client-folder-empty = { $folder }이(가) 비어 있습니다
+client-file-too-large = “{ $name }”은(는) 너무 커서 상대 기기로 보낼 수 없습니다: 최대 크기는 { $size } GB입니다.
 client-no-device = 연결된 기기가 없습니다.
 client-preview-out-of-date = 이 미리 보기는 최신 상태가 아닙니다. 동기화를 다시 여십시오.
 client-copy-not-uploaded = 기기의 사본이 업로드되지 않았습니다.

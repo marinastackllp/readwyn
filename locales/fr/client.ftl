@@ -91,6 +91,7 @@ client-highlight-cannot-come-back = { $system ->
 }
 client-choose-calibre-folder = Choisissez le dossier de la bibliothèque calibre.
 client-folder-empty = { $folder } est vide
+client-file-too-large = Le fichier « { $name } » est trop volumineux pour être envoyé à l’autre appareil : la limite est de { $size } Go.
 client-no-device = Aucun appareil n’est connecté.
 client-preview-out-of-date = Cet aperçu n’est plus à jour. Ouvrez de nouveau la synchronisation.
 client-copy-not-uploaded = La copie de l’appareil n’a pas été transférée.

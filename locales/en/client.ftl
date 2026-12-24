@@ -117,8 +117,11 @@ client-highlight-cannot-come-back = { $system ->
    *[other] The highlight cannot come back while the other computer is out of reach. Try again when it is back.
 }
 client-choose-calibre-folder = Choose the calibre library folder.
-# The folder of an import from calibre has no file.
+# The folder that goes to the other device has no file.
 client-folder-empty = { $folder } is empty
+# "Add books", a cover, or an import from calibre: $name is the name of the file, $size the
+# limit in GB.
+client-file-too-large = “{ $name }” is too large to send to the other device: the limit is { $size } GB.
 client-no-device = No device is connected.
 client-preview-out-of-date = This preview is out of date. Open the sync again.
 # The sync of a device on another Mac: this Mac did not upload its copy of the files of
