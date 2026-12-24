@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params, params_from_iter};
 use ryn_api::{
@@ -512,9 +513,68 @@ pub struct ReadingState {
     pub reads: Vec<ReadRecord>,
 }
 
+static DAMAGE_REPORTS: AtomicU64 = AtomicU64::new(0);
+
+/// It counts for all caches of the process: an error of SQLite does not name its file.
+pub(crate) fn damage_reports() -> u64 {
+    DAMAGE_REPORTS.load(Ordering::Relaxed)
+}
+
+fn is_damage(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+    )
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> StoreError {
+        if is_damage(&error) {
+            DAMAGE_REPORTS.fetch_add(1, Ordering::Relaxed);
+        }
+        StoreError::Cache(error)
+    }
+}
+
+impl StoreError {
+    pub(crate) fn is_damaged_cache(&self) -> bool {
+        matches!(self, StoreError::Cache(error) if is_damage(error))
+    }
+}
+
 impl Cache {
     /// The second value is `true` if the cache starts empty.
     pub fn open(path: &Path) -> Result<(Cache, bool), StoreError> {
+        match Cache::open_files(path) {
+            Err(error) if error.is_damaged_cache() => {
+                remove_cache_files(path)?;
+                Cache::open_files(path)
+            }
+            opened => opened,
+        }
+    }
+
+    pub(crate) fn is_damaged(&self) -> bool {
+        // `quick_check` does not find an index that lacks a row of its table.
+        let found = self
+            .conn
+            .query_row("PRAGMA integrity_check(1)", [], |r| r.get::<_, String>(0));
+        match found {
+            Ok(found) => found != "ok",
+            Err(error) => is_damage(&error),
+        }
+    }
+
+    /// After an error, the cache has no table.
+    pub(crate) fn make_again(&mut self) -> Result<(), StoreError> {
+        // Windows deletes no file that this connection holds.
+        self.conn = Connection::open_in_memory()?;
+        remove_cache_files(&self.path)?;
+        *self = Cache::open(&self.path)?.0;
+        Ok(())
+    }
+
+    fn open_files(path: &Path) -> Result<(Cache, bool), StoreError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| StoreError::io(parent, e))?;
         }
@@ -2243,14 +2303,7 @@ pub fn cache_files(path: &Path) -> [PathBuf; 3] {
 fn schema(conn: &Connection) -> Result<Option<i64>, StoreError> {
     match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
         Ok(version) => Ok(Some(version)),
-        Err(rusqlite::Error::SqliteFailure(error, _))
-            if matches!(
-                error.code,
-                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
-            ) =>
-        {
-            Ok(None)
-        }
+        Err(error) if is_damage(&error) => Ok(None),
         Err(error) => Err(error.into()),
     }
 }

@@ -1,7 +1,10 @@
 use std::fs;
 
 use ryn_api::fault::Fault;
+use ryn_api::{BookId, LibraryId, Timestamp};
 use ryn_host::TestHost;
+use ryn_host::store::{lock_slot, store_error};
+use ryn_store::Event;
 
 use crate::{WordsFields, WordsHost};
 
@@ -54,4 +57,33 @@ fn a_cache_root_that_is_gone_is_a_folder_that_is_gone() {
     }
     let error = core.words_error(Fault::DiskError.error());
     assert_eq!(error.message, Fault::FolderGone.message());
+}
+
+#[test]
+fn my_words_come_back_after_a_call_that_found_a_damaged_page_of_the_cache() {
+    let host = start();
+    let core = &host as &dyn WordsHost;
+    let words = || {
+        core.with_words(|store| {
+            let words = store.cache().words().map_err(store_error)?;
+            Ok(words.into_iter().map(|w| w.term).collect::<Vec<_>>())
+        })
+    };
+    core.with_words(|store| {
+        ryn_host::store::append(
+            store,
+            vec![Event::WordSaved {
+                term: "sietch".to_owned(),
+                library: LibraryId("main".to_owned()),
+                book: BookId(1),
+                saved_at: Timestamp(10),
+            }],
+        )
+    })
+    .unwrap();
+    *lock_slot(&core.words_fields().words).unwrap() = None;
+    ryn_store::damage_table(&core.paths().words_cache(), "words");
+
+    let _ = words();
+    assert_eq!(words().unwrap(), ["sietch"]);
 }

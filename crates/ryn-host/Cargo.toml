@@ -44,6 +44,7 @@ libc.workspace = true
 [dev-dependencies]
 ryn-api = { workspace = true, features = ["test-support"] }
 ryn-hash.workspace = true
+ryn-store = { workspace = true, features = ["test-support"] }
 ryn-test-rules = { workspace = true, features = ["deadlock"] }
 tempfile.workspace = true
 
