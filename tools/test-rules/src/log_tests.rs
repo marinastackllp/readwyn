@@ -580,8 +580,57 @@ fn test_output_starts_and_ends_at_a_failed_test_that_leaks() {
 }
 
 #[test]
+fn test_output_takes_the_block_of_the_same_test_in_the_same_binary_of_cargo_test() {
+    let run = |running: &str, test: &str, mode: &str, header: &str, folder: &str| {
+        format!(
+            "{running}\n\nrunning 2 tests\ntest {test}_twice ... FAILED\n\
+             test {test}{mode} ... FAILED\n\nfailures:\n\n\
+             ---- {header}_twice stdout ----\n\n\
+             thread '{test}_twice' (1) panicked at {folder}/long.rs:9:5:\nno list\n\n\
+             ---- {header} stdout ----\n\n\
+             thread '{test}' (2) panicked at {folder}/short.rs:29:5:\nno screen\n\n\n\
+             failures:\n    {test}\n    {test}_twice\n\n\
+             test result: FAILED. 0 passed; 2 failed\n\n\
+             error: test failed, to rerun pass `-p x`\n"
+        )
+    };
+    let linux = "     Running unittests src/main.rs (target/debug/deps/ryn_linux_box-0a1b)";
+    let windows = "     Running unittests src/main.rs (target/debug/deps/ryn_windows-0c2d)";
+    let doc = "   Doc-tests ryn_api";
+    let log = [
+        run(linux, "tests::x", "", "tests::x", "tools/linux-driver"),
+        run(windows, "tests::x", "", "tests::x", "tools/windows-driver"),
+        run(linux, "tests::p", " - should panic", "tests::p", "tools/p"),
+        run(
+            doc,
+            "src/a.rs - f (line 3)",
+            "",
+            "src/a.rs - f (line 3)",
+            "docs",
+        ),
+    ]
+    .concat();
+    for (test, folder) in [
+        ("ryn_linux_box tests::x", "tools/linux-driver"),
+        ("ryn_windows tests::x", "tools/windows-driver"),
+        ("ryn_linux_box tests::p - should panic", "tools/p"),
+        ("ryn_api doc src/a.rs - f (line 3)", "docs"),
+    ] {
+        assert!(failed_tests(&log).contains(&test.to_owned()));
+        let out = test_output(&log, test);
+        let panics: Vec<&String> = out.iter().filter(|l| l.contains("panicked at")).collect();
+        assert_eq!(panics.len(), 1, "{test}: {out:?}");
+        assert!(
+            panics[0].ends_with(&format!("panicked at {folder}/short.rs:29:5:")),
+            "{test}: {out:?}"
+        );
+    }
+}
+
+#[test]
 fn test_output_takes_the_block_of_cargo_test() {
     let log = "\
+     Running tests/checks/main.rs (target/debug/deps/checks-0a1b)
 test books::adds ... FAILED
 
 failures:

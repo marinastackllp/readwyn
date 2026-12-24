@@ -274,40 +274,68 @@ pub fn nextest_failed(line: &str) -> Option<String> {
 }
 
 pub fn test_output(log: &str, test: &str) -> Vec<String> {
-    let name = test.rsplit(' ').next().unwrap_or(test);
     let lines: Vec<&str> = log.lines().collect();
-    let mut out: Vec<String> = Vec::new();
     if let Some(start) = lines
         .iter()
         .position(|l| is_result_line(l) && l.trim_end().ends_with(test))
     {
-        out.push(lines[start].trim().to_owned());
-        for line in &lines[start + 1..] {
-            if is_result_line(line) || line.trim_start().starts_with('─') || out.len() >= 60 {
-                break;
-            }
-            out.push((*line).to_owned());
-        }
-    } else if let Some(start) = lines
-        .iter()
-        .position(|l| l.starts_with("---- ") && l.contains(name))
-    {
-        out.push(lines[start].to_owned());
-        for line in &lines[start + 1..] {
-            if line.starts_with("---- ") || line.starts_with("failures:") || out.len() >= 60 {
-                break;
-            }
-            out.push((*line).to_owned());
-        }
+        block(&lines[start..], |line| {
+            is_result_line(line) || line.trim_start().starts_with('─')
+        })
+    } else {
+        cargo_test_output(&lines, test)
     }
+}
+
+/// `cargo test` prints the blocks of a binary after the results of its tests.
+fn cargo_test_output(lines: &[&str], test: &str) -> Vec<String> {
+    let mut binary = String::new();
+    let failed = lines.iter().enumerate().find_map(|(at, line)| {
+        let (name, result) = libtest_line(line, &mut binary)?;
+        (result == "FAILED" && format!("{binary} {name}").trim() == test).then_some((at, name))
+    });
+    let Some((at, name)) = failed else {
+        return Vec::new();
+    };
+    let name = TEST_MODES
+        .iter()
+        .find_map(|mode| name.strip_suffix(mode))
+        .unwrap_or(name);
+    lines[at..]
+        .iter()
+        .position(|line| failed_block(line) == Some(name))
+        .map(|start| failed_test_block(&lines[at + start..]))
+        .unwrap_or_default()
+}
+
+/// libtest prints them in the line of the result, and not in the header of the block.
+const TEST_MODES: [&str; 3] = [" - should panic", " - compile fail", " - compile"];
+
+pub fn failed_block(line: &str) -> Option<&str> {
+    line.strip_prefix("---- ")?.strip_suffix(" stdout ----")
+}
+
+fn failed_test_block(lines: &[&str]) -> Vec<String> {
+    block(lines, |line| {
+        failed_block(line).is_some() || line.starts_with("failures:")
+    })
+}
+
+const MOST_BLOCK_LINES: usize = 60;
+
+fn block(lines: &[&str], ends: impl Fn(&str) -> bool) -> Vec<String> {
+    let Some((header, rest)) = lines.split_first() else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = std::iter::once(header.trim())
+        .chain(rest.iter().copied().take_while(|line| !ends(line)))
+        .take(MOST_BLOCK_LINES)
+        .map(str::to_owned)
+        .collect();
     while out.last().is_some_and(|l| l.trim().is_empty()) {
         out.pop();
     }
     out
-}
-
-pub fn failed_block(line: &str) -> Option<&str> {
-    line.strip_prefix("---- ")?.strip_suffix(" stdout ----")
 }
 
 pub fn is_result_line(line: &str) -> bool {
