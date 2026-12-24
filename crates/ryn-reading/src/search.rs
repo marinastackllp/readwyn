@@ -269,7 +269,7 @@ fn search_doc_empty(query: &str) -> BookSearch {
     }
 }
 
-pub(crate) fn search_doc(doc: &ReaderDoc, query: &str) -> BookSearch {
+pub fn search_doc(doc: &ReaderDoc, query: &str) -> BookSearch {
     let folded = ryn_search::query_chars(query);
     let mut result = search_doc_empty(query);
     if folded.is_empty() {
@@ -304,10 +304,7 @@ fn check_contexts(matches: &[BookMatch]) -> ApiResult<()> {
     Ok(())
 }
 
-pub(crate) fn contexts_in_doc(
-    doc: &ReaderDoc,
-    matches: &[BookMatch],
-) -> ApiResult<Vec<MatchContext>> {
+pub fn contexts_in_doc(doc: &ReaderDoc, matches: &[BookMatch]) -> ApiResult<Vec<MatchContext>> {
     check_contexts(matches)?;
     let count = doc.chapters().len();
     let mut starts = Vec::with_capacity(count);

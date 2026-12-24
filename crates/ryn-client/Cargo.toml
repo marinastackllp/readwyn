@@ -15,6 +15,7 @@ ryn-core.workspace = true
 ryn-protocol.workspace = true
 ryn-server.workspace = true
 ryn-reader.workspace = true
+ryn-reading.workspace = true
 ryn-device.workspace = true
 ryn-kindle.workspace = true
 ryn-kobo.workspace = true

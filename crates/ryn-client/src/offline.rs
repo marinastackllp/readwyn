@@ -20,6 +20,7 @@ use ryn_api::{
     Timestamp, word_key,
 };
 use ryn_reader::ReaderDoc;
+use ryn_reading::search::{contexts_in_doc, search_doc};
 use ryn_store::cache::{search_fold, sort_title};
 use serde::{Deserialize, Serialize};
 
@@ -565,26 +566,37 @@ impl Offline {
         book: BookId,
         index: u32,
     ) -> ApiResult<RenderChapter> {
+        self.in_open_copy(library, book, |open| {
+            if index as usize >= open.doc.chapters().len() {
+                return Err(ApiError::not_found(format!(
+                    // Not UI text: an error for developers: the reader asks only for a chapter of the book.
+                    "the book has no chapter {index}"
+                )));
+            }
+            let mut chapter = open
+                .doc
+                .chapter(index as usize)
+                .map_err(|e| ryn_core::book_file_error(&open.file, e))?;
+            let group: Vec<&str> = open.group.iter().map(String::as_str).collect();
+            chapter.highlights =
+                open.doc
+                    .place_highlights(index as usize, &group, &open.annotations);
+            Ok(chapter)
+        })
+    }
+
+    fn in_open_copy<T>(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        read: impl FnOnce(&OpenCopy) -> ApiResult<T>,
+    ) -> ApiResult<T> {
         let open = self.open.lock();
         let open = open
             .as_ref()
             .filter(|o| o.library == *library && o.book == book)
             .ok_or_else(|| ApiError::not_found(text!("client-book-not-open")))?;
-        if index as usize >= open.doc.chapters().len() {
-            return Err(ApiError::not_found(format!(
-                // Not UI text: an error for developers: the reader asks only for a chapter of the book.
-                "the book has no chapter {index}"
-            )));
-        }
-        let mut chapter = open
-            .doc
-            .chapter(index as usize)
-            .map_err(|e| ryn_core::book_file_error(&open.file, e))?;
-        let group: Vec<&str> = open.group.iter().map(String::as_str).collect();
-        chapter.highlights = open
-            .doc
-            .place_highlights(index as usize, &group, &open.annotations);
-        Ok(chapter)
+        read(open)
     }
 
     pub fn close_reader(&self, library: &LibraryId, book: BookId) -> bool {
@@ -599,26 +611,22 @@ impl Offline {
         false
     }
 
-    /// The text for the search is on the server only.
     pub fn search_book(
         &self,
-        _library: &LibraryId,
-        _book: BookId,
+        library: &LibraryId,
+        book: BookId,
         query: &str,
     ) -> ApiResult<BookSearch> {
-        Ok(BookSearch {
-            query: query.to_owned(),
-            matches: Vec::new(),
-        })
+        self.in_open_copy(library, book, |open| Ok(search_doc(&open.doc, query)))
     }
 
     pub fn match_contexts(
         &self,
-        _library: &LibraryId,
-        _book: BookId,
-        _matches: &[BookMatch],
+        library: &LibraryId,
+        book: BookId,
+        matches: &[BookMatch],
     ) -> ApiResult<Vec<MatchContext>> {
-        Ok(Vec::new())
+        self.in_open_copy(library, book, |open| contexts_in_doc(&open.doc, matches))
     }
 
     fn queue_file(&self) -> Option<PathBuf> {

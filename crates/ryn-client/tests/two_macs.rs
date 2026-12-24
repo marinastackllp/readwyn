@@ -1799,6 +1799,45 @@ fn a_book_available_offline_reads_while_the_other_mac_is_away() {
 }
 
 #[test]
+fn find_in_a_kept_copy_gives_the_same_matches_as_the_other_mac() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let library = a.client.create_library("Kept").unwrap().id;
+    let mut spec = ryn_fixtures::books::BookSpec::new("Harbour", "Ann Author");
+    spec.chapters = vec![
+        vec!["The harbour was quiet.".into()],
+        vec!["No ship came to the harbour.".into()],
+    ];
+    let file = a.paths.home.join("Harbour.epub");
+    std::fs::write(&file, ryn_fixtures::books::epub(&spec)).unwrap();
+    let book = a.client.add_books(&library, &[file]).unwrap().added[0];
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    a.client.open_reader(&library, book).unwrap();
+    let there = a.client.search_book(&library, book, "harbour").unwrap();
+    assert_eq!(there.matches.len(), 2);
+    let contexts = a
+        .client
+        .match_contexts(&library, book, &there.matches)
+        .unwrap();
+    a.server.release();
+
+    b.client.open_reader(&library, book).unwrap();
+    let here = b.client.search_book(&library, book, "harbour").unwrap();
+    assert_eq!(here, there);
+    assert_eq!(
+        b.client
+            .match_contexts(&library, book, &here.matches)
+            .unwrap(),
+        contexts
+    );
+    let none = b.client.search_book(&library, book, "lighthouse").unwrap();
+    assert!(none.matches.is_empty());
+}
+
+#[test]
 fn a_note_and_a_bookmark_made_online_show_in_the_kept_copy() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
