@@ -15,7 +15,7 @@ impl LibraryWindow {
         })
     }
 
-    fn load_updates(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_updates(&mut self, cx: &mut Context<Self>) {
         self.call(
             None,
             cx,
