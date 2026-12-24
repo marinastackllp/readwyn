@@ -199,7 +199,7 @@ impl LibraryWindow {
                     // The system can refuse the restart, and then the app goes on: a later quit
                     // must not wait for this stop.
                     this.state.quit.stopping = false;
-                    cx.restart();
+                    crate::start_again(cx);
                 } else {
                     cx.quit();
                 }

@@ -353,6 +353,11 @@ impl TestAppContext {
         self.test_platform.pending_prompt()
     }
 
+    /// Readwyn: the program that `App::restart` starts, as on Linux and Windows.
+    pub fn restarted_program(&self) -> Option<std::path::PathBuf> {
+        self.test_platform.restarted.borrow().clone()
+    }
+
     /// All the urls that have been opened with cx.open_url() during this test.
     pub fn opened_url(&self) -> Option<String> {
         self.test_platform.opened_url.borrow().clone()
