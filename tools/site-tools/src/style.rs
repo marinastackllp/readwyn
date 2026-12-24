@@ -134,7 +134,8 @@ fn re(pattern: &str) -> Regex {
 }
 
 static BANNED_RE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
-    let pattern = format!(r"(?i)(?<![\w-])({})(?![\w-])", BANNED.join("|"));
+    let banned = BANNED.join("|").replace('\'', "['\u{2019}]");
+    let pattern = format!(r"(?i)(?<![\w-])({banned})(?![\w-])");
     fancy_regex::Regex::new(&pattern).expect("a valid pattern")
 });
 static HEADINGS_RE: LazyLock<Regex> =

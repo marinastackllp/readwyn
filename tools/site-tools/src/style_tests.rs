@@ -77,6 +77,17 @@ fn banned_words_are_reported_at_word_boundaries() {
 }
 
 #[test]
+fn a_banned_phrase_is_reported_with_each_form_of_the_apostrophe() {
+    assert_eq!(
+        problems("\nLet\u{2019}s go.\nIt helps whether you\u{2019}re new or not.\n"),
+        [
+            "p.md: line 3: 'Let\u{2019}s': Let\u{2019}s go.",
+            "p.md: line 4: 'whether you\u{2019}re': It helps whether you\u{2019}re new or not.",
+        ]
+    );
+}
+
+#[test]
 fn exclamation_marks_and_emoji_are_reported() {
     assert_eq!(
         problems("\nGreat!\nA star \u{2b50}\u{fe0f}.\nA book \u{1f4da}.\n"),
