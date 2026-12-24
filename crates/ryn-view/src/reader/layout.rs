@@ -2031,6 +2031,8 @@ fn place_block_with(
             if lines.is_empty() {
                 // `ryn-reader` puts the `br` elements before a picture, a rule, or a table into a
                 // block of no text.
+                pager.float = beside;
+                pager.clear_float();
                 blank(pager);
                 return;
             }
@@ -3105,3 +3107,7 @@ mod note_label_tests;
 #[cfg(test)]
 #[path = "layout_book_styles_tests.rs"]
 mod book_styles_tests;
+
+#[cfg(test)]
+#[path = "layout_float_tests.rs"]
+mod float_tests;
