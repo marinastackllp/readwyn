@@ -261,14 +261,27 @@ fn setup(seats: &Seats) -> Result<()> {
     kobo_volume(seats)
 }
 
+/// Only the rename of a whole copy puts a file in the folder, so one file proves all of them.
+fn copied(seats: &Seats, folder: &str) -> Result<bool> {
+    let script = format!("ls -A {folder} 2>/dev/null | head -1");
+    let have = seats
+        .incus
+        .sh_output_retry(&seats.vm, None, &script, true)?;
+    Ok(!have.trim().is_empty())
+}
+
+/// A connection that the server cut can end with status 0, so the status alone proves nothing.
+fn copy_came(seats: &Seats, folder: &str) -> Result<()> {
+    if copied(seats, folder)? {
+        Ok(())
+    } else {
+        Err(format!("the copy did not make {folder} in {}", seats.vm))
+    }
+}
+
 fn calibre_library(seats: &Seats) -> Result<()> {
-    let have = seats.incus.sh_output_retry(
-        &seats.vm,
-        None,
-        &format!("ls {SHARE}/data/calibre 2>/dev/null | head -1"),
-        true,
-    )?;
-    if !have.trim().is_empty() {
+    let folder = format!("{SHARE}/data/calibre");
+    if copied(seats, &folder)? {
         return Ok(());
     }
     let dir = std::env::var("READWYN_KOBO_DIR")
@@ -279,7 +292,7 @@ fn calibre_library(seats: &Seats) -> Result<()> {
     if !library.is_dir() {
         return Err(format!("{} is missing", library.display()));
     }
-    let tar = Command::new("tar")
+    let mut tar = Command::new("tar")
         .args(["-cf", "-", "-C"])
         .arg(&library)
         .arg(".")
@@ -288,22 +301,35 @@ fn calibre_library(seats: &Seats) -> Result<()> {
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| format!("tar: {e}"))?;
-    let status = Command::new("incus")
+    let received = Command::new("incus")
         .args([
             "exec",
             &seats.incus.name(&seats.vm),
             "--",
             "sh",
             "-c",
-            &format!("mkdir -p {SHARE}/data/calibre && tar -xf - -C {SHARE}/data/calibre"),
+            &format!(
+                "rm -rf {folder}.partial && mkdir -p {folder}.partial && \
+                 tar -xf - -C {folder}.partial && echo whole"
+            ),
         ])
-        .stdin(tar.stdout.ok_or("tar: no output")?)
-        .status()
-        .map_err(|e| format!("incus: {e}"))?;
-    if !status.success() {
+        .stdin(tar.stdout.take().ok_or("tar: no output")?)
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|e| format!("incus: {e}"));
+    let sent = tar.wait().map_err(|e| format!("tar: {e}"))?;
+    let received = received?;
+    if !received.status.success() || received.stdout.trim_ascii() != b"whole" {
         return Err("the copy of the calibre library into the VM failed".into());
     }
-    Ok(())
+    if !sent.success() {
+        return Err(format!("tar did not read all of {}", library.display()));
+    }
+    let finish = format!("[ ! -d {folder}.partial ] || mv -T {folder}.partial {folder}");
+    seats
+        .incus
+        .sh_output_retry(&seats.vm, None, &finish, true)?;
+    copy_came(seats, &folder)
 }
 
 fn kindle_books(seats: &Seats) -> Result<()> {
@@ -1366,3 +1392,7 @@ mod tests;
 #[cfg(test)]
 #[path = "speech_homes_tests.rs"]
 mod homes_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "speech_box_tests.rs"]
+mod box_tests;
