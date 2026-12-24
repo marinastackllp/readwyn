@@ -437,10 +437,11 @@ impl BakedData {
             );
         }
         let rooms = reader.le_u32()? as usize;
-        let mut room_levels = Vec::with_capacity(rooms);
-        for _ in 0..rooms {
-            room_levels.push(f32::from_bits(reader.le_u32()?));
-        }
+        let room_levels = reader
+            .take(rooms.checked_mul(4)?)?
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
         let contacts = parts.pop()?;
         let probe_data = parts.pop()?;
         let books = parts.pop()?;
