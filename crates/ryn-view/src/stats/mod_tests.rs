@@ -784,6 +784,7 @@ fn a_section_of_stats_shows_only_with_its_figures() {
         name: "Fantasy".into(),
         seconds: 0,
         books: 1,
+        libraries: Vec::new(),
     });
     assert_eq!(
         sections(&s),
@@ -798,6 +799,7 @@ fn a_section_of_stats_shows_only_with_its_figures() {
         name: "Discworld".into(),
         seconds: 60,
         books: 0,
+        libraries: Vec::new(),
     });
     s.review_years.push(2025);
     assert_eq!(
@@ -857,6 +859,7 @@ fn the_books_and_the_top_lists_have_words_for_a_screen_reader() {
         name: "Frank Herbert".into(),
         seconds: 69 * 3600 + 23 * 60,
         books: 1,
+        libraries: Vec::new(),
     };
     assert_eq!(
         top_spoken(1, &entry),

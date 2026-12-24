@@ -1044,6 +1044,7 @@ impl LibraryWindow {
         let colors = &t.colors;
         let (time, books) = view::top_value(entry);
         let key = entry.key.clone();
+        let libraries = entry.libraries.clone();
         let first = place.0 == 0;
         let mut a11y = gpui::A11y::labeled(gpui::Role::Button, view::top_spoken(id.1 + 1, entry))
             .position(place.0 + 1, place.1);
@@ -1069,6 +1070,9 @@ impl LibraryWindow {
             .cursor_pointer()
             .hover(|s| s.bg(c(colors.hover)))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                if let Some(library) = this.state.stats_entry_library(&libraries) {
+                    this.select_library(library, cx);
+                }
                 this.open_stats_filter(|s| s.library_with(kind, &key), cx)
             }))
             .child(

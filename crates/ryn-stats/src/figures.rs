@@ -273,6 +273,27 @@ struct Tally {
     name: String,
     seconds: u64,
     books: u32,
+    libraries: Vec<(LibraryId, u64, u32)>,
+}
+
+impl Tally {
+    fn add(&mut self, library: &LibraryId, seconds: u64, finished: u32) {
+        self.seconds = self.seconds.saturating_add(seconds);
+        self.books = self.books.saturating_add(finished);
+        match self.libraries.iter_mut().find(|(l, ..)| l == library) {
+            Some((_, time, books)) => {
+                *time = time.saturating_add(seconds);
+                *books = books.saturating_add(finished);
+            }
+            None => self.libraries.push((library.clone(), seconds, finished)),
+        }
+    }
+
+    fn libraries(mut self) -> Vec<LibraryId> {
+        self.libraries
+            .sort_by_key(|(_, seconds, books)| std::cmp::Reverse((*seconds, *books)));
+        self.libraries.into_iter().map(|(l, ..)| l).collect()
+    }
 }
 
 #[derive(Default)]
@@ -285,12 +306,12 @@ struct Tallies {
 impl Tallies {
     fn add(&mut self, book: &FactBook, seconds: u64, finished: u32) {
         let add = |map: &mut HashMap<String, Tally>, key: &str, name: &str| {
-            let t = map.entry(key.to_owned()).or_insert_with(|| Tally {
-                name: name.to_owned(),
-                ..Tally::default()
-            });
-            t.seconds = t.seconds.saturating_add(seconds);
-            t.books = t.books.saturating_add(finished);
+            map.entry(key.to_owned())
+                .or_insert_with(|| Tally {
+                    name: name.to_owned(),
+                    ..Tally::default()
+                })
+                .add(&book.library, seconds, finished);
         };
         for author in book
             .authors
@@ -345,9 +366,10 @@ fn top_lists(tallies: HashMap<String, Tally>) -> TopLists {
         .filter(|(_, t)| t.seconds > 0 || t.books > 0)
         .map(|(key, t)| TopEntry {
             key,
-            name: t.name,
+            name: t.name.clone(),
             seconds: t.seconds,
             books: t.books,
+            libraries: t.libraries(),
         })
         .collect();
     let mut by_time = entries.clone();

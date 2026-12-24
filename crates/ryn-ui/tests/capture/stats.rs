@@ -36,6 +36,7 @@ fn entry(name: &str, minutes: u64, books: u32) -> TopEntry {
         name: name.into(),
         seconds: minutes * 60,
         books,
+        libraries: Vec::new(),
     }
 }
 

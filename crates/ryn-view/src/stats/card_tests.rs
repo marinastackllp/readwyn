@@ -18,6 +18,7 @@ fn genre(name: &str, seconds: u64, books: u32) -> TopEntry {
         name: name.into(),
         seconds,
         books,
+        libraries: Vec::new(),
     }
 }
 

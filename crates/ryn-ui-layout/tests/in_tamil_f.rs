@@ -168,6 +168,7 @@ fn a_name_of_a_top_list_shows_whole() {
                 name: name.into(),
                 seconds: 70 * 3600,
                 books: 3,
+                libraries: Vec::new(),
             },
         );
     }
