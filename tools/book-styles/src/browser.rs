@@ -157,9 +157,9 @@ pub fn user_css(fonts: &Path) -> String {
     let mut css = String::new();
     for (name, weight, style) in FACES {
         css.push_str(&format!(
-            "@font-face {{ font-family: \"Readwyn Measure\"; src: url(\"file://{}/{name}.ttf\"); \
+            "@font-face {{ font-family: \"Readwyn Measure\"; src: url(\"{}/{name}.ttf\"); \
              font-weight: {weight}; font-style: {style}; }}\n",
-            fonts.display()
+            ryn_api::file_url(fonts)
         ));
     }
     css.push_str(&format!(
@@ -362,8 +362,13 @@ impl Chrome {
 
     pub fn render(&mut self, page: &Path, script: &str) -> Result<(RgbaImage, Page), String> {
         self.events.clear();
-        let url = format!("file://{}", page.display());
-        self.call("Page.navigate", json!({"url": url}))?;
+        let url = ryn_api::file_url(page);
+        let opened = self.call("Page.navigate", json!({"url": url}))?;
+        if let Some(error) = opened["errorText"].as_str().filter(|e| !e.is_empty()) {
+            // The error page has its own load event, which the next page must not take for its own.
+            let _ = self.wait_event("Page.loadEventFired");
+            return Err(format!("{url}: {error}"));
+        }
         self.wait_event("Page.loadEventFired")?;
         let result = self.call(
             "Runtime.evaluate",

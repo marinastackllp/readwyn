@@ -147,3 +147,51 @@ fn a_chapter_reaches_no_other_computer() {
     let packets = usize::from(stun.recv(&mut [0; 64]).is_ok());
     assert_eq!((requests, packets), (0, 0), "(web requests, UDP packets)");
 }
+
+#[test]
+fn a_font_folder_with_the_signs_of_a_url_gives_the_fonts() {
+    let css = user_css(Path::new("/C# books?/a%20b"));
+    assert!(css.contains("url(\"file:///C%23%20books%3F/a%2520b/Literata-Regular.ttf\")"));
+}
+
+#[test]
+#[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
+fn a_chapter_whose_path_has_the_signs_of_a_url_renders() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("a folder");
+    let book = dir.path().join("What If?");
+    fs::create_dir(&book).expect("a folder");
+    let page = book.join("c#1%20.xhtml");
+    fs::write(
+        &page,
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>The chapter.</p></body></html>"#,
+    )
+    .expect("a page");
+    let mut chrome = Chrome::start().expect("Chrome starts");
+    let (_, record) = chrome
+        .render(&page, &script(&user_css(&fonts())))
+        .expect("the page renders");
+    assert_eq!(record.elements[0].text, "The chapter.");
+}
+
+#[test]
+#[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
+fn a_page_that_chrome_cannot_open_is_an_error() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut chrome = Chrome::start().expect("Chrome starts");
+    let error = chrome
+        .render(&dir.path().join("none.xhtml"), &script(&user_css(&fonts())))
+        .expect_err("no page");
+    assert!(error.contains("ERR_FILE_NOT_FOUND"), "{error}");
+    let page = dir.path().join("c.xhtml");
+    fs::write(
+        &page,
+        r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>The chapter.</p></body></html>"#,
+    )
+    .expect("a page");
+    let (_, record) = chrome
+        .render(&page, &script(&user_css(&fonts())))
+        .expect("the next page renders");
+    assert_eq!(record.elements[0].text, "The chapter.");
+}
