@@ -312,3 +312,39 @@ fn a_build_that_failed_half_way_runs_again() {
     });
     assert_eq!(built, Err("built again".to_owned()));
 }
+
+#[test]
+fn a_published_file_of_the_data_keeps_its_bytes_and_its_entry() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (out, site) = (dir.path().join("out"), dir.path().join("static"));
+    let all = files(&LANGUAGES.iter().map(|(tag, _)| *tag).collect::<Vec<_>>());
+    let build = |text: &str| {
+        for path in &all {
+            let file = match *path {
+                "COPYING" | "SOURCE.txt" => out.join(path),
+                _ => out.join("espeak-ng-data").join(path),
+            };
+            std::fs::create_dir_all(file.parent().expect("parent")).expect("folder");
+            std::fs::write(file, format!("{text} {path}")).expect("file");
+        }
+    };
+    let published = |path: &str| {
+        std::fs::read_to_string(site.join(site_folder()).join(path)).expect("published")
+    };
+    build("first");
+    let first = publish(&out, &site).expect("first");
+    std::fs::remove_file(site.join(site_folder()).join("pl_dict")).expect("remove");
+
+    build("the second");
+    let second = publish(&out, &site).expect("second");
+
+    for (path, (old, new)) in all.iter().zip(first.iter().zip(&second)) {
+        if *path == "pl_dict" {
+            assert_eq!(published(path), "the second pl_dict");
+            assert_eq!(new.size, "the second pl_dict".len() as u64);
+        } else {
+            assert_eq!(published(path), format!("first {path}"));
+            assert_eq!(new, old);
+        }
+    }
+}

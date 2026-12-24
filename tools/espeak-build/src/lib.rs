@@ -482,6 +482,35 @@ pub struct Entry {
     pub sha256: String,
 }
 
+impl Entry {
+    fn of(path: &str, bytes: &[u8]) -> Entry {
+        Entry {
+            path: path.to_owned(),
+            size: bytes.len() as u64,
+            sha256: ryn_hash::sha256_hex(bytes),
+        }
+    }
+}
+
+fn published(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+fn write_published(to: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    // A later run keeps each file that it finds, so a cut file must not get the name.
+    let new = to.with_extension("new");
+    fs::write(&new, bytes)
+        .and_then(|()| fs::rename(&new, to))
+        .map_err(|e| format!("{}: {e}", to.display()))
+}
+
 pub fn site_folder() -> String {
     format!("voices/espeak-ng/{VERSION}/espeak-ng-data")
 }
@@ -490,22 +519,23 @@ pub fn publish(out: &Path, site_static: &Path) -> Result<Vec<Entry>, String> {
     let dest = site_static.join(site_folder());
     let all: Vec<&str> = files(&LANGUAGES.iter().map(|(tag, _)| *tag).collect::<Vec<_>>());
     let mut entries = Vec::new();
+    let mut missing = Vec::new();
     for path in all {
+        let to = dest.join(path);
+        if let Some(bytes) = published(&to)? {
+            entries.push(Entry::of(path, &bytes));
+            continue;
+        }
         let from = match path {
             "COPYING" | "SOURCE.txt" => out.join(path),
             _ => out.join("espeak-ng-data").join(path),
         };
         let bytes = fs::read(&from).map_err(|e| format!("{}: {e}", from.display()))?;
-        let to = dest.join(path);
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        fs::write(&to, &bytes).map_err(|e| format!("{}: {e}", to.display()))?;
-        entries.push(Entry {
-            path: path.to_owned(),
-            size: bytes.len() as u64,
-            sha256: ryn_hash::sha256_hex(&bytes),
-        });
+        entries.push(Entry::of(path, &bytes));
+        missing.push((to, bytes));
+    }
+    for (to, bytes) in &missing {
+        write_published(to, bytes)?;
     }
     Ok(entries)
 }
