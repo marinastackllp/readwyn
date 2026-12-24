@@ -168,3 +168,115 @@ fn a_mount_of_the_system_whose_name_is_not_utf_8_hides_no_other_mount() {
         Some("/dev/sdb1".to_owned())
     );
 }
+
+const CARD: &str = "/media/admin/KOBO SD";
+
+const KOBO_WITH_CARD: &str = "\
+512 22 8:16 / /media/admin/KOBOeReader rw,relatime shared:280 - vfat /dev/sdb rw
+513 22 8:33 / /media/admin/KOBO\\040SD rw,relatime shared:281 - vfat /dev/sdc1 rw
+";
+
+fn eject_calls(
+    mountinfo: &str,
+    sysfs: &Path,
+    card: Option<&str>,
+    in_use: Option<[&str; 2]>,
+) -> (ryn_api::ApiResult<()>, Vec<[String; 2]>) {
+    let calls = std::cell::RefCell::new(Vec::new());
+    let result = super::udisks_eject_with(
+        mountinfo.as_bytes(),
+        sysfs,
+        Path::new("/media/admin/KOBOeReader"),
+        card.map(Path::new),
+        std::time::Duration::ZERO,
+        |args, _| {
+            let word = |arg: &std::ffi::OsStr| arg.to_str().unwrap().to_owned();
+            let call = [word(args[0]), word(args[args.len() - 1])];
+            let busy = in_use.is_some_and(|refused| call == refused);
+            calls.borrow_mut().push(call);
+            if busy {
+                let error = "GDBus.Error:org.freedesktop.UDisks2.Error.DeviceBusy: in use";
+                return Err(super::Failure::Failed(error.to_owned()));
+            }
+            Ok(())
+        },
+    );
+    (result, calls.into_inner())
+}
+
+#[test]
+fn the_card_of_a_kobo_unmounts_before_the_power_off() {
+    let (result, calls) = eject_calls(KOBO_WITH_CARD, Path::new(""), Some(CARD), None);
+    result.unwrap();
+    assert_eq!(
+        calls,
+        [
+            ["unmount", "/dev/sdc1"],
+            ["unmount", "/dev/sdb"],
+            ["power-off", "/dev/sdb"],
+        ]
+    );
+}
+
+#[test]
+fn a_card_in_use_stops_the_eject_before_the_kobo_unmounts() {
+    let (result, calls) = eject_calls(
+        KOBO_WITH_CARD,
+        Path::new(""),
+        Some(CARD),
+        Some(["unmount", "/dev/sdc1"]),
+    );
+    assert_eq!(
+        result.unwrap_err().message,
+        ryn_text::text!("core-device-in-use")
+    );
+    assert!(calls.iter().all(|call| call == &["unmount", "/dev/sdc1"]));
+}
+
+#[test]
+fn a_drive_that_does_not_power_off_counts_as_ejected() {
+    let no_power_off = Some(["power-off", "/dev/sdb"]);
+    let (result, _) = eject_calls(KOBO_WITH_CARD, Path::new(""), Some(CARD), no_power_off);
+    result.unwrap();
+}
+
+#[test]
+fn a_card_that_is_not_mounted_does_not_stop_the_eject() {
+    let kobo = KOBO_WITH_CARD.lines().next().unwrap();
+    let (result, calls) = eject_calls(kobo, Path::new(""), Some(CARD), None);
+    result.unwrap();
+    assert_eq!(calls, [["unmount", "/dev/sdb"], ["power-off", "/dev/sdb"]]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_card_that_readwyn_does_not_know_unmounts_and_another_usb_stick_stays() {
+    let sysfs = tempfile::tempdir().unwrap();
+    let class = sysfs.path().join("class/block");
+    std::fs::create_dir_all(&class).unwrap();
+    for block in [
+        "host6/target6:0:0/6:0:0:0/block/sdb",
+        "host6/target6:0:0/6:0:0:1/block/sdc/sdc1",
+        "host7/target7:0:0/7:0:0:0/block/sdd/sdd1",
+    ] {
+        let device = sysfs.path().join("devices/usb1").join(block);
+        std::fs::create_dir_all(&device).unwrap();
+        std::os::unix::fs::symlink(&device, class.join(device.file_name().unwrap())).unwrap();
+    }
+    let mountinfo = format!(
+        "{KOBO_WITH_CARD}514 22 8:49 / /media/admin/STICK rw,relatime - vfat /dev/sdd1 rw\n"
+    );
+    for card in [None, Some(CARD)] {
+        let (result, calls) = eject_calls(&mountinfo, sysfs.path(), card, None);
+        result.unwrap();
+        assert_eq!(
+            calls,
+            [
+                ["unmount", "/dev/sdc1"],
+                ["unmount", "/dev/sdb"],
+                ["power-off", "/dev/sdb"],
+            ],
+            "{card:?}"
+        );
+    }
+}

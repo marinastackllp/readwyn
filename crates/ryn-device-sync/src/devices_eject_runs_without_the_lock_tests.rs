@@ -22,7 +22,7 @@ fn a_device_ejects_while_the_eject_of_another_device_runs() {
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
     let gate = std::sync::Mutex::new(gate_rx);
     let blocked = x.clone();
-    core.set_ejector(Box::new(move |mount| {
+    core.set_ejector(Box::new(move |mount, _| {
         if mount == blocked.as_path() {
             let _ = entered_tx.send(());
             let _ = gate.lock().unwrap().recv();

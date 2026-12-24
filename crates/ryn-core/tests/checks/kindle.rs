@@ -387,7 +387,7 @@ fn eject_waits_and_ejects_a_kindle() {
     kindle_with_dune(&env);
     let ejected = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = ejected.clone();
-    env.core.set_ejector(Box::new(move |mount| {
+    env.core.set_ejector(Box::new(move |mount, _| {
         seen.lock().unwrap().push(mount.to_owned());
         Ok(())
     }));

@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -7,58 +8,94 @@ use ryn_api::{ApiError, ApiResult, ErrorKind};
 use ryn_parse::mountinfo::unescape;
 use ryn_text::text;
 
-pub fn system_eject(mount: &Path) -> ApiResult<()> {
+pub fn system_eject(mount: &Path, card: Option<&Path>) -> ApiResult<()> {
     #[cfg(windows)]
     {
+        // The eject of the USB device takes the card too.
+        let _ = card;
         windows::eject(mount)
     }
     #[cfg(target_os = "macos")]
     {
-        macos::eject(mount)
+        macos::eject(mount, card)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        udisks_eject(mount)
+        udisks_eject(mount, card)
     }
 }
 
 /// A drive that cannot power off (a disk that is not removable) counts as ejected: its volume is
 /// gone.
-pub fn udisks_eject(mount: &Path) -> ApiResult<()> {
+pub fn udisks_eject(mount: &Path, card: Option<&Path>) -> ApiResult<()> {
     let mountinfo = std::fs::read("/proc/self/mountinfo").map_err(|error| {
         log::warn!("an eject: /proc/self/mountinfo: {error}");
         ApiError::other(text!("core-device-not-ejected"))
     })?;
-    let device = mount_source(&mountinfo, mount).ok_or_else(|| {
+    let sysfs = Path::new("/sys");
+    udisks_eject_with(
+        &mountinfo,
+        sysfs,
+        mount,
+        card,
+        UNMOUNT_PAUSE,
+        |args, deadline| output_of("udisksctl", args, deadline),
+    )
+}
+
+fn udisks_eject_with(
+    mountinfo: &[u8],
+    sysfs: &Path,
+    mount: &Path,
+    card: Option<&Path>,
+    pause: Duration,
+    udisksctl: impl Fn(&[&OsStr], Duration) -> Result<(), Failure>,
+) -> ApiResult<()> {
+    let device = mount_source(mountinfo, mount).ok_or_else(|| {
         ApiError::new(ErrorKind::NotConnected, text!("core-device-not-connected"))
     })?;
-    let device = device.as_ref();
-    let unmount: [&std::ffi::OsStr; 4] = [
-        "unmount".as_ref(),
-        "--no-user-interaction".as_ref(),
-        "--block-device".as_ref(),
-        device,
-    ];
-    // A file manager or the indexer of the desktop makes udisks refuse with "target is busy" for a
-    // short time.
-    with_tries(
-        || output_of("udisksctl", &unmount, UNMOUNT_DEADLINE),
-        Failure::is_busy,
-        UNMOUNT_PAUSE,
-        UNMOUNT_RETRIES,
-    )
-    .map_err(|failure| failure.error())?;
-    let _ = run(
-        "udisksctl",
-        &[
-            "power-off".as_ref(),
-            "--no-user-interaction".as_ref(),
-            "--block-device".as_ref(),
-            device,
-        ],
-        POWER_OFF_DEADLINE,
-    );
+    let mut others = other_volumes(mountinfo, sysfs, &device);
+    others.extend(card.and_then(|card| mount_source(mountinfo, card)));
+    others.sort();
+    others.dedup();
+    let args =
+        |verb, device| [verb, "--no-user-interaction", "--block-device", device].map(OsStr::new);
+    for device in others.iter().chain([&device]) {
+        // A file manager or the indexer of the desktop makes udisks refuse with "target is busy"
+        // for a short time.
+        with_tries(
+            || udisksctl(&args("unmount", device), UNMOUNT_DEADLINE),
+            Failure::is_busy,
+            pause,
+            UNMOUNT_RETRIES,
+        )
+        .map_err(|failure| failure.error())?;
+    }
+    let _ = udisksctl(&args("power-off", &device), POWER_OFF_DEADLINE);
     Ok(())
+}
+
+/// The mounted volumes that go with `device` when the user pulls the cable: the logical units of
+/// one USB device share their SCSI target.
+fn other_volumes(mountinfo: &[u8], sysfs: &Path, device: &str) -> Vec<String> {
+    let target_of = |source: &str| {
+        let block = sysfs
+            .join("class/block")
+            .join(source.strip_prefix("/dev/")?);
+        let is_target = |path: &&Path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("target"))
+        };
+        let path = block.canonicalize().ok()?;
+        path.ancestors().find(is_target).map(Path::to_owned)
+    };
+    let Some(target) = target_of(device) else {
+        return Vec::new();
+    };
+    mounts_in(&String::from_utf8_lossy(mountinfo))
+        .map(|(_, source)| source)
+        .filter(|source| source != device && target_of(source).as_ref() == Some(&target))
+        .collect()
 }
 
 /// The unmount first writes the buffered data, and a slow card takes some time for a large book.
@@ -156,11 +193,7 @@ impl Failure {
     }
 }
 
-fn run(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> ApiResult<()> {
-    output_of(program, args, deadline).map_err(|failure| failure.error())
-}
-
-fn output_of(program: &str, args: &[&std::ffi::OsStr], deadline: Duration) -> Result<(), Failure> {
+fn output_of(program: &str, args: &[&OsStr], deadline: Duration) -> Result<(), Failure> {
     let output =
         ryn_api::child::run(Command::new(program).args(args), None, deadline).map_err(|error| {
             match error {
@@ -185,15 +218,18 @@ pub(crate) fn mount_source(mountinfo: &[u8], mount: &Path) -> Option<String> {
     // The kernel writes the resolved path, and `/media` can be a link to `/run/media`.
     let mount = std::fs::canonicalize(mount).unwrap_or_else(|_| mount.to_owned());
     let mount = mount.to_str()?;
-    String::from_utf8_lossy(mountinfo)
-        .lines()
+    mounts_in(&String::from_utf8_lossy(mountinfo))
         .rev()
-        .find_map(|line| {
-            let (head, tail) = line.split_once(" - ")?;
-            let point = head.split(' ').nth(4)?;
-            let source = tail.split(' ').nth(1)?;
-            (unescape(point) == mount).then(|| unescape(source))
-        })
+        .find_map(|(point, source)| (point == mount).then_some(source))
+}
+
+fn mounts_in(mountinfo: &str) -> impl DoubleEndedIterator<Item = (String, String)> {
+    mountinfo.lines().filter_map(|line| {
+        let (head, tail) = line.split_once(" - ")?;
+        let point = head.split(' ').nth(4)?;
+        let source = tail.split(' ').nth(1)?;
+        Some((unescape(point), unescape(source)))
+    })
 }
 
 /// Defender, the Search indexer, and Explorer can hold a file of the device for a short time.
