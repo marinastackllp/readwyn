@@ -666,6 +666,10 @@ impl SettingsWindow {
             Change::Appearance(_) | Change::CurrentLibrary(_) => cx.notify(),
             Change::Libraries => self.reload_list(TabLoad::Libraries, cx),
             Change::Services => self.reload_list(TabLoad::Services, cx),
+            Change::ServiceKey(service) => {
+                self.state.apply_service_key_changed(service);
+                self.reload_list(TabLoad::Services, cx);
+            }
             Change::Connection(connection) => self.set_connection(connection.clone(), cx),
             Change::Reader(settings) => {
                 self.state.apply_reading(*settings);

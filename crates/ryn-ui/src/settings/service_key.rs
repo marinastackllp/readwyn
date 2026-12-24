@@ -97,10 +97,11 @@ impl SettingsWindow {
             return;
         };
         cx.notify();
+        let service = request.service.clone();
         self.change(
             cx,
             move |backend| actions::save_service_key(backend, &request),
-            |view, reply, cx| view.apply_service_key(reply, cx),
+            move |view, reply, cx| view.apply_service_key(service, reply, cx),
         );
     }
 
@@ -109,18 +110,24 @@ impl SettingsWindow {
             return;
         };
         cx.notify();
+        let of_the_key = service.clone();
         self.change(
             cx,
             move |backend| actions::remove_service_key(backend, &service),
-            |view, reply, cx| view.apply_service_key(reply, cx),
+            move |view, reply, cx| view.apply_service_key(of_the_key, reply, cx),
         );
     }
 
-    fn apply_service_key(&mut self, reply: actions::KeySaved, cx: &mut Context<Self>) {
+    fn apply_service_key(
+        &mut self,
+        service: String,
+        reply: actions::KeySaved,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(services) = self.state.service_key.apply_key_saved(reply) {
             self.state.apply_services(services);
             self.close_service_key(cx);
-            shared::publish(Change::Services, cx);
+            shared::publish(Change::ServiceKey(service), cx);
         }
     }
 
