@@ -1969,19 +1969,27 @@ impl SyncCalls for Client {
                 }
             });
         };
-        self.remove_from_mtp(&wired, library, book, device)?;
-        self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, _| {
-            let paths = wired.book_device_paths(library, book)?;
-            // Before the call to the server, which drops the record of the file.
-            self.local.device_sync().remove_recorded(device, |key| {
-                Ok(paths
-                    .into_iter()
-                    .find(|(of, _, _)| of == key)
-                    .map(|(_, path, _)| path))
+        // The upload of the copy comes before the first change of the e-reader: the server refuses it
+        // to a level that may not remove a book.
+        let (removed, _) =
+            self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, _| {
+                // Not a fault of the copy: the folder of an e-reader over MTP stays after it left, and
+                // `copy_gone_error` would name another cause.
+                let on_mtp = self.remove_from_mtp(&wired, library, book, device);
+                if on_mtp.is_err() {
+                    return Ok(on_mtp);
+                }
+                let paths = wired.book_device_paths(library, book)?;
+                // Before the call to the server, which drops the record of the file.
+                self.local.device_sync().remove_recorded(device, |key| {
+                    Ok(paths
+                        .into_iter()
+                        .find(|(of, _, _)| of == key)
+                        .map(|(_, path, _)| path))
+                })?;
+                wired.remove_from_device(library, book, server).map(Ok)
             })?;
-            wired.remove_from_device(library, book, server)
-        })?;
-        Ok(())
+        removed
     }
 
     fn device_backups_folder(&self) -> ApiResult<PathBuf> {

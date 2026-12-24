@@ -2397,6 +2397,79 @@ fn a_kobo_on_a_reading_mac_syncs_through_the_other_mac() {
 }
 
 #[test]
+fn a_book_stays_on_the_e_reader_of_a_mac_whose_level_does_not_allow_its_removal() {
+    use ryn_api::{SyncChoices, SyncDirection};
+    use ryn_fixtures::mtp::{self as fixtures, Band};
+    use ryn_mtp::testing::{VirtualBus, VirtualDevice};
+    let dune = BookId(1);
+    let removal = ryn_protocol::wire::Call::RemoveFromDevice {
+        library: LibraryId("any".into()),
+        book: dune,
+        device: PathBuf::new(),
+    };
+    let too_low: Vec<Level> = [Level::Guest, Level::Reading, Level::Admin]
+        .into_iter()
+        .filter(|level| *level < removal.level())
+        .collect();
+    assert!(!too_low.is_empty());
+    for level in too_low {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        let (library, _) = a.library_with_books();
+        b.pair_with(&a, Level::Reading);
+
+        let kobo = b.paths.mount_roots[0].join("KOBOeReader");
+        ryn_fixtures::kobo::write_device(&kobo, &[]);
+        b.client.send_to_device(&library, &[dune]).unwrap();
+        let on_kobo = kobo.join(&b.client.device_files(&library, dune).unwrap()[0].path);
+
+        let kindle = b.paths.home.join("kindle");
+        fixtures::write_device(Band::Kindle5_17_1, &kindle).unwrap();
+        let on_kindle = kindle.join(fixtures::DUNE_PATH);
+        let bus = VirtualBus::new();
+        b.client.local().use_mtp_bus(Arc::new(bus.clone()));
+        bus.plug(VirtualDevice::new(ryn_mtp::KINDLE, 1, "Kindle", kindle));
+        let over_mtp = b
+            .client
+            .detect_devices()
+            .unwrap()
+            .into_iter()
+            .map(|device| device.mount_point)
+            .find(|mount| *mount != kobo)
+            .unwrap();
+        let preview = b
+            .client
+            .preview_device_sync(&library, &over_mtp, SyncDirection::FromDevice)
+            .unwrap();
+        let choices = SyncChoices {
+            merge: true,
+            unchecked: Vec::new(),
+        };
+        b.client
+            .apply_device_sync(&library, preview.id, &choices)
+            .unwrap();
+        assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
+
+        let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+        a.client.set_mac_level(&id, level).unwrap();
+        for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
+            assert!(file.is_file(), "control: {}", file.display());
+            let refused = b.client.remove_from_device(&library, dune, mount);
+            assert!(file.is_file(), "{level}: {} is gone", file.display());
+            assert_eq!(refused.unwrap_err().kind, ErrorKind::Forbidden, "{level}");
+        }
+        assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
+
+        a.client.set_mac_level(&id, removal.level()).unwrap();
+        for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
+            b.client.remove_from_device(&library, dune, mount).unwrap();
+            assert!(!file.exists(), "{}", file.display());
+        }
+        assert_eq!(b.client.device_files(&library, dune).unwrap(), []);
+    }
+}
+
+#[test]
 fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
     use ryn_api::{SyncChoices, SyncDirection, SyncField, SyncItem};
     use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
