@@ -209,7 +209,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
                     "Jane Eyre",
                     SyncItem::UpdateHighlight {
                         text: "Reader, I married him.".into(),
-                        from: version(None, HighlightColor::Yellow),
+                        from: version(None, HighlightColor::Blue),
                         to: version(
                             Some("The line everyone remembers, and it earns it."),
                             HighlightColor::Yellow,
