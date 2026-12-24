@@ -345,6 +345,21 @@ fn image(incus: &Incus, base: &Config) -> Result<()> {
 }
 
 fn image_pool(leases: &Leases, incus: &Incus, base: &Config) -> Result<i32> {
+    image_pool_after(leases, base, || build(incus, base))
+}
+
+fn image_pool_after(
+    leases: &Leases,
+    base: &Config,
+    build: impl FnOnce() -> Result<i32>,
+) -> Result<i32> {
+    let lock = image_lock(&base.repo)?;
+    if lock.try_lock().is_err() {
+        return Err(
+            "another `strangers image` runs in this checkout, or a seat starts: try again later"
+                .into(),
+        );
+    }
     let seated = reserved_codes(&base.repo);
     if !seated.is_empty() {
         return Err(format!(
@@ -352,7 +367,7 @@ fn image_pool(leases: &Leases, incus: &Incus, base: &Config) -> Result<i32> {
             seated.join(", ")
         ));
     }
-    let code = build(incus, base)?;
+    let code = build()?;
     if code != 0 {
         return Ok(code);
     }
@@ -453,6 +468,13 @@ fn reservation(repo: &Path, index: usize) -> PathBuf {
         .join(format!("{}.code", holder_name(index)))
 }
 
+fn image_lock(repo: &Path) -> Result<std::fs::File> {
+    let dir = folder(repo).join("holders");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let file = dir.join("image.lock");
+    std::fs::File::create(&file).map_err(|e| format!("{}: {e}", file.display()))
+}
+
 fn reservations(repo: &Path) -> Vec<Option<String>> {
     (0..HOLDERS)
         .map(|i| {
@@ -471,8 +493,13 @@ pub fn holder_for(code: &str, taken: &[Option<String>]) -> Option<usize> {
 }
 
 pub fn reserve(repo: &Path, code: &str) -> Result<String> {
-    let dir = folder(repo).join("holders");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if let Some(holder) = reserved_holder(repo, code) {
+        return Ok(holder);
+    }
+    let lock = image_lock(repo)?;
+    if lock.try_lock_shared().is_err() {
+        return Err("`strangers image` makes the VMs again: wait for its end".into());
+    }
     for _ in 0..=HOLDERS {
         let taken = reservations(repo);
         let index = holder_for(code, &taken).ok_or_else(|| {

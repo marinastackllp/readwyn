@@ -708,3 +708,45 @@ fn a_reservation_that_the_disk_refuses_leaves_the_holder_free() {
     };
     assert!(reserve(&dir, "r1-a").is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn no_seat_takes_a_holder_while_the_pool_gets_its_new_image() {
+    let dir = closed_dir("image");
+    let program = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\necho \"$1 $(cat '{}' 2>/dev/null)\" >> '{}'\n",
+            reservation(&dir, 0).display(),
+            dir.join("calls").display()
+        ),
+    );
+    let leases = Leases::of(Some(program.display().to_string()));
+    let config = config_in(&dir);
+    let mut during = None;
+    let image = image_pool_after(&leases, &config, || {
+        during = Some((
+            reserve(&dir, "r1-a"),
+            image_pool_after(&leases, &config, || Ok(0)),
+        ));
+        Ok(0)
+    });
+    assert_eq!(image, Ok(0));
+    assert_eq!(
+        calls_in(&dir),
+        [
+            "release ", "run ", "release ", "release ", "run ", "release "
+        ],
+        "a lease of a seat ended, or two images ran"
+    );
+    let (seat, second) = during.unwrap();
+    assert!(seat.unwrap_err().contains("`strangers image`"));
+    assert!(second.unwrap_err().contains("`strangers image`"));
+    assert_eq!(reserve(&dir, "r1-a").as_deref(), Ok("seat-1"));
+    assert_eq!(
+        image_pool_after(&leases, &config, || panic!("a build beside a seat")),
+        Err("the seats of r1-a are in use: free them first".to_owned())
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
