@@ -1,10 +1,11 @@
 use parking_lot::Mutex;
 use ryn_api::{
-    Annotation, AnnotationKind, ApiResult, BookDetail, BookId, HighlightChange, HighlightColor,
-    LibraryId, PageNumber, PartialBackend,
+    Annotation, AnnotationKind, ApiResult, BookDetail, BookId, Facets, HighlightChange,
+    HighlightColor, LibraryId, PageNumber, PartialBackend,
 };
 
-use super::{BookTarget, DetailLoaded, NoteEdit, actions};
+use super::{BookTarget, DetailLoaded, DetailRequest, NoteEdit, actions};
+use crate::library::actions::RefreshReply;
 use crate::notebook::state::{NotebookDetailReply, OpenBookStart};
 use crate::state::{Screen, ViewState};
 
@@ -55,8 +56,9 @@ fn highlight(id: &str, note: &str) -> Annotation {
     }
 }
 
-#[test]
-fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
+const REWRITTEN: &str = "First thought was wrong: Dorothea chooses.";
+
+fn note_changed_in_the_reader() -> (OneBook, ViewState, BookId) {
     let library = LibraryId("home".into());
     let mut stored = super::tests::middlemarch();
     stored.annotations = vec![highlight("h1", "First thought.")];
@@ -80,13 +82,7 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
         state.build_highlights(&detail);
     }
     state.notebook.apply_detail(detail);
-    assert_eq!(
-        state
-            .book
-            .dialog_annotation(0)
-            .and_then(|a| a.note.as_deref()),
-        Some("First thought.")
-    );
+    assert_eq!(shown_note(&state), "First thought.");
 
     let OpenBookStart::Open {
         library: reader_library,
@@ -100,29 +96,52 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
         library: reader_library,
         book,
     };
-    let rewritten = "First thought was wrong: Dorothea chooses.";
     crate::reader::highlights::store_highlight(
         &backend,
         &reader_target,
-        NoteEdit::note("h1".into(), rewritten.into()),
+        NoteEdit::note("h1".into(), REWRITTEN.into()),
     )
     .expect("the fake saves");
+    (backend, state, book)
+}
 
-    let closed = state.close_reader();
-    if let Some(selected) = closed.detail {
-        let asked = state.detail_request(selected).expect("a library is open");
-        let reply = actions::load_detail(&backend, &asked).expect("the fake answers");
-        if let DetailLoaded::Stored { highlights: true } = state.apply_book_detail(&asked, reply) {
-            let detail = state.book.detail.clone().expect("the detail is stored");
-            state.build_highlights(&detail);
-        }
-    }
-
-    let shown = state
+fn shown_note(state: &ViewState) -> String {
+    state
         .book
         .dialog_annotation(0)
         .and_then(|a| a.note.clone())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn list_without_the_book(state: &mut ViewState) {
+    let asked = state.refresh_request().expect("a library is open");
+    let reply = RefreshReply {
+        rows: vec![],
+        facets: Facets::default(),
+        query_facets: Facets::default(),
+        notebook_counts: None,
+        offline: vec![],
+    };
+    state.apply_refresh(reply, asked.generation);
+}
+
+fn take_detail(backend: &OneBook, state: &mut ViewState, asked: &DetailRequest) {
+    let reply = actions::load_detail(backend, asked).expect("the fake answers");
+    if let DetailLoaded::Stored { highlights: true } = state.apply_book_detail(asked, reply) {
+        let detail = state.book.detail.clone().expect("the detail is stored");
+        state.build_highlights(&detail);
+    }
+}
+
+#[test]
+fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
+    let (backend, mut state, _) = note_changed_in_the_reader();
+    if let Some(selected) = state.close_reader().detail {
+        let asked = state.detail_request(selected).expect("a library is open");
+        take_detail(&backend, &mut state, &asked);
+    }
+
+    let shown = shown_note(&state);
     let typed = format!("{shown} See chapter 20.");
     let target = state.highlight_target().expect("the dialog shows the book");
     let edit = state.book.note_edit(0, typed).expect("the highlight shows");
@@ -136,4 +155,25 @@ fn a_note_changed_in_the_reader_is_not_overwritten_from_the_notebook() {
          (it showed {shown:?}), and the save of the note in the Notebook wrote it over the \
          note that the user wrote in the reader"
     );
+}
+
+#[test]
+fn the_notebook_shows_the_note_of_the_reader_if_a_list_during_the_read_hides_the_book() {
+    let (backend, mut state, book) = note_changed_in_the_reader();
+    list_without_the_book(&mut state);
+    let closed = state.close_reader();
+    assert_eq!(closed.detail, Some(book));
+    let asked = state.detail_request(book).expect("a library is open");
+    take_detail(&backend, &mut state, &asked);
+    assert_eq!(shown_note(&state), REWRITTEN);
+}
+
+#[test]
+fn the_notebook_shows_the_note_of_the_reader_if_the_list_of_the_close_answers_first() {
+    let (backend, mut state, book) = note_changed_in_the_reader();
+    assert_eq!(state.close_reader().detail, Some(book));
+    let asked = state.detail_request(book).expect("a library is open");
+    list_without_the_book(&mut state);
+    take_detail(&backend, &mut state, &asked);
+    assert_eq!(shown_note(&state), REWRITTEN);
 }

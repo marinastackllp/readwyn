@@ -541,10 +541,14 @@ impl ViewState {
         // A set that grows leaves freed blocks of each size at each list of a large library.
         let mut listed = std::collections::HashSet::with_capacity(rows.len());
         listed.extend(ryn_api::book_rows(&rows).map(|r| r.id));
-        // A book of a series page or of the book screen can be outside the filters of the list.
+        let in_notebook =
+            self.screen == Screen::Notebook && self.notebook.book == self.book.selected;
+        // A book of a series page, the book screen, or the Notebook can be outside the filters of
+        // the list.
         if let Some(selected) = self.book.selected
             && !self.series.from_series
             && self.screen != Screen::Book
+            && !in_notebook
             && !listed.contains(&selected)
         {
             self.book.selected = None;
