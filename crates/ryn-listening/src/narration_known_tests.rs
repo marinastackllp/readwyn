@@ -44,3 +44,16 @@ fn the_answer_for_a_file_is_kept_by_its_content_hash() {
     assert!(known.of(&file(&path, "a")));
     assert!(!known.of(&file(&path, "b")));
 }
+
+#[test]
+fn a_narrated_book_whose_file_comes_back_has_its_narration_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("night.epub");
+    let known = KnownNarrations::default();
+    let last = LastNarration::default();
+    assert!(!known.of(&file(&path, "a")));
+    assert!(last.of(&path).is_none());
+    write(&dir, "night.epub", &narration::epub(&Voice::Tone).unwrap());
+    assert!(known.of(&file(&path, "a")));
+    assert!(last.of(&path).is_some());
+}
