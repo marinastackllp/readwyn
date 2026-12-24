@@ -24,6 +24,7 @@ unicode-normalization.workspace = true
 core-foundation.workspace = true
 
 [dev-dependencies]
+ryn-api = { workspace = true, features = ["test-support"] }
 ryn-test-rules.workspace = true
 tempfile.workspace = true
 

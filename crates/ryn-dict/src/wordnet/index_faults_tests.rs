@@ -19,6 +19,16 @@ fn a_build_into_a_folder_that_is_gone_says_so_and_makes_no_folder() {
 }
 
 #[test]
+fn an_index_that_another_program_holds_for_a_moment_is_replaced() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = dir.path().join("wordnet.db");
+    let hold = ryn_api::fs_retry::test_holds::hold(&path, 2);
+    assert_eq!(build(&mut Cursor::new(cat()), &path), Ok(1));
+    assert!(hold.has_ended());
+    assert!(Index::open_built(&path).expect("the index reads").is_some());
+}
+
+#[test]
 fn an_error_of_sqlite_has_the_message_of_its_fault() {
     assert_eq!(
         sql(failure(rusqlite::ffi::SQLITE_FULL)),

@@ -42,6 +42,7 @@ jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 libc.workspace = true
 
 [dev-dependencies]
+ryn-api = { workspace = true, features = ["test-support"] }
 ryn-hash.workspace = true
 ryn-test-rules = { workspace = true, features = ["deadlock"] }
 tempfile.workspace = true
