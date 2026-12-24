@@ -1,6 +1,6 @@
 use ryn_text::text;
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::ops::ControlFlow;
@@ -171,10 +171,20 @@ impl LibraryLock {
             .write(true)
             .open(&path)
             .map_err(|e| ryn_api::fault::io_error(&path, &e))?;
-        Ok(file
-            .try_lock()
-            .is_ok()
-            .then_some(LibraryLock { _file: file }))
+        let result = file.try_lock();
+        LibraryLock::of_try_lock(&path, file, result)
+    }
+
+    fn of_try_lock(
+        path: &Path,
+        file: File,
+        result: Result<(), TryLockError>,
+    ) -> ApiResult<Option<LibraryLock>> {
+        match result {
+            Ok(()) => Ok(Some(LibraryLock { _file: file })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(ryn_api::fault::io_error(path, &error)),
+        }
     }
 }
 
@@ -1516,3 +1526,7 @@ mod server_upload_names_tests;
 #[cfg(test)]
 #[path = "server_stops_without_its_address_tests.rs"]
 mod server_stops_without_its_address_tests;
+
+#[cfg(test)]
+#[path = "server_library_lock_faults_tests.rs"]
+mod server_library_lock_faults_tests;
