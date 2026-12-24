@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use ryn_api::calls::*;
 use ryn_api::{
-    Accent, ApiResult, BookDetail, BookId, BookQuery, ErrorKind, HighlightColor, LibraryId,
-    ListenAddress, NewHighlight, SyncDirection, Target,
+    Accent, ApiResult, BookDetail, BookId, BookQuery, DictionaryState, ErrorKind, HighlightColor,
+    LibraryId, ListenAddress, NewHighlight, SyncDirection, Target, VoicePack,
 };
 use ryn_client::{Client, Endpoint, Identity, Link, NoAgent};
 use ryn_core::{Core, system_secrets};
@@ -204,6 +204,44 @@ fn state(client: &Client) -> ApiResult<Value> {
         "macs": client.connected_macs().map(|m| to_json(&m)).unwrap_or(Value::Null),
         "offline": offline,
     }))
+}
+
+fn wait_for<T>(
+    what: &str,
+    polls: u32,
+    pause: Duration,
+    poll: impl Fn() -> ApiResult<Option<T>>,
+) -> ApiResult<T> {
+    for _ in 0..polls {
+        if let Some(end) = poll()? {
+            return Ok(end);
+        }
+        std::thread::sleep(pause);
+    }
+    Err(ryn_api::ApiError::other(format!(
+        "{what} still runs at the time limit"
+    )))
+}
+
+fn wait_for_voice(
+    pack: &str,
+    pause: Duration,
+    packs: impl Fn() -> ApiResult<Vec<VoicePack>>,
+) -> ApiResult<DictionaryState> {
+    let what = format!("the download of {pack}");
+    wait_for(&what, 1800, pause, || {
+        match packs()?.into_iter().find(|p| p.id == pack).map(|p| p.state) {
+            Some(DictionaryState::Failed { message }) => Err(ryn_api::ApiError::other(message)),
+            Some(DictionaryState::NotDownloaded) => {
+                Err(ryn_api::ApiError::other(format!("{what} stopped")))
+            }
+            Some(DictionaryState::Ready) => Ok(Some(DictionaryState::Ready)),
+            Some(_) => Ok(None),
+            None => Err(ryn_api::ApiError::not_found(format!(
+                "no voice pack {pack}"
+            ))),
+        }
+    })
 }
 
 fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiResult<Value> {
@@ -451,17 +489,9 @@ fn run(client: &Client, command: &str, arg: &mut dyn FnMut() -> String) -> ApiRe
         "download-voice" => {
             let pack = arg();
             client.download_voice_pack(&pack)?;
-            let mut state = Value::Null;
-            for _ in 0..1800 {
-                let settings = client.speak_settings(&[])?;
-                let found = settings.packs.iter().find(|p| p.id == pack);
-                state = to_json(&found.map(|p| &p.state));
-                if found.is_some_and(|p| p.state == ryn_api::DictionaryState::Ready) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_secs(1));
-            }
-            state
+            to_json(&wait_for_voice(&pack, Duration::from_secs(1), || {
+                Ok(client.speak_settings(&[])?.packs)
+            })?)
         }
         "count-words" => {
             let library = first_library(client)?;
@@ -746,3 +776,7 @@ impl ryn_client::Agent for SiblingServer {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "ryn-check/ryn-check_tests.rs"]
+mod tests;
