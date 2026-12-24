@@ -413,7 +413,9 @@ pub struct Tooltip(pub SharedString);
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::theme::active(cx);
+        let text = self.0.clone();
         div()
+            .debug_selector(move || format!("tooltip {text}"))
             .px(px(8.))
             .py(px(4.))
             .rounded(px(6.))

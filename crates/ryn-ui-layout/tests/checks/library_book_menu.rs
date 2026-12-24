@@ -2079,6 +2079,23 @@ fn unreachable(mut books: Fake) -> Fake {
 }
 
 #[test]
+fn the_narrow_sidebar_says_why_sync_is_off_while_the_other_device_is_away() {
+    let mut cx = TestAppContext::single();
+    let (_, vcx) = open(
+        &mut cx,
+        unreachable(two_readable_books()),
+        Appearance::default(),
+        760.,
+        700.,
+    );
+    let sync = bounds(vcx, "rail-sync").center();
+    vcx.simulate_mouse_move(sync, None, Modifiers::none());
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    settle(vcx);
+    assert!(drawn(vcx, "tooltip Sync needs Sid's iMac".into()));
+}
+
+#[test]
 fn the_menu_key_names_a_book_that_is_not_available_offline() {
     for screen in [Screen::Library, Screen::Stats] {
         let mut cx = TestAppContext::single();

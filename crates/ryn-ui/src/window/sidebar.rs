@@ -1407,13 +1407,12 @@ impl LibraryWindow {
                         t,
                         "rail-sync",
                         Icon::Sync,
-                        text!("window-place-sync"),
+                        &reason,
                         text!("window-place-sync").to_owned(),
                         false,
                     )
                     .opacity(0.42)
-                    .cursor_default()
-                    .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(reason.clone().into())).into()),
+                    .cursor_default(),
                 );
             }
             SyncPlace::Hidden => {}
