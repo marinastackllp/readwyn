@@ -303,8 +303,11 @@ impl Listening {
 
     fn pack_info(&self, host: &dyn Host, pack: &Pack) -> VoicePack {
         let job = self.downloads.lock().get(pack.id).cloned();
-        let state = match job {
-            Some(job) => job.state.lock().clone(),
+        let of_job = job.map(|job| job.state.lock().clone()).filter(|state| {
+            !matches!(state, DictionaryState::Failed { .. }) || !self.pack_ready(host, pack)
+        });
+        let state = match of_job {
+            Some(state) => state,
             None => match self.pack_check(host, pack) {
                 Ok(true) => DictionaryState::Ready,
                 Ok(false) => DictionaryState::NotDownloaded,

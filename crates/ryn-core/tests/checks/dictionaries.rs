@@ -34,7 +34,10 @@ struct Mac {
 }
 
 fn mac(http: Arc<dyn HttpClient>) -> Mac {
-    let dir = tempfile::tempdir().unwrap();
+    mac_in(tempfile::tempdir().unwrap(), http)
+}
+
+fn mac_in(dir: tempfile::TempDir, http: Arc<dyn HttpClient>) -> Mac {
     let paths = ryn_core::config::Paths::for_home(&dir.path().join("home"));
     let folder = paths.dictionaries_folder();
     let dictionaries = Dictionaries::new(vec![Arc::new(WordNet::new(&folder))]);
@@ -198,6 +201,33 @@ fn without_a_network_the_download_says_that_it_did_not_reach_the_server() {
         assert!(message.contains("could not reach the server"), "{message}");
     }
     assert_eq!(http.requests().len(), 4);
+}
+
+#[test]
+fn a_dictionary_whose_folder_comes_back_is_ready_also_after_a_failed_download() {
+    let http = Arc::new(FakeHttp::new());
+    http.on(Method::Get, URLS[0], Response::ok(file()));
+    let first = mac(http.clone());
+    first.core.download_dictionary(NAME).unwrap();
+    assert_eq!(wait(&first.core, settled).state, DictionaryState::Ready);
+    let Mac { _dir, folder, core } = first;
+    drop(core);
+    let (here, away) = (folder.join("WordNet"), folder.join("away"));
+    std::fs::rename(&here, &away).unwrap();
+
+    http.fail(Method::Get, URLS[0], no_network());
+    http.fail(Method::Get, URLS[1], no_network());
+    let mac = mac_in(_dir, http);
+    mac.core.download_dictionary(NAME).unwrap();
+    let failed = wait(&mac.core, settled).state;
+    assert!(
+        matches!(failed, DictionaryState::Failed { .. }),
+        "{failed:?}"
+    );
+    let _ = std::fs::remove_dir_all(&here);
+    std::fs::rename(&away, &here).unwrap();
+    mac.core.download_dictionary(NAME).unwrap();
+    assert_eq!(wordnet(&mac.core).state, DictionaryState::Ready);
 }
 
 #[test]

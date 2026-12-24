@@ -1389,6 +1389,25 @@ fn a_pack_in_an_app_folder_that_is_gone_says_why() {
     );
 }
 
+#[test]
+fn a_ready_pack_is_ready_again_after_a_download_try_in_an_app_folder_that_was_gone() {
+    let env = Env::new();
+    ready(&env, "natural");
+    let away = env.dir.path().join("away");
+    std::fs::rename(&env.paths.app_support, &away).unwrap();
+    env.core.download_voice_pack("natural").unwrap();
+    wait("the failed try", || {
+        matches!(
+            pack_state(&env, "natural"),
+            ryn_api::DictionaryState::Failed { .. }
+        )
+        .then_some(())
+    });
+    std::fs::rename(&away, &env.paths.app_support).unwrap();
+    env.core.download_voice_pack("natural").unwrap();
+    assert_eq!(pack_state(&env, "natural"), ryn_api::DictionaryState::Ready);
+}
+
 struct Recording(&'static str, Arc<parking_lot::Mutex<Vec<(String, String)>>>);
 
 impl Synth for Recording {
