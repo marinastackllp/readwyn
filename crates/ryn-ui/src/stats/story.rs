@@ -154,7 +154,11 @@ fn covers_row(t: &Theme, books: &[ReviewBook], width: f32, gap: f32) -> Div {
         .children(books.iter().map(|b| book_cover(t, b, width)))
 }
 
-fn pill_bars(ink: Hsla, sounds: bool, music_time: Duration) -> Div {
+fn bars_move(music: view::Music, cx: &App) -> bool {
+    music == view::Music::Plays && !crate::a11y::less_motion(cx)
+}
+
+fn pill_bars(ink: Hsla, moves: bool, music_time: Duration) -> Div {
     let t = music_time.as_secs_f32();
     let speeds = [5.1_f32, 6.7, 4.3, 7.9];
     let phases = [0.0_f32, 1.9, 3.4, 0.8];
@@ -167,17 +171,22 @@ fn pill_bars(ink: Hsla, sounds: bool, music_time: Duration) -> Div {
         .h(px(12.))
         .a11y_hidden()
         .children((0..4).map(|i| {
-            let height = if sounds {
+            let height = if moves {
                 3. + 9. * (0.5 + 0.5 * (t * speeds[i] + phases[i]).sin())
             } else {
                 3.
             };
-            div().w(px(3.)).h(px(height)).rounded(px(1.)).bg(ink)
+            div()
+                .debug_selector(move || format!("story-pill-bar-{i}"))
+                .w(px(3.))
+                .h(px(height))
+                .rounded(px(1.))
+                .bg(ink)
         }))
 }
 
-fn pill_mark(ink: Hsla, sounds: bool, muted: bool, open: f32, music_time: Duration) -> Div {
-    let bars = pill_bars(ink, sounds, music_time);
+fn pill_mark(ink: Hsla, moves: bool, muted: bool, open: f32, music_time: Duration) -> Div {
+    let bars = pill_bars(ink, moves, music_time);
     if !muted {
         return bars;
     }
@@ -684,7 +693,7 @@ impl LibraryWindow {
         }
         let less_motion = crate::a11y::less_motion(cx);
         let desk = &mut self.desk.story;
-        let bars = music == view::Music::Plays && !less_motion;
+        let bars = bars_move(music, cx);
         if bars {
             desk.music_time = desk.music_time.saturating_add(elapsed);
         }
@@ -1207,7 +1216,7 @@ impl LibraryWindow {
                 this.focus_story_pill(*focused && window.focus_visible(), cx)
             }))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_story_music(cx)));
-        let sounds = story.music(muted) == view::Music::Plays;
+        let moves = bars_move(story.music(muted), cx);
         let family = t.text.body.family;
         let song_w = ui::text_width(
             window,
@@ -1253,7 +1262,7 @@ impl LibraryWindow {
             .on_hover(
                 cx.listener(|this, hovered: &bool, _, cx| this.hover_story_pill(*hovered, cx)),
             )
-            .child(pill_mark(ink, sounds, muted, open, desk.music_time))
+            .child(pill_mark(ink, moves, muted, open, desk.music_time))
             .child(
                 div()
                     .flex_1()

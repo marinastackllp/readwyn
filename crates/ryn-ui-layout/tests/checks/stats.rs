@@ -2357,6 +2357,26 @@ fn a_screen_reader_and_the_keyboard_reach_the_button_in_the_closed_music_pill() 
 }
 
 #[test]
+fn with_less_motion_the_bars_of_the_music_pill_lie_flat() {
+    for (appearance, flat) in [(less_motion(), true), (Appearance::default(), false)] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open(&mut cx, fake(), appearance, 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+        settle(vcx);
+        wait(vcx, 400);
+        assert!(story_playing(&view, vcx), "the music plays");
+        let bars = [
+            "story-pill-bar-0",
+            "story-pill-bar-1",
+            "story-pill-bar-2",
+            "story-pill-bar-3",
+        ]
+        .map(|bar| f(bounds(vcx, bar).size.height));
+        assert_eq!(bars == [3.; 4], flat, "less motion {flat}: {bars:?}");
+    }
+}
+
+#[test]
 fn a_full_row_of_finished_books_ends_at_the_edge() {
     for width in [1280., 1281., 1300., 1337.] {
         let mut cx = TestAppContext::single();
