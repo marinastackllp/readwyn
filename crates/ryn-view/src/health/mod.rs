@@ -616,44 +616,56 @@ impl ViewState {
         }
     }
 
-    pub fn apply_add_review(&mut self, report: &AddReport) -> AddReviewApplied {
-        let joined = report.added_to.len();
-        let added = report.added.len();
-        let message = match (added, joined) {
-            (0, 0) => None,
-            (books, 0) => Some(ryn_text::text!("health-rules-added-books", books = books)),
-            (0, files) => Some(ryn_text::text!("health-rules-added-files", files = files)),
-            (books, files) => Some(ryn_text::text!(
-                "health-rules-added-books-and-files",
-                books = books,
-                files = files
-            )),
-        };
-        let clear_search = !report.added.is_empty();
-        if let Some(message) = message {
-            if !clear_search {
-                self.notices.info(message);
-            } else {
-                self.library.extras.search_open = false;
-                self.show_added(report.added.clone(), message);
-            }
-        }
-        if let Some((path, reason)) = report.failed.first() {
-            let name = path.file_name().map_or_else(
-                || path.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            );
-            self.notices.error(ryn_text::text!(
-                "import-failed",
-                name = name,
-                reason = reason.as_str()
-            ));
+    pub fn apply_add_review(
+        &mut self,
+        report: &AddReport,
+        library: &LibraryId,
+    ) -> AddReviewApplied {
+        let elsewhere = !self.shows_library(library);
+        let name = self.name_of_library(library).filter(|_| elsewhere);
+        let message = add_review_message(report, name.as_deref());
+        let failed = !report.failed.is_empty();
+        let clear_search = !elsewhere && !failed && !report.added.is_empty();
+        if failed {
+            self.notices.error(message);
+        } else if clear_search {
+            self.library.extras.search_open = false;
+            self.show_added(report.added.clone(), message);
+        } else if !message.is_empty() {
+            self.notices.info(message);
         }
         AddReviewApplied {
             clear_search,
             refresh: true,
         }
     }
+}
+
+fn add_review_message(report: &AddReport, library: Option<&str>) -> String {
+    let (books, files) = (report.added.len(), report.added_to.len());
+    let came_in = match (books, files, library) {
+        (0, 0, _) => Vec::new(),
+        (_, 0, None) => vec![ryn_text::text!("health-rules-added-books", books = books)],
+        (0, _, None) => vec![ryn_text::text!("health-rules-added-files", files = files)],
+        (_, _, None) => vec![ryn_text::text!(
+            "health-rules-added-books-and-files",
+            books = books,
+            files = files
+        )],
+        (0, _, Some(library)) => vec![ryn_text::text!(
+            "health-rules-added-files-to",
+            files = files,
+            library = library
+        )],
+        (_, _, Some(library)) => {
+            let to = ryn_text::text!("import-added-to", count = books, library = library);
+            let joined =
+                (files > 0).then(|| ryn_text::text!("health-rules-added-files", files = files));
+            std::iter::once(to).chain(joined).collect()
+        }
+    };
+    let not_added = crate::import::not_added_sentences(report);
+    ryn_text::join_sentences(came_in.into_iter().chain(not_added))
 }
 
 pub fn taller_cover_source(image: &CoverImage) -> Option<String> {
@@ -1163,6 +1175,9 @@ mod tests;
 #[cfg(test)]
 #[path = "mod_actions_tests.rs"]
 mod actions_tests;
+#[cfg(test)]
+#[path = "mod_add_review_after_switch_tests.rs"]
+mod add_review_after_switch_tests;
 #[cfg(test)]
 #[path = "mod_panic_tests.rs"]
 mod panic_tests;

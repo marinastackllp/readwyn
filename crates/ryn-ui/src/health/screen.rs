@@ -501,13 +501,14 @@ impl LibraryWindow {
             AddReviewStep::Books { library, choices } => (library, choices),
         };
         let target = library.clone();
+        let asked = library.clone();
         self.add_call(
             &target,
             ryn_text::text!("health-screen-adding-books"),
             cx,
             move |backend| ryn_view::health::actions::apply_add_review(backend, &library, &choices),
-            |view, report, cx| {
-                let applied = view.state.apply_add_review(&report);
+            move |view, report, cx| {
+                let applied = view.state.apply_add_review(&report, &asked);
                 if applied.clear_search {
                     view.inputs
                         .search

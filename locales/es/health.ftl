@@ -171,6 +171,11 @@ health-rules-added-files = { $files ->
     [many] { $files } de archivos agregados a sus libros.
    *[other] { $files } archivos agregados a sus libros.
 }
+health-rules-added-files-to = { $files ->
+    [one] 1 archivo agregado a su libro en { $library }.
+    [many] { $files } de archivos agregados a sus libros en { $library }.
+   *[other] { $files } archivos agregados a sus libros en { $library }.
+}
 health-rules-added-books-and-files = { $books ->
     [one] 1 libro agregado
     [many] { $books } de libros agregados

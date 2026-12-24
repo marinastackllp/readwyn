@@ -165,6 +165,9 @@ health-rules-added-books = { $books ->
 health-rules-added-files = { $files ->
    *[other] 已将 { $files } 个文件添加到其图书。
 }
+health-rules-added-files-to = { $files ->
+   *[other] 已将 { $files } 个文件添加到 { $library } 中的对应图书。
+}
 health-rules-added-books-and-files = 已添加 { $books ->
    *[other] { $books } 本书
 }，已将 { $files ->

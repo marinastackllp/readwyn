@@ -257,11 +257,16 @@ fn a_cover_that_no_source_beats_is_said_in_a_toast() {
 
 #[test]
 fn the_review_says_what_came_in_and_the_first_file_that_failed() {
+    let home = LibraryId("home".into());
     let mut state = ViewState::default();
-    let applied = state.apply_add_review(&AddReport {
-        added_to: vec![(PathBuf::from("/in/a.epub"), BookId(3))],
-        ..AddReport::default()
-    });
+    state.library.current = Some(home.clone());
+    let applied = state.apply_add_review(
+        &AddReport {
+            added_to: vec![(PathBuf::from("/in/a.epub"), BookId(3))],
+            ..AddReport::default()
+        },
+        &home,
+    );
     assert_eq!(
         applied,
         AddReviewApplied {
@@ -275,29 +280,93 @@ fn the_review_says_what_came_in_and_the_first_file_that_failed() {
     );
     assert!(state.library.extras.added.is_none());
 
-    state.apply_add_review(&AddReport {
-        added: vec![BookId(1), BookId(2)],
-        added_to: vec![
-            (PathBuf::from("/in/a.epub"), BookId(3)),
-            (PathBuf::from("/in/b.epub"), BookId(4)),
-        ],
-        ..AddReport::default()
-    });
+    state.apply_add_review(
+        &AddReport {
+            added: vec![BookId(1), BookId(2)],
+            added_to: vec![
+                (PathBuf::from("/in/a.epub"), BookId(3)),
+                (PathBuf::from("/in/b.epub"), BookId(4)),
+            ],
+            ..AddReport::default()
+        },
+        &home,
+    );
     assert_eq!(
         state.notices.message.as_deref(),
         Some("Added 2 books, added 2 files to their books.")
     );
     assert!(state.library.extras.added.is_some());
 
-    state.apply_add_review(&AddReport {
-        failed: vec![(PathBuf::from("/in/c.epub"), "broken".into())],
-        ..AddReport::default()
-    });
+    state.apply_add_review(
+        &AddReport {
+            failed: vec![(PathBuf::from("/in/c.epub"), "broken".into())],
+            ..AddReport::default()
+        },
+        &home,
+    );
     assert_eq!(
         state.notices.message.as_deref(),
         Some("c.epub failed: broken")
     );
     assert!(state.notices.is_error);
+}
+
+#[test]
+fn the_review_says_what_came_in_beside_the_files_that_did_not() {
+    let file = |name: &str| PathBuf::from("/in").join(name);
+    let failed = vec![
+        (file("b.epub"), "the file is damaged.".into()),
+        (file("c.epub"), "the file is damaged.".into()),
+    ];
+    let home = LibraryId("home".into());
+    let mut state = ViewState::default();
+    state.library.current = Some(home.clone());
+    let applied = state.apply_add_review(
+        &AddReport {
+            added_to: vec![(file("a.epub"), BookId(3))],
+            failed: failed.clone(),
+            ..AddReport::default()
+        },
+        &home,
+    );
+    assert!(!applied.clear_search);
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("Added 1 file to its book. b.epub failed: the file is damaged. 1 more failed.")
+    );
+    assert!(state.notices.is_error);
+
+    let applied = state.apply_add_review(
+        &AddReport {
+            added: vec![BookId(1)],
+            failed,
+            ..AddReport::default()
+        },
+        &home,
+    );
+    assert!(
+        !applied.clear_search,
+        "the search stays as after \"Add books\""
+    );
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("Added 1 book. b.epub failed: the file is damaged. 1 more failed.")
+    );
+    assert!(state.notices.is_error);
+
+    state.apply_add_review(
+        &AddReport {
+            duplicates: vec![(file("d.epub"), BookId(4))],
+            skipped: vec![(file("e.cbz"), ryn_api::SkipReason::NoPages)],
+            ..AddReport::default()
+        },
+        &home,
+    );
+    assert_eq!(
+        state.notices.message.as_deref(),
+        Some("1 already in the library. Skipped “e.cbz”: it has no page images.")
+    );
+    assert!(!state.notices.is_error);
 }
 
 #[test]

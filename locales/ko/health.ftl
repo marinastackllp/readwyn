@@ -165,6 +165,9 @@ health-rules-added-books = { $books ->
 health-rules-added-files = { $files ->
    *[other] 파일 { $files }개를 해당 책에 추가했습니다.
 }
+health-rules-added-files-to = { $files ->
+   *[other] { $library }의 해당 책에 파일 { $files }개를 추가했습니다.
+}
 health-rules-added-books-and-files = { $books ->
    *[other] 책 { $books }권을
 } 추가하고, { $files ->

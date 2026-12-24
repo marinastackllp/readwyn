@@ -168,6 +168,10 @@ health-rules-added-files = { $files ->
     [one] 1 கோப்பு அதன் புத்தகத்தில் சேர்க்கப்பட்டது.
    *[other] { $files } கோப்புகள் அவற்றின் புத்தகங்களில் சேர்க்கப்பட்டன.
 }
+health-rules-added-files-to = { $files ->
+    [one] { $library }-இல் 1 கோப்பு அதன் புத்தகத்தில் சேர்க்கப்பட்டது.
+   *[other] { $library }-இல் { $files } கோப்புகள் அவற்றின் புத்தகங்களில் சேர்க்கப்பட்டன.
+}
 health-rules-added-books-and-files = { $books ->
     [one] 1 புத்தகம் சேர்க்கப்பட்டது
    *[other] { $books } புத்தகங்கள் சேர்க்கப்பட்டன
