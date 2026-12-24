@@ -305,6 +305,10 @@ fn the_switch_stronger_contrast_says_a_line_that_orca_keeps() {
     let line = switch.description().unwrap_or_default().to_owned();
     assert!(line.contains("edges and lines"), "{line:?}");
     assert!(
+        line.contains(ryn_text::text!("settings-contrast-system")),
+        "{line:?}"
+    );
+    assert!(
         similarity("Stronger contrast", &line) < 0.5,
         "{line:?}: {}",
         similarity("Stronger contrast", &line)

@@ -309,7 +309,9 @@ impl LibraryWindow {
             } else {
                 row.a11y(
                     A11y::labeled(Role::Switch, choice.name.to_owned())
-                        .description(spoken)
+                        .description(ryn_text::join_sentences(
+                            std::iter::once(spoken).chain(choice.system.as_deref()),
+                        ))
                         .toggled(choice.on),
                 )
             };
