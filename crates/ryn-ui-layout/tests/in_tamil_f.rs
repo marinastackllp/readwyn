@@ -180,8 +180,10 @@ fn the_choice_of_all_or_any_rules_is_in_tamil() {
     let choices = names_of_role(vcx, Role::MenuItemRadio);
     assert_eq!(choices.len(), 2, "{choices:?}");
     assert_eq!(lines.len(), 2, "{lines:?}");
-    for (line, choice) in lines.iter().zip(&choices) {
-        assert!(line.contains(choice.as_str()), "{choice} in {line}");
+    for (line, matching) in lines.iter().zip([SmartMatch::All, SmartMatch::Any]) {
+        let choice = matching.label();
+        assert!(line.contains(choice), "{choice} in {line}");
+        assert!(choices.iter().any(|c| c == choice), "{choice}: {choices:?}");
     }
     for shown in lines.iter().chain(&choices) {
         assert!(
