@@ -412,10 +412,7 @@ fn cargo_words(rest: &[String]) -> Vec<String> {
     let names_a_profile = rest
         .iter()
         .any(|w| w == "--profile" || w.starts_with("--profile="));
-    let run = words
-        .windows(2)
-        .position(|p| p[0] == "nextest" && p[1] == "run");
-    if let (Some(at), false) = (run, names_a_profile) {
+    if let (Some(at), false) = (nextest_run(&words), names_a_profile) {
         words.splice(
             at + 2..at + 2,
             ["--profile".to_owned(), "container".to_owned()],
@@ -466,12 +463,16 @@ fn cargo_subcommand(rest: &[String]) -> Option<&str> {
     None
 }
 
+fn nextest_run(words: &[String]) -> Option<usize> {
+    words
+        .windows(2)
+        .position(|p| p[0] == "nextest" && matches!(p[1].as_str(), "run" | "r"))
+}
+
 pub fn test_run_words(mut words: Vec<String>) -> Vec<String> {
     let rest = words.get(1..).unwrap_or_default();
-    let run = words
-        .windows(2)
-        .position(|p| p[0] == "nextest" && p[1] == "run");
-    if run.is_none() && cargo_subcommand(rest) != Some("test") {
+    let run = nextest_run(&words);
+    if run.is_none() && !matches!(cargo_subcommand(rest), Some("test" | "t")) {
         return words;
     }
     let names_no_tests = rest

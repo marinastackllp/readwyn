@@ -440,12 +440,28 @@ fn a_nextest_run_that_runs_no_test_fails() {
 }
 
 #[test]
+fn a_run_of_tests_by_its_short_name_is_the_same_run() {
+    let long = cargo_words(&args(&["test", "-p", "ryn-core"]));
+    let mut short = cargo_words(&args(&["t", "-p", "ryn-core"]));
+    let name = short.iter_mut().find(|w| *w == "t").unwrap();
+    *name = "test".to_owned();
+    assert_eq!(short, long);
+
+    let long = cargo_words(&args(&["nextest", "run", "-p", "ryn-core"]));
+    let mut short = cargo_words(&args(&["nextest", "r", "-p", "ryn-core"]));
+    let name = short.iter_mut().find(|w| *w == "r").unwrap();
+    *name = "run".to_owned();
+    assert_eq!(short, long);
+}
+
+#[test]
 fn a_command_that_runs_no_tests_does_not_require_every_test() {
     for words in [
         &["build", "--profile", "test"][..],
         &["clippy", "-p", "ryn-core", "--test", "corpus"],
         &["--color", "test", "build"],
         &["nextest", "list"],
+        &["r", "-p", "ryn-app"],
     ] {
         let mut expected = vec!["cargo"];
         expected.extend_from_slice(words);
