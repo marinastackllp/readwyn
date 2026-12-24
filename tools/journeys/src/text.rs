@@ -92,6 +92,7 @@ pub fn resolve(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> 
 pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> String {
     match name {
         Name::Message(message) => {
+            let mut numbers: Vec<(String, String)> = Vec::new();
             let args: Vec<(String, Arg<'static>)> = message
                 .args
                 .iter()
@@ -99,14 +100,29 @@ pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> St
                     let text = match value {
                         ArgValue::Text(v) if v == "*" => "…".to_owned(),
                         ArgValue::Text(v) => v.clone(),
-                        ArgValue::Name(inner) => shown(texts, inner, saved).replace('"', ""),
+                        ArgValue::Name(inner) => {
+                            let text = shown(texts, inner, saved).replace('"', "");
+                            if let Some((n, _)) = saved_number(texts, inner, saved) {
+                                numbers.push((n.to_string(), text));
+                                return (key.clone(), Arg::from(n));
+                            }
+                            text
+                        }
                     };
                     (key.clone(), Arg::from(text))
                 })
                 .collect();
             let refs: Vec<(&str, Arg<'_>)> =
                 args.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-            let text = texts.message_with(&message.id, &refs);
+            let formatted = texts.message_with(&message.id, &refs);
+            let mut text = String::new();
+            let mut rest = formatted.as_str();
+            while let Some((at, digits, number)) = first_digits(rest, &numbers) {
+                text.push_str(&rest[..at]);
+                text.push_str(number);
+                rest = &rest[at + digits.len()..];
+            }
+            text.push_str(rest);
             if message.part {
                 format!("\"…{text}…\"")
             } else {
@@ -128,6 +144,19 @@ pub fn shown(texts: &Texts, name: &Name, saved: &BTreeMap<String, String>) -> St
             .collect::<Vec<_>>()
             .join(" or "),
     }
+}
+
+fn saved_number<'a>(
+    texts: &Texts,
+    name: &Name,
+    saved: &'a BTreeMap<String, String>,
+) -> Option<(f64, &'a str)> {
+    let Name::Saved(key) = name else {
+        return None;
+    };
+    let value = saved.get(&key.saved).filter(|_| !key.part)?;
+    let n = number_of(value, texts.language()).filter(|n| n.is_finite())?;
+    Some((n, value))
 }
 
 pub fn check_names(journey: &crate::journey::Journey, language: &str) -> Result<()> {
@@ -162,6 +191,7 @@ fn message_pattern(
     let mut holes: Vec<Hole> = Vec::new();
     let mut fixed: Vec<(String, Arg<'static>)> = Vec::new();
     let mut numbers: Vec<(String, usize)> = Vec::new();
+    let mut saved_numbers: Vec<(String, Piece)> = Vec::new();
     for (key, value) in &name.args {
         let marker = || Arg::from(format!("{HOLE_START}{}{HOLE_END}", holes.len()));
         match value {
@@ -179,10 +209,16 @@ fn message_pattern(
                 Ok(n) => fixed.push((key.clone(), Arg::from(n))),
                 Err(_) => fixed.push((key.clone(), Arg::from(v.clone()))),
             },
-            ArgValue::Name(inner) => {
-                fixed.push((key.clone(), marker()));
-                holes.push(Hole::Name(resolve(texts, inner, saved)?.choices));
-            }
+            ArgValue::Name(inner) => match saved_number(texts, inner, saved) {
+                Some((n, value)) => {
+                    fixed.push((key.clone(), Arg::from(n)));
+                    saved_numbers.push((n.to_string(), Piece::Literal(value.to_owned())));
+                }
+                None => {
+                    fixed.push((key.clone(), marker()));
+                    holes.push(Hole::Name(resolve(texts, inner, saved)?.choices));
+                }
+            },
         }
     }
     let numbers_of_holes = samples_beside(
@@ -201,7 +237,7 @@ fn message_pattern(
     let combinations = options.pow(u32::try_from(numbers.len()).unwrap_or(u32::MAX));
     for mut index in 0..combinations {
         let mut args = fixed.clone();
-        let mut samples: Vec<(String, String)> = Vec::new();
+        let mut samples: Vec<(String, Piece)> = Vec::new();
         for (key, _) in &numbers {
             let choice = index % options;
             index /= options;
@@ -210,9 +246,10 @@ fn message_pattern(
                 if let Some(arg) = args.iter_mut().find(|(k, _)| k == key) {
                     arg.1 = Arg::from(f64::from(sample));
                 }
-                samples.push((sample.to_string(), key.clone()));
+                samples.push((sample.to_string(), Piece::Number(Some(key.clone()))));
             }
         }
+        samples.extend(saved_numbers.iter().cloned());
         let refs: Vec<(&str, Arg<'_>)> =
             args.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
         let text = texts.message_with(&name.id, &refs);
@@ -239,7 +276,7 @@ fn message_pattern(
 fn pieces_of(
     text: &str,
     holes: &[Hole],
-    samples: &[(String, String)],
+    samples: &[(String, Piece)],
     id: &str,
 ) -> Result<Vec<Vec<Piece>>> {
     let mut lists: Vec<Vec<Piece>> = vec![Vec::new()];
@@ -251,10 +288,7 @@ fn pieces_of(
     let mut rest = text;
     while !rest.is_empty() {
         let marker = rest.find(HOLE_START);
-        let digits = samples
-            .iter()
-            .filter_map(|(sample, key)| digit_run(rest, sample).map(|at| (at, sample, key)))
-            .min_by_key(|(at, _, _)| *at);
+        let digits = first_digits(rest, samples);
         match (marker, digits) {
             (Some(m), Some((d, _, _))) if m < d => {
                 rest = take_marker(rest, m, holes, &mut lists, id, push)?;
@@ -262,13 +296,20 @@ fn pieces_of(
             (Some(m), None) => {
                 rest = take_marker(rest, m, holes, &mut lists, id, push)?;
             }
-            (_, Some((d, sample, key))) => {
+            (_, Some((d, sample, piece))) => {
                 if d > 0 {
                     push(&mut lists, Piece::Literal(rest[..d].to_owned()));
                 }
                 // Two holes of one sample: the text cannot tell which is which.
-                let named = samples.iter().filter(|(s, _)| s == sample).count() == 1;
-                push(&mut lists, Piece::Number(named.then(|| key.clone())));
+                let same = |(s, p): &&(String, Piece)| s == sample && matches!(p, Piece::Number(_));
+                let named = samples.iter().filter(same).count() == 1;
+                push(
+                    &mut lists,
+                    match piece {
+                        Piece::Number(_) if !named => Piece::Number(None),
+                        piece => piece.clone(),
+                    },
+                );
                 rest = &rest[d + sample.len()..];
             }
             (None, None) => {
@@ -278,6 +319,15 @@ fn pieces_of(
         }
     }
     Ok(lists)
+}
+
+fn first_digits<'a, T>(text: &str, numbers: &'a [(String, T)]) -> Option<(usize, &'a str, &'a T)> {
+    numbers
+        .iter()
+        .filter_map(|(digits, shown)| {
+            digit_run(text, digits).map(|at| (at, digits.as_str(), shown))
+        })
+        .min_by_key(|(at, _, _)| *at)
 }
 
 fn take_marker<'a>(
