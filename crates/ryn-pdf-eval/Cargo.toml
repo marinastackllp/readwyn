@@ -17,6 +17,7 @@ unicode-segmentation.workspace = true
 
 [dev-dependencies]
 ryn-api.workspace = true
+ryn-fixtures.workspace = true
 ryn-hash.workspace = true
 ryn-kobo.workspace = true
 ryn-reader.workspace = true
