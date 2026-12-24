@@ -105,7 +105,11 @@ pub(crate) fn library_file<'d>(
     let major = |v: &str| v.trim().split('.').next().unwrap_or("").to_owned();
     if let Some(version) = version {
         let wanted = major(version);
-        for file in detail.files.iter().filter(|f| f.format == Format::Epub) {
+        let group = detail.file_group_hashes();
+        let in_group = |f: &&ryn_api::FileInfo| {
+            f.format == Format::Epub && group.contains(&f.content_hash.as_str())
+        };
+        for file in detail.files.iter().filter(in_group) {
             let found = match ryn_formats::epub_version_checked(&file.path) {
                 Ok(found) => found,
                 Err(ryn_formats::FormatError::Io(error)) => {
