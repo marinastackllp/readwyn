@@ -137,3 +137,42 @@ fn the_journal_of_a_removal_reads_back_as_it_was_written() {
 fn read(mount: &Path, path: &str) -> Vec<u8> {
     fs::read(mount.join(path)).unwrap()
 }
+
+fn leave(mount: &Path) -> PathBuf {
+    let away = mount.with_file_name("away");
+    fs::rename(mount, &away).unwrap();
+    away
+}
+
+#[test]
+fn a_removal_finishes_when_the_e_reader_is_back() {
+    for bare_folder in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (mount, backups, removal) = setup(root.path());
+        begin_removal(&mount, &backups, &removal).unwrap();
+        fs::remove_file(mount.join("documents/Author/Book.mobi")).unwrap();
+        let away = leave(&mount);
+        if bare_folder {
+            fs::create_dir(&mount).unwrap();
+        }
+        let _ = recover(&backups, &mount);
+        assert_eq!(journals(&backups).len(), 1, "bare folder: {bare_folder}");
+        if bare_folder {
+            fs::remove_dir(&mount).unwrap();
+        }
+        fs::rename(&away, &mount).unwrap();
+        recover(&backups, &mount).unwrap();
+        assert!(!mount.join("documents/Author").exists());
+        assert!(journals(&backups).is_empty());
+    }
+}
+
+#[test]
+fn an_e_reader_that_leaves_before_the_last_file_is_an_error() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, _, removal) = setup(root.path());
+    fs::remove_file(mount.join("documents/Author/Book.mobi")).unwrap();
+    leave(&mount);
+    let error = removal.remove_rest(&mount, None).unwrap_err();
+    assert_eq!(error.fault(), Some(Fault::DeviceGone));
+}

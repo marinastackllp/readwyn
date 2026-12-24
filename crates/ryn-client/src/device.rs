@@ -1158,7 +1158,7 @@ fn place_files(mount: &Path, mut changes: Vec<Change>) -> ApiResult<Vec<String>>
         match staged {
             None => match ryn_api::fs_temp::remove(&target) {
                 Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && mount.is_dir() => {}
                 Err(e) => return Err(device_io(mount, &target, e, Access::Write)),
             },
             Some(staged) => {

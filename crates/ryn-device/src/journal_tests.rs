@@ -330,3 +330,27 @@ fn the_tidy_keeps_the_folder_of_the_backups() {
     tidy_older_than(&backups, std::time::Duration::ZERO);
     assert!(backups.is_dir());
 }
+
+#[test]
+fn a_write_to_an_e_reader_that_leaves_goes_back_when_it_returns() {
+    let root = tempfile::tempdir().unwrap();
+    let (mount, backup) = setup(root.path());
+    let away = root.path().join("away");
+    let changes = [
+        change("documents/c.mbp", None, "new c"),
+        change("documents/d.mbp", None, "new d"),
+    ];
+    let result = write_files(&mount, &backup, &changes, |_, _| {
+        fs::rename(&mount, &away).unwrap();
+        Err(DeviceError::Invalid("the e-reader left".into()))
+    });
+    assert!(result.is_err());
+    assert!(backup.join(JOURNAL).is_file());
+    let backups = backup.parent().unwrap();
+    let _ = recover(backups, &mount);
+    assert!(backup.join(JOURNAL).is_file());
+    fs::rename(&away, &mount).unwrap();
+    recover(backups, &mount).unwrap();
+    assert!(!mount.join("documents/c.mbp").exists());
+    assert!(!backup.exists());
+}
