@@ -200,7 +200,9 @@ fn plan(words: &[String]) -> Plan {
         plan.fixed = first_words("");
         return plan;
     };
-    plan.current = current.clone();
+    // Before 7.3, PowerShell drops an empty argument, so its script sends two quotes.
+    let current = if current == "\"\"" { "" } else { current };
+    plan.current = current.to_owned();
     let mut positional: Vec<&str> = Vec::new();
     let mut value_of: Option<&str> = None;
     for word in before {
@@ -258,7 +260,7 @@ fn plan(words: &[String]) -> Plan {
             COMMANDS
                 .iter()
                 .filter(|c| c.path.len() == 2 && c.path[0] == positional[0])
-                .filter(|c| c.path[1].starts_with(current.as_str()))
+                .filter(|c| c.path[1].starts_with(current))
                 .map(|c| Candidate::described(c.path[1], c.summary)),
         );
     }

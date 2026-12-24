@@ -126,6 +126,13 @@ fn the_line_for_bash_completes_each_word_also_in_bash_3_2() {
 }
 
 #[test]
+fn two_quotes_of_powershell_are_an_empty_word() {
+    assert_eq!(values("books --status \"\""), values("books --status "));
+    assert_eq!(values("book \"\""), values("book "));
+    assert_eq!(values("\"\""), values(""));
+}
+
+#[test]
 fn a_line_of_the_answer_holds_the_value_and_its_description() {
     assert_eq!(
         Candidate::described("12", "Moby-Dick;\nor, The Whale").line(),
