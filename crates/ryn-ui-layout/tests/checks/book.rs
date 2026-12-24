@@ -1460,6 +1460,66 @@ fn the_page_says_its_book_once_and_not_again_after_a_change() {
     );
 }
 
+fn next_up_books_with_a_reader() -> Fake {
+    let chapter = chapter(PROSE, 4, Vec::new());
+    let mut fake = two_books();
+    for book in fake.details.lock().unwrap().iter_mut() {
+        book.row.status = Some(ReadingStatus::NextUp);
+        book.row.percent_read = None;
+    }
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 0), chapter));
+    fake
+}
+
+fn said_of_the_page(vcx: &mut VisualTestContext) -> Vec<String> {
+    let mut heard = said(vcx);
+    heard.retain(|s| s.starts_with("The page of"));
+    heard
+}
+
+#[test]
+fn the_page_says_the_status_and_the_progress_after_the_reading() {
+    let mut cx = TestAppContext::single();
+    let fake = next_up_books_with_a_reader();
+    let (details, on_close) = (fake.details.clone(), fake.on_close.clone());
+    let (view, vcx) = open_page(&mut cx, fake);
+    assert_eq!(
+        said_of_the_page(vcx),
+        ["The page of Middlemarch, by George Eliot, status Next up"]
+    );
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    let others = vcx.executor();
+    *on_close.lock().unwrap() = Some(Box::new(move || {
+        others.run_until_parked();
+        for book in details.lock().unwrap().iter_mut() {
+            book.row.status = Some(ReadingStatus::CurrentlyReading);
+            book.row.percent_read = Some(40.0);
+        }
+    }));
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(
+        said_of_the_page(vcx),
+        ["The page of Middlemarch, by George Eliot, status Reading, 40 %"]
+    );
+}
+
+#[test]
+fn the_page_says_its_book_after_the_reader_if_the_book_does_not_load() {
+    let mut cx = TestAppContext::single();
+    let fake = next_up_books_with_a_reader();
+    let book_fails = fake.book_fails.clone();
+    let (view, vcx) = open_page(&mut cx, fake);
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    *book_fails.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| r.close_book(cx));
+    settle(vcx);
+    assert_eq!(
+        said_of_the_page(vcx),
+        ["The page of Middlemarch, by George Eliot, status Next up"]
+    );
+}
+
 #[test]
 fn set_says_the_stored_progress() {
     let mut cx = TestAppContext::single();

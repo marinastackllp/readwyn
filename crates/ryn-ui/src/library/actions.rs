@@ -121,6 +121,7 @@ impl LibraryWindow {
                         Ok(())
                     },
                     move |view, (), cx| {
+                        view.book.close_runs = false;
                         view.refresh_reading_3d(cx);
                         view.reload_stats(cx);
                         then(view, cx);
@@ -144,6 +145,7 @@ impl LibraryWindow {
             move |view, reply, cx| {
                 // The close stored its place also if the list failed.
                 if closes {
+                    view.book.close_runs = false;
                     view.refresh_reading_3d(cx);
                     view.reload_stats(cx);
                 }

@@ -193,6 +193,8 @@ pub(crate) struct BookScreen {
     /// The words of the opening of the page. With a new status or progress in them, a screen reader
     /// would say the book again after each change.
     pub(crate) spoken: Option<(BookId, String)>,
+    /// The close of a book stores its last place: a detail from before that has the old progress.
+    pub(crate) close_runs: bool,
     pub(crate) rating_focus: FocusHandle,
     pub(crate) rating_hover: Option<u8>,
     pub(crate) rating_timer: Task<()>,
@@ -241,6 +243,7 @@ impl BookScreen {
             said: None,
             said_count: 0,
             spoken: None,
+            close_runs: false,
             rating_focus: cx.focus_handle().tab_stop(true),
             rating_hover: None,
             rating_timer: Task::ready(()),
@@ -380,23 +383,26 @@ impl LibraryWindow {
                 let row = &d.row;
                 (row.id, view::page_spoken(row))
             });
-        let spoken = shown.map(|(book, now)| {
+        let spoken = shown.and_then(|(book, now)| {
             let words = match &self.book.spoken {
                 Some((opened, words)) if *opened == book => words.clone(),
+                _ if self.book.close_runs || self.state.book.detail_loads(book) => return None,
                 _ => {
                     self.book.spoken = Some((book, now.clone()));
                     now
                 }
             };
-            div()
-                .id(("book-spoken", book.0 as usize))
-                .absolute()
-                .size_0()
-                .a11y(
-                    gpui::A11y::new(gpui::Role::Status)
-                        .label(words)
-                        .live(gpui::Live::Polite),
-                )
+            Some(
+                div()
+                    .id(("book-spoken", book.0 as usize))
+                    .absolute()
+                    .size_0()
+                    .a11y(
+                        gpui::A11y::new(gpui::Role::Status)
+                            .label(words)
+                            .live(gpui::Live::Polite),
+                    ),
+            )
         });
         let said = self.book_said(Screen::Book);
         self.page(t)
