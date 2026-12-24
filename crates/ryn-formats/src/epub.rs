@@ -35,9 +35,9 @@ const MAX_TEXT_SIZE: usize = 256 * 1024 * 1024;
 /// The most authors, languages, or subjects of a book. A real book has a few of each.
 pub const MAX_METADATA_LIST: usize = 1_000;
 
-/// The most bytes of the full path of a manifest item. Each `itemref` copies the path, so long
-/// paths take many times the size of the package file. The longest one of `corpus/` has 82 bytes.
-const MAX_HREF_SIZE: usize = 1_024;
+/// The most bytes of the full path of a file or a manifest item. Each reference copies the path, so
+/// long paths take many times the size of the book. The longest one of `corpus/` has 82 bytes.
+pub const MAX_HREF_SIZE: usize = 1_024;
 
 /// The most bytes that the search for the cover decompresses, over all candidates: many candidates
 /// can name one large entry.
@@ -488,9 +488,11 @@ impl Book {
                 refines.entry((id, property)).or_insert_with(|| e.text());
             }
         }
-        let refined = |e: &Element, property: &str| -> Option<String> {
+        let refined = |e: &Element, property: &str| {
             let id = e.attr("id")?;
-            refines.get(&(id.to_owned(), property.to_owned())).cloned()
+            refines
+                .get(&(id.to_owned(), property.to_owned()))
+                .map(String::as_str)
         };
         let named = |name: &'static str| elements.iter().copied().filter(move |e| e.name == name);
         let texts = |name: &'static str| -> Vec<String> {
@@ -511,7 +513,7 @@ impl Book {
         let titles: Vec<&Element> = named("title").filter(|e| !e.text().is_empty()).collect();
         meta.title = titles
             .iter()
-            .find(|e| refined(e, "title-type").as_deref() == Some("main"))
+            .find(|e| refined(e, "title-type") == Some("main"))
             .or(titles.first())
             .map(|e| e.text());
 
@@ -550,11 +552,8 @@ impl Book {
 
         meta.languages = texts("language");
         for e in named("identifier") {
-            let scheme = e
-                .attr("scheme")
-                .map(str::to_owned)
-                .or_else(|| refined(e, "identifier-type"));
-            if let Some((scheme, value)) = classify_identifier(scheme.as_deref(), &e.text()) {
+            let scheme = e.attr("scheme").or_else(|| refined(e, "identifier-type"));
+            if let Some((scheme, value)) = classify_identifier(scheme, &e.text()) {
                 meta.identifiers.entry(scheme).or_insert(value);
             }
         }
@@ -567,10 +566,10 @@ impl Book {
         meta
     }
 
-    fn series(
+    fn series<'r>(
         &self,
         elements: &[&Element],
-        refined: &dyn Fn(&Element, &str) -> Option<String>,
+        refined: &dyn Fn(&Element, &str) -> Option<&'r str>,
     ) -> Option<SeriesRef> {
         let named_meta = |name: &str| {
             elements
@@ -601,7 +600,7 @@ impl Book {
                 let name = e.text();
                 (!name.is_empty()).then(|| SeriesRef {
                     name,
-                    index: parse_index(refined(e, "group-position").as_deref()),
+                    index: parse_index(refined(e, "group-position")),
                 })
             })
     }

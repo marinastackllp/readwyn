@@ -3,7 +3,9 @@ use std::collections::{HashMap, HashSet};
 use ryn_parse::{escape, percent};
 
 use crate::safe_markup::{css_string, css_url};
-use crate::{Token, Tokenizer, clean_archive_path, local_name, resolve_href, twin_path};
+use crate::{
+    MAX_HREF_SIZE, Token, Tokenizer, clean_archive_path, local_name, resolve_href, twin_path,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
@@ -147,34 +149,52 @@ fn href_value(from: &str, path: &str, fragment: Option<&str>) -> String {
     )
 }
 
-/// `None` keeps the reference, `Some(None)` drops it.
-fn change(value: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Option<Option<String>> {
+/// Many short references can move to one file with a long path, so the new references of a file add
+/// at most this: some paths of the greatest length, and the size of the file again.
+fn max_growth(text: &str) -> usize {
+    4 * MAX_HREF_SIZE + text.len().min(MAX_GROWING_SIZE)
+}
+
+/// 10,000 references of one file can each grow by 100 bytes.
+const MAX_GROWING_SIZE: usize = 1024 * 1024;
+
+/// `None` keeps the reference, `Some(None)` drops it. `left` holds the bytes that the new
+/// references can still add: the reference over that and each later one keep their values.
+fn change(
+    value: &str,
+    old: &str,
+    new: &str,
+    resolve: Resolve<'_>,
+    left: &mut usize,
+) -> Option<Option<String>> {
     let v = value.trim();
     if v.is_empty() || is_external(v) {
         return None;
     }
     let (path, fragment) = full_href(old, v);
-    match resolve(&path, fragment.as_deref()) {
-        Target::Keep if old == new => None,
-        Target::Keep => {
-            if v.starts_with('#') {
-                None
-            } else {
-                Some(Some(href_value(new, &path, fragment.as_deref())))
-            }
-        }
+    let changed = match resolve(&path, fragment.as_deref()) {
+        Target::Gone => return Some(None),
+        _ if *left == 0 => return None,
+        Target::Keep if old == new || v.starts_with('#') => return None,
+        Target::Keep => href_value(new, &path, fragment.as_deref()),
         Target::Moved(p, f) => {
             let value = href_value(new, &p, f.as_deref());
-            (value != v).then_some(Some(value))
+            if value == v {
+                return None;
+            }
+            value
         }
-        Target::Gone => Some(None),
-    }
+    };
+    let rest = left.checked_sub(changed.len().saturating_sub(value.len()));
+    *left = rest.unwrap_or(0);
+    rest.map(|_| Some(changed))
 }
 
 /// `old` is the full path that the references are relative to, `new` the full path of the document
 /// in the new book.
 pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) -> String {
     let mut out = String::with_capacity(html.len() + 256);
+    let mut left = max_growth(html);
     let mut tokens = Tokenizer::new(html);
     let mut last = 0;
     let mut in_style = false;
@@ -195,7 +215,7 @@ pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) ->
                     let is_ref = matches!(attr.as_str(), "href" | "src" | "poster" | "textref")
                         || (attr == "data" && local == "object");
                     if is_ref {
-                        match change(v, old, new, resolve) {
+                        match change(v, old, new, resolve, &mut left) {
                             None => new_attrs.push(((*n).to_owned(), v.clone())),
                             Some(Some(value)) => {
                                 changed = true;
@@ -209,7 +229,7 @@ pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) ->
                             Some(None) => new_attrs.push(((*n).to_owned(), v.clone())),
                         }
                     } else if attr == "style" && v.to_ascii_lowercase().contains("url(") {
-                        let css = rewrite_css(v, old, new, resolve);
+                        let css = css_within(v, old, new, resolve, &mut left);
                         changed |= css != *v;
                         new_attrs.push(((*n).to_owned(), css));
                     } else {
@@ -223,7 +243,7 @@ pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) ->
                 }
             }
             Token::Raw(raw) if in_style => {
-                let css = rewrite_css(raw, old, new, resolve);
+                let css = css_within(raw, old, new, resolve, &mut left);
                 if css != *raw {
                     out.push_str(&html[last..range.start]);
                     out.push_str(&css);
@@ -235,6 +255,7 @@ pub fn rewrite_markup(html: &str, old: &str, new: &str, resolve: Resolve<'_>) ->
         }
     }
     out.push_str(&html[last..]);
+    out.shrink_to_fit();
     out
 }
 
@@ -258,6 +279,12 @@ fn moves(value: &str, old: &str, resolve: Resolve<'_>) -> bool {
 }
 
 pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> String {
+    let mut out = css_within(css, old, new, resolve, &mut max_growth(css));
+    out.shrink_to_fit();
+    out
+}
+
+fn css_within(css: &str, old: &str, new: &str, resolve: Resolve<'_>, left: &mut usize) -> String {
     let bytes = css.as_bytes();
     let lower = css.to_ascii_lowercase();
     let mut out = String::with_capacity(css.len());
@@ -281,7 +308,7 @@ pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Str
             let slashes =
                 raw != value.text && !moves(&value.text, old, resolve) && moves(raw, old, resolve);
             let href = if slashes { raw } else { &value.text };
-            if let Some(Some(new_value)) = change(href, old, new, resolve) {
+            if let Some(Some(new_value)) = change(href, old, new, resolve, left) {
                 out.push_str(&css[last..value.source.start]);
                 for c in new_value.chars() {
                     match c {
@@ -302,10 +329,11 @@ pub fn rewrite_css(css: &str, old: &str, new: &str, resolve: Resolve<'_>) -> Str
     out
 }
 
-pub fn references(text: &str, full: &str, css: bool) -> Vec<(String, Option<String>)> {
-    let mut found = Vec::new();
+/// `found` gets the full path and the decoded fragment of each reference. A file can hold millions
+/// of them, and each path holds the folder of the file: do not keep the paths.
+pub fn references(text: &str, full: &str, css: bool, found: &mut dyn FnMut(&str, Option<&str>)) {
     let mut record = |path: &str, fragment: Option<&str>| {
-        found.push((path.to_owned(), fragment.map(str::to_owned)));
+        found(path, fragment);
         Target::Keep
     };
     if css {
@@ -313,7 +341,6 @@ pub fn references(text: &str, full: &str, css: bool) -> Vec<(String, Option<Stri
     } else {
         rewrite_markup(text, full, full, &mut record);
     }
-    found
 }
 
 #[cfg(test)]

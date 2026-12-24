@@ -5,7 +5,7 @@ use ryn_formats::{ChapterText, Token, Tokenizer, decode_text_file, encode_text_f
 use ryn_parse::{escape, percent};
 use sha2::{Digest, Sha256};
 
-use super::refs::{Target, references, rewrite_css, rewrite_markup};
+use super::refs::{NewPaths, Target, references, rewrite_css, rewrite_markup};
 use super::source::{Source, SourceItem};
 use super::{NewBook, overlay, rendition};
 use crate::ConvertError;
@@ -32,17 +32,18 @@ pub struct MergeOptions {
 }
 
 pub(crate) fn is_cover_page(html: &str, full: &str) -> bool {
-    let images: HashSet<String> = references(html, full, false)
-        .into_iter()
-        .map(|(path, _)| path)
-        .filter(|path| {
-            let lower = path.to_ascii_lowercase();
-            [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"]
-                .iter()
-                .any(|e| lower.ends_with(e))
-        })
-        .collect();
-    images.len() == 1 && one_picture_at_most(html) && ChapterText::parse(html).is_empty()
+    let mut image: Option<String> = None;
+    let mut more = false;
+    references(html, full, false, &mut |path, _| {
+        let lower = path.to_ascii_lowercase();
+        let is_image = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"]
+            .iter()
+            .any(|e| lower.ends_with(e));
+        if is_image {
+            more |= image.get_or_insert_with(|| path.to_owned()) != path;
+        }
+    });
+    image.is_some() && !more && one_picture_at_most(html) && ChapterText::parse(html).is_empty()
 }
 
 fn one_picture_at_most(html: &str) -> bool {
@@ -97,9 +98,10 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
             "a merge needs two or more books".into(),
         ));
     }
+    let new_paths = NewPaths::new();
     let mut sources = books
         .iter()
-        .map(|b| Source::read(&b.epub))
+        .map(|b| Source::read_with(&b.epub, &new_paths))
         .collect::<Result<Vec<_>, _>>()?;
     let mut package = Package {
         dir: String::new(),
@@ -206,7 +208,9 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 .map_or_else(|| path.to_owned(), |i| i.full.clone());
             if dropped.contains(&full) {
                 Target::Gone
-            } else if let Some((to, _)) = alias.get(&full) {
+            } else if let Some((to, _)) = alias.get(&full)
+                && new_paths.left() > 0
+            {
                 Target::Moved(to.clone(), fragment.map(str::to_owned))
             } else {
                 Target::Keep
@@ -219,7 +223,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 let text = decode_text_file(source.data(&item.full).map_or(&[][..], |d| d));
                 let mut keep =
                     |path: &str, fragment: Option<&str>| resolve(path, fragment) != Target::Gone;
-                let Some(kept) = overlay::kept(&text, new_full, &mut keep) else {
+                let Some(kept) = overlay::kept(&text, new_full, &mut keep, &new_paths) else {
                     continue;
                 };
                 (kept != text).then(|| {
@@ -233,6 +237,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 } else {
                     rewrite_markup(&text, new_full, new_full, &mut resolve)
                 };
+                new_paths.count(&text, &changed);
                 (changed != text).then(|| encode_text_file(changed))
             } else {
                 None

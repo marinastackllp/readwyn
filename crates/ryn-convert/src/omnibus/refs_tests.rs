@@ -1,5 +1,11 @@
 use super::*;
 
+fn all(text: &str, full: &str, css: bool) -> Vec<String> {
+    let mut paths = Vec::new();
+    references(text, full, css, &mut |path, _| paths.push(path.to_owned()));
+    paths
+}
+
 #[test]
 fn a_moved_image_gets_a_relative_reference_and_the_text_stays() {
     let html = "<p>A &amp; b<img src=\"../images/a.jpg\" alt=\"\"/> and <a href=\"c2.xhtml#n1\">note</a>.</p>";
@@ -19,6 +25,23 @@ fn a_moved_image_gets_a_relative_reference_and_the_text_stays() {
         out,
         "<p>A &amp; b<img src=\"../../../book-1/images/a.jpg\" alt=\"\"/> and <a href=\"c2.xhtml#n1\">note</a>.</p>"
     );
+}
+
+#[test]
+fn sec_many_references_to_a_file_with_a_long_path_give_no_large_file() {
+    let html = "<img src=\"p\"/>".repeat(500_000) + "<a href=\"gone\">Zoo</a>";
+    let size = html.len();
+    let long = "f".repeat(1_000);
+    let limit = std::time::Duration::from_secs(30);
+    let out = ryn_test_rules::cpu::within(limit, "500,000 references", move || {
+        rewrite_markup(&html, "c", "c", &mut |path, _| match path {
+            "gone" => Target::Gone,
+            _ => Target::Moved(long.clone(), None),
+        })
+    });
+    assert!(out.starts_with("<img src=\"ffff"));
+    assert!(out.len() < size + (2 << 20), "{size} gave {}", out.len());
+    assert!(out.ends_with("<a>Zoo</a>"));
 }
 
 #[test]
@@ -43,11 +66,8 @@ fn a_link_out_of_the_book_loses_its_href() {
 #[test]
 fn css_urls_and_imports_change() {
     let css = "@import 'base.css';\n@font-face { src: url( \"../fonts/F.ttf\" ) } p { background: url(i.png) }";
-    let refs = references(css, "s/style.css", true);
-    assert_eq!(
-        refs.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
-        ["s/base.css", "fonts/F.ttf", "s/i.png"]
-    );
+    let refs = all(css, "s/style.css", true);
+    assert_eq!(refs, ["s/base.css", "fonts/F.ttf", "s/i.png"]);
     let out = rewrite_css(css, "s/style.css", "s/style.css", &mut |path, _| {
         if path == "fonts/F.ttf" {
             Target::Moved("x/F.ttf".into(), None)
@@ -64,24 +84,21 @@ fn css_urls_and_imports_change() {
 #[test]
 fn external_references_and_data_attributes_stay() {
     let html = "<a href=\"https://example.com/a\" data-x=\"y.png\">x</a><img src=\"data:image/png;base64,AA\"/>";
-    let refs = references(html, "c.xhtml", false);
+    let refs = all(html, "c.xhtml", false);
     assert!(refs.is_empty(), "{refs:?}");
 }
 
 #[test]
 fn a_css_url_with_escapes_names_its_file() {
     let css = r#"@import "Old\ Base.css"; p { background: url(../Images/Old\ Map.png) } q { background: url('King\'s \28 1\29.png') } b { background: url(a\).png) } i { mask: url(m.svg#a\.b) }"#;
-    let refs = references(css, "OEBPS/Styles/a.css", true);
+    let refs = all(css, "OEBPS/Styles/a.css", true);
     for file in [
         "OEBPS/Styles/Old Base.css",
         "OEBPS/Images/Old Map.png",
         "OEBPS/Styles/King's (1).png",
         "OEBPS/Styles/a).png",
     ] {
-        assert!(
-            refs.iter().any(|(path, _)| path == file),
-            "{file}: {refs:?}"
-        );
+        assert!(refs.iter().any(|path| path == file), "{file}: {refs:?}");
     }
     let out = rewrite_css(
         css,

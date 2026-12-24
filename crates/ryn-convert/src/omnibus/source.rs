@@ -4,18 +4,47 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use ryn_formats::overlay::clock_value;
 use ryn_formats::refs::Renamed;
 use ryn_formats::{
-    Token, Tokenizer, archive_path, decode_text_file, encode_text_file, is_binary_document,
-    is_html_document, local_name, resolve_href,
+    MAX_HREF_SIZE, MAX_METADATA_LIST, Token, Tokenizer, archive_path, decode_text_file,
+    encode_text_file, is_binary_document, is_html_document, is_language_code, local_name,
+    resolve_href,
 };
 use sha1::{Digest, Sha1};
 
-use super::refs::{Target, rewrite_css, rewrite_markup};
+use super::refs::{NewPaths, Target, rewrite_css, rewrite_markup};
 use super::rendition::{self, Rendition};
 use crate::ConvertError;
 use crate::epub_out::{self, TocEntry, media_type, split_reference};
 use crate::mobi6::MAX_TOC_ENTRIES;
 use crate::opf::{self, Paths};
 use crate::xml::{self, XmlElement};
+
+/// The most bytes of the class name of the narration. Real ones, such as
+/// "-epub-media-overlay-active", have fewer than 50.
+const MAX_CLASS_SIZE: usize = 256;
+
+/// The most bytes of all paths of the manifest, and of all paths of the contents: each path holds
+/// the folder of its file again. 100,000 paths of 80 bytes fit.
+const MAX_PATHS_SIZE: usize = 8 * 1024 * 1024;
+
+struct Room {
+    entries: usize,
+    paths: usize,
+}
+
+impl Room {
+    fn new() -> Room {
+        Room {
+            entries: MAX_TOC_ENTRIES,
+            paths: MAX_PATHS_SIZE,
+        }
+    }
+
+    fn take(&mut self, href: &str) -> bool {
+        let paths = self.paths.checked_sub(href.len());
+        self.paths = paths.unwrap_or(0);
+        paths.is_some()
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct SourceItem {
@@ -116,6 +145,7 @@ fn clean_names(
     nav: &mut Option<String>,
     ncx: &mut Option<String>,
     backslashes: bool,
+    new_paths: &NewPaths,
 ) {
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
     let present = items
@@ -144,7 +174,7 @@ fn clean_names(
             || item.is_svg()
             || item.is_smil()
             || item.media_type == "application/x-dtbncx+xml";
-        if !markup && !item.is_css() {
+        if (!markup && !item.is_css()) || new_paths.left() == 0 {
             continue;
         }
         let Some(bytes) = files.get_mut(&item.full) else {
@@ -157,6 +187,7 @@ fn clean_names(
         } else {
             rewrite_css(&text, &item.full, new, &mut resolve)
         };
+        new_paths.count(&text, &changed);
         if changed != text {
             *bytes = encode_text_file(changed);
         }
@@ -217,6 +248,10 @@ fn join_fragment(path: String, fragment: Option<String>) -> String {
 
 impl Source {
     pub fn read(bytes: &[u8]) -> Result<Source, ConvertError> {
+        Source::read_with(bytes, &NewPaths::new())
+    }
+
+    pub fn read_with(bytes: &[u8], new_paths: &NewPaths) -> Result<Source, ConvertError> {
         let mut files = opf::read_listed(bytes)?;
         opf::check_drm(&files)?;
         let paths = Paths::new(&files);
@@ -237,17 +272,26 @@ impl Source {
 
         let mut items = Vec::new();
         let mut backslashes = false;
+        let mut left = MAX_PATHS_SIZE;
         if let Some(manifest) = package.find("manifest") {
-            for e in manifest.elements().filter(|e| e.local() == "item") {
+            let elements = manifest.elements().filter(|e| e.local() == "item");
+            for e in elements.take(opf::MAX_FILES) {
                 let (Some(id), Some(href)) = (e.attr("id"), e.attr("href")) else {
                     continue;
                 };
+                if id.trim().len() > opf::MAX_ID_SIZE {
+                    continue;
+                }
                 backslashes |= resolve_href(&base, href).contains('\\');
                 let full = opf::href_path(&base, href);
                 let (full, data) = match paths.get(&files, &full) {
                     Some((name, data)) => (name.clone(), Some(data)),
                     None => (full, None),
                 };
+                let Some(rest) = left.checked_sub(full.len()) else {
+                    break;
+                };
+                left = rest;
                 items.push(SourceItem {
                     id: id.trim().to_owned(),
                     media_type: item_media_type(e.attr("media-type"), &full, data),
@@ -289,6 +333,7 @@ impl Source {
             .map(|s| {
                 s.elements()
                     .filter(|e| e.local() == "itemref")
+                    .take(opf::MAX_FILES)
                     .filter_map(|e| {
                         Some(SourceSpine {
                             idref: e.attr("idref")?.trim().to_owned(),
@@ -311,7 +356,8 @@ impl Source {
                     .into_iter()
                     .filter(|e| e.local() == "language")
                     .map(|e| e.text())
-                    .filter(|l| !l.is_empty())
+                    .filter(|l| is_language_code(l))
+                    .take(MAX_METADATA_LIST)
                     .collect()
             })
             .unwrap_or_default();
@@ -383,6 +429,7 @@ impl Source {
             &mut nav,
             &mut ncx,
             backslashes,
+            new_paths,
         );
         // `clean_names` renames files, and `deobfuscate_fonts` can drop one, so the map is made
         // again.
@@ -509,7 +556,10 @@ fn narration(metadata: Option<&XmlElement>) -> (HashMap<String, u64>, Vec<(Strin
                 }
             }
             (Some(property @ ("media:active-class" | "media:playback-active-class")), None) => {
-                classes.push((property.to_owned(), meta.text()))
+                let class = meta.text();
+                if class.len() <= MAX_CLASS_SIZE {
+                    classes.push((property.to_owned(), class));
+                }
             }
             _ => {}
         }
@@ -534,6 +584,7 @@ fn guide_front_pages(package: &XmlElement, opf_full: &str) -> Vec<(String, Optio
         .filter(|r| r.local() == "reference")
         .filter(|r| r.attr("type").is_some_and(|t| is_front_page_kind(t.trim())))
         .filter_map(|r| Some(full_href(opf_full, r.attr("href")?)))
+        .take(opf::MAX_GUIDE_REFERENCES)
         .collect()
 }
 
@@ -554,6 +605,7 @@ fn landmark_front_pages(doc: &XmlElement, nav_full: &str) -> Vec<(String, Option
                 .is_some_and(|t| t.split_whitespace().any(is_front_page_kind))
         })
         .filter_map(|a| Some(full_href(nav_full, a.attr("href")?)))
+        .take(opf::MAX_GUIDE_REFERENCES)
         .collect()
 }
 
@@ -582,32 +634,38 @@ fn front_page_items(
 fn with_children(
     label: String,
     href: Option<String>,
-    left: &mut usize,
-    children: impl FnOnce(&mut usize) -> Vec<TocEntry>,
+    room: &mut Room,
+    children: impl FnOnce(&mut Room) -> Vec<TocEntry>,
 ) -> Vec<TocEntry> {
     if href.is_none() && label.is_empty() {
-        return children(left);
+        return children(room);
     }
-    *left -= 1;
-    let children = children(left);
-    match href.or_else(|| children.first().map(|c| c.href.clone())) {
+    if href.as_ref().is_some_and(|href| !room.take(href)) {
+        return Vec::new();
+    }
+    room.entries -= 1;
+    let children = children(room);
+    let first = children.first().map(|c| &c.href);
+    let short =
+        first.filter(|first| href.is_none() && first.len() <= MAX_HREF_SIZE && room.take(first));
+    match href.or_else(|| short.cloned()) {
         Some(href) => vec![TocEntry {
             label,
             href,
             children,
         }],
         None => {
-            *left += 1;
+            room.entries += 1;
             children
         }
     }
 }
 
 fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
-    fn list(ol: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
+    fn list(ol: &XmlElement, base: &str, room: &mut Room) -> Vec<TocEntry> {
         let mut out = Vec::new();
         for li in ol.elements().filter(|e| e.local() == "li") {
-            if *left == 0 {
+            if room.entries == 0 || room.paths == 0 {
                 break;
             }
             let link = li
@@ -619,9 +677,9 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
                 join_fragment(full, fragment)
             });
             let label = link.map(|a| words(&a.text())).unwrap_or_default();
-            out.extend(with_children(label, href, left, |left| {
+            out.extend(with_children(label, href, room, |room| {
                 let children = li.elements().find(|e| e.local() == "ol");
-                children.map(|o| list(o, base, left)).unwrap_or_default()
+                children.map(|o| list(o, base, room)).unwrap_or_default()
             }));
         }
         out
@@ -631,18 +689,18 @@ fn nav_toc(doc: &XmlElement, nav_full: &str) -> Vec<TocEntry> {
             && e.attr("type")
                 .is_some_and(|t| t.split_whitespace().any(|t| t == "toc"))
     });
-    let mut left = MAX_TOC_ENTRIES;
+    let mut room = Room::new();
     toc_nav
         .and_then(|n| n.elements().find(|e| e.local() == "ol"))
-        .map(|ol| list(ol, nav_full, &mut left))
+        .map(|ol| list(ol, nav_full, &mut room))
         .unwrap_or_default()
 }
 
 fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
-    fn points(e: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
+    fn points(e: &XmlElement, base: &str, room: &mut Room) -> Vec<TocEntry> {
         let mut out = Vec::new();
         for p in e.elements().filter(|c| c.local() == "navpoint") {
-            if *left == 0 {
+            if room.entries == 0 || room.paths == 0 {
                 break;
             }
             let label = p
@@ -658,15 +716,15 @@ fn ncx_toc(doc: &XmlElement, ncx_full: &str) -> Vec<TocEntry> {
                 let (full, fragment) = full_href(base, src);
                 join_fragment(full, fragment)
             });
-            out.extend(with_children(words(&label), href, left, |left| {
-                points(p, base, left)
+            out.extend(with_children(words(&label), href, room, |room| {
+                points(p, base, room)
             }));
         }
         out
     }
-    let mut left = MAX_TOC_ENTRIES;
+    let mut room = Room::new();
     doc.find("navmap")
-        .map(|m| points(m, ncx_full, &mut left))
+        .map(|m| points(m, ncx_full, &mut room))
         .unwrap_or_default()
 }
 

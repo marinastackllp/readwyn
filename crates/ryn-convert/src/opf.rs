@@ -7,8 +7,8 @@ use std::io::Read;
 
 use ryn_formats::refs::{Target, rewrite_css};
 use ryn_formats::{
-    MAX_METADATA_LIST, Token, Tokenizer, clean_archive_path, decode_text_file, is_language_code,
-    local_name, names_cover_path, publication_date, resolve_href, twin_path,
+    MAX_HREF_SIZE, MAX_METADATA_LIST, Token, Tokenizer, clean_archive_path, decode_text_file,
+    is_language_code, local_name, names_cover_path, publication_date, resolve_href, twin_path,
 };
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_parse::percent;
@@ -30,8 +30,13 @@ const MAX_ENTRY: u64 = 256 * 1024 * 1024;
 /// entries share one compressed stream.
 const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
 
-/// The entries of a package. The EPUBs of `corpus/` have at most a few hundred.
-const MAX_FILES: usize = 100_000;
+/// The entries of a package, and the elements that its manifest and spine read. The EPUBs of
+/// `corpus/` have at most a few hundred.
+pub(crate) const MAX_FILES: usize = 100_000;
+
+/// The ID of a manifest item: each reference to the item copies it. The longest IDs are file names,
+/// which have at most 255 bytes.
+pub(crate) const MAX_ID_SIZE: usize = 512;
 
 /// A longer document is cut here. The largest one of `corpus/` has about 1.1 MB.
 const MAX_DOCUMENT_BYTES: usize = 32 * 1024 * 1024;
@@ -52,6 +57,10 @@ const MAX_DOCUMENT_SHEETS: usize = 64;
 
 /// The notes about documents that do not read: the log of the library keeps each note.
 const MAX_UNREAD_NOTES: usize = 100;
+
+/// The most references of a guide or of the landmarks. A real book has fewer than 20, and each one
+/// copies the folder of its file.
+pub(crate) const MAX_GUIDE_REFERENCES: usize = 1_000;
 
 const FONT_OBFUSCATION: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",
@@ -148,7 +157,7 @@ fn read_counted(file: impl Read, name: &str, total: &mut u64) -> Result<Vec<u8>,
 }
 
 /// By [`ryn_formats::archive_path`], so that no path of the converted book starts with `/`, names a
-/// drive, holds `\`, or climbs out of the book.
+/// drive, holds `\`, or climbs out of the book. The reader has the same limit of a path.
 fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
     let mut paths = BTreeMap::new();
     for index in 0..zip.len() {
@@ -159,7 +168,7 @@ fn entry_paths(zip: &Archive<'_>) -> BTreeMap<String, usize> {
             continue;
         }
         let path = ryn_formats::archive_path(name);
-        if !path.is_empty() {
+        if !path.is_empty() && path.len() <= MAX_HREF_SIZE {
             paths.entry(path).or_insert(index);
         }
     }
@@ -239,6 +248,7 @@ fn read_listed_and_unread(bytes: &[u8]) -> Result<(Files, HashSet<String>), Conv
                 .descendants()
                 .into_iter()
                 .filter(|e| e.is_local("item"))
+                .take(MAX_FILES)
             {
                 if let Some(path) = item.attr("href").and_then(|href| item_path(&dir, href)) {
                     wanted.insert(path.to_ascii_lowercase());
@@ -687,6 +697,7 @@ pub(crate) fn item_id(id: &str, ids: &mut UsedIds) -> String {
     let mut out: String = id
         .trim()
         .chars()
+        .take(MAX_ID_SIZE)
         .map(|c| if is_name_char(c) { c } else { '_' })
         .collect();
     if !out.starts_with(|c: char| c.is_alphabetic() || c == '_') {
@@ -908,10 +919,11 @@ fn metadata(opf: &XmlElement, file: &[u8]) -> (Metadata, Option<String>) {
 }
 
 fn ncx_entries(ncx: &XmlElement, base: &str) -> Vec<TocEntry> {
-    fn points(e: &XmlElement, base: &str) -> Vec<TocEntry> {
+    fn points(e: &XmlElement, base: &str, left: &mut usize) -> Vec<TocEntry> {
         e.elements()
             .filter(|c| c.local() == "navpoint")
-            .map(|p| {
+            .map_while(|p| {
+                *left = left.checked_sub(1)?;
                 let label = p
                     .elements()
                     .find(|c| c.local() == "navlabel")
@@ -922,16 +934,17 @@ fn ncx_entries(ncx: &XmlElement, base: &str) -> Vec<TocEntry> {
                     .find(|c| c.local() == "content")
                     .and_then(|c| c.attr("src"))
                     .unwrap_or_default();
-                TocEntry {
+                Some(TocEntry {
                     label: toc_label(&label),
                     href: full_href(base, src),
-                    children: points(p, base),
-                }
+                    children: points(p, base, left),
+                })
             })
             .collect()
     }
+    let mut left = MAX_TOC_ENTRIES;
     ncx.find("navmap")
-        .map(|m| points(m, base))
+        .map(|m| points(m, base, &mut left))
         .unwrap_or_default()
 }
 
@@ -957,6 +970,7 @@ fn ncx_pages(ncx: &XmlElement, base: &str) -> Vec<(String, String)> {
             let src = p.find("content").and_then(|c| c.attr("src"))?;
             Some((label, full_href(base, src)))
         })
+        .take(MAX_TOC_ENTRIES)
         .collect()
 }
 
@@ -1068,6 +1082,7 @@ pub fn convert_noting(
             .descendants()
             .into_iter()
             .filter(|e| e.is_local("item"))
+            .take(MAX_FILES)
         {
             let Some(full) = e.attr("href").and_then(|href| item_path(&dir, href)) else {
                 continue;
@@ -1536,6 +1551,7 @@ pub fn convert_noting(
             .descendants()
             .into_iter()
             .filter(|e| e.is_local("reference"))
+            .take(MAX_GUIDE_REFERENCES)
         {
             let Some(href) = r.attr("href") else { continue };
             let Some(href) = fix_entry(&full_href(&dir, href)) else {

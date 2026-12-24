@@ -1,3 +1,6 @@
+#[path = "../common/mod.rs"]
+mod common;
+
 mod anchor_placement_time;
 mod booktext_notes_of_a_large_block_time;
 mod booktext_page_list_of_missing_paths_time;
@@ -11,6 +14,7 @@ mod epub_check_case_spellings_of_one_toc_time;
 mod epub_check_many_dead_toc_links_time;
 mod epub_check_many_toc_items_time;
 mod epub_many_subjects_time;
+mod epub_one_long_refinement_time;
 mod epub_overlay_files_of_a_long_spine_time;
 mod epub_repeated_itemrefs_text_limit;
 mod epub_repeated_spine_and_many_subjects;

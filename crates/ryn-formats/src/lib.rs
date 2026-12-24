@@ -45,9 +45,9 @@ pub use booktext::{
     footnote_aside, hidden_by_markup, unless_damaged, walk,
 };
 pub use epub::{
-    Book as Epub, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path, full_language,
-    is_html_document, names_cover_path, package_file, package_head as epub_package_head,
-    resolve_href, rootfile_path, twin_path,
+    Book as Epub, MAX_HREF_SIZE, MAX_METADATA_LIST, ReadBudget, archive_path, clean_archive_path,
+    full_language, is_html_document, names_cover_path, package_file,
+    package_head as epub_package_head, resolve_href, rootfile_path, twin_path,
 };
 pub use first_entries::{FirstEntries, is_link_entry, open_zip};
 pub use huff::Huff;

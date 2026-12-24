@@ -228,6 +228,10 @@ const PREFIX_SCHEMES: [&str; 11] = [
     "isbn",
 ];
 
+/// The most bytes of the name of an identifier. A longer name counts as none. A real one, such as
+/// "barnesnoble", has fewer than 50.
+const MAX_SCHEME_SIZE: usize = 256;
+
 pub fn classify_identifier(scheme: Option<&str>, value: &str) -> Option<(String, String)> {
     let value = value.trim();
     if value.is_empty() {
@@ -243,7 +247,8 @@ pub fn classify_identifier(scheme: Option<&str>, value: &str) -> Option<(String,
             .map_or(0, |rest| v.len() - rest.len());
         Some(("uuid".to_owned(), v[start..].trim().to_owned()))
     };
-    match scheme.map(|s| s.trim().to_ascii_lowercase()) {
+    let scheme = scheme.map(str::trim).filter(|s| s.len() <= MAX_SCHEME_SIZE);
+    match scheme.map(str::to_ascii_lowercase) {
         Some(s) if s == "isbn" || s == "15" || s == "02" => isbn(value),
         Some(s) if s == "uuid" => uuid(value),
         Some(s) if !s.is_empty() => Some((s, value.to_owned())),

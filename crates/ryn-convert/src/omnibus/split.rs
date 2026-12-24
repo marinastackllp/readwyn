@@ -5,7 +5,7 @@ use ryn_formats::{
     ChapterText, Token, Tokenizer, count_words, decode_text_file, encode_text_file, local_name,
 };
 
-use super::refs::{Target, references, rewrite_markup, start_tag};
+use super::refs::{NewPaths, Target, references, rewrite_markup, start_tag};
 use super::source::{Source, SourceItem, anchor_name, directory};
 use super::{NewBook, overlay};
 use crate::ConvertError;
@@ -394,7 +394,8 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
             "a split needs one or more parts".into(),
         ));
     }
-    let source = Source::read(epub)?;
+    let new_paths = NewPaths::new();
+    let source = Source::read_with(epub, &new_paths)?;
     let docs = Documents::new(&source);
     let mut flat = Vec::new();
     flatten(&source.toc, 0, &mut flat);
@@ -502,7 +503,7 @@ pub fn split(epub: &[u8], options: &SplitOptions) -> Result<Vec<Vec<u8>>, Conver
         }
         books.push((
             *k,
-            write_part(&source, &docs, pieces, &options.parts[*k].book)?,
+            write_part(&source, &docs, pieces, &options.parts[*k].book, &new_paths)?,
         ));
     }
     books.sort_by_key(|(k, _)| *k);
@@ -539,14 +540,11 @@ fn resolve_in(
 fn take_files<'a>(
     source: &'a Source,
     spine_docs: &HashSet<&str>,
-    mut wanted: Vec<String>,
+    mut wanted: Vec<&'a SourceItem>,
     taken: &mut HashSet<String>,
     resources: &mut Vec<&'a SourceItem>,
 ) {
-    while let Some(path) = wanted.pop() {
-        let Some(item) = source.item_at(&path) else {
-            continue;
-        };
+    while let Some(item) = wanted.pop() {
         if spine_docs.contains(item.full.as_str())
             || is_own_file(&item.full, &source.opf)
             || !taken.insert(item.full.clone())
@@ -557,14 +555,12 @@ fn take_files<'a>(
             && (item.is_document() || item.is_css() || item.is_svg())
         {
             let text = decode_text_file(data);
-            wanted.extend(
-                references(&text, &item.full, item.is_css())
-                    .into_iter()
-                    .map(|(p, _)| p),
-            );
+            references(&text, &item.full, item.is_css(), &mut |path, _| {
+                wanted.extend(source.item_at(path));
+            });
         }
         if let Some(f) = item.fallback.as_ref().and_then(|f| source.item(f)) {
-            wanted.push(f.full.clone());
+            wanted.extend(source.item_at(&f.full));
         }
         resources.push(item);
     }
@@ -575,6 +571,7 @@ fn write_part(
     docs: &Documents<'_>,
     mut pieces: Vec<Piece>,
     book: &NewBook,
+    new_paths: &NewPaths,
 ) -> Result<Vec<u8>, ConvertError> {
     // The markup leaves the pieces, so the part holds one copy of its documents, not two.
     let markup: Vec<String> = pieces
@@ -598,32 +595,28 @@ fn write_part(
         .collect();
     // A document outside the reading order that no document of the book links to joins the reading
     // order: the links to it were in another book.
-    let mut linked: HashSet<String> = HashSet::new();
+    let mut linked: HashSet<&str> = HashSet::new();
     for (p, html) in &rewritten {
         let full = full_of(p);
-        linked.extend(
-            references(html, full, false)
-                .into_iter()
-                .map(|(path, _)| path)
-                .filter(|path| path != full),
-        );
+        references(html, full, false, &mut |path, _| {
+            let item = source.item_at(path).map(|item| item.full.as_str());
+            linked.extend(item.filter(|item| *item == path && path != full));
+        });
     }
     let mut items: Vec<Item> = Vec::new();
     let mut spine = Vec::new();
-    let mut wanted: Vec<String> = Vec::new();
+    let mut wanted: Vec<&SourceItem> = Vec::new();
     let dir = directory(&source.opf).to_owned();
     for (p, html) in rewritten {
         let (item, linear, properties, text) = &docs.docs[p.doc];
         if !item.is_document()
             && let Some(f) = item.fallback.as_ref().and_then(|f| source.item(f))
         {
-            wanted.push(f.full.clone());
+            wanted.extend(source.item_at(&f.full));
         }
-        wanted.extend(
-            references(&html, &item.full, false)
-                .into_iter()
-                .map(|(path, _)| path),
-        );
+        references(&html, &item.full, false, &mut |path, _| {
+            wanted.extend(source.item_at(path));
+        });
         spine.push(SpineRef {
             idref: item.id.clone(),
             linear: *linear || !linked.contains(item.full.as_str()),
@@ -651,7 +644,7 @@ fn write_part(
     let mut overlays: Vec<Overlay> = Vec::new();
     let mut lengths: HashMap<&str, Option<u64>> = HashMap::new();
     let mut cut: HashMap<&str, String> = HashMap::new();
-    let mut wanted: Vec<String> = Vec::new();
+    let mut wanted: Vec<&SourceItem> = Vec::new();
     let documents = pieces.iter().map(|p| docs.docs[p.doc].0);
     for document in documents.chain(resources.iter().copied()) {
         // The first item of the file: a manifest can list one file twice.
@@ -669,13 +662,11 @@ fn write_part(
                     .is_some_and(|item| taken.contains(&item.full))
                     && resolve(path, fragment) == Target::Keep
             };
-            let kept = overlay::kept(&text, &smil.full, &mut keep)?;
-            wanted.push(smil.full.clone());
-            wanted.extend(
-                references(&kept, &smil.full, false)
-                    .into_iter()
-                    .map(|(path, _)| path),
-            );
+            let kept = overlay::kept(&text, &smil.full, &mut keep, new_paths)?;
+            wanted.push(smil);
+            references(&kept, &smil.full, false, &mut |path, _| {
+                wanted.extend(source.item_at(path));
+            });
             if kept == text {
                 return Some(source.overlay_length(smil));
             }
