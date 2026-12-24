@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
+use ryn_search::loose::{fold_letter, letters};
+
 use crate::{BookKind, ReadingStatus, SmartShelf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -258,18 +260,18 @@ fn marks_of_words(text: &str, words: &[String]) -> Vec<Range<usize>> {
     merged
 }
 
-/// Each character folds on its own, so the range is in the original text: "strasse" marks "Straße".
+/// Each letter folds on its own, so the range is in the original text: "strasse" marks "Straße".
 fn first_mark(text: &str, word: &str) -> Option<Range<usize>> {
     let word: Vec<char> = word.chars().collect();
     if word.is_empty() {
         return None;
     }
     let mut folded = String::new();
-    'start: for (start, _) in text.char_indices() {
+    'start: for (start, _) in letters(text) {
         let mut matched = 0;
-        for (offset, ch) in text[start..].char_indices() {
+        for (offset, letter) in letters(&text[start..]) {
             folded.clear();
-            ryn_search::loose::fold_char(ch, &mut folded);
+            fold_letter(letter, &mut folded);
             if offset == 0 && folded.is_empty() {
                 continue 'start;
             }
@@ -283,14 +285,14 @@ fn first_mark(text: &str, word: &str) -> Option<Range<usize>> {
                 matched += 1;
             }
             if matched == word.len() {
-                let mut end = start + offset + ch.len_utf8();
-                for next in text[end..].chars() {
+                let mut end = start + offset + letter.len();
+                for (_, next) in letters(&text[end..]) {
                     folded.clear();
-                    ryn_search::loose::fold_char(next, &mut folded);
+                    fold_letter(next, &mut folded);
                     if !folded.is_empty() {
                         break;
                     }
-                    end += next.len_utf8();
+                    end += next.len();
                 }
                 return Some(start..end);
             }

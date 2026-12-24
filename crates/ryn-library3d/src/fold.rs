@@ -1,7 +1,6 @@
 use std::cmp::Ordering;
 
 pub use ryn_search::loose::fold;
-pub(crate) use ryn_search::loose::fold_char;
 
 pub fn collation_key(text: &str) -> String {
     let folded = fold(text);

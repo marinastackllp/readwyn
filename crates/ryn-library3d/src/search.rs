@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use ryn_api::{Genre, Library3dBook};
+use ryn_search::loose::{fold_letter, letters};
 
-use crate::fold::{fold, fold_char};
+use crate::fold::fold;
 use crate::order::Shelved;
 
 /// The most matches that the list shows. `Results::total` still counts every match.
@@ -167,15 +168,15 @@ fn rank_in(text: &str, word: &str) -> Option<(Rank, usize)> {
 fn original_range(text: &str, folded: Range<usize>) -> Range<usize> {
     let mut out = String::new();
     let mut start = None;
-    for (i, c) in text.char_indices() {
+    for (i, letter) in letters(text) {
         let before = out.len();
-        fold_char(c, &mut out);
+        fold_letter(letter, &mut out);
         let after = out.len();
         if start.is_none() && after > folded.start {
             start = Some(i);
         }
         if before < folded.end && after >= folded.end {
-            return start.unwrap_or(i)..i + c.len_utf8();
+            return start.unwrap_or(i)..i + letter.len();
         }
     }
     start.unwrap_or(text.len())..text.len()

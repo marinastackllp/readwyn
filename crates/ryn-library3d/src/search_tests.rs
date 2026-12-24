@@ -212,3 +212,14 @@ fn a_folded_range_maps_back_to_the_original_text() {
     assert_eq!(original_range("Straße", 4..5), 4..6);
     assert_eq!(original_range("Ça va", 0..2), 0..3);
 }
+
+#[test]
+fn the_search_finds_and_marks_a_letter_with_its_mark_apart() {
+    let books = [book(1, "Ночнои\u{306} дозор", "A B", Genre::Fantasy)];
+    let index = SearchIndex::new(&books, &shelf_order(&books));
+    for (query, range) in [("ночной", 0..14), ("дозор", 15..25)] {
+        let results = index.search(&books, query);
+        assert_eq!(results.total, 1, "{query}");
+        assert_eq!(results.matches[0].range, range, "{query}");
+    }
+}
