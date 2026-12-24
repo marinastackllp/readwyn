@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
+use parking_lot::ReentrantMutex;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{
@@ -11,7 +12,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION,
-    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
@@ -24,6 +25,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 use super::*;
+use crate::tray::{Icon, NotificationArea};
 
 /// The window reads this URL from the status and comes to the front. It shows no page.
 pub const FRONT_URL: Option<&str> = Some("readwyn://");
@@ -33,7 +35,8 @@ const WM_REFRESH: u32 = WM_APP + 2;
 const ICON_ID: u32 = 1;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
-static SHOWN: Mutex<bool> = Mutex::new(false);
+/// Reentrant: `TaskbarCreated` can arrive while `Shell_NotifyIconW` waits on the same thread.
+static ICON: ReentrantMutex<Icon> = ReentrantMutex::new(Icon::new());
 /// Holds each toast until the user clicks it or a newer one replaces it. A dismissed toast stays.
 static TOASTS: Mutex<Option<HashMap<String, ToastNotification>>> = Mutex::new(None);
 
@@ -119,31 +122,44 @@ fn icon_data(window: HWND) -> NOTIFYICONDATAW {
     data
 }
 
-fn refresh(window: HWND) {
-    let Some(state) = STATE.get() else { return };
-    let show = state.server.config().menu_bar_icon;
-    let mut shown = SHOWN.lock();
-    let mut data = icon_data(window);
-    // SAFETY: `data` is a valid NOTIFYICONDATAW of this window.
-    unsafe {
-        match (show, *shown) {
-            (true, false) => {
-                if Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
-                    data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-                    let _ = Shell_NotifyIconW(NIM_SETVERSION, &data);
-                    *shown = true;
-                }
-            }
-            (true, true) => {
-                let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
-            }
-            (false, true) => {
-                let _ = Shell_NotifyIconW(NIM_DELETE, &data);
-                *shown = false;
-            }
-            (false, false) => {}
-        }
+struct ServerIcon(NOTIFYICONDATAW);
+
+impl ServerIcon {
+    fn notify(&self, message: NOTIFY_ICON_MESSAGE) -> bool {
+        // SAFETY: the data is a valid NOTIFYICONDATAW of the window of this process.
+        unsafe { Shell_NotifyIconW(message, &self.0) }.as_bool()
     }
+}
+
+impl NotificationArea for ServerIcon {
+    fn add(&self) -> bool {
+        self.notify(NIM_ADD)
+    }
+
+    fn set_version(&self) {
+        let mut icon = ServerIcon(self.0);
+        icon.0.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+        icon.notify(NIM_SETVERSION);
+    }
+
+    fn modify(&self) -> bool {
+        self.notify(NIM_MODIFY)
+    }
+
+    fn delete(&self) {
+        self.notify(NIM_DELETE);
+    }
+}
+
+fn icon_is_on() -> bool {
+    STATE
+        .get()
+        .is_some_and(|state| state.server.config().menu_bar_icon)
+}
+
+fn refresh(window: HWND) {
+    ICON.lock()
+        .refresh(icon_is_on(), &ServerIcon(icon_data(window)));
 }
 
 fn show_menu(window: HWND) {
@@ -318,8 +334,8 @@ extern "system" fn window_proc(
             LRESULT(0)
         }
         _ if message == taskbar_created() => {
-            *SHOWN.lock() = false;
-            refresh(window);
+            ICON.lock()
+                .taskbar_created(icon_is_on(), &ServerIcon(icon_data(window)));
             LRESULT(0)
         }
         // SAFETY: the default procedure of a window of this thread.

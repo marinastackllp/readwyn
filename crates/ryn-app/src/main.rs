@@ -10,6 +10,8 @@ mod logger;
 mod login_item;
 mod server_log;
 mod start_failure;
+#[cfg(any(windows, test))]
+mod tray;
 
 use std::path::Path;
 use std::sync::Arc;
