@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use ryn_repair::detect::{self, Options};
 use ryn_repair::finding::{Decision, Finding};
-use ryn_repair::store::{self, Run, Store};
+use ryn_repair::store::{self, Store};
 use ryn_repair::{disk, macos, say, task, usage};
 
 fn main() -> ExitCode {
@@ -194,17 +194,7 @@ fn clean(repo: &Path, store: &Store, dry_run: bool, now: &str) -> Result<(), Str
     if dry_run {
         return Ok(());
     }
-    let main = detect::git(repo, &["rev-parse", "--verify", "origin/main^{commit}"])?;
-    let run = Run {
-        main,
-        now: now.to_owned(),
-        found: cleanup.found,
-        passed: cleanup.passed,
-    };
-    let tally = {
-        let _lock = store.lock()?;
-        store.record(&run, &|_, _| false)?
-    };
+    let tally = disk::record(repo, store, cleanup, now)?;
     for id in tally.new.iter().chain(&tally.again) {
         say(&format!("finding: {id}"));
     }

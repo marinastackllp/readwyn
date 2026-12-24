@@ -470,3 +470,40 @@ fn a_kept_free_space_comes_back_only_with_clearly_less_free_space() {
     assert!(before.contains(": 40 GiB free"), "{question}");
     assert!(now.contains(": 36 GiB free"), "{question}");
 }
+
+#[test]
+fn enough_free_space_confirms_the_finding_only_after_the_landing_of_its_fix() {
+    let (_dir, repo, store) = crate::detect::tests::clone_and_store();
+    let enough = |now: &str| {
+        let cleanup = Cleanup {
+            passed: vec![Pass::these(DETECTOR, "any", vec![NAME.into()])],
+            ..Cleanup::default()
+        };
+        record(&repo, &store, cleanup, now).expect("record")
+    };
+    let less = Cleanup {
+        found: vec![Observation::new(DETECTOR, Kind::Fault, "any", NAME, "df")],
+        ..Cleanup::default()
+    };
+    record(&repo, &store, less, "t1").expect("record");
+    let id = "host-disk-free-space-any";
+    let old = crate::detect::git(&repo, &["rev-parse", "HEAD"]).expect("old");
+    let fix = crate::detect::tests::land(&repo, "The cleanup frees more");
+    store.escalate(id, "What now?", &[], "t2").expect("asked");
+    let named = Decision::Landed(fix.clone());
+    let git = crate::store::Git(&repo);
+    store
+        .answer(id, &named, "This commit.", "t3", &git)
+        .expect("answer");
+
+    let set_main = |commit: &str| {
+        crate::detect::git(&repo, &["update-ref", "refs/remotes/origin/main", commit])
+            .expect("main");
+    };
+    set_main(&old);
+    enough("t4");
+    assert_eq!(store.need(id).expect("finding").state, State::Landed);
+    set_main(&fix);
+    assert_eq!(enough("t5").confirmed, [id]);
+    assert_eq!(store.need(id).expect("finding").state, State::Confirmed);
+}

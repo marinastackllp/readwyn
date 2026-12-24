@@ -7,7 +7,7 @@ use crate::cut::{Cut, Joined, Mark, Parts};
 use crate::detectors::{self, Context, Outcome};
 use crate::macos;
 use crate::say;
-use crate::store::{MAIN, Pass, Run, Store, Tally};
+use crate::store::{MAIN, Pass, Run, Store, Tally, holds_landing};
 use std::sync::Mutex;
 
 pub const DETECTORS: [&str; 8] = [
@@ -416,13 +416,7 @@ impl Recorder<'_> {
     fn save(&self, run: &Run) -> Result<(), String> {
         let tally = self.store.lock().and_then(|_lock| {
             self.store.record(run, &|landing, main| {
-                let holds =
-                    || git(self.tree, &["merge-base", "--is-ancestor", landing, main]).is_ok();
-                // Another clone can land the repair during the run. Without a fetch, nothing shows
-                // that it did not land.
-                holds()
-                    || (main == MAIN
-                        && (git(self.tree, &["fetch", "-q", "origin", "main"]).is_err() || holds()))
+                holds_landing(self.tree, landing, main)
             })
         })?;
         let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
@@ -594,4 +588,4 @@ impl Report {
 
 #[cfg(test)]
 #[path = "detect_tests.rs"]
-mod tests;
+pub(crate) mod tests;

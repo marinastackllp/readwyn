@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime};
 use ryn_land::host_disk::{self, Ended, Host, KIB_IN_GIB, LIMIT_GIB, Made, Worktree};
 
 use crate::finding::{Decision, Finding, Kind, Observation, State};
-use crate::store::Pass;
+use crate::store::{Pass, Run, Store, Tally, holds_landing};
 
 pub const DETECTOR: &str = "host-disk";
 pub const NAME: &str = "free-space";
@@ -174,6 +174,18 @@ pub fn clean(
         .with_output(output),
     );
     cleanup
+}
+
+pub fn record(repo: &Path, store: &Store, cleanup: Cleanup, now: &str) -> Result<Tally, String> {
+    let main = crate::detect::git(repo, &["rev-parse", "--verify", "origin/main^{commit}"])?;
+    let run = Run {
+        main,
+        now: now.to_owned(),
+        found: cleanup.found,
+        passed: cleanup.passed,
+    };
+    let _lock = store.lock()?;
+    store.record(&run, &|landing, main| holds_landing(repo, landing, main))
 }
 
 pub fn free_gib(output: &[String]) -> Option<(u64, &String)> {
