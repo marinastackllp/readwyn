@@ -149,6 +149,8 @@ fn space_in_a_panel_presses_its_control_while_the_voice_reads() {
     assert!(pauses(&contexts(&["Reader listening"])));
     assert!(!pauses(&contexts(&["Reader listening", PANEL_CONTEXT])));
     assert!(!pauses(&contexts(&["Reader listening", BAR_CONTEXT])));
+    assert!(!pauses(&contexts(&["Reader listening", TABS_CONTEXT])));
+    assert!(!pauses(&contexts(&["Reader listening", "Menu MenuArrows"])));
 }
 
 #[derive(Default)]
