@@ -162,6 +162,23 @@ pub fn clone_folder(root: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{}: no folder beside the checkout", common.display()))
 }
 
+fn is_clone(folder: &Path) -> bool {
+    folder.join(".git").exists()
+}
+
+/// A tool calls this before it writes into the clone: a plain folder in its place stops each later
+/// `git clone`.
+pub fn need_clone(clone: &Path) -> Result<(), String> {
+    if is_clone(clone) {
+        return Ok(());
+    }
+    let clone = clone.display();
+    Err(format!(
+        "{clone} is not a clone of the private files of Readwyn: if that folder exists, move it \
+         away, then run `git clone {REPOSITORY} {clone}`"
+    ))
+}
+
 pub fn fetch(root: &Path) -> Result<PathBuf, String> {
     fetch_from(REPOSITORY, &clone_folder(root)?, &commit(root)?, &store()?)
 }
@@ -183,7 +200,7 @@ pub fn fetch_from(
             .status()
             .is_ok_and(|s| s.success())
     };
-    if !clone.join(".git").exists() {
+    if !is_clone(clone) {
         let mut command = Command::new("git");
         command
             .args(["clone", "--quiet", repository])

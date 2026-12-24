@@ -338,6 +338,7 @@ pub fn apple_double() -> Vec<u8> {
 }
 
 pub struct Maker {
+    pub clone: PathBuf,
     pub out: PathBuf,
     pub font: PathBuf,
     pub magick: PathBuf,
@@ -428,6 +429,7 @@ fn strings(items: &[&str]) -> Vec<String> {
 impl Maker {
     pub fn new(root: &Path, clone: &Path) -> Self {
         Maker {
+            clone: clone.to_owned(),
             out: clone.join("corpus/comics"),
             font: root.join("crates/ryn-ui/assets/fonts/Manrope-Bold.ttf"),
             magick: find_tool("magick", "/opt/homebrew/bin/magick"),
@@ -645,6 +647,7 @@ impl Maker {
                 return Err(format!("{} is missing", tool.display()));
             }
         }
+        ryn_test_rules::private::need_clone(&self.clone)?;
         std::fs::create_dir_all(&self.out).map_err(|e| format!("{}: {e}", self.out.display()))?;
         self.lantern(work)?;
         self.night_train(work)?;
