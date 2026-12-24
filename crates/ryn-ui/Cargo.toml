@@ -42,6 +42,7 @@ libc.workspace = true
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 ryn-render3d.workspace = true
 cosmic-text.workspace = true
+swash.workspace = true
 tiny-skia.workspace = true
 
 [target.'cfg(windows)'.dependencies]

@@ -1,4 +1,5 @@
 use super::*;
+use swash::scale::StrikeWith;
 
 fn is_bundled(face: &Face) -> bool {
     let fonts = FONTS.lock();
@@ -103,4 +104,30 @@ fn a_missing_family_falls_back_as_gpui_falls_back() {
         (face.family, face.weight, face.style),
         (regular.family, regular.weight, regular.style)
     );
+}
+
+#[test]
+fn a_colour_glyph_keeps_its_own_colours() {
+    let painted = |source: Source, pixel: [u8; 4], ink: Hsla| {
+        let mut glyph = SwashImage::new();
+        glyph.source = source;
+        glyph.content = SwashContent::Color;
+        (glyph.placement.width, glyph.placement.height) = (1, 1);
+        glyph.data = pixel.to_vec();
+        let mut paper = vec![255u8; 4];
+        blend(&mut paper, 1, 1, &glyph, 0, 0, ink);
+        paper
+    };
+    let bitmap = Source::ColorBitmap(StrikeWith::BestFit);
+    let outline = Source::ColorOutline(0);
+    let ink = gpui::black();
+    for source in [bitmap, outline] {
+        let red = painted(source, [255, 0, 0, 255], ink);
+        assert_eq!(red, [255, 0, 0, 255], "{source:?}");
+        let pale = painted(source, [255, 0, 0, 255], ink.opacity(0.4));
+        assert_eq!(pale, [255, 153, 153, 255], "{source:?}");
+    }
+    let soft_edge = [204, 204, 255, 255];
+    assert_eq!(painted(bitmap, [0, 0, 255, 51], ink), soft_edge);
+    assert_eq!(painted(outline, [0, 0, 51, 51], ink), soft_edge);
 }

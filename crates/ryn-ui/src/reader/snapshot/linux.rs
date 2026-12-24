@@ -7,6 +7,7 @@ use cosmic_text::{
 };
 use gpui::Hsla;
 use parking_lot::Mutex;
+use swash::scale::Source;
 use tiny_skia::{
     Color, FillRule, FilterQuality, IntSize, LineCap, LineJoin, Paint, PathBuilder, Pixmap,
     PixmapPaint, Rect, Stroke, Transform,
@@ -207,20 +208,30 @@ fn blend(
                 continue;
             }
             let at = (row * pw + col) as usize;
-            let coverage = match image.content {
-                SwashContent::Mask => image.data[at] as f32 / 255.0,
+            let (inks, coverage) = match image.content {
+                SwashContent::Mask => ([r, g, b], image.data[at] as f32 / 255.0),
                 SwashContent::SubpixelMask => {
                     let p = &image.data[at * 4..at * 4 + 3];
-                    (p[0] as f32 + p[1] as f32 + p[2] as f32) / (3.0 * 255.0)
+                    let sum = p[0] as f32 + p[1] as f32 + p[2] as f32;
+                    ([r, g, b], sum / (3.0 * 255.0))
                 }
-                SwashContent::Color => image.data[at * 4 + 3] as f32 / 255.0,
+                SwashContent::Color => {
+                    let p = &image.data[at * 4..at * 4 + 4];
+                    // swash gives an outline premultiplied, and a bitmap with straight alpha.
+                    let white = match image.source {
+                        Source::ColorOutline(_) => p[3].max(1),
+                        _ => 255,
+                    };
+                    let inks = [p[0], p[1], p[2]].map(|c| c as f32 / white as f32);
+                    (inks, p[3] as f32 / 255.0)
+                }
             };
             let alpha = a * coverage;
             if alpha <= 0.0 {
                 continue;
             }
             let i = ((ty * width + tx) * 4) as usize;
-            for (c, ink) in [r, g, b, 1.0].into_iter().enumerate() {
+            for (c, ink) in inks.into_iter().chain([1.0]).enumerate() {
                 let under = data[i + c] as f32;
                 data[i + c] = (ink * alpha * 255.0 + under * (1.0 - alpha)).round() as u8;
             }
