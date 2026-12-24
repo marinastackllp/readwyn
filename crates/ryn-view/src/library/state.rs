@@ -788,7 +788,7 @@ impl LibraryState {
         }
     }
 
-    pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
+    fn take_search_entry(&mut self, index: Option<usize>) -> Option<SearchEntry> {
         if index.is_none() {
             if !self.extras.search_open {
                 return None;
@@ -802,16 +802,7 @@ impl LibraryState {
         let index = index.unwrap_or(self.extras.search_index);
         let entry = results.entry(index.min(results.len().saturating_sub(1)))?;
         self.extras.search_open = false;
-        let (kind, value) = match entry {
-            SearchEntry::Book(book) => return Some(SearchPicked::Book(book)),
-            SearchEntry::Author(name) => (FacetKind::Author, name),
-            SearchEntry::Series(name) => (FacetKind::Series, name),
-        };
-        self.set_search("");
-        if !self.facet_active(kind, &value) {
-            self.toggle_facet(kind, &value);
-        }
-        Some(SearchPicked::Filter)
+        Some(entry)
     }
 
     pub fn status_tab_shows(&self, status: Option<StatusFilter>) -> bool {
@@ -848,6 +839,16 @@ impl LibraryState {
 }
 
 impl ViewState {
+    pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
+        let (kind, value) = match self.library.take_search_entry(index)? {
+            SearchEntry::Book(book) => return Some(SearchPicked::Book(book)),
+            SearchEntry::Author(name) => (FacetKind::Author, name),
+            SearchEntry::Series(name) => (FacetKind::Series, name),
+        };
+        self.library_with(kind, &value);
+        Some(SearchPicked::Filter)
+    }
+
     pub fn refresh_request(&mut self) -> Option<RefreshRequest> {
         self.end_added();
         let library = self.library.current.clone()?;

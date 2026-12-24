@@ -212,9 +212,16 @@ fn a_cleared_search_turns_off_and_closes_its_results() {
 
 #[test]
 fn return_with_the_results_closed_keeps_the_search() {
-    let mut state = searched("ishi");
+    let mut state = searching("ishi");
     assert_eq!(state.apply_search_entry(None), None);
-    assert_eq!(state.query.filter.text.as_deref(), Some("ishi"));
+    assert_eq!(state.library.query.filter.text.as_deref(), Some("ishi"));
+}
+
+fn searching(query: &str) -> ViewState {
+    ViewState {
+        library: searched(query),
+        ..ViewState::default()
+    }
 }
 
 fn library_before_a_search() -> ViewState {
@@ -246,13 +253,13 @@ fn return_before_the_books_of_the_letters_come_opens_the_first_of_them() {
     let mut state = library_before_a_search();
     state.type_search("piranesi");
     let request = state.refresh_request().expect("a library is open");
-    assert_eq!(state.library.apply_search_entry(None), None);
+    assert_eq!(state.apply_search_entry(None), None);
     assert_eq!(state.library.chosen_search_book(), None);
 
     let follow = state.apply_refresh(found(), request.generation);
     assert!(follow.open_search_result);
     assert_eq!(
-        state.library.apply_search_entry(None),
+        state.apply_search_entry(None),
         Some(SearchPicked::Book(BookId(2)))
     );
     let request = state.refresh_request().expect("a library is open");
@@ -265,7 +272,7 @@ fn a_later_step_of_the_user_ends_a_return_that_waits() {
     let after = |step: fn(&mut ViewState)| {
         let mut state = library_before_a_search();
         state.type_search("piranesi");
-        assert_eq!(state.library.apply_search_entry(None), None);
+        assert_eq!(state.apply_search_entry(None), None);
         step(&mut state);
         let request = state.refresh_request().expect("a library is open");
         state
@@ -293,7 +300,7 @@ fn a_failed_list_ends_the_return_that_waits_for_it() {
     let before = state.refresh_request().expect("a library is open");
     state.type_search("piranesi");
     let asked = state.refresh_request().expect("a library is open");
-    assert_eq!(state.library.apply_search_entry(None), None);
+    assert_eq!(state.apply_search_entry(None), None);
 
     state.refresh_failed(before.generation);
     assert!(state.library.extras.search_waits.is_some());
@@ -309,61 +316,93 @@ fn return_opens_the_result_that_the_user_moved_to() {
     state.type_search("e");
     assert!(state.library.move_search(1));
     assert_eq!(
-        state.library.apply_search_entry(None),
+        state.apply_search_entry(None),
         Some(SearchPicked::Book(BookId(2)))
     );
 }
 
 #[test]
 fn a_book_result_keeps_the_search_and_closes_the_results() {
-    let mut state = searched("ishi");
-    state.extras.search_open = true;
-    state.extras.search_index = 1;
+    let mut state = searching("ishi");
+    state.library.extras.search_open = true;
+    state.library.extras.search_index = 1;
     assert_eq!(
         state.apply_search_entry(None),
         Some(SearchPicked::Book(BookId(2)))
     );
-    assert!(!state.extras.search_open);
-    assert_eq!(state.query.filter.text.as_deref(), Some("ishi"));
+    assert!(!state.library.extras.search_open);
+    assert_eq!(state.library.query.filter.text.as_deref(), Some("ishi"));
 }
 
 #[test]
 fn an_author_or_a_series_result_clears_the_search_and_turns_its_filter_on() {
-    let mut state = searched("ishi");
-    state.extras.search_open = true;
+    let mut state = searching("ishi");
+    state.library.extras.search_open = true;
     assert_eq!(
         state.apply_search_entry(Some(2)),
         Some(SearchPicked::Filter)
     );
-    assert!(!state.extras.search_open);
-    assert_eq!(state.query.filter.text, None);
-    assert!(state.facet_active(FacetKind::Author, "Kazuo Ishiguro"));
+    assert!(!state.library.extras.search_open);
+    assert_eq!(state.library.query.filter.text, None);
+    assert!(
+        state
+            .library
+            .facet_active(FacetKind::Author, "Kazuo Ishiguro")
+    );
 
-    state.set_search("ishi");
+    state.library.set_search("ishi");
     assert_eq!(
         state.apply_search_entry(Some(2)),
         Some(SearchPicked::Filter)
     );
-    assert!(state.facet_active(FacetKind::Author, "Kazuo Ishiguro"));
+    assert!(
+        state
+            .library
+            .facet_active(FacetKind::Author, "Kazuo Ishiguro")
+    );
 
-    state.set_search("ishi");
+    state.library.set_search("ishi");
     assert_eq!(
         state.apply_search_entry(Some(9)),
         Some(SearchPicked::Filter)
     );
     assert_eq!(
-        state.query.filter.series.as_deref(),
+        state.library.query.filter.series.as_deref(),
         Some("Ishiguro Stories")
     );
 }
 
 #[test]
+fn an_author_or_a_series_result_shows_only_its_books() {
+    for (index, kind, value) in [
+        (2, FacetKind::Author, "Kazuo Ishiguro"),
+        (3, FacetKind::Series, "Ishiguro Stories"),
+    ] {
+        let mut state = searching("ishi");
+        state.library.toggle_facet(FacetKind::Author, "Jane Austen");
+        state.library.toggle_facet(FacetKind::Shelf, "Short books");
+        state
+            .library
+            .set_status_tab(Some(StatusFilter::Is(ReadingStatus::Read)));
+        state.sync.only_on_device = true;
+        assert_eq!(
+            state.apply_search_entry(Some(index)),
+            Some(SearchPicked::Filter)
+        );
+        let mut only = ryn_api::Filter::default();
+        only.toggle_facet(kind, value);
+        assert_eq!(state.library.query.filter, only);
+        assert!(!state.sync.only_on_device);
+    }
+}
+
+#[test]
 fn a_search_without_results_opens_nothing() {
-    let mut state = searched("zzz");
-    state.rows.clear();
-    state.extras.search_open = true;
+    let mut state = searching("zzz");
+    state.library.rows.clear();
+    state.library.extras.search_open = true;
     assert_eq!(state.apply_search_entry(Some(0)), None);
-    assert!(state.extras.search_open);
+    assert!(state.library.extras.search_open);
 }
 
 #[test]
