@@ -831,7 +831,9 @@ impl ComicView {
             bar::Track {
                 id: "comic-track",
                 thumb_selector: "comic-thumb",
+                share: fill,
                 thumb,
+                grows_left: rtl,
                 marks: vec![progress.into_any_element()],
                 bounds: self.track_bounds.clone(),
                 name: ryn_text::text!("comic-track").into(),

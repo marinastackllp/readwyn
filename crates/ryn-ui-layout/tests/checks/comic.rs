@@ -794,6 +794,45 @@ fn the_menus_turn_the_page_of_a_comic_and_close_it() {
 }
 
 #[test]
+fn the_track_of_a_comic_says_its_progress_in_both_directions() {
+    use gpui::accesskit::Action;
+    for direction in [ReadingDirection::LeftToRight, ReadingDirection::RightToLeft] {
+        let mut cx = TestAppContext::single();
+        let mut book = plain_comic(direction);
+        book.position = Some(book.position_of(2));
+        let (view, vcx) = open_comic_reader(&mut cx, book);
+        let track = |vcx: &mut VisualTestContext| {
+            tree(vcx)
+                .into_iter()
+                .find(|(_, n)| n.role() == Role::Slider && n.label() == Some("Place in the comic"))
+                .map(|(id, n)| (id, n.numeric_value()))
+                .expect("the progress track")
+        };
+        let step = |vcx: &mut VisualTestContext, action: Action| {
+            let (id, _) = track(vcx);
+            vcx.update(|window, cx| {
+                window.a11y_perform(
+                    gpui::accesskit::ActionRequest {
+                        action,
+                        target_tree: gpui::accesskit::TreeId::ROOT,
+                        target_node: id,
+                        data: None,
+                    },
+                    cx,
+                )
+            });
+            settle(vcx);
+        };
+        assert_eq!(track(vcx).1, Some(20.0), "{direction:?}");
+        step(vcx, Action::Increment);
+        assert_eq!(track(vcx).1, Some(40.0), "{direction:?}");
+        assert_eq!(read_comic(&view, vcx, |c| c.percent()), 40.0);
+        step(vcx, Action::Decrement);
+        assert_eq!(track(vcx).1, Some(20.0), "{direction:?}");
+    }
+}
+
+#[test]
 fn the_comic_says_its_keys_at_the_open_and_on_f1() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::LeftToRight));
