@@ -3,6 +3,7 @@ title = "How to send books to a Kobo from a Mac"
 description = "In Readwyn, “Send to device” in the “…” menu of a book copies it to a plugged-in Kobo, as a KEPUB unless you turn the conversion off."
 date = 2026-10-31
 authors = ["Siddharth Venu"]
+updated = 2026-12-24
 draft = false
 
 [extra]
@@ -46,7 +47,7 @@ The first sync or send with a Kobo also leaves one small file on it, `.readwyn/d
 
 Sending a book only copies the file. The Kobo adds it to its own list of books when it leaves USB mode, so eject it with “Eject device” on the Sync screen.
 
-If you click it while Readwyn is still writing, an alert says “Readwyn is still writing to the Kobo”. “Wait” closes the alert. “Stop and eject” gives the write up to 30 seconds to finish and then ejects. If the write is still going after that, the Kobo stays connected and you can try again once it’s done.
+If you click it while Readwyn is still writing, an alert says “Readwyn is still writing to the Kobo”. “Wait” closes the alert. “Stop and eject” lets the write finish, however long it takes, and then ejects.
 
 ## Check it, or take it off again
 

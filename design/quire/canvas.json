@@ -3885,6 +3885,16 @@
    "title": "Sync · rename the device",
    "page": "sync"
   },
+  "SyncEjectWaits.dc.html": {
+   "x": 5440,
+   "y": 4880,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · the eject waits for the write",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SettingsLibrariesServiceKey.dc.html": {
    "x": 0,
    "y": 9826,

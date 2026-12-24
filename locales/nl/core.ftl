@@ -123,7 +123,6 @@ core-device-not-forgotten = De e-⁠reader is niet vergeten, omdat de bibliothee
 core-device-name = Apparaat
 core-device-book-not-there = Dit boek staat niet op het apparaat. Synchroniseer opnieuw om de boeken van het apparaat te zien.
 core-device-not-connected = Het apparaat is niet aangesloten. Sluit het aan en probeer het opnieuw.
-core-device-still-writing = { -brand-name } schrijft nog naar het apparaat. Probeer het opnieuw als de synchronisatie klaar is.
 core-backup-not-found = Er is geen reservekopie met deze naam. Kies een andere reservekopie.
 core-backup-other-kind = Deze reservekopie is van een ander soort e-⁠reader. Kies een reservekopie van deze e-⁠reader.
 core-backup-other-device = Deze reservekopie is van een andere e-⁠reader. Kies een reservekopie van deze e-⁠reader.

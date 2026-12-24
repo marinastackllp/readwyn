@@ -126,6 +126,7 @@ sync-screen-wait = Aguardar
 sync-screen-stop-and-eject = Parar e ejetar
 sync-screen-wait-sync-finish-before-you = Aguarde o fim da sincronização antes de desconectar o dispositivo, ou ele pode perder os destaques.
 sync-screen-ejecting-the-device = Ejetando o dispositivo
+sync-screen-ejecting-after-the-write = Aguardando o { -brand-name } terminar de gravar para ejetar o dispositivo
 sync-screen-allow = Permitir
 sync-screen-rename = Renomear…
 sync-screen-rename-spoken = Renomear { $device }…

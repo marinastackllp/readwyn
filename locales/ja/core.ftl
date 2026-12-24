@@ -122,7 +122,6 @@ core-device-not-forgotten = ライブラリ「{ $library }」に変更を保存�
 core-device-name = デバイス
 core-device-book-not-there = この本はデバイスにありません。もう一度同期して、デバイスの本を表示してください。
 core-device-not-connected = デバイスが接続されていません。接続してから、もう一度お試しください。
-core-device-still-writing = { -brand-name }はまだデバイスに書き込み中です。同期が終わってから、もう一度お試しください。
 core-backup-not-found = この名前のバックアップはありません。別のバックアップを選択してください。
 core-backup-other-kind = このバックアップは別の種類の電子書籍リーダーのものです。この電子書籍リーダーのバックアップを選択してください。
 core-backup-other-device = このバックアップは別の電子書籍リーダーのものです。この電子書籍リーダーのバックアップを選択してください。

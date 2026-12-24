@@ -1,7 +1,6 @@
 use ryn_text::text;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ryn_api::fault::Fault;
 use ryn_api::{
@@ -20,8 +19,6 @@ pub type Ejector = Box<dyn Fn(&Path, Option<&Path>) -> ApiResult<()> + Send + Sy
 
 pub(crate) type SharedEjector =
     std::sync::Arc<dyn Fn(&Path, Option<&Path>) -> ApiResult<()> + Send + Sync>;
-
-const EJECT_WAIT: Duration = Duration::from_secs(30);
 
 pub use ryn_device::files::SYNCED_FILES;
 
@@ -489,9 +486,10 @@ impl DeviceSync<'_> {
     }
 
     pub fn eject(&self, mount: &Path) -> ApiResult<()> {
+        ryn_device::facts::wait_until_idle(mount);
         // An MTP device that Readwyn cannot read now (busy, held by another program) is not in the
         // list of the e-readers, and ejects too.
-        if self.holds_mtp_mirror(mount) && !self.ereaders().iter().any(|d| d.mount() == mount) {
+        if self.holds_mtp_mirror(mount) {
             return self.mtp_eject(mount);
         }
         let card = match self.ereaders().into_iter().find(|d| d.mount() == mount) {
@@ -504,12 +502,6 @@ impl DeviceSync<'_> {
                 ));
             }
         };
-        if !ryn_device::facts::wait_until_idle(mount, EJECT_WAIT) {
-            return Err(ApiError::other(text!("core-device-still-writing")));
-        }
-        if self.holds_mtp_mirror(mount) {
-            return self.mtp_eject(mount);
-        }
         // The eject runs without the lock: one that hangs does not stop the eject of another
         // device.
         let ejector = self.host.device_sync_fields().ejector.lock().clone();
@@ -639,6 +631,10 @@ mod devices_clean_text_tests;
 #[cfg(test)]
 #[path = "devices_eject_runs_without_the_lock_tests.rs"]
 mod eject_runs_without_the_lock_tests;
+
+#[cfg(test)]
+#[path = "devices_eject_waits_for_the_write_tests.rs"]
+mod eject_waits_for_the_write_tests;
 
 #[cfg(test)]
 #[path = "devices_drawing_tests.rs"]

@@ -155,3 +155,32 @@ fn a_send_offers_eject_only_if_it_copied_and_skipped_nothing() {
     };
     assert!(!send_offers_eject(&skipped));
 }
+
+#[test]
+fn the_toast_of_an_eject_says_that_it_waits_while_a_write_goes_on() {
+    let mut state = ViewState {
+        sync: sync_with_record(),
+        ..ViewState::default()
+    };
+    state.sync.devices[0].writing = true;
+    let line = ryn_text::text!("sync-screen-ejecting-the-device");
+    let request = state.sync.begin_eject().expect("a device to eject");
+    state.begin_call(Some(line));
+    let shown = |state: &ViewState| state.toast().expect("the toast of the eject");
+    let toast = shown(&state);
+    assert!(toast.busy);
+    assert_eq!(
+        toast.text,
+        "Waiting for Readwyn to finish writing, then ejecting the device…"
+    );
+    assert_eq!(state.ask_quit(), crate::import::quit::QuitStep::Now);
+
+    state.sync.devices[0].writing = false;
+    assert_eq!(shown(&state).text, "Ejecting the device…");
+
+    state.sync.devices[0].writing = true;
+    state.end_call(Some(line));
+    state.sync.end_eject(&request.mount);
+    state.begin_call(Some("Copying to the device"));
+    assert_eq!(shown(&state).text, "Copying to the device…");
+}

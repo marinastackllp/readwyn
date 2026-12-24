@@ -125,6 +125,7 @@ sync-screen-wait = 等待
 sync-screen-stop-and-eject = 停止并弹出
 sync-screen-wait-sync-finish-before-you = 请等待同步完成后再拔下设备，否则设备可能会丢失其高亮。
 sync-screen-ejecting-the-device = 正在弹出设备
+sync-screen-ejecting-after-the-write = 正在等待 { -brand-name } 完成写入，然后弹出设备
 sync-screen-allow = 允许
 sync-screen-rename = 重命名…
 sync-screen-rename-spoken = 重命名 { $device }…

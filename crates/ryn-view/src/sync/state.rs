@@ -938,6 +938,17 @@ impl SyncState {
             && self.ejecting.as_ref() == self.ejectable().map(|d| &d.mount_point)
     }
 
+    /// The poll of the devices tells when the write ends, so the line changes while it shows.
+    pub(crate) fn busy_line<'a>(&self, busy: &'a str) -> &'a str {
+        let waits = |d: &DeviceInfo| d.writing && self.ejecting.as_ref() == Some(&d.mount_point);
+        if busy == ryn_text::text!("sync-screen-ejecting-the-device")
+            && self.devices.iter().any(waits)
+        {
+            return ryn_text::text!("sync-screen-ejecting-after-the-write");
+        }
+        busy
+    }
+
     pub fn begin_eject(&mut self) -> Option<EjectRequest> {
         if self.ejects() {
             return None;

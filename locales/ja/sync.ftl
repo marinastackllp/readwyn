@@ -125,6 +125,7 @@ sync-screen-wait = 待つ
 sync-screen-stop-and-eject = 停止して取り出す
 sync-screen-wait-sync-finish-before-you = 同期が終わるまで待ってから、ケーブルを抜いてください。途中で抜くと、デバイスのハイライトが失われることがあります。
 sync-screen-ejecting-the-device = デバイスを取り出し中
+sync-screen-ejecting-after-the-write = { -brand-name }の書き込みが終わるのを待ってからデバイスを取り出します
 sync-screen-allow = 許可
 sync-screen-rename = 名前を変更…
 sync-screen-rename-spoken = { $device }の名前を変更…

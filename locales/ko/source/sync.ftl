@@ -125,6 +125,7 @@ sync-screen-wait = Wait
 sync-screen-stop-and-eject = Stop and eject
 sync-screen-wait-sync-finish-before-you = Wait for the sync to finish before you unplug it, or the device may lose its highlights.
 sync-screen-ejecting-the-device = Ejecting the device
+sync-screen-ejecting-after-the-write = Waiting for { -brand-name } to finish writing, then ejecting the device
 sync-screen-allow = Allow
 sync-screen-rename = Rename…
 sync-screen-rename-spoken = Rename { $device }…

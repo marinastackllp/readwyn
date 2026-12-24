@@ -302,12 +302,6 @@ exclude_re = [
   "replace writes -> &'static Writes with Box::leak\\(Box::new\\(Default::default\\(\\)\\)\\)",
   # Unviable: WriteGuard (crates/ryn-device/src/facts.rs) has no derive and no Default impl; the mutant does not compile.
   'replace begin_write -> WriteGuard with Default::default\(\)',
-  # Unviable: the expression is Instant::now() + timeout; std has no Mul<Duration> for Instant, so the mutant does not compile. wait_until_idle has only this one + operator.
-  'replace \+ with \* in wait_until_idle',
-  # Unviable: the expression is deadline - now with two Instant values; std has no Add<Instant> for Instant, so the mutant does not compile. wait_until_idle has only this one - operator.
-  'replace - with \+ in wait_until_idle',
-  # Unviable: std has no Div<Instant> for Instant, so deadline / now does not compile.
-  'replace - with / in wait_until_idle',
   # Unviable: Space does not implement Default; the mutant does not compile.
   'replace KoboDevice::space -> Option<Space> with Some\(Default::default\(\)\)',
   # Unviable: std::ops::Range has no associated function new; the mutant does not compile. The 'replace locate' prefix does not match the Kindle method ChapterLocator-style names, which carry a Type:: prefix.

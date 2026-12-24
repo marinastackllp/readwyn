@@ -125,6 +125,7 @@ sync-screen-wait = 等待
 sync-screen-stop-and-eject = 停止並退出
 sync-screen-wait-sync-finish-before-you = 請等同步完成再拔除裝置，否則裝置可能會遺失螢光標記。
 sync-screen-ejecting-the-device = 正在退出裝置
+sync-screen-ejecting-after-the-write = 正在等待 { -brand-name } 完成寫入，然後退出裝置
 sync-screen-allow = 允許
 sync-screen-rename = 重新命名⋯
 sync-screen-rename-spoken = 重新命名 { $device }⋯

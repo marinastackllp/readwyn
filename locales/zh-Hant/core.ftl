@@ -122,7 +122,6 @@ core-device-not-forgotten = 書庫「{ $library }」無法儲存變更，因此�
 core-device-name = 裝置
 core-device-book-not-there = 這本書不在裝置上。請再次同步，以查看裝置上的書籍。
 core-device-not-connected = 裝置未連接。請連接裝置，然後再試一次。
-core-device-still-writing = { -brand-name } 仍在寫入裝置。請在同步結束後再試一次。
 core-backup-not-found = 沒有使用此名稱的備份。請選擇其他備份。
 core-backup-other-kind = 此備份屬於另一種電子書閱讀器。請選擇這台電子書閱讀器的備份。
 core-backup-other-device = 此備份屬於另一台電子書閱讀器。請選擇這台電子書閱讀器的備份。

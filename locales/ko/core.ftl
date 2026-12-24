@@ -122,7 +122,6 @@ core-device-not-forgotten = 서재 “{ $library }”에 변경 사항을 저장
 core-device-name = 기기
 core-device-book-not-there = 이 책은 기기에 없습니다. 기기의 책을 보려면 다시 동기화하십시오.
 core-device-not-connected = 기기가 연결되어 있지 않습니다. 기기를 연결한 다음 다시 시도하십시오.
-core-device-still-writing = { -brand-name }이 아직 기기에 기록하는 중입니다. 동기화가 끝나면 다시 시도하십시오.
 core-backup-not-found = 이 이름의 백업이 없습니다. 다른 백업을 선택하십시오.
 core-backup-other-kind = 이 백업은 다른 종류의 전자책 리더기의 백업입니다. 이 전자책 리더기의 백업을 선택하십시오.
 core-backup-other-device = 이 백업은 다른 전자책 리더기의 백업입니다. 이 전자책 리더기의 백업을 선택하십시오.

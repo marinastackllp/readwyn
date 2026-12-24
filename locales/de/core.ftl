@@ -123,7 +123,6 @@ core-device-not-forgotten = Der E-⁠Reader wurde nicht vergessen, weil die Bibl
 core-device-name = Gerät
 core-device-book-not-there = Dieses Buch ist nicht auf dem Gerät. Synchronisiere erneut, um die Bücher des Geräts zu sehen.
 core-device-not-connected = Das Gerät ist nicht verbunden. Verbinde es und versuche es dann erneut.
-core-device-still-writing = { -brand-name } schreibt noch auf das Gerät. Versuche es erneut, wenn die Synchronisierung beendet ist.
 core-backup-not-found = Es gibt keine Sicherung mit diesem Namen. Wähle eine andere Sicherung.
 core-backup-other-kind = Diese Sicherung stammt von einer anderen Art von E-⁠Reader. Wähle eine Sicherung dieses E-Readers.
 core-backup-other-device = Diese Sicherung stammt von einem anderen E-⁠Reader. Wähle eine Sicherung dieses E-Readers.

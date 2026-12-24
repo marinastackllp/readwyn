@@ -538,7 +538,7 @@ impl ViewState {
         let busy = self.notices.busy.as_ref();
         let busy = busy.filter(|_| !self.notices.message_over_busy());
         let (text, error, busy) = match (busy, &self.notices.message) {
-            (Some(busy), _) => (format!("{busy}…"), false, true),
+            (Some(busy), _) => (format!("{}…", self.sync.busy_line(busy)), false, true),
             (None, Some(message)) => (message.clone(), self.notices.is_error, false),
             (None, None) => return None,
         };

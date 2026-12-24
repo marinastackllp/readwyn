@@ -123,7 +123,6 @@ core-device-not-forgotten = The e-reader was not forgotten, because the library 
 core-device-name = Device
 core-device-book-not-there = This book is not on the device. Sync again to see the books of the device.
 core-device-not-connected = The device is not connected. Connect it, then try again.
-core-device-still-writing = { -brand-name } is still writing to the device. Try again when the sync ends.
 core-backup-not-found = There is no backup with this name. Choose another backup.
 core-backup-other-kind = This backup is of another kind of e-reader. Choose a backup of this e-reader.
 core-backup-other-device = This backup is of another e-reader. Choose a backup of this e-reader.

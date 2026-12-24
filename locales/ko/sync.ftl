@@ -124,6 +124,7 @@ sync-screen-wait = 기다리기
 sync-screen-stop-and-eject = 중단 후 추출
 sync-screen-wait-sync-finish-before-you = 기기를 분리하기 전에 동기화가 끝날 때까지 기다리십시오. 그렇지 않으면 기기의 하이라이트가 손실될 수 있습니다.
 sync-screen-ejecting-the-device = 기기 추출 중
+sync-screen-ejecting-after-the-write = { -brand-name }의 기록이 끝나기를 기다린 후 기기를 추출합니다
 sync-screen-allow = 허용
 sync-screen-rename = 이름 변경…
 sync-screen-rename-spoken = { $device } 이름 변경…

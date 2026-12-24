@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex};
 
@@ -101,18 +100,12 @@ pub fn is_writing(mount: &Path) -> bool {
     writes().open.lock().contains_key(mount)
 }
 
-pub fn wait_until_idle(mount: &Path, timeout: Duration) -> bool {
+pub fn wait_until_idle(mount: &Path) {
     let state = writes();
-    let deadline = Instant::now() + timeout;
     let mut open = state.open.lock();
     while open.contains_key(mount) {
-        let now = Instant::now();
-        if now >= deadline {
-            return false;
-        }
-        state.ended.wait_for(&mut open, deadline - now);
+        state.ended.wait(&mut open);
     }
-    true
 }
 
 #[cfg(test)]

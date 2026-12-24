@@ -125,6 +125,7 @@ sync-screen-wait = காத்திரு
 sync-screen-stop-and-eject = நிறுத்தி வெளியேற்று
 sync-screen-wait-sync-finish-before-you = கேபிளை எடுக்கும் முன் ஒத்திசைவு முடியும் வரை காத்திருக்கவும், இல்லையெனில் சாதனம் அதன் ஹைலைட்டுகளை இழக்கக்கூடும்.
 sync-screen-ejecting-the-device = சாதனத்தை வெளியேற்றுகிறது
+sync-screen-ejecting-after-the-write = { -brand-name } எழுதி முடிக்கும் வரை காத்திருந்து, பின்னர் சாதனத்தை வெளியேற்றும்
 sync-screen-allow = அனுமதி
 sync-screen-rename = மறுபெயரிடு…
 sync-screen-rename-spoken = { $device }-ஐ மறுபெயரிடு…

@@ -124,7 +124,6 @@ core-device-not-forgotten = La liseuse n’a pas été oubliée, car la biblioth
 core-device-name = Appareil
 core-device-book-not-there = Ce livre n’est pas sur l’appareil. Synchronisez à nouveau pour voir les livres de l’appareil.
 core-device-not-connected = L’appareil n’est pas connecté. Connectez-le, puis réessayez.
-core-device-still-writing = { -brand-name } écrit encore sur l’appareil. Réessayez à la fin de la synchronisation.
 core-backup-not-found = Aucune sauvegarde ne porte ce nom. Choisissez une autre sauvegarde.
 core-backup-other-kind = Cette sauvegarde provient d’un autre type de liseuse. Choisissez une sauvegarde de cette liseuse.
 core-backup-other-device = Cette sauvegarde provient d’une autre liseuse. Choisissez une sauvegarde de cette liseuse.

@@ -125,6 +125,7 @@ sync-screen-wait = Wacht
 sync-screen-stop-and-eject = Stop en werp uit
 sync-screen-wait-sync-finish-before-you = Wacht tot de synchronisatie klaar is voordat je het apparaat loskoppelt, anders kan het apparaat zijn markeringen kwijtraken.
 sync-screen-ejecting-the-device = Het apparaat wordt uitgeworpen
+sync-screen-ejecting-after-the-write = Wachten tot { -brand-name } klaar is met schrijven, daarna wordt het apparaat uitgeworpen
 sync-screen-allow = Sta toe
 sync-screen-rename = Wijzig naam…
 sync-screen-rename-spoken = Wijzig naam van { $device }…

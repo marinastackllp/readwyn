@@ -189,6 +189,8 @@ sync-screen-wait = Wait
 sync-screen-stop-and-eject = Stop and eject
 sync-screen-wait-sync-finish-before-you = Wait for the sync to finish before you unplug it, or the device may lose its highlights.
 sync-screen-ejecting-the-device = Ejecting the device
+# The toast of an eject while { -brand-name } still writes to the device. The toast adds "…".
+sync-screen-ejecting-after-the-write = Waiting for { -brand-name } to finish writing, then ejecting the device
 sync-screen-allow = Allow
 # The button at the right of the device box (SyncRename.dc.html): it opens the field of the
 # name of the device. A screen reader hears sync-screen-rename-spoken: "Rename Kobo Clara 2E…".

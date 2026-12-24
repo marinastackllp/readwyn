@@ -3,6 +3,7 @@ title = "How Readwyn writes to a Kobo safely"
 description = "Before every write to a Kobo’s database, Readwyn backs it up to your Mac, writes one checked transaction and leaves no WAL file behind."
 date = 2026-10-31
 authors = ["Siddharth Venu"]
+updated = 2026-12-24
 draft = false
 
 [extra]
@@ -39,7 +40,7 @@ The one other file Readwyn writes is `.readwyn/device-id`, which tells it which 
 
 ## Ejecting during a write
 
-“Eject device” waits for a write to finish, for at most 30 seconds. Click it mid-write and an alert says “Readwyn is still writing to the Kobo”, with “Wait” and “Stop and eject”. “Wait” just closes the alert, while “Stop and eject” ejects as soon as the write is done. If the write ends first, the alert closes by itself.
+“Eject device” waits for a write to finish, however long it takes. Click it mid-write and an alert says “Readwyn is still writing to the Kobo”, with “Wait” and “Stop and eject”. “Wait” just closes the alert, while “Stop and eject” ejects as soon as the write is done. If the write ends first, the alert closes by itself.
 
 ## Tested on a copy of a real Kobo
 

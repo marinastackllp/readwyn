@@ -3,6 +3,7 @@ title = "How to eject a Kindle or a Kobo from a Mac"
 description = "Eject it in Finder with File > Eject, the Eject button in the sidebar, or a drag to the Trash. In Readwyn, “Eject device” on the Sync screen waits for a write to end."
 date = 2026-11-11
 authors = ["Siddharth Venu"]
+updated = 2026-12-24
 draft = false
 
 [extra]
@@ -36,7 +37,7 @@ When the eject is done, a message names the e-reader: “Ejected Kobo Clara 2E. 
 
 The button knows when Readwyn itself is in the middle of a write. That can be a book going over with “Send to device”, the changes of a Readwyn → Device sync, a “Remove from device”, or the small file `.readwyn/device-id` that the first sync or send leaves on the e-reader. Click “Eject device” during one of these and an alert says “Readwyn is still writing to the Kindle” (or “the Kobo”), with the line “Wait for the sync to finish before you unplug it, or the device may lose its highlights.” “Wait” closes the alert and ejects nothing. “Stop and eject” ejects, but the eject still lets the write end first. If the write ends while the alert is open, the alert closes by itself.
 
-That wait lasts 30 seconds at most. If the write is still going then, nothing is ejected and Readwyn says “Readwyn is still writing to the device. Try again when the sync ends.” In a test on a copy of a real Kindle’s disk, with a write held open for 2 seconds, the eject waited 2.0 seconds and then took the volume away.
+That wait has no limit: a message says “Waiting for Readwyn to finish writing, then ejecting the device…” until the write is done. In a test on a copy of a real Kindle’s disk, with a write held open for 2 seconds, the eject waited 2.0 seconds and then took the volume away.
 
 ## When the Mac refuses
 

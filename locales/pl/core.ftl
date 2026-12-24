@@ -125,7 +125,6 @@ core-device-not-forgotten = Czytnik nie został zapomniany, ponieważ biblioteka
 core-device-name = Czytnik
 core-device-book-not-there = Tej książki nie ma na urządzeniu. Zsynchronizuj ponownie, aby zobaczyć książki na urządzeniu.
 core-device-not-connected = Urządzenie nie jest podłączone. Podłącz je, a potem spróbuj ponownie.
-core-device-still-writing = { -brand-name } nadal zapisuje dane na urządzeniu. Spróbuj ponownie po zakończeniu synchronizacji.
 core-backup-not-found = Nie ma kopii zapasowej o tej nazwie. Wybierz inną kopię zapasową.
 core-backup-other-kind = Ta kopia zapasowa pochodzi z innego rodzaju czytnika. Wybierz kopię zapasową tego czytnika.
 core-backup-other-device = Ta kopia zapasowa pochodzi z innego czytnika. Wybierz kopię zapasową tego czytnika.
