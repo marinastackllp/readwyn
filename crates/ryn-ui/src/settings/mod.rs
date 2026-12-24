@@ -1756,5 +1756,9 @@ pub(super) fn one_column(window: &Window) -> bool {
 mod reload_tests;
 
 #[cfg(test)]
+#[path = "save_order_tests.rs"]
+mod save_order_tests;
+
+#[cfg(test)]
 #[path = "unread_tests.rs"]
 mod unread_tests;

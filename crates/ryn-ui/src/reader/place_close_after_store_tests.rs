@@ -6,8 +6,8 @@ use ryn_api::{ApiResult, BookId, LibraryId, PartialBackend, ReadingPosition};
 use ryn_view::reader::place::{
     BookClose, CloseRequest, PositionRequest, finish_close, save_position,
 };
-use ryn_view::reader::place_order::PlaceOrder;
 use ryn_view::reader::source::Source;
+use ryn_view::store_order::StoreOrder;
 
 struct SlowFirstStore {
     started: Sender<()>,
@@ -51,7 +51,7 @@ fn the_close_stores_its_place_after_a_store_that_still_runs() {
         go_on: Mutex::new(Some(go_on)),
         stored: Mutex::default(),
     };
-    let order = PlaceOrder::default();
+    let order = StoreOrder::default();
     let turn = order.next();
     let request = PositionRequest {
         library: library.clone(),

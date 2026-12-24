@@ -303,11 +303,12 @@ impl Library3dView {
     fn load(&mut self, cx: &mut Context<Self>) {
         let library = self.screen.library_id.clone();
         let light = self.light;
+        let order = crate::shared::store_orders(cx).library3d.clone();
         let task = background::run(
             &self.backend,
             cx,
             move |backend| {
-                let visited = ryn_view::library3d::actions::load(backend, &library)?;
+                let visited = ryn_view::library3d::actions::load(backend, &library, &order)?;
                 let library = Library3d::new(visited.books, visited.visit.tier);
                 let materials = ryn_view::library3d::actions::materials(backend, library.tier).ok();
                 ryn_scene3d::assets::use_folder(
@@ -510,6 +511,10 @@ impl Render for Library3dView {
             .child(caption)
     }
 }
+
+#[cfg(test)]
+#[path = "settings_order_tests.rs"]
+mod settings_order_tests;
 
 #[cfg(test)]
 #[path = "settings_unread_tests.rs"]

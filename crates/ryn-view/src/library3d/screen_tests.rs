@@ -375,3 +375,23 @@ fn the_keys_hold_a_book_until_the_user_walks_or_looks() {
     s.free_walk();
     assert_eq!((s.cursor, s.keyboard), (None, false));
 }
+
+#[test]
+fn a_space_chosen_during_the_load_stays_with_the_spaces_of_the_visit() {
+    let mut s = screen();
+    let library = s.library_id.clone();
+    let state = |chosen: Option<Tier>, shown: Option<Tier>| ryn_api::Library3dState {
+        chosen: chosen.map(|t| t.id().to_owned()),
+        automatic: shown.map(|t| t.id().to_owned()),
+        shown: shown.map(|t| t.id().to_owned()),
+    };
+    let with = |state| {
+        let mut settings = Library3dSettings::default();
+        settings.set_library(&library, state);
+        settings
+    };
+    s.take_settings(with(state(Some(Tier::Hall), None)));
+    let read = with(state(None, Some(Tier::Nook)));
+    s.apply_loaded(3, Tier::Nook, None, read, false);
+    assert_eq!(s.settings, with(state(Some(Tier::Hall), Some(Tier::Nook))));
+}

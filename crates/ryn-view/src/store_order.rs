@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::Mutex;
 use ryn_api::ApiResult;
 
-/// The stores of places run in the background, where a later one can start first.
+/// The stores of one value run in the background, where a later one can start first.
 #[derive(Debug, Clone, Default)]
-pub struct PlaceOrder(Arc<Order>);
+pub struct StoreOrder(Arc<Order>);
 
 #[derive(Debug, Default)]
 struct Order {
@@ -15,21 +15,28 @@ struct Order {
 }
 
 #[derive(Debug, Clone)]
-pub struct PlaceTurn {
-    order: PlaceOrder,
+pub struct StoreTurn {
+    order: StoreOrder,
     number: u64,
 }
 
-impl PlaceOrder {
-    pub fn next(&self) -> PlaceTurn {
-        PlaceTurn {
+impl StoreOrder {
+    pub fn next(&self) -> StoreTurn {
+        StoreTurn {
             order: self.clone(),
             number: self.0.newest.fetch_add(1, Ordering::SeqCst) + 1,
         }
     }
+
+    /// For a read and a store of what was read. It takes no turn: a store that waits, with a choice
+    /// of the user, must still run.
+    pub fn hold<T>(&self, work: impl FnOnce() -> T) -> T {
+        let _storing = self.0.storing.lock();
+        work()
+    }
 }
 
-impl PlaceTurn {
+impl StoreTurn {
     pub fn is_newest(&self) -> bool {
         self.order.0.newest.load(Ordering::SeqCst) == self.number
     }
