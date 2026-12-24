@@ -4,6 +4,7 @@ mod capture_repeated_clipping_text_time;
 mod capture_sections_and_ranges;
 mod clippings_fifo;
 mod collections_of_a_classic_kindle;
+mod collections_of_a_shared_asin;
 mod header_record_0_and_exth;
 mod kindle_device_detect_returns_on_a_link_loop;
 mod kindle_device_detection_and_books;

@@ -41,18 +41,23 @@ pub fn path_item(path: &str) -> String {
     format!("*{hex}")
 }
 
+/// The most memory of the memberships of a Kindle: one ASIN item names each file with that ASIN, so
+/// a small file can give any number of them. 60,000 books in 10 collections each take 80 MB.
+const MAX_MEMBERSHIP_BYTES: usize = 256 * 1024 * 1024;
+
 pub fn read(json: &[u8], books: &[(String, Option<String>)]) -> Option<Vec<Membership>> {
     let serde_json::Value::Object(collections) = serde_json::from_slice(json).ok()? else {
         return None;
     };
-    let mut by_item: HashMap<String, &str> = HashMap::new();
+    let mut by_item: HashMap<String, Vec<&str>> = HashMap::new();
     for (path, asin) in books {
-        by_item.insert(path_item(path), path);
+        by_item.entry(path_item(path)).or_default().push(path);
         if let Some(asin) = asin {
-            by_item.insert(format!("#{asin}"), path);
+            by_item.entry(format!("#{asin}")).or_default().push(path);
         }
     }
     let mut out = Vec::new();
+    let mut bytes = 0;
     for (key, value) in &collections {
         let name = key.rsplit_once('@').map_or(key.as_str(), |(name, _)| name);
         let name = name.trim();
@@ -60,9 +65,18 @@ pub fn read(json: &[u8], books: &[(String, Option<String>)]) -> Option<Vec<Membe
             continue;
         }
         let items = value.get("items").and_then(|i| i.as_array());
-        for item in items.into_iter().flatten().filter_map(|i| i.as_str()) {
-            let item = item.split('^').next().unwrap_or(item);
-            if let Some(path) = by_item.get(item) {
+        let items: HashSet<&str> = items
+            .into_iter()
+            .flatten()
+            .filter_map(|i| i.as_str())
+            .map(bare)
+            .collect();
+        for item in items {
+            for path in by_item.get(item).into_iter().flatten() {
+                bytes += size_of::<Membership>() + name.len() + path.len();
+                if bytes > MAX_MEMBERSHIP_BYTES {
+                    return None;
+                }
                 out.push(Membership {
                     collection: name.to_owned(),
                     content_id: (*path).to_owned(),
