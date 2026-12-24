@@ -143,21 +143,24 @@ impl LibraryWindow {
             .flex()
             .items_center()
             .gap(px(12.))
-            .child(match series {
-                Some(group) => self.series_stack(t, group, 30., true),
-                None => div()
-                    .relative()
-                    .child(ui::cover_in(
-                        t,
-                        row.thumb_path.as_ref(),
-                        30.,
-                        true,
-                        &self.covers,
-                    ))
-                    .when(row.thumb_path.is_none(), |d| {
-                        d.child(ui::blank_cover_words(t, 30., &row.title, ""))
-                    }),
-            })
+            .child(
+                match series {
+                    Some(group) => self.series_stack(t, group, 30., true),
+                    None => div()
+                        .relative()
+                        .child(ui::cover_in(
+                            t,
+                            row.thumb_path.as_ref(),
+                            30.,
+                            true,
+                            &self.covers,
+                        ))
+                        .when(row.thumb_path.is_none(), |d| {
+                            d.child(ui::blank_cover_words(t, 30., &row.title, ""))
+                        }),
+                }
+                .children(self.tile_rings(t, row)),
+            )
             .child(
                 div()
                     .flex_1()

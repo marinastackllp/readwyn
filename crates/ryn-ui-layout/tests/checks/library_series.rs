@@ -671,3 +671,30 @@ fn the_tile_of_a_series_pulses_for_a_dropped_book_inside_it() {
         "{ring:?} round {stack:?}"
     );
 }
+
+#[test]
+fn a_dropped_book_pulses_in_the_list_too() {
+    for (book, selector) in [(1, "list-title 1"), (11, "list-title 10")] {
+        let mut cx = TestAppContext::single();
+        let fake = grouped_library(3);
+        let file = std::path::PathBuf::from("/books/Book.epub");
+        *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+            duplicates: vec![(file.clone(), BookId(book))],
+            ..AddReport::default()
+        }));
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| v.set_layout(Layout::List, cx));
+        update(&view, vcx, |v, _, cx| v.drag_files(vec![file], cx));
+        update(&view, vcx, |v, window, cx| v.drop_files(window, cx));
+        settle(vcx);
+
+        let title = bounds(vcx, selector);
+        let ring = bounds(vcx, "pulse-ring");
+        assert!(
+            ring.right() <= title.left()
+                && ring.top() < title.center().y
+                && title.center().y < ring.bottom(),
+            "{ring:?} before {title:?}"
+        );
+    }
+}
