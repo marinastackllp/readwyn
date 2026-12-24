@@ -1,5 +1,10 @@
+use std::path::PathBuf;
+
+use ryn_api::{Inline, RenderBlock, RenderChapter, RunStyle, StyledRun, TextBlock};
+use ryn_ui::reader::snapshot::{PaintMeasure, Pictures};
+
 use super::*;
-use crate::readwyn::ColumnLine;
+use crate::readwyn::{ColumnLine, FAMILY, render_chapter};
 
 fn element(tag: &str) -> Element {
     Element {
@@ -81,4 +86,70 @@ fn the_signature_names_the_classes_in_order_and_the_type() {
     e.cls = "b a".into();
     e.ty = "z3998:signature".into();
     assert_eq!(signature(&e), "p.a.b[z3998:signature]");
+}
+
+fn text_block(text: &str) -> TextBlock {
+    TextBlock {
+        scale: 1.0,
+        inlines: vec![Inline::Text(StyledRun {
+            text: text.into(),
+            style: RunStyle {
+                scale: 1.0,
+                ..RunStyle::default()
+            },
+            ..StyledRun::default()
+        })],
+        ..TextBlock::default()
+    }
+}
+
+const PAGE_HEIGHT: u32 = 4_000;
+
+fn book(name: &str, pages: Vec<Vec<Element>>) -> PathBuf {
+    let out = std::env::temp_dir().join(format!("book-styles-{name}-{}", std::process::id()));
+    fs::create_dir_all(&out).expect("a folder");
+    let measure = PaintMeasure::new(FAMILY);
+    let mut book = BookRecord {
+        chapters: Vec::new(),
+    };
+    for (index, elements) in pages.into_iter().enumerate() {
+        let chapter = RenderChapter {
+            index: index as u32,
+            blocks: vec![RenderBlock::Text(text_block("The text of the chapter."))],
+            ..RenderChapter::default()
+        };
+        let (column, record) = render_chapter(&chapter, &measure, &Pictures::default());
+        book.chapters.push(record);
+        let file = |end: &str| out.join(format!("{}.{end}", chapter_name(index)));
+        column.save(file("readwyn.png")).expect("a picture");
+        RgbaImage::new(WIDTH as u32, PAGE_HEIGHT)
+            .save(file("browser.png"))
+            .expect("a picture");
+        let page = Page {
+            height: PAGE_HEIGHT as f32,
+            elements,
+        };
+        let page = serde_json::to_string(&page).expect("a record");
+        fs::write(file("browser.json"), page).expect("a file");
+    }
+    let book = serde_json::to_string(&book).expect("a record");
+    fs::write(out.join("chapters.json"), book).expect("a file");
+    out
+}
+
+#[test]
+fn a_book_with_a_chapter_without_browser_output_is_an_error_and_keeps_its_review() {
+    let out = book("missing", vec![Vec::new(), Vec::new(), Vec::new()]);
+    let review = out.join("review/index.md");
+    fs::create_dir_all(out.join("review")).expect("a folder");
+    fs::write(&review, "an earlier review").expect("a file");
+    fs::remove_file(out.join("001.browser.json")).expect("a file");
+    fs::remove_file(out.join("002.browser.png")).expect("a file");
+    let result = compare_book(&out);
+    let kept = fs::read_to_string(&review);
+    fs::remove_dir_all(&out).ok();
+    let error = result.expect_err("two chapters have no output of the browser");
+    assert!(error.contains("001, 002"), "{error}");
+    assert!(!error.contains("000"), "{error}");
+    assert_eq!(kept.expect("the review"), "an earlier review");
 }

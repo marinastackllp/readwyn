@@ -215,6 +215,22 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
         &fs::read_to_string(out.join("chapters.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    let missing: Vec<String> = book
+        .chapters
+        .iter()
+        .map(|chapter| chapter_name(chapter.index))
+        .filter(|name| {
+            ["json", "png"]
+                .iter()
+                .any(|kind| !out.join(format!("{name}.browser.{kind}")).is_file())
+        })
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "no output of `browser` for the chapters {}",
+            missing.join(", ")
+        ));
+    }
     let review = out.join("review");
     let _ = fs::remove_dir_all(&review);
     fs::create_dir_all(&review).map_err(|e| e.to_string())?;
@@ -225,9 +241,8 @@ pub fn compare_book(out: &Path) -> Result<usize, String> {
             break;
         }
         let name = chapter_name(chapter.index);
-        let Ok(text) = fs::read_to_string(out.join(format!("{name}.browser.json"))) else {
-            continue;
-        };
+        let text = fs::read_to_string(out.join(format!("{name}.browser.json")))
+            .map_err(|e| e.to_string())?;
         let page: Page = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         let column = Column::new(chapter);
         let by_index: HashMap<usize, &Element> = page.elements.iter().map(|e| (e.i, e)).collect();
