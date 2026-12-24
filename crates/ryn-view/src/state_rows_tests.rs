@@ -220,6 +220,22 @@ fn a_book_tile_of_the_last_add_is_new() {
 }
 
 #[test]
+fn a_switch_of_the_library_ends_the_added_view() {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("home".into()));
+    state.library.query.sort = SortKey::Title;
+    state.library.query.descending = false;
+    state.show_added(vec![BookId(7)], "Added 1 book to Home library.".into());
+    state.select_library(LibraryId("home".into()));
+    assert!(state.row_is_new(&row(7)));
+    let _ = state.choose_library(LibraryId("work".into()));
+    assert_eq!(state.just_added(), None);
+    assert!(!state.row_is_new(&row(7)), "another book with the same ID");
+    assert_eq!(state.library.query.sort, SortKey::Title);
+    assert!(!state.library.query.descending);
+}
+
+#[test]
 fn a_series_tile_is_new_if_one_of_its_books_came_with_the_last_add() {
     let mut state = ViewState::default();
     state.show_added(vec![BookId(8)], "Added 1 book to Home library.".into());
