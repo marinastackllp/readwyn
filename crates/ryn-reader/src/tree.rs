@@ -699,8 +699,10 @@ impl<'a> Builder<'a> {
         self.ancestry.keep_siblings(self.sheet.siblings());
         self.ancestry.keep_types(self.sheet.types());
         let sheet = &self.sheet;
+        // A style sheet can come after the start of these two.
+        let all_attributes = matches!(name, "html" | "body");
         self.ancestry
-            .open_with(name, attrs, |n| sheet.tests_attribute(n));
+            .open_with(name, attrs, |n| all_attributes || sheet.tests_attribute(n));
         let Styles {
             element,
             before,

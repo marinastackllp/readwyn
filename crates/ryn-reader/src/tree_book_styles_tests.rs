@@ -2447,3 +2447,42 @@ fn the_text_of_a_before_of_an_hr_keeps_the_place_and_the_margins_of_the_hr() {
     assert_eq!((blocks[1].space_before, blocks[1].space_after), (2.0, 3.0));
     assert_eq!(blocks[2].space_before, 0.0);
 }
+
+#[test]
+fn a_rule_that_tests_an_attribute_of_html_or_body_styles_the_text() {
+    for (html, css) in [
+        ("lang=\"en\"", "html[lang=\"en\"] .de { display: none }"),
+        ("lang=\"en\"", ":root[lang|=\"en\"] .de { display: none }"),
+        ("LANG=\"en\"", "[lang] > body > .de { display: none }"),
+    ] {
+        let sheet = |_: &str| Some(css.to_owned());
+        let resolver = Resolver {
+            style_sheet: &sheet,
+            link: &no_link,
+            footnote: &no_footnote,
+            image: &image,
+        };
+        let chapter = format!(
+            "<html {html}><head><link rel=\"stylesheet\" href=\"s.css\"/></head>\
+             <body><p class=\"de\">Hallo</p><p>Hello</p></body></html>"
+        );
+        let blocks = build_chapter(&chapter, &resolver).blocks;
+        let shown: Vec<String> = texts(&blocks).into_iter().map(text).collect();
+        assert_eq!(shown, ["Hello"], "{css}");
+    }
+
+    let resolver = Resolver {
+        style_sheet: &|_| None,
+        link: &no_link,
+        footnote: &no_footnote,
+        image: &image,
+    };
+    let blocks = build_chapter(
+        "<html><body lang=\"en\"><style>body[lang=\"en\"] .de { display: none }</style>\
+         <p class=\"de\">Hallo</p><p>Hello</p></body></html>",
+        &resolver,
+    )
+    .blocks;
+    let shown: Vec<String> = texts(&blocks).into_iter().map(text).collect();
+    assert_eq!(shown, ["Hello"], "a style sheet in the body");
+}
