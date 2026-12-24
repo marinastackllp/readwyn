@@ -10,6 +10,7 @@ conversion-note-document-too-complex = { $document }が複雑すぎます：上�
 conversion-note-book-too-complex = 本が複雑すぎます：{ $document }の上限を超えた部分のテキストを省きました
 conversion-note-links-left-out = { $page }ページのリンクの一部を省きました
 conversion-note-image-left-out = { $page }ページの画像を1つ変換できませんでした
+conversion-note-image-mask-left-out = { $page }ページの画像1つに、PDFでは隠れている部分が表示されます
 conversion-note-images-over-limit = { $count ->
    *[other] { $count }個の画像が上限を超えたため、変換できませんでした
 }

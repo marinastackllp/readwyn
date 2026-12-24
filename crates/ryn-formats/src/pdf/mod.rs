@@ -290,18 +290,36 @@ impl PdfDocument {
         }
     }
 
-    pub fn image_pixels(&self, page: &PdfPage, source: &ImageSource) -> u64 {
+    fn image_dict<'d>(
+        &'d self,
+        page: &'d PdfPage,
+        source: &ImageSource,
+    ) -> Option<&'d object::Dict> {
         match source {
             ImageSource::XObject(id) => match self.doc.object(*id) {
-                object::Object::Stream(stream) => self.doc.declared_pixels(&stream.dict),
-                _ => 0,
+                object::Object::Stream(stream) => Some(&stream.dict),
+                _ => None,
             },
-            ImageSource::Inline(index) => page
-                .content
-                .inline_images
-                .get(*index)
-                .map_or(0, |(dict, _)| self.doc.declared_pixels(dict)),
+            ImageSource::Inline(index) => {
+                let (dict, _) = page.content.inline_images.get(*index)?;
+                Some(dict)
+            }
         }
+    }
+
+    pub fn image_pixels(&self, page: &PdfPage, source: &ImageSource) -> u64 {
+        self.image_dict(page, source)
+            .map_or(0, |dict| self.doc.declared_pixels(dict))
+    }
+
+    pub fn image_lost_its_mask(
+        &self,
+        page: &PdfPage,
+        source: &ImageSource,
+        image: &PdfImage,
+    ) -> bool {
+        self.image_dict(page, source)
+            .is_some_and(|dict| self.doc.lost_mask(dict, image))
     }
 
     pub fn image_filter(&self, id: u32) -> Option<String> {

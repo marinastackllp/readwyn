@@ -10,6 +10,7 @@ conversion-note-document-too-complex = dokument { $document } jest zbyt złożon
 conversion-note-book-too-complex = książka jest zbyt złożona: tekst dokumentu { $document } po przekroczeniu limitu pominięto
 conversion-note-links-left-out = pominięto niektóre linki ze strony { $page }
 conversion-note-image-left-out = nie udało się przekonwertować obrazu ze strony { $page }
+conversion-note-image-mask-left-out = obraz ze strony { $page } pokazuje części, które plik PDF ukrywa
 conversion-note-images-over-limit = { $count ->
     [one] { $count } obraz przekroczył limit i nie został przekonwertowany
     [few] { $count } obrazy przekroczyły limit i nie zostały przekonwertowane
