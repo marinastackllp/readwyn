@@ -304,16 +304,32 @@ pub fn found_detail(found: &FoundCovers) -> String {
 }
 
 pub fn none_message(found: &FoundCovers) -> String {
-    let looked = found.looked();
-    let none = text!("covers-none", count = looked, shown = grouped(looked));
     let chosen = found.kept_count(&CoverKept::Chosen) as u64;
-    match chosen {
-        0 => none,
-        n => ryn_text::join_sentences([
-            none,
-            text!("covers-kept-chosen", count = n, shown = grouped(n)),
-        ]),
+    let failed = found.kept_count(&CoverKept::Failed(String::new())) as u64;
+    let answered = found.looked().saturating_sub(failed);
+    let mut parts = Vec::new();
+    if answered > 0 || failed == 0 {
+        parts.push(text!(
+            "covers-none",
+            count = answered,
+            shown = grouped(answered)
+        ));
     }
+    if chosen > 0 {
+        parts.push(text!(
+            "covers-kept-chosen",
+            count = chosen,
+            shown = grouped(chosen)
+        ));
+    }
+    if failed > 0 {
+        parts.push(text!(
+            "covers-kept-failed",
+            count = failed,
+            shown = grouped(failed)
+        ));
+    }
+    ryn_text::join_sentences(parts)
 }
 
 pub fn review_subtitle(found: &FoundCovers) -> String {
@@ -394,3 +410,7 @@ mod failed_run_tests;
 #[cfg(test)]
 #[path = "mod_replace_once_tests.rs"]
 mod replace_once_tests;
+
+#[cfg(test)]
+#[path = "mod_no_answer_tests.rs"]
+mod no_answer_tests;
