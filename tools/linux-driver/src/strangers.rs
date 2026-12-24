@@ -463,7 +463,6 @@ fn reservations(repo: &Path) -> Vec<Option<String>> {
         .collect()
 }
 
-/// An empty reservation is taken: another seat writes it now.
 pub fn holder_for(code: &str, taken: &[Option<String>]) -> Option<usize> {
     taken
         .iter()
@@ -483,17 +482,8 @@ pub fn reserve(repo: &Path, code: &str) -> Result<String> {
             return Ok(holder_name(index));
         }
         let file = reservation(repo, index);
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&file)
-        {
-            Ok(mut handle) => {
-                handle
-                    .write_all(code.as_bytes())
-                    .map_err(|e| format!("{}: {e}", file.display()))?;
-                return Ok(holder_name(index));
-            }
+        match ryn_api::fs_temp::write_new(&file, code.as_bytes()) {
+            Ok(()) => return Ok(holder_name(index)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(format!("{}: {e}", file.display())),
         }

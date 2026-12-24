@@ -690,3 +690,21 @@ fn a_linux_seat_gets_an_action_again_only_if_the_connection_never_opened() {
         assert_eq!((sent("1"), sent("2")), (true, again), "{vm}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_reservation_that_the_disk_refuses_leaves_the_holder_free() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("full-disk");
+        run_again(
+            "a_reservation_that_the_disk_refuses_leaves_the_holder_free",
+            &dir,
+            "trap '' XFSZ; ulimit -f 0",
+        );
+        assert_eq!(reservations(&dir), [None, None]);
+        assert_eq!(reserve(&dir, "r1-b").as_deref(), Ok("seat-1"));
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    assert!(reserve(&dir, "r1-a").is_err());
+}

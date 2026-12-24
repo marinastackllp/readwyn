@@ -10,6 +10,7 @@ name = "ryn-linux-box"
 path = "src/main.rs"
 
 [dependencies]
+ryn-api.workspace = true
 ryn-knobs.workspace = true
 base64.workspace = true
 hex.workspace = true
