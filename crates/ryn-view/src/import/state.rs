@@ -125,6 +125,10 @@ impl ImportForm {
 
     pub fn begin_scan(&mut self, source: Option<PathBuf>) {
         self.scanning = Some(source);
+        self.scan = None;
+        self.matches = None;
+        self.toggled.clear();
+        self.compares_asked.end_all();
         self.error = None;
     }
 

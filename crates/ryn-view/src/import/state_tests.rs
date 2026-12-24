@@ -169,6 +169,24 @@ fn a_new_scan_clears_the_last_error() {
 }
 
 #[test]
+fn no_import_starts_while_another_folder_is_scanned() {
+    let mut form = ImportForm::new(false);
+    form.begin_scan(None);
+    form.apply_scan(Ok(scan("/old", 3)), None);
+    assert!(form.can_start("Name", &[]));
+
+    form.begin_scan(Some(PathBuf::from("/new")));
+    assert_eq!(form.start_request("Name"), None);
+    assert!(!form.can_start("Name", &[]));
+
+    form.apply_scan(Ok(scan("/new", 5)), Some(Path::new("/new")));
+    assert_eq!(
+        form.start_request("Name").map(|r| r.source),
+        Some(PathBuf::from("/new"))
+    );
+}
+
+#[test]
 fn the_sheet_shows_the_folder_of_the_scan_then_of_the_running_scan() {
     let mut form = ImportForm::new(true);
     assert_eq!(form.folder(), None);
