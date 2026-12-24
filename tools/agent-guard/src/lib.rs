@@ -15,11 +15,11 @@ pub struct Call<'a> {
 pub const READER: &str = "clean-room-reader";
 
 const OTHER_SOURCES: [&str; 8] = [
-    "github.com/kovidgoyal/",
-    "raw.githubusercontent.com/kovidgoyal/",
-    "codeload.github.com/kovidgoyal/",
+    "kovidgoyal/",
     "kiwidude68/calibre_plugins",
     "gitlab.freedesktop.org/poppler",
+    "gitlab.freedesktop.org:poppler",
+    "gitlab.freedesktop.org/api/v4/projects/poppler",
     "anongit.freedesktop.org/git/poppler",
     "code.calibre-ebook.com",
     "download.calibre-ebook.com/",
@@ -69,7 +69,34 @@ pub fn verdict(call: &Call) -> Option<String> {
     }
 }
 
-const FETCHERS: [&str; 8] = ["curl", "wget", "git", "gh", "svn", "hg", "pip", "pip3"];
+const FETCHERS: [&str; 6] = ["curl", "wget", "svn", "hg", "pip", "pip3"];
+
+const GIT_FETCHERS: [&str; 9] = [
+    "archive",
+    "clone",
+    "config",
+    "fetch",
+    "ls-remote",
+    "pull",
+    "remote",
+    "submodule",
+    "subtree",
+];
+
+fn fetches(program: &str, args: &[&str]) -> bool {
+    match program {
+        "git" => git_command(args).is_some_and(|(command, _)| GIT_FETCHERS.contains(&command)),
+        "gh" => !matches!(
+            args,
+            [
+                "pr" | "issue" | "release",
+                "create" | "edit" | "comment" | "review" | "close",
+                ..
+            ]
+        ),
+        _ => FETCHERS.contains(&program),
+    }
+}
 
 fn name(program: &str) -> &str {
     program.rsplit('/').next().unwrap_or(program)
@@ -479,7 +506,7 @@ fn bash(text: &str, reader: bool, in_a_vm: bool) -> Option<String> {
             );
         }
         if !reader
-            && FETCHERS.contains(&program_name)
+            && fetches(program_name, args)
             && let Some(rule) = args.iter().find_map(|a| other_source(a))
         {
             return Some(rule);
@@ -537,6 +564,7 @@ fn pulumi(program: &str, args: &[&str]) -> Option<String> {
 }
 
 fn other_source(text: &str) -> Option<String> {
+    let text = text.to_ascii_lowercase();
     OTHER_SOURCES.iter().find(|s| text.contains(*s)).map(|s| {
         format!(
             "clean-room rule: {s} is source code of a project that Readwyn re-implements. Only \

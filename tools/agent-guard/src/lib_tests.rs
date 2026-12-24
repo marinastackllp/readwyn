@@ -185,6 +185,37 @@ fn each_command_of_a_line_runs_in_a_vm_or_on_the_host_on_its_own() {
 }
 
 #[test]
+fn each_address_of_a_re_implemented_project_is_for_the_reader_only() {
+    let commands = [
+        "gh repo clone kovidgoyal/calibre",
+        "gh api repos/kovidgoyal/calibre/contents/src",
+        "gh search code \"repo:kovidgoyal/calibre mobi\"",
+        "git clone git@github.com:kovidgoyal/calibre.git",
+        "git clone https://github.com/KovidGoyal/Calibre",
+        "git clone -b master git@github.com:kiwidude68/calibre_plugins.git",
+        "git remote add other git@gitlab.freedesktop.org:poppler/poppler.git",
+        "curl -s https://gitlab.freedesktop.org/api/v4/projects/poppler%2Fpoppler/repository/tree",
+    ];
+    assert_verdicts(&commands, &[]);
+    for command in commands {
+        let input = json!({ "command": command });
+        assert!(tool("Bash", input, Some(READER)).is_none(), "{command}");
+    }
+    let fetch = json!({ "url": "https://api.github.com/repos/kovidgoyal/calibre/contents/src" });
+    assert!(tool("WebFetch", fetch.clone(), None).is_some());
+    assert!(tool("WebFetch", fetch, Some(READER)).is_none());
+    assert_verdicts(
+        &[],
+        &[
+            "git grep -n kovidgoyal/calibre docs/",
+            "git commit -m \"The rule names github.com/kovidgoyal/calibre\"",
+            "git log --oneline --grep kovidgoyal/calibre",
+            "gh pr create --title x --body \"The rule names kovidgoyal/calibre\"",
+        ],
+    );
+}
+
+#[test]
 fn the_website_is_built_by_its_tool() {
     assert!(bash("cd site && zola build").is_some());
     assert!(bash("tools/site build").is_none());
