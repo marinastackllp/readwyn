@@ -1,7 +1,7 @@
 use super::*;
-use crate::write::{BookChange, DeviceWrite, NewWord};
+use crate::write::{BookChange, BookmarkChange, DeviceWrite, NewWord, NoteChange};
 use crate::{KoboDevice, detect};
-use ryn_api::Timestamp;
+use ryn_api::{HighlightColor, Timestamp};
 use ryn_fixtures::kobo::{KoboBook, KoboHighlight, write_device};
 use unicode_normalization::UnicodeNormalization;
 
@@ -363,4 +363,54 @@ fn a_write_to_a_damaged_database_is_refused_before_the_backup() {
         .unwrap_err();
     assert_eq!(error.to_string(), text!("kobo-damaged-write"));
     assert!(!backups.exists());
+}
+
+#[test]
+fn a_change_reaches_a_highlight_whose_other_values_are_damaged() {
+    for (damage, note, note_after) in [
+        (
+            "Text = 'The ' || CAST(X'EDA080' AS TEXT) || ' harbor'",
+            NoteChange::Set(Some("Now a note.".into())),
+            "Now a note.",
+        ),
+        (
+            "ContentID = CAST(X'FF' AS TEXT)",
+            NoteChange::Set(Some("Now a note.".into())),
+            "Now a note.",
+        ),
+        (
+            "StartContainerPath = CAST(X'FF' AS TEXT), StartOffset = 'start'",
+            NoteChange::Set(Some("Now a note.".into())),
+            "Now a note.",
+        ),
+        (
+            "Annotation = 'My ' || CAST(X'C3' AS TEXT)",
+            NoteChange::Keep,
+            "My \u{FFFD}",
+        ),
+    ] {
+        let (root, device) = device();
+        sql(&device, &format!("UPDATE Bookmark SET {damage};"));
+        let write = DeviceWrite {
+            updates: vec![BookmarkChange {
+                id: "kobo-1".into(),
+                note,
+                color: HighlightColor::Pink,
+                modified: None,
+            }],
+            ..DeviceWrite::default()
+        };
+        let report = device
+            .write_annotations(
+                &write,
+                &root.path().join("backups"),
+                Timestamp(1_790_000_100_000),
+            )
+            .unwrap_or_else(|e| panic!("{damage}: {e}"));
+        assert_eq!(report.updated, 1, "{damage}");
+        let found = device.read_annotations().unwrap();
+        assert_eq!(found.len(), 1, "{damage}");
+        assert_eq!(found[0].note.as_deref(), Some(note_after), "{damage}");
+        assert_eq!(found[0].color, Some(HighlightColor::Pink), "{damage}");
+    }
 }
