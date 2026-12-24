@@ -333,7 +333,6 @@ impl LibraryWindow {
             },
             session: WindowSession {
                 after_open: None,
-                listen_after_open: false,
                 started: ryn_api::Timestamp::now(),
                 run_entered: false,
                 run_wait: None,

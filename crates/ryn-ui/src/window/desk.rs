@@ -256,7 +256,6 @@ pub(crate) struct WindowLists {
 
 pub(crate) struct WindowSession {
     pub(crate) after_open: Option<String>,
-    pub(crate) listen_after_open: bool,
     pub(crate) started: ryn_api::Timestamp,
     pub(crate) run_entered: bool,
     pub(crate) run_wait: Option<String>,

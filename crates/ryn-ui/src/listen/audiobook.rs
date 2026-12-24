@@ -312,8 +312,7 @@ impl LibraryWindow {
                                         .label(text!("listen-audiobook-listen"))
                                         .build(t)
                                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                            this.session.listen_after_open = true;
-                                            this.open_reader_as(false, cx);
+                                            this.open_reader_to_listen(cx);
                                         })),
                                 ),
                         )

@@ -49,6 +49,62 @@ fn listen_of_the_book_menu_starts_at_the_reading_position() {
 }
 
 #[test]
+fn a_book_opened_to_read_after_a_listen_that_failed_does_not_listen() {
+    for from_the_audiobook in [false, true] {
+        let chapter = chapter(PROSE, 4, vec![]);
+        let mut fake = two_books();
+        fake.reader = Some((reader_book("Middlemarch", &chapter, 0), chapter));
+        let listens = fake.listens.clone();
+        let fails = fake.book_fails.clone();
+
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), WIDTH, HEIGHT);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        if from_the_audiobook {
+            update(&view, vcx, |v, _, cx| {
+                let target = v.state.book_target().expect("the book is on screen");
+                let ready = AudiobookState::Ready {
+                    bytes: 290_000_000,
+                    voice: "natural-heart".into(),
+                };
+                v.state.apply_audiobook(&target, ready);
+                cx.notify();
+            });
+        } else {
+            update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::More, cx));
+        }
+        *fails.lock().unwrap() = true;
+        if from_the_audiobook {
+            click_on(vcx, "audiobook-listen");
+        } else {
+            let nodes = tree(vcx);
+            let (listen, _) =
+                find_with_id(&nodes, Role::MenuItem, "Listen").expect("Listen in the menu");
+            a11y_press(vcx, listen);
+        }
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert!(v.reader.is_none(), "the book does not open");
+            assert!(v.state.notices.is_error);
+        });
+
+        *fails.lock().unwrap() = false;
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(2), cx));
+        update(&view, vcx, |v, window, cx| v.open_reader(window, cx));
+        assert_eq!(
+            read_reader(&view, vcx, |r| r.model.doc.book.book),
+            BookId(2)
+        );
+        assert!(
+            !read_reader(&view, vcx, |r| r.model.listen.open),
+            "from the audiobook: {from_the_audiobook}"
+        );
+        assert_eq!(asked(&listens), None);
+    }
+}
+
+#[test]
 fn listen_starts_at_the_top_of_the_view_after_a_click_on_the_next_chapter() {
     let chapter = chapter(PROSE, 2, vec![]);
     let mut book = reader_book("Middlemarch", &chapter, 0);

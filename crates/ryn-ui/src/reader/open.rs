@@ -17,12 +17,17 @@ impl LibraryWindow {
     }
 
     pub fn open_reader_as(&mut self, private: bool, cx: &mut Context<Self>) {
-        self.open_reader_with(private, None, cx);
+        self.open_reader_with(private, false, None, cx);
+    }
+
+    pub(crate) fn open_reader_to_listen(&mut self, cx: &mut Context<Self>) {
+        self.open_reader_with(false, true, None, cx);
     }
 
     pub(crate) fn open_reader_with(
         &mut self,
         private: bool,
+        listen: bool,
         notice: Option<String>,
         cx: &mut Context<Self>,
     ) {
@@ -62,6 +67,9 @@ impl LibraryWindow {
                                 cx,
                             )
                         });
+                        if listen {
+                            reader.update(cx, |reader, cx| reader.toggle_listen(cx));
+                        }
                         view.show_reader(reader, cx);
                     }
                     Opened::Comic(comic) => {
@@ -163,7 +171,6 @@ impl LibraryWindow {
                     view.show_waiting_undo(cx);
                 }
             }));
-        self.session.listen_after_open = false;
         self.comic = Some(comic);
         self.end_story();
         self.hold_undo_under_reader(cx);
@@ -191,9 +198,6 @@ impl LibraryWindow {
                 }
             },
         ));
-        if std::mem::take(&mut self.session.listen_after_open) {
-            reader.update(cx, |reader, cx| reader.toggle_listen(cx));
-        }
         // No `Closed` comes from the replaced reader: its subscription is gone.
         if let Some(replaced) = self.reader.replace(reader) {
             self.take_reader_undos(&replaced, cx);
