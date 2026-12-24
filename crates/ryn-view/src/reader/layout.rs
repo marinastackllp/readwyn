@@ -2175,10 +2175,9 @@ fn place_block_with(
             pager.space((text.space_before * em).max(half_line));
             blank(pager);
             if text.border.top {
-                let inset = (text.border.pad_top * em).max(em * 0.25);
-                if let Some(line) = lines.first() {
-                    pager.room(inset + line.height);
-                }
+                let line = lines.first().map_or(0.0, |line| line.height);
+                let inset = space_inside(text.border, line, config);
+                pager.room(inset + line);
                 if pager.page().is_empty() {
                     pager.y += inset;
                 }
@@ -2309,12 +2308,6 @@ fn place_block_with(
                 .map_or([0.6, 0.6], |space| space.map(|s| s.clamp(0.0, 16.0)));
             let joined = (pager.pages.len(), pager.y);
             pager.space(em * above);
-            if style.border.top {
-                let inset = (style.border.pad_top * em).max(em * 0.25);
-                if pager.page().is_empty() {
-                    pager.y += inset;
-                }
-            }
             let first = (pager.pages.len(), pager.page().lines.len());
             let edges = !style.is_default();
             let mut cells: Vec<Vec<(Vec<Line>, f32)>> = rows
@@ -2352,6 +2345,16 @@ fn place_block_with(
                         .collect()
                 })
                 .collect();
+            if style.border.top && pager.page().is_empty() {
+                let line = cells
+                    .iter()
+                    .take(1)
+                    .flatten()
+                    .filter_map(|(lines, _)| lines.first())
+                    .map(|line| line.top + line.height)
+                    .fold(0.0, f32::max);
+                pager.y += space_inside(style.border, line + 2.0 * pad, config);
+            }
             let down = |r: usize, c: usize| {
                 style
                     .row_spans
@@ -2482,6 +2485,12 @@ fn place_block_with(
             pager.after = em * below;
         }
     }
+}
+
+fn space_inside(border: BlockBorder, first_line: f32, config: &LayoutConfig) -> f32 {
+    (border.pad_top * config.font_size)
+        .max(config.font_size * 0.25)
+        .min((config.height - first_line).max(0.0))
 }
 
 /// A line at a side starts at `joined`, the end of the block before, so that the sides of the

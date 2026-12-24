@@ -1402,6 +1402,42 @@ fn a_box_that_starts_a_new_page_keeps_the_space_inside_its_line() {
 }
 
 #[test]
+fn a_box_with_more_space_than_a_page_shows_its_first_line() {
+    let border = ryn_api::BlockBorder {
+        top: true,
+        pad_top: 30.0,
+        ..Default::default()
+    };
+    let title = RenderBlock::Text(TextBlock {
+        border,
+        ..paragraph("The Title", 0)
+    });
+    let row = |start: u32| vec![cell("one", start), cell("two two two two", start + 4)];
+    let table = RenderBlock::Table {
+        rows: vec![row(0), row(20)],
+        headers: Vec::new(),
+        style: ryn_api::TableStyle {
+            border,
+            ..Default::default()
+        },
+    };
+    for block in [title, table] {
+        let layout = paginate(
+            &chapter(vec![block, RenderBlock::Text(paragraph("Author", 50))]),
+            &config(),
+            &FakeMeasure,
+        );
+        assert!(layout.pages[0].lines[0].top > 100.0, "the space of the box");
+        for line in layout.pages.iter().flat_map(|p| &p.lines) {
+            assert!(
+                line.top + line.height <= config().height + 0.5,
+                "{line:?} is below the page"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_lines_of_a_box_without_sides_are_as_wide_as_the_box() {
     let lines_of = |sides: bool| {
         let block = TextBlock {
