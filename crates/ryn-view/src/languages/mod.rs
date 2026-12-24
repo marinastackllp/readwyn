@@ -144,6 +144,7 @@ fn reason_in(language: &str, reason: String) -> String {
         "fault-network-portal",
         "fault-device-gone",
         "fault-device-read-only",
+        "fault-device-unreadable",
     ];
     if let Some((_, text)) = whole.iter().find(|(text, _)| *text == reason) {
         return (*text).to_owned();
