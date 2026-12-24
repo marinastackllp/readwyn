@@ -133,7 +133,9 @@ impl LibraryWindow {
                 self.load_services(cx);
             }
             Change::CurrentLibrary(_) => {}
-            Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
+            Change::NoteNotStored(why) | Change::HighlightNotStored(why) => {
+                self.say(why.clone(), true, cx)
+            }
             Change::Languages => {
                 self.load_languages(cx);
                 if let Some(reader) = &self.reader {

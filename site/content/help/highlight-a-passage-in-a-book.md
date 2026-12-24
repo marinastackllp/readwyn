@@ -29,6 +29,6 @@ Readwyn selects text only with a drag. If "Turn the page with a click on its lef
 ## Where your highlights show
 
 - A highlight shows in the reader in its colour, in the tab "Highlights" of the book's page, and in the Notebook.
-- The colour shows at once. If the library cannot keep the highlight, the colour goes, your selection comes back, and the line at the bottom of the reader says "The highlight was not saved." with the reason.
+- The colour shows at once. If the library cannot keep the highlight, the colour goes, your selection comes back, and the line at the bottom of the reader says "The highlight was not saved." with the reason. If you closed the book before that, the message shows in the library window.
 - In private reading ("Read privately"), the bar says "No highlights in private reading", because private reading saves nothing.
 - A book file that you opened from the desktop, and that is in no library, keeps no highlights. Its bar says "Add the book to keep highlights".
