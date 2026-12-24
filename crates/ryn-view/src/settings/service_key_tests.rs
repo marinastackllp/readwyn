@@ -37,10 +37,6 @@ impl PartialBackend for Keys {
         self.calls.lock().unwrap().push(format!("remove {service}"));
         Ok(())
     }
-
-    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
-        Ok(vec![goodreads(DeveloperKeyState::Saved, false)])
-    }
 }
 
 #[test]
@@ -93,8 +89,7 @@ fn a_refused_key_keeps_the_sheet_with_the_message_and_a_kept_key_closes_it() {
     state.open(&goodreads(DeveloperKeyState::Missing, false));
 
     let request = state.save_request("wrong", "s").unwrap();
-    let reply = save_service_key(&backend, &request).unwrap();
-    assert_eq!(state.apply_key_saved(reply), None);
+    assert!(!state.apply_key_saved(save_service_key(&backend, &request)));
     let sheet = state.sheet.clone().unwrap();
     assert!(!sheet.busy);
     assert_eq!(
@@ -103,9 +98,7 @@ fn a_refused_key_keeps_the_sheet_with_the_message_and_a_kept_key_closes_it() {
     );
 
     let request = state.save_request("right", "s").unwrap();
-    let reply = save_service_key(&backend, &request).unwrap();
-    let services = state.apply_key_saved(reply).unwrap();
-    assert_eq!(services[0].developer_key, DeveloperKeyState::Saved);
+    assert!(state.apply_key_saved(save_service_key(&backend, &request)));
     assert_eq!(state.sheet, None);
     assert_eq!(
         *backend.calls.lock().unwrap(),
@@ -124,10 +117,39 @@ fn remove_key_needs_a_saved_key_and_closes_the_sheet() {
     let service = state.remove_request().unwrap();
     assert_eq!(service, "goodreads");
     assert_eq!(state.remove_request(), None, "a removal runs");
-    let reply = remove_service_key(&backend, &service).unwrap();
-    assert!(state.apply_key_saved(reply).is_some());
+    assert!(state.apply_key_saved(remove_service_key(&backend, &service)));
     assert_eq!(state.sheet, None);
     assert_eq!(*backend.calls.lock().unwrap(), ["remove goodreads"]);
+}
+
+struct ServicesUnread;
+
+impl PartialBackend for ServicesUnread {
+    fn set_service_key(&self, _: &str, _: &ServiceKey) -> ApiResult<()> {
+        Ok(())
+    }
+
+    fn remove_service_key(&self, _: &str) -> ApiResult<()> {
+        Ok(())
+    }
+
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Err(ApiError::other("The Keychain is locked."))
+    }
+}
+
+#[test]
+fn a_changed_key_closes_the_sheet_also_if_the_services_do_not_read() {
+    let mut state = ServiceKeyState::default();
+    state.open(&goodreads(DeveloperKeyState::Saved, false));
+    let request = state.save_request("k", "s").unwrap();
+    assert!(state.apply_key_saved(save_service_key(&ServicesUnread, &request)));
+    assert_eq!(state.sheet, None);
+
+    state.open(&goodreads(DeveloperKeyState::Saved, false));
+    let request = state.remove_request().unwrap();
+    assert!(state.apply_key_saved(remove_service_key(&ServicesUnread, &request)));
+    assert_eq!(state.sheet, None);
 }
 
 #[test]

@@ -52,23 +52,24 @@ pub struct SaveServiceKey {
     pub key: ServiceKey,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeySaved {
-    Kept(Vec<ServiceInfo>),
+    Kept,
     Refused(String),
 }
 
-pub fn save_service_key(backend: &dyn Backend, request: &SaveServiceKey) -> ApiResult<KeySaved> {
-    match backend.set_service_key(&request.service, &request.key) {
-        Ok(()) => Ok(KeySaved::Kept(backend.services()?)),
-        Err(error) => Ok(KeySaved::Refused(error.message)),
-    }
+pub fn save_service_key(backend: &dyn Backend, request: &SaveServiceKey) -> KeySaved {
+    key_saved(backend.set_service_key(&request.service, &request.key))
 }
 
-pub fn remove_service_key(backend: &dyn Backend, service: &str) -> ApiResult<KeySaved> {
-    match backend.remove_service_key(service) {
-        Ok(()) => Ok(KeySaved::Kept(backend.services()?)),
-        Err(error) => Ok(KeySaved::Refused(error.message)),
+pub fn remove_service_key(backend: &dyn Backend, service: &str) -> KeySaved {
+    key_saved(backend.remove_service_key(service))
+}
+
+fn key_saved(changed: ApiResult<()>) -> KeySaved {
+    match changed {
+        Ok(()) => KeySaved::Kept,
+        Err(error) => KeySaved::Refused(error.message),
     }
 }
 
@@ -115,18 +116,18 @@ impl ServiceKeyState {
         Some(sheet.service.clone())
     }
 
-    pub fn apply_key_saved(&mut self, reply: KeySaved) -> Option<Vec<ServiceInfo>> {
+    pub fn apply_key_saved(&mut self, reply: KeySaved) -> bool {
         match reply {
-            KeySaved::Kept(services) => {
+            KeySaved::Kept => {
                 self.sheet = None;
-                Some(services)
+                true
             }
             KeySaved::Refused(message) => {
                 if let Some(sheet) = self.sheet.as_mut() {
                     sheet.busy = false;
                     sheet.error = Some(message);
                 }
-                None
+                false
             }
         }
     }
