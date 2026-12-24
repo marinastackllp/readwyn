@@ -409,6 +409,7 @@ settings-state-never-connected = Nunca conectado
 settings-state-1-week-ago = há 1 semana
 settings-state-just-now = Agora mesmo
 settings-state-no-code-is-open = Nenhum código aberto.
+settings-state-code-expired = Este código expirou. Crie um novo código.
 settings-state-waiting-other-device = Aguardando o outro dispositivo…
 settings-state-no-libraries-yet = Nenhuma biblioteca ainda
 settings-state-shelves-ratings-reviews-progress-dates = estantes, avaliações, resenhas e datas de leitura

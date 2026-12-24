@@ -408,6 +408,7 @@ settings-state-never-connected = Never connected
 settings-state-1-week-ago = 1 week ago
 settings-state-just-now = Just now
 settings-state-no-code-is-open = No code is open.
+settings-state-code-expired = This code has expired. Make a new code.
 settings-state-waiting-other-device = Waiting for the other device…
 settings-state-no-libraries-yet = No libraries yet
 settings-state-shelves-ratings-reviews-progress-dates = shelves, ratings, reviews and dates read

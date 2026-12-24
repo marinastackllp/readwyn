@@ -1650,7 +1650,7 @@ impl SettingsWindow {
                 ))
                 .into_any_element(),
         };
-        let shown = state::sheet_code(&code, &self.state.macs);
+        let shown = state::sheet_code(&code, &self.state.macs, ryn_api::Timestamp::now());
         let digits = |selector: &'static str| {
             div()
                 .debug_selector(move || selector.into())

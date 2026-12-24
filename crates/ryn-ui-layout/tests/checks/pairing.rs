@@ -310,6 +310,30 @@ fn the_sheet_after_too_many_wrong_codes_strikes_the_code_and_makes_a_new_one() {
 }
 
 #[test]
+fn the_sheet_strikes_a_code_that_expired_and_makes_a_new_one() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    server_with_request(&mut backend);
+    let (view, vcx) = settings_over(&mut cx, backend);
+    view.update(vcx, |v, cx| v.open_pairing(ryn_api::Level::Reading, cx));
+    settle(vcx);
+    bounds(vcx, "pairing-code");
+    view.update(vcx, |v, _| {
+        v.state.pairing.as_mut().unwrap().expires = ryn_api::Timestamp::now();
+    });
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    settle(vcx);
+    bounds(vcx, "pairing-code-closed");
+    bounds(vcx, "pairing-foot-closed");
+    let new_code = bounds(vcx, "pairing-new-code");
+    vcx.simulate_click(new_code.center(), Modifiers::none());
+    settle(vcx);
+    let expires = view.read_with(vcx, |v, _| v.state.pairing.as_ref().unwrap().expires);
+    assert!(expires > ryn_api::Timestamp::now());
+}
+
+#[test]
 fn the_status_card_shows_the_pairing_number_of_a_request() {
     let mut cx = TestAppContext::single();
     let mut backend = Fake::new(vec![]);

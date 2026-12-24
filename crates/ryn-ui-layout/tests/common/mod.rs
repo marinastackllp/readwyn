@@ -638,7 +638,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(ryn_api::PairingCode {
             code: "482913".into(),
             level,
-            expires: Timestamp(0),
+            expires: Timestamp(Timestamp::now().0 + 600_000),
             name: "Sid’s iMac".into(),
             addresses: vec!["192.168.1.20:7313".into()],
         })

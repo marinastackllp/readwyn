@@ -481,8 +481,15 @@ pub struct SheetCode {
     pub foot: &'static str,
 }
 
-pub fn sheet_code(code: &ryn_api::PairingCode, macs: &ryn_api::ConnectedMacs) -> SheetCode {
-    let closed = macs.code_message();
+pub fn sheet_code(
+    code: &ryn_api::PairingCode,
+    macs: &ryn_api::ConnectedMacs,
+    now: Timestamp,
+) -> SheetCode {
+    let expired = code.expires <= now;
+    let closed = macs
+        .code_message()
+        .or_else(|| expired.then(|| ryn_text::text!("settings-state-code-expired")));
     SheetCode {
         code: code.grouped(),
         closed,

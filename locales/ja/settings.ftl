@@ -407,6 +407,7 @@ settings-state-never-connected = 接続履歴なし
 settings-state-1-week-ago = 1週間前
 settings-state-just-now = たった今
 settings-state-no-code-is-open = 有効なコードはありません。
+settings-state-code-expired = このコードは有効期限が切れました。新しいコードを作成してください。
 settings-state-waiting-other-device = 相手のデバイスを待機中…
 settings-state-no-libraries-yet = ライブラリはまだありません
 settings-state-shelves-ratings-reviews-progress-dates = 本棚、評価、レビュー、読んだ日付

@@ -407,6 +407,7 @@ settings-state-never-connected = 연결한 적 없음
 settings-state-1-week-ago = 1주 전
 settings-state-just-now = 방금
 settings-state-no-code-is-open = 사용 가능한 코드가 없습니다.
+settings-state-code-expired = 이 코드는 만료되었습니다. 새 코드를 생성하십시오.
 settings-state-waiting-other-device = 상대 기기 기다리는 중…
 settings-state-no-libraries-yet = 아직 서재 없음
 settings-state-shelves-ratings-reviews-progress-dates = 책장, 평점, 리뷰 및 읽은 날짜

@@ -408,6 +408,7 @@ settings-state-never-connected = Nooit verbonden
 settings-state-1-week-ago = 1 week geleden
 settings-state-just-now = Zojuist
 settings-state-no-code-is-open = Er is geen code actief.
+settings-state-code-expired = Deze code is verlopen. Maak een nieuwe code aan.
 settings-state-waiting-other-device = Wachten op het andere apparaat…
 settings-state-no-libraries-yet = Nog geen bibliotheken
 settings-state-shelves-ratings-reviews-progress-dates = planken, beoordelingen, recensies en leesdatums

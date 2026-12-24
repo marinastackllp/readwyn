@@ -407,6 +407,7 @@ settings-state-never-connected = 从未连接
 settings-state-1-week-ago = 1 周前
 settings-state-just-now = 刚刚
 settings-state-no-code-is-open = 当前没有有效的配对码。
+settings-state-code-expired = 此配对码已过期。请生成新配对码。
 settings-state-waiting-other-device = 正在等待另一台设备…
 settings-state-no-libraries-yet = 还没有书库
 settings-state-shelves-ratings-reviews-progress-dates = 书架、评分、书评和阅读日期

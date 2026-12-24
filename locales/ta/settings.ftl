@@ -408,6 +408,7 @@ settings-state-never-connected = ஒருபோதும் இணைக்க�
 settings-state-1-week-ago = 1 வாரத்துக்கு முன்பு
 settings-state-just-now = இப்போதுதான்
 settings-state-no-code-is-open = எந்தக் குறியீடும் திறந்திருக்கவில்லை.
+settings-state-code-expired = இந்தக் குறியீடு காலாவதியாகிவிட்டது. புதிய குறியீட்டை உருவாக்கவும்.
 settings-state-waiting-other-device = மற்ற சாதனத்துக்காகக் காத்திருக்கிறது…
 settings-state-no-libraries-yet = இன்னும் நூலகங்கள் இல்லை
 settings-state-shelves-ratings-reviews-progress-dates = அலமாரிகள், மதிப்பீடுகள், மதிப்புரைகள் மற்றும் படித்த தேதிகள்
