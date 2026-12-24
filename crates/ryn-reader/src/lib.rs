@@ -345,9 +345,10 @@ impl ReaderDoc {
             None => None,
             // The window inflates the colour profile of a PNG and keeps each of its text chunks.
             Some(image::Drawable::Picture) => {
-                let size = image::dimensions(&bytes).unzip();
+                let header = ryn_formats::raster::header(&bytes);
+                let size = header.map(|h| (h.width, h.height)).unzip();
                 // A picture of a few kilobytes can take a second to scale.
-                if let Some(header) = ryn_formats::raster::header(&bytes)
+                if let Some(header) = header
                     && header.width.max(header.height) > ryn_formats::raster::MAX_WINDOW_SIDE
                 {
                     budget.set(budget.get().saturating_sub(header.pixels()));
@@ -827,6 +828,10 @@ mod binary_chapter_tests;
 #[cfg(test)]
 #[path = "lib_svg_image_tests.rs"]
 mod svg_image_tests;
+
+#[cfg(test)]
+#[path = "lib_image_size_tests.rs"]
+mod image_size_tests;
 
 #[cfg(test)]
 #[path = "lib_image_folder_tests.rs"]

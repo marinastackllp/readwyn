@@ -2,7 +2,7 @@ use super::*;
 
 use std::io::Write;
 
-fn book_with_image(dir: &Path, name: &str, media_type: &str, image: &[u8]) -> PathBuf {
+pub(super) fn book_with_image(dir: &Path, name: &str, media_type: &str, image: &[u8]) -> PathBuf {
     let path = dir.join("book.epub");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
     let options = zip::write::SimpleFileOptions::default();
