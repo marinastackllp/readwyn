@@ -2710,6 +2710,113 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
     );
 }
 
+#[test]
+fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_page() {
+    let before = "Before the pictures.";
+    let after = before.chars().count() as u32 + 1;
+    let mut plates = chapter(before, 1, vec![]);
+    for alt in ["A map", "A plan", "A view", "A chart"] {
+        plates.blocks.push(RenderBlock::Image(ImageBlock {
+            path: "plate.png".into(),
+            width: Some(400),
+            height: Some(4000),
+            alt: Some(alt.into()),
+            offset: after,
+            ..ImageBlock::default()
+        }));
+    }
+    let length = PROSE.chars().count() as u32 + 1;
+    let text = (0..20).map(|i| paragraph(PROSE, after + i * length));
+    plates.blocks.extend(text);
+    plates.length = after + 20 * length;
+    for view in [ReadingView::Pages, ReadingView::Scroll] {
+        let book = reader_book("Middlemarch", &plates, 3);
+        let mut backend = two_books();
+        backend.reader_settings.page_turn = PageTurn::None;
+        backend.reader_settings.always_one_page = true;
+        backend.reader_settings.view = view;
+        let mut cx = TestAppContext::single();
+        let (reader, vcx) = open_reader(&mut cx, backend, book, plates.clone(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        lay_out_chapter(&reader, vcx);
+        let pages: Vec<(usize, bool)> = read_reader(&reader, vcx, |r| {
+            let layout = r.layout(0).expect("the chapter is laid out");
+            let pages = layout.pages.iter().take(4);
+            pages
+                .map(|page| (page.images.len(), page.lines.is_empty()))
+                .collect()
+        });
+        assert_eq!(pages, [(1, false), (1, true), (1, true), (1, false)]);
+        for from in [0, after + 1] {
+            for picture in 0..4 {
+                update_reader(&reader, vcx, |r, _, cx| r.go_to(0, from, cx));
+                settle(vcx);
+                for _ in 0..2 {
+                    let (id, _) = pictures_of_the_document(vcx)[picture];
+                    scroll_into_view(vcx, id);
+                    let (_, at) = pictures_of_the_document(vcx)[picture];
+                    let column = vcx.debug_bounds("reader-column");
+                    let (top, bottom) = column.map_or((0.0, 800.0), |b| {
+                        (f64::from(b.top()) - 1.0, f64::from(b.bottom()) + 1.0)
+                    });
+                    assert!(
+                        at.x0 >= 0.0 && at.x1 <= 1280.0 && at.y0 >= top && at.y1 <= bottom,
+                        "{view:?}: the picture {picture} from {from} shows at {at:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn pictures_of_the_document(vcx: &mut VisualTestContext) -> Vec<(NodeId, gpui::accesskit::Rect)> {
+    fn walk(
+        nodes: &HashMap<NodeId, Node>,
+        id: NodeId,
+        by: gpui::accesskit::Vec2,
+        out: &mut Vec<(NodeId, gpui::accesskit::Rect)>,
+    ) {
+        let Some(node) = nodes.get(&id) else {
+            return;
+        };
+        let by = match node.transform() {
+            Some(t) => {
+                let [_, _, _, _, x, y] = t.as_coeffs();
+                gpui::accesskit::Vec2::new(by.x + x, by.y + y)
+            }
+            None => by,
+        };
+        if node.role() == Role::Image {
+            out.push((id, node.bounds().expect("the picture has a place") + by));
+        }
+        for child in node.children() {
+            walk(nodes, *child, by, out);
+        }
+    }
+    let nodes = tree(vcx);
+    let document = vcx
+        .update(|window, _| window.a11y_focus())
+        .expect("the page has the focus");
+    let mut out = Vec::new();
+    walk(&nodes, document, gpui::accesskit::Vec2::ZERO, &mut out);
+    out
+}
+
+fn scroll_into_view(vcx: &mut VisualTestContext, id: NodeId) {
+    vcx.update(|window, cx| {
+        window.a11y_perform(
+            gpui::accesskit::ActionRequest {
+                action: gpui::accesskit::Action::ScrollIntoView,
+                target_tree: gpui::accesskit::TreeId::ROOT,
+                target_node: id,
+                data: None,
+            },
+            cx,
+        )
+    });
+    settle(vcx);
+}
+
 fn put_caret(vcx: &mut VisualTestContext, run: NodeId, character_index: usize) {
     let document = vcx
         .update(|window, _| window.a11y_focus())

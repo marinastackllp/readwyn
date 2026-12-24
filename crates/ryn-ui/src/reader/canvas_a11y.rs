@@ -6,7 +6,9 @@ use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, 
 
 use ryn_api::RenderChapter;
 use ryn_api::math::Part as MathPart;
-use ryn_view::reader::continuous::{document_key, page_key, run_key, run_place};
+use ryn_view::reader::continuous::{
+    PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
+};
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
 use ryn_view::reader::links::{PageLink, page_links};
 use ryn_view::reader::structure::{
@@ -25,8 +27,13 @@ pub enum PageA11y {
     Chapter(ChapterText),
 }
 
-/// The chapter, the offset, and true if the screen reader put its caret there.
-pub type OnReach = Rc<dyn Fn(u32, u32, bool, &mut Window, &mut App)>;
+#[derive(Clone, Copy)]
+pub enum Reached {
+    Text { offset: u32, puts_caret: bool },
+    Picture(PicturePlace),
+}
+
+pub type OnReach = Rc<dyn Fn(u32, Reached, &mut Window, &mut App)>;
 
 #[derive(Clone)]
 pub struct ChapterText {
@@ -675,6 +682,7 @@ struct PageGift<'a> {
     origin: Point<Pixels>,
     bounds: Bounds<Pixels>,
     chapter: Option<u32>,
+    index: usize,
     blank: bool,
 }
 
@@ -829,8 +837,12 @@ impl PageGift<'_> {
                     // A screen reader that asks to scroll the image into view ("find next image" of
                     // VoiceOver) turns to its page.
                     let mut image = gpui::A11y::labeled(gpui::Role::Image, label).plain();
-                    if let (Some(chapter), Some(placed)) = (self.chapter, page.images.get(*index)) {
-                        image = image.reach(run_key(chapter, placed.offset));
+                    if let Some(chapter) = self.chapter {
+                        let picture = PicturePlace {
+                            page: self.index,
+                            number: *index,
+                        };
+                        image = image.reach(picture_key(chapter, picture));
                     }
                     window.a11y_begin(&image, image_bounds(*index).unwrap_or(self.bounds));
                     window.a11y_end();
@@ -913,6 +925,7 @@ impl PageCanvas {
             origin: bounds.origin,
             bounds,
             chapter: None,
+            index: 0,
             blank: !has_text(page),
         }
         .give(self.structure.as_ref(), window);
@@ -1084,6 +1097,10 @@ impl PageCanvas {
         let layout = text.layout.clone();
         let render = structure.map(|s| s.chapter.clone());
         window.a11y_on_reach(move |reach, window, cx| {
+            if let Some((chapter, picture)) = picture_place(reach.key) {
+                on_reach(chapter, Reached::Picture(picture), window, cx);
+                return;
+            }
             let (chapter, offset) = run_place(reach.key);
             let offset = if blank_keys.contains(&reach.key) {
                 offset
@@ -1091,7 +1108,15 @@ impl PageCanvas {
                 let render = render.as_deref();
                 reached_offset(&layout.pages, render, offset, reach.character)
             };
-            on_reach(chapter, offset, reach.caret, window, cx);
+            on_reach(
+                chapter,
+                Reached::Text {
+                    offset,
+                    puts_caret: reach.caret,
+                },
+                window,
+                cx,
+            );
         });
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
         let mut caret: Option<(u64, usize)> = None;
@@ -1131,6 +1156,7 @@ impl PageCanvas {
                             origin: point(px(0.), px(0.)),
                             bounds: local,
                             chapter: Some(text.chapter),
+                            index,
                             blank: is_blank(&text.layout.pages, index),
                         }
                         .give(structure, window);
@@ -1162,6 +1188,7 @@ impl PageCanvas {
                 origin: point(px(0.), px(0.)),
                 bounds: local,
                 chapter: Some(text.chapter),
+                index,
                 blank: is_blank(&text.layout.pages, index),
             }
             .give(structure, window);

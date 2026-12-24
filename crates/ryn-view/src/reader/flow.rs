@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Measure, Need, Page};
 use super::model::{ReaderModel, SpreadRef};
@@ -304,19 +305,45 @@ impl Column<'_> {
         let layout = self.layouts.get(&chapter)?;
         let index = layout.page_for_offset(offset);
         let page = layout.pages.get(index)?;
-        let top = top_of(page, offset);
-        if index == 0 && top <= 0.5 {
-            return Some(Place {
-                chapter,
-                page: 0,
-                y: 0.0,
-            });
-        }
-        Some(Place {
-            chapter,
-            page: index,
-            y: self.head(chapter, index) + top,
+        Some(self.place_at(chapter, index, top_of(page, offset)))
+    }
+
+    pub fn place_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<Place> {
+        let page = self.layouts.get(&chapter)?.pages.get(picture.page)?;
+        let image = page.images.get(picture.number)?;
+        Some(self.place_at(chapter, picture.page, image.rect.y))
+    }
+
+    /// A picture that is taller than the view shows from its top.
+    pub fn shows_picture(
+        &self,
+        place: Place,
+        height: f32,
+        chapter: u32,
+        picture: PicturePlace,
+    ) -> bool {
+        let rect = self
+            .layouts
+            .get(&chapter)
+            .and_then(|layout| layout.pages.get(picture.page)?.images.get(picture.number))
+            .map(|image| image.rect);
+        let strips = self.shown(place, height, 0.0);
+        let strip = strips
+            .iter()
+            .find(|strip| (strip.chapter, strip.page) == (chapter, picture.page));
+        rect.zip(strip).is_some_and(|(rect, strip)| {
+            let top = strip.text_top() + rect.y;
+            top >= -0.5 && (top <= 0.5 || top + rect.height <= height + 0.5)
         })
+    }
+
+    fn place_at(&self, chapter: u32, page: usize, top: f32) -> Place {
+        let y = if page == 0 && top <= 0.5 {
+            0.0
+        } else {
+            self.head(chapter, page) + top
+        };
+        Place { chapter, page, y }
     }
 }
 

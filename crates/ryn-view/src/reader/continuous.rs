@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::model::ReaderModel;
+use super::model::{ReaderModel, SpreadRef};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
@@ -32,6 +32,30 @@ pub fn page_key(chapter: u32, page: usize) -> u64 {
     PAGE_KEY | (u64::from(chapter & 0x7fff_ffff) << 32) | (page as u64 & 0xffff_ffff)
 }
 
+const PICTURES: usize = 1 << 8;
+
+/// The offset of a picture does not give its page: it is the offset of the text after the picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PicturePlace {
+    pub page: usize,
+    pub number: usize,
+}
+
+pub fn picture_key(chapter: u32, picture: PicturePlace) -> u64 {
+    let number = picture.number.min(PICTURES - 1);
+    page_key(chapter, picture.page * PICTURES + number)
+}
+
+pub fn picture_place(key: u64) -> Option<(u32, PicturePlace)> {
+    let (chapter, at) = run_place(key);
+    let at = at as usize;
+    let picture = PicturePlace {
+        page: at / PICTURES,
+        number: at % PICTURES,
+    };
+    (key & PAGE_KEY != 0).then_some((chapter, picture))
+}
+
 impl ReaderModel {
     pub fn chapter_end(&self, chapter: u32) -> Option<u32> {
         self.pages
@@ -57,8 +81,30 @@ impl ReaderModel {
         let Some(layout) = self.pages.layouts.get(&chapter) else {
             return Reach::Go;
         };
+        self.reach_page(chapter, layout.page_for_offset(offset))
+    }
+
+    pub fn reach_picture(&self, chapter: u32, picture: PicturePlace) -> Reach {
+        let page = picture.page;
+        let spread = self.place.spread;
+        let shows = if self.scrolls() {
+            let height = self.pages.geometry.map_or(0.0, |g| g.view_height);
+            self.column()
+                .shows_picture(self.column_place(), height, chapter, picture)
+        } else {
+            (spread.chapter, spread.page) == (chapter, self.pages.spread_start(page))
+        };
+        if shows {
+            Reach::Shown
+        } else if self.scrolls() {
+            Reach::Go
+        } else {
+            self.reach_page(chapter, page)
+        }
+    }
+
+    fn reach_page(&self, chapter: u32, page: usize) -> Reach {
         let per = self.pages.pages_per_spread().max(1);
-        let page = layout.page_for_offset(offset);
         let start = page - page % per;
         if let Some(to) = self.place.turn_target()
             && to.chapter == chapter
@@ -77,6 +123,21 @@ impl ReaderModel {
         } else {
             Reach::Go
         }
+    }
+
+    pub fn show_picture(&mut self, chapter: u32, picture: PicturePlace) {
+        if self.scrolls() {
+            let Some(place) = self.column().place_of_picture(chapter, picture) else {
+                return;
+            };
+            self.set_column_place(place);
+        } else {
+            self.place.spread = SpreadRef {
+                chapter,
+                page: self.pages.spread_start(picture.page),
+            };
+        }
+        self.place.target = None;
     }
 
     /// A turn that the screen reader asks for keeps the caret: VoiceOver ends its reading when the

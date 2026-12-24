@@ -2,13 +2,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Context, Window};
-use ryn_view::reader::continuous::Reach;
+use ryn_view::reader::continuous::{PicturePlace, Reach};
 use ryn_view::reader::flow::{COLUMN_MARGIN, Place};
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::Page;
 
 use super::ReaderView;
-use super::canvas_a11y::{ChapterText, PageA11y};
+use super::canvas_a11y::{ChapterText, PageA11y, Reached};
 
 /// The chapter, the page of the canvas that gives it, and for each page: its index, the place of
 /// its text column from that canvas, and whether it shows.
@@ -41,9 +41,14 @@ impl ReaderView {
             .get_or_insert_with(|| {
                 let view = cx.entity().downgrade();
                 Rc::new(
-                    move |chapter, offset, caret, _window: &mut Window, cx: &mut gpui::App| {
-                        view.update(cx, |view, cx| view.reach(chapter, offset, caret, cx))
-                            .ok();
+                    move |chapter, reached, _window: &mut Window, cx: &mut gpui::App| {
+                        view.update(cx, |view, cx| match reached {
+                            Reached::Text { offset, puts_caret } => {
+                                view.reach(chapter, offset, puts_caret, cx)
+                            }
+                            Reached::Picture(picture) => view.reach_picture(chapter, picture, cx),
+                        })
+                        .ok();
                     },
                 )
             })
@@ -186,15 +191,7 @@ impl ReaderView {
         if caret && end.is_none() {
             self.model.say_caret_reach(chapter, offset);
         }
-        // The words that the footer shows, not new ones: a total of the pages that came after them
-        // would be a new announcement.
-        let quiet = self
-            .model
-            .place
-            .quiet_place
-            .clone()
-            .or_else(|| self.model.place.spoken.shown().map(str::to_owned))
-            .unwrap_or_else(|| self.spoken_place());
+        let quiet = self.words_of_quiet_place();
         let shown = self.shown_ranges();
         match self.model.reach(chapter, offset, &shown) {
             Reach::Shown => {}
@@ -208,6 +205,38 @@ impl ReaderView {
         self.model.place.a11y_caret = after;
         self.model.place.quiet_place = (end.is_none() || !caret).then_some(quiet);
         cx.notify();
+    }
+
+    fn reach_picture(&mut self, chapter: u32, picture: PicturePlace, cx: &mut Context<Self>) {
+        let Some(start) = self.model.pages.page_start(chapter, picture.page) else {
+            return;
+        };
+        let after = self.model.caret_after_reach(chapter, start, false);
+        let quiet = self.words_of_quiet_place();
+        match self.model.reach_picture(chapter, picture) {
+            Reach::Shown => {}
+            Reach::Next => self.next_page(cx),
+            Reach::Previous => self.previous_page(cx),
+            Reach::Go => {
+                self.model.read_over_kept_place(chapter, start);
+                self.go_to(chapter, start, cx);
+                self.model.show_picture(chapter, picture);
+            }
+        }
+        self.model.place.a11y_caret = after;
+        self.model.place.quiet_place = Some(quiet);
+        cx.notify();
+    }
+
+    /// The words that the footer shows, not new ones: a total of the pages that came after them
+    /// would be a new announcement.
+    fn words_of_quiet_place(&self) -> String {
+        self.model
+            .place
+            .quiet_place
+            .clone()
+            .or_else(|| self.model.place.spoken.shown().map(str::to_owned))
+            .unwrap_or_else(|| self.spoken_place())
     }
 
     /// Also at a bare modifier: Ctrl stops Say All of Orca, and Where Am I (the Enter of the
