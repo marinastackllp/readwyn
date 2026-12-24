@@ -1,10 +1,17 @@
+use std::time::Duration;
+
 use futures::channel::oneshot;
-use gpui::{App, AsyncApp, Global};
+use gpui::{App, AsyncApp, Global, Task};
+
+/// Longer than two checks of the server: a request to show a page can come just after the
+/// activation.
+const ACTIVE_FOR: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub struct Presence {
     hidden: bool,
     waiters: Vec<oneshot::Sender<()>>,
+    active: Option<Task<()>>,
 }
 
 impl Global for Presence {}
@@ -34,7 +41,24 @@ impl Presence {
 }
 
 pub fn set_shown(shown: bool, cx: &mut App) {
-    cx.default_global::<Presence>().set_shown(shown);
+    let presence = cx.default_global::<Presence>();
+    presence.active = None;
+    presence.set_shown(shown);
+}
+
+/// macOS activates an app whose windows are all minimized and shows none of them: the app counts as
+/// shown for a while, so that it reads why it was activated.
+pub fn activated(cx: &mut App) {
+    let presence = cx.default_global::<Presence>();
+    if presence.is_shown() && presence.active.is_none() {
+        return;
+    }
+    presence.set_shown(true);
+    let end = cx.spawn(async move |cx| {
+        cx.background_executor().timer(ACTIVE_FOR).await;
+        let _ = cx.update(|cx| cx.default_global::<Presence>().set_shown(false));
+    });
+    cx.default_global::<Presence>().active = Some(end);
 }
 
 pub async fn shown(cx: &mut AsyncApp) {
@@ -67,9 +91,16 @@ mod mac {
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {
         static NSApplicationDidChangeOcclusionStateNotification: Id;
+        static NSApplicationDidBecomeActiveNotification: Id;
     }
 
     const VISIBLE: usize = 1 << 1;
+
+    #[derive(Clone, Copy)]
+    enum Change {
+        Occlusion,
+        Active,
+    }
 
     fn visible() -> bool {
         // SAFETY: NSApplication calls on the main thread, with the shared application.
@@ -81,26 +112,45 @@ mod mac {
     }
 
     pub fn watch(cx: &mut App) {
-        let (changes, mut states) = futures::channel::mpsc::unbounded::<()>();
-        // SAFETY: the notification center copies the block and keeps the observer for the
-        // life of the process. AppKit posts the notification on the main thread.
-        unsafe {
-            let center: Id = msg_send![class!(NSNotificationCenter), defaultCenter];
-            let block = ConcreteBlock::new(move |_note: Id| {
-                let _ = changes.unbounded_send(());
-            })
-            .copy();
-            let nil: Id = std::ptr::null_mut();
-            let _: Id = msg_send![center,
-                addObserverForName: NSApplicationDidChangeOcclusionStateNotification
-                object: nil
-                queue: nil
-                usingBlock: &*block];
+        let (changes, mut states) = futures::channel::mpsc::unbounded::<Change>();
+        // SAFETY: AppKit sets both names before `main`.
+        let names = unsafe {
+            [
+                (
+                    NSApplicationDidChangeOcclusionStateNotification,
+                    Change::Occlusion,
+                ),
+                (NSApplicationDidBecomeActiveNotification, Change::Active),
+            ]
+        };
+        for (name, change) in names {
+            let changes = changes.clone();
+            // SAFETY: the notification center copies the block and keeps the observer for the
+            // life of the process. AppKit posts the notification on the main thread.
+            unsafe {
+                let center: Id = msg_send![class!(NSNotificationCenter), defaultCenter];
+                let block = ConcreteBlock::new(move |_note: Id| {
+                    let _ = changes.unbounded_send(change);
+                })
+                .copy();
+                let nil: Id = std::ptr::null_mut();
+                let _: Id = msg_send![center,
+                    addObserverForName: name
+                    object: nil
+                    queue: nil
+                    usingBlock: &*block];
+            }
         }
         cx.spawn(async move |cx| {
-            while states.next().await.is_some() {
-                let shown = visible();
-                if cx.update(|cx| super::set_shown(shown, cx)).is_err() {
+            while let Some(change) = states.next().await {
+                let done = match change {
+                    Change::Occlusion => {
+                        let shown = visible();
+                        cx.update(|cx| super::set_shown(shown, cx))
+                    }
+                    Change::Active => cx.update(super::activated),
+                };
+                if done.is_err() {
                     break;
                 }
             }

@@ -663,6 +663,12 @@ The test window of GPUI 0.2.2 drops the callback of `PlatformWindow::on_request_
 
 The changed files: `src/app/test_context.rs` and `src/platform/test/window.rs`.
 
+## The change: the activation of a minimized window restores it on macOS
+
+`Window::activate_window` of GPUI 0.2.2 on macOS sends only `makeKeyAndOrderFront:`. It now sends `deminiaturize:` first to a minimized window, as the activation on Windows restores a minimized window.
+
+The changed file: `src/platform/mac/window.rs` (`activate`).
+
 ## The change: a test sees that the window minimizes and zooms
 
 The test window of GPUI 0.2.2 panics at `Window::minimize_window` and `Window::zoom_window`. It now counts the calls, and `VisualTestContext::minimize_count` and `VisualTestContext::zoom_count` give the counts.
