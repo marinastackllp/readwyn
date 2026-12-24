@@ -9,5 +9,9 @@ license.workspace = true
 ryn-api.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+ryn-test-rules.workspace = true
+tempfile.workspace = true
+
 [lints]
 workspace = true

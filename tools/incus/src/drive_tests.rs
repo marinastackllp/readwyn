@@ -116,3 +116,49 @@ fn a_clone_with_the_name_of_the_image_volume_is_never_deleted() {
     );
     assert!(drive(&incus).deletes_no_image().is_ok());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_removal_after_a_dropped_question_unplugs_the_disk_before_the_delete() {
+    const FOLDER: &str = "FAKE_INCUS_FOLDER";
+    if std::env::var_os(FOLDER).is_some() {
+        let incus = Incus::named("fake");
+        assert_eq!(drive(&incus).remove(), Ok(()));
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    for state in ["plugged", "clone"] {
+        std::fs::write(dir.path().join(state), "").unwrap();
+    }
+    ryn_test_rules::script::write(
+        &dir.path().join("incus"),
+        r#"#!/bin/sh
+cd "$FAKE_INCUS_FOLDER" || exit 9
+case "$1 $2 $3" in
+"config device show")
+    [ -e asked ] || { : > asked; echo 'Error: Get "https://server": EOF' >&2; exit 1; }
+    [ ! -e plugged ] || printf 'ereader:\n  type: disk\n' ;;
+"config device remove") rm plugged ;;
+"storage volume show") [ -e clone ] || { echo "Error: Storage volume not found" >&2; exit 1; } ;;
+"storage volume delete") [ ! -e plugged ] && rm clone ;;
+esac
+"#,
+    );
+    let path = std::env::var("PATH").unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "drive::tests::a_removal_after_a_dropped_question_unplugs_the_disk_before_the_delete",
+        ])
+        .env(FOLDER, dir.path())
+        .env("PATH", format!("{}:{path}", dir.path().display()))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(!dir.path().join("plugged").exists());
+    assert!(!dir.path().join("clone").exists());
+}
