@@ -162,6 +162,14 @@ fn refresh(window: HWND) {
         .refresh(icon_is_on(), &ServerIcon(icon_data(window)));
 }
 
+/// Windows keeps the icon of a process that ended until the pointer moves over it.
+pub fn end_icon() {
+    let window = WINDOW.load(Ordering::Acquire);
+    if window != 0 {
+        ICON.lock().end(&ServerIcon(icon_data(HWND(window as _))));
+    }
+}
+
 fn show_menu(window: HWND) {
     let Some(state) = STATE.get() else { return };
     let entries = super::menu_entries(&state.server.status());

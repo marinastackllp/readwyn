@@ -9,17 +9,19 @@ pub(crate) trait NotificationArea {
 
 pub(crate) struct Icon {
     shown: Cell<bool>,
+    ended: Cell<bool>,
 }
 
 impl Icon {
     pub(crate) const fn new() -> Icon {
         Icon {
             shown: Cell::new(false),
+            ended: Cell::new(false),
         }
     }
 
     pub(crate) fn refresh(&self, show: bool, area: &impl NotificationArea) {
-        match (show, self.shown.get()) {
+        match (show && !self.ended.get(), self.shown.get()) {
             (true, false) => {
                 // Windows refuses to add an icon that it still has.
                 if area.add() || area.modify() {
@@ -40,6 +42,11 @@ impl Icon {
     pub(crate) fn taskbar_created(&self, show: bool, area: &impl NotificationArea) {
         self.shown.set(false);
         self.refresh(show, area);
+    }
+
+    pub(crate) fn end(&self, area: &impl NotificationArea) {
+        self.ended.set(true);
+        self.refresh(false, area);
     }
 }
 

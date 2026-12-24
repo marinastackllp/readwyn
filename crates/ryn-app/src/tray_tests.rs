@@ -39,3 +39,14 @@ fn an_icon_that_a_new_explorer_lost_comes_back() {
     icon.taskbar_created(true, &area);
     assert!(area.icon.get());
 }
+
+#[test]
+fn the_icon_goes_away_when_the_server_stops_and_stays_away() {
+    let (icon, area) = (Icon::new(), Area::default());
+    icon.refresh(true, &area);
+    icon.end(&area);
+    assert!(!area.icon.get(), "the icon went with the server");
+    icon.refresh(true, &area);
+    icon.taskbar_created(true, &area);
+    assert!(!area.icon.get(), "a late refresh does not show it again");
+}

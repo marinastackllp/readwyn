@@ -105,6 +105,12 @@ fn turn_off() {
         return open_app(Some("readwyn://server"));
     }
     let _ = LoginItem.unregister();
+    exit_after_stop();
+}
+
+fn exit_after_stop() -> ! {
+    #[cfg(windows)]
+    platform::end_icon();
     std::process::exit(0);
 }
 
@@ -476,7 +482,7 @@ pub fn run(home: &Path) -> ! {
             server.release();
             std::thread::spawn(|| {
                 std::thread::sleep(Duration::from_millis(300));
-                std::process::exit(0);
+                exit_after_stop();
             });
         }
     });
