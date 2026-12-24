@@ -130,6 +130,14 @@ impl Seats {
         })
     }
 
+    fn app_runs(&self, seat: u32) -> Result<bool> {
+        self.answer(seat, &["running"], |out| match out.trim() {
+            "yes" => Ok(true),
+            "no" => Ok(false),
+            other => Err(format!("the seat does not say if the app runs: {other}")),
+        })
+    }
+
     fn tasks(&self) -> Result<Vec<Task>> {
         let path = self.repo.join(TASKS_FILE);
         let json =
@@ -1404,6 +1412,7 @@ fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Resu
                 .map(|fault| format!("step {}: {fault}", n + 1)),
         );
     }
+    faults.extend(faults_at_the_end(seats, seat, &mut started)?);
     let result = if faults.is_empty() {
         "PASS".to_owned()
     } else {
@@ -1414,6 +1423,22 @@ fn run_check(seats: &Seats, seat: u32, check: &checks::Check, run: &str) -> Resu
         &format!("\n## End\n\nResult: {result}\n"),
     )?;
     close(seats, seat, &started.transcript)?;
+    Ok(faults)
+}
+
+fn faults_at_the_end(seats: &Seats, seat: u32, started: &mut Started) -> Result<Vec<String>> {
+    let mut faults = Vec::new();
+    if !seats.app_runs(seat)? {
+        faults.push("the app does not run after the last step".to_owned());
+    }
+    let where_am_i = checks::Action::Seek {
+        key: "KP_Enter".to_owned(),
+        to: String::new(),
+        max: 3,
+    };
+    if send(seats, seat, started, &where_am_i)?.is_empty() {
+        faults.push("Orca does not answer after the last step".to_owned());
+    }
     Ok(faults)
 }
 

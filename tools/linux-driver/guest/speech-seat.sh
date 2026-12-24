@@ -226,7 +226,7 @@ serve)
     done
     ;;
 running)
-    pgrep -u "$user" -x readwyn >/dev/null
+    if pgrep -u "$user" -x readwyn >/dev/null; then echo yes; else echo no; fi
     ;;
 mount)
     disk=$1

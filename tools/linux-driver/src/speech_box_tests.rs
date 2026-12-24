@@ -464,3 +464,29 @@ fn a_step_hears_orca_after_a_cut_answer_and_presses_its_keys_once() {
         },
     );
 }
+
+#[test]
+fn a_check_of_only_forbidden_texts_fails_without_the_app_or_without_orca() {
+    in_a_fake_box(
+        "a_check_of_only_forbidden_texts_fails_without_the_app_or_without_orca",
+        |root, seats| {
+            seat_one(root, seats);
+            let tasks = root.join("repo").join(TASKS_FILE);
+            std::fs::create_dir_all(tasks.parent().unwrap()).unwrap();
+            std::fs::write(tasks, include_str!("../speech/tasks.json")).unwrap();
+            let json = r#"[{"id": "a", "task": "reading-01", "cause": "c", "steps": [
+              {"key": ["Menu"], "not": ["Selection:"]}
+            ]}]"#;
+            let check = checks::parse(json).unwrap().remove(0);
+            let faults = || run_check(seats, 1, &check, "run");
+            assert_eq!(faults(), Ok(Vec::new()));
+            std::fs::write(root.join("crash"), "").unwrap();
+            let crashed = faults().unwrap().join("\n");
+            assert!(crashed.contains("the app does not run"), "{crashed}");
+            std::fs::remove_file(root.join("crash")).unwrap();
+            std::fs::write(root.join("stall"), "").unwrap();
+            let stalled = faults().unwrap().join("\n");
+            assert!(stalled.contains("Orca does not answer"), "{stalled}");
+        },
+    );
+}
