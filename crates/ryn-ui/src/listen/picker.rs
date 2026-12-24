@@ -182,12 +182,12 @@ impl VoicePickerSheet {
         self.failure = None;
         match self.picker.sample.toggle(&voice) {
             Sample::Stop => self.stop_sample(cx),
-            Sample::Play(played) => background::run(
+            Sample::Play(run) => background::run(
                 &self.backend,
                 cx,
                 move |backend| listen::play_sample(backend, &voice),
                 move |sheet, result, cx| {
-                    sheet.picker.sample.ended(&played);
+                    sheet.picker.sample.ended(run);
                     if let Err(error) = result {
                         sheet.failure = Some(Notice::failure(error.message));
                     }

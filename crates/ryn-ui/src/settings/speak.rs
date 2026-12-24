@@ -237,11 +237,11 @@ impl SettingsWindow {
     fn play_sample(&mut self, voice: String, cx: &mut Context<Self>) {
         match self.state.speak_sample.toggle(&voice) {
             Sample::Stop => self.change(cx, listen::stop_sample, |_, (), _| {}),
-            Sample::Play(played) => self.change(
+            Sample::Play(run) => self.change(
                 cx,
                 move |backend| Ok(listen::play_sample(backend, &voice)),
                 move |view, result, _| {
-                    view.state.speak_sample.ended(&played);
+                    view.state.speak_sample.ended(run);
                     view.take_result(result);
                 },
             ),
