@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use ryn_api::reading_place::{lookup_ranges, paragraph_at};
+use ryn_api::reading_place::{first_word_start, lookup_ranges, paragraph_at};
 use ryn_api::server::size_label;
 use ryn_api::{
     ApiResult, Backend, BookId, DictionaryInfo, DictionaryState, Entry, LibraryId, Lookup,
@@ -524,7 +524,14 @@ impl ReaderModel {
         let range = self.marks.selection.clone()?;
         let text = self.acted_text(range.clone(), chapter)?;
         let words = text.split_whitespace().count();
-        (!text.contains('\n') && (1..=LOOK_UP_WORDS).contains(&words)).then_some(range.start)
+        if text.contains('\n') || !(1..=LOOK_UP_WORDS).contains(&words) {
+            return None;
+        }
+        self.first_word_start(range, chapter)
+    }
+
+    pub fn first_word_start(&self, range: Range<u32>, chapter: u32) -> Option<u32> {
+        first_word_start(self.pages.chapters.get(&chapter)?, range)
     }
 
     pub fn menu_target(

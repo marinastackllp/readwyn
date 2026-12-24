@@ -490,6 +490,32 @@ fn the_selection_popover_looks_up_a_selection_of_one_to_four_words() {
 }
 
 #[test]
+fn the_selection_popover_looks_up_the_first_word_after_marks_and_spaces() {
+    use crate::reader::layout::tests::paragraph;
+    use ryn_api::RenderBlock;
+    let mut model = model();
+    model.pages.chapters.insert(
+        0,
+        Arc::new(RenderChapter {
+            blocks: vec![
+                RenderBlock::Text(paragraph("he said “Hello,” twice —", 0)),
+                RenderBlock::Text(paragraph("(and left)", 25)),
+            ],
+            length: 35,
+            ..Default::default()
+        }),
+    );
+    let mut looked_up = |selection: Range<u32>| {
+        model.marks.selection = Some(selection);
+        model.selection_look_up(0)
+    };
+    assert_eq!(looked_up(8..16), Some(9), "a quote");
+    assert_eq!(looked_up(7..16), Some(9), "the space before the word");
+    assert_eq!(looked_up(24..29), Some(26), "a bracket after a paragraph");
+    assert_eq!(looked_up(23..24), None, "only a dash");
+}
+
+#[test]
 fn a_word_after_the_first_line_break_of_a_chapter_is_looked_up() {
     use ryn_api::{Inline, RenderBlock};
     let mut block = crate::reader::layout::tests::paragraph("Second verse", 0);

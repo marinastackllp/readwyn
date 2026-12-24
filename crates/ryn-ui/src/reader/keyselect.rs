@@ -86,7 +86,11 @@ impl ReaderView {
             return;
         };
         let key = self.model.marks.key_selection;
-        self.open_word_menu_at(range.start, (last.x, last.y + last.height), cx);
+        let offset = self
+            .model
+            .first_word_start(range.clone(), self.text_chapter())
+            .unwrap_or(range.start);
+        self.open_word_menu_at(offset, (last.x, last.y + last.height), cx);
         self.model.marks.key_selection = key;
     }
 }

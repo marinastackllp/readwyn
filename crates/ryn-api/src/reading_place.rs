@@ -246,13 +246,31 @@ pub fn paragraph_at(chapter: &RenderChapter, offset: u32) -> Option<(String, Vec
         }
         offsets.contains(&offset).then_some((text, offsets))
     }
-    chapter.blocks.iter().find_map(|block| match block {
-        RenderBlock::Text(text) => of_block(text, offset),
-        RenderBlock::Table { rows, .. } => rows
+    find_in_texts(chapter, |block| of_block(block, offset))
+}
+
+pub fn first_word_start(chapter: &RenderChapter, range: Range<u32>) -> Option<u32> {
+    find_in_texts(chapter, |block| {
+        block
+            .inlines
             .iter()
+            .filter_map(|inline| match inline {
+                Inline::Text(run) => Some((run.start..=u32::MAX).zip(run.text.chars())),
+                Inline::LineBreak => None,
+            })
             .flatten()
-            .flatten()
-            .find_map(|text| of_block(text, offset)),
+            .find(|(at, c)| range.contains(at) && c.is_alphanumeric())
+            .map(|(at, _)| at)
+    })
+}
+
+fn find_in_texts<T>(
+    chapter: &RenderChapter,
+    mut find: impl FnMut(&TextBlock) -> Option<T>,
+) -> Option<T> {
+    chapter.blocks.iter().find_map(|block| match block {
+        RenderBlock::Text(text) => find(text),
+        RenderBlock::Table { rows, .. } => rows.iter().flatten().flatten().find_map(&mut find),
         RenderBlock::Image(_) | RenderBlock::Rule { .. } => None,
     })
 }
