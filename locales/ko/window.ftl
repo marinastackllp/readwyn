@@ -90,7 +90,7 @@ window-toast-undo = 실행 취소
 window-toast-held-spoken = { $text } 알림에 실행 취소가 있습니다.
 window-chooser-opens = 파일 선택 윈도우를 여는 중…
 window-chooser-failed = { $system ->
-    [mac] 파일 선택 윈도우를 열지 못했습니다. { -brand-name }을 재시동한 다음 다시 시도하십시오.
+    [mac] 파일 선택 윈도우를 열지 못했습니다. { -brand-name }을 다시 시작한 다음 다시 시도하십시오.
     [windows] { -brand-name }이 파일 선택 윈도우에서 파일이나 폴더를 받지 못했습니다. 이 컴퓨터의 디스크에 있는 항목을 선택한 다음 다시 시도하십시오.
    *[other] 파일 선택 윈도우를 열지 못했습니다. xdg-desktop-portal-gtk를 설치한 다음 다시 시도하십시오.
 }
