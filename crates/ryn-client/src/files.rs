@@ -166,7 +166,6 @@ impl FileCache {
     }
 }
 
-/// A power loss can leave a file of 0 bytes in place of a download.
 fn is_kept(local: &Path) -> bool {
     fs::metadata(local).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
 }
@@ -174,6 +173,7 @@ fn is_kept(local: &Path) -> bool {
 fn write_to_disk(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;
+    // Without this sync, a power loss can leave a file of 0 bytes under the final name.
     file.sync_all()
 }
 

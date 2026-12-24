@@ -411,7 +411,7 @@ impl LibraryWindow {
         }
         self.state.apply_send_to_device(report);
         self.desk.focus_offer = self.state.offer_eject(copied);
-        self.desk.offer_waits_from = None;
+        self.desk.focus_when_offer_waited = None;
     }
 
     /// The focus moves after the frame that draws the button.
@@ -426,11 +426,11 @@ impl LibraryWindow {
         }
         let focused = window.focused(cx);
         if self.state.toast().is_some_and(|toast| toast.busy) {
-            self.desk.offer_waits_from.get_or_insert(focused);
+            self.desk.focus_when_offer_waited.get_or_insert(focused);
             return;
         }
         self.desk.focus_offer = false;
-        let waited_from = self.desk.offer_waits_from.take();
+        let waited_from = self.desk.focus_when_offer_waited.take();
         if !self.state.eject_offered() {
             return;
         }
