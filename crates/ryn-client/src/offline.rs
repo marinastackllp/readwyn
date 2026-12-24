@@ -380,6 +380,15 @@ impl Offline {
         )
     }
 
+    pub fn row(&self, library: &LibraryId, book: BookId) -> Option<BookRow> {
+        self.detail(library, book)
+            .map(|detail| detail.row)
+            .or_else(|| {
+                let rows: Vec<BookRow> = read_json(&self.library_dir(library)?.join("rows.json"))?;
+                rows.into_iter().find(|row| row.id == book)
+            })
+    }
+
     pub fn detail_with_queue(&self, library: &LibraryId, book: BookId) -> Option<BookDetail> {
         let mut detail = self.detail(library, book)?;
         detail.annotations =

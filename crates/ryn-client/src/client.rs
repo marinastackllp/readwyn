@@ -2565,7 +2565,7 @@ impl DictionaryCalls for Client {
                 self.restored()?;
                 let fetch = self.book_fetch(library, *book);
                 let voice = self.lib(|b| b.book_voice(library, *book));
-                let voice = self.or_kept(library, *book, voice, |detail| detail.voice);
+                let voice = or_kept(voice, || self.kept_voice(library, *book));
                 let file = self.narration_file(library, *book);
                 self.local
                     .listen_with(ticket, request, fetch, voice, file.as_deref())
@@ -2665,26 +2665,25 @@ impl Client {
         book: BookId,
     ) -> (Option<String>, Option<BookVoice>) {
         let (language, voice) = self.book_language_and_voice(library, book);
-        let language = self.or_kept(library, book, language, |detail| {
-            detail.row.languages.into_iter().next()
+        let language = or_kept(language, || {
+            let row = self.offline.row(library, book)?;
+            Some(row.languages.into_iter().next())
         });
-        let voice = self.or_kept(library, book, voice, |detail| detail.voice);
+        let voice = or_kept(voice, || self.kept_voice(library, book));
         (language.flatten(), voice)
     }
 
-    fn or_kept<T>(
-        &self,
-        library: &LibraryId,
-        book: BookId,
-        asked: ApiResult<T>,
-        kept: impl FnOnce(BookDetail) -> T,
-    ) -> Option<T> {
-        match asked {
-            Err(error) if error.kind == ErrorKind::Network => {
-                self.offline.detail(library, book).map(kept)
-            }
-            asked => asked.ok(),
-        }
+    fn kept_voice(&self, library: &LibraryId, book: BookId) -> Option<BookVoice> {
+        self.offline
+            .detail(library, book)
+            .map(|detail| detail.voice)
+    }
+}
+
+fn or_kept<T>(asked: ApiResult<T>, kept: impl FnOnce() -> Option<T>) -> Option<T> {
+    match asked {
+        Err(error) if error.kind == ErrorKind::Network => kept(),
+        asked => asked.ok(),
     }
 }
 
