@@ -1131,3 +1131,30 @@ fn a_book_with_a_very_large_page_count_fits_on_its_shelf_and_in_its_room() {
         }
     }
 }
+
+#[test]
+fn the_sign_of_the_last_authors_gives_their_surnames_and_not_a_title() {
+    for (count, tier) in [(3_000, Tier::Gallery), (5_000, Tier::Hall)] {
+        let mut books = common::library(count);
+        let letters: Vec<char> = ('A'..='Z').collect();
+        for (i, book) in books.iter_mut().enumerate() {
+            book.genre = Genre::ScienceFiction;
+            book.series = None;
+            book.surname = format!("{}ora", letters[i * letters.len() / count]);
+        }
+        let last = books.last_mut().unwrap();
+        last.title = "Beowulf in Space".into();
+        last.authors = vec!["Unknown".into()];
+        last.surname = String::new();
+        let lib = Library3d::new(&books, tier);
+        let signs: Vec<String> = lib
+            .places
+            .iter()
+            .filter(|p| !p.runs.is_empty())
+            .map(|p| p.sign.join(" "))
+            .collect();
+        assert!(signs.len() > 1, "{signs:?}");
+        assert!(signs[0].contains("Science fiction A–"), "{signs:?}");
+        assert!(signs.last().unwrap().ends_with("–Z"), "{signs:?}");
+    }
+}
