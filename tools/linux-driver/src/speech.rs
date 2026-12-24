@@ -568,31 +568,17 @@ fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<(
     Err(format!("{unit} in {instance} ended with {end:?}:\n{log}"))
 }
 
+const KOBO_UPLOAD: &str = "readwyn-kobo-upload";
+
 fn kobo_volume(seats: &Seats) -> Result<()> {
-    let pool = format!("{}:default", seats.incus.remote());
-    let complete = (0..3).any(|_| {
-        Command::new("incus")
-            .args([
-                "storage",
-                "volume",
-                "get",
-                &pool,
-                "readwyn-kobo",
-                "user.readwyn-complete",
-            ])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "true")
-            .unwrap_or(false)
-    });
-    if complete {
+    if seats.incus.volume_exists("readwyn-kobo") {
         return Ok(());
     }
+    let pool = format!("{}:default", seats.incus.remote());
     let vm = seats.incus.name(&seats.vm);
     for args in [
         vec!["config", "device", "remove", &vm, "kobo-upload"],
-        vec!["storage", "volume", "delete", &pool, "readwyn-kobo"],
+        vec!["storage", "volume", "delete", &pool, KOBO_UPLOAD],
     ] {
         let _ = Command::new("incus")
             .args(&args)
@@ -611,7 +597,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
         "volume",
         "create",
         &pool,
-        "readwyn-kobo",
+        KOBO_UPLOAD,
         "--type=block",
         &format!("size={}MiB", mib + 64),
     ])?;
@@ -623,7 +609,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
         "kobo-upload",
         "disk",
         "pool=default",
-        "source=readwyn-kobo",
+        &format!("source={KOBO_UPLOAD}"),
     ])?;
     let disk = device_disk(seats, "kobo-upload")?;
     detached(
@@ -637,14 +623,7 @@ fn kobo_volume(seats: &Seats) -> Result<()> {
     seats
         .incus
         .run(&["config", "device", "remove", &vm, "kobo-upload"])?;
-    seats.incus.run(&[
-        "storage",
-        "volume",
-        "set",
-        &pool,
-        "readwyn-kobo",
-        "user.readwyn-complete=true",
-    ])
+    seats.incus.name_written_volume(KOBO_UPLOAD, "readwyn-kobo")
 }
 
 pub fn disk_script(name: &str) -> String {

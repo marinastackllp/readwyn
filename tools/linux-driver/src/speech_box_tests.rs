@@ -30,6 +30,10 @@ exec*)
         echo "Error: unexpected EOF" >&2
         exit 1
     fi
+    if [[ $script == *incus_kobo--upload* ]]; then
+        echo /dev/sdz
+        exit
+    fi
     [[ $script == *speech-kindle* ]] && touch "$root/again"
     bash -c "$script"
     ;;
@@ -41,10 +45,18 @@ exec*)
 list*) echo '[{"name": "box", "status": "Running"}]' ;;
 "config device")
     if [[ $3 == add ]]; then
-        [[ ! -e $root/attached ]] && touch "$root/attached"
+        [[ ! -e $root/attached ]] && echo "$*" >"$root/attached"
     else
         rm "$root/attached"
     fi
+    ;;
+"storage volume")
+    case $3 in
+    show) [[ -e $root/volumes/$5 ]] || { echo "Error: Storage pool volume not found" >&2; exit 1; } ;;
+    create) echo blank >"$root/volumes/$5" ;;
+    delete) rm "$root/volumes/$5" ;;
+    rename) mv "$root/volumes/$5" "$root/volumes/$6" ;;
+    esac
     ;;
 esac
 "#;
@@ -65,7 +77,15 @@ fn in_a_fake_box(name: &str, test: impl FnOnce(&Path, &Seats)) {
     }
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    for folder in ["bin", "repo", "opt/robots", "var/lib/robots", "mnt", "work"] {
+    for folder in [
+        "bin",
+        "repo",
+        "opt/robots",
+        "var/lib/robots",
+        "mnt",
+        "work",
+        "volumes",
+    ] {
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
     write_tool(root, "incus", INCUS);
@@ -315,6 +335,32 @@ fn a_run_of_cargo_changes_the_tree_after_the_job_of_an_earlier_call() {
             assert!(cargo(seats, &config, &["--version".to_owned()]).is_ok());
             let sync = std::fs::read_to_string(root.join("sync"));
             assert_eq!(sync.ok().as_deref(), Some("after\n"));
+        },
+    );
+}
+
+#[test]
+fn a_kobo_volume_exists_only_after_the_whole_copy_of_its_image() {
+    in_a_fake_box(
+        "a_kobo_volume_exists_only_after_the_whole_copy_of_its_image",
+        |root, seats| {
+            write_tool(root, "stat", "#!/bin/bash\necho 1048576\n");
+            write_tool(root, "sync", "#!/bin/bash\n");
+            write_tool(root, "dd", "#!/bin/bash\nexit 1\n");
+            run_a_job(root, "speech-kobo-copy");
+            assert!(kobo_volume(seats).is_err());
+            assert!(!seats.incus.volume_exists("readwyn-kobo"));
+
+            write_tool(
+                root,
+                "dd",
+                "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\nvolume=$(<\"$root/attached\")\n\
+                 echo whole >\"$root/volumes/${volume##*source=}\"\n",
+            );
+            run_a_job(root, "speech-kobo-copy");
+            assert_eq!(kobo_volume(seats), Ok(()));
+            let volume = std::fs::read_to_string(root.join("volumes/readwyn-kobo"));
+            assert_eq!(volume.ok().as_deref(), Some("whole\n"));
         },
     );
 }

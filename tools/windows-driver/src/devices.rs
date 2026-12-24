@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::incus::{Incus, Result};
-use crate::{ps, scratch, win_vm};
+use crate::{instance_scratch, ps, scratch, win_vm};
 
 const POOL: &str = "default";
+
+const DISK_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 5_000 });
+const DRIVE_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 10_000 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Device {
@@ -64,6 +67,10 @@ pub fn mbr_sector(bytes: u64) -> [u8; 512] {
 
 pub fn clone_name(device: &Device, vm: &str) -> String {
     format!("{vm}-{}", device.name)
+}
+
+pub fn upload_name(device: &Device, vm: &str) -> String {
+    format!("{}-upload-{vm}", device.volume)
 }
 
 /// The disk goes offline first, so that Windows mounts no volume of it.
@@ -125,6 +132,8 @@ pub(crate) fn volume_exists(incus: &Incus, volume: &str) -> bool {
 }
 
 pub fn upload(incus: &Incus, device: &Device) -> Result<i32> {
+    let vm = win_vm();
+    remove_upload(incus, device, &vm)?;
     if volume_exists(incus, device.volume) {
         eprintln!("{}: the volume {} exists", device.name, device.volume);
         return Ok(0);
@@ -134,24 +143,37 @@ pub fn upload(incus: &Incus, device: &Device) -> Result<i32> {
         .map_err(|e| format!("{}: {e}", image.display()))?
         .len();
     let pool = format!("{}:{POOL}", incus.remote());
+    let volume = upload_name(device, &vm);
     let size = format!("size={}MiB", volume_mib_of(device, bytes));
     incus.run(&[
         "storage",
         "volume",
         "create",
         &pool,
-        device.volume,
+        &volume,
         "--type=block",
         &size,
     ])?;
-    let vm = win_vm();
-    let result = write_into(incus, device, &image, bytes, &vm, &pool);
-    let detached = incus.run(&["storage", "volume", "detach", &pool, device.volume, &vm]);
-    if !matches!(result, Ok(0)) {
-        incus.run(&["storage", "volume", "delete", &pool, device.volume])?;
+    let result = write_into(incus, device, &image, bytes, &vm, &pool).and_then(|code| {
+        if code == 0 {
+            incus.run(&["storage", "volume", "detach", &pool, &volume, &vm])?;
+            incus.name_written_volume(&volume, device.volume)?;
+        }
+        Ok(code)
+    });
+    let removed = remove_upload(incus, device, &vm);
+    let code = result?;
+    removed.map(|()| code)
+}
+
+fn remove_upload(incus: &Incus, device: &Device, vm: &str) -> Result<()> {
+    let volume = upload_name(device, vm);
+    if !volume_exists(incus, &volume) {
+        return Ok(());
     }
-    detached?;
-    result
+    let pool = format!("{}:{POOL}", incus.remote());
+    let _ = incus.succeeds(&["storage", "volume", "detach", &pool, &volume, vm]);
+    incus.run(&["storage", "volume", "delete", &pool, &volume])
 }
 
 fn write_into(
@@ -162,8 +184,16 @@ fn write_into(
     vm: &str,
     pool: &str,
 ) -> Result<i32> {
-    incus.run(&["storage", "volume", "attach", pool, device.volume, vm])?;
-    let gz = scratch()?.join(format!("{}.img.gz", device.name));
+    incus.run(&[
+        "storage",
+        "volume",
+        "attach",
+        pool,
+        &upload_name(device, vm),
+        vm,
+        device.volume,
+    ])?;
+    let gz = instance_scratch(vm)?.join(format!("{}.img.gz", device.name));
     eprintln!("{}: compressing {}", device.name, image.display());
     gzip(image, &gz)?;
     let guest = format!("C:/work/{}.img.gz", device.name);
@@ -171,7 +201,7 @@ fn write_into(
     incus.push(&gz, vm, &guest)?;
     let _ = std::fs::remove_file(&gz);
     // The disk shows in the VM a moment after the attach.
-    std::thread::sleep(Duration::from_secs(5));
+    std::thread::sleep(DISK_PAUSE);
     incus.ps(
         vm,
         &write_script(
@@ -228,7 +258,7 @@ pub fn attach(incus: &Incus, device: &Device, vm: &str) -> Result<i32> {
         &format!("source={clone}"),
         "io.bus=usb",
     ])?;
-    std::thread::sleep(Duration::from_secs(10));
+    std::thread::sleep(DRIVE_PAUSE);
     // The USB disk of QEMU is a fixed drive: it does not say "removable".
     incus.ps(
         vm,
@@ -247,6 +277,7 @@ pub fn detach(incus: &Incus, device: &Device, vm: &str) -> Result<i32> {
         let pool = format!("{}:{POOL}", incus.remote());
         incus.run(&["storage", "volume", "delete", &pool, &clone])?;
     }
+    remove_upload(incus, device, vm)?;
     Ok(0)
 }
 

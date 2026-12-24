@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, send, testvm, win_vm};
+use crate::{Incus, capture, devices, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -53,6 +53,7 @@ fn driver(folder: &Path, vm: &str, test: &str) -> Child {
         )
         .env("READWYN_INCUS_REMOTE", "fake")
         .env("READWYN_WIN_VM", vm)
+        .env("KOBO_IMAGE", folder.join("kobo.img"))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap()
@@ -217,4 +218,122 @@ esac"#,
         "work/readwyn/both.rs\nwork/readwyn/only-first.rs\n"
     );
     assert_eq!(copied("remove"), r"C:\work\readwyn\only-second.rs");
+}
+
+fn attach_the_kobo() {
+    let attached = devices::attach(&Incus::new().unwrap(), &devices::KOBO, &win_vm());
+    assert_eq!(attached, Ok(0));
+}
+
+fn fake_volumes(folder: &Path, push_of_the_image: &str) {
+    std::fs::write(folder.join("kobo.img"), "books").unwrap();
+    fake_incus(
+        folder,
+        &format!(
+            r#"free() {{ ! grep -qx "$1" attached-* 2>/dev/null; }}
+case "$1 $2 $3" in
+"storage volume show") [ -e "volume-$5" ] || {{ echo "Error: not found" >&2; exit 1; }} ;;
+"storage volume create") [ ! -e "volume-$5" ] && echo blank > "volume-$5" ;;
+"storage volume attach") [ ! -e "attached-$6" ] && echo "$5" > "attached-$6" ;;
+"storage volume detach") rm "attached-$6" ;;
+"storage volume delete") free "$5" && rm "volume-$5" ;;
+"storage volume rename") free "$5" && [ ! -e "volume-$6" ] && mv "volume-$5" "volume-$6" ;;
+"storage volume copy") cp "volume-${{4##*/}}" "volume-${{5##*/}}" ;;
+"config device add") : > "plugged-$vm" ;;
+"file push --quiet")
+    case "$5" in
+    *.ps1) cp "$4" "script-$vm" ;;
+    *.img.gz)
+        {push_of_the_image} ;;
+    esac ;;
+"exec fake:$vm --")
+    case "$4" in
+    powershell)
+        if grep -q PhysicalDrive "script-$vm"; then
+            echo whole > "volume-$(cat "attached-$vm")"
+        fi ;;
+    esac ;;
+esac"#
+        ),
+    );
+}
+
+fn volumes(folder: &Path) -> Vec<(String, String)> {
+    let mut volumes: Vec<(String, String)> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().unwrap();
+            let volume = name.strip_prefix("volume-")?.to_owned();
+            Some((volume, std::fs::read_to_string(entry.path()).unwrap()))
+        })
+        .collect();
+    volumes.sort();
+    volumes
+}
+
+fn whole(names: &[&str]) -> Vec<(String, String)> {
+    names
+        .iter()
+        .map(|name| ((*name).to_owned(), "whole\n".to_owned()))
+        .collect()
+}
+
+#[test]
+fn the_kobo_after_a_stopped_upload_of_its_image_is_whole() {
+    const TEST: &str = "the_kobo_after_a_stopped_upload_of_its_image_is_whole";
+    if folder_of_the_child().is_some() {
+        return attach_the_kobo();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_volumes(
+        dir.path(),
+        "if [ ! -e stopped ]; then : > stopped; kill -9 $PPID; fi",
+    );
+    let stopped = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    assert!(!stopped.status.success());
+    assert!(!dir.path().join("plugged-readwyn-win-1").exists());
+    let next = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    assert!(
+        next.status.success(),
+        "{}",
+        String::from_utf8_lossy(&next.stdout)
+    );
+    assert_eq!(
+        volumes(dir.path()),
+        whole(&["readwyn-kobo-mbr", "readwyn-win-1-kobo"])
+    );
+}
+
+#[test]
+fn the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs() {
+    const TEST: &str = "the_kobo_of_one_vm_is_whole_while_the_upload_for_the_other_vm_runs";
+    if folder_of_the_child().is_some() {
+        return attach_the_kobo();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_volumes(
+        dir.path(),
+        r#"if [ "$vm" = readwyn-win-1 ]; then : > sending-1; wait_for plugged-readwyn-win-2; fi"#,
+    );
+    let first = driver(dir.path(), VMS[0], TEST);
+    while !dir.path().join("sending-1").exists() {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for child in [driver(dir.path(), VMS[1], TEST), first] {
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    assert_eq!(
+        volumes(dir.path()),
+        whole(&[
+            "readwyn-kobo-mbr",
+            "readwyn-win-1-kobo",
+            "readwyn-win-2-kobo"
+        ])
+    );
 }
