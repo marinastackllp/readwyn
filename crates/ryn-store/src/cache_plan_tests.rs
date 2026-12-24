@@ -176,6 +176,7 @@ fn the_list_without_the_order_of_the_nulls_keeps_its_order() {
                 percent: 10.0,
                 source: None,
                 at: Timestamp(50),
+                undated: false,
             },
             Event::BookRemoved { book: BookId(5) },
         ])

@@ -49,6 +49,7 @@ fn library(d: &Dirs) -> Store {
         percent: 10.0,
         at: Timestamp(NOW - days_ago * DAY),
         source: None,
+        undated: false,
     };
     let status = |id, status| Event::StatusSet {
         book: BookId(id),

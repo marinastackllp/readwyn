@@ -1886,6 +1886,7 @@ impl CalibreLibrary {
                         percent: percent.clamp(0, 100) as f32,
                         at: progress_at,
                         source: None,
+                        undated: false,
                     },
                     None => extra(label, value),
                 }),

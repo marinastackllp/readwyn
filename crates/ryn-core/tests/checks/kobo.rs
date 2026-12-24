@@ -1803,6 +1803,45 @@ fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_
 }
 
 #[test]
+fn a_kobo_book_without_a_last_read_date_gets_no_date_from_the_sync() {
+    const EMMA: BookId = BookId(3);
+    let env = Env::new();
+    let lib = env.imported();
+    let recent = || {
+        let query = ryn_api::BookQuery {
+            sort: ryn_api::SortKey::Recent,
+            descending: true,
+            ..Default::default()
+        };
+        let rows = env.core.list_books(&lib, &query).unwrap();
+        rows.iter().map(|r| r.id).collect::<Vec<_>>()
+    };
+    let before = recent();
+    assert_ne!(before[0], EMMA);
+    let emma = KoboBook::new("Books/Emma.epub", "Emma", "Jane Austen");
+    write_device(&env.kobo(), &[emma]);
+    for (status, percent) in [(1, 40), (2, 100)] {
+        kobo_db(&env)
+            .execute(
+                "UPDATE content SET ReadStatus = ?1, ___PercentRead = ?2 WHERE ContentType = 6",
+                [status, percent],
+            )
+            .unwrap();
+        env.sync(&lib, SyncDirection::FromDevice);
+        let book = env.core.book(&lib, EMMA).unwrap();
+        assert_eq!(book.row.percent_read, Some(percent as f32));
+        assert_eq!(book.row.last_read, None);
+        assert_eq!(recent(), before);
+        let days: Vec<_> = book.reads.iter().map(|r| (r.started, r.finished)).collect();
+        assert_eq!(days, [(None, None)]);
+        for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
+            let rows = env.preview(&lib, direction).rows;
+            assert!(rows.is_empty(), "{rows:?}");
+        }
+    }
+}
+
+#[test]
 fn a_kobo_highlight_in_a_book_with_soft_hyphens_gets_its_place() {
     const TEXT: &str = "It was a won\u{ad}der\u{ad}ful\u{200b} day.";
     let env = Env::new();

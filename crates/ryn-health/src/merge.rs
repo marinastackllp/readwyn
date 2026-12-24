@@ -749,6 +749,7 @@ pub(crate) fn events(
                 .filter(|_| taken.is_none())
                 .map_or(at, |place| at.max(just_after(place))),
             source: p.state.progress_source.clone(),
+            undated: p.state.last_read.is_none(),
         });
     }
     if let Some(percent) = replaced
@@ -760,6 +761,7 @@ pub(crate) fn events(
             percent,
             at: just_after(place),
             source: kept.state.progress_source.clone(),
+            undated: kept.state.last_read.is_none(),
         });
     }
     if let Some(p) = first_with(&kept, &others, |s| s.rating.is_some()) {

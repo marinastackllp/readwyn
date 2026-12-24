@@ -66,14 +66,24 @@ pub fn status_events(
     status: Option<ReadingStatus>,
     at: Timestamp,
 ) -> Vec<Event> {
-    status_events_finished(book, state, status, at, Some(at))
+    status_events_on(book, state, status, Some(at), Some(at))
 }
 
-fn status_events_finished(
+/// `at` is `None` if the e-reader gave no last-read date: the read then has no day.
+pub fn device_status_events(
+    book: BookId,
+    state: &ReadingState,
+    status: ReadingStatus,
+    at: Option<Timestamp>,
+) -> Vec<Event> {
+    status_events_on(book, state, Some(status), at, at)
+}
+
+fn status_events_on(
     book: BookId,
     state: &ReadingState,
     status: Option<ReadingStatus>,
-    at: Timestamp,
+    started: Option<Timestamp>,
     finished: Option<Timestamp>,
 ) -> Vec<Event> {
     if state.status == status {
@@ -88,7 +98,7 @@ fn status_events_finished(
                 events.push(Event::ReadSet {
                     book,
                     read,
-                    started: Some(at),
+                    started,
                     finished: None,
                     outcome: ReadOutcome::InProgress,
                     rating: None,
@@ -125,6 +135,7 @@ fn status_events_finished(
                     percent: 100.0,
                     at,
                     source: None,
+                    undated: finished.is_none() && state.last_read.is_none(),
                 });
             }
         }
@@ -151,6 +162,7 @@ pub fn app_status_events(
             percent: 0.0,
             at,
             source: None,
+            undated: false,
         });
     }
     events
@@ -311,7 +323,7 @@ pub fn status_and_rating_events(
         rating,
         ..state.clone()
     };
-    let mut events = status_events_finished(book, &rated, status, status_at, finished);
+    let mut events = status_events_on(book, &rated, status, Some(status_at), finished);
     // Without reads, no other read takes the rating: a closed read without a day is not the last
     // finished read if a merge gave a finished read a higher number.
     let after = ReadingState {
@@ -397,6 +409,7 @@ pub fn progress_events(
         percent,
         at,
         source: None,
+        undated: false,
     }])
 }
 

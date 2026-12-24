@@ -60,6 +60,7 @@ fn library() -> (Env, LibraryId) {
         percent: 34.0,
         at: Timestamp(START),
         source: None,
+        undated: false,
     });
     events.push(Event::GenresSet {
         book: BookId(1),

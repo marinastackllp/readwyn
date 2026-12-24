@@ -62,6 +62,7 @@ fn starting_opens_a_read_and_finishing_closes_it() {
                 percent: 100.0,
                 at: at(9),
                 source: None,
+                undated: false,
             },
         ]
     );
@@ -119,6 +120,7 @@ fn rereading_from_the_app_starts_at_zero() {
             percent: 0.0,
             at: at(10),
             source: None,
+            undated: false,
         })
     );
     let moved = ReadingState {

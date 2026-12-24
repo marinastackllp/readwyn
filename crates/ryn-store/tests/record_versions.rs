@@ -119,6 +119,7 @@ fn expected() -> Vec<Event> {
             percent: 42.5,
             at,
             source: None,
+            undated: false,
         },
         Event::TimeSpentRecorded {
             book,
@@ -1087,6 +1088,7 @@ fn optional_field_events() -> Vec<Event> {
             percent: 61.5,
             at: Timestamp(1_795_000_000_000),
             source: Some(DEVICE_KEY.into()),
+            undated: false,
         },
         Event::ConversionAdded {
             book: BookId(42),

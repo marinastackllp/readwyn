@@ -59,12 +59,13 @@ enum Action {
     },
     LibraryStatus {
         state: ReadState,
-        at: Timestamp,
+        at: Option<Timestamp>,
         was: Option<ReadingStatus>,
     },
     LibraryProgress {
         percent: u8,
         at: Timestamp,
+        undated: bool,
         rest_estimate: Option<u64>,
         was: (Option<f32>, Option<Timestamp>),
     },
@@ -1359,7 +1360,7 @@ impl BookPlanner<'_> {
                     let action = match direction {
                         SyncDirection::FromDevice => Action::LibraryStatus {
                             state: to,
-                            at: device_time,
+                            at: device_book.last_read,
                             was: state.status,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
@@ -1385,6 +1386,7 @@ impl BookPlanner<'_> {
                         SyncDirection::FromDevice => Action::LibraryProgress {
                             percent: to.percent,
                             at: to.last_read.or(state.last_read).unwrap_or(self.now),
+                            undated: to.last_read.or(state.last_read).is_none(),
                             rest_estimate: device_book.rest_estimate_seconds,
                             was: (state.percent_read, state.last_read),
                         },
@@ -2302,11 +2304,12 @@ fn library_events(
         Action::LibraryStatus { state, at, .. } => {
             report.values_set += 1;
             let current = &*state_of(store, states, book)?;
-            reading::status_events(book, current, Some(state.to_library()), *at)
+            reading::device_status_events(book, current, state.to_library(), *at)
         }
         Action::LibraryProgress {
             percent,
             at,
+            undated,
             rest_estimate,
             ..
         } => {
@@ -2316,6 +2319,7 @@ fn library_events(
                 percent: f32::from(*percent),
                 at: *at,
                 source: Some(device.to_owned()),
+                undated: *undated,
             }];
             if let Some(seconds) = rest_estimate {
                 events.push(Event::RestEstimateRecorded {
@@ -2427,10 +2431,17 @@ fn fold_reading(state: &mut ryn_store::ReadingState, events: &[Event]) {
                     }
                 }
             }
-            Event::ProgressRecorded { percent, at, .. } => {
+            Event::ProgressRecorded {
+                percent,
+                at,
+                undated,
+                ..
+            } => {
                 state.percent_read = Some(*percent);
                 state.progress_at = Some(*at);
-                state.last_read = Some(*at);
+                if !undated {
+                    state.last_read = Some(*at);
+                }
             }
             Event::RatingSet { rating, at, .. } => {
                 state.rating = *rating;
