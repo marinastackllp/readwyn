@@ -735,7 +735,7 @@ impl LibraryState {
     }
 
     pub fn move_search(&mut self, step: isize) -> bool {
-        self.extras.search_waits = None;
+        self.extras.return_waits_for = None;
         let count = self.search_results().len();
         if count == 0 {
             return false;
@@ -782,7 +782,7 @@ impl LibraryState {
                 return None;
             }
             if self.first_result_comes() {
-                self.extras.search_waits = self.query.filter.text.clone();
+                self.extras.return_waits_for = self.query.filter.text.clone();
                 return None;
             }
         }
@@ -920,7 +920,7 @@ impl ViewState {
             self.library.rows_start += 1;
         }
         let refresh_again = self.library.drop_gone_smart_shelves();
-        let waits = self.library.extras.search_waits.take();
+        let waits = self.library.extras.return_waits_for.take();
         self.notebook.counts = reply.notebook_counts;
         RefreshFollowUp {
             refresh_again,
@@ -935,7 +935,7 @@ impl ViewState {
 
     pub fn refresh_failed(&mut self, generation: u64) {
         if self.library.lists_asked.is_latest(generation) {
-            self.library.extras.search_waits = None;
+            self.library.extras.return_waits_for = None;
         }
     }
 

@@ -627,9 +627,11 @@ pub fn remove_words_name(headword: &str, terms: usize) -> String {
     ryn_text::text!("notebook-remove-words-name", word = headword, count = terms)
 }
 
-/// `removable`: the count of the terms, or `None` if the user cannot remove the word.
-pub fn word_group_description(sense: Option<&str>, removable: Option<usize>) -> Option<String> {
-    let keys = removable.map(|terms| {
+pub fn word_group_description(
+    sense: Option<&str>,
+    removable_terms: Option<usize>,
+) -> Option<String> {
+    let keys = removable_terms.map(|terms| {
         ryn_text::text!(
             "notebook-word-remove-keys",
             remove = remove_words_label(terms)

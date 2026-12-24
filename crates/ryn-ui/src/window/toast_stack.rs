@@ -12,14 +12,13 @@ struct HeldResults {
     same_server: bool,
 }
 
-/// The held changes that go before another call, in the same background task.
 #[derive(Default)]
-pub(crate) struct HeldFirst {
+pub(crate) struct HeldBeforeCall {
     runs: Vec<HeldRun>,
     ended: Option<oneshot::Sender<HeldResults>>,
 }
 
-impl HeldFirst {
+impl HeldBeforeCall {
     pub(crate) fn run_then<T>(
         self,
         backend: &dyn Backend,
@@ -146,7 +145,7 @@ impl LibraryWindow {
     }
 
     /// Another server does not have the books of the held changes.
-    pub(crate) fn held_before_switch(&mut self, cx: &mut Context<Self>) -> HeldFirst {
+    pub(crate) fn held_before_switch(&mut self, cx: &mut Context<Self>) -> HeldBeforeCall {
         self.held_first(|_| true, cx)
     }
 
@@ -156,7 +155,7 @@ impl LibraryWindow {
         &mut self,
         library: &LibraryId,
         cx: &mut Context<Self>,
-    ) -> HeldFirst {
+    ) -> HeldBeforeCall {
         self.held_first(|entry| entry.removes_from.as_ref() == Some(library), cx)
     }
 
@@ -164,11 +163,11 @@ impl LibraryWindow {
         &mut self,
         goes: impl Fn(&HeldEntry) -> bool,
         cx: &mut Context<Self>,
-    ) -> HeldFirst {
+    ) -> HeldBeforeCall {
         let going = self.desk.held.iter().filter(|entry| goes(entry));
         let ids: Vec<u64> = going.map(|entry| entry.id).collect();
         if ids.is_empty() {
-            return HeldFirst::default();
+            return HeldBeforeCall::default();
         }
         let (runs, dones): (Vec<_>, Vec<_>) = ids
             .into_iter()
@@ -198,7 +197,7 @@ impl LibraryWindow {
         })
         .detach();
         cx.notify();
-        HeldFirst {
+        HeldBeforeCall {
             runs,
             ended: Some(ended),
         }

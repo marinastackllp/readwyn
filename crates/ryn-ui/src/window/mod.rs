@@ -35,7 +35,7 @@ mod switcher;
 pub(crate) mod toast;
 pub(crate) use toast::Measured;
 mod toast_stack;
-pub(crate) use toast_stack::HeldFirst;
+pub(crate) use toast_stack::HeldBeforeCall;
 
 actions!(readwyn_dialog, [CloseDialog, ReadPrivately]);
 

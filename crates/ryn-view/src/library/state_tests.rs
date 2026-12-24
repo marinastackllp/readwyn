@@ -304,7 +304,7 @@ fn a_failed_list_ends_the_return_that_waits_for_it() {
     assert_eq!(state.apply_search_entry(None), None);
 
     state.refresh_failed(before.generation);
-    assert!(state.library.extras.search_waits.is_some());
+    assert!(state.library.extras.return_waits_for.is_some());
     state.refresh_failed(asked.generation);
     let next = state.refresh_request().expect("a library is open");
     let follow = state.apply_refresh(found(), next.generation);

@@ -163,7 +163,7 @@ pub(crate) fn switch_may_go_on(cx: &mut App) -> bool {
     may_go_on(LibraryWindow::switch_may_go_on, cx)
 }
 
-pub(crate) fn held_before_switch(cx: &mut App) -> window::HeldFirst {
+pub(crate) fn held_before_switch(cx: &mut App) -> window::HeldBeforeCall {
     library_window(cx)
         .and_then(|handle| {
             handle

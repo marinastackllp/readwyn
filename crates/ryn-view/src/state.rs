@@ -253,7 +253,7 @@ impl ViewState {
         self.library.set_search(text);
         self.library.extras.search_open = !text.trim().is_empty();
         self.library.extras.search_index = 0;
-        self.library.extras.search_waits = None;
+        self.library.extras.return_waits_for = None;
     }
 
     pub fn open_series(&mut self, name: &str) {

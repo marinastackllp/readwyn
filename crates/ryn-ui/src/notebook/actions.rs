@@ -47,7 +47,7 @@ impl LibraryWindow {
         self.ask_for_words(false, cx);
     }
 
-    /// Each reload of the library calls it, on every screen, so a new error gives no toast.
+    /// A reload of the library calls it on each other screen, so a new error gives no toast.
     pub(crate) fn load_failed_words_again(&mut self, cx: &mut Context<Self>) {
         if self.state.notebook.words_failed.is_some() {
             self.ask_for_words(true, cx);
