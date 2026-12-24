@@ -346,6 +346,57 @@ fn the_header_of_a_row_is_not_the_header_of_a_column() {
 }
 
 #[test]
+fn a_cell_after_a_wide_or_a_tall_cell_gives_the_column_that_the_page_shows() {
+    let wide = table(
+        &[
+            &[("Name", true), ("Score", true), ("Rank", true)],
+            &[("Ann", false), ("7", false), ("9", false), ("1", false)],
+        ],
+        ryn_api::TableStyle {
+            spans: vec![vec![1, 2, 1], vec![1, 1, 1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    );
+    assert_eq!(place_of(&wide, "7"), (1, 1, Some("Score".into())));
+    assert_eq!(place_of(&wide, "9"), (1, 2, Some("Score".into())));
+    assert_eq!(place_of(&wide, "1"), (1, 3, Some("Rank".into())));
+    assert_eq!(place_of(&wide, "Rank"), (0, 3, None));
+
+    let tall = table(
+        &[
+            &[("Day", true), ("Tide", true), ("Time", true)],
+            &[("Monday", false), ("High", false), ("06:12", false)],
+            &[("Low", false), ("12:20", false)],
+        ],
+        ryn_api::TableStyle {
+            row_spans: vec![vec![1, 1, 1], vec![2, 1, 1], vec![1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    );
+    assert_eq!(place_of(&tall, "Low"), (2, 1, Some("Tide".into())));
+    assert_eq!(place_of(&tall, "12:20"), (2, 2, Some("Time".into())));
+
+    let page = parts(&wide, 1000.0).remove(0);
+    assert_eq!(page[0], "Table { rows: 2, columns: 4 }");
+    let columns: Vec<&str> = page
+        .iter()
+        .filter_map(|part| part.strip_prefix("Cell { row: ")?.split(", ").nth(1))
+        .collect();
+    let shown = [0, 1, 3, 0, 1, 2, 3].map(|column| format!("column: {column}"));
+    assert_eq!(columns, shown);
+
+    let titled = table(
+        &[&[("Table 4", false)], &[("Ann", false), ("7", false)]],
+        ryn_api::TableStyle {
+            spans: vec![vec![100], vec![1, 1]],
+            ..ryn_api::TableStyle::default()
+        },
+    );
+    let page = parts(&titled, 1000.0).remove(0);
+    assert_eq!(page[0], "Table { rows: 2, columns: 2 }");
+}
+
+#[test]
 fn only_the_visible_lines_are_parts() {
     let chapter = chapter(vec![
         heading("Title", 0, 1),

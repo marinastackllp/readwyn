@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use ryn_api::{BlockRole, Inline, RenderBlock, RenderChapter, TextBlock};
 
-use super::layout::{Line, Page};
+use super::layout::{Line, Page, cell_columns};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellHeader {
@@ -235,14 +235,28 @@ pub fn cell_at(chapter: &RenderChapter, offset: u32) -> Option<CellPlace> {
     let (table, Some((row, column)), _) = find_block(chapter, 0, offset)? else {
         return None;
     };
-    let Some(RenderBlock::Table { rows, headers, .. }) = chapter.blocks.get(table) else {
+    let Some(RenderBlock::Table {
+        rows,
+        headers,
+        style,
+    }) = chapter.blocks.get(table)
+    else {
         return None;
     };
+    let grid = cell_columns(rows, style);
+    let column = grid[row][column].0;
     let header = header_row(rows, headers)
         .filter(|head| *head < row)
-        .filter(|head| headers[*head].get(column).copied().unwrap_or(false))
-        .and_then(|head| rows[head].get(column))
-        .map(|cell| cell_text(cell))
+        .and_then(|head| {
+            let above = grid[head]
+                .iter()
+                .position(|(first, count)| (*first..first + count).contains(&column))?;
+            headers[head]
+                .get(above)
+                .copied()
+                .unwrap_or(false)
+                .then(|| cell_text(&rows[head][above]))
+        })
         .filter(|text| !text.is_empty());
     Some(CellPlace {
         table,
@@ -278,6 +292,14 @@ fn line_language<'a>(block: &'a TextBlock, range: &Range<u32>) -> Option<&'a str
     found.flatten()
 }
 
+struct TableShape {
+    block: usize,
+    cells: Vec<Vec<(usize, usize)>>,
+    /// Without the columns in which no cell starts (`colspan="100"` of a title).
+    columns: usize,
+    head: Option<usize>,
+}
+
 fn holders(
     chapter: &RenderChapter,
     index: usize,
@@ -285,18 +307,39 @@ fn holders(
     block: &TextBlock,
     range: &Range<u32>,
     page_lang: Option<&str>,
+    shape: &mut Option<TableShape>,
 ) -> Vec<Holder> {
     let mut out = Vec::new();
     let index32 = index as u32;
-    if let (Some((row, column)), Some(RenderBlock::Table { rows, headers, .. })) =
-        (cell, chapter.blocks.get(index))
+    if let (
+        Some((row, column)),
+        Some(RenderBlock::Table {
+            rows,
+            headers,
+            style,
+        }),
+    ) = (cell, chapter.blocks.get(index))
     {
-        let head = header_row(rows, headers);
+        shape.take_if(|shape| shape.block != index);
+        let shape = shape.get_or_insert_with(|| {
+            let cells = cell_columns(rows, style);
+            TableShape {
+                block: index,
+                columns: cells
+                    .iter()
+                    .flatten()
+                    .map(|(first, _)| first + 1)
+                    .max()
+                    .unwrap_or(0),
+                cells,
+                head: header_row(rows, headers),
+            }
+        });
         out.push(Holder {
             key: (0, index32, 0, 0),
             role: PartRole::Table {
                 rows: rows.len() as u32,
-                columns: rows.iter().map(Vec::len).max().unwrap_or(0) as u32,
+                columns: shape.columns as u32,
             },
         });
         out.push(Holder {
@@ -307,8 +350,8 @@ fn holders(
             key: (2, index32, row as u32, column as u32),
             role: PartRole::Cell {
                 row: row as u32,
-                column: column as u32,
-                header: cell_header(rows, headers, head, (row, column)),
+                column: shape.cells[row][column].0 as u32,
+                header: cell_header(rows, headers, shape.head, (row, column)),
             },
         });
     }
@@ -386,6 +429,7 @@ pub fn page_parts(
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
     let mut in_word = false;
+    let mut shape = None;
     for (index, line) in page.lines.iter().enumerate() {
         while let Some((i, image)) = images.peek()
             && image.rect.y <= line.top
@@ -404,7 +448,15 @@ pub fn page_parts(
             Some(range) => match find_block(chapter, from, range.start) {
                 Some((at, cell, block)) => {
                     from = at;
-                    holders(chapter, at, cell, block, &range, page_lang.as_deref())
+                    holders(
+                        chapter,
+                        at,
+                        cell,
+                        block,
+                        &range,
+                        page_lang.as_deref(),
+                        &mut shape,
+                    )
                 }
                 None => Vec::new(),
             },
