@@ -147,8 +147,6 @@ impl FrameTimes {
                 .copy();
                 command_buffer.add_completed_handler(&handler);
             }
-            // On Linux the time runs from the submission to the completion: it also counts the
-            // waits of the queue.
             #[cfg(not(target_os = "macos"))]
             command_buffer.add_completed_handler(move |ms| {
                 sink.lock().push((index, ms));

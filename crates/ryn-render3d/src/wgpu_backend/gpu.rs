@@ -10,6 +10,7 @@ use std::{
 
 use parking_lot::Mutex;
 
+use super::frame_timer::FrameTimer;
 use crate::{Error, Image};
 
 pub(crate) const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -249,6 +250,8 @@ pub(crate) struct Gpu {
     pub name: String,
     pub msaa4: bool,
     pub astc: bool,
+    /// The nanoseconds of a timestamp. `None`: the adapter has no timestamps.
+    pub tick: Option<f32>,
     pub samplers: Samplers,
     pub scene: SceneLayouts,
     pub post: OneLayout,
@@ -337,7 +340,9 @@ impl Gpu {
 
     fn open(adapter: &wgpu::Adapter, limits: wgpu::Limits) -> Result<Gpu, Error> {
         let info = adapter.get_info();
-        let wanted = wgpu::Features::TEXTURE_COMPRESSION_ASTC;
+        let timestamps =
+            wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+        let wanted = wgpu::Features::TEXTURE_COMPRESSION_ASTC | timestamps;
         let features = adapter.features() & wanted;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("render3d"),
@@ -545,6 +550,9 @@ impl Gpu {
             name: format!("{} ({:?})", info.name, info.device_type),
             msaa4,
             astc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_ASTC),
+            tick: features
+                .contains(timestamps)
+                .then(|| queue.get_timestamp_period()),
             device,
             queue,
             modules: Mutex::default(),
@@ -1077,9 +1085,10 @@ pub struct CommandBufferRef {
     commands: Mutex<Vec<wgpu::CommandBuffer>>,
     after: Mutex<Vec<AfterSubmit>>,
     submitted: Mutex<Option<wgpu::SubmissionIndex>>,
-    done: Arc<std::sync::atomic::AtomicBool>,
+    done: Arc<AtomicBool>,
     millis: Arc<Mutex<Option<f64>>>,
     completed: Mutex<Vec<Completed>>,
+    timer: Mutex<Option<FrameTimer>>,
 }
 
 impl CommandBufferRef {
@@ -1092,6 +1101,7 @@ impl CommandBufferRef {
             done: Arc::default(),
             millis: Arc::default(),
             completed: Mutex::default(),
+            timer: Mutex::default(),
         }
     }
 
@@ -1102,6 +1112,10 @@ impl CommandBufferRef {
 
     pub(crate) fn push(&self, commands: wgpu::CommandBuffer) {
         self.commands.lock().push(commands);
+    }
+
+    pub(crate) fn time_with(&self, timer: FrameTimer) {
+        *self.timer.lock() = Some(timer);
     }
 
     pub(crate) fn after_submit(&self, f: AfterSubmit) {
@@ -1117,13 +1131,24 @@ impl CommandBufferRef {
         let index = self.gpu.queue.submit(commands);
         let (done, millis, start) = (self.done.clone(), self.millis.clone(), Instant::now());
         let completed = std::mem::take(&mut *self.completed.lock());
-        self.gpu.queue.on_submitted_work_done(move || {
-            let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let timed = move |ms| {
             *millis.lock() = Some(ms);
-            done.store(true, std::sync::atomic::Ordering::Release);
             for f in completed {
                 f(ms);
             }
+        };
+        let untimed = match self.timer.lock().take() {
+            Some(timer) => {
+                timer.read(&self.gpu, timed);
+                None
+            }
+            None => Some(timed),
+        };
+        self.gpu.queue.on_submitted_work_done(move || {
+            if let Some(timed) = untimed {
+                timed(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            done.store(true, Ordering::Release);
         });
         *submitted = Some(index);
         drop(submitted);
@@ -1147,7 +1172,7 @@ impl CommandBufferRef {
     }
 
     pub fn is_completed(&self) -> bool {
-        self.done.load(std::sync::atomic::Ordering::Acquire)
+        self.done.load(Ordering::Acquire)
     }
 }
 
@@ -1332,13 +1357,6 @@ pub fn read_pixel_buffer(buffer: &PixelBuffer) -> Result<Image, Error> {
         buffer.0.height,
         buffer.read_bgra()?,
     ))
-}
-
-pub(crate) fn time_submission(gpu: &Gpu, sink: impl FnOnce(f64) + Send + 'static) {
-    let start = Instant::now();
-    gpu.queue.on_submitted_work_done(move || {
-        sink(start.elapsed().as_secs_f64() * 1000.0);
-    });
 }
 
 #[cfg(test)]

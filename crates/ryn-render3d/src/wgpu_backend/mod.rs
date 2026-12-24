@@ -1,5 +1,6 @@
 pub(crate) mod atlas;
 pub(crate) mod baker;
+mod frame_timer;
 pub(crate) mod gpu;
 pub(crate) mod mips;
 pub(crate) mod renderer;
