@@ -93,3 +93,42 @@ fn a_converted_book_has_the_voice_of_its_converted_text() {
     env.restart();
     assert_eq!(env.core.book(&lib, BookId(1)).unwrap().voice, voice);
 }
+
+#[test]
+fn an_original_that_is_gone_does_not_stop_the_conversion_of_the_other_books() {
+    let mut env = Env::new();
+    let (lib, path, mobi) = unconverted(&mut env, false);
+    let data = env.core.libraries().unwrap()[0].data_folder.clone();
+    let second = ryn_fixtures::books::mobi(&spec("The Salt Road"), MobiCompression::PalmDoc);
+    let name = format!("{}.mobi", ryn_hash::sha256_hex(&second));
+    std::fs::write(data.join("blobs").join(&name), &second).unwrap();
+    let at = Timestamp(support::START);
+    let events = [
+        ryn_store::Event::BookAdded {
+            book: BookId(2),
+            title: "The Salt Road".into(),
+            authors: vec!["Ada Brook".into()],
+            added_at: at,
+        },
+        ryn_store::Event::FormatAdded {
+            book: BookId(2),
+            format: Format::Mobi,
+            blob: name.parse().unwrap(),
+            size: second.len() as u64,
+            original_name: Some("The Salt Road.mobi".into()),
+        },
+    ];
+    support::write_records(&data, at, &events);
+    env.restart();
+
+    let error = env.core.convert_library(&lib).unwrap_err();
+    assert_eq!(error.message, ryn_text::text!("fault-file-gone"));
+    let readable = |env: &Env, book| env.core.book(&lib, BookId(book)).unwrap().row.readable;
+    assert!(!readable(&env, 1));
+    assert!(readable(&env, 2), "the book after the lost file");
+
+    std::fs::write(&path, &mobi).unwrap();
+    let report = env.core.convert_library(&lib).unwrap();
+    assert_eq!(report.converted, [BookId(1)]);
+    assert!(readable(&env, 1));
+}

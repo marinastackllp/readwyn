@@ -1,4 +1,5 @@
 use ryn_api::conversion::{ConversionFailure, ConversionNote};
+use ryn_api::fault::Fault;
 use ryn_api::{ApiResult, BookId, ConversionReport, Format, LibraryId};
 use ryn_formats::EmbeddedMetadata;
 use ryn_store::{BlobRef, BlobStore, Event, Store};
@@ -107,9 +108,17 @@ impl dyn AddHost + '_ {
         };
         let mut report = ConversionReport::default();
         let mut not_needed = Vec::new();
-        let total = todo.len();
-        for (i, (book, blob, path)) in todo.into_iter().enumerate() {
-            let outcome = Stored::of(&blobs, convert_stored(&path)?)?;
+        let mut unread = None;
+        for (book, blob, path) in todo {
+            let outcome = match convert_stored(&path) {
+                Ok(outcome) => Stored::of(&blobs, outcome)?,
+                Err(error) if error.message == Fault::FolderGone.message() => return Err(error),
+                Err(error) => {
+                    log::warn!("a book file does not read: {}: {error}", path.display());
+                    unread.get_or_insert(error);
+                    continue;
+                }
+            };
             // The voice record goes in the append of the conversion: a stop between two appends
             // would leave a converted book with no voice.
             let text = match &outcome {
@@ -138,13 +147,20 @@ impl dyn AddHost + '_ {
                     store.append(events).map_err(store_error)?;
                 }
             }
-            if !not_needed.is_empty() && (not_needed.len() >= NOT_NEEDED_BATCH || i + 1 == total) {
+            if not_needed.len() >= NOT_NEEDED_BATCH {
                 store
                     .append(std::mem::take(&mut not_needed))
                     .map_err(store_error)?;
             }
         }
-        let version = lock_store(&store)?.version();
+        let mut store = lock_store(&store)?;
+        if !not_needed.is_empty() {
+            store.append(not_needed).map_err(store_error)?;
+        }
+        if let Some(error) = unread {
+            return Err(error);
+        }
+        let version = store.version();
         self.add_fields()
             .conversion_checked
             .lock()

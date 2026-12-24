@@ -459,11 +459,19 @@ fn the_connection_of_the_libraries_opens_pairing_by_the_connection_seen_before()
 #[test]
 fn a_conversion_loads_the_list_again_only_if_a_book_changed() {
     let mut state = ViewState::default();
-    assert!(!state.apply_convert(&ConversionReport::default()));
-    assert!(state.apply_convert(&ConversionReport {
+    assert!(!state.apply_convert(Ok(ConversionReport::default())));
+    assert!(state.apply_convert(Ok(ConversionReport {
         converted: vec![BookId(3)],
         failed: Vec::new(),
-    }));
+    })));
+}
+
+#[test]
+fn a_conversion_with_a_fault_shows_it_and_loads_the_list_with_the_other_books_again() {
+    let mut state = ViewState::default();
+    let fault = ryn_api::fault::Fault::FileGone;
+    assert!(state.apply_convert(Err(fault.error())));
+    assert_eq!(state.notices.message, Some(fault.message()));
 }
 
 #[test]
