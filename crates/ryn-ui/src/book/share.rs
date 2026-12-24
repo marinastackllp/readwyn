@@ -13,6 +13,7 @@ pub(crate) struct ShareSheet {
     card: ReviewCard,
     pictures: Vec<(ReviewShape, Arc<gpui::Image>)>,
     in_place: bool,
+    shape_focus: FocusHandle,
     _painting: Task<()>,
 }
 
@@ -104,6 +105,7 @@ impl LibraryWindow {
             card,
             pictures: Vec::new(),
             in_place,
+            shape_focus: cx.focus_handle(),
             _painting: painting,
         });
         window.focus(&self.book.alert_focus);
@@ -199,13 +201,17 @@ impl LibraryWindow {
             }));
         for (i, option) in ReviewShape::ALL.into_iter().enumerate() {
             let on = option == chosen;
-            choice = choice.child(
+            let focus = sheet.shape_focus.clone();
+            choice = choice.child(ui::roving(
                 ui::seg_option(t, ("share-shape", i), option.label(), on, i, count)
                     .px(px(18.))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.choose_review_shape(option, cx)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.choose_review_shape(option, cx);
+                        window.focus(&focus);
                     })),
-            );
+                on,
+                &sheet.shape_focus,
+            ));
         }
         let (w, h) = review_image::size(chosen);
         let scale = PICTURE / w.max(h);

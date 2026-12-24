@@ -9,6 +9,7 @@ mod book_loading;
 mod book_remove_device;
 mod book_review_unsaved;
 mod book_send_again;
+mod book_share_shape_keys;
 mod chrome;
 mod comic;
 mod cover_rings;
