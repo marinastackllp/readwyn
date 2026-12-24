@@ -549,7 +549,7 @@ fn change_line(
         .min_w_0()
         .flex()
         .flex_col();
-    let mut first = content_element(t, id, content, kind_column);
+    let mut first = content_element(t, u64::from(id), content, kind_column);
     if let Some(RowHint::After(text)) = &hint {
         first = div()
             .flex()
@@ -603,7 +603,7 @@ fn change_line(
         .child(column)
 }
 
-pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_column: f32) -> Div {
+pub(crate) fn content_element(t: &Theme, id: u64, content: RowContent, kind_column: f32) -> Div {
     let colors = &t.colors;
     let review_lines = super::kind_column::review_lines(kind_column);
     let reader = |size: f32, line: f32| {

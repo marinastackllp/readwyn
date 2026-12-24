@@ -1332,3 +1332,70 @@ fn a_second_click_on_eject_device_starts_no_second_eject() {
         "the device is still there after the first eject ended"
     );
 }
+
+#[test]
+fn a_click_ticks_a_change_of_the_book_after_a_book_with_17_changes() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open(
+        &mut cx,
+        goodreads_sync_fake(),
+        Appearance::default(),
+        1280.,
+        2000.,
+    );
+    let change = |book, after| ServiceChange {
+        book: BookId(book),
+        title: format!("Book {book}"),
+        remote_id: format!("{book}00"),
+        to_service: None,
+        from_service: Some(ServiceStateChange {
+            before: Some(ServiceBookState::default()),
+            after,
+        }),
+        remote_updated: None,
+        links: Vec::new(),
+        unpicked: Vec::new(),
+        removed: false,
+    };
+    let shelves = ServiceBookState {
+        shelves: (0..17).map(|n| format!("shelf-{n:02}")).collect(),
+        ..ServiceBookState::default()
+    };
+    let rating = ServiceBookState {
+        rating: Some(16),
+        ..ServiceBookState::default()
+    };
+    let preview = ServiceSyncPreview {
+        changes: vec![change(5, shelves), change(6, rating)],
+        left_out: Vec::new(),
+        progress: Vec::new(),
+    };
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Sync, cx);
+        let asked = v
+            .state
+            .sync
+            .open_service_review(LibraryId("home".into()), "goodreads".into());
+        v.state
+            .apply_service_preview(ryn_view::sync::ServicePreviewReply {
+                seq: asked.seq,
+                outcome: Ok((preview, Vec::new())),
+            });
+    });
+    let ticked = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let review = v.state.sync.service_review.as_ref().expect("the review");
+            review.is_change_ticked(
+                BookId(6),
+                ServiceDirection::FromService,
+                &ServiceField::Rating,
+            )
+        })
+    };
+    assert!(ticked(vcx));
+    let head = bounds(vcx, "service-group 6");
+    let row = gpui::point(head.center().x, head.bottom() + gpui::px(16.));
+    vcx.simulate_click(row, gpui::Modifiers::none());
+    settle(vcx);
+    assert!(!ticked(vcx), "the click unticks the rating of Book 6");
+}
