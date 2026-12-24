@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use crate::cut::{Cut, Joined, Mark, Parts};
 use crate::detectors::{self, Context, Outcome};
-use crate::finding::{Observation, Why};
 use crate::macos;
 use crate::say;
 use crate::store::{MAIN, Pass, Run, Store, Tally};
@@ -54,6 +54,17 @@ impl Options {
             .as_ref()
             .is_none_or(|only| only.iter().any(|o| o == detector))
     }
+
+    fn parts(&self) -> Vec<String> {
+        let mut parts = Vec::new();
+        for detector in DETECTORS.iter().filter(|d| self.runs(d)) {
+            match *detector {
+                "macos" => parts.extend(macos::parts()),
+                other => parts.push(other.to_owned()),
+            }
+        }
+        parts
+    }
 }
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -83,6 +94,11 @@ fn tree_path(repo: &Path, name: &str) -> Result<PathBuf, String> {
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?);
     Ok(common.join("repair").join(name))
+}
+
+/// A folder without git holds no run.
+pub fn cut_lines(repo: &Path) -> Vec<String> {
+    tree_path(repo, "").map_or_else(|_| Vec::new(), |folder| crate::cut::cut_lines(&folder))
 }
 
 fn tree_at(repo: &Path, name: &str, commit: &str) -> Result<PathBuf, String> {
@@ -174,8 +190,8 @@ fn run_detect(
         ));
     }
     // A run that was killed left its mark, and can have left the leases of its tree.
-    let mark = tree_path.with_extension("running");
-    let stale = std::fs::read_to_string(&mark).ok();
+    let mark_path = tree_path.with_extension("running");
+    let stale = Cut::read(&mark_path);
     let mut released = Vec::new();
     if stale.is_some() && tree_path.join(".git").exists() {
         let old = &tree_path;
@@ -231,24 +247,19 @@ fn run_detect(
         commit: &commit,
         now: stamp(at),
         sums: Mutex::new((Tally::default(), Vec::new())),
+        mark: Mark::new(
+            mark_path,
+            format!("{} on {commit}", stamp(at)),
+            options.parts(),
+        ),
+        unsaved: Mutex::default(),
     };
-    if let Some(last) = &stale {
-        let why = format!(
-            "the run of tools/repair detect that started at {} did not end: the detectors \
-             that ran then have no record",
-            last.trim()
-        );
+    if let Some(cut) = &stale {
         let mut outcome = Outcome::default();
-        outcome.found.push(Observation::not_run(
-            "detect",
-            "any",
-            "run",
-            "tools/repair detect",
-            &Why::machine(why),
-        ));
+        outcome.found.push(cut.finding());
         recorder.record(outcome);
     }
-    let _ = std::fs::write(&mark, format!("{} on {commit}\n", recorder.now));
+    recorder.mark.write();
     let watch = needs_tree.then(|| Watch::start(tree.clone(), program.to_owned()));
     for (name, detector) in [
         ("owner", detectors::owner as fn(&Context) -> Outcome),
@@ -257,27 +268,29 @@ fn run_detect(
         ("co-change", detectors::co_change),
     ] {
         if options.runs(name) {
-            recorder.record(detector(&context));
+            recorder.record_all(name, detector(&context));
         }
     }
     // Each side releases its leases at its own end: the macOS side can wait long for its VM.
     std::thread::scope(|scope| {
         let mac = options.runs("macos").then(|| {
             scope.spawn(|| {
-                recorder.record(macos::macos(&context, full));
+                macos::macos(&context, full, &recorder);
                 release_with(program, &tree, &[macos::MACOS_POOL])
             })
         });
         if options.runs("gate") {
-            recorder.record(detectors::gate(&context, full));
+            recorder.record_all("gate", detectors::gate(&context, full));
         }
         if options.runs("windows-clippy") {
-            recorder.record(detectors::windows_clippy(&context, full));
+            let outcome = detectors::windows_clippy(&context, full);
+            recorder.record_all("windows-clippy", outcome);
         }
         if options.runs("journeys-linux") {
-            recorder.record(detectors::journeys(&context, "linux", full, &|_| {
-                detectors::JOURNEYS_LIMIT
-            }));
+            let all = Joined::default();
+            let limit = |_| detectors::JOURNEYS_LIMIT;
+            detectors::journeys(&context, "linux", full, &limit, &all);
+            recorder.record_all("journeys-linux", all.outcome());
         }
         if needs_tree {
             released.extend(release_with(program, &tree, &detectors::LINUX_POOLS));
@@ -297,7 +310,11 @@ fn run_detect(
             .push(Pass::these("detect", "any", vec!["run".into()]));
         recorder.record(ended);
     }
-    let _ = std::fs::remove_file(&mark);
+    recorder.save_again();
+    let left = recorder.mark.finish();
+    if !left.is_empty() {
+        recorder.line(&format!("detect: no result of {}", left.join(", ")));
+    }
     let seconds = start.elapsed().as_secs();
     recorder.line(&format!("detect: {seconds} s in all"));
     let (tally, lines) = recorder
@@ -323,18 +340,82 @@ struct Recorder<'a> {
     commit: &'a str,
     now: String,
     sums: Mutex<(Tally, Vec<String>)>,
+    mark: Mark,
+    unsaved: Mutex<Vec<Unsaved>>,
+}
+
+struct Unsaved {
+    parts: Vec<String>,
+    run: Run,
+}
+
+/// After a signal, a command that the stop ended can look like a fault of `main`: the part stays in
+/// the mark, as a part that did not run.
+impl Parts for Recorder<'_> {
+    fn split(&self, part: &str, by: Vec<String>) {
+        self.mark.split(part, by);
+    }
+
+    fn end(&self, parts: &[String], outcome: Outcome) {
+        if ryn_land::signals::signalled() {
+            return;
+        }
+        self.save_again();
+        for line in &outcome.lines {
+            self.line(line);
+        }
+        let run = self.run_of(outcome);
+        let result = self.save(&run);
+        let mut unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+        if let Err(e) = result {
+            self.failed(&e);
+            unsaved.push(Unsaved {
+                parts: parts.to_vec(),
+                run,
+            });
+        }
+        let ended: Vec<String> = parts
+            .iter()
+            .filter(|part| !unsaved.iter().any(|u| u.parts.contains(part)))
+            .cloned()
+            .collect();
+        self.mark.ended(&ended);
+    }
 }
 
 impl Recorder<'_> {
-    fn record(&self, outcome: Outcome) {
-        let run = Run {
+    fn save_again(&self) {
+        if ryn_land::signals::signalled() {
+            return;
+        }
+        let mut unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+        unsaved.retain(|one| {
+            let saved = self.save(&one.run).is_ok();
+            if saved {
+                self.mark.ended(&one.parts);
+            }
+            !saved
+        });
+    }
+
+    fn record_all(&self, detector: &str, outcome: Outcome) {
+        if self.record(outcome) {
+            self.mark.ended(&[detector.to_owned()]);
+        }
+    }
+
+    fn run_of(&self, outcome: Outcome) -> Run {
+        Run {
             main: self.commit.to_owned(),
             now: self.now.clone(),
             found: outcome.found,
             passed: outcome.passed,
-        };
-        let result = self.store.lock().and_then(|_lock| {
-            self.store.record(&run, &|landing, main| {
+        }
+    }
+
+    fn save(&self, run: &Run) -> Result<(), String> {
+        let tally = self.store.lock().and_then(|_lock| {
+            self.store.record(run, &|landing, main| {
                 let holds =
                     || git(self.tree, &["merge-base", "--is-ancestor", landing, main]).is_ok();
                 // Another clone can land the repair during the run. Without a fetch, nothing shows
@@ -343,23 +424,35 @@ impl Recorder<'_> {
                     || (main == MAIN
                         && (git(self.tree, &["fetch", "-q", "origin", "main"]).is_err() || holds()))
             })
-        });
+        })?;
+        let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
+        sums.0.extend(tally);
+        Ok(())
+    }
+
+    fn failed(&self, why: &str) {
+        let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
+        sums.1.push(format!("the record failed: {why}"));
+    }
+
+    /// False if the store did not take the outcome.
+    fn record(&self, mut outcome: Outcome) -> bool {
         for line in &outcome.lines {
             self.line(line);
         }
-        let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
-        match result {
-            Ok(tally) => {
-                sums.0.extend(tally);
-                if let Some(head) = &outcome.land_check_head
-                    && let Err(e) = detectors::keep_land_check_head(&self.store.dir, head)
-                {
-                    sums.1
-                        .push(format!("the head of land-check was not kept: {e}"));
-                }
-            }
-            Err(e) => sums.1.push(format!("the record failed: {e}")),
+        let head = outcome.land_check_head.take();
+        if let Err(e) = self.save(&self.run_of(outcome)) {
+            self.failed(&e);
+            return false;
         }
+        if let Some(head) = &head
+            && let Err(e) = detectors::keep_land_check_head(&self.store.dir, head)
+        {
+            let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
+            sums.1
+                .push(format!("the head of land-check was not kept: {e}"));
+        }
+        true
     }
 
     fn line(&self, line: &str) {

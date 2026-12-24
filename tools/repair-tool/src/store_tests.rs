@@ -385,3 +385,168 @@ fn the_changes_of_a_landing_are_its_files() {
     assert_eq!(changes.files, ["a_tests.rs"]);
     assert!(person_found("owner-x-any", "HEAD", &changes).is_ok());
 }
+
+const EACH_STATE: [Option<State>; 7] = [
+    None,
+    Some(State::Open),
+    Some(State::InRepair),
+    Some(State::Landed),
+    Some(State::Confirmed),
+    Some(State::Kept),
+    Some(State::Escalated),
+];
+
+fn fault_of(at: usize) -> Observation {
+    Observation::new("journeys", Kind::Fault, "macos", &format!("t{at}"), "x")
+}
+
+fn store_of(states: &[Option<State>]) -> (tempfile::TempDir, Store) {
+    let (dir, store) = store();
+    let first = run("c0", vec![], vec![]);
+    for (at, state) in states.iter().enumerate() {
+        let Some(state) = state else { continue };
+        let seen = fault_of(at);
+        let mut finding = new_finding(&seen.id(), &seen, &first);
+        finding.state = *state;
+        if *state == State::Landed {
+            finding.landing = Some("abc".into());
+            finding.attempts.push(Attempt {
+                started: "t".into(),
+                branch: "b".into(),
+                result: Some("landed abc".into()),
+            });
+        }
+        store.save(&finding).expect("save");
+    }
+    (dir, store)
+}
+
+fn files_of(store: &Store) -> Vec<(String, String)> {
+    let mut files = Vec::new();
+    for folder in FOLDERS {
+        for entry in std::fs::read_dir(store.dir.join(folder)).expect("folder") {
+            let path = entry.expect("entry").path();
+            let name = path.strip_prefix(&store.dir).expect("name");
+            let text = std::fs::read_to_string(&path).expect("text");
+            files.push((name.display().to_string(), text));
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn the_retry_of_a_run_that_a_locked_folder_refused_gives_the_records_and_the_tally_of_one_save() {
+    use std::os::unix::fs::PermissionsExt as _;
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        ryn_test_rules::skip("the test runs as the superuser, who writes into a locked folder");
+        return;
+    }
+    let mut sets: Vec<Vec<Option<State>>> = EACH_STATE.map(|state| vec![state]).to_vec();
+    for a in EACH_STATE {
+        sets.extend(EACH_STATE.map(|b| vec![a, b]));
+    }
+    let (mut inputs, mut refused) = (0, 0);
+    for set in &sets {
+        for (locked, mask) in FOLDERS
+            .iter()
+            .flat_map(|folder| (0..1_usize << set.len()).map(move |mask| (folder, mask)))
+        {
+            inputs += 1;
+            let (found, passed): (Vec<usize>, Vec<usize>) =
+                (0..set.len()).partition(|at| (mask >> at) & 1 == 1);
+            let names = passed.iter().map(|at| format!("t{at}")).collect();
+            let run = run(
+                "c1",
+                found.into_iter().map(fault_of).collect(),
+                vec![Pass::these("journeys", "macos", names)],
+            );
+            let (_once_dir, once) = store_of(set);
+            let (_dir, store) = store_of(set);
+            let lock = |mode| {
+                let mode = std::fs::Permissions::from_mode(mode);
+                std::fs::set_permissions(store.dir.join(locked), mode).expect("mode");
+            };
+            lock(0o555);
+            let first = store.record(&run, &always);
+            lock(0o755);
+            if first.is_ok() {
+                continue;
+            }
+            refused += 1;
+            let what = format!("{set:?}, {locked} locked, {run:?}");
+            for (at, state) in set.iter().enumerate() {
+                let kept = store.get(&fault_of(at).id()).expect("read");
+                assert!(state.is_none() || kept.is_some(), "a lost record: {what}");
+            }
+            let retried = store.record(&run, &always).expect("retry");
+            assert_eq!(retried, once.record(&run, &always).expect("once"), "{what}");
+            assert_eq!(files_of(&store), files_of(&once), "{what}");
+        }
+    }
+    println!("inputs {inputs}, refused {refused}");
+    assert!(refused > 300, "{refused} of {inputs}");
+}
+
+#[test]
+fn a_finding_that_a_stop_left_in_two_folders_goes_to_one_folder_at_its_pass() {
+    let seen = || {
+        let why = crate::finding::Why::machine("no VM");
+        Observation::not_run("journeys", "macos", "n", "x", &why)
+    };
+    let id = seen().id();
+    let file = format!("{id}.json");
+    for state in [State::Open, State::Confirmed] {
+        let (_dir, store) = store();
+        store
+            .record(&run("c0", vec![seen()], vec![]), &never)
+            .expect("found");
+        let mut first = store.need(&id).expect("finding");
+        store.escalate(&id, "q", &[], "t").expect("escalate");
+        first.state = state;
+        let text = serde_json::to_string(&first).expect("text");
+        std::fs::write(store.dir.join(state.folder()).join(&file), text).expect("write");
+        assert_eq!(files_of(&store).len(), 2);
+
+        let pass = Pass::these("journeys", "macos", vec!["n".into()]);
+        let tally = store
+            .record(&run("c1", vec![], vec![pass]), &never)
+            .expect("the pass");
+        let confirmed = usize::from(state == State::Open);
+        assert_eq!(tally.confirmed.len(), confirmed, "{tally:?}");
+        let names: Vec<String> = files_of(&store).into_iter().map(|(name, _)| name).collect();
+        assert_eq!(names, [format!("closed/{file}")]);
+    }
+}
+
+#[test]
+fn an_escalated_finding_with_another_output_counts_one_time_after_refused_saves() {
+    let seen = |name: &str, output: &str| {
+        Observation::new("journeys", Kind::Fault, "macos", name, "x")
+            .with_output(vec![output.to_owned()])
+    };
+    let id = "journeys-a-macos";
+    let (_dir, store) = store();
+    store
+        .record(&run("c1", vec![seen("a", "one")], vec![]), &never)
+        .expect("found");
+    store.escalate(id, "q", &[], "t").expect("escalate");
+    let second = run("c2", vec![seen("a", "two"), seen("b", "x")], vec![]);
+    // A folder at the place of the new text refuses the write, also for root.
+    let blocked = store.dir.join("open").join("journeys-b-macos.json.new");
+    std::fs::create_dir(&blocked).expect("block");
+    for _ in 0..2 {
+        assert!(store.record(&second, &never).is_err());
+    }
+    let other = run("c2", vec![seen("c", "x")], vec![]);
+    store.record(&other, &never).expect("another part");
+    store
+        .answer(id, &Decision::Repair, "repair", "t", &Git(Path::new("/")))
+        .expect("answer");
+    std::fs::remove_dir(&blocked).expect("free");
+    store.record(&second, &never).expect("retry");
+    let finding = store.need(id).expect("finding");
+    assert_eq!((finding.found, finding.state), (2, State::Open));
+    assert_eq!(store.need("journeys-b-macos").expect("b").found, 1);
+}
