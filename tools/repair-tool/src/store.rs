@@ -670,8 +670,8 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
             finding.output.join(" | ")
         ));
     }
-    finding.output = seen.output.clone();
-    finding.cause = seen.cause;
+    let output = std::mem::replace(&mut finding.output, seen.output.clone());
+    let cause = std::mem::replace(&mut finding.cause, seen.cause);
     finding.alone = seen.alone.clone();
     finding.last_found = run.now.clone();
     let now = &run.now;
@@ -716,9 +716,47 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
             ));
         }
         State::Kept => kept_again(&mut finding, now, main),
-        State::Open | State::InRepair | State::Escalated => {}
+        State::Escalated => asked_again(&mut finding, output, cause, now, main),
+        State::Open | State::InRepair => {}
     }
     finding
+}
+
+const NOT_COVERED: &str = "with an output that the question does not cover: ";
+
+/// `keep` accepts `output` and `cause`, so they stay those of the question.
+fn asked_again(
+    finding: &mut Finding,
+    asked: Vec<String>,
+    cause: Option<Cause>,
+    now: &str,
+    main: &str,
+) {
+    let changed = if finding.kind == Kind::NotRun {
+        if finding.cause == cause {
+            return;
+        }
+        true
+    } else {
+        crate::kept::change(finding, &asked).is_some()
+    };
+    if changed {
+        let lines = |text: &str| -> Vec<String> { text.split(" | ").map(str::to_owned).collect() };
+        let output = finding.output.join(" | ");
+        finding.output = lines(&output);
+        let noted = finding
+            .notes
+            .iter()
+            .filter_map(|note| note.split_once(NOT_COVERED))
+            .any(|(_, known)| crate::kept::change(finding, &lines(known)).is_none());
+        if !noted {
+            finding.notes.push(format!(
+                "{now}: found again on {main} {NOT_COVERED}{output}"
+            ));
+        }
+    }
+    finding.output = asked;
+    finding.cause = cause;
 }
 
 const CHANGED_LINES: usize = 3;
