@@ -402,13 +402,16 @@ capture)
     }
     running || start_vm >/dev/null
     prepare
-    for attempt in 1 2 3 4 5; do
+    find_pending() {
         pending=()
         for theme in $themes; do
             for screen in $screens; do
                 [[ "$out/$theme-$screen.png" -nt "$started" ]] || pending+=("$theme:$screen")
             done
         done
+    }
+    for attempt in 1 2 3 4 5; do
+        find_pending
         [[ ${#pending[@]} -eq 0 ]] && break
         endpoint=$(vnc_endpoint) || exit 1
         read -r server pw <<<"$endpoint"
@@ -424,6 +427,8 @@ capture)
             prepare
         fi
     done
+    find_pending
+    [[ ${#pending[@]} -eq 0 ]] || { echo "no capture of ${pending[*]}" >&2; exit 1; }
     ;;
 read-capture)
     out="${2:-$STATE/read-captures}"

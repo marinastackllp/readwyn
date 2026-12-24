@@ -20,6 +20,16 @@ for name in capture read_capture; do
 done
 "#;
 
+/// The date is in the future: the `-nt` of the Bash of macOS compares whole seconds.
+const CLIENT_WITHOUT_THE_BOOK: &str = r#"#!/bin/sh
+shift 4
+out=$1
+shift
+for pair; do
+    [ "$pair" = light:book ] || touch -t 209901010000 "$out/$(echo "$pair" | tr : -).png"
+done
+"#;
+
 struct Host {
     dir: tempfile::TempDir,
 }
@@ -52,6 +62,7 @@ impl Host {
             ("cargo", CARGO),
             ("shasum", "#!/bin/sh\necho same\n"),
             ("sleep", "#!/bin/sh\n"),
+            ("client", CLIENT_WITHOUT_THE_BOOK),
         ] {
             ryn_test_rules::script::write(&host.path(&format!("home/.local/bin/{name}")), text);
         }
@@ -103,6 +114,34 @@ impl Host {
             .output()
             .unwrap()
     }
+}
+
+fn assert_fails_without_the_book(script: &str) {
+    let Some(host) = Host::new("127.0.0.1:1") else {
+        return;
+    };
+    let client = host.path("home/.local/bin/client");
+    host.old_png("light-book.png");
+
+    let output = host.run(script, "capture", &client, "library book");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(host.path("out/light-library.png").exists(), "{stderr}");
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("no capture of light:book\n"), "{stderr}");
+
+    let output = host.run(script, "capture", &client, "library");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+}
+
+#[test]
+fn a_macos_capture_that_leaves_out_a_screen_fails_and_names_it() {
+    assert_fails_without_the_book("readwyn-vm");
+}
+
+#[test]
+fn a_linux_capture_that_leaves_out_a_screen_fails_and_names_it() {
+    assert_fails_without_the_book("readwyn-linux");
 }
 
 #[test]
