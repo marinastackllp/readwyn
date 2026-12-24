@@ -721,3 +721,46 @@ fn a_chapter_and_an_image_with_utf8_names_and_no_utf8_flag_stay_in_the_converted
     );
     assert_eq!(converted.images, vec![PNG.to_vec()]);
 }
+
+fn book_with_rights(encryption: Option<&str>) -> Vec<u8> {
+    let book = zip(&[
+        ("mimetype", &b"application/epub+zip"[..]),
+        ("META-INF/container.xml", CONTAINER.as_bytes()),
+        ("META-INF/rights.xml", &b"<rights/>"[..]),
+        ("OEBPS/content.opf", OPF.as_bytes()),
+        ("OEBPS/toc.ncx", NCX.as_bytes()),
+        ("OEBPS/Text/ch1.xhtml", CHAPTER.as_bytes()),
+        ("OEBPS/Images/map.png", PNG),
+    ]);
+    match encryption {
+        Some(algorithm) => ryn_fixtures::protection::epub_with_encryption(book, algorithm),
+        None => book,
+    }
+}
+
+#[test]
+fn a_book_with_a_rights_file_and_no_encrypted_text_converts() {
+    for encryption in [None, Some("http://www.idpf.org/2008/embedding")] {
+        let book = book_with_rights(encryption);
+        let conversion = ryn_convert::convert(&book).unwrap();
+        let converted = inspect::epub_structure(&conversion.epub)
+            .unwrap()
+            .inspection;
+        assert!(
+            converted.text.contains("The captain unrolled the map"),
+            "{encryption:?}: {:?}",
+            converted.text
+        );
+        let kindle = ryn_convert::epub_bytes_to_mobi6(&book, &ryn_convert::MobiMeta::default());
+        assert!(kindle.is_ok(), "{encryption:?}: {:?}", kindle.err());
+    }
+}
+
+#[test]
+fn a_book_with_a_rights_file_and_an_encrypted_text_has_drm() {
+    let book = book_with_rights(Some("http://www.w3.org/2001/04/xmlenc#aes128-cbc"));
+    assert!(matches!(
+        ryn_convert::convert(&book),
+        Err(ryn_convert::ConvertError::Drm)
+    ));
+}

@@ -529,9 +529,6 @@ pub fn classify(bytes: &[u8]) -> Option<(Kind, String)> {
 }
 
 pub(crate) fn check_drm(files: &BTreeMap<String, Vec<u8>>) -> Result<(), ConvertError> {
-    if lookup(files, "META-INF/rights.xml").is_some() {
-        return Err(ConvertError::Drm);
-    }
     if let Some((_, enc)) = lookup(files, "META-INF/encryption.xml") {
         let drm = encryption_algorithms(enc)
             .iter()
