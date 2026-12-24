@@ -156,6 +156,8 @@ pub struct EjectRequest {
 pub struct DeviceRename {
     pub key: String,
     pub name: String,
+    pub old_name: String,
+    pub old_custom_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,11 +279,12 @@ impl SyncState {
         if name.is_empty() || known.name == name {
             return None;
         }
-        known.name = name.to_owned();
-        known.custom_name = Some(name.to_owned());
+        let name = name.to_owned();
         Some(DeviceRename {
             key,
-            name: name.to_owned(),
+            old_name: std::mem::replace(&mut known.name, name.clone()),
+            old_custom_name: known.custom_name.replace(name.clone()),
+            name,
         })
     }
 
@@ -1128,6 +1131,15 @@ impl ViewState {
         self.notices.info(ryn_text::text!(
             "sync-state-allow-access-browser-then-click"
         ));
+    }
+
+    pub fn apply_rename_failed(&mut self, asked: &DeviceRename, error: ApiError) {
+        let known = self.sync.known.iter_mut().find(|k| k.key == asked.key);
+        if let Some(known) = known.filter(|k| k.name == asked.name) {
+            known.name = asked.old_name.clone();
+            known.custom_name = asked.old_custom_name.clone();
+        }
+        self.notices.error(error.message);
     }
 
     pub fn apply_service_disconnected(&mut self, services: Vec<ServiceInfo>) {
