@@ -44,8 +44,6 @@ pub fn fingerprint(text: &str) -> Option<String> {
     )
 }
 
-// Not UI text: the lines of Project Gutenberg around a book, "*** START OF THE PROJECT GUTENBERG
-// EBOOK", data that the check reads.
 fn gutenberg_line(words: &[&str], edge: &str) -> Option<usize> {
     words.windows(GUTENBERG_LINE).position(|line| {
         line[0] == edge
