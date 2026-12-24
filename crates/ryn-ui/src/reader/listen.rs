@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use ryn_api::{ListenControl, ListenStatus, VoiceQuality};
 use ryn_text::text;
 
@@ -148,17 +150,22 @@ impl ReaderView {
             word,
         );
         let language = request.language.clone().unwrap_or_default();
+        let stopped = self.model.listen.begin_start();
+        let stop = stopped.clone();
         self.call(
             cx,
             move |backend| {
-                let start = listen::listen(backend, &request)?;
+                let start = listen::listen(backend, &request, &stop)?;
                 let voices = backend.ready_voices(&language).unwrap_or_default();
                 Ok((start, voices))
             },
-            |view, (start, voices), cx| {
+            move |view, (start, voices), cx| {
+                if stopped.load(Ordering::SeqCst) {
+                    return;
+                }
                 view.model.listen.voices = voices;
                 view.model.listen.apply_start(start);
-                if view.model.listen.offer.is_none() {
+                if view.model.listen.bar_shows() {
                     let words = reader_listen::spoken_start(&view.model.listen.state);
                     view.model.say(words);
                 }
@@ -183,26 +190,35 @@ impl ReaderView {
         }));
     }
 
+    fn refresh_offer(&mut self, cx: &mut Context<Self>) {
+        let Some(ListenOffer::Download(pack)) = &self.model.listen.offer else {
+            return;
+        };
+        let (id, language) = (pack.id.clone(), self.model.listen.language.clone());
+        self.call(
+            cx,
+            move |backend| {
+                let settings = backend.speak_settings(std::slice::from_ref(&language))?;
+                Ok(model::offer_pack(settings, &language, &id))
+            },
+            |view, pack, cx| {
+                let polled = view.model.listen.polls();
+                if view.model.listen.apply_offer_pack(pack) {
+                    view.model.listen.offer = None;
+                    view.start_listening(cx);
+                } else if !polled {
+                    view.poll_listening(cx);
+                }
+            },
+        );
+    }
+
     fn listen_tick(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.model.listen.polls() {
             return false;
         }
-        if let Some(ListenOffer::Download(pack)) = &self.model.listen.offer {
-            let (id, language) = (pack.id.clone(), self.model.listen.language.clone());
-            self.call_quietly(
-                cx,
-                move |backend| {
-                    let settings = backend.speak_settings(&[language])?;
-                    Ok(settings.packs.into_iter().find(|p| p.id == id))
-                },
-                |view, pack, cx| {
-                    if view.model.listen.apply_offer_pack(pack) {
-                        view.model.listen.offer = None;
-                        view.start_listening(cx);
-                    }
-                    true
-                },
-            );
+        if self.model.listen.offer.is_some() {
+            self.refresh_offer(cx);
             return true;
         }
         // A state from before a choice of the voice menu would give the voice chip the old voice
@@ -279,15 +295,17 @@ impl ReaderView {
             return;
         }
         self.model.end_heard_place();
-        let pages = self.shown_pages();
-        let next = pages.last().is_some_and(|p| {
-            (p.chapter == chapter && range.start >= p.page.end) || p.chapter + 1 == chapter
+        let measure = self.paint.measure.clone().map(|(_, _, _, measure)| measure);
+        let offset = self.model.voice_offset(chapter, range.clone());
+        let next = measure.is_some_and(|measure| {
+            self.model
+                .next_spread_holds(chapter, offset, measure.as_ref())
         });
-        if next && !self.scrolls() {
+        if next {
             self.next_page(cx);
         } else {
             self.model.read_over_kept_place(chapter, range.start);
-            self.go_to(chapter, range.start, cx);
+            self.go_to(chapter, offset, cx);
         }
     }
 
@@ -295,7 +313,8 @@ impl ReaderView {
         if let Some((chapter, range)) = self.model.listen.spoken_place() {
             self.model.listen.restart_follow();
             self.model.end_heard_place();
-            self.go_to(chapter, range.start, cx);
+            let offset = self.model.voice_offset(chapter, range);
+            self.go_to(chapter, offset, cx);
             cx.notify();
         }
     }
@@ -1129,6 +1148,8 @@ impl ReaderView {
                 if view.model.listen.offer.is_some() && ready {
                     view.model.listen.offer = None;
                     view.start_listening(cx);
+                } else {
+                    view.refresh_offer(cx);
                 }
             }
             if view.model.listen.bar_shows() {

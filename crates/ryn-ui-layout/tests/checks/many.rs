@@ -385,6 +385,66 @@ fn the_shelves_of_the_selection_say_their_state_and_a_new_shelf_is_said() {
     );
 }
 
+fn new_shelf_saga(vcx: &mut VisualTestContext, view: &gpui::Entity<LibraryWindow>) {
+    update(view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        v.toggle_menu(Menu::SelectionShelves, cx);
+    });
+    assert!(
+        move_to(vcx, "tab", 10, |role, _| role == Role::TextInput),
+        "Tab reaches the field of a new shelf"
+    );
+    vcx.simulate_input("Saga");
+    press(vcx, "enter");
+    assert!(says_saga(vcx), "{:?}", said(vcx));
+}
+
+fn says_saga(vcx: &mut VisualTestContext) -> bool {
+    said(vcx).iter().any(|s| s == "Added 2 books to Saga")
+}
+
+#[test]
+fn a_new_selection_does_not_say_the_new_shelf_of_the_books_before_it() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_victorian_library(&mut cx);
+    new_shelf_saga(vcx, &view);
+    vcx.executor().advance_clock(Duration::from_secs(6));
+    settle(vcx);
+    update(&view, vcx, |v, _, cx| {
+        v.clear_selection(cx);
+        v.clear_selection(cx);
+    });
+    assert_eq!(selected(&view, vcx), 0);
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    assert!(vcx.debug_bounds("selection-bar").is_some());
+    assert!(!says_saga(vcx), "{:?}", said(vcx));
+}
+
+#[test]
+fn a_switch_of_library_drops_the_words_of_the_new_shelf() {
+    let mut cx = TestAppContext::single();
+    let mut fake = two_books_counted();
+    fake.libraries.push(library("work", "Work library"));
+    let (view, vcx) = open_with(&mut cx, fake);
+    new_shelf_saga(vcx, &view);
+    update(&view, vcx, |v, _, cx| {
+        v.select_library(LibraryId("work".into()), cx)
+    });
+    settle(vcx);
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    assert!(vcx.debug_bounds("selection-bar").is_some());
+    assert!(!says_saga(vcx), "{:?}", said(vcx));
+}
+
 #[test]
 fn escape_says_that_the_selection_is_cleared() {
     let mut cx = TestAppContext::single();

@@ -87,6 +87,7 @@ impl DictionaryCalls for Core {
     }
 
     fn listen(&self, request: &ryn_api::ListenRequest) -> ApiResult<ryn_api::ListenStart> {
+        let ticket = self.listening.begin_start();
         let fetch = self.local_fetch(&request.source)?;
         let (voice, file) = match &request.source {
             ryn_api::ListenSource::Book { library, book } => (
@@ -97,7 +98,7 @@ impl DictionaryCalls for Core {
             ),
             ryn_api::ListenSource::File(file) => (None, self.as_reading().open_file_epub(*file)),
         };
-        self.listen_with(request, fetch, voice, file.as_deref())
+        self.listen_with(ticket, request, fetch, voice, file.as_deref())
     }
 
     fn listen_state(&self) -> ApiResult<ryn_api::ListenState> {

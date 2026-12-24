@@ -4,8 +4,11 @@ use std::sync::Arc;
 
 use gpui::{App, Bounds, Pixels, Point, ShapedLine, SharedString, Window, point, px, size};
 
+use ryn_api::RenderChapter;
 use ryn_api::math::Part as MathPart;
-use ryn_view::reader::continuous::{document_key, page_key, run_key, run_place};
+use ryn_view::reader::continuous::{
+    PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
+};
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
 use ryn_view::reader::links::{PageLink, page_links};
 use ryn_view::reader::structure::{
@@ -24,8 +27,13 @@ pub enum PageA11y {
     Chapter(ChapterText),
 }
 
-/// The chapter, the offset, and true if the screen reader put its caret there.
-pub type OnReach = Rc<dyn Fn(u32, u32, bool, &mut Window, &mut App)>;
+#[derive(Clone, Copy)]
+pub enum Reached {
+    Text { offset: u32, puts_caret: bool },
+    Picture(PicturePlace),
+}
+
+pub type OnReach = Rc<dyn Fn(u32, Reached, &mut Window, &mut App)>;
 
 #[derive(Clone)]
 pub struct ChapterText {
@@ -276,8 +284,7 @@ pub(super) fn line_pieces(
         if link.link.target.footnote.is_none() || piece.start() != Some(link.link.range.start) {
             continue;
         }
-        let title = ryn_view::reader::place::footnote_title(Some(link.link.text.trim()));
-        note_words(piece, &title);
+        note_words(piece, &note_title(&link.link));
         notes.push(n);
     }
     // At the edge of a link, the gap between two words is between two runs: without the space, a
@@ -381,6 +388,18 @@ fn note_words(piece: &mut Piece, title: &str) {
     set_run_chars(piece, &out);
 }
 
+fn is_middle_of_word(line: &Line) -> bool {
+    let whole = line
+        .fragments
+        .iter()
+        .all(|f| f.math.is_none() && !f.text.contains(char::is_whitespace));
+    let without_gap = line
+        .fragments
+        .windows(2)
+        .all(|pair| pair[0].end() == pair[1].start);
+    line.hyphen.is_some() && whole && without_gap
+}
+
 fn carried_len(text: impl Iterator<Item = char> + Clone) -> usize {
     let word = text.clone().take_while(|c| !c.is_whitespace()).count();
     if word == 0 {
@@ -390,7 +409,8 @@ fn carried_len(text: impl Iterator<Item = char> + Clone) -> usize {
 }
 
 pub(super) fn join_hyphenated(lines: &[Line], runs: &mut PageRuns, chapter: Option<u32>) {
-    for (i, line) in lines.iter().enumerate() {
+    // From the end: a line that holds only a middle part of a word then has the rest of the word.
+    for (i, line) in lines.iter().enumerate().rev() {
         if line.hyphen.is_none() || i + 1 >= runs.len() {
             continue;
         }
@@ -439,7 +459,10 @@ fn join_word(
     if carried == 0 {
         return;
     }
-    let word: Vec<RunChar> = rest.drain(..carried).collect();
+    let mut word: Vec<RunChar> = rest.drain(..carried).collect();
+    if rest.iter().all(|c| c.offset.is_none()) {
+        word.extend(rest.drain(..).filter(|c| !c.c.is_whitespace()));
+    }
     let mut joined = run_chars(last);
     let mut at = joined.last().map_or(0.0, |c| c.x + c.width);
     while joined.last().is_some_and(|c| c.offset.is_none()) {
@@ -452,7 +475,10 @@ fn join_word(
         x: at + (c.x - base),
         ..*c
     }));
-    if !joined.last().is_some_and(|c| c.c.is_whitespace()) {
+    if joined
+        .last()
+        .is_some_and(|c| c.offset.is_some() && !c.c.is_whitespace())
+    {
         let end = joined.last().map_or(at, |c| c.x + c.width);
         joined.push(RunChar {
             c: ' ',
@@ -548,9 +574,41 @@ fn no_text_caret(page: &Page, chapter: u32, caret: Option<u32>) -> Option<(u64, 
     (!has_text(page) && on_page).then(|| (run_key(chapter, page.start), 0))
 }
 
+/// The spoken words of a formula and of a note reference are no text of the book: each character of
+/// them is at the start.
+fn reached_offset(
+    pages: &[Arc<Page>],
+    chapter: Option<&RenderChapter>,
+    start: u32,
+    character: usize,
+) -> u32 {
+    let spoken = pages
+        .iter()
+        .filter(|page| page.start <= start && start < page.end)
+        .find_map(|page| {
+            let formulas = chapter.map_or_else(Vec::new, |c| spoken_formulas(c, page));
+            let formula = formulas.into_iter().find(|f| f.range.start == start);
+            formula.map(|f| (f.words, f.range.end)).or_else(|| {
+                let link = page_links(page)
+                    .into_iter()
+                    .find(|l| l.range.start == start && l.target.footnote.is_some())?;
+                Some((note_title(&link), link.range.end))
+            })
+        });
+    match spoken {
+        Some((words, _)) if character < words.chars().count() => start,
+        Some((_, end)) => end,
+        None => start + character as u32,
+    }
+}
+
+fn note_title(link: &PageLink) -> String {
+    ryn_view::reader::place::footnote_title(Some(link.text.trim()))
+}
+
 fn link_a11y(link: &PageLink) -> gpui::A11y {
     let name = match link.target.footnote {
-        Some(_) => ryn_view::reader::place::footnote_title(Some(link.text.trim())),
+        Some(_) => note_title(link),
         None => link.text.trim().to_owned(),
     };
     let a11y = gpui::A11y::labeled(gpui::Role::Link, name);
@@ -624,6 +682,7 @@ struct PageGift<'a> {
     origin: Point<Pixels>,
     bounds: Bounds<Pixels>,
     chapter: Option<u32>,
+    index: usize,
     blank: bool,
 }
 
@@ -778,8 +837,12 @@ impl PageGift<'_> {
                     // A screen reader that asks to scroll the image into view ("find next image" of
                     // VoiceOver) turns to its page.
                     let mut image = gpui::A11y::labeled(gpui::Role::Image, label).plain();
-                    if let (Some(chapter), Some(placed)) = (self.chapter, page.images.get(*index)) {
-                        image = image.reach(run_key(chapter, placed.offset));
+                    if let Some(chapter) = self.chapter {
+                        let picture = PicturePlace {
+                            page: self.index,
+                            number: *index,
+                        };
+                        image = image.reach(picture_key(chapter, picture));
                     }
                     window.a11y_begin(&image, image_bounds(*index).unwrap_or(self.bounds));
                     window.a11y_end();
@@ -862,6 +925,7 @@ impl PageCanvas {
             origin: bounds.origin,
             bounds,
             chapter: None,
+            index: 0,
             blank: !has_text(page),
         }
         .give(self.structure.as_ref(), window);
@@ -878,6 +942,7 @@ impl PageCanvas {
     fn page_runs(
         &self,
         text: &ChapterText,
+        index: usize,
         page: &Page,
         links: &[CanvasLink],
         shows: bool,
@@ -885,7 +950,9 @@ impl PageCanvas {
     ) -> (PageRuns, Vec<SpokenFormula>) {
         let formulas = self.page_formulas(page);
         let mut runs = self.lines_runs(text, &page.lines, links, &formulas, shows, window);
+        self.join_page_after(text, index, &mut runs, window);
         join_hyphenated(&page.lines, &mut runs, Some(text.chapter));
+        self.leave_word_of_page_before(text, index, &mut runs, window);
         (runs, formulas)
     }
 
@@ -938,12 +1005,27 @@ impl PageCanvas {
             .collect();
         let formulas = self.page_formulas(page);
         let lines = page.lines.get(range).unwrap_or_default();
-        let mut runs = self.lines_runs(text, lines, &links, &formulas, false, window);
-        join_hyphenated(lines, &mut runs, Some(text.chapter));
-        runs
+        self.lines_runs(text, lines, &links, &formulas, false, window)
     }
 
-    fn join_edges(
+    fn first_line_with_whole_word(
+        &self,
+        text: &ChapterText,
+        index: usize,
+        window: &mut Window,
+    ) -> Option<Vec<Piece>> {
+        let page = text.layout.pages.get(index)?;
+        let end = page.lines.iter().position(|line| !is_middle_of_word(line));
+        let count = end.map_or(page.lines.len(), |end| end + 1);
+        let mut runs = self.edge_runs(text, page, 0..count, window);
+        if end.is_none() {
+            self.join_page_after(text, index, &mut runs, window);
+        }
+        join_hyphenated(&page.lines, &mut runs, Some(text.chapter));
+        runs.into_iter().next().flatten()
+    }
+
+    fn join_page_after(
         &self,
         text: &ChapterText,
         index: usize,
@@ -951,33 +1033,36 @@ impl PageCanvas {
         window: &mut Window,
     ) {
         let pages = &text.layout.pages;
-        let Some(page) = pages.get(index) else {
-            return;
-        };
-        let chapter = Some(text.chapter);
-        if let Some(before) = index.checked_sub(1).and_then(|at| pages.get(at))
+        if let (Some(page), Some(after)) = (pages.get(index), pages.get(index + 1))
+            && let (Some(last), Some(first)) = (page.lines.last(), after.lines.first())
+            && last.breaks_word_into(first)
+            && let Some(last_pieces) = runs.last_mut()
+        {
+            let mut pieces = self.first_line_with_whole_word(text, index + 1, window);
+            join_pages(last, last_pieces, first, &mut pieces, Some(text.chapter));
+        }
+    }
+
+    fn leave_word_of_page_before(
+        &self,
+        text: &ChapterText,
+        index: usize,
+        runs: &mut PageRuns,
+        window: &mut Window,
+    ) {
+        let pages = &text.layout.pages;
+        if let Some(page) = pages.get(index)
+            && let Some(before) = index.checked_sub(1).and_then(|at| pages.get(at))
             && let (Some(last), Some(first)) = (before.lines.last(), page.lines.first())
             && last.breaks_word_into(first)
             && let Some(first_pieces) = runs.first_mut()
         {
-            let lines = before.lines.len();
+            let count = before.lines.len();
             let mut pieces = self
-                .edge_runs(text, before, lines.saturating_sub(2)..lines, window)
+                .edge_runs(text, before, count - 1..count, window)
                 .pop()
                 .flatten();
-            join_pages(last, &mut pieces, first, first_pieces, chapter);
-        }
-        if let Some(after) = pages.get(index + 1)
-            && let (Some(last), Some(first)) = (page.lines.last(), after.lines.first())
-            && last.breaks_word_into(first)
-            && let Some(last_pieces) = runs.get_mut(page.lines.len().saturating_sub(1))
-        {
-            let mut pieces = self
-                .edge_runs(text, after, 0..1, window)
-                .into_iter()
-                .next()
-                .flatten();
-            join_pages(last, last_pieces, first, &mut pieces, chapter);
+            join_pages(last, &mut pieces, first, first_pieces, Some(text.chapter));
         }
     }
 
@@ -987,8 +1072,6 @@ impl PageCanvas {
     pub(super) fn give_chapter(
         &self,
         text: &ChapterText,
-        mut runs: PageRuns,
-        formulas: &[SpokenFormula],
         bounds: Bounds<Pixels>,
         window: &mut Window,
     ) {
@@ -1011,14 +1094,29 @@ impl PageCanvas {
             .filter_map(|index| text.layout.pages.get(index))
             .map(|page| run_key(text.chapter, page.start))
             .collect();
+        let layout = text.layout.clone();
+        let render = structure.map(|s| s.chapter.clone());
         window.a11y_on_reach(move |reach, window, cx| {
+            if let Some((chapter, picture)) = picture_place(reach.key) {
+                on_reach(chapter, Reached::Picture(picture), window, cx);
+                return;
+            }
             let (chapter, offset) = run_place(reach.key);
-            let character = if blank_keys.contains(&reach.key) {
-                0
+            let offset = if blank_keys.contains(&reach.key) {
+                offset
             } else {
-                reach.character as u32
+                let render = render.as_deref();
+                reached_offset(&layout.pages, render, offset, reach.character)
             };
-            on_reach(chapter, offset + character, reach.caret, window, cx);
+            on_reach(
+                chapter,
+                Reached::Text {
+                    offset,
+                    puts_caret: reach.caret,
+                },
+                window,
+                cx,
+            );
         });
         let local = Bounds::new(point(px(0.), px(0.)), bounds.size);
         let mut caret: Option<(u64, usize)> = None;
@@ -1030,10 +1128,15 @@ impl PageCanvas {
         for (index, page) in text.layout.pages.iter().enumerate() {
             let (x, y) = text.places.get(index).copied().unwrap_or((0.0, 0.0));
             let by = bounds.origin + point(px(x), px(y));
-            let shown = text.shown.iter().find(|(i, _)| *i == index);
+            let shown = if index == text.own {
+                Some(self.links.as_slice())
+            } else {
+                let other = text.shown.iter().find(|(i, _)| *i == index);
+                other.map(|(_, links)| links.as_slice())
+            };
             let part =
                 gpui::A11y::new(gpui::Role::GenericContainer).key(page_key(text.chapter, index));
-            if index != text.own && shown.is_none() {
+            let Some(links) = shown else {
                 window.a11y_begin_moved(&part, local, by);
                 window.a11y_cached(
                     page_key(text.chapter, index),
@@ -1043,9 +1146,8 @@ impl PageCanvas {
                             .into_iter()
                             .map(|link| CanvasLink { link, focus: None })
                             .collect();
-                        let (mut runs, formulas) =
-                            self.page_runs(text, page, &links, false, window);
-                        self.join_edges(text, index, &mut runs, window);
+                        let (runs, formulas) =
+                            self.page_runs(text, index, page, &links, false, window);
                         PageGift {
                             page,
                             runs: &runs,
@@ -1054,6 +1156,7 @@ impl PageCanvas {
                             origin: point(px(0.), px(0.)),
                             bounds: local,
                             chapter: Some(text.chapter),
+                            index,
                             blank: is_blank(&text.layout.pages, index),
                         }
                         .give(structure, window);
@@ -1061,19 +1164,8 @@ impl PageCanvas {
                 );
                 window.a11y_end();
                 continue;
-            }
-            let (mut page_runs, links, page_formulas) = match shown {
-                Some((_, links)) => {
-                    let (runs, formulas) = self.page_runs(text, page, links, true, window);
-                    (runs, links.as_slice(), formulas)
-                }
-                None => (
-                    std::mem::take(&mut runs),
-                    self.links.as_slice(),
-                    formulas.to_vec(),
-                ),
             };
-            self.join_edges(text, index, &mut page_runs, window);
+            let (page_runs, page_formulas) = self.page_runs(text, index, page, links, true, window);
             if line_caret.is_none() {
                 line_caret = caret_at_line_start(&page_runs, text.caret);
             }
@@ -1096,6 +1188,7 @@ impl PageCanvas {
                 origin: point(px(0.), px(0.)),
                 bounds: local,
                 chapter: Some(text.chapter),
+                index,
                 blank: is_blank(&text.layout.pages, index),
             }
             .give(structure, window);
@@ -1188,10 +1281,12 @@ fn caret_in_layout(
 ) -> Option<(u64, usize)> {
     type LinkAndFormula = (Option<usize>, Option<u32>);
     let (before, before_formulas) = before.unzip();
-    // Two lines: the last run of the page before, and where it starts.
+    // From the line before the first line of the last word: its hyphen decides where the run of that
+    // first line starts.
     let before_lines = before.map_or(&[][..], |b| {
+        let word = b.lines.iter().rposition(|line| !is_middle_of_word(line));
         b.lines
-            .get(b.lines.len().saturating_sub(2)..)
+            .get(word.unwrap_or(0).saturating_sub(1)..)
             .unwrap_or_default()
     });
     let before_links = before.map(page_links).unwrap_or_default();
@@ -1229,16 +1324,17 @@ fn caret_in_layout(
             && from <= caret
             && caret < to
         {
-            return match run_before {
-                Some(first) if caret > from => {
-                    Some((run_key(chapter, first), (caret - first) as usize))
-                }
-                _ => line
-                    .fragments
-                    .iter()
-                    .map(|f| f.start.max(to))
-                    .find(|s| line.fragments.iter().any(|f| f.start <= *s && *s < f.end()))
-                    .map(|s| (run_key(chapter, s), 0)),
+            let word = run_before.map(|first| (run_key(chapter, first), (caret - first) as usize));
+            let rest = line
+                .fragments
+                .iter()
+                .map(|f| f.start.max(to))
+                .find(|s| line.fragments.iter().any(|f| f.start <= *s && *s < f.end()))
+                .map(|s| (run_key(chapter, s), 0));
+            return if caret > from {
+                word.or(rest)
+            } else {
+                rest.or(word)
             };
         }
         for (k, fragment) in line.fragments.iter().enumerate() {
@@ -1263,7 +1359,10 @@ fn caret_in_layout(
                 return Some((run_key(chapter, first), character));
             }
         }
-        run_before = start.map(|(first, _)| first);
+        run_before = match start {
+            Some((first, _)) => Some(first),
+            None => run_before.filter(|_| carried.is_some()),
+        };
         previous = Some(line);
     }
     None

@@ -92,7 +92,7 @@ fn the_choices_of_the_import_are_one_stop_that_the_arrows_move() {
     );
     update(&view, vcx, |v, _, cx| {
         if let Some(form) = v.import_form_mut() {
-            form.apply_libraries(vec![(library("empty", "My library"), 0)]);
+            form.apply_libraries(vec![(library("empty", "My library"), Some(0))]);
         }
         cx.notify();
     });
@@ -125,8 +125,8 @@ fn home_and_end_choose_the_first_and_the_last_library_of_the_import() {
     update(&view, vcx, |v, _, cx| {
         if let Some(form) = v.import_form_mut() {
             form.apply_libraries(vec![
-                (library("empty", "My library"), 0),
-                (library("second", "Second"), 0),
+                (library("empty", "My library"), Some(0)),
+                (library("second", "Second"), Some(0)),
             ]);
         }
         cx.notify();
@@ -172,7 +172,7 @@ fn the_choices_of_the_import_say_their_place() {
     settle(vcx);
     update(&view, vcx, |v, _, cx| {
         if let Some(form) = v.import_form_mut() {
-            form.apply_libraries(vec![(library("empty", "My library"), 0)]);
+            form.apply_libraries(vec![(library("empty", "My library"), Some(0))]);
         }
         cx.notify();
     });
@@ -218,7 +218,7 @@ fn import_into_without_a_choice_is_no_radio_group() {
     );
     update(&view, vcx, |v, _, cx| {
         if let Some(form) = v.import_form_mut() {
-            form.apply_libraries(vec![(library("empty", "My library"), 0)]);
+            form.apply_libraries(vec![(library("empty", "My library"), Some(0))]);
         }
         cx.notify();
     });

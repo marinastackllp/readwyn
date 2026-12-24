@@ -118,7 +118,8 @@ fn stalled_seek() -> Stalled {
     let Env { dir, core, .. } = env;
     let core: &'static Core = Box::leak(Box::new(core));
     assert!(matches!(
-        core.listen_with(&request, fetch, None, None).unwrap(),
+        core.listen_with(core.listening().begin_start(), &request, fetch, None, None)
+            .unwrap(),
         ListenStart::Started(_)
     ));
     let start = Instant::now();

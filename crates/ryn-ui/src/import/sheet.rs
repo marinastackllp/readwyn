@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use gpui::{ElementId, ScrollStrategy, UniformListScrollHandle, uniform_list};
-use ryn_api::{BookId, ImportInto, Job, JobId, LibraryId};
+use ryn_api::{ApiResult, BookId, ImportInto, Job, JobId, LibraryId};
 use ryn_view::import::{CompareRequest, ImportForm, ImportRow, JobsFound, ScanApplied};
 use ryn_view::library;
 
@@ -263,11 +263,28 @@ impl LibraryWindow {
         if !stays && self.asks_before_switch(cx) {
             return;
         }
-        self.call(
+        let Some(sheet) = &mut self.import else {
+            return;
+        };
+        sheet.form.starting = true;
+        let started = sheet.name.entity_id();
+        self.call_result(
             Some(ryn_text::text!("import-starting")),
             cx,
             move |backend| ryn_view::import::actions::start_import(backend, request),
-            |view, job: Job, cx| {
+            move |view, reply: ApiResult<Job>, cx| {
+                let job = match reply {
+                    Ok(job) => job,
+                    Err(error) => {
+                        if let Some(sheet) = &mut view.import
+                            && sheet.name.entity_id() == started
+                        {
+                            sheet.form.starting = false;
+                        }
+                        view.state.notices.error(error.message);
+                        return;
+                    }
+                };
                 view.import = None;
                 view.focus.focus_window = true;
                 // The import can start over a sheet of the library that shows. Over the new
@@ -788,19 +805,21 @@ impl LibraryWindow {
         ));
         for (index, (library, books)) in sheet.form.libraries.iter().enumerate() {
             let on = sheet.form.into.as_ref() == Some(&library.id);
-            let line = if *books == 0 {
-                ryn_text::text!("import-empty").to_owned()
-            } else {
-                ryn_view::format::books_text((*books).into())
-            };
-            let spoken = if *books == 0 {
-                ryn_text::text!("import-into-empty-spoken", name = library.name.as_str())
-            } else {
-                ryn_text::text!(
-                    "import-into-library-spoken",
-                    name = library.name.as_str(),
-                    books = line.as_str()
-                )
+            let (line, spoken) = match *books {
+                None => (None, library.name.clone()),
+                Some(0) => (
+                    Some(ryn_text::text!("import-empty").to_owned()),
+                    ryn_text::text!("import-into-empty-spoken", name = library.name.as_str()),
+                ),
+                Some(books) => {
+                    let line = ryn_view::format::books_text(books.into());
+                    let spoken = ryn_text::text!(
+                        "import-into-library-spoken",
+                        name = library.name.as_str(),
+                        books = line.as_str()
+                    );
+                    (Some(line), spoken)
+                }
             };
             let id = library.id.clone();
             group = group.child(ui::roving(
@@ -820,7 +839,7 @@ impl LibraryWindow {
                             .flex_1()
                             .min_w_0()
                             .child(library.name.clone())
-                            .child(ui::sm(t).child(line)),
+                            .children(line.map(|line| ui::sm(t).child(line))),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.set_import_into(Some(id.clone()), cx)

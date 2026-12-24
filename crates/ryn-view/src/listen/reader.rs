@@ -1,4 +1,6 @@
 use std::ops::Range;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ryn_api::{
     DictionaryState, ListenRequest, ListenSource, ListenStart, ListenState, ListenStatus,
@@ -39,6 +41,7 @@ pub struct ReaderListen {
     pub followed: Option<(u32, Range<u32>)>,
     polls: Asks,
     choosing: bool,
+    stopped: Arc<AtomicBool>,
 }
 
 pub fn request(
@@ -101,8 +104,16 @@ impl ReaderListen {
         true
     }
 
+    pub fn begin_start(&mut self) -> Arc<AtomicBool> {
+        if self.stopped.load(Ordering::SeqCst) {
+            self.stopped = Arc::default();
+        }
+        self.stopped.clone()
+    }
+
     pub fn apply_start(&mut self, start: ListenStart) {
         match start {
+            ListenStart::Stopped => self.open = false,
             ListenStart::Started(voice) => {
                 self.offer = None;
                 self.state = ListenState {
@@ -255,6 +266,7 @@ impl ReaderListen {
         self.followed = None;
         self.state = ListenState::default();
         self.choosing = false;
+        self.stopped.store(true, Ordering::SeqCst);
     }
 
     /// The voice chip gets the focus back before the backend replies, so the state takes the voice

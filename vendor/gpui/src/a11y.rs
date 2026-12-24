@@ -54,6 +54,7 @@ pub struct A11y {
     modal: bool,
     live: Option<Live>,
     number: Option<A11yNumber>,
+    grows_left: bool,
     level: Option<usize>,
     position: Option<(usize, usize)>,
     language: Option<SharedString>,
@@ -183,6 +184,12 @@ impl A11y {
     /// The numeric value of a slider or a progress bar.
     pub fn number(mut self, number: A11yNumber) -> Self {
         self.number = Some(number);
+        self
+    }
+
+    /// The greater values of the slider are at the left: an increment presses ←.
+    pub fn grows_left(mut self) -> Self {
+        self.grows_left = true;
         self
     }
 
@@ -697,6 +704,7 @@ pub(crate) struct A11yFrame {
     scrolls: SmallVec<[HitboxId; 4]>,
     pub(crate) focus_handles: FxHashMap<NodeId, FocusHandle>,
     focus_nodes: FxHashMap<FocusId, NodeId>,
+    pub(crate) grow_left: FxHashSet<NodeId>,
     auto_buttons: FxHashSet<NodeId>,
     /// How the caret of each document of the frame came (`A11yTextRun::selected`).
     carets: FxHashMap<NodeId, Caret>,
@@ -755,6 +763,7 @@ impl A11yFrame {
         self.scrolls.clear();
         self.focus_handles.clear();
         self.focus_nodes.clear();
+        self.grow_left.clear();
         self.auto_buttons.clear();
         self.carets.clear();
         self.runs.clear();
@@ -938,6 +947,9 @@ impl A11yFrame {
         node.set_bounds(rect(bounds));
         if a11y.is_some_and(|a| a.auto) {
             self.auto_buttons.insert(id);
+        }
+        if a11y.is_some_and(|a| a.grows_left) {
+            self.grow_left.insert(id);
         }
         if let Some(focus) = focus {
             node.add_action(Action::Focus);

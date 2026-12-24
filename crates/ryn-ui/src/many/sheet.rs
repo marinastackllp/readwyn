@@ -77,8 +77,6 @@ pub(crate) struct ManyState {
     alert_focus: FocusHandle,
     pub(crate) bar_focus: FocusHandle,
     shelves_focus: FocusHandle,
-    said: Option<String>,
-    said_count: usize,
     /// A number, so that each drop is a status of its own.
     cleared: Option<usize>,
     cleared_count: usize,
@@ -102,8 +100,6 @@ impl ManyState {
             alert_focus: cx.focus_handle(),
             bar_focus: cx.focus_handle().tab_stop(true),
             shelves_focus: cx.focus_handle(),
-            said: None,
-            said_count: 0,
             cleared: None,
             cleared_count: 0,
             cleared_timer: Task::ready(()),
@@ -163,6 +159,7 @@ impl LibraryWindow {
         self.state.selection.clear();
         self.many.sheet = None;
         self.many.remove = false;
+        self.many.status_said = None;
         self.close_omnibus();
     }
 
@@ -294,8 +291,8 @@ impl LibraryWindow {
         self.call(
             Some(text!("many-reading")),
             cx,
-            move |backend| ryn_view::many::actions::open_edit_many(backend, &target),
-            move |view, shared, cx| {
+            move |backend| ryn_view::many::actions::open_edit_many(backend, &target, draft),
+            move |view, (draft, shared), cx| {
                 if let Some(form) = view.state.apply_open_edit_many(draft, shared)
                     && !view.an_edit_sheet_is_open()
                 {
@@ -389,6 +386,10 @@ impl LibraryWindow {
     }
 
     fn add_many_name(&mut self, field: ManyField, typed: String, cx: &mut Context<Self>) {
+        if typed.trim().is_empty() {
+            self.save_many_now(cx);
+            return;
+        }
         let Some(sheet) = self.many_to_change() else {
             return;
         };
@@ -544,7 +545,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::many::actions::set_selection_status(backend, &target, status),
             move |view, (), cx| {
-                view.say_status_set(ryn_view::many::status_set(count, status), cx);
+                view.say_selection(ryn_view::many::status_set(count, status), cx);
                 view.refresh_then(cx, move |view, cx| {
                     if view.state.selection_left_the_list(count) {
                         view.book.focus_books = true;
@@ -555,7 +556,7 @@ impl LibraryWindow {
         );
     }
 
-    fn say_status_set(&mut self, words: String, cx: &mut Context<Self>) {
+    pub(crate) fn say_selection(&mut self, words: String, cx: &mut Context<Self>) {
         self.many.status_said_count += 1;
         let said = self.many.status_said_count;
         self.many.status_said = Some((said, words));
@@ -657,12 +658,6 @@ impl LibraryWindow {
         true
     }
 
-    pub(crate) fn say_selection(&mut self, words: String, cx: &mut Context<Self>) {
-        self.many.said = Some(words);
-        self.many.said_count += 1;
-        cx.notify();
-    }
-
     pub(crate) fn render_selection_bar(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let count = self.state.selection_bar_count()?;
         let colors = &t.colors;
@@ -718,18 +713,7 @@ impl LibraryWindow {
                             )
                             .child(ryn_view::many::bar_label(count)),
                     ),
-            )
-            .children(self.many.said.clone().map(|words| {
-                div()
-                    .id(("selection-said", self.many.said_count))
-                    .absolute()
-                    .size_0()
-                    .a11y(
-                        gpui::A11y::new(gpui::Role::Status)
-                            .label(words)
-                            .live(gpui::Live::Polite),
-                    )
-            }));
+            );
         if let Some(hint) = hint {
             bar = bar.child(
                 div()

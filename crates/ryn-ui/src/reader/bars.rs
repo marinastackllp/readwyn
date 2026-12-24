@@ -534,7 +534,9 @@ impl ReaderView {
             bar::Track {
                 id: "reader-track",
                 thumb_selector: "reader-thumb",
+                share,
                 thumb: share,
+                grows_left: false,
                 marks,
                 bounds: self.pointer.track_bounds.clone(),
                 name: ryn_text::text!("reader-track").into(),

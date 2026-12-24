@@ -169,6 +169,24 @@ fn a_new_scan_clears_the_last_error() {
 }
 
 #[test]
+fn no_import_starts_while_another_folder_is_scanned() {
+    let mut form = ImportForm::new(false);
+    form.begin_scan(None);
+    form.apply_scan(Ok(scan("/old", 3)), None);
+    assert!(form.can_start("Name", &[]));
+
+    form.begin_scan(Some(PathBuf::from("/new")));
+    assert_eq!(form.start_request("Name"), None);
+    assert!(!form.can_start("Name", &[]));
+
+    form.apply_scan(Ok(scan("/new", 5)), Some(Path::new("/new")));
+    assert_eq!(
+        form.start_request("Name").map(|r| r.source),
+        Some(PathBuf::from("/new"))
+    );
+}
+
+#[test]
 fn the_sheet_shows_the_folder_of_the_scan_then_of_the_running_scan() {
     let mut form = ImportForm::new(true);
     assert_eq!(form.folder(), None);
@@ -206,11 +224,11 @@ fn the_new_library_row_is_chosen_at_first_and_while_the_chosen_library_is_gone()
     let mut form = ImportForm::new(false);
     assert!(form.into_new_library());
 
-    form.apply_libraries(vec![(info("empty", "My library"), 0)]);
+    form.apply_libraries(vec![(info("empty", "My library"), Some(0))]);
     form.choose_library(Some(LibraryId("empty".into())));
     assert!(!form.into_new_library());
 
-    form.apply_libraries(vec![(info("other", "Other"), 3)]);
+    form.apply_libraries(vec![(info("other", "Other"), Some(3))]);
     assert!(form.into_new_library());
 }
 
@@ -246,7 +264,7 @@ fn an_import_into_a_new_library_takes_the_typed_name_or_the_name_of_the_folder()
 fn an_import_goes_into_the_empty_library_if_the_user_chose_it() {
     let mut form = ImportForm::new(false);
     form.scan = Some(scan("/calibre", 2));
-    form.apply_libraries(vec![(info("empty", "My library"), 0)]);
+    form.apply_libraries(vec![(info("empty", "My library"), Some(0))]);
     assert_eq!(form.choose_library(Some(LibraryId("empty".into()))), None);
 
     assert_eq!(
@@ -795,7 +813,7 @@ fn import_into_offers_a_choice_only_with_a_library_to_choose() {
     assert!(form.libraries_known);
     assert!(!form.offers_a_choice());
     assert!(form.into_new_library());
-    form.apply_libraries(vec![(info("travel", "Travel"), 0)]);
+    form.apply_libraries(vec![(info("travel", "Travel"), Some(0))]);
     assert!(form.offers_a_choice());
 }
 
@@ -832,7 +850,7 @@ fn the_sheet_proposes_a_free_name_and_import_waits_for_one() {
     assert!(!form.can_start("", &libraries));
     assert!(form.can_start("Calibre Library 3", &libraries));
 
-    form.apply_libraries(vec![(info("main", "My library"), 0)]);
+    form.apply_libraries(vec![(info("main", "My library"), Some(0))]);
     form.choose_library(Some(LibraryId("main".into())));
     assert!(form.can_start(" calibre LIBRARY ", &libraries));
 }

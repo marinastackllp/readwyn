@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::continuous::PicturePlace;
 use super::geometry::Geometry;
 use super::layout::{ChapterLayout, Measure, Need, Page};
 use super::model::{ReaderModel, SpreadRef};
@@ -256,12 +257,20 @@ impl Column<'_> {
     }
 
     pub fn offset(&self, place: Place) -> Option<u32> {
+        self.first_from(place, first_at)
+    }
+
+    pub fn text_offset(&self, place: Place) -> Option<u32> {
+        self.first_from(place, first_text_at)
+    }
+
+    fn first_from(&self, place: Place, first: impl Fn(&Page, f32) -> Option<u32>) -> Option<u32> {
         let layout = self.layouts.get(&place.chapter)?;
         let mut y = place.y;
         let mut end = None;
         for (index, page) in layout.pages.iter().enumerate().skip(place.page) {
             let head = self.head(place.chapter, index);
-            if let Some(offset) = first_at(page, y - head) {
+            if let Some(offset) = first(page, y - head) {
                 return Some(offset);
             }
             end = Some(page.end);
@@ -296,19 +305,45 @@ impl Column<'_> {
         let layout = self.layouts.get(&chapter)?;
         let index = layout.page_for_offset(offset);
         let page = layout.pages.get(index)?;
-        let top = top_of(page, offset);
-        if index == 0 && top <= 0.5 {
-            return Some(Place {
-                chapter,
-                page: 0,
-                y: 0.0,
-            });
-        }
-        Some(Place {
-            chapter,
-            page: index,
-            y: self.head(chapter, index) + top,
+        Some(self.place_at(chapter, index, top_of(page, offset)))
+    }
+
+    pub fn place_of_picture(&self, chapter: u32, picture: PicturePlace) -> Option<Place> {
+        let page = self.layouts.get(&chapter)?.pages.get(picture.page)?;
+        let image = page.images.get(picture.number)?;
+        Some(self.place_at(chapter, picture.page, image.rect.y))
+    }
+
+    /// A picture that is taller than the view shows from its top.
+    pub fn shows_picture(
+        &self,
+        place: Place,
+        height: f32,
+        chapter: u32,
+        picture: PicturePlace,
+    ) -> bool {
+        let rect = self
+            .layouts
+            .get(&chapter)
+            .and_then(|layout| layout.pages.get(picture.page)?.images.get(picture.number))
+            .map(|image| image.rect);
+        let strips = self.shown(place, height, 0.0);
+        let strip = strips
+            .iter()
+            .find(|strip| (strip.chapter, strip.page) == (chapter, picture.page));
+        rect.zip(strip).is_some_and(|(rect, strip)| {
+            let top = strip.text_top() + rect.y;
+            top >= -0.5 && (top <= 0.5 || top + rect.height <= height + 0.5)
         })
+    }
+
+    fn place_at(&self, chapter: u32, page: usize, top: f32) -> Place {
+        let y = if page == 0 && top <= 0.5 {
+            0.0
+        } else {
+            self.head(chapter, page) + top
+        };
+        Place { chapter, page, y }
     }
 }
 
@@ -323,6 +358,26 @@ pub fn items(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
 
 pub fn first_at(page: &Page, y: f32) -> Option<u32> {
     items(page)
+        .filter(|(_, top)| *top >= y - 0.5)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(offset, _)| offset)
+}
+
+/// A page without text has one line for a screen reader, which starts with the page.
+fn first_text_at(page: &Page, y: f32) -> Option<u32> {
+    let texts: Vec<(u32, f32)> = page
+        .lines
+        .iter()
+        .filter_map(|line| {
+            let text = line.fragments.iter().find(|f| !f.text.trim().is_empty())?;
+            Some((text.start, line.top))
+        })
+        .collect();
+    if texts.is_empty() {
+        return Some(page.start);
+    }
+    texts
+        .into_iter()
         .filter(|(_, top)| *top >= y - 0.5)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(offset, _)| offset)
@@ -398,7 +453,7 @@ impl ReaderModel {
 
     /// Call it only without a press: a drag keeps the selection and its chapter.
     pub fn leave_place(&mut self) {
-        self.marks.selection = None;
+        self.marks.end_selection();
         self.place.pressed_chapter = None;
     }
 

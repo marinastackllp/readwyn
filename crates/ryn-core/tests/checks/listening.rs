@@ -944,6 +944,39 @@ fn a_new_voice_goes_on_from_the_word_that_plays() {
     env.core.listen_control(&ListenControl::Stop).unwrap();
 }
 
+#[test]
+fn a_stop_while_listening_starts_cancels_only_that_start() {
+    let env = Env::new();
+    let lib = env.imported();
+    let output = Arc::new(Manual::new(24_000));
+    fake_parts(&env.core, output.clone());
+    ready(&env, "natural");
+    let request = request(&env, &lib);
+    let state = || env.core.listen_state().unwrap().status;
+    let start = |ticket| {
+        let fetch = env.core.local_fetch(&request.source).unwrap();
+        env.core
+            .listen_with(ticket, &request, fetch, None, None)
+            .unwrap()
+    };
+
+    let slow = env.core.listening().begin_start();
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    let late = start(slow);
+    assert_eq!(state(), ListenStatus::Off);
+    assert_eq!(late, ListenStart::Stopped);
+
+    let next = start(env.core.listening().begin_start());
+    assert!(matches!(next, ListenStart::Started(_)), "{next:?}");
+    start(slow);
+    wait("playing", || {
+        (state() == ListenStatus::Playing).then_some(())
+    });
+    assert!(!output.queued().is_empty());
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert_eq!(state(), ListenStatus::Off);
+}
+
 fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest) {
     use ryn_fixtures::narration::{self, Voice};
     let file = env.file(

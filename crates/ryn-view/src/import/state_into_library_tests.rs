@@ -44,8 +44,8 @@ fn form() -> ImportForm {
         ],
     });
     form.apply_libraries(vec![
-        (info("home", "Home"), 412),
-        (info("kids", "Kids"), 36),
+        (info("home", "Home"), Some(412)),
+        (info("kids", "Kids"), Some(36)),
     ]);
     form
 }
@@ -162,12 +162,26 @@ fn a_new_scan_compares_again_and_clears_the_ticks() {
     form.apply_compare(request.asked, Ok(vec![false, false, false]));
     form.toggle(BookId(3));
 
-    form.begin_scan(Some(PathBuf::from("/Volumes/Old")));
     let mut scan = form.scan.clone().unwrap();
+    form.begin_scan(Some(PathBuf::from("/Volumes/Old")));
     scan.source = PathBuf::from("/Volumes/Old");
     form.apply_scan(Ok(scan), Some(std::path::Path::new("/Volumes/Old")));
     assert!(form.toggled.is_empty());
     let again = form.compare_request().expect("the new scan is compared");
     assert!(again.asked > request.asked);
     assert!(form.comparing());
+}
+
+#[test]
+fn a_scan_of_another_folder_shows_that_folder_and_no_books_of_the_earlier_one() {
+    let mut form = form();
+    let request = form.choose_library(Some(home())).unwrap();
+
+    form.begin_scan(Some(PathBuf::from("/Volumes/Old")));
+    assert_eq!(form.source_path(), PathBuf::from("/Volumes/Old"));
+    assert_eq!(form.start_label(), "Import");
+    assert!(!form.lists_books());
+
+    form.apply_compare(request.asked, Err(ApiError::other("The disk is full.")));
+    assert_eq!(form.error, None, "the error is about the earlier folder");
 }

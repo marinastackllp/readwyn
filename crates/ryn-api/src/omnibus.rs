@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::details::named_authors;
 use crate::{BookId, BookRow, SeriesRef};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -128,7 +129,7 @@ pub fn merge_defaults(books: &[BookRow]) -> MergeDefaults {
         }
     };
     let mut authors: Vec<String> = Vec::new();
-    for author in books.iter().flat_map(|b| &b.authors) {
+    for author in books.iter().flat_map(|b| named_authors(&b.authors)) {
         let a = author.trim();
         if !a.is_empty() && !authors.iter().any(|x| x.eq_ignore_ascii_case(a)) {
             authors.push(a.to_owned());

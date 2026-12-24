@@ -217,6 +217,52 @@ fn a_narrow_window_and_fit_width_show_one_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_stored_place_is_the_last_page_that_shows_when_one_page_becomes_two(cx: &mut TestAppContext) {
+    let mut nine = plain_comic(ReadingDirection::LeftToRight);
+    nine.pages.truncate(9);
+    nine.position = Some(nine.position_of(7));
+    let last = nine.position_of(8);
+    let place = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, probe: &Fake| {
+        (
+            read_comic(view, vcx, |c| (c.spread_place(), c.percent())),
+            probe.positions.lock().unwrap().last().cloned(),
+        )
+    };
+
+    let (view, vcx, probe) = open_comic(cx, nine.clone(), 1280.);
+    assert!(drawn(vcx, 7).is_some() && drawn(vcx, 8).is_some());
+    assert_eq!(
+        place(&view, vcx, &probe),
+        ((8, 100.0), Some(last.clone())),
+        "a wide window at the open"
+    );
+
+    let (view, vcx, probe) = open_comic(cx, nine.clone(), 900.);
+    assert!(drawn(vcx, 7).is_some() && drawn(vcx, 8).is_none());
+    assert_eq!(place(&view, vcx, &probe), ((7, 77.0), None));
+    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
+    settle(vcx);
+    assert!(drawn(vcx, 8).is_some());
+    assert_eq!(
+        place(&view, vcx, &probe),
+        ((8, 100.0), Some(last.clone())),
+        "a wider window"
+    );
+
+    nine.position = Some(nine.position_of(6));
+    let (view, vcx, probe) = open_comic(cx, nine, 1280.);
+    update_comic(&view, vcx, |c, _, cx| c.set_fit(Fit::Width, cx));
+    update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
+    assert_eq!(place(&view, vcx, &probe).0, (7, 77.0));
+    update_comic(&view, vcx, |c, _, cx| c.set_fit(Fit::Page, cx));
+    assert_eq!(
+        place(&view, vcx, &probe),
+        ((8, 100.0), Some(last)),
+        "the fit of the page"
+    );
+}
+
+#[gpui::test]
 fn a_page_that_failed_extracts_again_when_the_spread_changes(cx: &mut TestAppContext) {
     let mut fake = Fake::new(vec![comic_detail()]);
     fake.comic = Some(comic(ReadingDirection::LeftToRight));
@@ -691,6 +737,99 @@ fn the_page_of_the_comic_is_a_tab_stop_and_escape_comes_back_to_it() {
         view.read_with(vcx, |v, _| v.comic.is_none()),
         "Escape on the page closes the comic"
     );
+}
+
+#[test]
+fn space_on_a_control_of_the_comic_presses_it_and_keeps_the_page() {
+    let mut cx = TestAppContext::single();
+    let mut book = plain_comic(ReadingDirection::LeftToRight);
+    book.position = Some(book.position_of(4));
+    let marks = vec![mark(&book, "m4", 4)];
+    book.set_bookmarks(marks);
+    let (view, vcx) = open_comic_reader(&mut cx, book);
+    let place = read_comic(&view, vcx, |c| c.spread_place());
+
+    assert!(tab_to_node(vcx, (Role::Button, "Bookmarks"), 40));
+    press(vcx, "space");
+    assert!(list_open(&view, vcx), "Space opens the list");
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), place);
+
+    assert!(tab_to_node(vcx, (Role::Button, "Remove bookmark"), 40));
+    press(vcx, "space");
+    assert_eq!(marked_pages(&view, vcx), Vec::<u32>::new());
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), place);
+
+    press(vcx, "escape");
+    press(vcx, "escape");
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Group));
+    press(vcx, "space");
+    assert!(
+        read_comic(&view, vcx, |c| c.spread_place()) > place,
+        "Space on the page turns it"
+    );
+    press(vcx, "shift-space");
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), place);
+}
+
+#[test]
+fn the_menus_turn_the_page_of_a_comic_and_close_it() {
+    use ryn_ui::reader::{CloseReader, NextPage, PreviousPage};
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::RightToLeft));
+    let choose = |vcx: &mut VisualTestContext, action: &dyn gpui::Action| {
+        assert!(
+            vcx.update(|window, cx| window.is_action_available(action, cx)),
+            "{} is on in a comic",
+            action.name()
+        );
+        vcx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+        settle(vcx);
+    };
+    choose(vcx, &NextPage);
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 2);
+    choose(vcx, &PreviousPage);
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), 0);
+    choose(vcx, &CloseReader);
+    assert!(view.read_with(vcx, |v, _| v.comic.is_none()));
+}
+
+#[test]
+fn the_track_of_a_comic_says_its_progress_in_both_directions() {
+    use gpui::accesskit::Action;
+    for direction in [ReadingDirection::LeftToRight, ReadingDirection::RightToLeft] {
+        let mut cx = TestAppContext::single();
+        let mut book = plain_comic(direction);
+        book.position = Some(book.position_of(2));
+        let (view, vcx) = open_comic_reader(&mut cx, book);
+        let track = |vcx: &mut VisualTestContext| {
+            tree(vcx)
+                .into_iter()
+                .find(|(_, n)| n.role() == Role::Slider && n.label() == Some("Place in the comic"))
+                .map(|(id, n)| (id, n.numeric_value()))
+                .expect("the progress track")
+        };
+        let step = |vcx: &mut VisualTestContext, action: Action| {
+            let (id, _) = track(vcx);
+            vcx.update(|window, cx| {
+                window.a11y_perform(
+                    gpui::accesskit::ActionRequest {
+                        action,
+                        target_tree: gpui::accesskit::TreeId::ROOT,
+                        target_node: id,
+                        data: None,
+                    },
+                    cx,
+                )
+            });
+            settle(vcx);
+        };
+        assert_eq!(track(vcx).1, Some(20.0), "{direction:?}");
+        step(vcx, Action::Increment);
+        assert_eq!(track(vcx).1, Some(40.0), "{direction:?}");
+        assert_eq!(read_comic(&view, vcx, |c| c.percent()), 40.0);
+        step(vcx, Action::Decrement);
+        assert_eq!(track(vcx).1, Some(20.0), "{direction:?}");
+    }
 }
 
 #[test]

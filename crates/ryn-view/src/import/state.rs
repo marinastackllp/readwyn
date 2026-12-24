@@ -20,7 +20,8 @@ pub struct ImportForm {
     pub scanning: Option<Option<PathBuf>>,
     pub error: Option<String>,
     pub into: Option<LibraryId>,
-    pub libraries: Vec<(LibraryInfo, u32)>,
+    /// The count of books is `None` if the library cannot be read now: it can have books.
+    pub libraries: Vec<(LibraryInfo, Option<u32>)>,
     /// One entry for each book of `CalibreScan::list`, in its order: true if the library has it.
     /// `None` while the comparison runs, and if the sheet compares nothing.
     pub matches: Option<Vec<bool>>,
@@ -29,6 +30,7 @@ pub struct ImportForm {
     pub toggled: HashSet<BookId>,
     pub compares_asked: Asks,
     pub libraries_known: bool,
+    pub starting: bool,
     pub sandboxed: bool,
     pub default_source: PathBuf,
     /// True once the folder chooser of the system opened. When the window is active again, Orca
@@ -50,6 +52,7 @@ impl Default for ImportForm {
             toggled: HashSet::new(),
             compares_asked: Asks::default(),
             libraries_known: false,
+            starting: false,
             sandboxed: false,
             default_source: PathBuf::new(),
             left_for_chooser: false,
@@ -124,6 +127,10 @@ impl ImportForm {
 
     pub fn begin_scan(&mut self, source: Option<PathBuf>) {
         self.scanning = Some(source);
+        self.scan = None;
+        self.matches = None;
+        self.toggled.clear();
+        self.compares_asked.end_all();
         self.error = None;
     }
 
@@ -152,7 +159,7 @@ impl ImportForm {
         }
     }
 
-    pub fn apply_libraries(&mut self, libraries: Vec<(LibraryInfo, u32)>) {
+    pub fn apply_libraries(&mut self, libraries: Vec<(LibraryInfo, Option<u32>)>) {
         self.libraries = libraries;
         self.libraries_known = true;
         if let Some(into) = &self.into
@@ -174,18 +181,14 @@ impl ImportForm {
         self.compare_request()
     }
 
-    fn books_of(&self, library: &LibraryId) -> Option<u32> {
+    fn can_have_books(&self, library: &LibraryId) -> bool {
         self.libraries
             .iter()
-            .find(|(l, _)| &l.id == library)
-            .map(|(_, books)| *books)
+            .any(|(l, books)| &l.id == library && *books != Some(0))
     }
 
     pub fn lists_books(&self) -> bool {
-        self.into
-            .as_ref()
-            .and_then(|l| self.books_of(l))
-            .is_some_and(|books| books > 0)
+        self.into.as_ref().is_some_and(|l| self.can_have_books(l))
             && self.scan.as_ref().is_some_and(|s| !s.list.is_empty())
     }
 
@@ -341,7 +344,7 @@ impl ImportForm {
 
     pub fn start_request(&self, typed: &str) -> Option<ImportRequest> {
         let scan = self.scan.as_ref().filter(|s| s.books > 0)?;
-        if self.comparing() || self.taken().0 == 0 {
+        if self.starting || self.comparing() || self.taken().0 == 0 {
             return None;
         }
         let source = scan.source.clone();

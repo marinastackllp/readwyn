@@ -195,6 +195,28 @@ fn a_merged_book_splits_back_into_its_books() {
 }
 
 #[test]
+fn the_new_books_of_a_book_without_an_author_have_no_author_in_their_epubs() {
+    let env = Env::new();
+    let lib = env.core.create_library("Main").unwrap().id;
+    let file = env.file("a.epub", &books::epub(&spec("Beowulf", "", "alpha")));
+    let source = env.core.add_books(&lib, &[file]).unwrap().added[0];
+    let request = SplitRequest {
+        book: source,
+        parts: vec![SplitPart {
+            entry: 1,
+            title: "Part Two".into(),
+        }],
+        remove_book: false,
+    };
+    let made = env.core.split_book(&lib, &request).unwrap().books[0];
+    let detail = env.core.book(&lib, made).unwrap();
+    assert_eq!(detail.row.authors, ["Unknown"]);
+    let epub = &detail.reading_epub().unwrap().path;
+    let metadata = ryn_formats::read_metadata(epub, Format::Epub).unwrap();
+    assert!(metadata.authors.is_empty(), "{:?}", metadata.authors);
+}
+
+#[test]
 fn a_book_without_an_epub_does_not_merge() {
     let env = Env::new();
     let (lib, a, _) = library(&env);

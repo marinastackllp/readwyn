@@ -1,6 +1,7 @@
 use ryn_text::text;
 use std::path::Path;
 
+use ryn_api::details::named_authors;
 use ryn_api::{
     ApiError, ApiResult, BookDetail, BookId, Format, LibraryId, MergeReport, MergeRequest,
     SeriesRef, SplitEntry, SplitOutline, SplitReport, SplitRequest, Timestamp,
@@ -300,7 +301,7 @@ impl dyn OmnibusHost + '_ {
         }
         let detail = self.book(library, request.book)?;
         let epub = read(&epub_of(&detail)?)?;
-        let authors = detail.row.authors.clone();
+        let authors = named_authors(&detail.row.authors).to_vec();
         let parts = omnibus::split(
             &epub,
             &SplitOptions {

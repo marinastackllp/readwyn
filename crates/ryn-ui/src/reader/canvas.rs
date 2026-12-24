@@ -588,16 +588,7 @@ impl Element for PageCanvas {
         }
         let mask = window.content_mask().bounds;
         let page = self.page.clone();
-        let collecting = window.a11y_collecting() && !matches!(self.a11y, PageA11y::Elsewhere);
-        let chapter = match &self.a11y {
-            PageA11y::Chapter(text) => Some(text.chapter),
-            _ => None,
-        };
-        let pieces_origin = if chapter.is_some() {
-            point(px(0.), px(0.))
-        } else {
-            origin
-        };
+        let collecting = window.a11y_collecting() && matches!(self.a11y, PageA11y::Own);
         let mut runs: PageRuns = Vec::new();
         let mut painted: Vec<bool> = Vec::with_capacity(page.lines.len());
         let formulas = match (&self.structure, collecting) {
@@ -666,8 +657,8 @@ impl Element for PageCanvas {
                     &self.links,
                     self.selection.as_ref(),
                     &formulas,
-                    pieces_origin,
-                    chapter,
+                    origin,
+                    None,
                 );
                 runs.push((!pieces.is_empty()).then_some(pieces));
             }
@@ -677,11 +668,12 @@ impl Element for PageCanvas {
         }
         self.paint_link_stops(&page, &painted, origin, window, cx);
         if collecting {
-            join_hyphenated(&page.lines, &mut runs, chapter);
-            match &self.a11y {
-                PageA11y::Chapter(text) => self.give_chapter(text, runs, &formulas, bounds, window),
-                _ => self.give_structure(&page, runs, &formulas, bounds, window),
-            }
+            join_hyphenated(&page.lines, &mut runs, None);
+            self.give_structure(&page, runs, &formulas, bounds, window);
+        } else if window.a11y_collecting()
+            && let PageA11y::Chapter(text) = &self.a11y
+        {
+            self.give_chapter(text, bounds, window);
         }
     }
 }

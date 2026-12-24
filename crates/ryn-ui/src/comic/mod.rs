@@ -23,8 +23,8 @@ use crate::images::RecentImages;
 use crate::reader::full_screen::{self, FullScreenUi};
 use crate::reader::source::{self, Notice, OutsideFile};
 use crate::reader::{
-    COMIC_FOOTER_HEIGHT, PendingClose, TOOLBAR_HEIGHT, ToggleBookmark, bar, bars, pending_close,
-    reader_theme,
+    COMIC_FOOTER_HEIGHT, CloseReader, NextPage, PendingClose, PreviousPage, TOOLBAR_HEIGHT,
+    ToggleBookmark, bar, bars, pending_close, reader_theme,
 };
 use crate::theme::{self, Theme};
 use crate::ui::{self, TextStyled};
@@ -32,8 +32,6 @@ use crate::ui::{self, TextStyled};
 actions!(
     readwyn_comic,
     [
-        NextPage,
-        PreviousPage,
         TurnLeft,
         TurnRight,
         CloseComic,
@@ -49,6 +47,8 @@ actions!(
 // Not UI text: a key context.
 pub const COMIC_CONTEXT: &str = "Comic";
 // Not UI text: a key context.
+const PAGE_CONTEXT: &str = "ComicPage";
+// Not UI text: a key context.
 const FULL_SCREEN_CONTEXT: &str = "Comic full_screen";
 
 const FOCUS_SAYS_ITS_DESCRIPTION: bool = cfg!(all(unix, not(target_os = "macos")));
@@ -59,9 +59,9 @@ pub fn bindings() -> Vec<KeyBinding> {
     vec![
         crate::keys::binding("right", TurnRight, pages),
         crate::keys::binding("left", TurnLeft, pages),
-        crate::keys::binding("space", NextPage, pages),
+        crate::keys::binding("space", NextPage, Some(PAGE_CONTEXT)),
         crate::keys::binding("pagedown", NextPage, pages),
-        crate::keys::binding("shift-space", PreviousPage, pages),
+        crate::keys::binding("shift-space", PreviousPage, Some(PAGE_CONTEXT)),
         crate::keys::binding("pageup", PreviousPage, pages),
         crate::keys::binding("down", ScrollDown, pages),
         crate::keys::binding("up", ScrollUp, pages),
@@ -831,7 +831,9 @@ impl ComicView {
             bar::Track {
                 id: "comic-track",
                 thumb_selector: "comic-thumb",
+                share: fill,
                 thumb,
+                grows_left: rtl,
                 marks: vec![progress.into_any_element()],
                 bounds: self.track_bounds.clone(),
                 name: ryn_text::text!("comic-track").into(),
@@ -1202,11 +1204,10 @@ impl ComicView {
             (TOOLBAR_HEIGHT, COMIC_FOOTER_HEIGHT)
         };
         let viewport = window.viewport_size();
-        self.state.area = (
+        let spread = self.state.lay_out((
             f32::from(viewport.width),
             (f32::from(viewport.height) - top_room - bottom_room).max(1.0),
-        );
-        let spread = self.spread(self.state.area.0);
+        ));
         let frame = self.state.frame(self.state.area);
         if let Some(frame) = &frame {
             self.state.clamp_scroll(frame);
@@ -1330,6 +1331,7 @@ impl ComicView {
         .on_action(cx.listener(|view, _: &PreviousPage, _, cx| view.previous_page(cx)))
         .on_action(cx.listener(|view, _: &TurnLeft, _, cx| view.turn_left(cx)))
         .on_action(cx.listener(|view, _: &TurnRight, _, cx| view.turn_right(cx)))
+        .on_action(cx.listener(|view, _: &CloseReader, _, cx| view.close(cx)))
         .on_action(cx.listener(|view, _: &CloseComic, window, cx| view.escape(window, cx)))
         .on_action(
             cx.listener(|view, _: &LeaveFullScreen, window, cx| view.leave_full_screen(window, cx)),
@@ -1389,6 +1391,7 @@ impl ComicView {
                 div()
                     .id("comic-area")
                     .debug_selector(|| "comic-area".into())
+                    .key_context(PAGE_CONTEXT)
                     // The area draws no focus ring: the page is the place of the reading.
                     .track_focus(&self.page_focus)
                     .focus_visible(|style| style)

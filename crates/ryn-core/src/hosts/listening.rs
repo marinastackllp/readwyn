@@ -6,7 +6,7 @@ use ryn_api::{ApiResult, BookId, BookVoice, LibraryId, ListenRequest, ListenSour
 use ryn_tts::output::Output;
 
 use crate::Core;
-use crate::listening::{Fetch, Listening, VoiceMaker};
+use crate::listening::{Fetch, Listening, StartTicket, VoiceMaker};
 
 fn doc_fetch(doc: Arc<Mutex<ryn_reader::ReaderDoc>>) -> Fetch {
     Arc::new(move |index| {
@@ -52,13 +52,14 @@ impl Core {
 
     pub fn listen_with(
         &self,
+        ticket: StartTicket,
         request: &ListenRequest,
         fetch: Fetch,
         book_voice: Option<BookVoice>,
         book_file: Option<&Path>,
     ) -> ApiResult<ListenStart> {
         self.listening
-            .listen_with(self, request, fetch, book_voice, book_file)
+            .listen_with(self, ticket, request, fetch, book_voice, book_file)
     }
 
     pub fn listening(&self) -> &Listening {

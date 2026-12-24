@@ -155,8 +155,12 @@ impl LibraryWindow {
         }
         let authors = text_input(text!("omnibus-add-author"), "", cx);
         subscriptions.push(cx.subscribe(&authors, |this, _, event: &InputEvent, cx| {
-            if let InputEvent::Submitted(_) = event {
-                this.add_typed_author(cx);
+            if let InputEvent::Submitted(typed) = event {
+                if typed.trim().is_empty() {
+                    this.merge_now(cx);
+                } else {
+                    this.add_typed_author(cx);
+                }
             }
         }));
         self.omnibus.merge = Some(MergeSheet {

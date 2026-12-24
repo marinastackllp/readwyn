@@ -34,11 +34,11 @@ pub fn scan_import(
 pub fn count_libraries(
     backend: &dyn Backend,
     libraries: Vec<LibraryInfo>,
-) -> ApiResult<Vec<(LibraryInfo, u32)>> {
+) -> ApiResult<Vec<(LibraryInfo, Option<u32>)>> {
     Ok(libraries
         .into_iter()
         .map(|library| {
-            let books = backend.library_stats(&library.id).map_or(0, |s| s.books);
+            let books = backend.library_stats(&library.id).ok().map(|s| s.books);
             (library, books)
         })
         .collect())

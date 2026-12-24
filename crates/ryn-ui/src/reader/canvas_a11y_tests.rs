@@ -125,6 +125,45 @@ fn the_caret_at_the_start_of_a_broken_line_is_on_that_line() {
 }
 
 #[test]
+fn a_word_that_the_layout_breaks_over_three_lines_is_whole_on_its_first_line() {
+    let lines = vec![
+        line(
+            0.0,
+            vec![fragment("an incom", 0, 0.0)],
+            Some(fragment("-", 8, 80.0)),
+        ),
+        line(
+            20.0,
+            vec![fragment("prehen", 8, 0.0)],
+            Some(fragment("-", 14, 60.0)),
+        ),
+        line(40.0, vec![fragment("sible text", 14, 0.0)], None),
+    ];
+    let runs = runs_of(&lines);
+    assert_eq!(texts(&runs), vec!["an incomprehensible ", "text "]);
+    for piece in runs.iter().flatten().flatten() {
+        assert!(piece.run.key.is_some(), "{:?} has a key", piece.run.text);
+    }
+    let page = Page {
+        lines,
+        images: Vec::new(),
+        rules: Vec::new(),
+        start: 0,
+        end: 24,
+        height: 60.0,
+    };
+    for caret in 0..24 {
+        let shown = caret_in(&runs, Some(caret));
+        assert!(shown.is_some(), "the caret {caret} is on a run");
+        assert_eq!(
+            caret_in_layout(None, (&page, &[]), caret, 0),
+            shown,
+            "the caret {caret}"
+        );
+    }
+}
+
+#[test]
 fn a_caret_after_a_formula_is_on_the_run_after_it_also_on_a_page_that_does_not_show() {
     let line = line(
         0.0,

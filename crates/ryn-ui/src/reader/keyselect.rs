@@ -40,11 +40,8 @@ impl ReaderView {
                     .turn
                     .map_or(self.model.place.spread, |turn| turn.to);
                 if to != before {
-                    let by_word = step == KeyStep::PreviousWord;
-                    self.model.place.a11y_caret = self
-                        .model
-                        .last_caret_of(to, by_word)
-                        .map(|offset| (to.chapter, offset));
+                    self.model
+                        .put_caret_at_end(to, step == KeyStep::PreviousWord);
                 }
             }
         }

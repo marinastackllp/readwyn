@@ -579,29 +579,40 @@ impl Shared {
                 }
                 keep
             });
-            if let Some(&(_, pos)) = inner.pushed.first() {
+            let ends = if let Some(&(_, pos)) = inner.pushed.first() {
                 if pos != inner.cursor {
                     inner.cursor = pos;
                     self.changed.notify_all();
                 }
                 false
             } else {
-                finished == Some(inner.cursor)
-            }
+                let no_text = inner
+                    .chapters
+                    .get(&inner.cursor.0)
+                    .is_some_and(|sentences| sentences.is_empty());
+                finished == Some(inner.cursor) || no_text
+            };
+            ends.then_some((inner.cursor, inner.jumps))
         };
-        if advance {
-            let cursor = self.inner.lock().cursor;
-            match self.next(cursor) {
+        if let Some((cursor, jumps)) = advance {
+            let next = self.next(cursor);
+            let mut inner = self.inner.lock();
+            if inner.stop || inner.jumps != jumps {
+                return;
+            }
+            match next {
                 Ok(Some(next)) => {
-                    self.inner.lock().cursor = next;
+                    inner.cursor = next;
                     self.changed.notify_all();
                 }
                 Ok(None) => {
-                    self.inner.lock().status = Status::Ended;
+                    inner.status = Status::Ended;
+                    // `resume` starts the output only while the status is `Paused`.
+                    self.output.set_paused(false);
                     return;
                 }
                 Err(e) => {
-                    self.inner.lock().status = Status::Failed(e);
+                    inner.status = Status::Failed(e);
                     return;
                 }
             }
@@ -853,28 +864,13 @@ impl Narrator {
             .name("listen synthesis".to_owned())
             .spawn(move || {
                 match start.chapter(chapter) {
-                    Ok(sentences) if !sentences.is_empty() => {
+                    Ok(sentences) => {
                         let pos = (chapter, sentence_at(&sentences, offset));
                         let mut inner = start.inner.lock();
                         inner.cursor = pos;
                         if word {
                             inner.head =
                                 sentences.get(pos.1).and_then(|s| word_head(pos, s, offset));
-                        }
-                    }
-                    Ok(_) => {
-                        let first = start.next((chapter, 0));
-                        let mut inner = start.inner.lock();
-                        match first {
-                            Ok(Some(pos)) => inner.cursor = pos,
-                            Ok(None) => {
-                                inner.status = Status::Ended;
-                                return;
-                            }
-                            Err(e) => {
-                                inner.status = Status::Failed(e);
-                                return;
-                            }
                         }
                     }
                     Err(e) => {

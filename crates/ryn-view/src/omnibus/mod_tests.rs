@@ -58,6 +58,38 @@ fn the_merge_sheet_starts_with_the_defaults_of_the_books() {
 }
 
 #[test]
+fn a_book_without_an_author_gives_the_merge_no_author_unknown() {
+    let library = LibraryId("home".into());
+    let nameless = || row(1, "Beowulf", "Unknown");
+    let form = MergeForm::new(
+        library.clone(),
+        vec![nameless(), row(2, "Bel Canto", "Ann Patchett")],
+        vec![Some(100), None],
+    );
+    assert_eq!(form.authors, ["Ann Patchett"]);
+    assert_eq!(form.request().unwrap().authors, ["Ann Patchett"]);
+    assert_eq!(form.heading(), "2 books · Ann Patchett");
+    assert_eq!(form.books[0].line, "EPUB · 100 pages");
+    assert_eq!(form.books[1].line, "Ann Patchett · EPUB");
+
+    let form = MergeForm::new(library, vec![nameless(), nameless()], vec![None, None]);
+    assert!(form.authors.is_empty());
+    assert_eq!(form.heading(), "2 books");
+}
+
+#[test]
+fn the_split_sheet_of_a_book_without_an_author_names_only_its_title() {
+    let form = SplitForm::new(
+        LibraryId("home".into()),
+        BookId(1),
+        "Beowulf",
+        &["Unknown".into()],
+        outline(),
+    );
+    assert_eq!(form.heading, "Beowulf");
+}
+
+#[test]
 fn a_new_order_changes_the_default_title_and_the_cover_of_the_first_book() {
     let mut form = merge_form();
     form.move_book(1, true);
@@ -239,6 +271,69 @@ fn one_entry_with_entries_under_it_is_not_checked() {
         ("Finale", 0, false),
     ]));
     assert!(form.checked_entries().is_empty());
+}
+
+fn before_line_of(entries: &[(&str, u32, Option<u64>)], checked: &[usize]) -> Option<String> {
+    let mut form = split_form(SplitOutline {
+        entries: entries
+            .iter()
+            .map(|&(label, depth, words_before)| SplitEntry {
+                label: label.into(),
+                depth,
+                words_before: words_before.unwrap_or(0),
+                splittable: words_before.is_some(),
+                front_page: false,
+            })
+            .collect(),
+        words: 20000,
+        words_per_page: 250,
+    });
+    form.checked.fill(false);
+    for &entry in checked {
+        form.toggle(entry);
+    }
+    form.before_line()
+}
+
+#[test]
+fn an_entry_that_holds_the_first_checked_entry_is_not_named_as_left_out() {
+    let novels = [
+        ("The Complete Novels", 0, Some(0)),
+        ("Emma", 1, Some(50)),
+        ("Persuasion", 1, Some(5000)),
+    ];
+    assert_eq!(
+        before_line_of(&novels, &[1, 2]).as_deref(),
+        Some("The text before the first checked entry is in no new book.")
+    );
+    let with_a_preface = [
+        ("Preface", 0, Some(0)),
+        ("The Complete Novels", 0, Some(50)),
+        ("Emma", 1, Some(100)),
+    ];
+    assert_eq!(
+        before_line_of(&with_a_preface, &[2]).as_deref(),
+        Some("Preface comes before the first checked entry: it is in no new book.")
+    );
+}
+
+#[test]
+fn later_headings_without_a_page_are_not_named_as_left_out() {
+    let parts = [
+        ("Part One", 0, None),
+        ("Chapter 1", 1, Some(50)),
+        ("Part Two", 0, None),
+        ("Chapter 2", 1, Some(5000)),
+        ("Appendix", 0, None),
+    ];
+    assert_eq!(
+        before_line_of(&parts, &[1, 3]).as_deref(),
+        Some("The text before the first checked entry is in no new book.")
+    );
+    assert_eq!(
+        before_line_of(&parts, &[3]).as_deref(),
+        Some("Part One comes before the first checked entry: it is in no new book.")
+    );
 }
 
 #[test]

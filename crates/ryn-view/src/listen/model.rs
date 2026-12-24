@@ -518,6 +518,21 @@ pub fn downloading_title(language: &str, pack: &VoicePack) -> String {
     )
 }
 
+pub fn offer_pack(settings: SpeakSettings, language: &str, offered: &str) -> Option<VoicePack> {
+    let rank = |pack: &VoicePack| match pack.state {
+        DictionaryState::Ready => 0,
+        DictionaryState::Downloading { .. } | DictionaryState::Finishing { .. } => 1,
+        _ => 2,
+    };
+    settings
+        .packs
+        .into_iter()
+        .filter(|pack| {
+            pack.id == offered || (rank(pack) < 2 && pack.languages.iter().any(|l| l == language))
+        })
+        .min_by_key(|pack| (rank(pack), pack.id != offered))
+}
+
 pub fn offer_progress(pack: &VoicePack) -> Option<DownloadLine> {
     download_line(pack, "")
 }

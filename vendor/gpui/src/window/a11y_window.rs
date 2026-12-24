@@ -313,7 +313,8 @@ impl Window {
                 if let Some(handle) = handle {
                     self.focus(&handle);
                 }
-                let key = if request.action == Action::Increment {
+                let grows_left = self.rendered_frame.a11y.grow_left.contains(&id);
+                let key = if (request.action == Action::Increment) != grows_left {
                     "right"
                 } else {
                     "left"

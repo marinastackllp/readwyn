@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use parking_lot::Mutex;
-use ryn_api::{FolderUse, PartialBackend};
+use ryn_api::{ApiError, CalibreBook, FolderUse, LibraryStats, PartialBackend};
 
 use super::*;
 
@@ -59,4 +59,52 @@ fn the_calibre_library_of_the_import_gets_read_only_access() {
         *backend.0.lock(),
         vec![(library.to_owned(), FolderUse::Read)]
     );
+}
+
+struct GoneFolder;
+
+impl PartialBackend for GoneFolder {
+    fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
+        Err(ApiError::other("The folder is gone."))
+    }
+}
+
+#[test]
+fn a_library_whose_books_cannot_be_counted_is_compared_before_the_import() {
+    let home = LibraryInfo {
+        id: LibraryId("home".into()),
+        name: "Home".into(),
+        data_folder: PathBuf::from("/Volumes/Shelf/Home"),
+    };
+    let scan = CalibreScan {
+        source: PathBuf::from("/calibre"),
+        books: 1,
+        bytes: 0,
+        seconds: 1,
+        list: vec![CalibreBook {
+            id: ryn_api::BookId(7),
+            title: "Dune".into(),
+            authors: vec!["Frank Herbert".into()],
+            language: None,
+            identifiers: Default::default(),
+            series: None,
+            comic: false,
+            uuid: None,
+            seconds: 1.0,
+        }],
+    };
+    let mut form = ImportForm::new(false);
+    form.begin_scan(None);
+    form.apply_scan(Ok(scan), None);
+    form.apply_libraries(count_libraries(&GoneFolder, vec![home.clone()]).unwrap());
+
+    let compare = form.choose_library(Some(home.id));
+    assert_eq!(
+        form.start_request(""),
+        None,
+        "the import would add a second copy of each book"
+    );
+    let compare = compare.expect("the books are compared");
+    form.apply_compare(compare.asked, Ok(vec![true]));
+    assert_eq!(form.taken(), (0, 0), "the library has the book");
 }

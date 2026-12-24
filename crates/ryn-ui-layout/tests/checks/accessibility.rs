@@ -2711,6 +2711,348 @@ fn an_image_of_a_far_page_that_the_screen_reader_reaches_shows_its_page() {
 }
 
 #[test]
+fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_page() {
+    let before = "Before the pictures.";
+    let after = before.chars().count() as u32 + 1;
+    let mut plates = chapter(before, 1, vec![]);
+    for alt in ["A map", "A plan", "A view", "A chart"] {
+        plates.blocks.push(RenderBlock::Image(ImageBlock {
+            path: "plate.png".into(),
+            width: Some(400),
+            height: Some(4000),
+            alt: Some(alt.into()),
+            offset: after,
+            ..ImageBlock::default()
+        }));
+    }
+    let length = PROSE.chars().count() as u32 + 1;
+    let text = (0..20).map(|i| paragraph(PROSE, after + i * length));
+    plates.blocks.extend(text);
+    plates.length = after + 20 * length;
+    for view in [ReadingView::Pages, ReadingView::Scroll] {
+        let book = reader_book("Middlemarch", &plates, 3);
+        let mut backend = two_books();
+        backend.reader_settings.page_turn = PageTurn::None;
+        backend.reader_settings.always_one_page = true;
+        backend.reader_settings.view = view;
+        let mut cx = TestAppContext::single();
+        let (reader, vcx) = open_reader(&mut cx, backend, book, plates.clone(), 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        lay_out_chapter(&reader, vcx);
+        let pages: Vec<(usize, bool)> = read_reader(&reader, vcx, |r| {
+            let layout = r.layout(0).expect("the chapter is laid out");
+            let pages = layout.pages.iter().take(4);
+            pages
+                .map(|page| (page.images.len(), page.lines.is_empty()))
+                .collect()
+        });
+        assert_eq!(pages, [(1, false), (1, true), (1, true), (1, false)]);
+        for from in [0, after + 1] {
+            for picture in 0..4 {
+                update_reader(&reader, vcx, |r, _, cx| r.go_to(0, from, cx));
+                settle(vcx);
+                for _ in 0..2 {
+                    let (id, _) = pictures_of_the_document(vcx)[picture];
+                    scroll_into_view(vcx, id);
+                    let (_, at) = pictures_of_the_document(vcx)[picture];
+                    let column = vcx.debug_bounds("reader-column");
+                    let (top, bottom) = column.map_or((0.0, 800.0), |b| {
+                        (f64::from(b.top()) - 1.0, f64::from(b.bottom()) + 1.0)
+                    });
+                    assert!(
+                        at.x0 >= 0.0 && at.x1 <= 1280.0 && at.y0 >= top && at.y1 <= bottom,
+                        "{view:?}: the picture {picture} from {from} shows at {at:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn pictures_of_the_document(vcx: &mut VisualTestContext) -> Vec<(NodeId, gpui::accesskit::Rect)> {
+    fn walk(
+        nodes: &HashMap<NodeId, Node>,
+        id: NodeId,
+        by: gpui::accesskit::Vec2,
+        out: &mut Vec<(NodeId, gpui::accesskit::Rect)>,
+    ) {
+        let Some(node) = nodes.get(&id) else {
+            return;
+        };
+        let by = match node.transform() {
+            Some(t) => {
+                let [_, _, _, _, x, y] = t.as_coeffs();
+                gpui::accesskit::Vec2::new(by.x + x, by.y + y)
+            }
+            None => by,
+        };
+        if node.role() == Role::Image {
+            out.push((id, node.bounds().expect("the picture has a place") + by));
+        }
+        for child in node.children() {
+            walk(nodes, *child, by, out);
+        }
+    }
+    let nodes = tree(vcx);
+    let document = vcx
+        .update(|window, _| window.a11y_focus())
+        .expect("the page has the focus");
+    let mut out = Vec::new();
+    walk(&nodes, document, gpui::accesskit::Vec2::ZERO, &mut out);
+    out
+}
+
+fn scroll_into_view(vcx: &mut VisualTestContext, id: NodeId) {
+    vcx.update(|window, cx| {
+        window.a11y_perform(
+            gpui::accesskit::ActionRequest {
+                action: gpui::accesskit::Action::ScrollIntoView,
+                target_tree: gpui::accesskit::TreeId::ROOT,
+                target_node: id,
+                data: None,
+            },
+            cx,
+        )
+    });
+    settle(vcx);
+}
+
+fn put_caret(vcx: &mut VisualTestContext, run: NodeId, character_index: usize) {
+    let document = vcx
+        .update(|window, _| window.a11y_focus())
+        .expect("the page has the focus");
+    let at = gpui::accesskit::TextPosition {
+        node: run,
+        character_index,
+    };
+    vcx.update(|window, cx| {
+        window.a11y_perform(
+            gpui::accesskit::ActionRequest {
+                action: gpui::accesskit::Action::SetTextSelection,
+                target_tree: gpui::accesskit::TreeId::ROOT,
+                target_node: document,
+                data: Some(gpui::accesskit::ActionData::SetTextSelection(
+                    gpui::accesskit::TextSelection {
+                        anchor: at,
+                        focus: at,
+                    },
+                )),
+            },
+            cx,
+        )
+    });
+    settle(vcx);
+}
+
+#[test]
+fn a_caret_in_the_words_of_a_formula_stays_at_the_formula() {
+    let words = "the fraction a plus b, over 2, end fraction";
+    let (chapter, offset) = sample_chapter(2, "The keeper wrote the sum");
+    let formula = chapter
+        .formulas
+        .iter()
+        .find(|f| f.start >= offset)
+        .map(|f| f.start..f.end)
+        .expect("a formula after the sentence");
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sample(&mut cx, chapter, offset);
+    let run = document_runs(vcx)
+        .into_iter()
+        .find(|r| r.text.trim() == words)
+        .unwrap_or_else(|| panic!("the run of the formula"));
+    for (character, place) in [
+        (0, formula.start),
+        (30, formula.start),
+        (words.chars().count(), formula.end),
+    ] {
+        put_caret(vcx, run.id, character);
+        assert_eq!(
+            caret(&view, vcx),
+            Some((0, place)),
+            "the character {character} of the words of {formula:?}"
+        );
+    }
+}
+
+#[test]
+fn a_caret_in_the_words_of_a_note_reference_stays_at_the_reference() {
+    let (chapter, offset) = links_page();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sample(&mut cx, chapter, offset);
+    let reference = read_reader(&view, vcx, |r| {
+        let layout = r.layout(0).expect("the chapter is laid out");
+        layout
+            .pages
+            .iter()
+            .flat_map(|page| ryn_view::reader::links::page_links(page))
+            .find(|link| link.target.footnote.is_some())
+            .map(|link| link.range)
+            .expect("the page has a note reference")
+    });
+    let run = document_runs(vcx)
+        .into_iter()
+        .find(|r| r.text.trim() == "Note 1")
+        .unwrap_or_else(|| panic!("the run of the reference"));
+    for (character, place) in [
+        (0, reference.start),
+        (5, reference.start),
+        (6, reference.end),
+    ] {
+        put_caret(vcx, run.id, character);
+        assert_eq!(
+            caret(&view, vcx),
+            Some((0, place)),
+            "the character {character} of the words of {reference:?}"
+        );
+    }
+}
+
+#[test]
+fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
+    let mut chapter = chapter(PROSE, 40, vec![]);
+    let length = PROSE.chars().count() as u32 + 3;
+    chapter.blocks = (0..40)
+        .flat_map(|i| {
+            let blank = paragraph("\u{a0}", (i + 1) * length - 2);
+            [paragraph(PROSE, i * length), blank]
+        })
+        .collect();
+    chapter.length = 40 * length;
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let mut backend = two_books();
+    backend.reader_settings.view = ReadingView::Scroll;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&view, vcx);
+    let text = |vcx: &mut VisualTestContext| -> String {
+        document_runs(vcx).iter().map(|r| r.text.as_str()).collect()
+    };
+    let whole = text(vcx);
+    assert_eq!(whole.matches("squirrel").count(), 40);
+    for step in 0..40 {
+        let by = if step == 0 { 1500.0 } else { 10.0 };
+        update_reader(&view, vcx, |r, _, cx| r.scroll_by(by, cx));
+        settle(vcx);
+        let nodes = tree(vcx);
+        let document = vcx
+            .update(|window, _| window.a11y_focus())
+            .expect("the page has the focus");
+        assert!(text(vcx) == whole, "the document holds the whole chapter");
+        let at = nodes
+            .get(&document)
+            .and_then(|d| d.text_selection())
+            .expect("the document has a caret")
+            .focus
+            .node;
+        let y = placed_runs_under(&nodes, document)
+            .into_iter()
+            .find(|(id, _, _)| *id == at)
+            .map(|(_, _, b)| b.y0)
+            .expect("the run of the caret");
+        assert!((0.0..800.0).contains(&y), "the caret is in the view: {y}");
+    }
+}
+
+#[test]
+fn the_caret_of_the_view_scroll_is_at_the_picture_that_shows() {
+    let length = PROSE.chars().count() as u32 + 1;
+    let after = 5 * length;
+    for (pictures, tail) in [(2, 4), (3, 0), (3, 4)] {
+        let mut plates = chapter(PROSE, 5, vec![]);
+        for _ in 0..pictures {
+            plates.blocks.push(RenderBlock::Image(ImageBlock {
+                path: "plate.png".into(),
+                width: Some(400),
+                height: Some(4000),
+                offset: after,
+                ..ImageBlock::default()
+            }));
+        }
+        let text = (0..tail).map(|i| paragraph(PROSE, after + i * length));
+        plates.blocks.extend(text);
+        plates.length = after + tail * length;
+        let book = reader_book("Middlemarch", &plates, 3);
+        let mut backend = two_books();
+        backend.reader_settings.view = ReadingView::Scroll;
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        lay_out_chapter(&view, vcx);
+        let mut at_pictures = 0;
+        for _ in 0..30 {
+            update_reader(&view, vcx, |r, _, cx| r.scroll_by(60.0, cx));
+            settle(vcx);
+            let picture = read_reader(&view, vcx, |r| {
+                let page = r.model.place.spread.page;
+                r.layout(0)
+                    .is_some_and(|layout| layout.pages[page].lines.is_empty())
+            });
+            if !picture {
+                continue;
+            }
+            at_pictures += 1;
+            let nodes = tree(vcx);
+            let at = vcx
+                .update(|window, _| window.a11y_focus())
+                .and_then(|document| nodes.get(&document)?.text_selection())
+                .and_then(|selection| nodes.get(&selection.focus.node)?.value());
+            assert_eq!(
+                at,
+                Some("An image, and no text on this page"),
+                "{pictures} pictures and {tail} paragraphs after them"
+            );
+        }
+        assert!(at_pictures > 0, "{pictures} pictures, {tail} paragraphs");
+    }
+}
+
+#[test]
+fn the_document_holds_each_long_word_whole() {
+    let words = [
+        "incomprehensibilities",
+        "a",
+        "counterrevolutionaries",
+        "internationalization",
+        "and",
+        "uncharacteristically",
+        "so",
+        "electroencephalographically",
+    ];
+    let text = words.join(" ");
+    let chapter = chapter(&text, 30, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 3);
+    book.language = Some("en".to_owned());
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::None;
+    backend.reader_settings.font_size = Some(40.0);
+    backend.reader_settings.margins = ReaderMargins::Wide;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&view, vcx);
+    let (middle, edges) = read_reader(&view, vcx, |r| {
+        let layout = r.layout(0).expect("the chapter is laid out");
+        let lines: Vec<_> = layout.pages.iter().flat_map(|p| &p.lines).collect();
+        let middle = lines
+            .windows(2)
+            .filter(|l| l[0].hyphen.is_some() && l[1].hyphen.is_some())
+            .count();
+        let edges = layout
+            .pages
+            .iter()
+            .filter(|p| p.lines.last().is_some_and(|l| l.hyphen.is_some()))
+            .count();
+        (middle, edges)
+    });
+    assert!(middle > 0 && edges > 0, "{middle} lines, {edges} pages");
+    let said: String = document_runs(vcx).iter().map(|r| r.text.as_str()).collect();
+    let said: Vec<&str> = said.split_whitespace().collect();
+    let wanted: Vec<&str> = (0..30).flat_map(|_| words).collect();
+    assert_eq!(said, wanted);
+}
+
+#[test]
 fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node() {
     let (chapter, offset) = sample_chapter(0, "Cleaning the Glass");
     let mut cx = TestAppContext::single();

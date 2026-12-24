@@ -308,7 +308,9 @@ pub fn track_fill(t: &Theme, share: f32) -> Div {
 pub struct Track {
     pub id: &'static str,
     pub thumb_selector: &'static str,
+    pub share: f32,
     pub thumb: f32,
+    pub grows_left: bool,
     pub marks: Vec<AnyElement>,
     pub bounds: TrackBounds,
     pub name: gpui::SharedString,
@@ -326,11 +328,22 @@ pub fn track(
     let Track {
         id,
         thumb_selector,
+        share,
         thumb,
+        grows_left,
         marks,
         bounds,
         name,
     } = track;
+    let mut a11y = gpui::A11y::labeled(gpui::Role::Slider, name).number(gpui::A11yNumber {
+        value: f64::from((share * 100.0).round()),
+        min: 0.0,
+        max: 100.0,
+        step: Some(1.0),
+    });
+    if grows_left {
+        a11y = a11y.grows_left();
+    }
     let drawn = div()
         .relative()
         .w_full()
@@ -370,14 +383,7 @@ pub fn track(
         .cursor_pointer()
         // A step of a screen reader, Voice Control, or Switch Control is the arrow key of the page:
         // it turns the page (`Window::a11y_perform`).
-        .a11y(
-            gpui::A11y::labeled(gpui::Role::Slider, name).number(gpui::A11yNumber {
-                value: f64::from((thumb * 100.0).round()),
-                min: 0.0,
-                max: 100.0,
-                step: Some(1.0),
-            }),
-        )
+        .a11y(a11y)
         .child(drawn)
         .on_mouse_down(MouseButton::Left, on_press);
     div()

@@ -113,6 +113,7 @@ pub enum ListenStart {
         language: String,
         offer: Option<VoicePack>,
     },
+    Stopped,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -6,6 +6,7 @@ use ryn_api::{
 };
 
 use crate::state::grouped;
+use ryn_api::details::named_authors;
 use ryn_text::text;
 
 fn books(count: usize) -> String {
@@ -35,7 +36,10 @@ pub struct MergeBook {
 
 impl MergeBook {
     pub fn of(row: &BookRow, pages: Option<u32>) -> MergeBook {
-        let mut parts = vec![ryn_text::join_list(&row.authors), "EPUB".to_owned()];
+        let mut parts = vec![
+            ryn_text::join_list(named_authors(&row.authors)),
+            "EPUB".to_owned(),
+        ];
         if let Some(pages) = pages {
             parts.push(self::pages(u64::from(pages)));
         }
@@ -303,6 +307,7 @@ impl SplitForm {
         outline: SplitOutline,
     ) -> SplitForm {
         let n = outline.entries.len();
+        let authors = named_authors(authors);
         let mut form = SplitForm {
             library,
             book,
@@ -418,9 +423,11 @@ impl SplitForm {
         let before: Vec<&str> = self
             .outline
             .entries
-            .iter()
-            .filter(|e| e.depth == 0 && e.words_before < start)
-            .map(|e| e.label.as_str())
+            .chunk_by(|_, next| next.depth > 0)
+            .filter(|top| {
+                top.iter().any(|e| e.splittable) && top.iter().all(|e| e.words_before < start)
+            })
+            .map(|top| top[0].label.as_str())
             .collect();
         Some(match before.as_slice() {
             [one] => text!("omnibus-before-entry", entry = *one),

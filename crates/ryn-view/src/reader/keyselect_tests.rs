@@ -6,6 +6,7 @@ use super::*;
 use crate::reader::geometry::geometry;
 use crate::reader::layout::{ChapterLayout, Fragment, FragmentFont, Line, Page};
 use crate::reader::source::Source;
+use crate::reader::turn::Direction;
 
 fn fragment(text: &str, start: u32) -> Fragment {
     Fragment {
@@ -622,4 +623,154 @@ fn a_character_step_takes_the_space_between_two_words() {
         Some(0..3),
         "\"t\" goes first, then the space"
     );
+}
+
+fn three_lines_model() -> ReaderModel {
+    let mut model = model();
+    let mut second = line(&[("shows", 8), ("a", 14), ("dis", 16)]);
+    second.hyphen = Some(fragment("-", 19));
+    model.pages.layouts.insert(
+        0,
+        Arc::new(ChapterLayout {
+            pages: vec![Arc::new(Page {
+                lines: vec![
+                    line(&[("one", 0), ("two", 4)]),
+                    second,
+                    line(&[("tance", 19), ("of", 25), ("four", 28)]),
+                ],
+                start: 0,
+                end: 32,
+                height: 100.0,
+                ..Page::default()
+            })],
+            complete: true,
+        }),
+    );
+    model
+}
+
+#[test]
+fn up_after_a_turn_back_reads_the_line_before_a_line_that_starts_with_the_rest_of_a_word() {
+    let mut model = three_lines_model();
+    let spread = model.place.spread;
+    model.put_caret_at_end(spread, false);
+    assert_eq!(model.move_caret(KeyStep::PreviousLine), CaretMove::Moved);
+    assert_eq!(model.place.a11y_caret, Some((0, 8)), "\"shows a distance\"");
+    model.put_caret_at_end(spread, false);
+    assert_eq!(model.place.a11y_caret, Some((0, 25)), "\"of four\"");
+}
+
+#[test]
+fn a_turn_back_by_word_puts_the_caret_at_the_start_of_a_word_that_two_lines_share() {
+    let mut model = broken_model();
+    let mut only_the_rest = ChapterLayout::clone(&model.pages.layouts[&0]);
+    Arc::make_mut(&mut only_the_rest.pages[0]).lines[1] = line(&[("tance", 14)]);
+    model.pages.layouts.insert(0, Arc::new(only_the_rest));
+    let spread = model.place.spread;
+    model.put_caret_at_end(spread, true);
+    assert_eq!(model.move_caret(KeyStep::PreviousWord), CaretMove::Moved);
+    assert_eq!(model.place.a11y_caret, Some((0, 9)), "\"a\"");
+}
+
+fn second_chapter_model() -> ReaderModel {
+    let mut model = model();
+    model.doc.book.chapters = vec!["a".into(), "b".into()];
+    model.doc.book.chapter_lengths = vec![18, 18];
+    let layout = model.pages.layouts[&0].clone();
+    model.pages.layouts.insert(1, layout);
+    model.place.spread.chapter = 1;
+    model.place.a11y_caret = Some((1, 0));
+    model
+}
+
+fn turn(model: &mut ReaderModel, direction: Direction) -> SpreadRef {
+    let to = model.turn_destination(direction, None).expect("a spread");
+    model.begin_turn(to, direction, std::time::Instant::now());
+    to
+}
+
+fn frame(model: &mut ReaderModel) {
+    let geometry = model.pages.geometry.expect("a geometry");
+    model.update_spread_layouts(geometry, &crate::reader::layout::tests::FakeMeasure);
+}
+
+#[test]
+fn up_at_the_start_of_a_chapter_puts_the_caret_at_the_end_of_the_chapter_before() {
+    for (by_word, step, last, before) in [
+        (false, KeyStep::PreviousLine, 8, 0),
+        (true, KeyStep::PreviousWord, 14, 8),
+    ] {
+        let mut model = second_chapter_model();
+        assert_eq!(model.move_caret(step), CaretMove::PreviousSpread);
+        let to = turn(&mut model, Direction::Backward);
+        model.put_caret_at_end(to, by_word);
+        frame(&mut model);
+        model.finish_turn();
+        assert_eq!(model.place.a11y_caret, Some((0, last)));
+        assert_eq!(model.move_caret(step), CaretMove::Moved);
+        assert_eq!(model.place.a11y_caret, Some((0, before)));
+        frame(&mut model);
+        assert_eq!(model.place.a11y_caret, Some((0, before)));
+    }
+}
+
+#[test]
+fn the_caret_goes_to_the_end_of_a_chapter_that_loads_after_the_turn() {
+    let turned_back = || {
+        let mut model = second_chapter_model();
+        let first = model.pages.layouts.remove(&0).expect("a layout");
+        let to = turn(&mut model, Direction::Backward);
+        model.put_caret_at_end(to, false);
+        frame(&mut model);
+        model.finish_turn();
+        frame(&mut model);
+        (model, first)
+    };
+    let (mut model, first) = turned_back();
+    model.pages.layouts.insert(0, first);
+    frame(&mut model);
+    assert_eq!(model.place.a11y_caret, Some((0, 8)));
+    let (mut left, first) = turned_back();
+    left.go_to(0, 0);
+    left.pages.layouts.insert(0, first);
+    frame(&mut left);
+    assert_eq!(left.place.a11y_caret, None, "a jump sets its own caret");
+}
+
+#[test]
+fn an_empty_selection_of_the_keyboard_ends_with_a_turn_a_jump_and_a_scroll() {
+    let mut turned = broken_pages_model(1);
+    turned.select_by_key(KeyStep::LineStart);
+    turn(&mut turned, Direction::Forward);
+    turned.finish_turn();
+    turned.select_by_key(KeyStep::NextLine);
+    assert_eq!(turned.marks.selection, Some(20..28), "after a turn");
+
+    let mut jumped = second_chapter_model();
+    jumped.place.a11y_caret = Some((1, 14));
+    jumped.select_by_key(KeyStep::NextWord);
+    jumped.select_by_key(KeyStep::PreviousWord);
+    jumped.go_to(0, 0);
+    frame(&mut jumped);
+    jumped.select_by_key(KeyStep::NextCharacter);
+    assert_eq!(jumped.marks.selection, Some(0..1), "after a jump");
+
+    let mut scrolled = model();
+    scrolled.place.a11y_caret = Some((0, 8));
+    scrolled.select_by_key(KeyStep::LineStart);
+    scrolled.place.a11y_caret = None;
+    scrolled.leave_place();
+    scrolled.select_by_key(KeyStep::NextWord);
+    assert_eq!(scrolled.marks.selection, Some(0..3), "after a scroll");
+}
+
+#[test]
+fn an_empty_selection_of_the_keyboard_keeps_its_start_on_the_same_pages() {
+    let mut model = model();
+    model.place.a11y_caret = Some((0, 8));
+    model.select_by_key(KeyStep::NextWord);
+    model.select_by_key(KeyStep::PreviousWord);
+    assert_eq!(model.marks.selection, None);
+    model.select_by_key(KeyStep::PreviousWord);
+    assert_eq!(model.marks.selection, Some(4..8));
 }
