@@ -2811,6 +2811,51 @@ fn the_caret_of_the_view_scroll_is_at_the_picture_that_shows() {
 }
 
 #[test]
+fn the_document_holds_each_long_word_whole() {
+    let words = [
+        "incomprehensibilities",
+        "a",
+        "counterrevolutionaries",
+        "internationalization",
+        "and",
+        "uncharacteristically",
+        "so",
+        "electroencephalographically",
+    ];
+    let text = words.join(" ");
+    let chapter = chapter(&text, 30, vec![]);
+    let mut book = reader_book("Middlemarch", &chapter, 3);
+    book.language = Some("en".to_owned());
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::None;
+    backend.reader_settings.font_size = Some(40.0);
+    backend.reader_settings.margins = ReaderMargins::Wide;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&view, vcx);
+    let (middle, edges) = read_reader(&view, vcx, |r| {
+        let layout = r.layout(0).expect("the chapter is laid out");
+        let lines: Vec<_> = layout.pages.iter().flat_map(|p| &p.lines).collect();
+        let middle = lines
+            .windows(2)
+            .filter(|l| l[0].hyphen.is_some() && l[1].hyphen.is_some())
+            .count();
+        let edges = layout
+            .pages
+            .iter()
+            .filter(|p| p.lines.last().is_some_and(|l| l.hyphen.is_some()))
+            .count();
+        (middle, edges)
+    });
+    assert!(middle > 0 && edges > 0, "{middle} lines, {edges} pages");
+    let said: String = document_runs(vcx).iter().map(|r| r.text.as_str()).collect();
+    let said: Vec<&str> = said.split_whitespace().collect();
+    let wanted: Vec<&str> = (0..30).flat_map(|_| words).collect();
+    assert_eq!(said, wanted);
+}
+
+#[test]
 fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node() {
     let (chapter, offset) = sample_chapter(0, "Cleaning the Glass");
     let mut cx = TestAppContext::single();
