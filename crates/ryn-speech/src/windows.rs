@@ -1,4 +1,3 @@
-use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -50,11 +49,6 @@ impl WindowsSpeaker {
             ..WindowsSpeaker::default()
         }
     }
-
-    fn run(&self) -> impl FnOnce(Receiver<Command>, &State) + Send + 'static {
-        let muted = self.muted;
-        move |commands, state| run(commands, state, muted)
-    }
 }
 
 impl Speaker for WindowsSpeaker {
@@ -78,11 +72,14 @@ impl Speaker for WindowsSpeaker {
     }
 
     fn start(&self, text: &str, voice: Option<&str>) {
-        self.thread.start(text, voice, self.run());
+        let muted = self.muted;
+        self.thread.start(text, voice, move |commands, state| {
+            run(commands, state, muted);
+        });
     }
 
     fn stop(&self) {
-        self.thread.stop(self.run());
+        self.thread.stop();
     }
 
     fn is_speaking(&self) -> bool {
@@ -103,22 +100,17 @@ fn run(commands: Receiver<Command>, state: &State, muted: bool) {
     loop {
         match commands.recv_timeout(POLL) {
             Ok(command) => {
-                state.queued.fetch_sub(1, Ordering::SeqCst);
+                state.take();
                 let _ = player.Pause();
                 match command {
                     Command::Start { text, voice } => {
                         started =
                             speak(&synth, &player, &text, voice.as_deref()).then(Instant::now);
                         if started.is_none() {
-                            state.speaking.store(false, Ordering::SeqCst);
+                            state.ended();
                         }
                     }
-                    Command::Stop => {
-                        started = None;
-                        if state.queued.load(Ordering::SeqCst) == 0 {
-                            state.speaking.store(false, Ordering::SeqCst);
-                        }
-                    }
+                    Command::Stop => started = None,
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
@@ -132,9 +124,9 @@ fn run(commands: Receiver<Command>, state: &State, muted: bool) {
                         || playback == MediaPlaybackState::Buffering)
                         && at.elapsed() < START_LIMIT)
                     || (playback == MediaPlaybackState::None && at.elapsed() < START_LIMIT);
-                if !busy && state.queued.load(Ordering::SeqCst) == 0 {
+                if !busy {
                     started = None;
-                    state.speaking.store(false, Ordering::SeqCst);
+                    state.ended();
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return,

@@ -1,14 +1,11 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::Receiver;
 
 use objc2::msg_send;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2_foundation::{NSArray, NSString};
-use parking_lot::Mutex;
 
+use crate::thread::{Command, Sound, SpeechThread, State, serve};
 use crate::{Speaker, Voice};
 
 #[link(name = "AVFAudio", kind = "framework")]
@@ -17,25 +14,11 @@ unsafe extern "C" {
 }
 
 const IMMEDIATE: isize = 0;
-const POLL: Duration = Duration::from_millis(20);
-const START_LIMIT: Duration = Duration::from_secs(3);
-
-enum Command {
-    Start { text: String, voice: Option<String> },
-    Stop,
-}
 
 #[derive(Default)]
 pub struct MacSpeaker {
-    commands: Mutex<Option<Sender<Command>>>,
-    state: Arc<State>,
+    thread: SpeechThread,
     muted: bool,
-}
-
-#[derive(Default)]
-struct State {
-    speaking: AtomicBool,
-    queued: AtomicUsize,
 }
 
 impl MacSpeaker {
@@ -43,30 +26,6 @@ impl MacSpeaker {
         MacSpeaker {
             muted: true,
             ..MacSpeaker::default()
-        }
-    }
-
-    fn send(&self, command: Command) {
-        let mut commands = self.commands.lock();
-        if commands.is_none() {
-            let (sender, receiver) = mpsc::channel();
-            let (state, muted) = (self.state.clone(), self.muted);
-            let spawned = std::thread::Builder::new()
-                .name("speech".into())
-                .spawn(move || run(receiver, &state, muted));
-            if spawned.is_err() {
-                self.state.speaking.store(false, Ordering::SeqCst);
-                return;
-            }
-            *commands = Some(sender);
-        }
-        self.state.queued.fetch_add(1, Ordering::SeqCst);
-        if let Some(sender) = commands.as_ref()
-            && sender.send(command).is_err()
-        {
-            *commands = None;
-            self.state.queued.store(0, Ordering::SeqCst);
-            self.state.speaking.store(false, Ordering::SeqCst);
         }
     }
 }
@@ -126,101 +85,79 @@ impl Speaker for MacSpeaker {
     }
 
     fn start(&self, text: &str, voice: Option<&str>) {
-        self.state.speaking.store(true, Ordering::SeqCst);
-        self.send(Command::Start {
-            text: text.to_owned(),
-            voice: voice.map(str::to_owned),
+        let muted = self.muted;
+        self.thread.start(text, voice, move |commands, state| {
+            run(&commands, state, muted);
         });
     }
 
     fn stop(&self) {
-        self.state.speaking.store(false, Ordering::SeqCst);
-        if self.commands.lock().is_some() {
-            self.send(Command::Stop);
-        }
+        self.thread.stop();
     }
 
     fn is_speaking(&self) -> bool {
-        self.state.speaking.load(Ordering::SeqCst)
+        self.thread.is_speaking()
     }
 }
 
-fn run(commands: Receiver<Command>, state: &State, muted: bool) {
-    let speaking = &state.speaking;
+struct Synthesizer {
+    synthesizer: Retained<AnyObject>,
+    utterances: &'static AnyClass,
+    voices: &'static AnyClass,
+    muted: bool,
+}
+
+fn run(commands: &Receiver<Command>, state: &State, muted: bool) {
     let (Some(synthesizers), Some(utterances), Some(voices)) = (
         class(c"AVSpeechSynthesizer"),
         class(c"AVSpeechUtterance"),
         class(c"AVSpeechSynthesisVoice"),
     ) else {
-        speaking.store(false, Ordering::SeqCst);
         return;
     };
     // SAFETY: `new` makes a synthesizer that this thread owns for its whole life.
     let synthesizer: Retained<AnyObject> = unsafe { msg_send![synthesizers, new] };
-    let mut starting: Option<Instant> = None;
-    loop {
-        let command = if speaking.load(Ordering::SeqCst) {
-            match commands.recv_timeout(POLL) {
-                Ok(command) => {
-                    state.queued.fetch_sub(1, Ordering::SeqCst);
-                    Some(command)
-                }
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        } else {
-            match commands.recv() {
-                Ok(command) => {
-                    state.queued.fetch_sub(1, Ordering::SeqCst);
-                    Some(command)
-                }
-                Err(_) => break,
-            }
-        };
-        autoreleasepool(|_| match command {
-            Some(Command::Start { text, voice }) => {
-                // SAFETY: the synthesizer, the utterance, and the voice are valid
-                // objects of AVFAudio; a nil voice is the system default voice.
-                unsafe {
-                    let _: bool = msg_send![&*synthesizer, stopSpeakingAtBoundary: IMMEDIATE];
-                    let text = NSString::from_str(&text);
-                    let utterance: Retained<AnyObject> =
-                        msg_send![utterances, speechUtteranceWithString: &*text];
-                    if let Some(id) = voice {
-                        let id = NSString::from_str(&id);
-                        let voice: Option<Retained<AnyObject>> =
-                            msg_send![voices, voiceWithIdentifier: &*id];
-                        if let Some(voice) = voice {
-                            let _: () = msg_send![&*utterance, setVoice: &*voice];
-                        }
-                    }
-                    if muted {
-                        let _: () = msg_send![&*utterance, setVolume: 0.0f32];
-                    }
-                    let _: () = msg_send![&*synthesizer, speakUtterance: &*utterance];
-                }
-                starting = Some(Instant::now());
-                speaking.store(true, Ordering::SeqCst);
-            }
-            Some(Command::Stop) => {
-                // SAFETY: as above.
-                let _: bool =
-                    unsafe { msg_send![&*synthesizer, stopSpeakingAtBoundary: IMMEDIATE] };
-                starting = None;
-                speaking.store(false, Ordering::SeqCst);
-            }
-            None => {
-                // SAFETY: as above.
-                let now: bool = unsafe { msg_send![&*synthesizer, isSpeaking] };
-                if now {
-                    starting = None;
-                } else if state.queued.load(Ordering::SeqCst) > 0 {
-                    // A start or a stop waits: it sets the state.
-                } else if starting.is_none_or(|at| at.elapsed() > START_LIMIT) {
-                    starting = None;
-                    speaking.store(false, Ordering::SeqCst);
+    let mut sound = Synthesizer {
+        synthesizer,
+        utterances,
+        voices,
+        muted,
+    };
+    serve(commands, state, &mut sound);
+}
+
+impl Sound for Synthesizer {
+    fn start(&mut self, text: &str, voice: Option<&str>) {
+        // SAFETY: the synthesizer, the utterance, and the voice are valid objects of
+        // AVFAudio; a nil voice is the system default voice.
+        autoreleasepool(|_| unsafe {
+            let text = NSString::from_str(text);
+            let utterance: Retained<AnyObject> =
+                msg_send![self.utterances, speechUtteranceWithString: &*text];
+            if let Some(id) = voice {
+                let id = NSString::from_str(id);
+                let voice: Option<Retained<AnyObject>> =
+                    msg_send![self.voices, voiceWithIdentifier: &*id];
+                if let Some(voice) = voice {
+                    let _: () = msg_send![&*utterance, setVoice: &*voice];
                 }
             }
+            if self.muted {
+                let _: () = msg_send![&*utterance, setVolume: 0.0f32];
+            }
+            let _: () = msg_send![&*self.synthesizer, speakUtterance: &*utterance];
         });
+    }
+
+    fn stop(&mut self) {
+        // SAFETY: `synthesizer` is a valid AVSpeechSynthesizer.
+        autoreleasepool(|_| unsafe {
+            let _: bool = msg_send![&*self.synthesizer, stopSpeakingAtBoundary: IMMEDIATE];
+        });
+    }
+
+    fn sounds(&mut self) -> bool {
+        // SAFETY: as above.
+        autoreleasepool(|_| unsafe { msg_send![&*self.synthesizer, isSpeaking] })
     }
 }
