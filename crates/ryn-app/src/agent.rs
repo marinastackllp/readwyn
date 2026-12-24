@@ -48,6 +48,7 @@ fn open_app_at(urls: &[String], starts_at: bool) {
         if let Some(state) = STATE.get() {
             state.server.request_show_all(urls);
         }
+        ryn_ui::presence::wake_app();
         return;
     }
     let urls = if starts_at { urls } else { &[] };
