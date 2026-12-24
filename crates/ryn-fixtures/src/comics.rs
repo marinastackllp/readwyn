@@ -68,6 +68,10 @@ pub fn cb7(entries: &[(&str, Option<&[u8]>)], block: Packing, header: Option<Pac
     for file in &files[..files.len() - 1] {
         plain.extend(number(file.len()));
     }
+    plain.extend([0x0A, 0x01]);
+    for file in &files {
+        plain.extend(crc(file));
+    }
     plain.extend([0x00, 0x00, 0x05]);
     plain.extend(number(entries.len()));
     let mut folders = vec![0u8; entries.len().div_ceil(8)];

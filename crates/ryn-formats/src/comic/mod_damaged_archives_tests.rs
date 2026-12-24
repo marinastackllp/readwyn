@@ -1,5 +1,6 @@
 use super::archive::MAX_TAR_NAME_BYTES;
 use super::*;
+use ryn_fixtures::comics::{Packing, cb7};
 use std::io::Cursor;
 
 fn page(width: u16, height: u16, len: usize) -> Vec<u8> {
@@ -226,6 +227,58 @@ fn a_damaged_block_of_a_cb7_costs_only_its_own_page() {
     assert_eq!(copy_names(&copy), ["001.jpg", "003.jpg"]);
     let mut pages_of_copy = ZipPages::open(&copy).unwrap();
     assert_eq!(pages_of_copy.read("003.jpg").unwrap(), page(50, 60, 30_000));
+}
+
+#[test]
+fn a_damaged_page_in_a_solid_block_of_a_cb7_costs_no_later_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut image = Vec::new();
+    ::image::DynamicImage::new_rgb8(30, 40)
+        .write_to(&mut Cursor::new(&mut image), ::image::ImageFormat::Jpeg)
+        .unwrap();
+    let end = image.len();
+    image.resize(end + 100_000, 0);
+    let info = b"<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>";
+    for (kind, second, damage) in [
+        ("whole", page(30, 40, 100_000), 50_000),
+        ("tail", image, end + 50_000),
+    ] {
+        let (first, third) = (page(10, 20, 30_000), page(50, 60, 30_000));
+        let entries: [(&str, Option<&[u8]>); 4] = [
+            ("001.jpg", Some(&first)),
+            ("002.jpg", Some(&second)),
+            ("003.jpg", Some(&third)),
+            ("ComicInfo.xml", Some(info)),
+        ];
+        let mut bytes = cb7(&entries, Packing::Copy, None);
+        for byte in &mut bytes[32 + 30_000 + damage..][..64] {
+            *byte ^= 0xFF;
+        }
+        let path = write(dir.path(), &format!("{kind}.cb7"), &bytes);
+
+        let scan = scan(&path, Format::Cb7).unwrap();
+        let sizes: Vec<(&str, u32, u32)> = scan
+            .pages
+            .iter()
+            .map(|p| (p.name.as_str(), p.width, p.height))
+            .collect();
+        assert_eq!(
+            sizes,
+            [
+                ("001.jpg", 10, 20),
+                ("002.jpg", 30, 40),
+                ("003.jpg", 50, 60)
+            ],
+            "{kind}"
+        );
+        assert_eq!(scan.direction, ReadingDirection::RightToLeft, "{kind}");
+        let copy = dir.path().join(format!("{kind}.cbz"));
+        write_cbz(&path, Format::Cb7, &copy).unwrap();
+        let written = copy_names(&copy);
+        assert_eq!(written, ["001.jpg", "003.jpg", "ComicInfo.xml"], "{kind}");
+        let read = ZipPages::open(&copy).unwrap().read("003.jpg").unwrap();
+        assert_eq!(read, third, "{kind}");
+    }
 }
 
 #[test]
