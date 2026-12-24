@@ -211,6 +211,7 @@ impl LibraryWindow {
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             close.run(this);
             if !this.open_page_of_menu(AfterFocus::Progress, cx) {
+                this.keep_held_page();
                 this.set_book_tab(BookTab::Details, window, cx);
                 this.focus_progress_later(window, cx);
             }
@@ -234,6 +235,7 @@ impl LibraryWindow {
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             close.run(this);
             if !this.open_page_of_menu(AfterFocus::Highlights, cx) {
+                this.keep_held_page();
                 this.set_book_tab(BookTab::Highlights, window, cx);
             }
         }))

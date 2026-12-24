@@ -1,10 +1,12 @@
 use crate::common;
 
+use std::time::Duration;
+
 use common::*;
 use gpui::accesskit::Role;
 use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
-use ryn_view::state::Screen;
+use ryn_view::state::{BookTab, Screen};
 
 #[test]
 fn the_search_waits_for_the_books_of_its_letters() {
@@ -69,6 +71,64 @@ fn the_menu_key_on_a_book_result_of_the_search_opens_its_menu() {
         )),
         "the menu takes the focus: {item:?}"
     );
+}
+
+fn choose_in_the_menu_of_a_search_result(
+    view: &gpui::Entity<ryn_ui::LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    item: &str,
+) {
+    update(view, vcx, |v, window, cx| v.focus_search(window, cx));
+    vcx.simulate_input("Middle");
+    settle(vcx);
+    press(vcx, "shift-f10");
+    settle(vcx);
+    settle(vcx);
+    assert!(
+        move_to(vcx, "down", 12, |role, name| role == Role::MenuItem
+            && name.starts_with(item)),
+        "{:?}",
+        focused(vcx)
+    );
+    press(vcx, "enter");
+    settle(vcx);
+    vcx.executor().advance_clock(Duration::from_millis(500));
+    settle(vcx);
+}
+
+#[test]
+fn set_progress_in_the_menu_of_a_search_result_opens_the_progress_field() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_two_books(&mut cx);
+    choose_in_the_menu_of_a_search_result(&view, vcx, "Set progress");
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Book);
+        assert_eq!(v.state.shown_book_tab(), BookTab::Details);
+    });
+    let field = focused(vcx);
+    assert!(
+        field.as_ref().is_some_and(|(r, _)| *r == Role::TextInput),
+        "{field:?}"
+    );
+}
+
+#[test]
+fn the_page_stays_after_highlights_in_the_menu_of_a_search_result() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_two_books(&mut cx);
+    choose_in_the_menu_of_a_search_result(&view, vcx, "Highlights");
+    let action = first_action(vcx).expect("the page shows its first action");
+    let reached = (0..40).any(|_| {
+        press(vcx, "shift-tab");
+        focused_with_id(vcx).is_some_and(|(id, ..)| id == action)
+            || view.read_with(vcx, |v, _| v.state.screen) != Screen::Book
+    });
+    assert!(reached, "{:?}", focused(vcx));
+    settle(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.screen, Screen::Book);
+        assert_eq!(v.state.shown_book_tab(), BookTab::Highlights);
+    });
 }
 
 #[test]

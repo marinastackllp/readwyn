@@ -9,6 +9,10 @@ pub(crate) enum Held {
 }
 
 impl LibraryWindow {
+    pub(super) fn keep_held_page(&mut self) {
+        self.book.held = Held::No;
+    }
+
     pub(super) fn watch_held(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.book.held == Held::No {
             return;
