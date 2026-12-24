@@ -131,6 +131,27 @@ fn start_takes_the_seat_of_its_code_once() {
 }
 
 #[test]
+fn a_new_seat_of_a_freed_code_starts_again() {
+    let repo = tempfile::tempdir().unwrap();
+    let seats = super::super::folder(repo.path()).join("seats");
+    for (code, kind) in [("r1-a", "linux"), ("r1-w", "windows")] {
+        let seat = json!({
+            "kind": kind, "vm": "vm-1", "remote": "remote-a", "out": repo.path().join(code)
+        });
+        for turn in ["the first seat", "the seat after the free"] {
+            ryn_incus::seat::write_new(&seats, code, &seat).unwrap();
+            let mut server = Server::new(FakeScreen::default(), seats.clone(), 500);
+            let result = call(&mut server, 1, "start", json!({"code": code}));
+            assert_ne!(result["isError"], true, "{turn} of {code}: {result}");
+            let mut other = Server::new(FakeScreen::default(), seats.clone(), 500);
+            let result = call(&mut other, 1, "start", json!({"code": code}));
+            assert_eq!(result["isError"], true, "{turn} of {code}: two strangers");
+            super::super::mark_freed(repo.path(), code).unwrap();
+        }
+    }
+}
+
+#[test]
 fn after_a_first_look_that_failed_start_works_again() {
     let screen = FakeScreen {
         failures_left: 1,

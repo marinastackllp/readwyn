@@ -153,7 +153,9 @@ impl SpokenPlace {
             _ => (spoken_place(pages, percent), shown.total),
         };
         let named = match &self.named {
-            Some((said, words)) if *said == key => Some(words.clone()),
+            Some((said, words)) if *said == key && self.scrolls == Some(at.scrolls) => {
+                Some(words.clone())
+            }
             _ if self.scrolls.is_some_and(|s| s != at.scrolls) => {
                 let view = if at.scrolls {
                     text!("reader-scroll-document")

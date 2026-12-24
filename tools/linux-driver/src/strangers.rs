@@ -146,7 +146,7 @@ fn valid_code(code: &str) -> Result<()> {
         Ok(())
     } else {
         Err(format!(
-            "`{code}` is not a code: letters, digits, and dashes"
+            "`{code}` is not a code: 1 to 24 letters, digits, and dashes"
         ))
     }
 }
@@ -870,21 +870,17 @@ fn seat_in_slot(base: &Config, code: &str, out: &Path) -> Result<()> {
     }
     std::thread::sleep(Duration::from_secs(10));
     let seats = folder(&base.repo).join("seats");
-    std::fs::create_dir_all(&seats).map_err(|e| format!("{}: {e}", seats.display()))?;
     let out = std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?;
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let file = seats.join(format!("{code}.json"));
-    let text = SeatFile {
+    let seat = SeatFile {
         kind: Kind::Linux,
         vm: vm.clone(),
         remote: Some(incus.remote().to_owned()),
         out: out.clone(),
         holder: Some(holder.clone()),
         freed: false,
-    }
-    .to_json()
-    .to_string();
-    std::fs::write(&file, format!("{text}\n")).map_err(|e| format!("{}: {e}", file.display()))?;
+    };
+    ryn_incus::seat::write_new(&seats, code, &seat.to_json())?;
     println!(
         "{code}: {vm} (holder {holder}), record in {}",
         out.display()
@@ -1247,6 +1243,9 @@ fn round_with(
     valid_code(round)?;
     let dir = folder(&base.repo).join("rounds").join(round);
     let codes = pending(&dir, round)?;
+    for code in &codes {
+        valid_code(code)?;
+    }
     println!("round {round}: {} strangers", codes.len());
     let mut running: Vec<std::thread::JoinHandle<()>> = Vec::new();
     'codes: for code in codes {
@@ -1261,7 +1260,6 @@ fn round_with(
             }
             std::thread::sleep(wait);
         }
-        valid_code(&code)?;
         let (leases, base, dir, round) =
             (leases.clone(), base.clone(), dir.clone(), round.to_owned());
         running.push(std::thread::spawn(move || {

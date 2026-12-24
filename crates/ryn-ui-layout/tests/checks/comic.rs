@@ -115,6 +115,20 @@ fn the_cover_shows_alone_then_two_pages_touch_at_the_spine(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn each_swipe_of_a_touchpad_without_phases_turns_the_comic(cx: &mut TestAppContext) {
+    let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
+    for first in [1, 3] {
+        for _ in 0..4 {
+            swipe(vcx, -40.);
+        }
+        let spread = update_comic(&view, vcx, |c, w, _| c.spread(f(w.viewport_size().width)));
+        assert_eq!(spread.map(|s| s.first), Some(first));
+        vcx.executor()
+            .advance_clock(std::time::Duration::from_millis(300));
+    }
+}
+
+#[gpui::test]
 fn the_shade_of_the_fold_fades_on_each_side_of_the_spine(cx: &mut TestAppContext) {
     let (view, vcx, _) = open_comic(cx, comic(ReadingDirection::LeftToRight), 1280.);
     update_comic(&view, vcx, |c, _, cx| c.next_page(cx));

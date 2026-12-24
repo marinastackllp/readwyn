@@ -260,6 +260,29 @@ fn the_first_place_after_a_change_of_the_view_names_the_view() {
 }
 
 #[test]
+fn a_change_of_the_view_at_the_same_page_and_percent_names_the_new_view() {
+    let first_page = |total| {
+        Some(Pages {
+            first: 1,
+            last: 1,
+            total: Some(total),
+        })
+    };
+    let pages_view = At::default();
+    let scroll_view = At {
+        caret_page: None,
+        scrolls: true,
+    };
+    let mut spoken = SpokenPlace::default();
+    let mut words = |total, at| spoken.words_at(first_page(total), "0%", at).0;
+    assert_eq!(words(300, pages_view), "Page 1 of 300, 0%");
+    assert_eq!(words(420, scroll_view), "Scroll view: Page 1 of 420, 0%");
+    assert_eq!(words(300, pages_view), "Pages view: Page 1 of 300, 0%");
+    assert_eq!(words(300, pages_view), "Pages view: Page 1 of 300, 0%");
+    assert_eq!(words(420, scroll_view), "Scroll view: Page 1 of 420, 0%");
+}
+
+#[test]
 fn the_description_of_a_spread_names_the_page_of_the_caret() {
     let pages = |first, last, total| Pages { first, last, total };
     let mut spoken = SpokenPlace::default();

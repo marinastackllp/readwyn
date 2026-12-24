@@ -243,7 +243,7 @@ fn an_old_sysroot_is_set_aside() {
     std::fs::write(target.join("b"), "2").unwrap();
     set_aside(&target).unwrap();
     assert_eq!(
-        std::fs::read_to_string(dir.path().join("aarch64.old/aarch64/b")).unwrap(),
+        std::fs::read_to_string(dir.path().join("aarch64.old/b")).unwrap(),
         "2"
     );
 }
@@ -258,16 +258,23 @@ fn the_fetch_reads_the_three_suites_and_unpacks_every_package() {
     let second = index_xz(&stanza("pool/main/x/libx_2_arm64.deb", &deb));
     let sha256 = [&first, &second, &first].map(|index| ryn_hash::sha256_hex(index));
     let trusted = ("arm64", sha256.each_ref().map(String::as_str));
-    let target = fetch_with("aarch64", trusted, dir.path(), &["libx"], |url| {
-        asked.push(url.to_string());
-        Ok(if !url.ends_with("Packages.xz") {
-            deb.clone()
-        } else if url.contains("/jammy-updates/") {
-            second.clone()
-        } else {
-            first.clone()
-        })
-    })
+    let target = fetch_with(
+        "aarch64",
+        trusted,
+        dir.path(),
+        &["libx"],
+        |url| {
+            asked.push(url.to_string());
+            Ok(if !url.ends_with("Packages.xz") {
+                deb.clone()
+            } else if url.contains("/jammy-updates/") {
+                second.clone()
+            } else {
+                first.clone()
+            })
+        },
+        |_| Ok(()),
+    )
     .unwrap();
     assert_eq!(target, dir.path().join("aarch64"));
     check_sample(&target);
@@ -283,15 +290,95 @@ fn the_fetch_reads_the_three_suites_and_unpacks_every_package() {
     );
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fault {
+    None,
+    Index,
+    Package,
+    LastStep,
+}
+
+fn fetch_with_fault(root: &Path, fault: Fault) -> Result<PathBuf> {
+    let deb = ar(&[]);
+    let index = index_xz(&stanza("pool/main/x/libx_1_amd64.deb", &deb));
+    let sha256 = ryn_hash::sha256_hex(&index);
+    let step = |at: Fault| {
+        if at == fault {
+            Err("no network".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    fetch_with(
+        "x86_64",
+        ("amd64", [sha256.as_str(); 3]),
+        root,
+        &["libx"],
+        |url| {
+            if url.ends_with("Packages.xz") {
+                step(Fault::Index).map(|()| index.clone())
+            } else {
+                step(Fault::Package).map(|()| deb.clone())
+            }
+        },
+        |_| step(Fault::LastStep),
+    )
+}
+
+fn mark(folder: &Path) -> Option<String> {
+    std::fs::read_to_string(folder.join("mark")).ok()
+}
+
+#[test]
+fn each_fetch_replaces_the_sysroot_and_keeps_the_one_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("x86_64");
+    for turn in 1..=4 {
+        let fetched = fetch_with_fault(dir.path(), Fault::None);
+        assert_eq!(fetched, Ok(target.clone()), "fetch {turn}");
+        assert_eq!(mark(&target), None);
+        std::fs::write(target.join("mark"), turn.to_string()).unwrap();
+    }
+    assert_eq!(mark(&dir.path().join("x86_64.old")).as_deref(), Some("3"));
+}
+
+#[test]
+fn a_fetch_that_fails_leaves_no_partial_sysroot_and_keeps_the_old_one() {
+    for fault in [Fault::Index, Fault::Package, Fault::LastStep] {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("x86_64");
+        let failed = Err("no network".to_owned());
+        assert_eq!(fetch_with_fault(dir.path(), fault), failed);
+        assert!(!target.exists(), "{fault:?}: a partial sysroot");
+        std::fs::create_dir(&target).unwrap();
+        std::fs::write(target.join("mark"), "good").unwrap();
+        for _ in 0..3 {
+            assert_eq!(fetch_with_fault(dir.path(), fault), failed);
+        }
+        assert_eq!(mark(&target).as_deref(), Some("good"), "{fault:?}");
+        assert_eq!(fetch_with_fault(dir.path(), Fault::None), Ok(target));
+        assert_eq!(
+            mark(&dir.path().join("x86_64.old")).as_deref(),
+            Some("good"),
+            "{fault:?}"
+        );
+    }
+}
+
 #[test]
 fn a_missing_package_fails() {
     let dir = tempfile::tempdir().unwrap();
     let index = index_xz(&stanza("pool/main/x/libx_1_amd64.deb", b""));
     let sha256 = ryn_hash::sha256_hex(&index);
     let trusted = ("amd64", [sha256.as_str(); 3]);
-    let error = fetch_with("x86_64", trusted, dir.path(), &["libnone"], |_| {
-        Ok(index.clone())
-    })
+    let error = fetch_with(
+        "x86_64",
+        trusted,
+        dir.path(),
+        &["libnone"],
+        |_| Ok(index.clone()),
+        |_| Ok(()),
+    )
     .unwrap_err();
     assert_eq!(error, "no package libnone for amd64");
 }
@@ -303,16 +390,25 @@ fn a_package_that_differs_from_its_index_is_not_unpacked() {
     let index = index_xz(&stanza("pool/main/x/libx_1_amd64.deb", b"another package"));
     let sha256 = ryn_hash::sha256_hex(&index);
     let trusted = ("amd64", [sha256.as_str(); 3]);
-    let error = fetch_with("x86_64", trusted, dir.path(), &["libx"], |url| {
-        Ok(if url.ends_with("Packages.xz") {
-            index.clone()
-        } else {
-            served.clone()
-        })
-    })
+    let error = fetch_with(
+        "x86_64",
+        trusted,
+        dir.path(),
+        &["libx"],
+        |url| {
+            Ok(if url.ends_with("Packages.xz") {
+                index.clone()
+            } else {
+                served.clone()
+            })
+        },
+        |_| Ok(()),
+    )
     .unwrap_err();
     assert!(error.contains("libx_1_amd64.deb: SHA-256 "), "{error}");
-    assert!(!dir.path().join("x86_64/usr").exists());
+    for folder in ["x86_64", "x86_64.new"] {
+        assert!(!dir.path().join(folder).join("usr").exists(), "{folder}");
+    }
 }
 
 #[test]
@@ -339,6 +435,7 @@ fn an_index_that_differs_from_the_pinned_one_ends_the_fetch() {
                     deb.clone()
                 })
             },
+            |_| Ok(()),
         )
         .unwrap_err();
         assert!(

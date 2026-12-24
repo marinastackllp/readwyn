@@ -8,7 +8,7 @@ use crate::theme;
 use crate::ui;
 
 impl ReaderView {
-    pub(super) fn load_script_fonts(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_script_fonts(&mut self, cx: &mut Context<Self>) {
         let counter = self.languages.load();
         self.call(cx, fonts::load, move |view, loaded, cx| {
             let backend = view.backend.clone();

@@ -130,6 +130,12 @@ impl LibraryWindow {
             Change::Services => self.load_services(cx),
             Change::CurrentLibrary(_) => {}
             Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
+            Change::ScriptFonts => {
+                self.load_languages(cx);
+                if let Some(reader) = &self.reader {
+                    reader.update(cx, |reader, cx| reader.load_script_fonts(cx));
+                }
+            }
             Change::ImportCalibre => self.open_import(None, cx),
             // The window comes to the front before Orca handles the key, and Orca said only
             // "Readwyn frame". So a live status names the library later

@@ -80,6 +80,10 @@ impl Find {
         self.failure_said = false;
     }
 
+    pub fn shows_list(&self) -> bool {
+        self.list_open && !self.matches.is_empty()
+    }
+
     pub fn position_text(&self) -> Option<String> {
         if self.query.trim().is_empty() {
             return None;
@@ -346,11 +350,16 @@ impl ReaderModel {
         new
     }
 
-    pub fn find_from_selection(&mut self, range: Range<u32>, text: &str) -> FindFromSelection {
+    pub fn find_from_selection(
+        &mut self,
+        chapter: u32,
+        range: Range<u32>,
+        text: &str,
+    ) -> FindFromSelection {
         self.marks.selection = None;
         FindFromSelection {
             query: find_query(text),
-            at: (self.place.text_chapter(), range.start),
+            at: (chapter, range.start),
         }
     }
 
@@ -375,7 +384,7 @@ impl ReaderModel {
 
     pub fn escape_find(&mut self) -> bool {
         match &mut self.find {
-            Some(find) if find.list_open => {
+            Some(find) if find.shows_list() => {
                 find.list_open = false;
                 true
             }

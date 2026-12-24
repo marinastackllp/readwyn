@@ -508,11 +508,7 @@ impl ReaderView {
                 .w(px(image.rect.width))
                 .h(px(image.rect.height))
                 .object_fit(ObjectFit::Contain);
-            text = text.child(if self.scrolls() {
-                picture.image_cache(&self.paint.column_images)
-            } else {
-                picture
-            });
+            text = text.child(picture);
         }
         text
     }

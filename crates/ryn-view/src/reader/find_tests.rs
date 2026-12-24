@@ -259,6 +259,7 @@ fn escape_closes_the_list_then_the_bar_and_drops_the_answer_on_its_way() {
     let mut model = model();
     assert!(!model.escape_find());
     model.start_find(None, true);
+    model.find.as_mut().unwrap().matches = vec![hit(0, 1)];
     assert!(model.escape_find());
     assert!(model.find.is_some());
     assert_eq!(model.finds_asked.last(), 0);
@@ -564,9 +565,8 @@ fn in_the_view_scroll_the_lines_in_the_view_hold_an_offset() {
 fn find_of_the_selection_ends_it_and_shows_its_text_first() {
     let mut model = model();
     model.marks.selection = Some(12..30);
-    model.place.pressed_chapter = Some(1);
     assert_eq!(
-        model.find_from_selection(12..30, "the  tide\nturned"),
+        model.find_from_selection(1, 12..30, "the  tide\nturned"),
         FindFromSelection {
             query: ryn_api::reading_place::find_query("the  tide\nturned"),
             at: (1, 12),

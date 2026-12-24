@@ -402,3 +402,35 @@ fn a_new_press_keeps_the_popover_of_the_stored_highlight_closed() {
     assert_eq!(model.marks.popover, None);
     assert!(model.marks.pending.is_empty());
 }
+
+#[test]
+fn the_menu_of_another_highlight_keeps_the_popover_and_the_selection_of_a_new_one_away() {
+    let menu = MenuTarget::Highlight {
+        id: "other".into(),
+        range: 0..1,
+        has_note: false,
+    };
+    let mut stored = reader();
+    let server = Server::storing();
+    let request = stored.begin_highlight(0, true).expect("a request");
+    stored.marks.select_menu_target(&menu);
+    let made = highlight_selection(&server, &request).unwrap();
+    assert_eq!(
+        stored.apply_highlight_selection(made, false),
+        NewHighlightApplied::Stale
+    );
+    assert_eq!(stored.marks.popover, None);
+    assert_eq!(
+        shown(&stored),
+        [("made-1".to_owned(), 2..6, HighlightColor::Pink)]
+    );
+
+    let mut refused = reader();
+    let server = Server::refusing(ErrorKind::Forbidden);
+    let request = refused.begin_highlight(0, false).expect("a request");
+    refused.marks.select_menu_target(&menu);
+    let error = refusal(&server, &request);
+    let rolled = refused.roll_back_highlight(request.number, &error, false);
+    assert!(!rolled.selection_back);
+    assert_eq!(refused.marks.selection, None);
+}

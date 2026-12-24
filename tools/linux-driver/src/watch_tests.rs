@@ -63,3 +63,58 @@ fn watch_and_check_take_a_work_container() {
     assert_eq!(pools(&args(&["watch", "stop"])), [WORK_POOL]);
     assert_eq!(pools(&args(&["check"])), [WORK_POOL]);
 }
+
+fn result_of(looks: &[(bool, &str)]) -> (String, RunEnd) {
+    let mut looks = looks.iter();
+    newest_run(Duration::ZERO, || {
+        let (busy, text) = looks.next().expect("a look after the result");
+        Ok(Some(Look {
+            busy: *busy,
+            text: (*text).to_owned(),
+        }))
+    })
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn the_end_of_an_older_run_is_not_the_result_of_a_check() {
+    let old = format!("{GREEN}\n");
+    let started = format!("{GREEN}\n    Checking a\n");
+    let ended = format!("{GREEN}\n    Checking a\n{RED}\n");
+    let red = (
+        "    Checking a\n readwyn  check   1 error  ".to_owned(),
+        RunEnd { failed: true },
+    );
+    assert_eq!(
+        result_of(&[(false, &started), (false, &ended), (false, &ended)]),
+        red,
+        "the new run ended after the look at the log"
+    );
+    assert_eq!(
+        result_of(&[
+            (false, &old),
+            (true, &old),
+            (false, &ended),
+            (false, &ended)
+        ]),
+        red,
+        "the new run started after the look at cargo"
+    );
+}
+
+#[test]
+fn a_look_that_lost_its_end_says_nothing() {
+    let look = |busy, text: &str| {
+        Some(Look {
+            busy,
+            text: text.to_owned(),
+        })
+    };
+    assert_eq!(look_of("a\nb\n\nidle\n"), look(false, "a\nb\n"));
+    assert_eq!(look_of("a\n\nbusy\n"), look(true, "a\n"));
+    assert_eq!(look_of("\nidle\n"), look(false, ""));
+    for cut in ["", "\n", "a\nb\n", "a\nb\n\nid", "idle\n"] {
+        assert_eq!(look_of(cut), None, "{cut:?}");
+    }
+}

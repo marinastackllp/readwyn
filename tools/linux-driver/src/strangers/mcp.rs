@@ -298,7 +298,7 @@ impl<S: Screen> Server<S> {
         if place.freed {
             return Err(unknown());
         }
-        let claim = self.seats.join(format!("{code}.claimed"));
+        let claim = ryn_incus::seat::claim_file(&self.seats, code);
         OpenOptions::new()
             .write(true)
             .create_new(true)

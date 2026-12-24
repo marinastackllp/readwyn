@@ -837,6 +837,11 @@ impl VisualTestContext {
         self.simulate_window_resize(self.window, size)
     }
 
+    /// Simulates a refresh of the display: runs the callbacks of `Window::on_next_frame` and draws.
+    pub fn simulate_next_frame(&self) {
+        self.test_window(self.window).simulate_next_frame();
+    }
+
     /// debug_bounds returns the bounds of the element with the given selector.
     pub fn debug_bounds(&mut self, selector: &'static str) -> Option<Bounds<Pixels>> {
         self.update(|window, _| window.rendered_frame.debug_bounds.get(selector).copied())
