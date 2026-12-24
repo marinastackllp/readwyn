@@ -341,9 +341,9 @@ impl ReaderView {
             return true;
         }
         if self.popovers.listen_menu.take().is_some()
-            || self.panels.panel.take().is_some()
             || self.drop_popovers(cx)
             || self.model.marks.selection.take().is_some()
+            || self.panels.panel.take().is_some()
             || self.escape_find(cx)
             || self.close_add_menu(cx)
         {

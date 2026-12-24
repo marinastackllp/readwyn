@@ -85,7 +85,9 @@ impl ReaderView {
         if let Some(note) = self.model.leave_popover(&typed) {
             self.store_kept_note(note, cx);
         }
-        self.drop_popovers(cx) || popover
+        let closed = self.drop_popovers(cx) || popover;
+        self.model.marks.end_selection();
+        closed
     }
 
     pub fn mouse_down(

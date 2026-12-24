@@ -105,6 +105,55 @@ fn a_panel_that_opens_closes_the_bar_of_a_selection() {
 }
 
 #[test]
+fn escape_closes_what_opened_over_the_page_before_the_docked_contents() {
+    type Open = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let ways: [(&str, Open); 3] = [
+        ("selection", |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.select(5..19, cx))
+        }),
+        ("selection with the keys", |_, vcx| {
+            press(vcx, "shift-right")
+        }),
+        ("highlight", |view, vcx| open_bar(view, vcx, "left")),
+    ];
+    for (way, open) in ways {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_spread(&mut cx);
+        update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
+        lay_out(&view, vcx);
+        open(&view, vcx);
+        let shown = |r: &ReaderView| {
+            (
+                r.model.marks.selection.is_some() || r.model.marks.popover.is_some(),
+                r.panels.panel,
+            )
+        };
+        let contents = Some(ReaderPanel::Contents);
+        assert_eq!(read_reader(&view, vcx, shown), (true, contents), "{way}");
+        press(vcx, "escape");
+        assert_eq!(read_reader(&view, vcx, shown), (false, contents), "{way}");
+        assert!(!selection_bar(&view, vcx), "{way}");
+        press(vcx, "escape");
+        assert_eq!(read_reader(&view, vcx, shown), (false, None), "{way}");
+    }
+}
+
+#[test]
+fn escape_closes_a_panel_that_opened_after_a_selection_with_the_keys() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    press(vcx, "shift-right");
+    assert!(read_reader(&view, vcx, |r| r
+        .model
+        .marks
+        .selection
+        .is_some()));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
+    press(vcx, "escape");
+    assert_eq!(read_reader(&view, vcx, |r| r.panels.panel), None);
+}
+
+#[test]
 fn the_bar_goes_with_the_page_of_its_highlight() {
     let ways: [(&str, Step); 6] = [
         ("one page", |r, _, cx| {
