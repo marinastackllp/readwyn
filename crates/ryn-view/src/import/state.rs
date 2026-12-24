@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ryn_api::{
-    AddReport, ApiResult, BookId, CalibreBook, CalibreScan, ConnectedMacs, FileCheck, ImportInto,
-    Job, LibraryId, LibraryInfo, PendingChanges, UnseenImports,
+    AddReport, ApiResult, BookId, CalibreBook, CalibreScan, ConnectedMacs, Connection, FileCheck,
+    ImportInto, Job, LibraryId, LibraryInfo, PendingChanges, UnseenImports,
 };
 
 use super::drop::{self as drops, DropView};
@@ -409,6 +409,7 @@ pub struct JobsRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct JobsFound {
     pub jobs: Option<Vec<Job>>,
+    pub jobs_of: Option<Connection>,
     pub app_jobs: Option<Vec<Job>>,
     pub this_mac: Option<Vec<LibraryInfo>>,
     pub pending: Option<PendingChanges>,
@@ -526,6 +527,13 @@ impl ViewState {
         jobs.push(job);
     }
 
+    /// Each server counts its job IDs from 1.
+    pub(crate) fn forget_jobs_of_server(&mut self) {
+        let extras = &mut self.library.extras;
+        extras.jobs.clear();
+        extras.unseen_imports = None;
+    }
+
     pub fn jobs_request(&self) -> JobsRequest {
         JobsRequest {
             remote: self.server.connection.shows_another_mac(),
@@ -538,6 +546,7 @@ impl ViewState {
     pub fn apply_jobs_found(&mut self, found: JobsFound, refresh: bool) -> JobsApplied {
         let JobsFound {
             jobs,
+            jobs_of,
             app_jobs,
             this_mac,
             pending,
@@ -555,9 +564,12 @@ impl ViewState {
         if let Some(unseen) = unseen_imports {
             self.library.extras.unseen_imports.get_or_insert(unseen);
         }
-        if let Some(jobs) = jobs {
+        let shown = &self.server.connection;
+        let of_shown = !jobs_of.is_some_and(|server| server.is_other_server_than(shown));
+        if let Some(jobs) = jobs.filter(|_| of_shown) {
             // The notice names the library, and the first jobs can come before the libraries.
-            let names_known = !self.library.libraries.is_empty();
+            let libraries = &self.library.libraries;
+            let named = |job: &Job| libraries.iter().any(|l| l.id == job.library);
             let extras = &mut self.library.extras;
             let current = self.library.current.clone();
             let done_before =
@@ -567,9 +579,9 @@ impl ViewState {
                 .filter(|j| j.kind == ryn_api::JobKind::Import)
                 .cloned()
                 .collect();
-            if let Some(unseen) = extras.unseen_imports.as_ref().filter(|_| names_known) {
+            if let Some(unseen) = &extras.unseen_imports {
                 for job in library::unseen_ends(unseen, &jobs) {
-                    if !finished.iter().any(|j| j.id == job.id) {
+                    if named(job) && !finished.iter().any(|j| j.id == job.id) {
                         finished.push(job.clone());
                     }
                 }
@@ -772,6 +784,10 @@ mod imports_of_two_libraries_tests;
 #[cfg(test)]
 #[path = "state_into_library_tests.rs"]
 mod into_library_tests;
+
+#[cfg(test)]
+#[path = "state_jobs_of_another_server_tests.rs"]
+mod jobs_of_another_server_tests;
 
 #[cfg(test)]
 #[path = "state_take_over_run_tests.rs"]

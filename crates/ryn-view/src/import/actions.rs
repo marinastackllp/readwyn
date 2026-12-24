@@ -77,13 +77,20 @@ pub fn poll_jobs(backend: &dyn Backend, request: JobsRequest) -> JobsFound {
         requests,
         unseen_imports,
     } = request;
+    let before = backend.connection().ok();
     let jobs = (!away).then(|| backend.jobs().ok()).flatten();
+    let jobs_of = backend.connection().ok();
+    let same_server = match (&before, &jobs_of) {
+        (Some(before), Some(now)) => !now.is_other_server_than(before),
+        _ => false,
+    };
     let pending = remote.then(|| backend.pending_changes().ok()).flatten();
     let macs = (!remote && requests)
         .then(|| backend.connected_macs().ok())
         .flatten();
     JobsFound {
-        jobs,
+        jobs: jobs.filter(|_| same_server),
+        jobs_of,
         app_jobs: backend.app_jobs().ok(),
         this_mac: None,
         pending,

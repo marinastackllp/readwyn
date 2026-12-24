@@ -65,6 +65,7 @@ fn job(id: u64, kind: JobKind, state: JobState) -> Job {
 fn run(id: u64) -> FetchDetails {
     FetchDetails {
         job: Some(JobId(id)),
+        library: Some(LibraryId("l".into())),
         ..FetchDetails::default()
     }
 }
@@ -442,7 +443,7 @@ fn a_run_that_found_nothing_keeps_its_notice_with_the_reasons() {
     );
     assert_eq!(details.found, Some(found));
     assert!(details.found_nothing());
-    assert!(details.shows_found(None));
+    assert!(details.shows_found(Some(&LibraryId("l".into()))));
     assert_eq!(details.save_request(), None);
 }
 
