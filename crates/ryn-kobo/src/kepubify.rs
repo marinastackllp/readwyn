@@ -19,6 +19,10 @@ use zip::write::SimpleFileOptions;
 /// (`crates/ryn-formats/src/epub.rs`), so a book that the library can read converts.
 pub const MAX_ENTRY_SIZE: u64 = 256 * 1024 * 1024;
 
+/// For one book, about 1.3 million sentences: with 128 MiB, a crafted chapter of 170 MiB takes more
+/// than 1 GiB of memory.
+const MAX_SPAN_TAGS: usize = 64 * 1024 * 1024;
+
 const NO_SPANS: [&str; 10] = [
     "head", "title", "script", "style", "svg", "math", "textarea", "select", "option", "noscript",
 ];
@@ -52,35 +56,32 @@ const BLOCKS: [&str; 26] = [
     "th",
 ];
 
-fn sentences(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let (_, c) = chars[i];
-        if matches!(c, '.' | '!' | '?' | '…') {
-            let mut j = i + 1;
-            while j < chars.len() && matches!(chars[j].1, '"' | '\'' | '”' | '’' | ')' | ']') {
-                j += 1;
-            }
-            if j < chars.len() && chars[j].1.is_whitespace() {
-                while j < chars.len() && chars[j].1.is_whitespace() {
-                    j += 1;
-                }
-                let end = chars.get(j).map_or(text.len(), |(b, _)| *b);
-                out.push(&text[start..end]);
-                start = end;
-                i = j;
-                continue;
-            }
+const SPAN_END: &str = "</span>";
+
+fn sentence_end(text: &str) -> usize {
+    let mut chars = text.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
+        if !matches!(c, '.' | '!' | '?' | '…') {
+            continue;
         }
-        i += 1;
+        while chars
+            .next_if(|(_, c)| matches!(c, '"' | '\'' | '”' | '’' | ')' | ']'))
+            .is_some()
+        {}
+        if chars.next_if(|(_, c)| c.is_whitespace()).is_some() {
+            while chars.next_if(|(_, c)| c.is_whitespace()).is_some() {}
+            return chars.peek().map_or(text.len(), |(at, _)| *at);
+        }
     }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
+    text.len()
+}
+
+fn sentences(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        let (sentence, rest) = text.split_at(sentence_end(text));
+        text = rest;
+        (!sentence.is_empty()).then_some(sentence)
+    })
 }
 
 fn has_kobo_spans(html: &str) -> bool {
@@ -94,13 +95,18 @@ fn has_kobo_spans(html: &str) -> bool {
     })
 }
 
-/// A chapter with spans stays unchanged: a second span would put each `kobo.*` ID on two elements,
-/// and no highlight could be placed by it.
 pub fn convert_chapter(html: &str) -> String {
+    let mut left = MAX_SPAN_TAGS;
+    with_spans(html, &mut left).unwrap_or_else(|| html.to_owned())
+}
+
+/// A chapter with spans stays unchanged: a second span would put each `kobo.*` ID on two elements.
+/// `None` if the tags need more than `left` bytes.
+fn with_spans(html: &str, left: &mut usize) -> Option<String> {
     if has_kobo_spans(html) {
-        return html.to_owned();
+        return Some(html.to_owned());
     }
-    let mut out = String::with_capacity(html.len() * 3 / 2);
+    let mut out = String::with_capacity(html.len() + (html.len() / 2).min(*left));
     let mut tokenizer = Tokenizer::new(html);
     let mut skip = 0usize;
     let mut in_body = false;
@@ -166,16 +172,23 @@ pub fn convert_chapter(html: &str) -> String {
                 out.push_str(&raw[..raw.len() - trimmed.len()]);
                 for segment in sentences(trimmed) {
                     sentence += 1;
-                    out.push_str(&format!(
-                        "<span class=\"koboSpan\" id=\"kobo.{paragraph}.{sentence}\">{segment}</span>"
-                    ));
+                    let start =
+                        format!("<span class=\"koboSpan\" id=\"kobo.{paragraph}.{sentence}\">");
+                    let Some(rest) = left.checked_sub(start.len() + SPAN_END.len()) else {
+                        *left = 0;
+                        return None;
+                    };
+                    *left = rest;
+                    out.push_str(&start);
+                    out.push_str(segment);
+                    out.push_str(SPAN_END);
                 }
             }
             Token::Text(_) | Token::Raw(_) => out.push_str(raw),
         }
     }
     out.push_str(&html[copied..]);
-    out
+    Some(out)
 }
 
 fn cleaned_entry(bytes: Vec<u8>, clean: impl FnOnce(&str) -> String) -> Vec<u8> {
@@ -364,6 +377,7 @@ fn write_book<R: Read + Seek>(
     let mut written: HashSet<String> = HashSet::from(["mimetype".to_owned()]);
     let mut files: HashSet<String> = HashSet::new();
     let mut total = 0u64;
+    let mut span_tags_left = MAX_SPAN_TAGS;
     for index in 0..archive.len() {
         let name = ryn_formats::archive_path(archive.name_for_index(index).unwrap_or_default());
         let mut entry = match archive.by_index(index) {
@@ -464,19 +478,16 @@ fn write_book<R: Read + Seek>(
                 }
             });
         } else if chapter {
-            let converted = |html: &str| {
+            let mut converted = |html: &str| {
                 let clean = rules.clean(html, &out);
-                if kepub {
-                    convert_chapter(&clean)
-                } else {
-                    clean
-                }
+                let spans = kepub.then(|| with_spans(&clean, &mut span_tags_left));
+                spans.flatten().unwrap_or(clean)
             };
             // UTF-16 without a byte order mark can be valid UTF-8 with NULs.
             let utf8 = std::str::from_utf8(&bytes)
                 .ok()
                 .filter(|html| !html.contains('\0'));
-            bytes = match utf8.map(converted) {
+            bytes = match utf8.map(&mut converted) {
                 Some(html) if kepub => encode_text_file(html),
                 Some(html) => html.into_bytes(),
                 None => cleaned_entry(bytes, converted),

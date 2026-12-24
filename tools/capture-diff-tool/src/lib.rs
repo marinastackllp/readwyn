@@ -2,11 +2,16 @@
 //! The default limits let a small shift of the antialiasing pass; a change of one glyph changes
 //! more than 8 pixels.
 
-use image::{Rgb, RgbImage, RgbaImage};
+use image::{Rgb, RgbImage, Rgba, RgbaImage};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_THRESHOLD: u8 = 16;
 pub const DEFAULT_MIN_PIXELS: u64 = 8;
+
+/// Two surfaces of the dark theme (`panel` and `ctrl`) differ by only 3.
+pub const SOLID_THRESHOLD: u8 = 2;
+/// In pixels. The antialiasing of a glyph or a line never fills a square of this side.
+pub const SOLID_SIDE: u8 = 8;
 
 const RED: Rgb<u8> = Rgb([255, 0, 0]);
 const MARGIN: u32 = 2;
@@ -64,15 +69,56 @@ pub struct Change {
     pub mask: Vec<bool>,
 }
 
+fn differs(a: &Rgba<u8>, b: &Rgba<u8>, threshold: u8) -> bool {
+    a.0.iter()
+        .zip(b.0.iter())
+        .any(|(a, b)| a.abs_diff(*b) > threshold)
+}
+
+fn solid_squares(approved: &RgbaImage, new: &RgbaImage) -> Vec<bool> {
+    let width = new.width() as usize;
+    let mut square_that_ends_at: Vec<u8> = approved
+        .pixels()
+        .zip(new.pixels())
+        .map(|(a, b)| u8::from(differs(a, b, SOLID_THRESHOLD)))
+        .collect();
+    for i in width..square_that_ends_at.len() {
+        if square_that_ends_at[i] > 0 && i % width > 0 {
+            let smallest = square_that_ends_at[i - 1]
+                .min(square_that_ends_at[i - width])
+                .min(square_that_ends_at[i - width - 1]);
+            square_that_ends_at[i] = (smallest + 1).min(SOLID_SIDE);
+        }
+    }
+    let mut steps_from_corner = vec![SOLID_SIDE; square_that_ends_at.len()];
+    for i in (0..square_that_ends_at.len()).rev() {
+        if square_that_ends_at[i] == SOLID_SIDE {
+            steps_from_corner[i] = 0;
+            continue;
+        }
+        let right = (i % width + 1 < width).then_some(i + 1);
+        let below = (i + width < steps_from_corner.len()).then_some(i + width);
+        let nearest = [right, below, right.and(below).map(|b| b + 1)]
+            .into_iter()
+            .flatten()
+            .map(|n| steps_from_corner[n])
+            .min()
+            .unwrap_or(SOLID_SIDE);
+        steps_from_corner[i] = (nearest + 1).min(SOLID_SIDE);
+    }
+    steps_from_corner
+        .into_iter()
+        .map(|steps| steps < SOLID_SIDE)
+        .collect()
+}
+
 pub fn changes(approved: &RgbaImage, new: &RgbaImage, threshold: u8) -> Change {
     let mut mask = Vec::with_capacity(new.as_raw().len() / 4);
     let mut pixels = 0;
     let (mut left, mut top, mut right, mut bottom) = (u32::MAX, u32::MAX, 0, 0);
-    for (a, (x, y, b)) in approved.pixels().zip(new.enumerate_pixels()) {
-        let changed =
-            a.0.iter()
-                .zip(b.0.iter())
-                .any(|(a, b)| a.abs_diff(*b) > threshold);
+    let pairs = approved.pixels().zip(new.enumerate_pixels());
+    for ((a, (x, y, b)), solid) in pairs.zip(solid_squares(approved, new)) {
+        let changed = solid || differs(a, b, threshold);
         mask.push(changed);
         if changed {
             pixels += 1;

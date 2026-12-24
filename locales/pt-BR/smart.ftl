@@ -29,7 +29,9 @@ smart-name = Nome
 smart-name-placeholder = Nomear esta estante
 smart-name-taken = Já existe uma estante com este nome. Escolha outro nome.
 smart-matching-before = Livros que correspondem a
-smart-matching-after = destas regras
+smart-matching-after = regras
+smart-match-all = todas estas
+smart-match-any = qualquer uma destas
 smart-matching-spoken = { $matching ->
     [all] Livros que correspondem a todas estas regras
     [any] Livros que correspondem a qualquer uma destas regras

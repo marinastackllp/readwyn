@@ -52,3 +52,51 @@ fn the_hash_of_a_run_is_the_fnv1a_of_its_words_joined_by_one_space() {
     assert_eq!(run_hash(&["a", "b"]), 0xe63f_9919_0483_3892);
     assert_eq!(run_hash(&["foobar"]), 0x8594_4171_f739_67e8);
 }
+
+fn gutenberg(name: &str, story: &str) -> String {
+    let licence = prose(1, 2_900);
+    format!(
+        "This eBook is for the use of anyone.\n\
+         *** START OF {name} PROJECT GUTENBERG EBOOK A TALE ***\n{story}\n\
+         *** END OF {name} PROJECT GUTENBERG EBOOK A TALE ***\n{licence}"
+    )
+}
+
+#[test]
+fn the_licence_of_project_gutenberg_does_not_count() {
+    for seed in 100..120 {
+        let a = gutenberg("THE", &prose(seed, 1_000));
+        let b = gutenberg("THE", &prose(seed + 1_000, 1_000));
+        let a = keys(&fingerprint(&a).unwrap());
+        let b = keys(&fingerprint(&b).unwrap());
+        assert!(a.iter().all(|k| !b.contains(k)), "seed {seed}");
+    }
+    assert_eq!(fingerprint(&gutenberg("THE", &prose(7, 100))), None);
+}
+
+#[test]
+fn a_story_with_and_without_the_licence_is_the_same_text() {
+    let story = prose(7, 5_000);
+    let plain = fingerprint(&story).unwrap();
+    for name in ["THE", "THIS"] {
+        let print = fingerprint(&gutenberg(name, &story)).unwrap();
+        assert!(
+            keys(&print).iter().any(|k| keys(&plain).contains(k)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_other_books_of_an_omnibus_count() {
+    let first = gutenberg("THE", &prose(7, 1_000));
+    let alone = keys(&fingerprint(&first).unwrap());
+    for omnibus in [
+        format!("{first}\n{}", prose(8, 60_000)),
+        format!("{}\n{first}", prose(8, 60_000)),
+        format!("{first}\n{}", gutenberg("THE", &prose(8, 60_000))),
+    ] {
+        let omnibus = keys(&fingerprint(&omnibus).unwrap());
+        assert!(alone.iter().all(|k| !omnibus.contains(k)));
+    }
+}

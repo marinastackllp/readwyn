@@ -59,3 +59,23 @@ fn the_parent_folder_of_a_link_is_the_parent_of_its_target() {
     assert_eq!(opened, root.join("disk/Books/rules.json"));
     assert_eq!(text.unwrap(), "text");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_named_pipe_goes_to_the_add_and_stops_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("book.epub");
+    let status = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let files = vec![pipe.clone()];
+    std::thread::spawn(move || sender.send(readable(files)));
+    let (kept, refused) = receiver
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the call waits for a writer of the pipe");
+    assert_eq!(kept, [pipe]);
+    assert!(refused.is_empty());
+}

@@ -7145,6 +7145,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "unicode-normalization",
+ "url",
  "windows 0.61.3",
 ]
 
@@ -7898,6 +7899,7 @@ dependencies = [
  "ryn-test-rules",
  "ryn-text",
  "skrifa 0.49.0",
+ "tempfile",
  "write-fonts",
 ]
 
@@ -8185,6 +8187,7 @@ dependencies = [
  "parking_lot",
  "png 0.18.1",
  "pollster",
+ "ryn-api",
  "ryn-parse",
  "ryn-test-rules",
  "ryn-text",

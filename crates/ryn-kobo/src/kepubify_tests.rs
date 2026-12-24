@@ -3,12 +3,13 @@ use ryn_formats::{BookText, ChapterText};
 
 #[test]
 fn sentences_keep_their_trailing_whitespace() {
+    let split = |text| sentences(text).collect::<Vec<_>>();
     assert_eq!(
-        sentences("One. Two!  \"Three?\" Four… five"),
+        split("One. Two!  \"Three?\" Four… five"),
         ["One. ", "Two!  ", "\"Three?\" ", "Four… ", "five"]
     );
-    assert_eq!(sentences("No end"), ["No end"]);
-    assert_eq!(sentences("3.14 is pi."), ["3.14 is pi."]);
+    assert_eq!(split("No end"), ["No end"]);
+    assert_eq!(split("3.14 is pi."), ["3.14 is pi."]);
 }
 
 #[test]

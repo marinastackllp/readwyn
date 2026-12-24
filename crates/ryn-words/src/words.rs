@@ -46,6 +46,9 @@ impl dyn WordsHost + '_ {
             // Not UI text: an error for developers: the slot is filled above.
             return Err(ApiError::other("My Words did not open"));
         };
+        store
+            .mend_cache()
+            .map_err(|e| self.words_error(open_error(e)))?;
         f(store).map_err(|e| self.words_error(e))
     }
 

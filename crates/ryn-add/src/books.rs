@@ -231,7 +231,8 @@ fn voice_for(book: BookId, voice: Event) -> Event {
 pub(crate) use ryn_host::contained;
 
 fn parse(path: &Path) -> ApiResult<Parsed> {
-    let format = ryn_formats::detect_format(path)
+    let format = ryn_formats::detect_format_checked(path)
+        .map_err(|e| ryn_host::config::io_error(path, e))?
         .ok_or_else(|| ApiError::invalid(text!("core-not-a-book-file")))?;
     // `detect_format` can name a PDF from the extension only, for example for a JPEG image named
     // `.pdf`.
@@ -1072,3 +1073,7 @@ mod removed_meanwhile_tests;
 #[cfg(test)]
 #[path = "books_comic_tests.rs"]
 mod comic_tests;
+
+#[cfg(test)]
+#[path = "books_pipes_and_faults_of_the_source_tests.rs"]
+mod pipes_and_faults_of_the_source_tests;

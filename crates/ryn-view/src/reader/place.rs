@@ -34,7 +34,7 @@ impl LinkAction {
     pub fn of(link: &LinkTarget) -> LinkAction {
         if let Some(web) = &link.web {
             match ryn_api::web_link_address(web) {
-                Some(address) => LinkAction::Open(address.to_owned()),
+                Some(address) => LinkAction::Open(ryn_api::encoded_web_address(address)),
                 None => LinkAction::Nothing,
             }
         } else if link.footnote.is_some() {

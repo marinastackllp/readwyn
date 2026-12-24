@@ -232,6 +232,8 @@ pub struct ServerStatus {
     pub requests: u32,
     pub listen_error: Option<String>,
     pub show: Option<ShowRequest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_shows: Vec<ShowRequest>,
     pub access_requests: u32,
     pub background: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

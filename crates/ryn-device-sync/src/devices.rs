@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ryn_api::fault::Fault;
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceBackup, DeviceConnection, DeviceFile, DeviceFileFormat,
     DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, ErrorMark, KnownDevice, LibraryId,
@@ -406,7 +407,7 @@ impl DeviceSync<'_> {
                 .device_path(book, &key)
                 .map_err(store_error)?
                 .ok_or_else(|| ApiError::not_found(text!("core-device-book-not-there")))?;
-            device.remove_book(&path, journal.as_deref())?;
+            remove_file(&device, &key, &path, journal.as_deref())?;
             ryn_host::store::append(
                 store,
                 vec![Event::DevicePathSet {
@@ -422,13 +423,13 @@ impl DeviceSync<'_> {
         &self,
         mount: &Path,
         path_of: impl FnOnce(&str) -> ApiResult<Option<String>>,
-    ) -> ApiResult<(Ereader, String, Option<PathBuf>)> {
+    ) -> ApiResult<(Ereader, String, String, Option<PathBuf>)> {
         let device = self.ereader_at(mount)?;
         let not_there = || ApiError::not_found(text!("core-device-book-not-there"));
         let key = device.key_checked()?.ok_or_else(not_there)?;
         let path = path_of(&key)?.ok_or_else(not_there)?;
         let journal = self.removal_journal(&device)?;
-        Ok((device, path, journal))
+        Ok((device, key, path, journal))
     }
 
     pub fn remove_recorded(
@@ -436,10 +437,12 @@ impl DeviceSync<'_> {
         mount: &Path,
         path_of: impl FnOnce(&str) -> ApiResult<Option<String>>,
     ) -> ApiResult<()> {
-        let removed = self
-            .recorded_book(mount, path_of)
-            .and_then(|(device, path, journal)| device.remove_book(&path, journal.as_deref()));
-        self.on_device(mount, removed).map(|_| ())
+        let removed =
+            self.recorded_book(mount, path_of)
+                .and_then(|(device, key, path, journal)| {
+                    remove_file(&device, &key, &path, journal.as_deref())
+                });
+        self.on_device(mount, removed)
     }
 
     pub(crate) fn removal_journal(&self, device: &Ereader) -> ApiResult<Option<PathBuf>> {
@@ -566,6 +569,25 @@ impl DeviceSync<'_> {
     }
 }
 
+/// A volume that left looks like a file that is gone already.
+pub(crate) fn remove_file(
+    device: &Ereader,
+    key: &str,
+    path: &str,
+    journal: Option<&Path>,
+) -> ApiResult<()> {
+    if device.remove_book(path, journal)? {
+        return Ok(());
+    }
+    let root = device.split_key(path).and_then(|(root, _)| root);
+    if root.is_some_and(|root| std::fs::read_dir(root).is_err())
+        || device.key_checked()?.as_deref() != Some(key)
+    {
+        return Err(Fault::DeviceGone.error());
+    }
+    Ok(())
+}
+
 fn backup_kind(kind: &str) -> Option<DeviceKind> {
     match kind {
         "" => Some(DeviceKind::Kobo),
@@ -590,3 +612,7 @@ mod drawing_tests;
 #[cfg(test)]
 #[path = "devices_eject_takes_the_card_tests.rs"]
 mod eject_takes_the_card_tests;
+
+#[cfg(test)]
+#[path = "devices_removal_from_a_device_that_left_tests.rs"]
+mod removal_from_a_device_that_left_tests;

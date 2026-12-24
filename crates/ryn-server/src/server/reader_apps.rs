@@ -16,7 +16,7 @@ impl Server {
             return;
         }
         let address = format!("{}:{}", config.listen.ip(), config.opds_port);
-        let listener = match TcpListener::bind(&address) {
+        let listener = match listen::bind_tcp(&address) {
             Ok(listener) => listener,
             Err(error) => {
                 log::warn!("the catalogue cannot listen on {address}: {error}");
@@ -51,15 +51,7 @@ impl Server {
         let thread = thread::Builder::new()
             .name("ryn-opds".into())
             .spawn(move || {
-                for stream in listener.incoming() {
-                    if flag.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    let Ok(stream) = stream else {
-                        // For example, no file descriptor is free: do not spin.
-                        thread::sleep(std::time::Duration::from_millis(50));
-                        continue;
-                    };
+                while let Some(stream) = listen::next_connection(&listener, &flag) {
                     let Ok(peer) = stream.peer_addr() else {
                         continue;
                     };

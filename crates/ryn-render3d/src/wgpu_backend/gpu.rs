@@ -1,11 +1,16 @@
 use std::{
+    cell::RefCell,
     collections::HashMap,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
 use parking_lot::Mutex;
 
+use super::frame_timer::FrameTimer;
 use crate::{Error, Image};
 
 pub(crate) const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -245,6 +250,8 @@ pub(crate) struct Gpu {
     pub name: String,
     pub msaa4: bool,
     pub astc: bool,
+    /// The nanoseconds of a timestamp. `None`: the adapter has no timestamps.
+    pub tick: Option<f32>,
     pub samplers: Samplers,
     pub scene: SceneLayouts,
     pub post: OneLayout,
@@ -259,19 +266,38 @@ pub(crate) struct Gpu {
     post_pipelines: Mutex<HashMap<(PostKind, wgpu::TextureFormat), wgpu::RenderPipeline>>,
     mip_pipelines: Mutex<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
     compute_pipelines: Mutex<HashMap<(&'static str, &'static str), wgpu::ComputePipeline>>,
-    pub errors: Arc<Mutex<Vec<String>>>,
-    bake_failure: Mutex<Option<String>>,
+    errors: Arc<Mutex<Vec<String>>>,
+    pub lost: Arc<AtomicBool>,
 }
 
-static SHARED: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
+thread_local! {
+    /// One entry for each open [`Gpu::checked`]. Not the error scopes of wgpu: they are one stack
+    /// for all threads, so the bake and a frame would take the errors of each other.
+    static FAILURES: RefCell<Vec<Option<String>>> = const { RefCell::new(Vec::new()) };
+}
+
+static SHARED: Mutex<Option<Arc<Gpu>>> = Mutex::new(None);
 
 /// Snapdragon PCs have no Vulkan driver, and a VM has only WARP, the software adapter of DirectX
 /// 12.
 pub(crate) fn shared() -> Result<Arc<Gpu>, Error> {
-    SHARED
-        .get_or_init(|| Gpu::new().map(Arc::new).map_err(|e| e.0))
-        .clone()
-        .map_err(Error)
+    kept_or_new(&SHARED, || Gpu::new().map(Arc::new))
+}
+
+pub(crate) fn kept_or_new(
+    kept: &Mutex<Option<Arc<Gpu>>>,
+    make: impl FnOnce() -> Result<Arc<Gpu>, Error>,
+) -> Result<Arc<Gpu>, Error> {
+    let mut kept = kept.lock();
+    if let Some(gpu) = &*kept
+        && gpu.check_lost().is_ok()
+    {
+        return Ok(gpu.clone());
+    }
+    *kept = None;
+    let gpu = make()?;
+    *kept = Some(gpu.clone());
+    Ok(gpu)
 }
 
 impl Gpu {
@@ -307,11 +333,17 @@ impl Gpu {
                 "no Vulkan device (install the Mesa Vulkan drivers)".into()
             })
         })?;
-        let info = adapter.get_info();
-        let wanted = wgpu::Features::TEXTURE_COMPRESSION_ASTC;
-        let features = adapter.features() & wanted;
         // The bake and the large scenes need more than the default limits of WebGPU.
         let limits = adapter.limits();
+        Gpu::open(&adapter, limits)
+    }
+
+    fn open(adapter: &wgpu::Adapter, limits: wgpu::Limits) -> Result<Gpu, Error> {
+        let info = adapter.get_info();
+        let timestamps =
+            wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+        let wanted = wgpu::Features::TEXTURE_COMPRESSION_ASTC | timestamps;
+        let features = adapter.features() & wanted;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("render3d"),
             required_features: features,
@@ -322,10 +354,22 @@ impl Gpu {
         .map_err(|e| Error(format!("the {:?} device does not open: {e}", info.backend)))?;
         let errors: Arc<Mutex<Vec<String>>> = Arc::default();
         let sink = errors.clone();
+        // wgpu calls it on the thread of the call that failed, before the call returns.
         device.on_uncaptured_error(Box::new(move |e| {
+            let caught = FAILURES.with_borrow_mut(|open| {
+                open.last_mut()
+                    .map(|failure| failure.get_or_insert_with(|| e.to_string()))
+                    .is_some()
+            });
+            if caught {
+                return;
+            }
             eprintln!("render3d: GPU error: {e}");
             sink.lock().push(e.to_string());
         }));
+        let lost: Arc<AtomicBool> = Arc::default();
+        let mark = lost.clone();
+        device.set_device_lost_callback(move |_, _| mark.store(true, Ordering::Release));
         let msaa4 = [HDR_FORMAT, DEPTH_FORMAT, AO_FORMAT].iter().all(|&f| {
             adapter
                 .get_texture_format_features(f)
@@ -506,6 +550,9 @@ impl Gpu {
             name: format!("{} ({:?})", info.name, info.device_type),
             msaa4,
             astc: features.contains(wgpu::Features::TEXTURE_COMPRESSION_ASTC),
+            tick: features
+                .contains(timestamps)
+                .then(|| queue.get_timestamp_period()),
             device,
             queue,
             modules: Mutex::default(),
@@ -514,8 +561,32 @@ impl Gpu {
             mip_pipelines: Mutex::default(),
             compute_pipelines: Mutex::default(),
             errors,
-            bake_failure: Mutex::default(),
+            lost,
         })
+    }
+
+    /// wgpu 25 can deadlock if a write or a submission of the queue is the first call that sees the
+    /// loss. The new buffer sees it before them.
+    pub fn check_lost(&self) -> Result<(), Error> {
+        if !self.lost.load(Ordering::Acquire) {
+            let _ = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("render3d device check"),
+                size: 16,
+                usage: wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+        }
+        if self.lost.load(Ordering::Acquire) {
+            return Err(Error("the GPU device is lost".into()));
+        }
+        Ok(())
+    }
+
+    pub fn take_error(&self) -> Result<(), Error> {
+        match std::mem::take(&mut *self.errors.lock()).into_iter().next() {
+            Some(e) => Err(Error(format!("the GPU reported an error: {e}"))),
+            None => Ok(()),
+        }
     }
 
     pub fn check_binding(&self, what: &str, bytes: usize) -> Result<(), Error> {
@@ -531,31 +602,10 @@ impl Gpu {
         Ok(())
     }
 
-    pub fn bake_made<T>(&self, what: &str, make: impl FnOnce() -> T) -> T {
-        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-        let value = make();
-        let memory = pollster::block_on(self.device.pop_error_scope());
-        let validation = pollster::block_on(self.device.pop_error_scope());
-        if let Some(e) = memory.or(validation) {
-            self.bake_failure
-                .lock()
-                .get_or_insert_with(|| format!("{what}: {e}"));
-        }
-        value
-    }
-
-    pub fn bake_check(&self) -> Result<(), Error> {
-        match self.bake_failure.lock().take() {
-            Some(e) => Err(Error(e)),
-            None => Ok(()),
-        }
-    }
-
     pub fn checked<T>(&self, what: &str, make: impl FnOnce() -> T) -> Result<T, Error> {
-        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        FAILURES.with_borrow_mut(|open| open.push(None));
         let value = make();
-        match pollster::block_on(self.device.pop_error_scope()) {
+        match FAILURES.with_borrow_mut(Vec::pop).flatten() {
             Some(e) => Err(Error(format!("{what}: {e}"))),
             None => Ok(value),
         }
@@ -833,7 +883,7 @@ impl Gpu {
     }
 
     pub fn submit_wait(&self, commands: wgpu::CommandBuffer) -> Result<(), Error> {
-        let index = self.queue.submit([commands]);
+        let index = self.checked("the submission", || self.queue.submit([commands]))?;
         self.device
             .poll(wgpu::PollType::WaitForSubmissionIndex(index))
             .map(|_| ())
@@ -852,10 +902,24 @@ impl Gpu {
         rx.recv()
             .map_err(|_| Error("the buffer was not mapped".into()))?
             .map_err(|e| Error(format!("the buffer does not map: {e}")))?;
-        let data = slice.get_mapped_range().to_vec();
-        buffer.unmap();
-        Ok(data)
+        mapped_bytes(buffer, &self.lost, Ok(()))
+            .ok_or_else(|| Error("the GPU device is lost".into()))
     }
+}
+
+pub(crate) fn mapped_bytes(
+    buffer: &wgpu::Buffer,
+    lost: &AtomicBool,
+    result: Result<(), wgpu::BufferAsyncError>,
+) -> Option<Vec<u8>> {
+    // The loss of the device destroys the buffer also after a map that succeeded, and then
+    // `get_mapped_range` panics.
+    let bytes = (result.is_ok() && !lost.load(Ordering::Acquire))
+        .then(|| buffer.slice(..).get_mapped_range().to_vec());
+    // A map that failed also needs the unmap: wgpu refuses the next map of a buffer whose map did
+    // not end.
+    buffer.unmap();
+    bytes
 }
 
 pub(crate) fn bytes_of<T: Copy>(value: &T) -> &[u8] {
@@ -947,6 +1011,24 @@ impl Device {
         shared().ok().map(Device)
     }
 
+    #[cfg(test)]
+    pub(crate) fn without_gpu(limit: impl FnOnce(&mut wgpu::Limits)) -> Device {
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::NOOP,
+            backend_options: wgpu::BackendOptions {
+                noop: wgpu::NoopBackendOptions { enable: true },
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let adapter = instance.enumerate_adapters(wgpu::Backends::NOOP).remove(0);
+        let mut limits = adapter.limits();
+        // wgpu panics at the layout of a kernel if the limit is above its own maximum.
+        limits.max_bind_groups = 8;
+        limit(&mut limits);
+        Device(Arc::new(Gpu::open(&adapter, limits).unwrap()))
+    }
+
     pub fn name(&self) -> String {
         self.0.name.clone()
     }
@@ -956,6 +1038,10 @@ impl Device {
             gpu: self.0.clone(),
             buffers: Mutex::default(),
         }
+    }
+
+    pub fn check_lost(&self) -> Result<(), Error> {
+        self.0.check_lost()
     }
 
     pub fn current_allocated_size(&self) -> u64 {
@@ -975,9 +1061,12 @@ pub struct CommandQueue {
 impl CommandQueue {
     pub fn new_command_buffer(&self) -> &CommandBufferRef {
         let mut buffers = self.buffers.lock();
-        while buffers.len() > 64 && buffers[0].is_completed() {
-            buffers.remove(0);
-        }
+        let mut old = buffers.len().saturating_sub(64);
+        buffers.retain(|buffer| {
+            let keep = old == 0 || !buffer.is_completed();
+            old = old.saturating_sub(1);
+            keep
+        });
         buffers.push(Box::new(CommandBufferRef::new(self.gpu.clone())));
         let last: *const CommandBufferRef =
             &**buffers.last().expect("the line above pushed a buffer");
@@ -996,9 +1085,10 @@ pub struct CommandBufferRef {
     commands: Mutex<Vec<wgpu::CommandBuffer>>,
     after: Mutex<Vec<AfterSubmit>>,
     submitted: Mutex<Option<wgpu::SubmissionIndex>>,
-    done: Arc<std::sync::atomic::AtomicBool>,
+    done: Arc<AtomicBool>,
     millis: Arc<Mutex<Option<f64>>>,
     completed: Mutex<Vec<Completed>>,
+    timer: Mutex<Option<FrameTimer>>,
 }
 
 impl CommandBufferRef {
@@ -1011,6 +1101,7 @@ impl CommandBufferRef {
             done: Arc::default(),
             millis: Arc::default(),
             completed: Mutex::default(),
+            timer: Mutex::default(),
         }
     }
 
@@ -1021,6 +1112,10 @@ impl CommandBufferRef {
 
     pub(crate) fn push(&self, commands: wgpu::CommandBuffer) {
         self.commands.lock().push(commands);
+    }
+
+    pub(crate) fn time_with(&self, timer: FrameTimer) {
+        *self.timer.lock() = Some(timer);
     }
 
     pub(crate) fn after_submit(&self, f: AfterSubmit) {
@@ -1036,13 +1131,24 @@ impl CommandBufferRef {
         let index = self.gpu.queue.submit(commands);
         let (done, millis, start) = (self.done.clone(), self.millis.clone(), Instant::now());
         let completed = std::mem::take(&mut *self.completed.lock());
-        self.gpu.queue.on_submitted_work_done(move || {
-            let ms = start.elapsed().as_secs_f64() * 1000.0;
+        let timed = move |ms| {
             *millis.lock() = Some(ms);
-            done.store(true, std::sync::atomic::Ordering::Release);
             for f in completed {
                 f(ms);
             }
+        };
+        let untimed = match self.timer.lock().take() {
+            Some(timer) => {
+                timer.read(&self.gpu, timed);
+                None
+            }
+            None => Some(timed),
+        };
+        self.gpu.queue.on_submitted_work_done(move || {
+            if let Some(timed) = untimed {
+                timed(start.elapsed().as_secs_f64() * 1000.0);
+            }
+            done.store(true, Ordering::Release);
         });
         *submitted = Some(index);
         drop(submitted);
@@ -1066,7 +1172,7 @@ impl CommandBufferRef {
     }
 
     pub fn is_completed(&self) -> bool {
-        self.done.load(std::sync::atomic::Ordering::Acquire)
+        self.done.load(Ordering::Acquire)
     }
 }
 
@@ -1103,29 +1209,34 @@ pub(crate) fn new_pixel_buffer_on(
     height: u32,
 ) -> Result<PixelBuffer, Error> {
     crate::renderer::check_pixel_buffer(width, height)?;
-    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("render3d output"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: OUTPUT_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
+    gpu.check_lost()?;
+    let (texture, readback) = gpu.checked("the picture of the window", || {
+        (
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("render3d output"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: OUTPUT_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }),
+            gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("render3d output readback"),
+                size: padded_row(width) as u64 * height as u64,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+        )
+    })?;
     let view = texture.create_view(&Default::default());
-    let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("render3d output readback"),
-        size: padded_row(width) as u64 * height as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
     Ok(PixelBuffer(Arc::new(PixelInner {
         gpu: gpu.clone(),
         texture,
@@ -1203,19 +1314,8 @@ impl PixelBuffer {
             .slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 let inner = &this.0;
-                // A map that failed also needs the unmap: wgpu refuses the next map of a buffer
-                // whose map did not end.
-                let bytes = match result {
-                    Ok(()) => {
-                        let data = inner.readback.slice(..).get_mapped_range().to_vec();
-                        inner.readback.unmap();
-                        Some(this.unpad(&data))
-                    }
-                    Err(_) => {
-                        inner.readback.unmap();
-                        None
-                    }
-                };
+                let bytes = mapped_bytes(&inner.readback, &inner.gpu.lost, result)
+                    .map(|data| this.unpad(&data));
                 let mut s = inner.state.lock();
                 s.pending = false;
                 if bytes.is_some() {
@@ -1257,13 +1357,6 @@ pub fn read_pixel_buffer(buffer: &PixelBuffer) -> Result<Image, Error> {
         buffer.0.height,
         buffer.read_bgra()?,
     ))
-}
-
-pub(crate) fn time_submission(gpu: &Gpu, sink: impl FnOnce(f64) + Send + 'static) {
-    let start = Instant::now();
-    gpu.queue.on_submitted_work_done(move || {
-        sink(start.elapsed().as_secs_f64() * 1000.0);
-    });
 }
 
 #[cfg(test)]

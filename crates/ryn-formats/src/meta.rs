@@ -196,7 +196,8 @@ pub fn is_valid_isbn(isbn: &str) -> bool {
 pub fn checked_isbn(value: &str) -> Option<String> {
     let isbn = normalize_isbn(value)?;
     let prefix = isbn.len() == 10 || isbn.starts_with("978") || isbn.starts_with("979");
-    (prefix && is_valid_isbn(&isbn)).then_some(isbn)
+    let placeholder = isbn.bytes().all(|b| b == b'0');
+    (prefix && !placeholder && is_valid_isbn(&isbn)).then_some(isbn)
 }
 
 pub fn image_extension(bytes: &[u8]) -> Option<&'static str> {
@@ -257,9 +258,7 @@ pub fn classify_identifier(scheme: Option<&str>, value: &str) -> Option<(String,
                 let rest = value[value.len() - rest.len()..].trim();
                 (!rest.is_empty()).then(|| (prefix.to_owned(), rest.to_owned()))
             } else {
-                normalize_isbn(value)
-                    .filter(|v| is_valid_isbn(v))
-                    .map(|v| ("isbn".to_owned(), v))
+                checked_isbn(value).map(|v| ("isbn".to_owned(), v))
             }
         }
     }

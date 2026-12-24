@@ -262,6 +262,43 @@ fn a_web_link_opens_its_address_and_a_bad_address_does_nothing() {
 }
 
 #[test]
+fn a_web_link_opens_with_each_character_that_an_address_cannot_hold_encoded() {
+    for (web, opened) in [
+        (
+            "https://de.wikipedia.org/wiki/Müller",
+            "https://de.wikipedia.org/wiki/M%C3%BCller",
+        ),
+        (
+            "https://de.wikipedia.org/wiki/M%C3%BCller",
+            "https://de.wikipedia.org/wiki/M%C3%BCller",
+        ),
+        (
+            "https://ja.wikipedia.org/wiki/日本?a=本#見",
+            "https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC?a=%E6%9C%AC#%E8%A6%8B",
+        ),
+        (
+            "https://münchen.example/",
+            "https://xn--mnchen-3ya.example/",
+        ),
+        (
+            "https://example.com/a|b?c=[1]&d=100%#e#f",
+            "https://example.com/a%7Cb?c=%5B1%5D&d=100%25#e%23f",
+        ),
+        ("http://[::1]:8080/a", "http://[::1]:8080/a"),
+        (
+            "mailto:keeper@example.com?subject=Tides",
+            "mailto:keeper@example.com?subject=Tides",
+        ),
+    ] {
+        let link = LinkTarget {
+            web: Some(web.into()),
+            ..LinkTarget::default()
+        };
+        assert_eq!(LinkAction::of(&link), LinkAction::Open(opened.into()));
+    }
+}
+
+#[test]
 fn the_footnote_title_names_its_reference() {
     assert_eq!(footnote_title(Some("1")), "Note 1");
     assert_eq!(footnote_title(Some("*")), "Note *");

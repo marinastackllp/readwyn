@@ -247,6 +247,7 @@ core-health-missing = No { $fields }
 core-health-small-cover = The cover is { $height } pixels high
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn } has a wrong check digit
+    [number] No book has the ISBN { $isbn }
    *[length] ISBN { $isbn } has the wrong length
 }
 core-health-series-in-title = “{ $part }” in the title
@@ -437,6 +438,7 @@ core-this-mac = { $system ->
 ### A file that the app opens from the desktop, the reader, and the narration.
 
 core-open-unreadable = { -brand-name } can’t open “{ $name }”. The file is damaged, or it isn’t a book. Open another copy of the book.
+core-open-protected = { -brand-name } can’t open “{ $name }”. The file has copy protection. Open it in an app that supports this protection, for example the app of the store that sold it.
 core-open-gone = “{ $name }” is no longer there. Find the file, then open it again.
 core-open-no-access = { -brand-name } has no access to “{ $name }”. Choose the file again to give { -brand-name } access.
 core-open-cannot-read = { -brand-name } can’t read “{ $name }”. Copy the file again, then open the copy.

@@ -706,24 +706,34 @@ impl PageCanvas {
         window: &mut Window,
         cx: &App,
     ) {
+        let mask = window.content_mask().bounds;
         for link in &self.links {
             let Some(focus) = &link.focus else {
                 continue;
             };
+            let picture = link.link.picture.and_then(|i| page.images.get(i));
             let line_of = |rect: &Rect| page.lines.iter().position(|l| l.top == rect.y);
-            let shows = link
-                .link
-                .rects
-                .first()
-                .and_then(line_of)
-                .is_some_and(|i| painted.get(i).copied().unwrap_or(false));
+            let shows = match picture {
+                Some(image) => {
+                    let top = origin.y + px(image.rect.y);
+                    top <= mask.bottom() && top + px(image.rect.height) >= mask.top()
+                }
+                None => link
+                    .link
+                    .rects
+                    .first()
+                    .and_then(line_of)
+                    .is_some_and(|i| painted.get(i).copied().unwrap_or(false)),
+            };
             if !shows {
                 continue;
             }
             window.insert_tab_stop(focus);
             if focus.is_focused(window) {
                 for rect in &link.link.rects {
-                    let line = line_of(rect).and_then(|i| page.lines.get(i));
+                    let line = line_of(rect)
+                        .filter(|_| picture.is_none())
+                        .and_then(|i| page.lines.get(i));
                     let text = link_text_box(rect, line);
                     let ring = Bounds::new(
                         point(origin.x + px(text.x), origin.y + px(text.y)),

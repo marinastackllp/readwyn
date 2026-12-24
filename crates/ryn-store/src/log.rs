@@ -254,7 +254,7 @@ fn next_line(
 /// A record of a newer build with a good checksum is no damage: it goes to [`Segment::unread`].
 /// Of two records with one sequence number, only the first stays, as in the cache.
 pub fn read_segment(path: &Path) -> Result<Segment, StoreError> {
-    let (file, len) = open_segment(path)?;
+    let (file, len) = open_log_file(path)?;
     // At most the length at the open: the read ends also if another process writes to the file.
     let capacity = usize::try_from(len)
         .unwrap_or(READ_BUFFER)
@@ -396,7 +396,7 @@ pub(crate) fn rewrite(
         .collect();
     wanted.sort_by_key(|(offset, _, _)| *offset);
     let mut lines: Vec<(Rewrite, String, u64)> = Vec::with_capacity(wanted.len());
-    let (file, _) = open_segment(path)?;
+    let (file, _) = open_log_file(path)?;
     let mut reader = BufReader::with_capacity(READ_BUFFER, file.take(segment.len));
     let mut bytes = Vec::new();
     let mut offset = 0u64;
@@ -534,14 +534,14 @@ fn with_more(line: &str, more: u64) -> Result<String, String> {
 
 /// A FIFO would make the open wait for ever, and a device such as `/dev/zero` would make the read
 /// never end.
-fn open_segment(path: &Path) -> Result<(File, u64), StoreError> {
+pub(crate) fn open_log_file(path: &Path) -> Result<(File, u64), StoreError> {
     let not_a_file = || {
         StoreError::io(
             path,
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 // Not UI text: an error of the storage, for developers.
-                "a log segment must be a regular file",
+                "a file of the log must be a regular file",
             ),
         )
     };
@@ -607,6 +607,10 @@ fn segment_files(dir: &Path) -> Result<(Vec<PathBuf>, u64), StoreError> {
         let entry = entry.map_err(|e| StoreError::io(dir, e))?;
         let path = entry.path();
         if !path.extension().is_some_and(|ext| ext == "jsonl") {
+            continue;
+        }
+        // On a disk without extended attributes, macOS keeps those of a file in a file `._<name>`.
+        if entry.file_name().as_encoded_bytes().starts_with(b"._") {
             continue;
         }
         let number = segment_number(&path).unwrap_or(0);
@@ -741,7 +745,7 @@ fn segment_number(path: &Path) -> Option<u64> {
 }
 
 fn last_seq_in(path: &Path) -> Result<Option<u64>, StoreError> {
-    let (mut file, len) = open_segment(path)?;
+    let (mut file, len) = open_log_file(path)?;
     let mut chunk: u64 = 64 * 1024;
     loop {
         let start = len.saturating_sub(chunk);
@@ -794,7 +798,7 @@ fn last_seq_in(path: &Path) -> Result<Option<u64>, StoreError> {
 }
 
 fn last_seq_forward(path: &Path) -> Result<Option<u64>, StoreError> {
-    let (file, len) = open_segment(path)?;
+    let (file, len) = open_log_file(path)?;
     let mut reader = BufReader::with_capacity(64 * 1024, file.take(len));
     let mut bytes = Vec::new();
     let mut previous: Vec<u8> = Vec::new();

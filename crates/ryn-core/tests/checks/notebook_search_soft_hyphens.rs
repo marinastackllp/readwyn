@@ -6,7 +6,7 @@ use ryn_api::{BookId, HighlightColor, LibraryId, NewHighlight};
 use ryn_fixtures::books::{self, BookSpec};
 use support::Env;
 
-fn highlight_the_word(env: &Env, sentence: &str) -> (LibraryId, BookId) {
+fn highlight_the_word(env: &Env, sentence: &str, word: &str) -> (LibraryId, BookId) {
     let lib = env.core.create_library("Home").unwrap().id;
 
     let mut spec = BookSpec::new("The Day", "Ada Writer");
@@ -49,7 +49,7 @@ fn highlight_the_word(env: &Env, sentence: &str) -> (LibraryId, BookId) {
         .unwrap();
     assert!(
         !env.core
-            .search_book(&lib, book, "wonderful")
+            .search_book(&lib, book, word)
             .unwrap()
             .matches
             .is_empty(),
@@ -65,6 +65,7 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
     let (lib, book) = highlight_the_word(
         &env,
         "It was a won\u{AD}der\u{AD}ful day by the sea, and we stayed until dark.",
+        "wonderful",
     );
 
     let hits = env.core.search_highlights(&lib, "wonderful").unwrap();
@@ -79,10 +80,22 @@ fn search_highlights_finds_a_highlight_of_a_word_with_soft_hyphens() {
 #[test]
 fn a_query_with_soft_hyphens_finds_a_highlight_of_exactly_its_word() {
     let env = Env::new();
-    let (lib, book) = highlight_the_word(&env, "It was a wonderful day by the sea.");
+    let (lib, book) = highlight_the_word(&env, "It was a wonderful day by the sea.", "wonderful");
     let hits = env
         .core
         .search_highlights(&lib, "won\u{AD}der\u{AD}ful")
+        .unwrap();
+    let books: Vec<BookId> = hits.iter().map(|h| h.book).collect();
+    assert_eq!(books, [book]);
+}
+
+#[test]
+fn a_query_with_an_accent_apart_finds_a_highlight_of_exactly_its_word() {
+    let env = Env::new();
+    let (lib, book) = highlight_the_word(&env, "It was a wondérful day by the sea.", "wondérful");
+    let hits = env
+        .core
+        .search_highlights(&lib, "wonde\u{301}rful")
         .unwrap();
     let books: Vec<BookId> = hits.iter().map(|h| h.book).collect();
     assert_eq!(books, [book]);

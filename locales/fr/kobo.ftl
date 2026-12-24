@@ -25,6 +25,7 @@ kobo-layout-too-old = Le micrologiciel de cette liseuse Kobo est antérieur à l
 kobo-layout-too-new = { -brand-name } ne connaît pas la base de données de cette liseuse Kobo (version de base de données { $version }) : il n’y écrit donc rien. Mettez à jour { -brand-name }.
 kobo-layout-table = { -brand-name } ne connaît pas la table { $table } de la base de données de cette liseuse Kobo (version de base de données { $version }) : il n’y écrit donc rien. Mettez à jour { -brand-name }.
 kobo-lacks-time = Cette liseuse Kobo ne conserve aucun temps de lecture : sa base de données vient du micrologiciel 3.19, qui n’avait pas cette colonne.
+kobo-lacks-time-old-firmware = Les versions du micrologiciel Kobo antérieures à 4.0 ne conservent aucun temps de lecture.
 kobo-lacks-colours = Ce micrologiciel Kobo ne conserve aucune couleur de surlignage. Les surlignages sont importés en jaune, et une couleur définie dans { -brand-name } reste.
 kobo-lacks-words = Les versions du micrologiciel Kobo antérieures à 4.3 n’ont pas Mes mots.
 kobo-lacks-collections = La base de données de cette liseuse Kobo n’a aucune collection.

@@ -20,7 +20,7 @@ pub(crate) use image::{png_bytes_per_pixel, read_size};
 pub use info::{ComicInfo, ComicInfoPage, Manga, parse_comic_info};
 pub use order::{is_page_name, natural_cmp};
 
-use crate::meta::{cover_from_bytes, is_valid_isbn, normalize_date, normalize_isbn};
+use crate::meta::{checked_isbn, cover_from_bytes, normalize_date};
 use crate::{Cover, EmbeddedMetadata, FormatError};
 use archive::{Archive, Found, Limits, Listing, Probe, Watched, unless_malformed, zip_failed};
 use order::natural_order;
@@ -202,7 +202,7 @@ pub fn metadata(scan: &ComicScan) -> EmbeddedMetadata {
     meta.pubdate = pubdate(info);
     meta.languages = info.language.iter().cloned().collect();
     if let Some(gtin) = info.gtin.as_deref().map(str::trim) {
-        match normalize_isbn(gtin).filter(|isbn| is_valid_isbn(isbn)) {
+        match checked_isbn(gtin) {
             Some(isbn) => meta.identifiers.insert("isbn".into(), isbn),
             None => meta.identifiers.insert("gtin".into(), gtin.to_owned()),
         };

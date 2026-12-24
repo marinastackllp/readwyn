@@ -1,6 +1,6 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine;
@@ -27,6 +27,10 @@ pub fn user_home() -> Option<PathBuf> {
 pub trait Bookmarks: Send + Sync {
     fn create(&self, folder: &Path, with: FolderUse) -> ApiResult<Vec<u8>>;
     fn open(&self, bookmark: &[u8]) -> Option<Opened>;
+    /// The ID of the volume that holds `folder` now. `None`: the system does not tell it.
+    fn volume(&self, _folder: &Path) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,12 +54,20 @@ struct Entry {
     bookmark: String,
     /// An entry without it must not parse: a guess could give less access than the feature needs.
     access: FolderUse,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    volume: Option<String>,
+}
+
+impl Entry {
+    fn is_for_the_folder_of(&self, other: &Entry) -> bool {
+        self.path == other.path && self.volume == other.volume
+    }
 }
 
 pub struct FolderAccess {
     file: PathBuf,
     bookmarks: Arc<dyn Bookmarks>,
-    selected: Mutex<HashSet<PathBuf>>,
+    selected: Mutex<HashMap<PathBuf, Option<String>>>,
     opened: Mutex<HashSet<String>>,
 }
 
@@ -64,7 +76,7 @@ impl FolderAccess {
         FolderAccess {
             file,
             bookmarks,
-            selected: Mutex::new(HashSet::new()),
+            selected: Mutex::new(HashMap::new()),
             opened: Mutex::new(HashSet::new()),
         }
     }
@@ -86,34 +98,38 @@ impl FolderAccess {
 
     pub fn remember(&self, folder: &Path, with: FolderUse) -> ApiResult<()> {
         let entry = self.entry(folder, with)?;
+        let volume = entry.volume.clone();
         let mut file = self.read()?;
-        file.folders.retain(|e| e.path != folder);
+        file.folders.retain(|e| !e.is_for_the_folder_of(&entry));
         file.folders.push(entry);
         self.save(&file)?;
-        self.selected.lock().insert(folder.to_owned());
+        self.selected.lock().insert(folder.to_owned(), volume);
         Ok(())
     }
 
     /// Read-write: a command writes the file of `--out` or `--cover-out` there.
     pub fn allow(&self, folder: &Path) -> ApiResult<()> {
         let entry = self.entry(folder, FolderUse::ReadWrite)?;
+        let volume = entry.volume.clone();
         let mut file = self.read()?;
-        match file.command_line.iter_mut().find(|e| e.path == folder) {
+        let same = |e: &&mut Entry| e.is_for_the_folder_of(&entry);
+        match file.command_line.iter_mut().find(same) {
             Some(old) => *old = entry,
             None => file.command_line.push(entry),
         }
         self.save(&file)?;
-        self.selected.lock().insert(folder.to_owned());
+        self.selected.lock().insert(folder.to_owned(), volume);
         Ok(())
     }
 
     pub fn allowed(&self) -> ApiResult<Vec<PathBuf>> {
-        Ok(self
-            .read()?
-            .command_line
-            .into_iter()
-            .map(|e| e.path)
-            .collect())
+        let mut folders = Vec::new();
+        for entry in self.read()?.command_line {
+            if !folders.contains(&entry.path) {
+                folders.push(entry.path);
+            }
+        }
+        Ok(folders)
     }
 
     /// The system keeps the access that this process has until it ends.
@@ -148,6 +164,7 @@ impl FolderAccess {
             path: folder.to_owned(),
             bookmark: base64::engine::general_purpose::STANDARD.encode(bookmark),
             access: with,
+            volume: self.bookmarks.volume(folder),
         })
     }
 
@@ -171,18 +188,19 @@ impl FolderAccess {
     /// Opens every bookmark that holds `path`: one can be read-only (a calibre library) and another
     /// read-write (a folder of the command line).
     pub fn open(&self, path: &Path) -> bool {
-        if self
-            .selected
-            .lock()
+        let real = resolved(path);
+        let is_in = |folder: &Path| real.starts_with(resolved(folder));
+        let selected = self.selected.lock().clone();
+        if selected
             .iter()
-            .any(|folder| path.starts_with(folder))
+            .any(|(folder, volume)| is_in(folder) && self.is_on(folder, volume.as_deref()))
         {
             return true;
         }
         let file = self.load();
         let mut open = false;
         for entry in file.folders.into_iter().chain(file.command_line) {
-            if !path.starts_with(&entry.path) {
+            if !is_in(&entry.path) || !self.is_on(&entry.path, entry.volume.as_deref()) {
                 continue;
             }
             if self.opened.lock().contains(&entry.bookmark) {
@@ -194,7 +212,7 @@ impl FolderAccess {
                 continue;
             };
             if let Some(opened) = self.bookmarks.open(&bookmark)
-                && path.starts_with(&opened.folder)
+                && is_in(&opened.folder)
             {
                 if opened.stale {
                     self.renew(&entry.bookmark, &opened.folder, entry.access);
@@ -204,6 +222,14 @@ impl FolderAccess {
             }
         }
         open
+    }
+
+    /// Two e-readers of one maker have the same mount path.
+    fn is_on(&self, folder: &Path, volume: Option<&str>) -> bool {
+        volume.is_none_or(|known| {
+            let now = self.bookmarks.volume(folder);
+            now.is_none_or(|now| now == known)
+        })
     }
 
     fn renew(&self, old: &str, folder: &Path, with: FolderUse) {
@@ -224,6 +250,25 @@ impl FolderAccess {
             let _ = self.save(&file);
         }
     }
+}
+
+/// The end of the path that the system does not resolve keeps its names: a file that a command makes,
+/// or a folder that the sandbox still hides.
+fn resolved(path: &Path) -> PathBuf {
+    for known in path.ancestors() {
+        let (Ok(mut real), Ok(rest)) = (known.canonicalize(), path.strip_prefix(known)) else {
+            continue;
+        };
+        for part in rest.components() {
+            if part == Component::ParentDir {
+                real.pop();
+            } else {
+                real.push(part);
+            }
+        }
+        return real;
+    }
+    path.to_owned()
 }
 
 pub fn open_in_this_process(paths: &ryn_host::config::Paths, path: &Path) -> bool {
@@ -256,6 +301,10 @@ impl Bookmarks for SystemBookmarks {
     fn open(&self, bookmark: &[u8]) -> Option<Opened> {
         mac::open(bookmark)
     }
+
+    fn volume(&self, folder: &Path) -> Option<String> {
+        mac::volume(folder)
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -275,6 +324,10 @@ mod mac {
     pub fn open(_bookmark: &[u8]) -> Option<super::Opened> {
         None
     }
+
+    pub fn volume(_folder: &Path) -> Option<String> {
+        None
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -285,6 +338,7 @@ mod mac {
     use objc2::runtime::Bool;
     use objc2_foundation::{
         NSData, NSString, NSURL, NSURLBookmarkCreationOptions, NSURLBookmarkResolutionOptions,
+        NSURLVolumeUUIDStringKey,
     };
     use ryn_api::{ApiError, ApiResult, FolderUse};
 
@@ -344,6 +398,16 @@ mod mac {
             folder: PathBuf::from(path.to_string()),
             stale: stale.as_bool(),
         })
+    }
+
+    pub fn volume(folder: &Path) -> Option<String> {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&folder.to_string_lossy()));
+        let mut id = None;
+        // SAFETY: `id` is a valid out pointer that lives across the call; the key is a constant of
+        // Foundation.
+        unsafe { url.getResourceValue_forKey_error(&mut id, NSURLVolumeUUIDStringKey) }.ok()?;
+        let id = id?.downcast::<NSString>().ok()?;
+        Some(id.to_string())
     }
 }
 

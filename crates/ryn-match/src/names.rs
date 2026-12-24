@@ -1,3 +1,4 @@
+use ryn_formats::checked_isbn;
 use ryn_parse::names::{can_be_last_name, is_name_ending, is_name_suffix};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
@@ -186,12 +187,12 @@ pub fn isbn13(value: &str) -> Option<String> {
         .map(|c| c.to_ascii_uppercase())
         .collect();
     match digits.len() {
-        13 if digits.bytes().all(|b| b.is_ascii_digit()) && isbn13_valid(&digits) => Some(digits),
-        10 if isbn10_valid(&digits) => {
-            let body = format!("978{}", &digits[..9]);
+        13 => checked_isbn(&digits),
+        10 => checked_isbn(&digits).map(|isbn| {
+            let body = format!("978{}", &isbn[..9]);
             let check = isbn13_check(&body);
-            Some(format!("{body}{check}"))
-        }
+            format!("{body}{check}")
+        }),
         _ => None,
     }
 }
@@ -203,29 +204,6 @@ fn isbn13_check(first12: &str) -> u32 {
         .map(|(i, b)| u32::from(b - b'0') * if i % 2 == 0 { 1 } else { 3 })
         .sum();
     (10 - sum % 10) % 10
-}
-
-fn isbn13_valid(digits: &str) -> bool {
-    isbn13_check(&digits[..12]) == u32::from(digits.as_bytes()[12] - b'0')
-}
-
-fn isbn10_valid(digits: &str) -> bool {
-    let bytes = digits.as_bytes();
-    if !bytes[..9].iter().all(u8::is_ascii_digit) {
-        return false;
-    }
-    let last = match bytes[9] {
-        b'X' => 10,
-        b if b.is_ascii_digit() => u32::from(b - b'0'),
-        _ => return false,
-    };
-    let sum: u32 = bytes[..9]
-        .iter()
-        .enumerate()
-        .map(|(i, b)| u32::from(b - b'0') * (10 - i as u32))
-        .sum::<u32>()
-        + last;
-    sum.is_multiple_of(11)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1156,6 +1156,18 @@ impl Covers {
         }
     }
 
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn renew_mips(&mut self) {
+        for e in &mut self.entries {
+            e.needs_mips = e.texture.is_some();
+        }
+    }
+
+    #[cfg(all(test, not(target_os = "macos")))]
+    pub(crate) fn needs_mips(&self, book: u32) -> bool {
+        self.entries.iter().any(|e| e.book == book && e.needs_mips)
+    }
+
     pub(crate) fn texture(
         &mut self,
         device: &Device,

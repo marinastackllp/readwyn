@@ -30,6 +30,8 @@ smart-name-placeholder = 本棚の名前を入力
 smart-name-taken = この名前の本棚がすでにあります。別の名前を入力してください。
 smart-matching-before = 次のルールの
 smart-matching-after = に一致する本
+smart-match-all = すべて
+smart-match-any = いずれか
 smart-matching-spoken = 次のルールの{ $matching ->
     [all] すべて
     [any] いずれか

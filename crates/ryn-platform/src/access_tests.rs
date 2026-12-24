@@ -11,6 +11,16 @@ struct FakeBookmarks {
     asked: Mutex<Vec<(PathBuf, FolderUse)>>,
     access: Mutex<HashMap<Vec<u8>, FolderUse>>,
     opened_with: Mutex<Vec<(PathBuf, FolderUse)>>,
+    connected: Mutex<HashMap<PathBuf, String>>,
+    made_on: Mutex<HashMap<Vec<u8>, String>>,
+}
+
+impl FakeBookmarks {
+    fn connect(&self, mount: &Path, volume: &str) {
+        self.connected
+            .lock()
+            .insert(mount.to_owned(), volume.to_owned());
+    }
 }
 
 impl Bookmarks for FakeBookmarks {
@@ -20,6 +30,9 @@ impl Bookmarks for FakeBookmarks {
         let bookmark = format!("{}|{made}", folder.display()).into_bytes();
         *made += 1;
         self.access.lock().insert(bookmark.clone(), with);
+        if let Some(volume) = self.volume(folder) {
+            self.made_on.lock().insert(bookmark.clone(), volume);
+        }
         Ok(bookmark)
     }
 
@@ -27,6 +40,11 @@ impl Bookmarks for FakeBookmarks {
         let text = String::from_utf8(bookmark.to_vec()).unwrap();
         let folder = PathBuf::from(text.rsplit_once('|').unwrap().0);
         if self.gone.lock().contains(&folder) {
+            return None;
+        }
+        if let Some(volume) = self.made_on.lock().get(bookmark)
+            && self.volume(&folder).as_ref() != Some(volume)
+        {
             return None;
         }
         self.opened.lock().push(folder.clone());
@@ -37,6 +55,10 @@ impl Bookmarks for FakeBookmarks {
             folder,
             stale: self.stale.lock().contains(bookmark),
         })
+    }
+
+    fn volume(&self, folder: &Path) -> Option<String> {
+        self.connected.lock().get(folder).cloned()
     }
 }
 
@@ -454,4 +476,123 @@ fn an_access_file_of_an_earlier_build_opens_nothing_until_a_reset() {
         *system.opened_with.lock(),
         vec![(reader.to_owned(), FolderUse::ReadWrite)]
     );
+}
+
+#[test]
+fn a_path_with_two_dots_opens_its_allowed_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/sid/Books");
+    FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()))
+        .allow(books)
+        .unwrap();
+    let program = FolderAccess::new(file, Arc::new(FakeBookmarks::default()));
+    assert!(program.open(Path::new("/Users/sid/Work/../Books/Dune.epub")));
+    assert!(!program.open(Path::new("/Users/sid/Work/../Desktop/Dune.epub")));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_in_a_folder_of_this_run_opens_the_folder_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let (books, comics) = (dir.path().join("Books"), dir.path().join("Comics"));
+    fs::create_dir(&books).unwrap();
+    fs::create_dir(&comics).unwrap();
+    std::os::unix::fs::symlink(&comics, books.join("link")).unwrap();
+    FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()))
+        .allow(&comics)
+        .unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let app = FolderAccess::new(file, fake.clone());
+    app.allow(&books).unwrap();
+    assert!(app.open(&books.join("link/a.cbz")));
+    assert_eq!(*fake.opened.lock(), vec![comics]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_opens_the_allowed_folder_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let books = dir.path().join("Books");
+    let link = dir.path().join("link");
+    fs::create_dir(&books).unwrap();
+    fs::write(books.join("Dune.epub"), "").unwrap();
+    std::os::unix::fs::symlink(&books, &link).unwrap();
+    for (allowed, used) in [(&books, &link), (&link, &books)] {
+        let _ = fs::remove_file(&file);
+        let app = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
+        app.allow(allowed).unwrap();
+        assert!(app.open(&used.join("Dune.epub")), "the same process");
+        let program = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
+        assert!(program.open(&used.join("Dune.epub")), "{used:?}");
+        assert!(program.open(&used.join("new cover.png")), "{used:?}");
+        assert!(!program.open(&dir.path().join("Papers/Dune.epub")));
+    }
+}
+
+#[test]
+fn another_ereader_at_the_same_path_is_not_open_in_the_same_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let app = FolderAccess::new(dir.path().join("access.json"), fake.clone());
+    let reader = Path::new("/Volumes/READER");
+    fake.connect(reader, "A");
+    app.remember(reader, FolderUse::ReadWrite).unwrap();
+    assert!(app.open(reader));
+
+    fake.connect(reader, "B");
+    assert!(!app.open(reader), "the user did not select this one");
+    app.remember(reader, FolderUse::ReadWrite).unwrap();
+    assert!(app.open(&reader.join("books")));
+    fake.connect(reader, "A");
+    assert!(app.open(reader), "the first one again");
+}
+
+#[test]
+fn each_ereader_at_one_path_keeps_its_access_in_later_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let fake = Arc::new(FakeBookmarks::default());
+    let reader = Path::new("/Volumes/READER");
+    let next_run = || FolderAccess::new(file.clone(), fake.clone());
+    fake.connect(reader, "A");
+    next_run().remember(reader, FolderUse::ReadWrite).unwrap();
+    fake.connect(reader, "B");
+    let second = next_run();
+    assert!(!second.open(reader));
+    second.remember(reader, FolderUse::ReadWrite).unwrap();
+    for id in ["A", "B"] {
+        fake.connect(reader, id);
+        assert!(next_run().open(reader), "{id}");
+    }
+    let run = next_run();
+    for id in ["A", "C", "B"] {
+        fake.connect(reader, id);
+        assert_eq!(run.open(reader), id != "C", "{id}");
+    }
+}
+
+#[test]
+fn each_disk_at_one_path_keeps_its_access_for_the_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let fake = Arc::new(FakeBookmarks::default());
+    let disk = Path::new("/Volumes/USB");
+    let next_run = || FolderAccess::new(file.clone(), fake.clone());
+    for id in ["A", "B"] {
+        fake.connect(disk, id);
+        next_run().allow(disk).unwrap();
+    }
+    for id in ["A", "B"] {
+        fake.connect(disk, id);
+        assert!(next_run().open(&disk.join("Dune.epub")), "{id}");
+    }
+    assert_eq!(next_run().allowed().unwrap(), vec![disk.to_owned()]);
+    next_run().disallow(disk).unwrap();
+    for id in ["A", "B"] {
+        fake.connect(disk, id);
+        assert!(!next_run().open(&disk.join("Dune.epub")), "{id}");
+    }
 }

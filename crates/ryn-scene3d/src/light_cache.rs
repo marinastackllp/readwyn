@@ -18,6 +18,7 @@ fn is_cache_file(name: &str) -> bool {
 }
 
 pub fn prune(dir: &Path, keep: usize) {
+    ryn_api::fs_temp::sweep(dir);
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

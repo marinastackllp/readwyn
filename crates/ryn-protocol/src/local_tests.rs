@@ -146,3 +146,34 @@ fn the_timeout_of_a_read_is_would_block_on_unix_and_timed_out_on_windows() {
     );
     assert!(!is_read_timeout(&Error::from(ErrorKind::ConnectionReset)));
 }
+
+const USERS_SID: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 33, 2, 0, 0];
+
+fn user_sid(id: u8) -> Vec<u8> {
+    vec![1, 2, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, id, 4, 0, 0]
+}
+
+fn token_of(user: u8, groups: &[[u8; 16]]) -> TokenSids {
+    TokenSids {
+        user: Some(user_sid(user)),
+        default_owner: Some(user_sid(user)),
+        groups: groups.iter().map(|group| group.to_vec()).collect(),
+    }
+}
+
+#[test]
+fn an_administrator_without_elevation_owns_what_its_elevated_programs_made() {
+    let administrator = token_of(1, &[USERS_SID, ADMINISTRATORS]);
+    assert!(administrator.owns(&ADMINISTRATORS));
+    assert!(administrator.owns(&user_sid(1)));
+}
+
+#[test]
+fn a_user_owns_nothing_of_another_user_or_of_a_group_that_is_not_the_administrators() {
+    let administrator = token_of(1, &[USERS_SID, ADMINISTRATORS]);
+    assert!(!administrator.owns(&user_sid(2)));
+    assert!(!administrator.owns(&USERS_SID));
+    let user = token_of(1, &[USERS_SID]);
+    assert!(user.owns(&user_sid(1)));
+    assert!(!user.owns(&ADMINISTRATORS));
+}

@@ -225,38 +225,56 @@ fn a_refused_answer_is_an_error_and_the_access_requests_still_change() {
     assert_eq!(state.server.macs, macs);
 }
 
+fn takes(seen: &mut Option<u64>, shows: &[(u64, i64)]) -> Vec<u64> {
+    let mut shows: Vec<ShowRequest> = shows.iter().map(|&(id, at)| show(id, at)).collect();
+    let status = ServerStatus {
+        show: shows.pop(),
+        earlier_shows: shows,
+        ..ServerStatus::default()
+    };
+    let taken = takes_shows(seen, &status, Timestamp(20_000));
+    taken.iter().map(|show| show.id).collect()
+}
+
 #[test]
-fn the_first_status_opens_only_a_page_of_the_last_ten_seconds() {
-    let started = Timestamp(20_000);
-    let recent = show(3, 10_000);
+fn the_first_status_opens_only_the_pages_of_the_last_ten_seconds() {
     let mut seen = None;
-    assert_eq!(takes_show(&mut seen, Some(&recent), started), Some(&recent));
+    assert_eq!(takes(&mut seen, &[(3, 10_000)]), [3]);
     assert_eq!(seen, Some(3));
 
-    let old = show(4, 9_999);
     let mut seen = None;
-    assert_eq!(takes_show(&mut seen, Some(&old), started), None);
+    assert_eq!(takes(&mut seen, &[(4, 9_999)]), []);
     assert_eq!(seen, Some(4));
 
     let mut seen = None;
-    assert_eq!(takes_show(&mut seen, None, started), None);
+    assert_eq!(
+        takes(&mut seen, &[(3, 9_999), (4, 10_000), (5, 10_001)]),
+        [4, 5]
+    );
+    assert_eq!(seen, Some(5));
+
+    let mut seen = None;
+    assert_eq!(takes(&mut seen, &[]), []);
     assert_eq!(seen, Some(0));
 }
 
 #[test]
-fn a_later_status_opens_a_page_with_a_new_id_only() {
-    let started = Timestamp(20_000);
-    let page = show(3, 0);
+fn a_later_status_opens_each_page_with_a_new_id_once() {
     let mut seen = Some(3);
-    assert_eq!(takes_show(&mut seen, Some(&page), started), None);
+    assert_eq!(takes(&mut seen, &[(3, 0)]), []);
+    assert_eq!(takes(&mut seen, &[(2, 0), (3, 0), (4, 0), (5, 0)]), [4, 5]);
+    assert_eq!(seen, Some(5));
+    assert_eq!(takes(&mut seen, &[(4, 0), (5, 0)]), []);
 
-    let mut seen = Some(2);
-    assert_eq!(takes_show(&mut seen, Some(&page), started), Some(&page));
-    assert_eq!(seen, Some(3));
-
-    let mut seen = Some(3);
-    assert_eq!(takes_show(&mut seen, None, started), None);
+    assert_eq!(takes(&mut seen, &[]), []);
     assert_eq!(seen, Some(0));
+}
+
+#[test]
+fn each_page_of_a_server_that_started_again_opens() {
+    let mut seen = Some(7);
+    assert_eq!(takes(&mut seen, &[(1, 0), (2, 0)]), [1, 2]);
+    assert_eq!(seen, Some(2));
 }
 
 #[test]
@@ -471,7 +489,7 @@ fn a_check_keeps_the_version_and_reloads_only_if_nothing_waits() {
         PollFollowUp {
             version: VersionStep::Ignore,
             connection: None,
-            show: None,
+            shows: Vec::new(),
             load_words: false,
             redraw: false,
         }
@@ -541,7 +559,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
                 load_list: false,
                 open_pairing: false,
             }),
-            show: Some(page),
+            shows: vec![page],
             load_words: false,
             redraw: true,
         }
@@ -563,7 +581,7 @@ fn a_check_takes_the_connection_the_page_to_show_the_status_and_the_macs() {
         false,
         started,
     );
-    assert_eq!(again.show, None, "a page opens once");
+    assert_eq!(again.shows, [], "a page opens once");
     assert!(!again.redraw);
 }
 

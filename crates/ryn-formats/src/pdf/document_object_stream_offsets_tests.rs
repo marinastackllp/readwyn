@@ -37,7 +37,13 @@ fn sec_object_stream_entries_at_one_offset_do_not_multiply_the_object() {
     let mut read = HashMap::new();
     let mut left = usize::MAX;
     let mut decode_left = u64::MAX;
-    document.read_object_stream(&stream, &mut read, &mut left, &mut decode_left);
+    document.read_object_stream(
+        &stream,
+        &mut read,
+        &mut left,
+        &mut decode_left,
+        &Cell::new(MIN_OBJECT_MEMORY),
+    );
     let out: Vec<(u32, Object)> = read.into_iter().collect();
 
     assert!(

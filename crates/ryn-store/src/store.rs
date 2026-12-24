@@ -1,6 +1,7 @@
 use std::cmp;
 use std::collections::HashSet;
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -9,7 +10,7 @@ use ryn_api::{BookId, CompactReport, Timestamp};
 
 use crate::StoreError;
 use crate::blob::{BlobRef, BlobStore, sync_dir, tempfile_in};
-use crate::cache::{Cache, MAX_BOOK_ID};
+use crate::cache::{Cache, MAX_BOOK_ID, damage_reports};
 use crate::event::Event;
 use crate::log::{self, LogRecord, Rewrite, Segment, SegmentWriter, UnreadRecord};
 
@@ -39,6 +40,8 @@ pub struct Store {
     changes: Changes,
     cache_behind: bool,
     rebuild_due: bool,
+    cache_state: CacheState,
+    checked_damage_reports: u64,
     /// The next compaction ends it first: its own commit file takes the place of the one that
     /// lists the blobs.
     unfinished_compaction: bool,
@@ -48,6 +51,16 @@ pub struct Store {
     fail_next_apply: bool,
     #[cfg(test)]
     fail_next_rebuild: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CacheState {
+    Whole,
+    /// Its files stay until the log is read: a log that does not read makes no other cache.
+    Damaged,
+    /// Its files went, and the records are not in the new ones yet: a read would show a library
+    /// without books.
+    Emptied,
 }
 
 pub type BeforeAppend = fn(&Path) -> Result<(), StoreError>;
@@ -168,6 +181,8 @@ impl Store {
             changes: Changes::default(),
             cache_behind: false,
             rebuild_due: false,
+            cache_state: CacheState::Whole,
+            checked_damage_reports: 0,
             unfinished_compaction: false,
             finished_compaction: None,
             reserved_book_id: 0,
@@ -176,7 +191,13 @@ impl Store {
             #[cfg(test)]
             fail_next_rebuild: false,
         };
-        store.catch_up_listed(&listing.paths)?;
+        if let Err(error) = store.catch_up_listed(&listing.paths) {
+            if !error.is_damaged_cache() {
+                return Err(error);
+            }
+            store.cache_state = CacheState::Damaged;
+            store.rebuild_cache()?;
+        }
         drop(listing);
         if let Some(commit) = finished {
             store.rebuild_after_compaction(commit)?;
@@ -191,6 +212,7 @@ impl Store {
         } else if applied > store.writer.last_seq() {
             store.rebuild_cache()?;
         }
+        store.mend_cache()?;
         // A log folder that is gone reads as an empty log: if the folder went away during the open,
         // the library would open without books.
         if !data_dir.is_dir() {
@@ -482,6 +504,43 @@ impl Store {
         self.rebuild().map(drop)
     }
 
+    /// Call it before each use of the store: SQLite finds a damaged page only when a call reads it,
+    /// and that call fails.
+    pub fn mend_cache(&mut self) -> Result<(), StoreError> {
+        let reports = damage_reports();
+        let reported = std::mem::replace(&mut self.checked_damage_reports, reports) != reports;
+        if reported && self.cache.is_damaged() {
+            self.cache_state = CacheState::Damaged;
+        }
+        if self.cache_state == CacheState::Emptied
+            || (reported && self.cache_state == CacheState::Damaged)
+        {
+            let rebuilt = self.rebuild_cache();
+            if self.cache_state == CacheState::Emptied {
+                return rebuilt;
+            }
+        }
+        Ok(())
+    }
+
+    fn replace_cache(
+        &mut self,
+        records: &[LogRecord],
+        marks: &[(String, u64)],
+    ) -> Result<(), StoreError> {
+        if self.cache_state == CacheState::Whole {
+            match self.cache.replace(records, marks) {
+                Err(error) if error.is_damaged_cache() => {}
+                replaced => return replaced,
+            }
+        }
+        self.cache_state = CacheState::Emptied;
+        self.cache.make_again()?;
+        self.cache.replace(records, marks)?;
+        self.cache_state = CacheState::Whole;
+        Ok(())
+    }
+
     fn rebuild(&mut self) -> Result<Vec<UnreadRecord>, StoreError> {
         self.rebuild_due = true;
         #[cfg(test)]
@@ -504,7 +563,7 @@ impl Store {
             records.extend(segment.into_iter().filter(|r| numbers.insert(r.seq)));
         }
         records.sort_by_key(|r| r.seq);
-        self.cache.replace(&records, &marks)?;
+        self.replace_cache(&records, &marks)?;
         let applied = self.cache.applied()?;
         let unread_seq = unread.iter().map(|u| u.seq).max().unwrap_or(0);
         self.writer.continue_after(applied.max(unread_seq))?;
@@ -660,7 +719,8 @@ impl Store {
         ryn_api::fs_temp::replace(&commit_file, &json)
             .map_err(|e| StoreError::io(&commit_file, e))?;
         for (temp, segment) in rewritten {
-            fs::rename(&temp, &segment.path).map_err(|e| StoreError::io(&segment.path, e))?;
+            ryn_api::fs_retry::rename(&temp, &segment.path)
+                .map_err(|e| StoreError::io(&segment.path, e))?;
             sync_dir(
                 segment
                     .path
@@ -679,7 +739,7 @@ impl Store {
 
     pub fn end_compaction(&mut self) -> Result<(), StoreError> {
         let file = self.log_root().join(COMMIT_FILE);
-        match fs::remove_file(&file) {
+        match ryn_api::fs_retry::remove_file(&file) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(StoreError::io(&file, e)),
@@ -702,6 +762,10 @@ impl Store {
 /// The write of this file is the commit point: it comes before the first rename.
 const COMMIT_FILE: &str = "compaction.commit";
 
+/// A larger commit file fails the open. The names of more than three million files of removed
+/// books fit.
+const MAX_COMMIT_BYTES: u64 = 256 * 1024 * 1024;
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Commit {
     at: Timestamp,
@@ -714,11 +778,25 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         return Ok(None);
     }
     let file = log_root.join(COMMIT_FILE);
-    let bytes = match fs::read(&file) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(StoreError::io(&file, e)),
+    let (opened, len) = match log::open_log_file(&file) {
+        Ok(opened) => opened,
+        Err(StoreError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(e) => return Err(e),
     };
+    if len > MAX_COMMIT_BYTES {
+        return Err(StoreError::Invalid(format!(
+            // Not UI text: an error of the storage, for developers.
+            "{}: the file has {len} bytes; it has at most {MAX_COMMIT_BYTES}",
+            file.display()
+        )));
+    }
+    let mut bytes = Vec::new();
+    opened
+        .take(len)
+        .read_to_end(&mut bytes)
+        .map_err(|e| StoreError::io(&file, e))?;
     let commit: Commit = serde_json::from_slice(&bytes).map_err(|e| {
         // Not UI text: an error of the storage, for developers.
         StoreError::Invalid(format!("{}: {e}", file.display()))
@@ -737,7 +815,7 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         })?;
     for (temp, segment) in renames {
         if temp.exists() {
-            fs::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
+            ryn_api::fs_retry::rename(&temp, &segment).map_err(|e| StoreError::io(&segment, e))?;
         }
     }
     sync_dir(log_root)?;
@@ -864,6 +942,10 @@ mod cache_refuses_write_tests;
 #[cfg(test)]
 #[path = "store_failed_rebuild_tests.rs"]
 mod failed_rebuild_tests;
+
+#[cfg(test)]
+#[path = "store_damaged_cache_tests.rs"]
+mod damaged_cache_tests;
 
 #[cfg(test)]
 pub(crate) mod during_open {

@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 
 use ryn_api::{ApiResult, LibraryId};
 use ryn_host::config::io_error;
-use ryn_host::library_file::{LIBRARY_FILE, LibraryFile, remove_import_mark};
+use ryn_host::library_file::{LIBRARY_FILE, LibraryFile, read_library_file, remove_import_mark};
 
 use crate::AddHost;
 
 pub fn import_stopped(data_folder: &Path) -> bool {
-    fs::read(data_folder.join(LIBRARY_FILE))
+    read_library_file(data_folder)
         .ok()
         .and_then(|bytes| LibraryFile::parse(&bytes))
         .is_some_and(|file| {
@@ -17,7 +17,7 @@ pub fn import_stopped(data_folder: &Path) -> bool {
 }
 
 pub fn import_of_another_process(data_folder: &Path) -> bool {
-    fs::read(data_folder.join(LIBRARY_FILE))
+    read_library_file(data_folder)
         .ok()
         .and_then(|bytes| LibraryFile::parse(&bytes))
         .is_some_and(|file| {
@@ -29,11 +29,10 @@ pub fn import_of_another_process(data_folder: &Path) -> bool {
 }
 
 pub fn import_marked(data_folder: &Path) -> ApiResult<bool> {
-    let path = data_folder.join(LIBRARY_FILE);
-    let bytes = match fs::read(&path) {
+    let bytes = match read_library_file(data_folder) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(io_error(&path, error)),
+        Err(error) => return Err(io_error(&data_folder.join(LIBRARY_FILE), error)),
     };
     Ok(LibraryFile::parse(&bytes).is_some_and(|file| file.importing))
 }

@@ -651,36 +651,26 @@ fn add_to_collection(
             &member.collection,
         )));
     }
-    let live = states.get(&member.collection).map(|state| state.live);
-    if live != Some(true) {
-        let revived = if live == Some(false) {
+    let state = states.entry(member.collection.clone()).or_default();
+    let shelf = if let Some(live) = state.live.first() {
+        live.clone()
+    } else {
+        let internal = if let Some(deleted) = state.deleted.take() {
             tx.execute(
                 "UPDATE Shelf SET _IsDeleted = 'false', _IsVisible = 'true', LastModified = ?2
-                 WHERE Name = ?1",
-                params![member.collection, modified],
-            )?
+                 WHERE Name = ?1 AND InternalName = ?3",
+                params![member.collection, modified, deleted],
+            )?;
+            deleted
         } else {
-            0
-        };
-        // A collection that the user renamed on the Kobo keeps its old `Id` and `InternalName`. A
-        // new collection of that old name gets a UUID, so the books of the other one stay in it.
-        let internal = if revived > 0 {
-            member.collection.clone()
-        } else if taken.contains(&member.collection) {
-            uuid::Uuid::new_v4().to_string()
-        } else {
-            member.collection.clone()
-        };
-        if revived == 0 {
+            // A collection that the user renamed on the Kobo keeps its old `InternalName`: with that
+            // name, a new collection would take its books.
+            let internal = if taken.contains(&member.collection) {
+                uuid::Uuid::new_v4().to_string()
+            } else {
+                member.collection.clone()
+            };
             taken.insert(internal.clone());
-        }
-        let state = states.entry(member.collection.clone()).or_default();
-        if revived > 0 {
-            state.revive();
-        } else {
-            state.make(&internal);
-        }
-        if revived == 0 {
             // Not UI text: the names of a table and a column of the device database.
             let (accessed, accessed_value) = if layout.has("Shelf", "LastAccessed") {
                 // Not UI text: a part of a statement of SQL.
@@ -696,9 +686,11 @@ fn add_to_collection(
                 ),
                 params![modified, internal, member.collection],
             )?;
-        }
-    }
-    let shelf = shelf_name(states, member);
+            internal
+        };
+        state.live.push(internal.clone());
+        internal
+    };
     tx.execute(
         "INSERT INTO ShelfContent (ShelfName, ContentId, DateModified, _IsDeleted, _IsSynced)
          VALUES (?1, ?2, ?3, 'false', 'false')
@@ -707,16 +699,6 @@ fn add_to_collection(
         params![shelf, member.content_id, modified],
     )?;
     Ok(())
-}
-
-fn shelf_name(
-    states: &HashMap<String, collections::CollectionState>,
-    member: &Membership,
-) -> String {
-    states
-        .get(&member.collection)
-        .and_then(|state| state.internal_name())
-        .map_or_else(|| member.collection.clone(), str::to_owned)
 }
 
 impl KoboDevice {
@@ -1116,14 +1098,16 @@ impl KoboDevice {
             add_to_collection(&tx, &layout, member, &modified, &mut states, &mut taken)?;
         }
         for member in &write.collection_removes {
-            let shelf = shelf_name(&states, member);
-            // The row stays as deleted, as the Kobo marks its own deletions.
-            tx.execute(
-                "UPDATE ShelfContent SET _IsDeleted = 'true', _IsSynced = 'false',
-                    DateModified = ?3
-                 WHERE ShelfName = ?1 AND ContentId = ?2",
-                params![shelf, member.content_id, modified],
-            )?;
+            let shelves = states.get(&member.collection).map(|state| &state.live);
+            for shelf in shelves.into_iter().flatten() {
+                // The row stays as deleted, as the Kobo marks its own deletions.
+                tx.execute(
+                    "UPDATE ShelfContent SET _IsDeleted = 'true', _IsSynced = 'false',
+                        DateModified = ?3
+                     WHERE ShelfName = ?1 AND ContentId = ?2",
+                    params![shelf, member.content_id, modified],
+                )?;
+            }
         }
         check(&tx, write, places)?;
         stops::reached(Step::Written)?;

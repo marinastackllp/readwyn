@@ -1,4 +1,6 @@
-use ryn_capture_diff::{DEFAULT_MIN_PIXELS, DEFAULT_THRESHOLD, Options, Verdict};
+use ryn_capture_diff::{
+    DEFAULT_MIN_PIXELS, DEFAULT_THRESHOLD, Options, SOLID_SIDE, SOLID_THRESHOLD, Verdict,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -17,8 +19,10 @@ compare   compares each PNG of NEW with the PNG of the same name in APPROVED, an
           DIFF (default NEW/diff). A line of a screen that differs ends with the PNG to
           read. Exit status: 0 if every screen is same, 1 if a screen differs, 2 on an
           error.
-          --threshold N   a pixel changed only if a channel differs by more than N
-                          (0 to 255, default {DEFAULT_THRESHOLD})
+          --threshold N   a pixel changed if a channel differs by more than N
+                          (0 to 255, default {DEFAULT_THRESHOLD}). With each N, a pixel of a square of
+                          {SOLID_SIDE}x{SOLID_SIDE} pixels also changed if each pixel of the square
+                          differs by more than {SOLID_THRESHOLD}
           --min-pixels N  a screen changed only if more than N pixels changed
                           (default {DEFAULT_MIN_PIXELS})
 approve   copies the named captures (THEME-SCREEN, with or without .png), or every

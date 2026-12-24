@@ -114,6 +114,7 @@ fn fit<E: TextEngine>(
     min: f64,
     max: f64,
 ) -> f64 {
+    let max = max.max(min);
     let w = engine.line(face, 100.0, text, tracking).width();
     if w <= 0.0 {
         return max;

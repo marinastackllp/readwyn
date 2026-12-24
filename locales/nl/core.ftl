@@ -169,6 +169,7 @@ core-health-missing = Geen { $fields }
 core-health-small-cover = De omslag is { $height } pixels hoog
 core-health-isbn = { $why ->
     [digit] ISBN { $isbn } heeft een verkeerd controlecijfer
+    [number] Geen enkel boek heeft ISBN { $isbn }
    *[length] ISBN { $isbn } heeft de verkeerde lengte
 }
 core-health-series-in-title = ‘{ $part }’ in de titel
@@ -280,6 +281,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = { -brand-name } kan ‘{ $name }’ niet openen. Het bestand is beschadigd of het is geen boek. Open een andere kopie van het boek.
+core-open-protected = { -brand-name } kan ‘{ $name }’ niet openen. Het bestand heeft een kopieerbeveiliging. Open het in een app die deze beveiliging ondersteunt, bijvoorbeeld de app van de winkel die het heeft verkocht.
 core-open-gone = ‘{ $name }’ is er niet meer. Zoek het bestand en open het opnieuw.
 core-open-no-access = { -brand-name } heeft geen toegang tot ‘{ $name }’. Kies het bestand opnieuw om { -brand-name } toegang te geven.
 core-open-cannot-read = { -brand-name } kan ‘{ $name }’ niet lezen. Kopieer het bestand opnieuw en open de kopie.

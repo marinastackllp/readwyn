@@ -180,8 +180,29 @@ impl LibraryLock {
 
 pub const SERVER_KEY_SECRET: &str = "server-identity";
 
+struct KeyFault {
+    message: String,
+    damaged: bool,
+}
+
+impl KeyFault {
+    fn of_store(error: String) -> KeyFault {
+        log::warn!("the key of the server cannot be read or stored: {error}");
+        // The other errors of a store are for developers.
+        let reason = if ryn_api::fault::is_file_fault(&error) {
+            error
+        } else {
+            text!("core-secret-store-failed").to_owned()
+        };
+        KeyFault {
+            message: text!("server-key-not-stored", reason = reason),
+            damaged: false,
+        }
+    }
+}
+
 /// A stored key that does not parse stays: a newer version can have stored it.
-fn server_key(core: &Core) -> (HybridKey, Option<String>) {
+fn server_key(core: &Core) -> (HybridKey, Option<KeyFault>) {
     let secrets = core.secrets();
     let stored = match secrets.get(SERVER_KEY_SECRET) {
         Ok(Some(text)) => text,
@@ -189,26 +210,19 @@ fn server_key(core: &Core) -> (HybridKey, Option<String>) {
             let key = HybridKey::generate();
             match secrets.set_if_none(SERVER_KEY_SECRET, &key.secret()) {
                 Ok(text) => text,
-                Err(error) => {
-                    eprintln!(
-                        "readwyn: the key of the server cannot be stored ({error}); a key for this run"
-                    );
-                    return (key, None);
-                }
+                Err(error) => return (key, Some(KeyFault::of_store(error))),
             }
         }
-        Err(error) => {
-            eprintln!(
-                "readwyn: the key of the server cannot be read ({error}); a key for this run"
-            );
-            return (HybridKey::generate(), None);
-        }
+        Err(error) => return (HybridKey::generate(), Some(KeyFault::of_store(error))),
     };
     match HybridKey::from_secret(&stored) {
         Some(key) => (key, None),
         None => (
             HybridKey::generate(),
-            Some(text!("server-key-unreadable").to_owned()),
+            Some(KeyFault {
+                message: text!("server-key-unreadable").to_owned(),
+                damaged: true,
+            }),
         ),
     }
 }
@@ -267,6 +281,10 @@ pub const MAX_UPLOAD_FOLDERS: usize = 10_000;
 pub const MAX_UPLOAD_NAME: usize = 1024;
 /// The longest file name.
 pub const MAX_UPLOAD_NAME_PART: usize = 255;
+
+/// A file manager can start the app once for each selected file, all before the window reads the
+/// status.
+const MAX_SHOWS: usize = 100;
 
 pub const SESSION_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
@@ -435,17 +453,14 @@ impl Listening {
 struct ServerIdentity {
     key: HybridKey,
     tls: Arc<rustls::ServerConfig>,
-    unreadable: Option<String>,
+    /// With a fault, `key` is a key of this run only: no device may see it.
+    fault: Option<KeyFault>,
 }
 
 impl ServerIdentity {
-    fn new(key: HybridKey, unreadable: Option<String>) -> ServerIdentity {
+    fn new(key: HybridKey, fault: Option<KeyFault>) -> ServerIdentity {
         let tls = tls::server_config(&key.ed25519_seed());
-        ServerIdentity {
-            key,
-            tls,
-            unreadable,
-        }
+        ServerIdentity { key, tls, fault }
     }
 }
 
@@ -467,7 +482,7 @@ pub struct Server {
     tcp: Mutex<Option<Listening>>,
     unix: Mutex<Option<Listening>>,
     listen_error: Mutex<Option<String>>,
-    show: Mutex<Option<ryn_api::ShowRequest>>,
+    shows: Mutex<VecDeque<ryn_api::ShowRequest>>,
     on_stop: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     on_enable: Mutex<Option<EnableHook>>,
     on_change: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
@@ -750,7 +765,7 @@ impl Server {
             tcp: Mutex::new(None),
             unix: Mutex::new(None),
             listen_error: Mutex::new(None),
-            show: Mutex::new(None),
+            shows: Mutex::new(VecDeque::new()),
             on_stop: Mutex::new(None),
             on_enable: Mutex::new(None),
             on_change: Mutex::new(None),
@@ -796,7 +811,7 @@ impl Server {
             .name("ryn-server-key".into())
             .spawn(move || {
                 making.identity();
-                if making.key_unreadable().is_some() {
+                if making.key_fault().is_some() {
                     making.changed();
                 }
             });
@@ -811,18 +826,42 @@ impl Server {
         if let Some(identity) = self.identity.read().clone() {
             return identity;
         }
-        let (key, unreadable) = server_key(&self.core);
-        let identity = Arc::new(ServerIdentity::new(key, unreadable));
+        self.make_identity()
+    }
+
+    /// The caller holds `making_identity`.
+    fn make_identity(&self) -> Arc<ServerIdentity> {
+        let (key, fault) = server_key(&self.core);
+        let identity = Arc::new(ServerIdentity::new(key, fault));
         *self.identity.write() = Some(identity.clone());
         identity
     }
 
+    /// Only a step of the user reads the store again: each read can ask for the password of the
+    /// store.
+    fn identity_to_pair(&self) -> Arc<ServerIdentity> {
+        let not_stored =
+            |identity: &ServerIdentity| identity.fault.as_ref().is_some_and(|f| !f.damaged);
+        let identity = self.identity();
+        if !not_stored(&identity) || !self.holds_libraries() {
+            return identity;
+        }
+        let making = self.making_identity.lock();
+        let now = self.identity();
+        if !not_stored(&now) {
+            return now;
+        }
+        let identity = self.make_identity();
+        drop(making);
+        self.changed();
+        identity
+    }
+
     /// Does not wait for the thread that makes the key.
-    fn key_unreadable(&self) -> Option<String> {
-        self.identity
-            .read()
-            .as_ref()
-            .and_then(|i| i.unreadable.clone())
+    fn key_fault(&self) -> Option<(String, bool)> {
+        let identity = self.identity.read();
+        let fault = identity.as_ref()?.fault.as_ref()?;
+        Some((fault.message.clone(), fault.damaged))
     }
 
     pub fn core(&self) -> &Arc<Core> {
@@ -915,6 +954,8 @@ impl Server {
         let networks = config::networks();
         let now = self.clock.now();
         let (listen_error, damaged) = self.listen_problem();
+        let mut shows = self.shows.lock().clone();
+        let show = shows.pop_back();
         let mut macs = self.macs.lock();
         ServerStatus {
             enabled: config.enabled,
@@ -932,7 +973,8 @@ impl Server {
             menu_bar_icon: config.menu_bar_icon,
             requests: macs.request_count(now),
             listen_error,
-            show: self.show.lock().clone(),
+            show,
+            earlier_shows: shows.into(),
             access_requests: macs.access_request_count(now),
             background,
             command_host: self.command_host.then(std::process::id),
@@ -950,8 +992,11 @@ impl Server {
                 .then_some(ryn_api::DamagedFile::ServerSettings);
             return (Some(error.message), damaged);
         }
-        match self.key_unreadable() {
-            Some(message) => (Some(message), Some(ryn_api::DamagedFile::ServerKey)),
+        match self.key_fault() {
+            Some((message, damaged)) => (
+                Some(message),
+                damaged.then_some(ryn_api::DamagedFile::ServerKey),
+            ),
             None => (None, None),
         }
     }
@@ -964,14 +1009,17 @@ impl Server {
         let Some((url, more)) = urls.split_first() else {
             return;
         };
-        let mut show = self.show.lock();
-        let id = show.as_ref().map_or(1, |s| s.id + 1);
-        *show = Some(ryn_api::ShowRequest {
+        let mut shows = self.shows.lock();
+        let id = shows.back().map_or(1, |s| s.id + 1);
+        shows.push_back(ryn_api::ShowRequest {
             id,
             url: url.clone(),
             more: more.to_vec(),
             at: self.clock.now(),
         });
+        while shows.len() > MAX_SHOWS {
+            shows.pop_front();
+        }
     }
 
     pub fn reset_damaged_file(&self, file: ryn_api::DamagedFile) -> ApiResult<()> {
@@ -1178,9 +1226,8 @@ impl Server {
         if !self.shares_network(&config) {
             return Err(ApiError::invalid(text!("server-turn-on-to-connect")));
         }
-        // A pairing would pin a key of this run only.
-        if let Some(message) = &self.identity().unreadable {
-            return Err(ApiError::other(message.clone()));
+        if let Some(fault) = &self.identity_to_pair().fault {
+            return Err(ApiError::other(fault.message.clone()));
         }
         let addresses = config::addresses(&config.listen, config.port, &config::networks());
         Ok(self
@@ -1323,11 +1370,23 @@ fn name_on_disk(name: &str, windows: bool) -> String {
 }
 
 fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf> {
-    if name.contains('\0') || name.len() > MAX_UPLOAD_NAME {
-        return Err(ApiError::invalid(text!(
+    let not_plain = |name: &str| {
+        ApiError::invalid(text!(
             "server-not-a-plain-file-name",
             name = shown_upload_name(name)
-        )));
+        ))
+    };
+    let too_long = |name: &str| {
+        ApiError::invalid(text!(
+            "server-file-name-too-long",
+            name = shown_upload_name(name)
+        ))
+    };
+    if name.contains('\0') {
+        return Err(not_plain(name));
+    }
+    if name.len() > MAX_UPLOAD_NAME {
+        return Err(too_long(name));
     }
     // The names in a folder stay exact: the databases of calibre and the e-readers find the files
     // by them.
@@ -1341,12 +1400,8 @@ fn upload_path(root: &Path, name: &str, dir: Option<&str>) -> ApiResult<PathBuf>
             std::path::Component::Normal(part) if part.len() <= MAX_UPLOAD_NAME_PART => {
                 relative.push(part)
             }
-            _ => {
-                return Err(ApiError::invalid(text!(
-                    "server-not-a-plain-file-name",
-                    name = shown_upload_name(&name)
-                )));
-            }
+            std::path::Component::Normal(part) => return Err(too_long(&part.to_string_lossy())),
+            _ => return Err(not_plain(&name)),
         }
     }
     if relative.as_os_str().is_empty() {
@@ -1457,3 +1512,7 @@ mod server_no_server_path_goes_to_another_mac_tests;
 #[cfg(test)]
 #[path = "server_upload_names_tests.rs"]
 mod server_upload_names_tests;
+
+#[cfg(test)]
+#[path = "server_stops_without_its_address_tests.rs"]
+mod server_stops_without_its_address_tests;

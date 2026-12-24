@@ -550,7 +550,7 @@ pub fn figures(zone: &dyn Zone, facts: &Facts, kind: StatsRange, day: Day, today
     let mut finished_per_book: HashMap<usize, u32> = HashMap::new();
     for finish in &finished {
         let book = &facts.books[finish.book];
-        if let Some(p) = book.pages.filter(|p| *p > 0) {
+        if let Some(p) = book.pages {
             pages += u64::from(p);
             paged_books += 1;
         }

@@ -27,6 +27,7 @@ kobo-layout-too-old = Firmware tego czytnika Kobo jest starsze niż 3.19 (wersja
 kobo-layout-too-new = { -brand-name } nie zna bazy danych tego czytnika Kobo (wersja bazy danych { $version }), więc niczego w niej nie zapisuje. Zaktualizuj aplikację { -brand-name }.
 kobo-layout-table = { -brand-name } nie zna tabeli { $table } w bazie danych tego czytnika Kobo (wersja bazy danych { $version }), więc niczego w niej nie zapisuje. Zaktualizuj aplikację { -brand-name }.
 kobo-lacks-time = Ten czytnik Kobo nie przechowuje czasu czytania: jego baza danych pochodzi z firmware w wersji 3.19, które nie miało tej kolumny.
+kobo-lacks-time-old-firmware = Czytnik Kobo z firmware w wersji starszej niż 4.0 nie przechowuje czasu czytania.
 kobo-lacks-colours = To firmware czytnika Kobo nie przechowuje koloru zakreśleń. Zakreślenia trafiają do aplikacji jako żółte, a kolor ustawiony w aplikacji { -brand-name } zostaje.
 kobo-lacks-words = Czytnik Kobo z firmware w wersji starszej niż 4.3 nie ma listy „Moje słowa”.
 kobo-lacks-collections = Baza danych tego czytnika Kobo nie ma kolekcji.

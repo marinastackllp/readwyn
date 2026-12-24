@@ -22,5 +22,8 @@ ryn-text.workspace = true
 fontcull-klippa = "0.1.2"
 fontcull-write-fonts = { version = "0.44.3", features = ["read"] }
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

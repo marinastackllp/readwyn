@@ -1474,38 +1474,6 @@ impl PathIndex {
     }
 }
 
-/// Finds the same entry as [`Book::read_entry`]: the exact name, else the first name in another
-/// ASCII case.
-#[derive(Default)]
-struct EntryNames {
-    exact: HashSet<String>,
-    folded: HashMap<String, String>,
-}
-
-impl EntryNames {
-    fn of(book: &Book) -> EntryNames {
-        let mut names = EntryNames::default();
-        for name in book.file_names() {
-            names.exact.insert(name.to_owned());
-            names
-                .folded
-                .entry(name.to_ascii_lowercase())
-                .or_insert_with(|| name.to_owned());
-        }
-        names
-    }
-
-    fn entry(&self, path: &str) -> String {
-        if self.exact.contains(path) {
-            return path.to_owned();
-        }
-        self.folded
-            .get(&path.to_ascii_lowercase())
-            .cloned()
-            .unwrap_or_else(|| path.to_owned())
-    }
-}
-
 pub fn unless_damaged(
     read: Result<Option<Vec<u8>>, FormatError>,
 ) -> Result<Option<Vec<u8>>, FormatError> {
@@ -1734,13 +1702,12 @@ impl BookText {
         hrefs.extend(spine.iter().cloned());
         // `Book::read_entry` ignores the ASCII case, so many paths can name one large entry. Read
         // and keep each entry once.
-        let entries = EntryNames::of(&book);
         let mut documents = Vec::new();
         let mut aliases = HashMap::new();
         let mut alias_names = Vec::new();
-        let mut first_path: HashMap<String, String> = HashMap::new();
+        let mut first_path: HashMap<Result<usize, String>, String> = HashMap::new();
         for href in hrefs {
-            let entry = entries.entry(&href);
+            let entry = book.entry_index(&href).ok_or_else(|| href.clone());
             if let Some(first) = first_path.get(&entry).cloned() {
                 if first != href && !aliases.contains_key(&href) {
                     alias_names.push(href.clone());

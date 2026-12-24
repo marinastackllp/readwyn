@@ -17,6 +17,7 @@ thiserror.workspace = true
 time.workspace = true
 jiff.workspace = true
 unicode-normalization.workspace = true
+url.workspace = true
 
 [features]
 # Only `dev-dependencies` turn it on.

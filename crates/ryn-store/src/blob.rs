@@ -77,18 +77,23 @@ pub fn is_not_regular(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_file())
 }
 
-pub fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+pub fn open_regular(path: &Path) -> io::Result<File> {
     let file = ryn_api::fs_open::read_no_wait(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
+    if !file.metadata()?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             // Not UI text: an error of the storage, for developers.
             "the file must be a regular file",
         ));
     }
+    Ok(file)
+}
+
+pub fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+    let file = open_regular(path)?;
+    let length = file.metadata()?.len();
     let mut bytes = Vec::new();
-    file.take(metadata.len()).read_to_end(&mut bytes)?;
+    file.take(length).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
@@ -227,7 +232,7 @@ impl BlobStore {
     pub fn delete(&self, blob: &BlobRef) -> Result<bool, StoreError> {
         self.check_not_linked()?;
         let path = self.path(blob);
-        match fs::remove_file(&path) {
+        match ryn_api::fs_retry::remove_file(&path) {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(e) => Err(StoreError::io(&path, e)),
@@ -235,15 +240,8 @@ impl BlobStore {
     }
 }
 
-/// On Windows, `File::open` of a folder gives "Access is denied", and NTFS writes the change of a
-/// name to its journal itself.
 pub(crate) fn sync_dir(dir: &Path) -> Result<(), StoreError> {
-    if cfg!(windows) {
-        return Ok(());
-    }
-    File::open(dir)
-        .and_then(|d| d.sync_all())
-        .map_err(|e| StoreError::io(dir, e))
+    ryn_api::fs_temp::sync_folder_checked(dir).map_err(|e| StoreError::io(dir, e))
 }
 
 pub(crate) struct TempFile {
@@ -263,7 +261,7 @@ impl TempFile {
 impl Drop for TempFile {
     fn drop(&mut self) {
         if !self.keep {
-            let _ = fs::remove_file(&self.path);
+            let _ = ryn_api::fs_retry::remove_file(&self.path);
         }
     }
 }

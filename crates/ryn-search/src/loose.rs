@@ -2,30 +2,60 @@
 
 use unicode_normalization::UnicodeNormalization;
 
+pub(crate) fn is_accent(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036f}')
+}
+
+/// [`fold`] folds each of these letters alone, so a place in the folded text has a letter here.
+pub fn letters(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        let rest = &text[at..];
+        let first = rest.chars().next()?.len_utf8();
+        let accents = rest[first..].find(|c| !is_accent(c));
+        let start = at;
+        at += accents.map_or(rest.len(), |len| first + len);
+        Some((start, &text[start..at]))
+    })
+}
+
+pub fn fold_letter(letter: &str, out: &mut String) {
+    if letter.is_ascii() {
+        letter.chars().for_each(|c| fold_char(c, out));
+    } else {
+        letter.nfc().for_each(|c| fold_char(c, out));
+    }
+}
+
 /// A Cyrillic letter stays whole: "й" and "ё" are letters of their own, not "и" and "е" with an
 /// accent.
-pub fn fold_char(c: char, out: &mut String) {
-    match c {
+fn fold_char(c: char, out: &mut String) {
+    if c.is_ascii() {
+        write_out(c.to_ascii_lowercase(), out);
+    } else if is_cyrillic(c) {
+        out.extend(c.to_lowercase());
+    } else {
+        std::iter::once(c)
+            .nfkd()
+            .filter(|c| !is_accent(*c))
+            .flat_map(char::to_lowercase)
+            .for_each(|c| write_out(c, out));
+    }
+}
+
+fn write_out(lower: char, out: &mut String) {
+    match lower {
         'ß' => out.push_str("ss"),
         'ς' => out.push('σ'),
-        'æ' | 'Æ' => out.push_str("ae"),
-        'ø' | 'Ø' => out.push('o'),
-        'œ' | 'Œ' => out.push_str("oe"),
-        'ł' | 'Ł' => out.push('l'),
-        'đ' | 'Đ' => out.push('d'),
-        'þ' | 'Þ' => out.push_str("th"),
+        'æ' => out.push_str("ae"),
+        'ø' => out.push('o'),
+        'œ' => out.push_str("oe"),
+        'ł' => out.push('l'),
+        'đ' => out.push('d'),
+        'þ' => out.push_str("th"),
         '’' | '‘' | 'ʼ' | '`' => out.push('\''),
         '\u{200C}' | '\u{200D}' => {}
-        c if c.is_ascii() => out.push(c.to_ascii_lowercase()),
-        c if is_cyrillic(c) => out.extend(c.to_lowercase()),
-        c => {
-            for d in std::iter::once(c).nfkd() {
-                match d {
-                    '\u{0300}'..='\u{036f}' => {}
-                    d => out.extend(d.to_lowercase()),
-                }
-            }
-        }
+        c => out.push(c),
     }
 }
 
@@ -38,8 +68,8 @@ fn is_cyrillic(c: char) -> bool {
 
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        fold_char(c, &mut out);
+    for (_, letter) in letters(text) {
+        fold_letter(letter, &mut out);
     }
     out
 }

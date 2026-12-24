@@ -87,6 +87,10 @@ const MAX_NOTE_LABEL_CHARS: usize = 4;
 /// `corpus/` nests 17 elements.
 const MAX_DEPTH: usize = 1_000;
 
+/// A block in deeper lists keeps the outer ones, so that it stays in the item that a screen reader
+/// has open. Each block holds its places: without a limit, their sum grows with blocks × depth.
+const MAX_LIST_PLACES: usize = 16;
+
 #[derive(Debug, Clone)]
 struct List {
     ordered: bool,
@@ -202,11 +206,12 @@ const UNKNOWN_FRAME: u64 = u64::MAX;
 struct BlockBuild {
     block: TextBlock,
     runs: Vec<Option<RunBuild>>,
+    last_reading: Option<usize>,
 }
 
 enum Out {
     Text(BlockBuild),
-    Image(ImageBlock),
+    Image(ImageBlock, Option<usize>),
     Rule {
         offset: u32,
         width: Option<Length>,
@@ -281,12 +286,14 @@ impl TableBuild {
                 .zip(&self.spans)
                 .find(|(row, _)| row.iter().any(Option::is_some))
                 .map(|(row, spans)| {
-                    let mut columns = Vec::new();
-                    for (width, span) in row.iter().zip(spans) {
-                        columns.push(width.filter(|_| *span == 1));
-                        columns.extend(std::iter::repeat_n(None, *span as usize - 1));
-                    }
-                    columns
+                    row.iter()
+                        .zip(spans)
+                        .flat_map(|(width, span)| {
+                            std::iter::once(width.filter(|_| *span == 1))
+                                .chain(std::iter::repeat_n(None, *span as usize - 1))
+                        })
+                        .take(MAX_SPAN as usize)
+                        .collect()
                 })
                 .unwrap_or_default()
         };
@@ -1076,7 +1083,7 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            if note {
+            if note && !hidden {
                 self.open_note(&mut frame, attrs, position);
             }
         } else {
@@ -1596,7 +1603,8 @@ impl<'a> Builder<'a> {
                     let before = self.take_before()
                         + style.margin_top.unwrap_or(0.0).max(0.0)
                         + style.padding_top.unwrap_or(0.0).max(0.0);
-                    self.emit(Out::Image(ImageBlock {
+                    let link = self.top().link;
+                    let image = ImageBlock {
                         path: info.path,
                         width: info.width,
                         height: info.height,
@@ -1610,7 +1618,8 @@ impl<'a> Builder<'a> {
                         space_before: Some(before).filter(|b| *b > 0.0),
                         margins,
                         ..sized
-                    }));
+                    };
+                    self.emit(Out::Image(image, link));
                 }
             }
             "hr" => {
@@ -1983,6 +1992,7 @@ impl<'a> Builder<'a> {
                 .iter()
                 .filter_map(|&at| self.stack.get(at)?.list.as_ref())
                 .filter(|list| list.items > 0)
+                .take(MAX_LIST_PLACES)
                 .map(|list| ListPlace {
                     list: list.id,
                     item: list.items,
@@ -1994,7 +2004,7 @@ impl<'a> Builder<'a> {
             let after_display = self.after_display.take() == Some(self.top().block_at);
             if after_display
                 && self.table.is_none()
-                && let Some(Out::Image(image)) = self.out.last_mut()
+                && let Some(Out::Image(image, _)) = self.out.last_mut()
                 && image.after_text.is_some()
             {
                 image.after_text = Some(match self.space_after_picture {
@@ -2057,6 +2067,7 @@ impl<'a> Builder<'a> {
                     shrink: block_frame.shrink,
                 },
                 runs: Vec::new(),
+                last_reading: None,
             });
         }
         self.current
@@ -2266,19 +2277,20 @@ impl<'a> Builder<'a> {
         let (Some(end), false) = (end, reading.is_empty()) else {
             return;
         };
-        let Some(runs) = self.current.as_mut().map(|b| &mut b.runs) else {
+        let Some(BlockBuild {
+            runs, last_reading, ..
+        }) = &mut self.current
+        else {
             return;
         };
         if end <= start {
             let ends_base = rb
                 && matches!(runs.last(), Some(Some(run))
                     if run.ruby.is_some() && run.start + run.chars == end && run.start >= open);
-            let head = runs
-                .iter_mut()
-                .rev()
-                .map_while(Option::as_mut)
-                .find(|run| run.ruby.as_ref().is_none_or(|r| !r.is_empty()));
-            if ends_base && let Some(before) = head.and_then(|run| run.ruby.as_mut()) {
+            if ends_base
+                && let Some(Some(head)) = last_reading.and_then(|at| runs.get_mut(at))
+                && let Some(before) = &mut head.ruby
+            {
                 let room = MAX_RUBY_CHARS.saturating_sub(before.chars().count());
                 before.extend(reading.chars().take(room));
             }
@@ -2340,6 +2352,7 @@ impl<'a> Builder<'a> {
             first += 1;
             runs.insert(first, Some(base));
         }
+        *last_reading = Some(first);
         for (index, run) in runs[first..].iter_mut().flatten().enumerate() {
             run.ruby = Some(if index == 0 {
                 reading.clone()
@@ -2450,7 +2463,10 @@ impl<'a> Builder<'a> {
             .into_iter()
             .map(|out| match out {
                 Out::Text(build) => RenderBlock::Text(finish_block(build)),
-                Out::Image(image) => RenderBlock::Image(image),
+                Out::Image(image, link) => RenderBlock::Image(ImageBlock {
+                    link: link.and_then(|i| targets.get(i)).cloned(),
+                    ..image
+                }),
                 Out::Rule {
                     offset,
                     width,

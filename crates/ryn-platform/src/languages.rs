@@ -7,16 +7,21 @@ pub(crate) fn system_languages() -> Vec<String> {
     platform::system_languages()
 }
 
-/// On macOS, System Settings writes `AppleLanguages` of the domain of the app. If that key exists,
-/// it wins over `settings.json`.
+/// `of_app` is `AppleLanguages` of the domain of the app, which System Settings writes too: `None`
+/// without a bundle, and an empty list without the key.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn choice(stored: Option<String>, of_app: Option<&[String]>) -> Option<String> {
+    let Some(of_app) = of_app else {
+        return stored;
+    };
+    let refs: Vec<&str> = of_app.iter().map(String::as_str).collect();
+    ryn_text::language_of_system(&refs, &ryn_text::languages()).map(str::to_owned)
+}
+
 pub(crate) fn chosen(paths: &Paths) -> Option<String> {
     let stored = config::Settings::load(paths).language;
     #[cfg(target_os = "macos")]
-    if let Some(of_app) = platform::app_languages() {
-        let available = ryn_text::languages();
-        let refs: Vec<&str> = of_app.iter().map(String::as_str).collect();
-        return ryn_text::language_of_system(&refs, &available).map(str::to_owned);
-    }
+    let stored = choice(stored, platform::app_languages().as_deref());
     stored
 }
 
@@ -260,8 +265,10 @@ mod platform {
     pub fn app_languages() -> Option<Vec<String>> {
         let defaults = NSUserDefaults::standardUserDefaults();
         let id = bundle_id()?;
-        let domain = defaults.persistentDomainForName(&id)?;
-        strings(domain.objectForKey(&key())).filter(|l| !l.is_empty())
+        let list = defaults
+            .persistentDomainForName(&id)
+            .and_then(|domain| strings(domain.objectForKey(&key())));
+        Some(list.unwrap_or_default())
     }
 
     pub fn set_app_language(language: Option<&str>) {

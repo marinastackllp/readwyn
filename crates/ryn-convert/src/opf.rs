@@ -653,7 +653,7 @@ fn is_name_char(c: char) -> bool {
 }
 
 #[derive(Default)]
-struct UsedIds {
+pub(crate) struct UsedIds {
     used: HashSet<String>,
     next: HashMap<String, usize>,
 }
@@ -662,7 +662,12 @@ struct UsedIds {
 /// own, so that a file system that ignores case keeps both.
 /// `taken` holds all paths of the converted book, `kept` those that an item already has, both in
 /// ASCII lowercase.
-fn out_path(actual: &str, taken: &mut HashSet<String>, kept: &mut HashSet<String>) -> String {
+fn out_path(
+    actual: &str,
+    taken: &mut HashSet<String>,
+    kept: &mut HashSet<String>,
+    twins: &mut HashMap<String, usize>,
+) -> String {
     let clean = clean_archive_path(actual);
     if clean == actual && kept.insert(actual.to_ascii_lowercase()) {
         actual.to_owned()
@@ -671,14 +676,14 @@ fn out_path(actual: &str, taken: &mut HashSet<String>, kept: &mut HashSet<String
         kept.insert(clean.to_ascii_lowercase());
         clean
     } else {
-        let out = twin_path(&clean, taken);
+        let out = twin_path(&clean, taken, twins);
         taken.insert(out.to_ascii_lowercase());
         kept.insert(out.to_ascii_lowercase());
         out
     }
 }
 
-fn item_id(id: &str, ids: &mut UsedIds) -> String {
+pub(crate) fn item_id(id: &str, ids: &mut UsedIds) -> String {
     let mut out: String = id
         .trim()
         .chars()
@@ -1048,6 +1053,7 @@ pub fn convert_noting(
     let mut item_of_file: HashMap<&str, usize> = HashMap::new();
     let mut taken: HashSet<String> = files.keys().map(|k| k.to_ascii_lowercase()).collect();
     let mut kept: HashSet<String> = HashSet::new();
+    let mut twins = HashMap::new();
     // The files that the writer adds have their names before each item.
     let opf_out = format!("{dir}{opf_name}");
     for own in OWN_FILES.into_iter().chain([opf_out.as_str()]) {
@@ -1087,7 +1093,7 @@ pub fn convert_noting(
                 continue;
             }
             let lower = actual.to_ascii_lowercase();
-            let out = out_path(actual, &mut taken, &mut kept);
+            let out = out_path(actual, &mut taken, &mut kept, &mut twins);
             let declared = e
                 .attr("media-type")
                 .unwrap_or_default()
@@ -1138,7 +1144,7 @@ pub fn convert_noting(
         items.push(SourceItem {
             id: item_id("file", &mut used_ids),
             full: path.clone(),
-            out: out_path(path, &mut taken, &mut kept),
+            out: out_path(path, &mut taken, &mut kept, &mut twins),
             media_type: media_type(path, data),
             fallback: None,
         });

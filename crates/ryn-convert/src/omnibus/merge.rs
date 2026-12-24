@@ -13,6 +13,7 @@ use crate::epub_out::{
     Item, Metadata, Overlay, Package, SpineRef, TocEntry, attribute, media_type,
 };
 use crate::html::xml_text;
+use crate::opf::{UsedIds, item_id};
 
 #[derive(Debug, Clone, Default)]
 pub struct MergeBook {
@@ -28,29 +29,6 @@ pub struct MergeOptions {
     pub cover: Option<Vec<u8>>,
     /// If it is off, a page at the start of a book that holds only one image goes.
     pub cover_pages: bool,
-}
-
-fn unique_id(wanted: &str, used: &mut HashSet<String>) -> String {
-    let mut base: String = wanted
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '_' | '-' | '.') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if !base.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-        base.insert(0, '_');
-    }
-    let mut id = base.clone();
-    let mut n = 1;
-    while !used.insert(id.clone()) {
-        n += 1;
-        id = format!("{base}-{n}");
-    }
-    id
 }
 
 pub(crate) fn is_cover_page(html: &str, full: &str) -> bool {
@@ -134,7 +112,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
     let cover_properties = shared
         .contains(&("rendition:layout", "pre-paginated"))
         .then(|| "rendition:layout-reflowable".to_owned());
-    let mut ids: HashSet<String> = HashSet::new();
+    let mut ids = UsedIds::default();
     let mut stored: HashMap<[u8; 32], (String, String)> = HashMap::new();
     let mut languages = Vec::new();
     let mut classes = Metadata::default();
@@ -208,7 +186,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                     id
                 }
                 None => {
-                    let id = unique_id(&format!("b{number}-{}", item.id), &mut ids);
+                    let id = item_id(&format!("b{number}-{}", item.id), &mut ids);
                     if let Some(h) = h {
                         stored.insert(h, (new_full.clone(), id.clone()));
                     }
@@ -313,7 +291,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                     None => {
                         let ext = ryn_formats::image_extension(&image).unwrap_or("jpg");
                         let full = format!("cover-{number}.{ext}");
-                        let id = unique_id(&format!("cover-image-{number}"), &mut ids);
+                        let id = item_id(&format!("cover-image-{number}"), &mut ids);
                         stored.insert(h, (full.clone(), id.clone()));
                         package.items.push(Item {
                             id,
@@ -327,7 +305,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                     }
                 };
                 let page_full = format!("cover-{number}.xhtml");
-                let id = unique_id(&format!("cover-page-{number}"), &mut ids);
+                let id = item_id(&format!("cover-page-{number}"), &mut ids);
                 package.items.push(Item {
                     id: id.clone(),
                     href: page_full.clone(),
@@ -412,7 +390,7 @@ pub fn merge(books: &[MergeBook], options: &MergeOptions) -> Result<Vec<u8>, Con
                 let ext = ryn_formats::image_extension(cover).unwrap_or("jpg");
                 // Not UI text: a name or a key inside the converted book file.
                 let full = format!("cover.{ext}");
-                let id = unique_id("cover", &mut ids);
+                let id = item_id("cover", &mut ids);
                 package.items.push(Item {
                     id: id.clone(),
                     media_type: media_type(&full, cover),
@@ -481,3 +459,7 @@ mod clean_names_tests;
 #[cfg(test)]
 #[path = "merge_first_page_of_pictures_tests.rs"]
 mod first_page_of_pictures_tests;
+
+#[cfg(test)]
+#[path = "merge_many_items_of_one_id_tests.rs"]
+mod many_items_of_one_id_tests;

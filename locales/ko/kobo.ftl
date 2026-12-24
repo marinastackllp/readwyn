@@ -21,6 +21,7 @@ kobo-layout-too-old = 이 Kobo의 펌웨어는 3.19보다 이전 버전(데이�
 kobo-layout-too-new = { -brand-name }은 이 Kobo의 데이터베이스(데이터베이스 버전 { $version })를 알지 못하므로, 이 데이터베이스에 아무것도 기록하지 않습니다. { -brand-name }을 업데이트하십시오.
 kobo-layout-table = { -brand-name }은 이 Kobo의 데이터베이스(데이터베이스 버전 { $version })에 있는 { $table } 테이블을 알지 못하므로, 이 데이터베이스에 아무것도 기록하지 않습니다. { -brand-name }을 업데이트하십시오.
 kobo-lacks-time = 이 Kobo는 읽은 시간을 보관하지 않습니다. 데이터베이스가 해당 열을 제외한 펌웨어 3.19에서 만들어졌기 때문입니다.
+kobo-lacks-time-old-firmware = 4.0보다 이전의 Kobo 펌웨어는 읽은 시간을 보관하지 않습니다.
 kobo-lacks-colours = 이 Kobo 펌웨어는 하이라이트 색상을 보관하지 않습니다. 하이라이트는 노란색으로 반영되며, { -brand-name }에서 지정한 색상은 유지됩니다.
 kobo-lacks-words = 4.3보다 이전의 Kobo 펌웨어에는 내 단어장이 없습니다.
 kobo-lacks-collections = 이 Kobo의 데이터베이스에는 컬렉션이 없습니다.

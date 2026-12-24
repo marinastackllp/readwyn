@@ -324,13 +324,13 @@ fn an_unknown_isbn_is_no_book() {
         .fetch(&query(
             "Dune",
             &["Frank Herbert"],
-            &[("isbn", "0000000000")],
+            &[("isbn", "9780141439549")],
         ))
         .unwrap();
     assert_eq!(result, None);
     assert_eq!(
         urls(&http),
-        ["https://openlibrary.org/isbn/0000000000.json"]
+        ["https://openlibrary.org/isbn/9780141439549.json"]
     );
 }
 

@@ -30,6 +30,8 @@ smart-name-placeholder = 为此书架命名
 smart-name-taken = 已有同名书架。请选择其他名称。
 smart-matching-before = 图书符合以下
 smart-matching-after = 规则
+smart-match-all = 所有
+smart-match-any = 任一
 smart-matching-spoken = 符合以下{ $matching ->
     [all] 所有
     [any] 任一

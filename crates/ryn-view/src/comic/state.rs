@@ -19,7 +19,7 @@ use crate::store_order::StoreOrder;
 pub const AHEAD: usize = 2;
 
 /// The backend keeps only the page files that the reader asked for last (`MAX_PAGE_FILES` in
-/// `crates/ryn-reading/src/comics.rs`).
+/// `crates/ryn-reading/src/comics.rs`), so each new spread asks again also for a page in `files`.
 pub const KEEP_AROUND: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +90,7 @@ pub struct ComicState {
     pub files: HashMap<usize, Result<PathBuf, String>>,
     pub loaded_for: Option<Spread>,
     pub loading: HashSet<usize>,
+    pub(super) asked: HashSet<usize>,
     pub time_left: Option<TimeLeft>,
     pub time_left_for: Option<usize>,
     pub area: (f32, f32),
@@ -117,6 +118,7 @@ impl ComicState {
             files: HashMap::new(),
             loaded_for: None,
             loading: HashSet::new(),
+            asked: HashSet::new(),
             time_left: None,
             time_left_for: None,
             area: (0.0, 0.0),
@@ -383,12 +385,13 @@ impl ComicState {
             self.files.retain(|index, file| {
                 file.is_ok() && (near.contains(index) || marked.contains(index))
             });
+            self.asked.clear();
         }
         from..=to
     }
 
     pub fn begin_load_page(&mut self, index: usize) -> Option<PageRequest> {
-        if self.files.contains_key(&index) || !self.loading.insert(index) {
+        if !self.asked.insert(index) || !self.loading.insert(index) {
             return None;
         }
         Some(PageRequest {
@@ -400,6 +403,9 @@ impl ComicState {
 
     pub fn apply_page(&mut self, index: usize, result: ApiResult<PathBuf>) {
         self.loading.remove(&index);
+        if result.is_err() && matches!(self.files.get(&index), Some(Ok(_))) {
+            return;
+        }
         self.files
             .insert(index, result.map_err(|error| error.message));
     }

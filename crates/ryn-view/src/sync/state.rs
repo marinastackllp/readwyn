@@ -882,6 +882,7 @@ impl SyncState {
             library: review.library.clone(),
             export,
             changes: review.ticked(),
+            seq: review.seq,
         })
     }
 
@@ -906,7 +907,14 @@ impl SyncState {
             changes: review.ticked(),
             library: review.library.clone(),
             service: review.service.clone(),
+            seq: review.seq,
         })
+    }
+
+    fn syncing_review(&mut self, seq: u64) -> Option<&mut super::ServiceReview> {
+        self.service_review
+            .as_mut()
+            .filter(|r| r.seq == seq && r.is_syncing())
     }
 
     pub fn start_eject(&mut self) -> bool {
@@ -1123,13 +1131,8 @@ impl ViewState {
         }
     }
 
-    pub fn apply_goodreads_import(&mut self, report: ServiceSyncReport) -> ServiceSynced {
-        if let Some(review) = self
-            .sync
-            .service_review
-            .as_mut()
-            .filter(|r| r.is_import() && r.is_syncing())
-        {
+    pub fn apply_goodreads_import(&mut self, seq: u64, report: ServiceSyncReport) -> ServiceSynced {
+        if let Some(review) = self.sync.syncing_review(seq) {
             review.phase = super::service_review::ServicePhase::Done(review.summary(&report));
         } else {
             self.notices.info(ryn_text::text!(
@@ -1140,15 +1143,15 @@ impl ViewState {
         ServiceSynced { refresh: true }
     }
 
-    pub fn apply_service_sync_failed(&mut self, message: String) {
-        if let Some(review) = self.sync.service_review.as_mut().filter(|r| r.is_syncing()) {
+    pub fn apply_service_sync_failed(&mut self, seq: u64, message: String) {
+        if let Some(review) = self.sync.syncing_review(seq) {
             review.phase = super::service_review::ServicePhase::Reviewing;
         }
         self.notices.error(message);
     }
 
-    pub fn apply_service_sync(&mut self, report: ServiceSyncReport) -> ServiceSynced {
-        if let Some(review) = self.sync.service_review.as_mut().filter(|r| r.is_syncing()) {
+    pub fn apply_service_sync(&mut self, seq: u64, report: ServiceSyncReport) -> ServiceSynced {
+        if let Some(review) = self.sync.syncing_review(seq) {
             review.phase = super::service_review::ServicePhase::Done(review.summary(&report));
             return ServiceSynced { refresh: true };
         }

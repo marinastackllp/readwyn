@@ -35,15 +35,26 @@ fn chosen() -> (ViewState, GoodreadsPreviewRequest) {
     let mut view = ViewState::default();
     view.sync
         .open_goodreads_import(library(), "Home library".to_owned());
-    let request = view
-        .sync
-        .goodreads_preview_request(PathBuf::from("/d/goodreads_library_export.csv"))
-        .unwrap();
+    let request = choose(&mut view);
     (view, request)
 }
 
+fn choose(view: &mut ViewState) -> GoodreadsPreviewRequest {
+    view.sync
+        .goodreads_preview_request(PathBuf::from("/d/goodreads_library_export.csv"))
+        .unwrap()
+}
+
 fn planned(changes: Vec<ServiceChange>) -> (ViewState, GoodreadsPreviewRequest) {
-    let (mut view, request) = chosen();
+    let mut view = ViewState::default();
+    view.sync
+        .open_goodreads_import(library(), "Home library".to_owned());
+    let request = plan(&mut view, changes);
+    (view, request)
+}
+
+fn plan(view: &mut ViewState, changes: Vec<ServiceChange>) -> GoodreadsPreviewRequest {
+    let request = choose(view);
     let found_by = changes
         .iter()
         .map(|c| (c.book, ImportFoundBy::Isbn))
@@ -72,7 +83,7 @@ fn planned(changes: Vec<ServiceChange>) -> (ViewState, GoodreadsPreviewRequest) 
             Vec::new(),
         )),
     });
-    (view, request)
+    request
 }
 
 #[test]
@@ -243,7 +254,7 @@ fn import_sends_the_export_with_the_ticked_changes_and_shows_the_summary() {
         unticked: 1,
         ..ServiceSyncReport::default()
     };
-    assert!(view.apply_goodreads_import(report).refresh);
+    assert!(view.apply_goodreads_import(request.seq, report).refresh);
     let review = view.sync.service_review.as_ref().unwrap();
     assert_eq!(review.title(), "Imported from Goodreads");
     assert_eq!(review.head_line(), "Changed 1 book in Home library");
@@ -267,20 +278,87 @@ fn nothing_to_import_says_which_books_are_the_same() {
 }
 
 #[test]
+fn nothing_to_import_says_that_no_book_is_in_the_library_only_if_this_is_the_reason_of_each() {
+    let note = |reasons: &[ImportLeftReason]| {
+        let (mut view, request) = chosen();
+        let not_imported = reasons
+            .iter()
+            .map(|reason| ImportNotImported {
+                title: "Emma".to_owned(),
+                author: "Jane Austen".to_owned(),
+                reason: *reason,
+            })
+            .collect();
+        view.apply_goodreads_preview(GoodreadsPreviewReply {
+            seq: request.seq,
+            outcome: Ok((
+                Arc::from("Book Id,Title\n"),
+                GoodreadsImportPreview {
+                    not_imported,
+                    ..GoodreadsImportPreview::default()
+                },
+                Vec::new(),
+            )),
+        });
+        let review = view.sync.service_review.as_ref().unwrap();
+        assert!(review.has_nothing());
+        review.nothing_note()
+    };
+    let none = "No book of the export is in Home library.";
+    let (absent, several) = (
+        ImportLeftReason::NotInLibrary,
+        ImportLeftReason::SeveralBooks(2),
+    );
+    assert_eq!(note(&[absent, absent]), none);
+    assert_ne!(note(&[several]), none);
+    assert_ne!(note(&[absent, several]), none);
+}
+
+#[test]
 fn without_the_sheet_the_end_of_the_import_is_a_notice() {
     let (mut view, _) = planned(vec![change(
         1,
         ServiceBookState::default(),
         read_with_rating(16),
     )]);
-    view.sync.goodreads_import_request().unwrap();
+    let request = view.sync.goodreads_import_request().unwrap();
     view.sync.service_review = None;
-    view.apply_goodreads_import(ServiceSyncReport {
-        pulled: vec![BookId(1)],
-        ..ServiceSyncReport::default()
-    });
+    view.apply_goodreads_import(
+        request.seq,
+        ServiceSyncReport {
+            pulled: vec![BookId(1)],
+            ..ServiceSyncReport::default()
+        },
+    );
     assert_eq!(
         view.notices.message.as_deref(),
         Some("Imported the changes of 1 book from Goodreads.")
     );
+}
+
+#[test]
+fn the_end_of_the_import_of_another_library_is_a_notice_and_the_sheet_waits_for_its_own_end() {
+    let rated = || change(1, ServiceBookState::default(), read_with_rating(16));
+    let (mut view, _) = planned(vec![rated()]);
+    let first = view.sync.goodreads_import_request().unwrap();
+    let other = LibraryId("other".to_owned());
+    view.select_library(other.clone());
+    view.sync
+        .open_goodreads_import(other, "Other library".to_owned());
+    plan(&mut view, vec![rated()]);
+    view.sync.goodreads_import_request().unwrap();
+    view.apply_goodreads_import(
+        first.seq,
+        ServiceSyncReport {
+            pulled: vec![BookId(1)],
+            ..ServiceSyncReport::default()
+        },
+    );
+    assert!(view.sync.service_review.as_ref().unwrap().is_syncing());
+    assert_eq!(
+        view.notices.message.as_deref(),
+        Some("Imported the changes of 1 book from Goodreads.")
+    );
+    view.apply_service_sync_failed(first.seq, "The import failed.".to_owned());
+    assert!(view.sync.service_review.as_ref().unwrap().is_syncing());
 }

@@ -167,6 +167,41 @@ fn the_tops_of_the_letters_point_to_the_front_cover() {
 }
 
 #[test]
+fn a_spine_with_a_big_author_shows_its_title_beside_a_long_surname() {
+    let (w, h) = (128, 1024);
+    let fonts = fonts();
+    let text = SpineText {
+        title: "Reproducibility and Replicability in Science".into(),
+        surname: "National Academies of Sciences".into(),
+        ..SpineText::default()
+    };
+    let spines = (0..=255u8).map(|seed| SpineStyle {
+        seed,
+        caps: true,
+        ..SpineStyle::default()
+    });
+    let without_mark = |style: &SpineStyle| rand(style.seed, 9) >= 0.35;
+    for style in spines
+        .filter(|&style| spine_layout(style, 18.0) == SpineLayout::BigAuthor)
+        .filter(without_mark)
+    {
+        let mut img = vec![0u8; w * h];
+        draw_spine(
+            &fonts,
+            &text,
+            style,
+            [0.018, 0.208, 0.137],
+            &mut img,
+            w,
+            h,
+            w,
+        );
+        let (_, _, _, y1) = ink_box(&img, w, h).expect("ink");
+        assert!(y1 > h * 6 / 10, "seed {}: no title, {y1}", style.seed);
+    }
+}
+
+#[test]
 fn a_stacked_title_runs_across_the_spine_near_the_head() {
     let (w, h) = (128, 1024);
     let seed = (0..=255u8)

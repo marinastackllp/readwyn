@@ -785,11 +785,10 @@ async fn show(cx: &mut AsyncApp, backend: &Arc<DesignBackend>, request: &Request
                             review.tab = ryn_view::sync::ServiceTab::FromService;
                         }
                     }
-                    if sync {
-                        view.state.sync.service_sync_request();
-                    }
-                    if done {
-                        view.state.apply_service_sync(service_sync_report_sample());
+                    let request = sync.then(|| view.state.sync.service_sync_request());
+                    if done && let Some(request) = request.flatten() {
+                        view.state
+                            .apply_service_sync(request.seq, service_sync_report_sample());
                     }
                     cx.notify();
                 })

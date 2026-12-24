@@ -174,7 +174,7 @@ pub struct Book {
     opf: Element,
     opf_path: String,
     items: Vec<Item>,
-    folded_names: Option<HashMap<String, usize>>,
+    entry_keys: Option<HashMap<String, usize>>,
 }
 
 fn zip_error(error: ZipError) -> FormatError {
@@ -206,7 +206,7 @@ impl Book {
             opf: Element::default(),
             opf_path: String::new(),
             items: Vec::new(),
-            folded_names: None,
+            entry_keys: None,
         })
     }
 
@@ -272,7 +272,7 @@ impl Book {
             return rootfile_path(&bytes);
         }
         package_file(self.archive.file_names())
-            .map(str::to_owned)
+            .map(archive_path)
             // Not UI text: an error of the reader of the file format, for developers.
             .ok_or_else(|| FormatError::Malformed("missing META-INF/container.xml".into()))
     }
@@ -340,23 +340,25 @@ impl Book {
         (!is_link_entry(&entry)).then(|| entry.name().to_owned())
     }
 
-    fn entry_index(&mut self, name: &str) -> Option<usize> {
+    pub(crate) fn entry_index(&mut self, name: &str) -> Option<usize> {
         match self.archive.index_for_name(name) {
             Some(index) => Some(index),
-            None => self.index_ignoring_case(name),
+            None => self.index_by_key(name),
         }
     }
 
-    fn index_ignoring_case(&mut self, name: &str) -> Option<usize> {
+    fn index_by_key(&mut self, name: &str) -> Option<usize> {
         let archive = &self.archive;
-        let folded = self.folded_names.get_or_insert_with(|| {
-            let mut folded = HashMap::with_capacity(archive.len());
+        let by_key = self.entry_keys.get_or_insert_with(|| {
+            let mut by_key = HashMap::with_capacity(archive.len());
             for (index, entry) in archive.file_names().enumerate() {
-                folded.entry(entry.to_ascii_lowercase()).or_insert(index);
+                if let Some(key) = entry_key(entry) {
+                    by_key.entry(key).or_insert(index);
+                }
             }
-            folded
+            by_key
         });
-        folded.get(&name.to_ascii_lowercase()).copied()
+        by_key.get(&entry_key(name)?).copied()
     }
 
     pub(crate) fn file_names(&self) -> impl Iterator<Item = &str> {
@@ -834,6 +836,12 @@ pub fn archive_path(name: &str) -> String {
     segments.join("/")
 }
 
+/// `None` for the entry of a folder.
+pub(crate) fn entry_key(name: &str) -> Option<String> {
+    let key = archive_path(name).to_ascii_lowercase();
+    (!name.ends_with(['/', '\\']) && !key.is_empty()).then_some(key)
+}
+
 /// No file name of a written book then hides letters, shows them in a false order, or breaks a
 /// line.
 pub fn clean_archive_path(path: &str) -> String {
@@ -853,8 +861,8 @@ pub fn clean_archive_path(path: &str) -> String {
 }
 
 /// `taken` holds paths in ASCII lowercase, so that a file system that ignores case keeps both
-/// files.
-pub fn twin_path(path: &str, taken: &HashSet<String>) -> String {
+/// files. `last` belongs to one `taken`: each number up to the stored one is in use.
+pub fn twin_path(path: &str, taken: &HashSet<String>, last: &mut HashMap<String, usize>) -> String {
     let (folder, name) = match path.rsplit_once('/') {
         Some((folder, name)) => (format!("{folder}/"), name),
         None => (String::new(), path),
@@ -863,13 +871,13 @@ pub fn twin_path(path: &str, taken: &HashSet<String>) -> String {
         Some((stem, extension)) => (stem, format!(".{extension}")),
         None => (name, String::new()),
     };
-    let mut n: usize = 1;
+    let n = last.entry(path.to_ascii_lowercase()).or_default();
     loop {
+        *n += 1;
         let candidate = format!("{folder}{stem}-{n}{extension}");
         if !taken.contains(&candidate.to_ascii_lowercase()) {
             return candidate;
         }
-        n += 1;
     }
 }
 
@@ -890,7 +898,7 @@ pub(crate) fn rootfile_of(container: &Element) -> Option<String> {
         .iter()
         .find(|e| e.attr("media-type") == Some("application/oebps-package+xml"))
         .or(rootfiles.first())?;
-    Some(resolve_href("", rootfile.attr("full-path")?))
+    Some(archive_path(&resolve_href("", rootfile.attr("full-path")?)))
 }
 
 /// `reader` can read a book on an MTP device in ranges: copy only `mimetype`, the container, and
@@ -900,9 +908,10 @@ pub fn package_head<R: Read + std::io::Seek>(reader: R) -> Result<Vec<u8>, Forma
     // The names come in the order of their indexes.
     let index_of = |archive: &ZipArchive<_>, name: &str| {
         archive.index_for_name(name).or_else(|| {
+            let key = entry_key(name)?;
             archive
                 .file_names()
-                .position(|n| n.eq_ignore_ascii_case(name))
+                .position(|n| entry_key(n).as_ref() == Some(&key))
         })
     };
     // An entry that does not open stays, so that `by_index` gives a fault of the device.
@@ -1022,3 +1031,7 @@ mod epub_link_entries_tests;
 #[cfg(test)]
 #[path = "epub_read_faults_tests.rs"]
 mod epub_read_faults_tests;
+
+#[cfg(test)]
+#[path = "epub_backslash_names_tests.rs"]
+mod epub_backslash_names_tests;

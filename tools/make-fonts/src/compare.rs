@@ -28,6 +28,12 @@ pub fn compare_dirs(old: &Path, new: &Path) -> Result<()> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n.ends_with(".ttf"))
         .collect();
+    if files.is_empty() {
+        return Err(err(format!(
+            "{} holds no .ttf file to compare",
+            old.display()
+        )));
+    }
     files.sort();
     let mut failed = false;
     for file in files {

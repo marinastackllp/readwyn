@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
 use parking_lot::Mutex;
@@ -14,6 +14,9 @@ use crate::library_volume::is_top_of_a_disk;
 pub const LIBRARY_FILE: &str = "library.json";
 
 pub const LIBRARY_FORMAT: u32 = 1;
+
+/// The bytes after it are not read. The app writes some hundred bytes.
+const MAX_LIBRARY_FILE: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LibraryFile {
@@ -34,8 +37,15 @@ impl LibraryFile {
     }
 }
 
+pub fn read_library_file(folder: &Path) -> io::Result<Vec<u8>> {
+    let file = ryn_store::blob::open_regular(&folder.join(LIBRARY_FILE))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_LIBRARY_FILE).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 pub fn library_id(folder: &Path) -> io::Result<Option<LibraryId>> {
-    match fs::read(folder.join(LIBRARY_FILE)) {
+    match read_library_file(folder) {
         Ok(bytes) => Ok(LibraryFile::parse(&bytes).map(|file| file.id)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(e),
@@ -84,11 +94,10 @@ pub fn check_library_format(folder: &Path) -> ApiResult<()> {
     struct Format {
         format: u64,
     }
-    let path = folder.join(LIBRARY_FILE);
-    let bytes = match fs::read(&path) {
+    let bytes = match read_library_file(folder) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(io_error(&path, error)),
+        Err(error) => return Err(io_error(&folder.join(LIBRARY_FILE), error)),
     };
     match serde_json::from_slice::<Format>(ryn_parse::bytes::without_utf8_bom(&bytes)) {
         Ok(file) if file.format > u64::from(LIBRARY_FORMAT) => {

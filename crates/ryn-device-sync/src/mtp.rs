@@ -236,10 +236,9 @@ impl DeviceSync<'_> {
         }
         let _turn = self.mtp_write_turn(mount);
         self.mtp_refresh(mount)?;
-        let (device, path, journal) = self.recorded_book(mount, path_of)?;
-        let removed = device
-            .remove_book(&path, journal.as_deref())
-            .and_then(|_| self.mtp_write_back(mount));
+        let (device, key, path, journal) = self.recorded_book(mount, path_of)?;
+        let removed = crate::devices::remove_file(&device, &key, &path, journal.as_deref())
+            .and_then(|()| self.mtp_write_back(mount));
         if removed.is_err() {
             self.host.device_sync_fields().mtp.undo(mount);
         }

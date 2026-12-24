@@ -63,11 +63,11 @@ pub(crate) fn run(
         if let Some(isbn) = row.identifiers.get("isbn")
             && isbn13(isbn).is_none()
         {
-            let digits = isbn.chars().filter(char::is_ascii_alphanumeric).count();
-            let why = if digits == 10 || digits == 13 {
-                "digit"
-            } else {
-                "length"
+            let digits: String = isbn.chars().filter(char::is_ascii_alphanumeric).collect();
+            let why = match digits.len() {
+                10 | 13 if ryn_formats::is_valid_isbn(&digits) => "number",
+                10 | 13 => "digit",
+                _ => "length",
             };
             push(
                 Check::InvalidIsbn,
@@ -335,6 +335,9 @@ mod checks_file_name_title_tests;
 #[cfg(test)]
 #[path = "checks_one_name_tie_tests.rs"]
 mod checks_one_name_tie_tests;
+#[cfg(test)]
+#[path = "checks_placeholder_isbn_tests.rs"]
+mod checks_placeholder_isbn_tests;
 #[cfg(test)]
 #[path = "checks_series_number_keeps_its_value_tests.rs"]
 mod checks_series_number_keeps_its_value_tests;

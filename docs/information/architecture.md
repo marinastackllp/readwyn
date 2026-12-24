@@ -123,7 +123,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-reader` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-reading` | `ryn-api`, `ryn-formats`, `ryn-host`, `ryn-parse`, `ryn-reader`, `ryn-search`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-realism` | `ryn-http`, `ryn-parse`, `ryn-test-rules` | – |
-| `ryn-render3d` | `ryn-parse`, `ryn-text` | `ryn-test-rules` |
+| `ryn-render3d` | `ryn-api`, `ryn-parse`, `ryn-text` | `ryn-test-rules` |
 | `ryn-render3d-demo` | `ryn-render3d` | – |
 | `ryn-repair` | `ryn-api`, `ryn-hash`, `ryn-land`, `ryn-test-rules` | – |
 | `ryn-repo-rules` | `ryn-test-rules` | `ryn-knobs` |

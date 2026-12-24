@@ -22,11 +22,13 @@ fn sec_a_paired_admin_reads_no_request_to_show() {
     let server = server(&dir.path().join("home"));
     let session = pair(&server, Level::Admin);
     server.request_show_all(&["file:///Users/me/private.epub".to_owned()]);
+    server.request_show_all(&["file:///Users/me/another.epub".to_owned()]);
     assert!(server.status().show.is_some());
     match call(&server, &session, Call::ServerStatus, &[]) {
         Reply::Ok(value) => {
             let status: ryn_api::ServerStatus = serde_json::from_value(value).unwrap();
             assert_eq!(status.show, None);
+            assert_eq!(status.earlier_shows, []);
         }
         other => panic!("the status does not answer: {other:?}"),
     }
@@ -46,4 +48,30 @@ fn each_url_of_a_second_start_reaches_the_app() {
         1,
         "no URL asks for nothing"
     );
+}
+
+#[test]
+fn a_request_before_the_newest_one_still_reaches_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = server(&dir.path().join("home"));
+    server.request_show_all(&["file:///a.epub".to_owned()]);
+    server.request_show_all(&["readwyn://".to_owned()]);
+    let status = server.status();
+    let shown: Vec<(u64, &str)> = (status.earlier_shows.iter().chain(&status.show))
+        .map(|show| (show.id, show.url.as_str()))
+        .collect();
+    assert_eq!(shown, [(1, "file:///a.epub"), (2, "readwyn://")]);
+}
+
+#[test]
+fn the_status_holds_a_limited_number_of_requests() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = server(&dir.path().join("home"));
+    for _ in 0..=MAX_SHOWS {
+        server.request_show_all(&["file:///a.epub".to_owned()]);
+    }
+    let status = server.status();
+    assert_eq!(status.earlier_shows.len(), MAX_SHOWS - 1);
+    assert_eq!(status.earlier_shows[0].id, 2);
+    assert_eq!(status.show.unwrap().id, MAX_SHOWS as u64 + 1);
 }

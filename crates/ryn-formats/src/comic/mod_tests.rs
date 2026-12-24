@@ -382,7 +382,12 @@ fn the_other_fields_map_directly() {
     assert_eq!(meta.languages, ["ja"]);
     assert_eq!(meta.subjects, ["t1", "t2"]);
     assert_eq!(meta.identifiers["isbn"], "9780306406157");
-    for gtin in ["012345678905", "9780306406158"] {
+    for gtin in [
+        "012345678905",
+        "9780306406158",
+        "5901234123457",
+        "0000000000000",
+    ] {
         info.gtin = Some(gtin.into());
         let meta = metadata(&scan_with(info.clone()));
         assert_eq!(meta.identifiers.get("gtin").map(String::as_str), Some(gtin));

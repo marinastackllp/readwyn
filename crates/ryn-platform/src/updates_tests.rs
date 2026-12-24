@@ -56,6 +56,7 @@ fn nas(version: &str, platform: &str) -> ServerVersion {
         name: "Sid’s NAS".into(),
         version: version.into(),
         platform: platform.into(),
+        headless: true,
     }
 }
 
@@ -205,7 +206,11 @@ fn a_linux_server_with_an_older_version_has_its_own_notice_after_the_app() {
             server_name: Some("Sid’s NAS".into()),
         }
     );
-    for server in [nas("0.1.0", "macos"), nas("0.2.0", "linux")] {
+    let desktop = ServerVersion {
+        headless: false,
+        ..nas("0.1.0", "linux")
+    };
+    for server in [nas("0.1.0", "macos"), nas("0.2.0", "linux"), desktop] {
         let notices = check.notices(Some(&server));
         assert!(
             notices.iter().all(|n| n.kind == UpdateKind::App),

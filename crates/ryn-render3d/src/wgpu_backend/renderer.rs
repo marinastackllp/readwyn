@@ -1,13 +1,14 @@
-use std::{collections::HashMap, mem::size_of, time::Duration};
+use std::{collections::HashMap, mem::size_of, sync::Arc, time::Duration};
 
 use wgpu::{Buffer, Texture};
 
 use super::{
     Commands,
+    frame_timer::FrameTimer,
     gpu::{
         AO_DEPTH_FORMAT, AO_FORMAT, Arena, BLOOM_FORMAT, CommandBufferRef, DEPTH_FORMAT, Device,
         Gpu, HDR_FORMAT, OUTPUT_FORMAT, PixelBuffer, PostKind, SceneKey, SceneKind, bytes_of,
-        bytes_of_slice, new_pixel_buffer_on, read_pixel_buffer, time_submission,
+        bytes_of_slice, mapped_bytes, new_pixel_buffer_on, read_pixel_buffer,
     },
     mips,
 };
@@ -527,10 +528,11 @@ impl Renderer {
     }
 
     fn time_frame(&self, command_buffer: &CommandBufferRef) {
-        let sink = self.gpu_times.clone();
-        command_buffer.after_submit(Box::new(move |gpu| {
-            time_submission(gpu, move |ms| keep_gpu_time(&sink, ms));
-        }));
+        // Without timestamps, the time runs to the next poll, and the app polls at the next paint.
+        if self.device.0.tick.is_some() {
+            let sink = self.gpu_times.clone();
+            command_buffer.add_completed_handler(move |ms| keep_gpu_time(&sink, ms));
+        }
     }
 
     pub fn encode_frame(
@@ -540,19 +542,42 @@ impl Renderer {
         frame: &Frame,
     ) -> Result<FrameStats, Error> {
         self.check_frame(frame)?;
-        let mut encoder =
-            self.device
-                .0
+        let gpu = self.device.0.clone();
+        gpu.check_lost()?;
+        if !Arc::ptr_eq(&gpu, &target.0.gpu) {
+            return Err(Error("the target is of another GPU device".into()));
+        }
+        self.check_submission()?;
+        let encoded = gpu.checked("the frame", || -> Result<_, Error> {
+            let mut encoder = gpu
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("render3d frame"),
                 });
-        let mut commands = Commands {
-            encoder: &mut encoder,
-        };
-        let result = self.encode_into(&mut commands, command_buffer, target, frame);
-        command_buffer.push(encoder.finish());
-        result
+            let timer = FrameTimer::start(&gpu, &mut encoder);
+            let mut commands = Commands {
+                encoder: &mut encoder,
+            };
+            let stats = self.encode_into(&mut commands, command_buffer, target, frame)?;
+            if let Some(timer) = &timer {
+                timer.end(&mut encoder);
+            }
+            Ok((stats, timer, encoder.finish()))
+        });
+        let (stats, timer, commands) = encoded
+            .and_then(|frame| frame)
+            .inspect_err(|_| self.recover_from_refused_frame())?;
+        if let Some(timer) = timer {
+            command_buffer.time_with(timer);
+        }
+        command_buffer.push(commands);
+        Ok(stats)
+    }
+
+    /// `CommandBufferRef::commit` returns no error: a refused submission is only in `Gpu::take_error`.
+    pub fn check_submission(&mut self) -> Result<(), Error> {
+        let taken = self.device.0.take_error();
+        taken.inspect_err(|_| self.recover_from_refused_frame())
     }
 
     fn encode_into(
@@ -844,18 +869,13 @@ impl Renderer {
             .encoder
             .copy_buffer_to_buffer(&self.gpu.meter_out, 0, &read, 0, 16);
         let sink = self.view_log.clone();
-        command_buffer.after_submit(Box::new(move |_| {
-            let mapped = read.clone();
+        command_buffer.after_submit(Box::new(move |gpu| {
+            let (mapped, lost) = (read.clone(), gpu.lost.clone());
             read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-                if r.is_err() {
-                    return;
+                if let Some(data) = mapped_bytes(&mapped, &lost, r) {
+                    let v = f32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+                    keep_view_log(&sink, v);
                 }
-                let v = {
-                    let data = mapped.slice(..).get_mapped_range();
-                    f32::from_le_bytes([data[0], data[1], data[2], data[3]])
-                };
-                mapped.unmap();
-                keep_view_log(&sink, v);
             });
         }));
         Ok(())
@@ -919,9 +939,7 @@ impl Renderer {
         // The read of the metering of this frame runs in this poll.
         let _ = gpu.device.poll(wgpu::PollType::Wait);
         result?;
-        if let Some(e) = gpu.errors.lock().pop() {
-            return Err(Error(format!("the GPU reported an error: {e}")));
-        }
+        self.check_submission()?;
         read_pixel_buffer(&buffer)
     }
 
@@ -1958,3 +1976,15 @@ pub(crate) fn grid_texture(device: &Device, dims: [u32; 3], values: &[u16]) -> T
     );
     t
 }
+
+#[cfg(test)]
+#[path = "renderer_out_of_memory_tests.rs"]
+mod out_of_memory_tests;
+
+#[cfg(test)]
+#[path = "renderer_lost_device_tests.rs"]
+mod lost_device_tests;
+
+#[cfg(test)]
+#[path = "renderer_frame_time_tests.rs"]
+mod frame_time_tests;

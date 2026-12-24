@@ -568,19 +568,23 @@ fn report_names(folder: &Path) -> ApiResult<Vec<String>> {
     Ok(names)
 }
 
-fn dismissed(folder: &Path) -> String {
+fn dismissed(folder: &Path) -> Vec<String> {
     fs::read_to_string(folder.join(DISMISSED))
-        .map(|text| text.trim().to_owned())
+        .map(|text| lines(&text))
         .unwrap_or_default()
 }
 
-/// A dismissal must not replace a name that it could not read.
-fn dismissed_for_change(folder: &Path) -> ApiResult<String> {
+fn lines(text: &str) -> Vec<String> {
+    text.lines().map(str::to_owned).collect()
+}
+
+/// A dismissal must not replace names that it could not read.
+fn dismissed_for_change(folder: &Path) -> ApiResult<Vec<String>> {
     let file = folder.join(DISMISSED);
     match fs::read_to_string(&file) {
-        Ok(text) => Ok(text.trim().to_owned()),
+        Ok(text) => Ok(lines(&text)),
         Err(error) => match ryn_host::config::unread_fault(&file, &error) {
-            None => Ok(String::new()),
+            None => Ok(Vec::new()),
             Some(fault) => Err(fault.error()),
         },
     }
@@ -588,12 +592,14 @@ fn dismissed_for_change(folder: &Path) -> ApiResult<String> {
 
 pub fn pending(paths: &Paths) -> ApiResult<Option<CrashReport>> {
     let folder = paths.crash_reports_folder();
-    let Some(newest) = report_names(&folder)?.pop() else {
-        return Ok(None);
-    };
-    Ok((newest > dismissed(&folder)).then(|| CrashReport {
-        path: folder.join(newest),
-    }))
+    let names = report_names(&folder)?;
+    let dismissed = dismissed(&folder);
+    Ok(names
+        .iter()
+        .rfind(|name| !dismissed.contains(name))
+        .map(|newest| CrashReport {
+            path: folder.join(newest),
+        }))
 }
 
 /// The file `dismissed` first: if its write fails, no report goes.
@@ -606,10 +612,18 @@ pub fn dismiss(paths: &Paths, report: &CrashReport) -> ApiResult<()> {
         .filter(|name| is_report_name(name) && report.path.parent() == Some(folder.as_path()))
         // Not UI text: an error for developers: the app names only a report of the list.
         .ok_or_else(|| ApiError::new(ErrorKind::Invalid, "This is not a crash report."))?;
-    if name > dismissed_for_change(&folder)?.as_str() {
-        ryn_host::config::replace_file(&folder.join(DISMISSED), name.as_bytes())?;
+    let before = dismissed_for_change(&folder)?;
+    let names = report_names(&folder)?;
+    let dismissed: Vec<String> = names
+        .iter()
+        .filter(|other| other.as_str() <= name || before.contains(other))
+        .cloned()
+        .collect();
+    if dismissed != before {
+        let text = dismissed.join("\n");
+        ryn_host::config::replace_file(&folder.join(DISMISSED), text.as_bytes())?;
     }
-    remove_old_reports(&folder, &report_names(&folder)?);
+    remove_old_reports(&folder, names.len(), &dismissed);
     Ok(())
 }
 
@@ -617,17 +631,15 @@ pub fn finish_dismissal(folder: &Path) {
     let Ok(names) = report_names(folder) else {
         return;
     };
-    let Some(newest) = names.last() else {
-        return;
-    };
-    if names.len() > KEPT_REPORTS && *newest <= dismissed(folder) {
-        remove_old_reports(folder, &names);
+    let dismissed = dismissed(folder);
+    if names.iter().all(|name| dismissed.contains(name)) {
+        remove_old_reports(folder, names.len(), &names);
     }
 }
 
-fn remove_old_reports(folder: &Path, names: &[String]) {
-    let old = names.len().saturating_sub(KEPT_REPORTS);
-    for name in names.iter().take(old) {
+fn remove_old_reports(folder: &Path, count: usize, dismissed: &[String]) {
+    let old = count.saturating_sub(KEPT_REPORTS);
+    for name in dismissed.iter().take(old) {
         if ryn_api::fs_temp::remove(&folder.join(name)).is_err() {
             break;
         }

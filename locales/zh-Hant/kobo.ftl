@@ -21,6 +21,7 @@ kobo-layout-too-old = 這台 Kobo 的韌體早於 3.19（資料庫版本 { $vers
 kobo-layout-too-new = { -brand-name } 無法辨識這台 Kobo 的資料庫（資料庫版本 { $version }），因此不會寫入任何內容。請更新 { -brand-name }。
 kobo-layout-table = { -brand-name } 無法辨識這台 Kobo 資料庫中的資料表 { $table }（資料庫版本 { $version }），因此不會寫入任何內容。請更新 { -brand-name }。
 kobo-lacks-time = 這台 Kobo 不會保留閱讀時間：它的資料庫來自韌體 3.19，該版本沒有這一欄。
+kobo-lacks-time-old-firmware = 早於 4.0 的 Kobo 韌體不會保留閱讀時間。
 kobo-lacks-colours = 此 Kobo 韌體不會保留螢光標記的顏色。螢光標記匯入後為黃色，而在 { -brand-name } 中設定的顏色會保留。
 kobo-lacks-words = 早於 4.3 的 Kobo 韌體沒有我的字詞。
 kobo-lacks-collections = 這台 Kobo 的資料庫沒有收藏集。

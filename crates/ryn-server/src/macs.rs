@@ -1,7 +1,7 @@
 //! If `macs.json` cannot keep what the owner allowed, the request stays open.
 
 use ryn_text::text;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -104,7 +104,7 @@ pub struct Macs {
     runs: u32,
     codes_closed: bool,
     requests: Vec<Request>,
-    denied: HashSet<String>,
+    denied: HashMap<String, PublicKey>,
     access: Vec<AccessAsk>,
     access_denied: HashMap<String, Level>,
     sessions: HashMap<String, u32>,
@@ -133,7 +133,7 @@ impl Macs {
             runs: 0,
             codes_closed: false,
             requests: Vec::new(),
-            denied: HashSet::new(),
+            denied: HashMap::new(),
             access: Vec::new(),
             access_denied: HashMap::new(),
             sessions: HashMap::new(),
@@ -206,7 +206,7 @@ impl Macs {
             MacStatus::Paired
         } else if self.requests.iter().any(|r| r.id == id) {
             MacStatus::Waiting
-        } else if self.denied.contains(id) {
+        } else if self.denied.contains_key(id) {
             MacStatus::Denied
         } else if self.file.removed.iter().any(|r| r == id) {
             MacStatus::Removed
@@ -457,7 +457,7 @@ impl Macs {
             )?;
         } else {
             let request = self.requests.remove(index);
-            self.denied.insert(request.id);
+            self.denied.insert(request.id, request.public_key);
         }
         self.asks = 0;
         self.first_ask = None;
@@ -603,6 +603,25 @@ impl Macs {
             signature,
         )
         .then_some(mac.level)
+    }
+
+    /// Another device can ask with the ID of a paired Mac: only the key tells whose request it is.
+    pub fn status_of_request(
+        &self,
+        id: &str,
+        exporter: &Exporter,
+        server_id: &str,
+        signature: &Signature,
+    ) -> Option<MacStatus> {
+        let message = keys::login_message(exporter, server_id, id);
+        let made_by = |key: &PublicKey| keys::verify(key, &message, signature);
+        if (self.requests.iter()).any(|r| r.id == id && made_by(&r.public_key)) {
+            Some(MacStatus::Waiting)
+        } else if self.denied.get(id).is_some_and(made_by) {
+            Some(MacStatus::Denied)
+        } else {
+            None
+        }
     }
 
     pub fn level(&self, id: &str) -> Option<Level> {

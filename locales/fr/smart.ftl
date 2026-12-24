@@ -29,8 +29,15 @@ smart-name = Nom
 smart-name-placeholder = Nommer cette étagère
 smart-name-taken = Une étagère porte déjà ce nom. Choisissez un autre nom.
 smart-matching-before = Livres qui correspondent à
-smart-matching-after = ces règles
-smart-matching-spoken = Livres qui correspondent à { $matching } ces règles
+smart-matching-after = règles
+smart-match-all = toutes ces
+smart-match-any = au moins une de ces
+smart-matching-spoken =
+    Livres qui correspondent à { $matching ->
+        [all] toutes ces
+        [any] au moins une de ces
+       *[other] { $matching }
+    } règles
 smart-rule-field-spoken = Règle { $number }, champ : { $value }
 smart-rule-condition-spoken = Règle { $number }, condition : { $value }
 smart-rule-value-spoken = Règle { $number }, valeur : { $value }

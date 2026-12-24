@@ -494,9 +494,7 @@ impl Library3d {
     pub fn cancel_read(&self, read: &Read, t: f64) -> Cancel {
         let now = self.read_frame(read, t).pose;
         match &read.place {
-            Some(place) if t >= read.sit_start || read.reduce_motion => {
-                Self::stand_up_glide(now, place)
-            }
+            Some(place) if t >= read.sit_start => Self::stand_up_glide(now, place),
             _ => Cancel {
                 pose: now,
                 stand_up: None,

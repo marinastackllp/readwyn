@@ -388,11 +388,11 @@ impl BakeGpu {
         format!("Metal ray tracing: {}", self.hard.is_some())
     }
 
-    pub(crate) fn results(&self) -> Buffer {
-        self.device.new_buffer(
+    pub(crate) fn results(&self) -> Result<Buffer, Error> {
+        Ok(self.device.new_buffer(
             (16 * self.count.max(1)) as u64,
             MTLResourceOptions::StorageModeShared,
-        )
+        ))
     }
 
     pub(crate) fn first_atlas(&self) -> &Texture {
@@ -593,7 +593,12 @@ impl AtlasSteps<'_> {
     }
 }
 
-pub(crate) fn upload_half_texture(device: &Device, w: u32, h: u32, src: &[u16]) -> Texture {
+pub(crate) fn upload_half_texture(
+    device: &Device,
+    w: u32,
+    h: u32,
+    src: &[u16],
+) -> Result<Texture, Error> {
     let d = TextureDescriptor::new();
     d.set_pixel_format(MTLPixelFormat::RGBA16Float);
     d.set_width(w as u64);
@@ -614,13 +619,13 @@ pub(crate) fn upload_half_texture(device: &Device, w: u32, h: u32, src: &[u16]) 
         src.as_ptr() as *const c_void,
         w as u64 * 8,
     );
-    t
+    Ok(t)
 }
 
-pub(crate) fn upload_half_buffer(device: &Device, src: &[u16]) -> Buffer {
-    device.new_buffer_with_data(
+pub(crate) fn upload_half_buffer(device: &Device, src: &[u16]) -> Result<Buffer, Error> {
+    Ok(device.new_buffer_with_data(
         src.as_ptr() as *const c_void,
         (src.len() * 2) as u64,
         MTLResourceOptions::StorageModeShared,
-    )
+    ))
 }

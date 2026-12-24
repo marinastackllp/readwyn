@@ -30,7 +30,14 @@ smart-name-placeholder = இந்த அலமாரிக்குப் ப�
 smart-name-taken = இந்தப் பெயரில் ஓர் அலமாரி ஏற்கெனவே உள்ளது. வேறொரு பெயரைத் தேர்வுசெய்யவும்.
 smart-matching-before = இந்த விதிகளில்
 smart-matching-after = பொருந்தும் புத்தகங்கள்
-smart-matching-spoken = இந்த விதிகளில் { $matching } பொருந்தும் புத்தகங்கள்
+smart-match-all = அனைத்தும்
+smart-match-any = ஏதேனும் ஒன்று
+smart-matching-spoken =
+    இந்த விதிகளில் { $matching ->
+        [all] அனைத்தும்
+        [any] ஏதேனும் ஒன்று
+       *[other] { $matching }
+    } பொருந்தும் புத்தகங்கள்
 smart-rule-field-spoken = விதி { $number }, புலம்: { $value }
 smart-rule-condition-spoken = விதி { $number }, நிபந்தனை: { $value }
 smart-rule-value-spoken = விதி { $number }, மதிப்பு: { $value }

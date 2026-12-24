@@ -1,17 +1,17 @@
 use ryn_text::text;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 use std::path::Path;
 
 use crate::FormatError;
-use crate::epub::{resolve_href, rootfile_of};
-use crate::first_entries::{is_link_entry, open_zip};
+use crate::booktext::unless_damaged;
+use crate::epub::{Book, Source, entry_key, resolve_href, rootfile_of};
 use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
 /// Raise it if a rule of [`check`] changes: only then is a file checked again.
-pub const CHECK_RULES: u32 = 3;
+pub const CHECK_RULES: u32 = 4;
 
 /// The most bytes that the check reads of one entry.
 pub(crate) const MAX_READ: u64 = 16 * 1024 * 1024;
@@ -42,45 +42,24 @@ pub(crate) fn names_drm(encryption: &Element) -> bool {
 }
 
 pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
-    let file = File::open(path)?;
-    let mut archive = open_zip(BufReader::new(file))
-        // Not UI text: an error of the reader of the file format, for developers.
-        .map_err(|e| FormatError::Malformed(format!("ZIP: {e}")))?;
-    let names: Vec<String> = archive.file_names().map(str::to_owned).collect();
-    let files: HashSet<String> = names
-        .iter()
-        .filter(|n| !n.ends_with('/'))
-        .cloned()
+    check_source(Box::new(BufReader::new(File::open(path)?)))
+}
+
+fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
+    let mut book = Book::entries_of(source)?;
+    let files: Vec<String> = book
+        .file_names()
+        .filter(|n| entry_key(n).is_some())
+        .map(str::to_owned)
         .collect();
-    let mut lower: HashMap<String, String> = HashMap::new();
-    for name in names.iter().filter(|n| !n.ends_with('/')) {
-        lower
-            .entry(name.to_ascii_lowercase())
-            .or_insert_with(|| name.clone());
-    }
-    let has = |name: &str| files.contains(name) || lower.contains_key(&name.to_ascii_lowercase());
-    let entry_name = |name: &str| -> Option<String> {
-        if files.contains(name) {
-            Some(name.to_owned())
-        } else {
-            lower.get(&name.to_ascii_lowercase()).cloned()
-        }
-    };
-    let mut read = |name: &str| -> Option<Element> {
-        let actual = entry_name(name)?;
-        let entry = archive.by_name(&actual).ok()?;
-        if is_link_entry(&entry) {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        entry.take(MAX_READ).read_to_end(&mut bytes).ok()?;
-        Some(parse_document(&decode_text_file(&bytes)))
-    };
+    let parse = |bytes: Vec<u8>| parse_document(&decode_text_file(&bytes));
     let mut health = EpubHealth::default();
-    if let Some(encryption) = read("META-INF/encryption.xml") {
+    let encryption = book.read_entry_limited("META-INF/encryption.xml", MAX_READ);
+    if let Some(encryption) = unless_damaged(encryption)?.map(parse) {
         health.drm = names_drm(&encryption);
     }
-    let Some(container) = read("META-INF/container.xml") else {
+    let container = book.read_entry_limited("META-INF/container.xml", MAX_READ)?;
+    let Some(container) = container.map(parse) else {
         health
             .broken
             .push(text!("formats-epub-no-container").into());
@@ -90,7 +69,8 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         health.broken.push(text!("formats-epub-no-package").into());
         return Ok(health);
     };
-    let Some(opf) = read(&opf_path) else {
+    let opf = book.read_entry_limited(&opf_path, MAX_READ)?;
+    let Some(opf) = opf.map(parse) else {
         health.broken.push(text!(
             "formats-epub-package-missing",
             path = opf_path.as_str()
@@ -102,7 +82,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
         .into_iter()
         .filter(|e| e.name == "rootfile")
         .filter_map(|e| e.attr("full-path"))
-        .map(|path| resolve_href("", path).to_ascii_lowercase())
+        .filter_map(|path| entry_key(&resolve_href("", path)))
         .collect();
     let base = match opf_path.rfind('/') {
         Some(i) => opf_path[..=i].to_owned(),
@@ -127,8 +107,8 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             continue;
         }
         let full = resolve_href(&base, href);
-        listed.insert(full.to_ascii_lowercase());
-        if !has(&full) {
+        listed.extend(entry_key(&full));
+        if book.entry_index(&full).is_none() {
             missing.push(full);
         }
     }
@@ -140,7 +120,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     let mut unlisted: Vec<&String> = files
         .iter()
         .filter(|name| {
-            let lower = name.to_ascii_lowercase();
+            let lower = entry_key(name).unwrap_or_default();
             let file = lower.rsplit('/').next().unwrap_or(&lower);
             lower != "mimetype"
                 && !lower.starts_with("meta-inf/")
@@ -157,9 +137,9 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
     }
     let mut targets: Vec<String> = Vec::new();
     let mut seen_targets: HashSet<String> = HashSet::new();
-    // The key is the archive entry, so that items that name it in other ASCII cases read it once.
     let mut toc_files: Vec<(String, bool)> = Vec::new();
-    let mut seen_tocs: HashSet<(String, bool)> = HashSet::new();
+    // The key is the archive entry, so that items that name it in other ASCII cases read it once.
+    let mut seen_tocs: HashSet<(usize, bool)> = HashSet::new();
     for item in &items {
         let media = item
             .attr("media-type")
@@ -177,13 +157,15 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
             continue;
         };
         let full = resolve_href(&base, href);
-        let toc = (entry_name(&full).unwrap_or(full), ncx);
-        if seen_tocs.insert(toc.clone()) {
-            toc_files.push(toc);
+        if let Some(entry) = book.entry_index(&full)
+            && seen_tocs.insert((entry, ncx))
+        {
+            toc_files.push((full, ncx));
         }
     }
     for (toc, ncx) in toc_files {
-        let Some(doc) = read(&toc) else {
+        let doc = unless_damaged(book.read_entry_limited(&toc, MAX_READ))?;
+        let Some(doc) = doc.map(parse) else {
             continue;
         };
         let toc_base = match toc.rfind('/') {
@@ -218,7 +200,7 @@ pub fn check(path: &Path) -> Result<EpubHealth, FormatError> {
                 continue;
             }
             let target = resolve_href(&toc_base, link);
-            if !has(&target) && seen_targets.insert(target.clone()) {
+            if book.entry_index(&target).is_none() && seen_targets.insert(target.clone()) {
                 targets.push(target);
             }
         }
@@ -260,3 +242,7 @@ impl Problems {
 #[cfg(test)]
 #[path = "epub_check_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "epub_check_read_faults_tests.rs"]
+mod read_faults_tests;

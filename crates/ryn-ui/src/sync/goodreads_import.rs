@@ -65,18 +65,19 @@ impl LibraryWindow {
         let Some(request) = self.state.sync.goodreads_import_request() else {
             return;
         };
+        let seq = request.seq;
         cx.notify();
         self.call(
             None,
             cx,
             move |backend| ryn_view::sync::actions::import_goodreads(backend, &request),
-            |view, outcome, cx| match outcome {
+            move |view, outcome, cx| match outcome {
                 Ok(report) => {
-                    if view.state.apply_goodreads_import(report).refresh {
+                    if view.state.apply_goodreads_import(seq, report).refresh {
                         view.refresh(cx);
                     }
                 }
-                Err(message) => view.state.apply_service_sync_failed(message),
+                Err(message) => view.state.apply_service_sync_failed(seq, message),
             },
         );
     }

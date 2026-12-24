@@ -36,3 +36,35 @@ fn a_cache_file_of_an_empty_atlas_loads() {
     let _ = std::fs::remove_dir_all(dir);
     assert!(loaded.is_some_and(|d| d.atlas.is_empty()));
 }
+
+#[cfg(target_os = "linux")]
+const DAMAGED_FILE: &str = "RYN_RENDER3D_DAMAGED_LIGHT_FILE";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn load_in_a_child() {
+    if let Some(path) = std::env::var_os(DAMAGED_FILE) {
+        assert_eq!(BakedData::load(Path::new(&path)), None);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cache_file_with_a_damaged_count_of_rooms_does_not_load_and_does_not_end_the_app() {
+    let dir = std::env::temp_dir().join(format!("ryn-light-huge-rooms-{}", std::process::id()));
+    let path = cache_path(&dir, 9);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut bytes = cache_file(0, 0);
+    let count = bytes.len() - 4;
+    bytes[count..].fill(0xff);
+    std::fs::write(&path, bytes).unwrap();
+    let output = std::process::Command::new("sh")
+        .args(["-c", "ulimit -v 4194304 && exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe().unwrap())
+        .args(["--exact", "light::huge_atlas_panic_tests::load_in_a_child"])
+        .env(DAMAGED_FILE, &path)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(output.status.success(), "{output:?}");
+}

@@ -2768,7 +2768,30 @@ impl ServerCalls for Client {
             .filter(|_| greeting.status == MacStatus::Paired)
             .and_then(|(mac, asked)| paired_as_asked(Some(mac), asked))
             .filter(|paired| paired.server_id == greeting.server_id);
-        if greeting.status == MacStatus::Waiting
+        let mut failure = match Link::open(&endpoint, &self.identity, key.as_ref()) {
+            Ok(link) => return self.connected(choice, &address, endpoint, link, key),
+            Err(failure) => failure,
+        };
+        if !matches!(failure, Failure::Unreachable(_))
+            && let Some(paired) = allowed
+        {
+            match Link::open(&endpoint, &self.identity, Some(&paired)) {
+                Ok(link) => {
+                    return self.connected_as_asked(choice, &address, endpoint, link, paired);
+                }
+                Err(
+                    refused @ Failure::Refused {
+                        status: MacStatus::Waiting | MacStatus::Denied,
+                        ..
+                    },
+                ) => failure = refused,
+                Err(_) => {}
+            }
+        }
+        if let Failure::Refused {
+            status: MacStatus::Waiting,
+            ..
+        } = &failure
             && let Some((key, asked)) = waiting
             && let Some(_chosen) = self.still_chosen(choice)
         {
@@ -2778,16 +2801,6 @@ impl ServerCalls for Client {
                 key: Some(key),
                 asked,
             });
-        }
-        let failure = match Link::open(&endpoint, &self.identity, key.as_ref()) {
-            Ok(link) => return self.connected(choice, &address, endpoint, link, key),
-            Err(failure) => failure,
-        };
-        if !matches!(failure, Failure::Unreachable(_))
-            && let Some(paired) = allowed
-            && let Ok(link) = Link::open(&endpoint, &self.identity, Some(&paired))
-        {
-            return self.connected_as_asked(choice, &address, endpoint, link, paired);
         }
         Ok(self.failed(choice, &address, endpoint, failure))
     }
@@ -2960,7 +2973,16 @@ impl ServerCalls for Client {
                                 link,
                                 None,
                             ),
-                            (Err(Failure::Unreachable(_)), _) => Ok(state),
+                            (
+                                Err(
+                                    Failure::Unreachable(_)
+                                    | Failure::Refused {
+                                        status: MacStatus::Waiting,
+                                        ..
+                                    },
+                                ),
+                                _,
+                            ) => Ok(state),
                             (Err(failure), _) => Ok(self.failed(
                                 choice,
                                 &pending.address,
@@ -3261,6 +3283,7 @@ impl AppCalls for Client {
                 name: remote.server_name.clone(),
                 version: welcome.server_version,
                 platform: welcome.server_platform,
+                headless: welcome.headless,
             })
         });
         Ok(self.local.update_notices_with(server.as_ref()))

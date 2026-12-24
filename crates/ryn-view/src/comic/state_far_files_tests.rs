@@ -71,3 +71,37 @@ fn a_new_spread_forgets_the_files_of_far_pages_but_not_of_bookmarks() {
         .collect();
     assert_eq!(kept, near);
 }
+
+fn load(state: &mut ComicState, spread: Spread) -> Vec<usize> {
+    let asked: Vec<usize> = state
+        .pages_around(spread)
+        .filter(|&index| state.begin_load_page(index).is_some())
+        .collect();
+    for &index in &asked {
+        state.apply_page(index, Ok(PathBuf::from(format!("/{index}.png"))));
+    }
+    asked
+}
+
+#[test]
+fn each_new_spread_asks_again_for_each_of_its_pages() {
+    let mut state = state(100);
+    let spread = |page| Spread {
+        first: page,
+        last: page,
+    };
+    assert_eq!(load(&mut state, spread(20)), [18, 19, 20, 21, 22]);
+    assert_eq!(load(&mut state, spread(20)), [], "the same spread");
+    assert_eq!(load(&mut state, spread(19)), [17, 18, 19, 20, 21]);
+}
+
+#[test]
+fn a_page_that_the_backend_cannot_give_again_keeps_its_file() {
+    let mut state = state(10);
+    let spread = Spread { first: 4, last: 4 };
+    load(&mut state, spread);
+    state.pages_around(Spread { first: 5, last: 5 });
+    assert!(state.begin_load_page(5).is_some());
+    state.apply_page(5, Err(ryn_api::ApiError::other("the server is away")));
+    assert_eq!(state.files.get(&5), Some(&Ok(PathBuf::from("/5.png"))));
+}

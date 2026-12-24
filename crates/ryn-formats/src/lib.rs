@@ -164,57 +164,67 @@ pub fn open_no_wait(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 pub fn detect_format(path: &Path) -> Option<Format> {
-    let head = read_head(path, 1024).ok();
-    if let (Some(head), Ok(file)) = (head.as_deref(), std::fs::metadata(path))
-        && pdf::has_false_palm_type(head, file.len())
-    {
-        return Some(Format::Pdf);
+    detect_format_checked(path).unwrap_or_else(|_| format_from_extension(path))
+}
+
+pub fn detect_format_checked(path: &Path) -> std::io::Result<Option<Format>> {
+    // Windows refuses to open a folder.
+    if path.is_dir() {
+        return Ok(None);
     }
-    if let Some(format) = head.as_deref().and_then(format_from_magic) {
-        if format == Format::Epub && zip_format(path) == Some(Format::Cbz) {
-            return Some(Format::Cbz);
+    let file = open_no_wait(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    let head = head_of(&file, 1024)?;
+    if pdf::has_false_palm_type(&head, metadata.len()) {
+        return Ok(Some(Format::Pdf));
+    }
+    if let Some(format) = format_from_magic(&head) {
+        if format == Format::Epub && zip_format(&file)? == Some(Format::Cbz) {
+            return Ok(Some(Format::Cbz));
         }
-        return Some(format);
+        return Ok(Some(format));
     }
-    if head
-        .as_deref()
-        .is_some_and(|h| h.starts_with(b"PK\x03\x04"))
+    if head.starts_with(b"PK\x03\x04")
         && let Some(format) =
-            zip_format(path).or_else(|| has_extension(path, "cbz").then_some(Format::Cbz))
+            zip_format(&file)?.or_else(|| has_extension(path, "cbz").then_some(Format::Cbz))
     {
-        return Some(format);
+        return Ok(Some(format));
     }
-    let format = path
-        .extension()
+    let palm_without_book = head.len() >= palm::HEADER_LENGTH && !palm::is_book(&head);
+    Ok(format_from_extension(path).filter(|format| *format != Format::Mobi || !palm_without_book))
+}
+
+fn format_from_extension(path: &Path) -> Option<Format> {
+    path.extension()
         .and_then(|e| e.to_str())
-        .and_then(Format::from_extension)?;
-    if format == Format::Mobi
-        && head
-            .as_deref()
-            .is_some_and(|h| h.len() >= palm::HEADER_LENGTH && !palm::is_book(h))
-    {
-        return None;
-    }
-    Some(format)
+        .and_then(Format::from_extension)
 }
 
 pub fn has_book_signature(path: &Path) -> std::io::Result<bool> {
-    let head = read_head(path, 1024)?;
+    let head = head_of(&open_no_wait(path)?, 1024)?;
     Ok(head.starts_with(b"PK\x03\x04") || format_from_magic(&head).is_some())
 }
 
-fn zip_format(path: &Path) -> Option<Format> {
-    let file = std::fs::File::open(path).ok()?;
-    let archive = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
-    let names: Vec<String> = archive.file_names().map(str::to_ascii_lowercase).collect();
+fn zip_format(file: &std::fs::File) -> std::io::Result<Option<Format>> {
+    let archive = match zip::ZipArchive::new(std::io::BufReader::new(file)) {
+        Ok(archive) => archive,
+        Err(zip::result::ZipError::Io(error)) if error.raw_os_error().is_some() => {
+            return Err(error);
+        }
+        Err(_) => return Ok(None),
+    };
+    let names: Vec<String> = archive.file_names().filter_map(epub::entry_key).collect();
     let has_page = archive
         .file_names()
         .any(|n| !n.ends_with('/') && comic::is_page_name(n));
     // Not UI text: the name of the metadata file of a comic archive.
     let has_comic_info = names
         .iter()
-        .any(|n| n.rsplit(['/', '\\']).next() == Some("comicinfo.xml"));
-    if names.iter().any(|n| n == "meta-inf/container.xml") {
+        .any(|n| n.rsplit('/').next() == Some("comicinfo.xml"));
+    Ok(if names.iter().any(|n| n == "meta-inf/container.xml") {
         Some(Format::Epub)
     } else if names.iter().any(|n| n.ends_with(".opf")) && !(has_comic_info && has_page) {
         Some(Format::Oeb)
@@ -222,7 +232,7 @@ fn zip_format(path: &Path) -> Option<Format> {
         Some(Format::Cbz)
     } else {
         None
-    }
+    })
 }
 
 fn has_extension(path: &Path, extension: &str) -> bool {
@@ -335,11 +345,9 @@ pub fn word_count(path: &Path, format: Format) -> Result<u64, FormatError> {
     Ok(count_words(&extract_text(path, format)?))
 }
 
-fn read_head(path: &Path, len: usize) -> std::io::Result<Vec<u8>> {
+fn head_of(file: &std::fs::File, len: usize) -> std::io::Result<Vec<u8>> {
     let mut head = Vec::with_capacity(len);
-    std::fs::File::open(path)?
-        .take(len as u64)
-        .read_to_end(&mut head)?;
+    file.take(len as u64).read_to_end(&mut head)?;
     Ok(head)
 }
 

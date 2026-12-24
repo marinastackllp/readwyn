@@ -46,3 +46,34 @@ fn the_loose_fold_leaves_out_the_joiners_inside_a_word() {
     assert_eq!(fold("ශ්\u{200D}රී"), fold("ශ්රී"));
     assert_eq!(fold("می\u{200C}خواهم"), fold("میخواهم"));
 }
+
+#[test]
+fn a_cyrillic_letter_folds_the_same_with_its_mark_apart() {
+    for (apart, whole) in [
+        ("Толстои\u{306}", "Толстой"),
+        ("Короле\u{308}в", "Королёв"),
+        ("Семе\u{308}н", "Семён"),
+        ("Украі\u{308}на", "Україна"),
+        ("Бы\u{301}ков", "Быков"),
+    ] {
+        assert_eq!(fold(apart), fold(whole), "{whole}");
+        assert!(has_words(&fold(apart), &words(whole)), "{whole}");
+    }
+    assert!(!has_words(&fold("Толстои\u{306}"), &words("толстои")));
+}
+
+#[test]
+fn a_capital_or_an_accent_does_not_keep_a_letter_from_being_written_out() {
+    assert_eq!(fold("GROẞE"), "grosse");
+    assert_eq!(fold("Ǣlfric"), "aelfric");
+    assert_eq!(fold("ǽ Ǿ"), "ae o");
+    assert!(has_words(&fold("DIE GROẞE REISE"), &words("große")));
+}
+
+#[test]
+fn the_fold_of_a_folded_character_is_the_same() {
+    for c in '\0'..=char::MAX {
+        let folded = fold(&c.to_string());
+        assert_eq!(fold(&folded), folded, "U+{:04X}", c as u32);
+    }
+}

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
+use ryn_api::conversion::ConversionFailure;
 use ryn_api::language_code::code_of_name;
 use ryn_api::{
     ApiError, ApiResult, Backend, BookId, BookMatch, BookSearch, ComicBook, ErrorKind, FileContent,
@@ -152,8 +153,28 @@ pub fn name_of(path: &Path) -> String {
     }
 }
 
+/// In bytes: a longer name does not fit ext4 or APFS, so the copy gets a cut name. Windows counts
+/// UTF-16 units, as its file systems do for the name of the user.
+const MAX_COPY_NAME: usize = if cfg!(windows) { usize::MAX } else { 255 };
+/// In bytes, with the dot. A longer one is cut as a part of the name.
+const MAX_COPY_EXTENSION: usize = 32;
+
+fn copy_name(name: &str) -> String {
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if name.len() - dot <= MAX_COPY_EXTENSION => name.split_at(dot),
+        _ => (name, ""),
+    };
+    let end = stem.floor_char_boundary(MAX_COPY_NAME - extension.len());
+    format!("{}{extension}", &stem[..end])
+}
+
 fn unreadable(name: &str) -> ApiError {
     ApiError::invalid(text!("core-open-unreadable", name = name))
+}
+
+fn not_opened(path: &Path, error: &ryn_formats::FormatError, name: &str) -> ApiError {
+    crate::reader::format_fault(path, error)
+        .map_or_else(|| unreadable(name), ryn_api::fault::Fault::error)
 }
 
 /// The path is untrusted. A symbolic link is the choice of the user and is followed; the check runs
@@ -282,7 +303,15 @@ fn epub_to_read(
             Ok(epub)
         }
         _ if format == Format::Epub => Ok(copy.to_owned()),
-        Ok(Outcome::Failed(_) | Outcome::Damaged(_)) => Err(unreadable(name)),
+        Ok(Outcome::Failed(reason) | Outcome::Damaged(reason)) => {
+            let protected = reason == ConversionFailure::Drm
+                || contained(|| ryn_formats::is_protected(copy, format).ok()) == Some(true);
+            Err(if protected {
+                ApiError::invalid(text!("core-open-protected", name = name))
+            } else {
+                unreadable(name)
+            })
+        }
         Err(fault) => Err(fault),
     }
 }
@@ -293,16 +322,12 @@ fn open_book(
     folder: &Path,
     name: &str,
 ) -> ApiResult<(ReaderDoc, ReaderBook, PathBuf)> {
-    let outcome = contained(|| Some(ryn_host::convert::convert(copy))).unwrap_or(Ok(
-        Outcome::Failed(ryn_api::conversion::ConversionFailure::ConverterFailed),
-    ));
+    let outcome = contained(|| Some(ryn_host::convert::convert_stored(copy)))
+        .unwrap_or(Ok(Outcome::Failed(ConversionFailure::ConverterFailed)));
     let epub = epub_to_read(outcome, copy, format, folder, name)?;
     let doc = match contained(|| Some(ReaderDoc::open(&epub, &folder.join("images")))) {
         Some(Ok(doc)) => doc,
-        Some(Err(error)) => {
-            return Err(crate::reader::format_fault(&epub, &error)
-                .map_or_else(|| unreadable(name), ryn_api::fault::Fault::error));
-        }
+        Some(Err(error)) => return Err(not_opened(&epub, &error, name)),
         None => return Err(unreadable(name)),
     };
     if doc.chapters().is_empty() {
@@ -335,14 +360,21 @@ fn open_comic(
     folder: &Path,
     name: &str,
 ) -> ApiResult<(ComicTable, ZipPages, ComicBook)> {
-    let scan = contained(|| ryn_formats::comic::scan(copy, format).ok())
-        .ok_or_else(|| unreadable(name))?;
+    let scan = contained(|| Some(ryn_formats::comic::scan(copy, format)))
+        .ok_or_else(|| unreadable(name))?
+        .map_err(|error| not_opened(copy, &error, name))?;
     if scan.pages.is_empty() {
         return Err(unreadable(name));
     }
     let metadata = ryn_formats::comic::metadata(&scan);
-    let cbz = crate::comics::cbz_in(folder, hash, copy, format).map_err(|_| unreadable(name))?;
-    let archive = ZipPages::open(&cbz).map_err(|_| unreadable(name))?;
+    let cbz = crate::comics::cbz_in(folder, hash, copy, format).map_err(|error| {
+        if ryn_api::fault::is_file_fault(&error.message) {
+            error
+        } else {
+            unreadable(name)
+        }
+    })?;
+    let archive = ZipPages::open(&cbz).map_err(|error| not_opened(&cbz, &error, name))?;
     let table = ComicTable::of(&scan);
     let book = ComicBook {
         book: BookId(0),
@@ -407,7 +439,7 @@ impl dyn ReadingHost + '_ {
         current: Option<&LibraryId>,
     ) -> ApiResult<FileOpening> {
         let name = name_of(path);
-        let copy = folder.join(COPY_FOLDER).join(&name);
+        let copy = folder.join(COPY_FOLDER).join(copy_name(&name));
         let (hash, length) =
             copy_whole(source.take(MAX_OPENED_FILE + 1), &copy).map_err(|error| {
                 match error.fault() {
@@ -421,9 +453,11 @@ impl dyn ReadingHost + '_ {
         if length > MAX_OPENED_FILE {
             return Err(too_large(&name));
         }
-        let format = ryn_formats::detect_format(&copy).ok_or_else(|| {
-            ApiError::invalid(text!("core-open-not-a-book", name = name.as_str()))
-        })?;
+        let format = ryn_formats::detect_format_checked(&copy)
+            .map_err(|e| io_error(&copy, e))?
+            .ok_or_else(|| {
+                ApiError::invalid(text!("core-open-not-a-book", name = name.as_str()))
+            })?;
         let blob = BlobRef {
             hash: hash.clone(),
             extension: format.extension().to_owned(),

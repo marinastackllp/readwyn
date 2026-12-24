@@ -88,11 +88,12 @@ impl StoreLock {
 /// If the mark of the import does not go, the reads work, and only an append fails
 /// ([`StoreLock::new`]).
 pub fn lock_store(store: &StoreLock) -> ApiResult<std::sync::MutexGuard<'_, Store>> {
-    let guard = lock_slot(&store.store)?;
+    let mut guard = lock_slot(&store.store)?;
     if store.closed.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(libraries_closed());
     }
     let _ = remove_left_mark(guard.data_dir());
+    guard.mend_cache().map_err(open_error)?;
     Ok(guard)
 }
 
@@ -171,3 +172,7 @@ pub fn detail_without_notes(store: &Store, book: BookId) -> ApiResult<BookDetail
 #[cfg(test)]
 #[path = "store_upgrade_of_two_libraries_tests.rs"]
 mod upgrade_of_two_libraries_tests;
+
+#[cfg(test)]
+#[path = "store_damaged_cache_tests.rs"]
+mod damaged_cache_tests;

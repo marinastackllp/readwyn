@@ -185,6 +185,7 @@ fn dismissing_an_older_report_keeps_a_newer_one_pending() {
     let folder = paths.crash_reports_folder();
     let older = report_name("app", NOON, 1);
     let newer = report_name("app", NOON + 5, 2);
+    write_report(&folder, &older, "older");
     write_report(&folder, &newer, "newer");
     dismiss(
         &paths,
@@ -193,7 +194,6 @@ fn dismissing_an_older_report_keeps_a_newer_one_pending() {
         },
     )
     .unwrap();
-    write_report(&folder, &older, "older");
     assert_eq!(pending(&paths).unwrap(), None);
     let newest = report_name("app", NOON + 9, 3);
     write_report(&folder, &newest, "newest");

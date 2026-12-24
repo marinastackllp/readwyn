@@ -129,6 +129,7 @@ pub struct Occlusion {
 }
 
 /// The GPU tests against the walls of the same frame, so that nothing appears late.
+#[derive(Default)]
 pub(crate) struct Culling {
     pub(crate) depth: Option<(Texture, u64, u64)>,
     pub(crate) slots: Vec<CullSlot>,

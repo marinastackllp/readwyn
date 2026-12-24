@@ -574,9 +574,9 @@ fn reached_offset(
             let formulas = chapter.map_or_else(Vec::new, |c| spoken_formulas(c, page));
             let formula = formulas.into_iter().find(|f| f.range.start == start);
             formula.map(|f| (f.words, f.range.end)).or_else(|| {
-                let link = page_links(page)
-                    .into_iter()
-                    .find(|l| l.range.start == start && l.target.footnote.is_some())?;
+                let link = page_links(page).into_iter().find(|l| {
+                    l.picture.is_none() && l.range.start == start && l.target.footnote.is_some()
+                })?;
                 Some((note_title(&link), link.range.end))
             })
         });
@@ -591,9 +591,17 @@ fn note_title(link: &PageLink) -> String {
     ryn_view::reader::place::footnote_title(Some(link.text.trim()))
 }
 
+fn picture_name(alt: Option<&str>) -> SharedString {
+    match alt.filter(|alt| !alt.trim().is_empty()) {
+        Some(alt) => SharedString::from(alt.to_owned()),
+        None => SharedString::from(text!("reader-image-no-description")),
+    }
+}
+
 fn link_a11y(link: &PageLink) -> gpui::A11y {
     let name = match link.target.footnote {
         Some(_) => note_title(link),
+        None if link.picture.is_some() => picture_name(Some(&link.text)).to_string(),
         None => link.text.trim().to_owned(),
     };
     let a11y = gpui::A11y::labeled(gpui::Role::Link, name);
@@ -815,22 +823,36 @@ impl PageGift<'_> {
                 }
                 PagePart::Image { index, label } => {
                     close_link(&mut open_link, window);
-                    let label = match label {
-                        Some(label) => SharedString::from(label.clone()),
-                        None => SharedString::from(text!("reader-image-no-description")),
-                    };
                     // A screen reader that asks to scroll the image into view ("find next image" of
                     // VoiceOver) turns to its page.
-                    let mut image = gpui::A11y::labeled(gpui::Role::Image, label).plain();
+                    let name = picture_name(label.as_deref());
+                    let mut image = gpui::A11y::labeled(gpui::Role::Image, name).plain();
+                    let link = self
+                        .links
+                        .iter()
+                        .find(|link| link.link.picture == Some(*index));
+                    let mut link_node = link.map(|link| link_a11y(&link.link));
                     if let Some(chapter) = self.chapter {
                         let picture = PicturePlace {
                             page: self.index,
                             number: *index,
                         };
-                        image = image.reach(picture_key(chapter, picture));
+                        let key = picture_key(chapter, picture);
+                        image = image.reach(key);
+                        link_node = link_node.map(|node| node.key(key).reach(key));
                     }
-                    window.a11y_begin(&image, image_bounds(*index).unwrap_or(self.bounds));
+                    let bounds = image_bounds(*index).unwrap_or(self.bounds);
+                    if let Some(node) = &link_node {
+                        match link.and_then(|link| link.focus.as_ref()) {
+                            Some(focus) => window.a11y_begin_focused(node, bounds, focus),
+                            None => window.a11y_begin(node, bounds),
+                        }
+                    }
+                    window.a11y_begin(&image, bounds);
                     window.a11y_end();
+                    if link_node.is_some() {
+                        window.a11y_end();
+                    }
                 }
             }
         }

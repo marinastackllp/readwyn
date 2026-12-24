@@ -13,6 +13,8 @@ pub mod log;
 pub mod store;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_clock;
+#[cfg(any(test, feature = "test-support"))]
+mod test_damage;
 pub mod upgrade;
 
 pub use author_sort::{author_sort_key, is_unknown_author};
@@ -29,6 +31,8 @@ pub use log::{LogRecord, SegmentWriter};
 pub use store::{Clock, Store, SystemClock};
 #[cfg(any(test, feature = "test-support"))]
 pub use test_clock::StepClock;
+#[cfg(any(test, feature = "test-support"))]
+pub use test_damage::damage_table;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -41,7 +45,7 @@ pub enum StoreError {
         message: String,
     },
     #[error("cache: {0}")]
-    Cache(#[from] rusqlite::Error),
+    Cache(#[source] rusqlite::Error),
     #[error("{0}")]
     Invalid(String),
 }

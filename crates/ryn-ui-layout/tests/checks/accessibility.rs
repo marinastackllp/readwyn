@@ -3017,6 +3017,37 @@ fn a_caret_in_the_words_of_a_note_reference_stays_at_the_reference() {
 }
 
 #[test]
+fn a_caret_in_the_text_after_a_picture_of_a_note_stays_at_its_character() {
+    let mut chapter = chapter(PROSE, 3, vec![]);
+    let after = PROSE.chars().count() as u32 + 1;
+    let note = RenderBlock::Image(ImageBlock {
+        path: "mark.png".into(),
+        width: Some(60),
+        height: Some(40),
+        alt: Some("1".into()),
+        offset: after,
+        link: Some(
+            LinkTarget {
+                footnote: Some("The tides of the coast.".into()),
+                ..LinkTarget::default()
+            }
+            .into(),
+        ),
+        ..ImageBlock::default()
+    });
+    chapter.blocks.insert(1, note);
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sample(&mut cx, chapter, 0);
+    let run = document_runs(vcx)
+        .into_iter()
+        .filter(|r| r.text.starts_with(&PROSE[..12]))
+        .nth(1)
+        .unwrap_or_else(|| panic!("the first line after the picture"));
+    put_caret(vcx, run.id, 5);
+    assert_eq!(caret(&view, vcx), Some((0, after + 5)));
+}
+
+#[test]
 fn the_document_of_the_view_scroll_holds_the_lines_above_the_view() {
     let mut chapter = chapter(PROSE, 40, vec![]);
     let length = PROSE.chars().count() as u32 + 3;

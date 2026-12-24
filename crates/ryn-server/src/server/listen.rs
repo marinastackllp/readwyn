@@ -1,4 +1,41 @@
+use ryn_protocol::local::Listener;
+
 use super::*;
+
+const STOP_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// `None`: the listener stops. The wake connection of the stop can fail, for example if the address
+/// of the listener left the computer: the flag counts also without it.
+pub(super) fn next_connection<L: Listener>(listener: &L, stop: &AtomicBool) -> Option<L::Stream> {
+    loop {
+        let waited = listener.wait(STOP_CHECK);
+        if stop.load(Ordering::SeqCst) {
+            return None;
+        }
+        match waited.and_then(|()| listener.next()) {
+            Ok(stream) => return Some(stream),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                ) => {}
+            // For example, no file descriptor is free: do not spin.
+            Err(_) => thread::sleep(std::time::Duration::from_millis(50)),
+        }
+    }
+}
+
+pub(super) fn bind_tcp(address: &str) -> std::io::Result<TcpListener> {
+    let listener = TcpListener::bind(address)?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
+}
+
+fn bind_unix(path: &Path) -> std::io::Result<UnixListener> {
+    let listener = UnixListener::bind(path)?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
+}
 
 impl Server {
     pub fn start(self: &Arc<Self>) -> ApiResult<()> {
@@ -51,7 +88,7 @@ impl Server {
             return Ok(());
         }
         let removed = fs::remove_file(&path);
-        let listener = UnixListener::bind(&path).map_err(|e| match removed {
+        let listener = bind_unix(&path).map_err(|e| match removed {
             // If an old socket does not go (no access, a read-only folder), the bind fails with
             // "address in use": the error of the removal tells the cause.
             Err(r)
@@ -75,11 +112,7 @@ impl Server {
         let thread = thread::Builder::new()
             .name("ryn-server-unix".into())
             .spawn(move || {
-                for stream in listener.incoming() {
-                    if flag.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    let Ok(stream) = stream else { continue };
+                while let Some(stream) = next_connection(&listener, &flag) {
                     let same_user = ryn_protocol::local::peer_is_this_user(&stream);
                     let server = server.clone();
                     // Count from the accept on, not in the thread: the idle stop of the command
@@ -121,7 +154,7 @@ impl Server {
             return;
         }
         let address = format!("{}:{}", config.listen.ip(), config.port);
-        let listener = match TcpListener::bind(&address) {
+        let listener = match bind_tcp(&address) {
             Ok(listener) => listener,
             Err(error) => {
                 log::warn!("the server cannot listen on {address}: {error}");
@@ -149,15 +182,7 @@ impl Server {
         let thread = thread::Builder::new()
             .name("ryn-server-tcp".into())
             .spawn(move || {
-                for stream in listener.incoming() {
-                    if flag.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    let Ok(stream) = stream else {
-                        // For example, no file descriptor is free: do not spin.
-                        thread::sleep(std::time::Duration::from_millis(50));
-                        continue;
-                    };
+                while let Some(stream) = next_connection(&listener, &flag) {
                     let Ok(peer) = stream.peer_addr() else {
                         continue;
                     };

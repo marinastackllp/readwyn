@@ -449,11 +449,16 @@ pub struct PlacedImage {
     pub rect: Rect,
     pub offset: u32,
     pub alt: Option<String>,
+    pub link: Option<Arc<LinkTarget>>,
 }
 
 impl PlacedImage {
     pub fn is_decoration(&self) -> bool {
-        self.alt.as_deref().is_some_and(|alt| alt.trim().is_empty())
+        self.link.is_none() && self.alt.as_deref().is_some_and(|alt| alt.trim().is_empty())
+    }
+
+    pub fn link_text(&self) -> String {
+        self.alt.as_deref().unwrap_or_default().trim().to_owned()
     }
 }
 
@@ -694,15 +699,19 @@ pub fn ruby_readings(
 }
 
 pub fn note_places(chapter: &RenderChapter) -> Vec<u32> {
+    fn target(link: Option<&LinkTarget>, index: u32, out: &mut Vec<u32>) {
+        if let Some(link) = link
+            && link.footnote.is_some()
+            && link.web.is_none()
+            && link.chapter == index
+        {
+            out.push(link.offset);
+        }
+    }
     fn targets(block: &TextBlock, index: u32, out: &mut Vec<u32>) {
         for inline in &block.inlines {
-            if let Inline::Text(run) = inline
-                && let Some(link) = &run.link
-                && link.footnote.is_some()
-                && link.web.is_none()
-                && link.chapter == index
-            {
-                out.push(link.offset);
+            if let Inline::Text(run) = inline {
+                target(run.link.as_deref(), index, out);
             }
         }
     }
@@ -715,7 +724,10 @@ pub fn note_places(chapter: &RenderChapter) -> Vec<u32> {
                     targets(cell, chapter.index, &mut places);
                 }
             }
-            RenderBlock::Image(_) | RenderBlock::Rule { .. } => {}
+            RenderBlock::Image(image) => {
+                target(image.link.as_deref(), chapter.index, &mut places);
+            }
+            RenderBlock::Rule { .. } => {}
         }
     }
     places.sort_unstable();
@@ -2321,6 +2333,7 @@ fn place_block_with(
                 },
                 offset,
                 alt: image.alt.clone(),
+                link: image.link.clone(),
             });
             pager.y += height;
             pager.after = em * 0.6;
@@ -3373,6 +3386,13 @@ pub fn link_at(page: &Page, x: f32, y: f32) -> Option<&LinkTarget> {
         .flat_map(|l| &l.fragments)
         .find(|f| x >= f.x && x < f.x + f.width)
         .and_then(|f| f.link.as_deref())
+        .or_else(|| linked_image_at(page, x, y)?.link.as_deref())
+}
+
+fn linked_image_at(page: &Page, x: f32, y: f32) -> Option<&PlacedImage> {
+    page.images
+        .iter()
+        .find(|image| image.link.is_some() && image.rect.contains(x, y))
 }
 
 pub fn link_reference_at(page: &Page, x: f32, y: f32) -> Option<(String, Rect)> {
@@ -3394,6 +3414,7 @@ pub fn link_reference_at(page: &Page, x: f32, y: f32) -> Option<(String, Rect)> 
                 },
             ))
         })
+        .or_else(|| linked_image_at(page, x, y).map(|image| (image.link_text(), image.rect)))
 }
 
 #[cfg(test)]

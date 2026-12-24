@@ -575,3 +575,11 @@ fn the_default_text_size_of_the_reader_grows_with_each_size_up_to_the_largest() 
         None
     );
 }
+
+#[test]
+fn a_letter_with_its_mark_apart_is_marked_whole() {
+    assert_eq!(search_marks("Лев Толстои\u{306}", "Толстой"), [7..23]);
+    assert_eq!(search_marks("Толстои\u{306} Лев", "толстой"), [0..16]);
+    assert_eq!(search_marks("Толстой", "толстои\u{306}"), [0..14]);
+    assert_eq!(search_marks("Ночнои\u{306} дозор", "дозор"), [15..25]);
+}

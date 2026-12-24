@@ -604,7 +604,14 @@ impl Link {
         } else {
             return Err(Failure::not_admitted(greeting));
         };
-        admit(read, write, greeting, &opening, &address)
+        let greeted = greeting.clone();
+        admit(read, write, greeting, &opening, &address).map_err(|failure| match failure {
+            Failure::Refused {
+                status: status @ (MacStatus::Waiting | MacStatus::Denied),
+                ..
+            } => Failure::not_admitted(Greeting { status, ..greeted }),
+            other => other,
+        })
     }
 
     pub fn pair_with_code(

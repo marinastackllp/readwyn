@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -92,6 +93,33 @@ impl SecretStore for HiddenSecrets {
     fn set_if_none(&self, key: &str, value: &str) -> Result<String, String> {
         *self.locked.lock().unwrap() = false;
         self.values.set_if_none(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.values.delete(key)
+    }
+}
+
+#[derive(Default)]
+struct FailingSecrets {
+    get_fails: AtomicBool,
+    set_fails: AtomicBool,
+    values: MemorySecrets,
+}
+
+impl SecretStore for FailingSecrets {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        if self.get_fails.load(Ordering::SeqCst) {
+            return Err(ryn_text::text!("core-secret-store-failed").to_owned());
+        }
+        self.values.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        if self.set_fails.load(Ordering::SeqCst) {
+            return Err(ryn_text::text!("core-secret-store-failed").to_owned());
+        }
+        self.values.set(key, value)
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {
@@ -256,4 +284,48 @@ fn a_stored_key_that_a_locked_collection_hides_stays_and_is_used() {
     let channel = ryn_server::client_side::open(stream).expect("a device connects");
     assert_eq!(channel.proof.public_key, key.public());
     server.release();
+}
+
+#[test]
+fn no_device_pairs_while_the_key_of_the_server_is_not_stored() {
+    for (get_fails, set_fails) in [(true, false), (false, true)] {
+        let secrets = Arc::new(FailingSecrets {
+            get_fails: AtomicBool::new(get_fails),
+            set_fails: AtomicBool::new(set_fails),
+            values: MemorySecrets::default(),
+        });
+        let (_dir, started) = start(secrets.clone());
+        let server = started.recv_timeout(Duration::from_secs(10)).unwrap();
+        server.wait_for_key();
+        server.save_enabled(true).unwrap();
+        server.restart_tcp();
+        let connect = || {
+            let address = server
+                .tcp_address()
+                .expect("the server listens on this computer");
+            let stream = std::net::TcpStream::connect(address).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            ryn_server::client_side::open(stream)
+        };
+
+        let error = server
+            .new_pairing_code(ryn_api::Level::Reading)
+            .expect_err("a device could pair with a key of this run");
+        let status = server.status();
+        assert_eq!(status.listen_error, Some(error.message));
+        assert_eq!(status.damaged, None);
+        assert!(connect().is_err(), "a device saw a key of this run");
+
+        secrets.get_fails.store(false, Ordering::SeqCst);
+        secrets.set_fails.store(false, Ordering::SeqCst);
+        server.new_pairing_code(ryn_api::Level::Reading).unwrap();
+        assert_eq!(server.status().listen_error, None);
+        let stored = secrets.values.get(SERVER_KEY_SECRET).unwrap().unwrap();
+        let stored = HybridKey::from_secret(&stored).unwrap();
+        let channel = connect().expect("a device connects");
+        assert_eq!(channel.proof.public_key, stored.public());
+        server.release();
+    }
 }

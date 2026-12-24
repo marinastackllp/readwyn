@@ -16,12 +16,14 @@ pub const PANEL_WIDTH: f32 = 320.0;
 const THUMB_WIDTH: f32 = 44.0;
 const THUMB_HEIGHT: f32 = 66.0;
 const ROW_HEIGHT: f32 = THUMB_HEIGHT + 22.0;
-const KEEP_THUMBS: usize = 16;
+/// The backend can remove the page file of a row that left the list, so each thumbnail stays until
+/// the list closes. A full cache has about 11 MB at a scale of 2.
+const KEEP_THUMBS: usize = 256;
 
 pub(super) struct BookmarkList {
     hover: Option<String>,
     scroll: UniformListScrollHandle,
-    thumbs: Entity<RecentImages>,
+    pub(super) thumbs: Entity<RecentImages>,
 }
 
 impl BookmarkList {
@@ -95,7 +97,7 @@ impl ComicView {
         if self.state.marks.open {
             self.close_bookmarks(cx);
         } else {
-            self.state.marks.open = true;
+            self.state.open_bookmarks();
             cx.notify();
         }
     }
@@ -238,7 +240,7 @@ impl ComicView {
         .pb(px(4.))
     }
 
-    fn thumbnail(&self, page: Option<usize>) -> Div {
+    fn thumbnail(&self, page: Option<usize>, cx: &App) -> Div {
         let t = self.theme;
         let broken = move || {
             div()
@@ -249,25 +251,23 @@ impl ComicView {
                 .child(icon(Icon::BrokenImage, 18., color(t.colors.icon)))
                 .into_any_element()
         };
-        let body = page.and_then(|page| match self.state.files.get(&page) {
-            Some(Ok(path)) if !self.state.comic.pages[page].is_corrupt() => Some(
-                // A page has about 30 times the width of its thumbnail: GPUI alone would break its
-                // lines into noise, and the cache would keep the whole page.
-                img(picture::source(
-                    PictureFile::Path(path.clone()),
-                    Some(self.bookmarks.thumbs.clone()),
-                    |scale| Fit::Contain {
-                        width: picture::pixels(THUMB_WIDTH - 2., scale),
-                        height: picture::pixels(THUMB_HEIGHT - 2., scale),
-                    },
-                ))
-                .size_full()
-                .object_fit(ObjectFit::Contain)
-                .with_fallback(broken)
-                .into_any_element(),
-            ),
-            Some(_) => Some(broken()),
-            None => None,
+        let page = page.and_then(|page| self.page_to_draw(page, &self.bookmarks.thumbs, cx));
+        let body = page.map(|page| match page {
+            // A page has about 30 times the width of its thumbnail: GPUI alone would break its
+            // lines into noise, and the cache would keep the whole page.
+            Ok(path) => img(picture::source(
+                PictureFile::Path(path),
+                Some(self.bookmarks.thumbs.clone()),
+                |scale| Fit::Contain {
+                    width: picture::pixels(THUMB_WIDTH - 2., scale),
+                    height: picture::pixels(THUMB_HEIGHT - 2., scale),
+                },
+            ))
+            .size_full()
+            .object_fit(ObjectFit::Contain)
+            .with_fallback(broken)
+            .into_any_element(),
+            Err(()) => broken(),
         });
         div()
             .flex_none()
@@ -357,7 +357,7 @@ impl ComicView {
             .when(here, |d| d.bg(color(t.colors.accent_wash)))
             .when(!here && hovered, |d| d.bg(color(hover)))
             .when(!here, |d| d.hover(move |s| s.bg(color(hover))))
-            .child(self.thumbnail(page))
+            .child(self.thumbnail(page, cx))
             .child(
                 div()
                     .flex_1()

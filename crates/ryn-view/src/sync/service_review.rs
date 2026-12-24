@@ -102,6 +102,7 @@ pub struct ServiceSyncRequest {
     pub library: LibraryId,
     pub service: String,
     pub changes: Vec<ServiceChange>,
+    pub seq: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +123,7 @@ pub struct GoodreadsImportRequest {
     pub library: LibraryId,
     pub export: Arc<str>,
     pub changes: Vec<ServiceChange>,
+    pub seq: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -565,6 +567,14 @@ impl ServiceReview {
         if let Some(import) = &self.import {
             let library = import.library_name.as_str();
             return match (import.same, import.not_imported.is_empty()) {
+                (0, _)
+                    if import
+                        .not_imported
+                        .iter()
+                        .any(|left| left.reason != ImportLeftReason::NotInLibrary) =>
+                {
+                    ryn_text::text!("import-goodreads-nothing-reasons", library = library)
+                }
                 (0, _) => ryn_text::text!("import-goodreads-nothing-none", library = library),
                 (same, true) => ryn_text::text!(
                     "import-goodreads-nothing-all-same",

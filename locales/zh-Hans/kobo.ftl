@@ -21,6 +21,7 @@ kobo-layout-too-old = 这台 Kobo 的固件早于 3.19（数据库版本 { $vers
 kobo-layout-too-new = { -brand-name } 无法识别这台 Kobo 的数据库（数据库版本 { $version }），因此不会向其写入任何内容。请更新 { -brand-name }。
 kobo-layout-table = { -brand-name } 无法识别这台 Kobo 数据库中的表 { $table }（数据库版本 { $version }），因此不会向其写入任何内容。请更新 { -brand-name }。
 kobo-lacks-time = 这台 Kobo 不保存阅读时长：它的数据库来自固件 3.19，该版本没有这一列。
+kobo-lacks-time-old-firmware = 早于 4.0 的 Kobo 固件不保存阅读时长。
 kobo-lacks-colours = 此 Kobo 固件不保存高亮颜色。高亮以黄色导入，在 { -brand-name } 中设置的颜色会保留。
 kobo-lacks-words = 早于 4.3 的 Kobo 固件没有我的生词功能。
 kobo-lacks-collections = 这台 Kobo 的数据库没有收藏夹。

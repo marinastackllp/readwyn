@@ -1,4 +1,4 @@
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
@@ -17,6 +17,44 @@ pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
 pub const KEEPALIVE_PROBES: u32 = 3;
 /// On Linux, `TCP_USER_TIMEOUT` also replaces `KEEPALIVE_PROBES`.
 pub const UNACKED_DROP: Duration = Duration::from_secs(15);
+
+/// The listener must be non-blocking: a connection can go between `wait` and `next`.
+pub trait Listener {
+    type Stream;
+
+    fn wait(&self, limit: Duration) -> std::io::Result<()>;
+
+    fn next(&self) -> std::io::Result<Self::Stream>;
+}
+
+macro_rules! listener {
+    ($listener:ty, $stream:ty) => {
+        impl Listener for $listener {
+            type Stream = $stream;
+
+            fn wait(&self, limit: Duration) -> std::io::Result<()> {
+                #[cfg(unix)]
+                {
+                    unix::wait_readable(self, limit)
+                }
+                #[cfg(windows)]
+                {
+                    win::wait_readable(self, limit)
+                }
+            }
+
+            fn next(&self) -> std::io::Result<$stream> {
+                let (stream, _) = self.accept()?;
+                // On macOS and Windows, the connection takes the mode of its listener.
+                stream.set_nonblocking(false)?;
+                Ok(stream)
+            }
+        }
+    };
+}
+
+listener!(TcpListener, TcpStream);
+listener!(UnixListener, UnixStream);
 
 pub fn local_handle(stream: UnixStream) -> SocketHandle {
     #[cfg(unix)]
@@ -96,6 +134,27 @@ pub fn prepare_private_folder(folder: &Path) -> Result<(), String> {
     win::prepare_private_folder(folder)
 }
 
+/// S-1-5-32-544. Windows gives it as the owner of the files of an elevated program. The token of the
+/// same user without elevation still lists it, for denials only.
+#[cfg(any(windows, test))]
+const ADMINISTRATORS: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 32, 2, 0, 0];
+
+#[cfg(any(windows, test))]
+struct TokenSids {
+    user: Option<Vec<u8>>,
+    default_owner: Option<Vec<u8>>,
+    groups: Vec<Vec<u8>>,
+}
+
+#[cfg(any(windows, test))]
+impl TokenSids {
+    fn owns(&self, owner: &[u8]) -> bool {
+        self.user.as_deref() == Some(owner)
+            || self.default_owner.as_deref() == Some(owner)
+            || (owner == ADMINISTRATORS && self.groups.iter().any(|group| group == owner))
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use std::net::TcpStream;
@@ -163,6 +222,20 @@ mod unix {
         true
     }
 
+    pub(super) fn wait_readable(socket: &impl AsRawFd, limit: Duration) -> std::io::Result<()> {
+        let mut entry = libc::pollfd {
+            fd: socket.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let limit = libc::c_int::try_from(limit.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: the descriptor is open for the life of `socket`, and `entry` is one entry.
+        if unsafe { libc::poll(&mut entry, 1, limit) } < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     pub(super) fn keep_alive(stream: &TcpStream) {
         let set = |level: libc::c_int, name: libc::c_int, value: libc::c_int| {
             // SAFETY: the descriptor is open for the life of `stream`, and the value is a
@@ -212,10 +285,11 @@ mod win {
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::{AsRawHandle, AsRawSocket};
     use std::path::Path;
+    use std::time::Duration;
 
     use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
     use windows::Win32::Networking::WinSock::{
-        POLLRDNORM, SOCKET, WSAIoctl, WSAPOLLFD, WSAPoll, setsockopt,
+        POLLRDNORM, SOCKET, WSAGetLastError, WSAIoctl, WSAPOLLFD, WSAPoll, setsockopt,
     };
     use windows::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
@@ -224,7 +298,8 @@ mod win {
     use windows::Win32::Security::{
         ACL, DACL_SECURITY_INFORMATION, GetLengthSid, GetSecurityDescriptorDacl,
         GetTokenInformation, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-        PSECURITY_DESCRIPTOR, PSID, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER, TokenOwner, TokenUser,
+        PSECURITY_DESCRIPTOR, PSID, SID_AND_ATTRIBUTES, TOKEN_GROUPS, TOKEN_OWNER, TOKEN_QUERY,
+        TOKEN_USER, TokenGroups, TokenOwner, TokenUser,
     };
     use windows::Win32::System::Threading::{
         GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -232,8 +307,8 @@ mod win {
     use windows::core::{PCWSTR, PWSTR};
 
     use super::{
-        KEEPALIVE_IDLE, KEEPALIVE_INTERVAL, KEEPALIVE_PROBES, SocketHandle, UNACKED_DROP,
-        UnixStream,
+        KEEPALIVE_IDLE, KEEPALIVE_INTERVAL, KEEPALIVE_PROBES, SocketHandle, TokenSids,
+        UNACKED_DROP, UnixStream,
     };
 
     const SIO_AF_UNIX_GETPEERPID: u32 = 0x5800_0100;
@@ -286,6 +361,20 @@ mod win {
         // lives until the end of this function.
         let owner = unsafe { &*(info.as_ptr().cast::<TOKEN_OWNER>()) };
         sid_bytes(owner.Owner)
+    }
+
+    fn token_groups(token: HANDLE) -> Option<Vec<Vec<u8>>> {
+        let info = token_info(token, TokenGroups)?;
+        let list = info.as_ptr().cast::<TOKEN_GROUPS>();
+        // SAFETY: the buffer holds a TOKEN_GROUPS with an array of `GroupCount` entries at `Groups`.
+        // Their SIDs point into the buffer, which lives until the end of this function.
+        let groups = unsafe {
+            std::slice::from_raw_parts(
+                std::ptr::addr_of!((*list).Groups).cast::<SID_AND_ATTRIBUTES>(),
+                (*list).GroupCount as usize,
+            )
+        };
+        groups.iter().map(|group| sid_bytes(group.Sid)).collect()
     }
 
     fn with_own_token<T>(f: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
@@ -393,16 +482,17 @@ mod win {
         got.is_ok() && info.ReparseTag == IO_REPARSE_TAG_AF_UNIX
     }
 
-    /// The default owner counts too: an administrator can own its files as the group of the
-    /// administrators.
     pub(super) fn owned_by_this_user(path: &Path) -> bool {
         let Some(owner) = owner_of(path) else {
             return false;
         };
         with_own_token(|token| {
-            let user = token_user(token);
-            let default = token_owner(token);
-            Some(Some(&owner) == user.as_ref() || Some(&owner) == default.as_ref())
+            let sids = TokenSids {
+                user: token_user(token),
+                default_owner: token_owner(token),
+                groups: token_groups(token).unwrap_or_default(),
+            };
+            Some(sids.owns(&owner))
         })
         .unwrap_or(false)
     }
@@ -483,6 +573,22 @@ mod win {
         // SAFETY: the socket is open for the life of `socket`; the timeout 0 does not wait.
         let ready = unsafe { WSAPoll(fds.as_mut_ptr(), 1, 0) };
         ready != 0
+    }
+
+    pub(super) fn wait_readable(socket: &impl AsRawSocket, limit: Duration) -> std::io::Result<()> {
+        let mut fds = [WSAPOLLFD {
+            fd: SOCKET(socket.as_raw_socket() as usize),
+            events: POLLRDNORM,
+            revents: Default::default(),
+        }];
+        let limit = i32::try_from(limit.as_millis()).unwrap_or(i32::MAX);
+        // SAFETY: the socket is open for the life of `socket`, and `fds` has one entry.
+        if unsafe { WSAPoll(fds.as_mut_ptr(), 1, limit) } < 0 {
+            // SAFETY: WSAGetLastError has no preconditions.
+            let error = unsafe { WSAGetLastError() };
+            return Err(std::io::Error::from_raw_os_error(error.0));
+        }
+        Ok(())
     }
 
     pub(super) fn keep_alive(stream: &TcpStream) {

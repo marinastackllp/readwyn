@@ -14,6 +14,7 @@ server-your-access-read = Read, keep your place, highlight, keep books offline a
 server-your-access-admin = Everything, also adding and removing books, editing details, libraries and the settings of the server.
 
 server-key-unreadable = { -brand-name } can’t read the stored key of this server, so other devices can’t connect. A newer version of { -brand-name } may have stored it, or the key is damaged. { -brand-name } keeps the key as it is.
+server-key-not-stored = { -brand-name } can’t read or store the key of this server, so other devices can’t connect. { $reason }
 server-key-reset-reads = { -brand-name } can read the stored key of this server now, so it doesn’t make a new key.
 server-devices-connected = { $count ->
     [0] No devices connected
@@ -179,6 +180,7 @@ server-device-copy-unknown = This copy of the device is unknown.
 server-file-does-not-exist = This file is no longer in the libraries. Sync again, then try again.
 server-not-a-file-of-libraries = This file is not a file of the libraries, so { -brand-name } server does not send it.
 server-not-a-plain-file-name = “{ $name }” is not a plain file name. Use a name without a folder.
+server-file-name-too-long = The file name “{ $name }” is too long. Give the file a shorter name, then try again.
 server-upload-folder-not-valid = The upload folder of this request is not valid. Try again.
 
 server-reader-app-needs-name = Give the reader app a name.

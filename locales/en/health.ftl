@@ -31,7 +31,7 @@ health-check-drm = DRM
 # What a check finds, at the head of its findings.
 health-about-missing-details = These books have no value in a field that counts.
 health-about-small-cover = The cover is less than 870 pixels high.
-health-about-invalid-isbn = The ISBN has the wrong length or a wrong check digit.
+health-about-invalid-isbn = The ISBN has the wrong length, a wrong check digit, or a number that no book has.
 health-about-series-gap = The library has books of the series before and after a missing number.
 health-about-series-same-number = Two books of a series have the same number.
 health-about-series-order = The order of the series numbers differs from the order of the published dates.

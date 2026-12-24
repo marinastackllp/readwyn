@@ -107,3 +107,19 @@ fn baked_data_round_trips_through_its_file() {
     assert_eq!(BakedData::load(&path), Some(data));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_failed_save_leaves_no_other_file_in_the_cache() {
+    let dir = std::env::temp_dir().join(format!("ryn-light-failed-save-{}", std::process::id()));
+    let path = cache_path(&dir, 42);
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::write(path.join("a"), b"x").unwrap();
+    let saved = BakedData::default().save(&path);
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(saved.is_err());
+    assert_eq!(left, [path]);
+}

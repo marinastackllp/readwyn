@@ -24,7 +24,7 @@ Open Clean up when your library has grown, or after an import from calibre. It l
 |---|---|---|---|
 | Details | "Missing details" | A book with no value in a field that you count, for example no description. | "Fetch details", "Edit details", or "Fetch missing details…" for all of them: see [Fill in the missing details of many books](@/help/fill-in-the-missing-details-of-many-books.md). |
 | Details | "Small cover" | A cover less than 870 pixels high. | "Fetch a cover", "Edit details", or "Find better covers…": see [Replace small covers from Clean up](@/help/replace-small-covers-from-library-health.md). |
-| Details | "Invalid ISBN" | An ISBN with the wrong length or a wrong check digit. | "Edit details" |
+| Details | "Invalid ISBN" | An ISBN with the wrong length, a wrong check digit, or a number that no book has, such as "0000000000". | "Edit details" |
 | Series | "Gap in a series", "Same number twice", "Series order", "Series in the title" | Missing or doubled numbers, numbers against the published dates, and series information in a title. | See [Fix gaps and mistakes in a series](@/help/fix-gaps-and-mistakes-in-a-series.md). |
 | Names | "Capitalisation" | A title or an author all in capitals or all in lower case. | "Fix case…": see [Fix titles and authors written in capitals](@/help/fix-titles-and-authors-written-in-capitals.md). |
 | Names | "One author, two spellings" | One author written two ways, for example "Austen, Jane" and "Jane Austen". | "Use one name…": see [Use one spelling for an author](@/help/use-one-spelling-for-an-author.md). |

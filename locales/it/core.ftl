@@ -173,6 +173,7 @@ core-health-missing = Mancante: { $fields }
 core-health-small-cover = La copertina è alta { $height } pixel
 core-health-isbn = { $why ->
     [digit] L’ISBN { $isbn } ha una cifra di controllo errata
+    [number] Nessun libro ha l’ISBN { $isbn }
    *[length] L’ISBN { $isbn } ha una lunghezza errata
 }
 core-health-series-in-title = “{ $part }” nel titolo
@@ -286,6 +287,7 @@ core-this-mac = { $system ->
 }
 
 core-open-unreadable = { -brand-name } non riesce ad aprire “{ $name }”. Il file è danneggiato o non è un libro. Apri un’altra copia del libro.
+core-open-protected = { -brand-name } non riesce ad aprire “{ $name }”. Il file ha una protezione dalla copia. Aprilo in un’app che supporta questa protezione, per esempio l’app del negozio che lo ha venduto.
 core-open-gone = “{ $name }” non c’è più. Trova il file, poi aprilo di nuovo.
 core-open-no-access = { -brand-name } non ha accesso a “{ $name }”. Scegli di nuovo il file per dare l’accesso a { -brand-name }.
 core-open-cannot-read = { -brand-name } non riesce a leggere “{ $name }”. Copia di nuovo il file, poi apri la copia.

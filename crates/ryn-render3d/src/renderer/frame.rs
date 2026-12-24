@@ -301,6 +301,19 @@ impl Renderer {
         self.encode_reflections(commands)
     }
 
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn recover_from_refused_frame(&mut self) {
+        self.targets = None;
+        self.culling = super::Culling::default();
+        self.gpu.light_map_changed();
+        self.textures_need_mips = true;
+        self.covers.renew_mips();
+        self.lighting_pending = true;
+        if let Some(r) = self.reflections.as_mut() {
+            r.ready.fill(false);
+        }
+    }
+
     fn encode_reflections(&mut self, commands: &mut Commands<'_>) -> Result<(), Error> {
         let Some(r) = &self.reflections else {
             return Ok(());

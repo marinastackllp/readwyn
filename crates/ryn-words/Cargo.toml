@@ -19,6 +19,7 @@ parking_lot.workspace = true
 [dev-dependencies]
 flate2.workspace = true
 ryn-host = { workspace = true, features = ["test-support"] }
+ryn-store = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 
 [lints]

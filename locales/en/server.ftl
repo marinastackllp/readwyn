@@ -37,6 +37,10 @@ server-your-access-admin = Everything, also adding and removing books, editing d
 # The stored key of the server does not parse: a newer version stored it, or it is damaged.
 # The server keeps the key and does not make another, so other devices cannot connect.
 server-key-unreadable = { -brand-name } can’t read the stored key of this server, so other devices can’t connect. A newer version of { -brand-name } may have stored it, or the key is damaged. { -brand-name } keeps the key as it is.
+# The secret store of the system (a locked Keychain, no Secret Service on Linux) did not give or
+# keep the key of the server, so other devices cannot connect. $reason is one or more whole
+# sentences: core-secret-store-failed, or the message of a fault of the disk.
+server-key-not-stored = { -brand-name } can’t read or store the key of this server, so other devices can’t connect. { $reason }
 # The error of "Reset" of the stored key of the server when the key reads now (another
 # process stored a good key since the user saw the message). The reset changes nothing.
 server-key-reset-reads = { -brand-name } can read the stored key of this server now, so it doesn’t make a new key.
@@ -184,7 +188,8 @@ server-connecting = Connecting
 
 ### The messages of Readwyn server: crates/ryn-server. A message that the server sends to
 ### another device names that device "this Mac", and has no $system: the device words it
-### for its own system (ryn_api::system::of_this_device). A message about the computer of
+### for its own system (ryn_api::system::of_this_device). That finds only the English
+### words, so a translation says "this device". A message about the computer of
 ### the server, or about a computer that the server does not know, chooses by $system: the
 ### system of the server.
 
@@ -269,6 +274,8 @@ server-device-copy-unknown = This copy of the device is unknown.
 server-file-does-not-exist = This file is no longer in the libraries. Sync again, then try again.
 server-not-a-file-of-libraries = This file is not a file of the libraries, so { -brand-name } server does not send it.
 server-not-a-plain-file-name = “{ $name }” is not a plain file name. Use a name without a folder.
+# A file of a folder that another device uploads. $name can be cut at its end.
+server-file-name-too-long = The file name “{ $name }” is too long. Give the file a shorter name, then try again.
 server-upload-folder-not-valid = The upload folder of this request is not valid. Try again.
 
 ### The catalogue for reader apps (OPDS): crates/ryn-server/src/opds/. A reader app shows

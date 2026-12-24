@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 parking_lot.workspace = true
+ryn-api.workspace = true
 ryn-parse.workspace = true
 ryn-text.workspace = true
 png.workspace = true
@@ -36,6 +37,9 @@ wgpu = { version = "25.0.2", default-features = false, features = ["wgsl", "vulk
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 cosmic-text.workspace = true
 tiny-skia.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dev-dependencies]
+wgpu = { version = "25.0.2", default-features = false, features = ["noop"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }

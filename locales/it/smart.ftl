@@ -29,8 +29,15 @@ smart-name = Nome
 smart-name-placeholder = Dai un nome a questo scaffale
 smart-name-taken = Esiste già uno scaffale con questo nome. Scegli un altro nome.
 smart-matching-before = Libri che soddisfano
-smart-matching-after = queste regole
-smart-matching-spoken = Libri che soddisfano { $matching } queste regole
+smart-matching-after = regole
+smart-match-all = tutte queste
+smart-match-any = almeno una di queste
+smart-matching-spoken =
+    Libri che soddisfano { $matching ->
+        [all] tutte queste
+        [any] almeno una di queste
+       *[other] { $matching }
+    } regole
 smart-rule-field-spoken = Regola { $number }, campo: { $value }
 smart-rule-condition-spoken = Regola { $number }, condizione: { $value }
 smart-rule-value-spoken = Regola { $number }, valore: { $value }

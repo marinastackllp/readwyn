@@ -171,3 +171,39 @@ fn the_apple_double_file_starts_with_its_magic() {
     assert_eq!(bytes[..8], [0, 5, 0x16, 7, 0, 2, 0, 0]);
     assert_eq!(&bytes[8..24], b"Mac OS X        ");
 }
+
+fn maker_with_tools_that_do_not_run(scratch: &Path, clone: &Path) -> Maker {
+    let tool = scratch.join("tool");
+    std::fs::write(&tool, "").unwrap();
+    let mut maker = Maker::new(scratch, clone);
+    maker.magick = tool.clone();
+    maker.sevenzip = tool;
+    maker
+}
+
+#[test]
+fn without_the_clone_the_error_names_it_and_no_folder_takes_its_place() {
+    let scratch = tempfile::tempdir().unwrap();
+    let clone = scratch.path().join("readwyn-private");
+    let maker = maker_with_tools_that_do_not_run(scratch.path(), &clone);
+    let error = maker.make(&scratch.path().join("work")).unwrap_err();
+    assert!(!clone.exists(), "{error}");
+    assert!(
+        error.contains(&clone.display().to_string()) && error.contains("git clone"),
+        "{error}"
+    );
+
+    std::fs::create_dir(&clone).unwrap();
+    maker.make(&scratch.path().join("work")).unwrap_err();
+    assert!(!maker.out.exists());
+}
+
+#[test]
+fn a_clone_gets_the_folder_of_the_comics() {
+    let scratch = tempfile::tempdir().unwrap();
+    let clone = scratch.path().join("readwyn-private");
+    std::fs::create_dir_all(clone.join(".git")).unwrap();
+    let maker = maker_with_tools_that_do_not_run(scratch.path(), &clone);
+    maker.make(&scratch.path().join("work")).unwrap_err();
+    assert!(maker.out.is_dir());
+}

@@ -193,6 +193,23 @@ fn a_conformance_of_epub_accessibility_1_1_names_its_level_and_its_details() {
 }
 
 #[test]
+fn the_report_of_the_certifier_opens_an_encoded_address() {
+    let a = of(|a| {
+        a.conforms_to = vec!["EPUB Accessibility 1.1 - WCAG 2.1 Level AA".to_owned()];
+        a.certifier = Some("Prüfstelle".into());
+        a.certifier_report = Some("https://example.com/Prüfung".into());
+    });
+    let report = groups(&a)
+        .into_iter()
+        .flat_map(|group| group.details)
+        .find_map(|line| match line {
+            Line::Report(address) => Some(address),
+            _ => None,
+        });
+    assert_eq!(report.as_deref(), Some("https://example.com/Pr%C3%BCfung"));
+}
+
+#[test]
 fn each_level_of_wcag_has_its_statement() {
     let general = |claim: &str| {
         statements(

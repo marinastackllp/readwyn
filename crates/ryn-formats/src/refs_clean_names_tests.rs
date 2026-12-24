@@ -40,6 +40,26 @@ fn two_files_never_get_one_clean_path() {
 }
 
 #[test]
+fn many_files_of_one_clean_path_get_their_paths_in_linear_time() {
+    const FILES: usize = 20_000;
+    let hidden = |n: usize| -> String {
+        let bits = (0..15).map(|bit| ['\u{200B}', '\u{202E}'][n >> bit & 1]);
+        bits.collect()
+    };
+    let paths: Vec<String> = (0..FILES).map(|n| format!("a{}.png", hidden(n))).collect();
+    let new: HashSet<String> = ryn_test_rules::cpu::within(
+        std::time::Duration::from_secs(10),
+        "the clean paths of 20,000 files",
+        move || {
+            let mut taken = paths.iter().cloned().collect();
+            let renamed = Renamed::clean(paths.iter().map(String::as_str), &mut taken);
+            renamed.iter().map(|(_, new)| new.clone()).collect()
+        },
+    );
+    assert_eq!(new.len(), FILES);
+}
+
+#[test]
 fn a_reference_to_a_renamed_file_gets_its_new_path() {
     let mut taken = HashSet::new();
     let renamed = Renamed::clean(["OEBPS/images/line\nbreak.png"], &mut taken);

@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -415,6 +416,11 @@ impl ComicView {
         let Some(request) = self.state.begin_load_page(index) else {
             return;
         };
+        if let Some(Ok(path)) = self.state.files.get(&index) {
+            for images in [&self.images, &self.bookmarks.thumbs] {
+                images.update(cx, |images, _| images.forget_failed(path));
+            }
+        }
         background::run(
             &self.backend,
             cx,
@@ -425,6 +431,23 @@ impl ComicView {
             },
         )
         .detach();
+    }
+
+    /// While the page loads again, its old file can be gone, and only an image in `images` draws.
+    fn page_to_draw(
+        &self,
+        index: usize,
+        images: &Entity<RecentImages>,
+        cx: &App,
+    ) -> Option<Result<PathBuf, ()>> {
+        if self.state.comic.pages.get(index)?.is_corrupt() {
+            return Some(Err(()));
+        }
+        match self.state.files.get(&index)? {
+            Ok(path) => (!self.state.loading.contains(&index) || images.read(cx).contains(path))
+                .then(|| Ok(path.clone())),
+            Err(_) => Some(Err(())),
+        }
     }
 
     fn scroll(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
@@ -869,14 +892,13 @@ impl ComicView {
             )
     }
 
-    fn render_page(&self, placed: layout::Placed) -> AnyElement {
+    fn render_page(&self, placed: layout::Placed, cx: &App) -> AnyElement {
         let t = self.theme;
         let page = &self.state.comic.pages[placed.page];
         let name = page.file_name().to_owned();
-        let body: AnyElement = match self.state.files.get(&placed.page) {
-            _ if page.is_corrupt() => Self::placeholder(t, name).into_any_element(),
+        let body: AnyElement = match self.page_to_draw(placed.page, &self.images, cx) {
             Some(Err(_)) => Self::placeholder(t, name).into_any_element(),
-            Some(Ok(path)) => img(path.clone())
+            Some(Ok(path)) => img(path)
                 .size_full()
                 .object_fit(ObjectFit::Fill)
                 .image_cache(&self.images)
@@ -905,14 +927,14 @@ impl ComicView {
     }
 
     /// Drawn invisible, so that the images decode before the turn and the cache keeps them.
-    fn render_ahead(&self, spread: Spread) -> Vec<AnyElement> {
+    fn render_ahead(&self, spread: Spread, cx: &App) -> Vec<AnyElement> {
         let from = spread.first.saturating_sub(AHEAD);
         let to = spread.last + AHEAD;
         (from..=to)
             .filter(|i| !spread.contains(*i))
-            .filter_map(|i| match self.state.files.get(&i) {
+            .filter_map(|i| match self.page_to_draw(i, &self.images, cx) {
                 Some(Ok(path)) => Some(
-                    img(path.clone())
+                    img(path)
                         .absolute()
                         .size(px(1.))
                         .opacity(0.)
@@ -1125,7 +1147,7 @@ impl Render for ComicView {
         let mut pages: Vec<AnyElement> = Vec::new();
         let mut extras: Vec<AnyElement> = Vec::new();
         if let (Some(spread), Some(frame)) = (spread, &frame) {
-            pages = self.render_spread(t, spread, frame);
+            pages = self.render_spread(t, spread, frame, cx);
             extras.extend(self.render_indicators(frame));
             extras.extend(self.render_turn_buttons(spread, cx));
         }
@@ -1211,7 +1233,13 @@ impl ComicView {
         (spread, frame)
     }
 
-    fn render_spread(&self, t: &Theme, spread: Spread, frame: &layout::Frame) -> Vec<AnyElement> {
+    fn render_spread(
+        &self,
+        t: &Theme,
+        spread: Spread,
+        frame: &layout::Frame,
+        cx: &App,
+    ) -> Vec<AnyElement> {
         let mut pages: Vec<AnyElement> = Vec::new();
         if let (Some(first), Some(last)) = (frame.pages.first(), frame.pages.last()) {
             pages.push(
@@ -1226,7 +1254,7 @@ impl ComicView {
                     .into_any_element(),
             );
         }
-        pages.extend(frame.pages.iter().map(|p| self.render_page(*p)));
+        pages.extend(frame.pages.iter().map(|p| self.render_page(*p, cx)));
         if frame.pages.len() == 2 {
             let spine = frame.pages[1].x;
             let (top, height) = (frame.pages[0].y, frame.pages[0].height);
@@ -1255,7 +1283,7 @@ impl ComicView {
                 );
             }
         }
-        pages.extend(self.render_ahead(spread));
+        pages.extend(self.render_ahead(spread, cx));
         pages
     }
 
@@ -1412,3 +1440,7 @@ impl ComicView {
 #[cfg(test)]
 #[path = "mod_quick_turns_tests.rs"]
 mod quick_turns_tests;
+
+#[cfg(test)]
+#[path = "mod_page_files_tests.rs"]
+mod page_files_tests;

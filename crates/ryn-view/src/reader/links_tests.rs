@@ -1,8 +1,10 @@
 use super::*;
 use crate::reader::click::ClickTarget;
 use crate::reader::layout::tests::{FakeMeasure, paragraph, run};
-use crate::reader::layout::{LayoutConfig, Page, paginate};
-use ryn_api::{Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
+use crate::reader::layout::{
+    LayoutConfig, Page, link_at, link_reference_at, note_places, paginate,
+};
+use ryn_api::{ImageBlock, Inline, RenderBlock, RenderChapter, StyledRun, TextBlock};
 
 fn config() -> LayoutConfig {
     LayoutConfig {
@@ -156,4 +158,58 @@ fn adjacent_web_links_merge_only_with_the_same_address() {
             ),
         ]
     );
+}
+
+#[test]
+fn a_picture_with_a_link_is_a_link_in_its_place_of_the_reading_order() {
+    let picture = |alt: &str, link: Option<LinkTarget>| {
+        RenderBlock::Image(ImageBlock {
+            width: Some(40),
+            height: Some(20),
+            alt: Some(alt.to_owned()),
+            offset: 7,
+            link: link.map(Into::into),
+            ..ImageBlock::default()
+        })
+    };
+    let text = |inline: Inline| {
+        RenderBlock::Text(TextBlock {
+            inlines: vec![inline],
+            ..paragraph("", 0)
+        })
+    };
+    let note = target(0, 900, Some("A note."));
+    let chapter = RenderChapter {
+        length: 1000,
+        blocks: vec![
+            text(linked("before", 0, target(1, 0, None))),
+            picture(" note ", Some(note.clone())),
+            picture("plain", None),
+            text(linked("after", 7, target(2, 0, None))),
+            picture("map", Some(target(3, 0, None))),
+        ],
+        ..RenderChapter::default()
+    };
+    let layout = paginate(&chapter, &config(), &FakeMeasure);
+    let page = layout.pages[0].as_ref();
+    let links = page_links(page);
+    let texts: Vec<&str> = links.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(texts, ["before", "note", "after", "map"]);
+    let rect = page.images[0].rect;
+    assert_eq!(links[1].rects, [rect]);
+    assert_eq!(links[1].target, note);
+    let pictures: Vec<Option<usize>> = links.iter().map(|l| l.picture).collect();
+    assert_eq!(pictures, [None, Some(0), None, Some(2)]);
+
+    let middle = |rect: Rect| (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0);
+    let (x, y) = middle(rect);
+    assert_eq!(link_at(page, x, y), Some(&note));
+    assert_eq!(
+        link_reference_at(page, x, y),
+        Some(("note".to_owned(), rect))
+    );
+    let (x, y) = middle(page.images[1].rect);
+    assert_eq!(link_at(page, x, y), None);
+    assert_eq!(link_reference_at(page, x, y), None);
+    assert_eq!(note_places(&chapter), [900]);
 }

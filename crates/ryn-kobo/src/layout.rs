@@ -448,10 +448,13 @@ impl crate::KoboDevice {
         let mut out = Vec::new();
         // Not UI text: the names of a table and a column of the device database.
         if !layout.has("content", "TimeSpentReading") {
-            out.push(item(
-                DeviceFeature::TimeSpent,
-                text!("kobo-lacks-time").to_owned(),
-            ));
+            let of_3_19 = STEP_126_OF_3_19.first..=STEP_126_OF_3_19.last;
+            let reason = if layout.version.is_some_and(|v| of_3_19.contains(&v)) {
+                text!("kobo-lacks-time")
+            } else {
+                text!("kobo-lacks-time-old-firmware")
+            };
+            out.push(item(DeviceFeature::TimeSpent, reason.to_owned()));
         }
         // Not UI text: the names of a table and a column of the device database.
         if !layout.has("Bookmark", "Color") {
