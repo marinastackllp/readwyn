@@ -135,6 +135,23 @@ fn server_with_request(backend: &mut Fake) {
     }];
 }
 
+struct Asked {
+    status: ryn_api::ServerStatus,
+    requests: Arc<std::sync::atomic::AtomicU32>,
+}
+
+impl ryn_api::PartialBackend for Asked {
+    fn connection(&self) -> ryn_api::ApiResult<Connection> {
+        Ok(Connection::this_mac("Sid’s iMac"))
+    }
+    fn server_status(&self) -> ryn_api::ApiResult<ryn_api::ServerStatus> {
+        Ok(ryn_api::ServerStatus {
+            requests: self.requests.load(std::sync::atomic::Ordering::SeqCst),
+            ..self.status.clone()
+        })
+    }
+}
+
 fn settings_over(
     cx: &mut TestAppContext,
     backend: Fake,
@@ -331,6 +348,36 @@ fn the_sheet_strikes_a_code_that_expired_and_makes_a_new_one() {
     settle(vcx);
     let expires = view.read_with(vcx, |v, _| v.state.pairing.as_ref().unwrap().expires);
     assert!(expires > ryn_api::Timestamp::now());
+}
+
+#[test]
+fn the_tab_other_devices_has_its_dot_while_a_request_waits_and_another_tab_shows() {
+    let mut cx = TestAppContext::single();
+    let mut backend = Fake::new(vec![]);
+    server_with_request(&mut backend);
+    let waiting = backend.server.clone().unwrap();
+    let requests = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let backend = Arc::new(Asked {
+        status: waiting,
+        requests: requests.clone(),
+    });
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let (view, vcx) = cx
+        .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx));
+    vcx.simulate_resize(size(px(1280.), px(1080.)));
+    settle(vcx);
+    assert!(vcx.debug_bounds("settings-tab-waiting").is_none());
+    let mut after = |count| {
+        requests.store(count, std::sync::atomic::Ordering::SeqCst);
+        crate::settings_appearance::wait(vcx, 3_000);
+        let drawn = vcx.debug_bounds("settings-tab-waiting").is_some();
+        (drawn, view.read_with(vcx, |v, _| v.state.devices_waiting()))
+    };
+    assert_eq!(after(1), (true, true), "no dot while a request waits");
+    assert!(!after(0).1, "a dot without a request");
 }
 
 #[test]

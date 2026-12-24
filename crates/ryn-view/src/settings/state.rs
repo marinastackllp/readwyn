@@ -1414,6 +1414,16 @@ impl SettingsState {
         self.detected = Some(devices);
     }
 
+    pub fn needs_server_status(&self, tab: Tab) -> bool {
+        tab != Tab::Devices && !self.connection.shows_another_mac()
+    }
+
+    pub fn apply_server_status(&mut self, tab: Tab, status: Option<ServerStatus>) {
+        if self.needs_server_status(tab) {
+            self.server = status;
+        }
+    }
+
     pub fn apply_devices(&mut self, reply: DevicesReply) -> DevicesApplied {
         let port = reply
             .status

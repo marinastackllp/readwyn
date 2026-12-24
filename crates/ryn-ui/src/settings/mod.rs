@@ -441,6 +441,7 @@ impl SettingsWindow {
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.load_connection(cx);
         self.load_tab(cx);
+        self.load_server_status(cx);
     }
 
     fn load_connection(&mut self, cx: &mut Context<Self>) {
@@ -625,6 +626,18 @@ impl SettingsWindow {
         );
     }
 
+    fn load_server_status(&mut self, cx: &mut Context<Self>) {
+        if !self.state.needs_server_status(self.tab) {
+            return;
+        }
+        self.load(
+            ("server-status", Self::load_server_status),
+            cx,
+            |backend| Ok(settings_actions::load_server_status(backend)),
+            |view, status, _| view.state.apply_server_status(view.tab, status),
+        );
+    }
+
     fn poll(&self, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
@@ -650,7 +663,13 @@ impl SettingsWindow {
                 self.applied_wait = Some(ticks + 1);
             }
         }
-        let load = match self.state.tick(self.tab) {
+        let load = self.state.tick(self.tab);
+        if self.state.ticks.is_multiple_of(4)
+            && cx.default_global::<crate::presence::Presence>().is_shown()
+        {
+            self.poll_load(Self::load_server_status, cx);
+        }
+        let load = match load {
             TickLoad::Dictionaries => Self::load_dictionaries,
             TickLoad::Materials => Self::load_materials,
             TickLoad::LibrariesVersion => Self::check_libraries,
@@ -683,7 +702,10 @@ impl SettingsWindow {
                 cx.notify();
             }
             Change::HighlightDeleted(_) | Change::HighlightUndone { .. } => {}
-            Change::Server => self.reload_list(TabLoad::Devices, cx),
+            Change::Server => {
+                self.reload_list(TabLoad::Devices, cx);
+                self.load_server_status(cx);
+            }
             Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::ScriptFonts if self.tab == Tab::Language => self.load_languages(cx),
             Change::ScriptFonts => {}
@@ -1046,6 +1068,7 @@ impl SettingsWindow {
             if tab == Tab::Devices && waiting {
                 button = button.child(
                     div()
+                        .debug_selector(|| "settings-tab-waiting".into())
                         .absolute()
                         .top(px(7.))
                         .left(gpui::relative(0.5))

@@ -144,13 +144,17 @@ pub fn load_devices(backend: &dyn Backend) -> DevicesReply {
     let connection = backend.connection();
     let remote = connection.as_ref().is_ok_and(Connection::is_remote);
     DevicesReply {
-        status: backend.server_status().ok(),
+        status: load_server_status(backend),
         macs: backend.connected_macs().unwrap_or_default(),
         connection,
         this_mac: remote.then(|| backend.this_mac_libraries().map(|l| l.len()).ok()),
         offline: remote.then(|| backend.offline_storage().unwrap_or_default()),
         pending: remote.then(|| backend.pending_changes().unwrap_or_default()),
     }
+}
+
+pub fn load_server_status(backend: &dyn Backend) -> Option<ServerStatus> {
+    backend.server_status().ok()
 }
 
 pub fn save_name(backend: &dyn Backend, request: &NameRequest) -> ApiResult<NameSaved> {
