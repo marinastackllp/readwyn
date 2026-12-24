@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use ryn_api::child::{ChildError, Finished, run as run_child};
 use ryn_api::command_line::shell_word;
 use ryn_incus::Incus;
+use ryn_land::macos::BUILD_ENDED;
 
 use crate::guest::{JOURNEY_LIMIT, Verdict};
 use crate::journey::{Journey, Result};
@@ -341,7 +342,7 @@ fn keep_home(
     }
 }
 
-fn build_failure(ids: &[&str], error: &str, run: &Path) -> String {
+pub fn build_failure(ids: &[&str], error: &str, run: &Path) -> String {
     let mut lines = error.lines();
     let first = lines.next().unwrap_or("no error");
     let mut out = format!(
@@ -357,6 +358,27 @@ fn build_failure(ids: &[&str], error: &str, run: &Path) -> String {
 }
 
 pub const BUILD_ERROR: &str = "build-error.log";
+
+fn keep_error(file: &Path, whole: &str) {
+    if let Err(e) = std::fs::write(file, whole) {
+        eprintln!("{}: {e}", file.display());
+    }
+}
+
+fn shown_error(whole: &str) -> String {
+    let (head, rest) = whole.split_once('\n').unwrap_or((whole, ""));
+    let lines: Vec<&str> = rest.lines().collect();
+    let tail = &lines[lines.len().saturating_sub(20)..];
+    format!("{head}\n{}", tail.join("\n"))
+}
+
+pub fn kept_error(run: &Path) -> String {
+    let file = run.join(BUILD_ERROR);
+    std::fs::read_to_string(&file).map_or_else(
+        |e| format!("{}: {e}", file.display()),
+        |whole| shown_error(&whole),
+    )
+}
 
 /// The process ID keeps apart two runs that start in the same second.
 fn run_folder(system: &str) -> Result<PathBuf> {
@@ -473,14 +495,11 @@ fn call_under(
         }
         Ok(done) => {
             let stderr = String::from_utf8_lossy(&done.stderr);
-            if let Some(file) = keep
-                && let Err(e) = std::fs::write(file, format!("{what}: {}\n{stderr}", done.status))
-            {
-                eprintln!("{}: {e}", file.display());
+            let whole = format!("{what}: {}\n{stderr}", done.status);
+            if let Some(file) = keep {
+                keep_error(file, &whole);
             }
-            let tail: Vec<&str> = stderr.lines().rev().take(20).collect();
-            let tail: Vec<&str> = tail.into_iter().rev().collect();
-            Err(format!("{what}: {}\n{}", done.status, tail.join("\n")))
+            Err(shown_error(&whole))
         }
         Err(ChildError::TimedOut(_)) => Err(format!("{what}: no end in {} s", limit.as_secs())),
         Err(e) => Err(format!("{what}: {e}")),
@@ -1496,6 +1515,28 @@ sudo launchctl bootstrap gui/501 /tmp/journeys-{label}.plist
     )
 }
 
+/// `orchard ssh` also ends with 1 if the connection fails: only the last line of the script gives
+/// the status of the build.
+fn mac_build(vm: &str, run: &Path) -> Result<bool> {
+    let script = format!(
+        "export PATH=\"{MAC_PATH}\"; cd ~/{} || exit 1; \
+         (set -e; tools/make-app --sandbox; {}) 2>&1; echo \"{BUILD_ENDED}$?\"",
+        mac_tree(),
+        mac_guest_builds()
+    );
+    let out = mac_shell_for(vm, &script, None, BUILD_LIMIT)?;
+    let out = String::from_utf8_lossy(&out);
+    let (text, status) = out
+        .rsplit_once(BUILD_ENDED)
+        .ok_or("the build in the macOS VM gave no status")?;
+    let status = status.trim();
+    if status != "0" {
+        let whole = format!("the build in the macOS VM: exit status: {status}\n{text}");
+        keep_error(&run.join(BUILD_ERROR), &whole);
+    }
+    Ok(status == "0")
+}
+
 fn mac_vm(
     options: &RunOptions,
     journeys: &[(Journey, PathBuf)],
@@ -1558,12 +1599,9 @@ fn mac_vm(
         Space::Short { why, .. } | Space::Refused { why } => return Err(why),
     }
     mac_sync(&vm, run)?;
-    let build = format!(
-        "set -e; export PATH=\"{MAC_PATH}\"; cd ~/{}; tools/make-app --sandbox >&2; {}",
-        mac_tree(),
-        mac_guest_builds()
-    );
-    mac_shell_for(&vm, &build, None, BUILD_LIMIT)?;
+    if !mac_build(&vm, run)? {
+        return Ok(crate::batch::Answer::BuildFailed);
+    }
     eprintln!("build: {:.0} s", begin.elapsed().as_secs_f64());
     let begin = Instant::now();
     mac_shell(&vm, &mac_install_script(), None)?;
