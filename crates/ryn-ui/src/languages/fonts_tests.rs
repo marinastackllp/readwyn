@@ -3,7 +3,8 @@ use std::sync::Arc;
 use gpui::{App, TestAppContext, font};
 use parking_lot::Mutex;
 use ryn_api::{
-    ApiResult, DictionaryState, LanguageSetting, PartialBackend, Script, ScriptFont, ScriptFontUse,
+    AddedFont, ApiResult, DictionaryState, LanguageSetting, PartialBackend, ReaderFont, Script,
+    ScriptFont, ScriptFontUse,
 };
 use ryn_view::languages::LanguagesState;
 
@@ -39,6 +40,12 @@ fn japanese(used: ScriptFontUse) -> LanguagesState {
     state
 }
 
+fn system_font(family: &str) -> LanguagesState {
+    let mut state = LanguagesState::default();
+    state.set_system_fonts(vec![(Script::Japanese, Some(family.to_owned()))]);
+    state
+}
+
 /// The text system of the tests has one id for every font, so call it only once after each change
 /// of the fallbacks: a change forgets the fonts that it resolved.
 fn first_fallback(family: &'static str, cx: &App) -> Option<String> {
@@ -46,6 +53,39 @@ fn first_fallback(family: &'static str, cx: &App) -> Option<String> {
     let resolved = text.get_font_for_id(text.resolve_font(&font(family)))?;
     assert_eq!(resolved.family, family);
     resolved.fallbacks?.fallback_list().first().cloned()
+}
+
+#[gpui::test]
+fn each_font_of_the_reader_takes_the_letters_of_a_script_from_its_font(cx: &mut TestAppContext) {
+    let _alone = FONTS_OF_THE_PROCESS.lock();
+    for (index, reader_font) in ReaderFont::ALL.into_iter().enumerate() {
+        let script_font = format!("Japanese {index}");
+        let state = system_font(&script_font);
+        cx.update(|cx| fonts::apply(&state, Arc::new(Downloads), cx));
+        let used = cx.update(|cx| first_fallback(reader_font.family(), cx));
+        assert_eq!(used, Some(script_font), "{reader_font:?}");
+    }
+}
+
+#[gpui::test]
+fn a_font_that_the_user_adds_later_takes_the_letters_of_a_script_from_its_font(
+    cx: &mut TestAppContext,
+) {
+    let _alone = FONTS_OF_THE_PROCESS.lock();
+    let state = system_font("Japanese before the added font");
+    cx.update(|cx| fonts::apply(&state, Arc::new(Downloads), cx));
+    let family = Script::Tamil.names_family();
+    let added = AddedFont {
+        id: 4101,
+        family: family.to_owned(),
+        faces: vec![crate::fonts::SCRIPT_NAMES[0].to_vec()],
+    };
+    let used = cx.update(|cx| {
+        crate::fonts::load_added(vec![added], cx).expect("the font loads");
+        first_fallback(family, cx)
+    });
+    crate::fonts::hide_added(4101);
+    assert_eq!(used.as_deref(), Some("Japanese before the added font"));
 }
 
 #[gpui::test]

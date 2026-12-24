@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui::{App, FontFallbacks, SharedString};
 use parking_lot::Mutex;
-use ryn_api::{ApiResult, Backend, LanguageSetting, Script, ScriptFont};
+use ryn_api::{ApiResult, Backend, LanguageSetting, ReaderFont, Script, ScriptFont};
 use ryn_view::asks::Asks;
 use ryn_view::languages::{FontInUse, LanguagesState};
 
@@ -29,6 +29,7 @@ struct Applied {
     asked: Asks,
     loaded: Vec<(Script, Vec<Arc<Vec<u8>>>)>,
     fallbacks: Option<(Vec<String>, Vec<String>)>,
+    families: Vec<(SharedString, FontFallbacks)>,
 }
 
 static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -47,6 +48,7 @@ static APPLIED: Mutex<Applied> = Mutex::new(Applied {
     asked: Asks::new(),
     loaded: Vec::new(),
     fallbacks: None,
+    families: Vec::new(),
 });
 
 pub const POLL: Duration = Duration::from_secs(1);
@@ -170,31 +172,53 @@ fn set_fallbacks(state: &LanguagesState, cx: &mut App) {
     let language = ryn_text::language();
     let sans = state.fallbacks(language, false, names_family);
     let serif = state.fallbacks(language, true, names_family);
-    let mut applied = APPLIED.lock();
-    if applied.fallbacks.as_ref() == Some(&(sans.clone(), serif.clone())) {
-        return;
+    if set_family_fallbacks(sans, serif, cx) {
+        crate::shared::publish(crate::shared::Change::ScriptFonts, cx);
     }
-    let sans_list = FontFallbacks::from_fonts(sans.clone());
-    let serif_list = FontFallbacks::from_fonts(serif.clone());
-    let mut families: Vec<(SharedString, FontFallbacks)> = Vec::new();
-    for family in crate::fonts::FAMILIES {
+}
+
+pub fn add_reader_fonts(cx: &mut App) {
+    let lists = APPLIED.lock().fallbacks.clone();
+    if let Some((sans, serif)) = lists {
+        set_family_fallbacks(sans, serif, cx);
+    }
+}
+
+fn family_fallbacks(sans: &[String], serif: &[String]) -> Vec<(SharedString, FontFallbacks)> {
+    let sans = FontFallbacks::from_fonts(sans.to_vec());
+    let serif = FontFallbacks::from_fonts(serif.to_vec());
+    let of_the_reader = ReaderFont::ALL.map(ReaderFont::family);
+    let known = crate::fonts::FAMILIES.into_iter().chain(of_the_reader);
+    let known = known.map(|family| {
         let list = if SERIF.contains(&family) {
-            serif_list.clone()
+            &serif
         } else {
-            sans_list.clone()
+            &sans
         };
-        families.push((family.into(), list));
-    }
-    for font in crate::fonts::added() {
-        families.push((crate::fonts::family_of(font).into(), serif_list.clone()));
+        (family.into(), list.clone())
+    });
+    let added = crate::fonts::added().into_iter();
+    let added = added.map(|font| (crate::fonts::family_of(font).into(), serif.clone()));
+    known.chain(added).collect()
+}
+
+fn set_family_fallbacks(sans: Vec<String>, serif: Vec<String>, cx: &mut App) -> bool {
+    let families = family_fallbacks(&sans, &serif);
+    let mut applied = APPLIED.lock();
+    if applied.families == families {
+        return false;
     }
     // On Linux, cosmic-text has one list for every font: the faces of the UI first.
     let common = common_of(&sans, &serif);
-    cx.text_system()
-        .set_family_fallbacks(families, &common, locale_of(language));
+    cx.text_system().set_family_fallbacks(
+        families.iter().cloned(),
+        &common,
+        locale_of(ryn_text::language()),
+    );
     applied.fallbacks = Some((sans, serif));
+    applied.families = families;
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     drop(applied);
     cx.refresh_windows();
-    crate::shared::publish(crate::shared::Change::ScriptFonts, cx);
+    true
 }
