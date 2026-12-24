@@ -609,7 +609,6 @@ impl ReaderView {
         .detach();
     }
 
-    /// If the book closed before the reply, the window gets the reply as a [`Change`].
     fn call_past_close<T: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,

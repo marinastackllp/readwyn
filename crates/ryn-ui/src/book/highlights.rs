@@ -944,7 +944,6 @@ impl LibraryWindow {
         }
     }
 
-    /// The Undo waits under a comic, as in [`Self::undo_ended_after_close`].
     pub(crate) fn delete_ended_after_close(
         &mut self,
         deleted: &Result<Box<DeletedHighlight>, String>,

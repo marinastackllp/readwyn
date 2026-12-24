@@ -375,9 +375,8 @@ fn an_error_over_the_message_does_not_end_the_undo() {
     assert_eq!(toast(&view, vcx), None);
 }
 
-fn delete_and_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+fn delete_and_close_before_the_reply(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     open_bar(view, vcx);
-    // In one update: the reply of the delete comes after the close.
     update_reader(view, vcx, |r, _, cx| {
         r.delete_highlight(cx);
         r.close_book(cx);
@@ -389,7 +388,7 @@ fn delete_and_close(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
 fn a_delete_whose_reply_comes_after_the_book_closed_offers_the_undo_in_the_window() {
     let mut cx = TestAppContext::single();
     let (view, vcx, details) = open_with(&mut cx, vec![noted()]);
-    delete_and_close(&view, vcx);
+    delete_and_close_before_the_reply(&view, vcx);
     assert!(stored(&details).is_empty());
     assert_eq!(
         window_toast(&view, vcx),
@@ -414,7 +413,7 @@ fn a_delete_whose_reply_comes_after_the_book_closed_leaves_the_highlights_tab() 
     };
     assert_eq!(listed(vcx), Some(noted()));
     *slow.lock().unwrap() = Some(vcx.executor());
-    delete_and_close(&view, vcx);
+    delete_and_close_before_the_reply(&view, vcx);
     assert_eq!(listed(vcx), None);
     click_on(vcx, "undo-delete");
     assert_eq!(listed(vcx), Some(noted()));
@@ -427,7 +426,7 @@ fn a_delete_that_fails_after_the_book_closed_says_so_in_the_window() {
     let (details, fails) = (backend.details.clone(), backend.delete_fails.clone());
     let (view, vcx) = open_highlighted(&mut cx, backend);
     *fails.lock().unwrap() = true;
-    delete_and_close(&view, vcx);
+    delete_and_close_before_the_reply(&view, vcx);
     vcx.executor().advance_clock(Duration::from_secs(20));
     settle(vcx);
     let shown = view.read_with(vcx, |v, _| {
