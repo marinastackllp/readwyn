@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Annotation, BookId, Bookmark, HighlightChange, LibraryId, NewHighlight, ReadingPosition,
-    ReadingStatus, Timestamp,
+    Annotation, AnnotationKind, BookId, Bookmark, HighlightChange, LibraryId, NewHighlight,
+    ReadingPosition, ReadingStatus, Timestamp,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -161,5 +161,10 @@ pub fn add_highlight(annotations: &mut Vec<Annotation>, annotation: &Annotation)
 pub fn apply_change(a: &mut Annotation, change: &HighlightChange) {
     let (note, color) = change.applied(a.note.take(), a.color);
     a.note = crate::notebook::clean_note(note);
+    a.kind = AnnotationKind::of_note(a.note.as_deref());
     a.color = color;
 }
+
+#[cfg(test)]
+#[path = "queue_kind_of_a_changed_note_tests.rs"]
+mod kind_of_a_changed_note_tests;
