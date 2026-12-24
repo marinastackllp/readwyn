@@ -162,12 +162,7 @@ pub fn group_rows(
         };
         row.series_group = Some(Box::new(SeriesGroup {
             size: numbers.get(&name).and_then(|n| series_size(n)),
-            read: Some(
-                in_order
-                    .iter()
-                    .filter(|r| r.status == Some(ReadingStatus::Read))
-                    .count() as u32,
-            ),
+            read: Some(finished_count(&in_order)),
             rows: in_order,
             name,
         }));
@@ -198,6 +193,28 @@ pub fn group_kept_rows(rows: Vec<BookRow>, query: &BookQuery) -> Vec<BookRow> {
     group_rows(rows, query, &numbers)
 }
 
+/// The reader leaves a book that it read to its end at the status Reading. A user who gives such a
+/// book another status plans to read it again, or did not finish it.
+fn finished(row: &BookRow) -> bool {
+    match row.status {
+        Some(ReadingStatus::Read) => true,
+        None | Some(ReadingStatus::CurrentlyReading) => row.read_to_end(),
+        Some(ReadingStatus::ToRead | ReadingStatus::NextUp | ReadingStatus::DidNotFinish) => false,
+    }
+}
+
+pub fn finished_count(rows: &[BookRow]) -> u32 {
+    rows.iter().filter(|row| finished(row)).count() as u32
+}
+
+fn reading(row: &BookRow) -> bool {
+    match row.status {
+        Some(ReadingStatus::CurrentlyReading) => !row.read_to_end(),
+        None | Some(ReadingStatus::ToRead | ReadingStatus::NextUp) => row.in_progress(),
+        Some(ReadingStatus::Read | ReadingStatus::DidNotFinish) => false,
+    }
+}
+
 pub fn groups(query: &BookQuery) -> bool {
     query.group_series && query.filter.series.is_none()
 }
@@ -219,13 +236,12 @@ pub fn page(name: &str, mut rows: Vec<BookRow>) -> SeriesPage {
     if authors.len() > 2 {
         authors.clear();
     }
-    let finished = |row: &BookRow| row.status == Some(ReadingStatus::Read);
     SeriesPage {
         name: name.to_owned(),
         authors,
         books: rows.len() as u32,
         size: series_size(&numbers),
-        read: Some(rows.iter().filter(|r| finished(r)).count() as u32),
+        read: Some(finished_count(&rows)),
         next: next_book(&rows),
         places: places(rows, &numbers),
     }
@@ -249,7 +265,7 @@ fn places(rows: Vec<BookRow>, numbers: &[f64]) -> Vec<SeriesPlace> {
             }
             placed = placed.max(floor);
         }
-        let finished = row.status == Some(ReadingStatus::Read);
+        let finished = finished(&row);
         places.push(SeriesPlace::Book {
             number,
             row,
@@ -275,23 +291,15 @@ fn next_book(rows: &[BookRow]) -> Option<SeriesNext> {
         book: row.id,
         title: row.title.clone(),
     };
-    let reading = rows
+    let last_read = rows
         .iter()
-        .filter(|r| r.status == Some(ReadingStatus::CurrentlyReading))
+        .filter(|r| reading(r))
         .max_by(|a, b| a.last_read.cmp(&b.last_read).then(series_order(b, a)));
-    if let Some(row) = reading {
+    if let Some(row) = last_read {
         return Some(next(SeriesStep::Continue, row));
     }
-    let open = |r: &&BookRow| {
-        !matches!(
-            r.status,
-            Some(ReadingStatus::Read | ReadingStatus::DidNotFinish)
-        )
-    };
-    let after = rows
-        .iter()
-        .rposition(|r| r.status == Some(ReadingStatus::Read))
-        .map_or(0, |last| last + 1);
+    let open = |r: &&BookRow| !finished(r) && r.status != Some(ReadingStatus::DidNotFinish);
+    let after = rows.iter().rposition(finished).map_or(0, |last| last + 1);
     match rows[after..].iter().find(open).or(rows.iter().find(open)) {
         Some(row) => Some(next(SeriesStep::Start, row)),
         None => rows.first().map(|row| next(SeriesStep::ReadAgain, row)),

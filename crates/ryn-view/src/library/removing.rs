@@ -1,8 +1,6 @@
 use std::collections::HashSet;
 
-use ryn_api::{
-    BookId, BookRow, Facets, LibraryId, ReadingStats, ReadingStatus, SeriesPage, SeriesPlace,
-};
+use ryn_api::{BookId, BookRow, Facets, LibraryId, ReadingStats, SeriesPage, SeriesPlace};
 
 use crate::state::ViewState;
 
@@ -72,12 +70,7 @@ fn row_without_books(mut row: BookRow, gone: &HashSet<BookId>) -> Option<BookRow
         row = group.rows[0].clone();
     }
     if group.read.is_some() {
-        let read = group
-            .rows
-            .iter()
-            .filter(|book| book.status == Some(ReadingStatus::Read))
-            .count();
-        group.read = Some(read as u32);
+        group.read = Some(ryn_api::series::finished_count(&group.rows));
     }
     row.series_group = Some(group);
     Some(row)
