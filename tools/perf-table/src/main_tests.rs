@@ -66,6 +66,33 @@ fn a_comparison_shows_each_value_of_both_runs_and_the_change() {
 }
 
 #[test]
+fn a_comparison_shows_a_row_that_only_the_second_run_has() {
+    let mut a = BTreeMap::new();
+    a.insert(10, json!({"queries": {"Sort: Title": [20.0]}}));
+    let mut b = BTreeMap::new();
+    b.insert(
+        10,
+        json!({
+            "queries": {"Sort: Title": [20.0], "Sort: Recent": [450.0]},
+            "searches": {"Find in the book: \"whale\"": [30.0]},
+        }),
+    );
+    let text = compare(&make(a), &make(b));
+    let lines: Vec<&str> = text.lines().skip(2).collect();
+    assert_eq!(
+        lines,
+        [
+            "| **Filters, sorts, and status tabs: the slowest of 3 runs (ms)** | | | | | |",
+            "| Sort: Title | ≤ 100 | 20 → 20 (+0 %) | – | – | – |",
+            "| Sort: Recent | ≤ 100 | – → 450 | – | – | – |",
+            "| **Find in the book: the slowest of 3 runs, from the call to the frame that shows the result (ms)** | | | | | |",
+            "| Find in the book: \"whale\" | ≤ 100 | – → 30 | – | – | – |",
+        ],
+        "{text}"
+    );
+}
+
+#[test]
 fn the_peak_rss_of_a_large_library_is_at_most_one_and_a_half_times_that_of_100_books() {
     let run = |large: f64| {
         let mut results = BTreeMap::new();

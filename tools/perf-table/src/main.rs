@@ -89,27 +89,42 @@ struct Table {
     results: BTreeMap<u32, Value>,
     rows: Vec<String>,
     misses: usize,
-    raw: Vec<Raw>,
+    raw: Vec<Section>,
 }
 
-enum Raw {
-    Section(String),
-    Row {
-        label: String,
-        target: String,
-        values: Vec<Option<Value>>,
-        show: Show,
-    },
+struct Section {
+    title: String,
+    rows: Vec<Raw>,
+}
+
+struct Raw {
+    label: String,
+    target: String,
+    values: Vec<Option<Value>>,
+    show: Show,
+}
+
+impl Section {
+    fn values(&self, label: &str) -> Vec<Option<Value>> {
+        self.rows
+            .iter()
+            .find(|row| row.label == label)
+            .map_or_else(|| vec![None; SIZES.len()], |row| row.values.clone())
+    }
 }
 
 impl Table {
     fn section(&mut self, title: &str) {
-        self.raw.push(Raw::Section(title.to_owned()));
+        self.raw.push(Section {
+            title: title.to_owned(),
+            rows: Vec::new(),
+        });
         self.rows.push(format!("| **{title}** | | | | | | |"));
     }
 
     fn row(&mut self, label: &str, target: &str, values: &[Option<Value>], ok: Ok, show: Show) {
-        self.raw.push(Raw::Row {
+        let section = self.raw.last_mut().expect("a section before its rows");
+        section.rows.push(Raw {
             label: label.to_owned(),
             target: target.to_owned(),
             values: values.to_vec(),
@@ -479,57 +494,50 @@ fn compare(a: &Table, b: &Table) -> String {
         ),
         format!("|---|---|{}", "---:|".repeat(SIZES.len())),
     ];
-    let find = |label: &str| {
-        b.raw.iter().find_map(|r| match r {
-            Raw::Row {
-                label: l, values, ..
-            } if l == label => Some(values.clone()),
-            _ => None,
-        })
-    };
-    let mut section = None;
-    for raw in &a.raw {
-        let Raw::Row {
+    for (a, b) in a.raw.iter().zip(&b.raw) {
+        let mut title = Some(&a.title);
+        let only_b = b
+            .rows
+            .iter()
+            .filter(|row| a.rows.iter().all(|other| other.label != row.label));
+        for Raw {
             label,
             target,
-            values,
             show,
-        } = raw
-        else {
-            if let Raw::Section(title) = raw {
-                section = Some(title.clone());
+            ..
+        } in a.rows.iter().chain(only_b)
+        {
+            let old = a.values(label);
+            let new = b.values(label);
+            if old.iter().chain(&new).all(Option::is_none) {
+                continue;
             }
-            continue;
-        };
-        let other = find(label).unwrap_or_else(|| vec![None; SIZES.len()]);
-        if values.iter().chain(&other).all(Option::is_none) {
-            continue;
+            if let Some(title) = title.take() {
+                lines.push(format!("| **{title}** | |{}", " |".repeat(SIZES.len())));
+            }
+            let cells: Vec<String> = old
+                .iter()
+                .zip(&new)
+                .map(|(x, y)| match (x, y) {
+                    (None, None) => "–".to_owned(),
+                    (Some(x), None) => format!("{} → –", show(x)),
+                    (None, Some(y)) => format!("– → {}", show(y)),
+                    (Some(x), Some(y)) => {
+                        let (xf, yf) = (
+                            x.as_f64().unwrap_or(f64::NAN),
+                            y.as_f64().unwrap_or(f64::NAN),
+                        );
+                        let change = if xf == 0.0 {
+                            String::new()
+                        } else {
+                            format!(" ({:+.0} %)", (yf - xf) / xf * 100.0)
+                        };
+                        format!("{} → {}{change}", show(x), show(y))
+                    }
+                })
+                .collect();
+            lines.push(format!("| {label} | {target} | {} |", cells.join(" | ")));
         }
-        if let Some(title) = section.take() {
-            lines.push(format!("| **{title}** | |{}", " |".repeat(SIZES.len())));
-        }
-        let cells: Vec<String> = values
-            .iter()
-            .zip(&other)
-            .map(|(x, y)| match (x, y) {
-                (None, None) => "–".to_owned(),
-                (Some(x), None) => format!("{} → –", show(x)),
-                (None, Some(y)) => format!("– → {}", show(y)),
-                (Some(x), Some(y)) => {
-                    let (xf, yf) = (
-                        x.as_f64().unwrap_or(f64::NAN),
-                        y.as_f64().unwrap_or(f64::NAN),
-                    );
-                    let change = if xf == 0.0 {
-                        String::new()
-                    } else {
-                        format!(" ({:+.0} %)", (yf - xf) / xf * 100.0)
-                    };
-                    format!("{} → {}{change}", show(x), show(y))
-                }
-            })
-            .collect();
-        lines.push(format!("| {label} | {target} | {} |", cells.join(" | ")));
     }
     lines.join("\n") + "\n"
 }
