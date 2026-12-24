@@ -744,6 +744,24 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
 }
 
 #[test]
+fn a_kobo_highlight_of_a_book_whose_library_file_is_gone_gets_its_place_when_the_file_is_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, library_dune_on_kobo());
+    let epub = env.core.book_file(&lib, BookId(1)).unwrap();
+    let kept = epub.with_extension("kept");
+    std::fs::rename(&epub, &kept).unwrap();
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.highlights_added, 1);
+    env.sync(&lib, SyncDirection::ToDevice);
+    std::fs::rename(&kept, &epub).unwrap();
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let highlight = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert!(highlight.anchor.is_some(), "{highlight:?}");
+}
+
+#[test]
 fn highlights_without_a_complete_capture_are_captured_again() {
     let mut env = Env::new();
     let lib = env.imported();

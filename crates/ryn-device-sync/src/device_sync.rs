@@ -112,6 +112,7 @@ pub(crate) fn library_file<'d>(
         for file in detail.files.iter().filter(in_group) {
             let found = match ryn_formats::epub_version_checked(&file.path) {
                 Ok(found) => found,
+                Err(ryn_formats::FormatError::Io(_)) if is_gone(&file.path) => None,
                 Err(ryn_formats::FormatError::Io(error)) => {
                     return Err(ryn_api::fault::io_error(&file.path, &error));
                 }
@@ -125,7 +126,14 @@ pub(crate) fn library_file<'d>(
     Ok(detail.reading_epub())
 }
 
+fn is_gone(path: &Path) -> bool {
+    std::fs::metadata(path).is_err_and(|error| {
+        ryn_api::fault::Fault::of_io(path, &error) == Some(ryn_api::fault::Fault::FileGone)
+    })
+}
+
 /// The conversion can rename a chapter, and the reader looks for an anchor in the reading EPUB.
+/// `None` also if the file is gone.
 fn anchor_file<'d>(
     detail: &'d ryn_api::BookDetail,
     epub: Option<&'d ryn_api::FileInfo>,
@@ -133,6 +141,9 @@ fn anchor_file<'d>(
     let (Some(epub), Some(reading)) = (epub, detail.reading_epub()) else {
         return Ok(epub);
     };
+    if is_gone(&reading.path) {
+        return Ok(None);
+    }
     if epub.path == reading.path {
         return Ok(Some(epub));
     }
@@ -1009,6 +1020,9 @@ impl BookPlanner<'_> {
                 let library_epub =
                     anchor_file(detail, epub)?.map(|f| (f.path.as_path(), f.content_hash.as_str()));
                 captured = match self.device {
+                    // The library EPUB is gone. A capture without it has no anchor and still counts
+                    // as complete, so no later sync would add the anchor.
+                    _ if epub.is_some() && library_epub.is_none() => HashMap::new(),
                     // A book file that the disk cannot read stops the plan: a highlight never comes
                     // without its anchor because of a fault.
                     Ereader::Kobo(kobo) => kobo
