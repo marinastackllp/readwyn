@@ -14,7 +14,7 @@ Readwyn opens in the first language of your system that it has, else in English.
 3. If the language says "Needs a font" with a size, choosing it first downloads the font for its letters.
 4. Click "Restart now". Readwyn starts again in the new language.
 
-To follow the language of your system again, choose "Same as the Mac" on a Mac, "Same as the system" on Windows and Linux. The line under it names the language that it gives now, for example "Now English".
+To follow the language of your system again, choose "Same as the Mac" on a Mac, "Same as the system" on Windows and Linux. The line under it names the language that it gives now, for example "Now English". If your computer has no font for that language, the line says "Needs a font", as in step 3.
 
 ## The languages
 

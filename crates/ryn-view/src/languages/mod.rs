@@ -299,16 +299,30 @@ impl LanguagesState {
             .to_owned()
     }
 
+    fn font_line(&self, language: &str) -> (Option<String>, Option<f32>) {
+        let Some(script) = Script::of_language(language) else {
+            return (None, None);
+        };
+        if let Some((share, progress)) = self.progress(script) {
+            let line = text!("languages-font-downloading", progress = progress);
+            return (Some(line), Some(share));
+        }
+        let missing = !self.drawable(language);
+        let line = missing.then(|| text!("languages-needs-font", size = self.size_of(script)));
+        (line, None)
+    }
+
     pub fn choices(&self, available: &[&str]) -> Vec<LanguageRow> {
         let chosen = self.setting.as_ref().and_then(|s| s.chosen.clone());
+        let system = self.system_language(available);
+        let (font_line, progress) = self.font_line(&system);
         let mut rows = vec![LanguageRow {
             language: None,
             name: text!("languages-same-as-system").to_owned(),
-            line: Some(text!(
-                "languages-system-now",
-                language = language_name(&self.system_language(available))
-            )),
-            progress: None,
+            line: Some(font_line.unwrap_or_else(|| {
+                text!("languages-system-now", language = language_name(&system))
+            })),
+            progress,
             chosen: chosen.is_none(),
         }];
         let mut languages: Vec<&str> = ORDER
@@ -318,33 +332,24 @@ impl LanguagesState {
             .collect();
         languages.extend(available.iter().copied().filter(|l| !ORDER.contains(l)));
         for language in languages {
-            let script = Script::of_language(language);
-            let progress = script.and_then(|script| self.progress(script));
-            let line = match (script, &progress) {
-                (Some(_), Some((_, progress))) => Some(text!(
-                    "languages-font-downloading",
-                    progress = progress.as_str()
-                )),
-                (Some(script), None) if !self.drawable(language) => {
-                    Some(text!("languages-needs-font", size = self.size_of(script)))
-                }
-                _ => None,
-            };
+            let (line, progress) = self.font_line(language);
             rows.push(LanguageRow {
                 language: Some(language.to_owned()),
                 name: language_name(language),
                 line,
-                progress: progress.map(|(share, _)| share),
+                progress,
                 chosen: chosen.as_deref() == Some(language),
             });
         }
         rows
     }
 
-    pub fn choose(&mut self, language: Option<String>) -> ChooseRequest {
-        let download = language
-            .as_deref()
-            .and_then(Script::of_language)
+    pub fn choose(&mut self, language: Option<String>, available: &[&str]) -> ChooseRequest {
+        let wanted = match &language {
+            Some(language) => language.clone(),
+            None => self.system_language(available),
+        };
+        let download = Script::of_language(&wanted)
             .filter(|script| self.font_in_use(*script) == FontInUse::Missing)
             .filter(|script| self.downloading(*script).is_none());
         if let Some(setting) = self.setting.as_mut() {

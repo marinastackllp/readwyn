@@ -318,7 +318,10 @@ impl SettingsWindow {
     }
 
     fn choose_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
-        let request = self.state.languages.choose(language);
+        let request = self
+            .state
+            .languages
+            .choose(language, &ryn_text::languages());
         cx.notify();
         self.change(
             cx,

@@ -110,7 +110,7 @@ fn a_font_of_the_system_or_of_readwyn_draws_the_language() {
 #[test]
 fn a_choice_of_a_language_without_a_font_downloads_it() {
     let mut state = state(&["en-US"], None);
-    let request = state.choose(Some("ta".to_owned()));
+    let request = state.choose(Some("ta".to_owned()), ALL);
     assert_eq!(
         request,
         ChooseRequest {
@@ -121,19 +121,53 @@ fn a_choice_of_a_language_without_a_font_downloads_it() {
     assert!(!state.restart_shown("en", ALL));
     state.fonts[0] = font(Script::Tamil, true);
     assert!(state.restart_shown("en", ALL));
-    let request = state.choose(Some("de".to_owned()));
+    let request = state.choose(Some("de".to_owned()), ALL);
     assert_eq!(request.download, None);
     assert!(state.restart_shown("en", ALL));
     assert!(
         !state.restart_shown("de", ALL),
         "the app is in German already"
     );
-    state.choose(None);
+    state.choose(None, ALL);
     assert!(!state.restart_shown("en", ALL));
     let mut tamil = self::state(&["ta-IN"], None);
     assert!(!tamil.restart_shown("en", ALL));
     tamil.fonts[0] = font(Script::Tamil, true);
     assert!(tamil.restart_shown("en", ALL));
+}
+
+#[test]
+fn same_as_the_system_downloads_the_font_that_the_language_of_the_system_needs() {
+    let mut state = state(&["ta-IN"], Some("de"));
+    assert_eq!(
+        state.choices(ALL)[0].line.as_deref(),
+        Some("Needs a font · 9.4 MB")
+    );
+    let request = state.choose(None, ALL);
+    assert_eq!(request.language, None);
+    assert_eq!(request.download, Some(Script::Tamil));
+    assert!(
+        !state.restart_shown("de", ALL),
+        "a start now would not give Tamil"
+    );
+    state.fonts[0].download = DictionaryState::Downloading {
+        done: 3_100_000,
+        total: Some(9_400_000),
+        seconds_left: None,
+    };
+    let system = &state.choices(ALL)[0];
+    assert_eq!(
+        system.line.as_deref(),
+        Some("Downloading the font · 3.1 of 9.4 MB")
+    );
+    assert_eq!(system.progress, Some(0.33));
+    assert_eq!(state.choose(None, ALL).download, None, "it downloads");
+    state.fonts[0] = font(Script::Tamil, true);
+    let system = &state.choices(ALL)[0];
+    assert_eq!(system.line.as_deref(), Some("Now தமிழ்"));
+    assert_eq!(system.progress, None);
+    assert_eq!(state.choose(None, ALL).download, None);
+    assert!(state.restart_shown("de", ALL));
 }
 
 fn load_fonts(state: &mut LanguagesState, fonts: [(Script, bool, bool); 2]) {
