@@ -229,13 +229,8 @@ fn perform(action: MenuAction) {
         MenuAction::ConnectedDevices => super::open_app(Some("readwyn://server")),
         MenuAction::TurnOff => super::turn_off(),
         MenuAction::HideIcon => {
-            if let Some(state) = STATE.get() {
-                let _ = state.server.set_menu_bar_icon(false);
-            }
+            super::hide_icon();
             refresh_on_main_thread();
-            let (title, body) = super::hidden_notification();
-            notify_text("hidden", title, body);
-            super::open_app(Some("readwyn://server/menu-bar"));
         }
     }
 }

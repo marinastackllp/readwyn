@@ -286,6 +286,23 @@ fn an_answer_that_is_not_stored_opens_the_requests() {
 
 #[test]
 #[cfg(unix)]
+fn an_icon_that_stays_is_not_called_hidden() {
+    let root = tempfile::tempdir().unwrap();
+    let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());
+    let after = without_app_folder(&server, root.path(), || hide_icon_of(&server));
+    assert!(server.config().menu_bar_icon);
+    assert_ne!(after.title, hidden_notification().0);
+    assert_eq!(after.body, ryn_api::fault::Fault::FolderGone.message());
+    assert_eq!(after.page, "readwyn://server");
+
+    let after = hide_icon_of(&server);
+    assert!(!server.config().menu_bar_icon);
+    assert_eq!((after.title, after.body.as_str()), hidden_notification());
+    assert_eq!(after.page, "readwyn://server/menu-bar");
+}
+
+#[test]
+#[cfg(unix)]
 fn a_turn_off_that_is_not_stored_keeps_the_server_and_says_so() {
     let root = tempfile::tempdir().unwrap();
     let server = agent_notified_requests_stay_bounded_tests::test_server(root.path());

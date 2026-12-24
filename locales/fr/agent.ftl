@@ -15,6 +15,11 @@ agent-hidden-title = { $system ->
    *[other] L’icône de la barre d’état système est masquée
 }
 agent-hidden-body = Pour l’afficher de nouveau, ouvrez Réglages › Autres appareils.
+agent-not-hidden-title = { $system ->
+    [mac] L’icône de la barre des menus n’a pas été masquée
+    [windows] L’icône de la zone de notification n’a pas été masquée
+   *[other] L’icône de la barre d’état système n’a pas été masquée
+}
 agent-not-off-title = Le serveur { -brand-name } n’a pas été désactivé
 agent-not-off-body = Il partage toujours vos bibliothèques. { $reason }
 agent-allow = Autoriser

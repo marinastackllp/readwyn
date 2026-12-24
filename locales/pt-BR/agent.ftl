@@ -15,6 +15,11 @@ agent-hidden-title = { $system ->
    *[other] O ícone da bandeja do sistema está oculto
 }
 agent-hidden-body = Para mostrá-⁠lo novamente, abra Ajustes › Outros dispositivos.
+agent-not-hidden-title = { $system ->
+    [mac] O ícone da barra de menus não foi ocultado
+    [windows] O ícone da área de notificação não foi ocultado
+   *[other] O ícone da bandeja do sistema não foi ocultado
+}
 agent-not-off-title = O servidor do { -brand-name } não foi desativado
 agent-not-off-body = Ele ainda compartilha suas bibliotecas. { $reason }
 agent-allow = Permitir

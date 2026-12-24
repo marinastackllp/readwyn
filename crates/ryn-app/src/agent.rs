@@ -219,6 +219,39 @@ fn hidden_notification() -> (&'static str, &'static str) {
     )
 }
 
+struct AfterHide {
+    id: &'static str,
+    title: &'static str,
+    body: String,
+    page: &'static str,
+}
+
+fn hide_icon_of(server: &Arc<Server>) -> AfterHide {
+    if let Err(error) = server.set_menu_bar_icon(false) {
+        return AfterHide {
+            id: "not-hidden",
+            title: ryn_text::text!("agent-not-hidden-title"),
+            body: error.message,
+            page: "readwyn://server",
+        };
+    }
+    let (title, body) = hidden_notification();
+    AfterHide {
+        id: "hidden",
+        title,
+        body: body.to_owned(),
+        page: "readwyn://server/menu-bar",
+    }
+}
+
+fn hide_icon() {
+    let Some(state) = STATE.get() else { return };
+    let after = hide_icon_of(&state.server);
+    platform::notify_text(after.id, after.title, &after.body);
+    // The notification can be off: the app shows the setting too.
+    open_app(Some(after.page));
+}
+
 fn not_off_notification(error: &ApiError) -> (&'static str, String) {
     (
         ryn_text::text!("agent-not-off-title"),
@@ -943,19 +976,13 @@ mod platform {
     }
 
     extern "C" fn hide_icon(_: &Object, _: Sel, _: Id) {
-        if let Some(state) = STATE.get() {
-            let _ = state.server.set_menu_bar_icon(false);
-        }
+        super::hide_icon();
         // The menu of the item still runs: remove the item after its loop ends.
         // SAFETY: the target answers `refresh:`.
         unsafe {
             let nil: Id = std::ptr::null_mut();
             let _: () = msg_send![target(), performSelector: sel!(refresh:) withObject: nil afterDelay: 0.0f64];
         }
-        let (title, body) = super::hidden_notification();
-        notify_text("hidden", title, body);
-        // The notification can be off: the app shows the setting too.
-        super::open_app(Some("readwyn://server/menu-bar"));
     }
 
     extern "C" fn refresh_selector(_: &Object, _: Sel, _: Id) {

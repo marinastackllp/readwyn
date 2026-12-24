@@ -12,7 +12,7 @@ While "Readwyn server" is on, the Readwyn icon shows also when Readwyn is closed
 1. Click the Readwyn icon. The menu says "Readwyn server is running", with the devices, for example "2 devices connected · 1 asks to connect".
 2. Choose "Connected devices…" to open Settings › Other devices, or "Pair a device…" to make a pairing code.
 3. Choose "Open Readwyn" to open the app, or "Turn off Readwyn server" to stop sharing your libraries.
-4. To hide the icon, choose "Don’t show this icon".
+4. To hide the icon, choose "Don’t show this icon". If a notification says that the icon was not hidden, Readwyn could not save the setting: do what the notification says, then choose "Don’t show this icon" again.
 
 ## Show the icon again
 
