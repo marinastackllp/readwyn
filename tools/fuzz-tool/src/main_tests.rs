@@ -222,3 +222,65 @@ fn run_takes_0_seconds_only_with_an_input_file() {
         assert!(err.contains("no target"), "{rest:?}: {err}");
     }
 }
+
+#[cfg(unix)]
+const MINIMIZE_ROOT: &str = "RYN_FUZZ_MINIMIZE_ROOT";
+#[cfg(unix)]
+const MINIMIZE_LIMIT: &str = "RYN_FUZZ_MINIMIZE_LIMIT";
+
+#[cfg(unix)]
+#[test]
+fn minimize_in_a_child() {
+    let Some(root) = std::env::var_os(MINIMIZE_ROOT) else {
+        return;
+    };
+    std::env::set_current_dir(root).expect("folder");
+    if let Ok(limit) = std::env::var(MINIMIZE_LIMIT) {
+        let bytes = limit.parse().expect("limit");
+        let limit = libc::rlimit {
+            rlim_cur: bytes,
+            rlim_max: bytes,
+        };
+        // SAFETY: the calls change only this process: a write over the limit gives an error, as
+        // a write to a full disk does, and not a signal that ends the process.
+        unsafe {
+            assert_ne!(libc::signal(libc::SIGXFSZ, libc::SIG_IGN), libc::SIG_ERR);
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &limit), 0);
+        }
+    }
+    let artifact = Path::new("fuzz/ryn-x/artifacts/parse/crash-1");
+    minimize(Path::new("bin"), Path::new("runs"), "ryn-x", artifact).expect("a fixture");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fixture_that_did_not_fit_on_the_disk_is_written_by_the_next_minimize() {
+    let fixture = Fixture::new();
+    fixture.binary("parse", "exit 0");
+    let artifacts = fixture.root().join("fuzz/ryn-x/artifacts/parse");
+    fs::create_dir_all(&artifacts).expect("folder");
+    let input = vec![b'x'; 8192];
+    fs::write(artifacts.join("crash-1"), &input).expect("artifact");
+    let minimize = |limit: Option<&str>| {
+        let mut child = Command::new(std::env::current_exe().expect("this program"));
+        child
+            .args(["--exact", "tests::minimize_in_a_child"])
+            .env(MINIMIZE_ROOT, fixture.root());
+        if let Some(limit) = limit {
+            child.env(MINIMIZE_LIMIT, limit);
+        }
+        child.status().expect("child").success()
+    };
+    let fixtures = || -> Vec<Vec<u8>> {
+        fs::read_dir(fixture.root().join("crates/ryn-x/tests/fixtures/fuzz"))
+            .expect("the folder of the fixtures")
+            .map(|e| fs::read(e.expect("entry").path()).expect("fixture"))
+            .collect()
+    };
+
+    assert!(!minimize(Some("4096")), "the write told no failure");
+    let left: Vec<usize> = fixtures().iter().map(Vec::len).collect();
+    assert_eq!(left, [0; 0], "a cut fixture stays");
+    assert!(minimize(None), "the next run writes no fixture");
+    assert!(fixtures() == [input], "the fixture is not the whole input");
+}

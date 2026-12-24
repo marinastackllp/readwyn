@@ -464,7 +464,7 @@ fn minimize(bin: &Path, scratch: &Path, c: &str, artifact: &Path) -> Result<Stri
     } else {
         &minimized
     };
-    fs::write(&dest, keep).map_err(|e| format!("{}: {e}", dest.display()))?;
+    ryn_api::fs_temp::replace(&dest, keep).map_err(|e| format!("{}: {e}", dest.display()))?;
     Ok(format!("{c} {t} {kind} {} {}B", dest.display(), keep.len()))
 }
 

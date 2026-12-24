@@ -85,7 +85,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-fetch-linux-sysroot` | `ryn-hash`, `ryn-test-rules` | – |
 | `ryn-fixtures` | `ryn-knobs`, `ryn-parse` | – |
 | `ryn-formats` | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
-| `ryn-fuzz` | `ryn-test-rules` | – |
+| `ryn-fuzz` | `ryn-api`, `ryn-test-rules` | – |
 | `ryn-hash` | – | – |
 | `ryn-headless` | `ryn-api`, `ryn-client`, `ryn-core`, `ryn-server`, `ryn-store`, `ryn-text` | `ryn-protocol` |
 | `ryn-health` | `ryn-api`, `ryn-covers`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-store`, `ryn-text` | – |
