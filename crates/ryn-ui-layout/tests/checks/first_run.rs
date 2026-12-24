@@ -32,6 +32,32 @@ fn escape_closes_the_slides_of_the_first_run() {
 }
 
 #[test]
+fn the_introduction_of_help_keeps_the_first_run_that_shows() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(vec![]));
+    let shown = |vcx: &mut VisualTestContext| {
+        update(&view, vcx, |v, _, _| v.intro.as_ref().map(|s| s.intro))
+    };
+    let help = |vcx: &mut VisualTestContext| {
+        update(&view, vcx, |v, _, cx| ryn_ui::intro::show_again(v, cx));
+        settle(vcx);
+    };
+    update(&view, vcx, |v, _, cx| v.start_first_run(cx));
+    settle(vcx);
+    help(vcx);
+    assert_eq!(shown(vcx), Some(Intro::first_run()), "the choices stay");
+    press(vcx, "enter");
+    press(vcx, "right");
+    help(vcx);
+    while shown(vcx).is_some() {
+        press(vcx, "right");
+    }
+    assert!(introduced(&view, vcx));
+    update(&view, vcx, |v, _, cx| v.start_first_run(cx));
+    assert_eq!(shown(vcx), None, "the first run shows again");
+}
+
+#[test]
 fn escape_keeps_the_choices_of_the_first_run() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, Fake::new(vec![]));
