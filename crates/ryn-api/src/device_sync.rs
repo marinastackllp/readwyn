@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -268,9 +269,14 @@ impl SyncPreview {
         if self.direction != SyncDirection::FromDevice {
             return Vec::new();
         }
+        let ahead = || self.rows.iter().filter(|row| row.device_ahead);
+        let left: HashSet<BookId> = ahead()
+            .filter(|row| !ticked(row.id))
+            .map(|row| row.book)
+            .collect();
         let mut books: Vec<String> = Vec::new();
-        for row in &self.rows {
-            if row.device_ahead && ticked(row.id) && !books.contains(&row.book_title) {
+        for row in ahead() {
+            if !left.contains(&row.book) && !books.contains(&row.book_title) {
                 books.push(row.book_title.clone());
             }
         }

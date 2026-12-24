@@ -576,6 +576,33 @@ fn an_apply_names_the_ticked_books_whose_progress_comes_forward() {
 }
 
 #[test]
+fn an_apply_does_not_name_a_book_with_a_value_that_still_moves_back() {
+    let mut preview = preview();
+    preview.rows[2].device_ahead = true;
+    preview.rows[2].target_newer = true;
+    preview.rows.push(SyncRow {
+        device_ahead: true,
+        ..sync_row(
+            4,
+            2,
+            "Emma",
+            SyncItem::Field {
+                field: SyncField::TimeSpent,
+                from: Some("1 h".into()),
+                to: "2 h".into(),
+            },
+        )
+    });
+    let mut dialog = SyncDialog::new(preview);
+    assert!(!dialog.is_checked(3) && dialog.is_checked(4));
+    assert!(dialog.forward_books().is_empty());
+    dialog.toggle_row(3);
+    assert_eq!(dialog.forward_books(), ["Emma"]);
+    dialog.toggle_row(4);
+    assert!(dialog.forward_books().is_empty());
+}
+
+#[test]
 fn a_word_group_shows_its_pronunciation_between_slashes() {
     assert_eq!(pronunciation_text("fəˈlɔːn"), "/fəˈlɔːn/");
     assert_eq!(pronunciation_text("pəˈfʌŋkt(ə)ri"), "/pəˈfʌŋkt(ə)ri/");
