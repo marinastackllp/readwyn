@@ -3,7 +3,7 @@ use crate::common;
 use std::sync::Arc;
 
 use common::*;
-use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, point, px, size};
 use ryn_api::*;
 use ryn_ui::chrome;
 use ryn_ui::settings::SettingsWindow;
@@ -100,6 +100,22 @@ fn the_settings_window_has_the_controls_at_the_right_of_its_title_row() {
     settle(vcx);
     let [_, _, close] = three_controls(vcx, 20.);
     assert_eq!(f(close.right()), 780. - 16.);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_double_click_on_the_title_bar_maximizes_only_a_window_with_that_button() {
+    let mut cx = TestAppContext::single();
+    simulate(&mut cx);
+    let (_view, vcx) = open(&mut cx, middlemarch(), Appearance::default(), 1280., 800.);
+    let title_bar = point(px(400.), px(14.));
+    double_click_at(vcx, title_bar);
+    assert_eq!(vcx.zoom_count(), 1);
+    let about = vcx.update(|_, cx| ryn_ui::about::open(cx)).unwrap();
+    let mut about = VisualTestContext::from_window(about.into(), &vcx.cx);
+    settle(&mut about);
+    double_click_at(&mut about, point(px(40.), px(20.)));
+    assert_eq!(about.zoom_count(), 0);
 }
 
 #[test]

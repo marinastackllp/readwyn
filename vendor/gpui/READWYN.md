@@ -670,6 +670,12 @@ The changed files: `src/app/test_context.rs` and `src/platform/test/window.rs`.
 
 The changed file: `src/platform/mac/window.rs` (`activate`).
 
+## The change: an action with a global handler can be off
+
+GPUI 0.2.2 turns an entry of the menu bar on if its action has a global handler. `App::set_action_condition` gives a condition for an action: while it is false, `App::is_action_available` is false. Readwyn turns Zoom off for a window of a fixed size with it. A handler on the root element of the other window is not enough: with no focused element, GPUI looks only at the root view, above that element.
+
+The changed file: `src/app.rs`.
+
 ## The change: a test sees that the window minimizes and zooms
 
 The test window of GPUI 0.2.2 panics at `Window::minimize_window` and `Window::zoom_window`. It now counts the calls, and `VisualTestContext::minimize_count` and `VisualTestContext::zoom_count` give the counts.
