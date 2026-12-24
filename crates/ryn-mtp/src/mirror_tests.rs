@@ -19,6 +19,7 @@ struct Counting {
     partial_reads: bool,
     sent: Arc<Mutex<HashMap<String, u64>>>,
     no_times: bool,
+    before_read: Option<Box<dyn FnOnce() + Send>>,
 }
 
 impl Counting {
@@ -29,6 +30,13 @@ impl Counting {
             .unwrap()
             .entry(path.to_owned())
             .or_default() += bytes;
+    }
+
+    fn start_read(&mut self) {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if let Some(before_read) = self.before_read.take() {
+            before_read();
+        }
     }
 }
 
@@ -52,13 +60,13 @@ impl Responder for Counting {
         self.inner.forget();
     }
     fn read(&mut self, path: &str, size: u64) -> Result<Vec<u8>, MtpError> {
-        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.start_read();
         let bytes = self.inner.read(path, size)?;
         self.count(path, bytes.len() as u64);
         Ok(bytes)
     }
     fn read_range(&mut self, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, MtpError> {
-        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.start_read();
         let bytes = self.inner.read_range(path, offset, len)?;
         let before = if self.partial_reads { 0 } else { offset };
         self.count(path, before + bytes.len() as u64);
@@ -119,6 +127,7 @@ fn setup_with(band: Band, change: impl FnOnce(&mut VirtualDevice)) -> Setup {
         partial_reads,
         sent: sent.clone(),
         no_times: false,
+        before_read: None,
     };
     let mirror = Mirror::open(&dir.path().join("mirror"), Maker::Kindle);
     Setup {
@@ -215,6 +224,22 @@ fn a_write_back_writes_a_changed_file_and_backs_up_the_old_one() {
         let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
         assert_eq!(report, WriteReport::default());
     }
+}
+
+#[test]
+fn a_file_that_left_the_device_during_a_refresh_is_not_a_refused_change() {
+    let mut s = setup(Band::Kindle5_17_1, true);
+    let clippings = "documents/My Clippings.txt";
+    let (file, bus) = (s.device.join(clippings), s.bus.clone());
+    s.responder.before_read = Some(Box::new(move || {
+        fs::remove_file(file).unwrap();
+        assert!(bus.rescan(7));
+    }));
+    let fault = s.mirror.refresh(&mut s.responder).unwrap_err();
+    assert_eq!(
+        fault.message("Kindle"),
+        ryn_text::text!("mtp-gone-file", device = "Kindle", file = clippings)
+    );
 }
 
 #[test]
