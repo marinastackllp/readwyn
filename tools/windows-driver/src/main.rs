@@ -595,14 +595,16 @@ fn test(incus: &Incus, rest: &[String]) -> Result<i32> {
         return Ok(0);
     }
     let programs: Vec<String> = artifacts.iter().map(|a| a.executable.clone()).collect();
-    let private = send_to_vm_with_private(incus, &container, programs)?;
     let vm = win_vm();
-    testvm::ensure_vcredist(incus, &vm)?;
-    let plan_file = scratch()?.join(&vm).join("plan.tsv");
-    std::fs::write(&plan_file, wintest::plan(&artifacts)).map_err(|e| e.to_string())?;
+    up(incus, &vm)?;
+    // Before the copy: a program that an earlier run left running locks its file.
     if incus.ps(&vm, &wintest::reset_script(), &scratch()?)? != 0 {
         return Err("the reset of the test run failed".into());
     }
+    let private = send_to_vm_with_private(incus, &container, programs)?;
+    testvm::ensure_vcredist(incus, &vm)?;
+    let plan_file = scratch()?.join(&vm).join("plan.tsv");
+    std::fs::write(&plan_file, wintest::plan(&artifacts)).map_err(|e| e.to_string())?;
     incus.push(
         &plan_file,
         &vm,
@@ -611,6 +613,7 @@ fn test(incus: &Incus, rest: &[String]) -> Result<i32> {
     let status = job::run_resumable(
         incus,
         &vm,
+        wintest::JOB,
         &wintest::runner_script(&wintest::test_args(&test_args), &test_threads(), &private),
     )?;
     let local = scratch()?.join(&vm).join(wintest::VERDICT);
