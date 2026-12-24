@@ -235,6 +235,7 @@ settings-ereaders-restore-sync-first = Erst synchronisieren, dann wiederherstell
 settings-ereaders-restore-now = Ohne Synchronisierung wiederherstellen
 settings-ereaders-restore-go = Wiederherstellen
 settings-ereaders-restored = Die Sicherung ({ $time }) ist auf { $device } wiederhergestellt. Die Sicherung ({ $new }) enthält, was die Wiederherstellung ersetzt hat: Stelle sie wieder her, um die Wiederherstellung rückgängig zu machen.
+settings-ereaders-restored-missing-files = Die Sicherung ({ $time }) ist auf { $device } wiederhergestellt.
 settings-ereaders-restored-nothing = { $device } hatte die Dateien der Sicherung ({ $time }) schon. Nichts hat sich geändert.
 
 settings-devices-app-server = { -brand-name }-Server

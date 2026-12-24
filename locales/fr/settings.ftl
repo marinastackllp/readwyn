@@ -236,6 +236,7 @@ settings-ereaders-restore-sync-first = Synchroniser d’abord, puis restaurer
 settings-ereaders-restore-now = Restaurer sans synchroniser
 settings-ereaders-restore-go = Restaurer
 settings-ereaders-restored = Sauvegarde ({ $time }) restaurée sur { $device }. La sauvegarde ({ $new }) contient ce que la restauration a remplacé : restaurez-la pour annuler la restauration.
+settings-ereaders-restored-missing-files = Sauvegarde ({ $time }) restaurée sur { $device }.
 settings-ereaders-restored-nothing = La liseuse { $device } avait déjà les fichiers de la sauvegarde ({ $time }). Rien n’a changé.
 
 settings-devices-app-server = Serveur { -brand-name }

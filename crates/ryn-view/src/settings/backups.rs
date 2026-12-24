@@ -269,6 +269,11 @@ impl BackupsState {
                             .map(|at| crate::sync::day_and_time(at, now, offset, true))
                             .unwrap_or(new)
                     ),
+                    None if !report.files.is_empty() => ryn_text::text!(
+                        "settings-ereaders-restored-missing-files",
+                        time = time,
+                        device = device
+                    ),
                     None => ryn_text::text!(
                         "settings-ereaders-restored-nothing",
                         time = time,

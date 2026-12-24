@@ -235,6 +235,7 @@ settings-ereaders-restore-sync-first = Synchroniseer eerst, zet dan terug
 settings-ereaders-restore-now = Zet terug zonder te synchroniseren
 settings-ereaders-restore-go = Zet terug
 settings-ereaders-restored = De reservekopie van { $time } is teruggezet op { $device }. De reservekopie van { $new } bevat wat het terugzetten verving: zet die terug om het terugzetten ongedaan te maken.
+settings-ereaders-restored-missing-files = De reservekopie van { $time } is teruggezet op { $device }.
 settings-ereaders-restored-nothing = { $device } had de bestanden van de reservekopie van { $time } al. Er is niets veranderd.
 
 settings-devices-app-server = { -brand-name }-server

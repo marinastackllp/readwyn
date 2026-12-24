@@ -236,6 +236,7 @@ settings-ereaders-restore-sync-first = Sincronizar primeiro e depois restaurar
 settings-ereaders-restore-now = Restaurar sem sincronizar
 settings-ereaders-restore-go = Restaurar
 settings-ereaders-restored = O backup de { $time } foi restaurado em { $device }. O backup de { $new } guarda o que a restauração substituiu: restaure-⁠o para desfazer a restauração.
+settings-ereaders-restored-missing-files = O backup de { $time } foi restaurado em { $device }.
 settings-ereaders-restored-nothing = { $device } já tinha os arquivos do backup de { $time }. Nada mudou.
 
 settings-devices-app-server = Servidor do { -brand-name }

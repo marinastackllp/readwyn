@@ -234,6 +234,7 @@ settings-ereaders-restore-sync-first = 先同步，再恢复
 settings-ereaders-restore-now = 不同步，直接恢复
 settings-ereaders-restore-go = 恢复
 settings-ereaders-restored = 已将 { $time } 的备份恢复到 { $device }。{ $new } 的备份保存了恢复所替换的内容：恢复它即可撤销此次恢复。
+settings-ereaders-restored-missing-files = 已将 { $time } 的备份恢复到 { $device }。
 settings-ereaders-restored-nothing = { $device } 已有 { $time } 的备份中的文件。没有任何更改。
 
 settings-devices-app-server = { -brand-name } 服务器

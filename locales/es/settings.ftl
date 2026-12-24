@@ -236,6 +236,7 @@ settings-ereaders-restore-sync-first = Sincronizar primero y luego restaurar
 settings-ereaders-restore-now = Restaurar sin sincronizar
 settings-ereaders-restore-go = Restaurar
 settings-ereaders-restored = Se restauró la copia de seguridad ({ $time }) en { $device }. La copia de seguridad ({ $new }) guarda lo que la restauración reemplazó: restáurala para deshacer la restauración.
+settings-ereaders-restored-missing-files = Se restauró la copia de seguridad ({ $time }) en { $device }.
 settings-ereaders-restored-nothing = { $device } ya tenía los archivos de la copia de seguridad ({ $time }). No cambió nada.
 
 settings-devices-app-server = Servidor de { -brand-name }

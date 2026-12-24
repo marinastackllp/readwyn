@@ -428,6 +428,9 @@ settings-ereaders-restore-go = Restore
 # The note after a restore. "time" is the time of the restored backup, "new" the time of the
 # new backup of the files that the restore replaced, both as in settings-ereaders-restore-spoken.
 settings-ereaders-restored = Restored the backup of { $time } on { $device }. The backup of { $new } holds what the restore replaced: restore it to undo the restore.
+# The note after a restore that only put back files that the e-reader no longer had: no file was
+# replaced, so there is no new backup.
+settings-ereaders-restored-missing-files = Restored the backup of { $time } on { $device }.
 # The note after a restore that replaced no file: the e-reader had the files of the backup.
 settings-ereaders-restored-nothing = { $device } already had the files of the backup of { $time }. Nothing changed.
 

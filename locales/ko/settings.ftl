@@ -234,6 +234,7 @@ settings-ereaders-restore-sync-first = 먼저 동기화한 후 복원
 settings-ereaders-restore-now = 동기화하지 않고 복원
 settings-ereaders-restore-go = 복원
 settings-ereaders-restored = { $device }에 { $time } 백업을 복원했습니다. 복원으로 대체된 내용은 { $new } 백업에 있습니다. 복원을 되돌리려면 그 백업을 복원하십시오.
+settings-ereaders-restored-missing-files = { $device }에 { $time } 백업을 복원했습니다.
 settings-ereaders-restored-nothing = { $device }에 이미 { $time } 백업의 파일이 있었습니다. 변경된 내용이 없습니다.
 
 settings-devices-app-server = { -brand-name } 서버

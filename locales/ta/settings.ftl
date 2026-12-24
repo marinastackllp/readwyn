@@ -235,6 +235,7 @@ settings-ereaders-restore-sync-first = முதலில் ஒத்திச�
 settings-ereaders-restore-now = ஒத்திசைக்காமல் மீட்டமை
 settings-ereaders-restore-go = மீட்டமை
 settings-ereaders-restored = { $device }-இல் { $time } காப்புப்பிரதி மீட்டமைக்கப்பட்டது. மீட்டமைப்பு மாற்றியவற்றை { $new } காப்புப்பிரதி வைத்திருக்கிறது: மீட்டமைப்பைச் செயல்தவிர்க்க அதை மீட்டமைக்கவும்.
+settings-ereaders-restored-missing-files = { $device }-இல் { $time } காப்புப்பிரதி மீட்டமைக்கப்பட்டது.
 settings-ereaders-restored-nothing = { $device }-இல் { $time } காப்புப்பிரதியின் கோப்புகள் ஏற்கெனவே இருந்தன. எதுவும் மாறவில்லை.
 
 settings-devices-app-server = { -brand-name } சர்வர்

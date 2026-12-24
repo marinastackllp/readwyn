@@ -235,6 +235,7 @@ settings-ereaders-restore-sync-first = Sync first, then restore
 settings-ereaders-restore-now = Restore without syncing
 settings-ereaders-restore-go = Restore
 settings-ereaders-restored = Restored the backup of { $time } on { $device }. The backup of { $new } holds what the restore replaced: restore it to undo the restore.
+settings-ereaders-restored-missing-files = Restored the backup of { $time } on { $device }.
 settings-ereaders-restored-nothing = { $device } already had the files of the backup of { $time }. Nothing changed.
 
 settings-devices-app-server = { -brand-name } server

@@ -236,6 +236,7 @@ settings-ereaders-restore-sync-first = Prima sincronizza, poi ripristina
 settings-ereaders-restore-now = Ripristina senza sincronizzare
 settings-ereaders-restore-go = Ripristina
 settings-ereaders-restored = Backup ({ $time }) ripristinato su { $device }. Il backup ({ $new }) contiene ciò che il ripristino ha sostituito: ripristinalo per annullare il ripristino.
+settings-ereaders-restored-missing-files = Backup ({ $time }) ripristinato su { $device }.
 settings-ereaders-restored-nothing = { $device } aveva già i file del backup ({ $time }). Non è cambiato nulla.
 
 settings-devices-app-server = Server di { -brand-name }

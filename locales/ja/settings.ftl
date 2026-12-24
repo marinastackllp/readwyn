@@ -234,6 +234,7 @@ settings-ereaders-restore-sync-first = 先に同期してから復元
 settings-ereaders-restore-now = 同期せずに復元
 settings-ereaders-restore-go = 復元
 settings-ereaders-restored = { $device }に{ $time }のバックアップを復元しました。復元で置き換えられた内容は{ $new }のバックアップにあります。復元を取り消すには、そのバックアップを復元してください。
+settings-ereaders-restored-missing-files = { $device }に{ $time }のバックアップを復元しました。
 settings-ereaders-restored-nothing = { $device }には{ $time }のバックアップのファイルがすでにありました。何も変更されていません。
 
 settings-devices-app-server = { -brand-name }サーバー

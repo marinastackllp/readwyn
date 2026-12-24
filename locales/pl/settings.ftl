@@ -237,6 +237,7 @@ settings-ereaders-restore-sync-first = Najpierw zsynchronizuj, potem przywróć
 settings-ereaders-restore-now = Przywróć bez synchronizacji
 settings-ereaders-restore-go = Przywróć
 settings-ereaders-restored = Przywrócono kopię zapasową z { $time } na urządzeniu { $device }. Kopia zapasowa z { $new } zawiera to, co przywracanie zastąpiło: przywróć ją, aby cofnąć przywracanie.
+settings-ereaders-restored-missing-files = Przywrócono kopię zapasową z { $time } na urządzeniu { $device }.
 settings-ereaders-restored-nothing = Urządzenie { $device } miało już pliki kopii zapasowej z { $time }. Nic się nie zmieniło.
 
 settings-devices-app-server = Serwer { -brand-name }
