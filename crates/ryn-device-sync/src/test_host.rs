@@ -19,9 +19,7 @@ ryn_host::forward_host!(TestDeviceSyncHost, host);
 impl TestDeviceSyncHost {
     pub(crate) fn new(host: TestHost) -> TestDeviceSyncHost {
         let mtp = ryn_mtp::Devices::new(host.paths.app_support.join(crate::mtp::MIRRORS_FOLDER));
-        // Not UI text: an error of a test.
-        let ejector =
-            Arc::new(|_: &Path, _: Option<&Path>| Err(ApiError::other("no eject in a test")));
+        let ejector = Arc::new(|_: &Path, _: Option<&Path>| Err(not_in_the_test_host()));
         TestDeviceSyncHost {
             host,
             fields: DeviceSyncFields::new(mtp, ejector),
