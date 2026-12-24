@@ -124,6 +124,9 @@ pub fn install(cx: &mut App) {
     install_larger_text(cx);
     cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx: &mut App| cx.unhide_other_apps());
+    cx.on_action(|_: &CloseWindow, cx: &mut App| {
+        in_active_window(cx, crate::window::quit::close_front)
+    });
     cx.on_action(|_: &Minimize, cx: &mut App| {
         in_active_window(cx, |window, _| window.minimize_window())
     });

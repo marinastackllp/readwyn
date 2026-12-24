@@ -10,6 +10,13 @@ pub(crate) fn close_window(window: &mut Window, cx: &mut App) {
     }
 }
 
+pub(crate) fn close_front(window: &mut Window, cx: &mut App) {
+    match window.root::<LibraryWindow>().flatten() {
+        Some(view) => view.update(cx, |view, cx| view.close_front(window, cx)),
+        None => window.remove_window(),
+    }
+}
+
 impl LibraryWindow {
     /// No call can wait for its reply at the end: each store runs at once.
     pub(super) fn store_at_end(&mut self, cx: &mut Context<Self>) {

@@ -14,6 +14,7 @@ mod book_send_again;
 mod book_share_shape_keys;
 mod chooser_that_fails;
 mod chrome;
+mod close_over_other_views;
 mod comic;
 mod cover_rings;
 mod device_import;
