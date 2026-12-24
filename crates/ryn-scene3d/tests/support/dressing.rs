@@ -1,42 +1,11 @@
-use ryn_api::{BookId, Genre, Library3dBook};
 use ryn_library3d::Tier;
 use ryn_scene3d::build::{Placed, placements};
 use ryn_scene3d::{Library3d, Light};
 
-const GENRES: [Genre; 6] = [
-    Genre::LiteraryFiction,
-    Genre::MysteryThriller,
-    Genre::ScienceFiction,
-    Genre::History,
-    Genre::Poetry,
-    Genre::Other,
-];
+#[path = "books.rs"]
+mod library_books;
 
-pub fn books(n: usize) -> Vec<Library3dBook> {
-    (0..n)
-        .map(|i| {
-            let surname = format!("Author{:03}", (i * 7) % 211);
-            Library3dBook {
-                language: None,
-                spine_ratio: None,
-                id: BookId(i as u64 + 1),
-                title: format!("Book {i}"),
-                authors: vec![format!("Anna {surname}")],
-                surname,
-                series: None,
-                year: Some(1950 + (i % 70) as i32),
-                pages: Some(120 + ((i * 37) % 600) as u32),
-                genre: GENRES[(i * 3) % GENRES.len()],
-                genre_chosen: false,
-                has_cover: false,
-                cover_color: None,
-                readable: true,
-                status: None,
-                percent_read: None,
-            }
-        })
-        .collect()
-}
+use library_books::books;
 
 pub fn library(n: usize) -> Library3d {
     Library3d::new(books(n), Tier::for_count(n))

@@ -7,6 +7,9 @@ use ryn_library3d::rng::Rng;
 use ryn_render3d::{Camera, Frame, Renderer, Settings};
 use ryn_scene3d::{Library3d, Light};
 
+#[path = "../tests/support/material_libraries.rs"]
+mod material_libraries;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("publish") {
@@ -1276,8 +1279,8 @@ fn record_tiers() -> Vec<TierAssets> {
                 Tier::Hall => [5001, 10000, 60000],
             };
             ryn_scene3d::assets::clear_recorded();
-            for count in counts {
-                let library = Library3d::new(sample_library(count), tier);
+            let full = counts.map(|count| Library3d::new(sample_library(count), tier));
+            for library in full.into_iter().chain(material_libraries::libraries(tier)) {
                 for light in [Light::Day, Light::Dusk] {
                     let _ = library.scene(light);
                 }
