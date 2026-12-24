@@ -22,6 +22,7 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
     if lang == "it" {
         return tokens(&ryn_tts::numbers::spell(text, lang));
     }
+    let text = &ryn_tts::numbers::join_thousands(text, lang);
     let words = if lang == "nl" {
         tokens(&without_dutch_ordinal_endings(text))
             .into_iter()
@@ -566,7 +567,7 @@ impl Reading {
             return true;
         };
         match m {
-            Morpheme::Scale(s) => self.scale == 0 || s < self.scale,
+            Morpheme::Scale(s) => self.group < 1000 && (self.scale == 0 || s < self.scale),
             Morpheme::Hundred => self.group < 100,
             Morpheme::Value(v) => {
                 if self.group == 0 {
@@ -612,11 +613,30 @@ impl Reading {
     }
 }
 
+fn digits_before_scale(lang: &str, word: &str, next: &str) -> Option<Vec<Morpheme>> {
+    if word.len() > 3 || word.starts_with('0') {
+        return None;
+    }
+    let value = word.parse().ok()?;
+    matches!(
+        morphemes(lang, next)?.first(),
+        Some(Morpheme::Hundred | Morpheme::Scale(_))
+    )
+    .then(|| vec![Morpheme::Value(value)])
+}
+
 fn numbers(lang: &str, words: &[String]) -> Vec<String> {
+    let read = |i: usize, reading: &Reading| {
+        let word = words.get(i)?;
+        morphemes(lang, word).or_else(|| {
+            let next = words.get(i + 1).filter(|_| reading.group == 0)?;
+            digits_before_scale(lang, word, next)
+        })
+    };
     let mut out = Vec::new();
     let mut i = 0;
     while i < words.len() {
-        let Some(first) = morphemes(lang, &words[i]) else {
+        let Some(first) = read(i, &Reading::default()) else {
             out.push(words[i].clone());
             i += 1;
             continue;
@@ -633,14 +653,13 @@ fn numbers(lang: &str, words: &[String]) -> Vec<String> {
                 reading.add(lang, m);
             }
             i += 1;
-            let next = words.get(i).and_then(|w| morphemes(lang, w));
-            if let Some(next) = next {
+            if let Some(next) = read(i, &reading) {
                 pending = next;
                 continue;
             }
             let joined = connector(lang).is_some_and(|c| words.get(i).is_some_and(|w| w == c));
             if joined
-                && let Some(after) = words.get(i + 1).and_then(|w| morphemes(lang, w))
+                && let Some(after) = read(i + 1, &reading)
                 && after.first().is_some_and(|&m| reading.takes(lang, m))
             {
                 i += 1;

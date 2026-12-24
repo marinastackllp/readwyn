@@ -164,6 +164,55 @@ fn digits_stay_digits() {
 }
 
 #[test]
+fn an_amount_in_digits_and_in_words_is_one_word() {
+    for (lang, spoken, written) in [
+        ("en", "ten thousand a year", "10,000 a year"),
+        ("en", "three million", "3 million"),
+        ("en", "three million", "3,000,000"),
+        (
+            "en",
+            "three million two hundred thousand",
+            "3 million 200 thousand",
+        ),
+        ("en", "five hundred men", "5 hundred men"),
+        ("ru", "десять тысяч", "10 тысяч"),
+        ("ru", "десять тысяч", "10 000"),
+        ("nl", "tienduizend gulden", "10.000 gulden"),
+        ("nl", "drie miljoen", "3 miljoen"),
+        (
+            "nl",
+            "in achttienhonderddertig duizend man",
+            "in 1830 duizend man",
+        ),
+        ("fr", "dix mille francs", "10\u{202f}000 francs"),
+        ("es", "diez mil reales", "10.000 reales"),
+        ("es", "mil doscientos millones", "1.200 millones"),
+        ("pt", "dez mil", "10 mil"),
+        ("sv", "tio tusen kronor", "10 000 kronor"),
+    ] {
+        assert_eq!(
+            words(lang, spoken),
+            words(lang, written),
+            "{lang}: {written}"
+        );
+    }
+}
+
+#[test]
+fn numbers_in_a_list_stay_apart() {
+    assert_eq!(words("en", "42, 300 and 1984, 300"), "42 300 and 1984 300");
+    assert_eq!(words("en", "in 1984 a million"), "in 1984 a 1000000");
+    assert_eq!(
+        words("en", "in eighteen forty 3 million"),
+        "in 1840 3000000"
+    );
+    assert_eq!(
+        words("en", "in nineteen hundred 5 thousand"),
+        "in 1900 5000"
+    );
+}
+
+#[test]
 fn the_word_error_rate_counts_each_kind_of_edit() {
     let r = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
     let a = align(&r("the cat sat on the mat"), &r("the cat sat on mat"));
