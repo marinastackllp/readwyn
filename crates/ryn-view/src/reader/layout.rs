@@ -1584,7 +1584,7 @@ struct Pager {
     pages: Vec<Page>,
     y: f32,
     after: f32,
-    float: Option<Float>,
+    floats: Option<Floats>,
     beside: Option<(usize, f32)>,
     settled: usize,
     after_picture: bool,
@@ -1592,13 +1592,55 @@ struct Pager {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Float {
-    /// The count of pages when the float ended: the next block is beside it only on that page.
+struct Floats {
+    /// The count of pages when the last float ended: the next block is beside them only on that
+    /// page.
     page: usize,
     top: f32,
+    left: Option<Float>,
+    right: Option<Float>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Float {
     bottom: f32,
-    side: BlockPlace,
-    room: f32,
+    width: f32,
+}
+
+impl Floats {
+    fn bottom(&self) -> f32 {
+        let floats = [self.left, self.right];
+        floats
+            .iter()
+            .flatten()
+            .fold(self.top, |low, f| low.max(f.bottom))
+    }
+
+    fn edges(&self, width: f32, gap: f32) -> (f32, f32) {
+        (
+            self.left.map_or(0.0, |f| f.width + gap),
+            self.right.map_or(width, |f| width - f.width - gap),
+        )
+    }
+
+    fn side(&mut self, side: BlockPlace) -> &mut Option<Float> {
+        match side {
+            BlockPlace::End => &mut self.right,
+            _ => &mut self.left,
+        }
+    }
+
+    /// `None` if a new float fits beside the others. The blocks of one floating element look like
+    /// separate floats, so the floats of one side are one below the other.
+    fn top_below(&self, side: BlockPlace, width: f32, page: f32) -> Option<f32> {
+        let (same, other) = match side {
+            BlockPlace::End => (self.right, self.left),
+            _ => (self.left, self.right),
+        };
+        let other = other.filter(|f| f.width + width > page + FIT_SLACK);
+        let bottoms = [same, other].into_iter().flatten().map(|f| f.bottom);
+        bottoms.reduce(f32::max)
+    }
 }
 
 impl Pager {
@@ -1613,7 +1655,7 @@ impl Pager {
             pages: vec![Page::default()],
             y: 0.0,
             after: 0.0,
-            float: None,
+            floats: None,
             beside: None,
             settled: 0,
             after_picture: false,
@@ -1659,10 +1701,10 @@ impl Pager {
     }
 
     fn clear_float(&mut self) {
-        if let Some(float) = self.float.take()
-            && float.page == self.page_number()
+        if let Some(floats) = self.floats.take()
+            && floats.page == self.page_number()
         {
-            self.y = self.y.max(float.bottom);
+            self.y = self.y.max(floats.bottom());
         }
     }
 
@@ -2007,29 +2049,33 @@ fn place_block_with(
                 Some(widest) => fit_column(text, 0.0, config.width, em, widest),
                 None => block_column(text, 0.0, config.width, em),
             };
-            let mut beside = pager.float.take().filter(|f| f.page == pager.page_number());
-            if let Some(float) = beside {
-                let edges = match float.side {
-                    BlockPlace::End => (0.0, config.width - float.room),
-                    _ => (float.room, config.width),
-                };
-                match column_beside(text, (left, width), edges, em) {
-                    Some(column) => (left, width) = column,
-                    None => {
-                        pager.y = pager.y.max(float.bottom);
-                        beside = None;
-                    }
-                }
-            }
-            if text.float.is_some() {
+            let open = pager
+                .floats
+                .take()
+                .filter(|f| f.page == pager.page_number());
+            let mut beside = open;
+            let column = (left, width);
+            if let Some(side) = text.float {
                 if text.width.is_none() {
                     let (_, widest) = cell_text_widths(std::slice::from_ref(text), config, measure);
                     width = width.min(widest.max(em)).min(config.width / 2.0);
                 }
-                left = match text.float {
-                    Some(BlockPlace::End) => config.width - width,
+                left = match side {
+                    BlockPlace::End => config.width - width,
                     _ => 0.0,
                 };
+                if let Some(top) = open.and_then(|f| f.top_below(side, width, config.width)) {
+                    pager.y = top;
+                    beside = None;
+                }
+            } else if let Some(floats) = open {
+                match column_beside(text, column, floats.edges(config.width, em * 0.5), em) {
+                    Some(column) => (left, width) = column,
+                    None => {
+                        pager.y = floats.bottom();
+                        beside = None;
+                    }
+                }
             }
             let prints_note = pager.prints_note(text);
             pager.note = if prints_note {
@@ -2044,6 +2090,22 @@ fn place_block_with(
                 line_config.line_spacing *= NOTE_LEADING;
             }
             let mut lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
+            // A block keeps its width below the floats, so a long text would stay a narrow strip
+            // between a left and a right float.
+            if let Some(floats) = beside
+                && text.float.is_none()
+                && floats.left.is_some()
+                && floats.right.is_some()
+                && width < config.width / 2.0
+                && lines
+                    .last()
+                    .is_some_and(|l| floats.top + l.top + l.height > floats.bottom() + FIT_SLACK)
+            {
+                pager.y = floats.bottom();
+                beside = None;
+                (left, width) = column;
+                lines = layout_lines(text, left, width, &line_config, measure, notes, formulas);
+            }
             let blank = |pager: &mut Pager| {
                 if text.lines_before > 0 && !pager.page().is_empty() {
                     pager.y +=
@@ -2053,7 +2115,7 @@ fn place_block_with(
             if lines.is_empty() {
                 // `ryn-reader` puts the `br` elements before a picture, a rule, or a table into a
                 // block of no text.
-                pager.float = beside;
+                pager.floats = open;
                 pager.clear_float();
                 blank(pager);
                 return;
@@ -2078,20 +2140,16 @@ fn place_block_with(
                     pager.y += inset;
                 }
             }
-            if let Some(float) = beside {
-                pager.y = float.top;
+            if let Some(floats) = beside {
+                pager.y = floats.top;
             }
             let first = (pager.pages.len(), pager.page().lines.len());
             let top = pager.y;
-            pager.beside = beside.map(|float| (float.page, float.bottom));
+            pager.beside = open.map(|floats| (floats.page, floats.bottom()));
             pager.lines(lines, 0.0);
             pager.beside = None;
             pager.after = (text.space_after * em).max(half_line);
-            if let Some(float) = beside
-                && float.page == pager.page_number()
-            {
-                pager.y = pager.y.max(float.bottom);
-            }
+            let open = open.filter(|f| f.page == pager.page_number());
             if let Some(side) = floats {
                 let top = if pager.pages.len() == first.0 {
                     top
@@ -2103,18 +2161,22 @@ fn place_block_with(
                 } else {
                     0.0
                 };
-                pager.float = Some(Float {
+                let mut open = open.unwrap_or(Floats {
                     page: pager.page_number(),
                     top,
-                    bottom: pager.y + line_below,
-                    side,
-                    room: match side {
-                        BlockPlace::End => config.width - left + em * 0.5,
-                        _ => left + width + em * 0.5,
-                    },
+                    left: None,
+                    right: None,
                 });
-                pager.y = top;
+                let above = open.side(side).map_or(0.0, |f| f.width);
+                *open.side(side) = Some(Float {
+                    bottom: pager.y + line_below,
+                    width: width.max(above),
+                });
+                pager.floats = Some(open);
+                pager.y = open.top;
                 pager.after = 0.0;
+            } else if let Some(open) = open {
+                pager.y = pager.y.max(open.bottom());
             }
             if !text.border.is_none() {
                 let indent = (text.margin_left * config.font_size).max(0.0);
