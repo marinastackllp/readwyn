@@ -571,6 +571,12 @@ impl Gpu {
         else {
             return;
         };
+        if let Err(e) = device.check_lost() {
+            // Not UI text: the error goes to the log (`follow_renderer`).
+            self.error = Some(e.to_string());
+            self.pending = None;
+            return;
+        }
         let target = self.linux.next;
         let command_buffer = queue.new_command_buffer();
         self.linux.encoded = false;

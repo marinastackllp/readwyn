@@ -1,7 +1,10 @@
 use std::{
     cell::RefCell,
     collections::HashMap,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -261,6 +264,7 @@ pub(crate) struct Gpu {
     mip_pipelines: Mutex<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
     compute_pipelines: Mutex<HashMap<(&'static str, &'static str), wgpu::ComputePipeline>>,
     errors: Arc<Mutex<Vec<String>>>,
+    pub lost: Arc<AtomicBool>,
 }
 
 thread_local! {
@@ -269,15 +273,28 @@ thread_local! {
     static FAILURES: RefCell<Vec<Option<String>>> = const { RefCell::new(Vec::new()) };
 }
 
-static SHARED: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
+static SHARED: Mutex<Option<Arc<Gpu>>> = Mutex::new(None);
 
 /// Snapdragon PCs have no Vulkan driver, and a VM has only WARP, the software adapter of DirectX
 /// 12.
 pub(crate) fn shared() -> Result<Arc<Gpu>, Error> {
-    SHARED
-        .get_or_init(|| Gpu::new().map(Arc::new).map_err(|e| e.0))
-        .clone()
-        .map_err(Error)
+    kept_or_new(&SHARED, || Gpu::new().map(Arc::new))
+}
+
+pub(crate) fn kept_or_new(
+    kept: &Mutex<Option<Arc<Gpu>>>,
+    make: impl FnOnce() -> Result<Arc<Gpu>, Error>,
+) -> Result<Arc<Gpu>, Error> {
+    let mut kept = kept.lock();
+    if let Some(gpu) = &*kept
+        && gpu.check_lost().is_ok()
+    {
+        return Ok(gpu.clone());
+    }
+    *kept = None;
+    let gpu = make()?;
+    *kept = Some(gpu.clone());
+    Ok(gpu)
 }
 
 impl Gpu {
@@ -345,6 +362,9 @@ impl Gpu {
             eprintln!("render3d: GPU error: {e}");
             sink.lock().push(e.to_string());
         }));
+        let lost: Arc<AtomicBool> = Arc::default();
+        let mark = lost.clone();
+        device.set_device_lost_callback(move |_, _| mark.store(true, Ordering::Release));
         let msaa4 = [HDR_FORMAT, DEPTH_FORMAT, AO_FORMAT].iter().all(|&f| {
             adapter
                 .get_texture_format_features(f)
@@ -533,7 +553,25 @@ impl Gpu {
             mip_pipelines: Mutex::default(),
             compute_pipelines: Mutex::default(),
             errors,
+            lost,
         })
+    }
+
+    /// wgpu 25 can deadlock if a write or a submission of the queue is the first call that sees the
+    /// loss. The new buffer sees it before them.
+    pub fn check_lost(&self) -> Result<(), Error> {
+        if !self.lost.load(Ordering::Acquire) {
+            let _ = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("render3d device check"),
+                size: 16,
+                usage: wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+        }
+        if self.lost.load(Ordering::Acquire) {
+            return Err(Error("the GPU device is lost".into()));
+        }
+        Ok(())
     }
 
     pub fn take_error(&self) -> Result<(), Error> {
@@ -856,10 +894,24 @@ impl Gpu {
         rx.recv()
             .map_err(|_| Error("the buffer was not mapped".into()))?
             .map_err(|e| Error(format!("the buffer does not map: {e}")))?;
-        let data = slice.get_mapped_range().to_vec();
-        buffer.unmap();
-        Ok(data)
+        mapped_bytes(buffer, &self.lost, Ok(()))
+            .ok_or_else(|| Error("the GPU device is lost".into()))
     }
+}
+
+pub(crate) fn mapped_bytes(
+    buffer: &wgpu::Buffer,
+    lost: &AtomicBool,
+    result: Result<(), wgpu::BufferAsyncError>,
+) -> Option<Vec<u8>> {
+    // The loss of the device destroys the buffer also after a map that succeeded, and then
+    // `get_mapped_range` panics.
+    let bytes = (result.is_ok() && !lost.load(Ordering::Acquire))
+        .then(|| buffer.slice(..).get_mapped_range().to_vec());
+    // A map that failed also needs the unmap: wgpu refuses the next map of a buffer whose map did
+    // not end.
+    buffer.unmap();
+    bytes
 }
 
 pub(crate) fn bytes_of<T: Copy>(value: &T) -> &[u8] {
@@ -978,6 +1030,10 @@ impl Device {
             gpu: self.0.clone(),
             buffers: Mutex::default(),
         }
+    }
+
+    pub fn check_lost(&self) -> Result<(), Error> {
+        self.0.check_lost()
     }
 
     pub fn current_allocated_size(&self) -> u64 {
@@ -1128,6 +1184,7 @@ pub(crate) fn new_pixel_buffer_on(
     height: u32,
 ) -> Result<PixelBuffer, Error> {
     crate::renderer::check_pixel_buffer(width, height)?;
+    gpu.check_lost()?;
     let (texture, readback) = gpu.checked("the picture of the window", || {
         (
             gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -1232,19 +1289,8 @@ impl PixelBuffer {
             .slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 let inner = &this.0;
-                // A map that failed also needs the unmap: wgpu refuses the next map of a buffer
-                // whose map did not end.
-                let bytes = match result {
-                    Ok(()) => {
-                        let data = inner.readback.slice(..).get_mapped_range().to_vec();
-                        inner.readback.unmap();
-                        Some(this.unpad(&data))
-                    }
-                    Err(_) => {
-                        inner.readback.unmap();
-                        None
-                    }
-                };
+                let bytes = mapped_bytes(&inner.readback, &inner.gpu.lost, result)
+                    .map(|data| this.unpad(&data));
                 let mut s = inner.state.lock();
                 s.pending = false;
                 if bytes.is_some() {
