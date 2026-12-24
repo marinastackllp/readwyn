@@ -80,6 +80,7 @@ library-series-opens-page = Retour ouvre la page de la série
 library-series-item = Série « { $series } »
 library-book-last-read = Dernière lecture : { $date }
 library-book-not-read = Pas encore lu
+library-book-no-last-read = Dernière lecture : aucune date
 library-book-added = Ajouté : { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }

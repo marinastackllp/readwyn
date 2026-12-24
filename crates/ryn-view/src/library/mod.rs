@@ -455,6 +455,17 @@ impl BookAudiobook {
     }
 }
 
+fn unread(row: &BookRow) -> bool {
+    ryn_api::book_rows(std::slice::from_ref(row)).all(|book| {
+        book.last_read.is_none()
+            && book.percent_read.is_none_or(|percent| percent <= 0.0)
+            && matches!(
+                book.status,
+                None | Some(ReadingStatus::ToRead | ReadingStatus::NextUp)
+            )
+    })
+}
+
 /// A book is a push button, and Orca 46 says neither the selected state nor the place of a push
 /// button. So the description says both.
 pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
@@ -492,7 +503,8 @@ pub fn book_item_description(row: &BookRow, item: BookItem<'_>) -> String {
                 date = crate::format::short_date(row.last_read, now)
             )),
             None if item.guest => {}
-            None => parts.push(text!("library-book-not-read").to_owned()),
+            None if unread(row) => parts.push(text!("library-book-not-read").to_owned()),
+            None => parts.push(text!("library-book-no-last-read").to_owned()),
         }
         parts.push(text!(
             "library-book-added",

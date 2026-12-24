@@ -78,6 +78,7 @@ library-series-opens-page = de Return-toets opent de pagina van de serie
 library-series-item = Serie { $series }
 library-book-last-read = Laatst gelezen: { $date }
 library-book-not-read = Nog niet gelezen
+library-book-no-last-read = Laatst gelezen: geen datum
 library-book-added = Toegevoegd: { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }

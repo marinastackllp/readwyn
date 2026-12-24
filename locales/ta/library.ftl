@@ -78,6 +78,7 @@ library-series-opens-page = Return தொடரின் பக்கத்த�
 library-series-item = { $series } தொடர்
 library-book-last-read = கடைசியாகப் படித்தது { $date }
 library-book-not-read = இன்னும் படிக்கவில்லை
+library-book-no-last-read = கடைசியாகப் படித்த தேதி இல்லை
 library-book-added = சேர்த்தது { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }

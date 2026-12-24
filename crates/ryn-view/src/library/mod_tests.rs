@@ -902,6 +902,56 @@ fn a_row_of_the_list_says_its_dates() {
 }
 
 #[test]
+fn a_row_of_the_list_says_not_read_yet_only_for_a_book_that_nobody_started() {
+    let now = Timestamp(1_790_000_000_000);
+    let item = BookItem {
+        place: (1, 1),
+        selected: false,
+        series: false,
+        list_at: Some(now),
+        guest: false,
+        kept: false,
+        only_on: None,
+        audiobook: None,
+    };
+    let says_unread = |row: &BookRow, series: bool| {
+        book_item_description(row, BookItem { series, ..item }).contains("Not read yet")
+    };
+    let book = |status, percent_read| BookRow {
+        status,
+        percent_read,
+        ..row(1, "Emma", "Jane Austen", None)
+    };
+    for unread in [
+        book(None, None),
+        book(Some(ReadingStatus::ToRead), Some(0.)),
+        book(Some(ReadingStatus::NextUp), None),
+    ] {
+        assert!(says_unread(&unread, false), "{:?}", unread.status);
+    }
+    for started in [
+        book(Some(ReadingStatus::Read), None),
+        book(Some(ReadingStatus::DidNotFinish), None),
+        book(Some(ReadingStatus::CurrentlyReading), None),
+        book(None, Some(40.)),
+    ] {
+        assert!(!says_unread(&started, false), "{:?}", started.status);
+    }
+
+    let mut series = book(None, None);
+    series.series_group = Some(Box::new(ryn_api::SeriesGroup {
+        name: "Austen".into(),
+        rows: vec![book(None, None), book(Some(ReadingStatus::Read), None)],
+        size: None,
+        read: Some(1),
+    }));
+    assert!(
+        !says_unread(&series, true),
+        "one book of the series is read"
+    );
+}
+
+#[test]
 fn the_line_of_the_filters_names_them_after_its_colon() {
     let line = "Showing 2 of 21 books:";
     assert_eq!(showing_spoken(line, &[]), line);

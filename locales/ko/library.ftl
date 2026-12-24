@@ -76,6 +76,7 @@ library-series-opens-page = Return 키를 누르면 시리즈 페이지가 열�
 library-series-item = { $series } 시리즈
 library-book-last-read = 최근 읽음 { $date }
 library-book-not-read = 아직 읽지 않음
+library-book-no-last-read = 최근 읽음 날짜 없음
 library-book-added = 추가일 { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }

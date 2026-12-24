@@ -76,6 +76,7 @@ library-series-opens-page = Returnキーでシリーズのページを開きま�
 library-series-item = { $series }シリーズ
 library-book-last-read = 最後に読んだ日：{ $date }
 library-book-not-read = まだ読んでいません
+library-book-no-last-read = 最後に読んだ日：日付なし
 library-book-added = 追加日：{ $date }
 library-filter-option-spoken = { $name }、{ $books }
 library-filter-language-spoken = { $name }、{ $own }

@@ -76,6 +76,7 @@ library-series-opens-page = 按 Return 键打开系列页面
 library-series-item = { $series } 系列
 library-book-last-read = 上次阅读：{ $date }
 library-book-not-read = 尚未阅读
+library-book-no-last-read = 上次阅读：无日期
 library-book-added = 添加日期：{ $date }
 library-filter-option-spoken = { $name }，{ $books }
 library-filter-language-spoken = { $name }，{ $own }

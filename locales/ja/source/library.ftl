@@ -78,6 +78,7 @@ library-series-opens-page = Return opens the page of the series
 library-series-item = { $series } series
 library-book-last-read = Last read { $date }
 library-book-not-read = Not read yet
+library-book-no-last-read = No last read date
 library-book-added = Added { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }

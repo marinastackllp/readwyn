@@ -78,6 +78,7 @@ library-series-opens-page = Die Eingabetaste öffnet die Reihenansicht
 library-series-item = Reihe { $series }
 library-book-last-read = Zuletzt gelesen: { $date }
 library-book-not-read = Noch nicht gelesen
+library-book-no-last-read = Zuletzt gelesen: kein Datum
 library-book-added = Hinzugefügt: { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }

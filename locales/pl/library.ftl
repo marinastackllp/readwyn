@@ -82,6 +82,7 @@ library-series-opens-page = Klawisz Return otwiera kartę serii
 library-series-item = Seria { $series }
 library-book-last-read = Ostatnio czytane: { $date }
 library-book-not-read = Jeszcze nie czytano
+library-book-no-last-read = Ostatnio czytane: brak daty
 library-book-added = Dodano: { $date }
 library-filter-option-spoken = { $name }, { $books }
 library-filter-language-spoken = { $name }, { $own }
