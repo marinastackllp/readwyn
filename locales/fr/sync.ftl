@@ -418,6 +418,7 @@ sync-service-review-progress-note = La synchronisation n’envoie pas la progres
 sync-service-review-progress-line = { $percent } % · dernier envoi : { $last } % le { $date }
 sync-service-review-progress-never = { $percent } % · jamais envoyée
 sync-service-review-review-date = { $service } date un avis nouveau ou modifié du jour de sa réception.
+sync-service-review-long-review = { $service } a plus de texte de cet avis que { -brand-name }. Si vous envoyez cette modification, le reste de l’avis sur { $service } sera perdu. « Importer depuis Goodreads » récupère le texte complet.
 sync-service-review-fetching = Récupération de vos étagères sur { $service }…
 sync-service-review-fetching-note = { $service } n’accepte qu’une demande par seconde : une grande bibliothèque prend donc un certain temps.
 sync-service-review-nothing = Rien à synchroniser

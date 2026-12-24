@@ -362,6 +362,7 @@ sync-service-review-progress-note = 同期では進捗は送信されません�
 sync-service-review-progress-line = { $percent }% · 最終送信：{ $last }%（{ $date }）
 sync-service-review-progress-never = { $percent }% · 未送信
 sync-service-review-review-date = { $service }は、新しいレビューや変更されたレビューに、受け取った日の日付を付けます。
+sync-service-review-long-review = このレビューの文章は、{ -brand-name }より{ $service }のほうが長くなっています。この変更を送信すると、{ $service }にあるレビューの残りの部分は失われます。「Goodreadsからインポート」を使うと、全文を取り込めます。
 sync-service-review-fetching = { $service }の本棚を読み込み中…
 sync-service-review-fetching-note = { $service }へのリクエストは1秒に1件までのため、大きなライブラリでは時間がかかります。
 sync-service-review-nothing = 同期するものはありません

@@ -358,6 +358,7 @@ sync-service-review-progress-note = 同步不会发送进度。要发送一本�
 sync-service-review-progress-line = { $percent }% · 上次发送 { $last }%（{ $date }）
 sync-service-review-progress-never = { $percent }% · 从未发送
 sync-service-review-review-date = { $service } 会将新的或更改过的书评的日期设为它收到该书评的那一天。
+sync-service-review-long-review = 这篇书评在 { $service } 上的内容比在 { -brand-name } 中的多。如果发送此更改，{ $service } 上书评的其余内容将会丢失。“从 Goodreads 导入”可以获取全文。
 sync-service-review-fetching = 正在读取你的 { $service } 书架…
 sync-service-review-fetching-note = { $service } 每秒只接受一个请求，因此大型书库需要一些时间。
 sync-service-review-nothing = 没有需要同步的内容

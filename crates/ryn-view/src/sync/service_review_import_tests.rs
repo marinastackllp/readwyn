@@ -20,6 +20,7 @@ fn change(book: u64, before: ServiceBookState, after: ServiceBookState) -> Servi
         links: Vec::new(),
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     }
 }
 

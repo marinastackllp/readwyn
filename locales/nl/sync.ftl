@@ -387,6 +387,7 @@ sync-service-review-progress-note = De synchronisatie verstuurt geen voortgang. 
 sync-service-review-progress-line = { $percent }% · laatst verstuurd: { $last }% op { $date }
 sync-service-review-progress-never = { $percent }% · nooit verstuurd
 sync-service-review-review-date = { $service } geeft een nieuwe of gewijzigde recensie de datum van de dag waarop de recensie binnenkomt.
+sync-service-review-long-review = { $service } heeft meer tekst van deze recensie dan { -brand-name }. Als je deze wijziging verstuurt, gaat de rest van de recensie op { $service } verloren. ‘Importeer uit Goodreads’ haalt de volledige tekst op.
 sync-service-review-fetching = Je planken op { $service } worden gelezen…
 sync-service-review-fetching-note = { $service } verwerkt één verzoek per seconde, dus een grote bibliotheek duurt even.
 sync-service-review-nothing = Niets te synchroniseren

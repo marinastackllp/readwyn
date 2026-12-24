@@ -342,6 +342,9 @@ pub struct ServiceChange {
     pub unpicked: Vec<(ServiceDirection, ServiceField)>,
     #[serde(default)]
     pub removed: bool,
+    /// The service has a longer review than the library, and `to_service` replaces it.
+    #[serde(default)]
+    pub cuts_review: bool,
 }
 
 impl ServiceChange {

@@ -387,6 +387,7 @@ sync-service-review-progress-note = The sync does not send progress. To send the
 sync-service-review-progress-line = { $percent }% · last sent { $last }% on { $date }
 sync-service-review-progress-never = { $percent }% · never sent
 sync-service-review-review-date = { $service } dates a new or changed review with the day that it gets the review.
+sync-service-review-long-review = { $service } has more of this review than { -brand-name }. If you send this change, the rest of the review on { $service } will be lost. “Import from Goodreads” brings the full text.
 sync-service-review-fetching = Reading your { $service } shelves…
 sync-service-review-fetching-note = { $service } takes one request a second, so a large library takes some time.
 sync-service-review-nothing = Nothing to sync

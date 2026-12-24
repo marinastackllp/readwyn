@@ -449,6 +449,7 @@ sync-service-review-progress-note = Synchronizacja nie wysyła postępu. Aby wys
 sync-service-review-progress-line = { $percent }% · ostatnio wysłano { $last }%, { $date }
 sync-service-review-progress-never = { $percent }% · nigdy nie wysłano
 sync-service-review-review-date = Usługa { $service } oznacza nową lub zmienioną recenzję datą dnia, w którym ją otrzymuje.
+sync-service-review-long-review = W usłudze { $service } jest więcej tekstu tej recenzji niż w aplikacji { -brand-name }. Jeśli wyślesz tę zmianę, reszta recenzji w usłudze { $service } przepadnie. Polecenie „Importuj z Goodreads” pobiera pełny tekst.
 sync-service-review-fetching = Odczytywanie Twoich półek z usługi { $service }…
 sync-service-review-fetching-note = Usługa { $service } przyjmuje jedno zapytanie na sekundę, więc duża biblioteka wymaga trochę czasu.
 sync-service-review-nothing = Nic do synchronizacji

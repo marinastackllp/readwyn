@@ -358,6 +358,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
             .map(|f| (ServiceDirection::FromService, f))
             .collect(),
         removed: false,
+        cuts_review: false,
     })
 }
 

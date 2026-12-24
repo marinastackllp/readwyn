@@ -361,6 +361,7 @@ sync-service-review-progress-note = 동기화는 진행률을 보내지 않습�
 sync-service-review-progress-line = { $percent }% · 마지막 전송 { $last }%({ $date })
 sync-service-review-progress-never = { $percent }% · 보낸 적 없음
 sync-service-review-review-date = { $service }은(는) 새 리뷰 또는 변경된 리뷰에 리뷰를 받은 날의 날짜를 붙입니다.
+sync-service-review-long-review = 이 리뷰는 { -brand-name }보다 { $service }에 더 많은 내용이 있습니다. 이 변경 사항을 보내면 { $service }에 있는 리뷰의 나머지 내용이 사라집니다. “Goodreads에서 가져오기”를 사용하면 전체 내용을 가져올 수 있습니다.
 sync-service-review-fetching = { $service } 책장을 읽는 중…
 sync-service-review-fetching-note = { $service }은(는) 1초에 요청을 1개만 허용하므로, 서재가 크면 시간이 걸립니다.
 sync-service-review-nothing = 동기화할 항목 없음

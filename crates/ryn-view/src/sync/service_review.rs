@@ -141,6 +141,7 @@ pub struct ServiceChangeRow {
     pub field: &'static str,
     pub content: RowContent,
     pub link: LinkPlace,
+    pub warning: Option<String>,
 }
 
 impl ServiceReview {
@@ -782,6 +783,16 @@ impl ServiceReview {
     ) -> Vec<ServiceChangeRow> {
         let mut rows = rows(change, tab);
         let Some(import) = &self.import else {
+            if note
+                && change.cuts_review
+                && tab == ServiceTab::ToService
+                && let Some(row) = rows.iter_mut().find(|r| r.key == ServiceField::Review)
+            {
+                row.warning = Some(ryn_text::text!(
+                    "sync-service-review-long-review",
+                    service = self.name.as_str()
+                ));
+            }
             return rows;
         };
         for row in &mut rows {
@@ -1005,6 +1016,7 @@ fn row(
         field: name,
         content,
         link,
+        warning: None,
     })
 }
 

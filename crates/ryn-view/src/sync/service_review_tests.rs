@@ -34,6 +34,7 @@ fn to_service(
         links: Vec::new(),
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     }
 }
 
@@ -51,6 +52,7 @@ fn from_service(book: u64, before: ServiceBookState, after: ServiceBookState) ->
         links: Vec::new(),
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     }
 }
 
@@ -336,6 +338,35 @@ fn a_review_with_only_changes_from_the_service_opens_on_their_tab() {
         review.tab_title(ServiceTab::FromService),
         "Goodreads → Readwyn"
     );
+}
+
+#[test]
+fn a_changed_review_that_cuts_the_long_review_of_goodreads_has_a_warning() {
+    let with_review = |review: &str| ServiceBookState {
+        review: Some(review.to_owned()),
+        ..state(Some(ReadingStatus::Read), None)
+    };
+    let mut change = to_service(1, Some(with_review("The start")), with_review("A start"));
+    change.to_service.as_mut().unwrap().after.rating = Some(16);
+    let warnings = |change: &ServiceChange, tab, note| {
+        let review = ServiceReview::new(library(), "goodreads".into(), "Goodreads".into(), 1);
+        let rows = review.change_rows(change, tab, note);
+        rows.into_iter()
+            .filter_map(|r| Some((r.key, r.warning?)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(warnings(&change, ServiceTab::ToService, true), []);
+    change.cuts_review = true;
+    let warning = "Goodreads has more of this review than Readwyn. If you send this change, the \
+                   rest of the review on Goodreads will be lost. “Import from Goodreads” brings \
+                   the full text.";
+    assert_eq!(
+        warnings(&change, ServiceTab::ToService, true),
+        [(ServiceField::Review, warning.to_owned())]
+    );
+    assert_eq!(warnings(&change, ServiceTab::ToService, false), []);
+    change.from_service = change.to_service.clone();
+    assert_eq!(warnings(&change, ServiceTab::FromService, true), []);
 }
 
 #[test]

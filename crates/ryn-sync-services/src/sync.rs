@@ -731,6 +731,7 @@ fn change_of(
         links,
         unpicked,
         removed,
+        cuts_review: review_cut && to.contains(&ServiceField::Review),
     })
 }
 

@@ -598,6 +598,8 @@ pub(crate) fn kindle_collections_report() -> SyncReport {
     }
 }
 
+const PERSUASION_START: &str = "Quiet, sad, then not sad at all. Anne waits eight years for a man who is too proud to ask again, and Austen makes every one of them count. The walk to Winthrop, the concert in Bath, the room at the White Hart: each scene brings the two of them one step closer, and nobody but Anne sees it. The letter";
+
 pub(crate) fn service_review_sample() -> ServiceSyncPreview {
     use ryn_api::{ServiceDirection, ServiceField, ServiceLink};
     const DAY: i64 = 86_400_000;
@@ -636,6 +638,7 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
             links: Vec::new(),
             unpicked,
             removed: false,
+            cuts_review: false,
         }
     };
     let status_with_date = |direction| ServiceLink {
@@ -687,22 +690,21 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
         },
         Some(ServiceDirection::ToService),
     );
-    let persuasion = change(
+    let mut persuasion = change(
         4,
         "Persuasion",
         Some(ServiceBookState {
             shelves: vec!["re-read".into()],
-            review: Some("Quiet and sad.".into()),
+            review: Some(PERSUASION_START.into()),
             ..ServiceBookState::default()
         }),
         ServiceBookState {
-            review: Some(
-                "Quiet, sad, and then not sad at all. The letter is worth the whole book.".into(),
-            ),
+            review: Some(PERSUASION_START.replacen("then", "and then", 1)),
             ..ServiceBookState::default()
         },
-        Some(ServiceDirection::ToService),
+        None,
     );
+    persuasion.cuts_review = true;
     let mut klara = change(
         6,
         "Klara and the Sun",
@@ -813,6 +815,7 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
             links: Vec::new(),
             unpicked: Vec::new(),
             removed: false,
+            cuts_review: false,
         };
     let link = |fields: [ServiceField; 2]| ServiceLink {
         direction: ServiceDirection::FromService,
