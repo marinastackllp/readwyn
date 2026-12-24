@@ -977,3 +977,21 @@ fn a_passage_of_another_language_speaks_in_the_voice_of_that_language() {
         drop(narrator);
     }
 }
+
+#[test]
+fn an_empty_clip_of_a_narration_is_passed() {
+    struct OneEmpty;
+    impl Narration for OneEmpty {
+        fn clip(&self, chapter: u32, index: usize) -> Result<Vec<f32>, String> {
+            let len = if (chapter, index) == (0, 1) { 0 } else { 1_000 };
+            Ok(vec![0.25; len])
+        }
+    }
+    let run = start_with(Opts {
+        narration: Some(Arc::new(OneEmpty)),
+        voice: false,
+        ..opts()
+    });
+    wait(&run, "playing", |s| s.status == Status::Playing);
+    play_until(&run, "Three.");
+}

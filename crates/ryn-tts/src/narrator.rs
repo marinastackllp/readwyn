@@ -642,7 +642,11 @@ impl Shared {
                 let mut clip = pcm[skip.min(pcm.len())..].to_vec();
                 clip.extend(audio::silence(RATE, self.pause_after(&sentence)));
                 let clip = stretch(&clip, RATE, speed);
-                let clip = audio::resample(&clip, RATE, self.output.rate());
+                let mut clip = audio::resample(&clip, RATE, self.output.rate());
+                if clip.is_empty() {
+                    // The output drops an empty clip, and the cursor would not pass it.
+                    clip = audio::silence(self.output.rate(), PAUSE_SENTENCE);
+                }
                 let mut inner = self.inner.lock();
                 if inner.jumps != jumps {
                     return;
