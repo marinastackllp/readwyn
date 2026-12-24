@@ -8,6 +8,31 @@ const GONE: i32 = -25202;
 /// `kAXErrorFailure`. The open panel of the system always gives it for `AXValue` of an element.
 const FAILED: i32 = -25200;
 
+pub const CONTROLS: [&str; 12] = [
+    "AXButton",
+    "AXCheckBox",
+    "AXRadioButton",
+    "AXTextField",
+    "AXTextArea",
+    "AXLink",
+    "AXMenuItem",
+    "AXMenuButton",
+    "AXPopUpButton",
+    "AXSlider",
+    "AXImage",
+    "AXTab",
+];
+
+const WINDOW_BUTTONS: [&str; 4] = [
+    "AXCloseButton",
+    "AXMinimizeButton",
+    "AXZoomButton",
+    "AXFullScreenButton",
+];
+
+/// `AXValue` of another control is its state: "true", "false", or a number.
+const TEXT_IS_THE_VALUE: [&str; 3] = ["AXTextField", "AXTextArea", "AXPopUpButton"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Failure {
     pub attribute: &'static str,
@@ -61,6 +86,20 @@ fn answered<T: Default>(read: Result<T, Failure>) -> Result<T, Failure> {
         Err(failure) if failure.status == FAILED => Ok(T::default()),
         read => read,
     }
+}
+
+pub fn without_a_name<S: Source>(element: &S) -> Result<bool, Failure> {
+    let text = |attribute| answered(element.text(attribute));
+    let role = element.text("AXRole")?;
+    // The window buttons take their names from their subroles, and a separator of a menu is a
+    // disabled item without a title.
+    let system = WINDOW_BUTTONS.contains(&text("AXSubrole")?.as_str());
+    let separator = role == "AXMenuItem" && answered(element.flag("AXEnabled"))? == Some(false);
+    if !CONTROLS.contains(&role.as_str()) || system || separator {
+        return Ok(false);
+    }
+    let shows_text = TEXT_IS_THE_VALUE.contains(&role.as_str()) && !text("AXValue")?.is_empty();
+    Ok(name_of(text)?.is_empty() && !shows_text && text("AXPlaceholderValue")?.is_empty())
 }
 
 fn node_of<S: Source>(element: &S, elements: &mut Vec<S>) -> Result<Node, Failure> {

@@ -9,7 +9,7 @@ use core_foundation::boolean::CFBoolean;
 use core_foundation::string::{CFString, CFStringRef};
 
 use crate::keys;
-use crate::mac_tree::{Failure, Source, name_of, read_app};
+use crate::mac_tree::{CONTROLS, Failure, Source, name_of, read_app, without_a_name};
 use crate::tree::{Node, Rect};
 
 type AxRef = CFTypeRef;
@@ -556,21 +556,6 @@ fn frame_of(position: &CFType, extent: &CFType) -> Option<(f64, f64, f64, f64)> 
     ok.then_some((point[0], point[1], size[0], size[1]))
 }
 
-const CONTROLS: [&str; 12] = [
-    "AXButton",
-    "AXCheckBox",
-    "AXRadioButton",
-    "AXTextField",
-    "AXTextArea",
-    "AXLink",
-    "AXMenuItem",
-    "AXMenuButton",
-    "AXPopUpButton",
-    "AXSlider",
-    "AXImage",
-    "AXTab",
-];
-
 fn walk(element: &Element, depth: usize, max: usize, visit: &mut dyn FnMut(&Element, usize)) {
     visit(element, depth);
     if depth >= max {
@@ -679,20 +664,9 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
         "unnamed" => {
             let mut count = 0;
             walk(&app, 0, 64, &mut |e, _| {
-                let role = e.role();
-                // The window buttons take their names from their subroles, and a separator of a
-                // menu is a disabled item without a title.
-                let subrole = e.string("AXSubrole");
-                let system = subrole.ends_with("Button") && subrole != "AXButton";
-                let separator = role == "AXMenuItem" && e.flag("AXEnabled") == Some(false);
-                if CONTROLS.contains(&role.as_str()) && !system && !separator && e.name().is_empty()
-                {
-                    let value = e.string("AXValue");
-                    let placeholder = e.string("AXPlaceholderValue");
-                    if value.is_empty() && placeholder.is_empty() {
-                        count += 1;
-                        println!("{}", e.line());
-                    }
+                if without_a_name(e) == Ok(true) {
+                    count += 1;
+                    println!("{}", e.line());
                 }
             });
             println!("{count} controls without a name");

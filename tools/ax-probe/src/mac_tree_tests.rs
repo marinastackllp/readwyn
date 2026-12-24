@@ -6,6 +6,7 @@ const NO_ANSWER: i32 = -25204;
 #[derive(Clone, Default)]
 struct Fake {
     texts: Vec<(&'static str, &'static str)>,
+    disabled: bool,
     fails: Option<(&'static str, i32)>,
     windows: Vec<Fake>,
     children: Vec<Fake>,
@@ -32,7 +33,10 @@ impl Source for Fake {
     }
 
     fn flag(&self, attribute: &'static str) -> Result<Option<bool>, Failure> {
-        self.answer(attribute, None)
+        self.answer(
+            attribute,
+            (attribute == "AXEnabled").then_some(!self.disabled),
+        )
     }
 
     fn bounds(&self) -> Result<Option<Rect>, Failure> {
@@ -110,4 +114,48 @@ fn an_attribute_that_the_open_panel_answers_with_a_failure_is_empty() {
         let app = app_with(vec![dialog().failing(attribute, FAILED)]);
         assert!(read_app(&app, &mut Vec::new()).is_err(), "{attribute}");
     }
+}
+
+fn control(texts: &[(&'static str, &'static str)]) -> Fake {
+    Fake {
+        texts: texts.to_vec(),
+        ..Fake::default()
+    }
+}
+
+#[test]
+fn a_control_that_gives_only_its_state_has_no_name() {
+    for (role, subrole, state) in [
+        ("AXCheckBox", "", "true"),
+        ("AXCheckBox", "AXSwitch", "false"),
+        ("AXCheckBox", "AXToggle", "false"),
+        ("AXRadioButton", "", "false"),
+        ("AXRadioButton", "AXTabButton", "true"),
+        ("AXMenuItem", "", "true"),
+        ("AXSlider", "", "50"),
+    ] {
+        let texts = [("AXRole", role), ("AXSubrole", subrole), ("AXValue", state)];
+        let mut element = control(&texts);
+        assert_eq!(without_a_name(&element), Ok(true), "{role} {subrole}");
+        element.texts.push(("AXTitle", "Page numbers"));
+        assert_eq!(without_a_name(&element), Ok(false), "{role} {subrole}");
+    }
+}
+
+#[test]
+fn a_text_of_a_field_and_a_part_of_the_system_need_no_name() {
+    for texts in [
+        [("AXRole", "AXTextField"), ("AXValue", "Emma")],
+        [("AXRole", "AXTextField"), ("AXPlaceholderValue", "Search")],
+        [("AXRole", "AXPopUpButton"), ("AXValue", "Documents")],
+        [("AXRole", "AXButton"), ("AXSubrole", "AXCloseButton")],
+        [("AXRole", "AXButton"), ("AXSubrole", "AXFullScreenButton")],
+        [("AXRole", "AXGroup"), ("AXSubrole", "")],
+    ] {
+        assert_eq!(without_a_name(&control(&texts)), Ok(false), "{texts:?}");
+    }
+    let mut item = control(&[("AXRole", "AXMenuItem")]);
+    assert_eq!(without_a_name(&item), Ok(true));
+    item.disabled = true;
+    assert_eq!(without_a_name(&item), Ok(false));
 }
