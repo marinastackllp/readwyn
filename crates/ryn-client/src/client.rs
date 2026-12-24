@@ -105,7 +105,6 @@ pub struct Client {
     preview_mount: Mutex<Option<PathBuf>>,
     unrestored: Mutex<Option<ApiError>>,
     copy_name_limit: std::sync::atomic::AtomicUsize,
-    refused: Mutex<Vec<RefusedBook>>,
     host_finder: Mutex<Option<HostFinder>>,
 }
 
@@ -270,7 +269,6 @@ impl Client {
             preview_mount: Mutex::new(None),
             unrestored: Mutex::new(None),
             copy_name_limit: std::sync::atomic::AtomicUsize::new(ryn_device::files::MAX_NAME_BYTES),
-            refused: Mutex::new(Vec::new()),
             host_finder: Mutex::new(None),
         };
         if let Err(error) = client.restore() {
@@ -938,11 +936,7 @@ impl Client {
     fn flush_offline(&self) -> bool {
         match self.remote_wired() {
             Some(wired) => {
-                let (refused, result) = match self.offline.flush(wired.as_ref()) {
-                    Ok(refused) => (refused, Ok(())),
-                    Err(error) => (self.offline.take_refused(), Err(error)),
-                };
-                self.keep_refused(&refused);
+                let result = self.offline.flush(wired.as_ref());
                 self.note(&wired, &result);
                 self.change_state_of(&wired, |state| {
                     state.message = flush_message(state.message.take(), &result);
@@ -950,28 +944,6 @@ impl Client {
                 result.is_ok()
             }
             None => true,
-        }
-    }
-
-    fn keep_refused(&self, changes: &[Queued]) {
-        for change in changes {
-            let (library, book) = change.book();
-            let title = self
-                .offline
-                .detail(library, book)
-                .or_else(|| self.offline.copy_detail(library, book))
-                .map(|detail| detail.row.title);
-            let mut refused = self.refused.lock();
-            if !refused
-                .iter()
-                .any(|known| known.library == *library && known.book == book)
-            {
-                refused.push(RefusedBook {
-                    library: library.clone(),
-                    book,
-                    title,
-                });
-            }
         }
     }
 
@@ -3056,7 +3028,27 @@ impl ServerCalls for Client {
     }
 
     fn take_refused_books(&self) -> ApiResult<Vec<ryn_api::RefusedBook>> {
-        Ok(std::mem::take(&mut *self.refused.lock()))
+        let mut books: Vec<RefusedBook> = Vec::new();
+        for change in self.offline.take_refused()? {
+            let (library, book) = change.book();
+            if books
+                .iter()
+                .any(|known| known.library == *library && known.book == book)
+            {
+                continue;
+            }
+            let title = self
+                .offline
+                .detail(library, book)
+                .or_else(|| self.offline.copy_detail(library, book))
+                .map(|detail| detail.row.title);
+            books.push(RefusedBook {
+                library: library.clone(),
+                book,
+                title,
+            });
+        }
+        Ok(books)
     }
 }
 

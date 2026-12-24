@@ -63,8 +63,6 @@ pub struct Offline {
     reading: Mutex<HashMap<(LibraryId, BookId), OpenReading>>,
     reopen: Mutex<HashSet<(LibraryId, BookId)>>,
     lost: Mutex<Option<(Queued, String)>>,
-    /// Kept here and not in the result of a flush: a flush that stops with an error loses none.
-    refused: Mutex<Vec<Queued>>,
 }
 
 struct QueueLock<'a> {
@@ -163,7 +161,6 @@ impl Offline {
             reading: Mutex::new(HashMap::new()),
             reopen: Mutex::new(HashSet::new()),
             lost: Mutex::new(None),
-            refused: Mutex::new(Vec::new()),
         }
     }
 
@@ -719,10 +716,8 @@ impl Offline {
             return Ok(Vec::new());
         };
         let _guard = self.hold_queue(&file);
-        Ok(Self::lines(&file, !self.app_folder_gone())?
-            .iter()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect())
+        let lines = Self::lines(&file, !self.app_folder_gone())?;
+        Ok(changes_of(&lines))
     }
 
     pub fn pending(&self) -> PendingChanges {
@@ -1206,7 +1201,7 @@ impl Offline {
         }
     }
 
-    pub fn flush(&self, backend: &dyn Backend) -> ApiResult<Vec<Queued>> {
+    pub fn flush(&self, backend: &dyn Backend) -> ApiResult<()> {
         self.flush_with(&|change, mark, id_of| send(backend, change, mark, id_of))?;
         // The reading starts again on the server, so the time after the reconnect counts and the
         // gap does not.
@@ -1238,17 +1233,31 @@ impl Offline {
                 Err(_) => {}
             }
         }
-        Ok(self.take_refused())
+        Ok(())
     }
 
-    pub fn take_refused(&self) -> Vec<Queued> {
-        std::mem::take(&mut *self.refused.lock())
+    /// In a file: `readwyn-cli` can send the queue, and the app names the refused books.
+    fn refused_file(&self) -> Option<PathBuf> {
+        Some(self.dir()?.join("refused.jsonl"))
+    }
+
+    pub fn take_refused(&self) -> ApiResult<Vec<Queued>> {
+        let Some(file) = self.refused_file().filter(|file| file.exists()) else {
+            return Ok(Vec::new());
+        };
+        let _guard = self.hold_queue(&file);
+        let lines = Self::lines(&file, true)?;
+        self.write_lines(&file, &[])?;
+        Ok(changes_of(&lines))
     }
 
     fn flush_with(&self, send: &Sender) -> ApiResult<()> {
-        let (Some(file), Some(ids_file), Some(sent_file)) =
-            (self.queue_file(), self.ids_file(), self.sent_file())
-        else {
+        let (Some(file), Some(ids_file), Some(sent_file), Some(refused_file)) = (
+            self.queue_file(),
+            self.ids_file(),
+            self.sent_file(),
+            self.refused_file(),
+        ) else {
             return Ok(());
         };
         let _flushing = self.hold_flush(&file);
@@ -1305,7 +1314,11 @@ impl Offline {
                             self.drop_sent(&file, &lines[dropped..at])?;
                             return Err(error);
                         }
-                        (Err(_), _) => self.refused.lock().push(change.clone()),
+                        (Err(_), _) => {
+                            let _guard = self.hold_queue(&file);
+                            append_lines(&refused_file, format!("{line}\n").into_bytes())
+                                .map_err(|e| io(&refused_file, e))?;
+                        }
                         (Ok(Some(server_id)), Queued::Highlight { local_id, .. }) => {
                             // Before the change leaves the queue: if the app stops first, the next
                             // flush skips the highlight.
@@ -1390,6 +1403,13 @@ impl Offline {
         lines.retain(|line| !sent.contains(line));
         self.write_lines(file, &lines)
     }
+}
+
+fn changes_of(lines: &[String]) -> Vec<Queued> {
+    lines
+        .iter()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
 }
 
 fn chosen(row: &BookRow, filter: &Filter) -> bool {
