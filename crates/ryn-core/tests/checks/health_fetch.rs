@@ -452,3 +452,49 @@ fn log_text(env: &Env, lib: &LibraryId) -> String {
     }
     text
 }
+
+#[test]
+fn a_book_without_an_author_is_searched_by_its_title_alone() {
+    let env = Env::new();
+    let lib = env.core.create_library("Home").unwrap().id;
+    env.core.set_cover_pace(Duration::ZERO);
+    let mut spec = BookSpec::new("Beowulf", "");
+    spec.authors.clear();
+    spec.isbn = None;
+    let book = added(&env, &lib, &spec);
+    assert_eq!(
+        env.core.book(&lib, book).unwrap().row.authors,
+        [ryn_api::details::UNKNOWN_AUTHOR]
+    );
+    let volumes = serde_json::json!({ "items": [{ "id": "g1", "volumeInfo": {
+        "title": "Beowulf", "description": "A hero fights three monsters."
+    } }] });
+    env.http.on(
+        Method::Get,
+        "https://www.googleapis.com/books/v1/volumes?q=intitle:Beowulf",
+        Response::ok(volumes.to_string()),
+    );
+
+    let job = env.core.start_fetch_details(&lib, &[book]).unwrap();
+    finished(&env, job.id);
+    let covers = env.core.start_find_covers(&lib, &[book]).unwrap();
+    finished(&env, covers.id);
+    let stored = ryn_api::FetchQuery {
+        title: "Beowulf".into(),
+        authors: vec![ryn_api::details::UNKNOWN_AUTHOR.into()],
+    };
+    env.core.lookup_metadata(&lib, book, Some(&stored)).unwrap();
+
+    let searched: Vec<String> = env.http.requests().into_iter().map(|r| r.url).collect();
+    assert!(searched.iter().any(|url| url.contains("title=Beowulf")));
+    assert!(searched.iter().any(|url| url.contains("intitle:Beowulf")));
+    assert!(
+        searched.iter().all(|url| !url.contains("Unknown")),
+        "{searched:?}"
+    );
+    assert!(
+        fields_of(&env, job.id, book).contains(&DetailField::Description),
+        "{:?}",
+        env.core.found_details(job.id)
+    );
+}

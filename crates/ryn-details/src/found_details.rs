@@ -44,9 +44,10 @@ pub(crate) fn query_of(
     let typed_title = typed
         .map(|t| t.title.trim())
         .filter(|title| !title.is_empty());
+    let authors = typed.map_or(&detail.row.authors, |t| &t.authors);
     ryn_metadata::LookupQuery {
         title: typed_title.map_or_else(|| detail.row.title.clone(), str::to_owned),
-        authors: typed.map_or_else(|| detail.row.authors.clone(), |t| t.authors.clone()),
+        authors: ryn_api::details::named_authors(authors).to_vec(),
         identifiers: detail.identifiers.clone(),
     }
 }
