@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use ryn_fixtures::{protection, structure};
 use ryn_quicklook::{MAX_BOOK_FILE, MAX_COMIC_FILE, PreviewError, read};
 
 fn corpus(name: &str) -> Option<PathBuf> {
@@ -123,4 +124,52 @@ fn sec_a_comic_over_its_limit_is_not_read() {
     let file = fs::File::create(&path).unwrap();
     file.set_len(MAX_COMIC_FILE + 1).unwrap();
     assert!(matches!(read(&path), Err(PreviewError::TooLarge)));
+}
+
+fn length_row_of_a_book_with_chapters(
+    chapter: impl Fn(&mut Rng) -> Vec<u8>,
+    protect: impl Fn(Vec<u8>) -> Vec<u8>,
+) -> Option<String> {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("book.epub");
+    let mut rng = Rng(0xd4a);
+    let mut files = structure::files();
+    for (name, bytes) in &mut files {
+        if name.starts_with("OEBPS/text/") {
+            *bytes = chapter(&mut rng);
+        }
+    }
+    fs::write(&path, protect(structure::archive(files))).unwrap();
+    let preview = read(&path).unwrap();
+    assert_eq!(preview.first_lines, None);
+    let length = ryn_text::text!("quicklook-length");
+    preview
+        .rows()
+        .into_iter()
+        .find_map(|(name, value)| (name == length).then_some(value))
+}
+
+#[test]
+fn an_epub_with_drm_shows_no_length() {
+    let with_nul = |rng: &mut Rng| {
+        let mut bytes: Vec<u8> = (0..4096).map(|_| rng.next() as u8).collect();
+        bytes[100] = 0;
+        bytes
+    };
+    let without_nul =
+        |rng: &mut Rng| -> Vec<u8> { (0..4096).map(|_| (rng.next() as u8).max(1)).collect() };
+    assert_eq!(
+        length_row_of_a_book_with_chapters(with_nul, protection::epub),
+        None
+    );
+    assert_eq!(
+        length_row_of_a_book_with_chapters(without_nul, protection::epub),
+        None
+    );
+}
+
+#[test]
+fn an_epub_without_a_word_shows_no_length() {
+    let empty = |_: &mut Rng| b"<html><body><p> </p></body></html>".to_vec();
+    assert_eq!(length_row_of_a_book_with_chapters(empty, |epub| epub), None);
 }

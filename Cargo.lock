@@ -8108,6 +8108,7 @@ dependencies = [
  "image",
  "libc",
  "ryn-api",
+ "ryn-fixtures",
  "ryn-formats",
  "ryn-knobs",
  "ryn-parse",
