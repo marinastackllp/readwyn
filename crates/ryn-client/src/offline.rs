@@ -820,6 +820,17 @@ impl Offline {
         })
     }
 
+    pub fn waiting_word_keys(&self) -> HashSet<String> {
+        self.read_waiting()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|change| match change {
+                Queued::Word { term, .. } => Some(word_key(&term)),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn queue_position(
         &self,
         library: &LibraryId,

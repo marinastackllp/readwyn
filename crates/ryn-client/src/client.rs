@@ -1,4 +1,5 @@
 use ryn_text::text;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -3376,14 +3377,20 @@ impl Client {
             return Ok(None);
         };
         let terms: Vec<String> = lookup.readings.iter().map(|r| r.text.clone()).collect();
-        let saved = match (self.remote_wired(), &*self.host.read()) {
+        let remote = self.remote_wired();
+        // Before the question to the server: a flush between the two moves a word to the server.
+        let waiting = match &remote {
+            Some(_) => self.offline.waiting_word_keys(),
+            None => HashSet::new(),
+        };
+        let saved = match (remote, &*self.host.read()) {
             (Some(wired), _) => wired.words_saved(&terms),
             (None, Host::InProcess(server)) => server.core().words_saved(&terms),
             (None, Host::Socket(wired)) => wired.words_saved(&terms),
         }
         .unwrap_or_else(|_| vec![false; terms.len()]);
         for (reading, saved) in lookup.readings.iter_mut().zip(saved) {
-            reading.saved = saved;
+            reading.saved = saved || waiting.contains(&word_key(&reading.text));
         }
         Ok(Some(lookup))
     }

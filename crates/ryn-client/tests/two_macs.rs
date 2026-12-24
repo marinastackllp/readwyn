@@ -2888,6 +2888,37 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
     );
 }
 
+#[test]
+fn a_word_saved_while_the_other_mac_is_away_looks_up_as_saved() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let saved = |paragraph: &str| {
+        let lookup = b.client.look_up(paragraph, 4).unwrap().expect("a word");
+        lookup.readings[0].saved
+    };
+    assert!(!saved("the forlornness of it"));
+    let address = a.address();
+    a.server.release();
+
+    b.client.save_word("forlornness", &library, book).unwrap();
+    assert_eq!(b.client.pending_changes().unwrap().words, 1);
+    assert!(saved("the forlornness of it"));
+    assert!(saved("The Forlornness of it"));
+    assert!(!saved("the solitude of it"));
+
+    let _again = restart(&a, &address);
+    assert_eq!(
+        b.client.check_connection().unwrap().state,
+        LinkState::Connected
+    );
+    assert_eq!(b.client.pending_changes().unwrap().words, 0);
+    assert!(saved("the forlornness of it"));
+    b.client.remove_words(&["forlornness".to_owned()]).unwrap();
+    assert!(!saved("the forlornness of it"));
+}
+
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
