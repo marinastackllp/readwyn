@@ -659,6 +659,57 @@ fn a_comic_file_saves_no_bookmark_until_the_add(cx: &mut TestAppContext) {
     assert_eq!(marked_pages(&view, vcx), [0, 1]);
 }
 
+#[gpui::test]
+fn an_add_to_a_comic_read_to_its_end_opens_it_at_its_start_and_keeps_its_progress(
+    cx: &mut TestAppContext,
+) {
+    let mut detail = comic_detail();
+    detail.row.percent_read = Some(100.);
+    let book = detail.row.id;
+    let mut fake = Fake::new(vec![detail]);
+    *fake.opening.lock().unwrap() = Some(Ok(FileOpening::Outside(Box::new(OpenFile {
+        id: FileId(7),
+        copy: "/cache/opened-files/1/The Lantern Keeper.cb7".into(),
+        content: FileContent::Comic(ComicBook {
+            book: BookId(0),
+            ..comic(ReadingDirection::LeftToRight)
+        }),
+    }))));
+    fake.libraries = vec![library("home", "Home library")];
+    fake.comic = Some(ComicBook {
+        book,
+        ..comic(ReadingDirection::LeftToRight)
+    });
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        added_to: vec![("/Downloads/The Lantern Keeper.cb7".into(), book)],
+        ..AddReport::default()
+    }));
+    let positions = fake.positions.clone();
+    let (view, vcx) = open(cx, fake, Appearance::default(), 1280., 800.);
+    update(&view, vcx, |v, _, cx| {
+        v.open_book_files(vec!["/Downloads/The Lantern Keeper.cb7".into()], cx)
+    });
+    settle(vcx);
+    update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
+    settle(vcx);
+    let page = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, cx| {
+            let comic = v.comic.as_ref().unwrap().read(cx);
+            (comic.state.comic.book, comic.state.page)
+        })
+    };
+    let turned = page(&view, vcx);
+    assert!(turned.0 == BookId(0) && turned.1 > 0, "{turned:?}");
+    click_on(vcx, "reader-add");
+    update_comic(&view, vcx, |_, _, cx| cx.notify());
+    settle(vcx);
+    assert_eq!(page(&view, vcx), (book, 0));
+    assert!(
+        positions.lock().unwrap().is_empty(),
+        "the page of the file does not replace the progress"
+    );
+}
+
 fn plain_comic(direction: ReadingDirection) -> ComicBook {
     let pages = (1..=10)
         .map(|n| ComicPage {

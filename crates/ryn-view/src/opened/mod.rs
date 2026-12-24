@@ -122,6 +122,13 @@ pub struct AttachRequest {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AttachAnswer {
+    pub opened: Attached,
+    /// A book read to its end opens without a place, so `opened` does not show this progress.
+    pub has_progress: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Attached {
     Book(ReaderBook),
     Comic(ComicBook),

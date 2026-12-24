@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use ryn_api::{AddReport, BookLink, FileContent, FileId, OpenFile, ReaderSettings};
 use ryn_view::book::BookTarget;
 use ryn_view::opened::{
-    AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer, OpenFileStart,
-    ReviewDone,
+    AttachAnswer, AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer,
+    OpenFileStart, ReviewDone,
 };
 
 use crate::reader::source::{AddTarget, Notice, OutsideFile};
@@ -273,7 +273,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::opened::actions::attach_reader(backend, &request),
             move |view, opened, cx| match opened {
-                Ok(opened) => view.attached(library, book, file, opened, cx),
+                Ok(answer) => view.attached(library, book, file, answer, cx),
                 Err(message) => view.add_failed(&message, cx),
             },
         );
@@ -284,12 +284,17 @@ impl LibraryWindow {
         library: LibraryId,
         book: BookId,
         file: FileId,
-        opened: Attached,
+        answer: AttachAnswer,
         cx: &mut Context<Self>,
     ) {
         let private = self.state.attached_private();
         let added = self.state.attached_notice(&library);
+        let AttachAnswer {
+            opened,
+            has_progress,
+        } = answer;
         let in_place = match (&opened, self.reader.clone(), self.comic.clone()) {
+            _ if has_progress => false,
             (Attached::Book(found), Some(reader), _) => reader.update(cx, |reader, cx| {
                 reader.attach(library.clone(), found.clone(), private, cx)
             }),
