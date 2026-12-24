@@ -58,7 +58,6 @@ impl LibraryWindow {
             if loads.notebook_books {
                 view.load_notebook_books(cx);
             }
-            view.load_failed_words_again(cx);
             if loads.convert {
                 view.convert_library(cx);
             }
@@ -67,6 +66,8 @@ impl LibraryWindow {
             }
             if loads.words {
                 view.load_words(cx);
+            } else {
+                view.load_failed_words_again(cx);
             }
             if loads.open_urls {
                 view.open_urls(cx);
