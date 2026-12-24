@@ -66,6 +66,9 @@ mod clipboard;
 mod composition;
 #[path = "input_pointer.rs"]
 mod pointer;
+#[path = "input_rows.rs"]
+mod rows;
+use rows::{LaidLine, Place, position_in};
 #[path = "input_undo.rs"]
 mod undo;
 
@@ -217,37 +220,6 @@ pub enum InputEvent {
     Submitted(String),
 }
 
-#[derive(Clone)]
-struct LaidLine {
-    start: usize,
-    y: Pixels,
-    line: WrappedLine,
-    gap: Option<Pixels>,
-}
-
-impl LaidLine {
-    fn height(&self, line_height: Pixels) -> Pixels {
-        hard_line_height(
-            self.line.wrap_boundaries().len() + 1,
-            self.line.len() == 0,
-            line_height,
-            self.gap,
-        )
-    }
-
-    fn row_starts(&self) -> Vec<usize> {
-        let runs = self.line.runs();
-        std::iter::once(0)
-            .chain(
-                self.line
-                    .wrap_boundaries()
-                    .iter()
-                    .map(|b| runs[b.run_ix].glyphs[b.glyph_ix].index),
-            )
-            .collect()
-    }
-}
-
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
@@ -259,6 +231,7 @@ pub struct TextInput {
     note_labels: Vec<(Range<usize>, SharedString)>,
     selected_range: Range<usize>,
     selection_reversed: bool,
+    caret_ends_row: bool,
     marked_range: Option<Range<usize>>,
     last_layout: Option<ShapedLine>,
     last_lines: Vec<LaidLine>,
@@ -305,6 +278,7 @@ impl TextInput {
             multiline: false,
             selected_range: 0..0,
             selection_reversed: false,
+            caret_ends_row: false,
             marked_range: None,
             last_layout: None,
             last_lines: Vec::new(),
@@ -474,6 +448,7 @@ impl TextInput {
         self.selected_range = self.content.len()..self.content.len();
         self.selection_reversed = false;
         self.marked_range = None;
+        self.caret_ends_row = false;
         self.goal_x = None;
         self.history.clear();
         cx.notify();
@@ -493,12 +468,14 @@ impl TextInput {
         self.selected_range = kept_range(&text, self.selected_range.clone());
         self.content = text.into();
         self.marked_range = None;
+        self.caret_ends_row = false;
         self.goal_x = None;
         self.history.clear();
         cx.notify();
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        self.caret_ends_row = false;
         cx.emit(InputEvent::Changed(self.content.to_string()));
         cx.notify();
     }
@@ -782,11 +759,8 @@ impl TextInput {
             _ => {}
         }
         self.is_selecting = true;
-        if event.modifiers.shift {
-            self.select_to(self.index_for_mouse_position(event.position), cx);
-        } else {
-            self.move_to(self.index_for_mouse_position(event.position), cx)
-        }
+        let place = self.place_for_mouse_position(event.position);
+        self.go_to(place, event.modifiers.shift, cx);
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _: &mut Context<Self>) {
@@ -795,13 +769,14 @@ impl TextInput {
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.is_selecting {
-            self.select_to(self.index_for_mouse_position(event.position), cx);
+            self.go_to(self.place_for_mouse_position(event.position), true, cx);
         }
     }
 
     fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {
         self.selected_range = offset..offset;
         self.selection_reversed = false;
+        self.caret_ends_row = false;
         self.goal_x = None;
         cx.notify()
     }
@@ -812,78 +787,6 @@ impl TextInput {
         } else {
             self.selected_range.end
         }
-    }
-
-    fn position_for_offset(&self, offset: usize) -> Option<Point<Pixels>> {
-        let line_height = self.last_line_height;
-        let laid = self
-            .last_lines
-            .iter()
-            .find(|l| offset >= l.start && offset <= l.start + l.line.len())?;
-        let local = laid
-            .line
-            .position_for_index(offset - laid.start, line_height)?;
-        Some(point(local.x, local.y + laid.y))
-    }
-
-    fn offset_for_position(&self, position: Point<Pixels>) -> usize {
-        if self.content.is_empty() || self.last_lines.is_empty() {
-            return 0;
-        }
-        let line_height = self.last_line_height;
-        let laid = self
-            .last_lines
-            .iter()
-            .rev()
-            .find(|l| position.y >= l.y)
-            .unwrap_or(&self.last_lines[0]);
-        let height = laid.height(line_height);
-        let y = (position.y - laid.y).max(px(0.)).min(height - px(1.));
-        let local = match laid
-            .line
-            .closest_index_for_position(point(position.x.max(px(0.)), y), line_height)
-        {
-            Ok(index) | Err(index) => index,
-        };
-        laid.start + local.min(laid.line.len())
-    }
-
-    fn move_vertically(&mut self, direction: f32, select: bool, cx: &mut Context<Self>) {
-        let target = if !self.multiline {
-            if direction < 0.0 {
-                0
-            } else {
-                self.content.len()
-            }
-        } else {
-            let Some(position) = self.position_for_offset(self.cursor_offset()) else {
-                return;
-            };
-            let line_height = self.last_line_height;
-            let x = self.goal_x.unwrap_or(position.x);
-            let y = position.y + line_height / 2. + line_height * direction;
-            let total = self
-                .last_lines
-                .last()
-                .map(|l| l.y + l.height(line_height))
-                .unwrap_or_default();
-            let target = if y < px(0.) {
-                0
-            } else if y >= total {
-                self.content.len()
-            } else {
-                self.offset_for_position(point(x, y))
-            };
-            self.goal_x = Some(x);
-            target
-        };
-        let goal_x = self.goal_x;
-        if select {
-            self.select_to(target, cx);
-        } else {
-            self.move_to(target, cx);
-        }
-        self.goal_x = goal_x;
     }
 
     fn close_menu(&mut self, _: &CloseMenu, _: &mut Window, cx: &mut Context<Self>) {
@@ -944,6 +847,7 @@ impl TextInput {
     fn select_range(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.selected_range = range;
         self.selection_reversed = false;
+        self.caret_ends_row = false;
         self.goal_x = None;
         self.is_selecting = false;
         cx.notify();
@@ -1026,26 +930,27 @@ impl TextInput {
         .with_priority(1)
     }
 
-    fn index_for_mouse_position(&self, position: Point<Pixels>) -> usize {
+    fn place_for_mouse_position(&self, position: Point<Pixels>) -> Place {
         let Some(bounds) = self.last_bounds.as_ref() else {
-            return 0;
+            return 0.into();
         };
         if self.multiline {
-            return self.offset_for_position(position - bounds.origin);
+            return self.place_for_position(position - bounds.origin);
         }
         if self.content.is_empty() {
-            return 0;
+            return 0.into();
         }
         let Some(line) = self.last_layout.as_ref() else {
-            return 0;
+            return 0.into();
         };
         if position.y < bounds.top() {
-            return 0;
+            return 0.into();
         }
         if position.y > bounds.bottom() {
-            return self.content.len();
+            return self.content.len().into();
         }
         line.closest_index_for_x(position.x - bounds.left() + self.scroll_x)
+            .into()
     }
 
     fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
@@ -1058,6 +963,7 @@ impl TextInput {
             self.selection_reversed = !self.selection_reversed;
             self.selected_range = self.selected_range.end..self.selected_range.start;
         }
+        self.caret_ends_row = false;
         self.goal_x = None;
         cx.notify()
     }
@@ -1376,8 +1282,13 @@ impl EntityInputHandler for TextInput {
     ) -> Option<Bounds<Pixels>> {
         let range = self.range_from_utf16(&range_utf16);
         if self.multiline {
-            let start = self.position_for_offset(range.start)?;
-            let end = self.position_for_offset(range.end).unwrap_or(start);
+            let position = |place| position_in(&self.last_lines, place, self.last_line_height);
+            let start = position(range.start.into())?;
+            let end = position(Place {
+                offset: range.end,
+                ends_row: true,
+            })
+            .unwrap_or(start);
             let end_x = if end.y == start.y { end.x } else { start.x };
             return Some(Bounds::from_corners(
                 bounds.origin + start,
@@ -1400,7 +1311,9 @@ impl EntityInputHandler for TextInput {
     ) -> Option<usize> {
         let bounds = self.last_bounds?;
         if self.multiline {
-            return Some(self.offset_to_utf16(self.offset_for_position(point - bounds.origin)));
+            return Some(
+                self.offset_to_utf16(self.place_for_position(point - bounds.origin).offset),
+            );
         }
         bounds.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
@@ -1468,7 +1381,7 @@ fn note_labels(
                 .iter()
                 .find(|l| at >= l.start && at < l.start + l.line.len())?;
             let offset = at - laid.start;
-            let local = laid.line.position_for_index(offset, line_height)?;
+            let local = laid.position(offset, false, line_height)?;
             let layout = &laid.line.unwrapped_layout;
             let row = NoteRow {
                 top: laid.y + local.y,
@@ -1687,26 +1600,17 @@ impl Element for TextAreaElement {
             .unwrap_or_default();
         let lines = lay_out(shaped, line_height, input.paragraph_gap);
         let origin = bounds.origin;
-        let position = |offset: usize| -> Option<Point<Pixels>> {
-            let laid = lines
-                .iter()
-                .find(|l| offset >= l.start && offset <= l.start + l.line.len())?;
-            let local = laid
-                .line
-                .position_for_index(offset - laid.start, line_height)?;
-            Some(point(local.x, local.y + laid.y))
+        let caret_at = if input.content.is_empty() {
+            Some(point(px(0.), px(0.)))
+        } else {
+            position_in(&lines, input.caret_place(), line_height)
         };
         let selected = input.selected_range.clone();
         let mut selections = Vec::new();
         let mut cursor = None;
         if input.read_only && selected.is_empty() {
         } else if input.content.is_empty() || selected.is_empty() {
-            let at = if input.content.is_empty() {
-                Some(point(px(0.), px(0.)))
-            } else {
-                position(input.cursor_offset())
-            };
-            cursor = at.map(|p| cursor_quad(origin + p, line_height, input.palette));
+            cursor = caret_at.map(|p| cursor_quad(origin + p, line_height, input.palette));
         } else {
             for laid in &lines {
                 let starts = laid.row_starts();
@@ -1773,11 +1677,6 @@ impl Element for TextAreaElement {
             note_labels(input, &lines, origin, font_size, line_height, window)
         } else {
             Vec::new()
-        };
-        let caret_at = if input.content.is_empty() {
-            Some(point(px(0.), px(0.)))
-        } else {
-            position(input.cursor_offset())
         };
         let caret = caret_at.map(|p| Bounds::new(origin + p, size(px(1.5), line_height)));
         let moved = Some((input.cursor_offset(), input.content.len())) != input.revealed;
