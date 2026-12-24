@@ -548,9 +548,7 @@ fn admit(
     opening: &impl serde::Serialize,
     address: &str,
 ) -> Result<Link, Failure> {
-    write_frame(&mut write, opening, &[]).map_err(io_failure)?;
-    let (admission, _) = read_handshake_frame::<Admission>(&mut read).map_err(io_failure)?;
-    match admission {
+    match step(&mut read, &mut write, opening)? {
         Admission::Welcome { level } => Ok(Link {
             read,
             write,
@@ -573,7 +571,8 @@ fn step(
     write: &mut Writer,
     frame: &impl serde::Serialize,
 ) -> Result<Admission, Failure> {
-    write_frame(write, frame, &[]).map_err(io_failure)?;
+    // A server that refuses the greeting closes at once: the write can fail while the refusal waits.
+    let _ = write_frame(write, frame, &[]);
     read_handshake_frame::<Admission>(read)
         .map(|(admission, _)| admission)
         .map_err(io_failure)
