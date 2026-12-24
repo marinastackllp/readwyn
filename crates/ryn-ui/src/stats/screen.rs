@@ -1,8 +1,9 @@
 use gpui::{Hsla, KeyDownEvent, SharedString};
-use ryn_api::{ReadingStats, StatsRange, TopEntry};
+use ryn_api::{FinishedBook, ReadingStats, StatsRange, TopEntry};
 use ryn_view::stats::StatsApplied;
 use ryn_view::stats::{self as view, TopOrder};
 
+use crate::book::screen::InPlace;
 use crate::window::prelude::*;
 
 pub(crate) struct StatsFocus {
@@ -278,7 +279,20 @@ impl LibraryWindow {
             self.book_not_available(book, cx);
             return;
         }
-        self.open_book_menu_in_place(book, crate::book::screen::InPlace::Stats(tile), cx);
+        self.open_book_menu_in_place(book, InPlace::Stats(tile), cx);
+    }
+
+    /// A new count can move the tiles under the open menu.
+    fn tile_of_menu(&self, finished: &[FinishedBook]) -> Option<usize> {
+        let Some((book, InPlace::Stats(tile))) = self.book_menu_in_place() else {
+            return None;
+        };
+        let current = self.state.library.current.as_ref();
+        let holds = |b: &FinishedBook| b.row.id == book && Some(&b.library) == current;
+        if finished.get(tile).is_some_and(holds) {
+            return Some(tile);
+        }
+        finished.iter().position(holds)
     }
 
     fn open_stats_filter(&mut self, filter: impl FnOnce(&mut ViewState), cx: &mut Context<Self>) {
@@ -755,6 +769,7 @@ impl LibraryWindow {
                 this.open_stats_book_menu(library, book, at, cx);
             }),
         );
+        let menu_at = self.tile_of_menu(&stats.finished[..shown]);
         for (r, chunk) in stats.finished[..shown].chunks(columns).enumerate() {
             let mut row = div().flex().gap(px(TILE_GAP_X));
             for (n, book) in chunk.iter().enumerate() {
@@ -843,15 +858,12 @@ impl LibraryWindow {
                     );
                 }
                 let at_left = n + 1 == columns && n > 0;
-                row = row.child(self.with_book_menu(
-                    t,
-                    ui::roving(tile_div, i == at, &finished_focus),
-                    id,
-                    tile + 8.,
-                    0.,
-                    at_left,
-                    cx,
-                ));
+                let drawn = ui::roving(tile_div, i == at, &finished_focus);
+                row = row.child(if menu_at == Some(i) {
+                    self.with_book_menu(t, drawn, id, tile + 8., 0., at_left, cx)
+                } else {
+                    drawn.into_any_element()
+                });
             }
             rows = rows.child(row);
         }

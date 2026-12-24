@@ -8558,6 +8558,7 @@ dependencies = [
  "ryn-fixtures",
  "ryn-library3d",
  "ryn-reader",
+ "ryn-test-rules",
  "ryn-text",
  "ryn-ui",
  "ryn-view",

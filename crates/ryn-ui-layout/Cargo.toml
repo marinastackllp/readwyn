@@ -17,6 +17,7 @@ ryn-library3d.workspace = true
 image = { workspace = true, features = ["png"] }
 ryn-fixtures.workspace = true
 ryn-reader.workspace = true
+ryn-test-rules.workspace = true
 tempfile.workspace = true
 accesskit.workspace = true
 accesskit_consumer.workspace = true
