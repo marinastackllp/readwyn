@@ -88,6 +88,13 @@ fn io(path: &Path, error: std::io::Error) -> ApiError {
     ryn_api::fault::io_error(path, &error)
 }
 
+fn remove_copy(dir: &Path) -> ApiResult<()> {
+    match ryn_api::fs_retry::remove_dir_all(dir) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(dir, error)),
+        _ => Ok(()),
+    }
+}
+
 fn temp_folders(dir: &Path) -> Vec<PathBuf> {
     let mut folders = vec![dir.to_owned()];
     for library in subfolders(dir) {
@@ -424,7 +431,7 @@ impl Offline {
 
     pub fn forget_book(&self, library: &LibraryId, book: BookId) -> ApiResult<()> {
         if let Some(dir) = self.book_dir(library, book) {
-            let _ = fs::remove_dir_all(dir);
+            remove_copy(&dir)?;
         }
         Ok(())
     }
@@ -483,7 +490,7 @@ impl Offline {
 
     pub fn forget_all_kept(&self) -> ApiResult<()> {
         for dir in self.kept_dirs() {
-            fs::remove_dir_all(&dir).map_err(|e| io(&dir, e))?;
+            remove_copy(&dir)?;
         }
         Ok(())
     }

@@ -554,3 +554,41 @@ fn a_lost_page_turn_or_status_keeps_its_mark_in_the_queue_with_a_time() {
         .unwrap();
     assert_eq!(*marks.lock().unwrap(), ["lost-mark", "lost-status"]);
 }
+
+#[cfg(target_os = "linux")]
+fn without_rights_to_delete<T: Send>(folder: &Path, call: impl FnOnce() -> T + Send) -> T {
+    use std::os::unix::fs::PermissionsExt as _;
+    let set_mode = |mode| fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    set_mode(0o500);
+    // The superuser deletes in each folder, so its thread takes the rights of the user "nobody".
+    // SAFETY: setfsuid has no preconditions, and it changes only the calling thread.
+    let nobody = || unsafe { libc::setfsuid(65_534) };
+    let result = thread::scope(|scope| {
+        let limited = scope.spawn(|| {
+            nobody();
+            call()
+        });
+        limited.join().unwrap()
+    });
+    set_mode(0o700);
+    result
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_kept_book_that_cannot_be_deleted_gives_the_fault_and_stays_in_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    let book = offline.book_dir(&library(), BookId(1)).unwrap();
+    offline.make_folder(&book).unwrap();
+    fs::write(book.join("book.epub"), b"epub").unwrap();
+
+    let forget = || offline.forget_book(&library(), BookId(1));
+    let forgotten = without_rights_to_delete(&book, forget);
+
+    assert_eq!(offline.books(&library()), [BookId(1)]);
+    assert_eq!(forgotten.unwrap_err().message, Fault::NoAccess.message());
+    forget().unwrap();
+    assert!(offline.books(&library()).is_empty());
+    forget().unwrap();
+}
