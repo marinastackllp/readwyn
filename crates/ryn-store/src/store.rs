@@ -200,7 +200,13 @@ impl Store {
         }
         drop(listing);
         if let Some(commit) = finished {
-            store.rebuild_after_compaction(commit)?;
+            let unread = store.rebuild()?;
+            match store.delete_after_compaction(commit, &unread) {
+                // The commit file stays, so the next compaction or open deletes the held file.
+                Err(StoreError::Io { source, .. }) if ryn_api::fs_retry::is_busy(&source) => {}
+                Err(error) => return Err(error),
+                Ok(_) => {}
+            }
         }
         // If the cache applied a higher number, the log was restored under a newer cache, or an
         // older segment holds a higher number. A rebuild takes the highest number of the log, so
@@ -572,9 +578,16 @@ impl Store {
     }
 
     fn rebuild_after_compaction(&mut self, commit: Commit) -> Result<u32, StoreError> {
-        let deleted = self
-            .rebuild()
-            .and_then(|unread| self.delete_purged_blobs(&commit.blobs, &unread));
+        let unread = self.rebuild()?;
+        self.delete_after_compaction(commit, &unread)
+    }
+
+    fn delete_after_compaction(
+        &mut self,
+        commit: Commit,
+        unread: &[UnreadRecord],
+    ) -> Result<u32, StoreError> {
+        let deleted = self.delete_purged_blobs(&commit.blobs, unread);
         self.unfinished_compaction = deleted.is_err();
         if deleted.is_ok() {
             self.finished_compaction = Some(commit.at);

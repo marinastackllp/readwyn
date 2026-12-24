@@ -470,3 +470,58 @@ fn a_compaction_waits_for_another_program_that_holds_a_segment() {
     assert!(held.has_ended());
     assert_eq!(store.take_finished_compaction(), Some(Timestamp(42_000)));
 }
+
+#[test]
+fn a_library_opens_while_another_program_holds_the_file_of_a_removed_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let cache = dir.path().join("cache/index.db");
+    let clock = || -> Arc<dyn Clock> { StepClock::at(1_000_000, 1000) };
+    let mut store = Store::open(&data, &cache, clock(), "owner-1").unwrap();
+    let gone = store.put_blob_bytes(b"gone", "epub").unwrap();
+    let kept = store.put_blob_bytes(b"kept", "epub").unwrap();
+    store.append(book_with_file(1, &gone)).unwrap();
+    store.append(book_with_file(2, &kept)).unwrap();
+    store
+        .append(vec![Event::BookRemoved { book: BookId(1) }])
+        .unwrap();
+    let held = hold(&store.blobs().path(&gone), u32::MAX);
+    assert!(store.compact().is_err());
+    drop(store);
+
+    let mut store = Store::open(&data, &cache, clock(), "owner-1").unwrap();
+    assert!(
+        store
+            .cache()
+            .book(BookId(1), store.blobs())
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .cache()
+            .book(BookId(2), store.blobs())
+            .unwrap()
+            .is_some()
+    );
+    assert!(store.blobs().contains(&kept));
+    assert_eq!(
+        store.take_finished_compaction(),
+        None,
+        "the end of the compaction deletes the list with the held file"
+    );
+    store.append(book_with_file(3, &kept)).unwrap();
+
+    drop(held);
+    assert_eq!(store.compact().unwrap().blobs_deleted, 1);
+    assert!(store.take_finished_compaction().is_some());
+    assert!(!store.blobs().contains(&gone));
+    assert!(store.blobs().contains(&kept));
+    assert!(
+        store
+            .cache()
+            .book(BookId(3), store.blobs())
+            .unwrap()
+            .is_some()
+    );
+}
