@@ -782,7 +782,7 @@ impl LibraryWindow {
                 let mut tile_div = div()
                     .debug_selector(move || format!("stats-tile {i}"))
                     .id(SharedString::from(format!(
-                        "stats-book-{}-{}",
+                        "stats-book-{}-{}-{i}",
                         book.library, id
                     )))
                     .a11y(a11y)

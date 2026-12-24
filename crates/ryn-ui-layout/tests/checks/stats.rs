@@ -2646,3 +2646,24 @@ fn all_finished_books_empties_the_search_field_with_the_search() {
     settle(vcx);
     shows_no_search(&view, vcx);
 }
+
+#[test]
+fn each_tile_of_a_book_that_was_finished_twice_opens_the_book() {
+    for tile in ["stats-tile 0", "stats-tile 1"] {
+        let mut cx = TestAppContext::single();
+        let mut fake = fake();
+        fake.stats.as_mut().unwrap().finished = vec![
+            finished(1, "Middlemarch", 20),
+            finished(1, "Middlemarch", 3),
+        ];
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+        let at = bounds(vcx, tile).center();
+        vcx.simulate_click(at, gpui::Modifiers::none());
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.screen, Screen::Book, "{tile}");
+            assert_eq!(v.state.book.selected, Some(BookId(1)));
+        });
+    }
+}
