@@ -516,8 +516,35 @@ fn a_download_does_not_fail_when_the_server_closes_the_idle_connection_of_the_la
             }
         }
     });
-    let agent = agent();
     for _ in 0..3 {
-        assert_eq!(download(&agent, &url), Ok(b"index".to_vec()));
+        assert_eq!(
+            download(UreqClient::allowing_plain_http(), &url),
+            Ok(b"index".to_vec())
+        );
     }
+}
+
+#[test]
+fn a_download_ends_with_an_error_if_the_server_stops_sending() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let url = format!("http://{}/libx.deb", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut client, _) = listener.accept().unwrap();
+        read_request(&client);
+        client
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npart")
+            .unwrap();
+        read_request(&client);
+    });
+    let (send, result) = std::sync::mpsc::channel();
+    let from = url.clone();
+    std::thread::spawn(move || {
+        let client = UreqClient::build(false, Duration::from_millis(300));
+        let _ = send.send(download(client, &from));
+    });
+    let error = result
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the download never ends")
+        .unwrap_err();
+    assert!(error.contains(&url), "{error}");
 }

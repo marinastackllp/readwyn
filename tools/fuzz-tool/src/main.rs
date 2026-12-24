@@ -424,7 +424,7 @@ fn minimize(bin: &Path, scratch: &Path, c: &str, artifact: &Path) -> Result<Stri
     let fixtures = PathBuf::from(format!("crates/{c}/tests/fixtures/fuzz"));
     let dest = fixtures.join(format!("{t}-{kind}-{}", &hash[..12]));
     // A minimized input that is a changed copy of a book is a private file, at the same path.
-    let private = ryn_test_rules::private::folder().is_ok_and(|f| f.join(&dest).is_file());
+    let private = ryn_test_rules::private::tool_folder().is_ok_and(|f| f.join(&dest).is_file());
     if dest.is_file() || private {
         return Ok(format!("{c} {t} {kind} {} (known)", dest.display()));
     }

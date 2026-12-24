@@ -3,6 +3,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Duration;
+
+use ryn_http::{Download, HttpClient, Request, UreqClient};
 
 /// The version of the flatbuffers of ONNX Runtime (`cmake/deps.txt`).
 const FLATBUFFERS: &str = "23.5.26";
@@ -130,33 +133,94 @@ fn ops(packs: &Path, out: &Path, keep: Option<&Path>) -> Result<PathBuf, String>
     Ok(out.to_path_buf())
 }
 
-fn fetch(download: &Path) -> Result<PathBuf, String> {
-    use std::io::Read;
-    std::fs::create_dir_all(download).map_err(|e| e.to_string())?;
-    let archive = download.join(format!("onnxruntime-{}.tar.gz", ort_build::VERSION));
-    if !archive.is_file() {
-        let mut body = Vec::new();
-        ureq::get(ort_build::SOURCE_URL)
-            .call()
-            .map_err(|e| format!("{}: {e}", ort_build::SOURCE_URL))?
-            .into_body()
-            .into_reader()
-            .read_to_end(&mut body)
-            .map_err(|e| e.to_string())?;
-        std::fs::write(&archive, &body).map_err(|e| e.to_string())?;
+fn beside(path: &Path, extension: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(extension);
+    name.into()
+}
+
+fn fetch(client: &dyn HttpClient, url: &str, sha256: &str, archive: &Path) -> Result<(), String> {
+    if std::fs::read(archive).is_ok_and(|bytes| ryn_hash::sha256_hex(&bytes) == sha256) {
+        return Ok(());
     }
-    let bytes = std::fs::read(&archive).map_err(|e| e.to_string())?;
-    let hash = ryn_hash::sha256_hex(&bytes);
-    if SOURCE_SHA256.is_empty() {
+    let body = client
+        .download(&Request::get(url))
+        .and_then(Download::whole_body)
+        .map_err(|e| format!("{url}: {e}"))?;
+    let hash = ryn_hash::sha256_hex(&body);
+    if sha256.is_empty() {
         return Err(format!("pin the source: SOURCE_SHA256 = \"{hash}\""));
     }
-    if hash != SOURCE_SHA256 {
+    if hash != sha256 {
+        return Err(format!("{url}: SHA-256 {hash}, not {sha256}"));
+    }
+    if let Some(download) = archive.parent() {
+        std::fs::create_dir_all(download).map_err(|e| e.to_string())?;
+    }
+    let partial = beside(archive, ".partial");
+    std::fs::write(&partial, &body).map_err(|e| format!("{}: {e}", partial.display()))?;
+    std::fs::rename(&partial, archive).map_err(|e| format!("{}: {e}", archive.display()))
+}
+
+fn unpack(archive: &Path, src: &Path) -> Result<(), String> {
+    if src.join("tools/ci_build/build.py").is_file() {
+        return Ok(());
+    }
+    let new = beside(src, ".new");
+    for old in [&new, src] {
+        if old.exists() {
+            std::fs::remove_dir_all(old).map_err(|e| format!("{}: {e}", old.display()))?;
+        }
+    }
+    std::fs::create_dir_all(&new).map_err(|e| e.to_string())?;
+    let file = std::fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    for entry in tar.entries().map_err(|e| e.to_string())? {
+        let mut entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
+        let inner: PathBuf = path.components().skip(1).collect();
+        if inner.as_os_str().is_empty() || inner.is_absolute() {
+            continue;
+        }
+        if inner
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(format!("{}: a path out of the folder", path.display()));
+        }
+        entry
+            .unpack(new.join(&inner))
+            .map_err(|e| format!("{}: {e}", inner.display()))?;
+    }
+    std::fs::rename(&new, src).map_err(|e| format!("{}: {e}", src.display()))
+}
+
+const OLDEST_PYTHON: [&str; 2] = ["-c", "import sys; sys.exit(sys.version_info < (3, 10))"];
+
+fn succeeds(python: &Path, args: &[&str]) -> bool {
+    ryn_api::child::run(
+        Command::new(python).args(args),
+        None,
+        Duration::from_secs(60),
+    )
+    .is_ok_and(|done| done.status.success())
+}
+
+fn environment(python3: &Path, venv: &Path) -> Result<PathBuf, String> {
+    let python = venv.join("bin/python3");
+    if succeeds(&python, &OLDEST_PYTHON) && succeeds(&python, &["-m", "pip", "--version"]) {
+        return Ok(python);
+    }
+    if !succeeds(python3, &OLDEST_PYTHON) {
         return Err(format!(
-            "{}: SHA-256 {hash}, not {SOURCE_SHA256}",
-            archive.display()
+            "{} does not run as Python 3.10 or later: put a newer Python first on the PATH",
+            python3.display()
         ));
     }
-    Ok(archive)
+    run(Command::new(python3)
+        .args(["-m", "venv", "--clear"])
+        .arg(venv))?;
+    Ok(python)
 }
 
 fn earlier_dependencies(base: &Path, out: &Path) -> Vec<String> {
@@ -186,36 +250,20 @@ fn earlier_dependencies(base: &Path, out: &Path) -> Vec<String> {
 fn build(config: &Path, tools: &Path) -> Result<PathBuf, String> {
     let config = std::path::absolute(config).map_err(|e| e.to_string())?;
     let base = std::path::absolute(tools.join("onnxruntime")).map_err(|e| e.to_string())?;
-    let archive = fetch(&base.join("download"))?;
+    let archive = base.join(format!(
+        "download/onnxruntime-{}.tar.gz",
+        ort_build::VERSION
+    ));
+    fetch(
+        &UreqClient::default(),
+        ort_build::SOURCE_URL,
+        SOURCE_SHA256,
+        &archive,
+    )?;
     let src = base.join(format!("src-{}", ort_build::VERSION));
-    if !src.join("tools/ci_build/build.py").is_file() {
-        std::fs::create_dir_all(&src).map_err(|e| e.to_string())?;
-        let file = std::fs::File::open(&archive).map_err(|e| e.to_string())?;
-        let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
-        for entry in tar.entries().map_err(|e| e.to_string())? {
-            let mut entry = entry.map_err(|e| e.to_string())?;
-            let path = entry.path().map_err(|e| e.to_string())?.into_owned();
-            let inner: PathBuf = path.components().skip(1).collect();
-            if inner.as_os_str().is_empty() || inner.is_absolute() {
-                continue;
-            }
-            if inner
-                .components()
-                .any(|c| c == std::path::Component::ParentDir)
-            {
-                return Err(format!("{}: a path out of the folder", path.display()));
-            }
-            entry
-                .unpack(src.join(&inner))
-                .map_err(|e| format!("{}: {e}", inner.display()))?;
-        }
-    }
+    unpack(&archive, &src)?;
     // The reduction of the operators needs the Python module `flatbuffers`.
-    let venv = base.join("venv");
-    let python = venv.join("bin/python3");
-    if !python.is_file() {
-        run(Command::new("python3").args(["-m", "venv"]).arg(&venv))?;
-    }
+    let python = environment(Path::new("python3"), &base.join("venv"))?;
     run(Command::new(&python).args([
         "-m",
         "pip",

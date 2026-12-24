@@ -83,9 +83,17 @@ fn stored_folder(root: &Path, store: &Path) -> Result<PathBuf, String> {
 /// With [`VARIABLE`], the run needs no tree: a test binary in a VM does not have the path of its
 /// build.
 pub fn folder() -> Result<PathBuf, String> {
+    folder_in(crate::tree::root)
+}
+
+pub fn tool_folder() -> Result<PathBuf, String> {
+    folder_in(|| Ok(crate::tree::tool_root()))
+}
+
+fn folder_in(root: impl FnOnce() -> Result<PathBuf, String>) -> Result<PathBuf, String> {
     match std::env::var_os(VARIABLE).filter(|v| !v.is_empty()) {
         Some(named) => named_folder(PathBuf::from(named)),
-        None => stored_folder(&crate::tree::root()?, &store()?),
+        None => stored_folder(&root()?, &store()?),
     }
 }
 
@@ -100,7 +108,7 @@ pub fn file(relative: &str) -> Option<PathBuf> {
 }
 
 pub fn tool_file(relative: &str) -> PathBuf {
-    folder()
+    tool_folder()
         .and_then(|folder| present(&folder, relative))
         .unwrap_or_else(|reason| {
             eprintln!("{reason}");

@@ -5,6 +5,8 @@ use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
+use ryn_http::{Download, HttpClient, Request, UreqClient};
+
 pub type Result<T> = std::result::Result<T, String>;
 
 /// For a later moment, take the hashes of [`indexes`] from the `InRelease` of each suite, after
@@ -353,26 +355,13 @@ pub fn onnxruntime_files(tgz: &[u8], target: &Path) -> Result<()> {
     }
 }
 
-/// A mirror closes an idle connection after 1 s to 5 s, and the unpacking of an index takes about
-/// as long. A request that meets this close fails with "Peer disconnected".
-pub fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .max_idle_connections(0)
-        .build()
-        .into()
-}
-
-pub fn download(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    agent
-        .get(url)
-        .call()
-        .map_err(|e| format!("{url}: {e}"))?
-        .body_mut()
-        .as_reader()
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("{url}: {e}"))?;
-    Ok(bytes)
+/// One client for each download: a mirror closes an idle connection after 1 s to 5 s, about as long
+/// as the unpacking of an index, and a request that meets this close fails.
+pub fn download(client: UreqClient, url: &str) -> Result<Vec<u8>> {
+    client
+        .download(&Request::get(url))
+        .and_then(Download::whole_body)
+        .map_err(|e| format!("{url}: {e}"))
 }
 
 #[cfg(test)]

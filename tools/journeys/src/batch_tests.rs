@@ -145,6 +145,7 @@ fn a_part_and_an_answer_read_back_from_their_words() {
     assert!(Part::parse("0:read").is_err());
     for answer in [
         Answer::Built,
+        Answer::BuildFailed,
         Answer::Stale,
         Answer::Stop,
         Answer::Closed,
@@ -259,6 +260,26 @@ fn a_hold_that_ends_the_batch_gives_a_not_run_line_for_each_run_left() {
         assert!(line.contains(&format!(": NOT RUN {id} (")), "{line}");
         assert!(line.contains("the VM did not answer"), "{line}");
     }
+}
+
+#[test]
+fn a_later_build_that_fails_fails_the_batch_and_keeps_the_finished_runs() {
+    let journeys = two_journeys();
+    let (a, b) = (&journeys[0].0.id, &journeys[1].0.id);
+    let (verdict, lines) = lines_of(2, |part, n| {
+        Ok(match part {
+            Part::Build if n == 1 => Answer::Built,
+            Part::Build => Answer::BuildFailed,
+            Part::Run { .. } if n == 2 => Answer::Ran(Verdict::Pass),
+            Part::Run { .. } => Answer::Stale,
+        })
+    });
+    assert_eq!(verdict, Ok(Verdict::Fail));
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].starts_with(&format!("build: FAIL {b} {a} at step")),
+        "{lines:?}"
+    );
 }
 
 #[test]

@@ -204,7 +204,7 @@ pub fn run(args: &[String]) -> Result<i32> {
         eprintln!("{USAGE}");
         return Ok(2);
     }
-    let config = crate::config()?;
+    let config = crate::config();
     let seats = Seats {
         incus: Incus::new()?,
         vm: std::env::var("READWYN_SPEECH_VM").unwrap_or_else(|_| VM.into()),

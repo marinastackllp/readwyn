@@ -213,6 +213,37 @@ fn a_formula_wider_than_the_column_scales_down_to_fit() {
 }
 
 #[test]
+fn a_wide_formula_at_the_start_of_an_indented_paragraph_ends_in_the_column() {
+    for terms in [6, 12] {
+        let sum = "<math>".to_owned() + &"<mi>a</mi><mo>+</mo>".repeat(terms) + "<mi>b</mi></math>";
+        let chars = "a+".repeat(terms) + "b";
+        let first = |text_indent: f32| {
+            let chapter = RenderChapter {
+                blocks: vec![RenderBlock::Text(TextBlock {
+                    scale: 1.0,
+                    text_indent,
+                    inlines: vec![text(&chars, 0, Some(0)), text(" holds.", 30, None)],
+                    ..TextBlock::default()
+                })],
+                formulas: vec![formula(0, &chars, &sum, false)],
+                length: 37,
+                ..RenderChapter::default()
+            };
+            let layout = paginate(&chapter, &config(), &FakeMeasure);
+            fragments(&layout.pages[0])[0].clone()
+        };
+        let whole = first(0.0).width;
+        assert!(whole > 85.0 && whole <= 100.01, "{terms}: {whole}");
+        let f = first(1.5);
+        assert_eq!(f.x, 15.0);
+        assert!(f.x + f.width <= 100.01, "{terms}: {} + {}", f.x, f.width);
+        assert!(f.width > 84.9, "{terms}: {}", f.width);
+        let drawing = f.math.as_ref().expect("a drawing");
+        assert!((drawing.width - f.width).abs() < 0.01);
+    }
+}
+
+#[test]
 fn a_formula_that_does_not_parse_shows_its_text() {
     let layout = paginate(&inline_chapter("<p>not maths</p>"), &config(), &FakeMeasure);
     let texts: Vec<&str> = fragments(&layout.pages[0])

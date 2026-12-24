@@ -192,3 +192,36 @@ fn a_later_attempt_of_a_read_capture_keeps_the_pages_of_the_attempts_before() {
         b"a page of this run"
     );
 }
+
+#[test]
+fn a_macos_capture_of_the_3d_library_has_its_materials() {
+    let Some(host) = Host::new("127.0.0.1:1") else {
+        return;
+    };
+    fs::create_dir_all(host.path("repo/target/library3d-publish/sets/macos")).unwrap();
+    let first_line = |script: &str, line: &str| {
+        script.replacen("#!/bin/sh\n", &format!("#!/bin/sh\n{line}\n"), 1)
+    };
+    ryn_test_rules::script::write(
+        &host.path("home/.local/bin/tart"),
+        &first_line(TART, r#"echo "$*" >>"$HOME/calls""#),
+    );
+    let client = host.path("home/.local/bin/client");
+    ryn_test_rules::script::write(
+        &client,
+        &first_line(
+            CLIENT_WITHOUT_THE_BOOK,
+            r#"echo "$RYN_CAPTURE_SETENV" >"$HOME/setenv""#,
+        ),
+    );
+    let output = host.run("readwyn-vm", "capture", &client, "library library-3d-walk");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(0), "{stderr}");
+    let setenv = fs::read_to_string(host.path("home/setenv")).unwrap();
+    let folder = setenv
+        .trim()
+        .strip_prefix("READWYN_LIBRARY3D_ASSETS=")
+        .unwrap_or_else(|| panic!("no folder of the materials: {setenv}"));
+    let calls = fs::read_to_string(host.path("home/calls")).unwrap();
+    assert!(calls.contains(&format!("tar -C {folder} -xf -")), "{calls}");
+}

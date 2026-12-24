@@ -138,6 +138,7 @@ fluent-syntax = "0.12"
 unic-langid = "0.9"
 # Without its default crypto (ring): `ryn-http` gives it the one of aws-lc-rs.
 ureq = { version = "3", default-features = false, features = ["gzip"] }
+url = "2.5"
 uuid = { version = "1", features = ["v4"] }
 # The version of the resvg of GPUI: `ryn_formats::svg` checks an SVG page with the tree that the
 # renderer draws.

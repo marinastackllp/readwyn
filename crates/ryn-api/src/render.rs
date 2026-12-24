@@ -331,6 +331,8 @@ pub enum RenderBlock {
         /// Above and below, in ems of the body text.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<[f32; 2]>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        before_notes: bool,
     },
     Table {
         rows: Vec<Vec<Vec<TextBlock>>>,

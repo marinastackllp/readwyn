@@ -932,6 +932,7 @@ impl Listening {
         let Some((running, chapters)) = self.running() else {
             return Ok(());
         };
+        let mut seek = Ok(());
         running.control(|narrator| match control {
             ListenControl::Pause => narrator.pause(),
             ListenControl::Resume => narrator.resume(),
@@ -944,14 +945,14 @@ impl Listening {
                     .map(|i| i as u32)
                     .or_else(|| narrator.state().sentence.map(|s| s.chapter))
                     .unwrap_or(0);
-                narrator.seek(chapter, place.offset);
+                seek = narrator.seek(chapter, place.offset);
             }
             ListenControl::Stop
             | ListenControl::Voice(_)
             | ListenControl::Narration
             | ListenControl::Speed(_) => {}
         });
-        Ok(())
+        seek.map_err(ApiError::other)
     }
 
     fn running(&self) -> Option<(Arc<Running>, Vec<String>)> {

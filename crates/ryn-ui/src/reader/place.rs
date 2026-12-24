@@ -192,6 +192,7 @@ impl ReaderView {
             cx.notify();
             return;
         };
+        self.close_footnote();
         self.close_popovers(cx);
         self.visit_chapter(to.chapter, cx);
         if self
@@ -334,16 +335,15 @@ impl ReaderView {
             sheet.update(cx, |sheet, cx| sheet.escape(cx));
             return true;
         }
-        // Without `focus_pages`: the window gives the focus back to the link that opened the
-        // footnote.
-        if self.close_footnote() || self.close_menus() {
+        // Without `focus_pages`: the window gives the focus back to the control that opened them.
+        if self.close_footnote() || self.close_menus() || self.close_go_to_page() {
             cx.notify();
             return true;
         }
         if self.popovers.listen_menu.take().is_some()
-            || self.panels.panel.take().is_some()
             || self.drop_popovers(cx)
             || self.model.marks.selection.take().is_some()
+            || self.panels.panel.take().is_some()
             || self.escape_find(cx)
             || self.close_add_menu(cx)
         {

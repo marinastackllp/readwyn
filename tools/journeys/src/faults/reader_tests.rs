@@ -67,6 +67,9 @@ impl Desktop for FakeDesktop {
     fn running(&mut self) -> bool {
         true
     }
+    fn exit_status(&mut self) -> Option<std::process::ExitStatus> {
+        None
+    }
     fn pid(&self) -> Option<u32> {
         Some(4242)
     }

@@ -16,7 +16,7 @@ const LINUX_SCREENS: [&str; 7] = [
     "update-server",
 ];
 
-const MACOS_ONLY: [&str; 1] = ["sync-access"];
+const MACOS_ONLY: [&str; 3] = ["sync-access", "library-3d-walk", "library-3d-book"];
 
 /// `ryn-vnc capture` stops after 40 screens or when GNOME Shell fails, so each new attempt starts a
 /// new session of GNOME.

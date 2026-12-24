@@ -240,3 +240,15 @@ fn the_pointer_waits_in_the_last_pixel_of_the_screen_outside_a_centred_window() 
     assert!(x >= 160 + 1280 || y >= 200 + 800);
     assert_eq!(parked_pointer(0, 0), (0, 0));
 }
+
+#[test]
+fn the_macos_start_passes_the_extra_variables() {
+    let extra = ["READWYN_LIBRARY3D_ASSETS=/a/folder".to_owned()];
+    let command = start_command("light library-3d-walk", "1-0", false, &extra);
+    assert!(
+        command.contains(
+            " READWYN_LIBRARY3D_ASSETS=/a/folder /tmp/ryn-capture light library-3d-walk "
+        ),
+        "{command}"
+    );
+}

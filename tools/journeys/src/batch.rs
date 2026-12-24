@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use ryn_land::lease::OWNER_CLOSED;
 
 use crate::guest::Verdict;
-use crate::host::{RunOptions, Tally, label};
+use crate::host::{RunOptions, Tally, build_failure, kept_error, label};
 use crate::journey::{Journey, Result};
 
 const ANSWER_FILE: &str = "answer.txt";
@@ -53,6 +53,8 @@ impl Part {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
     Built,
+    /// Only after `BUILD_ERROR` in the run folder holds the error.
+    BuildFailed,
     Ran(Verdict),
     Stop,
     Stale,
@@ -63,6 +65,7 @@ impl Answer {
     pub fn word(self) -> &'static str {
         match self {
             Answer::Built => "built",
+            Answer::BuildFailed => "build-failed",
             Answer::Ran(verdict) => verdict.word(),
             Answer::Stop => "stop",
             Answer::Stale => "stale",
@@ -73,6 +76,7 @@ impl Answer {
     pub fn parse(text: &str) -> Option<Answer> {
         match text.trim() {
             "built" => Some(Answer::Built),
+            "build-failed" => Some(Answer::BuildFailed),
             "stop" => Some(Answer::Stop),
             "stale" => Some(Answer::Stale),
             "closed" => Some(Answer::Closed),
@@ -127,6 +131,23 @@ pub fn batch_to(
             if !built {
                 match hold(&Part::Build) {
                     Ok(Answer::Built) => built = true,
+                    Ok(Answer::BuildFailed) => {
+                        let left = &plan[at..];
+                        let mut ids: Vec<&str> = Vec::new();
+                        for (_, journey) in left {
+                            if !ids.contains(&journey.id.as_str()) {
+                                ids.push(&journey.id);
+                            }
+                        }
+                        out(&build_failure(&ids, &kept_error(run), run));
+                        for (round, journey) in left {
+                            tally.count(
+                                &crate::host::label(journey, options, *round),
+                                Verdict::Fail,
+                            );
+                        }
+                        return Ok(tally.finish(run));
+                    }
                     Ok(Answer::Closed) => break Err((OWNER_CLOSED.to_owned(), true)),
                     Ok(answer) if finished == 0 => {
                         not_run(
@@ -320,6 +341,7 @@ pub fn inside(run: &Path, work: impl FnOnce(&Path) -> Result<Answer>) -> Result<
     Ok(match answer {
         Answer::Built => Verdict::Pass,
         Answer::Ran(verdict) => verdict,
+        Answer::BuildFailed => Verdict::Fail,
         Answer::Stop | Answer::Stale | Answer::Closed => Verdict::NotRun,
     })
 }

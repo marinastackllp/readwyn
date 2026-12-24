@@ -1,4 +1,5 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export READWYN_TOOL_TREE="$PWD"
 exec cargo run -q --release -p ryn-pdf-baseline -- "$@"

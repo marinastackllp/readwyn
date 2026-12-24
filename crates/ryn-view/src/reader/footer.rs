@@ -3,6 +3,7 @@ use ryn_api::reading_place::share_at;
 use ryn_text::text;
 
 use super::folio;
+use super::layout::Need;
 use super::model::ReaderModel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +79,7 @@ impl ReaderModel {
             .pages
             .layouts
             .get(&chapter)
-            .filter(|l| l.pages.last().is_some_and(|p| p.end > offset))
+            .filter(|l| l.has(Need::Offset(offset)))
             .and_then(|l| folio::book_page(&counts, chapter as usize, l.page_for_offset(offset)));
         let place = match laid_out {
             Some(page) => text!("reader-find-place-page", page = page),
