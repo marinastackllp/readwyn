@@ -7832,6 +7832,7 @@ dependencies = [
  "ryn-land",
  "ryn-test-rules",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

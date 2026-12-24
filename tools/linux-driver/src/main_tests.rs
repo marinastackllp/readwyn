@@ -78,6 +78,51 @@ fn a_process_that_the_app_starts_outlives_the_unit() {
 }
 
 #[test]
+fn a_command_of_run_starts_with_its_exact_words() {
+    let command = args(&["bash", "-c", "f=1; echo ${f} $$"]);
+    let words = unit_words(None, true, &command);
+    let dash = words.iter().position(|w| w == "--").unwrap();
+    assert!(
+        words[..dash].contains(&"--expand-environment=no".to_owned()),
+        "{words:?}"
+    );
+    assert_eq!(words[dash + 1..], command);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_of_the_tart_vm_starts_with_its_exact_words() {
+    let Some(root) = ryn_test_rules::tree::source_tree() else {
+        return;
+    };
+    let home = tempfile::tempdir().unwrap();
+    let programs = home.path().join(".local/bin");
+    std::fs::create_dir_all(&programs).unwrap();
+    for (name, text) in [
+        ("tart", "#!/bin/bash\nexec bash -c \"${@: -1}\"\n"),
+        ("systemctl", "#!/bin/bash\n"),
+        (
+            "systemd-run",
+            "#!/bin/bash\nwhile [[ \"$1\" == --* ]]; do shift; done\nprintf '%s\\n' \"$@\"\n",
+        ),
+    ] {
+        ryn_test_rules::script::write(&programs.join(name), text);
+    }
+    let out = Command::new(root.join("tools/readwyn-linux"))
+        .args(["run", "bash", "-c", "f='a b'; echo ${f} $$"])
+        .env("HOME", home.path())
+        .env("TMPDIR", home.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    // systemd replaces `$$` with `$`, and `${NAME}` with the value of the variable.
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "bash\n-c\nf='a b'; echo $${f} $$$$\n"
+    );
+}
+
+#[test]
 fn the_next_run_ends_the_processes_of_the_old_unit() {
     let script = unit_script(&args(&["systemd-run", "--", "/opt/readwyn/readwyn"]));
     let kill = script.find("systemctl --user kill readwyn-run");

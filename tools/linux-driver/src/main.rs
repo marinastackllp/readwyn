@@ -927,6 +927,7 @@ fn unit_words(locale: Option<&Locale>, wait: bool, command: &[String]) -> Vec<St
         // "Restart now" starts a new process of the app: the default kill mode would end it with
         // the old one.
         "--property=KillMode=process",
+        "--expand-environment=no",
     ]
     .map(String::from)
     .to_vec();

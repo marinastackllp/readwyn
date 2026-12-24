@@ -240,9 +240,15 @@ vnc() {
 }
 
 in_session() {
-    local unit="$1"
-    shift
-    guest "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user stop $unit >/dev/null 2>&1; systemctl --user reset-failed $unit >/dev/null 2>&1; systemd-run --user --unit=$unit --collect $(printf '%q ' "$@")"
+    local unit="$1" command dollars='$$' word
+    command=$(printf '%q ' "$2")
+    shift 2
+    # systemd expands `${NAME}` in the arguments. The systemd of Ubuntu 22.04 and of Debian 12 has no
+    # `--expand-environment=no`.
+    for word in "$@"; do
+        command+=$(printf '%q ' "${word//\$/$dollars}")
+    done
+    guest "export XDG_RUNTIME_DIR=/run/user/\$(id -u); systemctl --user stop $unit >/dev/null 2>&1; systemctl --user reset-failed $unit >/dev/null 2>&1; systemd-run --user --unit=$unit --collect $command"
 }
 
 case "${1:-}" in
