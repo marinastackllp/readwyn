@@ -16,27 +16,18 @@ client-this-mac = { $system ->
    *[other] Ten komputer
 }
 
-client-enter-address = { $system ->
-    [mac] Wpisz adres drugiego Maca.
-   *[other] Wpisz adres drugiego komputera.
-}
+client-enter-address = Wpisz adres drugiego urządzenia.
 client-cant-reach = Nie można połączyć się z urządzeniem { $name }. Sprawdź, czy urządzenie { $name } jest włączone, a potem spróbuj ponownie.
 client-cant-reach-address = Nie można połączyć się z adresem { $address }. Sprawdź, czy oba urządzenia są w tej samej sieci i czy serwer { -brand-name } jest tam włączony.
 client-not-readwyn = Urządzenie pod adresem { $address } nie odpowiada tak jak serwer { -brand-name }. Sprawdź adres, a potem spróbuj ponownie.
 client-socket-of-another-user = { $path }: gniazdo należy do innego użytkownika
 client-stopped-answering = drugie urządzenie przestało odpowiadać
 client-queue-newer = Zmiana, która czeka na drugie urządzenie, pochodzi z nowszej wersji aplikacji { -brand-name }. Zaktualizuj aplikację { -brand-name }, aby wysłać tę zmianę i kolejne.
-client-other-mac-unreachable = { $system ->
-    [mac] Drugi Mac jest nieosiągalny. Sprawdź, czy jest włączony, a potem spróbuj ponownie.
-   *[other] Drugi komputer jest nieosiągalny. Sprawdź, czy jest włączony, a potem spróbuj ponownie.
-}
-client-connect-first = { $system ->
-    [mac] Najpierw połącz się z drugim Makiem.
-   *[other] Najpierw połącz się z drugim komputerem.
-}
+client-other-mac-unreachable = Drugie urządzenie jest nieosiągalne. Sprawdź, czy jest włączone, a potem spróbuj ponownie.
+client-connect-first = Najpierw połącz się z drugim urządzeniem.
 client-not-here = { $system ->
-    [mac] Na to odpowiada ten Mac, a nie Mac z bibliotekami. Spróbuj ponownie.
-   *[other] Na to odpowiada ten komputer, a nie komputer z bibliotekami. Spróbuj ponownie.
+    [mac] Na to odpowiada ten Mac, a nie urządzenie z bibliotekami. Spróbuj ponownie.
+   *[other] Na to odpowiada ten komputer, a nie urządzenie z bibliotekami. Spróbuj ponownie.
 }
 
 client-waiting-to-allow = { $system ->
@@ -65,7 +56,7 @@ client-not-the-asked = { $system ->
    *[other] To nie jest urządzenie { $name }, z którym ten komputer chciał się sparować. Sprawdź adres, a potem sparuj ponownie.
 }
 client-code-not-right = Kod jest nieprawidłowy. Sprawdź go na urządzeniu { $name }.
-client-mac-paired = Mac jest sparowany.
+client-mac-paired = Urządzenie jest sparowane.
 client-forget-only-another-key = { $system ->
     [mac] Ten Mac może zapomnieć tylko urządzenie, które pokazało inny klucz.
    *[other] Ten komputer może zapomnieć tylko urządzenie, które pokazało inny klucz.
@@ -85,10 +76,7 @@ client-books-always-available = { $system ->
 }
 client-not-offline = Ta książka nie jest dostępna offline. Otworzy się, gdy jej biblioteka znów będzie dostępna.
 client-book-not-open = Książka nie jest otwarta. Otwórz ją ponownie.
-client-highlight-cannot-come-back = { $system ->
-    [mac] Nie można przywrócić zakreślenia, dopóki drugi Mac jest poza zasięgiem. Spróbuj ponownie, gdy znów będzie dostępny.
-   *[other] Nie można przywrócić zakreślenia, dopóki drugi komputer jest poza zasięgiem. Spróbuj ponownie, gdy znów będzie dostępny.
-}
+client-highlight-cannot-come-back = Nie można przywrócić zakreślenia, dopóki drugie urządzenie jest poza zasięgiem. Spróbuj ponownie, gdy znów będzie dostępne.
 client-choose-calibre-folder = Wybierz folder biblioteki calibre.
 client-folder-empty = { $folder }: folder jest pusty
 client-file-too-large = Plik „{ $name }” jest za duży, aby wysłać go na drugie urządzenie: limit wynosi { $size } GB.
@@ -97,12 +85,6 @@ client-preview-out-of-date = Ten podgląd jest nieaktualny. Otwórz synchronizac
 client-copy-not-uploaded = Nie przesłano kopii urządzenia.
 client-device-changed = Urządzenie zmieniło się podczas synchronizacji. Otwórz synchronizację ponownie.
 client-device-link = Plik lub folder na urządzeniu jest dowiązaniem do innego miejsca. { -brand-name } nie zapisuje przez dowiązanie. Usuń dowiązanie, a potem spróbuj ponownie.
-client-device-copy-gone = { $system ->
-    [mac] Drugi Mac nie ma już kopii czytnika. Spróbuj ponownie.
-   *[other] Drugi komputer nie ma już kopii czytnika. Spróbuj ponownie.
-}
+client-device-copy-gone = Drugi komputer nie ma już kopii czytnika. Spróbuj ponownie.
 client-connect-page-not-web = Drugie urządzenie nie podało strony internetowej, na której można zezwolić na dostęp.
-client-device-name-too-long = { $system ->
-    [mac] Nazwa pliku tej książki na urządzeniu jest za długa dla kopii na drugim Macu, więc { -brand-name } pozostawia plik bez zmian. Aby zsynchronizować całą książkę, podłącz urządzenie do Maca z biblioteką.
-   *[other] Nazwa pliku tej książki na urządzeniu jest za długa dla kopii na drugim komputerze, więc { -brand-name } pozostawia plik bez zmian. Aby zsynchronizować całą książkę, podłącz urządzenie do komputera z biblioteką.
-}
+client-device-name-too-long = Nazwa pliku tej książki na urządzeniu jest za długa dla kopii na drugim komputerze, więc { -brand-name } pozostawia plik bez zmian. Aby zsynchronizować całą książkę, podłącz urządzenie do komputera z biblioteką.

@@ -155,10 +155,7 @@ server-too-many-requests = { $name } 收到的配对请求过多。请改用配�
 server-request-waits = 这台 Mac 的另一条请求正在 { $name } 上等待。请先在那里处理它。
 server-request-not-open = 此请求已不再有效。请重新请求。
 server-request-changed = 此请求已更改。
-server-mac-not-paired = { $system ->
-    [mac] 该 Mac 尚未配对。请先进行配对。
-   *[other] 该电脑尚未配对。请先进行配对。
-}
+server-mac-not-paired = 该设备尚未配对。请先进行配对。
 server-has-access-already = 这台 Mac 已拥有{ $access }。
 server-sync-not-previewed = 这台 Mac 没有预览此同步。请重新打开同步。
 server-only-files-it-sends = 这台 Mac 只能使用它发送的文件。它不能使用 { $name } 的文件。

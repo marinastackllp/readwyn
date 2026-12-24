@@ -185,10 +185,7 @@ server-too-many-requests = { $name } tem solicitações de pareamento demais. Us
 server-request-waits = Outra solicitação deste Mac aguarda em { $name }. Responda a ela lá primeiro.
 server-request-not-open = A solicitação não está mais aberta. Faça a solicitação novamente.
 server-request-changed = A solicitação mudou.
-server-mac-not-paired = { $system ->
-    [mac] O Mac não está pareado. Pareie-o primeiro.
-   *[other] O computador não está pareado. Pareie-o primeiro.
-}
+server-mac-not-paired = O dispositivo não está pareado. Pareie-o primeiro.
 server-has-access-already = Este Mac já tem { $access }.
 server-sync-not-previewed = Este Mac não fez a prévia desta sincronização. Abra a sincronização novamente.
 server-only-files-it-sends = Este Mac pode usar somente os arquivos que ele envia. Ele não pode usar um arquivo de { $name }.

@@ -170,10 +170,7 @@ server-too-many-requests = { $name } hat zu viele Kopplungsanfragen. Kopple die 
 server-request-waits = Auf { $name } wartet noch eine andere Anfrage dieses Macs. Beantworte sie zuerst dort.
 server-request-not-open = Die Anfrage ist nicht mehr offen. Frage erneut an.
 server-request-changed = Die Anfrage hat sich geändert.
-server-mac-not-paired = { $system ->
-    [mac] Der Mac ist nicht gekoppelt. Kopple ihn zuerst.
-   *[other] Der Computer ist nicht gekoppelt. Kopple ihn zuerst.
-}
+server-mac-not-paired = Das Gerät ist nicht gekoppelt. Kopple es zuerst.
 server-has-access-already = Dieser Mac hat bereits { $access }.
 server-sync-not-previewed = Dieser Mac hat für diese Synchronisierung keine Vorschau erstellt. Öffne die Synchronisierung erneut.
 server-only-files-it-sends = Dieser Mac kann nur die Dateien verwenden, die er sendet. Er kann keine Datei von { $name } verwenden.

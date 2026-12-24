@@ -14,6 +14,6 @@ package-description = { -brand-name } keeps your books, your highlights and your
 # The words that find the app in the search of the launcher of Linux. Each word ends with
 # ";". Write the words that a person of the language types, and keep the ";".
 package-keywords = ebook;epub;kobo;calibre;reader;library;
-# macOS shows this text when the app first looks for the libraries of the other Macs on
+# macOS shows this text when the app first looks for the libraries of other devices on
 # the network, with the buttons of the system to allow it or not.
-package-local-network = { -brand-name } reads the libraries of your other Macs on this network.
+package-local-network = { -brand-name } reads the libraries of your other devices on this network.

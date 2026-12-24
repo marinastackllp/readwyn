@@ -185,10 +185,7 @@ server-too-many-requests = { $name } ha troppe richieste di abbinamento. Abbina 
 server-request-waits = Un’altra richiesta di questo Mac è in attesa su { $name }. Prima rispondi lì.
 server-request-not-open = La richiesta non è più aperta. Chiedi di nuovo.
 server-request-changed = La richiesta è cambiata.
-server-mac-not-paired = { $system ->
-    [mac] Il Mac non è abbinato. Abbinalo prima.
-   *[other] Il computer non è abbinato. Abbinalo prima.
-}
+server-mac-not-paired = Il dispositivo non è abbinato. Abbinalo prima.
 server-has-access-already = Questo Mac ha già { $access }.
 server-sync-not-previewed = Questo Mac non ha creato l’anteprima di questa sincronizzazione. Apri di nuovo la sincronizzazione.
 server-only-files-it-sends = Questo Mac può usare solo i file che invia. Non può usare un file di { $name }.

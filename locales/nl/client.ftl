@@ -16,27 +16,18 @@ client-this-mac = { $system ->
    *[other] Deze computer
 }
 
-client-enter-address = { $system ->
-    [mac] Voer het adres van de andere Mac in.
-   *[other] Voer het adres van de andere computer in.
-}
+client-enter-address = Voer het adres van het andere apparaat in.
 client-cant-reach = Kan { $name } niet bereiken. Controleer of { $name } aanstaat en probeer het opnieuw.
 client-cant-reach-address = Kan { $address } niet bereiken. Controleer of beide apparaten op hetzelfde netwerk zitten en of de { -brand-name }-server daar is ingeschakeld.
 client-not-readwyn = Het apparaat op { $address } reageerde niet zoals een { -brand-name }-server reageert. Controleer het adres en probeer het opnieuw.
 client-socket-of-another-user = { $path }: de socket is van een andere gebruiker
 client-stopped-answering = het andere apparaat reageert niet meer
 client-queue-newer = Een wijziging die wacht op het andere apparaat, komt van een nieuwere versie van { -brand-name }. Werk { -brand-name } bij om die wijziging en de wijzigingen erna te versturen.
-client-other-mac-unreachable = { $system ->
-    [mac] De andere Mac is niet bereikbaar. Controleer of hij aanstaat en probeer het opnieuw.
-   *[other] De andere computer is niet bereikbaar. Controleer of hij aanstaat en probeer het opnieuw.
-}
-client-connect-first = { $system ->
-    [mac] Maak eerst verbinding met de andere Mac.
-   *[other] Maak eerst verbinding met de andere computer.
-}
+client-other-mac-unreachable = Het andere apparaat is niet bereikbaar. Controleer of het aanstaat en probeer het opnieuw.
+client-connect-first = Maak eerst verbinding met het andere apparaat.
 client-not-here = { $system ->
-    [mac] Deze Mac handelt dit af, niet de Mac met de bibliotheken. Probeer het opnieuw.
-   *[other] Deze computer handelt dit af, niet de computer met de bibliotheken. Probeer het opnieuw.
+    [mac] Deze Mac handelt dit af, niet het apparaat met de bibliotheken. Probeer het opnieuw.
+   *[other] Deze computer handelt dit af, niet het apparaat met de bibliotheken. Probeer het opnieuw.
 }
 
 client-waiting-to-allow = { $system ->
@@ -65,7 +56,7 @@ client-not-the-asked = { $system ->
    *[other] Dit is niet het apparaat { $name } waarmee deze computer wilde koppelen. Controleer het adres en koppel opnieuw.
 }
 client-code-not-right = De code klopt niet. Controleer de code op { $name }.
-client-mac-paired = De Mac is gekoppeld.
+client-mac-paired = Het apparaat is gekoppeld.
 client-forget-only-another-key = { $system ->
     [mac] Deze Mac kan alleen een apparaat vergeten dat een andere sleutel toonde.
    *[other] Deze computer kan alleen een apparaat vergeten dat een andere sleutel toonde.
@@ -85,10 +76,7 @@ client-books-always-available = { $system ->
 }
 client-not-offline = Dit boek is niet offline beschikbaar. Het opent zodra de bibliotheek weer bereikbaar is.
 client-book-not-open = Het boek is niet open. Open het boek opnieuw.
-client-highlight-cannot-come-back = { $system ->
-    [mac] De markering kan niet worden teruggezet zolang de andere Mac niet bereikbaar is. Probeer het opnieuw als hij weer bereikbaar is.
-   *[other] De markering kan niet worden teruggezet zolang de andere computer niet bereikbaar is. Probeer het opnieuw als hij weer bereikbaar is.
-}
+client-highlight-cannot-come-back = De markering kan niet worden teruggezet zolang het andere apparaat niet bereikbaar is. Probeer het opnieuw als het weer bereikbaar is.
 client-choose-calibre-folder = Kies de map van de calibre-bibliotheek.
 client-folder-empty = { $folder } is leeg
 client-file-too-large = ‘{ $name }’ is te groot om naar het andere apparaat te versturen: de limiet is { $size } GB.
@@ -97,12 +85,6 @@ client-preview-out-of-date = Deze voorvertoning is verouderd. Open de synchronis
 client-copy-not-uploaded = De kopie van het apparaat is niet geüpload.
 client-device-changed = Het apparaat is tijdens de synchronisatie gewijzigd. Open de synchronisatie opnieuw.
 client-device-link = Een bestand of map op het apparaat is een link naar een andere plek. { -brand-name } schrijft niet via een link. Haal de link weg en probeer het opnieuw.
-client-device-copy-gone = { $system ->
-    [mac] De andere Mac heeft de kopie van de e-⁠reader niet meer. Probeer het opnieuw.
-   *[other] De andere computer heeft de kopie van de e-⁠reader niet meer. Probeer het opnieuw.
-}
+client-device-copy-gone = De andere computer heeft de kopie van de e-⁠reader niet meer. Probeer het opnieuw.
 client-connect-page-not-web = Het andere apparaat gaf geen webpagina op om toegang toe te staan.
-client-device-name-too-long = { $system ->
-    [mac] De naam van het boekbestand op het apparaat is te lang voor een kopie op de andere Mac, dus { -brand-name } laat het bestand zoals het is. Sluit het apparaat aan op de Mac van de bibliotheek om het hele boek te synchroniseren.
-   *[other] De naam van het boekbestand op het apparaat is te lang voor een kopie op de andere computer, dus { -brand-name } laat het bestand zoals het is. Sluit het apparaat aan op de computer van de bibliotheek om het hele boek te synchroniseren.
-}
+client-device-name-too-long = De naam van het boekbestand op het apparaat is te lang voor een kopie op de andere computer, dus { -brand-name } laat het bestand zoals het is. Sluit het apparaat aan op de computer van de bibliotheek om het hele boek te synchroniseren.

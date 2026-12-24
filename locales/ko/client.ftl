@@ -16,27 +16,18 @@ client-this-mac = { $system ->
    *[other] 이 컴퓨터
 }
 
-client-enter-address = { $system ->
-    [mac] 상대 Mac의 주소를 입력하십시오.
-   *[other] 상대 컴퓨터의 주소를 입력하십시오.
-}
+client-enter-address = 상대 기기의 주소를 입력하십시오.
 client-cant-reach = { $name }에 접속할 수 없습니다. { $name }이(가) 켜져 있는지 확인한 다음 다시 시도하십시오.
 client-cant-reach-address = { $address }에 접속할 수 없습니다. 두 기기가 같은 네트워크에 있는지, 그리고 상대 기기에서 { -brand-name } 서버가 켜져 있는지 확인하십시오.
 client-not-readwyn = { $address }에 있는 기기가 { -brand-name } 서버처럼 응답하지 않았습니다. 주소를 확인한 다음 다시 시도하십시오.
 client-socket-of-another-user = { $path }: 다른 사용자의 소켓입니다
 client-stopped-answering = 상대 기기가 응답을 멈췄습니다
 client-queue-newer = 상대 기기로 보내기를 기다리는 변경 사항이 더 새로운 버전의 { -brand-name }에서 만들어졌습니다. 이 변경 사항과 그 이후의 변경 사항을 보내려면 { -brand-name }을 업데이트하십시오.
-client-other-mac-unreachable = { $system ->
-    [mac] 상대 Mac에 접속할 수 없습니다. 상대 Mac이 켜져 있는지 확인한 다음 다시 시도하십시오.
-   *[other] 상대 컴퓨터에 접속할 수 없습니다. 상대 컴퓨터가 켜져 있는지 확인한 다음 다시 시도하십시오.
-}
-client-connect-first = { $system ->
-    [mac] 먼저 상대 Mac에 연결하십시오.
-   *[other] 먼저 상대 컴퓨터에 연결하십시오.
-}
+client-other-mac-unreachable = 상대 기기에 접속할 수 없습니다. 상대 기기가 켜져 있는지 확인한 다음 다시 시도하십시오.
+client-connect-first = 먼저 상대 기기에 연결하십시오.
 client-not-here = { $system ->
-    [mac] 서재가 있는 Mac이 아니라 이 Mac이 이 요청에 응답합니다. 다시 시도하십시오.
-   *[other] 서재가 있는 컴퓨터가 아니라 이 컴퓨터가 이 요청에 응답합니다. 다시 시도하십시오.
+    [mac] 서재가 있는 기기가 아니라 이 Mac이 이 요청에 응답합니다. 다시 시도하십시오.
+   *[other] 서재가 있는 기기가 아니라 이 컴퓨터가 이 요청에 응답합니다. 다시 시도하십시오.
 }
 
 client-waiting-to-allow = { $system ->
@@ -65,7 +56,7 @@ client-not-the-asked = { $system ->
    *[other] 이 기기는 이 컴퓨터가 페어링을 요청한 { $name }이(가) 아닙니다. 주소를 확인한 다음 다시 페어링하십시오.
 }
 client-code-not-right = 코드가 올바르지 않습니다. { $name }에서 코드를 확인하십시오.
-client-mac-paired = Mac이 페어링되었습니다.
+client-mac-paired = 기기가 페어링되었습니다.
 client-forget-only-another-key = { $system ->
     [mac] 이 Mac은 다른 키를 표시한 기기만 지울 수 있습니다.
    *[other] 이 컴퓨터는 다른 키를 표시한 기기만 지울 수 있습니다.
@@ -85,10 +76,7 @@ client-books-always-available = { $system ->
 }
 client-not-offline = 이 책은 오프라인으로 사용할 수 없습니다. 서재에 다시 접속되면 열립니다.
 client-book-not-open = 책이 열려 있지 않습니다. 책을 다시 여십시오.
-client-highlight-cannot-come-back = { $system ->
-    [mac] 상대 Mac에 접속할 수 없는 동안에는 하이라이트를 복원할 수 없습니다. 상대 Mac에 다시 접속되면 다시 시도하십시오.
-   *[other] 상대 컴퓨터에 접속할 수 없는 동안에는 하이라이트를 복원할 수 없습니다. 상대 컴퓨터에 다시 접속되면 다시 시도하십시오.
-}
+client-highlight-cannot-come-back = 상대 기기에 접속할 수 없는 동안에는 하이라이트를 복원할 수 없습니다. 상대 기기에 다시 접속되면 다시 시도하십시오.
 client-choose-calibre-folder = calibre 서재 폴더를 선택하십시오.
 client-folder-empty = { $folder }이(가) 비어 있습니다
 client-file-too-large = “{ $name }”은(는) 너무 커서 상대 기기로 보낼 수 없습니다: 최대 크기는 { $size } GB입니다.
@@ -97,12 +85,6 @@ client-preview-out-of-date = 이 미리 보기는 최신 상태가 아닙니다.
 client-copy-not-uploaded = 기기의 사본이 업로드되지 않았습니다.
 client-device-changed = 동기화 중에 기기가 변경되었습니다. 동기화를 다시 여십시오.
 client-device-link = 기기의 파일 또는 폴더가 다른 위치를 가리키는 링크입니다. { -brand-name }은 링크를 통해 기록하지 않습니다. 링크를 제거한 다음 다시 시도하십시오.
-client-device-copy-gone = { $system ->
-    [mac] 상대 Mac에 전자책 리더기의 사본이 더 이상 없습니다. 다시 시도하십시오.
-   *[other] 상대 컴퓨터에 전자책 리더기의 사본이 더 이상 없습니다. 다시 시도하십시오.
-}
+client-device-copy-gone = 상대 컴퓨터에 전자책 리더기의 사본이 더 이상 없습니다. 다시 시도하십시오.
 client-connect-page-not-web = 상대 기기가 접근 권한을 허용할 웹 페이지를 알려 주지 않았습니다.
-client-device-name-too-long = { $system ->
-    [mac] 기기에 있는 파일의 이름이 너무 길어 상대 Mac의 사본에 담을 수 없으므로, { -brand-name }은 파일을 그대로 둡니다. 책 전체를 동기화하려면 기기를 서재가 있는 Mac에 연결하십시오.
-   *[other] 기기에 있는 파일의 이름이 너무 길어 상대 컴퓨터의 사본에 담을 수 없으므로, { -brand-name }은 파일을 그대로 둡니다. 책 전체를 동기화하려면 기기를 서재가 있는 컴퓨터에 연결하십시오.
-}
+client-device-name-too-long = 기기에 있는 파일의 이름이 너무 길어 상대 컴퓨터의 사본에 담을 수 없으므로, { -brand-name }은 파일을 그대로 둡니다. 책 전체를 동기화하려면 기기를 서재가 있는 컴퓨터에 연결하십시오.

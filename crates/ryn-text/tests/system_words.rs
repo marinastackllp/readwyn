@@ -270,3 +270,32 @@ fn the_key_of_the_3d_library_has_the_name_of_each_system() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn a_message_about_a_paired_device_does_not_call_it_a_mac() {
+    let texts = Texts::from_sources(
+        &[(DEFAULT_LANGUAGE, ryn_text::files(DEFAULT_LANGUAGE))],
+        &[DEFAULT_LANGUAGE],
+    );
+    let mut failures = Vec::new();
+    for id in [
+        "client-enter-address",
+        "client-other-mac-unreachable",
+        "client-connect-first",
+        "client-not-here",
+        "client-mac-paired",
+        "client-highlight-cannot-come-back",
+        "client-device-copy-gone",
+        "client-device-name-too-long",
+        "server-mac-not-paired",
+        "package-local-network",
+    ] {
+        for system in SYSTEMS {
+            let text = texts.message_with(id, &[(SYSTEM_ARGUMENT, system.into())]);
+            if text == id || text.replace("This Mac", "").contains("Mac") {
+                failures.push(format!("{id} on {system}: {text}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

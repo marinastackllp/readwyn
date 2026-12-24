@@ -28,10 +28,7 @@ client-this-mac = { $system ->
 
 ### The connection to another Mac.
 
-client-enter-address = { $system ->
-    [mac] Enter the address of the other Mac.
-   *[other] Enter the address of the other computer.
-}
+client-enter-address = Enter the address of the other device.
 client-cant-reach = Can’t reach { $name }. Check that { $name } is on, then try again.
 client-cant-reach-address = Can’t reach { $address }. Check that both devices are on the same network and that { -brand-name } server is on there.
 client-not-readwyn = The device at { $address } did not answer as { -brand-name } server does. Check the address, then try again.
@@ -43,19 +40,13 @@ client-stopped-answering = the other device stopped answering
 # A change of the queue of changes that wait for the other device is of a newer version of
 # the app. The change stays in the queue, and the changes after it wait behind it.
 client-queue-newer = A change that waits for the other device comes from a newer version of { -brand-name }. Update { -brand-name } to send it and the changes after it.
-client-other-mac-unreachable = { $system ->
-    [mac] The other Mac cannot be reached. Check that it is on, then try again.
-   *[other] The other computer cannot be reached. Check that it is on, then try again.
-}
-client-connect-first = { $system ->
-    [mac] Connect to the other Mac first.
-   *[other] Connect to the other computer first.
-}
+client-other-mac-unreachable = The other device cannot be reached. Check that it is on, then try again.
+client-connect-first = Connect to the other device first.
 # An error: a request that this Mac does itself (a device on this Mac, the dictionaries)
 # went to the Mac with the libraries by mistake.
 client-not-here = { $system ->
-    [mac] This Mac answers this, not the Mac with the libraries. Try again.
-   *[other] This computer answers this, not the computer with the libraries. Try again.
+    [mac] This Mac answers this, not the device with the libraries. Try again.
+   *[other] This computer answers this, not the device with the libraries. Try again.
 }
 
 ### The pairing and the levels.
@@ -88,7 +79,7 @@ client-not-the-asked = { $system ->
    *[other] This is not the { $name } that this computer asked to pair with. Check the address, then pair again.
 }
 client-code-not-right = The code is not right. Check it on { $name }.
-client-mac-paired = The Mac is paired.
+client-mac-paired = The device is paired.
 client-forget-only-another-key = { $system ->
     [mac] This Mac can forget only a device that showed another key.
    *[other] This computer can forget only a device that showed another key.
@@ -112,10 +103,7 @@ client-not-offline = This book is not available offline. It opens when its libra
 client-book-not-open = The book is not open. Open the book again.
 # The undo of a removed highlight fails: the app cannot restore the highlight in a book
 # that it holds offline from the other Mac.
-client-highlight-cannot-come-back = { $system ->
-    [mac] The highlight cannot come back while the other Mac is out of reach. Try again when it is back.
-   *[other] The highlight cannot come back while the other computer is out of reach. Try again when it is back.
-}
+client-highlight-cannot-come-back = The highlight cannot come back while the other device is out of reach. Try again when it is back.
 client-choose-calibre-folder = Choose the calibre library folder.
 # The folder that goes to the other device has no file.
 client-folder-empty = { $folder } is empty
@@ -133,18 +121,13 @@ client-device-changed = The device changed during the sync. Open the sync again.
 client-device-link = A file or a folder on the device is a link to another place. { -brand-name } does not write through a link. Remove the link, then try again.
 # A call of an e-reader through the other Mac: the other Mac no longer has the copy of
 # the e-reader that this Mac uploaded (a second copy of the app replaced it).
-client-device-copy-gone = { $system ->
-    [mac] The other Mac no longer has the copy of the e-reader. Try again.
-   *[other] The other computer no longer has the copy of the e-reader. Try again.
-}
+client-device-copy-gone = The other computer no longer has the copy of the e-reader. Try again.
 # Connect of a reading service (Goodreads) in the settings of a library of another Mac:
 # that Mac named a page to allow access that is not a web page, so this Mac opens nothing.
 client-connect-page-not-web = The other device did not name a web page to allow access.
 # Why a sync, "Send to device", or "Remove from device" through the computer of the library
 # leaves out the file of a book: its name on the device (FAT allows 255 UTF-16 units) is
 # longer than the copy of the device on a computer can hold (255 bytes). "It" is the book,
-# and the row of the review shows its title.
-client-device-name-too-long = { $system ->
-    [mac] The name of its file on the device is too long for a copy on the other Mac, so { -brand-name } leaves the file as it is. To sync all of the book, connect the device to the Mac of the library.
-   *[other] The name of its file on the device is too long for a copy on the other computer, so { -brand-name } leaves the file as it is. To sync all of the book, connect the device to the computer of the library.
-}
+# and the row of the review shows its title. "Device" is the e-reader here, so the device
+# with the library is a "computer".
+client-device-name-too-long = The name of its file on the device is too long for a copy on the other computer, so { -brand-name } leaves the file as it is. To sync all of the book, connect the device to the computer of the library.

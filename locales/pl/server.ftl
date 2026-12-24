@@ -200,10 +200,7 @@ server-too-many-requests = Urządzenie { $name } ma zbyt wiele próśb o sparow
 server-request-waits = Na urządzeniu { $name } czeka już inna prośba tego Maca. Najpierw odpowiedz na nią tam.
 server-request-not-open = Ta prośba nie jest już otwarta. Poproś ponownie.
 server-request-changed = Prośba się zmieniła.
-server-mac-not-paired = { $system ->
-    [mac] Mac nie jest sparowany. Najpierw go sparuj.
-   *[other] Komputer nie jest sparowany. Najpierw go sparuj.
-}
+server-mac-not-paired = Urządzenie nie jest sparowane. Najpierw je sparuj.
 server-has-access-already = Ten Mac ma już { $access }.
 server-sync-not-previewed = Ten Mac nie wyświetlił podglądu tej synchronizacji. Otwórz synchronizację ponownie.
 server-only-files-it-sends = Ten Mac może używać tylko plików, które sam wysyła. Nie może użyć pliku z urządzenia { $name }.

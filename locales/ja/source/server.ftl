@@ -170,10 +170,7 @@ server-too-many-requests = { $name } has too many requests to pair. Pair with a 
 server-request-waits = Another request of this Mac waits on { $name }. Answer it there first.
 server-request-not-open = The request is no longer open. Ask again.
 server-request-changed = The request changed.
-server-mac-not-paired = { $system ->
-    [mac] The Mac is not paired. Pair it first.
-   *[other] The computer is not paired. Pair it first.
-}
+server-mac-not-paired = The device is not paired. Pair it first.
 server-has-access-already = This Mac has { $access } already.
 server-sync-not-previewed = This Mac did not preview this sync. Open the sync again.
 server-only-files-it-sends = This Mac can use only the files that it sends. It cannot use a file of { $name }.
