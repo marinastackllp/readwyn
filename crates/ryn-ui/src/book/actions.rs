@@ -123,6 +123,9 @@ impl LibraryWindow {
         }
         self.desk.hovered_highlight = moved_index(kept, self.desk.hovered_highlight);
         self.desk.focused_highlight = moved_index(kept, self.desk.focused_highlight);
+        if let Some(Menu::HighlightColour(index)) = self.desk.menu {
+            self.desk.menu = moved_index(kept, Some(index)).map(Menu::HighlightColour);
+        }
         items
     }
 

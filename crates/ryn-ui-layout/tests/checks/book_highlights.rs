@@ -125,6 +125,52 @@ fn a_highlight_row_changes_its_colour_from_its_menu() {
     );
 }
 
+#[test]
+fn the_open_colour_menu_follows_its_highlight_when_the_list_loads_again() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let details = backend.details.clone();
+    let (view, vcx) = open(&mut cx, backend, Appearance::default(), 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    go_to_highlights(&view, vcx, Screen::Book);
+    let reload = |vcx: &mut VisualTestContext, change: &dyn Fn(&mut Vec<Annotation>)| {
+        change(&mut details.lock().unwrap()[0].annotations);
+        update(&view, vcx, |v, _, cx| v.refresh(cx));
+        view.read_with(vcx, |v, _| v.desk.menu)
+    };
+    assert!(key_to(vcx, "tab", "Colour: Pink", 60));
+    press(vcx, "enter");
+    let first = anchored("rain", 100, 140, HighlightColor::Yellow);
+    assert_eq!(
+        reload(vcx, &|list| list.insert(0, first.clone())),
+        Some(Menu::HighlightColour(2))
+    );
+    assert!(key_to(vcx, "down", "Green", 8), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    let colours: Vec<_> = details.lock().unwrap()[0]
+        .annotations
+        .iter()
+        .map(|a| (a.id.clone(), a.color))
+        .collect();
+    assert_eq!(
+        colours,
+        [
+            ("rain".to_owned(), HighlightColor::Yellow),
+            ("tea".to_owned(), HighlightColor::Yellow),
+            ("gulls".to_owned(), HighlightColor::Green),
+        ]
+    );
+
+    update(&view, vcx, |v, _, cx| {
+        v.toggle_menu(Menu::HighlightColour(1), cx)
+    });
+    assert_eq!(
+        reload(vcx, &|list| list.retain(|a| a.id != "tea")),
+        None,
+        "the menu of a deleted highlight closes"
+    );
+}
+
 fn keeper(count: usize) -> Fake {
     let mut row = row(3, "The Keeper's Almanac", &["Wren Ashdown"]);
     row.highlights = count as u32;
