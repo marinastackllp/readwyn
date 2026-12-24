@@ -370,11 +370,8 @@ fn a_card_that_holds_no_focus_is_no_tab_stop() {
     panic!("Tab did not reach the button of a card");
 }
 
-#[test]
-fn an_android_tolino_shows_its_cards_and_no_options() {
+fn android_tolino() -> DeviceInfo {
     use DeviceFeature as F;
-    let mut cx = TestAppContext::single();
-    let mut fake = kobo_counts_fake();
     let lacks = [
         F::Model,
         F::Progress,
@@ -387,7 +384,7 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         F::MyWords,
         F::Collections,
     ];
-    fake.devices = vec![DeviceInfo {
+    DeviceInfo {
         name: "tolino".into(),
         model: Some("Tolino".into()),
         firmware: Some("16.2.2".into()),
@@ -401,7 +398,14 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
             })
             .collect(),
         ..kobo()
-    }];
+    }
+}
+
+#[test]
+fn an_android_tolino_shows_its_cards_and_no_options() {
+    let mut cx = TestAppContext::single();
+    let mut fake = kobo_counts_fake();
+    fake.devices = vec![android_tolino()];
     let count = |changes, books| ChangeCount { changes, books };
     fake.counts = Some(SyncCounts {
         from_device: count(2, 1),
@@ -423,6 +427,29 @@ fn an_android_tolino_shows_its_cards_and_no_options() {
         "no options: {:?}",
         names_of(&nodes, Role::Group)
     );
+}
+
+#[test]
+fn an_android_tolino_without_access_shows_no_options() {
+    for (device, options) in [(android_tolino(), false), (kobo(), true)] {
+        let name = device.name.clone();
+        let mut cx = TestAppContext::single();
+        let mut fake = kobo_counts_fake();
+        fake.devices = vec![DeviceInfo {
+            key: None,
+            needs_access: true,
+            ..device
+        }];
+        let (_view, vcx) = open_sync(&mut cx, fake);
+        bounds(vcx, "sync-access");
+        let nodes = tree(vcx);
+        assert_eq!(
+            find_with_id(&nodes, Role::Group, "Options for this device").is_some(),
+            options,
+            "{name}: {:?}",
+            names_of(&nodes, Role::Group)
+        );
+    }
 }
 
 fn libra_kobo_with_free(free: u64) -> DeviceInfo {
