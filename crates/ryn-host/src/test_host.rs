@@ -11,6 +11,8 @@ use crate::Host;
 use crate::config::Paths;
 use crate::store::{LibrarySlot, StoreLock, libraries_closed, store_error};
 
+type StoreHook = Box<dyn FnOnce(&TestHost) + Send>;
+
 pub struct TestHost {
     pub paths: Paths,
     pub http: Arc<FakeHttp>,
@@ -19,6 +21,7 @@ pub struct TestHost {
     pub device: String,
     pub released: std::sync::atomic::AtomicBool,
     libraries: Mutex<BTreeMap<LibraryId, (LibraryInfo, Arc<LibrarySlot>)>>,
+    store_hook: Mutex<Option<(usize, StoreHook)>>,
     _home: tempfile::TempDir,
 }
 
@@ -38,7 +41,26 @@ impl TestHost {
             device: "device".to_owned(),
             released: std::sync::atomic::AtomicBool::new(false),
             libraries: Mutex::new(BTreeMap::new()),
+            store_hook: Mutex::new(None),
             _home: home,
+        }
+    }
+
+    pub fn after_store_calls(&self, skip: usize, hook: impl FnOnce(&TestHost) + Send + 'static) {
+        *self.store_hook.lock() = Some((skip, Box::new(hook)));
+    }
+
+    fn run_store_hook(&self) {
+        let mut held = self.store_hook.lock();
+        match held.as_mut() {
+            Some((0, _)) => {}
+            Some((skip, _)) => return *skip -= 1,
+            None => return,
+        }
+        let hook = held.take();
+        drop(held);
+        if let Some((_, hook)) = hook {
+            hook(self);
         }
     }
 
@@ -86,6 +108,7 @@ impl Host for TestHost {
     }
 
     fn store(&self, library: &LibraryId) -> ApiResult<Arc<StoreLock>> {
+        self.run_store_hook();
         self.refuse_if_released()?;
         let info = self.library(library)?;
         let slot = self
