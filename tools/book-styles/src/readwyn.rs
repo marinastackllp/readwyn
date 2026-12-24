@@ -10,6 +10,8 @@ use ryn_ui::reader::snapshot::{self, PageArt, PageLook, PaintMeasure, Pictures, 
 use ryn_view::reader::layout::{self, LayoutConfig, Need, Paginator, Spaced, Spacing};
 use serde::{Deserialize, Serialize};
 
+use crate::compare::key;
+
 /// The width of the column of the default settings of the view Scroll (`scroll_geometry` in
 /// `crates/ryn-view/src/reader/geometry.rs`).
 pub const WIDTH: f32 = 560.0;
@@ -287,17 +289,27 @@ pub fn extract(epub: &Path, to: &Path) -> Result<(), String> {
 
 const CROP_HEIGHT: u32 = 600;
 
+fn without_space(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
 pub fn crop(out: &Path, chapter: &str, text: &str) -> Result<PathBuf, String> {
     let record: BookRecord = serde_json::from_str(
         &std::fs::read_to_string(out.join("chapters.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    let form = if key(text).is_empty() {
+        without_space
+    } else {
+        key
+    };
+    let wanted = form(text);
     let line = record
         .chapters
         .iter()
         .filter(|c| chapter_name(c.index) == chapter)
         .flat_map(|c| &c.lines)
-        .find(|l| crate::compare::key(&l.text).contains(&crate::compare::key(text)))
+        .find(|l| !wanted.is_empty() && form(&l.text).contains(&wanted))
         .ok_or_else(|| format!("no line with {text:?} in chapter {chapter}"))?;
     let image =
         image::open(out.join(format!("{chapter}.readwyn.png"))).map_err(|e| e.to_string())?;
