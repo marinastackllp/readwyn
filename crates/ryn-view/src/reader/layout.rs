@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -2712,26 +2712,58 @@ pub fn table_grid(
     let room = table.unwrap_or(page);
     let mut narrowest = vec![0.0f32; columns];
     let mut widest = vec![0.0f32; columns];
+    let mut spanning: BTreeMap<(usize, usize), (f32, f32)> = BTreeMap::new();
     for (r, row) in rows.iter().enumerate() {
         for (c, blocks) in row.iter().enumerate() {
             let (first, count) = cells[r][c];
+            let (least, most) = cell_text_widths(blocks, config, measure);
             if count != 1 {
+                let need = spanning.entry((count, first)).or_default();
+                need.0 = need.0.max(least + 2.0 * pad);
+                need.1 = need.1.max(most + 2.0 * pad);
                 continue;
             }
-            let (least, most) = cell_text_widths(blocks, config, measure);
             narrowest[first] = narrowest[first].max(least + 2.0 * pad);
             widest[first] = widest[first].max(most + 2.0 * pad);
         }
     }
-    let fixed: Vec<Option<f32>> = (0..columns)
-        .map(|c| {
-            style
-                .widths
-                .get(c)
-                .copied()
-                .flatten()
-                .map(|w| w.resolve(em, room).max(narrowest[c]).clamp(0.0, room))
-        })
+    let given: Vec<Option<f32>> = (0..columns)
+        .map(|c| Some(style.widths.get(c).copied()??.resolve(em, room)))
+        .collect();
+    for ((count, first), (least, most)) in spanning {
+        let span = first..first + count;
+        let mut open: Vec<usize> = span.clone().filter(|c| given[*c].is_none()).collect();
+        if open.is_empty() {
+            open = span.clone().collect();
+        }
+        let sum: f32 = open.iter().map(|c| widest[*c]).sum();
+        let shares: Vec<f32> = open
+            .iter()
+            .map(|c| {
+                if sum > 0.0 {
+                    widest[*c] / sum
+                } else {
+                    1.0 / open.len() as f32
+                }
+            })
+            .collect();
+        for (widths, need) in [(&mut widest, most), (&mut narrowest, least)] {
+            let held = |c: usize, width: f32| width.max(given[c].unwrap_or(0.0));
+            let more = need - span.clone().map(|c| held(c, widths[c])).sum::<f32>();
+            if more > 0.0 {
+                for (&c, share) in open.iter().zip(&shares) {
+                    widths[c] = held(c, widths[c]) + more * share;
+                }
+            }
+        }
+    }
+    for (most, least) in widest.iter_mut().zip(&narrowest) {
+        *most = most.max(*least);
+    }
+    let fixed: Vec<Option<f32>> = given
+        .iter()
+        .zip(&narrowest)
+        .map(|(given, least)| given.map(|w| w.max(*least).clamp(0.0, room)))
         .collect();
     let fixed_sum: f32 = fixed.iter().flatten().sum();
     let fixed_scale = if fixed_sum > room {
