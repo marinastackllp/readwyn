@@ -6,6 +6,7 @@ mod add_progress;
 mod book;
 mod book_highlights;
 mod book_loading;
+mod book_quick_changes;
 mod book_remove_device;
 mod book_review_spoilers_refused;
 mod book_review_unsaved;

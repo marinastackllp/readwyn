@@ -27,6 +27,7 @@ impl LibraryWindow {
             reader.update(cx, |reader, cx| reader.store_note_at_end(cx));
         }
         self.store_reviews_at_end(cx);
+        self.store_field_changes_at_end();
         self.store_typed_notes_at_end(cx);
         self.run_held_now();
     }

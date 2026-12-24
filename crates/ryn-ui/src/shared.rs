@@ -4,6 +4,7 @@ use gpui::{App, AppContext, Entity, EventEmitter, Global};
 use ryn_api::{Appearance, Backend, Connection, DeviceInfo, LibraryId, ReaderSettings};
 use ryn_view::reader::source::UndoHighlight;
 use ryn_view::reader::unsaved::{NoteStore, UnsavedNotes};
+use ryn_view::store_order::StoreOrder;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
@@ -76,6 +77,24 @@ pub(crate) fn publish_note_failure(note: &NoteStore, cx: &mut App) {
     if let Some(why) = note.failure() {
         publish(Change::NoteNotStored(why), cx);
     }
+}
+
+/// For the whole app: more than one window stores the same value.
+#[derive(Default)]
+pub struct StoreOrders {
+    pub appearance: StoreOrder,
+    pub reader: StoreOrder,
+    pub device_options: StoreOrder,
+    pub on_connect: StoreOrder,
+    pub library3d: StoreOrder,
+    pub libraries: StoreOrder,
+    pub dictionaries: StoreOrder,
+}
+
+impl Global for StoreOrders {}
+
+pub fn store_orders(cx: &mut App) -> &StoreOrders {
+    cx.default_global::<StoreOrders>()
 }
 
 struct AppBackend(Arc<dyn Backend>);

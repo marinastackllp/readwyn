@@ -3,8 +3,8 @@ use crate::common;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::Shared;
 use common::*;
+use common::{Shared, SlowCall};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
@@ -16,6 +16,15 @@ struct TwoBooks {
     away: Arc<Mutex<bool>>,
     tries: Arc<Mutex<usize>>,
     reviews: Shared<(BookId, Option<String>)>,
+    slow: SlowCall,
+}
+
+impl TwoBooks {
+    fn stored(&self, book: BookId) -> Option<String> {
+        let reviews = self.reviews.lock().unwrap();
+        let last = reviews.iter().rev().find(|(of, _)| *of == book);
+        last.and_then(|(_, review)| review.clone())
+    }
 }
 
 fn books() -> Vec<BookRow> {
@@ -47,6 +56,10 @@ impl PartialBackend for TwoBooks {
     }
     fn set_review(&self, _: &LibraryId, book: BookId, review: Option<String>) -> ApiResult<()> {
         *self.tries.lock().unwrap() += 1;
+        let slow = self.slow.lock().unwrap().take();
+        if let Some(others) = slow {
+            others.advance_clock(Duration::from_secs(5));
+        }
         if *self.away.lock().unwrap() {
             return Err(ApiError::new(ErrorKind::Network, AWAY));
         }
@@ -156,4 +169,37 @@ fn a_close_of_the_window_saves_each_review_that_waits() {
             (BookId(2), Some("A cold pond.".to_owned())),
         ]
     );
+}
+
+#[test]
+fn the_library_keeps_no_review_that_the_user_deleted_while_it_was_saved() {
+    for leaves in [false, true] {
+        let mut cx = TestAppContext::single();
+        let library = TwoBooks::default();
+        let (view, vcx) = open_library(&mut cx, &library);
+        type_review(&view, vcx, 1, "Bad");
+        *library.slow.lock().unwrap() = Some(vcx.executor());
+        view.update_in(vcx, |_, window, cx| {
+            cx.spawn_in(window, async move |view, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(1500))
+                    .await;
+                for key in ["secondary-a", "backspace"] {
+                    let key = gpui::Keystroke::parse(key).expect("a key");
+                    let _ = cx.update(|window, cx| window.dispatch_keystroke(key, cx));
+                }
+                if leaves {
+                    let _ = view.update(cx, |v, cx| v.select_book(BookId(2), cx));
+                }
+            })
+            .detach();
+        });
+        vcx.executor().advance_clock(Duration::from_secs(10));
+        settle(vcx);
+        let reviews = library.reviews.lock().unwrap().clone();
+        let bad = (BookId(1), Some("Bad".to_owned()));
+        assert!(reviews.contains(&bad), "leaves: {leaves}: {reviews:?}");
+        assert_eq!(library.stored(BookId(1)), None, "leaves: {leaves}");
+        view.read_with(vcx, |v, _| assert!(!v.state.book.review.dirty));
+    }
 }

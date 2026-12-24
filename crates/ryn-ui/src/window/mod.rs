@@ -552,10 +552,13 @@ impl LibraryWindow {
             app_icon::show(appearance.accent, cx);
         }
         crate::shared::publish(crate::shared::Change::Appearance(appearance), cx);
+        let turn = crate::shared::store_orders(cx).appearance.next();
         self.call(
             None,
             cx,
-            move |backend| ryn_view::library::actions::set_appearance(backend, appearance),
+            move |backend| {
+                turn.store(|| ryn_view::library::actions::set_appearance(backend, appearance))
+            },
             |_, (), _| {},
         );
     }

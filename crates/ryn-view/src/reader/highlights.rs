@@ -277,19 +277,7 @@ pub fn spoken_range_text(chapter: &RenderChapter, range: Range<u32>) -> String {
         if at < formula.start {
             push_spoken(&mut out, &range_text(chapter, at..formula.start));
         }
-        let words = formula
-            .description
-            .as_deref()
-            .map(str::trim)
-            .filter(|d| !d.is_empty())
-            .map(str::to_owned)
-            .or_else(|| {
-                ryn_api::math::parse(&formula.mathml)
-                    .ok()
-                    .map(|f| f.words())
-            })
-            .filter(|w| !w.trim().is_empty());
-        match words {
+        match ryn_api::math::words_of(formula.description.as_deref(), &formula.mathml) {
             Some(words) => push_spoken(&mut out, &words),
             None => push_spoken(
                 &mut out,

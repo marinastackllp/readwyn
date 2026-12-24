@@ -100,6 +100,7 @@ fn a_key_with_modifiers_gives_the_codes_of_the_us_layout() {
     assert_eq!(parse_key("right"), Ok((vec![], 114)));
     assert_eq!(parse_key("ctrl-="), Ok((vec![37], 21)));
     assert_eq!(parse_key("ctrl--"), Ok((vec![37], 20)));
+    assert_eq!(parse_key("-"), Ok((vec![], 20)));
     assert_eq!(parse_key("1"), Ok((vec![], 10)));
     assert_eq!(parse_key("0"), Ok((vec![], 19)));
     assert_eq!(parse_key("m"), Ok((vec![], 58)));

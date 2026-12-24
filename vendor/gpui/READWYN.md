@@ -617,3 +617,9 @@ GPUI 0.2.2 asks the graphics card for a texture as large as the image, and `blad
 GPUI 0.2.2 has 30 examples in `examples/`. The workspace takes GPUI through `[patch.crates-io]`, and GPUI is not a member of the workspace. Cargo resolves the dev-dependencies of a member only, so the examples that take `env_logger`, `unicode-segmentation`, `collections` with `test-support`, or `lyon` with `extra` did not build, and the example `image` takes `reqwest_client`, which the manifest does not name. `cargo clippy -p gpui --all-targets -- -D warnings` failed on them (2026-12-20). Readwyn runs no example of GPUI.
 
 The patch removes the folder `examples/` and each `[[example]]` of `Cargo.toml`. The test `an_example_of_a_vendored_crate_takes_no_dev_dependency` (`tools/repo-rules/tests/manifests.rs`) finds an example of a crate of `vendor/` that takes a dev-dependency.
+
+## The change: the SVG renderer is public
+
+The patch exports `SvgRenderer`, `SvgSize`, and `SMOOTH_SVG_SCALE_FACTOR`, so that the page pictures of the reader (`crates/ryn-ui/src/reader/snapshot.rs`) draw an SVG as `img` draws it, also on a thread without the `App`.
+
+The changed files: `src/gpui.rs`, and `src/svg_renderer.rs` (the documentation that a public item needs).

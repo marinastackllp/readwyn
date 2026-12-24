@@ -246,9 +246,14 @@ impl BookState {
         self.detail = Some(detail);
     }
 
-    pub fn apply_review_saved(&mut self, target: &BookTarget, text: &str, current: &str) {
+    pub fn apply_review_saved(
+        &mut self,
+        target: &BookTarget,
+        text: &str,
+        current: &str,
+    ) -> super::ReviewSaved {
         let shown = self.review.is_for(Some(&target.library), target.book);
-        self.review.saved(target, text, current);
+        let saved = self.review.saved(target, text, current);
         if shown {
             self.review_fresh_from = self.details_asked + 1;
         }
@@ -259,6 +264,7 @@ impl BookState {
         {
             detail.review = Some(text.to_owned());
         }
+        saved
     }
 
     pub fn apply_detail_fields(

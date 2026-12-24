@@ -37,7 +37,6 @@ pub fn scene_folder(m: &Library3dMaterials) -> Option<String> {
 impl Library3dScreen {
     pub fn apply_materials(&mut self, m: &Library3dMaterials) -> MaterialsStep {
         if m.accepted {
-            // The backend has the yes: a later save of the settings of the visit must keep it.
             self.settings.materials = true;
         }
         let was_downloading = matches!(self.materials, MaterialsView::Downloading { .. });

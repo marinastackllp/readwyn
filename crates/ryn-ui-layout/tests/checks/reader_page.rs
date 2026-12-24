@@ -991,6 +991,23 @@ fn a_caret_key_during_a_turn_goes_on_from_the_new_spread() {
 }
 
 #[test]
+fn the_menu_key_during_a_turn_opens_the_menu_of_a_word_of_the_new_spread() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::Curl);
+    update_reader(&view, vcx, |r, _, _| r.model.place.frozen_turn = Some(0.5));
+    press(vcx, "space");
+    let target = read_reader(&view, vcx, |r| r.turn_target()).expect("a turn runs");
+    press(vcx, "shift-f10");
+    let menu = read_reader(&view, vcx, |r| {
+        let menu = r.popovers.word_menu.as_ref().expect("the menu opens");
+        menu.target.range()
+    });
+    let start = page_start(&view, vcx, target.page);
+    assert_eq!(menu, start..start + 4, "the first word of the new spread");
+    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread), target);
+}
+
+#[test]
 fn the_turns_of_listening_are_no_news_of_the_footer() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_laid_out_with_turn(&mut cx, PageTurn::None);

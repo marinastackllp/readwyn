@@ -2769,6 +2769,113 @@ fn a_picture_at_the_end_of_its_page_that_the_screen_reader_reaches_shows_its_pag
     }
 }
 
+#[test]
+fn the_line_of_a_page_of_pictures_keeps_the_column_at_the_picture_that_shows() {
+    let after = PROSE.chars().count() as u32 + 1;
+    let mut plates = chapter(PROSE, 1, vec![]);
+    for alt in ["A map", "A plan", "A view", "A chart"] {
+        plates.blocks.push(RenderBlock::Image(ImageBlock {
+            path: "plate.png".into(),
+            width: Some(400),
+            height: Some(4000),
+            alt: Some(alt.into()),
+            offset: after,
+            ..ImageBlock::default()
+        }));
+    }
+    let text = (0..8).map(|i| paragraph(PROSE, after + i * after));
+    plates.blocks.extend(text);
+    plates.length = 9 * after;
+    let book = reader_book("Middlemarch", &plates, 3);
+    let mut backend = two_books();
+    backend.reader_settings.view = ReadingView::Scroll;
+    let mut cx = TestAppContext::single();
+    let (reader, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&reader, vcx);
+    let place = |vcx: &mut VisualTestContext| {
+        read_reader(&reader, vcx, |r| {
+            (r.model.place.spread.page, r.scroll_offset())
+        })
+    };
+    let line = |vcx: &mut VisualTestContext, number: usize| {
+        let runs = document_runs(vcx);
+        let mut lines = runs.iter().filter(|r| r.text.contains("no text"));
+        lines.nth(number).expect("the line of the page").id
+    };
+    for plate in 0..3 {
+        let (id, _) = pictures_of_the_document(vcx)[plate];
+        scroll_into_view(vcx, id);
+        let there = place(vcx);
+        for number in [plate, (plate + 1).min(2)] {
+            let id = line(vcx, number);
+            scroll_into_view(vcx, id);
+            assert_eq!(place(vcx), there, "the line {number} at the plate {plate}");
+        }
+    }
+}
+
+#[test]
+fn a_screen_reader_that_reads_to_a_last_picture_of_the_view_scroll_reads_the_book_to_its_end() {
+    for ornament in [false, true] {
+        let length = PROSE.chars().count() as u32 + 1;
+        let mut plates = chapter(PROSE, 12, vec![]);
+        plates.blocks.push(RenderBlock::Image(ImageBlock {
+            path: "plate.png".into(),
+            width: Some(400),
+            height: Some(if ornament { 100 } else { 300 }),
+            alt: Some("A map".into()),
+            offset: 12 * length,
+            ..ImageBlock::default()
+        }));
+        if ornament {
+            plates.blocks.push(RenderBlock::Image(ImageBlock {
+                path: "ornament.png".into(),
+                width: Some(400),
+                height: Some(300),
+                alt: Some(String::new()),
+                offset: 12 * length,
+                ..ImageBlock::default()
+            }));
+        }
+        let book = reader_book("Middlemarch", &plates, 3);
+        let mut backend = two_books();
+        backend.reader_settings.view = ReadingView::Scroll;
+        let mut cx = TestAppContext::single();
+        let (reader, vcx) = open_reader(&mut cx, backend, book, plates, 1280., 800.);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        lay_out_chapter(&reader, vcx);
+        let lines: Vec<u32> = read_reader(&reader, vcx, |r| {
+            let layout = r.layout(0).expect("the chapter is laid out");
+            let lines = layout.pages.iter().flat_map(|page| &page.lines);
+            lines.map(|line| line.fragments[0].start).collect()
+        });
+        for line in lines {
+            update_reader(&reader, vcx, |r, _, cx| r.reach(0, line, false, cx));
+            settle(vcx);
+        }
+        if ornament {
+            update_reader(&reader, vcx, |r, _, cx| {
+                r.scroll_by(10_000., cx);
+                r.scroll_by(-250., cx);
+            });
+            settle(vcx);
+        }
+        assert!(read_reader(&reader, vcx, |r| r.model.percent()) < 100);
+        for _ in 0..2 {
+            let (id, _) = pictures_of_the_document(vcx)[0];
+            scroll_into_view(vcx, id);
+            assert_eq!(read_reader(&reader, vcx, |r| r.model.percent()), 100);
+            let (_, at) = pictures_of_the_document(vcx)[0];
+            let column = vcx.debug_bounds("reader-column").expect("the column");
+            assert!(
+                at.y0 >= f64::from(column.top()) - 1.0 && at.y1 <= f64::from(column.bottom()) + 1.0,
+                "the picture shows at {at:?}"
+            );
+        }
+    }
+}
+
 fn pictures_of_the_document(vcx: &mut VisualTestContext) -> Vec<(NodeId, gpui::accesskit::Rect)> {
     fn walk(
         nodes: &HashMap<NodeId, Node>,

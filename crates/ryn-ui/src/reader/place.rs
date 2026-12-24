@@ -278,9 +278,10 @@ impl ReaderView {
         if settings.view == ReadingView::Scroll {
             self.panels.turn_menu = false;
         }
+        let turn = crate::shared::store_orders(cx).reader.next();
         self.call(
             cx,
-            move |backend| ryn_view::reader::place::set_settings(backend, settings),
+            move |backend| turn.store(|| ryn_view::reader::place::set_settings(backend, settings)),
             |_, (), _| {},
         );
         cx.notify();

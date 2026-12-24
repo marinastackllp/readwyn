@@ -15,7 +15,11 @@ use super::canvas_a11y::{ChapterText, PageA11y, Reached};
 type Places = (u32, usize, Vec<(usize, (f32, f32), bool)>);
 
 impl ReaderView {
-    fn shown_ranges(&self) -> Vec<(u32, std::ops::Range<u32>)> {
+    pub(super) fn shown_ranges(&self) -> Vec<(u32, std::ops::Range<u32>)> {
+        if let Some(geometry) = self.model.pages.geometry.filter(|g| g.scroll) {
+            let column = self.model.column();
+            return column.lines_in_view(self.model.column_place(), geometry.view_height);
+        }
         self.shown_pages()
             .into_iter()
             .map(|shown| (shown.chapter, shown.page.start..shown.page.end))
@@ -197,6 +201,10 @@ impl ReaderView {
             Reach::Shown => {}
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
+            Reach::Scroll(dy) => {
+                self.model.read_over_kept_place(chapter, offset);
+                self.scroll_by(dy, cx);
+            }
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, offset);
                 self.go_to(chapter, offset, cx);
@@ -217,6 +225,10 @@ impl ReaderView {
             Reach::Shown => {}
             Reach::Next => self.next_page(cx),
             Reach::Previous => self.previous_page(cx),
+            Reach::Scroll(dy) => {
+                self.model.read_over_kept_place(chapter, start);
+                self.scroll_by(dy, cx);
+            }
             Reach::Go => {
                 self.model.read_over_kept_place(chapter, start);
                 self.go_to(chapter, start, cx);

@@ -54,7 +54,12 @@ fn a_visit_whose_settings_do_not_read_once_keeps_the_settings_of_the_user() {
         stored: Mutex::new(of_the_user()),
         fails: AtomicUsize::new(1),
     };
-    let visited = load(&backend, &LibraryId("home".to_owned())).expect("the visit loads");
+    let visited = load(
+        &backend,
+        &LibraryId("home".to_owned()),
+        &StoreOrder::default(),
+    )
+    .expect("the visit loads");
     assert_eq!(visited.settings.look_speed, ryn_api::DEFAULT_LOOK_SPEED);
     assert_eq!(*backend.stored.lock(), of_the_user());
 }

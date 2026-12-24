@@ -1,40 +1,22 @@
 use std::process::ExitCode;
 
+use ryn_ax_probe::process;
+
 fn main() -> ExitCode {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let mut pid = None;
-    let mut name = "readwyn".to_owned();
-    while args.first().is_some_and(|a| a.starts_with("--")) {
-        let flag = args.remove(0);
-        let Some(value) = (!args.is_empty()).then(|| args.remove(0)) else {
-            eprintln!("{flag} needs a value");
-            return ExitCode::from(2);
+    let started = process::options(std::env::args().skip(1).collect()).and_then(|options| {
+        let pid = match options.pid {
+            Some(pid) => pid,
+            None => process::find(&options.name)?,
         };
-        match flag.as_str() {
-            "--pid" => pid = value.parse::<i32>().ok(),
-            "--name" => name = value,
-            _ => {
-                eprintln!("unknown option {flag}");
-                return ExitCode::from(2);
-            }
+        Ok((pid, options.command))
+    });
+    match started {
+        Ok((pid, command)) => run(pid, &command),
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(2)
         }
     }
-    let pid = match pid.or_else(|| find_pid(&name)) {
-        Some(pid) => pid,
-        None => {
-            eprintln!("no process named {name}");
-            return ExitCode::from(2);
-        }
-    };
-    run(pid, &args)
-}
-
-fn find_pid(name: &str) -> Option<i32> {
-    let out = std::process::Command::new("pgrep")
-        .args(["-n", "-x", name])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
 #[cfg(target_os = "macos")]

@@ -9,6 +9,7 @@ use ryn_api::math::Part as MathPart;
 use ryn_view::reader::continuous::{
     PicturePlace, document_key, page_key, picture_key, picture_place, run_key, run_place,
 };
+use ryn_view::reader::flow::{has_text, is_blank};
 use ryn_view::reader::layout::{ChapterLayout, Fragment, Line, Page, Rect};
 use ryn_view::reader::links::{PageLink, page_links};
 use ryn_view::reader::structure::{
@@ -520,25 +521,6 @@ fn join_word(
     if let Some(chapter) = chapter {
         first.run.key = first.start().map(|offset| run_key(chapter, offset));
     }
-}
-
-fn has_text(page: &Page) -> bool {
-    page.lines
-        .iter()
-        .any(|line| line.fragments.iter().any(|f| !f.text.trim().is_empty()))
-}
-
-/// The line takes the run key of the start of the page, so no page with text may hold that start.
-fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
-    let Some(page) = pages.get(index) else {
-        return false;
-    };
-    !has_text(page)
-        && !pages.iter().any(|other| {
-            has_text(other)
-                && other.start <= page.start
-                && page.start < other.end.max(other.start + 1)
-        })
 }
 
 /// Without this line, Say All reads nothing on such a page, and Orca says only "Page document

@@ -353,3 +353,116 @@ fn a_scaled_picture_has_no_fringe_of_its_transparent_pixels() {
         assert_eq!([r, g, b], [255, 255, 255]);
     }
 }
+
+#[test]
+fn a_page_picture_shows_an_svg_and_a_picture_whose_name_has_no_extension() {
+    let dir = std::env::temp_dir().join(format!("ryn-picture-kinds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let svg = dir.join("fig.svg");
+    // Not UI text: an SVG whose right half is half transparent.
+    let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><path fill="#ff0000" d="M0 0h40v40H0z"/><path fill="#ff0000" fill-opacity="0.5" d="M40 0h40v40H40z"/></svg>"##;
+    std::fs::write(&svg, markup).unwrap();
+    let png = dir.join("fig");
+    image::RgbaImage::from_fn(80, 40, |x, _| {
+        image::Rgba([255, 0, 0, if x < 40 { 255 } else { 128 }])
+    })
+    .save_with_format(&png, image::ImageFormat::Png)
+    .unwrap();
+    for path in [svg, png] {
+        let name = path.display().to_string();
+        let page = Page {
+            images: vec![ryn_view::reader::layout::PlacedImage {
+                path,
+                rect: Rect {
+                    x: 40.0,
+                    y: 20.0,
+                    width: 80.0,
+                    height: 40.0,
+                },
+                offset: 0,
+                alt: None,
+            }],
+            ..Page::default()
+        };
+        let art = PageArt {
+            page: Some(&page),
+            marks: &[],
+            notes: &[],
+            head: None,
+            number: None,
+            spine: None,
+            ribbon: false,
+        };
+        let bitmap = paint(&art, &look(), Side::Front, &Pictures::default());
+        let opaque = bitmap.rgb(160, 120);
+        assert_eq!(opaque, (255, 0, 0), "{name}");
+        let (r, g, b) = bitmap.rgb(240, 120);
+        assert!(
+            r >= 250 && (120..=130).contains(&g) && (120..=130).contains(&b),
+            "{name}: {:?}",
+            (r, g, b)
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+struct CountingCanvas {
+    measured: usize,
+    drawn: String,
+}
+
+impl Canvas for CountingCanvas {
+    type Font = ();
+
+    fn new(_: f32, _: Option<f32>, _: usize, _: usize) -> Self {
+        CountingCanvas {
+            measured: 0,
+            drawn: String::new(),
+        }
+    }
+
+    fn font(&mut self, _: &str, _: FragmentFont, _: f32) -> Option<()> {
+        Some(())
+    }
+
+    fn fill(&mut self, _: Hsla, _: f32, _: f32, _: f32, _: f32) {}
+
+    fn stroke(&mut self, _: Hsla, _: f64, _: &[PathStep]) {}
+
+    fn fill_path(&mut self, _: Hsla, _: &[PathStep]) {}
+
+    fn text(&mut self, text: &str, _: &(), _: Hsla, _: (f32, f32), _: &[(usize, f32)]) {
+        self.drawn = text.to_owned();
+    }
+
+    fn bounds(&mut self, text: &str, _: &()) -> LineBounds {
+        self.measured += 1;
+        LineBounds {
+            width: text.chars().count() as f32,
+            ascent: 8.0,
+            descent: 2.0,
+        }
+    }
+
+    fn image(&mut self, _: &Image, _: f32, _: f32, _: f32, _: f32, _: Option<f32>) {}
+
+    fn into_bytes(self) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_very_long_running_head_is_cut_with_few_measures() {
+    let look = look();
+    let mut painter = Painter {
+        canvas: CountingCanvas::new(1.0, None, 1, 1),
+        look: &look,
+        side: Side::Front,
+        pictures: &Pictures::default(),
+    };
+    painter.folio(&"a".repeat(20_000), look.head_top, look.head_height);
+    let column = (look.page_width - 2.0 * look.margin_x) as usize;
+    assert_eq!(painter.canvas.drawn, format!("{}…", "a".repeat(column - 1)));
+    let measured = painter.canvas.measured;
+    assert!(measured <= 40, "{measured} measures");
+}

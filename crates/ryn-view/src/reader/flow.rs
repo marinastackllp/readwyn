@@ -2,12 +2,13 @@
 //! place, and a chapter that is laid out later moves nothing that shows.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::continuous::PicturePlace;
 use super::geometry::Geometry;
-use super::layout::{ChapterLayout, Measure, Need, Page};
+use super::layout::{ChapterLayout, Line, Measure, Need, Page, PlacedImage};
 use super::model::{ReaderModel, SpreadRef};
 
 /// A page of the view Scroll is a measure of the text, not a sheet: it gives the page numbers, so
@@ -301,7 +302,121 @@ impl Column<'_> {
             .any(|top| -0.5 <= top && top < height)
     }
 
+    /// Each line whose middle is in the view, to the start of the next line. Cells of a table stand
+    /// side by side, also over two pages, so these lines are not one range.
+    pub fn lines_in_view(&self, place: Place, height: f32) -> Vec<(u32, Range<u32>)> {
+        let mut shown = Vec::new();
+        for strip in self.shown(place, height, 0.0) {
+            let Some(layout) = self.layouts.get(&strip.chapter) else {
+                continue;
+            };
+            let Some(page) = layout.pages.get(strip.page) else {
+                continue;
+            };
+            let in_view = |middle: f32| (0.0..height).contains(&(strip.text_top() + middle));
+            if is_blank(&layout.pages, strip.page) {
+                if in_view(page.height / 2.0) {
+                    shown.push((strip.chapter, page.start..page.end.max(page.start + 1)));
+                }
+                continue;
+            }
+            let after = layout.pages.get(strip.page + 1).map(|next| next.start);
+            let beside = layout.pages.iter();
+            let beside = beside.filter(|p| p.start <= page.end && page.start <= p.end);
+            let starts: Vec<u32> = beside
+                .flat_map(|page| line_starts(page).map(|(start, _)| start))
+                .chain(after)
+                .collect();
+            for line in page
+                .lines
+                .iter()
+                .filter(|l| in_view(l.top + l.height / 2.0))
+            {
+                if let Some(start) = line.fragments.first().map(|f| f.start) {
+                    let end = starts.iter().filter(|next| **next > start).min();
+                    shown.push((strip.chapter, start..end.copied().unwrap_or(page.end)));
+                }
+            }
+        }
+        shown
+    }
+
+    /// The line that holds the offset, not a picture that has the offset of the text after it.
+    pub fn line_at(&self, chapter: u32, offset: u32) -> Option<Place> {
+        let pages = &self.layouts.get(&chapter)?.pages;
+        let of_blank = |index: usize| pages[index].start == offset && is_blank(pages, index);
+        if offset >= pages.last()?.end || (0..pages.len()).any(of_blank) {
+            return self.page_place(chapter, offset);
+        }
+        let lines = pages.iter().enumerate().flat_map(|(index, page)| {
+            line_starts(page).map(move |(start, top)| (start, index, top))
+        });
+        let line = lines
+            .filter(|(start, _, _)| *start <= offset)
+            .max_by_key(|(start, _, _)| *start);
+        match line {
+            Some((_, index, top)) => Some(self.place_at(chapter, index, top)),
+            None => self.page_place(chapter, offset),
+        }
+    }
+
+    /// From the top of the view. `None` if `at` is more than `margin` outside the view.
+    pub fn top_of_place(&self, place: Place, height: f32, margin: f32, at: Place) -> Option<f32> {
+        self.shown(place, height, margin)
+            .iter()
+            .find(|strip| (strip.chapter, strip.page) == (at.chapter, at.page))
+            .map(|strip| strip.top + at.y)
+            .filter(|top| -margin <= *top && *top < height + margin)
+    }
+
+    pub fn is_last_line(
+        &self,
+        chapter: u32,
+        offset: u32,
+        skips: impl Fn(&PlacedImage) -> bool,
+    ) -> bool {
+        self.nothing_read(chapter, skips, |_, start, _| start > offset)
+    }
+
+    pub fn is_last_picture(&self, chapter: u32, picture: PicturePlace) -> bool {
+        let layout = self.layouts.get(&chapter);
+        let page = layout.and_then(|layout| layout.pages.get(picture.page));
+        let image = page.and_then(|page| page.images.get(picture.number));
+        image.is_some_and(|image| {
+            self.nothing_read(chapter, PlacedImage::is_decoration, |page, _, top| {
+                page > picture.page || (page == picture.page && top > image.rect.y)
+            })
+        })
+    }
+
+    fn nothing_read(
+        &self,
+        chapter: u32,
+        skips: impl Fn(&PlacedImage) -> bool,
+        after: impl Fn(usize, u32, f32) -> bool,
+    ) -> bool {
+        let layout = self.layouts.get(&chapter).filter(|l| l.complete);
+        let reads = |(index, page): (usize, &Arc<Page>)| {
+            let starts = |line: &Line| line.fragments.first().map(|f| f.start);
+            let mut lines = page.lines.iter().filter(|line| line.has_text());
+            let mut images = page.images.iter().filter(|image| !skips(image));
+            lines.any(|l| starts(l).is_some_and(|start| after(index, start, l.top)))
+                || images.any(|image| after(index, image.offset, image.rect.y))
+        };
+        chapter == self.last_chapter()
+            && layout.is_some_and(|layout| !layout.pages.iter().enumerate().any(reads))
+    }
+
     pub fn place_of(&self, chapter: u32, offset: u32) -> Option<Place> {
+        let layout = self.layouts.get(&chapter)?;
+        let mut images = layout.pages.iter().flat_map(|page| &page.images);
+        if images.any(|image| image.offset == offset) {
+            return self.page_place(chapter, offset);
+        }
+        self.line_at(chapter, offset)
+    }
+
+    fn page_place(&self, chapter: u32, offset: u32) -> Option<Place> {
         let layout = self.layouts.get(&chapter)?;
         let index = layout.page_for_offset(offset);
         let page = layout.pages.get(index)?;
@@ -347,13 +462,31 @@ impl Column<'_> {
     }
 }
 
+pub fn has_text(page: &Page) -> bool {
+    page.lines.iter().any(Line::has_text)
+}
+
+/// A blank page gives a screen reader one line, at the start of the page, so no page with text may
+/// hold that start.
+pub fn is_blank(pages: &[Arc<Page>], index: usize) -> bool {
+    let Some(page) = pages.get(index) else {
+        return false;
+    };
+    !has_text(page)
+        && !pages.iter().any(|other| {
+            has_text(other)
+                && other.start <= page.start
+                && page.start < other.end.max(other.start + 1)
+        })
+}
+
+fn line_starts(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
+    let lines = page.lines.iter();
+    lines.filter_map(|l| Some((l.fragments.first()?.start, l.top)))
+}
+
 pub fn items(page: &Page) -> impl Iterator<Item = (u32, f32)> + '_ {
-    let lines = page
-        .lines
-        .iter()
-        .filter_map(|l| Some((l.fragments.first()?.start, l.top)));
-    let images = page.images.iter().map(|i| (i.offset, i.rect.y));
-    lines.chain(images)
+    line_starts(page).chain(page.images.iter().map(|i| (i.offset, i.rect.y)))
 }
 
 pub fn first_at(page: &Page, y: f32) -> Option<u32> {

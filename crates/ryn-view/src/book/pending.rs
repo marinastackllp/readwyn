@@ -1,9 +1,10 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use ryn_api::{ApiResult, BookDetail, BookId, BookRow, LibraryId, ReadingStatus};
 use ryn_text::text;
 
-use super::state::BookTarget;
+use super::state::{BookState, BookTarget};
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -37,6 +38,14 @@ impl BookChange {
             BookChange::Progress(_) => BookField::Progress,
             BookChange::Shelf { name, .. } => BookField::Shelf(name.clone()),
             BookChange::Spoilers(_) => BookField::Spoilers,
+        }
+    }
+
+    pub fn said(&self) -> Option<String> {
+        match self {
+            BookChange::Shelf { name, on } => Some(super::shelf_said(name, *on)),
+            BookChange::Progress(percent) => Some(super::progress_said(*percent)),
+            BookChange::Rating(_) | BookChange::Status(_) | BookChange::Spoilers(_) => None,
         }
     }
 
@@ -129,22 +138,24 @@ impl FieldValue {
 pub struct FieldChangeRequest {
     pub target: BookTarget,
     pub change: BookChange,
-    pub seq: u64,
+    pub reread: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum FieldChangeApplied {
     Stale,
     Confirmed,
     RolledBack,
+    /// The front end sends it also after a switch of the library.
+    Next(FieldChangeRequest),
 }
 
 #[derive(Debug, Clone)]
 struct Unconfirmed {
-    latest: u64,
+    /// Two calls at once have no order, so a change waits for the reply of the one before it.
+    waiting: Option<FieldChangeRequest>,
     shown: FieldValue,
     confirmed: Option<FieldValue>,
-    confirmed_seq: u64,
     title: String,
 }
 
@@ -152,7 +163,6 @@ struct Unconfirmed {
 /// the change is lost.
 #[derive(Debug, Clone, Default)]
 pub struct UnconfirmedFields {
-    asked: u64,
     fields: HashMap<(LibraryId, BookId, BookField), Unconfirmed>,
 }
 
@@ -195,38 +205,60 @@ impl UnconfirmedFields {
     }
 }
 
+impl BookState {
+    /// Only for the end of the window or of the app, where no reply can come.
+    pub fn take_waiting_changes(&mut self) -> Vec<FieldChangeRequest> {
+        let fields = self.unconfirmed.fields.values_mut();
+        fields.filter_map(|field| field.waiting.take()).collect()
+    }
+}
+
 impl ViewState {
+    /// `None`: no book is selected, or the change waits for the reply of the one before it.
     pub fn begin_field_change(&mut self, change: BookChange) -> Option<FieldChangeRequest> {
         let target = self.book_target()?;
         let field = change.field();
         let shown = change.value();
         let detail = self.book.detail.as_ref();
         let detail = detail.filter(|d| d.row.id == target.book);
+        let reread = match &change {
+            BookChange::Status(status) => self.reread_said(*status),
+            _ => None,
+        };
         let before = self
             .shown_row(target.book)
             .map(|row| (FieldValue::of(row, detail, &field), row.title.clone()));
-        let pending = &mut self.book.unconfirmed;
-        pending.asked += 1;
-        let seq = pending.asked;
-        let key = (target.library.clone(), target.book, field.clone());
-        let unconfirmed = pending.fields.entry(key).or_insert_with(|| {
-            let (confirmed, title) = before.unzip();
-            Unconfirmed {
-                latest: seq,
-                shown: shown.clone(),
-                confirmed: confirmed.flatten(),
-                confirmed_seq: 0,
-                title: title.unwrap_or_default(),
-            }
-        });
-        unconfirmed.latest = seq;
-        unconfirmed.shown = shown.clone();
         self.show_field(target.book, &field, &shown);
-        Some(FieldChangeRequest {
+        let key = (target.library.clone(), target.book, field);
+        let request = FieldChangeRequest {
             target,
             change,
-            seq,
-        })
+            reread,
+        };
+        match self.book.unconfirmed.fields.entry(key) {
+            Entry::Occupied(mut entry) => {
+                let unconfirmed = entry.get_mut();
+                unconfirmed.shown = shown;
+                unconfirmed.waiting = Some(request);
+                None
+            }
+            Entry::Vacant(entry) => {
+                let (confirmed, title) = before.unzip();
+                entry.insert(Unconfirmed {
+                    waiting: None,
+                    shown,
+                    confirmed: confirmed.flatten(),
+                    title: title.unwrap_or_default(),
+                });
+                Some(request)
+            }
+        }
+    }
+
+    pub fn reread_said(&self, status: Option<ReadingStatus>) -> Option<String> {
+        let detail = self.book.detail.as_ref();
+        let detail = detail.filter(|d| self.book.is_selected(d.row.id))?;
+        super::reread_said(detail, detail.row.status, status)
     }
 
     pub fn apply_field_change(
@@ -236,21 +268,16 @@ impl ViewState {
     ) -> FieldChangeApplied {
         let target = &request.target;
         let key = (target.library.clone(), target.book, request.change.field());
-        let pending = &mut self.book.unconfirmed;
-        let Some(unconfirmed) = pending.fields.get_mut(&key) else {
+        let Entry::Occupied(mut entry) = self.book.unconfirmed.fields.entry(key) else {
             return FieldChangeApplied::Stale;
         };
-        if unconfirmed.latest != request.seq {
-            if result.is_ok() && request.seq > unconfirmed.confirmed_seq {
-                unconfirmed.confirmed = Some(request.change.value());
-                unconfirmed.confirmed_seq = request.seq;
+        if let Some(next) = entry.get_mut().waiting.take() {
+            if result.is_ok() {
+                entry.get_mut().confirmed = Some(request.change.value());
             }
-            return FieldChangeApplied::Stale;
+            return FieldChangeApplied::Next(next);
         }
-        let Some(unconfirmed) = pending.fields.remove(&key) else {
-            return FieldChangeApplied::Stale;
-        };
-        let (library, book, field) = key;
+        let ((library, book, field), unconfirmed) = entry.remove_entry();
         let on_screen = self.library.current.as_ref() == Some(&library);
         if let Err(error) = &result {
             self.notices.error(

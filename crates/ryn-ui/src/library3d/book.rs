@@ -449,8 +449,9 @@ impl Library3dView {
 
     fn save_settings(&mut self, cx: &mut Context<Self>) {
         let settings = self.screen.settings.clone();
+        let turn = crate::shared::store_orders(cx).library3d.next();
         background::send(&self.backend, cx, move |backend| {
-            ryn_view::library3d::actions::save_settings(backend, &settings)
+            turn.store(|| ryn_view::library3d::actions::save_settings(backend, &settings))
         });
         self.share_settings(cx);
     }

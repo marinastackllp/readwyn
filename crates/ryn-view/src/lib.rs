@@ -28,6 +28,7 @@ pub mod settings;
 pub mod smart;
 pub mod state;
 pub mod stats;
+pub mod store_order;
 pub mod sync;
 pub mod toasts;
 pub mod update;

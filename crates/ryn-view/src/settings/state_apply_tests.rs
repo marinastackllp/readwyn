@@ -329,9 +329,7 @@ fn your_e_readers_names_a_connected_device_that_has_not_synced() {
     state.apply_ereaders(
         &asked,
         EreadersReply {
-            ereaders: Vec::new(),
-            options: DeviceOptions::default(),
-            on_connect: OnDeviceConnect::default(),
+            ereaders: Ok(Vec::new()),
             connected: vec![ryn_api::DeviceInfo {
                 name: "KOBOeReader".into(),
                 model: Some("Kobo Libra Colour".into()),

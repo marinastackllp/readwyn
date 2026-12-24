@@ -271,19 +271,30 @@ fn a_refused_progress_shows_the_progress_from_before_and_the_toast_names_the_boo
     );
 }
 
+fn next(applied: FieldChangeApplied) -> FieldChangeRequest {
+    match applied {
+        FieldChangeApplied::Next(next) => next,
+        other => panic!("no change goes next: {other:?}"),
+    }
+}
+
 #[test]
-fn the_reply_of_an_older_change_of_the_same_field_changes_nothing() {
+fn a_change_of_the_same_field_waits_for_the_reply_and_only_the_last_one_goes() {
     let mut state = shows_middlemarch();
     let first = state
         .begin_field_change(BookChange::Rating(Some(3)))
         .expect("a book is selected");
-    let second = state
-        .begin_field_change(BookChange::Rating(Some(4)))
-        .expect("a book is selected");
-    assert_eq!(
-        reply(&mut state, &Refuses, &first),
-        FieldChangeApplied::Stale
+    for rating in [Some(5), Some(4)] {
+        assert_eq!(state.begin_field_change(BookChange::Rating(rating)), None);
+    }
+    assert!(
+        state
+            .begin_field_change(BookChange::Progress(40.0))
+            .is_some(),
+        "another field does not wait"
     );
+    let second = next(reply(&mut state, &Refuses, &first));
+    assert_eq!(second.change, BookChange::Rating(Some(4)));
     assert_eq!(detail_row(&state).rating, Some(4));
     assert_eq!(listed_row(&state, BookId(1)).rating, Some(4));
     assert!(state.is_pending(BookId(1), &BookField::Rating));
@@ -302,13 +313,8 @@ fn a_refusal_shows_the_last_value_that_the_library_stored() {
     let first = state
         .begin_field_change(BookChange::Rating(Some(3)))
         .expect("a book is selected");
-    let second = state
-        .begin_field_change(BookChange::Rating(Some(4)))
-        .expect("a book is selected");
-    assert_eq!(
-        reply(&mut state, &Stores, &first),
-        FieldChangeApplied::Stale
-    );
+    state.begin_field_change(BookChange::Rating(Some(4)));
+    let second = next(reply(&mut state, &Stores, &first));
     assert_eq!(detail_row(&state).rating, Some(4));
     assert_eq!(
         reply(&mut state, &Refuses, &second),
@@ -351,11 +357,9 @@ fn a_refused_spoiler_flag_goes_back_to_the_last_flag_that_the_library_stored() {
     let asked = state.detail_request(BookId(1)).expect("a library is open");
     state.apply_book_detail(&asked, Some(middlemarch()));
     assert_eq!(flag(&state), Some(true), "an older load changes nothing");
-    let off = state
-        .begin_field_change(BookChange::Spoilers(false))
-        .expect("a book is selected");
+    state.begin_field_change(BookChange::Spoilers(false));
     assert_eq!(flag(&state), Some(false));
-    assert_eq!(reply(&mut state, &Stores, &on), FieldChangeApplied::Stale);
+    let off = next(reply(&mut state, &Stores, &on));
     assert_eq!(flag(&state), Some(false));
     assert_eq!(
         reply(&mut state, &Refuses, &off),
