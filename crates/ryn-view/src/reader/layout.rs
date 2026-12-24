@@ -96,6 +96,26 @@ impl Formulas {
         self.parsed.get(usize::try_from(index?).ok()?)?.as_ref()
     }
 
+    fn drawn_runs<'a>(&self, inlines: &'a [Inline], at: usize) -> Vec<&'a StyledRun> {
+        let mut runs: Vec<&StyledRun> = Vec::new();
+        let mut end = 0;
+        for inline in &inlines[at..] {
+            let Inline::Text(run) = inline else {
+                break;
+            };
+            let goes_on = match runs.first() {
+                None => self.get(run.formula).is_some(),
+                Some(first) => run.formula == first.formula && run.start == end,
+            };
+            if !goes_on {
+                break;
+            }
+            end = run.start + run.text.chars().count() as u32;
+            runs.push(run);
+        }
+        runs
+    }
+
     /// A wide formula scales down and does not break at a relation: it keeps its form at each
     /// width, and a screen reader says it once.
     fn drawing(
@@ -762,7 +782,8 @@ fn tokens(
     let mut at = 0;
     while at < block.inlines.len() {
         let inline = &block.inlines[at];
-        at += 1;
+        let runs = formulas.drawn_runs(&block.inlines, at);
+        at += runs.len().max(1);
         let raised = matches!(inline, Inline::Text(run) if run.style.drop);
         if dropping && !raised {
             if !word.is_empty() {
@@ -772,22 +793,9 @@ fn tokens(
             before = None;
         }
         dropping = raised;
-        if let Inline::Text(first) = inline
-            && first.formula.is_some()
-            && formulas.get(first.formula).is_some()
-        {
-            let mut text = first.text.clone();
-            let mut end = first.start + first.text.chars().count() as u32;
-            let mut last = first;
-            while let Some(Inline::Text(next)) = block.inlines.get(at)
-                && next.formula == first.formula
-                && next.start == end
-            {
-                text.push_str(&next.text);
-                end += next.text.chars().count() as u32;
-                last = next;
-                at += 1;
-            }
+        if let (Some(&first), Some(&last)) = (runs.first(), runs.last()) {
+            let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+            let end = last.start + last.text.chars().count() as u32;
             let scale = font_scale(first.style.scale);
             let size = base * scale;
             if let Some(drawing) = formulas.drawing(first.formula, size, room, measure) {
@@ -1665,8 +1673,12 @@ impl Pager {
 
     fn shrink_width(&mut self, group: u32, measure: &dyn Measure) -> Option<f32> {
         let config = self.config;
+        let formulas = &self.formulas;
         let (blocks, widest) = self.shrinks.get_mut(&group)?;
-        Some(*widest.get_or_insert_with(|| cell_text_widths(blocks, &config, measure).1))
+        Some(
+            *widest
+                .get_or_insert_with(|| cell_text_widths(blocks, &config, measure, formulas).widest),
+        )
     }
 
     /// The `aside` of a note can start before its text.
@@ -2057,8 +2069,9 @@ fn place_block_with(
             let column = (left, width);
             if let Some(side) = text.float {
                 if text.width.is_none() {
-                    let (_, widest) = cell_text_widths(std::slice::from_ref(text), config, measure);
-                    width = width.min(widest.max(em)).min(config.width / 2.0);
+                    let own =
+                        cell_text_widths(std::slice::from_ref(text), config, measure, formulas);
+                    width = width.min(own.widest.max(em)).min(config.width / 2.0);
                 }
                 left = match side {
                     BlockPlace::End => config.width - width,
@@ -2252,7 +2265,7 @@ fn place_block_with(
             } else {
                 em * 0.1
             };
-            let grid = table_grid(rows, style, config, measure, pad);
+            let grid = table_grid(rows, style, config, measure, pad, formulas);
             let row_rules = match style.rules {
                 None => true,
                 Some(rules) => rules && style.edges.is_empty() && style.frame == 0,
@@ -2540,11 +2553,21 @@ impl TableGrid {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct TextWidths {
+    /// With each formula scaled down to 4 em at most.
+    scaled: f32,
+    narrowest: f32,
+    widest: f32,
+}
+
 fn cell_text_widths(
     blocks: &[TextBlock],
     config: &LayoutConfig,
     measure: &dyn Measure,
-) -> (f32, f32) {
+    formulas: &Formulas,
+) -> TextWidths {
+    let mut scaled = 0.0f32;
     let mut narrowest = 0.0f32;
     let mut widest = 0.0f32;
     for block in blocks {
@@ -2558,14 +2581,43 @@ fn cell_text_widths(
         // A word goes on in the next run if no space is between them
         // (`<abbr>Mrs.</abbr>&#160;Elvsted`).
         let mut part = 0.0f32;
-        for inline in &block.inlines {
+        let mut scaled_part = 0.0f32;
+        let mut at = 0;
+        while at < block.inlines.len() {
+            let inline = &block.inlines[at];
+            let runs = formulas.drawn_runs(&block.inlines, at);
+            at += runs.len().max(1);
             let Inline::Text(run) = inline else {
                 widest = widest.max(indent + line);
                 indent = left + right;
                 line = 0.0;
                 part = 0.0;
+                scaled_part = 0.0;
                 continue;
             };
+            if let Some(&last) = runs.last() {
+                let size = base * font_scale(run.style.scale);
+                let drawing = formulas
+                    .drawing(run.formula, size, f32::INFINITY, measure)
+                    .map_or(0.0, |drawing| drawing.width);
+                let around: f32 = [(run, &run.before), (last, &last.after)]
+                    .into_iter()
+                    .filter_map(|(run, text)| Some((run, text.as_deref()?)))
+                    .map(|(run, text)| text_fragment(run, text, 0, base, true, measure).width)
+                    .sum();
+                let least_drawing = drawing.min(config.font_size * 4.0);
+                part += around + drawing;
+                scaled_part += around + least_drawing;
+                line += around + drawing;
+                // A formula has no room in the outdent of the first line: `layout_lines` scales it to
+                // the width between the margins.
+                let margins = left + right;
+                narrowest = narrowest.max(least_indent + part).max(margins + drawing);
+                scaled = scaled
+                    .max(least_indent + scaled_part)
+                    .max(margins + least_drawing);
+                continue;
+            }
             let font = FragmentFont::of(&run.style);
             let size = base * font_scale(run.style.scale);
             let space = measure.width(" ", font, size);
@@ -2582,6 +2634,7 @@ fn cell_text_widths(
                 if i > 0 {
                     line += space;
                     part = 0.0;
+                    scaled_part = 0.0;
                 }
                 for hyphened in word.split_inclusive(['-', '\u{2010}']) {
                     let mut start = 0;
@@ -2590,10 +2643,13 @@ fn cell_text_widths(
                         let piece = &hyphened[start..end];
                         let width = shown_width(piece, &run.style, font, size, measure);
                         part += width;
+                        scaled_part += width;
                         narrowest = narrowest.max(least_indent + part);
+                        scaled = scaled.max(least_indent + scaled_part);
                         line += width;
                         if end < hyphened.len() || piece.ends_with(['-', '\u{2010}']) {
                             part = 0.0;
+                            scaled_part = 0.0;
                         }
                         start = end;
                     }
@@ -2602,7 +2658,23 @@ fn cell_text_widths(
         }
         widest = widest.max(indent + line);
     }
-    (narrowest, widest.max(narrowest))
+    TextWidths {
+        scaled,
+        narrowest,
+        widest: widest.max(narrowest),
+    }
+}
+
+/// A formula can scale down and a word cannot, so the formulas give the missing room.
+fn scale_formulas(narrowest: &mut [f32], scaled: &[f32], columns: &[usize], room: f32) {
+    let least: f32 = columns.iter().map(|c| narrowest[*c]).sum();
+    let most_scaled: f32 = columns.iter().map(|c| scaled[*c]).sum();
+    if least > room && least > most_scaled {
+        let share = ((room - most_scaled) / (least - most_scaled)).max(0.0);
+        for &c in columns {
+            narrowest[c] = scaled[c] + (narrowest[c] - scaled[c]) * share;
+        }
+    }
 }
 
 fn shown_width(
@@ -2687,6 +2759,7 @@ pub fn table_grid(
     config: &LayoutConfig,
     measure: &dyn Measure,
     pad: f32,
+    formulas: &Formulas,
 ) -> TableGrid {
     let em = config.font_size;
     let least = (em * 4.0).min(config.width);
@@ -2710,27 +2783,30 @@ pub fn table_grid(
     }
     let table = style.width.map(|w| w.resolve(em, page).clamp(1.0, page));
     let room = table.unwrap_or(page);
+    let mut scaled = vec![0.0f32; columns];
     let mut narrowest = vec![0.0f32; columns];
     let mut widest = vec![0.0f32; columns];
-    let mut spanning: BTreeMap<(usize, usize), (f32, f32)> = BTreeMap::new();
+    let mut spanning: BTreeMap<(usize, usize), TextWidths> = BTreeMap::new();
     for (r, row) in rows.iter().enumerate() {
         for (c, blocks) in row.iter().enumerate() {
             let (first, count) = cells[r][c];
-            let (least, most) = cell_text_widths(blocks, config, measure);
+            let own = cell_text_widths(blocks, config, measure, formulas);
             if count != 1 {
                 let need = spanning.entry((count, first)).or_default();
-                need.0 = need.0.max(least + 2.0 * pad);
-                need.1 = need.1.max(most + 2.0 * pad);
+                need.scaled = need.scaled.max(own.scaled + 2.0 * pad);
+                need.narrowest = need.narrowest.max(own.narrowest + 2.0 * pad);
+                need.widest = need.widest.max(own.widest + 2.0 * pad);
                 continue;
             }
-            narrowest[first] = narrowest[first].max(least + 2.0 * pad);
-            widest[first] = widest[first].max(most + 2.0 * pad);
+            scaled[first] = scaled[first].max(own.scaled + 2.0 * pad);
+            narrowest[first] = narrowest[first].max(own.narrowest + 2.0 * pad);
+            widest[first] = widest[first].max(own.widest + 2.0 * pad);
         }
     }
     let given: Vec<Option<f32>> = (0..columns)
         .map(|c| Some(style.widths.get(c).copied()??.resolve(em, room)))
         .collect();
-    for ((count, first), (least, most)) in spanning {
+    for ((count, first), need) in spanning {
         let span = first..first + count;
         let mut open: Vec<usize> = span.clone().filter(|c| given[*c].is_none()).collect();
         if open.is_empty() {
@@ -2747,7 +2823,11 @@ pub fn table_grid(
                 }
             })
             .collect();
-        for (widths, need) in [(&mut widest, most), (&mut narrowest, least)] {
+        for (widths, need) in [
+            (&mut widest, need.widest),
+            (&mut narrowest, need.narrowest),
+            (&mut scaled, need.scaled),
+        ] {
             let held = |c: usize, width: f32| width.max(given[c].unwrap_or(0.0));
             let more = need - span.clone().map(|c| held(c, widths[c])).sum::<f32>();
             if more > 0.0 {
@@ -2760,6 +2840,8 @@ pub fn table_grid(
     for (most, least) in widest.iter_mut().zip(&narrowest) {
         *most = most.max(*least);
     }
+    let all: Vec<usize> = (0..columns).collect();
+    scale_formulas(&mut narrowest, &scaled, &all, room);
     let fixed: Vec<Option<f32>> = given
         .iter()
         .zip(&narrowest)
@@ -2773,6 +2855,7 @@ pub fn table_grid(
     };
     let left_over = (room - fixed_sum * fixed_scale).max(0.0);
     let auto: Vec<usize> = (0..columns).filter(|c| fixed[*c].is_none()).collect();
+    scale_formulas(&mut narrowest, &scaled, &auto, left_over);
     let least: f32 = auto.iter().map(|c| narrowest[*c]).sum();
     let most: f32 = auto.iter().map(|c| widest[*c]).sum();
     let mut widths: Vec<f32> = fixed

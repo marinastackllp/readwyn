@@ -22,6 +22,26 @@ fn chapter(blocks: Vec<RenderBlock>) -> RenderChapter {
     }
 }
 
+fn cell_text_widths(
+    blocks: &[TextBlock],
+    config: &LayoutConfig,
+    measure: &dyn Measure,
+) -> (f32, f32) {
+    let own = super::cell_text_widths(blocks, config, measure, &Formulas::default());
+    assert_eq!(own.scaled, own.narrowest);
+    (own.narrowest, own.widest)
+}
+
+fn table_grid(
+    rows: &[Vec<Vec<TextBlock>>],
+    style: &ryn_api::TableStyle,
+    config: &LayoutConfig,
+    measure: &dyn Measure,
+    pad: f32,
+) -> TableGrid {
+    super::table_grid(rows, style, config, measure, pad, &Formulas::default())
+}
+
 fn styled(text: &str, start: u32, style: RunStyle) -> Inline {
     Inline::Text(StyledRun {
         text: text.into(),

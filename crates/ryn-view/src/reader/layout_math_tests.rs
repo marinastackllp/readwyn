@@ -248,3 +248,102 @@ fn a_word_with_a_formula_never_breaks_inside_the_formula() {
     assert_eq!(math.len(), 1);
     assert_eq!(math[0].text, "x + 1");
 }
+
+fn formula_widths(blocks: Vec<RenderBlock>, formulas: Vec<Formula>) -> Vec<f32> {
+    let chapter = RenderChapter {
+        blocks,
+        formulas,
+        length: 100,
+        ..RenderChapter::default()
+    };
+    let wide = LayoutConfig {
+        width: 300.0,
+        ..config()
+    };
+    let layout = paginate(&chapter, &wide, &FakeMeasure);
+    fragments(&layout.pages[0])
+        .into_iter()
+        .filter(|f| f.math.is_some())
+        .map(|f| f.width)
+        .collect()
+}
+
+#[test]
+fn a_formula_keeps_its_size_in_a_column_that_takes_the_room_of_its_text() {
+    let sum = "<math><mi>a</mi><mo>+</mo><mi>b</mi><mo>+</mo><mi>c</mi><mo>+</mo><mi>d</mi></math>";
+    for hanging in [0.0, 2.0] {
+        let block = || TextBlock {
+            scale: 1.0,
+            margin_left: hanging,
+            text_indent: -hanging,
+            inlines: vec![text("a+b", 0, Some(0)), text("+c+d", 3, Some(0))],
+            ..TextBlock::default()
+        };
+        let table = RenderBlock::Table {
+            rows: vec![vec![vec![block()]]],
+            headers: Vec::new(),
+            style: ryn_api::TableStyle {
+                rules: Some(false),
+                ..Default::default()
+            },
+        };
+        let float = RenderBlock::Text(TextBlock {
+            float: Some(BlockPlace::Start),
+            ..block()
+        });
+        let shrink = RenderBlock::Text(TextBlock {
+            shrink: Some(1),
+            ..block()
+        });
+        let width = |block| formula_widths(vec![block], vec![formula(0, "a+b+c+d", sum, false)])[0];
+        let natural = width(RenderBlock::Text(block()));
+        assert!(natural > 40.0, "{natural}");
+        for (name, block) in [("table", table), ("float", float), ("shrink", shrink)] {
+            let shown = width(block);
+            assert!(
+                (shown - natural).abs() < 0.01,
+                "{name}, {hanging}: {shown} and {natural}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_formula_wider_than_the_page_leaves_the_words_beside_it_whole() {
+    let long = "<math>".to_owned() + &"<mi>a</mi><mo>+</mo>".repeat(12) + "<mi>b</mi></math>";
+    let chars = "a+".repeat(12) + "b";
+    let block = |inline: Inline| {
+        vec![TextBlock {
+            scale: 1.0,
+            inlines: vec![inline],
+            ..TextBlock::default()
+        }]
+    };
+    let widths = vec![Some(Length::Percent(75.0)), Some(Length::Percent(25.0))];
+    for widths in [Vec::new(), widths] {
+        let table = RenderBlock::Table {
+            rows: vec![vec![
+                block(text(&chars, 0, Some(0))),
+                block(text("(12)", 25, None)),
+            ]],
+            headers: Vec::new(),
+            style: ryn_api::TableStyle {
+                rules: Some(false),
+                widths,
+                ..Default::default()
+            },
+        };
+        let chapter = RenderChapter {
+            blocks: vec![table],
+            formulas: vec![formula(0, &chars, &long, false)],
+            length: 29,
+            ..RenderChapter::default()
+        };
+        let layout = paginate(&chapter, &config(), &FakeMeasure);
+        let shown = fragments(&layout.pages[0]);
+        let texts: Vec<&str> = shown.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(texts, [chars.as_str(), "(12)"]);
+        assert!(shown[0].width > 60.0, "{}", shown[0].width);
+        assert!(shown[0].x + shown[0].width <= shown[1].x);
+    }
+}
