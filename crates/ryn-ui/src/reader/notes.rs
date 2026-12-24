@@ -1,11 +1,10 @@
-use ryn_view::book::NoteEdit;
+use ryn_view::book::{NoteEdit, UndoDelete};
 use ryn_view::reader::highlights::{self, ColorPicked, NewHighlightApplied};
 use ryn_view::reader::selection::{MenuAction, menu_action};
-use ryn_view::reader::source::{Notice, UndoHighlight};
+use ryn_view::reader::source::{DeletedHighlight, Notice, UndoHighlight};
 use ryn_view::reader::unsaved::NoteStore;
 
 use super::*;
-use crate::shared::{Change, publish};
 
 impl ReaderView {
     pub fn open_highlight(&mut self, highlight: &ryn_api::PlacedHighlight, cx: &mut Context<Self>) {
@@ -267,19 +266,41 @@ impl ReaderView {
             return;
         };
         let chapter = self.chapter_of(&id);
-        self.call(
+        self.call_past_close(
             cx,
-            move |backend| highlights::delete_highlight_id(backend, &target, &id),
-            move |view, undo, cx| {
-                view.model
-                    .doc
-                    .notices
-                    .show(Notice::highlight_deleted(undo, chapter));
-                view.hide_notice_later(cx);
-                view.highlights_changed(chapter, cx);
+            move |backend| match highlights::delete_highlight_id(backend, &target, &id) {
+                Ok(undo) => Ok(Box::new(DeletedHighlight {
+                    target,
+                    chapter,
+                    undo,
+                })),
+                Err(error) => Err(error.message),
             },
+            Self::delete_ended,
+            Change::HighlightDeleted,
         );
         cx.notify();
+    }
+
+    pub(crate) fn delete_ended(
+        &mut self,
+        deleted: Result<Box<DeletedHighlight>, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let deleted = match deleted {
+            Ok(deleted) => *deleted,
+            Err(error) => return self.show_notice(Notice::failure(error), cx),
+        };
+        let DeletedHighlight {
+            target,
+            chapter,
+            undo,
+        } = deleted;
+        self.show_notice(Notice::highlight_deleted(undo, chapter), cx);
+        self.hide_notice_later(cx);
+        if self.model.highlight_target() == Some(target) {
+            self.highlights_changed(chapter, cx);
+        }
     }
 
     pub fn undo_delete(&mut self, cx: &mut Context<Self>) {
@@ -288,32 +309,16 @@ impl ReaderView {
         };
         self.note.focus_pages = true;
         self.model.say(text!("book-restoring-highlight"));
-        let backend = self.backend.clone();
-        let restore = undo.delete.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    ryn_view::book::actions::undo_delete(
-                        backend.as_ref(),
-                        &restore.target,
-                        &restore.annotation,
-                    )
-                })
-                .await;
-            let error = result.err().map(|error| error.message);
-            let shown = this.update(cx, |view, cx| {
-                let open = !view.model.pages.closed;
-                if open {
-                    view.undo_ended(undo.clone(), error.clone(), cx);
-                }
-                open
-            });
-            if !shown.unwrap_or(false) {
-                let _ = cx.update(|cx| publish(Change::HighlightUndone { undo, error }, cx));
-            }
-        })
-        .detach();
+        self.call_past_close(
+            cx,
+            move |backend| {
+                let UndoDelete { target, annotation } = &undo.delete;
+                let result = ryn_view::book::actions::undo_delete(backend, target, annotation);
+                (undo, result.err().map(|error| error.message))
+            },
+            |view, (undo, error), cx| view.undo_ended(undo, error, cx),
+            |(undo, error)| Change::HighlightUndone { undo, error },
+        );
         cx.notify();
     }
 
