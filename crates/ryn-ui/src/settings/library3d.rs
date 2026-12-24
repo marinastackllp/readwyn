@@ -173,11 +173,10 @@ impl SettingsWindow {
             self.load_library3d(cx);
             return;
         }
-        self.note_applied();
         self.state.apply_library3d(settings.clone());
         shared::publish(Change::Library3d(settings.clone()), cx);
         let turn = shared::store_orders(cx).library3d.next();
-        self.store(
+        self.save(
             turn,
             cx,
             move |backend| settings_actions::set_library3d(backend, &settings),

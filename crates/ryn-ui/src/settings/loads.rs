@@ -95,6 +95,22 @@ impl SettingsWindow {
         );
     }
 
+    pub(super) fn save(
+        &mut self,
+        turn: StoreTurn,
+        cx: &mut Context<Self>,
+        store: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
+        done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let saved = turn.clone();
+        self.store(turn, cx, store, move |view, cx| {
+            if saved.is_newest() {
+                view.note_applied();
+            }
+            done(view, cx);
+        });
+    }
+
     pub(super) fn take_result<T>(&mut self, result: ApiResult<T>) -> Option<T> {
         match result {
             Ok(value) => Some(value),

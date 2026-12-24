@@ -638,11 +638,10 @@ impl SettingsWindow {
             self.load_reading(cx);
             return;
         }
-        self.note_applied();
         self.state.reader = settings;
         shared::publish(Change::Reader(settings), cx);
         let turn = shared::store_orders(cx).reader.next();
-        self.store(
+        self.save(
             turn,
             cx,
             move |backend| actions::set_reader(backend, settings),

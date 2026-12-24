@@ -312,10 +312,9 @@ impl SettingsWindow {
     }
 
     pub(super) fn set_on_connect(&mut self, action: OnDeviceConnect, cx: &mut Context<Self>) {
-        self.note_applied();
         self.state.on_connect = action;
         let turn = shared::store_orders(cx).on_connect.next();
-        self.store(
+        self.save(
             turn,
             cx,
             move |backend| settings_actions::set_on_device_connect(backend, action),
@@ -329,10 +328,9 @@ impl SettingsWindow {
             self.load_ereader_options(cx);
             return;
         }
-        self.note_applied();
         self.state.device_options = options;
         let turn = shared::store_orders(cx).device_options.next();
-        self.store(
+        self.save(
             turn,
             cx,
             move |backend| settings_actions::set_device_options(backend, options),

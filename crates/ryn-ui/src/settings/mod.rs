@@ -636,7 +636,9 @@ impl SettingsWindow {
 
     fn tick(&mut self, cx: &mut Context<Self>) {
         if let Some(ticks) = self.applied_wait {
-            if ticks + 1 >= APPLIED_NOTE_TICKS {
+            if self.state.message.is_some() {
+                self.applied_wait = None;
+            } else if ticks + 1 >= APPLIED_NOTE_TICKS {
                 self.applied_wait = None;
                 self.applied = true;
                 cx.notify();
@@ -1130,9 +1132,15 @@ impl SettingsWindow {
             .children(rows.foot)
             .children(self.state.error().map(|message| {
                 ui::sm(t)
+                    .id("settings-error")
+                    .a11y(
+                        gpui::A11y::new(gpui::Role::Alert)
+                            .label(message.to_owned())
+                            .live(gpui::Live::Assertive),
+                    )
                     .pt(px(8.))
                     .text_color(c(t.colors.negative))
-                    .child(message.to_owned())
+                    .child(div().a11y_hidden().child(message.to_owned()))
             }))
             .child(
                 canvas(

@@ -179,7 +179,6 @@ impl SettingsWindow {
     }
 
     pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
-        self.note_applied();
         let before = theme::appearance(cx);
         theme::apply(appearance, cx);
         if appearance.accent != before.accent {
@@ -187,7 +186,7 @@ impl SettingsWindow {
         }
         shared::publish(Change::Appearance(appearance), cx);
         let turn = shared::store_orders(cx).appearance.next();
-        self.store(
+        self.save(
             turn,
             cx,
             move |backend| settings_actions::set_appearance(backend, appearance),

@@ -1421,8 +1421,8 @@ impl SettingsWindow {
         work: impl FnOnce(&dyn Backend) -> ApiResult<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.note_applied();
         self.change(cx, work, |view, (), cx| {
+            view.note_applied();
             view.load_devices(cx);
             shared::publish(Change::Server, cx);
         });
@@ -1434,12 +1434,14 @@ impl SettingsWindow {
     }
 
     fn switch_server(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.note_applied();
         self.state.begin_server_switch(on);
         self.change(
             cx,
             move |backend| Ok(actions::set_server_enabled(backend, on)),
             |view, result, cx| {
+                if result.is_ok() {
+                    view.note_applied();
+                }
                 view.state.apply_server_switch(result);
                 view.load_devices(cx);
                 shared::publish(Change::Server, cx);

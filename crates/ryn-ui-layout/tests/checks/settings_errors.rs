@@ -1,9 +1,11 @@
 use crate::common;
+use crate::settings_appearance::{applied_notes, wait};
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::*;
+use gpui::accesskit::Role;
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
@@ -36,6 +38,12 @@ impl PartialBackend for Disk {
         Ok(Appearance::default())
     }
     fn set_appearance(&self, _: Appearance) -> ApiResult<()> {
+        self.answer(())
+    }
+    fn reader_settings(&self) -> ApiResult<ReaderSettings> {
+        Ok(ReaderSettings::default())
+    }
+    fn set_reader_settings(&self, _: ReaderSettings) -> ApiResult<()> {
         self.answer(())
     }
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
@@ -132,4 +140,40 @@ fn the_error_of_a_load_stays_until_that_load_works() {
     view.update(vcx, |v, cx| v.reload(cx));
     settle(vcx);
     assert!(!shows_the_error(vcx));
+}
+
+#[test]
+fn a_change_that_is_not_saved_says_the_error_and_not_saved() {
+    let mut cx = TestAppContext::single();
+    for tab in [Tab::Appearance, Tab::Reading] {
+        let (disk, view, vcx) = open_full(&mut cx, tab);
+        let change = |vcx: &mut VisualTestContext| {
+            view.update(vcx, |v, cx| match tab {
+                Tab::Appearance => {
+                    let now = ryn_ui::theme::appearance(cx);
+                    let next = Appearance {
+                        larger_covers: !now.larger_covers,
+                        ..now
+                    };
+                    v.set_appearance(next, cx)
+                }
+                _ => {
+                    let mut next = v.state.reader;
+                    next.toggle_easy_to_read();
+                    v.set_reader(next, cx)
+                }
+            });
+            wait(vcx, 1100);
+        };
+        change(vcx);
+        assert_eq!(applied_notes(vcx), [], "{tab:?}: a save that failed");
+        let nodes = tree(vcx);
+        let alert = labeled(&nodes, Role::Alert, ERROR).expect("the alert");
+        assert!(alert.live().is_some());
+        let live = live_names(&nodes);
+        assert_eq!(live.iter().filter(|(_, n)| n == ERROR).count(), 1);
+        disk.full.store(false, Ordering::SeqCst);
+        change(vcx);
+        assert_eq!(applied_notes(vcx).len(), 1, "{tab:?}: a save that worked");
+    }
 }

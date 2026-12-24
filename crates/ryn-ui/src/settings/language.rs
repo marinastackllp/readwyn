@@ -318,11 +318,13 @@ impl SettingsWindow {
     }
 
     fn set_script_font_use(&mut self, script: Script, used: ScriptFontUse, cx: &mut Context<Self>) {
-        self.note_applied();
         self.change(
             cx,
             move |backend| actions::set_use(backend, script, used),
-            |view, (), cx| view.load_languages(cx),
+            |view, (), cx| {
+                view.note_applied();
+                view.load_languages(cx)
+            },
         );
     }
 

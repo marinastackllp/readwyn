@@ -292,10 +292,10 @@ impl SettingsWindow {
                     )
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
-                            this.choice_applied();
                             let reader = this.state.reader;
-                            if let Some(next) = toggle(id, cx, reader) {
-                                this.set_reader(next, cx);
+                            match toggle(id, cx, reader) {
+                                Some(next) => this.set_reader(next, cx),
+                                None => this.choice_applied(),
                             }
                             cx.notify();
                         },

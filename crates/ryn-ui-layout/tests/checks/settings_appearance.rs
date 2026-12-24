@@ -6,7 +6,7 @@ use gpui::{TestAppContext, VisualTestContext};
 use ryn_api::*;
 use ryn_view::settings::state::Tab;
 
-fn applied_notes(vcx: &mut VisualTestContext) -> Vec<NodeId> {
+pub fn applied_notes(vcx: &mut VisualTestContext) -> Vec<NodeId> {
     tree(vcx)
         .into_iter()
         .filter(|(_, n)| {
@@ -18,7 +18,7 @@ fn applied_notes(vcx: &mut VisualTestContext) -> Vec<NodeId> {
         .collect()
 }
 
-fn wait(vcx: &mut VisualTestContext, ms: u64) {
+pub fn wait(vcx: &mut VisualTestContext, ms: u64) {
     for _ in 0..ms.div_ceil(100) {
         vcx.executor()
             .advance_clock(std::time::Duration::from_millis(100));
