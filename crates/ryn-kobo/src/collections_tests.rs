@@ -197,3 +197,47 @@ fn a_new_collection_gets_an_internal_name_that_no_other_collection_has() {
         ])
     );
 }
+
+#[test]
+fn a_shelf_with_the_screen_name_of_a_collection_of_the_kobo_gets_its_own_collection() {
+    for (internal, kind, deleted) in [
+        ("ReadingList", None, "false"),
+        ("ReadingList", None, "true"),
+        ("a1b2", Some("CustomTag"), "false"),
+    ] {
+        let (root, device) = device();
+        let conn = Connection::open(device.mount.join(".kobo/KoboReader.sqlite")).unwrap();
+        conn.execute(
+            "INSERT INTO Shelf (Id, InternalName, Name, Type, _IsDeleted, _IsVisible, _IsSynced)
+             VALUES (?1, ?1, 'Reading list', ?2, ?3, 'true', 'true')",
+            rusqlite::params![internal, kind, deleted],
+        )
+        .unwrap();
+        let write = DeviceWrite {
+            collection_adds: vec![member("Reading list", DUNE), member("Favourites", EMMA)],
+            ..DeviceWrite::default()
+        };
+        device
+            .write_annotations(&write, &root.path().join("backups"), Timestamp(0))
+            .unwrap_or_else(|error| panic!("{internal} {kind:?} {deleted}: {error}"));
+        assert_eq!(
+            device.read_collections().unwrap(),
+            Some(vec![
+                member("Favourites", EMMA),
+                member("Favourites", DUNE),
+                member("Reading list", DUNE),
+                member("Sci-fi", DUNE),
+            ])
+        );
+        let of_the_kobo: (String, i64) = conn
+            .query_row(
+                "SELECT _IsDeleted,
+                    (SELECT COUNT(*) FROM ShelfContent WHERE ShelfName = InternalName)
+                 FROM Shelf WHERE InternalName = ?1",
+                [internal],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(of_the_kobo, (deleted.to_owned(), 0), "{internal} {kind:?}");
+    }
+}

@@ -24,6 +24,11 @@ pub fn system_collection_reason(name: &str) -> String {
     ryn_text::text!("kobo-system-collection", name = name)
 }
 
+fn is_user_collection(kind: ValueRef<'_>, internal: ValueRef<'_>) -> bool {
+    schema::lossy(kind).is_none_or(|k| k.is_empty() || k == USER_COLLECTION)
+        && !schema::lossy(internal).is_some_and(|name| is_system_collection(&name))
+}
+
 pub(crate) fn read_memberships(conn: &Connection) -> Result<Vec<Membership>, KoboError> {
     let mut stmt = conn.prepare(
         "SELECT s.Name, c.ContentId, c._IsDeleted, s._IsDeleted, s.Type, s.InternalName
@@ -46,12 +51,7 @@ pub(crate) fn read_memberships(conn: &Connection) -> Result<Vec<Membership>, Kob
         };
         let deleted = device_flag_of(r.get_ref(2)?);
         let shelf_deleted = device_flag_of(r.get_ref(3)?);
-        let kind = schema::lossy(r.get_ref(4)?);
-        let internal = schema::lossy(r.get_ref(5)?);
-        let user = kind
-            .as_deref()
-            .is_none_or(|k| k.is_empty() || k == USER_COLLECTION)
-            && !internal.as_deref().is_some_and(is_system_collection);
+        let user = is_user_collection(r.get_ref(4)?, r.get_ref(5)?);
         if user && !deleted && !shelf_deleted && !collection.trim().is_empty() {
             out.push(Membership {
                 collection,
@@ -101,9 +101,10 @@ pub(crate) fn collection_states(
         return Ok(states);
     }
     let mut stmt = conn.prepare(&format!(
-        "SELECT Name, {},
-                CASE WHEN octet_length(InternalName) <= ?1 THEN InternalName END
-         FROM Shelf",
+        "SELECT Name, {}, InternalName, Type FROM Shelf
+         WHERE octet_length(InternalName) <= ?1
+           AND IFNULL(octet_length(_IsDeleted), 0) <= ?1
+           AND IFNULL(octet_length(Type), 0) <= ?1",
         crate::device_flag_sql("_IsDeleted")
     ))?;
     let mut rows = stmt.query([crate::MAX_TEXT_BYTES])?;
@@ -115,14 +116,17 @@ pub(crate) fn collection_states(
             continue;
         };
         let live = schema::integer(r.get_ref(1)?) != Some(1);
-        let internal = schema::exact(r.get_ref(2)?);
-        let state = states.entry(name.to_owned()).or_default();
-        if let Some(internal) = internal {
-            if live && state.live_internal.is_none() {
-                state.live_internal = Some(internal.clone());
-            }
-            state.any_internal.get_or_insert(internal);
+        let Some(internal) = schema::exact(r.get_ref(2)?) else {
+            continue;
+        };
+        if !is_user_collection(r.get_ref(3)?, r.get_ref(2)?) {
+            continue;
         }
+        let state = states.entry(name.to_owned()).or_default();
+        if live && state.live_internal.is_none() {
+            state.live_internal = Some(internal.clone());
+        }
+        state.any_internal.get_or_insert(internal);
         state.live |= live;
     }
     Ok(states)
