@@ -165,6 +165,12 @@ pub fn refresh_rate(window: &gpui::Window) -> Option<f32> {
     None
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn frames_per_second(has_rate: bool, read: impl FnOnce() -> isize) -> Option<f32> {
+    let fps = has_rate.then(read)?;
+    (fps > 0).then_some(fps as f32)
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::sync::Arc;
@@ -172,11 +178,11 @@ mod mac {
 
     use block::{ConcreteBlock, RcBlock};
     use core_graphics::geometry::CGPoint;
-    use objc::runtime::{Class, Object};
+    use objc::runtime::{BOOL, Class, NO, Object};
     use objc::{class, msg_send, sel, sel_impl};
     use parking_lot::Mutex;
 
-    use super::{COUNTS_PER_POINT, Deltas, RAW_HOLD};
+    use super::{COUNTS_PER_POINT, Deltas, RAW_HOLD, frames_per_second};
 
     type Id = *mut Object;
 
@@ -327,8 +333,10 @@ mod mac {
             if screen.is_null() {
                 return None;
             }
-            let fps: isize = msg_send![screen, maximumFramesPerSecond];
-            (fps > 0).then_some(fps as f32)
+            // Only macOS 12 and later have it.
+            let has_rate: BOOL =
+                msg_send![screen, respondsToSelector: sel!(maximumFramesPerSecond)];
+            frames_per_second(has_rate != NO, || msg_send![screen, maximumFramesPerSecond])
         }
     }
 }
