@@ -11,8 +11,7 @@ const PIECE_WORK: f64 = 16.0;
 /// To measure a curve, the renderer cuts it into straight pieces.
 const MAX_PIECES: f64 = (1 << 20) as f64;
 
-/// The work to cut the stroke of a path into dashes and to draw them. The renderer does it for the
-/// whole path, also for the part outside the canvas. `rows` is the height of its visible part.
+/// The renderer cuts the whole path into dashes, also the part outside the canvas.
 pub(super) fn dash_work(path: &Path, stroke: &usvg::Stroke, scale: f32, rows: f64) -> u64 {
     let Some(dashes) = stroke.dasharray() else {
         return 0;
