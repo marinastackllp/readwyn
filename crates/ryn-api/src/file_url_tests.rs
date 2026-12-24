@@ -86,6 +86,18 @@ fn a_unc_path_is_a_url_of_its_host() {
 }
 
 #[test]
+fn a_share_of_a_host_that_starts_with_localhost_goes_there_and_back() {
+    for path in [
+        r"\\localhost\books\a.epub",
+        r"\\localhost2\books\a.epub",
+        r"\\localhost.lan\c\a.epub",
+    ] {
+        let url = windows_file_url(&wide(path));
+        assert_eq!(windows_url_path(&url), Some(wide(path)), "{url}");
+    }
+}
+
+#[test]
 fn a_windows_path_with_any_name_goes_there_and_back() {
     let mut odd = wide(r"C:\tmp\x");
     odd.push(0xD800);
