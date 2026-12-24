@@ -21,6 +21,7 @@ client-cant-reach = Impossible de joindre { $name }. Vérifiez que { $name } est
 client-cant-reach-address = Impossible de joindre { $address }. Vérifiez que les deux appareils sont sur le même réseau et que le serveur { -brand-name } y est activé.
 client-not-readwyn = L’appareil à l’adresse { $address } n’a pas répondu comme le fait un serveur { -brand-name }. Vérifiez l’adresse, puis réessayez.
 client-socket-of-another-user = { $path } : le socket appartient à un autre utilisateur
+client-user-not-recognized = { -brand-name } est déjà en cours d’exécution, mais n’a pas pu vérifier l’utilisateur de ce programme. Si ce programme s’exécute en tant qu’administrateur, lancez-le sans les droits d’administrateur.
 client-stopped-answering = l’autre appareil ne répond plus
 client-queue-newer = Une modification en attente de l’autre appareil vient d’une version plus récente de { -brand-name }. Mettez à jour { -brand-name } pour l’envoyer, ainsi que les modifications qui la suivent.
 client-other-mac-unreachable = L’autre appareil est injoignable. Vérifiez qu’il est allumé, puis réessayez.

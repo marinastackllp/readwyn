@@ -7,12 +7,24 @@ use ryn_api::{ApiError, ApiResult};
 use ryn_core::Core;
 use ryn_server::{LibraryLock, Server, ServerConfig};
 
+use crate::conn::Failure;
 use crate::{Agent, Endpoint, Host, Identity, Link, Pool, Wired};
+
+const HOLDER_WAIT: Duration = Duration::from_secs(20);
 
 pub fn host_of_this_mac(
     core: &Arc<Core>,
     identity: &Identity,
     agent: &dyn Agent,
+) -> ApiResult<Host> {
+    host_within(core, identity, agent, HOLDER_WAIT)
+}
+
+fn host_within(
+    core: &Arc<Core>,
+    identity: &Identity,
+    agent: &dyn Agent,
+    holder_wait: Duration,
 ) -> ApiResult<Host> {
     let app_support = core.paths().app_support.clone();
     let socket = ryn_server::socket_path(&app_support);
@@ -27,11 +39,12 @@ pub fn host_of_this_mac(
     let mut deadline = Instant::now() + wait;
     let mut asked: Option<Instant> = None;
     loop {
-        if let Some(host) = background(&socket, identity) {
+        let found = background(&socket, identity);
+        if let Ok(Some(host)) = found {
             match &host {
                 Host::Socket(wired) if stop_command_host_of(wired) => {
                     let first = *asked.get_or_insert_with(Instant::now);
-                    if first.elapsed() > Duration::from_secs(20) {
+                    if first.elapsed() > holder_wait {
                         return Err(ApiError::other(text!("client-libraries-held")));
                     }
                     deadline = Instant::now();
@@ -46,19 +59,25 @@ pub fn host_of_this_mac(
         {
             return in_process(core, lock);
         }
-        if Instant::now() > deadline + Duration::from_secs(20) {
-            return Err(ApiError::other(text!("client-libraries-held")));
+        if Instant::now() > deadline + holder_wait {
+            let held = || ApiError::other(text!("client-libraries-held"));
+            return Err(found.err().unwrap_or_else(held));
         }
         std::thread::sleep(Duration::from_millis(200));
     }
 }
 
 pub fn running_server(core: &Arc<Core>, identity: &Identity) -> Option<Arc<Wired>> {
+    find_running_server(core, identity).ok().flatten()
+}
+
+/// An error is the answer of a server that runs and refuses this program.
+pub fn find_running_server(core: &Arc<Core>, identity: &Identity) -> ApiResult<Option<Arc<Wired>>> {
     let socket = ryn_server::socket_path(&core.paths().app_support);
-    match background(&socket, identity)? {
-        Host::Socket(wired) => Some(wired),
-        Host::InProcess(_) => None,
-    }
+    Ok(match background(&socket, identity)? {
+        Some(Host::Socket(wired)) => Some(wired),
+        Some(Host::InProcess(_)) | None => None,
+    })
 }
 
 pub fn stop_command_host(core: &Arc<Core>, identity: &Identity) -> bool {
@@ -83,14 +102,18 @@ pub(crate) fn stop_command_host_of(wired: &Wired) -> bool {
     stopped
 }
 
-fn background(socket: &Path, identity: &Identity) -> Option<Host> {
+fn background(socket: &Path, identity: &Identity) -> ApiResult<Option<Host>> {
     if !socket_of_this_user(socket) {
-        return None;
+        return Ok(None);
     }
     let endpoint = Endpoint::Socket(socket.to_owned());
-    let link = Link::open(&endpoint, identity, None).ok()?;
+    let link = match Link::open(&endpoint, identity, None) {
+        Ok(link) => link,
+        Err(refused @ Failure::Refused { .. }) => return Err(refused.into_error()),
+        Err(_) => return Ok(None),
+    };
     let pool = Pool::with_link(endpoint, identity.clone(), None, link);
-    Some(Host::Socket(Arc::new(Wired::local(pool))))
+    Ok(Some(Host::Socket(Arc::new(Wired::local(pool)))))
 }
 
 /// Another user could make a socket at the path first: the app would send the reading data of this
@@ -113,3 +136,7 @@ fn in_process(core: &Arc<Core>, lock: LibraryLock) -> ApiResult<Host> {
 #[cfg(test)]
 #[path = "start_socket_owner_tests.rs"]
 mod start_socket_owner_tests;
+
+#[cfg(all(test, unix))]
+#[path = "start_user_not_recognized_tests.rs"]
+mod start_user_not_recognized_tests;

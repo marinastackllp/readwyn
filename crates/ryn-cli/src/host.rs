@@ -199,6 +199,10 @@ pub(crate) struct Finder {
 
 impl Finder {
     pub fn find(&self) -> ApiResult<Arc<Wired>> {
+        self.find_within(START_WAIT)
+    }
+
+    fn find_within(&self, start_wait: Duration) -> ApiResult<Arc<Wired>> {
         let app_support = self.core.paths().app_support.clone();
         let enabled = ServerConfig::load(&app_support).enabled;
         let login_wait = match (enabled, enabled && self.agent.is_loaded()) {
@@ -207,12 +211,14 @@ impl Finder {
             _ => Duration::ZERO,
         };
         let start_after = Instant::now() + login_wait;
-        let give_up = start_after + START_WAIT;
+        let give_up = start_after + start_wait;
         let mut started: Option<Instant> = None;
         loop {
-            if let Some(wired) = ryn_client::running_server(&self.core, &self.identity) {
-                return Ok(wired);
-            }
+            let refused = match ryn_client::find_running_server(&self.core, &self.identity) {
+                Ok(Some(wired)) => return Ok(wired),
+                Ok(None) => None,
+                Err(error) => Some(error),
+            };
             let now = Instant::now();
             // A command host that this command started needs a moment to take the lock.
             let may_start = started.is_none_or(|at| at.elapsed() >= Duration::from_secs(3));
@@ -221,18 +227,21 @@ impl Finder {
                 started = Some(now);
             }
             if now >= give_up {
+                if let Some(refused) = refused {
+                    return Err(refused);
+                }
                 let reason = match (started, last_log_line(&app_support)) {
                     (Some(_), Some(line)) => format!(
                         "the command host did not open its socket within {} s: {line}",
-                        START_WAIT.as_secs()
+                        start_wait.as_secs()
                     ),
                     (Some(_), None) => format!(
                         "the command host did not open its socket within {} s",
-                        START_WAIT.as_secs()
+                        start_wait.as_secs()
                     ),
                     (None, _) => format!(
                         "another process holds the libraries and did not open its socket within {} s",
-                        START_WAIT.as_secs()
+                        start_wait.as_secs()
                     ),
                 };
                 return Err(ApiError::other(reason));
@@ -461,7 +470,7 @@ fn serve(server: &Server, core: &Core, request: &StopRequest, idle: Duration) ->
 }
 
 pub(crate) fn stop(core: &Arc<Core>, identity: &Identity) -> ApiResult<Option<u32>> {
-    let Some(wired) = ryn_client::running_server(core, identity) else {
+    let Some(wired) = ryn_client::find_running_server(core, identity)? else {
         return Ok(None);
     };
     let Holder::CommandHost(pid) = Holder::of(&wired) else {

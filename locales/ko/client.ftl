@@ -21,6 +21,7 @@ client-cant-reach = { $name }에 접속할 수 없습니다. { $name }이(가) �
 client-cant-reach-address = { $address }에 접속할 수 없습니다. 두 기기가 같은 네트워크에 있는지, 그리고 상대 기기에서 { -brand-name } 서버가 켜져 있는지 확인하십시오.
 client-not-readwyn = { $address }에 있는 기기가 { -brand-name } 서버처럼 응답하지 않았습니다. 주소를 확인한 다음 다시 시도하십시오.
 client-socket-of-another-user = { $path }: 다른 사용자의 소켓입니다
+client-user-not-recognized = { -brand-name }이 이미 실행 중이지만 이 프로그램의 사용자를 확인할 수 없었습니다. 이 프로그램을 관리자 권한으로 실행했다면 관리자 권한 없이 실행하십시오.
 client-stopped-answering = 상대 기기가 응답을 멈췄습니다
 client-queue-newer = 상대 기기로 보내기를 기다리는 변경 사항이 더 새로운 버전의 { -brand-name }에서 만들어졌습니다. 이 변경 사항과 그 이후의 변경 사항을 보내려면 { -brand-name }을 업데이트하십시오.
 client-other-mac-unreachable = 상대 기기에 접속할 수 없습니다. 상대 기기가 켜져 있는지 확인한 다음 다시 시도하십시오.

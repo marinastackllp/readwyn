@@ -21,6 +21,7 @@ client-cant-reach = Nie można połączyć się z urządzeniem { $name }. Spraw
 client-cant-reach-address = Nie można połączyć się z adresem { $address }. Sprawdź, czy oba urządzenia są w tej samej sieci i czy serwer { -brand-name } jest tam włączony.
 client-not-readwyn = Urządzenie pod adresem { $address } nie odpowiada tak jak serwer { -brand-name }. Sprawdź adres, a potem spróbuj ponownie.
 client-socket-of-another-user = { $path }: gniazdo należy do innego użytkownika
+client-user-not-recognized = Aplikacja { -brand-name } już działa, ale nie udało się jej sprawdzić użytkownika tego programu. Jeśli ten program działa jako administrator, uruchom go bez uprawnień administratora.
 client-stopped-answering = drugie urządzenie przestało odpowiadać
 client-queue-newer = Zmiana, która czeka na drugie urządzenie, pochodzi z nowszej wersji aplikacji { -brand-name }. Zaktualizuj aplikację { -brand-name }, aby wysłać tę zmianę i kolejne.
 client-other-mac-unreachable = Drugie urządzenie jest nieosiągalne. Sprawdź, czy jest włączone, a potem spróbuj ponownie.

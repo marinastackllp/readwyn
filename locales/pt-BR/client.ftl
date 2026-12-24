@@ -21,6 +21,7 @@ client-cant-reach = Não é possível contatar { $name }. Verifique se { $name }
 client-cant-reach-address = Não é possível contatar { $address }. Verifique se os dois dispositivos estão na mesma rede e se o servidor do { -brand-name } está ativado lá.
 client-not-readwyn = O dispositivo em { $address } não respondeu como o servidor do { -brand-name } responde. Verifique o endereço e tente novamente.
 client-socket-of-another-user = { $path }: o socket pertence a outro usuário
+client-user-not-recognized = O { -brand-name } já está em execução, mas não conseguiu verificar o usuário deste programa. Se este programa estiver sendo executado como administrador, abra-o sem direitos de administrador.
 client-stopped-answering = o outro dispositivo parou de responder
 client-queue-newer = Uma alteração que aguarda o outro dispositivo vem de uma versão mais recente do { -brand-name }. Atualize o { -brand-name } para enviá-⁠la junto com as alterações seguintes.
 client-other-mac-unreachable = Não é possível contatar o outro dispositivo. Verifique se ele está ligado e tente novamente.
