@@ -3527,6 +3527,76 @@ fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
 }
 
 #[test]
+fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() {
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 4800])
+        }
+    }
+    const CHOSEN: &str = "natural-michael-de";
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
+    let edit = ryn_api::BookEdit {
+        voice: Some(Some(CHOSEN.into())),
+        ..Default::default()
+    };
+    a.client.edit_details(&library, book, &edit).unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let voices = used.clone();
+    b.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(move |_, spec| {
+            voices.lock().unwrap().push(spec.id.to_owned());
+            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
+        }),
+    );
+    a.server.release();
+
+    let words = ryn_api::WordBook {
+        library: library.clone(),
+        book,
+    };
+    b.client.speak("Buch", Some(&words)).unwrap();
+    let spoken = used.lock().unwrap().clone();
+
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let request = ryn_api::ListenRequest {
+        source: ryn_api::ListenSource::Book {
+            library: library.clone(),
+            book,
+        },
+        from: ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset: 0,
+        },
+        chapters: reader.chapters,
+        word: false,
+        language: Some("de".into()),
+        voice: None,
+    };
+    let listening = match b.client.listen(&request).unwrap() {
+        ryn_api::ListenStart::Started(voice) => voice.id,
+        other => panic!("{other:?}"),
+    };
+    let AudiobookState::None {
+        voice: Some(audiobook),
+        ..
+    } = b.client.audiobook(&library, book).unwrap()
+    else {
+        panic!("no voice for the audiobook");
+    };
+    assert_eq!(
+        (spoken, listening.as_str(), audiobook.id.as_str()),
+        (vec![CHOSEN.to_owned()], CHOSEN, CHOSEN)
+    );
+}
+
+#[test]
 fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy() {
     struct Beep;
     impl ryn_tts::engine::Synth for Beep {

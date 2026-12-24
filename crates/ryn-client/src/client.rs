@@ -2510,10 +2510,9 @@ impl DictionaryCalls for Client {
             self.restored()?;
         }
         let (language, voice) = match book {
-            Some(book) => self.book_language_and_voice(&book.library, book.book),
-            None => (Ok(None), Ok(BookVoice::default())),
+            Some(book) => self.known_language_and_voice(&book.library, book.book),
+            None => (None, None),
         };
-        let language = language.ok().flatten();
         self.local
             .speak_in_voice(&turn, text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
@@ -2565,7 +2564,8 @@ impl DictionaryCalls for Client {
                 let ticket = self.local.listening().begin_start();
                 self.restored()?;
                 let fetch = self.book_fetch(library, *book);
-                let voice = self.lib(|b| b.book_voice(library, *book)).ok();
+                let voice = self.lib(|b| b.book_voice(library, *book));
+                let voice = self.or_kept(library, *book, voice, |detail| detail.voice);
                 let file = self.narration_file(library, *book);
                 self.local
                     .listen_with(ticket, request, fetch, voice, file.as_deref())
@@ -2584,16 +2584,8 @@ impl DictionaryCalls for Client {
 
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {
         self.restored()?;
-        let (language, voice) = self.book_language_and_voice(library, book);
         // An audiobook of this computer shows also while the other Mac cannot be reached.
-        let language = match language {
-            Err(error) if error.kind == ErrorKind::Network => self
-                .offline
-                .detail(library, book)
-                .and_then(|detail| detail.row.languages.into_iter().next()),
-            language => language.ok().flatten(),
-        };
-        let voice = voice.ok();
+        let (language, voice) = self.known_language_and_voice(library, book);
         let listening = self.local.listening();
         Ok(listening.audiobook_state_with(
             &*self.local,
@@ -2665,6 +2657,34 @@ impl Client {
             _ => self.lib(|b| b.book_voice(library, book)),
         };
         (language, voice)
+    }
+
+    fn known_language_and_voice(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> (Option<String>, Option<BookVoice>) {
+        let (language, voice) = self.book_language_and_voice(library, book);
+        let language = self.or_kept(library, book, language, |detail| {
+            detail.row.languages.into_iter().next()
+        });
+        let voice = self.or_kept(library, book, voice, |detail| detail.voice);
+        (language.flatten(), voice)
+    }
+
+    fn or_kept<T>(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        asked: ApiResult<T>,
+        kept: impl FnOnce(BookDetail) -> T,
+    ) -> Option<T> {
+        match asked {
+            Err(error) if error.kind == ErrorKind::Network => {
+                self.offline.detail(library, book).map(kept)
+            }
+            asked => asked.ok(),
+        }
     }
 }
 
