@@ -97,9 +97,8 @@ impl LibraryWindow {
         self.anchor_below(field, menu, 4.)
             .flex()
             .w(px(width))
-            .min_w(px(160.))
             .flex_shrink()
-            .min_w(px(160.))
+            .min_w_0()
             .on_action(cx.listener(|this, _: &crate::input::Up, _, cx| this.move_search(-1, cx)))
             .on_action(cx.listener(|this, _: &crate::input::Down, _, cx| {
                 if this.state.library.search_down_leaves() {

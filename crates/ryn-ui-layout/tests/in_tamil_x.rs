@@ -119,3 +119,37 @@ fn the_search_field_of_a_narrow_window_holds_its_placeholder() {
         names_of(&nodes, Role::Button)
     );
 }
+
+#[test]
+fn the_toolbar_of_a_narrow_window_settles_on_one_form() {
+    in_tamil();
+    let mut faults = Vec::new();
+    for width in (560..=1000).step_by(20) {
+        let mut cx = TestAppContext::single();
+        cx.update(ryn_ui::chrome::simulate);
+        let (_view, vcx) = open(
+            &mut cx,
+            Fake::new(numbered_books(1)),
+            Appearance::default(),
+            width as f32,
+            400.,
+        );
+        let mut forms = Vec::new();
+        for _ in 0..7 {
+            settle(vcx);
+            forms.push((
+                f(bounds(vcx, "library-search").size.width),
+                f(bounds(vcx, "add-books").size.width),
+            ));
+        }
+        let last = &forms[4..];
+        if last.iter().any(|form| *form != last[0]) {
+            faults.push(format!("{width}: the forms {last:?}"));
+        }
+        let close = bounds(vcx, "window-close");
+        if f(close.right()) > width as f32 {
+            faults.push(format!("{width}: {close:?} is outside the window"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
