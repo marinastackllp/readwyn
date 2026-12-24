@@ -279,3 +279,31 @@ fn a_book_whose_chapter_fails_is_an_error_and_keeps_no_old_picture() {
     assert!(error.contains("000"), "{error}");
     assert!(!old.iter().any(|file| file.exists()));
 }
+
+#[test]
+#[ignore = "on request, a browser: runs headless Chrome; cargo test -p ryn-book-styles -- --ignored"]
+fn an_xhtml_chapter_with_the_name_of_an_html_file_is_read_as_xhtml() {
+    let _one = ONE_CHROME.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("a folder");
+    let out = laid_out(
+        dir.path(),
+        "c.html",
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><body>
+<div style="text-align: center"/><p>Plain</p></body></html>"#,
+    );
+    let mut chrome = Chrome::start().expect("Chrome starts");
+    render_book(&mut chrome, &out, &script(&user_css(&fonts()))).expect("the book renders");
+    let record: Page = serde_json::from_str(
+        &fs::read_to_string(out.join("000.browser.json")).expect("the record"),
+    )
+    .expect("a record");
+    let paragraph = record.elements.iter().find(|e| e.tag == "p").expect("p");
+    assert_eq!((paragraph.p, paragraph.align.as_str()), (0, "start"));
+    let mut files: Vec<_> = fs::read_dir(out.join("epub"))
+        .expect("the book")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["META-INF", "book.opf", "c.html"]);
+}

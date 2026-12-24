@@ -442,7 +442,13 @@ pub fn render_book(chrome: &mut Chrome, out: &Path, script: &str) -> Result<(), 
     let mut failed = Vec::new();
     for chapter in &record.chapters {
         let page = source.join(&chapter.path);
-        if let Err(e) = render_page(chrome, &page, script, &files(chapter.index)) {
+        let named_xhtml = page.extension().is_some_and(|e| e == "xhtml");
+        let render = if chapter.xhtml_in_manifest && !named_xhtml {
+            render_as_xhtml
+        } else {
+            render_page
+        };
+        if let Err(e) = render(chrome, &page, script, &files(chapter.index)) {
             eprintln!("{}: {e}", page.display());
             failed.push(readwyn::chapter_name(chapter.index));
         }
@@ -464,6 +470,21 @@ fn render_page(
     column.save(png).map_err(|e| e.to_string())?;
     let record = serde_json::to_string(&record).map_err(|e| e.to_string())?;
     fs::write(json, record).map_err(|e| e.to_string())
+}
+
+/// Chrome chooses the parser of a file by its extension, not by the type in the manifest. The copy
+/// is beside the page, so that its relative links hold.
+fn render_as_xhtml(
+    chrome: &mut Chrome,
+    page: &Path,
+    script: &str,
+    files: &[PathBuf; 2],
+) -> Result<(), String> {
+    let copy = page.with_added_extension("book-styles.xhtml");
+    fs::copy(page, &copy).map_err(|e| e.to_string())?;
+    let rendered = render_page(chrome, &copy, script, files);
+    let _ = fs::remove_file(&copy);
+    rendered
 }
 
 #[cfg(test)]

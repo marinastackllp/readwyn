@@ -58,6 +58,7 @@ fn a_crop_of_a_text_without_letters_is_the_place_of_that_text() {
         chapters: vec![ChapterRecord {
             index: 0,
             path: String::new(),
+            xhtml_in_manifest: false,
             height: 3_000,
             cut: false,
             lines: vec![line(0.0, "Chapter One"), line(2_000.0, "* * *")],

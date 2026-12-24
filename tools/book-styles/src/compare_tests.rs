@@ -32,6 +32,7 @@ fn the_column_finds_a_text_across_its_lines() {
     let chapter = ChapterRecord {
         index: 0,
         path: String::new(),
+        xhtml_in_manifest: true,
         height: 100,
         cut: false,
         lines: vec![

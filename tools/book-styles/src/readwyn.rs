@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use image::{Rgba, RgbaImage};
 use ryn_api::{Inline, LineSpacing, RenderBlock, RenderChapter, TextAlignment, TextBlock};
+use ryn_formats::{Epub, archive_path};
 use ryn_reader::ReaderDoc;
 use ryn_ui::reader::snapshot::{self, PageArt, PageLook, PaintMeasure, Pictures, Side};
 use ryn_view::reader::layout::{self, LayoutConfig, Need, Paginator, Spaced, Spacing};
@@ -52,6 +53,7 @@ pub struct BlockRecord {
 pub struct ChapterRecord {
     pub index: usize,
     pub path: String,
+    pub xhtml_in_manifest: bool,
     pub height: u32,
     pub cut: bool,
     pub lines: Vec<ColumnLine>,
@@ -191,6 +193,7 @@ pub fn render_chapter(
     let mut record = ChapterRecord {
         index: chapter.index as usize,
         path: chapter.path.clone(),
+        xhtml_in_manifest: false,
         height,
         cut: full > MAX_HEIGHT as f32,
         lines: Vec::new(),
@@ -332,6 +335,9 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
     if !source.exists() {
         extract(epub, &source)?;
     }
+    let types = Epub::open(epub)
+        .map_err(|e| format!("{}: {e}", epub.display()))?
+        .media_types(|_| true);
     let images: PathBuf = out.join("images");
     let doc = ReaderDoc::open(epub, &images).map_err(|e| format!("{}: {e}", epub.display()))?;
     let measure = Spaced::new(PaintMeasure::new(FAMILY), Spacing::NONE);
@@ -349,7 +355,10 @@ pub fn render_book(epub: &Path, out: &Path) -> Result<(), String> {
         };
         let mut chapter = chapter;
         svg_pictures_as_png(&mut chapter);
-        let (column, record) = render_chapter(&chapter, &measure, &pictures);
+        let (column, mut record) = render_chapter(&chapter, &measure, &pictures);
+        record.xhtml_in_manifest = types
+            .get(&archive_path(&chapter.path).to_ascii_lowercase())
+            .is_some_and(|types| types.contains("application/xhtml+xml"));
         let png = out.join(format!("{}.readwyn.png", chapter_name(index)));
         column
             .save(&png)
