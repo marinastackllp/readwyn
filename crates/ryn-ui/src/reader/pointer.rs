@@ -118,6 +118,9 @@ impl ReaderView {
             pointer: position,
             offset,
             character,
+            in_line: self
+                .page_point(position)
+                .is_some_and(|(shown, x, y)| layout::in_line(&shown.page, x, y)),
             serial,
             moved: false,
             dismissed,
@@ -274,7 +277,7 @@ impl ReaderView {
                 .then(|| self.note_mark_at(window, position))
                 .flatten(),
             character: press.character,
-            offset: press.offset,
+            offset: press.offset.filter(|_| press.in_line),
             link,
             at: (f32::from(position.x), f32::from(position.y)),
             area_width: f32::from(window.viewport_size().width),
@@ -382,23 +385,29 @@ impl ReaderView {
             self.scroll_by(-dy, cx);
             return;
         }
-        let (dx, dy) = match event.delta {
-            ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
-            ScrollDelta::Lines(l) => (l.x * turn::SWIPE_DISTANCE, l.y * turn::SWIPE_DISTANCE),
-        };
-        let started = matches!(event.touch_phase, TouchPhase::Started);
-        let ended = matches!(event.touch_phase, TouchPhase::Ended)
-            || matches!(event.delta, ScrollDelta::Lines(_));
-        match self.pointer.swipe.add(
-            dx,
-            dy,
-            ryn_api::ReadingDirection::LeftToRight,
-            started,
-            ended,
-        ) {
+        let scroll = scroll_step(event, cx);
+        let direction = ryn_api::ReadingDirection::LeftToRight;
+        match self.pointer.swipe.add(scroll, direction) {
             Some(step) if step > 0 => self.next_page(cx),
             Some(_) => self.previous_page(cx),
             None => {}
         }
+    }
+}
+
+pub(crate) fn scroll_step(event: &ScrollWheelEvent, cx: &App) -> turn::Scroll {
+    turn::Scroll {
+        by: match event.delta {
+            ScrollDelta::Pixels(p) => turn::ScrollBy::Pixels(f32::from(p.x), f32::from(p.y)),
+            // A trackpad of macOS scrolls by pixels, and a quick wheel by parts of a line.
+            ScrollDelta::Lines(l) if cfg!(target_os = "macos") => turn::ScrollBy::Notches(l.x, l.y),
+            ScrollDelta::Lines(l) => turn::ScrollBy::Lines(l.x, l.y),
+        },
+        phase: match event.touch_phase {
+            TouchPhase::Started => turn::ScrollPhase::Started,
+            TouchPhase::Moved => turn::ScrollPhase::Moved,
+            TouchPhase::Ended => turn::ScrollPhase::Ended,
+        },
+        at: cx.background_executor().now(),
     }
 }

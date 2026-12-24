@@ -679,6 +679,8 @@ impl SettingsWindow {
             Change::HighlightDeleted(_) | Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
+            Change::ScriptFonts if self.tab == Tab::Language => self.load_languages(cx),
+            Change::ScriptFonts => {}
             Change::Library3d(settings) => {
                 self.state.apply_library3d(settings.clone());
                 cx.notify();

@@ -36,14 +36,7 @@ impl ReaderView {
 
     pub fn pick_color(&mut self, color: HighlightColor, cx: &mut Context<Self>) {
         match self.model.marks.pick_color(color) {
-            ColorPicked::Store(edit) => self.store_highlight_saying(
-                edit,
-                Some(text!(
-                    "reader-highlight-colour-saved",
-                    colour = color.label()
-                )),
-                cx,
-            ),
+            ColorPicked::Store(edit) => self.store_color(edit, color, cx),
             ColorPicked::Same => {}
             ColorPicked::NoPopover => {
                 if std::mem::take(&mut self.popovers.selection_open) {
@@ -61,6 +54,7 @@ impl ReaderView {
         let number = request.number;
         let chapter = request.highlight.chapter;
         let range = request.range();
+        let before = self.beside();
         cx.notify();
         self.call_result(
             cx,
@@ -69,7 +63,9 @@ impl ReaderView {
                 if view.popovers.word_menu.as_ref().is_some_and(|m| m.storing) {
                     view.popovers.word_menu = None;
                 }
-                let pressing = view.pointer.press.is_some();
+                let pressing = view.pointer.press.is_some()
+                    || view.other_popover_open()
+                    || view.beside() != before;
                 let made = match result {
                     Ok(made) => made,
                     Err(error) => {
@@ -143,10 +139,9 @@ impl ReaderView {
         let Some(note) = self.model.save_note(text) else {
             return;
         };
-        let beside = |view: &Self| (view.panels.panel, view.model.find.is_some());
-        let before = beside(self);
+        let before = self.beside();
         self.store_note(note, said, cx, move |view, note, cx| {
-            if beside(view) == before {
+            if view.beside() == before {
                 view.reopen_note(note, cx);
             }
         });
@@ -193,11 +188,7 @@ impl ReaderView {
     fn reopen_note(&mut self, note: &NoteStore, cx: &mut Context<Self>) {
         let busy = self.pointer.press.is_some()
             || self.model.place.turn.is_some()
-            || self.popovers.word_menu.is_some()
-            || self.popovers.footnote.is_some()
-            || self.popovers.listen_menu.is_some()
-            || self.popovers.voice_picker.is_some()
-            || self.popovers.go_to_page.is_some();
+            || self.other_popover_open();
         if busy || !self.shows_highlight(&note.edit.id) {
             return;
         }
@@ -205,6 +196,18 @@ impl ReaderView {
             self.set_note_text(&text, cx);
             self.note.focus_note = true;
         }
+    }
+
+    fn beside(&self) -> (Option<ReaderPanel>, bool) {
+        (self.panels.panel, self.model.find.is_some())
+    }
+
+    fn other_popover_open(&self) -> bool {
+        self.popovers.word_menu.is_some()
+            || self.popovers.footnote.is_some()
+            || self.popovers.listen_menu.is_some()
+            || self.popovers.voice_picker.is_some()
+            || self.popovers.go_to_page.is_some()
     }
 
     fn shows_highlight(&self, id: &str) -> bool {
@@ -226,24 +229,30 @@ impl ReaderView {
         }
     }
 
-    fn store_highlight_saying(
-        &mut self,
-        edit: NoteEdit,
-        said: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
+    fn store_color(&mut self, edit: NoteEdit, color: HighlightColor, cx: &mut Context<Self>) {
         let Some(target) = self.model.highlight_target() else {
             return;
         };
-        let chapter = self.chapter_of(&edit.id);
-        self.call(
+        let id = edit.id.clone();
+        let chapter = self.chapter_of(&id);
+        self.call_result(
             cx,
             move |backend| highlights::store_highlight(backend, &target, edit),
-            move |view, (), cx| {
-                if let Some(words) = said {
-                    view.model.say(words);
+            move |view, result, cx| {
+                match result {
+                    Ok(()) => {
+                        view.model.say(text!(
+                            "reader-highlight-colour-saved",
+                            colour = color.label()
+                        ));
+                        view.highlights_changed(chapter, cx);
+                    }
+                    Err(error) => {
+                        view.show_failure(error);
+                        view.model.roll_back_color(&id, color);
+                    }
                 }
-                view.highlights_changed(chapter, cx)
+                true
             },
         );
     }
@@ -339,20 +348,19 @@ impl ReaderView {
         cx.notify();
     }
 
-    fn acted_range(&self) -> Option<std::ops::Range<u32>> {
+    fn acted_range(&self) -> Option<(u32, std::ops::Range<u32>)> {
         self.model.acted_range(
             self.popovers
                 .word_menu
                 .as_ref()
                 .map(|menu| menu.target.range()),
             self.pointer.press.is_some(),
-            self.text_chapter(),
         )
     }
 
     pub fn acted_text(&self) -> Option<String> {
-        let range = self.acted_range()?;
-        self.model.acted_text(range, self.text_chapter())
+        let (chapter, range) = self.acted_range()?;
+        self.model.acted_text(range, chapter)
     }
 
     pub fn copy_selection(&mut self, cx: &mut Context<Self>) {
@@ -368,11 +376,11 @@ impl ReaderView {
     }
 
     pub fn find_selection(&mut self, cx: &mut Context<Self>) {
-        let (Some(range), Some(text)) = (self.acted_range(), self.acted_text()) else {
+        let (Some((chapter, range)), Some(text)) = (self.acted_range(), self.acted_text()) else {
             return;
         };
         self.close_popovers(cx);
-        let find = self.model.find_from_selection(range, &text);
+        let find = self.model.find_from_selection(chapter, range, &text);
         self.start_find(&find.query, Some(find.at), true, cx);
         cx.notify();
     }

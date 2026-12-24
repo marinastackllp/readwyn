@@ -153,6 +153,7 @@ impl ReaderView {
                 .child(text!("reader-loading"))
                 .into_any_element();
         }
+        let own = super::continuous::own_strip(&strips, place);
         for (index, strip) in strips.iter().enumerate() {
             let Some(page) = self
                 .model
@@ -177,7 +178,7 @@ impl ReaderView {
                     strip.chapter,
                     page,
                     index,
-                    index == 0,
+                    own == Some(*strip),
                     measure,
                 ),
             );

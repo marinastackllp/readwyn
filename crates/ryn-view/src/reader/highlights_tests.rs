@@ -354,40 +354,41 @@ fn the_menu_comes_before_the_selection_and_the_selection_before_the_popover() {
         .chapters
         .insert(1, chapter(vec![placed("h", 1, 3)]));
     model.marks.popover = Some(popover(None));
-    assert_eq!(model.acted_range(None, false, 1), Some(1..3));
+    assert_eq!(model.acted_range(None, false), Some((1, 1..3)));
 
     model.marks.selection = Some(4..8);
-    assert_eq!(model.acted_range(None, false, 1), Some(4..8));
-    assert_eq!(model.acted_range(Some(5..6), false, 1), Some(5..6));
+    model.place.spread.chapter = 1;
+    assert_eq!(model.acted_range(None, false), Some((1, 4..8)));
+    assert_eq!(model.acted_range(Some(5..6), false), Some((1, 5..6)));
 }
 
 #[test]
 fn a_press_hides_the_selection_from_copy_and_find() {
     let mut model = model();
     model.marks.selection = Some(4..8);
-    assert_eq!(model.acted_range(None, true, 1), None);
+    assert_eq!(model.acted_range(None, true), None);
 
     model
         .pages
         .chapters
         .insert(1, chapter(vec![placed("h", 1, 3)]));
     model.marks.popover = Some(popover(None));
-    assert_eq!(model.acted_range(None, true, 1), Some(1..3));
+    assert_eq!(model.acted_range(None, true), Some((1, 1..3)));
 }
 
 #[test]
 fn no_range_without_the_chapter_or_the_highlight_of_the_popover() {
     let mut model = model();
-    assert_eq!(model.acted_range(None, false, 1), None);
+    assert_eq!(model.acted_range(None, false), None);
 
     model.marks.popover = Some(popover(None));
-    assert_eq!(model.acted_range(None, false, 1), None);
+    assert_eq!(model.acted_range(None, false), None);
 
     model
         .pages
         .chapters
         .insert(1, chapter(vec![placed("other", 1, 3)]));
-    assert_eq!(model.acted_range(None, false, 1), None);
+    assert_eq!(model.acted_range(None, false), None);
 }
 
 #[test]

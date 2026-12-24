@@ -204,6 +204,20 @@ impl ReaderModel {
         true
     }
 
+    pub fn roll_back_color(&mut self, id: &str, failed: HighlightColor) {
+        let stored = self
+            .chapter_of_highlight(id)
+            .and_then(|chapter| self.pages.placed_highlight(chapter, id))
+            .map(|h| h.color);
+        if let Some(stored) = stored
+            && let Some(popover) = &mut self.marks.popover
+            && popover.id == id
+            && popover.color == failed
+        {
+            popover.color = stored;
+        }
+    }
+
     pub fn await_highlight(&mut self, chapter: u32, id: String) {
         if !self.pages.chapters.contains_key(&chapter) {
             self.place.awaited_highlight = Some((chapter, id));
@@ -237,17 +251,15 @@ impl ReaderModel {
         &self,
         menu: Option<Range<u32>>,
         pressing: bool,
-        chapter: u32,
-    ) -> Option<Range<u32>> {
-        if let Some(range) = menu {
-            return Some(range);
-        }
-        if let Some(selection) = self.marks.selection.clone().filter(|_| !pressing) {
-            return Some(selection);
+    ) -> Option<(u32, Range<u32>)> {
+        let selection = || self.marks.selection.clone().filter(|_| !pressing);
+        if let Some(range) = menu.or_else(selection) {
+            return Some((self.place.text_chapter(), range));
         }
         let id = &self.marks.popover.as_ref()?.id;
+        let chapter = self.chapter_of_highlight(id)?;
         let h = self.pages.placed_highlight(chapter, id)?;
-        Some(h.start..h.end)
+        Some((chapter, h.start..h.end))
     }
 
     pub fn acted_text(&self, range: Range<u32>, chapter: u32) -> Option<String> {

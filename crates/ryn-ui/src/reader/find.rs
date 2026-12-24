@@ -529,7 +529,7 @@ impl ReaderView {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let find = self.model.find.as_ref()?;
-        if !find.list_open || find.matches.is_empty() {
+        if !find.shows_list() {
             return None;
         }
         let rows = self.settle_find_list(window);

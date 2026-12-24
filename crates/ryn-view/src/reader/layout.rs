@@ -3189,6 +3189,15 @@ pub fn offset_at(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u
     Some(fragment.start + (index as u32).min(fragment.chars()))
 }
 
+pub fn in_line(page: &Page, x: f32, y: f32) -> bool {
+    page.lines.iter().any(|l| {
+        let (Some(first), Some(last)) = (l.fragments.first(), l.fragments.last()) else {
+            return false;
+        };
+        y >= l.top && y < l.top + l.height && x >= first.x && x < last.x + last.width
+    })
+}
+
 pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option<u32> {
     let gap = |l: &Line| (l.top - y).max(y - l.top - l.height).max(0.0);
     let line = page

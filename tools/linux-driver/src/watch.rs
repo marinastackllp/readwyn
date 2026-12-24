@@ -112,27 +112,78 @@ pub fn check(incus: &Incus, config: &Config) -> Result<i32> {
         .parse()
         .map_err(|e| format!("the size of {LOG}: {e}"))?;
     sync(incus, config)?;
+    let script = look_script(size);
+    let new_run = newest_run(POLL, || {
+        let answer = incus.sh_output_retry(build, None, &script, true)?;
+        Ok(look_of(&answer))
+    })?;
+    if let Some((run, end)) = new_run {
+        println!("{run}");
+        return Ok(i32::from(end.failed));
+    }
+    let log = incus.sh_output(build, None, &format!("tail -c 400000 {LOG}"))?;
+    let Some((run, end)) = last_run(&log) else {
+        return Err("the watcher has no whole run yet".into());
+    };
+    println!("the sync changed no file that the watcher sees; the last run:\n{run}");
+    Ok(i32::from(end.failed))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Look {
+    busy: bool,
+    text: String,
+}
+
+/// `pgrep` comes before the log, so that the log of an idle look holds the end of each run. The
+/// state comes last: a connection that the server cut can end with status 0 and a part of the log.
+fn look_script(size: u64) -> String {
+    format!(
+        "pgrep -x cargo >/dev/null && state=busy || state=idle\n\
+         tail -c +{} {LOG} && echo && echo $state",
+        size + 1
+    )
+}
+
+fn look_of(answer: &str) -> Option<Look> {
+    let (text, state) = answer.strip_suffix('\n')?.rsplit_once('\n')?;
+    let busy = match state {
+        "busy" => true,
+        "idle" => false,
+        _ => return None,
+    };
+    Some(Look {
+        busy,
+        text: text.to_owned(),
+    })
+}
+
+fn ends_with_a_run(text: &str) -> bool {
+    plain(text)
+        .lines()
+        .rfind(|line| !line.trim().is_empty())
+        .is_some_and(|line| run_end(line).is_some())
+}
+
+fn newest_run(
+    poll: Duration,
+    mut look: impl FnMut() -> Result<Option<Look>>,
+) -> Result<Option<(String, RunEnd)>> {
     let started = Instant::now();
-    let new_text = format!("tail -c +{} {LOG}", size + 1);
-    let cargo_runs = "pgrep -x cargo >/dev/null";
+    let mut before = None;
     loop {
-        std::thread::sleep(POLL);
-        let text = incus.sh_output(build, None, &new_text)?;
-        let busy = incus.sh_test(build, None, cargo_runs);
-        if !busy {
-            if let Some((run, end)) = last_run(&text) {
-                println!("{run}");
-                return Ok(i32::from(end.failed));
+        std::thread::sleep(poll);
+        let now = look()?.filter(|look| !look.busy);
+        if let Some(Look { text, .. }) = &now {
+            // Between the end of a run and the start of the next one, no cargo runs either.
+            if now == before && ends_with_a_run(text) {
+                return Ok(last_run(text));
             }
             if text.is_empty() && started.elapsed() >= START_LIMIT {
-                let log = incus.sh_output(build, None, &format!("tail -c 400000 {LOG}"))?;
-                let Some((run, end)) = last_run(&log) else {
-                    return Err("the watcher has no whole run yet".into());
-                };
-                println!("the sync changed no file that the watcher sees; the last run:\n{run}");
-                return Ok(i32::from(end.failed));
+                return Ok(None);
             }
         }
+        before = now;
         if started.elapsed() >= RUN_LIMIT {
             return Err(format!(
                 "the watcher did not end a run in {} s",

@@ -325,6 +325,32 @@ fn a_picture_is_decoded_at_the_size_that_the_page_draws_it() {
 }
 
 #[test]
+fn a_read_through_a_book_of_pictures_keeps_only_the_last_pictures() {
+    let dir = std::env::temp_dir().join(format!("ryn-many-pictures-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let pictures = Pictures::default();
+    let paths: Vec<_> = (0..60).map(|n| dir.join(format!("{n}.png"))).collect();
+    for path in &paths {
+        image::RgbaImage::from_pixel(4, 6, image::Rgba([10, 20, 30, 255]))
+            .save(path)
+            .unwrap();
+        assert!(pictures.get(path, 100, 100).is_some());
+        assert!(pictures.get(path, 100, 100).is_some());
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        pictures.len() <= 24,
+        "{} pictures in memory",
+        pictures.len()
+    );
+    let last = paths.last().unwrap();
+    assert!(
+        pictures.get(last, 100, 100).is_some(),
+        "the last one is kept"
+    );
+}
+
+#[test]
 fn the_paint_measure_measures_with_the_faces_of_the_painter() {
     use ryn_view::reader::layout::Measure;
     let measure = PaintMeasure::new(FAMILY);

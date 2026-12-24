@@ -76,7 +76,7 @@ fn valid_code(code: &str) -> Result<()> {
         Ok(())
     } else {
         Err(format!(
-            "`{code}` is not a code: letters, digits, and dashes"
+            "`{code}` is not a code: 1 to 24 letters, digits, and dashes"
         ))
     }
 }
@@ -313,11 +313,8 @@ fn seat(incus: &Incus, code: &str, out: &Path) -> Result<i32> {
         }
     }
     step("the home of the user", incus.ps(&vm, &home, &scratch()?))?;
-    std::fs::create_dir_all(&seats).map_err(|e| format!("{}: {e}", seats.display()))?;
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let file = seats.join(format!("{code}.json"));
-    let text = seat_json(&vm, incus.remote(), &out).to_string();
-    std::fs::write(&file, format!("{text}\n")).map_err(|e| format!("{}: {e}", file.display()))?;
+    ryn_incus::seat::write_new(&seats, code, &seat_json(&vm, incus.remote(), &out))?;
     println!("{code}: {vm}, record in {}", out.display());
     Ok(0)
 }

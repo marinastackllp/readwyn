@@ -324,3 +324,43 @@ fn customize_says_its_level_and_the_fonts_say_the_note() {
         .and_then(|n| n.description());
     assert_eq!(literata, Some("1 of 8"));
 }
+
+#[test]
+fn the_menu_of_the_page_turns_stays_in_a_small_window() {
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let mut fake = middlemarch();
+    fake.reader = Some((reader_book("Middlemarch", &chapter, 3), chapter));
+    let mut appearance = Appearance::default();
+    appearance.accessibility.larger_text = LargerText::Percent200;
+    let (view, vcx) = open(&mut cx, fake, appearance, 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| v.open_reader(w, cx));
+    update_reader(&view, vcx, |r, _, cx| {
+        r.toggle_panel(ryn_ui::reader::ReaderPanel::Settings, cx);
+        r.open_customize(Some(ryn_ui::reader::text::TextRow::Layout), cx);
+    });
+    let click = |vcx: &mut VisualTestContext, name| {
+        let zoom = vcx.update(|window, _| window.zoom());
+        let at = bounds(vcx, name).center();
+        vcx.simulate_click(gpui::point(at.x * zoom, at.y * zoom), Default::default());
+        settle(vcx);
+    };
+    click(vcx, "reader-turn");
+    let room = vcx.update(|window, _| window.viewport_size());
+    assert_eq!(room, gpui::size(gpui::px(640.), gpui::px(400.)));
+    let menu = bounds(vcx, "reader-turn-menu");
+    assert!(
+        f(menu.top()) >= 8. && menu.bottom() <= room.height - gpui::px(8.),
+        "{menu:?} in {room:?}"
+    );
+    let select = bounds(vcx, "reader-turn");
+    assert_eq!(menu.left(), select.left());
+    assert_eq!(menu.right(), select.right());
+    let none = format!("reader-choice Page turn {}", PageTurn::None as usize);
+    click(vcx, leak(none));
+    assert_eq!(
+        read_reader(&view, vcx, |r| r.model.doc.settings.page_turn),
+        PageTurn::None
+    );
+}

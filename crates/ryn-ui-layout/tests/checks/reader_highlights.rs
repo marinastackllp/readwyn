@@ -456,6 +456,135 @@ fn a_highlight_says_its_colour_in_its_menu_and_after_a_change() {
     );
 }
 
+#[test]
+fn a_click_in_the_margin_beside_a_highlight_turns_the_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with_highlights(&mut cx, middlemarch(), Vec::new());
+    let (between_words, margin) = update_reader(&view, vcx, |r, _, cx| {
+        let page = r.layout(0).expect("a layout").pages[1].clone();
+        let (first, line, last) = (&page.lines[0], &page.lines[1], &page.lines[2]);
+        r.model.pages.add_highlight(
+            0,
+            PlacedHighlight {
+                start: first.fragments[0].start,
+                end: last.fragments.last().expect("a word").end(),
+                ..placed(None)
+            },
+        );
+        cx.notify();
+        let (left, top) = r.text_origin(1280., 1).expect("the right page");
+        let y = top + line.top + line.height / 2.;
+        let gap = line
+            .fragments
+            .windows(2)
+            .map(|pair| (pair[0].x + pair[0].width, pair[1].x))
+            .find(|(end, start)| start - end > 2.)
+            .expect("a space between two words");
+        let width = r.geometry().expect("the geometry").text_width();
+        (
+            gpui::point(gpui::px(left + (gap.0 + gap.1) / 2.), gpui::px(y)),
+            gpui::point(gpui::px(left + width + 20.), gpui::px(y)),
+        )
+    });
+    let shown = |vcx: &mut _| {
+        read_reader(&view, vcx, |r| {
+            (
+                r.model.place.spread.page,
+                r.model.marks.popover.as_ref().map(|p| p.id.clone()),
+            )
+        })
+    };
+    vcx.simulate_click(between_words, Modifiers::none());
+    settle(vcx);
+    assert_eq!(shown(vcx), (0, Some("h".to_owned())));
+    press(vcx, "escape");
+    vcx.simulate_click(margin, Modifiers::none());
+    settle(vcx);
+    assert_eq!(shown(vcx), (2, None));
+}
+
+#[test]
+fn a_failed_change_of_the_colour_can_be_made_again_in_the_same_popover() {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    let (details, fails) = (backend.details.clone(), backend.update_fails.clone());
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    let tea = read_reader(&view, vcx, |r| {
+        r.model.pages.placed_highlight(0, "tea").cloned()
+    })
+    .expect("the highlight");
+    let colour = |vcx: &mut _| {
+        read_reader(&view, vcx, |r| {
+            r.model.marks.popover.as_ref().map(|p| p.color)
+        })
+    };
+    update_reader(&view, vcx, |r, _, cx| r.open_highlight(&tea, cx));
+    *fails.lock().unwrap() = true;
+    update_reader(&view, vcx, |r, _, cx| {
+        r.pick_color(HighlightColor::Pink, cx);
+        r.pick_color(HighlightColor::Green, cx);
+    });
+    assert_eq!(colour(vcx), Some(HighlightColor::Yellow));
+    *fails.lock().unwrap() = false;
+    update_reader(&view, vcx, |r, _, cx| {
+        r.pick_color(HighlightColor::Green, cx)
+    });
+    assert_eq!(colour(vcx), Some(HighlightColor::Green));
+    let stored = details.lock().unwrap()[0].annotations[0].color;
+    assert_eq!(stored, HighlightColor::Green);
+}
+
+#[test]
+fn the_popover_of_a_new_highlight_stays_closed_over_what_opened_before_its_store_answered() {
+    type Open = fn(
+        &mut ryn_ui::reader::ReaderView,
+        &mut gpui::Window,
+        &mut gpui::Context<ryn_ui::reader::ReaderView>,
+    );
+    let ways: [(&str, Open); 4] = [
+        ("the menu of another highlight", |r, _, cx| {
+            r.open_word_menu_at(210, (300., 300.), cx)
+        }),
+        ("a footnote", |r, _, cx| {
+            let link = LinkTarget {
+                chapter: 0,
+                offset: 0,
+                footnote: Some("The note.".into()),
+                web: None,
+            };
+            r.follow_link(&link, cx)
+        }),
+        ("the Text panel", |r, _, cx| {
+            r.toggle_panel(ReaderPanel::Settings, cx)
+        }),
+        ("the find bar", |r, window, cx| r.open_find(window, cx)),
+    ];
+    let mut beside = Vec::new();
+    for (way, open) in ways {
+        let mut cx = TestAppContext::single();
+        let backend = annotated_middlemarch(two_highlights());
+        let made = backend.new_highlights.clone();
+        let (view, vcx) = open_highlighted(&mut cx, backend);
+        update_reader(&view, vcx, |r, window, cx| {
+            r.select(5..19, cx);
+            r.pick_color(HighlightColor::Green, cx);
+            open(r, window, cx);
+        });
+        assert_eq!(made.lock().unwrap().len(), 1, "{way}");
+        read_reader(&view, vcx, |r| {
+            let other = r.popovers.word_menu.is_some()
+                || r.popovers.footnote.is_some()
+                || r.panels.panel.is_some()
+                || r.model.find.is_some();
+            assert!(other, "{way} stays open");
+            if r.model.marks.popover.is_some() {
+                beside.push(way);
+            }
+        });
+    }
+    assert!(beside.is_empty(), "the popover opened beside {beside:?}");
+}
+
 fn placed(note: Option<&str>) -> PlacedHighlight {
     PlacedHighlight {
         id: "h".into(),

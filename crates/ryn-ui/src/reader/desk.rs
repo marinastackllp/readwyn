@@ -122,7 +122,7 @@ pub(super) struct ReaderPaint {
     /// The family, the spacing, and the count of the changes of the fonts of the scripts that it
     /// measured with.
     pub(super) measure: Option<(&'static str, Spacing, u64, Rc<Spaced<GpuiMeasure>>)>,
-    pub(super) column_images: Entity<RecentImages>,
+    pub(super) images: Entity<RecentImages>,
     pub(super) shapes: Rc<RefCell<Shapes>>,
     pub(super) shaped_for: Option<(SpreadRef, Option<ryn_view::reader::model::LayoutKey>, u32)>,
     pub(super) next_asked: Option<u32>,

@@ -639,6 +639,12 @@ The test platform of GPUI 0.2.2 panics at `App::prompt_for_paths`, and a test ca
 
 The changed files: `src/app/test_context.rs` and `src/platform/test/platform.rs`.
 
+## The change: a test draws the next frame
+
+The test window of GPUI 0.2.2 drops the callback of `PlatformWindow::on_request_frame`, so a callback of `Window::on_next_frame` never runs in a test. `VisualTestContext::simulate_next_frame` calls it as a refresh of the display does.
+
+The changed files: `src/app/test_context.rs` and `src/platform/test/window.rs`.
+
 ## The change: no examples
 
 GPUI 0.2.2 has 30 examples in `examples/`. The workspace takes GPUI through `[patch.crates-io]`, and GPUI is not a member of the workspace. Cargo resolves the dev-dependencies of a member only, so the examples that take `env_logger`, `unicode-segmentation`, `collections` with `test-support`, or `lyon` with `extra` did not build, and the example `image` takes `reqwest_client`, which the manifest does not name. `cargo clippy -p gpui --all-targets -- -D warnings` failed on them (2026-12-20). Readwyn runs no example of GPUI.

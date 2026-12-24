@@ -222,16 +222,19 @@ pub fn extract(deb: &[u8], target: &Path) -> Result<()> {
     Ok(())
 }
 
+fn remove(folder: &Path) -> Result<()> {
+    match std::fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("{}: {e}", folder.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub fn set_aside(target: &Path) -> Result<()> {
     let mut old = target.as_os_str().to_owned();
     old.push(".old");
-    let mut old = PathBuf::from(old);
-    if old.is_dir() {
-        old = old.join(target.file_name().ok_or("the target has no name")?);
-        if old.exists() {
-            return Err(format!("{} exists already", old.display()));
-        }
-    }
+    remove(Path::new(&old))?;
     std::fs::rename(target, &old).map_err(|e| format!("{}: {e}", target.display()))
 }
 
@@ -250,12 +253,12 @@ pub fn fetch_with(
     root: &Path,
     packages: &[&str],
     mut get: impl FnMut(&str) -> Result<Vec<u8>>,
+    finish: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<PathBuf> {
     let target = root.join(arch);
-    if target.exists() {
-        set_aside(&target)?;
-    }
-    std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+    let new = root.join(format!("{arch}.new"));
+    remove(&new)?;
+    std::fs::create_dir_all(&new).map_err(|e| format!("{}: {e}", new.display()))?;
     let mut files = HashMap::new();
     for (suite, sha256) in SUITES.into_iter().zip(index_sha256) {
         let url = format!("{SNAPSHOT}/dists/{suite}/main/binary-{deb_arch}/Packages.xz");
@@ -275,8 +278,13 @@ pub fn fetch_with(
         eprintln!("{url}");
         let deb = get(&url)?;
         check_sha256(&url, &deb, &file.sha256)?;
-        extract(&deb, &target).map_err(|e| format!("{url}: {e}"))?;
+        extract(&deb, &new).map_err(|e| format!("{url}: {e}"))?;
     }
+    finish(&new)?;
+    if target.exists() {
+        set_aside(&target)?;
+    }
+    std::fs::rename(&new, &target).map_err(|e| format!("{}: {e}", target.display()))?;
     Ok(target)
 }
 
