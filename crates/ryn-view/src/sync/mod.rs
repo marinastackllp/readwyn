@@ -794,6 +794,11 @@ pub enum RowContent {
         word: String,
         struck: bool,
     },
+    DatedWord {
+        word: String,
+        old: String,
+        new: String,
+    },
     Shelf {
         name: String,
         tail: String,
@@ -960,10 +965,10 @@ pub fn row_content(
             word: word.clone(),
             struck: false,
         },
-        SyncItem::UpdateWord { from, to, .. } => RowContent::Values {
+        SyncItem::UpdateWord { word, from, to } => RowContent::DatedWord {
+            word: word.clone(),
             old: day_month_year(*from),
             new: day_month_year(*to),
-            stars: false,
         },
         SyncItem::TargetOnlyWord { word } if merge => RowContent::Kept(ryn_text::text!(
             "sync-word-stays",
@@ -1451,6 +1456,14 @@ fn content_spoken(content: &RowContent) -> String {
             text.clone()
         }
         RowContent::Word { word, .. } => word.clone(),
+        RowContent::DatedWord { word, old, new } => {
+            let dates = ryn_text::text!(
+                "sync-review-values-spoken",
+                old = old.as_str(),
+                new = new.as_str()
+            );
+            ryn_text::join_list([word, &dates])
+        }
         RowContent::Shelf { name, tail } => ryn_text::text!(
             "sync-review-shelf-spoken",
             name = name.as_str(),
@@ -1541,3 +1554,6 @@ pub(crate) mod time_zone_tests;
 #[cfg(test)]
 #[path = "mod_visible_texts_tests.rs"]
 mod visible_texts_tests;
+#[cfg(test)]
+#[path = "mod_word_dates_tests.rs"]
+mod word_dates_tests;

@@ -695,6 +695,24 @@ pub(crate) fn content_element(t: &Theme, id: u32, content: RowContent, kind_colu
                     .text_decoration_color(c(colors.ink_2))
             })
             .child(word),
+        RowContent::DatedWord { word, old, new } => {
+            let word = RowContent::Word {
+                word,
+                struck: false,
+            };
+            let dates = RowContent::Values {
+                old,
+                new,
+                stars: false,
+            };
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(10.))
+                .child(content_element(t, id, word, kind_column))
+                .child(content_element(t, id, dates, kind_column))
+        }
         RowContent::Shelf { name, tail } => div()
             .flex()
             .flex_wrap()

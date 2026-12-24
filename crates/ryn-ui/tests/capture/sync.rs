@@ -59,6 +59,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
         note: note.map(str::to_owned),
         color,
     };
+    let day = |day: &str| Timestamp::parse_rfc3339(&format!("{day}T10:00:00Z")).expect("a time");
     let rows = match direction {
         SyncDirection::FromDevice => {
             let mut rating = sync_row(
@@ -121,8 +122,10 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
                     5,
                     1,
                     "Middlemarch",
-                    SyncItem::AddWord {
+                    SyncItem::UpdateWord {
                         word: "forlornness".into(),
+                        from: day("2026-10-18"),
+                        to: day("2026-03-02"),
                     },
                     false,
                 ),
