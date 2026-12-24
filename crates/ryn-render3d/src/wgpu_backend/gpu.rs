@@ -260,7 +260,7 @@ pub(crate) struct Gpu {
     post_pipelines: Mutex<HashMap<(PostKind, wgpu::TextureFormat), wgpu::RenderPipeline>>,
     mip_pipelines: Mutex<HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>>,
     compute_pipelines: Mutex<HashMap<(&'static str, &'static str), wgpu::ComputePipeline>>,
-    pub errors: Arc<Mutex<Vec<String>>>,
+    errors: Arc<Mutex<Vec<String>>>,
 }
 
 thread_local! {
@@ -534,6 +534,13 @@ impl Gpu {
             compute_pipelines: Mutex::default(),
             errors,
         })
+    }
+
+    pub fn take_error(&self) -> Result<(), Error> {
+        match std::mem::take(&mut *self.errors.lock()).into_iter().next() {
+            Some(e) => Err(Error(format!("the GPU reported an error: {e}"))),
+            None => Ok(()),
+        }
     }
 
     pub fn check_binding(&self, what: &str, bytes: usize) -> Result<(), Error> {
@@ -830,7 +837,7 @@ impl Gpu {
     }
 
     pub fn submit_wait(&self, commands: wgpu::CommandBuffer) -> Result<(), Error> {
-        let index = self.queue.submit([commands]);
+        let index = self.checked("the submission", || self.queue.submit([commands]))?;
         self.device
             .poll(wgpu::PollType::WaitForSubmissionIndex(index))
             .map(|_| ())

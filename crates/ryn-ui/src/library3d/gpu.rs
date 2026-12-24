@@ -479,7 +479,7 @@ impl Gpu {
             // Not UI text: the error goes to the log (`frame_failed`).
             Err(e) => self.frame_failed(e.to_string()),
         }
-        if encoded_ok {
+        if cfg!(target_os = "macos") && encoded_ok {
             self.frame_errors.drawn();
         }
         self.follow_light();
@@ -578,12 +578,22 @@ impl Gpu {
         if self.linux.encoded {
             command_buffer.commit();
             self.linux.targets[target].read_async();
+            let taken = (self.renderer.as_mut()).map_or(Ok(()), Renderer::check_submission);
+            self.frame_submitted(taken);
             let snapshot = self.linux.snapshot.take();
             self.linux.reads.push_back((target, snapshot));
             self.linux.next = (target + 1) % TARGETS;
         }
         self.linux.device = Some(device);
         self.linux.queue = Some(queue);
+    }
+
+    fn frame_submitted(&mut self, taken: Result<(), ryn_render3d::Error>) {
+        match taken {
+            Ok(()) => self.frame_errors.drawn(),
+            // Not UI text: the error goes to the log (`frame_failed`).
+            Err(e) => self.frame_failed(e.to_string()),
+        }
     }
 
     pub fn collect(&mut self, window: &mut gpui::Window) {

@@ -540,6 +540,7 @@ impl Renderer {
         frame: &Frame,
     ) -> Result<FrameStats, Error> {
         self.check_frame(frame)?;
+        self.check_submission()?;
         let gpu = self.device.0.clone();
         let encoded = gpu.checked("the frame", || -> Result<_, Error> {
             let mut encoder = gpu
@@ -558,6 +559,12 @@ impl Renderer {
             .inspect_err(|_| self.recover_from_refused_frame())?;
         command_buffer.push(commands);
         Ok(stats)
+    }
+
+    /// wgpu tells of a refused submission only after it, and not to its caller.
+    pub fn check_submission(&mut self) -> Result<(), Error> {
+        let taken = self.device.0.take_error();
+        taken.inspect_err(|_| self.recover_from_refused_frame())
     }
 
     fn encode_into(
@@ -924,9 +931,7 @@ impl Renderer {
         // The read of the metering of this frame runs in this poll.
         let _ = gpu.device.poll(wgpu::PollType::Wait);
         result?;
-        if let Some(e) = gpu.errors.lock().pop() {
-            return Err(Error(format!("the GPU reported an error: {e}")));
-        }
+        self.check_submission()?;
         read_pixel_buffer(&buffer)
     }
 

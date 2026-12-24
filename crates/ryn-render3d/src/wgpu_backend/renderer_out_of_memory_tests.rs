@@ -32,7 +32,7 @@ fn a_scene_that_the_gpu_cannot_hold_gives_no_renderer() {
     assert!(Renderer::new(&device, &scene(LARGEST + 1), Settings::default()).is_err());
 }
 
-fn renderer(device: &Device) -> Renderer {
+pub(super) fn renderer(device: &Device) -> Renderer {
     let mut renderer = Renderer::new(device, &scene(1), Settings::default()).unwrap();
     renderer.set_light_bake(LightBake {
         enabled: false,
@@ -41,7 +41,7 @@ fn renderer(device: &Device) -> Renderer {
     renderer
 }
 
-fn draw(renderer: &mut Renderer, device: &Device) -> Result<(), Error> {
+pub(super) fn draw(renderer: &mut Renderer, device: &Device) -> Result<(), Error> {
     draw_with(renderer, device, &[])
 }
 
@@ -51,14 +51,22 @@ fn draw_with(
     moved_books: &[MovedBook],
 ) -> Result<(), Error> {
     let target = new_pixel_buffer_on(&device.0, 64, 64)?;
-    let commands = CommandBufferRef::new(device.0.clone());
+    encode(renderer, &target, moved_books)?.commit();
+    Ok(())
+}
+
+pub(super) fn encode(
+    renderer: &mut Renderer,
+    target: &PixelBuffer,
+    moved_books: &[MovedBook],
+) -> Result<CommandBufferRef, Error> {
+    let commands = CommandBufferRef::new(renderer.device.0.clone());
     let frame = Frame {
         camera: Camera::default(),
         moved_books,
     };
-    renderer.encode_frame(&commands, &target, &frame)?;
-    commands.commit();
-    Ok(())
+    renderer.encode_frame(&commands, target, &frame)?;
+    Ok(commands)
 }
 
 fn replace_white_with_a_failed_texture(renderer: &mut Renderer, device: &Device) -> Texture {
@@ -71,7 +79,7 @@ fn a_frame_that_the_gpu_refuses_is_an_error() {
     let device = device();
     let mut renderer = renderer(&device);
     draw(&mut renderer, &device).unwrap();
-    assert_eq!(*device.0.errors.lock(), [""; 0]);
+    renderer.check_submission().unwrap();
     let white = replace_white_with_a_failed_texture(&mut renderer, &device);
     assert!(draw(&mut renderer, &device).is_err());
     renderer.white = white;
@@ -111,6 +119,20 @@ fn a_frame_whose_pipeline_fails_keeps_its_mip_levels_and_its_shadows_for_the_nex
         failure.0
     );
     assert!(renderer.textures_need_mips && renderer.lighting_pending);
+}
+
+#[test]
+fn a_frame_that_the_gpu_refuses_at_the_submission_is_an_error_of_the_next_frame() {
+    let device = device();
+    let mut renderer = renderer(&device);
+    let target = new_pixel_buffer_on(&device.0, 64, 64).unwrap();
+    let commands = encode(&mut renderer, &target, &[]).unwrap();
+    target.0.texture.destroy();
+    commands.commit();
+    assert!(draw(&mut renderer, &device).is_err());
+    assert!(renderer.textures_need_mips && renderer.lighting_pending);
+    draw(&mut renderer, &device).unwrap();
+    assert!(!renderer.textures_need_mips && !renderer.lighting_pending);
 }
 
 #[test]
