@@ -30,16 +30,30 @@ impl LibraryWindow {
     }
 
     pub fn add_files(&mut self, library: LibraryId, files: Vec<PathBuf>, cx: &mut Context<Self>) {
-        self.add_files_then(library, files, false, 0, cx);
+        self.add_with(library, false, cx, move |backend, library| {
+            ryn_view::import::actions::add_chosen_files(backend, library, &files)
+        });
     }
 
-    pub(crate) fn add_files_then(
+    pub(crate) fn add_dropped_files(
         &mut self,
         library: LibraryId,
         files: Vec<PathBuf>,
-        dropped: bool,
         skipped: usize,
         cx: &mut Context<Self>,
+    ) {
+        self.add_with(library, true, cx, move |backend, library| {
+            let report = ryn_view::import::actions::add_files_then(backend, library, &files)?;
+            Ok((report, skipped))
+        });
+    }
+
+    fn add_with(
+        &mut self,
+        library: LibraryId,
+        dropped: bool,
+        cx: &mut Context<Self>,
+        add: impl FnOnce(&dyn Backend, &LibraryId) -> ApiResult<(AddReport, usize)> + Send + 'static,
     ) {
         let asked = library.clone();
         let target = library.clone();
@@ -47,8 +61,8 @@ impl LibraryWindow {
             &target,
             ryn_text::text!("import-adding-books"),
             cx,
-            move |backend| ryn_view::import::actions::add_files_then(backend, &library, &files),
-            move |view, report, cx| {
+            move |backend| add(backend, &library),
+            move |view, (report, skipped), cx| {
                 let applied = view
                     .state
                     .apply_add_report(&report, &asked, skipped, dropped);
@@ -65,13 +79,13 @@ impl LibraryWindow {
         );
     }
 
-    pub(crate) fn add_call(
+    pub(crate) fn add_call<T: Send + 'static>(
         &mut self,
         library: &LibraryId,
         busy: &str,
         cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<AddReport> + Send + 'static,
-        done: impl FnOnce(&mut Self, AddReport, &mut Context<Self>) + 'static,
+        work: impl FnOnce(&dyn Backend) -> ApiResult<T> + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
         let polls = self.state.add_poll().is_some();
         self.state.begin_add(library);

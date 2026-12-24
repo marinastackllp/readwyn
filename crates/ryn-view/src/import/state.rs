@@ -656,7 +656,7 @@ impl ViewState {
                 self.show_added(report.added.clone(), message);
                 true
             }
-            (_, false) if !report.review.is_empty() => false,
+            (_, false) if !report.review.is_empty() && skipped == 0 => false,
             (message, false) => {
                 self.notices.info(message);
                 false

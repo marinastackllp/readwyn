@@ -624,8 +624,8 @@ impl ViewState {
         let elsewhere = !self.shows_library(library);
         let name = self.name_of_library(library).filter(|_| elsewhere);
         let message = add_review_message(report, name.as_deref());
-        let failed = !report.failed.is_empty();
-        let clear_search = !elsewhere && !failed && !report.added.is_empty();
+        let failed = report.added.is_empty() && !report.failed.is_empty();
+        let clear_search = !elsewhere && !report.added.is_empty();
         if failed {
             self.notices.error(message);
         } else if clear_search {

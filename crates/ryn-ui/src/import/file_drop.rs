@@ -121,7 +121,7 @@ impl LibraryWindow {
         self.nav(cx, |s| s.go(screen));
         self.desk.pulse = None;
         window.focus(&self.focus.main);
-        self.add_files_then(add.library, add.files, true, add.skipped, cx);
+        self.add_dropped_files(add.library, add.files, add.skipped, cx);
     }
 
     pub(crate) fn show_dropped(&mut self, report: AddReport, cx: &mut Context<Self>) {

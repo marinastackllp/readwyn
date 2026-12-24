@@ -32,7 +32,7 @@ pub fn add_message(report: &AddReport, library: Option<&str>, skipped: usize) ->
     sentences.extend(not_added_sentences(report));
     (
         ryn_text::join_sentences(sentences),
-        !report.failed.is_empty(),
+        added == 0 && !report.failed.is_empty(),
     )
 }
 

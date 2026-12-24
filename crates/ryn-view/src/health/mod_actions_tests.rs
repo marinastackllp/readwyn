@@ -345,14 +345,15 @@ fn the_review_says_what_came_in_beside_the_files_that_did_not() {
         &home,
     );
     assert!(
-        !applied.clear_search,
-        "the search stays as after \"Add books\""
+        applied.clear_search,
+        "the search goes as after \"Add books\""
     );
+    assert_eq!(state.just_added(), Some(&[BookId(1)][..]));
     assert_eq!(
         state.notices.message.as_deref(),
         Some("Added 1 book. b.epub failed: the file is damaged. 1 more failed.")
     );
-    assert!(state.notices.is_error);
+    assert!(!state.notices.is_error);
 
     state.apply_add_review(
         &AddReport {

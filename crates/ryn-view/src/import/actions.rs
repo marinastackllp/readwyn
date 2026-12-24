@@ -95,6 +95,20 @@ pub fn add_files_then(
     backend.add_books(library, files)
 }
 
+pub fn add_chosen_files(
+    backend: &dyn Backend,
+    library: &LibraryId,
+    files: &[PathBuf],
+) -> ApiResult<(AddReport, usize)> {
+    let (files, skipped) = super::drop::addable_and_skipped(&check_files(backend, files));
+    let report = if files.is_empty() {
+        AddReport::default()
+    } else {
+        add_files_then(backend, library, &files)?
+    };
+    Ok((report, skipped))
+}
+
 pub fn list_device_books(
     backend: &dyn Backend,
     request: &DeviceListRequest,

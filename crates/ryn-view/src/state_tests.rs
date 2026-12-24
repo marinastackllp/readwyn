@@ -1828,7 +1828,7 @@ fn adding_books_tells_the_counts_and_the_first_failure() {
         add_message(&report, None, 0),
         (
             "Added 1 book. Notes.epub failed: the file is not a valid EPUB.".to_owned(),
-            true
+            false
         )
     );
 }
