@@ -59,6 +59,7 @@ fn settings(
     *backend.reader_apps.lock().unwrap() = Some(apps);
     let shared = Fake {
         reader_apps: backend.reader_apps.clone(),
+        reader_app_fails: backend.reader_app_fails.clone(),
         ..Fake::new(vec![])
     };
     cx.update(|cx| {
@@ -214,5 +215,39 @@ fn other_names_save_with_return_and_show_as_the_server_keeps_them() {
     assert_eq!(
         view.read_with(vcx, |v, _| v.opds.state.names_shown.clone()),
         Some(vec!["mac.home".to_owned(), "nas.lan".to_owned()])
+    );
+}
+
+#[test]
+fn a_reader_app_that_is_not_added_shows_why_in_the_sheet() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, fake) = settings(&mut cx, apps(vec![]));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let why = "The disk of the reader apps is full.";
+    *fake.reader_app_fails.lock().unwrap() = Some(why.into());
+    let add = bounds(vcx, "add-reader-app");
+    vcx.simulate_click(add.center(), Modifiers::none());
+    settle(vcx);
+    vcx.simulate_input("Boox Note Air");
+    vcx.simulate_keystrokes("enter");
+    settle(vcx);
+    let sheet = bounds(vcx, "reader-app-sheet");
+    let error = vcx
+        .debug_bounds("reader-app-error")
+        .expect("the sheet shows the error");
+    assert!(
+        error.top() >= sheet.top() && error.bottom() <= sheet.bottom(),
+        "{error:?} in {sheet:?}"
+    );
+    assert!(shows_words(vcx, why));
+
+    *fake.reader_app_fails.lock().unwrap() = None;
+    vcx.simulate_keystrokes("enter");
+    settle(vcx);
+    assert!(!shows_words(vcx, why), "the next try takes the error away");
+    let sheet = view.read_with(vcx, |v, _| v.opds.state.sheet.clone());
+    assert!(
+        matches!(&sheet, Some(ReaderAppSheet::Added(added)) if added.app.name == "Boox Note Air"),
+        "{sheet:?}"
     );
 }

@@ -10,6 +10,7 @@ pub enum ReaderAppSheet {
 pub struct ReaderAppsState {
     pub apps: Option<ReaderApps>,
     pub sheet: Option<ReaderAppSheet>,
+    pub add_error: Option<String>,
     /// The port that the field shows, so that a reload does not overwrite a typed port.
     pub port_shown: Option<u16>,
     pub names_shown: Option<Vec<String>>,
@@ -116,11 +117,21 @@ impl ReaderAppsState {
         self.add_request(typed).is_some()
     }
 
+    pub fn apply_add_error(&mut self, message: String) -> Option<String> {
+        if !matches!(self.sheet, Some(ReaderAppSheet::Add { .. })) {
+            return Some(message);
+        }
+        self.add_error = Some(message);
+        None
+    }
+
     pub fn apply_added(&mut self, added: NewReaderApp) {
+        self.add_error = None;
         self.sheet = Some(ReaderAppSheet::Added(added));
     }
 
     pub fn close_sheet(&mut self) {
+        self.add_error = None;
         self.sheet = None;
     }
 }

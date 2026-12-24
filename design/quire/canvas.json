@@ -1274,6 +1274,16 @@
    "expand": "fill",
    "is_interactive": true
   },
+  "OpdsAddFailed.dc.html": {
+   "x": 4080,
+   "y": 5122,
+   "w": 1280,
+   "h": 800,
+   "title": "Add a reader app · not added",
+   "page": "settings",
+   "expand": "fill",
+   "is_interactive": true
+  },
   "OpdsRemove.dc.html": {
    "x": 2720,
    "y": 5122,
@@ -4665,6 +4675,7 @@
   "SettingsReaderAppsServerOff.dc.html",
   "OpdsAdd.dc.html",
   "OpdsAdded.dc.html",
+  "OpdsAddFailed.dc.html",
   "OpdsRemove.dc.html",
   "LibrarySelect.dc.html",
   "LibrarySelectList.dc.html",

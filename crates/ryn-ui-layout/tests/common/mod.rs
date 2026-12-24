@@ -238,6 +238,7 @@ pub struct Fake {
     pub server: Option<ryn_api::ServerStatus>,
     pub accessibility: BookAccessibility,
     pub reader_apps: Arc<Mutex<Option<ryn_api::ReaderApps>>>,
+    pub reader_app_fails: Arc<Mutex<Option<String>>>,
     pub comic: Option<ComicBook>,
     pub positions: Arc<Mutex<Vec<ReadingPosition>>>,
     pub kept_page_starts: Shared<BookId>,
@@ -396,6 +397,7 @@ impl Fake {
             server: None,
             accessibility: BookAccessibility::default(),
             reader_apps: Arc::new(Mutex::new(None)),
+            reader_app_fails: Arc::default(),
             comic: None,
             page_failures: Arc::default(),
             page_calls: Arc::default(),
@@ -659,6 +661,9 @@ impl ryn_api::PartialBackend for Fake {
         name: &str,
         currently_reading: bool,
     ) -> ApiResult<ryn_api::NewReaderApp> {
+        if let Some(why) = self.reader_app_fails.lock().unwrap().clone() {
+            return Err(ApiError::other(why));
+        }
         let mut apps = self.reader_apps.lock().unwrap();
         let apps = apps.get_or_insert_with(Default::default);
         let app = ryn_api::ReaderApp {
