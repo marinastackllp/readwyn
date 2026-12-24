@@ -96,6 +96,27 @@ pub fn prepare_private_folder(folder: &Path) -> Result<(), String> {
     win::prepare_private_folder(folder)
 }
 
+/// S-1-5-32-544. Windows gives it as the owner of the files of an elevated program. The token of the
+/// same user without elevation still lists it, for denials only.
+#[cfg(any(windows, test))]
+const ADMINISTRATORS: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 32, 2, 0, 0];
+
+#[cfg(any(windows, test))]
+struct TokenSids {
+    user: Option<Vec<u8>>,
+    default_owner: Option<Vec<u8>>,
+    groups: Vec<Vec<u8>>,
+}
+
+#[cfg(any(windows, test))]
+impl TokenSids {
+    fn owns(&self, owner: &[u8]) -> bool {
+        self.user.as_deref() == Some(owner)
+            || self.default_owner.as_deref() == Some(owner)
+            || (owner == ADMINISTRATORS && self.groups.iter().any(|group| group == owner))
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use std::net::TcpStream;
@@ -224,7 +245,8 @@ mod win {
     use windows::Win32::Security::{
         ACL, DACL_SECURITY_INFORMATION, GetLengthSid, GetSecurityDescriptorDacl,
         GetTokenInformation, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-        PSECURITY_DESCRIPTOR, PSID, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER, TokenOwner, TokenUser,
+        PSECURITY_DESCRIPTOR, PSID, SID_AND_ATTRIBUTES, TOKEN_GROUPS, TOKEN_OWNER, TOKEN_QUERY,
+        TOKEN_USER, TokenGroups, TokenOwner, TokenUser,
     };
     use windows::Win32::System::Threading::{
         GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -232,8 +254,8 @@ mod win {
     use windows::core::{PCWSTR, PWSTR};
 
     use super::{
-        KEEPALIVE_IDLE, KEEPALIVE_INTERVAL, KEEPALIVE_PROBES, SocketHandle, UNACKED_DROP,
-        UnixStream,
+        KEEPALIVE_IDLE, KEEPALIVE_INTERVAL, KEEPALIVE_PROBES, SocketHandle, TokenSids,
+        UNACKED_DROP, UnixStream,
     };
 
     const SIO_AF_UNIX_GETPEERPID: u32 = 0x5800_0100;
@@ -286,6 +308,20 @@ mod win {
         // lives until the end of this function.
         let owner = unsafe { &*(info.as_ptr().cast::<TOKEN_OWNER>()) };
         sid_bytes(owner.Owner)
+    }
+
+    fn token_groups(token: HANDLE) -> Option<Vec<Vec<u8>>> {
+        let info = token_info(token, TokenGroups)?;
+        let list = info.as_ptr().cast::<TOKEN_GROUPS>();
+        // SAFETY: the buffer holds a TOKEN_GROUPS with an array of `GroupCount` entries at `Groups`.
+        // Their SIDs point into the buffer, which lives until the end of this function.
+        let groups = unsafe {
+            std::slice::from_raw_parts(
+                std::ptr::addr_of!((*list).Groups).cast::<SID_AND_ATTRIBUTES>(),
+                (*list).GroupCount as usize,
+            )
+        };
+        groups.iter().map(|group| sid_bytes(group.Sid)).collect()
     }
 
     fn with_own_token<T>(f: impl FnOnce(HANDLE) -> Option<T>) -> Option<T> {
@@ -393,16 +429,17 @@ mod win {
         got.is_ok() && info.ReparseTag == IO_REPARSE_TAG_AF_UNIX
     }
 
-    /// The default owner counts too: an administrator can own its files as the group of the
-    /// administrators.
     pub(super) fn owned_by_this_user(path: &Path) -> bool {
         let Some(owner) = owner_of(path) else {
             return false;
         };
         with_own_token(|token| {
-            let user = token_user(token);
-            let default = token_owner(token);
-            Some(Some(&owner) == user.as_ref() || Some(&owner) == default.as_ref())
+            let sids = TokenSids {
+                user: token_user(token),
+                default_owner: token_owner(token),
+                groups: token_groups(token).unwrap_or_default(),
+            };
+            Some(sids.owns(&owner))
         })
         .unwrap_or(false)
     }
