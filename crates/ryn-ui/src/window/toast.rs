@@ -455,11 +455,6 @@ impl LibraryWindow {
         self.leave_toast(back.as_ref(), window, cx);
         let back = window.focused(cx);
         self.eject_device_from(Some(EjectFrom::Toast(back)), window, cx);
-        // The end of the eject must not take the focus from a control that the reader went to
-        // meanwhile.
-        if !self.state.sync.eject_alert {
-            self.desk.eject_from = None;
-        }
     }
 
     fn close_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {

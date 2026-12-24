@@ -72,4 +72,4 @@ Goodreads takes one request a second, so a large library takes some time. "Cance
 
 ## If you do not see "Readwyn ⇄ Goodreads"
 
-If the account is not connected, the row has "Connect Goodreads" or "Add key…" instead. On a library that another computer shares with you, that computer can give you a level that does not sync.
+If the account is not connected, the row has "Connect Goodreads" or "Add key…" instead. On a library that another computer shares with you, "Reading services" shows only with the level Admin.

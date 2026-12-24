@@ -56,7 +56,7 @@ fn review(merge: bool) -> SyncState {
     sync
 }
 
-fn click_keep_finished(sync: &SyncState) -> DeviceOptions {
+fn click_keep_finished(sync: &mut SyncState) -> DeviceOptions {
     let request = sync
         .keep_finished_preview_request(Some(library()))
         .expect("the review reads the device again");
@@ -71,7 +71,7 @@ fn dialog(sync: &mut SyncState) -> &mut SyncDialog {
 fn merge_that_the_user_changes_during_the_read_stays() {
     for before in [false, true] {
         let mut sync = review(before);
-        let asked = click_keep_finished(&sync);
+        let asked = click_keep_finished(&mut sync);
         dialog(&mut sync).toggle_merge();
         sync.apply_preview(
             reply(2, SyncDirection::FromDevice, asked),
@@ -103,7 +103,7 @@ fn merge_stays_also_if_the_other_tab_shows_when_the_reply_comes() {
     );
     assert!(sync.show_kept_direction(SyncDirection::FromDevice));
 
-    let asked = click_keep_finished(&sync);
+    let asked = click_keep_finished(&mut sync);
     dialog(&mut sync).toggle_merge();
     assert!(sync.show_kept_direction(SyncDirection::ToDevice));
     sync.apply_preview(

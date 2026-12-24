@@ -179,6 +179,37 @@ fn a_sync_first_that_fails_sends_nothing_and_says_so() {
 }
 
 #[test]
+fn a_very_long_title_with_larger_text_keeps_each_button_in_the_window() {
+    let mut cx = TestAppContext::single();
+    let books = on_the_kobo(Some(nothing_of_middlemarch()));
+    let title = "Middlemarch, a Study of Provincial Life ".repeat(8);
+    books.details.lock().unwrap()[0].row.title = title.trim().into();
+    let mut appearance = Appearance::default();
+    appearance.accessibility.larger_text = LargerText::Percent200;
+    let (view, vcx) = open(&mut cx, books, appearance, 1280., 800.);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, w, cx| v.ask_send_again(false, w, cx));
+    assert!(alert_open(&view, vcx), "the alert opens");
+    let window = vcx.update(|window, _| window.viewport_size());
+    for part in [
+        "send-again-alert",
+        "alert-send-again-sync-first",
+        "alert-send-again-now",
+        "alert-cancel",
+    ] {
+        let at = bounds(vcx, part);
+        assert!(
+            at.top() >= gpui::px(0.) && at.bottom() <= window.height,
+            "{part} at {at:?} in {window:?}"
+        );
+    }
+    let words = bounds(vcx, "alert-words");
+    let buttons = bounds(vcx, "alert-send-again-sync-first");
+    assert!(f(words.size.height) >= 60., "room to read: {words:?}");
+    assert!(words.bottom() <= buttons.top(), "{words:?} {buttons:?}");
+}
+
+#[test]
 fn a_book_that_is_not_on_the_device_goes_at_once() {
     let mut cx = TestAppContext::single();
     let mut books = on_the_kobo(None);

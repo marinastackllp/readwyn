@@ -12,13 +12,16 @@ use ryn_view::listen::actions as listen;
 use ryn_view::listen::model::{PickerGroup, PickerRow, RowAction};
 use ryn_view::listen::picker::{PickerBook, VoicePicker};
 use ryn_view::listen::sample::Sample;
+use ryn_view::reader::source::Notice;
 
 use crate::assets::{Icon, icon};
 use crate::background;
 use crate::job_notice;
+use crate::reader::source::toast_box;
 use crate::sheet;
 use crate::theme::Theme;
 use crate::ui::{self, Kind, Size, TextStyled, c, list, list_row, row_text};
+use crate::window::toast::TOAST_OVER_SHEET_TOP;
 use ryn_text::text;
 use ryn_view::listen::model;
 
@@ -43,6 +46,7 @@ pub struct VoicePickerSheet {
     focus: gpui::FocusHandle,
     focused: bool,
     top: f32,
+    failure: Option<Notice>,
 }
 
 impl EventEmitter<PickerEvent> for VoicePickerSheet {}
@@ -62,8 +66,13 @@ impl VoicePickerSheet {
             focus: cx.focus_handle().tab_stop(true),
             focused: false,
             top: TOP,
+            failure: None,
         };
-        sheet.speak_call(cx, listen::load_speak, false);
+        sheet.speak_call(
+            cx,
+            |backend, shown| listen::load_speak(backend, Some(shown)),
+            false,
+        );
         sheet
     }
 
@@ -109,18 +118,38 @@ impl VoicePickerSheet {
     fn speak_call(
         &mut self,
         cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<SpeakSettings> + Send + 'static,
+        work: impl FnOnce(&dyn Backend, &str) -> ApiResult<SpeakSettings> + Send + 'static,
         changed: bool,
     ) {
+        self.failure = None;
+        let language = self.picker.language.clone();
+        let work = move |backend: &dyn Backend| work(backend, &language);
         background::run(&self.backend, cx, work, move |sheet, result, cx| {
-            if let Ok(speak) = result {
-                sheet.apply_speak(speak, cx);
+            match result {
+                Ok(speak) => sheet.apply_speak(speak, cx),
+                Err(error) => sheet.failure = Some(Notice::failure(error.message)),
             }
             if changed {
                 cx.emit(PickerEvent::Changed);
             }
             cx.notify();
         })
+        .detach();
+    }
+
+    fn poll_speak(&mut self, cx: &mut Context<Self>) {
+        let language = self.picker.language.clone();
+        background::run(
+            &self.backend,
+            cx,
+            move |backend| listen::load_speak(backend, Some(&language)),
+            |sheet, result, cx| {
+                if let Ok(speak) = result {
+                    sheet.apply_speak(speak, cx);
+                    cx.notify();
+                }
+            },
+        )
         .detach();
     }
 
@@ -133,7 +162,7 @@ impl VoicePickerSheet {
                     loop {
                         cx.background_executor().timer(POLL).await;
                         let alive = this.update(cx, |sheet, cx| {
-                            sheet.speak_call(cx, listen::load_speak, false);
+                            sheet.poll_speak(cx);
                         });
                         if alive.is_err() {
                             break;
@@ -150,14 +179,18 @@ impl VoicePickerSheet {
     }
 
     fn sample(&mut self, voice: String, cx: &mut Context<Self>) {
+        self.failure = None;
         match self.picker.sample.toggle(&voice) {
             Sample::Stop => self.stop_sample(cx),
             Sample::Play(played) => background::run(
                 &self.backend,
                 cx,
                 move |backend| listen::play_sample(backend, &voice),
-                move |sheet, _, cx| {
+                move |sheet, result, cx| {
                     sheet.picker.sample.ended(&played);
+                    if let Err(error) = result {
+                        sheet.failure = Some(Notice::failure(error.message));
+                    }
                     cx.notify();
                 },
             )
@@ -211,7 +244,9 @@ impl VoicePickerSheet {
                             let pack = pack.clone();
                             sheet.speak_call(
                                 cx,
-                                move |backend| listen::download_pack(backend, &pack),
+                                move |backend, shown| {
+                                    listen::download_pack(backend, &pack, Some(shown))
+                                },
                                 false,
                             );
                         })),
@@ -229,7 +264,9 @@ impl VoicePickerSheet {
                             let pack = pack.clone();
                             sheet.speak_call(
                                 cx,
-                                move |backend| listen::stop_pack(backend, &pack),
+                                move |backend, shown| {
+                                    listen::stop_pack(backend, &pack, Some(shown))
+                                },
                                 false,
                             );
                         })),
@@ -268,7 +305,9 @@ impl VoicePickerSheet {
                         if let Some(pack) = sheet.picker.confirm_removal() {
                             sheet.speak_call(
                                 cx,
-                                move |backend| listen::remove_pack(backend, &pack),
+                                move |backend, shown| {
+                                    listen::remove_pack(backend, &pack, Some(shown))
+                                },
                                 true,
                             );
                         }
@@ -386,10 +425,9 @@ impl VoicePickerSheet {
 
     fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
         self.picker.point_at(&voice);
-        let language = self.picker.language.clone();
         self.speak_call(
             cx,
-            move |backend| listen::choose_voice(backend, &language, Some(&voice)),
+            move |backend, language| listen::choose_voice(backend, language, Some(&voice)),
             true,
         );
         cx.notify();
@@ -642,6 +680,23 @@ impl Render for VoicePickerSheet {
             .pb(px(BOTTOM))
             .on_click(cx.listener(|sheet, _: &ClickEvent, _, cx| sheet.close(cx)))
             .child(panel)
+            .children(self.failure.as_ref().map(|failure| {
+                let dismiss = cx.listener(|sheet, _: &(), window: &mut Window, cx| {
+                    sheet.failure = None;
+                    window.focus(&sheet.focus);
+                    cx.notify();
+                });
+                div()
+                    .absolute()
+                    .top(px(TOAST_OVER_SHEET_TOP))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(toast_box(t, failure, None, move |window, cx| {
+                        dismiss(&(), window, cx)
+                    }))
+            }))
     }
 }
 

@@ -264,7 +264,7 @@ impl SettingsWindow {
                     let pack = pack.clone();
                     this.change(
                         cx,
-                        move |backend| listen::download_pack(backend, &pack),
+                        move |backend| listen::download_pack(backend, &pack, None),
                         |view, speak, _| view.state.apply_speak(speak),
                     );
                 })),
@@ -276,7 +276,7 @@ impl SettingsWindow {
                         let pack = pack.clone();
                         this.change(
                             cx,
-                            move |backend| listen::stop_pack(backend, &pack),
+                            move |backend| listen::stop_pack(backend, &pack, None),
                             |view, speak, _| view.state.apply_speak(speak),
                         );
                     }))
@@ -306,7 +306,7 @@ impl SettingsWindow {
         self.load(
             ("speak", Self::load_speak),
             cx,
-            listen::load_speak,
+            |backend| listen::load_speak(backend, None),
             |view, speak, _| view.state.apply_speak(speak),
         );
     }

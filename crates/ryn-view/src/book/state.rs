@@ -363,11 +363,18 @@ impl BookState {
     }
 
     pub fn ask_audiobook_voice(&mut self, book: BookId) -> bool {
-        let Some(ryn_api::AudiobookState::None {
-            voice: Some(voice),
-            voices,
-            ..
-        }) = self.audiobook_of(book)
+        let Some(
+            ryn_api::AudiobookState::None {
+                voice: Some(voice),
+                voices,
+                ..
+            }
+            | ryn_api::AudiobookState::Failed {
+                voice: Some(voice),
+                voices,
+                ..
+            },
+        ) = self.audiobook_of(book)
         else {
             return false;
         };
@@ -393,9 +400,10 @@ impl BookState {
     pub fn take_audiobook_voice(&mut self, book: BookId) -> Option<Option<String>> {
         let picked = self.audiobook_voice.take()?;
         let current = match self.audiobook_of(book) {
-            Some(ryn_api::AudiobookState::None { voice, .. }) => {
-                voice.as_ref().map(|v| v.id.as_str())
-            }
+            Some(
+                ryn_api::AudiobookState::None { voice, .. }
+                | ryn_api::AudiobookState::Failed { voice, .. },
+            ) => voice.as_ref().map(|v| v.id.as_str()),
             _ => None,
         };
         Some((current != Some(picked.as_str())).then_some(picked))

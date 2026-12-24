@@ -302,6 +302,23 @@ pub fn toast(
     undo: Option<ToastUndo>,
     on_dismiss: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
 ) -> AnyElement {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(px(76.))
+        .flex()
+        .justify_center()
+        .child(toast_box(t, notice, undo, on_dismiss))
+        .into_any_element()
+}
+
+pub(crate) fn toast_box(
+    t: &Theme,
+    notice: &Notice,
+    undo: Option<ToastUndo>,
+    on_dismiss: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
+) -> Stateful<Div> {
     let on_dismiss = std::rc::Rc::new(on_dismiss);
     let dismiss = on_dismiss.clone();
     // A screen reader speaks the toast once, by its name. Its parts are not live, or "Dismiss"
@@ -319,61 +336,51 @@ pub fn toast(
     };
     let closes = held.is_none();
     div()
-        .absolute()
-        .left_0()
-        .right_0()
-        .bottom(px(76.))
+        .id("reader-toast")
+        .debug_selector(|| "reader-toast".into())
+        .key_context(super::BAR_CONTEXT)
+        .a11y(spoken)
+        .no_tab()
+        .occlude()
         .flex()
-        .justify_center()
+        .items_center()
+        .gap(px(12.))
+        .max_w(px(640.))
+        .pl(px(14.))
+        .pr(px(8.))
+        .py(px(8.))
+        .rounded(px(12.))
+        .bg(c(t.colors.panel))
+        .shadow(crate::theme::shadows(t.shadow.pop))
+        .text_size(px(13.5))
+        .line_height(px(20.))
+        .text_color(c(if notice.error {
+            t.colors.negative
+        } else {
+            t.colors.ink
+        }))
+        .child(div().a11y_hidden().min_w_0().child(notice.text.clone()))
+        .children(undo.map(|undo| div().flex_none().a11y(quiet()).child(undo)))
         .child(
-            div()
-                .id("reader-toast")
-                .debug_selector(|| "reader-toast".into())
-                .key_context(super::BAR_CONTEXT)
-                .a11y(spoken)
-                .no_tab()
-                .occlude()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .max_w(px(640.))
-                .pl(px(14.))
-                .pr(px(8.))
-                .py(px(8.))
-                .rounded(px(12.))
-                .bg(c(t.colors.panel))
-                .shadow(crate::theme::shadows(t.shadow.pop))
-                .text_size(px(13.5))
-                .line_height(px(20.))
-                .text_color(c(if notice.error {
-                    t.colors.negative
-                } else {
-                    t.colors.ink
-                }))
-                .child(div().a11y_hidden().min_w_0().child(notice.text.clone()))
-                .children(undo.map(|undo| div().flex_none().a11y(quiet()).child(undo)))
-                .child(
-                    div().flex_none().a11y(quiet()).child(
-                        ui::button("reader-toast-dismiss", Kind::Ghost)
-                            .size(Size::Small)
-                            .label(text!("reader-notice-dismiss"))
-                            .build(t)
-                            .debug_selector(|| "reader-toast-dismiss".into())
-                            .flex_none()
-                            .on_click(move |_, window, cx| {
-                                cx.stop_propagation();
-                                dismiss(window, cx)
-                            }),
-                    ),
-                )
-                .when_some(held, |d, (focus, on_hover)| {
-                    d.track_focus(&focus).no_tab().on_hover(on_hover)
-                })
-                .when(closes, |d| {
-                    d.on_click(move |_, window, cx| on_dismiss(window, cx))
-                }),
+            div().flex_none().a11y(quiet()).child(
+                ui::button("reader-toast-dismiss", Kind::Ghost)
+                    .size(Size::Small)
+                    .label(text!("reader-notice-dismiss"))
+                    .build(t)
+                    .debug_selector(|| "reader-toast-dismiss".into())
+                    .flex_none()
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        dismiss(window, cx)
+                    }),
+            ),
         )
-        .into_any_element()
+        .when_some(held, |d, (focus, on_hover)| {
+            d.track_focus(&focus).no_tab().on_hover(on_hover)
+        })
+        .when(closes, |d| {
+            d.on_click(move |_, window, cx| on_dismiss(window, cx))
+        })
 }
 
 impl super::ReaderView {

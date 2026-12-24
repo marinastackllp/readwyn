@@ -140,6 +140,8 @@ fn eject_of_the_toast_gives_the_focus_back_as_it_starts() {
         alerts.iter().any(|a| a.contains(STILL_WRITING)),
         "the toast says that the eject did not end: {alerts:?}"
     );
+    update(&view, vcx, |v, window, cx| v.eject_device(window, cx));
+    assert_eq!(*ejects.lock().unwrap(), 2, "a failed eject starts again");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use crate::common;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::*;
 use gpui::accesskit::{Role, Toggled};
@@ -723,12 +723,20 @@ fn open_picker(
     Entity<ryn_ui::listen::picker::VoicePickerSheet>,
     &mut VisualTestContext,
 ) {
+    let speak = std::sync::Mutex::new(english_voices());
+    open_picker_on(cx, std::sync::Arc::new(ChoosableVoices { speak }))
+}
+
+fn open_picker_on(
+    cx: &mut TestAppContext,
+    backend: std::sync::Arc<dyn Backend>,
+) -> (
+    Entity<ryn_ui::listen::picker::VoicePickerSheet>,
+    &mut VisualTestContext,
+) {
     cx.update(|cx| {
         ryn_ui::install(cx);
         ryn_ui::theme::apply(Appearance::default(), cx);
-    });
-    let backend: std::sync::Arc<dyn Backend> = std::sync::Arc::new(ChoosableVoices {
-        speak: std::sync::Mutex::new(english_voices()),
     });
     let (sheet, vcx) = cx.add_window_view(move |_, cx| {
         let theme = ryn_ui::theme::active(cx);
@@ -1114,4 +1122,232 @@ fn the_alert_of_the_audiobook_of_a_book_that_is_gone_does_not_open_for_the_next_
     apply_audiobook(&view, vcx, ready());
     assert!(first_action(vcx).is_some(), "the page of the next book");
     assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
+}
+
+fn failed(voices: &[VoiceOption], kept: Option<u32>) -> AudiobookState {
+    AudiobookState::Failed {
+        message: "The disk is full.".into(),
+        voice: voices.first().cloned(),
+        voices: voices.to_vec(),
+        automatic: false,
+        kept,
+    }
+}
+
+fn press_create_audiobook(vcx: &mut VisualTestContext) -> String {
+    let nodes = tree(vcx);
+    let (item, node) =
+        find_with_id(&nodes, Role::MenuItem, "Create audiobook").expect("the item of the menu");
+    let said = name(&nodes, node);
+    a11y_press(vcx, item);
+    settle(vcx);
+    said
+}
+
+#[test]
+fn create_audiobook_after_a_run_that_failed_names_the_voice_and_starts_again() {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let mut cx = TestAppContext::single();
+    let books = two_books();
+    let created = books.audiobooks_created.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    apply_audiobook(&view, vcx, failed(&[heart], None));
+    assert_eq!(
+        press_create_audiobook(vcx),
+        "Create audiobook, voice: Heart, American, Natural"
+    );
+    assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}
+
+#[test]
+fn create_audiobook_after_a_run_that_failed_asks_for_the_voice_and_says_what_goes() {
+    let heart = natural_voice("natural-heart", "Heart", "American");
+    let emma = natural_voice("natural-emma", "Emma", "British");
+    let mut cx = TestAppContext::single();
+    let books = two_books();
+    let created = books.audiobooks_created.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    apply_audiobook(&view, vcx, failed(&[heart, emma], Some(12)));
+    assert_eq!(
+        press_create_audiobook(vcx),
+        "Create audiobook…, voice: Heart, American, Natural"
+    );
+    let sheet = find_node(vcx, Role::Dialog, "Create audiobook").expect("the sheet of the voices");
+    let said = sheet.description().unwrap_or_default().to_owned();
+    assert!(said.contains("the 12% made in Heart goes"), "{said}");
+    click_on(vcx, "audiobook-voice-create");
+    assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}
+
+fn another_mac_to_read() -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        level: Some(Level::Reading),
+        ..Connection::this_mac("Study")
+    }
+}
+
+#[test]
+fn create_audiobook_of_a_book_that_the_user_can_only_read_starts_in_the_voice_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let mut books = two_books();
+    books.connection = another_mac_to_read();
+    let created = books.audiobooks_created.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    assert_eq!(
+        press_create_audiobook(vcx),
+        "Create audiobook, voice: Heart, American, Natural"
+    );
+    assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
+    assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}
+
+#[test]
+fn a_voice_for_a_book_that_the_user_can_only_read_holds_while_the_user_listens() {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch();
+    fake.connection = another_mac_to_read();
+    let voices = vec![
+        natural_voice("natural-heart", "Heart", "American"),
+        natural_voice("natural-emma", "Emma", "British"),
+    ];
+    let english = SpeakLanguage {
+        language: "en".into(),
+        voice: voices.first().cloned(),
+        chosen: false,
+        voices: voices.clone(),
+        offer: None,
+    };
+    fake.speak_languages = [("en".to_owned(), english)].into();
+    *fake.listening.lock().unwrap() = Some(ListenState {
+        status: ListenStatus::Playing,
+        end: 10,
+        narration: true,
+        narrated: true,
+        ..ListenState::default()
+    });
+    let (edits, controls) = (fake.edits.clone(), fake.listen_controls.clone());
+    let chapter = chapter(PROSE, 2, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 0);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    for (choice, control) in [
+        (
+            "Emma, British, Natural",
+            ListenControl::Voice("natural-emma".into()),
+        ),
+        ("Narration", ListenControl::Narration),
+    ] {
+        click_on(vcx, "listen-voice");
+        rest(vcx);
+        let nodes = tree(vcx);
+        let menu = labeled(&nodes, Role::Menu, "Voice").expect("the menu of the voices");
+        assert_eq!(menu.description(), None);
+        let (item, _) = find_with_id(&nodes, Role::MenuItemRadio, choice).expect(choice);
+        a11y_press(vcx, item);
+        rest(vcx);
+        assert_eq!(controls.lock().unwrap().last(), Some(&control));
+    }
+    assert!(edits.lock().unwrap().is_empty());
+    let notice = read_reader(&view, vcx, |r| {
+        r.model.doc.notices.shown().map(|n| n.text.clone())
+    });
+    assert_eq!(notice, None);
+}
+
+#[test]
+fn the_reader_knows_that_the_user_can_only_read_before_the_other_computer_answers() {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch();
+    fake.connection = another_mac_to_read();
+    *fake.listening.lock().unwrap() = Some(ListenState {
+        status: ListenStatus::Playing,
+        end: 10,
+        ..ListenState::default()
+    });
+    let on_book_voice = fake.on_book_voice.clone();
+    let chapter = chapter(PROSE, 2, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 0);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+
+    let shown = Arc::new(Mutex::new(false));
+    let seen = shown.clone();
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().unwrap());
+    let _watch = vcx.update(|_, cx| {
+        cx.observe(&reader, move |reader, cx| {
+            *seen.lock().unwrap() = reader.read(cx).model.listen.read_only;
+        })
+    });
+    let before_the_answer = Arc::new(Mutex::new(None));
+    let (others, noted) = (vcx.executor(), before_the_answer.clone());
+    *on_book_voice.lock().unwrap() = Some(Box::new(move || {
+        others.run_until_parked();
+        *noted.lock().unwrap() = Some(*shown.lock().unwrap());
+    }));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    assert_eq!(*before_the_answer.lock().unwrap(), Some(true));
+}
+
+struct RefusingVoices;
+
+const REFUSED: &str = "The disk is full.";
+
+impl PartialBackend for RefusingVoices {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(Vec::new())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        Ok(english_voices())
+    }
+    fn set_language_voice(&self, _: &str, _: Option<&str>) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+    fn download_voice_pack(&self, _: &str) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+    fn remove_voice_pack(&self, _: &str) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+    fn play_voice_sample(&self, _: &str) -> ApiResult<()> {
+        Err(ApiError::other(REFUSED))
+    }
+}
+
+#[test]
+fn a_step_of_the_voice_picker_that_fails_says_why_over_the_sheet() {
+    let steps: [&[(Role, &str)]; 4] = [
+        &[
+            (Role::Button, "Remove the Natural voices"),
+            (Role::Button, "Remove"),
+        ],
+        &[(Role::RadioButton, "Emma, British")],
+        &[(Role::Button, "Download Joe")],
+        &[(Role::Button, "Play a sample of Heart")],
+    ];
+    for step in steps {
+        let mut cx = TestAppContext::single();
+        let (_sheet, vcx) = open_picker_on(&mut cx, std::sync::Arc::new(RefusingVoices));
+        assert_eq!(names_of_role(vcx, Role::Alert), [""; 0]);
+        for (role, start) in step {
+            let nodes = tree(vcx);
+            let (id, _) = find_with_id(&nodes, *role, start).expect(start);
+            a11y_press(vcx, id);
+            settle(vcx);
+        }
+        assert_eq!(names_of_role(vcx, Role::Alert), [REFUSED], "{step:?}");
+        assert!(find_node(vcx, Role::Dialog, "English voices").is_some());
+        assert!(tab_to_role_named(vcx, Role::Button, "Dismiss"));
+        press(vcx, "space");
+        assert_eq!(names_of_role(vcx, Role::Alert), [""; 0], "{step:?}");
+        let focus = focused(vcx).map(|(role, _)| role);
+        assert_eq!(focus, Some(Role::RadioButton), "{step:?}");
+    }
 }

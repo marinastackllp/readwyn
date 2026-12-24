@@ -107,7 +107,7 @@ fn review_changes_reviews_the_first_direction_with_changes() {
         device: "/Volumes/KOBOeReader".into(),
         direction: SyncDirection::FromDevice,
         changes: 7,
-        unticked: 0,
+        unticked: 1,
         at: at("2026-10-17T09:12:00Z"),
         forward: Vec::new(),
     };

@@ -189,6 +189,7 @@ pub struct SyncState {
     pub recent: Vec<SyncRecord>,
     pub known: Vec<KnownDevice>,
     pub eject_alert: bool,
+    pub(crate) ejecting: Option<PathBuf>,
     pub(crate) disconnect_alert: Option<(String, String)>,
     pub show_device_extras: bool,
     pub renaming: Option<String>,
@@ -208,6 +209,20 @@ impl SyncState {
             .as_ref()
             .filter(|(m, _)| m == mount)
             .map(|(_, counts)| *counts)
+    }
+
+    /// Until the next load, the counts are from before the apply, and its card would show them as
+    /// new changes.
+    fn count_applied(&mut self, device: &Path, direction: SyncDirection, unticked: usize) {
+        let Some((_, counts)) = self.counts.as_mut().filter(|(mount, _)| mount == device) else {
+            return;
+        };
+        let count = match direction {
+            SyncDirection::FromDevice => &mut counts.from_device,
+            SyncDirection::ToDevice => &mut counts.to_device,
+        };
+        count.changes = u32::try_from(unticked).unwrap_or(u32::MAX);
+        count.books = count.books.min(count.changes);
     }
 
     /// `last` stays: it names its library, and shows again when its library does.
@@ -407,13 +422,20 @@ impl SyncState {
         true
     }
 
-    fn end_turn_of(&mut self, failed: &SyncPreviewRequest) {
-        if self.reviews_asked.is_latest(failed.seq)
-            && let Some(dialog) = self.dialog.as_mut()
-            && dialog.reads_tab()
-            && dialog.turning == Some(failed.direction)
-        {
+    fn end_read_of(&mut self, failed: &SyncPreviewRequest) {
+        if !self.reviews_asked.is_latest(failed.seq) {
+            return;
+        }
+        let Some(dialog) = self.dialog.as_mut() else {
+            return;
+        };
+        if dialog.reads_tab() && dialog.turning == Some(failed.direction) {
             dialog.turning = None;
+        }
+        if dialog.preview.direction == failed.direction {
+            dialog.reads_again = false;
+        } else if let Some(kept) = dialog.kept.as_mut() {
+            kept.reads_again = false;
         }
     }
 
@@ -428,13 +450,17 @@ impl SyncState {
     }
 
     pub fn keep_finished_preview_request(
-        &self,
+        &mut self,
         library: Option<LibraryId>,
     ) -> Option<SyncPreviewRequest> {
-        let dialog = self.dialog.as_ref()?;
+        let dialog = self.dialog.as_ref().filter(|d| !d.reads_again)?;
         let device = dialog.device.clone()?;
         let review = (!dialog.keep_finished, dialog.merge);
-        self.preview_of(library, device, dialog.preview.direction, Some(review))
+        let request = self.preview_of(library, device, dialog.preview.direction, Some(review))?;
+        if let Some(dialog) = self.dialog.as_mut() {
+            dialog.reads_again = true;
+        }
+        Some(request)
     }
 
     /// If the books of the same device left the screen until the next load, a screen reader would
@@ -731,8 +757,8 @@ impl SyncState {
         &mut self,
         library: Option<LibraryId>,
     ) -> Option<(ApplySyncRequest, AppliedSummary)> {
-        let turns = |d: &SyncDialog| d.tab_direction() != d.preview.direction;
-        if self.dialog.as_ref().is_some_and(turns) {
+        let waits = |d: &SyncDialog| d.reads_again || d.tab_direction() != d.preview.direction;
+        if self.dialog.as_ref().is_some_and(waits) {
             return None;
         }
         let (Some(library), Some(dialog)) = (library, self.close_review()) else {
@@ -899,6 +925,26 @@ impl SyncState {
         })
     }
 
+    pub fn ejects(&self) -> bool {
+        self.ejecting.is_some()
+            && self.ejecting.as_ref() == self.ejectable().map(|d| &d.mount_point)
+    }
+
+    pub fn begin_eject(&mut self) -> Option<EjectRequest> {
+        if self.ejects() {
+            return None;
+        }
+        let request = self.eject_request()?;
+        self.ejecting = Some(request.mount.clone());
+        Some(request)
+    }
+
+    pub fn end_eject(&mut self, mount: &Path) {
+        if self.ejecting.as_deref() == Some(mount) {
+            self.ejecting = None;
+        }
+    }
+
     pub fn options_note(&self) -> Option<&'static str> {
         if self.device()?.key.is_some() {
             return None;
@@ -990,7 +1036,7 @@ impl ViewState {
         match reply {
             Ok(reply) => self.apply_sync_preview(asked, reply),
             Err(error) => {
-                self.sync.end_turn_of(asked);
+                self.sync.end_read_of(asked);
                 self.notices.error(error.message);
             }
         }
@@ -1025,6 +1071,8 @@ impl ViewState {
         if let Some(device) = summary.device
             && summary.device_seq == self.sync.device_seq
         {
+            self.sync
+                .count_applied(&device, summary.direction, summary.unticked);
             self.sync.last = Some(AppliedSync {
                 library: library.clone(),
                 device,
@@ -1260,6 +1308,8 @@ pub struct SyncDialog {
     /// direction, so "Apply" of a kept review applies.
     pub kept: Option<Box<SyncDialog>>,
     pub turning: Option<SyncDirection>,
+    /// The backend drops this preview when the read ends, so "Apply" of it would fail.
+    pub reads_again: bool,
 }
 
 fn equal_rows(preview: &SyncPreview) -> HashMap<(BookId, &SyncItem), Vec<u32>> {
@@ -1289,7 +1339,12 @@ impl SyncDialog {
             came_from: None,
             kept: None,
             turning: None,
+            reads_again: false,
         }
+    }
+
+    pub fn waits_for_read(&self) -> bool {
+        self.reads_again || self.reads_tab()
     }
 
     pub fn tab_direction(&self) -> SyncDirection {
@@ -1560,6 +1615,9 @@ pub fn apply_label(count: usize) -> String {
 }
 
 #[cfg(test)]
+#[path = "state_apply_during_read_tests.rs"]
+mod apply_during_read_tests;
+#[cfg(test)]
 #[path = "state_card_hints_tests.rs"]
 mod card_hints_tests;
 #[cfg(test)]
@@ -1577,6 +1635,9 @@ mod kept_direction_tests;
 #[cfg(test)]
 #[path = "state_late_preview_tests.rs"]
 mod late_preview_tests;
+#[cfg(test)]
+#[path = "state_new_changes_after_apply_tests.rs"]
+mod new_changes_after_apply_tests;
 #[cfg(test)]
 #[path = "state_options_before_load_tests.rs"]
 mod options_before_load_tests;

@@ -847,6 +847,16 @@ impl VisualTestContext {
         self.test_window(self.window).simulate_next_frame();
     }
 
+    /// How often the app asked the platform to minimize the window.
+    pub fn minimize_count(&self) -> usize {
+        self.test_window(self.window).0.lock().minimize_count
+    }
+
+    /// How often the app asked the platform to zoom the window.
+    pub fn zoom_count(&self) -> usize {
+        self.test_window(self.window).0.lock().zoom_count
+    }
+
     /// debug_bounds returns the bounds of the element with the given selector.
     pub fn debug_bounds(&mut self, selector: &'static str) -> Option<Bounds<Pixels>> {
         self.update(|window, _| window.rendered_frame.debug_bounds.get(selector).copied())

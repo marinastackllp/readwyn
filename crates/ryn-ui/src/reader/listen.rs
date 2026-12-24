@@ -87,7 +87,19 @@ impl ReaderView {
                 cx.notify();
             },
         );
+        self.refresh_read_only(cx);
         self.refresh_book_voices(cx);
+    }
+
+    fn refresh_read_only(&mut self, cx: &mut Context<Self>) {
+        self.call(
+            cx,
+            |backend| Ok(listen::read_only(backend)),
+            |view, read_only, cx| {
+                view.model.listen.read_only = read_only;
+                cx.notify();
+            },
+        );
     }
 
     /// An error gives no voices: the reader shows no error for a note.
@@ -152,6 +164,7 @@ impl ReaderView {
         self.model.listen.start_word = word.then_some((chapter, offset));
         self.model.listen.restart_follow();
         self.model.place.kept_heard = false;
+        self.refresh_read_only(cx);
         let request = reader_listen::request(
             &self.model.doc.book,
             &self.model.doc.source,
@@ -451,7 +464,7 @@ impl ReaderView {
             .source
             .library()
             .cloned()
-            .filter(|_| !self.model.doc.private)
+            .filter(|_| self.voice_sets_book())
             .map(|library| (library, self.model.doc.book.book));
         self.call(
             cx,
@@ -494,7 +507,7 @@ impl ReaderView {
             .source
             .library()
             .cloned()
-            .filter(|_| !self.model.doc.private)
+            .filter(|_| self.voice_sets_book())
             .map(|library| (library, self.model.doc.book.book));
         self.call(
             cx,
@@ -868,7 +881,9 @@ impl ReaderView {
     }
 
     fn voice_sets_book(&self) -> bool {
-        self.model.doc.source.library().is_some() && !self.model.doc.private
+        self.model.doc.source.library().is_some()
+            && !self.model.doc.private
+            && !self.model.listen.read_only
     }
 
     fn render_bar(
@@ -1119,7 +1134,7 @@ impl ReaderView {
                     model::spoken_voice_choice(voice, automatic),
                 )
                 .toggled(chosen);
-                if automatic {
+                if automatic && self.voice_sets_book() {
                     a11y = a11y.description(text!(
                         "reader-listen-voice-automatic-tip",
                         voice = voice.name.as_str()

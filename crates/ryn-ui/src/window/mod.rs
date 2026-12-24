@@ -970,11 +970,6 @@ impl LibraryWindow {
                 this.open_import(None, cx)
             }))
         })
-        .on_action(
-            cx.listener(|this, _: &crate::menus::CloseWindow, window, cx| {
-                this.close_front(window, cx)
-            }),
-        )
     }
 }
 
@@ -1037,6 +1032,10 @@ impl LibraryWindow {
     }
 
     fn close_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let in_book = self.reader.is_some() || self.comic.is_some();
+        if in_book && (self.state.quit_alert().is_some() || self.state.health.review.is_some()) {
+            return;
+        }
         if let Some(reader) = self.reader.clone() {
             reader.update(cx, |reader, cx| reader.close(cx));
         } else if let Some(comic) = self.comic.clone() {

@@ -1,5 +1,6 @@
 use gpui::{ObjectFit, StyledImage, img, svg};
 use ryn_api::{DeviceInfo, ServiceInfo, Timestamp};
+use ryn_view::settings::state::Tab;
 use ryn_view::sync::{self as view, DirectionCard};
 use ryn_view::sync::{DeviceOption, EjectRequest};
 
@@ -84,22 +85,21 @@ impl LibraryWindow {
                 body = body
                     .child(self.device_box(t, device, window, cx))
                     .child(self.access_panel(t, device, cx))
-                    .child(self.device_options(t, device, cx));
+                    .children(self.device_options(t, device, cx));
             }
             Some(device) => {
-                // Neither option acts on an Android Tolino: it takes no reading values, and its
-                // notes.txt only grows.
-                let options = (device.kind != ryn_api::DeviceKind::AndroidTolino)
-                    .then(|| self.device_options(t, device, cx));
                 body = body
                     .child(self.device_box(t, device, window, cx))
                     .child(self.direction_section(t, device, held, cx))
                     .children(self.unavailable_section(t, device))
                     .children(self.device_only(t, device, window, cx))
-                    .children(options);
+                    .children(self.device_options(t, device, cx));
             }
         }
-        if self.state.library.current.is_some() && !self.state.sync.services.is_empty() {
+        if self.state.library.current.is_some()
+            && self.state.is_admin()
+            && !self.state.sync.services.is_empty()
+        {
             body = body.child(self.reading_services(t, cx));
         }
         if device.is_some() && !self.state.sync.recent.is_empty() {
@@ -435,9 +435,11 @@ impl LibraryWindow {
                                 .build(t),
                             device.name.clone(),
                         )
-                        .on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.open_settings(cx)),
-                        ),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_settings_at(Some(Tab::Ereaders), cx)
+                            },
+                        )),
                     ),
             );
         }
@@ -952,7 +954,17 @@ impl LibraryWindow {
         )
     }
 
-    fn device_options(&self, t: &Theme, device: &DeviceInfo, cx: &mut Context<Self>) -> Div {
+    fn device_options(
+        &self,
+        t: &Theme,
+        device: &DeviceInfo,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        // Neither option acts on an Android Tolino: it takes no reading values, and its notes.txt
+        // only grows.
+        if device.kind == ryn_api::DeviceKind::AndroidTolino {
+            return None;
+        }
         let rows = view::device_option_rows(device, self.state.sync.shown_options());
         let maker = view::maker_of(device);
         let mut list = card(t);
@@ -986,8 +998,10 @@ impl LibraryWindow {
             );
         }
         let title = ryn_text::text!("sync-screen-options-for-this-device");
-        section(t, title, self.state.sync.options_note())
-            .child(list.a11y(gpui::A11y::labeled(gpui::Role::Group, title)))
+        Some(
+            section(t, title, self.state.sync.options_note())
+                .child(list.a11y(gpui::A11y::labeled(gpui::Role::Group, title))),
+        )
     }
 
     fn reading_services(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
@@ -1216,8 +1230,14 @@ impl LibraryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.desk.eject_from = from;
-        if self.state.sync.start_eject() {
+        if self.state.sync.ejects() {
+            return;
+        }
+        let waits = self.state.sync.start_eject();
+        // The end of the eject must not take the focus from a control that the user went to
+        // meanwhile.
+        self.desk.eject_from = from.filter(|f| waits || !matches!(f, EjectFrom::Toast(_)));
+        if waits {
             window.focus(&self.focus.sync_focus);
             cx.notify();
         } else {
@@ -1226,15 +1246,24 @@ impl LibraryWindow {
     }
 
     fn eject_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(EjectRequest { mount, name }) = self.state.sync.eject_request() else {
+        let Some(EjectRequest { mount, name }) = self.state.sync.begin_eject() else {
             return;
         };
         self.call_in(
             Some(ryn_text::text!("sync-screen-ejecting-the-device")),
             window,
             cx,
-            move |backend| ryn_view::sync::actions::eject_now(backend, &mount),
-            move |view, devices, window, cx| view.ejected(&name, devices, window, cx),
+            move |backend| {
+                let devices = ryn_view::sync::actions::eject_now(backend, &mount);
+                Ok((mount, devices))
+            },
+            move |view, (mount, devices), window, cx| {
+                view.state.sync.end_eject(&mount);
+                match devices {
+                    Ok(devices) => view.ejected(&name, devices, window, cx),
+                    Err(error) => view.state.notices.error(error.message),
+                }
+            },
         );
     }
 

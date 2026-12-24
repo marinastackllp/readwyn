@@ -8,7 +8,7 @@ use ryn_ui::LibraryWindow;
 
 use crate::quit_while_importing::{alert_open, importing, open_with_jobs};
 
-type Opened<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
+pub type Opened<'a> = (Entity<LibraryWindow>, &'a mut VisualTestContext);
 
 fn open_importing(cx: &mut TestAppContext, fake: Fake) -> Opened<'_> {
     let (view, vcx, jobs) = open_with_jobs(cx, fake);
@@ -21,7 +21,7 @@ fn open_first_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     update(view, vcx, |v, window, cx| v.open_reader(window, cx));
 }
 
-fn in_a_book(cx: &mut TestAppContext) -> Opened<'_> {
+pub fn in_a_book(cx: &mut TestAppContext) -> Opened<'_> {
     let chapter = chapter(PROSE, 4, vec![]);
     let mut fake = victorian_shelf();
     fake.reader = Some((reader_book("Middlemarch", &chapter, 3), chapter));
@@ -31,7 +31,7 @@ fn in_a_book(cx: &mut TestAppContext) -> Opened<'_> {
     (view, vcx)
 }
 
-fn in_a_comic(cx: &mut TestAppContext) -> Opened<'_> {
+pub fn in_a_comic(cx: &mut TestAppContext) -> Opened<'_> {
     let mut book = row(1, "The Lantern Keeper", &["Mira Okafor"]);
     book.formats = vec![Format::Cbz];
     let mut fake = Fake::new(vec![detail(book)]);
@@ -57,14 +57,14 @@ fn in_a_comic(cx: &mut TestAppContext) -> Opened<'_> {
     (view, vcx)
 }
 
-fn in_the_3d_library(cx: &mut TestAppContext) -> Opened<'_> {
+pub fn in_the_3d_library(cx: &mut TestAppContext) -> Opened<'_> {
     let (view, vcx) = open_importing(cx, fake_3d());
     update(&view, vcx, |v, window, cx| v.enter_library_3d(window, cx));
     assert!(view.read_with(vcx, |v, _| v.library3d.is_some()), "3D");
     (view, vcx)
 }
 
-fn in_the_story(cx: &mut TestAppContext) -> Opened<'_> {
+pub fn in_the_story(cx: &mut TestAppContext) -> Opened<'_> {
     let mut fake = victorian_shelf();
     fake.review = Some(herbert_review());
     let (view, vcx) = open_importing(cx, fake);

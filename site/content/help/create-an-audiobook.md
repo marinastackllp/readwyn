@@ -11,7 +11,7 @@ An audiobook is the whole book read ahead in one voice. Then "Listen" in the rea
 
 1. Download a voice for the language of the book: see [Download a voice for listening](@/help/download-a-voice-for-listening.md).
 2. Right-click the book in the library (on a Mac, also Control-click). Or [open the page of the book](@/help/open-the-page-of-a-book.md), and click the "…" button next to "Edit details".
-3. Click "Create audiobook". If more than one voice of the language is downloaded, the item is "Create audiobook…", and a sheet asks which voice reads.
+3. Click "Create audiobook". If more than one voice of the language is downloaded, the item is "Create audiobook…", and a sheet asks which voice reads. On the libraries of another computer, only the level Admin has this choice: with the level Read, the audiobook uses the voice that the line under the item names.
 4. If the sheet opens, click the play button of a voice to hear it. Choose a voice, and click "Create audiobook".
 5. Wait while Readwyn reads the book. Under the cover, "Creating audiobook · 34%" shows the progress, and the line under the bar shows the time left, for example "About 5 h left".
 6. When the book page says "Audiobook ready", click "Listen in the reader".
@@ -39,7 +39,7 @@ Readwyn reads the book on this computer, in the background, so you can use the r
 
 Click "Stop" to stop. The book page then says "Audiobook stopped at 12%" (with the percent that is done) and "The audio so far is kept." Click "Continue" to go on from there. If you quit Readwyn, the audiobook stops in the same way, and "Continue" goes on. If you stop before the voice has read its first sentence, nothing is kept.
 
-If the voice cannot read one sentence, Readwyn skips it and goes on; the reader asks the voice for that sentence when you listen. If the voice fails on several sentences in a row, the audiobook stops with the error, and the audio so far is kept. If the disk is full, Readwyn removes the part of a new audiobook, so that the disk gets its space back.
+If the voice cannot read one sentence, Readwyn skips it and goes on; the reader asks the voice for that sentence when you listen. If the voice fails on several sentences in a row, the audiobook stops with the error, and the audio so far is kept. If the disk is full, Readwyn removes the part of a new audiobook, so that the disk gets its space back. To try again after an error, open the "…" menu of the book and choose "Create audiobook".
 
 ## Where the audiobook is
 

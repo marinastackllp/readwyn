@@ -824,7 +824,9 @@ mod platform {
     extern "C" fn ignore(_: &Object, _: Sel, _: Id) {}
 
     extern "C" fn open_app(_: &Object, _: Sel, _: Id) {
-        super::open_app(None);
+        // The activation leaves a minimized window in the Dock: the window reads this URL from the
+        // status and comes to the front.
+        super::open_app_at(&["readwyn://".to_owned()], false);
     }
 
     extern "C" fn pair_mac(_: &Object, _: Sel, _: Id) {

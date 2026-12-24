@@ -204,6 +204,14 @@ pub enum AudiobookState {
     },
     Failed {
         message: String,
+        #[serde(default)]
+        voice: Option<VoiceOption>,
+        #[serde(default)]
+        voices: Vec<VoiceOption>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        automatic: bool,
+        #[serde(default)]
+        kept: Option<u32>,
     },
 }
 

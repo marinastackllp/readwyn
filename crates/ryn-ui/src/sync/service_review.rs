@@ -573,9 +573,7 @@ fn change_rows(
             ChangeKind::Delete => colors.negative,
             ChangeKind::Keep => colors.ink_2,
         };
-        let id = (book.0 as u32)
-            .wrapping_mul(16)
-            .wrapping_add(row_index as u32);
+        let id = row_id(book, row_index);
         let first_line = if matches!(
             row.content,
             ryn_view::sync::RowContent::Review { .. }
@@ -619,6 +617,10 @@ fn change_rows(
     group
 }
 
+fn row_id(book: BookId, row: usize) -> u64 {
+    (book.0 << 32) | row as u64
+}
+
 fn section_heading(t: &Theme, rule: bool, heading: String, tail: String) -> Div {
     sheet::group(t, rule).child(
         ui::sm(t)
@@ -657,9 +659,7 @@ impl LibraryWindow {
                 ChangeKind::Delete => colors.negative,
                 ChangeKind::Keep => colors.ink_2,
             };
-            let id = (book.0 as u32)
-                .wrapping_mul(16)
-                .wrapping_add(row_index as u32);
+            let id = row_id(book, row_index);
             let first_line = if matches!(
                 row.content,
                 ryn_view::sync::RowContent::Review { .. }
@@ -684,7 +684,7 @@ impl LibraryWindow {
             let key = row.key.clone();
             group = group.child(
                 div()
-                    .id(("service-row", id as usize))
+                    .id(("service-row", id))
                     .debug_selector(move || format!("service-row {id}"))
                     .flex()
                     .items_start()

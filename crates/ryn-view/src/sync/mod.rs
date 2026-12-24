@@ -18,8 +18,9 @@ use std::path::PathBuf;
 
 use ryn_api::{
     ChangeCount, ChangeKind, DeviceBookInfo, DeviceFeature, DeviceFileFormat, DeviceInfo,
-    DeviceOptions, HighlightColor, KnownDevice, LeftOutKind, LibraryId, RegisteredDevice,
-    ServiceInfo, SyncCounts, SyncDirection, SyncItem, SyncPreview, SyncRecord, SyncRow, Timestamp,
+    DeviceOptions, HighlightColor, HighlightVersion, KnownDevice, LeftOutKind, LibraryId,
+    RegisteredDevice, ServiceInfo, SyncCounts, SyncDirection, SyncItem, SyncPreview, SyncRecord,
+    SyncRow, Timestamp,
 };
 
 use crate::format::short_date_on_clock;
@@ -214,8 +215,10 @@ pub fn direction_cards(
     now: Timestamp,
 ) -> [DirectionCard; 2] {
     [SyncDirection::FromDevice, SyncDirection::ToDevice].map(|direction| {
-        let applied = last.filter(|l| l.direction == direction);
         let count = counts.map(|c| c.of(direction));
+        let applied = last.filter(|l| {
+            l.direction == direction && count.is_none_or(|c| c.changes as usize <= l.unticked)
+        });
         let empty = count.is_some_and(|c| c.changes == 0);
         let carries_nothing = applied.is_none()
             && ryn_api::devices::direction_carries(direction, facts.lacks).is_empty();
@@ -793,6 +796,11 @@ pub enum RowContent {
         word: String,
         struck: bool,
     },
+    DatedWord {
+        word: String,
+        old: String,
+        new: String,
+    },
     Shelf {
         name: String,
         tail: String,
@@ -812,6 +820,79 @@ pub enum RowContent {
         text: String,
         note: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowChange {
+    pub kind: ChangeKind,
+    pub field: &'static str,
+    pub content: RowContent,
+}
+
+pub fn row_changes(
+    row: &SyncRow,
+    merge: bool,
+    direction: SyncDirection,
+    maker: &str,
+) -> Vec<RowChange> {
+    let (kind, field) = row.change(merge);
+    let mut changes = vec![RowChange {
+        kind,
+        field,
+        content: row_content(row, merge, direction, maker),
+    }];
+    changes.extend(more_changes(row, merge));
+    changes
+}
+
+pub fn more_changes(row: &SyncRow, merge: bool) -> Vec<RowChange> {
+    let mut more = Vec::new();
+    let SyncItem::UpdateHighlight {
+        text,
+        from,
+        to,
+        new_words,
+    } = &row.item
+    else {
+        return more;
+    };
+    let note = changes_note(from, to, merge);
+    if note && *new_words {
+        more.push(RowChange {
+            kind: ChangeKind::Update,
+            field: ryn_text::text!("sync-item-highlight"),
+            content: words_content(text, to.color),
+        });
+    }
+    if (note || *new_words) && from.color != to.color {
+        more.push(RowChange {
+            kind: ChangeKind::Update,
+            field: ryn_text::text!("sync-item-colour"),
+            content: colour_content(from.color, to.color),
+        });
+    }
+    more
+}
+
+fn changes_note(from: &HighlightVersion, to: &HighlightVersion, merge: bool) -> bool {
+    from.note != to.note && !ryn_api::keeps_note(&from.note, &to.note, merge)
+}
+
+fn words_content(text: &str, color: HighlightColor) -> RowContent {
+    RowContent::Quote {
+        text: text.to_owned(),
+        color,
+        note: None,
+        quiet: false,
+    }
+}
+
+fn colour_content(from: HighlightColor, to: HighlightColor) -> RowContent {
+    RowContent::Values {
+        old: from.label().to_owned(),
+        new: to.label().to_owned(),
+        stars: false,
+    }
 }
 
 pub fn row_content(
@@ -845,9 +926,7 @@ pub fn row_content(
                 quiet: true,
             }
         }
-        SyncItem::UpdateHighlight { from, to, .. }
-            if from.note != to.note && !ryn_api::keeps_note(&from.note, &to.note, merge) =>
-        {
+        SyncItem::UpdateHighlight { from, to, .. } if changes_note(from, to, merge) => {
             match (ryn_api::has_note(&from.note), &to.note) {
                 (false, Some(note)) => RowContent::Note(ryn_text::quoted(note)),
                 _ => RowContent::Values {
@@ -863,11 +942,13 @@ pub fn row_content(
                 },
             }
         }
-        SyncItem::UpdateHighlight { from, to, .. } => RowContent::Values {
-            old: from.color.label().to_owned(),
-            new: to.color.label().to_owned(),
-            stars: false,
-        },
+        SyncItem::UpdateHighlight {
+            text,
+            to,
+            new_words: true,
+            ..
+        } => words_content(text, to.color),
+        SyncItem::UpdateHighlight { from, to, .. } => colour_content(from.color, to.color),
         SyncItem::UpdateHighlightDate { from, to, .. } => RowContent::Values {
             old: from.map_or_else(
                 || ryn_text::text!("sync-rules-none").to_owned(),
@@ -886,10 +967,10 @@ pub fn row_content(
             word: word.clone(),
             struck: false,
         },
-        SyncItem::UpdateWord { from, to, .. } => RowContent::Values {
+        SyncItem::UpdateWord { word, from, to } => RowContent::DatedWord {
+            word: word.clone(),
             old: day_month_year(*from),
             new: day_month_year(*to),
-            stars: false,
         },
         SyncItem::TargetOnlyWord { word } if merge => RowContent::Kept(ryn_text::text!(
             "sync-word-stays",
@@ -1195,11 +1276,12 @@ impl ChangeWhat {
             SyncItem::AddHighlight { .. } | SyncItem::TargetOnlyHighlight { .. } => {
                 ChangeWhat::Highlight
             }
-            SyncItem::UpdateHighlight { from, to, .. }
-                if from.note != to.note && !ryn_api::keeps_note(&from.note, &to.note, merge) =>
-            {
+            SyncItem::UpdateHighlight { from, to, .. } if changes_note(from, to, merge) => {
                 ChangeWhat::Note
             }
+            SyncItem::UpdateHighlight {
+                new_words: true, ..
+            } => ChangeWhat::Highlight,
             SyncItem::UpdateHighlight { .. } => ChangeWhat::Colour,
             SyncItem::UpdateHighlightDate { .. } => ChangeWhat::Date,
             SyncItem::AddWord { .. }
@@ -1293,7 +1375,17 @@ pub fn review_book_spoken(title: &str, summary: &str) -> String {
     ryn_text::text!("sync-review-book-spoken", title = title, summary = summary)
 }
 
-pub fn review_change_spoken(
+pub fn review_row_spoken(changes: &[RowChange], hint: Option<&RowHint>) -> String {
+    let mut spoken = String::new();
+    let mut after = hint.cloned();
+    for change in changes.iter().rev() {
+        spoken = review_change_spoken(change.kind, change.field, &change.content, after.as_ref());
+        after = Some(RowHint::Under(spoken.clone()));
+    }
+    spoken
+}
+
+fn review_change_spoken(
     kind: ChangeKind,
     field: &str,
     content: &RowContent,
@@ -1366,6 +1458,14 @@ fn content_spoken(content: &RowContent) -> String {
             text.clone()
         }
         RowContent::Word { word, .. } => word.clone(),
+        RowContent::DatedWord { word, old, new } => {
+            let dates = ryn_text::text!(
+                "sync-review-values-spoken",
+                old = old.as_str(),
+                new = new.as_str()
+            );
+            ryn_text::join_list([word, &dates])
+        }
         RowContent::Shelf { name, tail } => ryn_text::text!(
             "sync-review-shelf-spoken",
             name = name.as_str(),
@@ -1436,6 +1536,12 @@ mod card_spoken_tests;
 #[path = "mod_device_words_tests.rs"]
 mod device_words_tests;
 #[cfg(test)]
+#[path = "mod_new_words_row_tests.rs"]
+mod new_words_row_tests;
+#[cfg(test)]
+#[path = "mod_note_and_colour_tests.rs"]
+mod note_and_colour_tests;
+#[cfg(test)]
 #[path = "mod_panic_tests.rs"]
 mod panic_tests;
 #[cfg(test)]
@@ -1450,3 +1556,6 @@ pub(crate) mod time_zone_tests;
 #[cfg(test)]
 #[path = "mod_visible_texts_tests.rs"]
 mod visible_texts_tests;
+#[cfg(test)]
+#[path = "mod_word_dates_tests.rs"]
+mod word_dates_tests;
