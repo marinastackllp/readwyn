@@ -35,6 +35,23 @@ fn a_capture_at_the_size_of_the_points_is_cropped_without_scaling() {
 }
 
 #[test]
+fn a_window_that_reaches_past_the_screen_keeps_the_scale_of_its_visible_part() {
+    let screen = RgbImage::from_fn(4, 2, |x, y| image::Rgb([50 * x as u8, 100 * y as u8, 7]));
+    let right = crop(&screen, 4.0, (2.0, 0.0, 4.0, 2.0));
+    assert_eq!(right.dimensions(), (2, 2));
+    assert_eq!(right.get_pixel(0, 0).0, [100, 0, 7]);
+    assert_eq!(right.get_pixel(1, 1).0, [150, 100, 7]);
+    let left = crop(&screen, 4.0, (-1.0, -1.0, 3.0, 2.0));
+    assert_eq!(left.dimensions(), (2, 1));
+    assert_eq!(left.get_pixel(0, 0).0, [0, 0, 7]);
+    assert_eq!(left.get_pixel(1, 0).0, [50, 0, 7]);
+
+    let retina = RgbImage::from_fn(8, 4, |x, _| image::Rgb([50 * (x / 2) as u8, 0, 7]));
+    let bottom = crop(&retina, 4.0, (0.0, 1.0, 4.0, 3.0));
+    assert_eq!(bottom.dimensions(), (4, 1));
+}
+
+#[test]
 fn without_a_prefix_a_command_runs_through_tart_exec() {
     assert_eq!(
         guest_command("vm", None, "true"),

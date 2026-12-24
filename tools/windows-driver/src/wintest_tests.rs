@@ -184,3 +184,17 @@ fn a_run_leaves_out_the_tests_that_need_cargo() {
         assert!(at > 0 && args[at - 1] == "--skip", "{args:?}");
     }
 }
+
+#[test]
+fn a_new_run_stops_the_test_job_of_an_earlier_run_before_it_removes_its_results() {
+    let script = reset_script();
+    let at = |text: &str| {
+        script
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text}: {script}"))
+    };
+    let remove = at("Remove-Item");
+    assert!(at("ryn-job-test-*") < remove, "{script}");
+    assert!(at("taskkill.exe /T /F /PID") < remove, "{script}");
+    assert!(at("Stop-ScheduledTask") < remove, "{script}");
+}

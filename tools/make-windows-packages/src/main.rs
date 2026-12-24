@@ -74,9 +74,7 @@ fn run() -> Result<(), String> {
         .unwrap_or_else(|| repo.join("target"));
     let out = target.join("windows-package");
     let stage_dir = out.join("stage");
-    if stage_dir.exists() {
-        fs::remove_dir_all(&stage_dir).map_err(|e| format!("{}: {e}", stage_dir.display()))?;
-    }
+    remove_earlier_run(&out)?;
     let tiles = names(&repo.join("design/brand/windows"))?;
     let release = target.join("release");
     for entry in stage::entries(&repo, &release, &tiles) {
@@ -149,6 +147,24 @@ fn run() -> Result<(), String> {
             ],
         )?;
         println!("{}", test.display());
+    }
+    Ok(())
+}
+
+fn remove_earlier_run(out: &Path) -> Result<(), String> {
+    if !out.exists() {
+        return Ok(());
+    }
+    for name in names(out)? {
+        let path = out.join(&name);
+        let removed = if name == "stage" {
+            fs::remove_dir_all(&path)
+        } else if name.ends_with(".msix") || name.ends_with(".cer") {
+            fs::remove_file(&path)
+        } else {
+            continue;
+        };
+        removed.map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
 }
@@ -243,3 +259,7 @@ Write-Output $cert.Thumbprint
         ))
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

@@ -397,6 +397,43 @@ fn a_fault_found_again_after_a_fix_that_the_owner_named_goes_back_to_the_owner()
 }
 
 #[test]
+fn a_fault_on_a_commit_older_than_the_fix_that_the_owner_named_asks_nothing() {
+    let (_dir, store) = store();
+    let (id, run) = asked(&store, noisy("quit", 12, "QJdzBE"));
+    answer(&store, &id, Decision::Landed("cc9637a70".into())).expect("answer");
+    let holds = |landing: &str, commit: &str| landing == FULL && commit != "c1";
+    let find = |main: &str| {
+        store
+            .record(&run(main, noisy("quit", 12, "QJdzBE")), &holds)
+            .expect("again")
+    };
+    assert!(find("c1").named_landings.is_empty());
+    let finding = store.need(&id).expect("get");
+    assert_eq!(finding.state, State::Landed);
+    assert_eq!(finding.question, None);
+    assert_eq!(find("c2").named_landings, [id]);
+}
+
+#[test]
+fn a_new_text_of_the_owner_opens_a_landed_finding_on_each_commit() {
+    let (_dir, store) = store();
+    let seen = Observation::new("owner", Kind::Fault, "any", "lost", "none");
+    let id = seen.id();
+    let mut landed = record(&id, "owner", "fault", "landed", "");
+    landed.landing = Some(FULL.into());
+    store.save(&landed).expect("save");
+    let run = Run {
+        main: "c1".into(),
+        now: "t".into(),
+        found: vec![seen.with_output(vec!["it is lost again".into()])],
+        passed: vec![],
+    };
+    let holds = |_: &str, commit: &str| commit != "c1";
+    let tally = store.record(&run, &holds).expect("again");
+    assert_eq!(tally.named_landings, [id]);
+}
+
+#[test]
 fn an_answer_landed_of_a_finding_of_the_owner_needs_a_changed_test() {
     let (_dir, store) = store();
     let id = "owner-site-crates-csv-not-up-to-date-any";
@@ -476,7 +513,7 @@ fn noisy(step: &str, seconds: u32, tmp: &str) -> Vec<String> {
     ]
 }
 
-fn kept(store: &Store, output: Vec<String>) -> (String, impl Fn(&str, Vec<String>) -> Run) {
+fn asked(store: &Store, output: Vec<String>) -> (String, impl Fn(&str, Vec<String>) -> Run) {
     let seen = Observation::new("journeys", Kind::Fault, "linux", "read-continue", "none");
     let id = seen.id();
     let run = move |main: &str, output: Vec<String>| Run {
@@ -491,6 +528,11 @@ fn kept(store: &Store, output: Vec<String>) -> (String, impl Fn(&str, Vec<String
     store
         .escalate(&id, "Keep it?", &["yes".into(), "no".into()], "t")
         .expect("escalate");
+    (id, run)
+}
+
+fn kept(store: &Store, output: Vec<String>) -> (String, impl Fn(&str, Vec<String>) -> Run) {
+    let (id, run) = asked(store, output);
     let finding = answer(store, &id, Decision::Keep).expect("answer");
     assert_eq!(finding.state, State::Kept);
     assert_eq!(finding.answer.expect("answer").saw, finding.output);
@@ -944,7 +986,7 @@ fn a_second_keep_moves_the_new_question_to_the_note_and_the_question_ends_with_o
     assert_eq!(finding.answer.expect("answer").saw, asked.output);
 }
 
-fn kept_not_run() -> (
+fn asked_not_run() -> (
     tempfile::TempDir,
     Store,
     String,
@@ -965,6 +1007,16 @@ fn kept_not_run() -> (
         .expect("found");
     let id = seen(&first).id();
     store.escalate(&id, "Keep it?", &[], "t").expect("escalate");
+    (dir, store, id, run)
+}
+
+fn kept_not_run() -> (
+    tempfile::TempDir,
+    Store,
+    String,
+    impl Fn(&str, crate::finding::Why) -> Run,
+) {
+    let (dir, store, id, run) = asked_not_run();
     let kept = answer(&store, &id, Decision::Keep).expect("keep");
     assert_eq!(kept.answer.expect("answer").cause, Some(Cause::Machine));
     (dir, store, id, run)
@@ -1223,4 +1275,120 @@ fn a_kept_fault_that_comes_back_without_a_line_of_a_fault_says_no_other_line() {
         question.contains("; now: no other line. Keep"),
         "{question}"
     );
+}
+
+#[test]
+fn keep_accepts_only_the_fault_of_the_question_and_not_one_that_a_run_found_before_the_answer() {
+    let (_dir, store) = store();
+    let (id, run) = asked(&store, noisy("quit", 12, "QJdzBE"));
+    let find = |main: &str, step: &str, seconds: u32| {
+        store
+            .record(&run(main, noisy(step, seconds, "s6LV4m")), &|_, _| false)
+            .expect("again")
+    };
+    find("c2", "open book", 13);
+    answer(&store, &id, Decision::Keep).expect("keep");
+    assert_eq!(find("c3", "quit", 14).kept, std::slice::from_ref(&id));
+    let tally = find("c4", "open book", 15);
+    assert_eq!(tally.kept_changed, std::slice::from_ref(&id));
+    let question = store.need(&id).expect("get").question.expect("question");
+    assert!(question.contains("now: FAIL read-continue at step \"open book\""));
+}
+
+#[test]
+fn a_fault_that_a_run_finds_under_an_open_question_is_named_once_in_the_notes() {
+    let (_dir, store) = store();
+    let output = |right: u32, tests: u32| {
+        vec![
+            format!("test result: FAILED. 0 passed; 1 failed; {tests} filtered out"),
+            "assertion `left == right` failed".to_owned(),
+            format!("right: {right}"),
+        ]
+    };
+    let (id, run) = asked(&store, output(7, 8));
+    let notes = |main: &str, output: Vec<String>| {
+        store
+            .record(&run(main, output), &|_, _| false)
+            .expect("again");
+        store.need(&id).expect("get").notes
+    };
+    let before = notes("c2", output(7, 9)).len();
+    let first = notes("c3", output(12, 9));
+    assert_eq!(first.len(), before + 1);
+    let note = first.last().expect("note");
+    assert!(
+        note.starts_with("time of c3: found again on c3 with an output that the question does"),
+        "{note}"
+    );
+    assert!(note.ends_with("right: 12"), "{note}");
+    assert_eq!(notes("c4", output(12, 10)), first);
+    let second = notes("c5", output(1, 10));
+    assert_eq!(second.len(), before + 2);
+    assert!(second.last().expect("note").ends_with("right: 1"));
+}
+
+#[test]
+fn a_usual_change_of_the_free_space_under_an_open_question_is_no_other_fault() {
+    let (_dir, store) = store();
+    let run = |main: &str, free: u32| Run {
+        main: main.into(),
+        now: format!("time of {main}"),
+        found: vec![
+            Observation::new("host-disk", Kind::Fault, "any", "free-space", "none")
+                .with_output(vec![format!("{free} GiB free, still less than 60 GiB")]),
+        ],
+        passed: vec![],
+    };
+    let id = "host-disk-free-space-any";
+    let find = |main: &str, free: u32| {
+        store
+            .record(&run(main, free), &|_, _| false)
+            .expect("found");
+        store.need(id).expect("get").notes.len()
+    };
+    find("c1", 40);
+    store.escalate(id, "Keep it?", &[], "t").expect("escalate");
+    assert_eq!(find("c2", 39), 1);
+    assert_eq!(find("c3", 30), 2);
+    assert_eq!(find("c4", 29), 2);
+}
+
+#[test]
+fn keep_accepts_only_the_cause_of_the_question_for_a_detector_that_did_not_run() {
+    let (_dir, store, id, run) = asked_not_run();
+    let find = |main: &str, why| store.record(&run(main, why), &|_, _| false).expect("again");
+    let full = crate::finding::Why::machine("the disk of the host is full");
+    find("c2", full.clone());
+    let output = store.need(&id).expect("get").output;
+    assert_eq!(
+        output,
+        ["the detector did not run: the disk of the host is full"]
+    );
+    let broken = crate::finding::Why::repository("the build of ryn-journeys fails");
+    find("c3", broken.clone());
+    let asked = store.need(&id).expect("get");
+    let note = asked.notes.last().expect("note");
+    assert!(note.contains("the build of ryn-journeys fails"), "{note}");
+    answer(&store, &id, Decision::Keep).expect("keep");
+    assert_eq!(find("c4", full).kept, std::slice::from_ref(&id));
+    let tally = find("c5", broken);
+    assert_eq!(tally.kept_changed, std::slice::from_ref(&id));
+}
+
+#[test]
+fn a_carried_finding_with_another_fault_stays_carried_and_names_the_fault_in_a_note() {
+    let (_dir, store) = store();
+    let (id, run) = asked(&store, noisy("quit", 12, "QJdzBE"));
+    let carrier = "owner-q-any";
+    store
+        .save(&record(carrier, "owner", "fault", "open", ""))
+        .expect("save");
+    answer(&store, &id, Decision::Carried(carrier.into())).expect("carried");
+    store
+        .record(&run("c2", noisy("open book", 12, "QJdzBE")), &|_, _| false)
+        .expect("again");
+    let finding = store.need(&id).expect("get");
+    assert_eq!(finding.carried_by(), Some(carrier));
+    let note = finding.notes.last().expect("note");
+    assert!(note.contains("step \"open book\""), "{note}");
 }

@@ -404,6 +404,19 @@ fn a_failure_report_names_the_failed_lines_before_the_end_of_the_output() {
 }
 
 #[test]
+fn a_failure_report_names_each_failed_test_of_nextest() {
+    let mut log = String::new();
+    for (n, word) in ["FAIL + LEAK", "TIMEOUT", "SIGSEGV"].iter().enumerate() {
+        log.push_str(&format!("{word:>12} [   0.231s] ( 5/10) ryn-a t{n}\n"));
+    }
+    log.push_str(&"    a line of the output\n".repeat(40));
+    let report = crate::step::report(&log);
+    for n in 0..3 {
+        assert!(report.contains(&format!("ryn-a t{n}")), "{report}");
+    }
+}
+
+#[test]
 fn a_search_that_fails_counts_the_path_as_code() {
     assert!(!documents::named_by_status(Some(1)));
     assert!(documents::named_by_status(Some(0)));

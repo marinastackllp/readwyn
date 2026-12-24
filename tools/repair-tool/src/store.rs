@@ -10,6 +10,8 @@ pub const ATTEMPTS: usize = 2;
 
 pub const STOP: &str = "STOP";
 
+pub const MAIN: &str = "origin/main";
+
 pub const DIR_VARIABLE: &str = "RYN_REPAIR_DIR";
 
 pub fn default_dir() -> Result<PathBuf, String> {
@@ -193,7 +195,8 @@ impl Store {
         Ok(())
     }
 
-    /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`.
+    /// `contains(landing, main)` is true if the commit `main` holds the commit `landing`. `main`
+    /// is the commit of the run or `MAIN`.
     pub fn record(
         &self,
         run: &Run,
@@ -213,8 +216,9 @@ impl Store {
                 Some(old) => {
                     let before = old.state;
                     let attempt = old.landing_attempt();
-                    let finding = found_again(old, seen, run);
+                    let finding = found_again(old, seen, run, contains);
                     let list = match (before, finding.state) {
+                        (State::Landed, State::Landed) => &mut tally.again,
                         (State::Landed, _) if attempt => &mut tally.failed_repairs,
                         (State::Landed, _) => &mut tally.named_landings,
                         (State::Kept, State::Kept) => &mut tally.kept,
@@ -658,7 +662,21 @@ pub fn person_found(id: &str, commit: &str, changes: &Changes) -> Result<(), Str
     ))
 }
 
-fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
+/// A landing that `MAIN` does not hold never landed, so its fault counts on each commit.
+fn before_landing(finding: &Finding, run: &Run, contains: &dyn Fn(&str, &str) -> bool) -> bool {
+    !NO_RERUN.contains(&finding.detector.as_str())
+        && finding
+            .landing
+            .as_deref()
+            .is_some_and(|l| !contains(l, &run.main) && contains(l, MAIN))
+}
+
+fn found_again(
+    mut finding: Finding,
+    seen: &Observation,
+    run: &Run,
+    contains: &dyn Fn(&str, &str) -> bool,
+) -> Finding {
     finding.found += 1;
     finding.kind = seen.kind;
     finding.main = run.main.clone();
@@ -670,13 +688,14 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
             finding.output.join(" | ")
         ));
     }
-    finding.output = seen.output.clone();
-    finding.cause = seen.cause;
+    let output = std::mem::replace(&mut finding.output, seen.output.clone());
+    let cause = std::mem::replace(&mut finding.cause, seen.cause);
     finding.alone = seen.alone.clone();
     finding.last_found = run.now.clone();
     let now = &run.now;
     let main = &run.main;
     match finding.state {
+        State::Landed | State::Confirmed if before_landing(&finding, run, contains) => {}
         State::Landed => {
             let landing = finding.landing.clone().unwrap_or_default();
             if finding.landing_attempt() {
@@ -716,9 +735,47 @@ fn found_again(mut finding: Finding, seen: &Observation, run: &Run) -> Finding {
             ));
         }
         State::Kept => kept_again(&mut finding, now, main),
-        State::Open | State::InRepair | State::Escalated => {}
+        State::Escalated => asked_again(&mut finding, output, cause, now, main),
+        State::Open | State::InRepair => {}
     }
     finding
+}
+
+const NOT_COVERED: &str = "with an output that the question does not cover: ";
+
+/// `keep` accepts `output` and `cause`, so they stay those of the question.
+fn asked_again(
+    finding: &mut Finding,
+    asked: Vec<String>,
+    cause: Option<Cause>,
+    now: &str,
+    main: &str,
+) {
+    let changed = if finding.kind == Kind::NotRun {
+        if finding.cause == cause {
+            return;
+        }
+        true
+    } else {
+        crate::kept::change(finding, &asked).is_some()
+    };
+    if changed {
+        let lines = |text: &str| -> Vec<String> { text.split(" | ").map(str::to_owned).collect() };
+        let output = finding.output.join(" | ");
+        finding.output = lines(&output);
+        let noted = finding
+            .notes
+            .iter()
+            .filter_map(|note| note.split_once(NOT_COVERED))
+            .any(|(_, known)| crate::kept::change(finding, &lines(known)).is_none());
+        if !noted {
+            finding.notes.push(format!(
+                "{now}: found again on {main} {NOT_COVERED}{output}"
+            ));
+        }
+    }
+    finding.output = asked;
+    finding.cause = cause;
 }
 
 const CHANGED_LINES: usize = 3;

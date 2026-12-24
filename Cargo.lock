@@ -7921,6 +7921,7 @@ dependencies = [
  "ryn-language-declarations",
  "ryn-parse",
  "ryn-text",
+ "tempfile",
 ]
 
 [[package]]
@@ -8589,6 +8590,8 @@ dependencies = [
  "des",
  "hex",
  "image",
+ "ryn-test-rules",
+ "tempfile",
 ]
 
 [[package]]
@@ -10212,6 +10215,7 @@ dependencies = [
  "ryn-api",
  "ryn-formats",
  "ryn-hash",
+ "ryn-http",
  "ryn-reader",
  "ryn-test-rules",
  "ryn-tts",
@@ -10219,7 +10223,6 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "unicode-normalization",
- "ureq",
 ]
 
 [[package]]

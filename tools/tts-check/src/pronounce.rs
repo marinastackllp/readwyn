@@ -60,6 +60,7 @@ struct Heard {
     words: usize,
     edits: Vec<Edit>,
     seconds: f64,
+    error: Option<String>,
 }
 
 struct VoiceResult {
@@ -80,6 +81,22 @@ impl VoiceResult {
     fn wer(&self) -> f64 {
         self.errors() as f64 / self.words().max(1) as f64
     }
+    fn fail(&mut self, sentence: Option<usize>, error: String) {
+        let Some(sentence) = sentence else {
+            self.error = Some(error);
+            return;
+        };
+        let lang = catalog::primary(self.voice.tag);
+        let lost = words::normalize(&lang, sentences(&lang)[sentence]);
+        self.heard.push(Heard {
+            sentence,
+            heard: String::new(),
+            words: lost.len(),
+            edits: lost.into_iter().map(Edit::Deleted).collect(),
+            seconds: 0.0,
+            error: Some(error),
+        });
+    }
 }
 
 enum Spoken {
@@ -91,6 +108,7 @@ enum Spoken {
     },
     Failed {
         voice: usize,
+        sentence: Option<usize>,
         error: String,
     },
 }
@@ -131,10 +149,35 @@ fn write_wav(path: &Path, pcm: &[f32], rate: u32) -> std::io::Result<()> {
     std::fs::write(path, out)
 }
 
+fn save_wav(dir: &Path, voice: &str, sentence: usize, pcm: &[f32]) -> Result<(), String> {
+    let path = dir.join(format!("{voice}-{:02}.wav", sentence + 1));
+    write_wav(&path, pcm, RATE).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn prepare_report(out: &Path) -> Result<(), String> {
+    let error = |e: std::io::Error| format!("{}: {e}", out.display());
+    if let Some(folder) = out.parent() {
+        std::fs::create_dir_all(folder).map_err(error)?;
+    }
+    // `append`: the earlier report stays if this run fails.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(out)
+        .map_err(error)?;
+    Ok(())
+}
+
 pub fn run(opts: &Options) -> Result<(), String> {
     let voices = chosen(&opts.tools, opts.voices.as_deref());
     if voices.is_empty() {
         return Err("no voice to check".into());
+    }
+    prepare_report(&opts.out)?;
+    if let Some(dir) = &opts.wav {
+        std::fs::create_dir_all(dir)
+            .and_then(|()| tempfile::tempfile_in(dir))
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let started = Instant::now();
     let device = whisper::device();
@@ -164,6 +207,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
                 Err(e) => {
                     let _ = tx.send(Spoken::Failed {
                         voice: vi,
+                        sentence: None,
                         error: e.to_string(),
                     });
                     continue;
@@ -180,7 +224,8 @@ pub fn run(opts: &Options) -> Result<(), String> {
                     },
                     Err(e) => Spoken::Failed {
                         voice: vi,
-                        error: format!("sentence {}: {e}", si + 1),
+                        sentence: Some(si),
+                        error: e.to_string(),
                     },
                 };
                 if tx.send(msg).is_err() {
@@ -190,11 +235,20 @@ pub fn run(opts: &Options) -> Result<(), String> {
         }
     });
 
+    let mut without_wav = 0;
     for msg in rx {
         match msg {
-            Spoken::Failed { voice, error } => {
-                eprintln!("{}: {error}", results[voice].voice.id);
-                results[voice].error = Some(error);
+            Spoken::Failed {
+                voice,
+                sentence,
+                error,
+            } => {
+                let id = results[voice].voice.id;
+                match sentence {
+                    Some(sentence) => eprintln!("{id} {:2} fails: {error}", sentence + 1),
+                    None => eprintln!("{id}: {error}"),
+                }
+                results[voice].fail(sentence, error);
             }
             Spoken::Sentence {
                 voice,
@@ -209,10 +263,11 @@ pub fn run(opts: &Options) -> Result<(), String> {
                 r.synth_seconds += seconds;
                 r.audio_seconds += audio;
                 let pcm16 = resample(&pcm, RATE, whisper::RATE);
-                if let Some(dir) = &opts.wav {
-                    let _ = std::fs::create_dir_all(dir);
-                    let path = dir.join(format!("{}-{:02}.wav", r.voice.id, sentence + 1));
-                    let _ = write_wav(&path, &pcm, RATE);
+                if let Some(dir) = &opts.wav
+                    && let Err(e) = save_wav(dir, r.voice.id, sentence, &pcm)
+                {
+                    eprintln!("no audio: {e}");
+                    without_wav += 1;
                 }
                 let heard = if audio > 30.0 {
                     format!("(audio of {audio:.1} s: longer than Whisper takes)")
@@ -234,6 +289,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
                     words: a.reference,
                     edits: a.edits,
                     seconds: audio,
+                    error: None,
                 });
             }
         }
@@ -245,6 +301,9 @@ pub fn run(opts: &Options) -> Result<(), String> {
     let report = report(&results, &opts.model_name, total);
     std::fs::write(&opts.out, report).map_err(|e| format!("{}: {e}", opts.out.display()))?;
     eprintln!("wrote {} in {:.0} s", opts.out.display(), total);
+    if without_wav > 0 {
+        return Err(format!("{without_wav} WAV files were not written"));
+    }
     Ok(())
 }
 
@@ -273,9 +332,7 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
     );
     let _ = writeln!(s, "|---|---|---|---:|---:|---:|---:|---:|");
     for r in results {
-        if let Some(e) = &r.error
-            && r.heard.is_empty()
-        {
+        if let Some(e) = &r.error {
             // ONNX Runtime names a missing input after a long path.
             let line = e.lines().next().unwrap_or_default();
             let e: String = match line.find("Missing Input") {
@@ -375,6 +432,10 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
         }
         let _ = writeln!(s, "\n#### `{}`\n", r.voice.id);
         for h in bad {
+            if let Some(e) = &h.error {
+                let _ = writeln!(s, "- {} fails: {}", h.sentence + 1, e.replace('\n', " "));
+                continue;
+            }
             let edits: Vec<String> = h.edits.iter().map(describe).collect();
             let _ = writeln!(
                 s,
@@ -388,3 +449,7 @@ fn report(results: &[VoiceResult], model: &str, total: f64) -> String {
     }
     s
 }
+
+#[cfg(test)]
+#[path = "pronounce_tests.rs"]
+mod tests;

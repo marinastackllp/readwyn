@@ -3,11 +3,12 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use ryn_tts::TtsError;
 use ryn_tts::catalog::{self, Engine};
 use ryn_tts::phonemes;
 
 use crate::ipa;
-use crate::pronounce::sentences;
+use crate::pronounce::{prepare_report, sentences};
 
 pub struct Language {
     pub tag: &'static str,
@@ -154,29 +155,63 @@ impl Inventory {
     }
 }
 
-fn inventory(folder: &Path, engine: Engine) -> Option<Inventory> {
+fn inventory(folder: &Path, engine: Engine) -> Result<Option<Inventory>, String> {
+    let read = |name: &str| {
+        let path = folder.join(name);
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok::<_, String>((path, text))
+    };
     match engine {
         Engine::Piper => {
-            let text = std::fs::read_to_string(folder.join("model.onnx.json")).ok()?;
-            let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let (path, text) = read("model.onnx.json")?;
+            let json: serde_json::Value =
+                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
             let keys: HashSet<String> = json["phoneme_id_map"]
-                .as_object()?
+                .as_object()
+                .ok_or_else(|| format!("{}: no phoneme_id_map", path.display()))?
                 .keys()
                 .cloned()
                 .collect();
             let longest = keys.iter().map(|k| k.chars().count()).max().unwrap_or(1);
-            Some(Inventory::Piper(keys, longest))
+            Ok(Some(Inventory::Piper(keys, longest)))
         }
         Engine::Kokoro => {
-            let text = std::fs::read_to_string(folder.join("tokenizer.json")).ok()?;
-            let vocab = ryn_tts::engine::kokoro_vocab(&text).ok()?;
-            Some(Inventory::Kokoro(vocab.keys().copied().collect()))
+            let (path, text) = read("tokenizer.json")?;
+            let vocab = ryn_tts::engine::kokoro_vocab(&text)
+                .map_err(|e| format!("{}: {e:?}", path.display()))?;
+            Ok(Some(Inventory::Kokoro(vocab.keys().copied().collect())))
         }
-        Engine::Pocket => None,
+        Engine::Pocket => Ok(None),
     }
 }
 
-type Drops = BTreeMap<(String, String), BTreeMap<char, (usize, Vec<String>)>>;
+type Symbols = BTreeMap<char, (usize, Vec<String>)>;
+
+type Drops = BTreeMap<(String, String), Result<Symbols, String>>;
+
+fn dropped_symbols(
+    inventory: &Inventory,
+    texts: &[String],
+    phonemes: impl Fn(&str) -> Result<String, TtsError>,
+) -> Result<Symbols, String> {
+    let marks = ['¿', '¡', '«', '»', '“', '”', '„', '‘', '’', '…'];
+    let mut symbols = Symbols::new();
+    for t in texts {
+        let p = phonemes(t).map_err(|e| format!("“{t}”: {e:?}"))?;
+        for c in inventory.dropped(&p) {
+            if marks.contains(&c) {
+                continue;
+            }
+            let e = symbols.entry(c).or_default();
+            e.0 += 1;
+            if e.1.len() < 3 && !e.1.contains(t) {
+                e.1.push(t.clone());
+            }
+        }
+    }
+    Ok(symbols)
+}
 
 struct Sample {
     word: String,
@@ -250,6 +285,7 @@ pub fn show(tag: &str, text: &str) -> Result<(), String> {
 }
 
 pub fn run(opts: &Options) -> Result<(), String> {
+    prepare_report(&opts.out)?;
     let mut results = Vec::new();
     let mut drops = Drops::new();
     for lang in LANGUAGES {
@@ -287,8 +323,11 @@ pub fn run(opts: &Options) -> Result<(), String> {
         let plus = phonemes::for_piper(lang.tag, None).map_err(|e| e.to_string())?;
         let ours: Vec<String> = words
             .iter()
-            .map(|w| plus.phonemes(w).unwrap_or_default())
-            .collect();
+            .map(|w| {
+                plus.phonemes(w)
+                    .map_err(|e| format!("{} “{w}”: {e:?}", lang.tag))
+            })
+            .collect::<Result<_, _>>()?;
         let theirs = espeak_all(lang.espeak, &words)?;
 
         let mut result = LanguageResult {
@@ -342,31 +381,27 @@ pub fn run(opts: &Options) -> Result<(), String> {
             let Some(pack) = catalog::pack(voice.pack) else {
                 continue;
             };
-            let folder = opts.tools.join("tts").join("packs").join(pack.id);
-            let Some(inv) = inventory(&folder, pack.engine) else {
-                continue;
-            };
-            let phonemizer = match pack.engine {
-                Engine::Kokoro => phonemes::for_kokoro(voice.tag),
-                _ => phonemes::for_piper(voice.tag, None),
-            }
-            .map_err(|e| e.to_string())?;
             let key = (pack.id.to_owned(), voice.tag.to_owned());
             if drops.contains_key(&key) {
                 continue;
             }
-            let entry = drops.entry(key).or_default();
-            for t in &texts {
-                let p = phonemizer.phonemes(t).unwrap_or_default();
-                let marks = ['¿', '¡', '«', '»', '“', '”', '„', '‘', '’', '…'];
-                for c in inv.dropped(&p).into_iter().filter(|c| !marks.contains(c)) {
-                    let e = entry.entry(c).or_default();
-                    e.0 += 1;
-                    if e.1.len() < 3 && !e.1.contains(t) {
-                        e.1.push(t.clone());
+            let folder = opts.tools.join("tts").join("packs").join(pack.id);
+            let symbols = match inventory(&folder, pack.engine) {
+                Ok(None) => continue,
+                Ok(Some(inv)) => {
+                    let phonemizer = match pack.engine {
+                        Engine::Kokoro => phonemes::for_kokoro(voice.tag),
+                        _ => phonemes::for_piper(voice.tag, None),
                     }
+                    .map_err(|e| e.to_string())?;
+                    dropped_symbols(&inv, &texts, |t| phonemizer.phonemes(t))
                 }
+                Err(e) => Err(e),
+            };
+            if let Err(e) = &symbols {
+                eprintln!("{} {}: not checked: {e}", pack.id, voice.tag);
             }
+            drops.insert(key, symbols);
         }
     }
     let report = report(&results, &drops);
@@ -433,6 +468,13 @@ fn report(results: &[LanguageResult], drops: &Drops) -> String {
     let _ = writeln!(s, "| Pack | Tag | Symbol | Times | Examples |");
     let _ = writeln!(s, "|---|---|---|---:|---|");
     for ((pack, tag), symbols) in drops {
+        let symbols = match symbols {
+            Ok(symbols) => symbols,
+            Err(e) => {
+                let _ = writeln!(s, "| `{pack}` | {tag} | not checked: {e} | – | |");
+                continue;
+            }
+        };
         if symbols.is_empty() {
             let _ = writeln!(s, "| `{pack}` | {tag} | none | 0 | |");
         }

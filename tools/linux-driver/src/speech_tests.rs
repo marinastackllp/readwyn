@@ -218,3 +218,16 @@ fn a_check_that_judges_nothing_is_an_error() {
     only_not.steps[0].not = words(&["Unlabelled"]);
     assert!(chosen(vec![only_not], &[]).is_ok());
 }
+
+#[test]
+fn a_run_of_cargo_gives_the_tests_the_private_files() {
+    let words = crate::test_run_words(words(&["cargo", "test", "-p", "ryn-kindle"]));
+    let script = cargo_script(&words, "/work/readwyn-private/0123");
+    let (before, _) = script
+        .split_once("cargo test -p ryn-kindle")
+        .expect("the command");
+    assert!(
+        before.contains("export READWYN_PRIVATE=/work/readwyn-private/0123\n"),
+        "{script}"
+    );
+}

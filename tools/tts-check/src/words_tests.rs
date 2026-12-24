@@ -56,6 +56,17 @@ fn a_dutch_ordinal_in_words_and_in_digits_is_one_word() {
 }
 
 #[test]
+fn a_dutch_article_after_a_number_in_digits_stays() {
+    assert_eq!(
+        words("nl", "Toen in 1830 de opstand begon"),
+        "toen in 1830 de opstand begon"
+    );
+    assert_eq!(words("nl", "in 1830 den oorlog"), "in 1830 den oorlog");
+    assert_eq!(words("nl", "om 3, de deur"), "om 3 de deur");
+    assert_eq!(words("nl", "de 2de, 4den en 19e man"), "de 2 4 en 19 man");
+}
+
+#[test]
 fn dutch_number_words_become_digits() {
     assert_eq!(words("nl", "sedert achttienhonderdvijftien"), "sedert 1815");
     assert_eq!(words("nl", "duizend achthonderdvijftien"), "1815");
@@ -150,6 +161,55 @@ fn a_compound_that_whisper_splits_is_one_word() {
 #[test]
 fn digits_stay_digits() {
     assert_eq!(words("en", "In 1984, 42 hours"), "in 1984 42 hours");
+}
+
+#[test]
+fn an_amount_in_digits_and_in_words_is_one_word() {
+    for (lang, spoken, written) in [
+        ("en", "ten thousand a year", "10,000 a year"),
+        ("en", "three million", "3 million"),
+        ("en", "three million", "3,000,000"),
+        (
+            "en",
+            "three million two hundred thousand",
+            "3 million 200 thousand",
+        ),
+        ("en", "five hundred men", "5 hundred men"),
+        ("ru", "десять тысяч", "10 тысяч"),
+        ("ru", "десять тысяч", "10 000"),
+        ("nl", "tienduizend gulden", "10.000 gulden"),
+        ("nl", "drie miljoen", "3 miljoen"),
+        (
+            "nl",
+            "in achttienhonderddertig duizend man",
+            "in 1830 duizend man",
+        ),
+        ("fr", "dix mille francs", "10\u{202f}000 francs"),
+        ("es", "diez mil reales", "10.000 reales"),
+        ("es", "mil doscientos millones", "1.200 millones"),
+        ("pt", "dez mil", "10 mil"),
+        ("sv", "tio tusen kronor", "10 000 kronor"),
+    ] {
+        assert_eq!(
+            words(lang, spoken),
+            words(lang, written),
+            "{lang}: {written}"
+        );
+    }
+}
+
+#[test]
+fn numbers_in_a_list_stay_apart() {
+    assert_eq!(words("en", "42, 300 and 1984, 300"), "42 300 and 1984 300");
+    assert_eq!(words("en", "in 1984 a million"), "in 1984 a 1000000");
+    assert_eq!(
+        words("en", "in eighteen forty 3 million"),
+        "in 1840 3000000"
+    );
+    assert_eq!(
+        words("en", "in nineteen hundred 5 thousand"),
+        "in 1900 5000"
+    );
 }
 
 #[test]

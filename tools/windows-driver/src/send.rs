@@ -67,6 +67,14 @@ pub fn plan(old: &Sums, new: &Sums, complete: &[&str]) -> Plan {
     Plan { send, remove }
 }
 
+fn pending(old: &Sums, plan: &Plan) -> Sums {
+    let mut sums = old.clone();
+    for path in plan.send.iter().chain(&plan.remove) {
+        sums.insert(path.clone(), "0".repeat(64));
+    }
+    sums
+}
+
 /// `tar.exe` of Windows (bsdtar 3.8) does not make a folder above a file of the archive.
 pub fn folders(paths: &[String]) -> Vec<String> {
     let mut out = BTreeSet::new();
@@ -255,10 +263,11 @@ pub fn send(
         let _ = bash_output(incus, container, &copy.stop_script());
         return Ok(());
     }
-    let result = copy_files(incus, container, vm, &copy, &plan, &dir);
+    // A copy that fails or stops can leave each of these files old or new, so none keeps its sum.
+    std::fs::write(&manifest, render_sums(&pending(&old, &plan))).map_err(|e| e.to_string())?;
+    let result = copy_files(incus, container, vm, &copy, &plan, &manifest, &dir);
     let _ = bash_output(incus, container, &copy.stop_script());
     result?;
-    // The list goes last: after a failed copy, the next one sends the files again.
     let mut sums = old;
     for path in &plan.remove {
         sums.remove(path);
@@ -274,6 +283,7 @@ fn copy_files(
     vm: &str,
     copy: &Copy,
     plan: &Plan,
+    manifest: &std::path::Path,
     dir: &std::path::Path,
 ) -> Result<()> {
     let guest = |name: &str| format!("{}/{}.{name}", COPY_DIR.replace('\\', "/"), copy.tag);
@@ -290,6 +300,7 @@ fn copy_files(
         ),
         &scratch()?,
     )?;
+    incus.push(manifest, vm, MANIFEST)?;
     incus.push(&dirs, vm, &guest("dirs"))?;
     incus.push(&remove, vm, &guest("remove"))?;
     if plan.send.is_empty() {

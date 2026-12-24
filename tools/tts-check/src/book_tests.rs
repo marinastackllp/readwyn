@@ -124,6 +124,20 @@ fn the_expected_words_follow_the_reading_of_a_book() {
 }
 
 #[test]
+fn a_dutch_year_before_an_article_is_heard_as_expected() {
+    let text = "Toen in 1830 de opstand begon";
+    assert_eq!(expected("nl-NL", text), words::normalize("nl", text));
+}
+
+#[test]
+fn an_english_year_with_oh_is_heard_as_expected() {
+    for text in ["In 1905", "From 1101 to 1909"] {
+        assert_eq!(expected("en-GB", text), words::normalize("en", text));
+    }
+    assert_eq!(expected("en-GB", "Oh, five men"), words("oh 5 men"));
+}
+
+#[test]
 fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
     let dir = std::env::temp_dir().join(format!("tts-check-rescore-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -353,6 +367,36 @@ fn a_second_run_in_the_same_folder_leaves_each_unit_with_its_own_audio() {
     assert_eq!(file("00001.opus"), None, "the voice failed");
     assert_eq!(file("00006.opus"), None, "the run has no such unit");
     assert_eq!(file("notes.txt"), Some(b"of the developer".to_vec()));
+}
+
+#[test]
+fn each_unit_whose_audio_cannot_be_written_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let units: Vec<Unit> = ["One.", "Two."]
+        .iter()
+        .map(|text| Unit {
+            book: "pg1".to_owned(),
+            chapter: 1,
+            heading: false,
+            text: (*text).to_owned(),
+        })
+        .collect();
+    let mark = Mark {
+        voice: "v".to_owned(),
+        model: "m".to_owned(),
+    };
+    std::fs::create_dir(dir.path().join(audio_name(1))).unwrap();
+    let (tx, _rx) = mpsc::sync_channel(16);
+    let speech = speak_units(
+        &mut ShortVoice,
+        &units,
+        Earlier::new(),
+        dir.path(),
+        &mark,
+        &tx,
+    );
+    assert!(dir.path().join(audio_name(0)).is_file());
+    assert_eq!(speech.without_audio, 1);
 }
 
 #[test]

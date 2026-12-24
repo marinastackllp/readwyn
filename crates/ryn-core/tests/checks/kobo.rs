@@ -517,6 +517,46 @@ fn a_later_sync_adds_context_to_highlights_that_have_none() {
 }
 
 #[test]
+fn an_unticked_update_of_a_highlight_still_adds_its_context() {
+    let env = Env::new();
+    let lib = env.imported();
+    let mut without_file = dune_kepub_book();
+    without_file.file = None;
+    kobo_with(&env, without_file);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let mine = ryn_api::HighlightChange::note(Some("My own note".into()));
+    env.core
+        .update_highlight(&lib, BookId(1), "litany", &mine)
+        .unwrap();
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    kobo_with(&env, dune_kepub_book());
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let update = preview
+        .rows
+        .iter()
+        .find(|r| matches!(r.item, SyncItem::UpdateHighlight { .. }))
+        .unwrap();
+    assert!(!update.ticked_by_default(), "{update:?}");
+    let choices = ryn_api::SyncChoices {
+        merge: true,
+        unchecked: vec![update.id],
+    };
+    let report = env
+        .core
+        .apply_device_sync(&lib, preview.id, &choices)
+        .unwrap();
+    assert_eq!(
+        (report.highlights_updated, report.contexts_captured),
+        (0, 1)
+    );
+
+    let highlight = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert_eq!(highlight.note.as_deref(), Some("My own note"));
+    assert!(highlight.context.is_some());
+}
+
+#[test]
 fn a_note_written_after_the_review_survives_the_capture_of_the_context() {
     let env = Env::new();
     let lib = env.imported();
@@ -701,6 +741,24 @@ fn sync_anchors_highlights_in_the_library_epub_and_gives_a_page() {
             of
         })
     );
+}
+
+#[test]
+fn a_kobo_highlight_of_a_book_whose_library_file_is_gone_gets_its_place_when_the_file_is_back() {
+    let env = Env::new();
+    let lib = env.imported();
+    kobo_with(&env, library_dune_on_kobo());
+    let epub = env.core.book_file(&lib, BookId(1)).unwrap();
+    let kept = epub.with_extension("kept");
+    std::fs::rename(&epub, &kept).unwrap();
+    let report = env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(report.highlights_added, 1);
+    env.sync(&lib, SyncDirection::ToDevice);
+    std::fs::rename(&kept, &epub).unwrap();
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let highlight = &env.core.book(&lib, BookId(1)).unwrap().annotations[0];
+    assert!(highlight.anchor.is_some(), "{highlight:?}");
 }
 
 #[test]

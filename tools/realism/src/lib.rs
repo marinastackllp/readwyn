@@ -58,17 +58,34 @@ pub fn thumb_url(reply: &Value) -> Result<String> {
         .ok_or_else(|| format!("no thumbnail in the reply: {reply}"))
 }
 
+fn references() -> Result<Vec<Value>> {
+    match read_json(&here().join("references.json"))? {
+        Value::Array(list) => Ok(list),
+        _ => Err("references.json is not a list".into()),
+    }
+}
+
+fn reference_path(reference: &Value, refs: &Path) -> Result<PathBuf> {
+    let file = reference["file"]
+        .as_str()
+        .ok_or("a reference has no file")?;
+    Ok(refs.join(file))
+}
+
 pub fn fetch() -> Result<()> {
-    let refs = refs();
-    std::fs::create_dir_all(&refs).map_err(|e| format!("{}: {e}", refs.display()))?;
-    let list: Value = read_json(&here().join("references.json"))?;
+    fetch_with(&references()?, &refs(), query_url, std::thread::sleep)
+}
+
+fn fetch_with(
+    list: &[Value],
+    refs: &Path,
+    query_url: impl Fn(&str) -> String,
+    wait: impl Fn(Duration),
+) -> Result<()> {
+    std::fs::create_dir_all(refs).map_err(|e| format!("{}: {e}", refs.display()))?;
     let agent = ureq::Agent::new_with_defaults();
-    let list = list.as_array().ok_or("references.json is not a list")?;
     for reference in list {
-        let file = reference["file"]
-            .as_str()
-            .ok_or("a reference has no file")?;
-        let dest = refs.join(file);
+        let dest = reference_path(reference, refs)?;
         if dest.exists() {
             continue;
         }
@@ -95,10 +112,11 @@ pub fn fetch() -> Result<()> {
                         .read_to_end(&mut bytes)
                         .map_err(|e| format!("{url}: {e}"))?;
                     std::fs::write(&dest, bytes).map_err(|e| format!("{}: {e}", dest.display()))?;
+                    println!("{}", dest.display());
                     break;
                 }
                 Err(ureq::Error::StatusCode(429)) => {
-                    std::thread::sleep(Duration::from_secs(10 * (attempt + 1)));
+                    wait(Duration::from_secs(10 * (attempt + 1)));
                     if attempt == 5 {
                         eprintln!(
                             "{url}: 6 answers 429 (too many requests); run fetch again later"
@@ -108,10 +126,9 @@ pub fn fetch() -> Result<()> {
                 Err(e) => return Err(format!("{url}: {e}")),
             }
         }
-        println!("{}", dest.display());
-        std::thread::sleep(Duration::from_secs(3));
+        wait(Duration::from_secs(3));
     }
-    Ok(())
+    reference_photographs(list, refs).map(drop)
 }
 
 pub fn runs(value: Option<&str>) -> Result<usize> {
@@ -131,25 +148,28 @@ pub fn shot_name(shot: &Path) -> String {
     }
 }
 
+fn reference_photographs(list: &[Value], refs: &Path) -> Result<Vec<PathBuf>> {
+    let photographs = list
+        .iter()
+        .map(|reference| reference_path(reference, refs))
+        .collect::<Result<Vec<_>>>()?;
+    let missing: Vec<String> = photographs
+        .iter()
+        .filter(|path| !path.exists())
+        .map(|path| path.display().to_string())
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Missing reference photographs: {}. Run `ryn-realism fetch`.",
+            missing.join(", ")
+        ));
+    }
+    Ok(photographs)
+}
+
 pub fn reference_sheet(folder: &Path) -> Result<PathBuf> {
     let sheet = folder.join("references.jpg");
-    let mut refs: Vec<PathBuf> = std::fs::read_dir(refs())
-        .map(|dir| {
-            dir.filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| {
-                    let name = p
-                        .file_name()
-                        .map(|n| n.to_string_lossy())
-                        .unwrap_or_default();
-                    name.starts_with("ref-") && name.ends_with(".jpg")
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    refs.sort();
-    if refs.is_empty() {
-        return Err("No reference photographs: run `ryn-realism fetch` first.".into());
-    }
+    let refs = reference_photographs(&references()?, &refs())?;
     Command::new("magick")
         .arg("montage")
         .args(&refs)

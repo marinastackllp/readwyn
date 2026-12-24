@@ -379,13 +379,15 @@ pub fn seconds(start: Instant) -> u64 {
     start.elapsed().as_secs()
 }
 
-const FAILED: [&str; 4] = [" FAIL [", "panicked at", "error[", "error: "];
+const FAILED: [&str; 3] = ["panicked at", "error[", "error: "];
 
 /// The end of the output of nextest is only its summary, so the lines of the failures come first.
 pub fn report(text: &str) -> String {
     let failed: Vec<&str> = text
         .lines()
-        .filter(|l| FAILED.iter().any(|w| l.contains(w)))
+        .filter(|l| {
+            ryn_test_rules::log::nextest_failed(l).is_some() || FAILED.iter().any(|w| l.contains(w))
+        })
         .take(30)
         .collect();
     let lines: Vec<&str> = text.lines().collect();

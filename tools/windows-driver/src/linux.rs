@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::incus::{Incus, Result};
-use crate::{prepare_sync, scratch};
+use crate::{instance_scratch, prepare_sync};
 
 pub const TREE: &str = "/work/readwyn";
 const SUMS_FILE: &str = "/work/readwyn.sums";
@@ -133,20 +133,27 @@ fn setup(incus: &Incus, vm: &str, toolchain: &str) -> Result<i32> {
         incus.run(&["start", &incus.name(vm)])?;
     }
     let script = SETUP.replace("__TOOLCHAIN__", toolchain);
-    let file = scratch()?.join("linux-setup.sh");
+    let file = instance_scratch(vm)?.join("linux-setup.sh");
     std::fs::write(&file, script).map_err(|e| format!("{}: {e}", file.display()))?;
     incus.push(&file, vm, "/root/linux-setup.sh")?;
     bash(incus, vm, "bash /root/linux-setup.sh")
 }
 
-/// `tools/readwyn-linux box` writes the same tree with rsync, so the list of the last sync of this
-/// driver can be out of date.
+/// `tools/readwyn-linux box` writes the same tree, so the list of the last sync can be out of date.
+/// The list keeps its old paths: the sync also sends files that git ignores (`sync::CACHE`).
 pub fn real_sums_script() -> String {
     format!(
-        "if [ -f {SUMS_FILE} ]; then cd {TREE} && cut -d' ' -f2- {SUMS_FILE} | tr '\\n' '\\0' \
-         | xargs -0 -r sha256sum -- 2>/dev/null \
-         | sed -E 's/^([0-9a-f]{{64}})  /\\1 /' > {SUMS_FILE}.real; \
-         mv {SUMS_FILE}.real {SUMS_FILE}; fi; true"
+        r#"set -e
+[ -d {TREE} ] || exit 0
+cd {TREE}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git init -q --bare "$work/git"
+git --git-dir="$work/git" --work-tree=. ls-files --others --exclude-standard -z > "$work/paths"
+if [ -f {SUMS_FILE} ]; then cut -d' ' -f2- {SUMS_FILE} | tr '\n' '\0' >> "$work/paths"; fi
+sort -zu "$work/paths" | xargs -0 -r sha256sum -- 2>/dev/null \
+    | sed -E 's/^([0-9a-f]{{64}})  /\1 /' > {SUMS_FILE}.real
+mv {SUMS_FILE}.real {SUMS_FILE}"#
     )
 }
 
@@ -226,8 +233,7 @@ pub(crate) fn run_job_output(incus: &Incus, vm: &str, command: &str) -> Result<(
         || matches!(bash(incus, vm, &format!("test -e {JOBS}/{id}.log")), Ok(0)),
         Duration::from_secs(10),
     )?;
-    let dir = scratch()?.join(vm);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dir = instance_scratch(vm)?;
     let done = dir.join(format!("{id}.done"));
     let _ = std::fs::remove_file(&done);
     let start = std::time::Instant::now();

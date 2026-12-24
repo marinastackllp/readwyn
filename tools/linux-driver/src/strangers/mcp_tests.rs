@@ -4,11 +4,16 @@ use serde_json::json;
 #[derive(Default)]
 struct FakeScreen {
     acts: Vec<(String, Kind, Action)>,
+    failures_left: u32,
 }
 
 impl Screen for FakeScreen {
     fn act(&mut self, seat: &SeatFile, action: &Action) -> Result<Vec<u8>> {
         self.acts.push((seat.vm.clone(), seat.kind, action.clone()));
+        if self.failures_left > 0 {
+            self.failures_left -= 1;
+            return Err("The computer did not answer. Try `look`.".into());
+        }
         Ok(b"png".to_vec())
     }
 }
@@ -123,6 +128,34 @@ fn start_takes_the_seat_of_its_code_once() {
     let mut other = Server::new(FakeScreen::default(), dir, 500);
     let result = call(&mut other, 5, "start", json!({"code": "S1"}));
     assert_eq!(result["isError"], true);
+}
+
+#[test]
+fn after_a_first_look_that_failed_start_works_again() {
+    let screen = FakeScreen {
+        failures_left: 1,
+        ..FakeScreen::default()
+    };
+    let mut server = Server::new(screen, seats("look-failed"), 500);
+    let result = call(&mut server, 1, "start", json!({"code": "S1"}));
+    assert_eq!(result["isError"], true);
+    let result = call(&mut server, 2, "start", json!({"code": "S1"}));
+    assert_ne!(result["isError"], true, "{result}");
+    let result = call(&mut server, 3, "look", json!({}));
+    assert!(text(&result).contains("1 of 500"), "{result}");
+}
+
+#[test]
+fn after_a_record_that_did_not_open_start_works_again() {
+    let dir = seats("record-failed");
+    let out = dir.join("out-1");
+    std::fs::write(&out, "").unwrap();
+    let mut server = Server::new(FakeScreen::default(), dir, 500);
+    let result = call(&mut server, 1, "start", json!({"code": "S1"}));
+    assert_eq!(result["isError"], true);
+    std::fs::remove_file(&out).unwrap();
+    let result = call(&mut server, 2, "start", json!({"code": "S1"}));
+    assert_ne!(result["isError"], true, "{result}");
 }
 
 #[test]

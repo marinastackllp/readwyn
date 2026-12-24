@@ -3,12 +3,19 @@
 
 use std::io;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::guest;
 use crate::rfb::Client;
 
-pub fn run(vm: &str, server: &str, password: &str, out: &Path) -> i32 {
+pub fn run(vm: &str, server: &str, password: &str, out: &Path, started: &Path) -> i32 {
+    let started = match modified(started) {
+        Ok(started) => started,
+        Err(error) => {
+            eprintln!("{}: {error}", started.display());
+            return 1;
+        }
+    };
     let mut client = match Client::connect(server, Some(password), Duration::from_secs(60))
         .and_then(|mut client| {
             client.refresh()?;
@@ -20,13 +27,17 @@ pub fn run(vm: &str, server: &str, password: &str, out: &Path) -> i32 {
             return 1;
         }
     };
-    match capture_pages(vm, &mut client, out) {
+    match capture_pages(vm, &mut client, out, started) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!("the VNC connection failed: {error}");
             1
         }
     }
+}
+
+fn modified(path: &Path) -> io::Result<SystemTime> {
+    std::fs::metadata(path)?.modified()
 }
 
 fn guest(vm: &str, command: &str) -> io::Result<String> {
@@ -39,7 +50,7 @@ fn guest(vm: &str, command: &str) -> io::Result<String> {
     Ok(output.stdout)
 }
 
-fn capture_pages(vm: &str, client: &mut Client, out: &Path) -> io::Result<()> {
+fn capture_pages(vm: &str, client: &mut Client, out: &Path, started: SystemTime) -> io::Result<()> {
     let mut done = 0u64;
     let mut display_width: Option<f64> = None;
     let mut idle = Instant::now();
@@ -66,7 +77,7 @@ fn capture_pages(vm: &str, client: &mut Client, out: &Path) -> io::Result<()> {
             .find(|(n, _, _)| *n > done);
         if let Some((n, name, b)) = pending {
             let path = out.join(format!("{}.png", name.replace('@', "-")));
-            if !path.exists() {
+            if modified(&path).map_or(true, |written| written <= started) {
                 std::thread::sleep(Duration::from_millis(500));
                 let shown = client.refresh()?;
                 if shown.is_black() {

@@ -402,7 +402,7 @@ capture)
     }
     started="$STATE/capture-started"
     touch "$started"
-    for attempt in 1 2 3 4 5; do
+    find_pending() {
         pending=()
         for theme in $themes; do
             for screen in $screens; do
@@ -410,6 +410,9 @@ capture)
                 [[ "$out/$theme-$screen.png" -nt "$started" ]] || pending+=("$theme:$screen")
             done
         done
+    }
+    for attempt in 1 2 3 4 5; do
+        find_pending
         [[ ${#pending[@]} -eq 0 ]] && break
         running || start_vm >/dev/null
         if [[ $attempt -eq 1 ]]; then prepare; else prepare new; fi
@@ -422,6 +425,8 @@ capture)
             exit 3
         fi
     done
+    find_pending
+    [[ ${#pending[@]} -eq 0 ]] || { echo "no capture of ${pending[*]}" >&2; exit 1; }
     ;;
 3d-libraries)
     sizes="${SIZES:-22 200 1200 5000 10000 60000}"

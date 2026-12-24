@@ -93,6 +93,7 @@ core-sync-kobo-product = Kobo（製品{ $product }）
 core-sync-no-place = デバイス上のコピーにハイライトの位置がありません（{ $reason }）。
 core-sync-progress-stays = 進捗は{ -brand-name }に残ります。{ $reason }
 core-sync-no-epub = ライブラリにこの本のEPUBがありません
+core-sync-highlight-in-another-copy = ハイライトはデバイス上の別のコピーにあります
 core-sync-no-highlights-kindle = ハイライトはKindleに送られません
 core-sync-out-of-date = このプレビューは古くなっています。同期をもう一度開いてください。
 core-sync-other-device = 別のデバイスが接続されています。同期をもう一度開いてください。

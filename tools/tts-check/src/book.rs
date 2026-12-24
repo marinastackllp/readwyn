@@ -358,7 +358,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
         voice: voice.id.to_owned(),
         model: pack.model.to_owned(),
     };
-    let synth = std::thread::spawn(move || -> Result<f64, String> {
+    let synth = std::thread::spawn(move || -> Result<Speech, String> {
         let mut engine =
             ryn_tts::engine::load(&folder, voice).map_err(|e| format!("{}: {e}", voice.id))?;
         Ok(speak_units(
@@ -479,7 +479,7 @@ pub fn run(opts: &Options) -> Result<(), String> {
     if let Some(w) = window.take() {
         flush(w, &mut recognizer, &mut done, &inputs)?;
     }
-    let synth_seconds = synth
+    let speech = synth
         .join()
         .map_err(|_| "the synthesis thread panicked".to_owned())??;
     if next < units.len() {
@@ -496,13 +496,21 @@ pub fn run(opts: &Options) -> Result<(), String> {
         &done,
         kept,
         audio_seconds,
-        synth_seconds,
+        speech.seconds,
         total,
     );
     write(&opts.out, voice, &opts.model_name, &done, &report)?;
     place_audio(new_audio.path(), &opts.out.join("audio"))?;
     eprintln!("wrote {} in {total:.0} s", opts.out.display());
+    if speech.without_audio > 0 {
+        return Err(format!("{} units have no audio", speech.without_audio));
+    }
     Ok(())
+}
+
+struct Speech {
+    seconds: f64,
+    without_audio: usize,
 }
 
 fn speak_units(
@@ -512,8 +520,9 @@ fn speak_units(
     audio: &Path,
     mark: &Mark,
     tx: &mpsc::SyncSender<Spoken>,
-) -> f64 {
+) -> Speech {
     let mut seconds = 0.0;
+    let mut without_audio = 0;
     let keys: Vec<Key> = units
         .iter()
         .map(|u| {
@@ -527,6 +536,7 @@ fn speak_units(
         if let Some(old) = old {
             if let Err(e) = std::fs::copy(&old.audio, &file) {
                 eprintln!("{index}: no audio: {}: {e}", old.audio.display());
+                without_audio += 1;
             }
             let msg = Spoken::Reused {
                 index,
@@ -543,8 +553,12 @@ fn speak_units(
         let msg = match engine.speak(&text) {
             Ok(pcm) => {
                 seconds += t.elapsed().as_secs_f64();
-                if let Ok(opus) = audio::encode(&pcm, mark) {
-                    let _ = std::fs::write(file, opus);
+                let saved = audio::encode(&pcm, mark)
+                    .map_err(|e| e.to_string())
+                    .and_then(|opus| std::fs::write(file, opus).map_err(|e| e.to_string()));
+                if let Err(e) = saved {
+                    eprintln!("{index}: no audio: {e}");
+                    without_audio += 1;
                 }
                 Spoken::Unit { index, input, pcm }
             }
@@ -558,7 +572,10 @@ fn speak_units(
             break;
         }
     }
-    seconds
+    Speech {
+        seconds,
+        without_audio,
+    }
 }
 
 fn audio_name(index: usize) -> String {
