@@ -110,6 +110,14 @@ impl LibraryWindow {
         }
     }
 
+    pub(crate) fn detail_failed(&mut self, cx: &mut Context<Self>) {
+        self.book.skeleton = None;
+        self.book.skeleton_timer = Task::ready(());
+        if self.state.screen == Screen::Book {
+            self.leave_book_page(cx);
+        }
+    }
+
     fn detail_is_in(&self, book: BookId) -> bool {
         self.state
             .book

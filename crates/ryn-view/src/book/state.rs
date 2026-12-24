@@ -586,6 +586,12 @@ impl ViewState {
         self.screen == Screen::Book && self.book.book_tab == BookTab::Highlights
     }
 
+    pub fn failed_load_left_no_detail(&mut self, asked: &DetailRequest) -> bool {
+        self.book.detail_answered(asked)
+            && self.shows_book(&asked.target)
+            && self.held_menu_detail(asked.target.book).is_none()
+    }
+
     pub fn apply_book_detail(
         &mut self,
         asked: &DetailRequest,

@@ -605,6 +605,9 @@ impl LibraryWindow {
                     Err(error) => {
                         view.state.notices.error(error.message);
                         view.close_menu_without_detail(&asked.target);
+                        if view.state.failed_load_left_no_detail(&asked) {
+                            view.detail_failed(cx);
+                        }
                         return;
                     }
                 };
