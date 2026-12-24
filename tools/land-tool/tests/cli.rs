@@ -1627,6 +1627,11 @@ fn the_script_runs_the_tool_of_main_and_the_owner_can_choose_the_checkout() {
         assert!(bin.join(name).exists(), "{name}");
     }
     assert!(bin.join(format!("ryn-land-{main}")).exists());
+    std::fs::remove_dir_all(land.join("tool")).unwrap();
+    std::fs::remove_file(bin.join(format!("ryn-land-{main}"))).unwrap();
+    let r = script(&f, &[]);
+    assert!(r.passed(), "{r:?}");
+    assert!(r.text.contains(&tool), "{}", r.text);
 }
 
 fn closed_pool(f: &Fixture) -> (PathBuf, PathBuf) {
@@ -2396,4 +2401,18 @@ fn check_lists_the_landings_without_a_journey_and_refuses_a_record_without_it_af
         "{}",
         r.text
     );
+}
+
+#[test]
+fn a_landing_makes_its_tree_again_after_a_person_deleted_the_folder() {
+    let f = Fixture::new();
+    commit(&f.work(), "src/lib.txt", "two\n", "Count to two");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    std::fs::remove_dir_all(f.work().join(".git/land/landing")).unwrap();
+    commit(&f.work(), "src/lib.txt", "three\n", "Count to three");
+    let r = f.run(&f.work(), &[], &[]);
+    assert!(r.passed(), "{r:?}");
+    let remote = f.root().join("remote.git");
+    assert_eq!(git(&remote, &["show", "main:src/lib.txt"]), "three");
 }

@@ -43,7 +43,9 @@ impl Tree {
                 ));
             }
             let text = path.to_string_lossy().into_owned();
-            git.run(&["worktree", "add", "-q", "--detach", &text, at])?;
+            // Without `-f`, git refuses the path if a person deleted the folder: it keeps the
+            // registration of the worktree.
+            git.run(&["worktree", "add", "-f", "-q", "--detach", &text, at])?;
         }
         let tree = Tree {
             git: tree,
