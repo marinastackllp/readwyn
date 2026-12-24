@@ -40,6 +40,12 @@ pub enum CaretMove {
     Stayed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndCaret {
+    pub chapter: u32,
+    pub by_word: bool,
+}
+
 fn carried_word(line: &Line) -> Option<(u32, u32)> {
     let first = line.fragments.first().filter(|f| f.math.is_none())?;
     let word = first
@@ -476,6 +482,20 @@ impl ReaderModel {
             .filter(|f| !f.text.trim().is_empty())
             .map(|f| f.start);
         if by_word { starts.max() } else { starts.min() }
+    }
+
+    /// Call it after the turn back to `spread` began: a turn drops the caret that waits.
+    pub fn put_caret_at_end(&mut self, spread: SpreadRef, by_word: bool) {
+        if spread.page == usize::MAX {
+            self.place.end_caret = Some(EndCaret {
+                chapter: spread.chapter,
+                by_word,
+            });
+            return;
+        }
+        self.place.a11y_caret = self
+            .last_caret_of(spread, by_word)
+            .map(|offset| (spread.chapter, offset));
     }
 
     pub fn spoken_key_selection(&self) -> Option<String> {

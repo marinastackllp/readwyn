@@ -6,6 +6,7 @@ use super::*;
 use crate::reader::geometry::geometry;
 use crate::reader::layout::{ChapterLayout, Fragment, FragmentFont, Line, Page};
 use crate::reader::source::Source;
+use crate::reader::turn::Direction;
 
 fn fragment(text: &str, start: u32) -> Fragment {
     Fragment {
@@ -622,4 +623,69 @@ fn a_character_step_takes_the_space_between_two_words() {
         Some(0..3),
         "\"t\" goes first, then the space"
     );
+}
+
+fn second_chapter_model() -> ReaderModel {
+    let mut model = model();
+    model.doc.book.chapters = vec!["a".into(), "b".into()];
+    model.doc.book.chapter_lengths = vec![18, 18];
+    let layout = model.pages.layouts[&0].clone();
+    model.pages.layouts.insert(1, layout);
+    model.place.spread.chapter = 1;
+    model.place.a11y_caret = Some((1, 0));
+    model
+}
+
+fn turn(model: &mut ReaderModel, direction: Direction) -> SpreadRef {
+    let to = model.turn_destination(direction, None).expect("a spread");
+    model.begin_turn(to, direction, std::time::Instant::now());
+    to
+}
+
+fn frame(model: &mut ReaderModel) {
+    let geometry = model.pages.geometry.expect("a geometry");
+    model.update_spread_layouts(geometry, &crate::reader::layout::tests::FakeMeasure);
+}
+
+#[test]
+fn up_at_the_start_of_a_chapter_puts_the_caret_at_the_end_of_the_chapter_before() {
+    for (by_word, step, last, before) in [
+        (false, KeyStep::PreviousLine, 8, 0),
+        (true, KeyStep::PreviousWord, 14, 8),
+    ] {
+        let mut model = second_chapter_model();
+        assert_eq!(model.move_caret(step), CaretMove::PreviousSpread);
+        let to = turn(&mut model, Direction::Backward);
+        model.put_caret_at_end(to, by_word);
+        frame(&mut model);
+        model.finish_turn();
+        assert_eq!(model.place.a11y_caret, Some((0, last)));
+        assert_eq!(model.move_caret(step), CaretMove::Moved);
+        assert_eq!(model.place.a11y_caret, Some((0, before)));
+        frame(&mut model);
+        assert_eq!(model.place.a11y_caret, Some((0, before)));
+    }
+}
+
+#[test]
+fn the_caret_goes_to_the_end_of_a_chapter_that_loads_after_the_turn() {
+    let turned_back = || {
+        let mut model = second_chapter_model();
+        let first = model.pages.layouts.remove(&0).expect("a layout");
+        let to = turn(&mut model, Direction::Backward);
+        model.put_caret_at_end(to, false);
+        frame(&mut model);
+        model.finish_turn();
+        frame(&mut model);
+        (model, first)
+    };
+    let (mut model, first) = turned_back();
+    model.pages.layouts.insert(0, first);
+    frame(&mut model);
+    assert_eq!(model.place.a11y_caret, Some((0, 8)));
+    let (mut left, first) = turned_back();
+    left.go_to(0, 0);
+    left.pages.layouts.insert(0, first);
+    frame(&mut left);
+    assert_eq!(left.place.a11y_caret, None, "a jump sets its own caret");
 }

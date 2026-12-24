@@ -191,6 +191,7 @@ impl ReaderPlace {
 
     pub fn go_to(&mut self, chapter: u32, offset: u32) {
         self.a11y_caret = None;
+        self.end_caret = None;
         self.note_wash = None;
         self.quiet_place = None;
         self.relaid = None;
@@ -474,6 +475,7 @@ impl ReaderModel {
                 .spread_start_offset(to)
                 .map(|offset| (to.chapter, offset));
         }
+        self.place.end_caret = None;
         self.place.quiet_place = None;
         self.place.relaid = None;
         self.place.opening = None;
@@ -550,6 +552,14 @@ impl ReaderModel {
         {
             let last = layout.pages.len().saturating_sub(1);
             self.place.spread.page = self.pages.spread_start(last);
+        }
+        let spread = self.place.spread;
+        if self.place.turn.is_none()
+            && spread.page != usize::MAX
+            && let Some(caret) = self.place.end_caret.take()
+            && caret.chapter == spread.chapter
+        {
+            self.put_caret_at_end(spread, caret.by_word);
         }
     }
 

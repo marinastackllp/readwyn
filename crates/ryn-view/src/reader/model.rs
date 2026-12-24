@@ -119,6 +119,7 @@ pub struct ReaderPlace {
     /// `None`: the start of the spread. VoiceOver ends its reading when the caret of the focused
     /// document moves, so a turn that the screen reader asks for keeps the caret.
     pub a11y_caret: Option<(u32, u32)>,
+    pub end_caret: Option<super::keyselect::EndCaret>,
     /// The place that the footer keeps while the screen reader turns the pages itself: VoiceOver
     /// ends its reading at a live announcement. It stays silent on Linux too, where Orca reads on
     /// through one.
@@ -258,6 +259,7 @@ impl ReaderModel {
                 time_left_for: None,
                 // Orca reads the line of this place, not the top of the page.
                 a11y_caret: target.map(|offset| (chapter, offset)),
+                end_caret: None,
                 quiet_place: None,
                 link_address: None,
                 spoken: folio::SpokenPlace::default(),
