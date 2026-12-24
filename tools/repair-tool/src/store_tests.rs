@@ -533,7 +533,7 @@ fn an_escalated_finding_with_another_output_counts_one_time_after_refused_saves(
         .expect("found");
     store.escalate(id, "q", &[], "t").expect("escalate");
     let second = run("c2", vec![seen("a", "two"), seen("b", "x")], vec![]);
-    // A folder at the place of the new text refuses the write, also for the superuser.
+    // A folder at the place of the new text refuses the write, also for root.
     let blocked = store.dir.join("open").join("journeys-b-macos.json.new");
     std::fs::create_dir(&blocked).expect("block");
     for _ in 0..2 {
