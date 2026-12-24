@@ -93,11 +93,6 @@ impl LibraryWindow {
                 line.on_hover(
                     cx.listener(move |this, on: &bool, _, cx| this.hover_book(id, *on, cx)),
                 )
-                .when(cursor, |d| {
-                    d.on_focus_within(
-                        cx.listener(move |this, on: &bool, _, cx| this.focus_book(id, *on, cx)),
-                    )
-                })
                 .child(device)
             }
             None => line,
@@ -218,7 +213,7 @@ impl LibraryWindow {
                         ))
                         .child(icon(Icon::Check, 14., c(colors.positive))),
                 );
-            } else if self.send_shown(id, window) {
+            } else if self.send_shown(id, window, cx) {
                 device = device.child(self.send_in_row(t, id, cx));
             }
         }

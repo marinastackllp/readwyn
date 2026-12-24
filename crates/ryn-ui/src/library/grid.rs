@@ -794,7 +794,7 @@ impl LibraryWindow {
         let picked = self.state.selection.contains(id);
         let on_device = marks.is_some() && self.state.sync.on_device(id);
         let send = marks
-            .filter(|_| !on_device && self.send_shown(id, window))
+            .filter(|_| !on_device && self.send_shown(id, window, cx))
             .map(|m| {
                 let room = width - SEND_CHROME;
                 let label = if send_label_fits(window, t, &m.send_label, room) {
@@ -813,11 +813,6 @@ impl LibraryWindow {
             .when(cursor, |d| d.track_focus(&self.focus.books))
             .when(!cursor, |d| d.no_tab())
             .on_hover(cx.listener(move |this, on: &bool, _, cx| this.hover_book(id, *on, cx)))
-            .when(marks.is_some() && cursor, |d| {
-                d.on_focus_within(
-                    cx.listener(move |this, on: &bool, _, cx| this.focus_book(id, *on, cx)),
-                )
-            })
             // The ring of the cursor goes around the cover.
             .focus_visible(|s| s)
             .debug_selector(move || format!("tile {}", id.0))
@@ -1271,9 +1266,11 @@ fn book_a11y(
 }
 
 impl LibraryWindow {
-    pub(super) fn send_shown(&self, book: BookId, window: &Window) -> bool {
+    pub(super) fn send_shown(&self, book: BookId, window: &Window, cx: &App) -> bool {
         self.desk.hovered_book == Some(book)
-            || (self.desk.focused_book == Some(book) && window.focus_visible())
+            || (self.desk.cursor_shown == Some(book)
+                && window.focus_visible()
+                && self.focus.books.contains_focused(window, cx))
     }
 
     pub(crate) fn hover_book(&mut self, book: BookId, on: bool, cx: &mut Context<Self>) {
@@ -1286,20 +1283,6 @@ impl LibraryWindow {
         };
         if now != self.desk.hovered_book {
             self.desk.hovered_book = now;
-            cx.notify();
-        }
-    }
-
-    pub(super) fn focus_book(&mut self, book: BookId, on: bool, cx: &mut Context<Self>) {
-        let now = if on {
-            Some(book)
-        } else if self.desk.focused_book == Some(book) {
-            None
-        } else {
-            self.desk.focused_book
-        };
-        if now != self.desk.focused_book {
-            self.desk.focused_book = now;
             cx.notify();
         }
     }
