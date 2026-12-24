@@ -737,6 +737,14 @@ fn local_bins(seats: &Seats) -> Result<()> {
         .map(|_| ())
 }
 
+fn cargo_script(words: &[String], private: &str) -> String {
+    format!(
+        "export PATH=/root/.cargo/bin:$PATH\nexport CARGO_BUILD_JOBS=12\nexport {}={private}\nulimit -n 65536\ncd {TREE}\n{}\n",
+        ryn_test_rules::private::VARIABLE,
+        shell::join(words)
+    )
+}
+
 fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> {
     if rest.is_empty() {
         return Err("usage: readwyn-linux speech cargo ARGS...".into());
@@ -754,10 +762,8 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
     let mut words = vec!["cargo".to_owned()];
     words.extend(rest.iter().cloned());
     let words = crate::test_run_words(words);
-    let script = format!(
-        "export PATH=/root/.cargo/bin:$PATH\nexport CARGO_BUILD_JOBS=12\nulimit -n 65536\ncd {TREE}\n{}\n",
-        shell::join(&words)
-    );
+    let private = ryn_test_rules::private::work_folder(&config.repo)?;
+    let script = cargo_script(&words, &private);
     let result = detached(seats, &seats.build, "speech-cargo", &script);
     let log = seats
         .incus
