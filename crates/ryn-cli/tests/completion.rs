@@ -52,3 +52,18 @@ fn the_commands_options_and_values_of_the_libraries_complete() {
     assert_eq!(lines(&home, &["books", "--library", ""]), [name]);
     assert!(!home.run(&["help"]).stdout.contains("__complete"));
 }
+
+#[test]
+fn a_name_that_the_user_starts_with_a_quote_completes() {
+    let home = Home::new();
+    let id = home.add(&moby()).to_string();
+    home.run(&["shelf", "add", "Summer reading", &id]).json();
+    for typed in ["\"Sum", "'Summer r", r"Summer\ r"] {
+        assert_eq!(
+            lines(&home, &["books", "--shelf", typed]),
+            ["Summer reading"],
+            "{typed}"
+        );
+    }
+    assert_eq!(lines(&home, &["books", "--status", "\"next"]), ["next-up"]);
+}
