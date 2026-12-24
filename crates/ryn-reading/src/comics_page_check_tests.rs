@@ -179,3 +179,55 @@ fn sec_an_svg_page_that_names_files_shows_the_placeholder() {
         <image href=\"file:///etc/passwd\" y=\"400\" width=\"800\" height=\"400\"/></svg>";
     assert_eq!(message(check_page(svg)), text!("core-page-names-files"));
 }
+
+#[test]
+fn a_page_over_the_largest_side_of_the_window_is_kept_smaller() {
+    let strip = image::GrayImage::from_fn(100, 20_000, |_, y| {
+        image::Luma([if y < 10_000 { 40 } else { 200 }])
+    });
+    let mut tall = std::io::Cursor::new(Vec::new());
+    strip.write_to(&mut tall, image::ImageFormat::Png).unwrap();
+    let wide = image::RgbImage::from_pixel(20_000, 50, image::Rgb([9, 90, 200]));
+    let mut gif = Vec::new();
+    image::codecs::gif::GifEncoder::new(&mut gif)
+        .encode_frame(image::Frame::new(
+            image::DynamicImage::ImageRgb8(wide).into_rgba8(),
+        ))
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let cbz = dir.path().join("strip.cbz");
+    {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&cbz).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("001.png", options).unwrap();
+        zip.write_all(tall.get_ref()).unwrap();
+        zip.start_file("002.gif", options).unwrap();
+        zip.write_all(&gif).unwrap();
+        zip.finish().unwrap();
+    }
+    let scan = ryn_formats::comic::scan(&cbz, Format::Cbz).unwrap();
+    let table = ComicTable::of(&scan);
+    let archive = Mutex::new(ZipPages::open(&cbz).unwrap());
+    let folder = dir.path().join("pages");
+
+    let first = extract_page(&table, &archive, &folder, 0).unwrap();
+    let shown = image::open(&first).unwrap().into_luma8();
+    assert_eq!(shown.dimensions(), (82, 16_384));
+    assert_eq!(shown.get_pixel(40, 8_000).0, [40]);
+    assert_eq!(shown.get_pixel(40, 8_400).0, [200]);
+    let second = extract_page(&table, &archive, &folder, 1).unwrap();
+    assert_eq!(second, folder.join("1.png"));
+    let shown = image::open(&second).unwrap();
+    assert_eq!((shown.width(), shown.height()), (16_384, 41));
+    assert_eq!(extract_page(&table, &archive, &folder, 1).unwrap(), second);
+}
+
+#[test]
+fn an_svg_page_over_the_largest_side_of_the_window_is_too_large() {
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"10000\">\
+        <rect width=\"100\" height=\"10000\"/></svg>";
+    assert_eq!(
+        message(check_page(svg)),
+        text!("core-page-too-large", width = 200, height = 20_000)
+    );
+}

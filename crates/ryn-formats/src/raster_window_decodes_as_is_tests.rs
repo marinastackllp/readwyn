@@ -157,3 +157,40 @@ fn a_png_for_the_window_ends_at_a_cut_profile() {
     let clean = png_for_window(&png).unwrap();
     assert_eq!(clean, png[..33]);
 }
+
+#[test]
+fn a_picture_over_the_largest_side_of_the_window_gets_a_smaller_copy() {
+    let encoded = |width, height, format| {
+        let mut bytes = Vec::new();
+        DynamicImage::ImageRgb8(RgbImage::from_pixel(
+            width,
+            height,
+            image::Rgb([9, 90, 200]),
+        ))
+        .write_to(&mut Cursor::new(&mut bytes), format)
+        .unwrap();
+        bytes
+    };
+    for (width, height, format, shown) in [
+        (16, 65_535, ImageFormat::Png, (4, 16_384)),
+        (20_000, 50, ImageFormat::Jpeg, (16_384, 41)),
+        (20_000, 50, ImageFormat::Bmp, (16_384, 41)),
+    ] {
+        let copy = picture_for_window(encoded(width, height, format), MAX_COVER_PIXELS).unwrap();
+        let copy = decode(&copy, MAX_DECODED_IMAGE_BYTES).unwrap().into_rgb8();
+        assert_eq!(copy.dimensions(), shown, "{format:?}");
+        let pixel = copy.get_pixel(2, 2).0;
+        let near = pixel
+            .iter()
+            .zip([9, 90, 200])
+            .all(|(&a, b)| a.abs_diff(b) < 4);
+        assert!(near, "{format:?}: {pixel:?}");
+    }
+    let largest = encoded(16_384, 2, ImageFormat::Png);
+    assert_eq!(
+        picture_for_window(largest.clone(), MAX_COVER_PIXELS),
+        Some(largest)
+    );
+    let refused = encoded(20_000, 50, ImageFormat::Png);
+    assert_eq!(picture_for_window(refused, 20_000 * 49), None);
+}
