@@ -2199,6 +2199,75 @@ fn a_full_card_of_the_story_has_no_room_of_its_own() {
     assert_eq!(f(word.size.height), 38., "{word:?}");
 }
 
+fn less_motion() -> Appearance {
+    Appearance {
+        accessibility: Accessibility {
+            less_motion: Some(true),
+            ..Accessibility::default()
+        },
+        ..Appearance::default()
+    }
+}
+
+#[test]
+fn with_less_motion_the_shelf_card_holds_each_cover_and_the_name_of_the_month() {
+    for (count, height) in [(1, 660.), (5, 660.), (6, 660.), (10, 660.), (10, 800.)] {
+        let mut cx = TestAppContext::single();
+        let mut fake = fake();
+        fake.review = Some(YearReview {
+            shelf: vec![ShelfMonth {
+                month: 3,
+                books: review_books(count),
+                more: 0,
+            }],
+            ..review()
+        });
+        let (view, vcx) = open(&mut cx, fake, less_motion(), 1280., height);
+        update(&view, vcx, |v, _, cx| v.open_story(2025, cx));
+        show_card(&view, vcx, |card| {
+            matches!(card, ryn_view::stats::StoryCard::Shelf(_))
+        });
+        update(&view, vcx, |v, _, cx| {
+            let story = v.state.stats.story.as_mut().expect("the story");
+            story.play.playing = false;
+            story.play.shown = std::time::Duration::from_secs(5);
+            cx.notify();
+        });
+        settle(vcx);
+        let card = bounds(vcx, "story-card-body");
+        let shelf = bounds(vcx, "story-shelf");
+        let month = vcx
+            .debug_bounds("story-shelf-month")
+            .unwrap_or_else(|| panic!("{count} books: the name of the month shows"));
+        assert!(
+            month.left() >= shelf.left()
+                && month.right() <= shelf.right()
+                && month.bottom() <= shelf.bottom(),
+            "{count} books: {month:?} in {shelf:?}"
+        );
+        let covers: Vec<_> = (0..count)
+            .map(|i| {
+                vcx.debug_bounds(leak(format!("story-shelf-cover-{i}")))
+                    .unwrap_or_else(|| panic!("{count} books: cover {i} shows"))
+            })
+            .collect();
+        for (i, cover) in covers.iter().enumerate() {
+            assert!(
+                cover.left() >= shelf.left()
+                    && cover.right() <= shelf.right()
+                    && cover.top() >= shelf.top()
+                    && cover.bottom() <= month.top(),
+                "{count} books: cover {i} {cover:?} in {shelf:?} over {month:?}"
+            );
+            assert!(
+                covers[..i].iter().all(|other| !other.intersects(cover)),
+                "{count} books: cover {i} lies on another cover"
+            );
+        }
+        assert!(f(card.size.height) <= height, "{card:?}");
+    }
+}
+
 #[test]
 fn a_full_row_of_finished_books_ends_at_the_edge() {
     for width in [1280., 1281., 1300., 1337.] {

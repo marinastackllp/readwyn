@@ -9,6 +9,8 @@ pub const CARD_GRID_COVERS: usize = ryn_api::stats::CARD_GRID_COVERS;
 pub const CARD_GRID_COLUMNS: usize = 6;
 pub const CARD_GRID_ROWS: usize = CARD_GRID_COVERS / CARD_GRID_COLUMNS;
 pub const CARD_GRID_COVER_W: f32 = 96.;
+const SHELF_MONTH_BOOKS: usize = ryn_api::stats::SHELF_MONTH_BOOKS;
+const SHELF_GRID_ROWS: usize = 2;
 pub const SUMMARY_COVERS: usize = ryn_api::stats::SUMMARY_COVERS;
 pub const STREAK_ROW: u32 = 15;
 
@@ -315,6 +317,18 @@ pub fn card_grid(count: usize, width: f32, room: f32) -> CoverGrid {
         room,
     );
     grid.short_row = ShortRow::FirstLeft;
+    grid
+}
+
+pub fn shelf_grid(count: usize, width: f32, room: f32) -> CoverGrid {
+    let mut grid = cover_grid(
+        count.min(SHELF_MONTH_BOOKS),
+        (SHELF_MONTH_BOOKS / SHELF_GRID_ROWS, SHELF_GRID_ROWS),
+        CARD_GRID_COVER_W,
+        width,
+        room,
+    );
+    grid.left = ((width - grid.width()) / 2.).max(0.);
     grid
 }
 

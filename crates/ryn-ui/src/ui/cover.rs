@@ -255,7 +255,7 @@ struct CoverTitle {
     ink: Hsla,
 }
 
-pub fn widest_title_word(window: &mut Window, title: &str, size: f32) -> f32 {
+pub fn widest_title_word(window: &Window, title: &str, size: f32) -> f32 {
     super::widest_word_width(window, title, crate::theme::BOOK_FACE, size, 500.)
 }
 

@@ -31,6 +31,8 @@ const SONG_DOT_ROOM: f32 = SONG_DOT_GAP + SONG_DOT + SONG_DOT_GAP;
 const PILL_TIME: Duration = Duration::from_millis(250);
 const SHELF_COVER_W: f32 = 96.;
 const SHELF_GAP: f32 = 12.;
+const SHELF_COVER_H: f32 = SHELF_COVER_W * 1.5;
+const SHELF_NAME_ROOM: f32 = 44.;
 
 #[derive(Default)]
 pub(crate) struct StoryDesk {
@@ -300,12 +302,60 @@ fn shelf_words(t: &Theme, lk: Look, lines: [String; 2], alpha: [f32; 2]) -> Div 
         ))
 }
 
+fn shelf_rule(lk: Look, x: f32, covers_h: f32, width: f32) -> Div {
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(covers_h + 10.))
+        .w(px(width))
+        .h(px(1.))
+        .bg(c(lk.ink).opacity(0.35))
+}
+
+fn shelf_name(name: &str, x: f32, covers_h: f32) -> Div {
+    div()
+        .debug_selector(|| "story-shelf-month".into())
+        .absolute()
+        .left(px(x))
+        .top(px(covers_h + 18.))
+        .whitespace_nowrap()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .font_weight(FontWeight(600.))
+        .child(name.to_owned())
+}
+
+fn shelf_month(t: &Theme, lk: Look, books: &[&view::ShelfBook], window: &Window) -> Div {
+    let grid = view::shelf_grid(books.len(), INNER, 2. * SHELF_COVER_H + SHELF_GAP);
+    let name = books.iter().find_map(|b| b.label.as_ref());
+    div()
+        .relative()
+        .w_full()
+        .h(px(grid.height() + SHELF_NAME_ROOM))
+        .children(books.iter().take(grid.count).enumerate().map(|(i, b)| {
+            let (x, y) = grid.place(i);
+            let cover = if grid.cover_w < SHELF_COVER_W {
+                grid_cover(t, b.book, &grid, window)
+            } else {
+                book_cover(t, b.book, SHELF_COVER_W)
+            };
+            cover
+                .debug_selector(move || format!("story-shelf-cover-{i}"))
+                .absolute()
+                .left(px(grid.left + x))
+                .top(px(y))
+        }))
+        .child(shelf_rule(lk, grid.left, grid.height(), grid.width()))
+        .children(name.map(|name| shelf_name(name, grid.left, grid.height())))
+}
+
 fn shelf_body(
     t: &Theme,
     lk: Look,
     shelf: &[ryn_api::ShelfMonth],
     shown: Duration,
     less_motion: bool,
+    window: &Window,
 ) -> Div {
     let (breath, end) = view::shelf_lines(shelf);
     let books = view::shelf_books(shelf);
@@ -334,66 +384,39 @@ fn shelf_body(
             room.child(faint)
                 .child(shelf_words(t, lk, breath, lines).relative())
         }
+        ShelfPhase::Glide { progress, alpha } if less_motion => {
+            let month = view::shelf_month_shown(shelf, progress);
+            let books: Vec<_> = books.iter().filter(|b| b.month == month).collect();
+            room.child(shelf_month(t, lk, &books, window).opacity(alpha))
+        }
         ShelfPhase::Glide { progress, alpha } => {
             let step = SHELF_COVER_W + SHELF_GAP;
-            let cover_h = (SHELF_COVER_W * 1.5).round();
-            let (shown_books, offset): (Vec<(usize, &view::ShelfBook)>, f32) = if less_motion {
-                let month = view::shelf_month_shown(shelf, progress);
-                let list: Vec<_> = books.iter().filter(|b| b.month == month).collect();
-                let width = list.len() as f32 * step - SHELF_GAP;
-                (list.into_iter().enumerate().collect(), (INNER - width) / 2.)
-            } else {
-                let n = books.len().max(1) as f32;
-                let start = -(n - 1.) * step;
-                let stop = (INNER - SHELF_COVER_W) / 2.;
-                (
-                    books.iter().enumerate().collect(),
-                    start + (stop - start) * progress,
-                )
-            };
-            let x_of = |i: usize| offset + i as f32 * step;
+            let n = books.len().max(1) as f32;
+            let start = -(n - 1.) * step;
+            let stop = (INNER - SHELF_COVER_W) / 2.;
+            let offset = start + (stop - start) * progress;
             let mut row = div()
                 .relative()
                 .w_full()
-                .h(px(cover_h + 44.))
+                .h(px(SHELF_COVER_H + SHELF_NAME_ROOM))
                 .opacity(alpha);
-            for (k, &(i, b)) in shown_books.iter().enumerate() {
-                let x = x_of(i);
+            for (i, b) in books.iter().enumerate() {
+                let x = offset + i as f32 * step;
                 if x > INNER + CARD_X || x + SHELF_COVER_W < -CARD_X {
                     continue;
                 }
                 row = row.child(
                     book_cover(t, b.book, SHELF_COVER_W)
+                        .debug_selector(move || format!("story-shelf-cover-{i}"))
                         .absolute()
                         .left(px(x))
                         .top_0(),
                 );
-                let next_same = shown_books
-                    .get(k + 1)
-                    .is_some_and(|(_, n)| n.month == b.month);
+                let next_same = books.get(i + 1).is_some_and(|n| n.month == b.month);
                 let width = if next_same { step } else { SHELF_COVER_W };
-                row = row.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top(px(cover_h + 10.))
-                        .w(px(width))
-                        .h(px(1.))
-                        .bg(c(lk.ink).opacity(0.35)),
-                );
-                if let Some(label) = &b.label {
-                    row = row.child(
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top(px(cover_h + 18.))
-                            .whitespace_nowrap()
-                            .text_size(px(13.))
-                            .line_height(px(18.))
-                            .font_weight(FontWeight(600.))
-                            .child(label.clone()),
-                    );
-                }
+                row = row
+                    .child(shelf_rule(lk, x, SHELF_COVER_H, width))
+                    .children(b.label.as_ref().map(|l| shelf_name(l, x, SHELF_COVER_H)));
             }
             room.child(row)
         }
@@ -454,14 +477,7 @@ fn grid_covers(
                 .h(px(grid.height()))
                 .children(covers.iter().take(grid.count).enumerate().map(|(i, book)| {
                     let (x, y) = grid.place(i);
-                    let title = if book.cover.is_none() {
-                        let widest =
-                            ui::widest_title_word(window, &book.title, view::GRID_TITLE_MAX);
-                        grid.title(widest)
-                    } else {
-                        None
-                    };
-                    grid_cover(&t, book, grid.cover_w, title)
+                    grid_cover(&t, book, &grid, window)
                         .absolute()
                         .left(px(x))
                         .top(px(y))
@@ -484,11 +500,17 @@ fn grid_covers(
     .min_h(px(COVERS_GAP))
 }
 
-fn grid_cover(t: &Theme, book: &ReviewBook, width: f32, title: Option<view::GridTitle>) -> Div {
+fn grid_cover(t: &Theme, book: &ReviewBook, grid: &view::CoverGrid, window: &Window) -> Div {
+    let title = if book.cover.is_none() {
+        let widest = ui::widest_title_word(window, &book.title, view::GRID_TITLE_MAX);
+        grid.title(widest)
+    } else {
+        None
+    };
     div()
         .relative()
         .flex_none()
-        .child(ui::scaled_cover(t, book.cover.as_ref(), width))
+        .child(ui::scaled_cover(t, book.cover.as_ref(), grid.cover_w))
         .when_some(title, |d, title| {
             d.child(
                 div()
@@ -1329,7 +1351,9 @@ impl LibraryWindow {
             StoryCard::Framing(framing) => {
                 d.child(framing_body(t, lk, *framing, shown, less_motion, window))
             }
-            StoryCard::Shelf(shelf) => d.child(shelf_body(t, lk, shelf, shown, less_motion)),
+            StoryCard::Shelf(shelf) => {
+                d.child(shelf_body(t, lk, shelf, shown, less_motion, window))
+            }
         };
         d.child(
             div()
