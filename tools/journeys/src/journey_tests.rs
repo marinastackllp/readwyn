@@ -674,3 +674,48 @@ fn a_fault_run_on_a_saved_home_uses_the_values_of_the_home() {
     assert!(read.is_ok(), "{read:?}");
     assert!(on_home("").is_err());
 }
+
+#[test]
+fn a_key_that_is_twice_in_one_object_is_an_error() {
+    let other = r#"{"role": "button", "name": {"text": "B"}}"#;
+    let see = r#"{"role": "button", "name": {"text": "A"}}"#;
+    let fault = r#"{"kind": "K", "after": "start"}"#;
+    for (key, read) in [
+        (
+            "see",
+            journey(
+                &format!(r#"{OPEN}, {{"name": "both", "see": {see}, "see": {other}}}"#),
+                "",
+            ),
+        ),
+        (
+            "checks",
+            journey(
+                &format!(
+                    r#"{OPEN}, {{"name": "quit", "quit": {{}}, "checks": [{{"files": {{}}}}], "checks": []}}"#
+                ),
+                "",
+            ),
+        ),
+        (
+            "K",
+            journey(
+                OPEN,
+                &format!(r#", "faults": {{"K": {fault}, "K": {fault}}}"#),
+            ),
+        ),
+        (
+            "total",
+            journey(
+                &format!(
+                    r##"{OPEN}, {{"name": "page", "see": {{"role": "button", "name": {{"id": "reader-page-line",
+                    "args": {{"page": "#", "total": "4", "total": "#"}}}}}}}}"##
+                ),
+                "",
+            ),
+        ),
+    ] {
+        let error = read.expect_err(key);
+        assert!(error.contains(&format!("{key:?}")), "{key}: {error}");
+    }
+}
