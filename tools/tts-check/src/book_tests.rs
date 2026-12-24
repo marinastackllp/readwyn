@@ -124,6 +124,12 @@ fn the_expected_words_follow_the_reading_of_a_book() {
 }
 
 #[test]
+fn a_dutch_year_before_an_article_is_heard_as_expected() {
+    let text = "Toen in 1830 de opstand begon";
+    assert_eq!(expected("nl-NL", text), words::normalize("nl", text));
+}
+
+#[test]
 fn a_rescore_aligns_the_heard_words_with_the_expected_words_of_today() {
     let dir = std::env::temp_dir().join(format!("tts-check-rescore-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

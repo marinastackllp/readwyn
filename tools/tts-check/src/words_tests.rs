@@ -56,6 +56,17 @@ fn a_dutch_ordinal_in_words_and_in_digits_is_one_word() {
 }
 
 #[test]
+fn a_dutch_article_after_a_number_in_digits_stays() {
+    assert_eq!(
+        words("nl", "Toen in 1830 de opstand begon"),
+        "toen in 1830 de opstand begon"
+    );
+    assert_eq!(words("nl", "in 1830 den oorlog"), "in 1830 den oorlog");
+    assert_eq!(words("nl", "om 3, de deur"), "om 3 de deur");
+    assert_eq!(words("nl", "de 2de, 4den en 19e man"), "de 2 4 en 19 man");
+}
+
+#[test]
 fn dutch_number_words_become_digits() {
     assert_eq!(words("nl", "sedert achttienhonderdvijftien"), "sedert 1815");
     assert_eq!(words("nl", "duizend achthonderdvijftien"), "1815");

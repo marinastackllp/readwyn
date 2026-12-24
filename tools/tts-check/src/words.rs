@@ -22,28 +22,33 @@ pub fn normalize(lang: &str, text: &str) -> Vec<String> {
     if lang == "it" {
         return tokens(&ryn_tts::numbers::spell(text, lang));
     }
-    let mut words = tokens(text);
-    if lang == "nl" {
-        let mut out: Vec<String> = Vec::with_capacity(words.len());
-        let mut it = words.into_iter().peekable();
-        while let Some(w) = it.next() {
-            let digits = !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit());
-            if digits
-                && it
-                    .peek()
-                    .is_some_and(|s| matches!(s.as_str(), "e" | "ste" | "sten" | "de" | "den"))
-            {
-                it.next();
-                out.push(w);
-            } else if let Some(n) = dutch_ordinal(&w) {
-                out.push(n.to_string());
-            } else {
-                out.push(w);
+    let words = if lang == "nl" {
+        tokens(&without_dutch_ordinal_endings(text))
+            .into_iter()
+            .map(|w| dutch_ordinal(&w).map_or(w, |n| n.to_string()))
+            .collect()
+    } else {
+        tokens(text)
+    };
+    join_numbers(numbers(lang, &words))
+}
+
+fn without_dutch_ordinal_endings(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        out.push(chars[i]);
+        i += 1;
+        if chars[i - 1].is_ascii_digit() {
+            let glued = chars[i..].iter().take_while(|c| c.is_alphanumeric());
+            let ending: String = glued.flat_map(|c| c.to_lowercase()).collect();
+            if matches!(ending.as_str(), "e" | "ste" | "sten" | "de" | "den") {
+                i += ending.len();
             }
         }
-        words = out;
     }
-    join_numbers(numbers(lang, &words))
+    out
 }
 
 fn dutch_ordinal(word: &str) -> Option<u64> {
