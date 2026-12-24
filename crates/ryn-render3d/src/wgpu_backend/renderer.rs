@@ -574,7 +574,7 @@ impl Renderer {
         Ok(stats)
     }
 
-    /// wgpu tells of a refused submission only after it, and not to its caller.
+    /// `CommandBufferRef::commit` returns no error: a refused submission is only in `Gpu::take_error`.
     pub fn check_submission(&mut self) -> Result<(), Error> {
         let taken = self.device.0.take_error();
         taken.inspect_err(|_| self.recover_from_refused_frame())
