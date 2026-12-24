@@ -398,6 +398,8 @@ impl MenuAction {
             (
                 div()
                     .id(self.id)
+                    .a11y(A11y::new(Role::MenuItem).disabled(true))
+                    .tab_control()
                     .flex()
                     .flex_none()
                     .items_center()
@@ -426,13 +428,11 @@ impl MenuAction {
         let mut text = div().flex().flex_col().flex_1().min_w_0();
         // An item with a key keeps the name from its drawn texts, which say the key ("Edit details…
         // Ctrl+E").
-        if let Some(sub) = self.second_line.as_ref().filter(|_| self.kbd.is_none())
-            && !self.disabled
-        {
-            item = item.a11y(A11y::labeled(
-                Role::MenuItem,
-                lines_spoken(&self.label, sub),
-            ));
+        if let Some(sub) = self.second_line.as_ref().filter(|_| self.kbd.is_none()) {
+            item = item.a11y(
+                A11y::labeled(Role::MenuItem, lines_spoken(&self.label, sub))
+                    .disabled(self.disabled),
+            );
             text = text.a11y_hidden();
         }
         text = text.child(div().truncate().child(self.label));

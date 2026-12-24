@@ -1361,6 +1361,35 @@ fn the_removal_of_the_only_finished_book_gives_the_focus_to_the_period() {
 }
 
 #[test]
+fn down_reaches_the_send_progress_item_that_is_off_and_says_its_reason() {
+    let mut cx = TestAppContext::single();
+    let mut books = reading_on_goodreads();
+    books.details.lock().unwrap()[0].service_progress[0].currently_reading = false;
+    books.services = vec![goodreads()];
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| {
+        v.state.sync.services = vec![goodreads()];
+        cx.notify();
+    });
+    open_menu_of_button(&view, vcx, "Middlemarch");
+    choose(vcx, "Send progress to Goodreads");
+    let item = focused_node(vcx).expect("the item keeps the focus after Return");
+    assert_eq!(
+        item.label(),
+        Some("Send progress to Goodreads, Sync the status with Goodreads first")
+    );
+    assert!(item.is_disabled());
+    let nodes = tree(vcx);
+    let loose: Vec<String> = with_role(&nodes, Role::Label)
+        .into_iter()
+        .map(|(_, words)| words)
+        .filter(|words| words.contains("Goodreads"))
+        .collect();
+    assert_eq!(loose, Vec::<String>::new());
+    assert_eq!(menu_of(&view, vcx), Some(Menu::More));
+}
+
+#[test]
 fn cancel_of_send_progress_over_stats_gives_the_focus_back_to_the_tile() {
     let mut cx = TestAppContext::single();
     let mut books = reading_on_goodreads();
