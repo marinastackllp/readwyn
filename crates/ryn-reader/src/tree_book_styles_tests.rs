@@ -508,6 +508,18 @@ fn borders_spans_and_cols_reach_the_table() {
 }
 
 #[test]
+fn sec_a_row_of_many_wide_cells_gives_at_most_the_columns_of_a_browser() {
+    let wide = "<td colspan=\"1000\"></td>".repeat(2_000);
+    let blocks = blocks(
+        "",
+        &format!("<table><tr><td width=\"10%\">a</td>{wide}</tr></table>"),
+    );
+    let widths = &table_style(&blocks).widths;
+    assert_eq!(widths.first(), Some(&Some(Length::Percent(10.0))));
+    assert_eq!(widths.len(), MAX_SPAN as usize);
+}
+
+#[test]
 fn borders_and_floats_reach_the_blocks() {
     let blocks = blocks(
         "div.tnote { border: dashed 1px; margin-left: 10%; padding: .5em }\n\

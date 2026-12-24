@@ -281,12 +281,14 @@ impl TableBuild {
                 .zip(&self.spans)
                 .find(|(row, _)| row.iter().any(Option::is_some))
                 .map(|(row, spans)| {
-                    let mut columns = Vec::new();
-                    for (width, span) in row.iter().zip(spans) {
-                        columns.push(width.filter(|_| *span == 1));
-                        columns.extend(std::iter::repeat_n(None, *span as usize - 1));
-                    }
-                    columns
+                    row.iter()
+                        .zip(spans)
+                        .flat_map(|(width, span)| {
+                            std::iter::once(width.filter(|_| *span == 1))
+                                .chain(std::iter::repeat_n(None, *span as usize - 1))
+                        })
+                        .take(MAX_SPAN as usize)
+                        .collect()
                 })
                 .unwrap_or_default()
         };
