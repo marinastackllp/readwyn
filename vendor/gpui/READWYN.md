@@ -562,6 +562,12 @@ To run the tests: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/g
 
 An input method of X11 commits a text, and GPUI puts it in the place of the selected text. `vendor/xim-ctext` gives an empty text for a commit that it cannot read, so GPUI 0.2.2 would delete the selected text and put nothing in its place. `xim_handle_commit` (`src/platform/linux/x11/client.rs`) ignores an empty commit. No test of GPUI covers it: it needs a window and an input method.
 
+## The change: a drop of many files on X11
+
+GPUI 0.2.2 read at most 4096 bytes of the list of the dragged files, so a drop of many files gave only the first ones. `dropped_files` (`src/platform/linux/x11/client.rs`) reads the whole list. The test: `CARGO_TARGET_DIR=<folder> cargo test --manifest-path vendor/gpui/Cargo.toml --lib -- readwyn_dropped_files`.
+
+GPUI does not read a list that the file manager sends in parts (INCR).
+
 ## The change: a press ends a composition on Windows and macOS
 
 GPUI 0.2.2 ends the composition of an input method at a press of a mouse button on X11 and Wayland, but not on Windows and macOS. On Windows, the text after the press went to the place of the old composition. On macOS, only the input method decided if its composition ends. `end_composition` of each platform ends the composition before the app sees the press, and the composed text stays as normal text.
