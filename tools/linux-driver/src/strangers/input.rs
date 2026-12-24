@@ -555,20 +555,22 @@ pub fn session_script(input: &str, settle_ms: u64) -> String {
     format!(
         r#"set -u
 export DISPLAY=:0 XAUTHORITY=/run/user/1000/gdm/Xauthority
+shots=$(mktemp -d) || exit 1
+trap 'rm -rf "$shots"' EXIT
 {input} >/dev/null 2>&1
 sleep {settle}
 shot() {{ import -silent -window root "png:$1" 2>/dev/null; }}
-shot /tmp/stranger-a.png
-before=$(md5sum </tmp/stranger-a.png)
+shot "$shots/a.png" || exit 1
+before=$(md5sum <"$shots/a.png")
 for _ in 1 2 3 4 5 6; do
     sleep 0.5
-    shot /tmp/stranger-b.png
-    now=$(md5sum </tmp/stranger-b.png)
-    cp /tmp/stranger-b.png /tmp/stranger-a.png
+    shot "$shots/b.png" || exit 1
+    now=$(md5sum <"$shots/b.png")
+    cp "$shots/b.png" "$shots/a.png"
     [ "$now" = "$before" ] && break
     before=$now
 done
-cat /tmp/stranger-a.png"#,
+cat "$shots/a.png""#,
         settle = settle_ms as f64 / 1000.0
     )
 }

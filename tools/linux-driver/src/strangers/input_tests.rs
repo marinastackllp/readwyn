@@ -277,3 +277,28 @@ fn on_windows_a_wait_pauses_and_a_look_sends_nothing() {
     assert_eq!(win(&Action::Wait { seconds: 5 }), "pause 5 pause 0.5");
     assert!(windows_words(&Action::Look).unwrap().is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_capture_that_fails_gives_no_picture_of_an_earlier_action() {
+    let dir = std::env::temp_dir().join(format!("ryn-stranger-shot-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = std::env::var("PATH").unwrap();
+    let act = |import: &str| {
+        ryn_test_rules::script::write(&dir.join("import"), import);
+        std::process::Command::new("bash")
+            .args(["-c", &session_script("true", 0)])
+            .env("PATH", format!("{}:{path}", dir.display()))
+            .env("TMPDIR", &dir)
+            .output()
+            .unwrap()
+    };
+    let first = act("#!/bin/sh\nfor to; do :; done\nprintf picture >\"${to#png:}\"\n");
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(first.stdout, b"picture");
+    let second = act("#!/bin/sh\nexit 1\n");
+    assert!(!second.status.success(), "{second:?}");
+    assert!(second.stdout.is_empty(), "{second:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
