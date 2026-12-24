@@ -3095,6 +3095,9 @@ impl OfflineCalls for Client {
 
     fn remove_offline_books(&self) -> ApiResult<()> {
         self.restored()?;
+        if self.remote_wired().is_none() {
+            return Err(ApiError::invalid(text!("client-connect-first")));
+        }
         self.offline.forget_all_kept()
     }
 

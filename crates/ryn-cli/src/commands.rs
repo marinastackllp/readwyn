@@ -1584,7 +1584,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["offline", "clear"],
         args: "",
-        summary: "Removes every copy that this computer keeps.",
+        summary: "Removes every copy that this computer keeps of the books of the other computer that Readwyn shows.",
         options: &[YES],
         run: remote::offline_clear,
     },

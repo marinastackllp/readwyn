@@ -669,3 +669,24 @@ fn a_service_command_gives_a_network_error_while_the_other_computer_is_away() {
         assert_eq!(run.error()["error"]["kind"], "network", "{command}");
     }
 }
+
+#[test]
+fn offline_clear_fails_and_keeps_the_copies_while_this_computer_shows_its_own_libraries() {
+    let paired = Paired::new();
+    paired.run(&["connect", "--this-computer"]);
+    let clear = ["offline", "clear", "--yes"];
+    let env = ryn_cli::Env::default();
+    let failed = run_on(&paired.client(), &env, &clear);
+    assert_eq!(failed.code, 1, "{}", failed.stdout);
+    assert_eq!(failed.error()["error"]["kind"], "invalid");
+
+    let address = format!("127.0.0.1:{}", paired.port);
+    paired.run(&["connect", &address, "--yes"]);
+    assert_eq!(
+        paired.run(&["offline"])["books"],
+        json!([paired.book.0]),
+        "the failed clear removed the copy"
+    );
+    assert_eq!(paired.run(&clear)["all_libraries"]["books"], 0);
+    assert_eq!(paired.run(&["offline"])["books"], json!([]));
+}
