@@ -19,6 +19,9 @@ tts-credit-vctk = the VCTK corpus of the University of Edinburgh
 # end of listen-credit, after "under": "…, under the Jenny licence."
 tts-licence-jenny = the Jenny licence
 tts-voice-did-not-load = The voice did not load. Choose another voice.
+# The error of Create audiobook for a book of pictures. It can follow "The audiobook of … was
+# not made." (listen-audiobook-failed-of).
+tts-book-no-text = The book has no text to read aloud.
 # The errors of the voices in the player bar. The words of the engine are for developers:
 # they are not in the message.
 tts-text-not-sounds = The text could not be turned into sounds. Choose another voice.

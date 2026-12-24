@@ -81,6 +81,7 @@ client-highlight-cannot-come-back = 相手のデバイスに接続できない�
 client-choose-calibre-folder = calibreライブラリのフォルダーを選択してください。
 client-folder-empty = { $folder }は空です
 client-file-too-large = 「{ $name }」は大きすぎて相手のデバイスに送信できません：上限は{ $size } GBです。
+client-name-not-readable = ファイルまたはフォルダーの名前に、{ -brand-name }サーバーが読み取れない文字が含まれています。名前を変更してから、もう一度お試しください。
 client-no-device = デバイスが接続されていません。
 client-preview-out-of-date = このプレビューは古くなっています。同期をもう一度開いてください。
 client-copy-not-uploaded = デバイスのコピーがアップロードされませんでした。

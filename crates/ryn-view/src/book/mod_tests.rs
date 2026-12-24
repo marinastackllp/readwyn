@@ -481,6 +481,28 @@ fn the_review_notice_names_the_service_and_the_date_of_its_review() {
 }
 
 #[test]
+fn the_review_notice_promises_no_sync_that_sends_no_review() {
+    let mut detail = middlemarch();
+    detail.service_reviews = vec![ServiceReview {
+        service: "goodreads".into(),
+        name: "Goodreads".into(),
+        updated: at("2019-05-30"),
+    }];
+    let goodreads = |connected| ServiceInfo {
+        id: "goodreads".into(),
+        name: "Goodreads".into(),
+        connected,
+        last_synced: None,
+        developer_key: ryn_api::DeveloperKeyState::NotNeeded,
+    };
+    assert!(review_notice(&detail, &[goodreads(true)]).is_some());
+    let disconnected = review_notice(&detail, &[goodreads(false)]);
+    detail.review = None;
+    let without_a_review = review_notice(&detail, &[goodreads(true)]);
+    assert_eq!((disconnected, without_a_review), (None, None));
+}
+
+#[test]
 fn the_files_show_the_original_then_the_converted_epub() {
     let lines = file_lines(&middlemarch());
     assert_eq!(lines.len(), 2);

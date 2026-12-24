@@ -43,7 +43,7 @@ A sound marks the edge of a shelf, the end of a run of bookcases, and a door. Yo
 
 ## A switch that is on before you touch it
 
-A switch can start at a setting of your computer. The note under the switch names that setting:
+A switch can start at a setting of your computer, and it follows that setting while Readwyn runs. The note under the switch names that setting:
 
 - macOS: "Stronger contrast" follows "Increase contrast", "Less motion" follows "Reduce motion", and "Shapes, not only colours" follows "Differentiate without colour".
 - Windows: "Stronger contrast" follows "Contrast themes" of Windows, and "Less motion" follows "Animation effects" in Settings › Accessibility › Visual effects of Windows.

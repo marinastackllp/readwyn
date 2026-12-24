@@ -452,6 +452,31 @@ fn shift_click_on_a_series_selects_all_its_books() {
 }
 
 #[test]
+fn after_a_click_with_a_key_on_a_series_the_focus_is_on_it_and_cmd_a_selects_all_books() {
+    for (layout, place) in [
+        (Layout::Grid, "series-tile 10"),
+        (Layout::List, "series-stack"),
+    ] {
+        for held in [gpui::Modifiers::secondary_key(), gpui::Modifiers::shift()] {
+            let mut cx = TestAppContext::single();
+            let (view, vcx) = open_with(&mut cx, grouped());
+            update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+            settle(vcx);
+            click(vcx, place, held);
+            let focus = focused(vcx);
+            assert!(
+                focus.as_ref().is_some_and(|(_, n)| n.starts_with(SERIES)),
+                "{layout:?} {held:?}: {focus:?}"
+            );
+            press(vcx, &shortcut("cmd-a"));
+            update(&view, vcx, |v, _, _| {
+                assert_eq!(v.state.selection.len(), 4, "{layout:?} {held:?}");
+            });
+        }
+    }
+}
+
+#[test]
 fn shift_click_from_a_series_selects_all_its_books() {
     let mut cx = TestAppContext::single();
     let mut fake = grouped_library(3);

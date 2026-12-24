@@ -335,7 +335,7 @@ impl Server {
             ryn_api::fs_retry::rename(&part, &path)
         });
         if let Err(error) = written {
-            let _ = fs::remove_file(&part);
+            let _ = ryn_api::fs_retry::remove_file(&part);
             return Err(ryn_api::fault::io_error(&path, &error));
         }
         Ok(path)

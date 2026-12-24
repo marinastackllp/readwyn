@@ -101,6 +101,8 @@ const VOID: [&str; 13] = [
     "wbr",
 ];
 
+const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Gap {
     None,
@@ -115,6 +117,7 @@ struct Extent {
     raw_start: usize,
     raw_end: usize,
     block: bool,
+    heading_or_page_break: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -186,6 +189,7 @@ struct Open {
     link: Option<usize>,
     /// The outer `None`: no page break marker. The inner `None`: its attributes give no label.
     page_break: Option<Option<String>>,
+    in_heading: bool,
     hides: bool,
     formula: bool,
 }
@@ -298,6 +302,7 @@ impl Builder<'_> {
                     block: false,
                     link: None,
                     page_break: None,
+                    in_heading: false,
                     hides: false,
                     formula: false,
                 });
@@ -335,6 +340,10 @@ impl Builder<'_> {
                 .or_else(|| attribute(attrs, "aria-label"))
                 .map(str::to_owned)
         });
+        let in_heading = HEADINGS.contains(&name.as_str())
+            || HEADINGS
+                .iter()
+                .any(|h| self.open_names.get(*h).is_some_and(|&count| count > 0));
         let in_math = self.open_names.get("math").is_some_and(|&count| count > 0);
         let hides = hidden_by_markup(&name, attrs, in_math);
         let formula = name == "math" && self.math.is_none() && self.skip == 0;
@@ -374,6 +383,7 @@ impl Builder<'_> {
             block,
             link,
             page_break,
+            in_heading,
             hides,
             formula,
         };
@@ -448,6 +458,7 @@ impl Builder<'_> {
             raw_start: open.raw_start,
             raw_end: self.out.raw.len(),
             block: open.block,
+            heading_or_page_break: open.in_heading || open.page_break.is_some(),
         };
         if let Some(name) = open.anchor_name {
             self.anchor_names
@@ -819,6 +830,23 @@ impl ChapterText {
             return None;
         }
         self.elements.get(id).map(|e| e.start..e.end)
+    }
+
+    pub fn is_heading_or_page_break(&self, id: &str) -> bool {
+        self.elements
+            .get(id)
+            .is_some_and(|extent| extent.heading_or_page_break)
+    }
+
+    pub fn link_inside_paragraph(&self, id: &str) -> Option<&Link> {
+        let extent = self.elements.get(id).filter(|extent| !extent.block)?;
+        let after = self
+            .links
+            .partition_point(|link| link.range.start <= extent.start);
+        self.links[..after]
+            .last()
+            .filter(|link| link.range.start == extent.start && !link.range.is_empty())
+            .filter(|_| self.paragraph_start(extent.start) < extent.start)
     }
 
     /// Kobo counts the offset of a highlight in UTF-16 units of the element's text as the file has

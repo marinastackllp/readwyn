@@ -36,6 +36,7 @@ fn apps(list: Vec<ReaderApp>) -> ReaderApps {
         listen_error: None,
         apps: list,
         names: Vec::new(),
+        network_paused: false,
     }
 }
 

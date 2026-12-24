@@ -9,6 +9,7 @@ license.workspace = true
 ryn-api.workspace = true
 ryn-text.workspace = true
 ryn-host.workspace = true
+log.workspace = true
 parking_lot.workspace = true
 serde_json.workspace = true
 

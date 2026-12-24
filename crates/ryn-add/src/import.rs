@@ -316,6 +316,9 @@ fn count_comic_pages(
     // A missing cache file is made again when the comic opens.
     let _ = (hooks.keep_comic_in)(comics, &blob.hash, &path, &scan);
     let mut store = lock_store(store)?;
+    if !store.cache().book_exists(book).map_err(store_error)? {
+        return Ok(());
+    }
     let detail = (hooks.detail)(&store, book)?;
     let mut events: Vec<Event> = crate::books::direction_event(book, &scan)
         .into_iter()
@@ -337,7 +340,7 @@ pub fn open_calibre(source: &std::path::Path) -> ApiResult<CalibreLibrary> {
     CalibreLibrary::open(source).map_err(|e| match e {
         ImportError::NotALibrary(_) => ApiError::not_found(text!(
             "core-calibre-not-a-library",
-            folder = source.display().to_string()
+            folder = import_library_name(source)
         )),
         ImportError::TooLarge(..) => {
             log::warn!("{e}");
@@ -596,3 +599,11 @@ impl dyn AddHost + '_ {
 #[cfg(all(test, unix))]
 #[path = "import_comic_blob_links_and_pipes_tests.rs"]
 mod comic_blob_links_and_pipes_tests;
+
+#[cfg(test)]
+#[path = "import_folder_by_name_tests.rs"]
+mod folder_by_name_tests;
+
+#[cfg(test)]
+#[path = "import_comic_removed_meanwhile_tests.rs"]
+mod comic_removed_meanwhile_tests;

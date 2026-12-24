@@ -119,6 +119,10 @@ server-cannot-listen = { -brand-name } 伺服器無法使用連接埠 { $port }�
 server-catalogue-cannot-listen = 書目無法使用連接埠 { $port }。請關閉使用該連接埠的程式，或選擇其他連接埠。
 server-socket-folder-not-private = { -brand-name } 需要的一個資料夾對這台電腦的另一位使用者開放。請重新啟動這台電腦。
 server-turn-on-to-connect = 請開啟 { -brand-name } 伺服器，讓其他裝置可以連線。
+server-sharing-paused = { $system ->
+    [mac] 分享已暫停：這台 Mac 所在的網路不是你選擇分享的網路。若要配對裝置，請先在設定 › 其他裝置中按一下「在這個網路上分享」。
+   *[other] 分享已暫停：這台電腦所在的網路不是你選擇分享的網路。若要配對裝置，請先在設定 › 其他裝置中按一下「在這個網路上分享」。
+}
 server-not-the-command-host = 此處理程序不是 readwyn-cli 的指令主機。請重新啟動 readwyn-cli，然後再試一次。
 server-command-host-no-network = readwyn-cli 的指令主機現在持有書庫：它不會開啟任何網路連接埠。請打開 { -brand-name } 以開啟 { -brand-name } 伺服器。
 server-port-range = 連接埠必須介於 1 到 65535 之間。

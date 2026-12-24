@@ -115,7 +115,7 @@ impl Devices {
                     && let Some(mut inner) = slot.inner.try_lock()
                     && let Some(mut responder) = inner.responder.take()
                 {
-                    responder.close();
+                    let _ = responder.close();
                 }
                 stays
             });
@@ -352,9 +352,10 @@ impl Devices {
     pub fn eject(&self, mount: &Path) -> Result<(), MtpError> {
         let slot = self.slot(mount).ok_or(MtpError::Gone)?;
         let mut inner = slot.inner.lock();
-        if let Some(mut responder) = inner.responder.take() {
-            responder.close();
+        if let Some(responder) = inner.responder.as_mut() {
+            responder.close()?;
         }
+        inner.responder = None;
         slot.ejected
             .store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())

@@ -119,6 +119,10 @@ server-cannot-listen = { -brand-name } 服务器无法使用端口 { $port }。�
 server-catalogue-cannot-listen = 书目无法使用端口 { $port }。请关闭正在使用该端口的程序，或选择其他端口。
 server-socket-folder-not-private = { -brand-name } 需要的一个文件夹对这台电脑的其他用户开放。请重新启动这台电脑。
 server-turn-on-to-connect = 请开启 { -brand-name } 服务器，以便其他设备连接。
+server-sharing-paused = { $system ->
+    [mac] 共享已暂停：这台 Mac 所在的网络不是你选择共享的网络。要配对设备，请先在设置 › 其他设备中点击“在此网络上共享”。
+   *[other] 共享已暂停：这台电脑所在的网络不是你选择共享的网络。要配对设备，请先在设置 › 其他设备中点击“在此网络上共享”。
+}
 server-not-the-command-host = 此进程不是 readwyn-cli 的命令主机。请重新启动 readwyn-cli，然后重试。
 server-command-host-no-network = readwyn-cli 的命令主机现在持有书库：它不会打开任何网络端口。请打开 { -brand-name } 以开启 { -brand-name } 服务器。
 server-port-range = 端口必须介于 1 和 65535 之间。

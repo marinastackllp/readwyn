@@ -213,6 +213,12 @@ server-catalogue-cannot-listen = The catalogue cannot use the port { $port }. Cl
 # folder and the check that failed go to the log.
 server-socket-folder-not-private = A folder that { -brand-name } needs is open to another user of this computer. Restart this computer.
 server-turn-on-to-connect = Turn on { -brand-name } server to let other devices connect.
+# “Pair a device…” while sharing pauses: no device can reach the server on this network. “Share
+# on this network” is settings-devices-share-here, a button in Settings › Other devices.
+server-sharing-paused = { $system ->
+    [mac] Sharing is paused: this Mac is on a network that you did not share on. To pair a device, click “Share on this network” in Settings › Other devices first.
+   *[other] Sharing is paused: this computer is on a network that you did not share on. To pair a device, click “Share on this network” in Settings › Other devices first.
+}
 server-not-the-command-host = This process is not the command host of readwyn-cli. Start readwyn-cli again, then try again.
 server-command-host-no-network = The command host of readwyn-cli holds the libraries now: it opens no network port. Open { -brand-name } to turn on { -brand-name } server.
 server-port-range = The port must be between 1 and 65535.

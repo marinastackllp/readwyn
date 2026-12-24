@@ -16,5 +16,6 @@ mtp-full = The storage of the { $device } is full. Remove books from the { $devi
 mtp-other = The { $device } did not answer as expected. Unplug the { $device }, plug it in again, then try again.
 # A write-back leaves a file out: the file on the device changed after Readwyn read it.
 mtp-changed = { $file } changed on the { $device } after { -brand-name } read it. { -brand-name } did not change it. Sync again to read the new file.
-# A write-back leaves a file out: the file left the device after Readwyn read it.
+# The file left the device after Readwyn listed or read it: a refresh stops, or a write-back
+# leaves the file out.
 mtp-gone-file = { $file } is no longer on the { $device }. { -brand-name } did not write it. Sync again.

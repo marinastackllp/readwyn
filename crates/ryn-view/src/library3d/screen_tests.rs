@@ -395,3 +395,25 @@ fn a_space_chosen_during_the_load_stays_with_the_spaces_of_the_visit() {
     s.apply_loaded(3, Tier::Nook, None, read, false);
     assert_eq!(s.settings, with(state(Some(Tier::Hall), Some(Tier::Nook))));
 }
+
+#[test]
+fn the_greeting_describes_the_question_of_the_materials_and_not_the_card_under_it() {
+    let mut s = screen();
+    s.apply_loaded(3, Tier::Nook, None, Library3dSettings::default(), false);
+    s.apply_materials(&ryn_api::Library3dMaterials {
+        missing: 40_000_000,
+        ..Default::default()
+    });
+    let greeting = s.greeting().expect("the tier is known");
+    assert!(
+        greeting.contains("Download the wood, the plaster, and the furniture of your library?"),
+        "{greeting}"
+    );
+    assert!(!greeting.contains("card"), "{greeting}");
+    s.decline_materials();
+    assert_eq!(
+        s.greeting(),
+        Some(state::entered_with_card(Tier::Nook, 3)),
+        "the card shows after the answer"
+    );
+}

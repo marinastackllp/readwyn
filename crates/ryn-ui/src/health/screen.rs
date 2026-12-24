@@ -1084,8 +1084,11 @@ impl LibraryWindow {
                         let chosen = sheet.chosen(format.format);
                         for (i, file) in format.files.iter().enumerate() {
                             let (fmt, book) = (format.format, file.book);
-                            pick = pick.child(
-                                sheet::option_shell(("merge-file", n * 16 + i))
+                            pick =
+                                pick.child(
+                                    sheet::option_shell(SharedString::from(format!(
+                                        "merge-file-{n}-{i}"
+                                    )))
                                     .debug_selector(move || format!("merge-file {fmt} {}", book.0))
                                     .child(ui::radio(t, chosen == Some(book)))
                                     .child(
@@ -1102,7 +1105,7 @@ impl LibraryWindow {
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.merge_file(fmt, book, cx)
                                     })),
-                            );
+                                );
                         }
                     } else if let Some(file) = format.files.first() {
                         let from = sheet.single_file_note(file.book);

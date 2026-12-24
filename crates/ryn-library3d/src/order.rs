@@ -21,8 +21,12 @@ pub struct Section<K> {
     pub range: Range<usize>,
 }
 
+pub fn has_surname(book: &Library3dBook) -> bool {
+    !book.surname.trim().is_empty()
+}
+
 pub fn sort_name(book: &Library3dBook) -> &str {
-    if !book.surname.trim().is_empty() {
+    if has_surname(book) {
         return &book.surname;
     }
     book.series.as_ref().map_or(&book.title, |s| &s.name)
@@ -110,7 +114,7 @@ pub fn shelf_order(books: &[Library3dBook]) -> Vec<Shelved> {
                 }
                 None => (book.genre, book.year, collation_key(&book.title), 0.0),
             };
-            let no_author = book.surname.trim().is_empty();
+            let no_author = !has_surname(book);
             let shelved = Shelved { book: i, genre };
             let key = Key {
                 genre: Genre::ALL

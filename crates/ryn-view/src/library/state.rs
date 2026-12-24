@@ -1056,8 +1056,15 @@ impl ViewState {
         self.library.current.clone()
     }
 
-    pub fn apply_convert(&mut self, report: &ConversionReport) -> bool {
-        !report.converted.is_empty()
+    pub fn apply_convert(&mut self, result: ApiResult<ConversionReport>) -> bool {
+        match result {
+            Ok(report) => !report.converted.is_empty(),
+            Err(error) => {
+                // A file that does not read stops no other book: the list can have changed.
+                self.notices.error(error.message);
+                true
+            }
+        }
     }
 
     pub fn book_kept(&self, book: BookId) -> bool {

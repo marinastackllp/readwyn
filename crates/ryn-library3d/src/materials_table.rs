@@ -104,37 +104,37 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "models/brass_pot_01/brass_pot_01.bin",
         94560,
         "ffa78e52e5138d37b3184ceb5b2f95459f7a7a251bb645b12f935715fa58c654",
-        2
+        10
     ),
     file!(
         "models/brass_pot_01/brass_pot_01_1k.gltf",
         2681,
         "972fa20a81e322159a79cadf3812e1513a0001424198c7d9b423ced4cbf84473",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/brass_vase_01.bin",
         498240,
         "acc32719ee7c42c5b5fd07507a3dd7779e95445754759876bdbc133cebefa8ff",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/brass_vase_01_1k.gltf",
         2693,
         "becf6d52678c63d7321c8ab51fb1a03a80d8dd61feb183977867069cdd470f9d",
-        2
+        10
     ),
     file!(
         "models/brass_vase_03/brass_vase_03.bin",
         65136,
         "55332659811893d1903cbff6aebee7ea4b2824d330171bd9cb20f80f305c4aeb",
-        14
+        15
     ),
     file!(
         "models/brass_vase_03/brass_vase_03_1k.gltf",
         2668,
         "b65379454ee1c8a608e757b513dc72013cfc5b4156deaf33a46e4f58338b5e8c",
-        14
+        15
     ),
     file!(
         "models/brass_vase_04/brass_vase_04.bin",
@@ -188,13 +188,13 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "models/ceramic_vase_02/ceramic_vase_02.bin",
         293776,
         "b8e13a9fc140b563526afd11bb233d3a838f03abc779824504d89186dfaacd3a",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_02/ceramic_vase_02_1k.gltf",
         2716,
         "1bda047833b68c2c1b190ee53a55b1aa42d30748c84739909b6ca65b2f2d76c9",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_03/ceramic_vase_03.bin",
@@ -284,13 +284,13 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "models/horse_statue_01/horse_statue_01.bin",
         839480,
         "5099dc5709aa5935031c1e9121e590ba3b0c09f58eef64bcbe390bb46c1aa8f4",
-        10
+        14
     ),
     file!(
         "models/horse_statue_01/horse_statue_01_1k.gltf",
         5858,
         "64e33e68ef427d0e7e401808d605b7d24208ae72b63f97ddf6716bc423b374ba",
-        10
+        14
     ),
     file!(
         "models/jug_01/jug_01.bin",
@@ -596,13 +596,13 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "models/wicker_basket_02/wicker_basket_02.bin",
         432572,
         "bd92d61a377879fa28c2bdb18fd0b0a42c42c7333c04e324f346b68689655fdb",
-        2
+        3
     ),
     file!(
         "models/wicker_basket_02/wicker_basket_02_1k.gltf",
         4497,
         "78c7a3bdd7025eb092b3ac744e9d83e9a75fbb242696b5dce87ec215af617768",
-        2
+        3
     ),
     file!(
         "models/wooden_bowl_01/wooden_bowl_01.bin",
@@ -782,7 +782,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/1d4c8a96241e4308.rwt",
         349584,
         "fc5ecf17ce2896a0d65855d15d3740b0c22d22401e446d336142e2e83fa4e4af",
-        14
+        15
     ),
     file!(
         "packed/1ea9b01e85abced0.rwt",
@@ -926,7 +926,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/3b85886470862bb8.rwt",
         349584,
         "764c68e6e3281319c45381d0a475722cdbc8b55559688948ac988db1606b9057",
-        2
+        10
     ),
     file!(
         "packed/3be2a4fa7c790369.rwt",
@@ -956,7 +956,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/441ef7900bf054f0.rwt",
         349584,
         "a1348cf625d0868059a77cc9fa6e03cf988c005d98332984cea123e7e0de7609",
-        10
+        14
     ),
     file!(
         "packed/46580e28ab652c68.rwt",
@@ -986,7 +986,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/4bc732c2e3acfe86.rwt",
         349584,
         "b72de19a7b30f46409b9c5918178b5cbe62a4df2ab774dde2c79daf5d426b856",
-        2
+        10
     ),
     file!(
         "packed/4c52640573d6c26e.rwt",
@@ -1034,13 +1034,13 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/5548c19c17bc4930.rwt",
         349584,
         "408a8c4449a5f6bd2b77214d89bc02ea70cfd69edd7bc0bc690c457183ac8980",
-        2
+        3
     ),
     file!(
         "packed/57319e261c095590.rwt",
         349584,
         "d84b485bb982141b9bf5ab27a524a832423de71dba0995905fbf57679d3aa035",
-        2
+        10
     ),
     file!(
         "packed/58ae8e6800274d5e.rwt",
@@ -1064,7 +1064,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/5c4b55cf88115fb8.rwt",
         349584,
         "71f59fbcd2f9b61ebace34a1b02a1a3c10f27871cc9477492fb7351f58d19a14",
-        14
+        15
     ),
     file!(
         "packed/5d619f01c2118159.rwt",
@@ -1106,7 +1106,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/63e164c67e17c21e.rwt",
         349584,
         "504b93ad3e32e46688e4169c85f0ded6ddf8ea791c8422f6811c6472b8920632",
-        10
+        14
     ),
     file!(
         "packed/642b058b25f9225d.rwt",
@@ -1130,7 +1130,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/6c3ca2f17e2113d8.rwt",
         349584,
         "b2ae99dd23d1fb61101fab37738a8caa3720897a9629f638ccd947dbf8917306",
-        2
+        10
     ),
     file!(
         "packed/6c5439f1dcc5d046.rwt",
@@ -1268,7 +1268,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/8d64834def596298.rwt",
         349584,
         "35f82014f40450f973a593eb86cdbbf2357143cb478ef4d66086df4feb110b39",
-        2
+        10
     ),
     file!(
         "packed/8d6be59ee6ce1205.rwt",
@@ -1358,7 +1358,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/9ce724103032d946.rwt",
         349584,
         "96f9c647e2667a8f7daf4d0cd3f4cedd9ed20f18766da093b7905e1f3359407b",
-        10
+        14
     ),
     file!(
         "packed/9d1da26fae1463d2.rwt",
@@ -1370,7 +1370,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/9e64f7ba160c75e2.rwt",
         349584,
         "e2a6d2be07bc8f4a05a4cf7fc09cd78e78241563c43c6a240309c92a33f5f411",
-        2
+        3
     ),
     file!(
         "packed/9eea10e66a522b57.rwt",
@@ -1640,7 +1640,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/ce79bb2b23969c50.rwt",
         349584,
         "f7058dfeb28db6c4daef9743d0f2dc35f8642a2f81b3740c00169a49202dfd02",
-        10
+        14
     ),
     file!(
         "packed/cfa3235de895f742.rwt",
@@ -1724,7 +1724,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/dabcb9dd4e4d9d32.rwt",
         349584,
         "caf2e50e864e81d90293d6e27e10935df7ce7ee07041853bdc1a389703ec133f",
-        2
+        3
     ),
     file!(
         "packed/db9a1976599509d5.rwt",
@@ -1784,7 +1784,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/e4184edbca656588.rwt",
         349584,
         "d0e5e2be2d30594a9a073f4b3404344edcf11f48d9255abc36393bf9decf6a8e",
-        14
+        15
     ),
     file!(
         "packed/e48b755f87c778cf.rwt",
@@ -1844,7 +1844,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/ed18d1fc5a5cba5e.rwt",
         349584,
         "e755f424f4c7c65ba711e4078e6e2c9ef277c01b7f529305c9a4114bb1bc775f",
-        2
+        10
     ),
     file!(
         "packed/ed94e3ddd573a768.rwt",
@@ -1868,7 +1868,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/f596d69a5a8fb9d0.rwt",
         349584,
         "baf2e9a745b491e6e3b66a8eb2fb847e5871ced39da0b0064b4f2e176fd510ef",
-        10
+        14
     ),
     file!(
         "packed/f64969945109b058.rwt",
@@ -1880,7 +1880,7 @@ pub(crate) const MAC: &[MaterialFile] = &[
         "packed/f6756453f8eb9b9a.rwt",
         349584,
         "521f40c51868ed9bda3ca978fbb0aca3bfd367f82a0d9abe7c8699e9b7e09e76",
-        10
+        14
     ),
     file!(
         "packed/f8779fce0786e789.rwt",
@@ -2159,91 +2159,91 @@ pub(crate) const LINUX: &[MaterialFile] = &[
         "models/brass_pot_01/brass_pot_01.bin",
         94560,
         "ffa78e52e5138d37b3184ceb5b2f95459f7a7a251bb645b12f935715fa58c654",
-        2
+        10
     ),
     file!(
         "models/brass_pot_01/brass_pot_01_1k.gltf",
         2681,
         "972fa20a81e322159a79cadf3812e1513a0001424198c7d9b423ced4cbf84473",
-        2
+        10
     ),
     file!(
         "models/brass_pot_01/textures/brass_pot_01_arm_1k.jpg",
         463572,
         "c99e0f27b65919eb1f378bcbce897114f3907d2f6175a120466b119bfa3825e6",
-        2
+        10
     ),
     file!(
         "models/brass_pot_01/textures/brass_pot_01_diff_1k.jpg",
         648842,
         "6694da42ed8df023265a8245e125fb5048ea6ff998fdc8fc0ece6d61ca359780",
-        2
+        10
     ),
     file!(
         "models/brass_pot_01/textures/brass_pot_01_nor_gl_1k.jpg",
         313819,
         "1de8554794d82812bd35b68655c38d81bea1554736d3cba4b1b28bdd911c6c5f",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/brass_vase_01.bin",
         498240,
         "acc32719ee7c42c5b5fd07507a3dd7779e95445754759876bdbc133cebefa8ff",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/brass_vase_01_1k.gltf",
         2693,
         "becf6d52678c63d7321c8ab51fb1a03a80d8dd61feb183977867069cdd470f9d",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/textures/brass_vase_01_arm_1k.jpg",
         112273,
         "b17e947af6e5d2b1f62a3e4953f075ddd6a48f1c11596811fb55ff6b3aab2855",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/textures/brass_vase_01_diff_1k.jpg",
         150797,
         "346bb95aeb7aaac89ff368c050e511f2e444d7636d1e135f8433a012423474dd",
-        2
+        10
     ),
     file!(
         "models/brass_vase_01/textures/brass_vase_01_nor_gl_1k.jpg",
         78223,
         "dac5267183a708234e2640f89cde45df76c3927bbd5d2b280cb61fd7a4bd63ea",
-        2
+        10
     ),
     file!(
         "models/brass_vase_03/brass_vase_03.bin",
         65136,
         "55332659811893d1903cbff6aebee7ea4b2824d330171bd9cb20f80f305c4aeb",
-        14
+        15
     ),
     file!(
         "models/brass_vase_03/brass_vase_03_1k.gltf",
         2668,
         "b65379454ee1c8a608e757b513dc72013cfc5b4156deaf33a46e4f58338b5e8c",
-        14
+        15
     ),
     file!(
         "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
         482887,
         "06780d103fe90af5bcd2b12b9ae5c1f8c744a29b8f584eed24fb67cf092678b1",
-        14
+        15
     ),
     file!(
         "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
         565652,
         "88d6e93a1bc7db023aa4321c3315de3625261bb903d84dc3da60a2147a87a58a",
-        14
+        15
     ),
     file!(
         "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
         465274,
         "a1d46771607c6cfd4a33326d1f4365baf695e3ee29c56e8013dd3e41769a1d19",
-        14
+        15
     ),
     file!(
         "models/brass_vase_04/brass_vase_04.bin",
@@ -2369,31 +2369,31 @@ pub(crate) const LINUX: &[MaterialFile] = &[
         "models/ceramic_vase_02/ceramic_vase_02.bin",
         293776,
         "b8e13a9fc140b563526afd11bb233d3a838f03abc779824504d89186dfaacd3a",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_02/ceramic_vase_02_1k.gltf",
         2716,
         "1bda047833b68c2c1b190ee53a55b1aa42d30748c84739909b6ca65b2f2d76c9",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_02/textures/ceramic_vase_02_diff_1k.jpg",
         98894,
         "12320e404c744095945b164293e522baadb6a0b393648f5908bfea2903f7fcc0",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_02/textures/ceramic_vase_02_nor_gl_1k.jpg",
         164130,
         "29fc2dc6f236d29d403367517249a32c87eb7ce4b70d79ba9ee22d7571eb153f",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_02/textures/ceramic_vase_02_rough_1k.jpg",
         190645,
         "137ffbd61551654d94aebfd5f0b18fe9d85ed5c1515d32cca65c9db62fccd01b",
-        10
+        14
     ),
     file!(
         "models/ceramic_vase_03/ceramic_vase_03.bin",
@@ -2645,31 +2645,31 @@ pub(crate) const LINUX: &[MaterialFile] = &[
         "models/horse_statue_01/horse_statue_01.bin",
         839480,
         "5099dc5709aa5935031c1e9121e590ba3b0c09f58eef64bcbe390bb46c1aa8f4",
-        10
+        14
     ),
     file!(
         "models/horse_statue_01/horse_statue_01_1k.gltf",
         5858,
         "64e33e68ef427d0e7e401808d605b7d24208ae72b63f97ddf6716bc423b374ba",
-        10
+        14
     ),
     file!(
         "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
         169527,
         "80703e3f6455374fde4ca83e8d813b09a83856068b538d2154f7d5caacb4109e",
-        10
+        14
     ),
     file!(
         "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
         143564,
         "539eedfb40d73eaad8e719f928bf0af82622271bd58afd9f417e75fad4ebab82",
-        10
+        14
     ),
     file!(
         "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
         125167,
         "868a7226c7b2e1e09dd0f49a40e6ceb62a45fc644f50988d566af5da34eb7a2f",
-        10
+        14
     ),
     file!(
         "models/jug_01/jug_01.bin",
@@ -3497,31 +3497,31 @@ pub(crate) const LINUX: &[MaterialFile] = &[
         "models/wicker_basket_02/textures/wicker_basket_02_arm_1k.jpg",
         718943,
         "641013be798757f4bf2c82cf335b80db2b6d2b52f8fbf0b1f1e2e22196bc60ee",
-        2
+        3
     ),
     file!(
         "models/wicker_basket_02/textures/wicker_basket_02_diff_1k.jpg",
         867277,
         "c03525c27579160bcd71054aa17796570a074ff4cdd560bfed3fb9770c9ba975",
-        2
+        3
     ),
     file!(
         "models/wicker_basket_02/textures/wicker_basket_02_nor_gl_1k.jpg",
         1041220,
         "d3de9d9ec34955ed866a819763eb323a0dee571f55b02f5b4c44b0fc34cf2376",
-        2
+        3
     ),
     file!(
         "models/wicker_basket_02/wicker_basket_02.bin",
         432572,
         "bd92d61a377879fa28c2bdb18fd0b0a42c42c7333c04e324f346b68689655fdb",
-        2
+        3
     ),
     file!(
         "models/wicker_basket_02/wicker_basket_02_1k.gltf",
         4497,
         "78c7a3bdd7025eb092b3ac744e9d83e9a75fbb242696b5dce87ec215af617768",
-        2
+        3
     ),
     file!(
         "models/wooden_bowl_01/textures/wooden_bowl_01_arm_1k.jpg",

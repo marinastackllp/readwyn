@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ryn_api::HighlightColor;
 
-use super::layout::{Fragment, Page, without_end_marks, word_range};
+use super::layout::{Fragment, Page, unspaced_range, without_end_marks, word_range};
 use super::model::ReaderModel;
 
 pub const QUOTE_LENGTH: usize = 20;
@@ -166,7 +166,7 @@ impl ReaderModel {
 
     pub fn bare_word(&self, chapter: u32, range: Range<u32>) -> Range<u32> {
         match self.word_pages(chapter, &range) {
-            Some(pages) => without_end_marks(&pages, word_range(&pages, range)),
+            Some(pages) => without_end_marks(&pages, unspaced_range(&pages, range)),
             None => range,
         }
     }

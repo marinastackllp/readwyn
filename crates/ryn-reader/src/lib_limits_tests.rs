@@ -257,5 +257,8 @@ fn the_notes_of_a_chapter_share_one_budget() {
         "the chapter took {spent:?} of CPU time"
     );
     let spent = Cell::new(0);
-    assert_eq!(doc.footnote("a.xhtml", "n.xhtml#n", None, &spent), None);
+    assert_eq!(
+        doc.footnote("a.xhtml", "n.xhtml#n", None, true, &spent),
+        None
+    );
 }

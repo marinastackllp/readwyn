@@ -1,3 +1,6 @@
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
+use parking_lot::Mutex;
+
 pub fn reduce_motion() -> bool {
     #[cfg(target_os = "macos")]
     return mac::reduce_motion();
@@ -29,13 +32,31 @@ pub fn watch() {
     linux::watch();
 }
 
+static LISTENER: Mutex<Option<UnboundedSender<()>>> = Mutex::new(None);
+
+/// On Windows it gives nothing: the window hears the change (`theme::follow_system`).
+pub fn changes() -> UnboundedReceiver<()> {
+    let (sender, changes) = futures::channel::mpsc::unbounded();
+    *LISTENER.lock() = Some(sender);
+    #[cfg(target_os = "macos")]
+    mac::watch();
+    changes
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn changed() {
+    if let Some(listener) = LISTENER.lock().as_ref() {
+        let _ = listener.unbounded_send(());
+    }
+}
+
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn linux_reduce(gnome_animations: Option<bool>, kde_factor: Option<f64>) -> bool {
     gnome_animations == Some(false) || kde_factor.is_some_and(|factor| factor <= 0.0)
 }
 
 #[cfg(target_os = "linux")]
-mod linux {
+pub(crate) mod linux {
     use std::sync::Once;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -72,19 +93,29 @@ mod linux {
 
     async fn follow() -> ashpd::Result<()> {
         let settings = Settings::new().await?;
-        REDUCE.store(read(&settings).await, Ordering::Relaxed);
-        HIGH.store(read_contrast(&settings).await, Ordering::Relaxed);
+        store_motion(read(&settings).await);
+        store_contrast(read_contrast(&settings).await);
         let mut changes = settings.receive_setting_changed().await?;
         while let Some(change) = changes.next().await {
             let setting = (change.namespace(), change.key());
             if setting == GNOME || setting == KDE {
-                REDUCE.store(read(&settings).await, Ordering::Relaxed);
+                store_motion(read(&settings).await);
             }
             if setting == CONTRAST {
-                HIGH.store(read_contrast(&settings).await, Ordering::Relaxed);
+                store_contrast(read_contrast(&settings).await);
             }
         }
         Ok(())
+    }
+
+    fn store_motion(reduce: bool) {
+        REDUCE.store(reduce, Ordering::Relaxed);
+        super::changed();
+    }
+
+    pub fn store_contrast(high: bool) {
+        HIGH.store(high, Ordering::Relaxed);
+        super::changed();
     }
 
     async fn read_contrast(settings: &Settings<'_>) -> bool {
@@ -144,8 +175,33 @@ mod win {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use block::ConcreteBlock;
     use objc::runtime::{BOOL, NO, Object};
     use objc::{class, msg_send, sel, sel_impl};
+
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {
+        static NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification: *mut Object;
+    }
+
+    pub fn watch() {
+        // SAFETY: AppKit sets the name before `main`. The center of the shared workspace copies the
+        // block and keeps the observer for the life of the process.
+        unsafe {
+            let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+            if workspace.is_null() {
+                return;
+            }
+            let center: *mut Object = msg_send![workspace, notificationCenter];
+            let block = ConcreteBlock::new(|_note: *mut Object| super::changed()).copy();
+            let nil: *mut Object = std::ptr::null_mut();
+            let _: *mut Object = msg_send![center,
+                addObserverForName: NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
+                object: nil
+                queue: nil
+                usingBlock: &*block];
+        }
+    }
 
     pub fn reduce_motion() -> bool {
         unsafe {

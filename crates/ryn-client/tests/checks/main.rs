@@ -17,6 +17,8 @@ mod files_thumbnail_body_limit;
 mod offline_queue_stays_from_an_impostor;
 mod offline_queue_stays_from_an_upper_case_impostor;
 mod offline_word_keeps_the_date_of_its_save;
+#[cfg(target_os = "linux")]
+mod wired_add_files_with_names_that_are_not_text;
 mod wired_add_review_keeps_only_this_add;
 mod wired_add_stops_at_a_lost_connection;
 mod wired_book_gives_no_server_cover_path;

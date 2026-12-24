@@ -420,14 +420,14 @@ impl Offline {
                         .open(&temp)
                         .and_then(|copy| copy.sync_all())
                 })
-                .and_then(|()| fs::rename(&temp, &target));
+                .and_then(|()| ryn_api::fs_retry::rename(&temp, &target));
             if let Err(error) = copied {
-                let _ = fs::remove_file(&temp);
+                let _ = ryn_api::fs_retry::remove_file(&temp);
                 return Err(io(&target, error));
             }
             if let Err(error) = ryn_api::fs_temp::sync_folder_checked(&dir) {
                 if !had_copy {
-                    let _ = fs::remove_file(&target);
+                    let _ = ryn_api::fs_retry::remove_file(&target);
                 }
                 return Err(io(&dir, error));
             }
@@ -437,7 +437,7 @@ impl Offline {
         let _guard = self.details.lock();
         self.write_json(&dir.join("detail.json"), detail)?;
         if !for_reader || kept {
-            let _ = fs::remove_file(dir.join("for-reader"));
+            let _ = ryn_api::fs_retry::remove_file(&dir.join("for-reader"));
         }
         self.remember_screen_detail(library, detail);
         Ok(())
@@ -454,7 +454,7 @@ impl Offline {
         if let Some(dir) = self.book_dir(library, book)
             && dir.join("for-reader").exists()
         {
-            let _ = fs::remove_dir_all(dir);
+            let _ = ryn_api::fs_retry::remove_dir_all(&dir);
         }
     }
 
@@ -572,7 +572,7 @@ impl Offline {
             let path = entry.path();
             let name = entry.file_name();
             if name.to_string_lossy().starts_with("images") && path != images {
-                let _ = fs::remove_dir_all(&path);
+                let _ = ryn_api::fs_retry::remove_dir_all(&path);
             }
         }
         Ok(reader)
@@ -723,12 +723,12 @@ impl Offline {
         let new = !file.exists();
         if let Err(error) = append_lines(&file, line) {
             if new {
-                let _ = fs::remove_file(&file);
+                let _ = ryn_api::fs_retry::remove_file(&file);
             }
             return Err(io(&file, error));
         }
         if new && let Err(error) = ryn_api::fs_temp::sync_folder_checked(parent) {
-            let _ = fs::remove_file(&file);
+            let _ = ryn_api::fs_retry::remove_file(&file);
             return Err(io(parent, error));
         }
         Ok(())
@@ -818,6 +818,17 @@ impl Offline {
             bookmarks: bookmarks.len() as u32,
             words: words.len() as u32,
         })
+    }
+
+    pub fn waiting_word_keys(&self) -> HashSet<String> {
+        self.read_waiting()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|change| match change {
+                Queued::Word { term, .. } => Some(word_key(&term)),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn queue_position(
@@ -933,7 +944,7 @@ impl Offline {
             Some(position) => self.remember_position(library, book, position),
             None => {
                 if let Some(dir) = self.book_dir(library, book) {
-                    let _ = fs::remove_file(dir.join("position.json"));
+                    let _ = ryn_api::fs_retry::remove_file(&dir.join("position.json"));
                 }
             }
         }
@@ -1384,10 +1395,10 @@ impl Offline {
             }
             self.drop_sent(&file, &lines[dropped..])?;
         }
-        let _ = fs::remove_file(&sent_file);
+        let _ = ryn_api::fs_retry::remove_file(&sent_file);
         // An open copy can still name a highlight by its local ID.
         if !ids.is_empty() && self.open.lock().is_none() {
-            let _ = fs::remove_file(&ids_file);
+            let _ = ryn_api::fs_retry::remove_file(&ids_file);
         }
         Ok(())
     }
@@ -1420,7 +1431,7 @@ impl Offline {
     fn write_lines(&self, file: &Path, lines: &[String]) -> ApiResult<()> {
         Writes::count(&self.writes.queue);
         if lines.is_empty() {
-            return match fs::remove_file(file) {
+            return match ryn_api::fs_retry::remove_file(file) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(file, e)),
                 _ => Ok(()),
             };

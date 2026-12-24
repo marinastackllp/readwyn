@@ -99,7 +99,7 @@ fn complete(helper: &Path, accent: Accent, program: &Path) -> Result<(), String>
     if fs::read_link(&link).ok().as_deref() != Some(program) {
         let folder = macos_folder(helper);
         link_folder(helper).map_err(|e| failed("make", &folder, e))?;
-        match fs::remove_file(&link) {
+        match ryn_api::fs_retry::remove_file(&link) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(failed("replace", &link, e)),
@@ -191,7 +191,7 @@ fn fetch(
     complete(&new, accent, program)?;
     let helper = folder.join(helper_name(accent));
     ryn_api::fs_temp::remove_folder(&helper).map_err(|e| failed("replace", &helper, e))?;
-    fs::rename(&new, &helper)
+    ryn_api::fs_retry::rename(&new, &helper)
         .and_then(|()| ryn_api::fs_temp::sync_folder_checked(folder))
         .map_err(|e| failed("keep", &helper, e))?;
     Ok(helper)

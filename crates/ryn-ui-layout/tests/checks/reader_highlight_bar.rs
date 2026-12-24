@@ -467,3 +467,47 @@ fn the_notebook_that_opens_over_the_note_editor_shows_the_typed_note() {
     });
     assert_eq!(note.as_deref(), Some("Read this again"));
 }
+
+#[test]
+fn a_press_beside_the_controls_of_the_bars_and_the_contents_ends_the_selection() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_spread(&mut cx);
+    update_reader(&view, vcx, |r, _, cx| r.toggle_contents(cx));
+    lay_out(&view, vcx);
+    let bar = bounds(vcx, "reader-chapter");
+    let panel = bounds(vcx, "reader-panel");
+    let places = [
+        ("the chapter title", bar.center()),
+        (
+            "the empty top bar",
+            gpui::point(bar.right() + px(12.), bar.center().y),
+        ),
+        ("the percent", bounds(vcx, "reader-percent").center()),
+        ("the time left", bounds(vcx, "reader-time-left").center()),
+        (
+            "the empty end of the contents",
+            gpui::point(panel.center().x, panel.bottom() - px(12.)),
+        ),
+    ];
+    type Open = fn(&Entity<LibraryWindow>, &mut VisualTestContext);
+    let ways: [(&str, Open); 2] = [
+        ("selection", |view, vcx| {
+            update_reader(view, vcx, |r, _, cx| r.select(5..19, cx))
+        }),
+        ("highlight", |view, vcx| open_bar(view, vcx, "left")),
+    ];
+    for (way, open) in ways {
+        for (place, at) in places {
+            open(&view, vcx);
+            vcx.simulate_click(at, gpui::Modifiers::none());
+            settle(vcx);
+            assert!(!selection_bar(&view, vcx), "{way}: {place}");
+            assert_eq!(self::bar(&view, vcx), None, "{way}: {place}");
+            let (selected, panel) = read_reader(&view, vcx, |r| {
+                (r.model.marks.selection.is_some(), r.panels.panel)
+            });
+            assert!(!selected, "{way}: {place}");
+            assert_eq!(panel, Some(ReaderPanel::Contents), "{way}: {place}");
+        }
+    }
+}

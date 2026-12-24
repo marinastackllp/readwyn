@@ -186,6 +186,14 @@ impl CallError {
         }
     }
 }
+
+/// The only value of a call that has no JSON form is a path that is not UTF-8. No byte went out.
+fn is_no_json(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|error| error.is::<serde_json::Error>())
+}
+
 type Writer = BufWriter<Box<dyn Write + Send>>;
 
 pub struct Link {
@@ -540,9 +548,7 @@ fn admit(
     opening: &impl serde::Serialize,
     address: &str,
 ) -> Result<Link, Failure> {
-    write_frame(&mut write, opening, &[]).map_err(io_failure)?;
-    let (admission, _) = read_handshake_frame::<Admission>(&mut read).map_err(io_failure)?;
-    match admission {
+    match step(&mut read, &mut write, opening)? {
         Admission::Welcome { level } => Ok(Link {
             read,
             write,
@@ -565,7 +571,8 @@ fn step(
     write: &mut Writer,
     frame: &impl serde::Serialize,
 ) -> Result<Admission, Failure> {
-    write_frame(write, frame, &[]).map_err(io_failure)?;
+    // A server that refuses the `Hello` closes at once: the write can fail while the refusal waits.
+    let _ = write_frame(write, frame, &[]);
     read_handshake_frame::<Admission>(read)
         .map(|(admission, _)| admission)
         .map_err(io_failure)
@@ -821,6 +828,12 @@ pub struct Pool {
     free: Condvar,
 }
 
+/// `rustls` gives `InvalidData` too, for a record that the network damaged.
+fn breaks_the_protocol(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidData
+        && !error.get_ref().is_some_and(|e| e.is::<rustls::Error>())
+}
+
 struct Slot<'a>(&'a Pool);
 
 impl Drop for Slot<'_> {
@@ -941,12 +954,19 @@ impl Pool {
                     }
                     return result;
                 }
+                Err(CallError::NotSent(error)) if is_no_json(&error) => {
+                    self.idle.lock().push(link);
+                    return Err(ApiError::invalid(text!("client-name-not-readable")));
+                }
                 Err(CallError::NotSent(_)) if !fresh => {
                     link = self.open().map_err(Failure::into_error)?;
                     fresh = true;
                 }
                 Err(error) => {
                     let error = error.io();
+                    if breaks_the_protocol(error) {
+                        return Err(self.bad_answer(error));
+                    }
                     if error.kind() == io::ErrorKind::TimedOut {
                         // The other idle connections go to the same Mac: each would wait for the
                         // check again.

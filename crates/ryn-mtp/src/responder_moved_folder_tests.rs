@@ -107,8 +107,8 @@ impl Responder for Moving<'_> {
     fn busy(&self) -> bool {
         self.inner.busy()
     }
-    fn close(&mut self) {
-        self.inner.close();
+    fn close(&mut self) -> Result<(), MtpError> {
+        self.inner.close()
     }
 }
 

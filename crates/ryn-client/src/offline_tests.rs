@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use super::*;
 use ryn_api::HighlightColor;
+use ryn_api::fs_retry::test_holds::hold;
 
 fn offline(dir: &Path) -> Offline {
     let offline = Offline::new(dir.to_owned());
@@ -610,4 +611,43 @@ fn the_count_of_the_waiting_changes_goes_down_with_each_sent_change() {
 
     assert_eq!(*waiting.lock().unwrap(), [5, 4, 3, 2, 1]);
     assert_eq!(offline.pending().total(), 0);
+}
+
+#[test]
+fn a_kept_book_waits_for_another_program_that_holds_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    let detail: BookDetail = serde_json::from_value(serde_json::json!({
+        "row": row(1, "Emma", &["Jane Austen"], None),
+        "identifiers": {}, "genres": [], "tags": [], "reads": [], "annotations": [],
+        "files": [], "extra": {},
+    }))
+    .unwrap();
+    let file = dir.path().join("Emma.epub");
+    fs::write(&file, b"epub").unwrap();
+    let book = offline.book_dir(&library(), BookId(1)).unwrap();
+
+    let copy = hold(&book.join("book.epub"), 2);
+    offline.keep_book(&library(), &detail, &file, true).unwrap();
+    assert!(copy.has_ended(), "the copy got only one try");
+    assert_eq!(fs::read(book.join("book.epub")).unwrap(), b"epub");
+    assert!(offline.books(&library()).is_empty());
+
+    let marker = hold(&book.join("for-reader"), 2);
+    offline
+        .keep_book(&library(), &detail, &file, false)
+        .unwrap();
+    assert!(marker.has_ended(), "the marker got only one try");
+    assert_eq!(offline.books(&library()), [BookId(1)]);
+}
+
+#[test]
+fn a_flush_waits_for_another_program_that_holds_the_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let offline = offline(dir.path());
+    offline.push(&word("harbour")).unwrap();
+    let held = hold(&offline.queue_file().unwrap(), 2);
+    offline.flush_with(&|_, _, _| Ok(None)).unwrap();
+    assert!(held.has_ended(), "the empty queue got only one try");
+    assert!(offline.queued().is_empty());
 }

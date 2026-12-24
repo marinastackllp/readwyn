@@ -59,7 +59,10 @@ impl MtpError {
             MtpError::HeldByAnotherProgram => held(device),
             MtpError::NoPermission => text!("mtp-no-permission", device = device),
             MtpError::Gone => text!("fault-device-gone").to_owned(),
-            MtpError::NotFound(file) | MtpError::Refused(file) => {
+            MtpError::NotFound(file) => {
+                text!("mtp-gone-file", device = device, file = file.as_str())
+            }
+            MtpError::Refused(file) => {
                 text!("mtp-refused", device = device, file = file.as_str())
             }
             MtpError::Full => text!("mtp-full", device = device),

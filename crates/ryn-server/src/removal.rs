@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 use std::thread;
 
@@ -26,22 +25,22 @@ pub fn removal_process(name: &str) -> Option<u32> {
 
 pub fn remove_later(path: &Path) {
     let (Some(parent), Some(name)) = (path.parent(), removal_name(path)) else {
-        let _ = fs::remove_dir_all(path);
+        let _ = ryn_api::fs_retry::remove_dir_all(path);
         return;
     };
     let moved = parent.join(name);
-    if fs::rename(path, &moved).is_err() {
-        let _ = fs::remove_dir_all(path);
+    if ryn_api::fs_retry::rename(path, &moved).is_err() {
+        let _ = ryn_api::fs_retry::remove_dir_all(path);
         return;
     }
     let removing = moved.clone();
     let started = thread::Builder::new()
         .name("ryn-remove".into())
         .spawn(move || {
-            let _ = fs::remove_dir_all(&removing);
+            let _ = ryn_api::fs_retry::remove_dir_all(&removing);
         });
     if started.is_err() {
-        let _ = fs::remove_dir_all(&moved);
+        let _ = ryn_api::fs_retry::remove_dir_all(&moved);
     }
 }
 

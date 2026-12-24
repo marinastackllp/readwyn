@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use super::*;
@@ -20,11 +21,11 @@ impl FailsOnce {
                 return;
             }
             for command in commands {
-                state.queued.fetch_sub(1, Ordering::SeqCst);
+                state.take();
                 if let Command::Start { text, voice } = command {
                     heard.lock().push((text, voice));
                 }
-                state.speaking.store(false, Ordering::SeqCst);
+                state.ended();
             }
         }
     }
@@ -48,7 +49,7 @@ impl Speaker for FailsOnce {
     }
 
     fn stop(&self) {
-        self.thread.stop(self.run());
+        self.thread.stop();
     }
 
     fn is_speaking(&self) -> bool {
@@ -75,4 +76,41 @@ fn each_speech_ends_after_the_speech_thread_failed_and_a_later_one_sounds() {
     assert!(!speaker.is_speaking());
     assert!(speak_returns(&speech, "laconic"), "the third click");
     assert_eq!(*speaker.heard.lock(), [("laconic".to_owned(), None)]);
+}
+
+struct GatedSound {
+    begun: Sender<String>,
+    gate: Receiver<()>,
+}
+
+impl Sound for GatedSound {
+    fn start(&mut self, text: &str, _voice: Option<&str>) {
+        let _ = self.begun.send(text.to_owned());
+        let _ = self.gate.recv();
+    }
+
+    fn stop(&mut self) {}
+
+    fn sounds(&mut self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_word_that_starts_directly_after_a_stop_counts_as_speaking_until_its_end() {
+    let limit = Duration::from_secs(10);
+    let (begun, begins) = mpsc::channel();
+    let (open, gate) = mpsc::channel();
+    let thread = SpeechThread::default();
+    thread.start("forlorn", None, move |commands, state| {
+        serve(&commands, state, &mut GatedSound { begun, gate });
+    });
+    assert_eq!(begins.recv_timeout(limit).as_deref(), Ok("forlorn"));
+
+    thread.stop();
+    assert!(!thread.is_speaking());
+    thread.start("perfunctory", None, |_, _| ());
+    open.send(()).unwrap();
+    assert_eq!(begins.recv_timeout(limit).as_deref(), Ok("perfunctory"));
+    assert!(thread.is_speaking(), "the new word speaks");
 }

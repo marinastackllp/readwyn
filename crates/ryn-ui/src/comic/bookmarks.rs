@@ -197,6 +197,7 @@ impl ComicView {
                 head,
                 no_bookmarks(t, self.empty_line()),
             )
+            .into_any_element()
         } else {
             side_panel(
                 t,
@@ -207,6 +208,7 @@ impl ComicView {
                 head,
                 self.render_rows(count, cx),
             )
+            .into_any_element()
         })
     }
 

@@ -6,6 +6,7 @@ use ryn_library3d::movement::Pose;
 use ryn_library3d::search::Results;
 use ryn_library3d::tier::TierChange;
 
+use super::materials::MaterialsView;
 use super::state::{self, Card, Failure};
 use crate::state::ViewState;
 
@@ -24,7 +25,7 @@ pub struct Library3dScreen {
     pub panel_slot: Option<usize>,
     pub covers_asked: HashSet<usize>,
     pub covers_none: HashSet<usize>,
-    pub materials: super::materials::MaterialsView,
+    pub materials: MaterialsView,
     pub cursor: Option<usize>,
     pub keyboard: bool,
     pub spoken: String,
@@ -124,7 +125,7 @@ impl Library3dScreen {
             panel_slot: None,
             covers_asked: HashSet::new(),
             covers_none: HashSet::new(),
-            materials: super::materials::MaterialsView::Unknown,
+            materials: MaterialsView::Unknown,
             cursor: None,
             keyboard: false,
             spoken: String::new(),
@@ -134,7 +135,22 @@ impl Library3dScreen {
     }
 
     pub fn card(&self) -> Option<&Card> {
-        self.cards.first()
+        self.cards.first().filter(|_| !self.asks_for_materials())
+    }
+
+    pub fn asks_for_materials(&self) -> bool {
+        matches!(self.materials, MaterialsView::Ask { .. })
+    }
+
+    pub fn greeting(&self) -> Option<String> {
+        let tier = self.tier?;
+        Some(if self.asks_for_materials() {
+            state::entered_with_question(tier, self.count)
+        } else if self.card().is_some() {
+            state::entered_with_card(tier, self.count)
+        } else {
+            state::entered(tier, self.count)
+        })
     }
 
     /// `tier` is the tier of the layout: it is larger than the tier of the visit if the books do
@@ -188,9 +204,7 @@ impl Library3dScreen {
     }
 
     pub fn close_card(&mut self) -> Option<CardClosed> {
-        if self.cards.is_empty() {
-            return None;
-        }
+        self.card()?;
         let card = self.cards.remove(0);
         let first_time = card == Card::Controls && !self.settings.controls_shown;
         if first_time {

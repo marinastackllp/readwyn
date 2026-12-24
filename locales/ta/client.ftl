@@ -81,6 +81,7 @@ client-highlight-cannot-come-back = மற்ற சாதனத்தைத் 
 client-choose-calibre-folder = calibre நூலகக் கோப்புறையைத் தேர்வுசெய்யவும்.
 client-folder-empty = { $folder } காலியாக உள்ளது
 client-file-too-large = “{ $name }” மற்ற சாதனத்துக்கு அனுப்ப முடியாத அளவுக்குப் பெரியது: வரம்பு { $size } GB.
+client-name-not-readable = ஒரு கோப்பு அல்லது கோப்புறையின் பெயரில் { -brand-name } சர்வரால் படிக்க முடியாத எழுத்துகள் உள்ளன. அதன் பெயரை மாற்றிவிட்டு, மீண்டும் முயலவும்.
 client-no-device = எந்தச் சாதனமும் இணைக்கப்படவில்லை.
 client-preview-out-of-date = இந்த முன்னோட்டம் காலாவதியானது. ஒத்திசைவை மீண்டும் திறக்கவும்.
 client-copy-not-uploaded = சாதனத்தின் நகல் பதிவேற்றப்படவில்லை.

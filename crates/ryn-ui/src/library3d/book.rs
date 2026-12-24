@@ -436,12 +436,16 @@ impl Library3dView {
         let Some(closed) = self.screen.close_card() else {
             return;
         };
-        self.screen
-            .say(state::card_closed(self.card(), self.screen.panel_slot.is_some()).to_owned());
+        self.say_card_closed();
         if closed.save_settings {
             self.save_settings(cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn say_card_closed(&mut self) {
+        self.screen
+            .say(state::card_closed(self.card(), self.screen.panel_slot.is_some()).to_owned());
     }
 
     pub fn show_controls(&mut self, cx: &mut Context<Self>) {

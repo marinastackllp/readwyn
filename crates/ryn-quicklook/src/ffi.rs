@@ -6,7 +6,7 @@ use std::panic::catch_unwind;
 use std::path::Path;
 use std::ptr;
 
-use crate::{Colours, Preview, colours, read};
+use crate::{Colours, Preview, colours, label_column, read};
 
 #[repr(C)]
 pub struct RynPreviewRow {
@@ -147,4 +147,9 @@ pub unsafe extern "C" fn ryn_preview_set_languages(tags: *const *const c_char, c
 #[unsafe(no_mangle)]
 pub extern "C" fn ryn_preview_colours(dark: bool) -> Colours {
     colours(dark)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ryn_preview_label_column(widest_label: f64) -> f64 {
+    label_column(widest_label)
 }

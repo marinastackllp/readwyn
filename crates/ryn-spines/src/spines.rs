@@ -361,9 +361,9 @@ fn keep(file: &Path, bytes: &[u8]) {
             std::io::Write::write_all(&mut out, bytes)?;
             out.sync_all()
         })
-        .and_then(|()| fs::rename(&temp, file));
+        .and_then(|()| ryn_api::fs_retry::rename(&temp, file));
     if written.is_err() {
-        let _ = fs::remove_file(&temp);
+        let _ = ryn_api::fs_retry::remove_file(&temp);
     }
 }
 

@@ -10,13 +10,13 @@ const PAUSE: Duration = Duration::from_millis(50);
 
 /// An access denied also comes from a file that another program deletes.
 #[cfg(windows)]
-fn is_busy(error: &io::Error) -> bool {
+pub fn is_busy(error: &io::Error) -> bool {
     // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
     matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 
 #[cfg(not(windows))]
-fn is_busy(error: &io::Error) -> bool {
+pub fn is_busy(error: &io::Error) -> bool {
     cfg!(any(test, feature = "test-support")) && error.kind() == io::ErrorKind::ResourceBusy
 }
 

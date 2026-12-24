@@ -249,19 +249,48 @@ impl ReaderDoc {
         from: &str,
         href: &str,
         id: Option<&str>,
+        noteref: bool,
         steps: &Cell<usize>,
     ) -> Option<String> {
         if steps.get() == 0 {
             return None;
         }
-        let (_, path, fragment) = self.target(from, href)?;
+        let (index, path, fragment) = self.target(from, href)?;
+        let fragment = fragment?;
+        let chapter = self.text.chapter(&path)?;
+        if !noteref
+            && (chapter.is_heading_or_page_break(&fragment)
+                || self.is_reference(from, index, &path, &fragment))
+        {
+            return None;
+        }
         let mut left = steps.get();
-        let note = self
-            .text
-            .chapter(&path)?
-            .note_within(&fragment?, id, &mut left);
+        let note = chapter.note_within(&fragment, id, &mut left);
         steps.set(left);
         note
+    }
+
+    /// A note with a link back has the same links as its reference. Only the reference is inside a
+    /// paragraph and points to a later place.
+    fn is_reference(&self, notes: &str, index: usize, path: &str, id: &str) -> bool {
+        let Some(link) = self
+            .text
+            .chapter(path)
+            .and_then(|chapter| chapter.link_inside_paragraph(id))
+        else {
+            return false;
+        };
+        if link.noteref {
+            return true;
+        }
+        let Some((to, to_path, Some(to_id))) = self.target(path, &link.href) else {
+            return false;
+        };
+        let place = self
+            .text
+            .chapter(&to_path)
+            .and_then(|chapter| chapter.element(&to_id));
+        to_path == notes && place.is_some_and(|place| (to, place.start) > (index, link.range.start))
     }
 
     fn read_charged(
@@ -345,9 +374,10 @@ impl ReaderDoc {
             None => None,
             // The window inflates the colour profile of a PNG and keeps each of its text chunks.
             Some(image::Drawable::Picture) => {
-                let size = image::dimensions(&bytes).unzip();
+                let header = ryn_formats::raster::header(&bytes);
+                let size = header.map(|h| (h.width, h.height)).unzip();
                 // A picture of a few kilobytes can take a second to scale.
-                if let Some(header) = ryn_formats::raster::header(&bytes)
+                if let Some(header) = header
                     && header.width.max(header.height) > ryn_formats::raster::MAX_WINDOW_SIDE
                 {
                     budget.set(budget.get().saturating_sub(header.pixels()));
@@ -428,7 +458,17 @@ impl ReaderDoc {
         };
         let link = |href: &str| self.link(&path, href);
         let note_steps = Cell::new(MAX_CHAPTER_NOTE_STEPS);
-        let footnote = |href: &str, id: Option<&str>| self.footnote(&path, href, id, &note_steps);
+        let noterefs: HashSet<&str> = self
+            .text
+            .chapter(&path)
+            .into_iter()
+            .flat_map(|chapter| chapter.links())
+            .filter(|link| link.noteref)
+            .map(|link| link.href.as_str())
+            .collect();
+        let footnote = |href: &str, id: Option<&str>| {
+            self.footnote(&path, href, id, noterefs.contains(href), &note_steps)
+        };
         let image_budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
         let image = |src: &str| self.image(&path, src, &image_budget);
         let resolver = tree::Resolver {
@@ -827,6 +867,10 @@ mod binary_chapter_tests;
 #[cfg(test)]
 #[path = "lib_svg_image_tests.rs"]
 mod svg_image_tests;
+
+#[cfg(test)]
+#[path = "lib_image_size_tests.rs"]
+mod image_size_tests;
 
 #[cfg(test)]
 #[path = "lib_image_folder_tests.rs"]

@@ -10,6 +10,7 @@ tts-credit-siwis = SIWIS 프랑스어 음성 합성 데이터베이스
 tts-credit-vctk = 에든버러 대학교의 VCTK 코퍼스
 tts-licence-jenny = Jenny 라이선스
 tts-voice-did-not-load = 음성을 불러오지 못했습니다. 다른 음성을 선택하십시오.
+tts-book-no-text = 이 책에는 소리 내어 읽을 텍스트가 없습니다.
 tts-text-not-sounds = 텍스트를 소리로 바꾸지 못했습니다. 다른 음성을 선택하십시오.
 tts-voice-did-not-speak = 음성으로 읽지 못했습니다. 다른 음성을 선택하십시오.
 tts-voice-not-here = 이 음성은 이 컴퓨터에 없습니다. 설정 › 읽기 › 듣기에서 음성을 다운로드하십시오.

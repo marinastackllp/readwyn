@@ -62,7 +62,8 @@ pub trait Responder: Send {
     fn write(&mut self, path: &str, bytes: Vec<u8>, modified: Option<i64>) -> Result<(), MtpError>;
     fn delete(&mut self, path: &str) -> Result<(), MtpError>;
     fn busy(&self) -> bool;
-    fn close(&mut self);
+    /// [`MtpError::Busy`] while a write past its time limit goes on: close it again later.
+    fn close(&mut self) -> Result<(), MtpError>;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -537,9 +538,11 @@ impl Responder for MtpResponder {
 
     fn list(&mut self, folder: &str) -> Result<Vec<Entry>, MtpError> {
         let folder = folder.to_owned();
+        let writes = self.worker.writes().clone();
         self.worker.run(self.limits.call, move |session, deadline| {
             // The recovery writes, so it runs after `reading`, without a deadline.
             let found = session.reading(deadline, |session| Files::list(session, &folder))?;
+            let _write = writes.begin();
             replace::recover(session, &folder, found)
         })
     }
@@ -592,7 +595,7 @@ impl Responder for MtpResponder {
     fn write(&mut self, path: &str, bytes: Vec<u8>, modified: Option<i64>) -> Result<(), MtpError> {
         let path = path.to_owned();
         let limit = self.limits.transfer(bytes.len() as u64);
-        self.worker.run(limit, move |session, _| {
+        self.worker.run_write(limit, move |session| {
             session.writing_job()?;
             replace::write(session, &path, &bytes, modified)
         })
@@ -600,7 +603,7 @@ impl Responder for MtpResponder {
 
     fn delete(&mut self, path: &str) -> Result<(), MtpError> {
         let path = path.to_owned();
-        self.worker.run(self.limits.call, move |session, _| {
+        self.worker.run_write(self.limits.call, move |session| {
             session.writing_job()?;
             session.delete(&path)
         })
@@ -610,14 +613,18 @@ impl Responder for MtpResponder {
         self.worker.busy()
     }
 
-    fn close(&mut self) {
-        let _ = self.worker.run(self.limits.call, |session, _| {
+    fn close(&mut self) -> Result<(), MtpError> {
+        let closed = self.worker.run(self.limits.call, |session, _| {
             if let Some((device, _)) = session.open.take() {
                 let _ = block_on(device.close());
             }
             Ok(())
         });
+        if closed == Err(MtpError::Busy) && self.worker.writes().any() {
+            return Err(MtpError::Busy);
+        }
         self.worker.stop();
+        Ok(())
     }
 }
 
@@ -638,3 +645,7 @@ mod undescribed_tests;
 #[cfg(test)]
 #[path = "responder_moved_folder_tests.rs"]
 mod moved_folder_tests;
+
+#[cfg(test)]
+#[path = "responder_eject_during_a_late_write_tests.rs"]
+mod eject_during_a_late_write_tests;

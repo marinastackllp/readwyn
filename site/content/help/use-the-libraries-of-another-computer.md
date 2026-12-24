@@ -39,5 +39,5 @@ Until the window shows the libraries of the other computer, it shows the librari
 - "Can’t reach" with the address: check that both computers are on the same network and that "Readwyn server" is on there, with your network in "Network".
 - "The code is not right. Check it on" the other computer: type the code again.
 - "… shows no pairing code. Choose Pair a device there first.": make a code on the other computer.
-- "… did not allow this computer." ("… did not allow this Mac." on a Mac): the owner clicked "Deny".
+- "… did not allow this computer." ("… did not allow this Mac." on a Mac): the owner clicked "Deny". The six boxes show again: type a new code, or ask again.
 - "This is not the … that this computer paired with." ("… this Mac paired with." on a Mac): the device at that address has another key. If the other computer got a new key, for example after a reinstall, click "Forget …" and pair again.

@@ -10,6 +10,7 @@ use ryn_api::{
     DeviceInfo, ErrorKind,
 };
 use ryn_mtp::{Connected, Maker, MtpError, State};
+use ryn_text::text;
 
 use crate::DeviceSync;
 use crate::ereader::{self, Ereader};
@@ -33,6 +34,13 @@ fn mtp_error(error: MtpError, maker: Maker) -> ApiError {
             ApiError::new(ErrorKind::NotConnected, error.message(device_name(maker)))
         }
         other => ApiError::other(other.message(device_name(maker))),
+    }
+}
+
+fn eject_error(error: MtpError, maker: Maker) -> ApiError {
+    match error {
+        MtpError::Busy => ApiError::other(text!("core-device-still-writing")),
+        other => mtp_error(other, maker),
     }
 }
 
@@ -263,7 +271,7 @@ impl DeviceSync<'_> {
             .device_sync_fields()
             .mtp
             .eject(mount)
-            .map_err(|e| mtp_error(e, connected.maker))
+            .map_err(|e| eject_error(e, connected.maker))
     }
 
     fn mtp_maker(&self, mount: &Path) -> ApiResult<Maker> {
@@ -291,3 +299,7 @@ pub(crate) fn mtp_kindle(device: Ereader) -> Ereader {
         other => other,
     }
 }
+
+#[cfg(test)]
+#[path = "mtp_eject_error_tests.rs"]
+mod eject_error_tests;

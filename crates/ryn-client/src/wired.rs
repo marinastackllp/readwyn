@@ -164,7 +164,8 @@ impl Wired {
     }
 
     fn upload(&self, path: &Path) -> ApiResult<PathBuf> {
-        if self.upload_books {
+        // A path crosses the wire as JSON text.
+        if self.upload_books || path.to_str().is_none() {
             files::upload(&self.pool, path, None)
         } else {
             Ok(path.to_owned())

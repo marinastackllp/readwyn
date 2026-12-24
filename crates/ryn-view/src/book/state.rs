@@ -25,7 +25,7 @@ pub struct BookState {
     pub private_reading: bool,
     pub opens: crate::reader::open::ReaderOpens,
     pub device_files: (Option<BookId>, Vec<DeviceFile>),
-    pub accessibility: Option<(BookTarget, ryn_api::BookAccessibility)>,
+    pub accessibility: Option<(AccessibilityRequest, ryn_api::BookAccessibility)>,
     pub page_starts: Option<(BookTarget, ryn_api::PageStarts)>,
     pub audiobook: (Option<BookId>, Option<ryn_api::AudiobookState>),
     pub audiobook_voice: Option<String>,
@@ -107,6 +107,12 @@ pub struct BookTarget {
 pub struct DetailRequest {
     pub target: BookTarget,
     pub seq: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccessibilityRequest {
+    pub target: BookTarget,
+    pub epub_hash: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -341,13 +347,6 @@ impl BookState {
         }
     }
 
-    pub fn accessibility_of(&self, target: &BookTarget) -> Option<&ryn_api::BookAccessibility> {
-        match &self.accessibility {
-            Some((shown, a)) if shown == target => Some(a),
-            _ => None,
-        }
-    }
-
     pub fn page_starts_of(&self, target: &BookTarget) -> Option<&ryn_api::PageStarts> {
         match &self.page_starts {
             Some((shown, starts)) if shown == target => Some(starts),
@@ -530,16 +529,27 @@ impl ViewState {
         }
     }
 
-    pub fn accessibility_request(&self) -> Option<BookTarget> {
+    fn accessibility_shown(&self) -> Option<AccessibilityRequest> {
         let target = self.book_target()?;
-        self.book
-            .accessibility_of(&target)
-            .is_none()
-            .then_some(target)
+        let detail = self.book.detail.as_ref();
+        let epub_hash = detail
+            .filter(|detail| detail.row.id == target.book)
+            .and_then(BookDetail::publisher_epub)
+            .map(|file| file.content_hash.clone());
+        Some(AccessibilityRequest { target, epub_hash })
+    }
+
+    pub fn accessibility_request(&self) -> Option<AccessibilityRequest> {
+        let shown = self.accessibility_shown()?;
+        self.accessibility().is_none().then_some(shown)
     }
 
     pub fn accessibility(&self) -> Option<&ryn_api::BookAccessibility> {
-        self.book.accessibility_of(&self.book_target()?)
+        let shown = self.accessibility_shown()?;
+        match &self.book.accessibility {
+            Some((asked, a)) if *asked == shown => Some(a),
+            _ => None,
+        }
     }
 
     /// Book IDs belong to one library.
@@ -547,9 +557,13 @@ impl ViewState {
         self.library.current.as_ref() == Some(&target.library) && self.book.is_selected(target.book)
     }
 
-    pub fn apply_accessibility(&mut self, target: BookTarget, a: ryn_api::BookAccessibility) {
-        if self.shows_book(&target) {
-            self.book.accessibility = Some((target, a));
+    pub fn apply_accessibility(
+        &mut self,
+        asked: AccessibilityRequest,
+        a: ryn_api::BookAccessibility,
+    ) {
+        if self.accessibility_shown().as_ref() == Some(&asked) {
+            self.book.accessibility = Some((asked, a));
         }
     }
 

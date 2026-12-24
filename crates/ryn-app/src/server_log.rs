@@ -16,7 +16,7 @@ pub fn open(path: &Path) -> io::Result<File> {
     if fs::metadata(path).is_ok_and(|meta| meta.len() > LIMIT) {
         let mut old = path.as_os_str().to_owned();
         old.push(".1");
-        fs::rename(path, PathBuf::from(old))?;
+        ryn_api::fs_retry::rename(path, Path::new(&old))?;
     }
     OpenOptions::new().create(true).append(true).open(path)
 }

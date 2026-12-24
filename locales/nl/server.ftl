@@ -134,6 +134,10 @@ server-cannot-listen = De { -brand-name }-server kan poort { $port } niet gebrui
 server-catalogue-cannot-listen = De catalogus kan poort { $port } niet gebruiken. Sluit het programma dat de poort gebruikt, of kies een andere poort.
 server-socket-folder-not-private = Een map die { -brand-name } nodig heeft, is toegankelijk voor een andere gebruiker van deze computer. Start deze computer opnieuw op.
 server-turn-on-to-connect = Schakel de { -brand-name }-server in om andere apparaten verbinding te laten maken.
+server-sharing-paused = { $system ->
+    [mac] Delen is gepauzeerd: deze Mac zit op een netwerk waarop je niet hebt gedeeld. Klik eerst op ‘Deel op dit netwerk’ in Instellingen › Andere apparaten om een apparaat te koppelen.
+   *[other] Delen is gepauzeerd: deze computer zit op een netwerk waarop je niet hebt gedeeld. Klik eerst op ‘Deel op dit netwerk’ in Instellingen › Andere apparaten om een apparaat te koppelen.
+}
 server-not-the-command-host = Dit proces is niet de opdrachthost van readwyn-cli. Start readwyn-cli opnieuw en probeer het dan opnieuw.
 server-command-host-no-network = De opdrachthost van readwyn-cli beheert nu de bibliotheken: die opent geen netwerkpoort. Open { -brand-name } om { -brand-name }-server in te schakelen.
 server-port-range = De poort moet tussen 1 en 65535 liggen.

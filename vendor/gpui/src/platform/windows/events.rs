@@ -1170,6 +1170,14 @@ impl WindowsWindowInner {
             // system settings may emit a window message which wants to take the refcell lock, so drop it
             drop(lock);
             self.system_settings.borrow_mut().update(display, wparam.0);
+            // Readwyn: the contrast can change while the appearance stays light or dark.
+            if wparam.0 == SPI_SETHIGHCONTRAST.0 as usize {
+                let callback = self.state.borrow_mut().callbacks.appearance_changed.take();
+                if let Some(mut callback) = callback {
+                    callback();
+                    self.state.borrow_mut().callbacks.appearance_changed = Some(callback);
+                }
+            }
         } else {
             self.handle_system_theme_changed(handle, lparam)?;
         };

@@ -269,6 +269,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } 无法使用这台 Mac 的钥匙串。请解锁钥匙串，然后重试。
    *[other] { -brand-name } 无法使用这台电脑的凭据存储。请将其解锁，然后重试。
 }
+core-secret-not-decrypted = { -brand-name } 无法解密其存储在这台电脑上的密钥或登录信息。{ -brand-name } 会原样保留已存储的数据。
 core-this-mac = { $system ->
     [mac] 这台 Mac
    *[other] 这台电脑

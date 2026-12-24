@@ -176,7 +176,7 @@ fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),
     };
-    let Some(server) = ryn_client::start::running_server(&core, &identity) else {
+    let Some(server) = ryn_client::find_running_server(&core, &identity)? else {
         not_running(&places);
     };
     let arg = |i: usize| -> &str {

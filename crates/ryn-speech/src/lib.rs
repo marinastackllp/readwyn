@@ -11,7 +11,7 @@ use parking_lot::{Condvar, Mutex};
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
-#[cfg(any(windows, test))]
+#[cfg(any(target_os = "macos", windows, test))]
 mod thread;
 pub mod variety;
 #[cfg(windows)]
@@ -207,9 +207,6 @@ impl Speech {
     }
 
     /// Begin before you look up a voice: a stop ends only a speech that began before it.
-    ///
-    /// A word of the system goes on until the new one starts: on macOS, a stop directly before a
-    /// start can report the new word as ended.
     pub fn begin(&self, end_clip: impl FnOnce()) -> Turn<'_> {
         let mut turn = self.turn.lock();
         *turn += 1;

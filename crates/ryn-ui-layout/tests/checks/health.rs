@@ -555,6 +555,58 @@ fn the_merge_sheet_keeps_the_spacing_of_the_board() {
 }
 
 #[test]
+fn a_click_chooses_each_file_of_the_merge_sheet_with_many_copies() {
+    let mut cx = TestAppContext::single();
+    let mut fake = panel();
+    let files = |copies: u64| {
+        (1..=copies)
+            .map(|id| MergeFile {
+                book: BookId(id),
+                size: 1_800_000,
+                added: None,
+            })
+            .collect()
+    };
+    fake.merge_plan = Some(MergePlan {
+        keep: BookId(1),
+        formats: vec![
+            MergeFormat {
+                format: Format::Epub,
+                files: files(18),
+            },
+            MergeFormat {
+                format: Format::Mobi,
+                files: files(2),
+            },
+        ],
+        shelves: Vec::new(),
+        reads: 0,
+        highlights: 0,
+        identifiers: Vec::new(),
+        reading: Vec::new(),
+    });
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 2400.);
+    update(&view, vcx, |v, _, cx| v.go(Screen::Health, cx));
+    settle(vcx);
+    update(&view, vcx, |v, _, cx| v.open_duplicate_merge(0, cx));
+    settle(vcx);
+    for (row, format, book) in [
+        ("merge-file EPUB 17", Format::Epub, 17),
+        ("merge-file EPUB 18", Format::Epub, 18),
+        ("merge-file MOBI 2", Format::Mobi, 2),
+        ("merge-file MOBI 1", Format::Mobi, 1),
+    ] {
+        click_on(vcx, row);
+        view.read_with(vcx, |v, _| {
+            let Some(ryn_view::health::HealthSheet::Merge(sheet)) = &v.state.health.sheet else {
+                panic!("the sheet is open");
+            };
+            assert_eq!(sheet.chosen(format), Some(BookId(book)), "{row}");
+        });
+    }
+}
+
+#[test]
 fn the_note_of_the_merge_sheet_wraps_and_combine_keeps_24_px_at_the_right() {
     let mut cx = TestAppContext::single();
     let mut fake = panel();

@@ -1430,6 +1430,27 @@ fn a_denied_mac_is_told_so() {
     );
 }
 
+#[test]
+fn a_denied_mac_can_ask_again_or_pair_with_a_code() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    for _ in 0..2 {
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        let request = a.client.connected_macs().unwrap().requests[0].clone();
+        a.client
+            .answer_request(&request.id, request.at, false, Level::Reading)
+            .unwrap();
+        let denied = b.client.connect_to(&a.address()).unwrap();
+        assert_eq!(denied.state, LinkState::Denied, "{denied:?}");
+        assert!(denied.must_pair(), "{denied:?}");
+    }
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let paired = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(paired.state, LinkState::Connected, "{paired:?}");
+}
+
 fn mac_that_lost_its_key(a: &Mac) -> Mac {
     let mut b = Mac::new("Mac B");
     b.pair_with(a, Level::Reading);
@@ -2376,6 +2397,79 @@ fn a_kobo_on_a_reading_mac_syncs_through_the_other_mac() {
 }
 
 #[test]
+fn a_book_stays_on_the_e_reader_of_a_mac_whose_level_does_not_allow_its_removal() {
+    use ryn_api::{SyncChoices, SyncDirection};
+    use ryn_fixtures::mtp::{self as fixtures, Band};
+    use ryn_mtp::testing::{VirtualBus, VirtualDevice};
+    let dune = BookId(1);
+    let removal = ryn_protocol::wire::Call::RemoveFromDevice {
+        library: LibraryId("any".into()),
+        book: dune,
+        device: PathBuf::new(),
+    };
+    let too_low: Vec<Level> = [Level::Guest, Level::Reading, Level::Admin]
+        .into_iter()
+        .filter(|level| *level < removal.level())
+        .collect();
+    assert!(!too_low.is_empty());
+    for level in too_low {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        let (library, _) = a.library_with_books();
+        b.pair_with(&a, Level::Reading);
+
+        let kobo = b.paths.mount_roots[0].join("KOBOeReader");
+        ryn_fixtures::kobo::write_device(&kobo, &[]);
+        b.client.send_to_device(&library, &[dune]).unwrap();
+        let on_kobo = kobo.join(&b.client.device_files(&library, dune).unwrap()[0].path);
+
+        let kindle = b.paths.home.join("kindle");
+        fixtures::write_device(Band::Kindle5_17_1, &kindle).unwrap();
+        let on_kindle = kindle.join(fixtures::DUNE_PATH);
+        let bus = VirtualBus::new();
+        b.client.local().use_mtp_bus(Arc::new(bus.clone()));
+        bus.plug(VirtualDevice::new(ryn_mtp::KINDLE, 1, "Kindle", kindle));
+        let over_mtp = b
+            .client
+            .detect_devices()
+            .unwrap()
+            .into_iter()
+            .map(|device| device.mount_point)
+            .find(|mount| *mount != kobo)
+            .unwrap();
+        let preview = b
+            .client
+            .preview_device_sync(&library, &over_mtp, SyncDirection::FromDevice)
+            .unwrap();
+        let choices = SyncChoices {
+            merge: true,
+            unchecked: Vec::new(),
+        };
+        b.client
+            .apply_device_sync(&library, preview.id, &choices)
+            .unwrap();
+        assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
+
+        let id = a.client.connected_macs().unwrap().macs[0].id.clone();
+        a.client.set_mac_level(&id, level).unwrap();
+        for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
+            assert!(file.is_file(), "control: {}", file.display());
+            let refused = b.client.remove_from_device(&library, dune, mount);
+            assert!(file.is_file(), "{level}: {} is gone", file.display());
+            assert_eq!(refused.unwrap_err().kind, ErrorKind::Forbidden, "{level}");
+        }
+        assert_eq!(b.client.device_files(&library, dune).unwrap().len(), 2);
+
+        a.client.set_mac_level(&id, removal.level()).unwrap();
+        for (mount, file) in [(&kobo, &on_kobo), (&over_mtp, &on_kindle)] {
+            b.client.remove_from_device(&library, dune, mount).unwrap();
+            assert!(!file.exists(), "{}", file.display());
+        }
+        assert_eq!(b.client.device_files(&library, dune).unwrap(), []);
+    }
+}
+
+#[test]
 fn a_kindle_on_a_reading_mac_syncs_through_the_other_mac() {
     use ryn_api::{SyncChoices, SyncDirection, SyncField, SyncItem};
     use ryn_fixtures::kindle::{KindleBook, MbpEntry, kindle_mbp, write_kindle};
@@ -2888,6 +2982,37 @@ fn the_changes_that_wait_for_the_other_mac_are_counted() {
     );
 }
 
+#[test]
+fn a_word_saved_while_the_other_mac_is_away_looks_up_as_saved() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let saved = |paragraph: &str| {
+        let lookup = b.client.look_up(paragraph, 4).unwrap().expect("a word");
+        lookup.readings[0].saved
+    };
+    assert!(!saved("the forlornness of it"));
+    let address = a.address();
+    a.server.release();
+
+    b.client.save_word("forlornness", &library, book).unwrap();
+    assert_eq!(b.client.pending_changes().unwrap().words, 1);
+    assert!(saved("the forlornness of it"));
+    assert!(saved("The Forlornness of it"));
+    assert!(!saved("the solitude of it"));
+
+    let _again = restart(&a, &address);
+    assert_eq!(
+        b.client.check_connection().unwrap().state,
+        LinkState::Connected
+    );
+    assert_eq!(b.client.pending_changes().unwrap().words, 0);
+    assert!(saved("the forlornness of it"));
+    b.client.remove_words(&["forlornness".to_owned()]).unwrap();
+    assert!(!saved("the forlornness of it"));
+}
+
 fn restart(a: &Mac, address: &str) -> Arc<Server> {
     let lock = LibraryLock::try_take(&a.paths.app_support)
         .unwrap()
@@ -3331,8 +3456,10 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
         .join(&library.0)
         .join(book.0.to_string());
     std::fs::create_dir_all(&audio).unwrap();
-    let kept = serde_json::json!({ "voice": voice.id, "percent": 60 }).to_string();
-    std::fs::write(audio.join(ryn_tts::audiobook::PROGRESS), kept).unwrap();
+    let pack = ryn_tts::catalog::voice(&voice.id).unwrap().pack;
+    let revision = ryn_tts::catalog::pack(pack).unwrap().audio_stamp();
+    let kept = serde_json::json!({ "voice": voice.id, "revision": revision, "percent": 60 });
+    std::fs::write(audio.join(ryn_tts::audiobook::PROGRESS), kept.to_string()).unwrap();
     std::fs::write(audio.join("0.opus"), b"audio").unwrap();
     assert!(
         matches!(state(), AudiobookState::None { kept: Some(60), .. }),
@@ -3397,6 +3524,76 @@ fn a_looked_up_term_of_a_book_of_another_mac_has_the_voice_of_listening() {
         panic!("no voice for the book");
     };
     assert_eq!(spoken, [voice.id]);
+}
+
+#[test]
+fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() {
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 4800])
+        }
+    }
+    const CHOSEN: &str = "natural-michael-de";
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
+    let edit = ryn_api::BookEdit {
+        voice: Some(Some(CHOSEN.into())),
+        ..Default::default()
+    };
+    a.client.edit_details(&library, book, &edit).unwrap();
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let voices = used.clone();
+    b.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(move |_, spec| {
+            voices.lock().unwrap().push(spec.id.to_owned());
+            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
+        }),
+    );
+    a.server.release();
+
+    let words = ryn_api::WordBook {
+        library: library.clone(),
+        book,
+    };
+    b.client.speak("Buch", Some(&words)).unwrap();
+    let spoken = used.lock().unwrap().clone();
+
+    let reader = b.client.open_reader(&library, book).unwrap();
+    let request = ryn_api::ListenRequest {
+        source: ryn_api::ListenSource::Book {
+            library: library.clone(),
+            book,
+        },
+        from: ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset: 0,
+        },
+        chapters: reader.chapters,
+        word: false,
+        language: Some("de".into()),
+        voice: None,
+    };
+    let listening = match b.client.listen(&request).unwrap() {
+        ryn_api::ListenStart::Started(voice) => voice.id,
+        other => panic!("{other:?}"),
+    };
+    let AudiobookState::None {
+        voice: Some(audiobook),
+        ..
+    } = b.client.audiobook(&library, book).unwrap()
+    else {
+        panic!("no voice for the audiobook");
+    };
+    assert_eq!(
+        (spoken, listening.as_str(), audiobook.id.as_str()),
+        (vec![CHOSEN.to_owned()], CHOSEN, CHOSEN)
+    );
 }
 
 #[test]

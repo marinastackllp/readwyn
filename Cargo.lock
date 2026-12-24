@@ -8116,6 +8116,7 @@ dependencies = [
  "ryn-test-rules",
  "ryn-text",
  "serde_json",
+ "skrifa 0.49.0",
  "tempfile",
 ]
 
@@ -8271,6 +8272,7 @@ version = "0.1.0"
 dependencies = [
  "keyring",
  "libc",
+ "log",
  "oo7",
  "parking_lot",
  "ryn-api",

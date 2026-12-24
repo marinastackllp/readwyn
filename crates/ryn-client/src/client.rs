@@ -1,4 +1,5 @@
 use ryn_text::text;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1968,19 +1969,27 @@ impl SyncCalls for Client {
                 }
             });
         };
-        self.remove_from_mtp(&wired, library, book, device)?;
-        self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, _| {
-            let paths = wired.book_device_paths(library, book)?;
-            // Before the call to the server, which drops the record of the file.
-            self.local.device_sync().remove_recorded(device, |key| {
-                Ok(paths
-                    .into_iter()
-                    .find(|(of, _, _)| of == key)
-                    .map(|(_, path, _)| path))
+        // The upload of the copy comes before the first change of the e-reader: the server refuses it
+        // to a level that may not remove a book.
+        let (removed, _) =
+            self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, _| {
+                // Not a fault of the copy: the folder of an e-reader over MTP stays after it left, and
+                // `copy_gone_error` would name another cause.
+                let on_mtp = self.remove_from_mtp(&wired, library, book, device);
+                if on_mtp.is_err() {
+                    return Ok(on_mtp);
+                }
+                let paths = wired.book_device_paths(library, book)?;
+                // Before the call to the server, which drops the record of the file.
+                self.local.device_sync().remove_recorded(device, |key| {
+                    Ok(paths
+                        .into_iter()
+                        .find(|(of, _, _)| of == key)
+                        .map(|(_, path, _)| path))
+                })?;
+                wired.remove_from_device(library, book, server).map(Ok)
             })?;
-            wired.remove_from_device(library, book, server)
-        })?;
-        Ok(())
+        removed
     }
 
     fn device_backups_folder(&self) -> ApiResult<PathBuf> {
@@ -2501,10 +2510,9 @@ impl DictionaryCalls for Client {
             self.restored()?;
         }
         let (language, voice) = match book {
-            Some(book) => self.book_language_and_voice(&book.library, book.book),
-            None => (Ok(None), Ok(BookVoice::default())),
+            Some(book) => self.known_language_and_voice(&book.library, book.book),
+            None => (None, None),
         };
-        let language = language.ok().flatten();
         self.local
             .speak_in_voice(&turn, text, language.as_deref(), &voice.unwrap_or_default());
         Ok(())
@@ -2556,7 +2564,8 @@ impl DictionaryCalls for Client {
                 let ticket = self.local.listening().begin_start();
                 self.restored()?;
                 let fetch = self.book_fetch(library, *book);
-                let voice = self.lib(|b| b.book_voice(library, *book)).ok();
+                let voice = self.lib(|b| b.book_voice(library, *book));
+                let voice = self.or_kept(library, *book, voice, |detail| detail.voice);
                 let file = self.narration_file(library, *book);
                 self.local
                     .listen_with(ticket, request, fetch, voice, file.as_deref())
@@ -2575,16 +2584,8 @@ impl DictionaryCalls for Client {
 
     fn audiobook(&self, library: &LibraryId, book: BookId) -> ApiResult<AudiobookState> {
         self.restored()?;
-        let (language, voice) = self.book_language_and_voice(library, book);
         // An audiobook of this computer shows also while the other Mac cannot be reached.
-        let language = match language {
-            Err(error) if error.kind == ErrorKind::Network => self
-                .offline
-                .detail(library, book)
-                .and_then(|detail| detail.row.languages.into_iter().next()),
-            language => language.ok().flatten(),
-        };
-        let voice = voice.ok();
+        let (language, voice) = self.known_language_and_voice(library, book);
         let listening = self.local.listening();
         Ok(listening.audiobook_state_with(
             &*self.local,
@@ -2656,6 +2657,34 @@ impl Client {
             _ => self.lib(|b| b.book_voice(library, book)),
         };
         (language, voice)
+    }
+
+    fn known_language_and_voice(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+    ) -> (Option<String>, Option<BookVoice>) {
+        let (language, voice) = self.book_language_and_voice(library, book);
+        let language = self.or_kept(library, book, language, |detail| {
+            detail.row.languages.into_iter().next()
+        });
+        let voice = self.or_kept(library, book, voice, |detail| detail.voice);
+        (language.flatten(), voice)
+    }
+
+    fn or_kept<T>(
+        &self,
+        library: &LibraryId,
+        book: BookId,
+        asked: ApiResult<T>,
+        kept: impl FnOnce(BookDetail) -> T,
+    ) -> Option<T> {
+        match asked {
+            Err(error) if error.kind == ErrorKind::Network => {
+                self.offline.detail(library, book).map(kept)
+            }
+            asked => asked.ok(),
+        }
     }
 }
 
@@ -3376,14 +3405,20 @@ impl Client {
             return Ok(None);
         };
         let terms: Vec<String> = lookup.readings.iter().map(|r| r.text.clone()).collect();
-        let saved = match (self.remote_wired(), &*self.host.read()) {
+        let remote = self.remote_wired();
+        // Before the question to the server: a flush between the two moves a word to the server.
+        let waiting = match &remote {
+            Some(_) => self.offline.waiting_word_keys(),
+            None => HashSet::new(),
+        };
+        let saved = match (remote, &*self.host.read()) {
             (Some(wired), _) => wired.words_saved(&terms),
             (None, Host::InProcess(server)) => server.core().words_saved(&terms),
             (None, Host::Socket(wired)) => wired.words_saved(&terms),
         }
         .unwrap_or_else(|_| vec![false; terms.len()]);
         for (reading, saved) in lookup.readings.iter_mut().zip(saved) {
-            reading.saved = saved;
+            reading.saved = saved || waiting.contains(&word_key(&reading.text));
         }
         Ok(Some(lookup))
     }

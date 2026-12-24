@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -19,6 +19,30 @@ type Job<S> = Box<dyn FnOnce(&mut S) + Send>;
 pub(crate) struct Worker<S: 'static> {
     jobs: Mutex<Option<mpsc::Sender<Job<S>>>>,
     running: Arc<AtomicBool>,
+    writes: Writes,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Writes(Arc<AtomicUsize>);
+
+impl Writes {
+    #[must_use = "the write ends when the guard drops"]
+    pub(crate) fn begin(&self) -> WriteGuard {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        WriteGuard(self.clone())
+    }
+
+    pub(crate) fn any(&self) -> bool {
+        self.0.load(Ordering::SeqCst) > 0
+    }
+}
+
+pub(crate) struct WriteGuard(Writes);
+
+impl Drop for WriteGuard {
+    fn drop(&mut self) {
+        self.0.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl<S: Send + 'static> Worker<S> {
@@ -41,7 +65,24 @@ impl<S: Send + 'static> Worker<S> {
         Ok(Worker {
             jobs: Mutex::new(Some(sender)),
             running,
+            writes: Writes::default(),
         })
+    }
+
+    pub(crate) fn run_write<T: Send + 'static>(
+        &self,
+        limit: Duration,
+        job: impl FnOnce(&mut S) -> Result<T, MtpError> + Send + 'static,
+    ) -> Result<T, MtpError> {
+        let write = self.writes.begin();
+        self.run(limit, move |state, _| {
+            let _write = write;
+            job(state)
+        })
+    }
+
+    pub(crate) fn writes(&self) -> &Writes {
+        &self.writes
     }
 
     pub(crate) fn run<T: Send + 'static>(

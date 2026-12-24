@@ -6,17 +6,17 @@ use crate::window::prelude::*;
 
 impl LibraryWindow {
     pub(crate) fn load_accessibility(&mut self, cx: &mut Context<Self>) {
-        let Some(target) = self.state.accessibility_request() else {
+        let Some(asked) = self.state.accessibility_request() else {
             return;
         };
         self.call(
             None,
             cx,
             {
-                let target = target.clone();
+                let target = asked.target.clone();
                 move |backend| ryn_view::book::actions::load_accessibility(backend, &target)
             },
-            move |view, a, _| view.state.apply_accessibility(target, a),
+            move |view, a, _| view.state.apply_accessibility(asked, a),
         );
     }
 

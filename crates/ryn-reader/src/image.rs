@@ -1,37 +1,3 @@
-use ryn_parse::bytes::{be_u16, be_u32, le_u16};
-
-pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
-    let be16 = |at: usize| be_u16(bytes, at).map(u32::from);
-    let le16 = |at: usize| le_u16(bytes, at).map(u32::from);
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Some((be_u32(bytes, 16)?, be_u32(bytes, 20)?));
-    }
-    if bytes.starts_with(b"GIF8") {
-        return Some((le16(6)?, le16(8)?));
-    }
-    if bytes.starts_with(&[0xFF, 0xD8]) {
-        let mut at = 2;
-        while at + 4 <= bytes.len() {
-            if bytes[at] != 0xFF {
-                at += 1;
-                continue;
-            }
-            let marker = bytes[at + 1];
-            if marker == 0xFF {
-                at += 1;
-                continue;
-            }
-            let length = be16(at + 2)? as usize;
-            let frame = matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC);
-            if frame {
-                return Some((be16(at + 7)?, be16(at + 5)?));
-            }
-            at += 2 + length;
-        }
-    }
-    None
-}
-
 pub fn is_image(bytes: &[u8]) -> bool {
     is_picture(bytes) || ryn_formats::svg::is_svg(bytes)
 }
@@ -78,10 +44,6 @@ pub fn drawable(path: &str, bytes: &[u8]) -> Option<Drawable> {
         height: css(height),
     })
 }
-
-#[cfg(test)]
-#[path = "image_tests.rs"]
-mod tests;
 
 #[cfg(test)]
 #[path = "image_is_image_tests.rs"]

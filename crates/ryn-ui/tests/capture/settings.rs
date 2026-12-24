@@ -300,7 +300,8 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
             | "settings-devices-reset"
     );
     let sharing = screen != "reader-apps-off";
-    let listening = sharing && !server_off;
+    let network_paused = screen == "settings-devices-paused";
+    let listening = sharing && !server_off && !network_paused;
     ReaderApps {
         sharing,
         server_enabled: !server_off,
@@ -342,6 +343,7 @@ pub(crate) fn settings_reader_apps(screen: &str) -> ReaderApps {
                 app("boox", "Boox Note Air", "boox-note-air", None, false),
             ]
         },
+        network_paused,
     }
 }
 

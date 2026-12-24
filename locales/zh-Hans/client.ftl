@@ -81,6 +81,7 @@ client-highlight-cannot-come-back = 另一台设备无法连接时，无法恢�
 client-choose-calibre-folder = 请选择 calibre 书库文件夹。
 client-folder-empty = { $folder } 为空
 client-file-too-large = “{ $name }”太大，无法发送到另一台设备：上限为 { $size } GB。
+client-name-not-readable = 某个文件或文件夹的名称中含有 { -brand-name } 服务器无法读取的字符。请重命名，然后重试。
 client-no-device = 没有已连接的设备。
 client-preview-out-of-date = 此预览已过期。请重新打开同步。
 client-copy-not-uploaded = 设备文件的副本未上传。

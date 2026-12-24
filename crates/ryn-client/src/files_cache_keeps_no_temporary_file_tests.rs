@@ -39,6 +39,20 @@ fn a_copy_that_does_not_go_in_place_leaves_no_temporary_file() {
 }
 
 #[test]
+fn a_copy_waits_for_another_program_that_holds_the_older_copy() {
+    let base = tempfile::tempdir().unwrap();
+    let cache = FileCache::new(base.path().join("Remote/server/files"));
+    let local = cache.local(Path::new("/books/cover.jpg"));
+    cache.store(&local, b"older").unwrap();
+
+    let held = ryn_api::fs_retry::test_holds::hold(&local, 2);
+    cache.store(&local, b"cover").unwrap();
+
+    assert!(held.has_ended(), "the copy got only one try");
+    assert_eq!(fs::read(&local).unwrap(), b"cover");
+}
+
+#[test]
 fn an_empty_copy_does_not_show_as_kept() {
     let base = tempfile::tempdir().unwrap();
     let cache = FileCache::new(base.path().join("Remote/server/files"));

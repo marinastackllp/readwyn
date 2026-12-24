@@ -1,3 +1,4 @@
+use futures::StreamExt;
 use gpui::{App, Window, WindowHandle};
 use ryn_api::{
     Accessibility, ApiResult, LargerText, PageTheme, ReaderSettings, SystemAccessibility,
@@ -35,6 +36,20 @@ pub fn page_colour(settings: &ReaderSettings, cx: &App) -> PageTheme {
 
 pub fn shapes(cx: &App) -> bool {
     choices(cx).shapes(system())
+}
+
+pub fn watch(cx: &mut App) {
+    let mut changes = crate::motion::changes();
+    cx.spawn(async move |cx| {
+        while changes.next().await.is_some() {
+            // Not `follow_system`: the switches show the other settings of the system too.
+            let applied = cx.update(|cx| crate::theme::apply(crate::theme::appearance(cx), cx));
+            if applied.is_err() {
+                break;
+            }
+        }
+    })
+    .detach();
 }
 
 pub fn zoom(cx: &App) -> f32 {
@@ -170,3 +185,7 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Accessibility)) {
     change(&mut choices);
     set_choices(choices, cx);
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "a11y_system_contrast_tests.rs"]
+mod system_contrast_tests;

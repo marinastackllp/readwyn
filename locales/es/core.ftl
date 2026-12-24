@@ -281,6 +281,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } no pudo usar el llavero de esta Mac. Desbloquea el llavero y vuelve a intentarlo.
    *[other] { -brand-name } no pudo usar el almacén de secretos de este equipo. Desbloquéalo y vuelve a intentarlo.
 }
+core-secret-not-decrypted = { -brand-name } no pudo descifrar una clave o un inicio de sesión que guardó en este equipo. { -brand-name } deja los datos guardados como están.
 core-this-mac = { $system ->
     [mac] Esta Mac
    *[other] Este equipo

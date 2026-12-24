@@ -245,12 +245,12 @@ impl LibraryWindow {
         let Some(library) = self.state.convert_request() else {
             return;
         };
-        self.call(
+        self.call_result(
             None,
             cx,
             move |backend| ryn_view::library::actions::convert_library(backend, &library),
-            |view, report, cx| {
-                if view.state.apply_convert(&report) {
+            |view, result, cx| {
+                if view.state.apply_convert(result) {
                     view.refresh(cx);
                 }
             },

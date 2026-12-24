@@ -171,6 +171,7 @@ struct LinkBuild {
     href: String,
     id: Option<String>,
     noteref: bool,
+    backlink: bool,
     text: String,
 }
 
@@ -1181,6 +1182,7 @@ impl<'a> Builder<'a> {
                             .or_else(|| attribute(attrs, "name"))
                             .map(str::to_owned),
                         noteref: types.contains(&"noteref") || role == "doc-noteref",
+                        backlink: types.contains(&"backlink") || role == "doc-backlink",
                         text: String::new(),
                     });
                     frame.link = Some(self.links.len() - 1);
@@ -2408,7 +2410,7 @@ impl<'a> Builder<'a> {
                     && text
                         .chars()
                         .all(|c| c.is_ascii_digit() || "*†‡§¶[]()".contains(c));
-                if link.noteref || short_mark {
+                if link.noteref || short_mark && !link.backlink {
                     (self.resolver.footnote)(&link.href, link.id.as_deref())
                 } else {
                     None

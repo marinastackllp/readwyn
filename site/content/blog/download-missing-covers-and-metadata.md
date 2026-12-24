@@ -2,6 +2,7 @@
 title = "Download missing covers and metadata for many ebooks at once"
 description = "In Readwyn, Library health lists the books that lack a cover or a detail you chose. “Fetch missing details…” fills them from Open Library and Google Books, and you review it all first."
 date = 2026-11-24
+updated = 2026-12-24
 authors = ["Siddharth Venu"]
 draft = false
 
@@ -40,7 +41,7 @@ It is slow on purpose. Open Library's [API page](https://openlibrary.org/develop
 
 When the run ends, the notice sums it up, for instance “Found 6 missing details for 4 of 6 books”, with “Review details”. The review lists each book with its cover, title and authors, and under it each found field with a ticked checkbox, its label (“Cover”, “Description”, “ISBN”, “Genres” or “Page count”), the value and the source it came from. A found cover shows with its size.
 
-Below that, “Left as they are” explains every book the run couldn't help: “No source knows this book.”, “No source has the missing fields.”, or “The sources did not answer: …” followed by the error.
+Below that, “Left as they are” explains every book the run couldn't help: “No source knows this book.”, “No source has the missing fields.”, or a line for each source that failed, such as “Google Books is busy. Try again in a few minutes.”
 
 Untick anything that looks wrong (a description of another edition, say), and the button counts down with you: “Save 5 details”. All the ticked fields are written in one step. If one of those books got a value in a field after the run started (you edited it in the meantime, say), that value stays, and the toast says how many details were not saved. The panel then loads again, and the books that are now complete leave the list.
 

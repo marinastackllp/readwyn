@@ -170,6 +170,13 @@ pub fn colours(dark: bool) -> Colours {
     }
 }
 
+/// In points, as on the board.
+const LABEL_COLUMN: f64 = 72.0;
+
+pub fn label_column(widest_label: f64) -> f64 {
+    widest_label.ceil().max(LABEL_COLUMN)
+}
+
 pub fn read(path: &Path) -> Result<Preview, PreviewError> {
     read_within(path, TIME_LIMIT)
 }

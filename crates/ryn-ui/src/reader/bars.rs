@@ -365,7 +365,20 @@ impl ReaderView {
                 crate::chrome::Set::All,
                 bar::TOP_BAR_RIGHT,
             ));
-        bar::top_bar(t, left, center, right).key_context(BAR_CONTEXT)
+        Self::dismissed_beside_controls(bar::top_bar(t, left, center, right), cx)
+            .key_context(BAR_CONTEXT)
+    }
+
+    pub(super) fn dismissed_beside_controls<E: gpui::InteractiveElement>(
+        area: E,
+        cx: &mut Context<Self>,
+    ) -> E {
+        crate::chrome::on_unclaimed_press(
+            area,
+            cx.listener(|view, _, _, cx| {
+                view.dismiss(cx);
+            }),
+        )
     }
 
     pub(super) fn full_screen_holds(&self, window: &Window, cx: &gpui::App) -> (bool, bool) {
@@ -485,7 +498,7 @@ impl ReaderView {
             &self.model.doc.book.chapter_lengths,
         );
         let track = self.render_track(share, &ticks, back.map(|back| back.share), cx);
-        bar::footer(t, FOOTER_HEIGHT, track, line)
+        Self::dismissed_beside_controls(bar::footer(t, FOOTER_HEIGHT, track, line), cx)
             .key_context(BAR_CONTEXT)
             .when(self.scrolls(), |d| {
                 d.on_scroll_wheel(

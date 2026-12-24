@@ -249,11 +249,8 @@ impl LibraryWindow {
                 this.follow_day(cx);
             }
         }));
-        subscriptions.push(cx.observe_window_appearance(window, |this, _, cx| {
-            if this.state.appearance.scheme == ryn_api::Scheme::System {
-                theme::apply(this.state.appearance, cx);
-            }
-        }));
+        subscriptions
+            .push(cx.observe_window_appearance(window, |_, _, cx| theme::follow_system(cx)));
         let state = ViewState {
             appearance: theme::appearance(cx),
             ..ViewState::default()

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use ryn_api::ListenAddress;
+use ryn_api::{CatalogueNotice, Level, ListenAddress};
 use ryn_core::config::Paths;
 use ryn_core::{Core, MemorySecrets, Services};
 use ryn_server::network_marks::Attached;
@@ -45,6 +45,11 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
+fn free_port() -> u16 {
+    let free = TcpListener::bind("127.0.0.2:0").unwrap();
+    free.local_addr().unwrap().port()
+}
+
 #[test]
 fn a_port_in_use_listens_when_it_is_free_again() {
     let protocol = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -78,10 +83,7 @@ fn a_port_in_use_listens_when_it_is_free_again() {
 #[test]
 fn sharing_pauses_on_another_network_until_the_user_shares_there() {
     let network = ListenAddress::Network("127.0.0.2".into());
-    let port = {
-        let free = TcpListener::bind("127.0.0.2:0").unwrap();
-        free.local_addr().unwrap().port()
-    };
+    let port = free_port();
     let (_dir, server) = server(ServerConfig {
         enabled: true,
         listen: network.clone(),
@@ -173,4 +175,65 @@ fn all_networks_pauses_on_a_new_network() {
     server.save_enabled(true).unwrap();
     server.check_networks();
     assert!(!server.status().network_paused);
+}
+
+fn server_at_home() -> (tempfile::TempDir, Arc<Server>, Arc<Mutex<Vec<Attached>>>) {
+    let (dir, server) = server(ServerConfig {
+        enabled: true,
+        listen: ListenAddress::Network("127.0.0.2".into()),
+        port: 0,
+        opds: true,
+        opds_port: 0,
+        shared_networks: vec!["home".to_owned()],
+        ..ServerConfig::default()
+    });
+    let attached = Arc::new(Mutex::new(vec![Attached::new("127.0.0.2", "home")]));
+    let now = attached.clone();
+    server.set_attached_networks(move || now.lock().clone());
+    server.start().unwrap();
+    assert!(server.tcp_address().is_some());
+    assert!(server.opds_address().is_some());
+    (dir, server, attached)
+}
+
+#[test]
+fn no_pairing_code_while_no_device_can_reach_the_server() {
+    let (_dir, server, attached) = server_at_home();
+    assert!(server.new_pairing_code(Level::Reading).is_ok());
+
+    *attached.lock() = vec![Attached::new("127.0.0.2", "café")];
+    server.check_networks();
+    assert_eq!(server.tcp_address(), None);
+    let error = server.new_pairing_code(Level::Reading).unwrap_err();
+    assert!(
+        error.message.starts_with("Sharing is paused")
+            && error.message.contains("Share on this network"),
+        "{}",
+        error.message
+    );
+
+    let config = server.config();
+    server.set_listen(config.listen, free_port()).unwrap();
+    assert!(server.new_pairing_code(Level::Reading).is_ok());
+    server.stop();
+}
+
+#[test]
+fn a_catalogue_that_pauses_warns_of_no_reader_app() {
+    let (_dir, server, attached) = server_at_home();
+    let warning = Some(CatalogueNotice::Network("127.0.0.2".into()));
+    assert_eq!(server.reader_apps().notice(), warning);
+
+    *attached.lock() = vec![Attached::new("127.0.0.2", "café")];
+    server.check_networks();
+    assert_eq!(server.opds_address(), None);
+    let apps = server.reader_apps();
+    assert!(apps.sharing, "the switch stays on");
+    assert!(!apps.listening());
+    assert_eq!(apps.notice(), None);
+
+    *attached.lock() = vec![Attached::new("127.0.0.2", "home")];
+    server.check_networks();
+    assert_eq!(server.reader_apps().notice(), warning);
+    server.stop();
 }

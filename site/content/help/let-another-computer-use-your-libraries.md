@@ -35,6 +35,7 @@ You can change the level later: see [Change what a paired computer can do, or re
 - After the 10 minutes, the sheet says "This code has expired. Make a new code." Click "New code".
 - After too many wrong codes, Readwyn says "Too many wrong codes. Make a new code." Click "New code".
 - If the sheet says "This computer listens to itself only. Choose a network in “Network” first." ("This Mac listens…" on a Mac), choose your network in "Network".
+- If no sheet opens and Readwyn says "Sharing is paused: this computer is on a network that you did not share on. To pair a device, click “Share on this network” in Settings › Other devices first." ("this Mac" on a Mac), click "Share on this network". Then click "Pair a device…" again.
 
 ## Without a code
 

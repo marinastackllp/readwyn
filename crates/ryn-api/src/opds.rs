@@ -28,11 +28,13 @@ pub struct ReaderApps {
     pub apps: Vec<ReaderApp>,
     #[serde(default)]
     pub names: Vec<String>,
+    #[serde(default)]
+    pub network_paused: bool,
 }
 
 impl ReaderApps {
     pub fn listening(&self) -> bool {
-        self.sharing && self.server_enabled && self.listen_error.is_none()
+        self.sharing && self.server_enabled && !self.network_paused && self.listen_error.is_none()
     }
 
     pub fn address(&self) -> Option<&str> {

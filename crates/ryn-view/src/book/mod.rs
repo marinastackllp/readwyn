@@ -495,23 +495,24 @@ pub struct ReviewNotice {
 }
 
 pub fn review_notice(detail: &BookDetail, services: &[ServiceInfo]) -> Option<ReviewNotice> {
-    let on_service = detail.service_reviews.first();
-    let (id, name) = match (services.iter().find(|s| s.connected), on_service) {
-        (Some(service), _) => (service.id.clone(), service.name.clone()),
-        (None, Some(review)) => (review.service.clone(), review.name.clone()),
-        (None, None) => return None,
-    };
-    let title = text!("book-review-goes-to", name = name.as_str());
-    let text = match detail.service_reviews.iter().find(|r| r.service == id) {
+    detail.review.as_ref()?;
+    let service = services.iter().find(|s| s.connected)?;
+    let name = service.name.as_str();
+    let title = text!("book-review-goes-to", name = name);
+    let on_service = detail
+        .service_reviews
+        .iter()
+        .find(|r| r.service == service.id);
+    let text = match on_service {
         Some(review) => text!(
             "book-review-updated",
-            name = name.as_str(),
+            name = name,
             date = day_month_year(review.updated)
         ),
         None => text!("book-review-sync-shows").to_owned(),
     };
     Some(ReviewNotice {
-        service: id,
+        service: service.id.clone(),
         title,
         text,
     })

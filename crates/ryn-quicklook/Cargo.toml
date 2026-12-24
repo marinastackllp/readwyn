@@ -21,6 +21,7 @@ libc.workspace = true
 ryn-fixtures.workspace = true
 ryn-test-rules.workspace = true
 serde_json.workspace = true
+skrifa.workspace = true
 tempfile.workspace = true
 
 [lints]

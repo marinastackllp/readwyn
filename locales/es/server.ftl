@@ -149,6 +149,10 @@ server-cannot-listen = El servidor de { -brand-name } no puede usar el puerto { 
 server-catalogue-cannot-listen = El catálogo no puede usar el puerto { $port }. Cierra el programa que lo usa o elige otro puerto.
 server-socket-folder-not-private = Una carpeta que { -brand-name } necesita está abierta a otro usuario de este equipo. Reinicia este equipo.
 server-turn-on-to-connect = Activa el servidor de { -brand-name } para que otros dispositivos se puedan conectar.
+server-sharing-paused = { $system ->
+    [mac] El uso compartido está en pausa: esta Mac está en una red en la que no compartiste. Para vincular un dispositivo, primero haz clic en “Compartir en esta red” en Ajustes › Otros dispositivos.
+   *[other] El uso compartido está en pausa: este equipo está en una red en la que no compartiste. Para vincular un dispositivo, primero haz clic en “Compartir en esta red” en Ajustes › Otros dispositivos.
+}
 server-not-the-command-host = Este proceso no es el proceso de comandos de readwyn-cli. Inicia readwyn-cli de nuevo y vuelve a intentarlo.
 server-command-host-no-network = El proceso de comandos de readwyn-cli tiene ahora las bibliotecas: no abre ningún puerto de red. Abre { -brand-name } para activar el servidor de { -brand-name }.
 server-port-range = El puerto debe estar entre 1 y 65535.
