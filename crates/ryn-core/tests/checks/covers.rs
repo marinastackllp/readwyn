@@ -281,6 +281,80 @@ fn fetch_a_cover_without_a_cover_of_a_source_names_the_source() {
     );
 }
 
+#[test]
+fn fetch_a_cover_names_the_source_whose_cover_does_not_download() {
+    let env = Env::new();
+    let lib = env.imported();
+    dune_on_open_library(&env, 400, 600);
+    env.http.on(
+        Method::Get,
+        "https://covers.openlibrary.org/",
+        Response::new(500, "down"),
+    );
+    env.http
+        .on(Method::Get, ORIGINAL, Response::new(500, "down"));
+
+    for source in [from_open_library(), CoverSource::Fetch { query: None }] {
+        let error = env.core.cover_image(&lib, DUNE, &source).unwrap_err();
+        assert_eq!(
+            error.message,
+            "Open Library could not answer now. Try again later."
+        );
+    }
+}
+
+fn dune_with_a_cover_that_does_not_exist(env: &Env) {
+    dune_on_open_library(env, 400, 600);
+    env.http
+        .on(Method::Get, ORIGINAL, Response::new(404, "none"));
+}
+
+#[test]
+fn fetch_a_cover_says_that_a_source_has_no_cover_if_its_cover_does_not_exist() {
+    let env = Env::new();
+    let lib = env.imported();
+    dune_with_a_cover_that_does_not_exist(&env);
+
+    let message = |source| {
+        let error = env.core.cover_image(&lib, DUNE, &source).unwrap_err();
+        error.message
+    };
+
+    assert_eq!(
+        message(from_open_library()),
+        "Open Library has no cover for this book."
+    );
+    assert_eq!(
+        message(CoverSource::Fetch { query: None }),
+        "No source has a cover for this book."
+    );
+}
+
+#[test]
+fn fetch_a_cover_names_the_source_that_fails_beside_a_source_without_a_cover() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.on_open_library(&OpenLibraryBook {
+        isbn: DUNE_ISBN,
+        pages: None,
+        cover: None,
+        description: "Desert planet.",
+        subjects: &[],
+    });
+    env.http
+        .on(Method::Get, GOOGLE_SEARCH, Response::new(429, "busy"));
+
+    let error = env
+        .core
+        .cover_image(&lib, DUNE, &CoverSource::Fetch { query: None })
+        .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "Google Books is busy. Try again in a few minutes."
+    );
+}
+
 fn finished(env: &Env, id: JobId) -> Job {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
