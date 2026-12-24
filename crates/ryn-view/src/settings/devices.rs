@@ -513,6 +513,18 @@ impl SettingsState {
         Some(ListenRequest { address, port })
     }
 
+    pub fn can_pair(&self, typed: &str) -> bool {
+        !self.pairing_runs && code_complete(typed)
+    }
+
+    pub fn begin_pair_with_code(&mut self, typed: &str) -> Option<String> {
+        if !self.can_pair(typed) {
+            return None;
+        }
+        self.pairing_runs = true;
+        Some(typed_code(typed))
+    }
+
     pub fn begin_pairing(&mut self, level: Level) {
         self.pairing_level = level;
         self.paired_before = self.macs.macs.iter().map(|m| m.id.clone()).collect();

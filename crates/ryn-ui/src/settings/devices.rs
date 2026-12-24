@@ -540,10 +540,12 @@ impl SettingsWindow {
                     .child(command),
             );
         }
+        let typed = self.code_input.read(cx).text();
+        let can_pair = self.state.can_pair(&typed);
         let actions::CodeBoxes {
             digits,
             current: next,
-        } = actions::code_boxes(&self.code_input.read(cx).text());
+        } = actions::code_boxes(&typed);
         let mut boxes = div().flex().items_center().gap(px(8.));
         for index in 0..6 {
             if index == 3 {
@@ -618,6 +620,7 @@ impl SettingsWindow {
                     .child(
                         ui::button("pair", Kind::Primary)
                             .label(ryn_text::text!("settings-devices-pair"))
+                            .disabled(!can_pair)
                             .build(t)
                             .on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.pair_with_code(cx)),
@@ -1508,13 +1511,25 @@ impl SettingsWindow {
     }
 
     pub(super) fn pair_with_code(&mut self, cx: &mut Context<Self>) {
-        if !crate::switch_may_go_on(cx) {
+        let typed = self.code_input.read(cx).text();
+        if !self.state.can_pair(&typed) || !crate::switch_may_go_on(cx) {
             return;
         }
-        let code = actions::typed_code(&self.code_input.read(cx).text());
+        let Some(code) = self.state.begin_pair_with_code(&typed) else {
+            return;
+        };
         self.code_input
             .update(cx, |input, cx| input.set_text("", cx));
-        self.connection_call(move |backend| actions::pair_with_code(backend, &code), cx);
+        self.change(
+            cx,
+            move |backend| Ok(actions::pair_with_code(backend, &code)),
+            |view, result, cx| {
+                view.state.pairing_runs = false;
+                if let Some(connection) = view.take_result(result) {
+                    view.connection_changed(connection, cx);
+                }
+            },
+        );
     }
 
     pub(super) fn forget_server(&mut self, id: String, cx: &mut Context<Self>) {

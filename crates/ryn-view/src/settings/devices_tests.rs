@@ -151,6 +151,21 @@ fn six_digits_complete_a_pairing_code() {
 }
 
 #[test]
+fn a_pairing_needs_six_digits_and_waits_for_the_one_that_runs() {
+    let mut state = SettingsState::default();
+    assert_eq!(state.begin_pair_with_code("48291"), None);
+    assert!(!state.pairing_runs);
+    assert_eq!(
+        state.begin_pair_with_code("482 913").as_deref(),
+        Some("482913")
+    );
+    assert!(!state.can_pair("482914"));
+    assert_eq!(state.begin_pair_with_code("482914"), None);
+    state.pairing_runs = false;
+    assert!(state.can_pair("482914"));
+}
+
+#[test]
 fn the_devices_tab_shows_its_mark_while_a_request_waits_on_this_mac() {
     let mut state = SettingsState::default();
     assert!(!state.devices_waiting());

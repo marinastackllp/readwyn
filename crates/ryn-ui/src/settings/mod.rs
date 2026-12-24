@@ -361,10 +361,8 @@ impl SettingsWindow {
             }),
             cx.subscribe(&code_input, |this, _, event: &InputEvent, cx| match event {
                 InputEvent::Submitted(_) => this.pair_with_code(cx),
-                InputEvent::Changed(text) => {
-                    if ryn_view::settings::devices::code_complete(text) {
-                        this.pair_with_code(cx);
-                    }
+                InputEvent::Changed(_) => {
+                    this.pair_with_code(cx);
                     cx.notify();
                 }
             }),
