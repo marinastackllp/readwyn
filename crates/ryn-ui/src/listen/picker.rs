@@ -63,7 +63,11 @@ impl VoicePickerSheet {
             focused: false,
             top: TOP,
         };
-        sheet.speak_call(cx, listen::load_speak, false);
+        sheet.speak_call(
+            cx,
+            |backend, shown| listen::load_speak(backend, Some(shown)),
+            false,
+        );
         sheet
     }
 
@@ -109,9 +113,11 @@ impl VoicePickerSheet {
     fn speak_call(
         &mut self,
         cx: &mut Context<Self>,
-        work: impl FnOnce(&dyn Backend) -> ApiResult<SpeakSettings> + Send + 'static,
+        work: impl FnOnce(&dyn Backend, &str) -> ApiResult<SpeakSettings> + Send + 'static,
         changed: bool,
     ) {
+        let language = self.picker.language.clone();
+        let work = move |backend: &dyn Backend| work(backend, &language);
         background::run(&self.backend, cx, work, move |sheet, result, cx| {
             if let Ok(speak) = result {
                 sheet.apply_speak(speak, cx);
@@ -133,7 +139,11 @@ impl VoicePickerSheet {
                     loop {
                         cx.background_executor().timer(POLL).await;
                         let alive = this.update(cx, |sheet, cx| {
-                            sheet.speak_call(cx, listen::load_speak, false);
+                            sheet.speak_call(
+                                cx,
+                                |backend, shown| listen::load_speak(backend, Some(shown)),
+                                false,
+                            );
                         });
                         if alive.is_err() {
                             break;
@@ -211,7 +221,9 @@ impl VoicePickerSheet {
                             let pack = pack.clone();
                             sheet.speak_call(
                                 cx,
-                                move |backend| listen::download_pack(backend, &pack),
+                                move |backend, shown| {
+                                    listen::download_pack(backend, &pack, Some(shown))
+                                },
                                 false,
                             );
                         })),
@@ -229,7 +241,9 @@ impl VoicePickerSheet {
                             let pack = pack.clone();
                             sheet.speak_call(
                                 cx,
-                                move |backend| listen::stop_pack(backend, &pack),
+                                move |backend, shown| {
+                                    listen::stop_pack(backend, &pack, Some(shown))
+                                },
                                 false,
                             );
                         })),
@@ -268,7 +282,9 @@ impl VoicePickerSheet {
                         if let Some(pack) = sheet.picker.confirm_removal() {
                             sheet.speak_call(
                                 cx,
-                                move |backend| listen::remove_pack(backend, &pack),
+                                move |backend, shown| {
+                                    listen::remove_pack(backend, &pack, Some(shown))
+                                },
                                 true,
                             );
                         }
@@ -386,10 +402,9 @@ impl VoicePickerSheet {
 
     fn choose(&mut self, voice: String, cx: &mut Context<Self>) {
         self.picker.point_at(&voice);
-        let language = self.picker.language.clone();
         self.speak_call(
             cx,
-            move |backend| listen::choose_voice(backend, &language, Some(&voice)),
+            move |backend, language| listen::choose_voice(backend, language, Some(&voice)),
             true,
         );
         cx.notify();

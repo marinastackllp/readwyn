@@ -7,30 +7,46 @@ use ryn_api::{
 
 use super::reader::BookVoices;
 
-pub fn load_speak(backend: &dyn Backend) -> ApiResult<SpeakSettings> {
+/// `shown` is the language of an open voice picker, which can be in no library.
+pub fn load_speak(backend: &dyn Backend, shown: Option<&str>) -> ApiResult<SpeakSettings> {
     let libraries = backend
         .libraries()?
         .iter()
         .filter_map(|library| backend.facets(&library.id).ok())
         .map(|facets| facets.languages)
         .collect();
-    let languages = super::model::languages_by_books(libraries);
+    let mut languages = super::model::languages_by_books(libraries);
+    if let Some(shown) = shown.filter(|shown| !languages.iter().any(|l| l == shown)) {
+        languages.push(shown.to_owned());
+    }
     backend.speak_settings(&languages)
 }
 
-pub fn download_pack(backend: &dyn Backend, pack: &str) -> ApiResult<SpeakSettings> {
+pub fn download_pack(
+    backend: &dyn Backend,
+    pack: &str,
+    shown: Option<&str>,
+) -> ApiResult<SpeakSettings> {
     backend.download_voice_pack(pack)?;
-    load_speak(backend)
+    load_speak(backend, shown)
 }
 
-pub fn stop_pack(backend: &dyn Backend, pack: &str) -> ApiResult<SpeakSettings> {
+pub fn stop_pack(
+    backend: &dyn Backend,
+    pack: &str,
+    shown: Option<&str>,
+) -> ApiResult<SpeakSettings> {
     backend.stop_voice_pack_download(pack)?;
-    load_speak(backend)
+    load_speak(backend, shown)
 }
 
-pub fn remove_pack(backend: &dyn Backend, pack: &str) -> ApiResult<SpeakSettings> {
+pub fn remove_pack(
+    backend: &dyn Backend,
+    pack: &str,
+    shown: Option<&str>,
+) -> ApiResult<SpeakSettings> {
     backend.remove_voice_pack(pack)?;
-    load_speak(backend)
+    load_speak(backend, shown)
 }
 
 pub fn choose_voice(
@@ -39,12 +55,12 @@ pub fn choose_voice(
     voice: Option<&str>,
 ) -> ApiResult<SpeakSettings> {
     backend.set_language_voice(language, voice)?;
-    load_speak(backend)
+    load_speak(backend, Some(language))
 }
 
 pub fn add_language(backend: &dyn Backend, language: &str) -> ApiResult<SpeakSettings> {
     backend.add_speak_language(language)?;
-    load_speak(backend)
+    load_speak(backend, None)
 }
 
 pub fn play_sample(backend: &dyn Backend, voice: &str) -> ApiResult<()> {
