@@ -14,6 +14,7 @@ server-your-access-read = Leer, guardar tu punto de lectura, resaltar, tener lib
 server-your-access-admin = Todo, incluido agregar y quitar libros y editar detalles, bibliotecas y los ajustes del servidor.
 
 server-key-unreadable = { -brand-name } no puede leer la clave guardada de este servidor, así que otros dispositivos no pueden conectarse. Puede que la haya guardado una versión más reciente de { -brand-name }, o la clave está dañada. { -brand-name } deja la clave como está.
+server-key-not-stored = { -brand-name } no puede leer ni guardar la clave de este servidor, así que otros dispositivos no pueden conectarse. { $reason }
 server-key-reset-reads = { -brand-name } ya puede leer la clave guardada de este servidor, así que no crea una clave nueva.
 server-devices-connected = { $count ->
     [0] Ningún dispositivo conectado

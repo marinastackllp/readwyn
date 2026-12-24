@@ -14,6 +14,7 @@ server-your-access-read = Leggere, conservare il punto di lettura, evidenziare, 
 server-your-access-admin = Tutto, anche aggiungere e rimuovere libri, modificare i dettagli, le biblioteche e le impostazioni del server.
 
 server-key-unreadable = { -brand-name } non riesce a leggere la chiave salvata di questo server, quindi gli altri dispositivi non possono collegarsi. Potrebbe averla salvata una versione più recente di { -brand-name }, oppure la chiave è danneggiata. { -brand-name } conserva la chiave così com’è.
+server-key-not-stored = { -brand-name } non riesce a leggere o salvare la chiave di questo server, quindi gli altri dispositivi non possono collegarsi. { $reason }
 server-key-reset-reads = Ora { -brand-name } riesce a leggere la chiave salvata di questo server, quindi non crea una nuova chiave.
 server-devices-connected = { $count ->
     [0] Nessun dispositivo collegato

@@ -40,7 +40,7 @@ impl Server {
             return;
         }
         let identity = self.identity();
-        if identity.unreadable.is_some() {
+        if identity.fault.is_some() {
             return;
         }
         let Ok(((read, write), exporter)) = tls::accept_with_proof(

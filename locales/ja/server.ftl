@@ -14,6 +14,7 @@ server-your-access-read = 本の閲覧、読んだ位置の記録、ハイライ
 server-your-access-admin = すべての操作ができます。本を追加したり取り除いたりすることや、詳細、ライブラリ、サーバーの設定を編集することもできます。
 
 server-key-unreadable = { -brand-name }は、このサーバーに保存されたキーを読み取れないため、ほかのデバイスは接続できません。新しいバージョンの{ -brand-name }が保存したか、キーが壊れている可能性があります。{ -brand-name }はキーをそのまま残します。
+server-key-not-stored = { -brand-name }は、このサーバーのキーの読み取りまたは保存ができないため、ほかのデバイスは接続できません。{ $reason }
 server-key-reset-reads = { -brand-name }はこのサーバーに保存されたキーを読み取れるようになったため、新しいキーを作成しません。
 server-devices-connected = { $count ->
     [0] 接続済みのデバイスはありません

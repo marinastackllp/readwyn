@@ -14,6 +14,7 @@ server-your-access-read = Read, keep your place, highlight, keep books offline a
 server-your-access-admin = Everything, also adding and removing books, editing details, libraries and the settings of the server.
 
 server-key-unreadable = { -brand-name } can’t read the stored key of this server, so other devices can’t connect. A newer version of { -brand-name } may have stored it, or the key is damaged. { -brand-name } keeps the key as it is.
+server-key-not-stored = { -brand-name } can’t read or store the key of this server, so other devices can’t connect. { $reason }
 server-key-reset-reads = { -brand-name } can read the stored key of this server now, so it doesn’t make a new key.
 server-devices-connected = { $count ->
     [0] No devices connected

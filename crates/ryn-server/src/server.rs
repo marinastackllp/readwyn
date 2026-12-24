@@ -180,8 +180,29 @@ impl LibraryLock {
 
 pub const SERVER_KEY_SECRET: &str = "server-identity";
 
+struct KeyFault {
+    message: String,
+    damaged: bool,
+}
+
+impl KeyFault {
+    fn of_store(error: String) -> KeyFault {
+        log::warn!("the key of the server cannot be read or stored: {error}");
+        // The other errors of a store are for developers.
+        let reason = if ryn_api::fault::is_file_fault(&error) {
+            error
+        } else {
+            text!("core-secret-store-failed").to_owned()
+        };
+        KeyFault {
+            message: text!("server-key-not-stored", reason = reason),
+            damaged: false,
+        }
+    }
+}
+
 /// A stored key that does not parse stays: a newer version can have stored it.
-fn server_key(core: &Core) -> (HybridKey, Option<String>) {
+fn server_key(core: &Core) -> (HybridKey, Option<KeyFault>) {
     let secrets = core.secrets();
     let stored = match secrets.get(SERVER_KEY_SECRET) {
         Ok(Some(text)) => text,
@@ -189,26 +210,19 @@ fn server_key(core: &Core) -> (HybridKey, Option<String>) {
             let key = HybridKey::generate();
             match secrets.set_if_none(SERVER_KEY_SECRET, &key.secret()) {
                 Ok(text) => text,
-                Err(error) => {
-                    eprintln!(
-                        "readwyn: the key of the server cannot be stored ({error}); a key for this run"
-                    );
-                    return (key, None);
-                }
+                Err(error) => return (key, Some(KeyFault::of_store(error))),
             }
         }
-        Err(error) => {
-            eprintln!(
-                "readwyn: the key of the server cannot be read ({error}); a key for this run"
-            );
-            return (HybridKey::generate(), None);
-        }
+        Err(error) => return (HybridKey::generate(), Some(KeyFault::of_store(error))),
     };
     match HybridKey::from_secret(&stored) {
         Some(key) => (key, None),
         None => (
             HybridKey::generate(),
-            Some(text!("server-key-unreadable").to_owned()),
+            Some(KeyFault {
+                message: text!("server-key-unreadable").to_owned(),
+                damaged: true,
+            }),
         ),
     }
 }
@@ -435,17 +449,14 @@ impl Listening {
 struct ServerIdentity {
     key: HybridKey,
     tls: Arc<rustls::ServerConfig>,
-    unreadable: Option<String>,
+    /// With a fault, `key` is a key of this run only: no device may see it.
+    fault: Option<KeyFault>,
 }
 
 impl ServerIdentity {
-    fn new(key: HybridKey, unreadable: Option<String>) -> ServerIdentity {
+    fn new(key: HybridKey, fault: Option<KeyFault>) -> ServerIdentity {
         let tls = tls::server_config(&key.ed25519_seed());
-        ServerIdentity {
-            key,
-            tls,
-            unreadable,
-        }
+        ServerIdentity { key, tls, fault }
     }
 }
 
@@ -796,7 +807,7 @@ impl Server {
             .name("ryn-server-key".into())
             .spawn(move || {
                 making.identity();
-                if making.key_unreadable().is_some() {
+                if making.key_fault().is_some() {
                     making.changed();
                 }
             });
@@ -811,18 +822,42 @@ impl Server {
         if let Some(identity) = self.identity.read().clone() {
             return identity;
         }
-        let (key, unreadable) = server_key(&self.core);
-        let identity = Arc::new(ServerIdentity::new(key, unreadable));
+        self.make_identity()
+    }
+
+    /// The caller holds `making_identity`.
+    fn make_identity(&self) -> Arc<ServerIdentity> {
+        let (key, fault) = server_key(&self.core);
+        let identity = Arc::new(ServerIdentity::new(key, fault));
         *self.identity.write() = Some(identity.clone());
         identity
     }
 
+    /// Only a step of the user reads the store again: each read can ask for the password of the
+    /// store.
+    fn identity_to_pair(&self) -> Arc<ServerIdentity> {
+        let not_stored =
+            |identity: &ServerIdentity| identity.fault.as_ref().is_some_and(|f| !f.damaged);
+        let identity = self.identity();
+        if !not_stored(&identity) || !self.holds_libraries() {
+            return identity;
+        }
+        let making = self.making_identity.lock();
+        let now = self.identity();
+        if !not_stored(&now) {
+            return now;
+        }
+        let identity = self.make_identity();
+        drop(making);
+        self.changed();
+        identity
+    }
+
     /// Does not wait for the thread that makes the key.
-    fn key_unreadable(&self) -> Option<String> {
-        self.identity
-            .read()
-            .as_ref()
-            .and_then(|i| i.unreadable.clone())
+    fn key_fault(&self) -> Option<(String, bool)> {
+        let identity = self.identity.read();
+        let fault = identity.as_ref()?.fault.as_ref()?;
+        Some((fault.message.clone(), fault.damaged))
     }
 
     pub fn core(&self) -> &Arc<Core> {
@@ -950,8 +985,11 @@ impl Server {
                 .then_some(ryn_api::DamagedFile::ServerSettings);
             return (Some(error.message), damaged);
         }
-        match self.key_unreadable() {
-            Some(message) => (Some(message), Some(ryn_api::DamagedFile::ServerKey)),
+        match self.key_fault() {
+            Some((message, damaged)) => (
+                Some(message),
+                damaged.then_some(ryn_api::DamagedFile::ServerKey),
+            ),
             None => (None, None),
         }
     }
@@ -1178,9 +1216,8 @@ impl Server {
         if !self.shares_network(&config) {
             return Err(ApiError::invalid(text!("server-turn-on-to-connect")));
         }
-        // A pairing would pin a key of this run only.
-        if let Some(message) = &self.identity().unreadable {
-            return Err(ApiError::other(message.clone()));
+        if let Some(fault) = &self.identity_to_pair().fault {
+            return Err(ApiError::other(fault.message.clone()));
         }
         let addresses = config::addresses(&config.listen, config.port, &config::networks());
         Ok(self

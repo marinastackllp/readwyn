@@ -14,6 +14,7 @@ server-your-access-read = 閱讀、保留閱讀位置、標記、將書籍保留
 server-your-access-admin = 全部權限，另可加入和移除書籍，以及編輯詳細資訊、書庫和伺服器的設定。
 
 server-key-unreadable = { -brand-name } 無法讀取這台伺服器儲存的金鑰，所以其他裝置無法連線。該金鑰可能是由較新版本的 { -brand-name } 儲存，也可能已損毀。{ -brand-name } 會保留該金鑰的原樣。
+server-key-not-stored = { -brand-name } 無法讀取或儲存這台伺服器的金鑰，所以其他裝置無法連線。{ $reason }
 server-key-reset-reads = { -brand-name } 現在可以讀取這台伺服器儲存的金鑰，因此不會建立新金鑰。
 server-devices-connected = { $count ->
     [0] 沒有已連線的裝置

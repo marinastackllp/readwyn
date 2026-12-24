@@ -14,6 +14,7 @@ server-your-access-read = 阅读、保存阅读位置、高亮、离线保留图
 server-your-access-admin = 全部权限，包括添加和移除图书，以及编辑详细信息、书库和服务器设置。
 
 server-key-unreadable = { -brand-name } 无法读取此服务器存储的密钥，因此其他设备无法连接。该密钥可能由更新版本的 { -brand-name } 存储，也可能已损坏。{ -brand-name } 会原样保留该密钥。
+server-key-not-stored = { -brand-name } 无法读取或存储此服务器的密钥，因此其他设备无法连接。{ $reason }
 server-key-reset-reads = { -brand-name } 现在可以读取此服务器存储的密钥，因此不会创建新密钥。
 server-devices-connected = { $count ->
     [0] 没有已连接的设备

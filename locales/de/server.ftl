@@ -14,6 +14,7 @@ server-your-access-read = Lesen, deine Lesestelle behalten, markieren, Bücher o
 server-your-access-admin = Alles, auch Bücher hinzufügen und entfernen sowie Details, Bibliotheken und die Einstellungen des Servers bearbeiten.
 
 server-key-unreadable = { -brand-name } kann den gespeicherten Schlüssel dieses Servers nicht lesen, daher können sich andere Geräte nicht verbinden. Vielleicht hat eine neuere Version von { -brand-name } ihn gespeichert, oder der Schlüssel ist beschädigt. { -brand-name } lässt den Schlüssel unverändert.
+server-key-not-stored = { -brand-name } kann den Schlüssel dieses Servers nicht lesen oder speichern, daher können sich andere Geräte nicht verbinden. { $reason }
 server-key-reset-reads = { -brand-name } kann den gespeicherten Schlüssel dieses Servers jetzt lesen und erstellt daher keinen neuen Schlüssel.
 server-devices-connected = { $count ->
     [0] Keine Geräte verbunden

@@ -14,6 +14,7 @@ server-your-access-read = 책을 읽고, 읽던 위치를 보관하고, 하이�
 server-your-access-admin = 책 추가 및 제거, 세부 정보, 서재 및 서버 설정의 편집을 포함한 모든 작업을 할 수 있습니다.
 
 server-key-unreadable = { -brand-name }이 이 서버에 저장된 키를 읽을 수 없어 다른 기기가 연결할 수 없습니다. 더 새로운 버전의 { -brand-name }이 저장했거나 키가 손상되었을 수 있습니다. { -brand-name }은 키를 그대로 둡니다.
+server-key-not-stored = { -brand-name }이 이 서버의 키를 읽거나 저장할 수 없어 다른 기기가 연결할 수 없습니다. { $reason }
 server-key-reset-reads = { -brand-name }이 이제 이 서버에 저장된 키를 읽을 수 있으므로 새 키를 만들지 않습니다.
 server-devices-connected = { $count ->
     [0] 연결된 기기 없음

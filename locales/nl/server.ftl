@@ -14,6 +14,7 @@ server-your-access-read = Lezen, je leespositie behouden, markeren, boeken offli
 server-your-access-admin = Alles, ook boeken toevoegen en weghalen, gegevens, bibliotheken en de instellingen van de server wijzigen.
 
 server-key-unreadable = { -brand-name } kan de bewaarde sleutel van deze server niet lezen, dus andere apparaten kunnen geen verbinding maken. Misschien heeft een nieuwere versie van { -brand-name } de sleutel bewaard, of de sleutel is beschadigd. { -brand-name } laat de sleutel zoals hij is.
+server-key-not-stored = { -brand-name } kan de sleutel van deze server niet lezen of bewaren, dus andere apparaten kunnen geen verbinding maken. { $reason }
 server-key-reset-reads = { -brand-name } kan de bewaarde sleutel van deze server nu lezen en maakt daarom geen nieuwe sleutel.
 server-devices-connected = { $count ->
     [0] Geen apparaten verbonden
