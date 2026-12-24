@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::sync::{Arc, LazyLock};
 
 use cosmic_text::{
-    Attrs, AttrsList, Family, FontSystem, ShapeBuffer, ShapeLine, Shaping, Stretch, Style,
-    SwashCache, SwashContent, SwashImage, Weight, Wrap, fontdb,
+    Attrs, Family, FontSystem, ShapeBuffer, Stretch, Style, SwashCache, SwashContent, SwashImage,
+    Weight, Wrap, fontdb,
 };
 use gpui::Hsla;
 use parking_lot::Mutex;
@@ -14,6 +14,8 @@ use tiny_skia::{
 };
 
 use ryn_view::reader::layout::{FragmentFont, Spacing};
+
+use crate::languages;
 
 use super::{Canvas, LineBounds, PathStep, Picture, Side};
 
@@ -40,32 +42,14 @@ struct Fonts {
     glyphs: SwashCache,
     scratch: ShapeBuffer,
     added: HashSet<usize>,
+    fallbacks: &'static [&'static str],
+    generation: u64,
 }
 
 static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
-    let shadowed: Vec<fontdb::ID> = db
-        .faces()
-        .filter(|face| {
-            face.families
-                .iter()
-                .any(|(family, _)| crate::fonts::FAMILIES.contains(&family.as_str()))
-        })
-        .map(|face| face.id)
-        .collect();
-    for id in shadowed {
-        db.remove_face(id);
-    }
-    for data in crate::fonts::FONTS {
-        db.load_font_source(fontdb::Source::Binary(Arc::new(*data)));
-    }
-    Mutex::new(Fonts {
-        system: FontSystem::new_with_locale_and_db("en-US".into(), db),
-        glyphs: SwashCache::new(),
-        scratch: ShapeBuffer::default(),
-        added: HashSet::new(),
-    })
+    Mutex::new(Fonts::new(db))
 });
 
 pub struct Face {
@@ -77,13 +61,52 @@ pub struct Face {
 }
 
 impl Fonts {
-    fn load_added(&mut self) {
+    fn new(mut db: fontdb::Database) -> Fonts {
+        let shadowed: Vec<fontdb::ID> = db
+            .faces()
+            .filter(|face| {
+                face.families
+                    .iter()
+                    .any(|(family, _)| crate::fonts::FAMILIES.contains(&family.as_str()))
+            })
+            .map(|face| face.id)
+            .collect();
+        for id in shadowed {
+            db.remove_face(id);
+        }
+        for data in crate::fonts::FONTS {
+            db.load_font_source(fontdb::Source::Binary(Arc::new(*data)));
+        }
+        Fonts {
+            system: FontSystem::new_with_locale_and_db("en-US".into(), db),
+            glyphs: SwashCache::new(),
+            scratch: ShapeBuffer::default(),
+            added: HashSet::new(),
+            fallbacks: &[],
+            generation: 0,
+        }
+    }
+
+    fn update(&mut self) {
+        let mut changed = false;
         for face in crate::fonts::added_faces() {
             if self.added.insert(Arc::as_ptr(&face) as usize) {
                 self.system
                     .db_mut()
                     .load_font_source(fontdb::Source::Binary(face));
+                changed = true;
             }
+        }
+        let generation = languages::fonts::generation();
+        if self.generation != generation
+            && let Some((families, locale)) = languages::fonts::common_fallbacks()
+        {
+            self.fallbacks = gpui::set_font_fallbacks(&mut self.system, &families, locale);
+            self.generation = generation;
+            changed = true;
+        }
+        if changed {
+            gpui::fill_fallback_faces(self.system.db_mut(), self.fallbacks);
         }
     }
 
@@ -138,13 +161,7 @@ impl Fonts {
             .weight(face.weight)
             .style(face.style)
             .stretch(face.stretch);
-        let shaped = ShapeLine::new(
-            &mut self.system,
-            text,
-            &AttrsList::new(&attrs),
-            Shaping::Advanced,
-            4,
-        );
+        let shaped = ryn_render3d::shape_line(&mut self.system, &attrs, text);
         let mut lines = Vec::with_capacity(1);
         shaped.layout_to_buffer(
             &mut self.scratch,
@@ -269,7 +286,7 @@ impl Canvas for Surface {
 
     fn font(&mut self, family: &str, font: FragmentFont, size: f32) -> Option<Face> {
         let mut fonts = FONTS.lock();
-        fonts.load_added();
+        fonts.update();
         fonts.resolve(family, font, size)
     }
 

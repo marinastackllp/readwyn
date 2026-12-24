@@ -121,6 +121,19 @@ pub fn apply(state: &LanguagesState, backend: Arc<dyn Backend>, cx: &mut App) {
     .detach();
 }
 
+fn common_of(sans: &[String], serif: &[String]) -> Vec<String> {
+    let mut common = sans.to_vec();
+    common.extend(serif.iter().filter(|f| !sans.contains(f)).cloned());
+    common
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn common_fallbacks() -> Option<(Vec<String>, &'static str)> {
+    let applied = APPLIED.lock();
+    let (sans, serif) = applied.fallbacks.as_ref()?;
+    Some((common_of(sans, serif), locale_of(ryn_text::language())))
+}
+
 /// The locale from which cosmic-text takes its own fallbacks of the Han characters (Linux).
 fn locale_of(language: &str) -> &str {
     match language {
@@ -154,8 +167,7 @@ fn set_fallbacks(state: &LanguagesState, cx: &mut App) {
         families.push((crate::fonts::family_of(font).into(), serif_list.clone()));
     }
     // On Linux, cosmic-text has one list for every font: the faces of the UI first.
-    let mut common = sans.clone();
-    common.extend(serif.iter().filter(|f| !sans.contains(f)).cloned());
+    let common = common_of(&sans, &serif);
     cx.text_system()
         .set_family_fallbacks(families, &common, locale_of(language));
     applied.fallbacks = Some((sans, serif));

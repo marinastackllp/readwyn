@@ -48,6 +48,8 @@ pub use renderer::{
     PixelBufferRing, Renderer,
 };
 pub use scene::*;
+#[cfg(not(target_os = "macos"))]
+pub use spine_cosmic::shape_line;
 pub use spine_draw::draw_text;
 pub use text::{SpineFonts, TextRun};
 pub use tone_map::ToneMap;

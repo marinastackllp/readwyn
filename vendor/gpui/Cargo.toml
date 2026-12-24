@@ -382,6 +382,15 @@ optional = true
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.unicode-script]
 version = "0.5.5"
 
+# Readwyn: the painter of `ryn-ui` on Windows uses the same fallbacks.
+[target.'cfg(target_os = "windows")'.dependencies.cosmic-text]
+version = "0.14.0"
+default-features = false
+features = ["std", "swash"]
+
+[target.'cfg(target_os = "windows")'.dependencies.unicode-script]
+version = "0.5.5"
+
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.filedescriptor]
 version = "0.8.2"
 optional = true
