@@ -14,7 +14,6 @@ pub enum Reach {
     Go,
 }
 
-/// The voice reads no picture, and a screen reader skips a decoration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadBy {
     ScreenReader,
@@ -191,7 +190,7 @@ impl ReaderModel {
     }
 
     /// Only the end of the column is 100 %. A line that this end moves out of the view keeps its
-    /// place, unless it ends the chapter: then all of the book is read.
+    /// place, unless `offset` is the end of the chapter: then all of the book is read.
     pub fn scroll_to_end(&self, chapter: u32, offset: u32, by: ReadBy) -> Option<f32> {
         if !self.reads_last_line(chapter, offset, by) || self.at_last_spread() {
             return None;

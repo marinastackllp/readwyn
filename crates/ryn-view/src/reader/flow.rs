@@ -389,7 +389,6 @@ impl Column<'_> {
         })
     }
 
-    /// `after` gets the page, the offset, and the top of each line and picture.
     fn nothing_read(
         &self,
         chapter: u32,
@@ -408,7 +407,6 @@ impl Column<'_> {
             && layout.is_some_and(|layout| !layout.pages.iter().enumerate().any(reads))
     }
 
-    /// The offset of a picture is the picture, not the text after it.
     pub fn place_of(&self, chapter: u32, offset: u32) -> Option<Place> {
         let layout = self.layouts.get(&chapter)?;
         let mut images = layout.pages.iter().flat_map(|page| &page.images);
