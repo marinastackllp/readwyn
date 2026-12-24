@@ -119,13 +119,38 @@ fn the_real_time_factor_compares_speech_with_work() {
     assert!(rtf > KEEPS_UP, "{rtf}");
 }
 
-struct StopsAfterOne(Arc<AtomicBool>);
+struct StopsAfter {
+    sentences: usize,
+    stop: Arc<AtomicBool>,
+}
 
-impl Synth for StopsAfterOne {
+impl Synth for StopsAfter {
     fn speak(&mut self, _text: &str) -> Result<Vec<f32>, TtsError> {
-        self.0.store(true, Ordering::SeqCst);
+        self.sentences -= 1;
+        if self.sentences == 0 {
+            self.stop.store(true, Ordering::SeqCst);
+        }
         Ok(vec![0.2; RATE as usize / 2])
     }
+}
+
+fn run_stopped_after(sentences: usize, folder: &Folder, revision: &str) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let s = stop.clone();
+    let outcome = create(Job {
+        book: &TwoChapters,
+        folder,
+        voice: "v",
+        revision,
+        mark: &mark(),
+        loader: Box::new(move || Ok(Box::new(StopsAfter { sentences, stop: s }) as Box<dyn Synth>)),
+        others: HashMap::new(),
+        cache: None,
+        stop: &stop,
+        progress: &Progress::default(),
+    })
+    .expect("create");
+    assert!(matches!(outcome, Outcome::Stopped));
 }
 
 #[test]
@@ -133,34 +158,23 @@ fn a_stopped_run_keeps_its_voice_and_percent_until_the_audiobook_is_done() {
     let dir = tempfile::tempdir().expect("dir");
     let folder = book_folder(&dir);
     assert_eq!(kept(&folder), None);
-    let stop = Arc::new(AtomicBool::new(false));
-    let s = stop.clone();
-    let progress = Progress::default();
-    let outcome = create(Job {
-        book: &TwoChapters,
-        folder: &folder,
-        voice: "v",
-        revision: "r",
-        mark: &mark(),
-        loader: Box::new(move || Ok(Box::new(StopsAfterOne(s)) as Box<dyn Synth>)),
-        others: HashMap::new(),
-        cache: None,
-        stop: &stop,
-        progress: &progress,
-    })
-    .expect("create");
-    assert!(matches!(outcome, Outcome::Stopped));
-    assert_eq!(
-        kept(&folder),
-        Some(Kept {
-            voice: "v".to_owned(),
-            percent: 33
-        })
-    );
+    run_stopped_after(1, &folder, "r");
+    let part = kept(&folder).expect("a part");
+    assert_eq!((part.voice.as_str(), part.percent), ("v", 33));
     let (outcome, calls, _) = run(&folder, None, &AtomicBool::new(false));
     assert!(matches!(outcome, Outcome::Done(_)));
     assert_eq!(calls, 2);
     assert_eq!(kept(&folder), None);
+}
+
+#[test]
+fn a_run_with_a_new_audio_stamp_does_not_count_the_part_of_the_old_one() {
+    let dir = tempfile::tempdir().expect("dir");
+    let folder = book_folder(&dir);
+    run_stopped_after(2, &folder, "r1");
+    assert_eq!(kept(&folder).expect("a part").percent, 66);
+    run_stopped_after(1, &folder, "r2");
+    assert_eq!(kept(&folder).expect("a part").percent, 33);
 }
 
 #[test]

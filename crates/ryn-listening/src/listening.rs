@@ -1153,9 +1153,8 @@ impl Listening {
         book_voice: Option<&BookVoice>,
     ) -> AudiobookState {
         let language = language.unwrap_or(ryn_api::voice::DEFAULT_LANGUAGE_TAG);
-        let voice = self
-            .listening_voice(host, language, book_voice)
-            .map(|v| self.option(host, v));
+        let spec = self.listening_voice(host, language, book_voice);
+        let voice = spec.map(|v| self.option(host, v));
         let automatic = voice
             .as_ref()
             .is_some_and(|v| ryn_api::voice::picked_automatically(book_voice, &v.id));
@@ -1189,7 +1188,10 @@ impl Listening {
             .filter(|v| v.ready)
             .collect();
         let kept = audiobook::kept(&folder)
-            .filter(|kept| voice.as_ref().is_some_and(|v| v.id == kept.voice))
+            .filter(|kept| {
+                spec.and_then(|v| Some((v.id, catalog::pack(v.pack)?)))
+                    .is_some_and(|(id, pack)| kept.is_of(id, &pack.audio_stamp()))
+            })
             .map(|kept| kept.percent);
         match failed {
             Some(message) => AudiobookState::Failed {
@@ -1239,8 +1241,9 @@ impl Listening {
             job
         };
         let folder = Folder::new(self.audiobook_folder(host, library, book));
+        let stamp = pack.audio_stamp();
         if audiobook::manifest(&folder).is_some_and(|m| m.voice != spec.id)
-            || audiobook::kept(&folder).is_some_and(|k| k.voice != spec.id)
+            || audiobook::kept(&folder).is_some_and(|k| !k.is_of(spec.id, &stamp))
         {
             let _ = fs::remove_dir_all(folder.dir());
         }
@@ -1265,7 +1268,6 @@ impl Listening {
             // Not UI text: the name of a thread.
             .name("create audiobook".to_owned())
             .spawn(move || {
-                let stamp = pack.audio_stamp();
                 let mark = Mark {
                     voice: spec.id.to_owned(),
                     model: pack.model.to_owned(),

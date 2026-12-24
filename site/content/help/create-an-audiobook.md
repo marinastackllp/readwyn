@@ -37,7 +37,7 @@ Readwyn reads the book on this computer, in the background, so you can use the r
 
 ## Stop and continue
 
-Click "Stop" to stop. The book page then says "Audiobook stopped at 12%" (with the percent that is done) and "The audio so far is kept." Click "Continue" to go on from there. If you quit Readwyn, the audiobook stops in the same way, and "Continue" goes on. If you stop before the voice has read its first sentence, nothing is kept.
+Click "Stop" to stop. The book page then says "Audiobook stopped at 12%" (with the percent that is done) and "The audio so far is kept." Click "Continue" to go on from there. If you quit Readwyn, the audiobook stops in the same way, and "Continue" goes on. If an update of Readwyn changes how the voice speaks, the audiobook starts again from the first sentence. If you stop before the voice has read its first sentence, nothing is kept.
 
 If the voice cannot read one sentence, Readwyn skips it and goes on; the reader asks the voice for that sentence when you listen. If the voice fails on several sentences in a row, the audiobook stops with the error, and the audio so far is kept. If the disk is full, Readwyn removes the part of a new audiobook, so that the disk gets its space back. To try again after an error, open the "…" menu of the book and choose "Create audiobook".
 

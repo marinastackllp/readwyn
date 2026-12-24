@@ -624,6 +624,30 @@ fn a_run_that_the_voice_failed_keeps_its_part_of_the_audiobook() {
     assert_eq!(spoken, 5, "{folder:?}");
 }
 
+#[test]
+fn the_part_of_an_audiobook_from_before_a_new_audio_stamp_is_not_kept() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let folder = env.paths.audiobooks_folder().join(&lib.0).join("7");
+    let old = folder.join("cb").join("cb00.opus");
+    std::fs::create_dir_all(folder.join("cb")).unwrap();
+    std::fs::write(&old, b"OggS").unwrap();
+    let progress = r#"{"voice":"natural-heart","revision":"1","percent":90}"#;
+    std::fs::write(folder.join(ryn_tts::audiobook::PROGRESS), progress).unwrap();
+    match env.core.audiobook(&lib, PIRANESI).unwrap() {
+        AudiobookState::None { voice, kept, .. } => {
+            assert_eq!(voice.map(|v| v.id).as_deref(), Some("natural-heart"));
+            assert_eq!(kept, None);
+        }
+        other => panic!("{other:?}"),
+    }
+    env.core.create_audiobook(&lib, PIRANESI).unwrap();
+    wait_for_the_audiobook(&env.core, &lib, PIRANESI);
+    assert!(!old.exists(), "the audio of the old stamp stays");
+}
+
 struct HeldVoice {
     calls: Arc<AtomicUsize>,
     go_on: Arc<Mutex<Receiver<()>>>,

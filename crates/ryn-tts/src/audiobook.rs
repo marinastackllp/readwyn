@@ -29,7 +29,14 @@ pub const PROGRESS: &str = "progress.json";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
     pub voice: String,
+    pub revision: String,
     pub percent: u32,
+}
+
+impl Kept {
+    pub fn is_of(&self, voice: &str, revision: &str) -> bool {
+        self.voice == voice && self.revision == revision
+    }
 }
 
 pub fn kept(folder: &Folder) -> Option<Kept> {
@@ -40,9 +47,10 @@ pub fn kept(folder: &Folder) -> Option<Kept> {
     serde_json::from_slice(&bytes).ok()
 }
 
-fn write_kept(folder: &Folder, voice: &str, percent: u32) {
+fn write_kept(folder: &Folder, voice: &str, revision: &str, percent: u32) {
     let kept = Kept {
         voice: voice.to_owned(),
+        revision: revision.to_owned(),
         percent,
     };
     if let Ok(json) = serde_json::to_vec(&kept) {
@@ -117,7 +125,7 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
     let mut voices = Voices::new(job.loader, job.others);
     // A new run passes the kept sentences again: it must not say less than the earlier run kept.
     let before = kept(job.folder)
-        .filter(|run| run.voice == job.voice)
+        .filter(|run| run.is_of(job.voice, job.revision))
         .map_or(0, |run| run.percent);
     let mut written = None;
     let mut unspoken = 0;
@@ -183,7 +191,7 @@ pub fn create(job: Job<'_>) -> Result<Outcome, String> {
             .fetch_add(sentence.text.len() as u64, Ordering::Relaxed);
         let percent = job.progress.percent().max(before);
         if written != Some(percent) {
-            write_kept(job.folder, job.voice, percent);
+            write_kept(job.folder, job.voice, job.revision, percent);
             written = Some(percent);
         }
     }

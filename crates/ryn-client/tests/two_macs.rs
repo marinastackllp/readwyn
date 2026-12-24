@@ -3331,8 +3331,10 @@ fn a_stopped_audiobook_keeps_its_audio_while_the_other_mac_is_away() {
         .join(&library.0)
         .join(book.0.to_string());
     std::fs::create_dir_all(&audio).unwrap();
-    let kept = serde_json::json!({ "voice": voice.id, "percent": 60 }).to_string();
-    std::fs::write(audio.join(ryn_tts::audiobook::PROGRESS), kept).unwrap();
+    let pack = ryn_tts::catalog::voice(&voice.id).unwrap().pack;
+    let revision = ryn_tts::catalog::pack(pack).unwrap().audio_stamp();
+    let kept = serde_json::json!({ "voice": voice.id, "revision": revision, "percent": 60 });
+    std::fs::write(audio.join(ryn_tts::audiobook::PROGRESS), kept.to_string()).unwrap();
     std::fs::write(audio.join("0.opus"), b"audio").unwrap();
     assert!(
         matches!(state(), AudiobookState::None { kept: Some(60), .. }),
