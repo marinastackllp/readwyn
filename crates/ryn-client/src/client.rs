@@ -18,7 +18,7 @@ use crate::conn::{
     Asked, Endpoint, Failure, Identity, KeyCheck, Link, PairedKey, Pinned, Pool, only, pin_check,
 };
 use crate::device::{BookFiles, DeviceCopy};
-use crate::offline::{Offline, OpenReading, Queued};
+use crate::offline::{Offline, OpenReading, Queued, highlight_change};
 use crate::wired::Wired;
 
 pub trait Agent: Send + Sync {
@@ -2041,6 +2041,7 @@ impl Client {
                 let reading = OpenReading {
                     comic: false,
                     private,
+                    chapter_lengths: reader.chapter_lengths.clone(),
                 };
                 self.offline.opened_on_server(library, book, reading);
                 if let Some(wired) = self.remote_wired() {
@@ -2090,6 +2091,7 @@ impl Client {
         let reading = OpenReading {
             comic: true,
             private,
+            chapter_lengths: Vec::new(),
         };
         self.offline.opened_on_server(library, book, reading);
         Ok(comic)
@@ -2111,7 +2113,7 @@ impl ReaderCalls for Client {
         // The bookmark is made here, so a send with a lost answer and the queued change are one
         // bookmark.
         if self.remote_wired().is_some()
-            && let Some(bookmark) = self.offline.comic_bookmark(library, book, position)
+            && let Some(bookmark) = self.offline.made_bookmark(library, book, position)
         {
             self.change_once(
                 Queued::Bookmark {
@@ -2348,6 +2350,18 @@ impl NotebookCalls for Client {
     ) -> ApiResult<Annotation> {
         if self.offline.is_open(library, book) {
             return self.offline.queue_highlight(library, book, highlight);
+        }
+        // As in `add_bookmark`: one highlight, also after a lost answer.
+        if self.remote_wired().is_some()
+            && let Some(made) = self.offline.made_highlight(library, book, highlight)
+        {
+            let change = highlight_change(library, book, highlight, &made);
+            self.change_once(
+                change.clone(),
+                |b| b.restore_highlight(library, book, &made),
+                || self.offline.push(&change),
+            )?;
+            return Ok(made);
         }
         self.change(
             |b| {

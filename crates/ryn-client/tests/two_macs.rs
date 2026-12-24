@@ -675,6 +675,129 @@ fn a_page_of_a_comic_marked_while_the_other_mac_is_away_waits_in_the_queue() {
 }
 
 #[test]
+fn a_mark_in_an_open_book_waits_in_the_queue_when_the_other_mac_goes_away() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    b.client
+        .set_available_offline(&library, book, true)
+        .unwrap();
+    let new = NewHighlight {
+        chapter: 0,
+        start: 0,
+        end: 5,
+        color: HighlightColor::Yellow,
+        note: None,
+    };
+    let mut address = a.address();
+    a.server.release();
+    for highlight_first in [false, true] {
+        let running = restart(&a, &address);
+        address = running.tcp_address().unwrap().to_string();
+        b.client.check_connection().unwrap();
+        let before = running.core().book(&library, book).unwrap();
+        let reader = b.client.open_reader(&library, book).unwrap();
+        b.client.reader_chapter(&library, book, 0).unwrap();
+        running.release();
+
+        let place = ReadingPosition {
+            chapter: reader.chapters[0].clone(),
+            offset: 1,
+        };
+        let bookmark = || b.client.add_bookmark(&library, book, &place).unwrap();
+        let highlight = || b.client.create_highlight(&library, book, &new).unwrap();
+        let (bookmark, highlight) = if highlight_first {
+            let highlight = highlight();
+            (bookmark(), highlight)
+        } else {
+            (bookmark(), highlight())
+        };
+        let pending = b.client.pending_changes().unwrap();
+        assert_eq!((pending.bookmarks, pending.highlights), (1, 1));
+
+        let again = restart(&a, &address);
+        b.client.check_connection().unwrap();
+        assert_eq!(
+            b.client.pending_changes().unwrap(),
+            PendingChanges::default()
+        );
+        let after = again.core().book(&library, book).unwrap();
+        assert_eq!(after.bookmarks.len(), before.bookmarks.len() + 1);
+        assert!(after.bookmarks.iter().any(|b| b.id == bookmark.id));
+        assert_eq!(after.annotations.len(), before.annotations.len() + 1);
+        assert!(after.annotations.iter().any(|a| a.id == highlight.id));
+        b.client.close_reader(&library, book).unwrap();
+        again.release();
+    }
+}
+
+#[test]
+fn a_mark_in_an_open_book_is_stored_once_after_the_answer_of_the_other_mac_was_lost() {
+    for highlight in [false, true] {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        let (library, book) = a.library_with_books();
+        let relay = Relay::before(&a);
+        let code = a.client.new_pairing_code(Level::Reading).unwrap();
+        b.client.connect_to(&relay.address).unwrap();
+        b.client.pair_with_code(&code.code).unwrap();
+        b.client
+            .set_available_offline(&library, book, true)
+            .unwrap();
+        // The keep of the copy ends with this call. After it, the next call finds a free
+        // connection, and only its answer is lost.
+        let (asked, asks) = std::sync::mpsc::channel();
+        a.server.watch_calls(move |call| {
+            if matches!(call, ryn_protocol::wire::Call::OpenPosition { .. }) {
+                let _ = asked.send(());
+            }
+        });
+        let reader = b.client.open_reader(&library, book).unwrap();
+        asks.recv_timeout(std::time::Duration::from_secs(60))
+            .unwrap();
+        b.client.reader_chapter(&library, book, 0).unwrap();
+        let marks = || {
+            let detail = a.client.book(&library, book).unwrap();
+            let highlights = detail.annotations.into_iter().map(|a| a.id);
+            let bookmarks = detail.bookmarks.into_iter().map(|b| b.id);
+            highlights.chain(bookmarks).collect::<Vec<String>>()
+        };
+        let before = marks();
+
+        relay.lose_answers();
+        let made = if highlight {
+            let new = NewHighlight {
+                chapter: 0,
+                start: 0,
+                end: 5,
+                color: HighlightColor::Yellow,
+                note: None,
+            };
+            let made = b.client.create_highlight(&library, book, &new).unwrap();
+            assert!(made.page.is_some(), "{made:?}");
+            made.id
+        } else {
+            let place = ReadingPosition {
+                chapter: reader.chapters[0].clone(),
+                offset: 1,
+            };
+            b.client.add_bookmark(&library, book, &place).unwrap().id
+        };
+        assert!(marks().contains(&made), "Mac A stored the mark");
+
+        relay.open();
+        b.client.check_connection().unwrap();
+        assert_eq!(
+            b.client.pending_changes().unwrap(),
+            PendingChanges::default()
+        );
+        let after = marks();
+        assert_eq!(after.len(), before.len() + 1, "{before:?} {after:?}");
+    }
+}
+
+#[test]
 fn an_admin_mac_adds_a_book_that_the_other_mac_shows() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
