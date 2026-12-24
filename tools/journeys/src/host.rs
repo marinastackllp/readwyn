@@ -1327,11 +1327,7 @@ fn mac_sync(vm: &str, scratch: &Path) -> Result<()> {
     );
     if !gone.is_empty() {
         let list: Vec<u8> = gone.iter().flat_map(|p| p.bytes().chain([0])).collect();
-        mac_shell(
-            vm,
-            &format!("cd ~/{tree} && xargs -0 rm -f --"),
-            Some(&list),
-        )?;
+        mac_shell(vm, &mac_remove_script(&tree), Some(&list))?;
     }
     if !changed.is_empty() {
         let list: Vec<u8> = changed.iter().flat_map(|p| p.bytes().chain([0])).collect();
@@ -1387,9 +1383,9 @@ fn mac_prune(vm: &str, tree: &str, sums: &[(String, String)]) -> Result<()> {
             "sync: {} files that the tree does not have removed",
             stale.len()
         );
-        let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
-        mac_shell(vm, &mac_remove_script(tree), Some(&list))?;
     }
+    let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
+    mac_shell(vm, &mac_remove_script(tree), Some(&list))?;
     Ok(())
 }
 
@@ -1401,7 +1397,12 @@ fn mac_files_script(tree: &str) -> String {
 }
 
 fn mac_remove_script(tree: &str) -> String {
-    format!("cd ~/{tree} && xargs -0 rm -f --")
+    format!(
+        "cd ~/{tree} 2>/dev/null || exit 0\n\
+         xargs -0 rm -f -- || exit 1\n\
+         {}\n",
+        ryn_test_rules::tree::REMOVE_EMPTY_FOLDERS
+    )
 }
 
 fn stale_files(repo: &Path, listed: &[u8], sums: &[(String, String)]) -> Result<Vec<String>> {

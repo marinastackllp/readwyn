@@ -139,6 +139,37 @@ fn a_file_that_another_tool_put_into_the_tree_goes_and_an_ignored_file_stays() {
     assert_eq!(remove, stale.remove);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_sync_leaves_no_folder_of_a_crate_that_the_checkout_does_not_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().to_str().unwrap();
+    let tree = dir.path().join("readwyn");
+    for path in ["crates/a/Cargo.toml", "crates/gone/src/lib.rs"] {
+        let file = tree.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "x").unwrap();
+    }
+    std::fs::create_dir_all(tree.join("target/empty")).unwrap();
+    let tar = std::fs::File::create(dir.path().join("sync.tar")).unwrap();
+    tar::Builder::new(tar).into_inner().unwrap();
+    let remove = removal_lines(&["crates/gone/src/lib.rs".to_owned()]);
+    std::fs::write(
+        dir.path().join("sync-remove.txt"),
+        remove.replace(TREE, tree.to_str().unwrap()),
+    )
+    .unwrap();
+    let status = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(unpack_script().replace("/work", work))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(!tree.join("crates/gone").exists());
+    assert!(tree.join("crates/a/Cargo.toml").exists());
+    assert!(tree.join("target/empty").is_dir());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_job_writes_the_status_of_a_command_that_exits_and_the_output_of_each_line() {

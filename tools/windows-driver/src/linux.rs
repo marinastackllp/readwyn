@@ -6,6 +6,8 @@ use crate::{instance_scratch, prepare_sync};
 
 pub const TREE: &str = "/work/readwyn";
 const SUMS_FILE: &str = "/work/readwyn.sums";
+const SYNC_TAR: &str = "/work/sync.tar";
+const SYNC_REMOVE: &str = "/work/sync-remove.txt";
 const IMAGE: &str = "images:ubuntu/24.04";
 const SETUP: &str = include_str!("../guest/linux-setup.sh");
 
@@ -168,23 +170,24 @@ pub(crate) fn sync(incus: &Incus, vm: &str) -> Result<()> {
     let Some(prepared) = prepare_sync(incus, vm, SUMS_FILE, removal_lines)? else {
         return Ok(());
     };
-    incus.push(&prepared.tar, vm, "/work/sync.tar")?;
-    incus.push(&prepared.remove, vm, "/work/sync-remove.txt")?;
-    let code = bash(
-        incus,
-        vm,
-        &format!(
-            "set -e; mkdir -p {TREE}; tar -xmf /work/sync.tar -C {TREE}; \
-             xargs -r -d '\\n' rm -f -- < /work/sync-remove.txt; \
-             rm -f /work/sync.tar /work/sync-remove.txt"
-        ),
-    )?;
+    incus.push(&prepared.tar, vm, SYNC_TAR)?;
+    incus.push(&prepared.remove, vm, SYNC_REMOVE)?;
+    let code = bash(incus, vm, &unpack_script())?;
     if code != 0 {
         return Err(format!("the unpack in the container ended with {code}"));
     }
     // The list goes last: after a failed sync, the next one sends the files again.
     incus.push(&prepared.sums, vm, SUMS_FILE)?;
     Ok(())
+}
+
+fn unpack_script() -> String {
+    format!(
+        "set -e; mkdir -p {TREE}; tar -xmf {SYNC_TAR} -C {TREE}; \
+         xargs -r -d '\\n' rm -f -- < {SYNC_REMOVE}; \
+         rm -f {SYNC_TAR} {SYNC_REMOVE}; cd {TREE}; {}",
+        ryn_test_rules::tree::REMOVE_EMPTY_FOLDERS
+    )
 }
 
 /// The container is a slot of a pool: the last command in it can have been of another checkout.

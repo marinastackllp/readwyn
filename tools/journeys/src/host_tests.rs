@@ -137,10 +137,8 @@ fn prune(home: &Path, repo: &Path, tree: &[&str]) -> Vec<String> {
     let listed = in_vm(home, &mac_files_script(TREE), None);
     let sums: Vec<(String, String)> = tree.iter().map(|p| ("0".into(), (*p).into())).collect();
     let stale = stale_files(repo, &listed, &sums).unwrap();
-    if !stale.is_empty() {
-        let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
-        in_vm(home, &mac_remove_script(TREE), Some(&list));
-    }
+    let list: Vec<u8> = stale.iter().flat_map(|p| p.bytes().chain([0])).collect();
+    in_vm(home, &mac_remove_script(TREE), Some(&list));
     stale
 }
 
@@ -186,6 +184,27 @@ fn the_macos_sync_removes_a_file_with_a_space_or_a_new_line_in_its_name() {
     assert!(!tree.join("crates/a b.rs").exists());
     assert!(!tree.join("crates/c\nd.rs").exists());
     assert!(tree.join("crates/kept.rs").exists());
+}
+
+#[test]
+fn the_macos_sync_leaves_no_folder_of_a_crate_that_the_tree_does_not_have() {
+    let repo = ignoring_repo();
+    let home = vm_home(&[
+        "crates/a/Cargo.toml",
+        "crates/gone/Cargo.toml",
+        "crates/gone/src/a b/lib.rs",
+        "target/release/x",
+    ]);
+    let tree = home.path().join(TREE);
+    std::fs::create_dir_all(tree.join("target/release/empty")).unwrap();
+    prune(home.path(), repo.path(), &["crates/a/Cargo.toml"]);
+    assert!(!tree.join("crates/gone").exists());
+    assert!(tree.join("crates/a/Cargo.toml").exists());
+    assert!(tree.join("target/release/empty").is_dir());
+
+    std::fs::create_dir_all(tree.join("crates/empty/src")).unwrap();
+    assert!(prune(home.path(), repo.path(), &["crates/a/Cargo.toml"]).is_empty());
+    assert!(!tree.join("crates/empty").exists());
 }
 
 #[test]
