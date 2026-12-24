@@ -1132,35 +1132,31 @@ impl X11Client {
             Event::SelectionNotify(event) => {
                 let window = self.get_window(event.requestor)?;
                 let mut state = self.0.borrow_mut();
-                let reply = get_reply(
-                    || "Failed to get XDND_DATA",
-                    state.xcb_connection.get_property(
-                        false,
-                        event.requestor,
-                        state.atoms.XDND_DATA,
-                        AtomEnum::ANY,
-                        0,
-                        1024,
-                    ),
-                )
-                .log_err();
-                let Some(reply) = reply else {
+                let paths = dropped_files(|length| {
+                    get_reply(
+                        || "Failed to get XDND_DATA",
+                        state.xcb_connection.get_property(
+                            false,
+                            event.requestor,
+                            state.atoms.XDND_DATA,
+                            AtomEnum::ANY,
+                            0,
+                            length,
+                        ),
+                    )
+                    .log_err()
+                    .map(|reply| reply.value)
+                });
+                let Some(paths) = paths else {
                     return Some(());
                 };
-                if let Ok(file_list) = str::from_utf8(&reply.value) {
-                    let paths: SmallVec<[_; 2]> = file_list
-                        .lines()
-                        .filter_map(|path| Url::parse(path).log_err())
-                        .filter_map(|url| url.to_file_path().log_err())
-                        .collect();
-                    let input = PlatformInput::FileDrop(FileDropEvent::Entered {
-                        position: state.xdnd_state.position,
-                        paths: crate::ExternalPaths(paths),
-                    });
-                    drop(state);
-                    window.handle_input(input);
-                    self.0.borrow_mut().xdnd_state.retrieved = true;
-                }
+                let input = PlatformInput::FileDrop(FileDropEvent::Entered {
+                    position: state.xdnd_state.position,
+                    paths: crate::ExternalPaths(paths),
+                });
+                drop(state);
+                window.handle_input(input);
+                self.0.borrow_mut().xdnd_state.retrieved = true;
             }
             Event::ConfigureNotify(event) => {
                 let bounds = Bounds {
@@ -2330,6 +2326,21 @@ fn xdnd_is_atom_supported(atom: u32, atoms: &XcbAtoms) -> bool {
         || atom == atoms.TextUriList
 }
 
+/// `read_property` takes its length in units of 4 bytes, as GetProperty does.
+fn dropped_files(
+    read_property: impl FnOnce(u32) -> Option<Vec<u8>>,
+) -> Option<SmallVec<[PathBuf; 2]>> {
+    let value = read_property(u32::MAX / 4)?;
+    let file_list = str::from_utf8(&value).ok()?;
+    Some(
+        file_list
+            .lines()
+            .filter_map(|path| Url::parse(path).log_err())
+            .filter_map(|url| url.to_file_path().log_err())
+            .collect(),
+    )
+}
+
 fn xdnd_get_supported_atom(
     xcb_connection: &XCBConnection,
     supported_atoms: &XcbAtoms,
@@ -2833,4 +2844,27 @@ fn get_dpi_factor((width_px, height_px): (u32, u32), (width_mm, height_mm): (u64
 #[inline]
 fn valid_scale_factor(scale_factor: f32) -> bool {
     scale_factor.is_sign_positive() && scale_factor.is_normal()
+}
+
+#[cfg(test)]
+mod readwyn_dropped_files_tests {
+    use super::*;
+
+    #[test]
+    fn a_drop_of_many_files_gives_each_file() {
+        let files: Vec<PathBuf> = (0..100)
+            .map(|n| PathBuf::from(format!("/home/reader/Books/பொன்னியின் செல்வன் {n}.epub")))
+            .collect();
+        let property: String = files
+            .iter()
+            .map(|file| format!("{}\r\n", Url::from_file_path(file).unwrap()))
+            .collect();
+
+        let dropped = dropped_files(|length| {
+            let bytes = property.len().min(length as usize * 4);
+            Some(property.as_bytes()[..bytes].to_vec())
+        });
+
+        assert_eq!(dropped.unwrap().to_vec(), files);
+    }
 }

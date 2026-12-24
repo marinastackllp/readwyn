@@ -2,13 +2,17 @@ use crate::{
     AtlasKey, AtlasTextureId, AtlasTextureKind, AtlasTile, Bounds, DevicePixels, PlatformAtlas,
     Point, Size, platform::AtlasTextureList,
 };
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use blade_graphics as gpu;
 use blade_util::{BufferBelt, BufferBeltDescriptor};
 use collections::FxHashMap;
 use etagere::BucketedAtlasAllocator;
 use parking_lot::Mutex;
 use std::{borrow::Cow, ops, sync::Arc};
+
+/// Blade panics if the graphics card refuses a texture. The atlases of Metal and Direct3D have the
+/// same limit.
+const MAX_ATLAS_SIDE: i32 = 16384;
 
 pub(crate) struct BladeAtlas(Mutex<BladeAtlasState>);
 
@@ -94,6 +98,10 @@ impl PlatformAtlas for BladeAtlas {
             let Some((size, bytes)) = build()? else {
                 return Ok(None);
             };
+            ensure!(
+                size.width.0 <= MAX_ATLAS_SIDE && size.height.0 <= MAX_ATLAS_SIDE,
+                "failed to allocate"
+            );
             let tile = lock.allocate(size, key.texture_kind());
             lock.upload_texture(tile.texture_id, tile.bounds, &bytes);
             lock.tiles_by_key.insert(key.clone(), tile.clone());

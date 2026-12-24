@@ -6,6 +6,7 @@ use ryn_view::stats::{self as view, TopOrder};
 use crate::window::prelude::*;
 
 pub(crate) struct StatsFocus {
+    pub(crate) page: FocusHandle,
     pub(crate) range: FocusHandle,
     pub(crate) scope: FocusHandle,
     pub(crate) order: FocusHandle,
@@ -23,6 +24,7 @@ pub(crate) struct StatsFocus {
 /// the same handles.
 pub(crate) fn stats_focus(window: &mut Window, cx: &mut App) -> Entity<StatsFocus> {
     window.use_keyed_state("stats-focus", cx, |_, cx| StatsFocus {
+        page: cx.focus_handle(),
         range: cx.focus_handle(),
         scope: cx.focus_handle(),
         order: cx.focus_handle(),
@@ -200,8 +202,12 @@ impl LibraryWindow {
                         cx.notify();
                     }
                 }
-                Err(error) if says_error => view.state.notices.error(error.message),
-                Err(_) => {}
+                Err(error) => {
+                    view.state.stats.fail_count(&asked);
+                    if says_error {
+                        view.state.notices.error(error.message);
+                    }
+                }
             },
         );
     }
@@ -322,6 +328,13 @@ impl LibraryWindow {
         {
             window.focus(&focus.range);
         }
+        // A click on a blank part of the page focuses it, and the page goes with the screen.
+        if focus.page.is_focused(window) {
+            window.focus(&self.focus.main);
+        } else if shown.is_none() && focus.page.contains_focused(window, cx) {
+            window.focus(&focus.range);
+        }
+        let page_focus = focus.page.clone();
         let range_focus = focus.range.clone();
         let scope_focus = focus.scope.clone();
         let order_focus = focus.order.clone();
@@ -336,6 +349,7 @@ impl LibraryWindow {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.lists.stats_scroll)
+            .track_focus(&page_focus)
             .pt(px(BODY_TOP))
             .px(px(BODY_X))
             .pb(px(BODY_BOTTOM))

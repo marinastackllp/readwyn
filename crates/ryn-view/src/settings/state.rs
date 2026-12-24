@@ -1272,7 +1272,9 @@ impl SettingsState {
         self.libraries_version = reply.version;
         self.stats = reply.stats;
         self.stats_unread = reply.stats_unread;
-        self.jobs = reply.jobs;
+        if let Some(jobs) = reply.jobs {
+            self.jobs = jobs;
+        }
         self.command_line.apply(reply.command_line);
         self.command_line
             .apply_folders_load(reply.command_line_folders);

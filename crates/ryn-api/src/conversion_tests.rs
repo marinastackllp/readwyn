@@ -46,6 +46,7 @@ fn each_code_shows_its_message_with_its_values() {
         },
         ConversionNote::LinksLeftOut { page: 7 },
         ConversionNote::ImageLeftOut { page: 7 },
+        ConversionNote::ImageMaskLeftOut { page: 7 },
         ConversionNote::ImagesOverLimit { count: 7 },
         ConversionNote::Other,
     ];
@@ -58,6 +59,7 @@ fn each_code_shows_its_message_with_its_values() {
             | ConversionNote::BookTooComplex { .. } => assert!(message.contains("a.xhtml")),
             ConversionNote::LinksLeftOut { .. }
             | ConversionNote::ImageLeftOut { .. }
+            | ConversionNote::ImageMaskLeftOut { .. }
             | ConversionNote::ImagesOverLimit { .. } => assert!(message.contains('7')),
             _ => {}
         }

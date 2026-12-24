@@ -202,6 +202,98 @@ fn a_series_with_every_book_finished_reads_again_from_its_first_book() {
     );
 }
 
+fn at(mut row: BookRow, percent: f32, last_read: i64) -> BookRow {
+    row.percent_read = Some(percent);
+    row.last_read = Some(Timestamp(last_read));
+    row
+}
+
+fn next_of(rows: Vec<BookRow>) -> (SeriesStep, BookId) {
+    let next = page("Barsetshire", rows).next.unwrap();
+    (next.step, next.book)
+}
+
+#[test]
+fn a_book_read_to_its_end_is_finished_also_without_the_status_read() {
+    let to_end = |id| {
+        let row = with_status(book(id, id as f64), ReadingStatus::CurrentlyReading);
+        at(row, 100.0, 20)
+    };
+    assert_eq!(
+        next_of(vec![to_end(1), book(2, 2.0)]),
+        (SeriesStep::Start, BookId(2))
+    );
+    assert_eq!(
+        next_of(vec![at(book(1, 1.0), 100.0, 20), book(2, 2.0)]),
+        (SeriesStep::Start, BookId(2))
+    );
+    let half = with_status(book(2, 2.0), ReadingStatus::CurrentlyReading);
+    assert_eq!(
+        next_of(vec![to_end(1), at(half, 40.0, 10)]),
+        (SeriesStep::Continue, BookId(2))
+    );
+    assert_eq!(
+        next_of(vec![to_end(1), to_end(2)]),
+        (SeriesStep::ReadAgain, BookId(1))
+    );
+}
+
+#[test]
+fn a_book_read_to_its_end_counts_as_read_on_the_page_and_on_the_stack() {
+    let row = with_status(book(1, 1.0), ReadingStatus::CurrentlyReading);
+    let rows = vec![at(row, 100.0, 20), book(2, 2.0)];
+    let page = page("Barsetshire", rows.clone());
+    assert_eq!(page.read, Some(1));
+    let marks: Vec<bool> = page
+        .places
+        .iter()
+        .map(|place| matches!(place, SeriesPlace::Book { finished: true, .. }))
+        .collect();
+    assert_eq!(marks, [true, false]);
+    let query = BookQuery {
+        group_series: true,
+        ..BookQuery::default()
+    };
+    let list = grouped(rows, &query);
+    assert_eq!(list[0].series_group.as_ref().unwrap().read, Some(1));
+}
+
+#[test]
+fn a_finished_book_with_a_later_plan_is_not_finished_again() {
+    for status in [
+        ReadingStatus::ToRead,
+        ReadingStatus::NextUp,
+        ReadingStatus::DidNotFinish,
+    ] {
+        let row = with_status(book(1, 1.0), status);
+        let page = page("Barsetshire", vec![at(row, 100.0, 20)]);
+        assert_eq!(page.read, Some(0), "{status:?}");
+    }
+}
+
+#[test]
+fn a_half_read_book_continues_also_without_the_status_reading() {
+    let read = || with_status(book(1, 1.0), ReadingStatus::Read);
+    for status in [
+        None,
+        Some(ReadingStatus::ToRead),
+        Some(ReadingStatus::NextUp),
+    ] {
+        let mut half = at(book(3, 3.0), 40.0, 20);
+        half.status = status;
+        assert_eq!(
+            next_of(vec![read(), book(2, 2.0), half]),
+            (SeriesStep::Continue, BookId(3)),
+            "{status:?}"
+        );
+    }
+    let stopped = with_status(book(3, 3.0), ReadingStatus::DidNotFinish);
+    assert_eq!(
+        next_of(vec![read(), book(2, 2.0), at(stopped, 40.0, 20)]),
+        (SeriesStep::Start, BookId(2))
+    );
+}
+
 #[test]
 fn the_page_names_one_or_two_authors_and_no_more() {
     let by = |id, author: &str| {

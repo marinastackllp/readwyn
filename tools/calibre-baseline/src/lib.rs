@@ -140,6 +140,38 @@ impl Runs {
     }
 }
 
+pub fn kept_books(
+    old: Option<&Json>,
+    version: &str,
+    manifest: &[i64],
+    only: Option<&[i64]>,
+) -> Result<BTreeMap<i64, Json>> {
+    if let Some(n) = only.and_then(|only| only.iter().find(|n| !manifest.contains(n))) {
+        return Err(format!("--only: the manifest has no book {n}"));
+    }
+    let mut books: BTreeMap<i64, Json> = BTreeMap::new();
+    if let Some(old) = old
+        && let Some(Json::Array(old_books)) = old.get("books")
+    {
+        let measured_with = old.get("calibre").and_then(Json::as_str);
+        if measured_with == Some(version) {
+            for book in old_books {
+                if let Some(n) = book.get("number").and_then(Json::as_i64) {
+                    books.insert(n, book.clone());
+                }
+            }
+        } else if only.is_some() && !old_books.is_empty() {
+            return Err(format!(
+                "the books of the baseline are from {}, not from {version}: run without --only to \
+                 measure each book again",
+                measured_with.unwrap_or("an unknown version")
+            ));
+        }
+    }
+    books.retain(|n, _| manifest.contains(n));
+    Ok(books)
+}
+
 pub fn to_run(
     manifest: &[i64],
     have: &HashSet<i64>,
@@ -413,21 +445,13 @@ pub fn run(options: &Options) -> Result<()> {
     let baseline_path = corpus.join("baseline.json");
     let measure = build_measure(&root)?;
     let version = calibre_version()?;
-    let mut books: BTreeMap<i64, Json> = BTreeMap::new();
-    if baseline_path.exists() {
-        let old = read_json(&baseline_path)?;
-        if old.get("calibre").and_then(Json::as_str) == Some(version.as_str())
-            && let Some(Json::Array(old_books)) = old.get("books")
-        {
-            for book in old_books {
-                if let Some(n) = book.get("number").and_then(Json::as_i64) {
-                    books.insert(n, book.clone());
-                }
-            }
-        }
-    }
+    let old = if baseline_path.exists() {
+        Some(read_json(&baseline_path)?)
+    } else {
+        None
+    };
     let numbers: Vec<i64> = manifest.iter().map(|e| e.number).collect();
-    books.retain(|n, _| numbers.contains(n));
+    let mut books = kept_books(old.as_ref(), &version, &numbers, options.only.as_deref())?;
     let have: HashSet<i64> = books.keys().copied().collect();
     let plan = to_run(&numbers, &have, options.only.as_deref(), options.fresh);
 

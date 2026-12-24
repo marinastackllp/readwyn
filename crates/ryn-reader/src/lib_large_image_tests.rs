@@ -80,3 +80,22 @@ fn a_small_image_with_16_bits_for_each_channel_shows() {
     let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
     assert!(doc.image("c0.xhtml", "pic.png", &budget).is_some());
 }
+
+#[test]
+fn a_tall_image_shows_within_the_largest_side_of_the_window() {
+    let strip = ::image::GrayImage::from_fn(100, 20_000, |_, y| {
+        ::image::Luma([if y < 10_000 { 40 } else { 200 }])
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    strip.write_to(&mut png, ::image::ImageFormat::Png).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let book = book_with_picture(dir.path(), &png.into_inner());
+    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    let info = doc.image("c0.xhtml", "pic.png", &budget).unwrap();
+    assert_eq!((info.width, info.height), (Some(100), Some(20_000)));
+    let shown = ::image::open(&info.path).unwrap().into_luma8();
+    assert_eq!(shown.dimensions(), (82, 16_384));
+    assert_eq!(shown.get_pixel(40, 8_000).0, [40]);
+    assert_eq!(shown.get_pixel(40, 8_400).0, [200]);
+}

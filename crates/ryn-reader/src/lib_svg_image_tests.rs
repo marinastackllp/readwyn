@@ -143,3 +143,16 @@ fn an_svg_image_has_its_size_and_a_formula_too_large_shows_as_a_smaller_copy() {
     let copy = fs::read(&info.path).unwrap();
     assert!(ryn_formats::svg::check_svg(&copy, ryn_formats::MAX_COVER_PIXELS).is_ok());
 }
+
+#[test]
+fn a_tall_svg_image_shows_within_the_largest_side_of_the_window() {
+    let tall = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"10000\">\
+                 <rect width=\"100\" height=\"10000\"/></svg>";
+    let dir = tempfile::tempdir().unwrap();
+    let book = book_with_image(dir.path(), "tall.svg", "image/svg+xml", tall);
+    let doc = ReaderDoc::open(&book, &dir.path().join("img")).unwrap();
+    let budget = Cell::new(MAX_CHAPTER_IMAGE_BYTES);
+    let info = doc.image("c0.xhtml", "tall.svg", &budget).unwrap();
+    let height = info.height.unwrap() as f32 * ryn_formats::svg::SVG_SCALE;
+    assert!((16_000.0..=16_384.0).contains(&height), "{height}");
+}

@@ -568,7 +568,7 @@ impl SettingsWindow {
             cx,
             settings_actions::load_jobs,
             |view, jobs, cx| {
-                if view.state.apply_jobs(jobs) {
+                if jobs.is_some_and(|jobs| view.state.apply_jobs(jobs)) {
                     view.load_libraries(cx);
                     shared::publish(Change::Libraries, cx);
                 }

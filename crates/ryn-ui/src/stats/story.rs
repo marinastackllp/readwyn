@@ -820,7 +820,7 @@ impl LibraryWindow {
             },
             move |view, card, cx| {
                 if view.state.library.current.as_ref() == Some(&library) {
-                    view.state.stats.apply_review_card(card);
+                    view.state.stats.apply_review_card(&library, card);
                     cx.notify();
                 }
             },
@@ -831,7 +831,7 @@ impl LibraryWindow {
         let Some(library) = self.state.library.current.clone() else {
             return;
         };
-        let Some(year) = self.state.stats.close_card() else {
+        let Some(year) = self.state.stats.close_card(&library) else {
             return;
         };
         self.call(

@@ -19,7 +19,7 @@ use ryn_host::Host;
 use ryn_host::config;
 use ryn_host::store::{lock_store, store_error};
 use ryn_host::zone;
-use ryn_store::{SmartSql, StoredWord};
+use ryn_store::{SmartSql, Store, StoredWord};
 
 use figures::{FactBook, FactHighlight, FactRead, FactSession, FactWord, Facts, Figures};
 use zone::Zone;
@@ -576,27 +576,33 @@ fn genre_counts(
 
 impl dyn StatsHost + '_ {
     pub fn book_genres(&self, library: &LibraryId) -> ApiResult<Arc<HashMap<BookId, Genre>>> {
-        self.with_store(library, |store| {
-            let version = store.labels_version();
-            if let Some((v, genres)) = self.stats_fields().known_genres.0.lock().get(library)
-                && *v == version
-            {
-                return Ok(genres.clone());
-            }
-            let rows = store.cache().genre_rows().map_err(store_error)?;
-            let mut classify = ryn_library3d::genre::Classifier::new();
-            let genres: HashMap<BookId, Genre> = rows
-                .iter()
-                .map(|r| (r.id, classify.primary(r.section_chosen, &r.genres, &r.tags)))
-                .collect();
-            let genres = Arc::new(genres);
-            self.stats_fields()
-                .known_genres
-                .0
-                .lock()
-                .insert(library.clone(), (version, genres.clone()));
-            Ok(genres)
-        })
+        self.with_store(library, |store| self.genres_in(library, store))
+    }
+
+    fn genres_in(
+        &self,
+        library: &LibraryId,
+        store: &Store,
+    ) -> ApiResult<Arc<HashMap<BookId, Genre>>> {
+        let version = store.labels_version();
+        if let Some((v, genres)) = self.stats_fields().known_genres.0.lock().get(library)
+            && *v == version
+        {
+            return Ok(genres.clone());
+        }
+        let rows = store.cache().genre_rows().map_err(store_error)?;
+        let mut classify = ryn_library3d::genre::Classifier::new();
+        let genres: HashMap<BookId, Genre> = rows
+            .iter()
+            .map(|r| (r.id, classify.primary(r.section_chosen, &r.genres, &r.tags)))
+            .collect();
+        let genres = Arc::new(genres);
+        self.stats_fields()
+            .known_genres
+            .0
+            .lock()
+            .insert(library.clone(), (version, genres.clone()));
+        Ok(genres)
     }
 
     pub fn books_of_chosen_genre(
@@ -618,7 +624,6 @@ impl dyn StatsHost + '_ {
     }
 
     pub fn library_labels(&self, library: &LibraryId) -> ApiResult<Arc<LibraryLabels>> {
-        let genres = self.book_genres(library)?;
         self.with_store(library, |store| {
             let version = store.labels_version();
             if let Some((v, labels)) = self.stats_fields().known_labels.0.lock().get(library)
@@ -626,6 +631,7 @@ impl dyn StatsHost + '_ {
             {
                 return Ok(labels.clone());
             }
+            let genres = self.genres_in(library, store)?;
             let cache = store.cache();
             let books = cache
                 .book_ids(&ryn_api::Filter::default())
@@ -648,15 +654,15 @@ impl dyn StatsHost + '_ {
         library: &LibraryId,
         filter: &ryn_api::Filter,
     ) -> ApiResult<Vec<ryn_api::FacetValue>> {
-        let genres = self.book_genres(library)?;
         let scope = ryn_store::BookScope::new(None, self.chosen_smart_sql(library, filter)?);
-        let books = self.with_store(library, |store| {
-            store
+        self.with_store(library, |store| {
+            let genres = self.genres_in(library, store)?;
+            let books = store
                 .cache()
                 .book_ids_scoped(filter, &scope)
-                .map_err(store_error)
-        })?;
-        Ok(genre_counts(&genres, books.into_iter()))
+                .map_err(store_error)?;
+            Ok(genre_counts(&genres, books.into_iter()))
+        })
     }
 }
 
@@ -683,3 +689,7 @@ mod support;
 #[cfg(test)]
 #[path = "lib_pages_tests.rs"]
 mod pages;
+
+#[cfg(test)]
+#[path = "lib_labels_tests.rs"]
+mod labels_tests;

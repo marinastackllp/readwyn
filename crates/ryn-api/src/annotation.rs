@@ -9,6 +9,16 @@ pub enum AnnotationKind {
     Note,
 }
 
+impl AnnotationKind {
+    pub fn of_note(note: Option<&str>) -> AnnotationKind {
+        if note.is_some() {
+            AnnotationKind::Note
+        } else {
+            AnnotationKind::Highlight
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnnotationContext {
     pub before: String,
