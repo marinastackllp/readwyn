@@ -1919,3 +1919,49 @@ fn the_key_of_read_privately_names_a_book_that_is_not_available_offline() {
         );
     });
 }
+
+fn as_guest(mut books: Fake) -> Fake {
+    books.connection = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        level: Some(Level::Guest),
+        ..Connection::this_mac("Sid's iMac")
+    };
+    books
+}
+
+#[test]
+fn the_menu_key_of_a_guest_opens_no_more_actions() {
+    for layout in [Layout::Grid, Layout::List] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
+        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+        assert!(tab_to(vcx, "Middlemarch", 60), "{layout:?}: Tab reaches it");
+        press(vcx, "shift-f10");
+        settle(vcx);
+        let items = item_labels(vcx);
+        assert!(items.is_empty(), "{layout:?}: {items:?}");
+        assert_eq!(menu_of(&view, vcx), None, "{layout:?}");
+    }
+}
+
+#[test]
+fn the_menu_key_of_a_guest_leaves_no_unseen_menu_on_the_page_or_the_search() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    vcx.simulate_input("Middle");
+    settle(vcx);
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), None, "the search");
+
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, as_guest(two_readable_books()));
+    tab_into_middlemarch(vcx);
+    view.read_with(vcx, |v, _| assert_eq!(v.state.screen, Screen::Book));
+    press(vcx, "shift-f10");
+    settle(vcx);
+    assert_eq!(menu_of(&view, vcx), None, "the page");
+}
