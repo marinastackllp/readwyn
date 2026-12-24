@@ -1301,15 +1301,37 @@ fn a_run_counts_a_full_disk_one_time_and_passes_it_only_if_no_part_found_it_full
         ..Outcome::default()
     };
     let run = |parts: [Outcome; 3]| {
-        let mut disk = Disk::default();
+        let mut disk = Earlier::default();
         let mut found = 0;
         for mut part in parts {
             disk.take(&mut part);
             assert!(part.passed.is_empty(), "a pass waits for the last part");
             found += part.found.len();
         }
-        (found, disk.pass().is_some())
+        (found, disk.disk_pass().is_some())
     };
     assert_eq!(run([full(), enough(), full()]), (1, false));
     assert_eq!(run([enough(), enough(), enough()]), (0, true));
+}
+
+#[test]
+fn a_test_that_failed_in_a_group_does_not_pass_by_its_name_in_a_later_group() {
+    let log = |result: &str, end: &str| {
+        format!(
+            "     Running tests/checks.rs (target/debug/deps/checks-0123abcd)\nrunning 1 test\n\
+             test a ... {result}\ntest result: {end}\n"
+        )
+    };
+    let failed = log("FAILED", "FAILED. 0 passed; 1 failed");
+    let mut first = test_results("x", "core/run", &failed, 101, &[]);
+    let mut second = test_results("x", "3d/run", &log("ok", "ok. 1 passed; 0 failed"), 0, &[]);
+    assert_eq!(first.found[0].name, "checks a");
+    let mut earlier = Earlier::default();
+    earlier.take(&mut first);
+    earlier.take(&mut second);
+    assert_eq!(first.found.len(), 1);
+    assert_eq!(
+        second.passed,
+        [Pass::these("macos-tests", "macos", vec!["3d/run".into()])]
+    );
 }

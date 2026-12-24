@@ -11,12 +11,12 @@ use crate::finding::{Observation, Why};
 /// A result is saved when its part ends, so a run that is cut loses only the parts that did not
 /// end.
 pub trait Parts {
-    /// The parts `by` replace the part `part`.
     fn split(&self, part: &str, by: Vec<String>);
+    /// If the save fails, the parts of `outcome` have no result until a later save takes it, also
+    /// if a later call names them again.
     fn end(&self, parts: &[String], outcome: Outcome);
 }
 
-/// All the parts as one outcome.
 #[derive(Default)]
 pub struct Joined(Mutex<Outcome>);
 
@@ -136,7 +136,7 @@ impl Cut {
     }
 }
 
-/// The lines of each cut run whose tree is in `folder`. A run that still runs holds its lock.
+/// A run that still runs holds its lock.
 pub fn cut_lines(folder: &Path) -> Vec<String> {
     let mut marks: Vec<PathBuf> = std::fs::read_dir(folder)
         .into_iter()

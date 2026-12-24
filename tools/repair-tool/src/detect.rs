@@ -252,6 +252,7 @@ fn run_detect(
             format!("{} on {commit}", stamp(at)),
             options.parts(),
         ),
+        unsaved: Mutex::default(),
     };
     if let Some(cut) = &stale {
         let mut outcome = Outcome::default();
@@ -309,6 +310,7 @@ fn run_detect(
             .push(Pass::these("detect", "any", vec!["run".into()]));
         recorder.record(ended);
     }
+    recorder.save_again();
     let left = recorder.mark.finish();
     if !left.is_empty() {
         recorder.line(&format!("detect: no result of {}", left.join(", ")));
@@ -339,6 +341,12 @@ struct Recorder<'a> {
     now: String,
     sums: Mutex<(Tally, Vec<String>)>,
     mark: Mark,
+    unsaved: Mutex<Vec<Unsaved>>,
+}
+
+struct Unsaved {
+    parts: Vec<String>,
+    run: Run,
 }
 
 /// After a signal, a command that the stop ended can look like a fault of `main`: the part stays in
@@ -349,50 +357,96 @@ impl Parts for Recorder<'_> {
     }
 
     fn end(&self, parts: &[String], outcome: Outcome) {
-        if !ryn_land::signals::signalled() && self.record(outcome) {
-            self.mark.ended(parts);
+        if ryn_land::signals::signalled() {
+            return;
         }
+        self.save_again();
+        for line in &outcome.lines {
+            self.line(line);
+        }
+        let run = self.run_of(outcome);
+        let result = self.save(&run);
+        let mut unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+        if let Err(e) = result {
+            self.failed(&e);
+            unsaved.push(Unsaved {
+                parts: parts.to_vec(),
+                run,
+            });
+        }
+        let ended: Vec<String> = parts
+            .iter()
+            .filter(|part| !unsaved.iter().any(|u| u.parts.contains(part)))
+            .cloned()
+            .collect();
+        self.mark.ended(&ended);
     }
 }
 
 impl Recorder<'_> {
+    fn save_again(&self) {
+        if ryn_land::signals::signalled() {
+            return;
+        }
+        let mut unsaved = self.unsaved.lock().unwrap_or_else(|p| p.into_inner());
+        unsaved.retain(|one| {
+            let saved = self.save(&one.run).is_ok();
+            if saved {
+                self.mark.ended(&one.parts);
+            }
+            !saved
+        });
+    }
+
     fn record_all(&self, detector: &str, outcome: Outcome) {
         if self.record(outcome) {
             self.mark.ended(&[detector.to_owned()]);
         }
     }
 
-    /// False if the store did not take the outcome.
-    fn record(&self, outcome: Outcome) -> bool {
-        let run = Run {
+    fn run_of(&self, outcome: Outcome) -> Run {
+        Run {
             main: self.commit.to_owned(),
             now: self.now.clone(),
             found: outcome.found,
             passed: outcome.passed,
-        };
-        let result = self.store.lock().and_then(|_lock| {
-            self.store.record(&run, &|landing, main| {
+        }
+    }
+
+    fn save(&self, run: &Run) -> Result<(), String> {
+        let tally = self.store.lock().and_then(|_lock| {
+            self.store.record(run, &|landing, main| {
                 git(self.tree, &["merge-base", "--is-ancestor", landing, main]).is_ok()
             })
-        });
+        })?;
+        let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
+        sums.0.extend(tally);
+        Ok(())
+    }
+
+    fn failed(&self, why: &str) {
+        let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
+        sums.1.push(format!("the record failed: {why}"));
+    }
+
+    /// False if the store did not take the outcome.
+    fn record(&self, mut outcome: Outcome) -> bool {
         for line in &outcome.lines {
             self.line(line);
         }
-        let recorded = result.is_ok();
-        let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
-        match result {
-            Ok(tally) => {
-                sums.0.extend(tally);
-                if let Some(head) = &outcome.land_check_head
-                    && let Err(e) = detectors::keep_land_check_head(&self.store.dir, head)
-                {
-                    sums.1
-                        .push(format!("the head of land-check was not kept: {e}"));
-                }
-            }
-            Err(e) => sums.1.push(format!("the record failed: {e}")),
+        let head = outcome.land_check_head.take();
+        if let Err(e) = self.save(&self.run_of(outcome)) {
+            self.failed(&e);
+            return false;
         }
-        recorded
+        if let Some(head) = &head
+            && let Err(e) = detectors::keep_land_check_head(&self.store.dir, head)
+        {
+            let mut sums = self.sums.lock().unwrap_or_else(|p| p.into_inner());
+            sums.1
+                .push(format!("the head of land-check was not kept: {e}"));
+        }
+        true
     }
 
     fn line(&self, line: &str) {

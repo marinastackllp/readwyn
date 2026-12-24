@@ -56,7 +56,7 @@ tools/repair clean    removes the worktrees of the repairs that ended and, under
                       limit, it records a finding for the owner. --dry-run: names each path that
                       would go, and removes nothing.
 tools/repair list     prints the open and escalated findings (--all: also the closed),
-                      and each part without a result of a detect that did not end.
+                      and each part that a detect left without a record.
 tools/repair show     prints the record of a finding.
 tools/repair task     prints the task text of the repair or the review subagent.
 tools/repair start, landed, failed, escalate

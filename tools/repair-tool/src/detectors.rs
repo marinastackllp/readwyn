@@ -1305,7 +1305,6 @@ fn lines_outcome(system: &str, lines: &[&parse::JourneyLine]) -> Outcome {
     outcome
 }
 
-/// `saved`: the journeys whose result is saved already.
 fn journeys_ran(
     system: &str,
     command: &str,

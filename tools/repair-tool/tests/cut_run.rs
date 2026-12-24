@@ -27,6 +27,17 @@ echo 'listen-1: FAIL listen at step \"speak\" in 1.0 s'
 echo 'navigate-1: PASS navigate in 1.0 s'
 exit 1";
 
+/// The store has a broken record while `gate` and `listen` end.
+const WITH_A_BROKEN_STORE: &str = "\
+echo '{' > \"$RYN_REPAIR_DIR/open/broken.json\"
+echo 'gate-1: PASS gate in 1.0 s'
+echo 'listen-1: FAIL listen at step \"speak\" in 1.0 s'
+echo 'end'
+sleep 1.5
+rm \"$RYN_REPAIR_DIR/open/broken.json\"
+echo 'navigate-1: PASS navigate in 1.0 s'
+exit 1";
+
 struct Bench {
     dir: tempfile::TempDir,
     repo: PathBuf,
@@ -118,7 +129,6 @@ impl Bench {
         command
     }
 
-    /// Starts the macOS detectors, and returns when `ready` is true.
     fn detect_until(&self, ready: impl Fn(&Bench) -> bool) -> Child {
         let child = self
             .repair(&["detect", "--only", "macos"])
@@ -152,7 +162,6 @@ impl Bench {
         String::from_utf8(done.stdout).expect("text")
     }
 
-    /// The parts that `tools/repair list` names as not run, before and after the next run.
     fn assert_not_run(&self, parts: &[&str]) {
         let listed: Vec<String> = self
             .list()
@@ -239,4 +248,16 @@ fn a_run_that_is_killed_after_the_journeys_keeps_each_journey_and_counts_it_one_
     assert_eq!(bench.found("journeys-listen-macos"), 1);
     assert_eq!(bench.state("macos-clippy-clippy-macos"), Some(State::Open));
     bench.assert_not_run(&TESTS);
+}
+
+#[test]
+fn a_store_that_works_again_before_the_end_gets_the_results_that_it_refused() {
+    let bench = Bench::new(WITH_A_BROKEN_STORE);
+    let navigated = |b: &Bench| b.state("journeys-navigate-macos") == Some(State::Confirmed);
+    let mut child = bench.detect_until(navigated);
+    child.kill().expect("kill");
+    child.wait().expect("wait");
+    assert_eq!(bench.state("journeys-gate-macos"), Some(State::Confirmed));
+    assert_eq!(bench.state("journeys-listen-macos"), Some(State::Open));
+    assert_eq!(bench.found("journeys-listen-macos"), 1);
 }

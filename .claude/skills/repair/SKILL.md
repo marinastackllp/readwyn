@@ -15,7 +15,7 @@ The run needs no human from the finding to the landing: do not stop to wait for 
 
 1. Go to the worktree `~/.worktrees/readwyn/repair-run`. If it is missing, run `git cow add -b repair-run ~/.worktrees/readwyn/repair-run origin/main` in the main checkout. Then run `git fetch origin && git reset --hard origin/main` in the worktree, so that `tools/repair` is the version of `main`.
 2. Run `tools/repair clean`, also in a "repair only" run.
-3. Run `tools/repair detect` as a background task with a time limit of 2 hours. A stop loses only the results of the parts that did not end: `tools/repair list` names each one on a line `not run:`. If the message says "repair only", skip this step and work on the findings that are open already.
+3. Run `tools/repair detect` as a background task with a time limit of 2 hours. A stop keeps the results of the macOS parts that ended. `tools/repair list` names each macOS part that did not end on a line `not run:`. If the message says "repair only", skip this step and work on the findings that are open already.
 4. Record each answer of the owner ("The answer of the owner"), before you start a repair.
 5. Read the open findings with `tools/repair list` and `tools/repair show ID`. Sort them by cause ("One cause, several findings"). Give each one its class ("The classes"), and escalate each finding of the owner:
    `tools/repair escalate ID --question TEXT --option TEXT --option TEXT`

@@ -2,6 +2,7 @@
 //! tree: it sends the commit, or reads the marker of the tree first.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,7 @@ use crate::detectors::{Context, Outcome, diagnostics_or_tail, journeys, part, ta
 use crate::finding::{Kind, Observation, Why, last_lines};
 use crate::parse;
 use crate::run::{self, Ended};
-use crate::store::Pass;
+use crate::store::{Names, Pass};
 
 pub use ryn_land::lease::MACOS_POOL;
 
@@ -257,7 +258,7 @@ pub fn macos_within(
     release_vm(context);
     let deadline = Instant::now() + total;
 
-    let mut disk = Disk::default();
+    let mut earlier = Earlier::default();
     let mut closed = false;
     let mut claimed = false;
     let mut part = Outcome::default();
@@ -272,7 +273,7 @@ pub fn macos_within(
             part.lines.push(hold.end());
         }
     }
-    disk.take(&mut part);
+    earlier.take(&mut part);
     saver.end(&ended(clippy_part(), closed), part);
 
     for TestGroup {
@@ -301,7 +302,7 @@ pub fn macos_within(
                 part.lines.push(hold.end());
             }
         }
-        disk.take(&mut part);
+        earlier.take(&mut part);
         saver.end(&ended(group_part(group), closed), part);
     }
     if closed {
@@ -310,31 +311,42 @@ pub fn macos_within(
         rest.passed
             .push(Pass::these("macos", "macos", vec!["closed".into()]));
     }
-    rest.passed.extend(disk.pass());
+    rest.passed.extend(earlier.disk_pass());
     saver.end(&parts(), rest);
 }
 
-/// Each part reads the same disk: one run counts a full disk one time, and passes the disk only if
-/// no part found it full.
+/// Each part has its own record, but in one run a fault wins over a pass of the same name in a later
+/// part. Each part reads the same disk: one run counts a full disk one time, and passes the disk
+/// only if no part found it full.
 #[derive(Default)]
-struct Disk {
-    full: bool,
-    pass: Option<Pass>,
+struct Earlier {
+    found: BTreeSet<(String, String)>,
+    disk: Option<Pass>,
 }
 
-impl Disk {
+impl Earlier {
     fn take(&mut self, part: &mut Outcome) {
-        let (detector, _) = DISK;
-        let before = self.full;
-        self.full |= part.found.iter().any(|f| f.detector == detector);
-        part.found.retain(|f| !before || f.detector != detector);
-        if let Some(at) = part.passed.iter().position(|p| p.detector == detector) {
-            self.pass = Some(part.passed.remove(at));
+        let full = self.full();
+        part.found.retain(|f| !full || f.detector != DISK.0);
+        if let Some(at) = part.passed.iter().position(|p| p.detector == DISK.0) {
+            self.disk = Some(part.passed.remove(at));
         }
+        for pass in &mut part.passed {
+            if let Names::These(names) = &mut pass.names {
+                names.retain(|n| !self.found.contains(&(pass.detector.clone(), n.clone())));
+            }
+        }
+        let found = part.found.iter();
+        self.found
+            .extend(found.map(|f| (f.detector.clone(), f.name.clone())));
     }
 
-    fn pass(self) -> Option<Pass> {
-        self.pass.filter(|_| !self.full)
+    fn full(&self) -> bool {
+        self.found.iter().any(|(detector, _)| detector == DISK.0)
+    }
+
+    fn disk_pass(&mut self) -> Option<Pass> {
+        self.disk.take().filter(|_| !self.full())
     }
 }
 

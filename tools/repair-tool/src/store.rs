@@ -199,6 +199,9 @@ impl Store {
         run: &Run,
         contains: &dyn Fn(&str, &str) -> bool,
     ) -> Result<Tally, String> {
+        // A record that cannot be read must stop the run before the first write: the caller can
+        // record the same run again.
+        let all = self.all()?;
         let mut tally = Tally::default();
         let mut found: BTreeMap<String, &Observation> = BTreeMap::new();
         for seen in &run.found {
@@ -227,7 +230,7 @@ impl Store {
             };
             self.save(&finding)?;
         }
-        for mut finding in self.all()? {
+        for mut finding in all {
             if found.contains_key(&finding.id)
                 || finding.state.folder() == "closed"
                 || !run.passed.iter().any(|p| p.holds(&finding))
