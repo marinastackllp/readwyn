@@ -29,6 +29,12 @@ fn the_app_is_a_process_of_this_binary_without_server() {
     );
     process(&proc, 15, "/usr/bin/readwyn", &["--cli", "books"]);
     process(&proc, 16, "/usr/bin/readwyn", &["--cli-host"]);
+    process(
+        &proc,
+        17,
+        "/usr/bin/readwyn",
+        &["--start-failed", "Readwyn could not start", "No window."],
+    );
     std::fs::create_dir_all(proc.join("self")).unwrap();
     std::fs::write(proc.join("uptime"), "1").unwrap();
     // SAFETY: getuid has no preconditions.

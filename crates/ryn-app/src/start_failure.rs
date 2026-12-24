@@ -59,16 +59,31 @@ fn show(title: &str, text: &str) {
 fn show(_: &str, _: &str) {}
 
 #[cfg(target_os = "linux")]
+pub const ALERT_ARG: &str = "--start-failed";
+
+/// The new program holds no libraries and no socket while the alert shows: Rust opens each file
+/// with `O_CLOEXEC`.
+#[cfg(target_os = "linux")]
 fn show(title: &str, text: &str) {
-    // Not UI text: the ID of the app for the desktop.
-    let app_id = "com.readwyn.Readwyn";
-    let _ = notify_rust::Notification::new()
-        .appname(ryn_text::text!("agent-app-name"))
-        .icon(app_id)
-        .hint(notify_rust::Hint::DesktopEntry(app_id.to_owned()))
-        .summary(title)
-        .body(&ryn_parse::escape::text(text))
-        .show();
+    use std::os::unix::process::CommandExt;
+    if let Ok(program) = std::env::current_exe() {
+        let error = std::process::Command::new(ryn_api::child::executable(&program))
+            .args([ALERT_ARG, title, text])
+            .exec();
+        eprintln!("readwyn: the alert has no process of its own: {error}");
+    }
+    let _ = crate::notification_linux::show_until_closed(title, text);
+}
+
+#[cfg(target_os = "linux")]
+pub fn show_if_wanted(args: &[std::ffi::OsString]) {
+    if let [_, arg, title, text] = args
+        && arg == ALERT_ARG
+    {
+        let (title, text) = (title.to_string_lossy(), text.to_string_lossy());
+        let _ = crate::notification_linux::show_until_closed(&title, &text);
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]
