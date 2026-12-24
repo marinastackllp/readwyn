@@ -629,7 +629,7 @@ impl ReaderView {
         cx: &mut Context<Self>,
         work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
         done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
-        closed: impl FnOnce(T) -> Change + 'static,
+        closed: impl FnOnce(T) -> Option<Change> + 'static,
     ) {
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
@@ -645,8 +645,8 @@ impl ReaderView {
                     done(view, reply, cx);
                 }
             });
-            if let Some(reply) = reply {
-                let _ = cx.update(|cx| publish(closed(reply), cx));
+            if let Some(change) = reply.and_then(closed) {
+                let _ = cx.update(|cx| publish(change, cx));
             }
         })
         .detach();

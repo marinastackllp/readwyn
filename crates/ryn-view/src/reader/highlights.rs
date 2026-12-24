@@ -30,6 +30,13 @@ pub fn spoken_new_highlight(colour: HighlightColor, words: &str) -> String {
     }
 }
 
+pub fn not_saved_text(error: &ApiError) -> String {
+    ryn_text::text!(
+        "reader-highlight-not-saved",
+        reason = error.message.as_str()
+    )
+}
+
 const PENDING: &str = "pending-";
 
 pub fn pending_id(number: u64) -> String {
@@ -174,10 +181,7 @@ impl ReaderModel {
         }
         HighlightRolledBack {
             selection_back,
-            message: ryn_text::text!(
-                "reader-highlight-not-saved",
-                reason = error.message.as_str()
-            ),
+            message: not_saved_text(error),
         }
     }
 

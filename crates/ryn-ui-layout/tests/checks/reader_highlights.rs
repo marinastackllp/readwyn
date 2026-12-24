@@ -1,11 +1,13 @@
+use std::time::Duration;
+
 use crate::common;
 
 use common::*;
 use gpui::accesskit::Role;
-use gpui::{Modifiers, TestAppContext};
+use gpui::{Context, Modifiers, TestAppContext, Window};
 use ryn_api::*;
-use ryn_ui::reader::ReaderPanel;
 use ryn_ui::reader::bookmarks::ContentsTab;
+use ryn_ui::reader::{ReaderPanel, ReaderView};
 use ryn_view::state::Screen;
 
 #[test]
@@ -732,4 +734,69 @@ fn the_menu_of_a_highlight_without_a_note_does_not_end_with_no_note() {
         menu.starts_with("Green highlight, no note: “discouragement") && !menu.ends_with("no note"),
         "{menu:?}"
     );
+}
+
+type Store = fn(&mut ReaderView, &mut Window, &mut Context<ReaderView>);
+
+const STORES: [(&str, Store, &str); 3] = [
+    (
+        "a new highlight",
+        |r, _, cx| {
+            r.select(100..120, cx);
+            r.pick_color(HighlightColor::Green, cx);
+        },
+        "The highlight was not saved. The other computer is offline.",
+    ),
+    (
+        "a new highlight for a note",
+        |r, window, cx| {
+            r.select(100..120, cx);
+            r.edit_note(window, cx);
+        },
+        "The highlight was not saved. The other computer is offline.",
+    ),
+    (
+        "a new colour",
+        |r, _, cx| {
+            let highlight = r.model.pages.chapters[&0].highlights[0].clone();
+            r.open_highlight(&highlight, cx);
+            r.pick_color(HighlightColor::Green, cx);
+        },
+        "The other computer is offline.",
+    ),
+];
+
+fn store_and_close_before_the_reply(store: Store, fails: bool) -> (Option<String>, bool) {
+    let mut cx = TestAppContext::single();
+    let backend = annotated_middlemarch(two_highlights());
+    *backend.create_fails.lock().unwrap() = fails;
+    *backend.update_fails.lock().unwrap() = fails;
+    let details = backend.details.clone();
+    let (view, vcx) = open_highlighted(&mut cx, backend);
+    update_reader(&view, vcx, |r, window, cx| {
+        store(r, window, cx);
+        r.close_book(cx);
+    });
+    vcx.executor().advance_clock(Duration::from_secs(20));
+    settle(vcx);
+    assert!(view.read_with(vcx, |v, _| v.reader.is_none()));
+    let alert = find_node(vcx, Role::Alert, "").and_then(|n| n.label().map(str::to_owned));
+    let changed = details.lock().unwrap()[0].annotations != two_highlights();
+    (alert, changed)
+}
+
+#[test]
+fn a_highlight_whose_store_fails_after_the_book_closed_says_so_in_the_window() {
+    let shown =
+        STORES.map(|(what, store, _)| (what, store_and_close_before_the_reply(store, true)));
+    let expected = STORES.map(|(what, _, message)| (what, (Some(message.to_owned()), false)));
+    assert_eq!(shown, expected);
+}
+
+#[test]
+fn a_highlight_that_is_stored_after_the_book_closed_shows_no_message() {
+    for (what, store, _) in STORES {
+        let shown = store_and_close_before_the_reply(store, false);
+        assert_eq!(shown, (None, true), "{what}");
+    }
 }
