@@ -197,7 +197,7 @@ fn cell_text(cell: &[TextBlock]) -> String {
     text
 }
 
-/// A `th` in the first column is the header of its row, unless the table has no other column.
+/// Ignores the first column if there are others: a `th` there can be the header of its row.
 fn header_row(rows: &[Vec<Vec<TextBlock>>], headers: &[Vec<bool>]) -> Option<usize> {
     let first = usize::from(rows.iter().any(|row| row.len() > 1));
     rows.iter().zip(headers).position(|(cells, flags)| {
