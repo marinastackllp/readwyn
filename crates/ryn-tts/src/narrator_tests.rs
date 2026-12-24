@@ -125,6 +125,10 @@ fn start(
 
 fn start_with(opts: Opts) -> Run {
     let output = Arc::new(Manual::new(RATE));
+    start_on(output.clone(), output, opts)
+}
+
+fn start_on(output: Arc<Manual>, heard: Arc<dyn Output>, opts: Opts) -> Run {
     let calls = Arc::new(AtomicUsize::new(0));
     let texts = Arc::new(Mutex::new(Vec::new()));
     let synth = FakeSynth {
@@ -155,7 +159,7 @@ fn start_with(opts: Opts) -> Run {
         others: HashMap::new(),
         cache: opts.cache,
         audiobook: opts.audiobook,
-        output: output.clone(),
+        output: heard,
         speed: 1.0,
         narration: opts.narration,
     });
@@ -292,6 +296,14 @@ impl Book for SlowEnd {
     }
 }
 
+fn wait_threads_end(run: &Run) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while Arc::strong_count(&run.narrator.shared) > 1 {
+        assert!(Instant::now() < deadline, "the threads of the voice end");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn a_stopped_voice_that_comes_to_the_end_leaves_the_pause_of_the_next_voice() {
     let load = Arc::new(Mutex::new(()));
@@ -304,14 +316,61 @@ fn a_stopped_voice_that_comes_to_the_end_leaves_the_pause_of_the_next_voice() {
     run.narrator.stop();
     run.output.set_paused(true);
     drop(loads);
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while Arc::strong_count(&run.narrator.shared) > 1 {
-        assert!(Instant::now() < deadline, "the threads of the voice end");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_threads_end(&run);
     run.output.push(1000, vec![0.25; CLIP]);
     run.output.advance(CLIP);
     assert_eq!(run.output.queued(), [1000], "the output is still paused");
+}
+
+struct SlowRate {
+    output: Arc<Manual>,
+    asked: AtomicBool,
+    answer: Arc<Mutex<()>>,
+}
+
+impl Output for SlowRate {
+    fn rate(&self) -> u32 {
+        self.asked.store(true, Ordering::SeqCst);
+        drop(self.answer.lock());
+        self.output.rate()
+    }
+    fn push(&self, id: u64, samples: Vec<f32>) {
+        self.output.push(id, samples);
+    }
+    fn clear(&self) {
+        self.output.clear();
+    }
+    fn set_paused(&self, paused: bool) {
+        self.output.set_paused(paused);
+    }
+    fn playing(&self) -> Option<crate::output::Playing> {
+        self.output.playing()
+    }
+    fn queued(&self) -> Vec<u64> {
+        self.output.queued()
+    }
+}
+
+#[test]
+fn a_stop_while_the_next_clip_is_made_leaves_the_output_empty() {
+    let output = Arc::new(Manual::new(RATE));
+    let answer = Arc::new(Mutex::new(()));
+    let answers = answer.lock();
+    let slow = Arc::new(SlowRate {
+        output: output.clone(),
+        asked: AtomicBool::new(false),
+        answer: answer.clone(),
+    });
+    let run = start_on(output, slow.clone(), opts());
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !slow.asked.load(Ordering::SeqCst) {
+        assert!(Instant::now() < deadline, "a clip is made");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    run.narrator.stop();
+    drop(answers);
+    wait_threads_end(&run);
+    assert!(run.output.queued().is_empty(), "a clip after the stop");
 }
 
 #[test]

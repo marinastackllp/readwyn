@@ -652,7 +652,7 @@ impl Shared {
                     clip = audio::silence(self.output.rate(), PAUSE_SENTENCE);
                 }
                 let mut inner = self.inner.lock();
-                if inner.jumps != jumps {
+                if inner.stop || inner.jumps != jumps {
                     return;
                 }
                 let id = inner.next_id;
