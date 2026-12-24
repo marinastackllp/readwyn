@@ -757,6 +757,63 @@ fn a_run_of_a_group_with_a_failure_confirms_only_the_tests_that_it_named() {
     );
 }
 
+#[test]
+fn a_crashed_binary_is_a_fault_of_the_run_also_if_a_test_of_another_binary_failed() {
+    let failed = |end: &str| {
+        rest_log(
+            "running 2 tests\n\
+             test tests::passes_again ... ok\n\
+             test tests::still_fails ... FAILED\n\nfailures:\n    tests::still_fails",
+            "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.63s\n\n\
+             error: test failed, to rerun pass `-p ryn-land --lib`",
+            end,
+        )
+    };
+    let start = "     Running tests/crashed.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd)\n\n\
+                 running 1 test\n";
+    let rerun = "error: test failed, to rerun pass `-p ryn-crash --test crashed`\n";
+    let signal = "\nCaused by:\n  process didn't exit successfully: `/Users/admin/readwyn-check/target/repair-tests/debug/deps/crashed-0123abcd` (signal: 6, SIGABRT: process abort signal)\n";
+    let end = "error: 2 targets failed:\n    `-p ryn-land --lib`\n    `-p ryn-crash --test crashed`\n\
+               ryn-repair: status 101\n";
+    let result = |word: &str, passed: u8, failed: u8| {
+        format!(
+            "test result: {word}. {passed} passed; {failed} failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n"
+        )
+    };
+    let run = "group/run";
+    let still = "ryn_land tests::still_fails";
+    for (form, crash) in [
+        ("no result", rerun.to_owned()),
+        ("a signal", format!("{rerun}{signal}")),
+        (
+            "a crash after the tests passed",
+            format!("{}{rerun}{signal}", result("ok", 1, 0)),
+        ),
+        (
+            "a crash after a test failed",
+            format!(
+                "test a_test ... FAILED\n\n{}{rerun}{signal}",
+                result("FAILED", 0, 1)
+            ),
+        ),
+    ] {
+        let log = failed(&format!("{start}{crash}{end}"));
+        let (_dir, store, tally, id) = after_a_run_of_a_group(&[], &[run, still], &[], &log, 101);
+        assert!(tally.confirmed.is_empty(), "{form}: {:?}", tally.confirmed);
+        assert!(tally.again.contains(&id(run)), "{form}: {:?}", tally.again);
+        let output = store.need(&id(run)).expect("record").output.join("\n");
+        assert!(
+            output.starts_with("a crash of the test binary crashed:"),
+            "{form}: {output}"
+        );
+        assert!(!output.contains("still_fails"), "{form}: {output}");
+    }
+    let log = failed("error: 1 target failed:\n    `-p ryn-land --lib`\nryn-repair: status 101\n");
+    let (_dir, _store, tally, id) = after_a_run_of_a_group(&[], &[run, still], &[], &log, 101);
+    assert_eq!(tally.confirmed, [id(run)]);
+    assert_eq!(tally.again, [id(still)]);
+}
+
 const CHILD_START: &str = "\
      Running unittests src/lib.rs (/Users/admin/readwyn-check/target/repair-tests/debug/deps/ryn_convert-0123abcd)
 

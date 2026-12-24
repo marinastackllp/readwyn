@@ -547,10 +547,20 @@ fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[S
                 .with_output(ryn_test_rules::log::test_output(text, test)),
         );
     }
-    if status != 0 && failed.is_empty() {
+    let mut crashed = Vec::new();
+    if status != 0 {
+        for (binary, lines) in ryn_test_rules::log::crashed_binaries(text) {
+            crashed.push(format!("a crash of the test binary {binary}:"));
+            crashed.extend(last_lines(&lines.join("\n"), 40));
+        }
+        if crashed.is_empty() && failed.is_empty() {
+            crashed = last_lines(text, 40);
+        }
+    }
+    if !crashed.is_empty() {
         outcome.found.push(
             Observation::new("macos-tests", Kind::Fault, "macos", run_name, command)
-                .with_output(last_lines(text, 40)),
+                .with_output(crashed),
         );
     }
     let mut passed = ryn_test_rules::log::passed_tests(text);

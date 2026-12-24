@@ -10,6 +10,12 @@ pub struct Summary {
     pub filtered: u64,
 }
 
+impl Summary {
+    fn ran(&self) -> u64 {
+        self.passed + self.failed + self.ignored + self.measured
+    }
+}
+
 pub fn summary(line: &str) -> Option<Summary> {
     let rest = line.trim().strip_prefix("test result: ")?;
     let (ok, rest) = if let Some(rest) = rest.strip_prefix("ok.") {
@@ -155,7 +161,7 @@ pub fn passed_tests(log: &str) -> Vec<String> {
     found
 }
 
-pub fn ended_binaries(log: &str) -> Vec<String> {
+fn runs(log: &str) -> Vec<(String, Vec<&str>)> {
     let mut runs: Vec<(String, Vec<&str>)> = Vec::new();
     for raw in log.lines() {
         if let Some(binary) = binary_line(raw) {
@@ -164,6 +170,38 @@ pub fn ended_binaries(log: &str) -> Vec<String> {
             lines.push(raw);
         }
     }
+    runs
+}
+
+/// `log` holds both streams of cargo in the order of their writes: the line of cargo about a failed
+/// binary follows the lines of that binary.
+pub fn crashed_binaries(log: &str) -> Vec<(String, Vec<&str>)> {
+    runs(log)
+        .into_iter()
+        .filter(|(_, lines)| crashed(lines))
+        .collect()
+}
+
+fn crashed(lines: &[&str]) -> bool {
+    let named = |line: &&str| line.contains("test failed, to rerun pass");
+    let Some(end) = lines.iter().rposition(named) else {
+        return false;
+    };
+    let (run, cargo) = lines.split_at(end);
+    let counts: Vec<u64> = run.iter().filter_map(|line| running_count(line)).collect();
+    let tests_failed = run.iter().filter_map(|line| summary(line)).any(|sums| {
+        // A child test process runs one test of its binary and filters out the others.
+        sums.failed > 0 && sums.filtered == 0 && counts.contains(&sums.ran())
+    });
+    // Cargo gives the exit status of a binary only if it is not the one of a failed test.
+    !tests_failed
+        || cargo
+            .iter()
+            .any(|line| line.contains("process didn't exit successfully"))
+}
+
+pub fn ended_binaries(log: &str) -> Vec<String> {
+    let runs = runs(log);
     let mut found: Vec<String> = Vec::new();
     for (binary, _) in &runs {
         if !found.contains(binary)
@@ -202,7 +240,7 @@ pub fn run_ended(lines: &[&str]) -> bool {
     sums.ok
         && sums.failed == 0
         && sums.filtered == 0
-        && sums.passed + sums.ignored + sums.measured == *count
+        && sums.ran() == *count
         && !lines
             .iter()
             .any(|line| ABORT_LINES.iter().any(|abort| line.contains(abort)))
