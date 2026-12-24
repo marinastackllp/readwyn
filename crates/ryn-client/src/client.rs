@@ -1975,29 +1975,17 @@ impl SyncCalls for Client {
             });
         };
         self.remove_from_mtp(&wired, library, book, device)?;
-        let _write = ryn_device::facts::begin_write(device);
-        let key = self
-            .local
-            .detect_devices()?
-            .into_iter()
-            .find(|found| found.mount_point == device)
-            .and_then(|found| found.key);
-        let ((), mut copy) =
-            self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, copy| {
-                // The removal on the copy would not find a left-out file, and the server would drop
-                // the record of a file that stays.
-                let paths = wired.book_device_paths(library, book)?;
-                let left_out = key.as_ref().is_some_and(|key| {
-                    paths
-                        .iter()
-                        .any(|(of, path, _)| of == key && copy.notes_left_out(path))
-                });
-                if left_out {
-                    return Err(ApiError::invalid(text!("client-device-name-too-long")));
-                }
-                wired.remove_from_device(library, book, server)
+        self.on_device_copy(&wired, device, BookFiles::Placeholders, |server, _| {
+            let paths = wired.book_device_paths(library, book)?;
+            // Before the call to the server, which drops the record of the file.
+            self.local.device_sync().remove_recorded(device, |key| {
+                Ok(paths
+                    .into_iter()
+                    .find(|(of, _, _)| of == key)
+                    .map(|(_, path, _)| path))
             })?;
-        copy.write_back(&wired)?;
+            wired.remove_from_device(library, book, server)
+        })?;
         Ok(())
     }
 

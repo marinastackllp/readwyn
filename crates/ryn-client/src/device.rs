@@ -1546,19 +1546,6 @@ impl DeviceCopy {
         )
     }
 
-    /// A path that the copy cannot hold, with no file there, is no left-out file: the removal then
-    /// removes its record.
-    pub fn notes_left_out(&self, key: &str) -> bool {
-        let (copy, path) = match key.strip_prefix("card:") {
-            Some(path) => match self.card.as_deref() {
-                Some(card) => (card, path),
-                None => return false,
-            },
-            None => (self, key),
-        };
-        copy.left.forms.names(path)
-    }
-
     pub fn leaves_out_key(&self, key: &str) -> bool {
         let (copy, path) = match key.strip_prefix("card:") {
             Some(path) => match self.card.as_deref() {
