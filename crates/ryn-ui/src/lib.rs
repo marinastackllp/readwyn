@@ -236,7 +236,7 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
     app.on_open_urls(|urls| OPEN_URLS.lock().extend(urls));
     app.run(move |cx: &mut App| {
         install(cx);
-        let stored = ryn_view::settings::actions::stored_appearance(backend.as_ref());
+        let stored = shared::appearance_store(cx).read(backend.as_ref());
         theme::apply(stored, cx);
         shared::set_backend(backend.clone(), cx);
         app_icon::show(stored.accent, cx);

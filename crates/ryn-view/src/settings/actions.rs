@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use parking_lot::Mutex;
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
@@ -207,32 +208,36 @@ struct UnreadAppearance {
     shown: Appearance,
 }
 
-static UNREAD_APPEARANCE: Mutex<Option<UnreadAppearance>> = Mutex::new(None);
+/// Each app has its own: tests start more than one app in a process.
+#[derive(Clone, Default)]
+pub struct AppearanceStore(Arc<Mutex<Option<UnreadAppearance>>>);
 
-pub fn stored_appearance(backend: &dyn Backend) -> Appearance {
-    let read = backend.appearance();
-    *UNREAD_APPEARANCE.lock() = read.as_ref().err().map(|error| UnreadAppearance {
-        error: error.clone(),
-        shown: Appearance::default(),
-    });
-    read.unwrap_or_default()
-}
+impl AppearanceStore {
+    pub fn read(&self, backend: &dyn Backend) -> Appearance {
+        let read = backend.appearance();
+        *self.0.lock() = read.as_ref().err().map(|error| UnreadAppearance {
+            error: error.clone(),
+            shown: Appearance::default(),
+        });
+        read.unwrap_or_default()
+    }
 
-pub fn unread_appearance() -> Option<ApiError> {
-    UNREAD_APPEARANCE.lock().as_ref().map(|u| u.error.clone())
-}
+    pub fn read_error(&self) -> Option<ApiError> {
+        self.0.lock().as_ref().map(|u| u.error.clone())
+    }
 
-/// If the stored appearance did not read at the start, only the values that the user changed since
-/// go over it.
-pub fn set_appearance(backend: &dyn Backend, appearance: Appearance) -> ApiResult<()> {
-    let mut unread = UNREAD_APPEARANCE.lock();
-    let Some(unread) = unread.as_mut() else {
-        return backend.set_appearance(appearance);
-    };
-    let stored = backend.appearance()?;
-    backend.set_appearance(stored.with_changes(unread.shown, appearance))?;
-    unread.shown = appearance;
-    Ok(())
+    /// If the stored appearance did not read at the start, only the values that the user changed
+    /// since go over it.
+    pub fn set(&self, backend: &dyn Backend, appearance: Appearance) -> ApiResult<()> {
+        let mut unread = self.0.lock();
+        let Some(unread) = unread.as_mut() else {
+            return backend.set_appearance(appearance);
+        };
+        let stored = backend.appearance()?;
+        backend.set_appearance(stored.with_changes(unread.shown, appearance))?;
+        unread.shown = appearance;
+        Ok(())
+    }
 }
 
 /// Downloads nothing, so the main thread can call it.

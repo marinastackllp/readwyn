@@ -49,11 +49,12 @@ fn of_the_user() -> Appearance {
 #[test]
 fn a_change_after_a_failed_read_keeps_the_stored_appearance() {
     let backend = Held::new(1);
-    let mut shown = stored_appearance(&backend);
+    let store = AppearanceStore::default();
+    let mut shown = store.read(&backend);
     assert_eq!(shown, Appearance::default());
 
     shown.larger_covers = true;
-    crate::library::actions::set_appearance(&backend, shown).unwrap();
+    store.set(&backend, shown).unwrap();
     let mut expected = Appearance {
         larger_covers: true,
         ..of_the_user()
@@ -62,7 +63,7 @@ fn a_change_after_a_failed_read_keeps_the_stored_appearance() {
 
     shown.larger_covers = false;
     shown.accessibility.shapes = Some(true);
-    set_appearance(&backend, shown).unwrap();
+    store.set(&backend, shown).unwrap();
     expected.larger_covers = false;
     expected.accessibility.shapes = Some(true);
     assert_eq!(*backend.stored.lock(), expected);
@@ -71,15 +72,16 @@ fn a_change_after_a_failed_read_keeps_the_stored_appearance() {
 #[test]
 fn a_change_over_an_appearance_that_still_does_not_read_fails() {
     let backend = Held::new(2);
-    let mut shown = stored_appearance(&backend);
+    let store = AppearanceStore::default();
+    let mut shown = store.read(&backend);
 
     shown.accent = Accent::Ember;
-    let error = set_appearance(&backend, shown).unwrap_err();
+    let error = store.set(&backend, shown).unwrap_err();
     assert_eq!(error.message, "Another program holds the file.");
     assert_eq!(*backend.stored.lock(), of_the_user());
 
     shown.group_series = true;
-    set_appearance(&backend, shown).unwrap();
+    store.set(&backend, shown).unwrap();
     assert_eq!(
         *backend.stored.lock(),
         Appearance {

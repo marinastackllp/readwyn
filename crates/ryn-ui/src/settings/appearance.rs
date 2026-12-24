@@ -187,10 +187,11 @@ impl SettingsWindow {
         }
         shared::publish(Change::Appearance(appearance), cx);
         let turn = shared::store_orders(cx).appearance.next();
+        let store = shared::appearance_store(cx);
         self.call(
             None,
             cx,
-            move |backend| turn.store(|| settings_actions::set_appearance(backend, appearance)),
+            move |backend| turn.store(|| store.set(backend, appearance)),
             |_, (), _| {},
         );
     }
