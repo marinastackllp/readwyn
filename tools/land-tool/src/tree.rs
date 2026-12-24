@@ -21,14 +21,7 @@ impl Tree {
         std::fs::create_dir_all(&land).map_err(|e| format!("{}: {e}", land.display()))?;
         let lock_path = land.join("landing.lock");
         let lock = File::create(&lock_path).map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        if lock.try_lock().is_err() {
-            println!(
-                "waiting for the tree of the landings ({})",
-                lock_path.display()
-            );
-            lock.lock()
-                .map_err(|e| format!("{}: {e}", lock_path.display()))?;
-        }
+        crate::signals::lock(&lock, &lock_path, "the tree of the landings")?;
         let path = land.join("landing");
         let tree = Git::at(&path);
         let ours = path.is_dir()

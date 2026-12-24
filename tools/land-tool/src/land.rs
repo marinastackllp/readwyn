@@ -345,7 +345,10 @@ fn lock_checkout(logs: &Logs) -> Result<File, String> {
 }
 
 fn stopped(shown: &str) -> String {
-    format!("stopped by a signal: {shown} is as it was, and the branch too")
+    format!(
+        "{}: {shown} is as it was, and the branch too",
+        signals::STOPPED
+    )
 }
 
 fn merge(tree: &Tree, head: &str, base: &str, branch: &str, shown: &str) -> Result<String, String> {
