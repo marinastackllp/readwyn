@@ -183,3 +183,34 @@ fn an_error_of_the_copy_is_not_tried_again() {
     assert!(matches!(result, Err(TestError::Copy)), "{result:?}");
     assert_eq!(copies, 1);
 }
+
+#[test]
+fn a_path_of_windows_gives_a_uri_without_an_authority() {
+    let uri = |path: &str| immutable_uri(Path::new(path));
+    let drive = "file:/E:/system/vocabulary/vocab.db?mode=ro&immutable=1";
+    assert_eq!(uri(r"E:\system\vocabulary\vocab.db"), drive);
+    assert_eq!(uri(r"\\?\E:\system\vocabulary\vocab.db"), drive);
+    let share = "file:////server/Kindle/vocab.db?mode=ro&immutable=1";
+    assert_eq!(uri(r"\\server\Kindle\vocab.db"), share);
+    assert_eq!(uri(r"\\?\UNC\server\Kindle\vocab.db"), share);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_database_whose_path_starts_with_two_slashes_opens() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = folder.path().join("vocab.db");
+    Connection::open(&database)
+        .unwrap()
+        .execute_batch("CREATE TABLE words (word TEXT); INSERT INTO words VALUES ('spice');")
+        .unwrap();
+    let path = PathBuf::from(format!("/{}", database.display()));
+    let conn = open_for_reading(&path, OpenFlags::empty(), |_, _| {
+        Err::<(), _>(TestError::DeviceInvalid)
+    })
+    .unwrap();
+    let word: String = conn
+        .query_row("SELECT word FROM words", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(word, "spice");
+}
