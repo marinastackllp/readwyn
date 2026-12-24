@@ -73,6 +73,41 @@ fn in_the_app_sandbox_the_import_asks_for_the_calibre_library() {
 }
 
 #[test]
+fn in_the_app_sandbox_the_import_shows_the_error_of_a_wrong_folder() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(
+        &mut cx,
+        Fake {
+            sandboxed: true,
+            ..three_books()
+        },
+    );
+    vcx.dispatch_action(ryn_ui::menus::ImportCalibre);
+    settle(vcx);
+    let chosen = std::path::PathBuf::from("/Users/sid/Books");
+    update(&view, vcx, |v, _, cx| {
+        let form = v.import_form_mut().expect("the sheet is open");
+        form.begin_scan(Some(chosen.clone()));
+        form.apply_scan(
+            Err(ApiError::invalid("Not a calibre library")),
+            Some(&chosen),
+        );
+        cx.notify();
+    });
+    assert!(
+        find_node(vcx, Role::Status, "Not a calibre library").is_some(),
+        "{:?}",
+        names_of_role(vcx, Role::Status)
+    );
+    let another = ryn_text::text!("import-choose-name");
+    assert!(
+        find_node(vcx, Role::Button, another).is_some(),
+        "{:?}",
+        names_of_role(vcx, Role::Button)
+    );
+}
+
+#[test]
 fn outside_the_app_sandbox_the_import_shows_the_folder_and_choose_another() {
     let buttons = buttons_of_the_import(false);
     let sandbox = ryn_text::text!("import-sandbox-button");

@@ -18,6 +18,7 @@ pub struct ImportForm {
     pub scan: Option<CalibreScan>,
     /// The folder of the scan that runs. The inner `None` is the default location.
     pub scanning: Option<Option<PathBuf>>,
+    pub failed_source: Option<PathBuf>,
     pub error: Option<String>,
     pub into: Option<LibraryId>,
     /// The count of books is `None` if the library cannot be read now: it can have books.
@@ -45,6 +46,7 @@ impl Default for ImportForm {
         ImportForm {
             scan: None,
             scanning: None,
+            failed_source: None,
             error: None,
             into: None,
             libraries: Vec::new(),
@@ -127,6 +129,7 @@ impl ImportForm {
 
     pub fn begin_scan(&mut self, source: Option<PathBuf>) {
         self.scanning = Some(source);
+        self.failed_source = None;
         self.scan = None;
         self.matches = None;
         self.toggled.clear();
@@ -153,6 +156,7 @@ impl ImportForm {
             }
             Err(error) => {
                 self.scan = None;
+                self.failed_source = asked.map(Path::to_owned);
                 self.error = Some(error.message);
                 ScanApplied::Failed
             }
@@ -318,6 +322,7 @@ impl ImportForm {
             .as_ref()
             .map(|s| s.source.clone())
             .or_else(|| self.scanning.clone().flatten())
+            .or_else(|| self.failed_source.clone())
     }
 
     pub fn source_path(&self) -> PathBuf {

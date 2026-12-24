@@ -876,6 +876,23 @@ fn import_into_offers_a_choice_only_with_a_library_to_choose() {
 }
 
 #[test]
+fn a_failed_scan_keeps_the_folder_that_the_user_chose() {
+    for sandboxed in [true, false] {
+        let mut form = ImportForm::new(sandboxed);
+        form.default_source = PathBuf::from("/default");
+        let chosen = PathBuf::from("/Users/sid/Books");
+        form.begin_scan(Some(chosen.clone()));
+        let failed = Err(ApiError::invalid("Not a calibre library"));
+        assert_eq!(form.apply_scan(failed, Some(&chosen)), ScanApplied::Failed);
+        assert_eq!(form.source_path(), chosen);
+        assert!(!form.waits_for_folder());
+
+        form.begin_scan(None);
+        assert_eq!(form.source_path(), PathBuf::from("/default"));
+    }
+}
+
+#[test]
 fn the_state_says_while_an_add_of_book_files_runs() {
     let mut state = ViewState::default();
     assert!(!state.adding_books());
