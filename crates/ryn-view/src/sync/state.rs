@@ -210,6 +210,20 @@ impl SyncState {
             .map(|(_, counts)| *counts)
     }
 
+    /// Until the next load, the counts are from before the apply, and its card would show them as
+    /// new changes.
+    fn count_applied(&mut self, device: &Path, direction: SyncDirection, unticked: usize) {
+        let Some((_, counts)) = self.counts.as_mut().filter(|(mount, _)| mount == device) else {
+            return;
+        };
+        let count = match direction {
+            SyncDirection::FromDevice => &mut counts.from_device,
+            SyncDirection::ToDevice => &mut counts.to_device,
+        };
+        count.changes = u32::try_from(unticked).unwrap_or(u32::MAX);
+        count.books = count.books.min(count.changes);
+    }
+
     /// `last` stays: it names its library, and shows again when its library does.
     pub(crate) fn clear_library(&mut self) {
         self.counts = None;
@@ -1025,6 +1039,8 @@ impl ViewState {
         if let Some(device) = summary.device
             && summary.device_seq == self.sync.device_seq
         {
+            self.sync
+                .count_applied(&device, summary.direction, summary.unticked);
             self.sync.last = Some(AppliedSync {
                 library: library.clone(),
                 device,
@@ -1577,6 +1593,9 @@ mod kept_direction_tests;
 #[cfg(test)]
 #[path = "state_late_preview_tests.rs"]
 mod late_preview_tests;
+#[cfg(test)]
+#[path = "state_new_changes_after_apply_tests.rs"]
+mod new_changes_after_apply_tests;
 #[cfg(test)]
 #[path = "state_options_before_load_tests.rs"]
 mod options_before_load_tests;

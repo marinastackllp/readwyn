@@ -215,8 +215,10 @@ pub fn direction_cards(
     now: Timestamp,
 ) -> [DirectionCard; 2] {
     [SyncDirection::FromDevice, SyncDirection::ToDevice].map(|direction| {
-        let applied = last.filter(|l| l.direction == direction);
         let count = counts.map(|c| c.of(direction));
+        let applied = last.filter(|l| {
+            l.direction == direction && count.is_none_or(|c| c.changes as usize <= l.unticked)
+        });
         let empty = count.is_some_and(|c| c.changes == 0);
         let carries_nothing = applied.is_none()
             && ryn_api::devices::direction_carries(direction, facts.lacks).is_empty();
