@@ -223,7 +223,7 @@ impl LibraryWindow {
         let Some(sheet) = &mut self.import else {
             return;
         };
-        if sheet.form.into == into {
+        if sheet.form.into == into && sheet.form.compare_error.is_none() {
             return;
         }
         if let Some(request) = sheet.form.choose_library(into) {
@@ -621,24 +621,14 @@ impl LibraryWindow {
                         cx.listener(|this, _: &ClickEvent, _, cx| this.choose_import_folder(cx)),
                     ),
             );
-        let was = div()
-            .mt(px(6.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .text_size(px(12.))
-            .line_height(px(16.));
+        let was = status_line();
         let was = if sheet.form.scanning.is_some() {
             Some(
                 was.text_color(c(colors.ink_2))
                     .child(ryn_text::text!("import-reading")),
             )
         } else if let Some(error) = &sheet.form.error {
-            Some(
-                was.text_color(c(colors.negative))
-                    .child(icon(Icon::Alert, 12., c(colors.negative)))
-                    .child(error.clone()),
-            )
+            Some(error_line(t, error))
         } else {
             sheet.form.scan.as_ref().map(|scan| {
                 let ok = scan.books > 0;
@@ -851,6 +841,18 @@ impl LibraryWindow {
         let colors = &t.colors;
         let library = sheet.form.into_name().unwrap_or_default().to_owned();
         let books = field(t, ryn_text::text!("import-field-books"), false);
+        if let Some(error) = &sheet.form.compare_error {
+            return books.child(
+                div()
+                    .id("import-compare-error")
+                    .a11y(
+                        gpui::A11y::new(gpui::Role::Status)
+                            .label(error.clone())
+                            .live(gpui::Live::Polite),
+                    )
+                    .child(error_line(t, error).a11y_hidden()),
+            );
+        }
         if sheet.form.comparing() {
             return books.child(ui::sm(t).child(ryn_text::text!(
                 "import-books-comparing",
@@ -982,6 +984,24 @@ fn field(t: &Theme, label: &str, named: bool) -> Div {
         .flex_col()
         .min_w_0()
         .child(if named { label.a11y_hidden() } else { label })
+}
+
+fn status_line() -> Div {
+    div()
+        .mt(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+}
+
+fn error_line(t: &Theme, error: &str) -> Div {
+    let ink = c(t.colors.negative);
+    status_line()
+        .text_color(ink)
+        .child(icon(Icon::Alert, 12., ink))
+        .child(div().flex_1().min_w_0().child(error.to_owned()))
 }
 
 fn option(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {

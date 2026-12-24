@@ -24,8 +24,9 @@ pub struct ImportForm {
     /// The count of books is `None` if the library cannot be read now: it can have books.
     pub libraries: Vec<(LibraryInfo, Option<u32>)>,
     /// One entry for each book of `CalibreScan::list`, in its order: true if the library has it.
-    /// `None` while the comparison runs, and if the sheet compares nothing.
+    /// `None` while the comparison runs, after it failed, and if the sheet compares nothing.
     pub matches: Option<Vec<bool>>,
+    pub compare_error: Option<String>,
     /// The books whose tick the user changed. At first, a book that the library does not have is
     /// ticked, and a book that it has is not.
     pub toggled: HashSet<BookId>,
@@ -51,6 +52,7 @@ impl Default for ImportForm {
             into: None,
             libraries: Vec::new(),
             matches: None,
+            compare_error: None,
             toggled: HashSet::new(),
             compares_asked: Asks::default(),
             libraries_known: false,
@@ -134,6 +136,7 @@ impl ImportForm {
         self.matches = None;
         self.toggled.clear();
         self.compares_asked.end_all();
+        self.compare_error = None;
         self.error = None;
     }
 
@@ -199,6 +202,7 @@ impl ImportForm {
     pub fn compare_request(&mut self) -> Option<CompareRequest> {
         let asked = self.compares_asked.ask();
         self.matches = None;
+        self.compare_error = None;
         if !self.lists_books() {
             return None;
         }
@@ -217,13 +221,13 @@ impl ImportForm {
         match reply {
             Ok(matches) if matches.len() == count => self.matches = Some(matches),
             Ok(_) => self.matches = Some(vec![false; count]),
-            Err(error) => self.error = Some(error.message),
+            Err(error) => self.compare_error = Some(error.message),
         }
         true
     }
 
     pub fn comparing(&self) -> bool {
-        self.lists_books() && self.matches.is_none()
+        self.lists_books() && self.matches.is_none() && self.compare_error.is_none()
     }
 
     pub fn into_name(&self) -> Option<&str> {

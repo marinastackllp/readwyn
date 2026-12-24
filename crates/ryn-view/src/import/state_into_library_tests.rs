@@ -150,9 +150,37 @@ fn a_failed_comparison_shows_its_error() {
     let mut form = form();
     let request = form.choose_library(Some(home())).unwrap();
     assert!(form.apply_compare(request.asked, Err(ApiError::other("The disk is full."))));
-    assert_eq!(form.error.as_deref(), Some("The disk is full."));
-    assert!(form.comparing());
+    assert_eq!(form.compare_error.as_deref(), Some("The disk is full."));
+    assert!(!form.comparing(), "nothing runs");
     assert_eq!(form.start_request(""), None);
+}
+
+#[test]
+fn a_new_choice_clears_the_error_of_a_failed_comparison() {
+    for next in [None, Some(LibraryId("kids".into())), Some(home())] {
+        let mut form = form();
+        let request = form.choose_library(Some(home())).unwrap();
+        form.apply_compare(request.asked, Err(ApiError::other("The disk is full.")));
+        let again = form.choose_library(next.clone());
+        assert_eq!(again.is_some(), next.is_some(), "{next:?}");
+        assert_eq!(form.compare_error.as_deref(), None, "{next:?}");
+        assert_eq!(form.error, None, "{next:?}");
+        if let Some(again) = again {
+            assert!(form.comparing());
+            form.apply_compare(again.asked, Ok(vec![false, false, false]));
+        }
+        assert!(form.start_request("New").is_some(), "{next:?}");
+    }
+}
+
+#[test]
+fn the_error_of_a_failed_scan_stays_after_the_count_of_the_libraries() {
+    let mut form = form();
+    form.begin_scan(None);
+    form.apply_scan(Err(ApiError::invalid("Not a calibre library")), None);
+    form.apply_libraries(vec![(info("home", "Home"), Some(412))]);
+    assert_eq!(form.compare_request(), None);
+    assert_eq!(form.error.as_deref(), Some("Not a calibre library"));
 }
 
 #[test]
@@ -183,5 +211,9 @@ fn a_scan_of_another_folder_shows_that_folder_and_no_books_of_the_earlier_one() 
     assert!(!form.lists_books());
 
     form.apply_compare(request.asked, Err(ApiError::other("The disk is full.")));
-    assert_eq!(form.error, None, "the error is about the earlier folder");
+    assert_eq!(
+        (form.error.as_deref(), form.compare_error.as_deref()),
+        (None, None),
+        "the error is about the earlier folder"
+    );
 }

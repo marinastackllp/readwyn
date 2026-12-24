@@ -317,6 +317,7 @@ pub struct Fake {
     pub cover_3d_fails: bool,
     pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
     pub calibre: Option<(CalibreScan, Vec<bool>)>,
+    pub calibre_matches_errors: Shared<ApiError>,
     pub imports_started: Shared<ImportInto>,
     pub library_stats_fail: bool,
     pub sandboxed: bool,
@@ -477,6 +478,7 @@ impl Fake {
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
             calibre: None,
+            calibre_matches_errors: Arc::default(),
             imports_started: Arc::default(),
             library_stats_fail: false,
             sandboxed: false,
@@ -801,6 +803,9 @@ impl ryn_api::PartialBackend for Fake {
         }
     }
     fn calibre_matches(&self, _: &LibraryId, books: &[CalibreBook]) -> ApiResult<Vec<bool>> {
+        if let Some(error) = self.calibre_matches_errors.lock().unwrap().pop() {
+            return Err(error);
+        }
         Ok(match &self.calibre {
             Some((_, matches)) => matches.clone(),
             None => vec![false; books.len()],
