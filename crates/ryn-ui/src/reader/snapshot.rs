@@ -408,17 +408,11 @@ impl<C: Canvas> Painter<'_, C> {
             return;
         };
         let column = look.page_width - 2.0 * look.margin_x;
-        let mut shown = text.to_owned();
-        let mut bounds = self.canvas.bounds(&shown, &font);
-        while bounds.width > column && !shown.is_empty() {
-            shown.pop();
-            let trimmed = format!("{}…", shown.trim_end());
-            bounds = self.canvas.bounds(&trimmed, &font);
-            if bounds.width <= column {
-                shown = trimmed;
-                break;
-            }
-        }
+        let shown = crate::fit::fit_lines(text, column, 1, &mut |line| {
+            self.canvas.bounds(line, &font).width
+        })
+        .concat();
+        let bounds = self.canvas.bounds(&shown, &font);
         let (ascent, descent) = (bounds.ascent, bounds.descent);
         let x = look.margin_x + (column - bounds.width) / 2.0;
         let baseline = top + (height - (ascent + descent)) / 2.0 + ascent;
