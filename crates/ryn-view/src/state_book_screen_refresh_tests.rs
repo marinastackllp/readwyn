@@ -28,6 +28,7 @@ fn row(id: u64, status: Option<ReadingStatus>) -> BookRow {
 
 fn reply(rows: Vec<BookRow>) -> RefreshReply {
     RefreshReply {
+        tab_books: None,
         rows,
         facets: Facets::default(),
         query_facets: Facets::default(),

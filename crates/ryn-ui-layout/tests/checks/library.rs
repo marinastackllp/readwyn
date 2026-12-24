@@ -229,11 +229,11 @@ fn short_titles_leave_more_room_to_the_other_columns() {
 
 #[test]
 fn a_status_tab_has_no_count_before_the_first_list() {
-    let mut state = ryn_view::library::LibraryState::default();
+    let mut state = ryn_view::state::ViewState::default();
     assert_eq!(state.status_tab_shown_count(None), None);
-    state.loaded = true;
-    state.facets.total = 21;
-    state.query_facets = Some(state.facets.clone());
+    state.library.loaded = true;
+    state.library.facets.total = 21;
+    state.library.query_facets = Some(state.library.facets.clone());
     assert_eq!(state.status_tab_shown_count(None), Some(21));
 }
 

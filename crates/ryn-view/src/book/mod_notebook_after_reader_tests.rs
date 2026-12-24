@@ -116,6 +116,7 @@ fn shown_note(state: &ViewState) -> String {
 fn list_without_the_book(state: &mut ViewState) {
     let asked = state.refresh_request().expect("a library is open");
     let reply = RefreshReply {
+        tab_books: None,
         rows: vec![],
         facets: Facets::default(),
         query_facets: Facets::default(),

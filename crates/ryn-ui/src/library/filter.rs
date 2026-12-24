@@ -168,7 +168,9 @@ impl LibraryWindow {
         if let Some(query) = &self.state.library.query.filter.text {
             let books = self.state.visible_books() as u32;
             let line = ryn_view::library::search_line(books, query);
+            let in_all = self.state.status_tab_shown_count(None);
             let none = books == 0
+                && in_all.is_some()
                 && self.state.library.loaded
                 && self.state.library.rows_answer_search()
                 && self.desk.search_settled();
@@ -177,7 +179,7 @@ impl LibraryWindow {
                 let spoken = ryn_view::library::search_none_spoken(
                     &line,
                     self.state.library.chosen_status_tab(),
-                    self.state.library.status_tab_count(None),
+                    in_all.unwrap_or(0),
                 );
                 words.child(
                     div()
@@ -201,7 +203,7 @@ impl LibraryWindow {
         let shown: Vec<_> = state::status_tabs()
             .into_iter()
             .enumerate()
-            .filter(|(_, (_, status))| self.state.library.status_tab_shows(*status))
+            .filter(|(_, (_, status))| self.state.status_tab_shows(*status))
             .collect();
         let statuses: Vec<_> = shown.iter().map(|(_, (_, status))| *status).collect();
         let mut tabs = ui::seg(t)
@@ -225,10 +227,10 @@ impl LibraryWindow {
                     cx.stop_propagation();
                 }),
             );
-        let filtered = !self.state.library.filter_chips().is_empty();
+        let filtered = self.state.filter_count() > 0;
         for (index, (label, status)) in shown {
             let on = self.state.library.status_tab_on(status);
-            let count = self.state.library.status_tab_shown_count(status);
+            let count = self.state.status_tab_shown_count(status);
             let spoken = ryn_view::library::status_tab_spoken(label, count, filtered);
             tabs = tabs.child(ui::roving(
                 ui::tab(t, ("status-tab", index), label, count, on)

@@ -1,6 +1,6 @@
 use ryn_api::{
-    BookKind, Format, ImportStep, Job, JobId, JobKind, JobState, LinkState, SeriesRef, Target,
-    Timestamp,
+    BookKind, DeviceContents, Format, ImportStep, Job, JobId, JobKind, JobState, LinkState,
+    PartialBackend, SeriesRef, Target, Timestamp,
 };
 
 use super::*;
@@ -236,6 +236,7 @@ fn library_before_a_search() -> ViewState {
 
 fn answer(rows: Vec<BookRow>) -> RefreshReply {
     RefreshReply {
+        tab_books: None,
         rows,
         facets: Facets::default(),
         query_facets: Facets::default(),
@@ -547,18 +548,109 @@ fn the_chip_row_shows_the_filters_then_the_device() {
 }
 
 #[test]
-fn the_row_filters_load_the_list_again_only_with_group_series() {
+fn a_row_filter_that_goes_off_loads_the_list_again_only_with_group_series() {
     let mut state = ViewState::default();
-    assert!(!state.toggle_only_on_device());
+    assert!(state.toggle_only_on_device());
     assert!(state.sync.only_on_device);
+    assert!(!state.toggle_only_on_device());
+    assert!(!state.sync.only_on_device);
     assert!(!state.set_only_offline(true));
     assert!(state.library.extras.only_offline);
 
     state.appearance.group_series = true;
     assert!(state.toggle_only_on_device());
+    assert!(state.toggle_only_on_device());
     assert!(!state.sync.only_on_device);
     assert!(state.set_only_offline(false));
     assert!(!state.library.extras.only_offline);
+}
+
+struct ThreeBooks(Vec<BookRow>);
+
+impl ThreeBooks {
+    fn new() -> ThreeBooks {
+        let read = Some(ReadingStatus::Read);
+        let reading = Some(ReadingStatus::CurrentlyReading);
+        ThreeBooks(
+            [(1, "Emma", read), (2, "Dune", read), (3, "Walden", reading)]
+                .into_iter()
+                .map(|(id, title, status)| BookRow {
+                    status,
+                    ..row(id, title, "", None)
+                })
+                .collect(),
+        )
+    }
+}
+
+impl PartialBackend for ThreeBooks {
+    fn list_books(&self, _: &LibraryId, query: &BookQuery) -> ApiResult<Vec<BookRow>> {
+        let shows = |row: &&BookRow| match query.filter.status {
+            Some(StatusFilter::Is(status)) => row.status == Some(status),
+            _ => true,
+        };
+        Ok(self.0.iter().filter(shows).cloned().collect())
+    }
+
+    fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
+        Ok(Facets {
+            total: 3,
+            statuses: vec![
+                (ReadingStatus::Read, 2),
+                (ReadingStatus::CurrentlyReading, 1),
+            ],
+            ..Facets::default()
+        })
+    }
+
+    fn facets_for(&self, library: &LibraryId, _: &ryn_api::Filter) -> ApiResult<Facets> {
+        self.facets(library)
+    }
+}
+
+fn load(state: &mut ViewState) {
+    let request = state.refresh_request().expect("a library is open");
+    let reply =
+        crate::library::actions::refresh_then(&ThreeBooks::new(), &request).expect("a list");
+    state.apply_refresh(reply, request.generation);
+}
+
+#[test]
+fn the_status_tabs_count_only_the_books_on_the_device() {
+    let read = Some(StatusFilter::Is(ReadingStatus::Read));
+    let reading = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
+    let counts = |state: &ViewState| {
+        [None, read, reading].map(|status| state.status_tab_shown_count(status))
+    };
+    let mut state = ViewState::default();
+    state.library.current = Some(library());
+    state.sync.device_contents = Some(DeviceContents {
+        in_library: vec![BookId(3)],
+        ..DeviceContents::default()
+    });
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(3), Some(2), Some(1)]);
+
+    let loads_again = state.toggle_only_on_device();
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(1), Some(0), Some(1)]);
+    assert!(state.status_tab_shows(None));
+    assert!(state.status_tab_shows(reading));
+    assert!(!state.status_tab_shows(read));
+    assert!(loads_again);
+
+    state.library.set_status_tab(read);
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(1), Some(0), Some(1)]);
+    assert!(state.status_tab_shows(read), "the chosen tab stays");
+
+    state.pend_removal(library(), vec![BookId(3)]);
+    assert_eq!(counts(&state), [Some(0), Some(0), Some(0)]);
+    load(&mut state);
+    assert_eq!(counts(&state), [Some(0), Some(0), Some(0)]);
+
+    state.toggle_only_on_device();
+    assert_eq!(counts(&state)[1], Some(2));
 }
 
 fn library_info(id: &str) -> LibraryInfo {
@@ -625,6 +717,7 @@ fn the_page_of_a_book_keeps_its_book_when_a_change_takes_it_out_of_the_list() {
     let request = state.refresh_request().expect("a library is open");
     let follow = state.apply_refresh(
         RefreshReply {
+            tab_books: None,
             rows: vec![row(2, "Persuasion", "Jane Austen", None)],
             facets: Facets::default(),
             query_facets: Facets::default(),

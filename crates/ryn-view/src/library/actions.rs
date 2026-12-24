@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use ryn_api::{
     ApiResult, Backend, BookId, BookRow, Connection, ConversionReport, DeviceOptions, Facets,
-    Filter, LibraryId, LibraryInfo, NotebookCounts, ServiceInfo,
+    Filter, LibraryId, LibraryInfo, NotebookCounts, ReadingStatus, ServiceInfo,
 };
 
 use crate::library::state::{LibraryBooksRequest, RefreshRequest};
@@ -30,6 +32,28 @@ pub struct RefreshReply {
     pub query_facets: Facets,
     pub notebook_counts: Option<NotebookCounts>,
     pub offline: Vec<BookId>,
+    pub tab_books: Option<TabBooks>,
+}
+
+/// The status of each book that the filters let through without the status tab.
+pub type TabBooks = HashMap<BookId, Option<ReadingStatus>>;
+
+fn tab_books(
+    backend: &dyn Backend,
+    request: &RefreshRequest,
+    rows: &[BookRow],
+) -> ApiResult<TabBooks> {
+    let statuses = |rows: &[BookRow]| {
+        ryn_api::book_rows(rows)
+            .map(|row| (row.id, row.status))
+            .collect()
+    };
+    if request.query.filter.status.is_none() {
+        return Ok(statuses(rows));
+    }
+    let mut query = request.query.clone();
+    query.filter.status = None;
+    Ok(statuses(&backend.list_books(&request.library, &query)?))
 }
 
 pub fn refresh_then(backend: &dyn Backend, request: &RefreshRequest) -> ApiResult<RefreshReply> {
@@ -42,7 +66,12 @@ pub fn refresh_then(backend: &dyn Backend, request: &RefreshRequest) -> ApiResul
     } else {
         backend.facets_for(library, &query.filter)?
     };
+    let tab_books = request
+        .counts_tab_books
+        .then(|| tab_books(backend, request, &rows))
+        .transpose()?;
     Ok(RefreshReply {
+        tab_books,
         rows,
         facets,
         query_facets,

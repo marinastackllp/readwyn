@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use ryn_api::{BookId, BookRow, Facets, LibraryId, ReadingStats, SeriesPage, SeriesPlace};
 
+use crate::library::actions::TabBooks;
 use crate::state::ViewState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,6 +198,12 @@ impl ViewState {
         without_books(rows, &gone)
     }
 
+    pub(crate) fn tab_books_without_removed(&self, mut books: TabBooks) -> TabBooks {
+        let gone = self.library.removing.hidden(self.library.current.as_ref());
+        books.retain(|book, _| !gone.contains(book));
+        books
+    }
+
     pub(crate) fn uncount_removed(&self, rows: &[BookRow], query_facets: &mut Facets) {
         let gone = self.library.removing.hidden(self.library.current.as_ref());
         uncount_rows(query_facets, rows, &gone);
@@ -212,6 +219,9 @@ impl ViewState {
     fn hide_removed(&mut self, gone: &HashSet<BookId>) {
         if let Some(query_facets) = self.library.query_facets.as_mut() {
             uncount_rows(query_facets, &self.library.rows, gone);
+        }
+        if let Some(books) = self.library.tab_books.as_mut() {
+            books.retain(|book, _| !gone.contains(book));
         }
         let rows = std::mem::take(&mut self.library.rows);
         self.library.rows = without_books(rows, gone);

@@ -215,6 +215,7 @@ fn a_refresh_during_the_removal_counts_the_status_tabs_without_the_book() {
     counted.statuses = vec![(ReadingStatus::Read, 2)];
     state.apply_refresh(
         RefreshReply {
+            tab_books: None,
             rows: vec![read, row(2), row(3)],
             facets: counted.clone(),
             query_facets: counted,
@@ -224,9 +225,9 @@ fn a_refresh_during_the_removal_counts_the_status_tabs_without_the_book() {
         request.generation,
     );
     assert_eq!(ids(&state), [2, 3]);
-    assert_eq!(state.library.status_tab_count(None), 2);
+    assert_eq!(state.status_tab_count(None), 2);
     let read = Some(ryn_api::StatusFilter::Is(ReadingStatus::Read));
-    assert_eq!(state.library.status_tab_count(read), 1);
+    assert_eq!(state.status_tab_count(read), 1);
 }
 
 #[test]

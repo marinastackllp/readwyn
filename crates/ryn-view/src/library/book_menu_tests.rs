@@ -172,6 +172,7 @@ fn a_list_without_the_book_of_the_menu_keeps_the_book_and_its_details() {
         let request = state.refresh_request().expect("a library shows");
         let next = state.apply_refresh(
             RefreshReply {
+                tab_books: None,
                 rows: vec![detail(1, true, None).row],
                 facets: Default::default(),
                 query_facets: Default::default(),

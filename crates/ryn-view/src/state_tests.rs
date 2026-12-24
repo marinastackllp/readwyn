@@ -961,13 +961,11 @@ fn the_status_tabs_choose_one_status_and_count_from_the_facets() {
         ]
     );
     assert!(state.library.status_tab_on(None));
-    assert_eq!(state.library.status_tab_count(None), 412);
+    assert_eq!(state.status_tab_count(None), 412);
     let reading = Some(StatusFilter::Is(ReadingStatus::CurrentlyReading));
-    assert_eq!(state.library.status_tab_count(reading), 3);
+    assert_eq!(state.status_tab_count(reading), 3);
     assert_eq!(
-        state
-            .library
-            .status_tab_count(Some(StatusFilter::Is(ReadingStatus::NextUp))),
+        state.status_tab_count(Some(StatusFilter::Is(ReadingStatus::NextUp))),
         0
     );
     state.library.set_status_tab(reading);
@@ -1029,11 +1027,9 @@ fn the_status_counts_follow_the_filters_and_the_total_is_the_library() {
         statuses: vec![(ReadingStatus::Read, 1)],
         ..Facets::default()
     });
-    assert_eq!(state.library.status_tab_count(None), 4);
+    assert_eq!(state.status_tab_count(None), 4);
     assert_eq!(
-        state
-            .library
-            .status_tab_count(Some(StatusFilter::Is(ReadingStatus::Read))),
+        state.status_tab_count(Some(StatusFilter::Is(ReadingStatus::Read))),
         1
     );
     assert_eq!(state.library.library_total(), 412);
@@ -1496,15 +1492,15 @@ fn with_filters_on_a_status_tab_without_books_goes() {
         ..ViewState::default()
     };
     assert!(
-        state.library.status_tab_shows(next),
+        state.status_tab_shows(next),
         "without a filter every tab shows"
     );
     state.library.toggle_facet(FacetKind::Tag, "19th century");
-    assert!(state.library.status_tab_shows(None));
-    assert!(state.library.status_tab_shows(reading));
-    assert!(!state.library.status_tab_shows(next));
+    assert!(state.status_tab_shows(None));
+    assert!(state.status_tab_shows(reading));
+    assert!(!state.status_tab_shows(next));
     state.library.set_status_tab(next);
-    assert!(state.library.status_tab_shows(next), "the chosen tab stays");
+    assert!(state.status_tab_shows(next), "the chosen tab stays");
 }
 
 #[test]

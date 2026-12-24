@@ -8,7 +8,7 @@ use ryn_api::{
 
 use crate::asks::Asks;
 use crate::format::{grouped, own_language_name, switcher_line};
-use crate::library::actions::{LibraryBooksReply, RefreshReply};
+use crate::library::actions::{LibraryBooksReply, RefreshReply, TabBooks};
 use crate::library::{LibraryExtras, SearchEntry, SearchResults, running_import, search_results};
 use crate::state::{Layout, Screen, ViewState};
 use ryn_text::text;
@@ -231,6 +231,8 @@ pub struct LibraryState {
     pub rows_version: u64,
     pub facets: Facets,
     pub query_facets: Option<Facets>,
+    /// `None` before the list comes that "Only books on" the device asks for.
+    pub tab_books: Option<TabBooks>,
     pub filter_panel: FilterPanel,
     pub library_books: HashMap<LibraryId, u32>,
     pub library_had_books: HashSet<LibraryId>,
@@ -260,6 +262,7 @@ pub struct RefreshRequest {
     pub library: LibraryId,
     pub query: BookQuery,
     pub generation: u64,
+    pub counts_tab_books: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -299,6 +302,7 @@ impl Default for LibraryState {
             rows_version: 0,
             facets: Facets::default(),
             query_facets: None,
+            tab_books: None,
             filter_panel: FilterPanel::default(),
             library_books: HashMap::new(),
             library_had_books: HashSet::new(),
@@ -375,10 +379,6 @@ impl LibraryState {
         self.facets.total
     }
 
-    pub fn status_tab_shown_count(&self, status: Option<StatusFilter>) -> Option<u32> {
-        (self.loaded && self.query_facets.is_some()).then(|| self.status_tab_count(status))
-    }
-
     pub fn rows_answer_search(&self) -> bool {
         self.rows_text == self.query.filter.text
     }
@@ -434,19 +434,6 @@ impl LibraryState {
         let filter = &self.query.filter;
         let chosen = filter.chosen_shelves().len() + filter.smart_shelves.len();
         FILTER_SHELVES.max(chosen)
-    }
-
-    pub fn status_tab_count(&self, status: Option<StatusFilter>) -> u32 {
-        let facets = self.query_facets.as_ref().unwrap_or(&self.facets);
-        match status {
-            None => facets.total,
-            Some(StatusFilter::Is(status)) => facets
-                .statuses
-                .iter()
-                .find(|(s, _)| *s == status)
-                .map_or(0, |(_, count)| *count),
-            Some(StatusFilter::NoStatus) => 0,
-        }
     }
 
     pub fn filter_chips(&self) -> Vec<FilterChip> {
@@ -805,13 +792,6 @@ impl LibraryState {
         Some(entry)
     }
 
-    pub fn status_tab_shows(&self, status: Option<StatusFilter>) -> bool {
-        status.is_none()
-            || self.status_tab_on(status)
-            || self.filter_chips().is_empty()
-            || self.status_tab_count(status) > 0
-    }
-
     pub fn drop_gone_smart_shelves(&mut self) -> bool {
         let known = &self.facets.smart_shelves;
         let chosen = &mut self.query.filter.smart_shelves;
@@ -839,6 +819,58 @@ impl LibraryState {
 }
 
 impl ViewState {
+    pub fn status_tab_shown_count(&self, status: Option<StatusFilter>) -> Option<u32> {
+        (self.library.loaded && self.library.query_facets.is_some() && self.tabs_counted())
+            .then(|| self.status_tab_count(status))
+    }
+
+    fn tabs_counted(&self) -> bool {
+        !self.sync.only_on_device || self.library.tab_books.is_some()
+    }
+
+    pub fn status_tab_count(&self, status: Option<StatusFilter>) -> u32 {
+        if self.sync.only_on_device {
+            return self.device_tab_count(status);
+        }
+        let facets = self
+            .library
+            .query_facets
+            .as_ref()
+            .unwrap_or(&self.library.facets);
+        match status {
+            None => facets.total,
+            Some(StatusFilter::Is(status)) => facets
+                .statuses
+                .iter()
+                .find(|(s, _)| *s == status)
+                .map_or(0, |(_, count)| *count),
+            Some(StatusFilter::NoStatus) => 0,
+        }
+    }
+
+    fn device_tab_count(&self, status: Option<StatusFilter>) -> u32 {
+        let (Some(books), Some(contents)) = (&self.library.tab_books, &self.sync.device_contents)
+        else {
+            return 0;
+        };
+        let counts = |book: &&BookId| {
+            books.get(book).is_some_and(|of_book| match status {
+                None => true,
+                Some(StatusFilter::Is(status)) => *of_book == Some(status),
+                Some(StatusFilter::NoStatus) => false,
+            })
+        };
+        contents.in_library.iter().filter(counts).count() as u32
+    }
+
+    pub fn status_tab_shows(&self, status: Option<StatusFilter>) -> bool {
+        status.is_none()
+            || self.library.status_tab_on(status)
+            || self.filter_count() == 0
+            || !self.tabs_counted()
+            || self.status_tab_count(status) > 0
+    }
+
     pub fn apply_search_entry(&mut self, index: Option<usize>) -> Option<SearchPicked> {
         let (kind, value) = match self.library.take_search_entry(index)? {
             SearchEntry::Book(book) => return Some(SearchPicked::Book(book)),
@@ -856,6 +888,7 @@ impl ViewState {
             library,
             query: self.list_query(),
             generation: self.library.lists_asked.ask(),
+            counts_tab_books: self.sync.only_on_device,
         })
     }
 
@@ -875,6 +908,9 @@ impl ViewState {
             self.book.detail = detail;
         }
         self.library.query_facets = Some(reply.query_facets);
+        self.library.tab_books = reply
+            .tab_books
+            .map(|books| self.tab_books_without_removed(books));
         self.library.rows_text = self.library.query.filter.text.clone();
         self.library.rows_filter = Some(self.library.query.filter.clone());
         let answer = self.library.current.clone().zip(Some(self.list_query()));
@@ -980,10 +1016,12 @@ impl ViewState {
         shown
     }
 
-    /// True if the list loads again: this filter turns "Group series" off and on (`list_query`).
+    /// True if the list loads again: this filter turns "Group series" off and on (`list_query`), and
+    /// the status tabs count the books on the device from `tab_books`.
     pub fn toggle_only_on_device(&mut self) -> bool {
         self.sync.only_on_device = !self.sync.only_on_device;
-        self.appearance.group_series
+        self.library.tab_books = None;
+        self.sync.only_on_device || self.appearance.group_series
     }
 
     pub fn set_only_offline(&mut self, only: bool) -> bool {
