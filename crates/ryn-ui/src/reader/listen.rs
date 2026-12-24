@@ -131,6 +131,14 @@ impl ReaderView {
         self.start_listening_at(chapter, offset, false, cx);
     }
 
+    fn start_after_download(&mut self, cx: &mut Context<Self>) {
+        self.model.listen.offer = None;
+        match self.model.listen.start_word {
+            Some((chapter, offset)) => self.start_listening_at(chapter, offset, true, cx),
+            None => self.start_listening(cx),
+        }
+    }
+
     /// With `word`, at the word of `offset`, else at the start of its sentence.
     fn start_listening_at(
         &mut self,
@@ -141,6 +149,7 @@ impl ReaderView {
     ) {
         self.model.listen.begin_open();
         self.model.listen.open = true;
+        self.model.listen.start_word = word.then_some((chapter, offset));
         self.model.listen.restart_follow();
         self.model.place.kept_heard = false;
         let request = reader_listen::request(
@@ -205,8 +214,7 @@ impl ReaderView {
             |view, pack, cx| {
                 let polled = view.model.listen.polls();
                 if view.model.listen.apply_offer_pack(pack) {
-                    view.model.listen.offer = None;
-                    view.start_listening(cx);
+                    view.start_after_download(cx);
                 } else if !polled {
                     view.poll_listening(cx);
                 }
@@ -1167,8 +1175,7 @@ impl ReaderView {
             if *event == PickerEvent::Closed {
                 view.popovers.voice_picker = None;
                 if view.model.listen.offer.is_some() && ready {
-                    view.model.listen.offer = None;
-                    view.start_listening(cx);
+                    view.start_after_download(cx);
                 } else {
                     view.refresh_offer(cx);
                 }

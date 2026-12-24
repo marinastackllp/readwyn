@@ -36,6 +36,7 @@ pub struct ReaderListen {
     pub state: ListenState,
     pub offer: Option<ListenOffer>,
     pub language: String,
+    pub start_word: Option<(u32, u32)>,
     pub voices: Vec<VoiceOption>,
     pub book_voices: BookVoices,
     pub followed: Option<(u32, Range<u32>)>,
