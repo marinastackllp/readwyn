@@ -477,7 +477,6 @@ impl Render for Library3dView {
             .then(|| self.render_search(t, window, cx));
         let panel = self.panel().map(|p| self.render_panel(t, p, cx));
         let question = self.render_materials_question(t, cx);
-        let card = if question.is_some() { None } else { card };
         let progress = self.render_materials_progress(t, cx);
         let cover = self.fade_cover();
         let wash = self.wash();

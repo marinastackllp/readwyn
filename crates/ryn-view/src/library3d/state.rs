@@ -402,6 +402,15 @@ pub fn entered_with_card(tier: Tier, books: usize) -> String {
     )
 }
 
+pub fn entered_with_question(tier: Tier, books: usize) -> String {
+    text!(
+        "library3d-entered-question",
+        tier = tier.label(),
+        books = book_count(books),
+        question = text!("library3d-materials-ask")
+    )
+}
+
 pub fn card_closed(next: Option<&Card>, book_out: bool) -> &'static str {
     if next.is_some() {
         text!("library3d-card-closed-next")

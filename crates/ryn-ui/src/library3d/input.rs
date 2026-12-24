@@ -78,12 +78,16 @@ impl Library3dView {
                 self.escape(cx);
                 return;
             }
-            "enter" if !self.screen.cards.is_empty() => {
+            "enter" if self.card().is_some() => {
                 self.close_card(cx);
                 return;
             }
-            // The button of the panel that has the focus takes these keys.
-            "enter" | "space" if self.screen.panel_slot.is_some() => return,
+            // The button of the panel or of the question that has the focus takes these keys.
+            "enter" | "space"
+                if self.screen.panel_slot.is_some() || self.screen.asks_for_materials() =>
+            {
+                return;
+            }
             "enter" => {
                 if !event.is_held {
                     self.take_out_in_front(cx);
@@ -93,7 +97,7 @@ impl Library3dView {
             }
             _ => {}
         }
-        if !self.screen.cards.is_empty()
+        if self.card().is_some()
             && matches!(
                 key,
                 "left" | "right" | "up" | "down" | "pageup" | "pagedown" | "l"
@@ -101,7 +105,7 @@ impl Library3dView {
         {
             self.close_card(cx);
         }
-        if self.screen.cards.is_empty() && self.walk_key(key, cx) {
+        if self.card().is_none() && self.walk_key(key, cx) {
             cx.stop_propagation();
             return;
         }
@@ -149,7 +153,7 @@ impl Library3dView {
     }
 
     fn escape(&mut self, cx: &mut Context<Self>) {
-        if !self.screen.cards.is_empty() {
+        if self.card().is_some() {
             self.close_card(cx);
         } else if self.screen.panel_slot.is_some() {
             self.put_back(cx);

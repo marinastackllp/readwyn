@@ -124,6 +124,7 @@ library3d-back = Terug naar de bibliotheek
 library3d-back-label = Bibliotheek
 library3d-entered = 3D-bibliotheek, { $tier }, { $books }. Met de pijltoetsen ga je van boek naar boek en van legplank naar legplank. De L-toets zegt waar je bent. Met de Esc-toets ga je terug naar de bibliotheek.
 library3d-entered-card = 3D-bibliotheek, { $tier }, { $books }. Er staat een kaart over de bibliotheek: de Return-toets of de Esc-toets sluit die. Daarna ga je met de pijltoetsen van boek naar boek en van legplank naar legplank, en met de Esc-toets ga je terug naar de bibliotheek.
+library3d-entered-question = 3D-bibliotheek, { $tier }, { $books }. Er staat een vraag over de bibliotheek. { $question } Met de Tab-toets ga je naar de antwoorden.
 library3d-card-closed = De kaart is gesloten. Met de Esc-toets ga je terug naar de bibliotheek.
 library3d-card-closed-next = De kaart is gesloten. Er staat nog een kaart: de Esc-toets sluit die.
 library3d-card-closed-book = De kaart is gesloten. Met de Esc-toets zet je het boek terug.

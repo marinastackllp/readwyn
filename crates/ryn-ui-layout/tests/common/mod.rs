@@ -245,6 +245,7 @@ pub struct Fake {
     pub books_3d: Vec<Library3dBook>,
     pub fail_books_3d: bool,
     pub settings_3d: Arc<Mutex<Library3dSettings>>,
+    pub materials_3d: Library3dMaterials,
     pub services_error: Option<String>,
     pub services: Vec<ServiceInfo>,
     pub book_edits: Shared<(Vec<BookId>, BooksEdit)>,
@@ -418,6 +419,7 @@ impl Fake {
             books_3d: vec![],
             fail_books_3d: false,
             settings_3d: Arc::new(Mutex::new(Library3dSettings::default())),
+            materials_3d: Library3dMaterials::default(),
             services_error: None,
             services: vec![],
             book_edits: Arc::new(Mutex::new(Vec::new())),
@@ -810,6 +812,9 @@ impl ryn_api::PartialBackend for Fake {
             };
         }
         Ok(())
+    }
+    fn library_3d_materials(&self, _: Option<&str>) -> ApiResult<Library3dMaterials> {
+        Ok(self.materials_3d.clone())
     }
     fn library_3d_settings(&self) -> ApiResult<Library3dSettings> {
         Ok(self.settings_3d.lock().unwrap().clone())

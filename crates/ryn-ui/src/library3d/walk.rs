@@ -190,12 +190,7 @@ impl Library3dView {
             return;
         }
         self.greeted = true;
-        if let Some(tier) = self.screen.tier {
-            let words = if self.card().is_some() {
-                state::entered_with_card(tier, self.screen.count)
-            } else {
-                state::entered(tier, self.screen.count)
-            };
+        if let Some(words) = self.screen.greeting() {
             self.screen.say(words);
         }
     }

@@ -65,14 +65,25 @@ impl Library3dView {
     }
 
     fn accept_materials(&mut self, cx: &mut Context<Self>) {
+        let asked = self.screen.asks_for_materials();
         let step = self.screen.accept_materials();
+        if asked {
+            self.say_waiting_card();
+        }
         self.share_settings(cx);
         self.materials_step(step, cx);
     }
 
     fn decline_materials(&mut self, cx: &mut Context<Self>) {
         self.screen.decline_materials();
+        self.say_waiting_card();
         cx.notify();
+    }
+
+    fn say_waiting_card(&mut self) {
+        if self.card().is_some() {
+            self.say_card_closed();
+        }
     }
 
     fn stop_materials(&mut self, cx: &mut Context<Self>) {

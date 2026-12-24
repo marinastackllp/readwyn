@@ -1569,3 +1569,70 @@ fn the_words_of_a_closed_card_name_the_next_card() {
         "The card is closed. Another card shows: Escape closes it."
     );
 }
+
+fn fake_without_materials() -> Fake {
+    let mut fake = fake();
+    fake.materials_3d = Library3dMaterials {
+        missing: 40_000_000,
+        ..Library3dMaterials::default()
+    };
+    fake
+}
+
+#[test]
+fn a_key_under_the_question_of_the_materials_keeps_the_card_of_the_controls() {
+    for key in ["enter", "left", "down", "pagedown", "l"] {
+        let fake = fake_without_materials();
+        let stored = fake.settings_3d.clone();
+        let (_view, l3d, vcx) = enter(fake);
+        vcx.update(|window, _| window.set_a11y_forced(true));
+        settle(vcx);
+        bounds(vcx, "library3d-materials");
+        press(vcx, key);
+        assert!(!stored.lock().unwrap().controls_shown, "{key}");
+        let words = said(vcx);
+        assert!(!words.iter().any(|w| w.contains("closed")), "{words:?}");
+        click_on(vcx, "library3d-materials-not-now");
+        assert_eq!(
+            l3d.read_with(vcx, |l, _| l.card().cloned()),
+            Some(Card::Controls),
+            "{key}"
+        );
+        bounds(vcx, "library3d-controls");
+        let words = said(vcx);
+        assert!(
+            words.iter().any(|w| w.contains("Another card shows")),
+            "{words:?}"
+        );
+        press(vcx, "enter");
+        assert!(stored.lock().unwrap().controls_shown, "{key}");
+    }
+}
+
+#[test]
+fn escape_under_the_question_of_the_materials_keeps_the_card_for_the_next_visit() {
+    let fake = fake_without_materials();
+    let stored = fake.settings_3d.clone();
+    let (_view, _l3d, vcx) = enter(fake);
+    bounds(vcx, "library3d-materials");
+    press(vcx, "escape");
+    assert!(!stored.lock().unwrap().controls_shown);
+}
+
+#[test]
+fn return_on_a_button_of_the_question_of_the_materials_presses_only_the_button() {
+    let fake = fake_without_materials();
+    let stored = fake.settings_3d.clone();
+    let (_view, l3d, vcx) = enter(fake);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    assert!(key_to(vcx, "tab", "Not now", 20), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    l3d.read_with(vcx, |l, _| {
+        assert_eq!(l.card(), Some(&Card::Controls));
+        assert!(l.panel().is_none() && !l.book_out());
+    });
+    press(vcx, "enter");
+    assert!(stored.lock().unwrap().controls_shown);
+    assert!(l3d.read_with(vcx, |l, _| l.card().is_none()));
+}
