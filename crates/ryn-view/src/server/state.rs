@@ -154,7 +154,13 @@ impl ServerState {
     }
 
     pub fn ask_for_next_level_request(&self) -> Option<Level> {
-        self.connection.effective_level().next()
+        self.ask_is_on(!self.connection.is_unreachable())
+            .then(|| self.connection.effective_level().next())
+            .flatten()
+    }
+
+    fn ask_is_on(&self, connected: bool) -> bool {
+        connected && self.connection.asked_for.is_none()
     }
 
     pub fn shows_requests(&self) -> bool {
@@ -172,7 +178,7 @@ impl ServerState {
                 } else {
                     label
                 },
-                disabled: waiting || !connected,
+                disabled: !self.ask_is_on(connected),
             })
     }
 
