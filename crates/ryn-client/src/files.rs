@@ -1,5 +1,6 @@
 use ryn_text::text;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -66,7 +67,7 @@ impl FileCache {
         max_bytes: Option<u64>,
     ) -> ApiResult<PathBuf> {
         let local = self.local(server);
-        if local.is_file() {
+        if is_kept(&local) {
             return Ok(local);
         }
         let call = Call::GetFile {
@@ -81,7 +82,6 @@ impl FileCache {
     }
 
     fn store(&self, local: &Path, bytes: &[u8]) -> ApiResult<()> {
-        let _guard = self.busy.lock();
         let parent = local.parent().unwrap_or(self.dir.as_path());
         ryn_api::fs_temp::make_folders(parent, CACHE_LEVELS).map_err(|e| io_error(parent, &e))?;
         let name = local
@@ -89,7 +89,10 @@ impl FileCache {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let temp = self.dir.join(ryn_api::fs_temp::temporary_name(&name));
-        let written = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, local));
+        let written = write_to_disk(&temp, bytes).and_then(|()| {
+            let _guard = self.busy.lock();
+            fs::rename(&temp, local)
+        });
         if let Err(error) = written {
             let _ = fs::remove_file(&temp);
             return Err(io_error(local, &error));
@@ -104,7 +107,7 @@ impl FileCache {
         for slot in paths {
             let Some(server) = slot.clone() else { continue };
             let local = self.local(&server);
-            if local.is_file() {
+            if is_kept(&local) {
                 *slot = Some(local);
             } else {
                 missing.push(server);
@@ -156,10 +159,21 @@ impl FileCache {
         for slot in paths {
             if let Some(server) = slot.take() {
                 let local = self.local(&server);
-                *slot = local.is_file().then_some(local);
+                *slot = is_kept(&local).then_some(local);
             }
         }
     }
+}
+
+/// A power loss can leave a file of 0 bytes in place of a download.
+fn is_kept(local: &Path) -> bool {
+    fs::metadata(local).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
+fn write_to_disk(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 pub fn sweep_caches(remote: &Path) {

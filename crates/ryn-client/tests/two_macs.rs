@@ -1537,6 +1537,44 @@ fn a_removed_mac_cannot_connect_until_it_pairs_again() {
 }
 
 #[test]
+fn an_empty_file_in_the_cache_of_the_other_mac_downloads_again() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = a.library_with_books();
+    b.pair_with(&a, Level::Reading);
+    let row = || {
+        let rows = b
+            .client
+            .list_books(&library, &BookQuery::default())
+            .unwrap();
+        rows.into_iter().find(|row| row.id == book).unwrap()
+    };
+    let empty = |file: &Path| std::fs::write(file, b"").unwrap();
+    let is_whole = |file: Option<PathBuf>| std::fs::metadata(file.unwrap()).unwrap().len() > 0;
+
+    let file = b.client.book_file(&library, book).unwrap();
+    let whole = std::fs::read(&file).unwrap();
+    empty(&file);
+    assert_eq!(b.client.book_file(&library, book).unwrap(), file);
+    assert!(std::fs::read(&file).unwrap() == whole);
+
+    empty(&row().thumb_path.unwrap());
+    assert!(is_whole(row().thumb_path));
+
+    empty(
+        &b.client
+            .book(&library, book)
+            .unwrap()
+            .row
+            .cover_path
+            .unwrap(),
+    );
+    assert!(is_whole(
+        b.client.book(&library, book).unwrap().row.cover_path
+    ));
+}
+
+#[test]
 fn a_mac_that_needs_pairing_shows_its_own_libraries_and_no_error() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");
