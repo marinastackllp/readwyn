@@ -245,6 +245,13 @@ impl Library3dView {
                 cx.notify();
             }
         }));
+        subscriptions.push(cx.on_focus_lost(window, |_, window, cx| {
+            // GPUI calls this inside the draw, where a notify asks for no frame.
+            cx.defer_in(window, |this, _, cx| {
+                this.take_focus();
+                cx.notify();
+            });
+        }));
         let focus = cx.focus_handle().tab_stop(true);
         window.focus(&focus);
         let mut pointer = Pointer::default();

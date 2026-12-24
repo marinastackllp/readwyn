@@ -270,6 +270,7 @@ impl Library3dView {
 
     pub fn put_back(&mut self, cx: &mut Context<Self>) {
         self.put_back_and_lock(true, cx);
+        self.take_focus();
     }
 
     pub(super) fn put_back_and_lock(&mut self, lock: bool, cx: &mut Context<Self>) {
@@ -335,6 +336,7 @@ impl Library3dView {
         self.unwash = None;
         self.pointer.unlock();
         self.keys = Input::default();
+        self.take_focus();
         cx.notify();
     }
 
