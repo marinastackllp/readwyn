@@ -184,8 +184,9 @@ impl LibraryWindow {
                 .label(ryn_text::text!("health-screen-undo"))
                 .build(t)
                 .debug_selector(|| "undo-not-duplicates".into())
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
+                    this.leave_toast(None, window, cx);
                     this.undo_not_duplicates(cx)
                 })),
         )

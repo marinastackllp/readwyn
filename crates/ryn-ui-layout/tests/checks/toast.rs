@@ -262,6 +262,12 @@ fn wait(vcx: &mut VisualTestContext, seconds: u64) {
     settle(vcx);
 }
 
+fn text_of_the_field(vcx: &mut VisualTestContext) -> Option<String> {
+    press(vcx, &shortcut("cmd-a"));
+    press(vcx, &shortcut("cmd-c"));
+    vcx.read_from_clipboard().and_then(|item| item.text())
+}
+
 #[test]
 fn a_toast_goes_by_itself_after_a_click_dismissed_the_one_before() {
     let mut cx = TestAppContext::single();
@@ -291,4 +297,52 @@ fn a_toast_goes_by_itself_after_a_click_dismissed_the_one_before() {
         sort,
         "the sort of the user is back"
     );
+}
+
+#[test]
+fn a_click_on_the_toast_leaves_the_focus_where_it_was() {
+    for part in ["toast-dismiss", "toast-text"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+        add_a_book(&view, vcx);
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+        click_on(vcx, part);
+        assert_eq!(message(&view, vcx), None, "{part}");
+        vcx.simulate_input("calm");
+        assert_eq!(text_of_the_field(vcx).as_deref(), Some("calm"), "{part}");
+        press(vcx, &shortcut("cmd-f"));
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.screen),
+            Screen::Library,
+            "{part}: the keys of the window work"
+        );
+    }
+}
+
+#[test]
+fn return_on_dismiss_leaves_the_keys_of_the_window_working() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+    add_a_book(&view, vcx);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    assert!(tab_to_named(vcx, "Dismiss", 150), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    assert_eq!(message(&view, vcx), None);
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+#[test]
+fn return_on_undo_leaves_the_keys_of_the_window_working() {
+    let mut cx = TestAppContext::single();
+    let noted = anchored("tea", 5, 19, HighlightColor::Pink);
+    let (view, vcx) = open_with(&mut cx, annotated_middlemarch(vec![noted]));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    assert!(tab_to_named(vcx, "Undo", 150), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    assert_eq!(message(&view, vcx), None);
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
 }

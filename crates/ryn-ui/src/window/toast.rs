@@ -415,14 +415,25 @@ impl LibraryWindow {
         });
     }
 
+    /// Call it before the focused button of the toast goes.
+    pub(crate) fn leave_toast(
+        &self,
+        back: Option<&FocusHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.focus.toast.contains_focused(window, cx) {
+            window.focus(back.unwrap_or(&self.focus.main));
+        }
+    }
+
     /// The button goes in this frame, so the focus goes back at once: else it falls to the window
     /// ("Readwyn frame") and stays there while the eject waits for a write.
     fn eject_from_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_offer = None;
         let back = self.desk.offer_back.take();
-        if let Some(back) = &back {
-            window.focus(back);
-        }
+        self.leave_toast(back.as_ref(), window, cx);
+        let back = window.focused(cx);
         self.eject_device_from(Some(EjectFrom::Toast(back)), window, cx);
         // The end of the eject must not take the focus from a control that the reader went to
         // meanwhile.
@@ -434,10 +445,9 @@ impl LibraryWindow {
     fn close_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let offered = self.state.eject_offered();
         self.state.sync.eject_offer = None;
+        let back = self.desk.offer_back.take().filter(|_| offered);
+        self.leave_toast(back.as_ref(), window, cx);
         self.dismiss_message(cx);
-        if let Some(back) = self.desk.offer_back.take().filter(|_| offered) {
-            window.focus(&back);
-        }
     }
 
     pub(crate) fn anchor(
@@ -725,6 +735,8 @@ impl LibraryWindow {
             ui::menu_list(t, "toast")
                 .debug_selector(|| "toast".into())
                 .track_focus(&self.focus.toast)
+                // The toast goes with the click, and a focus on it would go too.
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .no_tab()
                 .on_hover(cx.listener(|this, hovered: &bool, _, _| {
                     this.desk.toast_hovered.set(*hovered);
@@ -796,7 +808,9 @@ impl LibraryWindow {
                             this.close_toast(window, cx)
                         }))
                 })
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.dismiss_message(cx))),
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.close_toast(window, cx)),
+                ),
         )
     }
 
