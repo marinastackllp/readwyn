@@ -119,6 +119,10 @@ server-cannot-listen = { -brand-name } 서버가 포트 { $port }을(를) 사용
 server-catalogue-cannot-listen = 카탈로그가 포트 { $port }을(를) 사용할 수 없습니다. 이 포트를 사용하는 프로그램을 닫거나 다른 포트를 선택하십시오.
 server-socket-folder-not-private = { -brand-name }에 필요한 폴더가 이 컴퓨터의 다른 사용자에게 열려 있습니다. 이 컴퓨터를 다시 시작하십시오.
 server-turn-on-to-connect = 다른 기기가 연결할 수 있도록 { -brand-name } 서버를 켜십시오.
+server-sharing-paused = { $system ->
+    [mac] 공유가 일시 정지되었습니다: 이 Mac이 공유하도록 설정하지 않은 네트워크에 있습니다. 기기를 페어링하려면 먼저 설정 › 다른 기기에서 “이 네트워크에서 공유”를 클릭하십시오.
+   *[other] 공유가 일시 정지되었습니다: 이 컴퓨터가 공유하도록 설정하지 않은 네트워크에 있습니다. 기기를 페어링하려면 먼저 설정 › 다른 기기에서 “이 네트워크에서 공유”를 클릭하십시오.
+}
 server-not-the-command-host = 이 프로세스는 readwyn-cli의 명령 호스트가 아닙니다. readwyn-cli를 다시 시작한 다음 다시 시도하십시오.
 server-command-host-no-network = 지금은 readwyn-cli의 명령 호스트가 서재를 보관하고 있어 네트워크 포트를 열지 않습니다. { -brand-name } 서버를 켜려면 { -brand-name }을 여십시오.
 server-port-range = 포트는 1에서 65535 사이여야 합니다.

@@ -164,6 +164,10 @@ server-cannot-listen = Serwer { -brand-name } nie może użyć portu { $port }. 
 server-catalogue-cannot-listen = Katalog nie może użyć portu { $port }. Zamknij program, który go używa, albo wybierz inny port.
 server-socket-folder-not-private = Folder, którego potrzebuje { -brand-name }, jest dostępny dla innego użytkownika tego komputera. Uruchom ponownie ten komputer.
 server-turn-on-to-connect = Włącz serwer { -brand-name }, aby inne urządzenia mogły się połączyć.
+server-sharing-paused = { $system ->
+    [mac] Udostępnianie jest wstrzymane: ten Mac jest w sieci, w której nie udostępniasz bibliotek. Aby sparować urządzenie, najpierw kliknij „Udostępniaj w tej sieci” w: Ustawienia › Inne urządzenia.
+   *[other] Udostępnianie jest wstrzymane: ten komputer jest w sieci, w której nie udostępniasz bibliotek. Aby sparować urządzenie, najpierw kliknij „Udostępniaj w tej sieci” w: Ustawienia › Inne urządzenia.
+}
 server-not-the-command-host = Ten proces nie jest hostem poleceń readwyn-cli. Uruchom readwyn-cli ponownie, a potem spróbuj ponownie.
 server-command-host-no-network = Teraz biblioteki przechowuje host poleceń readwyn-cli: nie otwiera on żadnego portu sieciowego. Otwórz aplikację { -brand-name }, aby włączyć serwer { -brand-name }.
 server-port-range = Port musi mieścić się w zakresie od 1 do 65535.

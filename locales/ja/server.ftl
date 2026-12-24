@@ -119,6 +119,10 @@ server-cannot-listen = { -brand-name }サーバーはポート{ $port }を使用
 server-catalogue-cannot-listen = カタログはポート{ $port }を使用できません。そのポートを使用しているプログラムを閉じるか、別のポートを選択してください。
 server-socket-folder-not-private = { -brand-name }に必要なフォルダーが、このコンピューターのほかのユーザーにも開かれています。このコンピューターを再起動してください。
 server-turn-on-to-connect = ほかのデバイスが接続できるようにするには、{ -brand-name }サーバーをオンにしてください。
+server-sharing-paused = { $system ->
+    [mac] 共有は一時停止中です：このMacは、共有を設定していないネットワークに接続しています。デバイスをペアリングするには、先に設定 › ほかのデバイスで「このネットワークで共有」をクリックしてください。
+   *[other] 共有は一時停止中です：このコンピューターは、共有を設定していないネットワークに接続しています。デバイスをペアリングするには、先に設定 › ほかのデバイスで「このネットワークで共有」をクリックしてください。
+}
 server-not-the-command-host = このプロセスはreadwyn-cliのコマンドホストではありません。readwyn-cliを起動し直してから、もう一度お試しください。
 server-command-host-no-network = 現在、readwyn-cliのコマンドホストがライブラリを保持しています：ネットワークポートは開きません。{ -brand-name }サーバーをオンにするには、{ -brand-name }を開いてください。
 server-port-range = ポートは1～65535の範囲で指定してください。

@@ -1236,6 +1236,9 @@ impl Server {
         if !self.shares_network(&config) {
             return Err(ApiError::invalid(text!("server-turn-on-to-connect")));
         }
+        if self.network_paused() {
+            return Err(ApiError::invalid(text!("server-sharing-paused")));
+        }
         if let Some(fault) = &self.identity_to_pair().fault {
             return Err(ApiError::other(fault.message.clone()));
         }
