@@ -560,7 +560,8 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
         "the build of readwyn",
         None,
     )
-    .unwrap_err();
+    .unwrap_err()
+    .text();
     assert_eq!(
         error,
         "the build of readwyn: the owner closed the pool readwyn-linux: no claim again \
@@ -577,7 +578,9 @@ fn a_command_under_a_closed_pool_gives_the_note_of_the_owner_and_other_statuses_
             ryn_land::lease::CLOSED,
         ),
     ] {
-        let error = call_under(lease, &mut ends(code), None, limit, "x", None).unwrap_err();
+        let error = call_under(lease, &mut ends(code), None, limit, "x", None)
+            .unwrap_err()
+            .text();
         assert!(error.contains("the message of dc-lease"), "{error}");
         assert!(!error.contains("the owner closed"), "{error}");
     }
@@ -624,7 +627,8 @@ fn a_failed_step_of_the_build_keeps_its_whole_error_in_the_run_folder() {
         "the stage of the deb content",
         Some(&keep),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .text();
     assert!(
         error.starts_with("the stage of the deb content: exit status: 1\n"),
         "{error}"
@@ -737,6 +741,78 @@ fn a_run_with_a_slot_wait_ends_as_not_run_when_no_slot_comes_in_time() {
             format!("claim {LINUX_DESKTOP_POOL}"),
             format!("status {LINUX_DESKTOP_POOL}")
         ]
+    );
+}
+
+#[cfg(unix)]
+fn build_end(program: &str, slot_wait: Duration, limit: Duration) -> Result<Verdict> {
+    let run = tempfile::tempdir().unwrap();
+    built_under(program, slot_wait, &["gate"], run.path(), || {
+        call_under(
+            Some((program, LINUX_BUILD_POOL)),
+            Command::new(program).args(["run", LINUX_BUILD_POOL]),
+            None,
+            limit,
+            "the build of readwyn",
+            None,
+        )
+        .map(|_| ())
+    })
+}
+
+#[cfg(unix)]
+fn build_pool(dir: &Path, status: &str, claim: &str, run: &str) -> String {
+    let program = dir.join("dc-lease");
+    ryn_test_rules::script::write(
+        &program,
+        &format!(
+            "#!/bin/sh\ncase \"$1\" in\nstatus) echo '{status}' ;;\nclaim) {claim} ;;\n\
+             run) {run} ;;\nesac\n"
+        ),
+    );
+    program.display().to_string()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_that_the_machine_stopped_is_not_run_and_a_failed_build_is_a_fail() {
+    let closed = "  closed since 2026-12-19 08:00:00 UTC (1 min) by user@machine: a test";
+    let open = "  box-1  free";
+    let long = Duration::from_secs(60);
+    let short = Duration::from_secs(1);
+    let ends = |status, claim, run, slot_wait, limit| {
+        let dir = tempfile::tempdir().unwrap();
+        let program = build_pool(dir.path(), status, claim, run);
+        build_end(&program, slot_wait, limit)
+    };
+    let of_the_machine = |error: &str| {
+        ryn_land::journey::MACHINE_REASONS
+            .iter()
+            .any(|reason| error.contains(reason))
+    };
+
+    let error = ends(closed, "exit 0", "exit 69", long, long).unwrap_err();
+    assert!(
+        error.contains("the owner closed the pool readwyn-linux"),
+        "{error}"
+    );
+    assert!(of_the_machine(&error), "{error}");
+
+    let error = ends(open, "exec sleep 60", "exec sleep 60", short, short).unwrap_err();
+    assert!(error.contains("no free slot of readwyn-linux"), "{error}");
+    assert!(of_the_machine(&error), "{error}");
+
+    assert_eq!(
+        ends(open, "exit 0", "exit 101", long, long),
+        Ok(Verdict::Fail)
+    );
+    assert_eq!(
+        ends(open, "exit 0", "exec sleep 60", long, short),
+        Ok(Verdict::Fail)
+    );
+    assert_eq!(
+        ends(open, "exit 0", "exit 0", long, long),
+        Ok(Verdict::Pass)
     );
 }
 

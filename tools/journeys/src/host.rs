@@ -232,11 +232,10 @@ pub fn run_command(args: &[String]) -> Result<Verdict> {
         ("linux", None) => {
             let run = run_folder("linux")?;
             let begin = Instant::now();
-            // A build that fails is a fault of the tree, not of the machine: the run fails.
-            if let Err(e) = build_linux(&run) {
-                let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
-                println!("{}", build_failure(&ids, &e, &run));
-                return Ok(Verdict::Fail);
+            let ids: Vec<&str> = journeys.iter().map(|(j, _)| j.id.as_str()).collect();
+            let built = built_under(DC_LEASE, BUILD_LIMIT, &ids, &run, || build_linux(&run))?;
+            if built != Verdict::Pass {
+                return Ok(built);
             }
             eprintln!("build: {:.0} s", begin.elapsed().as_secs_f64());
             under_lease(DC_LEASE, LINUX_DESKTOP_POOL, &args, &run, options.slot_wait)
@@ -493,7 +492,27 @@ fn call(
     limit: Duration,
     what: &str,
 ) -> Result<Vec<u8>> {
-    call_under(None, command, input, limit, what, None)
+    call_under(None, command, input, limit, what, None).map_err(CallError::text)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CallError {
+    Machine(String),
+    Failed(String),
+}
+
+impl CallError {
+    fn text(self) -> String {
+        match self {
+            CallError::Machine(text) | CallError::Failed(text) => text,
+        }
+    }
+}
+
+impl From<String> for CallError {
+    fn from(text: String) -> CallError {
+        CallError::Failed(text)
+    }
 }
 
 fn call_under(
@@ -503,7 +522,7 @@ fn call_under(
     limit: Duration,
     what: &str,
     keep: Option<&Path>,
-) -> Result<Vec<u8>> {
+) -> std::result::Result<Vec<u8>, CallError> {
     match run_child(command, input, limit) {
         Ok(done) if done.status.success() => Ok(done.stdout),
         Ok(done)
@@ -512,7 +531,7 @@ fn call_under(
             }) =>
         {
             let pool = lease.map(|(_, pool)| pool).unwrap_or_default();
-            Err(format!("{what}: {}", closed_note(pool)))
+            Err(CallError::Machine(format!("{what}: {}", closed_note(pool))))
         }
         Ok(done) => {
             let stderr = String::from_utf8_lossy(&done.stderr);
@@ -520,10 +539,12 @@ fn call_under(
             if let Some(file) = keep {
                 keep_error(file, &whole);
             }
-            Err(shown_error(&whole))
+            Err(shown_error(&whole).into())
         }
-        Err(ChildError::TimedOut(_)) => Err(format!("{what}: no end in {} s", limit.as_secs())),
-        Err(e) => Err(format!("{what}: {e}")),
+        Err(ChildError::TimedOut(_)) => {
+            Err(format!("{what}: no end in {} s", limit.as_secs()).into())
+        }
+        Err(e) => Err(format!("{what}: {e}").into()),
     }
 }
 
@@ -538,7 +559,25 @@ pub const GUEST_PROGRAMS: [(&str, &str); 3] = [
 
 const LINUX_ROOT: &str = "target/journeys-root.tgz";
 
-fn build_linux(run: &Path) -> Result<()> {
+fn built_under(
+    dc_lease: &str,
+    slot_wait: Duration,
+    ids: &[&str],
+    run: &Path,
+    build: impl FnOnce() -> std::result::Result<(), CallError>,
+) -> Result<Verdict> {
+    claim_within(dc_lease, LINUX_BUILD_POOL, slot_wait)?;
+    match build() {
+        Ok(()) => Ok(Verdict::Pass),
+        Err(CallError::Machine(e)) => Err(e),
+        Err(CallError::Failed(e)) => {
+            println!("{}", build_failure(ids, &e, run));
+            Ok(Verdict::Fail)
+        }
+    }
+}
+
+fn build_linux(run: &Path) -> std::result::Result<(), CallError> {
     let repo = repo();
     let keep = run.join(BUILD_ERROR);
     for (package, binary) in APP_BUILDS.iter().chain(&GUEST_PROGRAMS) {
