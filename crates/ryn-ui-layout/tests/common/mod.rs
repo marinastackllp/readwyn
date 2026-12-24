@@ -210,6 +210,8 @@ pub struct Fake {
     pub on_close: OnCall,
     pub on_book_voice: OnCall,
     pub on_library_stats: OnCall,
+    pub on_add_books: OnCall,
+    pub on_open_reader: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -383,6 +385,8 @@ impl Fake {
             on_close: Arc::default(),
             on_book_voice: Arc::default(),
             on_library_stats: Arc::default(),
+            on_add_books: Arc::default(),
+            on_open_reader: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -940,6 +944,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(hits.filter(|h| !h.annotations.is_empty()).collect())
     }
     fn add_books(&self, library: &LibraryId, files: &[PathBuf]) -> ApiResult<AddReport> {
+        call_back(&self.on_add_books);
         self.added
             .lock()
             .unwrap()
@@ -1140,6 +1145,7 @@ impl ryn_api::PartialBackend for Fake {
         unsupported()
     }
     fn open_reader(&self, _: &LibraryId, book: BookId) -> ApiResult<ReaderBook> {
+        call_back(&self.on_open_reader);
         *self.opens.lock().unwrap() += 1;
         let (reader, _) = self
             .reader

@@ -132,7 +132,7 @@ fn the_review_of_add_books_does_not_go_into_the_library_of_the_readers_file() {
             .expect("the call works")
             .expect("the add works");
     assert_eq!(
-        state.apply_file_added(classics(), &file_add),
+        state.apply_file_added(classics(), &file_add, true),
         FileAdded::Review
     );
 

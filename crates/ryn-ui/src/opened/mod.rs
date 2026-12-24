@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 
-use ryn_api::{AddReport, BookLink, FileContent, FileId, FileOpening, OpenFile, ReaderSettings};
+use ryn_api::{AddReport, BookLink, FileContent, FileId, FileOpening, ReaderSettings};
 use ryn_view::book::BookTarget;
 use ryn_view::opened::{
     AttachAnswer, AttachRequest, Attached, FileAdded, FileOpened, FoundBookStep, OpenFileAnswer,
-    OpenFileStart, ReviewDone,
+    OpenFileStart, ReviewDone, RunningAdd,
 };
 
-use crate::reader::source::{AddTarget, Notice, OutsideFile};
+use crate::reader::source::{Notice, OutsideFile};
 use crate::window::prelude::*;
 
 impl LibraryWindow {
@@ -77,7 +77,12 @@ impl LibraryWindow {
                         file,
                         targets,
                         settings,
-                    } => view.show_outside_file(*file, targets, settings, more, cx),
+                        adding,
+                    } => {
+                        let mut bar = OutsideFile::new(file.id, file.copy, targets);
+                        bar.adding = adding;
+                        view.show_outside_file(bar, file.content, settings, more, cx)
+                    }
                     FileOpened::AlreadyOpen { close_copy } => {
                         if let Some(file) = close_copy {
                             view.close_copy(file, cx);
@@ -178,20 +183,20 @@ impl LibraryWindow {
 
     fn show_outside_file(
         &mut self,
-        file: OpenFile,
-        targets: Vec<AddTarget>,
+        bar: OutsideFile,
+        content: FileContent,
         settings: ReaderSettings,
         more: Option<String>,
         cx: &mut Context<Self>,
     ) {
         self.close_open_reader(cx);
+        self.state.health.end_file_reviews();
         if self.state.leave_3d_for_file() {
             self.desk.menu = None;
         }
         self.session.after_open = more;
         let backend = self.backend.clone();
-        let bar = OutsideFile::new(file.id, file.copy, targets);
-        match file.content {
+        match content {
             FileContent::Book(book) => {
                 let reader = cx.new(|cx| ReaderView::for_file(backend, bar, book, settings, cx));
                 self.show_reader(reader, cx);
@@ -209,73 +214,119 @@ impl LibraryWindow {
         }
     }
 
-    fn reader_file(&self, cx: &App) -> Option<(FileId, PathBuf)> {
-        let file = match (&self.reader, &self.comic) {
-            (Some(reader), _) => reader.read(cx).model.doc.file.clone(),
-            (_, Some(comic)) => comic.read(cx).state.file.clone(),
-            _ => None,
-        }?;
-        Some((file.id, file.copy))
+    pub(crate) fn shown_file(&self, cx: &App) -> Option<FileId> {
+        Some(self.shown_add(cx)?.file.id)
     }
 
-    fn stop_adding(&mut self, cx: &mut Context<Self>) {
+    fn shown_add(&self, cx: &App) -> Option<RunningAdd> {
+        match (&self.reader, &self.comic) {
+            (Some(reader), _) => reader.read(cx).model.doc.running_add(),
+            (_, Some(comic)) => comic.read(cx).state.running_add(),
+            _ => None,
+        }
+    }
+
+    fn set_adding(&mut self, adding: bool, cx: &mut Context<Self>) {
         if let Some(reader) = self.reader.clone() {
-            reader.update(cx, |reader, cx| reader.set_adding(false, cx));
+            reader.update(cx, |reader, cx| reader.set_adding(adding, cx));
         }
         if let Some(comic) = self.comic.clone() {
-            comic.update(cx, |comic, cx| comic.set_adding(false, cx));
+            comic.update(cx, |comic, cx| comic.set_adding(adding, cx));
         }
+    }
+
+    pub(crate) fn begin_file_add(&mut self, cx: &mut Context<Self>) -> Option<(FileId, PathBuf)> {
+        let add = self.shown_add(cx)?;
+        let read = (add.file.id, add.file.copy.clone());
+        self.set_adding(true, cx);
+        self.state.book.opens.begin_add(add);
+        Some(read)
+    }
+
+    fn end_file_add(&mut self, file: FileId, cx: &mut Context<Self>) -> Option<RunningAdd> {
+        let add = self.state.book.opens.end_add(file);
+        if self.shows_file(file, cx) {
+            self.set_adding(false, cx);
+        } else {
+            self.close_copy(file, cx);
+        }
+        add
     }
 
     pub(crate) fn add_reader_file(&mut self, library: LibraryId, cx: &mut Context<Self>) {
-        let Some((_, copy)) = self.reader_file(cx) else {
-            return;
-        };
         if self.state.is_other_library(&library) && self.asks_before_switch(cx) {
+            self.set_adding(false, cx);
             return;
         }
+        let Some((file, copy)) = self.begin_file_add(cx) else {
+            return;
+        };
         let target = library.clone();
         self.call(
             None,
             cx,
             move |backend| ryn_view::opened::actions::add_reader_file(backend, &target, copy),
             move |view, report, cx| match report {
-                Ok(report) => view.reader_file_added(library, report, cx),
-                Err(message) => view.add_failed(&message, cx),
+                Ok(report) => view.reader_file_added(file, library, report, cx),
+                Err(message) => view.add_failed(file, &message, cx),
             },
         );
     }
 
-    pub(crate) fn add_failed(&mut self, reason: &str, cx: &mut Context<Self>) {
-        self.stop_adding(cx);
-        self.say(ryn_view::opened::add_failed_text(reason), true, cx);
+    pub(crate) fn add_failed(&mut self, file: FileId, reason: &str, cx: &mut Context<Self>) {
+        let shown = self.shows_file(file, cx);
+        let text = match self.end_file_add(file, cx) {
+            Some(add) if !shown => add.failed_text(reason),
+            _ => ryn_view::opened::add_failed_text(reason),
+        };
+        self.say(text, true, cx);
     }
 
-    fn reader_file_added(&mut self, library: LibraryId, report: AddReport, cx: &mut Context<Self>) {
-        match self.state.apply_file_added(library.clone(), &report) {
-            FileAdded::Failed(reason) => self.add_failed(&reason, cx),
-            FileAdded::Review => cx.notify(),
-            FileAdded::Attach(book) => self.attach_reader(library, book, cx),
+    fn reader_file_added(
+        &mut self,
+        file: FileId,
+        library: LibraryId,
+        report: AddReport,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = self.shows_file(file, cx);
+        match self.state.apply_file_added(library.clone(), &report, shown) {
+            FileAdded::Failed(reason) => self.add_failed(file, &reason, cx),
+            FileAdded::Review => {
+                self.end_file_add(file, cx);
+                cx.notify();
+            }
+            FileAdded::Attach(book) => self.attach_reader(file, library, book, cx),
         }
     }
 
     pub(crate) fn reader_review_done(
         &mut self,
+        file: FileId,
         library: LibraryId,
         report: Option<&AddReport>,
         cx: &mut Context<Self>,
     ) {
         match ryn_view::opened::review_done(report) {
-            ReviewDone::Failed(reason) => self.add_failed(&reason, cx),
-            ReviewDone::Attach(book) => self.attach_reader(library, book, cx),
-            ReviewDone::Stop => self.stop_adding(cx),
+            ReviewDone::Failed(reason) => self.add_failed(file, &reason, cx),
+            ReviewDone::Attach(book) => self.attach_reader(file, library, book, cx),
+            ReviewDone::Stop => {
+                self.end_file_add(file, cx);
+            }
         }
     }
 
-    fn attach_reader(&mut self, library: LibraryId, book: BookId, cx: &mut Context<Self>) {
-        let Some((file, _)) = self.reader_file(cx) else {
+    fn attach_reader(
+        &mut self,
+        file: FileId,
+        library: LibraryId,
+        book: BookId,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.shows_file(file, cx) {
+            self.added_without_reader(file, &library, cx);
             return;
-        };
+        }
         let request = AttachRequest {
             library: library.clone(),
             book,
@@ -286,10 +337,25 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::opened::actions::attach_reader(backend, &request),
             move |view, opened, cx| match opened {
-                Ok(answer) => view.attached(library, book, file, answer, cx),
-                Err(message) => view.add_failed(&message, cx),
+                Ok(answer) if view.shows_file(file, cx) => {
+                    view.attached(library, book, file, answer, cx)
+                }
+                Ok(_) => {
+                    let target = BookTarget { library, book };
+                    view.release_open(&target, cx);
+                    view.added_without_reader(file, &target.library, cx);
+                }
+                Err(message) => view.add_failed(file, &message, cx),
             },
         );
+    }
+
+    fn added_without_reader(&mut self, file: FileId, library: &LibraryId, cx: &mut Context<Self>) {
+        self.end_file_add(file, cx);
+        self.reload_libraries(cx);
+        if self.reader.is_none() && self.comic.is_none() {
+            self.info(self.state.attached_notice(library), cx);
+        }
     }
 
     fn attached(
@@ -300,6 +366,7 @@ impl LibraryWindow {
         answer: AttachAnswer,
         cx: &mut Context<Self>,
     ) {
+        self.state.book.opens.end_add(file);
         let private = self.state.attached_private();
         let added = self.state.attached_notice(&library);
         let AttachAnswer {

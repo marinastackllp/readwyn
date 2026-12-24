@@ -3,8 +3,8 @@ pub mod actions;
 use std::path::PathBuf;
 
 use ryn_api::{
-    AddReport, BookId, BookLink, ComicBook, FileId, FileOpening, LibraryId, OpenFile, ReaderBook,
-    ReaderSettings,
+    AddReport, BookId, BookLink, ComicBook, FileContent, FileId, FileOpening, LibraryId, OpenFile,
+    ReaderBook, ReaderSettings,
 };
 
 use crate::reader::open::ReaderOpens;
@@ -13,6 +13,9 @@ use crate::state::{Screen, ViewState};
 
 fn finish_review() -> &'static str {
     ryn_text::text!("opened-finish-review")
+}
+fn review_gone() -> &'static str {
+    ryn_text::text!("opened-review-gone")
 }
 fn no_pages() -> &'static str {
     ryn_text::text!("opened-no-pages")
@@ -42,6 +45,26 @@ pub struct OpenFileAnswer {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct RunningAdd {
+    pub file: OpenFile,
+    pub targets: Vec<AddTarget>,
+}
+
+impl RunningAdd {
+    pub fn failed_text(&self, reason: &str) -> String {
+        let title = match &self.file.content {
+            FileContent::Book(book) => &book.title,
+            FileContent::Comic(comic) => &comic.title,
+        };
+        ryn_text::text!(
+            "opened-file-add-failed",
+            title = title.as_str(),
+            reason = reason
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum FileOpened {
     Failed(String),
     InLibrary {
@@ -52,6 +75,7 @@ pub enum FileOpened {
         file: Box<OpenFile>,
         targets: Vec<AddTarget>,
         settings: ReaderSettings,
+        adding: bool,
     },
     AlreadyOpen {
         close_copy: Option<FileId>,
@@ -82,9 +106,19 @@ impl OpenFileAnswer {
                 file,
                 targets: self.targets,
                 settings: self.settings,
+                adding: false,
             },
-            Ok(FileOpening::AlreadyOpen(_)) => FileOpened::AlreadyOpen {
-                close_copy: unshown,
+            Ok(FileOpening::AlreadyOpen(file)) => match opens.running_add(file) {
+                Some(add) if unshown.is_some() && !late => FileOpened::Outside {
+                    file: Box::new(add.file.clone()),
+                    targets: add.targets.clone(),
+                    settings: self.settings,
+                    adding: true,
+                },
+                Some(_) => FileOpened::AlreadyOpen { close_copy: None },
+                None => FileOpened::AlreadyOpen {
+                    close_copy: unshown,
+                },
             },
         }
     }
@@ -310,9 +344,17 @@ impl ViewState {
         AttachedBook { load_detail: book }
     }
 
-    pub fn apply_file_added(&mut self, library: LibraryId, report: &AddReport) -> FileAdded {
+    pub fn apply_file_added(
+        &mut self,
+        library: LibraryId,
+        report: &AddReport,
+        shown: bool,
+    ) -> FileAdded {
         let next = file_added(report);
         if next == FileAdded::Review {
+            if !shown {
+                return FileAdded::Failed(review_gone().to_owned());
+            }
             self.health.open_add_review(report, library, true);
         }
         next

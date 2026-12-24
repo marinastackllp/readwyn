@@ -386,7 +386,7 @@ fn only_the_review_of_an_added_file_opens_with_its_library() {
         ..AddReport::default()
     };
     assert_eq!(
-        state.apply_file_added(LibraryId("b".into()), &attach),
+        state.apply_file_added(LibraryId("b".into()), &attach, true),
         FileAdded::Attach(BookId(1))
     );
     assert_eq!(state.health.review, None);
@@ -395,7 +395,7 @@ fn only_the_review_of_an_added_file_opens_with_its_library() {
         ..AddReport::default()
     };
     assert_eq!(
-        state.apply_file_added(LibraryId("b".into()), &review),
+        state.apply_file_added(LibraryId("b".into()), &review, true),
         FileAdded::Review
     );
     let review = state

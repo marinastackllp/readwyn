@@ -3,12 +3,13 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use ryn_api::{
-    ApiResult, BookId, ComicBook, FileId, LibraryId, ReaderSettings, ReadingDirection,
+    ApiResult, BookId, ComicBook, FileContent, FileId, LibraryId, ReaderSettings, ReadingDirection,
     ReadingPosition, TimeLeft, comic_percent,
 };
 
 use super::bookmarks::ComicMarks;
 use super::layout::{self, Fit, Spread};
+use crate::opened::RunningAdd;
 use crate::reader::folio;
 use crate::reader::geometry::TWO_PAGE_WIDTH;
 use crate::reader::place::CloseRequest;
@@ -322,6 +323,7 @@ impl ComicState {
         CloseRequest {
             source: self.source.clone(),
             book: self.comic.book,
+            adding: self.file.as_ref().is_some_and(|file| file.adding),
             position: self.unsaved_position().or_else(|| self.unstored.clone()),
             spent: self.spent_file,
         }
@@ -414,6 +416,11 @@ impl ComicState {
 
     pub fn shows_file(&self, file: FileId) -> bool {
         self.source == Source::File(file)
+    }
+
+    pub fn running_add(&self) -> Option<RunningAdd> {
+        let file = self.file.as_ref()?;
+        Some(file.running_add(FileContent::Comic(self.comic.clone())))
     }
 
     pub fn set_adding(&mut self, adding: bool) {

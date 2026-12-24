@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use ryn_api::{
-    ApiResult, Backend, BookId, ComicBook, LibraryId, ReaderBook, ReaderSettings, RenderChapter,
+    ApiResult, Backend, BookId, ComicBook, FileId, LibraryId, ReaderBook, ReaderSettings,
+    RenderChapter,
 };
 
 use crate::asks::Asks;
 use crate::book::BookTarget;
+use crate::opened::RunningAdd;
 use crate::state::{Screen, ViewState};
 
 pub enum Opened {
@@ -29,6 +31,7 @@ pub enum OpenReaderStart {
 pub struct ReaderOpens {
     asks: Asks,
     waiting: Option<Opening>,
+    adds: Vec<RunningAdd>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +71,19 @@ impl ReaderOpens {
             }
             _ => false,
         }
+    }
+
+    pub fn begin_add(&mut self, add: RunningAdd) {
+        self.adds.push(add);
+    }
+
+    pub fn running_add(&self, file: FileId) -> Option<&RunningAdd> {
+        self.adds.iter().find(|add| add.file.id == file)
+    }
+
+    pub fn end_add(&mut self, file: FileId) -> Option<RunningAdd> {
+        let at = self.adds.iter().position(|add| add.file.id == file)?;
+        Some(self.adds.remove(at))
     }
 
     pub fn answer(&mut self, seq: u64) -> bool {
