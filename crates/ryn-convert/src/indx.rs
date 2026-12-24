@@ -80,7 +80,12 @@ fn parse_tagx(record: &[u8], at: usize) -> Result<(Vec<Tag>, usize), ConvertErro
     Ok((tags, control))
 }
 
-fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry, ConvertError> {
+fn parse_entry(
+    data: &[u8],
+    tags: &[Tag],
+    control_count: usize,
+    room: &mut usize,
+) -> Result<Entry, ConvertError> {
     // Not UI text: a detail of the converter, for developers.
     let name_len = usize::from(*data.first().ok_or_else(|| bad("empty entry"))?);
     let name = data
@@ -129,12 +134,17 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
         name,
         tags: BTreeMap::new(),
     };
+    let mut next = |pos: usize| {
+        let read = forward_int(&data[pos.min(data.len())..])?;
+        *room = room.checked_sub(1)?;
+        Some(read)
+    };
     for (tag, count, bytes) in wanted {
         let mut values = Vec::new();
         // Some writers set a count of value sets but write fewer: the values end with the entry.
         if let Some(count) = count {
             for _ in 0..count * u64::from(tag.per_entry) {
-                let Some((v, used)) = forward_int(&data[pos.min(data.len())..]) else {
+                let Some((v, used)) = next(pos) else {
                     break;
                 };
                 pos += used;
@@ -143,14 +153,16 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
         } else if let Some(bytes) = bytes {
             let end = pos + bytes as usize;
             while pos < end {
-                let Some((v, used)) = forward_int(&data[pos.min(data.len())..]) else {
+                let Some((v, used)) = next(pos) else {
                     break;
                 };
                 pos += used;
                 values.push(v);
             }
         }
-        out.tags.insert(tag.tag, values);
+        if !values.is_empty() {
+            out.tags.insert(tag.tag, values);
+        }
     }
     Ok(out)
 }
@@ -159,15 +171,20 @@ fn parse_entry(data: &[u8], tags: &[Tag], control_count: usize) -> Result<Entry,
 /// 31,000.
 pub const MAX_INDEX_ENTRIES: usize = 1_000_000;
 
+/// The entry that reaches this count of values, and the entries after it, are left out. A value of
+/// one byte in the file can take about 100 bytes of memory. The Bible above has fewer than 300,000.
+pub const MAX_INDEX_VALUES: usize = 4_000_000;
+
 impl<'a> Index<'a> {
     pub fn read(section: &Section<'a>, first: u32) -> Result<Index<'a>, ConvertError> {
-        Index::read_limited(section, first, MAX_INDEX_ENTRIES)
+        Index::read_limited(section, first, MAX_INDEX_ENTRIES, MAX_INDEX_VALUES)
     }
 
     pub(crate) fn read_limited(
         section: &Section<'a>,
         first: u32,
         max_entries: usize,
+        max_values: usize,
     ) -> Result<Index<'a>, ConvertError> {
         let header = section
             .record_at(first)
@@ -184,6 +201,7 @@ impl<'a> Index<'a> {
         let cncx_records = be_u32(header, 52).unwrap_or(0) as usize;
         let (tags, control_count) = parse_tagx(header, header_length)?;
         let mut entries = Vec::new();
+        let mut room = max_values;
         'records: for i in 0..data_records {
             let record = section
                 .record(first as usize + 1 + i)
@@ -218,7 +236,11 @@ impl<'a> Index<'a> {
                     .get(start..end.max(start))
                     // Not UI text: a detail of the converter, for developers.
                     .ok_or_else(|| bad("an entry is outside its record"))?;
-                entries.push(parse_entry(data, &tags, control_count)?);
+                let entry = parse_entry(data, &tags, control_count, &mut room)?;
+                if room == 0 {
+                    break 'records;
+                }
+                entries.push(entry);
             }
         }
         let cncx = (0..cncx_records)
