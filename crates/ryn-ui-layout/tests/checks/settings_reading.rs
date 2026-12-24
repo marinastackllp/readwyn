@@ -1,7 +1,7 @@
 use crate::common;
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::*;
 use gpui::accesskit::{Node, NodeId, Role, Toggled};
@@ -24,6 +24,11 @@ fn open_reading_with(
     cx: &mut TestAppContext,
     accessibility: Accessibility,
 ) -> &mut VisualTestContext {
+    install_with(cx, accessibility);
+    open_reading_of(cx, Fake::new(vec![]))
+}
+
+fn install_with(cx: &mut TestAppContext, accessibility: Accessibility) {
     cx.update(|cx| {
         ryn_ui::install(cx);
         let appearance = Appearance {
@@ -32,7 +37,10 @@ fn open_reading_with(
         };
         ryn_ui::theme::apply(appearance, cx);
     });
-    let backend = Arc::new(Fake::new(vec![]));
+}
+
+fn open_reading_of(cx: &mut TestAppContext, fake: Fake) -> &mut VisualTestContext {
+    let backend = Arc::new(fake);
     let (_view, vcx) = cx
         .add_window_view(move |window, cx| SettingsWindow::new(backend, Tab::Reading, window, cx));
     vcx.simulate_resize(size(px(880.), px(1100.)));
@@ -157,6 +165,67 @@ fn the_size_slider_shows_the_size_in_points() {
             .any(|n| drawn(n) && n.value() == Some("19 pt")),
         "the default size reads 19 pt"
     );
+}
+
+fn open_larger(
+    cx: &mut TestAppContext,
+    larger_text: LargerText,
+    font_size: Option<f32>,
+) -> (Arc<Mutex<Option<ReaderSettings>>>, &mut VisualTestContext) {
+    install_with(
+        cx,
+        Accessibility {
+            larger_text,
+            ..Accessibility::default()
+        },
+    );
+    let mut fake = Fake::new(vec![]);
+    fake.reader_settings.font_size = font_size;
+    let stored = fake.stored_reader.clone();
+    (stored, open_reading_of(cx, fake))
+}
+
+#[test]
+fn with_larger_text_the_size_slider_starts_at_the_size_that_the_books_have() {
+    for (larger, font_size, shown, key, next) in [
+        (LargerText::Percent200, None, "36 pt", "left", 35.),
+        (LargerText::Percent125, None, "23.8 pt", "right", 24.),
+        (LargerText::Percent125, None, "23.8 pt", "left", 23.),
+        (LargerText::Percent200, Some(20.), "20 pt", "left", 19.),
+        (LargerText::Off, None, "19 pt", "right", 20.),
+    ] {
+        let mut cx = TestAppContext::single();
+        let (stored, vcx) = open_larger(&mut cx, larger, font_size);
+        let slider = node_of(&tree(vcx), Role::Slider, "Text size in points");
+        assert_eq!(slider.value(), Some(shown));
+        let points = f64::from(
+            ReaderSettings {
+                font_size,
+                ..Default::default()
+            }
+            .screen_size(larger.zoom()),
+        );
+        assert_eq!(slider.numeric_value(), Some(points));
+        assert!(
+            times_said(&tree(vcx), shown) > 1,
+            "the points beside the slider"
+        );
+        assert!(tab_to_role_named(vcx, Role::Slider, "Text size in points"));
+        press(vcx, key);
+        let size = stored.lock().unwrap().map(|reader| reader.font_size);
+        assert_eq!(size, Some(Some(next)), "{shown} {key}");
+    }
+}
+
+#[test]
+fn with_larger_text_the_sample_has_the_size_that_the_books_have() {
+    let height = |font_size| {
+        let mut cx = TestAppContext::single();
+        let (_, vcx) = open_larger(&mut cx, LargerText::Percent200, font_size);
+        bounds(vcx, "reader-preview").size.height
+    };
+    assert_eq!(height(None), height(Some(ReaderSettings::MAX_FONT_SIZE)));
+    assert!(height(Some(19.)) < height(None));
 }
 
 struct GermanOffer;

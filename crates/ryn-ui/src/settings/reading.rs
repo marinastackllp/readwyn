@@ -1,5 +1,6 @@
 use ryn_api::{PageTheme, PageTurn};
 
+use ryn_view::reader::text::{size_number, stepped_size};
 use ryn_view::settings::reading::{self as actions, DictionaryAction, TextSlider};
 
 use super::*;
@@ -299,7 +300,8 @@ impl SettingsWindow {
         );
         let icon_color = c(t.colors.icon);
         let serif = t.text.reader.family;
-        let size = settings.size();
+        let zoom = crate::a11y::zoom(cx);
+        let size = settings.page_size(zoom);
         div()
             .max_w(px(470.))
             .flex()
@@ -324,7 +326,7 @@ impl SettingsWindow {
                             .child(self.slider(
                                 t,
                                 Slider::Size,
-                                self.state.text_slider_share(TextSlider::Size),
+                                self.state.text_slider_share(TextSlider::Size, zoom),
                                 cx,
                             ))
                             .child(
@@ -345,7 +347,7 @@ impl SettingsWindow {
                                     .justify_end()
                                     .child(ryn_text::text!(
                                         "settings-reading-points",
-                                        size = size.to_string()
+                                        size = size_number(settings.screen_size(zoom))
                                     )),
                             ),
                     ))
@@ -359,7 +361,7 @@ impl SettingsWindow {
                             .child(self.slider(
                                 t,
                                 Slider::Spacing,
-                                self.state.text_slider_share(TextSlider::Spacing),
+                                self.state.text_slider_share(TextSlider::Spacing, zoom),
                                 cx,
                             ))
                             .child(icon(Icon::Margins, 14., icon_color)),
@@ -374,7 +376,7 @@ impl SettingsWindow {
                             .child(self.slider(
                                 t,
                                 Slider::Margins,
-                                self.state.text_slider_share(TextSlider::Margins),
+                                self.state.text_slider_share(TextSlider::Margins, zoom),
                                 cx,
                             ))
                             .child(icon(Icon::PageNarrow, 14., icon_color)),
@@ -450,20 +452,23 @@ impl SettingsWindow {
         choice
     }
 
-    fn slider_words(&self, slider: Slider) -> (usize, &'static str, String) {
+    fn slider_words(&self, slider: Slider, zoom: f32) -> (usize, &'static str, String) {
         let reader = &self.state.reader;
         match slider {
             Slider::Size => (
                 (ReaderSettings::MAX_FONT_SIZE - ReaderSettings::MIN_FONT_SIZE) as usize,
                 ryn_text::text!("settings-reading-text-size-points"),
-                ryn_text::text!("settings-reading-points", size = reader.size().to_string()),
+                ryn_text::text!(
+                    "settings-reading-points",
+                    size = size_number(reader.screen_size(zoom))
+                ),
             ),
             Slider::Spacing => (
                 2,
                 ryn_text::text!("settings-reading-line-spacing"),
                 stop_words(
                     reader.line_spacing.label(),
-                    self.state.text_slider_share(TextSlider::Spacing),
+                    self.state.text_slider_share(TextSlider::Spacing, zoom),
                     2,
                 ),
             ),
@@ -472,7 +477,7 @@ impl SettingsWindow {
                 ryn_text::text!("settings-reading-margins"),
                 stop_words(
                     reader.margins.label(),
-                    self.state.text_slider_share(TextSlider::Margins),
+                    self.state.text_slider_share(TextSlider::Margins, zoom),
                     2,
                 ),
             ),
@@ -488,8 +493,14 @@ impl SettingsWindow {
     }
 
     fn step_slider(&mut self, slider: Slider, share: f32, delta: i32, cx: &mut Context<Self>) {
-        let (steps, _, _) = self.slider_words(slider);
-        let next = ryn_view::settings::state::stepped_share(share, steps, delta);
+        let zoom = crate::a11y::zoom(cx);
+        let (steps, _, _) = self.slider_words(slider, zoom);
+        let next = if slider == Slider::Size && delta.abs() == 1 {
+            let size = self.state.reader.screen_size(zoom);
+            state::size_share(stepped_size(size, delta < 0))
+        } else {
+            state::stepped_share(share, steps, delta)
+        };
         self.set_share(slider, next, cx);
     }
 
@@ -501,12 +512,13 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let bounds = self.slider_bounds.clone();
-        let (steps, name, words) = self.slider_words(slider);
+        let zoom = crate::a11y::zoom(cx);
+        let (steps, name, words) = self.slider_words(slider, zoom);
         // The stops count from 0: Orca also says the number as a percentage, and with the stops 1
         // to 3 it said "150 percent" for the last one.
         let number = match slider {
             Slider::Size => gpui::A11yNumber {
-                value: f64::from(self.state.reader.size()),
+                value: f64::from(self.state.reader.screen_size(zoom)),
                 min: f64::from(ReaderSettings::MIN_FONT_SIZE),
                 max: f64::from(ReaderSettings::MAX_FONT_SIZE),
                 step: Some(1.0),
@@ -627,7 +639,7 @@ impl SettingsWindow {
                 return;
             }
         };
-        let next = self.state.slid(text, share);
+        let next = self.state.slid(text, share, crate::a11y::zoom(cx));
         if next != self.state.reader {
             self.set_reader(next, cx);
         }

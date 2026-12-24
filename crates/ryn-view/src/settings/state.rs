@@ -515,9 +515,9 @@ pub fn ask_action(level: Level, name: &str) -> Option<(String, bool)> {
     }
 }
 
-pub fn size_share(settings: &ReaderSettings) -> f32 {
+pub fn size_share(size: f32) -> f32 {
     let (min, max) = (ReaderSettings::MIN_FONT_SIZE, ReaderSettings::MAX_FONT_SIZE);
-    ((settings.size() - min) / (max - min)).clamp(0.0, 1.0)
+    ((size - min) / (max - min)).clamp(0.0, 1.0)
 }
 
 pub fn size_at(share: f32) -> f32 {

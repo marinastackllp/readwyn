@@ -118,21 +118,21 @@ fn a_text_slider_shows_the_settings_and_sets_them() {
     let mut state = SettingsState::default();
     state.reader.line_spacing = LineSpacing::ALL[2];
     state.reader.margins = ReaderMargins::ALL[0];
-    assert_eq!(state.text_slider_share(TextSlider::Spacing), 1.0);
-    assert_eq!(state.text_slider_share(TextSlider::Margins), 0.0);
+    assert_eq!(state.text_slider_share(TextSlider::Spacing, 1.0), 1.0);
+    assert_eq!(state.text_slider_share(TextSlider::Margins, 1.0), 0.0);
     assert_eq!(
-        state.text_slider_share(TextSlider::Size),
-        size_share(&state.reader)
+        state.text_slider_share(TextSlider::Size, 1.0),
+        size_share(ReaderSettings::DEFAULT_FONT_SIZE)
     );
-    let next = state.slid(TextSlider::Spacing, 0.4);
+    let next = state.slid(TextSlider::Spacing, 0.4, 1.0);
     assert_eq!(next.line_spacing, LineSpacing::ALL[1]);
     assert_eq!(next.margins, state.reader.margins);
     assert_eq!(
-        state.slid(TextSlider::Margins, 1.0).margins,
+        state.slid(TextSlider::Margins, 1.0, 1.0).margins,
         ReaderMargins::ALL[2]
     );
     assert_eq!(
-        state.slid(TextSlider::Size, 0.0).font_size,
+        state.slid(TextSlider::Size, 0.0, 1.0).font_size,
         Some(ReaderSettings::MIN_FONT_SIZE.round())
     );
 }

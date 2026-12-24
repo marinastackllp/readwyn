@@ -13,13 +13,16 @@ pub fn stepped_size(size: f32, smaller: bool) -> f32 {
     next.clamp(ReaderSettings::MIN_FONT_SIZE, ReaderSettings::MAX_FONT_SIZE)
 }
 
-pub fn size_text(size: f32) -> String {
-    let size = if size.fract() == 0.0 {
+pub fn size_number(size: f32) -> String {
+    if size.fract() == 0.0 {
         (size as i32).to_string()
     } else {
         format!("{size:.1}")
-    };
-    ryn_text::text!("reader-text-size", size = size)
+    }
+}
+
+pub fn size_text(size: f32) -> String {
+    ryn_text::text!("reader-text-size", size = size_number(size))
 }
 
 pub fn spacing_summary(settings: &ReaderSettings) -> &'static str {
