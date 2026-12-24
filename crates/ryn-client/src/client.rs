@@ -1962,17 +1962,20 @@ impl SyncCalls for Client {
         device: &Path,
     ) -> ApiResult<()> {
         self.after_queue()?;
-        let _write = ryn_device::facts::begin_write(device);
         let Some(wired) = self.remote_wired() else {
             return self.on_host(|host| match host {
+                // No write guard: under a guard of this process, the core takes a removal that
+                // stopped before as one that still runs, and does not finish it.
                 Host::InProcess(server) => server.core().remove_from_device(library, book, device),
                 Host::Socket(wired) => {
                     self.remove_from_mtp(wired, library, book, device)?;
+                    let _write = ryn_device::facts::begin_write(device);
                     wired.remove_from_device(library, book, device)
                 }
             });
         };
         self.remove_from_mtp(&wired, library, book, device)?;
+        let _write = ryn_device::facts::begin_write(device);
         let key = self
             .local
             .detect_devices()?

@@ -1670,3 +1670,60 @@ fn your_devices_through_another_computer_lists_a_tolino_book_whose_file_name_the
         preview.left_out_rows
     );
 }
+
+const EMMA_ON_THE_KINDLE: &str = "documents/Jane Austen/Emma.mobi";
+
+fn stop_the_removal_of_emma(mac: &Mac) {
+    let removal = ryn_device::journal::Removal {
+        book: EMMA_ON_THE_KINDLE.into(),
+        beside: vec![
+            "documents/Jane Austen/Emma.mbp".into(),
+            "documents/Jane Austen/Emma.sdr".into(),
+        ],
+        folders: vec!["documents/Jane Austen".into()],
+    };
+    let backups = mac.paths.app_support.join("kobo-backups");
+    ryn_device::journal::begin_removal(&mac.kindle(), &backups, &removal).unwrap();
+    std::fs::remove_file(mac.kindle().join(EMMA_ON_THE_KINDLE)).unwrap();
+}
+
+fn stopped_removals(mac: &Mac) -> usize {
+    std::fs::read_dir(mac.paths.app_support.join("kobo-backups"))
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("removal-"))
+        .count()
+}
+
+fn kindle_with_files_beside_emma(mount: &Path) {
+    write_kindle(
+        mount,
+        &[KindleBook::new(EMMA_ON_THE_KINDLE, spec_of(3), 0xE33A)],
+    );
+    let folder = mount.join("documents/Jane Austen");
+    std::fs::write(folder.join("Emma.mbp"), b"the place of Emma").unwrap();
+    std::fs::create_dir_all(folder.join("Emma.sdr")).unwrap();
+    std::fs::write(folder.join("Emma.sdr/Emma.azw3f"), b"the state of Emma").unwrap();
+}
+
+#[test]
+fn a_second_removal_from_a_kindle_finishes_the_one_that_stopped() {
+    let mac = Mac::new("Mac B");
+    let library = mac.library_with_books();
+    kindle_with_files_beside_emma(&mac.kindle());
+    mac.sync(&library, &mac.kindle(), SyncDirection::FromDevice);
+    let emma = mac.book_titled(&library, "Emma");
+    let files = mac.client.device_files(&library, emma).unwrap();
+    assert_eq!(files.len(), 1, "precondition: {files:?}");
+    stop_the_removal_of_emma(&mac);
+    assert_eq!(stopped_removals(&mac), 1, "precondition");
+
+    mac.client
+        .remove_from_device(&library, emma, &mac.kindle())
+        .unwrap();
+    assert!(
+        !mac.kindle().join("documents/Jane Austen").exists(),
+        "the files beside the book stay on the Kindle"
+    );
+    assert_eq!(stopped_removals(&mac), 0);
+}
