@@ -123,6 +123,8 @@ impl ReaderView {
     }
 
     fn pick_font_files(&mut self, cx: &mut Context<Self>) {
+        self.model.doc.clear_font_error();
+        cx.notify();
         let folder = crate::start_folder::chooser_start_folder(
             crate::start_folder::Chooser::Fonts,
             self.panels.fonts_folder.as_deref(),
@@ -134,16 +136,17 @@ impl ReaderView {
             prompt: Some(text!("reader-text-add-font-prompt").into()),
             directory: Some(folder),
         });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(files))) = paths.await else {
-                return;
-            };
-            let _ = this.update(cx, |view, cx| {
+        crate::chooser_answer::when_answered(paths, cx, |view, files, cx| match files {
+            Ok(files) => {
                 view.panels.fonts_folder = crate::start_folder::folder_of(&files);
                 view.add_font_files(files, cx)
-            });
-        })
-        .detach();
+            }
+            Err(message) => {
+                view.model.doc.font_error = Some(message.to_owned());
+                view.model.say(message);
+                cx.notify();
+            }
+        });
     }
 
     pub fn add_font_files(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {

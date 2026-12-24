@@ -708,3 +708,19 @@ fn a_drag_keeps_the_order_that_another_device_set_meanwhile() {
     settle(vcx);
     assert_eq!(server.order(), ["comics", "kids", "home"]);
 }
+
+#[test]
+fn a_folder_chooser_that_does_not_open_shows_an_error_until_the_next_try() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_settings(&mut cx, middlemarch(), Tab::Libraries);
+    show_command_line(&view, vcx, Ok(Vec::new()));
+    click_on(vcx, "command-line-add-folder");
+    vcx.simulate_paths_answer(Err("no portal"));
+    settle(vcx);
+    let message = view.read_with(vcx, |v, _| v.state.message.clone());
+    let failed = ryn_text::text!("window-chooser-failed");
+    assert_eq!(message.as_deref(), Some(failed));
+
+    click_on(vcx, "command-line-add-folder");
+    assert_eq!(view.read_with(vcx, |v, _| v.state.message.clone()), None);
+}

@@ -195,29 +195,21 @@ impl LibraryWindow {
             prompt: Some(ryn_text::text!("import-choose-prompt").into()),
             directory: default.is_dir().then_some(default),
         });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(mut folders))) = paths.await else {
-                return;
-            };
+        self.when_chosen(paths, cx, |view, mut folders, cx| {
             let Some(folder) = folders.pop() else { return };
-            let _ = this.update(cx, |view, cx| {
-                let remember = folder.clone();
-                view.call(
-                    None,
-                    cx,
-                    move |backend| {
-                        ryn_view::import::actions::choose_import_folder(backend, &remember)
-                    },
-                    |_, (), _| {},
-                );
-                if view.import.is_some() {
-                    view.scan_import(Some(folder), cx);
-                } else {
-                    view.open_import(Some(folder), cx);
-                }
-            });
-        })
-        .detach();
+            let remember = folder.clone();
+            view.call(
+                None,
+                cx,
+                move |backend| ryn_view::import::actions::choose_import_folder(backend, &remember),
+                |_, (), _| {},
+            );
+            if view.import.is_some() {
+                view.scan_import(Some(folder), cx);
+            } else {
+                view.open_import(Some(folder), cx);
+            }
+        });
     }
 
     pub(crate) fn close_import(&mut self, cx: &mut Context<Self>) {

@@ -12,6 +12,7 @@ mod book_review_spoilers_refused;
 mod book_review_unsaved;
 mod book_send_again;
 mod book_share_shape_keys;
+mod chooser_that_fails;
 mod chrome;
 mod comic;
 mod cover_rings;

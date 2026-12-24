@@ -28,33 +28,36 @@ pub(crate) fn save_export<V: 'static>(
     done: impl FnOnce(&mut V, Result<Saved, String>, &mut Context<V>) + 'static,
 ) {
     let path = cx.prompt_for_new_path(folder, Some(&export.file_name));
-    cx.spawn(async move |this, cx| {
-        let Ok(Ok(Some(path))) = path.await else {
-            return;
+    crate::chooser_answer::when_answered(path, cx, move |view, path, cx| {
+        let path = match path {
+            Ok(path) => path,
+            Err(message) => return done(view, Err(message.to_owned()), cx),
         };
-        let file = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let parent = path.parent().map(Path::to_path_buf);
-        let shown = parent
-            .as_ref()
-            .map(|folder| folder.display().to_string())
-            .unwrap_or_default();
-        let said = view::exported_said(&file, &shown);
-        let chosen = path.clone();
-        let written = cx
-            .background_executor()
-            .spawn(async move { ryn_api::save_export(&path, &export.text) })
-            .await;
-        let _ = this.update(cx, move |view, cx| {
-            let saved = written.map(|()| Saved {
-                said,
-                folder: parent,
-                path: chosen,
+        cx.spawn(async move |this, cx| {
+            let file = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let parent = path.parent().map(Path::to_path_buf);
+            let shown = parent
+                .as_ref()
+                .map(|folder| folder.display().to_string())
+                .unwrap_or_default();
+            let said = view::exported_said(&file, &shown);
+            let chosen = path.clone();
+            let written = cx
+                .background_executor()
+                .spawn(async move { ryn_api::save_export(&path, &export.text) })
+                .await;
+            let _ = this.update(cx, move |view, cx| {
+                let saved = written.map(|()| Saved {
+                    said,
+                    folder: parent,
+                    path: chosen,
+                });
+                done(view, saved, cx);
             });
-            done(view, saved, cx);
-        });
-    })
-    .detach();
+        })
+        .detach();
+    });
 }
