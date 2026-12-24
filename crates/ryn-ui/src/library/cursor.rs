@@ -142,14 +142,18 @@ impl LibraryWindow {
     ) {
         self.click_book(book, modifiers, cx);
         if self.state.screen == Screen::Library && (modifiers.secondary() || modifiers.shift) {
-            self.desk.book_cursor = Some(book);
-            self.book.focus_books = true;
-            cx.notify();
+            self.focus_clicked_book(book, cx);
         }
     }
 }
 
 impl LibraryWindow {
+    pub(crate) fn focus_clicked_book(&mut self, book: BookId, cx: &mut Context<Self>) {
+        self.desk.book_cursor = Some(book);
+        self.book.focus_books = true;
+        cx.notify();
+    }
+
     pub(crate) fn open_cursor_book(&mut self, cx: &mut Context<Self>) {
         match self.state.screen {
             Screen::Library => {

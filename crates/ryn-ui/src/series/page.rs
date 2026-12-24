@@ -87,9 +87,9 @@ impl LibraryWindow {
         if modifiers.secondary() {
             self.state.toggle_series_selection(row);
             self.desk.menu = None;
-            cx.notify();
+            self.focus_clicked_book(row.id, cx);
         } else if modifiers.shift {
-            self.click_book(row.id, modifiers, cx);
+            self.click_library_book(row.id, modifiers, cx);
         } else {
             let name = group.name.clone();
             self.open_series(&name, cx);
