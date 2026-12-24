@@ -9,7 +9,7 @@ use core_foundation::boolean::CFBoolean;
 use core_foundation::string::{CFString, CFStringRef};
 
 use crate::keys;
-use crate::mac_tree::{CONTROLS, Failure, Source, name_of, read_app, without_a_name};
+use crate::mac_tree::{Check, Failure, Source, actionless, controls, name_of, read_app, unnamed};
 use crate::tree::{Node, Rect};
 
 type AxRef = CFTypeRef;
@@ -264,8 +264,6 @@ impl Element {
     }
 
     fn checked(&self, name: &'static str) -> Result<Option<CFType>, Failure> {
-        /// `kAXErrorAttributeUnsupported` and `kAXErrorNoValue`.
-        const NO_VALUE: [i32; 2] = [-25205, -25212];
         let key = CFString::new(name);
         let mut value: CFTypeRef = std::ptr::null();
         // SAFETY: the element and the name are valid; the call writes a new reference.
@@ -276,20 +274,7 @@ impl Element {
                 &mut value,
             )
         };
-        if NO_VALUE.contains(&status) {
-            return Ok(None);
-        }
-        if status != 0 {
-            return Err(Failure {
-                attribute: name,
-                status,
-            });
-        }
-        if value.is_null() {
-            return Ok(None);
-        }
-        // SAFETY: the call returned a new reference.
-        Ok(Some(unsafe { CFType::wrap_under_create_rule(value) }))
+        answer(name, status, value)
     }
 
     fn string(&self, name: &str) -> String {
@@ -407,29 +392,6 @@ impl Element {
         }
     }
 
-    fn actions(&self) -> Vec<String> {
-        let mut names: CFTypeRef = std::ptr::null();
-        // SAFETY: the element is valid; the call writes a new reference.
-        let status = unsafe { AXUIElementCopyActionNames(self.0.as_CFTypeRef(), &mut names) };
-        if status != 0 || names.is_null() {
-            return Vec::new();
-        }
-        // SAFETY: the call returned a new reference.
-        let value = unsafe { CFType::wrap_under_create_rule(names) };
-        value
-            .downcast::<CFArray>()
-            .map(|array| {
-                array
-                    .iter()
-                    .filter(|item| !item.is_null())
-                    // SAFETY: each item is a valid CF object that the array retains.
-                    .map(|item| unsafe { CFType::wrap_under_get_rule(*item) })
-                    .filter_map(|item| item.downcast::<CFString>().map(|s| s.to_string()))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
     fn settable(&self, name: &str) -> bool {
         let name = CFString::new(name);
         let mut settable = 0u8;
@@ -515,6 +477,48 @@ impl Source for Element {
             .map(elements_of)
             .unwrap_or_default())
     }
+
+    fn actions(&self) -> Result<Vec<String>, Failure> {
+        let mut names: CFTypeRef = std::ptr::null();
+        // SAFETY: the element is valid; the call writes a new reference.
+        let status = unsafe { AXUIElementCopyActionNames(self.0.as_CFTypeRef(), &mut names) };
+        let Some(value) = answer("AXActionNames", status, names)? else {
+            return Ok(Vec::new());
+        };
+        Ok(value
+            .downcast::<CFArray>()
+            .map(|array| {
+                array
+                    .iter()
+                    .filter(|item| !item.is_null())
+                    // SAFETY: each item is a valid CF object that the array retains.
+                    .map(|item| unsafe { CFType::wrap_under_get_rule(*item) })
+                    .filter_map(|item| item.downcast::<CFString>().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+}
+
+/// `value` is null or a new reference, which this function takes.
+fn answer(
+    attribute: &'static str,
+    status: i32,
+    value: CFTypeRef,
+) -> Result<Option<CFType>, Failure> {
+    /// `kAXErrorAttributeUnsupported` and `kAXErrorNoValue`.
+    const NO_VALUE: [i32; 2] = [-25205, -25212];
+    if NO_VALUE.contains(&status) {
+        return Ok(None);
+    }
+    if status != 0 {
+        return Err(Failure { attribute, status });
+    }
+    if value.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: the caller gives a new reference.
+    Ok(Some(unsafe { CFType::wrap_under_create_rule(value) }))
 }
 
 fn text_of(value: CFType) -> String {
@@ -555,6 +559,8 @@ fn frame_of(position: &CFType, extent: &CFType) -> Option<(f64, f64, f64, f64)> 
     };
     ok.then_some((point[0], point[1], size[0], size[1]))
 }
+
+const TREE_LIMIT: Duration = Duration::from_secs(5);
 
 fn walk(element: &Element, depth: usize, max: usize, visit: &mut dyn FnMut(&Element, usize)) {
     visit(element, depth);
@@ -661,21 +667,7 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
                 }
             }
         }
-        "unnamed" => {
-            let mut count = 0;
-            walk(&app, 0, 64, &mut |e, _| {
-                if without_a_name(e) == Ok(true) {
-                    count += 1;
-                    println!("{}", e.line());
-                }
-            });
-            println!("{count} controls without a name");
-            if count == 0 {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
-            }
-        }
+        "unnamed" => report(unnamed(&app, TREE_LIMIT), "without a name", Element::line),
         "walk" => {
             if let Some(code) = front_or_exit(&app) {
                 return code;
@@ -750,18 +742,26 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
             println!("no cycle after {limit} stops");
             ExitCode::from(1)
         }
-        "actionless" => actionless(&app),
+        "actionless" => report(actionless(&app, TREE_LIMIT), "without an action", |e| {
+            format!("{} actions={:?}", e.line(), e.actions().unwrap_or_default())
+        }),
         "focusable" => {
+            let controls = match controls(&app, "AXWindows", TREE_LIMIT) {
+                Ok(controls) => controls,
+                Err(e) => {
+                    println!("{e}");
+                    return ExitCode::from(1);
+                }
+            };
             let mut count = 0;
-            for window in app.elements("AXWindows") {
-                walk(&window, 0, 64, &mut |e, _| {
-                    let role = e.role();
-                    if CONTROLS.contains(&role.as_str()) && role != "AXImage" {
-                        let focusable = e.settable("AXFocused");
-                        count += usize::from(!focusable);
-                        println!("{} {}", if focusable { "focusable" } else { "-" }, e.line());
-                    }
-                });
+            for control in controls.iter().filter(|c| c.role != "AXImage") {
+                let focusable = control.element.settable("AXFocused");
+                count += usize::from(!focusable);
+                println!(
+                    "{} {}",
+                    if focusable { "focusable" } else { "-" },
+                    control.element.line()
+                );
             }
             println!("{count} controls without a focus that a client can set");
             ExitCode::SUCCESS
@@ -835,35 +835,24 @@ pub fn run(pid: i32, args: &[String]) -> ExitCode {
     }
 }
 
-/// Voice Control and Switch Control need `AXPress`, or `AXIncrement` for a slider. They use a text
-/// field by its focus.
-fn actionless(app: &Element) -> ExitCode {
-    let mut checked = 0;
-    let mut faults = 0;
-    for window in app.elements("AXWindows") {
-        walk(&window, 0, 64, &mut |e, _| {
-            let role = e.role();
-            if !CONTROLS.contains(&role.as_str()) || role == "AXImage" {
-                return;
-            }
-            if e.frame().is_none_or(|(_, _, w, h)| w < 1.0 || h < 1.0) {
-                return;
-            }
-            checked += 1;
-            let actions = e.actions();
-            let usable = match role.as_str() {
-                "AXTextField" | "AXTextArea" => true,
-                "AXSlider" => actions.iter().any(|a| a == "AXIncrement"),
-                _ => actions.iter().any(|a| a == "AXPress"),
-            };
-            if !usable {
-                faults += 1;
-                println!("{} actions={actions:?}", e.line());
-            }
-        });
+fn report(
+    check: Result<Check<Element>, String>,
+    fault: &str,
+    line: impl Fn(&Element) -> String,
+) -> ExitCode {
+    let check = match check {
+        Ok(check) => check,
+        Err(e) => {
+            // `readwyn-vm assist check` shows only the standard output.
+            println!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+    for element in &check.faults {
+        println!("{}", line(element));
     }
-    println!("{checked} controls, {faults} without an action");
-    if faults == 0 {
+    println!("{} controls, {} {fault}", check.checked, check.faults.len());
+    if check.faults.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
