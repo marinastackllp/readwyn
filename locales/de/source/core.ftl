@@ -275,6 +275,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain, then try again.
    *[other] { -brand-name } could not use the secret store of this computer. Unlock it, then try again.
 }
+core-secret-not-decrypted = { -brand-name } could not decrypt a key or a sign-in that it stored on this computer. { -brand-name } keeps the stored data as it is.
 core-this-mac = { $system ->
     [mac] This Mac
    *[other] This computer

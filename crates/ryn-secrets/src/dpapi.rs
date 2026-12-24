@@ -3,6 +3,8 @@ use windows::Win32::Security::Cryptography::{
     CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData,
 };
 
+use crate::secrets::{not_decrypted, not_encrypted};
+
 fn blob(data: &[u8]) -> Result<CRYPT_INTEGER_BLOB, String> {
     Ok(CRYPT_INTEGER_BLOB {
         // Not UI text: an error for developers.
@@ -40,8 +42,7 @@ pub fn protect(data: &[u8]) -> Result<Vec<u8>, String> {
             &mut out,
         )
     }
-    // Not UI text: an error for developers.
-    .map_err(|e| format!("CryptProtectData: {e}"))?;
+    .map_err(|e| not_encrypted(&e))?;
     Ok(take(out))
 }
 
@@ -60,7 +61,6 @@ pub fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
             &mut out,
         )
     }
-    // Not UI text: an error for developers.
-    .map_err(|e| format!("CryptUnprotectData: {e}"))?;
+    .map_err(|e| not_decrypted(&e))?;
     Ok(take(out))
 }

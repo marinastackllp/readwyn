@@ -275,6 +275,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } konnte den Schlüsselbund dieses Macs nicht verwenden. Entsperre den Schlüsselbund und versuche es dann erneut.
    *[other] { -brand-name } konnte den Passwortspeicher dieses Computers nicht verwenden. Entsperre ihn und versuche es dann erneut.
 }
+core-secret-not-decrypted = { -brand-name } konnte einen auf diesem Computer gespeicherten Schlüssel oder eine dort gespeicherte Anmeldung nicht entschlüsseln. { -brand-name } lässt die gespeicherten Daten unverändert.
 core-this-mac = { $system ->
     [mac] Dieser Mac
    *[other] Dieser Computer

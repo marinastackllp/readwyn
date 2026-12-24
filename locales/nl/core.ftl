@@ -275,6 +275,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } kon de sleutelhanger van deze Mac niet gebruiken. Ontgrendel de sleutelhanger en probeer het opnieuw.
    *[other] { -brand-name } kon de sleutelopslag van deze computer niet gebruiken. Ontgrendel de sleutelopslag en probeer het opnieuw.
 }
+core-secret-not-decrypted = { -brand-name } kon een sleutel of aanmelding die op deze computer is bewaard, niet ontsleutelen. { -brand-name } laat de bewaarde gegevens zoals ze zijn.
 core-this-mac = { $system ->
     [mac] Deze Mac
    *[other] Deze computer

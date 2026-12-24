@@ -429,6 +429,9 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } could not use the Keychain of this Mac. Unlock the Keychain, then try again.
    *[other] { -brand-name } could not use the secret store of this computer. Unlock it, then try again.
 }
+# Windows only: a stored key or sign-in of a reading service, of a paired device, or of the server
+# that Windows can no longer decrypt, for example after a reset of the Windows password.
+core-secret-not-decrypted = { -brand-name } could not decrypt a key or a sign-in that it stored on this computer. { -brand-name } keeps the stored data as it is.
 # The name of this device in the switcher of the libraries.
 core-this-mac = { $system ->
     [mac] This Mac

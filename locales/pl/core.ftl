@@ -287,6 +287,7 @@ core-secret-store-failed = { $system ->
     [mac] { -brand-name } nie może użyć pęku kluczy tego Maca. Odblokuj pęk kluczy, a potem spróbuj ponownie.
    *[other] { -brand-name } nie może użyć magazynu haseł tego komputera. Odblokuj go, a potem spróbuj ponownie.
 }
+core-secret-not-decrypted = { -brand-name } nie może odszyfrować klucza lub danych logowania zapisanych na tym komputerze. { -brand-name } pozostawia zapisane dane bez zmian.
 core-this-mac = { $system ->
     [mac] Ten Mac
    *[other] Ten komputer

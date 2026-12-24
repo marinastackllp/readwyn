@@ -140,6 +140,18 @@ fn unseal(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     }
 }
 
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn not_decrypted(error: &dyn std::fmt::Display) -> String {
+    log::warn!("CryptUnprotectData: {error}");
+    ryn_text::text!("core-secret-not-decrypted").to_owned()
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub(crate) fn not_encrypted(error: &dyn std::fmt::Display) -> String {
+    log::warn!("CryptProtectData: {error}");
+    ryn_text::text!("core-secret-store-failed").to_owned()
+}
+
 fn file_error(path: &std::path::Path, error: &std::io::Error) -> String {
     ryn_api::fault::io_error(path, error).message
 }

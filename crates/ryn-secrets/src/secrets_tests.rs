@@ -2,7 +2,6 @@
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
-#[cfg(target_os = "macos")]
 use ryn_text::text;
 
 #[cfg(unix)]
@@ -82,6 +81,28 @@ fn the_dpapi_secrets_keep_each_secret_in_its_own_protected_file() {
     assert_eq!(secrets.get("server-key:ab").unwrap(), None);
     assert_eq!(secrets.get("token").unwrap().as_deref(), Some("two"));
     secrets.delete("missing").unwrap();
+}
+
+#[test]
+fn a_fault_of_dpapi_gives_a_message_of_the_ui() {
+    let raw = "Key not valid for use in specified state. (0x8009000B)";
+    assert_eq!(not_decrypted(&raw), text!("core-secret-not-decrypted"));
+    assert_eq!(not_encrypted(&raw), text!("core-secret-store-failed"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_secret_that_dpapi_cannot_decrypt_gives_a_message_of_the_ui_and_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = DpapiSecrets::new(dir.path().join("secrets"));
+    secrets.set("goodreads.credentials", "token").unwrap();
+    let file = dir.path().join("secrets/goodreads.credentials.bin");
+    std::fs::write(&file, b"not from DPAPI").unwrap();
+    assert_eq!(
+        secrets.get("goodreads.credentials"),
+        Err(text!("core-secret-not-decrypted").to_owned())
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"not from DPAPI");
 }
 
 #[cfg(windows)]
