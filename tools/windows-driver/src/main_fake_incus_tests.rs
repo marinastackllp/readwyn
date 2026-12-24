@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::{Incus, capture, testvm, win_vm};
+use crate::{Incus, capture, send, testvm, win_vm};
 
 const FOLDER: &str = "FAKE_INCUS_FOLDER";
 
@@ -142,4 +142,79 @@ esac"#,
     assert!(first.contains("the output of readwyn-win-1"), "{first}");
     assert!(second.contains("the status is Ok(0)"), "{second}");
     assert!(second.contains("the output of readwyn-win-2"), "{second}");
+}
+
+#[test]
+fn the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again() {
+    const TEST: &str =
+        "the_copy_after_a_failed_copy_makes_the_tree_of_the_vm_equal_to_the_sent_tree_again";
+    if let Some(folder) = folder_of_the_child() {
+        let incus = Incus::new().unwrap();
+        let copy = |tree: &[(&str, char)]| {
+            let sums: String = tree
+                .iter()
+                .map(|(path, sum)| format!("{}  {path}\n", sum.to_string().repeat(64)))
+                .collect();
+            std::fs::write(folder.join("container.sums"), sums).unwrap();
+            let files: Vec<String> = tree.iter().map(|(path, _)| format!("/{path}")).collect();
+            send::send(&incus, "work", &win_vm(), &files, &["/work/readwyn/"])
+        };
+        let first = [
+            ("work/readwyn/both.rs", 'a'),
+            ("work/readwyn/only-first.rs", 'b'),
+            ("work/readwyn/same.rs", 'c'),
+        ];
+        let second = [
+            ("work/readwyn/both.rs", 'd'),
+            ("work/readwyn/only-second.rs", 'e'),
+            ("work/readwyn/same.rs", 'c'),
+        ];
+        copy(&first).unwrap();
+        std::fs::write(folder.join("fails"), "").unwrap();
+        copy(&second).unwrap_err();
+        for name in ["fails", "copied.send", "copied.remove"] {
+            std::fs::remove_file(folder.join(name)).unwrap();
+        }
+        copy(&first).unwrap();
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    fake_incus(
+        dir.path(),
+        r#"case "$1 $2" in
+"file pull")
+    [ -e sent.sums ] || { echo "Error: file does not exist" >&2; exit 1; }
+    cp sent.sums "$5" ;;
+"file push")
+    case "$5" in
+    */sent.sums) cp "$4" sent.sums ;;
+    *.send) cp "$4" copied.send ;;
+    *.remove) cp "$4" copied.remove ;;
+    *.ps1) cp "$4" script.ps1 ;;
+    esac ;;
+"list fake:")
+    echo '[{"name": "work", "state": {"network": {"eth0": {"addresses": [{"family": "inet", "scope": "global", "address": "10.0.0.2"}]}}}}]' ;;
+"exec fake:work")
+    case "$*" in
+    *".list sha256sum"*) cat container.sums ;;
+    *"tar -cf"*) echo "$(printf '%064d' 1)  copy.tar" ;;
+    esac ;;
+"exec fake:$vm")
+    if [ -e fails ] && grep -q "tar.exe -xmf" script.ps1; then exit 1; fi ;;
+esac"#,
+    );
+    let out = driver(dir.path(), VMS[0], TEST).wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let copied = |list: &str| {
+        std::fs::read_to_string(dir.path().join(format!("copied.{list}"))).unwrap_or_default()
+    };
+    assert_eq!(
+        copied("send"),
+        "work/readwyn/both.rs\nwork/readwyn/only-first.rs\n"
+    );
+    assert_eq!(copied("remove"), r"C:\work\readwyn\only-second.rs");
 }
