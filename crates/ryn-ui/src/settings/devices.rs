@@ -1494,7 +1494,17 @@ impl SettingsWindow {
         if !crate::switch_may_go_on(cx) {
             return;
         }
-        self.connection_call(move |backend| actions::connect_to(backend, &address), cx);
+        self.state.running_connects += 1;
+        self.change(
+            cx,
+            move |backend| Ok(actions::connect_to(backend, &address)),
+            |view, result, cx| {
+                view.state.running_connects -= 1;
+                if let Some(connection) = view.take_result(result) {
+                    view.connection_changed(connection, cx);
+                }
+            },
+        );
     }
 
     pub(super) fn pair_with_code(&mut self, cx: &mut Context<Self>) {
@@ -1813,3 +1823,7 @@ fn asks_to_connect(name: &str) -> gpui::StyledText {
         },
     )])
 }
+
+#[cfg(test)]
+#[path = "devices_this_mac_ends_a_connect_tests.rs"]
+mod devices_this_mac_ends_a_connect_tests;

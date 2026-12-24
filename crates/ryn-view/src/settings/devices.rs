@@ -615,7 +615,10 @@ impl SettingsState {
         if self.connection.shows_another_mac() {
             let name = self.connection.name.clone();
             ThisMacChoice::Confirm(Confirm::Disconnect { name })
-        } else if self.connection.is_remote() || self.connection_unread() {
+        } else if self.connection.is_remote()
+            || self.connection_unread()
+            || self.running_connects > 0
+        {
             ThisMacChoice::UseThisMac
         } else {
             self.choosing_another = false;
