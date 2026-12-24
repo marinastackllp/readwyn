@@ -87,10 +87,8 @@ pub static CLIPPY_AND_APP: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// `cargo fetch` has no `--target`: the test `linux_dependencies` of `ryn-core` reads the crates of
-/// Linux offline.
-/// Without `7zz` and espeak-ng, tests of `ryn-formats` and `ryn-tts` fail.
-/// Without the 3D assets, `the_floor_is_darker_at_the_foot_of_each_thing` of `ryn-scene3d` fails.
+/// Without these steps, tests fail in `ryn-core` (the crates of Linux: `fetch` has no `--target`),
+/// `ryn-formats` (`7zz`), `ryn-tts` (espeak-ng), and `ryn-scene3d` (the 3D assets).
 fn finish_tree(commit: &str) -> String {
     format!(
         "mkdir -p ~/readwyn-check/dot-tools \

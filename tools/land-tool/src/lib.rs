@@ -38,7 +38,7 @@ pub mod signals;
 #[cfg(unix)]
 pub mod step;
 #[cfg(unix)]
-mod tree;
+pub mod tree;
 #[cfg(unix)]
 pub mod turn;
 

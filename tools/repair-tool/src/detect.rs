@@ -108,12 +108,7 @@ fn tree_at(repo: &Path, name: &str, commit: &str) -> Result<PathBuf, String> {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let path = tree.to_string_lossy().into_owned();
-        // Without `-f`, git refuses the path if a person deleted the folder: it keeps the
-        // registration of the worktree.
-        git(
-            repo,
-            &["worktree", "add", "-f", "-q", "--detach", &path, commit],
-        )?;
+        git(repo, &[&ryn_land::tree::ADD[..], &[&path, commit]].concat())?;
     }
     git(&tree, &["checkout", "-q", "-f", "--detach", commit])?;
     git(&tree, &["clean", "-q", "-ffdx", "-e", "/target/"])?;
