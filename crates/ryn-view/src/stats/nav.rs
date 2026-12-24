@@ -50,6 +50,7 @@ impl ViewState {
             status: Some(status),
             ..Filter::default()
         };
+        self.sync.only_on_device = false;
         self.go(Screen::Library);
     }
 }
