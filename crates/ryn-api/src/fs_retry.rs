@@ -183,7 +183,6 @@ pub fn remove_dir_all(path: &Path) -> io::Result<()> {
     while_busy(&[path], || std::fs::remove_dir_all(path))
 }
 
-/// Only Windows refuses a call because another program holds the file.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_holds {
     use std::io;

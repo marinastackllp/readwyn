@@ -71,7 +71,7 @@ pub fn immutable_uri(path: &Path) -> String {
     if is_drive(&text) {
         uri.push('/');
     } else if text.starts_with("//") {
-        // SQLite takes the first part after `//` as an authority, and refuses each but an empty one.
+        // SQLite refuses an authority other than `localhost`: an empty one keeps the server in the path.
         uri.push_str("//");
     }
     for byte in text.bytes() {

@@ -210,7 +210,7 @@ const BIBLIOGRAPHIC: [(&str, &str); 20] = [
     ("wel", "cym"),
 ];
 
-// Not UI text: some books name their language in English words instead of a code.
+// Some books name their language in English words instead of a code.
 const NAMES: [(&str, &str); 73] = [
     ("albanian", "sqi"),
     ("arabic", "ara"),

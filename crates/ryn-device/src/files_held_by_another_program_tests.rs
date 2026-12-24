@@ -59,13 +59,13 @@ fn a_failed_write_and_a_sweep_remove_a_temporary_file_that_another_program_holds
 #[test]
 fn a_write_replaces_a_file_that_windows_shares_only_for_a_read() {
     use std::os::windows::fs::OpenOptionsExt as _;
+    const SHARE_READ: u32 = 1;
     let root = tempfile::tempdir().unwrap();
     let target = root.path().join("collections.json");
     fs::write(&target, b"old").unwrap();
-    // FILE_SHARE_READ.
     let held = fs::OpenOptions::new()
         .read(true)
-        .share_mode(1)
+        .share_mode(SHARE_READ)
         .open(&target)
         .unwrap();
     let release = std::thread::spawn(move || {

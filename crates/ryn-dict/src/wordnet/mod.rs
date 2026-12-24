@@ -57,8 +57,8 @@ const PARTIAL: &str = "download.part";
 /// ("axes").
 const BASES: usize = 8;
 
-/// A term has up to 32 words, and each word can have several base forms: without this bound, the
-/// combinations fill the memory.
+/// Each word of a term can have several base forms: without this bound, the combinations fill the
+/// memory.
 const BASED_PHRASES: usize = 64;
 
 const POSSESSIVES: &[&str] = &["my", "your", "his", "her", "its", "our", "their"];

@@ -41,8 +41,7 @@ impl Paths {
         Paths::in_home(home, own.is_some_and(|own| own == home))
     }
 
-    /// The folders of a service of the system: it does not have the variables that the login shell
-    /// sets.
+    /// For a service of the system, which does not have the variables of the login shell.
     pub fn default_for_home(home: &Path) -> Paths {
         Paths::in_home(home, false)
     }
