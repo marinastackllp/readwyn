@@ -1121,6 +1121,33 @@ fn a_request_still_waits_after_a_check_without_an_answer() {
 }
 
 #[test]
+fn a_second_ask_keeps_the_request_that_waits() {
+    for at_once in [false, true] {
+        let a = Mac::new("Mac A");
+        let b = Mac::new("Mac B");
+        b.client.connect_to(&a.address()).unwrap();
+        if at_once {
+            std::thread::scope(|scope| {
+                for _ in 0..2 {
+                    scope.spawn(|| b.client.ask_to_pair().unwrap());
+                }
+            });
+        } else {
+            b.client.ask_to_pair().unwrap();
+            b.client.ask_to_pair().unwrap();
+        }
+        let waiting = b.client.connection().unwrap();
+        assert_eq!(waiting.state, LinkState::Waiting, "{waiting:?}");
+        let requests = a.client.connected_macs().unwrap().requests;
+        assert_eq!(requests.len(), 1);
+        assert_eq!(waiting.pairing_number.as_ref(), Some(&requests[0].number));
+        allow_the_request(&a);
+        let connection = b.client.check_connection().unwrap();
+        assert_eq!(connection.state, LinkState::Connected, "{connection:?}");
+    }
+}
+
+#[test]
 fn a_new_connect_uses_the_request_that_the_owner_allowed() {
     for removed_before in [false, true] {
         let a = Mac::new("Mac A");

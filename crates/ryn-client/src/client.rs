@@ -98,6 +98,8 @@ pub struct Client {
     /// The number of the newest choice of a connection. A call holds the lock while it stores its
     /// result, and stores nothing after a newer choice. Take it before the locks above.
     choice: Mutex<u64>,
+    /// Take it before `choice`.
+    asking: Mutex<()>,
     offline: Arc<Offline>,
     device_copies: Mutex<Vec<PreviewCopy>>,
     preview_mount: Mutex<Option<PathBuf>>,
@@ -262,6 +264,7 @@ impl Client {
             taking_back: Mutex::new(()),
             remote: RwLock::new(None),
             pending: Mutex::new(None),
+            asking: Mutex::new(()),
             offline,
             device_copies: Mutex::new(Vec::new()),
             preview_mount: Mutex::new(None),
@@ -1139,6 +1142,16 @@ impl Client {
             .lock()
             .clone()
             .ok_or_else(|| ApiError::invalid(text!("client-connect-first")))
+    }
+
+    fn request_waits(&self) -> bool {
+        let waiting = self.state.lock().state == LinkState::Waiting;
+        waiting
+            && self
+                .pending
+                .lock()
+                .as_ref()
+                .is_some_and(|p| p.asked.is_some())
     }
 
     fn on_device_copy<T>(
@@ -2825,6 +2838,12 @@ impl ServerCalls for Client {
 
     fn ask_to_pair(&self) -> ApiResult<Connection> {
         self.restored()?;
+        self.pending()?;
+        let _one = self.asking.lock();
+        // The server refuses a second key while the first request waits.
+        if self.pending.lock().is_none() || self.request_waits() {
+            return self.connection();
+        }
         let (choice, pending) = self.choose_pending()?;
         let key = HybridKey::generate();
         // Store the key before the request: if the app quits on the way, the server keeps the
