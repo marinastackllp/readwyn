@@ -2,17 +2,19 @@
 //! tree: it sends the commit, or reads the marker of the tree first.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use ryn_land::lease::OWNER_CLOSED;
 use ryn_land::macos::space::{Space, Where, make_space};
 
-use crate::detectors::{Context, Outcome, diagnostics_or_tail, journeys, tail};
+use crate::cut::Parts;
+use crate::detectors::{Context, Outcome, diagnostics_or_tail, journeys, part, tail};
 use crate::finding::{Kind, Observation, Why, last_lines};
 use crate::parse;
 use crate::run::{self, Ended};
-use crate::store::Pass;
+use crate::store::{Names, Pass};
 
 pub use ryn_land::lease::MACOS_POOL;
 
@@ -43,7 +45,7 @@ pub const REST_LIMIT: Duration = Duration::from_secs(60 * 60);
 /// The part ended in 752 s and in 761 s, but one hold of 936 s was too short.
 pub const REST_LEAST: Duration = Duration::from_secs(20 * 60);
 /// The time limit of the background task that runs `tools/repair detect`. A run that this limit
-/// stops records no macOS result.
+/// stops loses the result of the part that runs then.
 pub const RUN_TIME: Duration = Duration::from_secs(2 * 60 * 60);
 const RUN_RESERVE: Duration = Duration::from_secs(5 * 60);
 /// 45 s for the start of `dc-lease run` and `orchard ssh`, and the 30 s of `timeout -k`.
@@ -209,38 +211,70 @@ pub fn group_command(packages: &[&str]) -> String {
     format!("{TEST} {} --no-fail-fast", group_packages(packages))
 }
 
-pub fn macos(context: &Context, host_full: Option<&str>) -> Outcome {
-    macos_within(context, host_full, MACOS_TIME)
+fn group_run(group: &str) -> String {
+    format!("{group}/run")
 }
 
-pub fn macos_within(context: &Context, host_full: Option<&str>, total: Duration) -> Outcome {
-    let mut outcome = Outcome::default();
+fn group_part(group: &str) -> String {
+    part("macos-tests", "macos", &group_run(group))
+}
+
+fn clippy_part() -> String {
+    part("macos-clippy", "macos", "clippy")
+}
+
+pub fn parts() -> Vec<String> {
+    let mut parts = vec![part("journeys", "macos", "run"), clippy_part()];
+    parts.extend(TEST_GROUPS.iter().map(|group| group_part(group.name)));
+    parts
+}
+
+/// The finding of the closed pool at the end of the run names the reason of a part that the close
+/// stopped: until its record, the part has no result.
+fn ended(part: String, closed: bool) -> Vec<String> {
+    if closed { Vec::new() } else { vec![part] }
+}
+
+pub fn macos(context: &Context, host_full: Option<&str>, saver: &dyn Parts) {
+    macos_within(context, host_full, MACOS_TIME, saver);
+}
+
+pub fn macos_within(
+    context: &Context,
+    host_full: Option<&str>,
+    total: Duration,
+    saver: &dyn Parts,
+) {
+    let mut rest = Outcome::default();
     if let Some(line) = &context.macos_closed {
-        outcome.not_run("macos", "macos", "closed", STATUS, &closed_why(Some(line)));
-        return outcome;
+        rest.not_run("macos", "macos", "closed", STATUS, &closed_why(Some(line)));
+        return saver.end(&parts(), rest);
     }
     let mac_wait = context.mac_wait;
-    outcome.join(journeys(context, "macos", host_full, &|count| {
-        journeys_limit(count, mac_wait)
-    }));
+    let limit = |count| journeys_limit(count, mac_wait);
+    journeys(context, "macos", host_full, &limit, saver);
     // A stop at the limit can end `ryn-journeys` before its own release: the next part must not
     // continue that hold.
     release_vm(context);
     let deadline = Instant::now() + total;
 
+    let mut earlier = Earlier::default();
     let mut closed = false;
     let mut claimed = false;
+    let mut part = Outcome::default();
     match Hold::take(
         context, "clippy", PART_LIMIT, PART_LIMIT, deadline, host_full,
     ) {
         Err(Taken::Closed) => closed = true,
-        Err(Taken::Not(why)) => outcome.not_run("macos-clippy", "macos", "clippy", &CLIPPY, &why),
+        Err(Taken::Not(why)) => part.not_run("macos-clippy", "macos", "clippy", &CLIPPY, &why),
         Ok(hold) => {
             claimed = true;
-            closed = hold.join_into(&mut outcome, clippy(&hold));
-            outcome.lines.push(hold.end());
+            closed = hold.join_into(&mut part, clippy(&hold));
+            part.lines.push(hold.end());
         }
     }
+    earlier.take(&mut part);
+    saver.end(&ended(clippy_part(), closed), part);
 
     for TestGroup {
         name: group,
@@ -253,33 +287,67 @@ pub fn macos_within(context: &Context, host_full: Option<&str>, total: Duration)
             break;
         }
         let command = group_command(packages);
-        let part = format!("tests {group}");
-        match Hold::take(context, &part, limit, least, deadline, host_full) {
+        let label = format!("tests {group}");
+        let mut part = Outcome::default();
+        match Hold::take(context, &label, limit, least, deadline, host_full) {
             Err(Taken::Closed) => closed = true,
-            Err(Taken::Not(why)) => outcome.not_run(
-                "macos-tests",
-                "macos",
-                &format!("{group}/run"),
-                &command,
-                &why,
-            ),
+            Err(Taken::Not(why)) => {
+                part.not_run("macos-tests", "macos", &group_run(group), &command, &why);
+            }
             Ok(hold) => {
                 claimed = true;
-                let mut part = tests(&hold, group, packages, &command);
-                part.join(clean(&hold, group));
-                closed = hold.join_into(&mut outcome, part);
-                outcome.lines.push(hold.end());
+                let mut ran = tests(&hold, group, packages, &command);
+                ran.join(clean(&hold, group));
+                closed = hold.join_into(&mut part, ran);
+                part.lines.push(hold.end());
             }
         }
+        earlier.take(&mut part);
+        saver.end(&ended(group_part(group), closed), part);
     }
     if closed {
-        outcome.not_run("macos", "macos", "closed", STATUS, &closed_why(None));
+        rest.not_run("macos", "macos", "closed", STATUS, &closed_why(None));
     } else if claimed {
-        outcome
-            .passed
+        rest.passed
             .push(Pass::these("macos", "macos", vec!["closed".into()]));
     }
-    outcome
+    rest.passed.extend(earlier.disk_pass());
+    saver.end(&parts(), rest);
+}
+
+/// Each part has its own record, but in one run a fault wins over a pass of the same name in a later
+/// part. Each part reads the same disk: one run counts a full disk one time, and passes the disk
+/// only if no part found it full.
+#[derive(Default)]
+struct Earlier {
+    found: BTreeSet<(String, String)>,
+    disk: Option<Pass>,
+}
+
+impl Earlier {
+    fn take(&mut self, part: &mut Outcome) {
+        let full = self.full();
+        part.found.retain(|f| !full || f.detector != DISK.0);
+        if let Some(at) = part.passed.iter().position(|p| p.detector == DISK.0) {
+            self.disk = Some(part.passed.remove(at));
+        }
+        for pass in &mut part.passed {
+            if let Names::These(names) = &mut pass.names {
+                names.retain(|n| !self.found.contains(&(pass.detector.clone(), n.clone())));
+            }
+        }
+        let found = part.found.iter();
+        self.found
+            .extend(found.map(|f| (f.detector.clone(), f.name.clone())));
+    }
+
+    fn full(&self) -> bool {
+        self.found.iter().any(|(detector, _)| detector == DISK.0)
+    }
+
+    fn disk_pass(&mut self) -> Option<Pass> {
+        self.disk.take().filter(|_| !self.full())
+    }
 }
 
 pub fn disk_outcome(space: Space, outcome: &mut Outcome) -> Result<(), Why> {
@@ -357,7 +425,7 @@ fn clippy(hold: &Hold) -> Outcome {
 fn tests(hold: &Hold, group: &str, packages: &[&str], command: &str) -> Outcome {
     let mut outcome = Outcome::default();
     let detector = format!("macos-tests {group}");
-    let run_name = format!("{group}/run");
+    let run_name = group_run(group);
     let not_run = |outcome: &mut Outcome, why: &Why| {
         outcome.not_run("macos-tests", "macos", &run_name, command, why);
     };

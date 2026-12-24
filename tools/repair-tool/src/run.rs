@@ -85,15 +85,64 @@ pub fn script(
     run_command(&mut command, logs, label, limit)
 }
 
-fn run_command(command: &mut Command, logs: &Path, label: &str, limit: Duration) -> Ended {
-    let start = Instant::now();
+const FOLLOW: Duration = Duration::from_millis(200);
+
+/// The command writes to its log. `seen` gets all of the output so far, each time that it grew.
+pub fn follow(
+    dir: &Path,
+    logs: &Path,
+    label: &str,
+    words: &[&str],
+    limit: Duration,
+    seen: &mut dyn FnMut(&str),
+) -> Ended {
     let log = logs.join(format!("{label}.log"));
+    // Else the first read can give the log of the run before.
+    let _ = std::fs::write(&log, "");
+    let mut command = Command::new("timeout");
+    command
+        .args(["-k", "30", &limit.as_secs().to_string(), "sh", "-c"])
+        .arg("log=$1; shift; exec \"$@\" > \"$log\" 2>&1")
+        .arg("sh")
+        .arg(&log)
+        .args(words)
+        .current_dir(dir);
+    let read = || String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
+    let mut ended = std::thread::scope(|scope| {
+        let run = scope.spawn(|| wait(&mut command, &log, limit));
+        let mut length = 0;
+        while !run.is_finished() {
+            std::thread::sleep(FOLLOW);
+            let text = read();
+            if text.len() != length {
+                length = text.len();
+                seen(&text);
+            }
+        }
+        run.join().unwrap_or_else(|_| {
+            Ended::not_started(log.clone(), "the thread of the command panicked")
+        })
+    });
+    ended.text.insert_str(0, &read());
+    ended
+}
+
+fn run_command(command: &mut Command, logs: &Path, label: &str, limit: Duration) -> Ended {
+    let log = logs.join(format!("{label}.log"));
+    let ended = wait(command, &log, limit);
+    let _ = std::fs::write(&log, &ended.text);
+    ended
+}
+
+fn wait(command: &mut Command, log: &Path, limit: Duration) -> Ended {
+    let start = Instant::now();
+    let log = log.to_owned();
     if ryn_land::signals::signalled() {
         return Ended::not_started(log, "a signal stopped the run before this command");
     }
     let result = ryn_api::child::run(command, None, limit + Duration::from_secs(60));
     let seconds = start.elapsed().as_secs();
-    let ended = match result {
+    match result {
         Ok(done) => {
             let mut text = String::from_utf8_lossy(&done.stdout).into_owned();
             text.push_str(&String::from_utf8_lossy(&done.stderr));
@@ -104,7 +153,7 @@ fn run_command(command: &mut Command, logs: &Path, label: &str, limit: Duration)
                 timed_out: status == Some(TIMED_OUT),
                 error: None,
                 seconds,
-                log: log.clone(),
+                log,
             }
         }
         Err(e) => Ended {
@@ -113,11 +162,9 @@ fn run_command(command: &mut Command, logs: &Path, label: &str, limit: Duration)
             timed_out: matches!(e, ryn_api::child::ChildError::TimedOut(_)),
             error: Some(e.to_string()),
             seconds,
-            log: log.clone(),
+            log,
         },
-    };
-    let _ = std::fs::write(&log, &ended.text);
-    ended
+    }
 }
 
 pub fn stop_children() -> Vec<u32> {

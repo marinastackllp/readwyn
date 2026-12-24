@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::cut::Parts;
 use crate::finding::{Kind, Observation, State, Why, id_of, last_lines, slug};
 use crate::mark::shows_only;
 use crate::parse::{self, Verdict};
@@ -136,9 +137,7 @@ pub fn owner(context: &Context) -> Outcome {
         !hidden && !std::fs::metadata(p).is_ok_and(|m| !m.is_file())
     });
     files.sort();
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    let store = crate::store::Store::at(&context.state);
     for file in files {
         let Some(file_name) = file.file_name() else {
             continue;
@@ -202,9 +201,7 @@ pub fn landings(context: &Context) -> Outcome {
     let all: Vec<&parse::Landing> = lines.iter().collect();
     let mut found = landings_found(&all, &command);
     let mut no_verdict = Vec::new();
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    let store = crate::store::Store::at(&context.state);
     let tips: Vec<&str> = lines.iter().map(|l| l.tip.as_str()).collect();
     for finding in store.all().unwrap_or_default() {
         if finding.detector != "landings" || finding.system != "linux" {
@@ -387,9 +384,7 @@ pub fn keep_land_check_head(state: &Path, head: &str) -> std::io::Result<()> {
 
 pub fn land_check(context: &Context) -> Outcome {
     let mut outcome = Outcome::default();
-    let store = crate::store::Store {
-        dir: context.state.clone(),
-    };
+    let store = crate::store::Store::at(&context.state);
     let last = std::fs::read_to_string(context.state.join(LAND_CHECK_HEAD)).unwrap_or_default();
     let mut starts = vec![last.trim().to_owned()];
     starts.extend(
@@ -1120,14 +1115,24 @@ pub(crate) fn journeys_words(system: &str) -> [&str; 8] {
     ]
 }
 
-pub fn run_count(ids: &[String], tree: &Path, system: &str) -> usize {
-    if !ids.iter().any(|id| id == "old-data") {
-        return ids.len();
+/// `old-data` runs one time for each saved home.
+fn runs_of(id: &str, tree: &Path, system: &str) -> usize {
+    if id != "old-data" {
+        return 1;
     }
-    let homes = std::fs::read_dir(tree.join("tools/journeys/homes").join(system))
+    std::fs::read_dir(tree.join("tools/journeys/homes").join(system))
         .map(|entries| entries.flatten().filter(|e| e.path().is_dir()).count())
-        .unwrap_or(0);
-    ids.len() - 1 + homes.max(1)
+        .unwrap_or(0)
+        .max(1)
+}
+
+pub fn run_count(ids: &[String], tree: &Path, system: &str) -> usize {
+    ids.iter().map(|id| runs_of(id, tree, system)).sum()
+}
+
+/// A part of a run has the name of the finding that it gives if it does not run.
+pub fn part(detector: &str, system: &str, name: &str) -> String {
+    format!("{detector} {system} {name}")
 }
 
 pub fn journeys(
@@ -1135,12 +1140,14 @@ pub fn journeys(
     system: &str,
     host_full: Option<&str>,
     limit: &dyn Fn(usize) -> Duration,
-) -> Outcome {
+    parts: &dyn Parts,
+) {
     let mut outcome = Outcome::default();
     let command = format!("cargo run -p ryn-journeys -- run {system}");
+    let run_part = part("journeys", system, "run");
     if let Some(why) = host_full {
         outcome.not_run("journeys", system, "run", &command, &Why::machine(why));
-        return outcome;
+        return parts.end(&[run_part], outcome);
     }
     let list_words = ["cargo", "run", "-q", "-p", "ryn-journeys", "--", "list"];
     let list = run::run(
@@ -1153,9 +1160,13 @@ pub fn journeys(
     if !list.completed() {
         let why = format!("ryn-journeys list: {}", list.why_not_run(SHORT_LIMIT));
         outcome.not_run("journeys", system, "run", &command, &Why::machine(why));
-        return outcome;
+        return parts.end(&[run_part], outcome);
     }
-    if !list.passed() {
+    if list.passed() {
+        outcome
+            .passed
+            .push(Pass::these("journeys", "any", vec!["list".into()]));
+    } else {
         outcome.found.push(
             Observation::new(
                 "journeys",
@@ -1167,23 +1178,59 @@ pub fn journeys(
             .with_output(last_lines(&list.text, 40)),
         );
     }
-    if list.passed() {
-        outcome
-            .passed
-            .push(Pass::these("journeys", "any", vec!["list".into()]));
-    }
+    parts.end(&[], outcome);
     let ids = parse::journey_ids(&list.text);
+    let mut names: Vec<String> = ids.iter().map(|id| part("journeys", system, id)).collect();
+    if !names.is_empty() {
+        parts.split(&run_part, names.clone());
+    }
     let limit = limit(run_count(&ids, &context.tree, system));
     let words = journeys_words(system);
-    let ended = run::run(
+    let mut saved = BTreeSet::new();
+    let ended = run::follow(
         &context.tree,
         &context.logs,
         &format!("journeys-{system}"),
         &words,
         limit,
+        &mut |text| save_ended_journeys(text, system, &context.tree, &mut saved, parts),
     );
     let list = list_of(list.passed(), &ids, &context.tree);
-    journeys_ran(outcome, system, &command, list, &ended, limit)
+    let rest = journeys_ran(system, &command, list, &ended, limit, &saved);
+    names.push(run_part);
+    parts.end(&names, rest);
+}
+
+/// The lines of the journeys that ended. The last line of `text` that is not indented can be cut,
+/// or more lines of its journey can follow it.
+fn ended_lines(text: &str) -> Vec<parse::JourneyLine> {
+    let mut start = 0;
+    let mut last = 0;
+    for line in text.split_inclusive('\n') {
+        if line.ends_with('\n') && !line.starts_with("  ") {
+            last = start;
+        }
+        start += line.len();
+    }
+    parse::journey_lines(&text[..last])
+}
+
+fn save_ended_journeys(
+    text: &str,
+    system: &str,
+    tree: &Path,
+    saved: &mut BTreeSet<String>,
+    parts: &dyn Parts,
+) {
+    let lines = ended_lines(text);
+    for line in &lines {
+        let own: Vec<&parse::JourneyLine> = lines.iter().filter(|l| l.id == line.id).collect();
+        if own.len() < runs_of(&line.id, tree, system) || !saved.insert(line.id.clone()) {
+            continue;
+        }
+        let name = part("journeys", system, &line.id);
+        parts.end(&[name], lines_outcome(system, &own));
+    }
 }
 
 enum List<'a> {
@@ -1219,29 +1266,10 @@ fn journey_files(tree: &Path) -> Option<BTreeSet<String>> {
     Some(names)
 }
 
-fn journeys_ran(
-    mut outcome: Outcome,
-    system: &str,
-    command: &str,
-    list: List,
-    ended: &Ended,
-    limit: Duration,
-) -> Outcome {
-    let (List::Whole(ids) | List::Cut(ids)) = list;
-    let lines = parse::journey_lines(&ended.text);
-    if lines.is_empty() {
-        let text = format!("{}: {}", ended.why_not_run(limit), tail(ended, 5));
-        outcome.not_run(
-            "journeys",
-            system,
-            "run",
-            command,
-            &no_line_cause(ended, text),
-        );
-        return outcome;
-    }
+fn lines_outcome(system: &str, lines: &[&parse::JourneyLine]) -> Outcome {
+    let mut outcome = Outcome::default();
     let mut passed = vec!["run".to_owned()];
-    for line in &lines {
+    for line in lines {
         let one = format!("cargo run -p ryn-journeys -- run {system} {}", line.id);
         match line.verdict {
             Verdict::Pass => passed.push(line.id.clone()),
@@ -1267,6 +1295,34 @@ fn journeys_ran(
             }
         }
     }
+    outcome.passed.push(Pass::these("journeys", system, passed));
+    outcome
+}
+
+fn journeys_ran(
+    system: &str,
+    command: &str,
+    list: List,
+    ended: &Ended,
+    limit: Duration,
+    saved: &BTreeSet<String>,
+) -> Outcome {
+    let (List::Whole(ids) | List::Cut(ids)) = list;
+    let lines = parse::journey_lines(&ended.text);
+    if lines.is_empty() {
+        let mut outcome = Outcome::default();
+        let text = format!("{}: {}", ended.why_not_run(limit), tail(ended, 5));
+        outcome.not_run(
+            "journeys",
+            system,
+            "run",
+            command,
+            &no_line_cause(ended, text),
+        );
+        return outcome;
+    }
+    let left: Vec<&parse::JourneyLine> = lines.iter().filter(|l| !saved.contains(&l.id)).collect();
+    let mut outcome = lines_outcome(system, &left);
     let why = if ended.timed_out {
         Why::machine(format!(
             "the run of the journeys {}",
@@ -1285,12 +1341,11 @@ fn journeys_ran(
     if matches!(list, List::Whole(_)) {
         let mut checked: Vec<String> = ids.to_vec();
         checked.extend(lines.iter().map(|l| l.id.clone()));
-        checked.extend(passed.iter().cloned());
+        checked.push("run".to_owned());
         outcome
             .passed
             .push(Pass::except("journeys", system, checked));
     }
-    outcome.passed.push(Pass::these("journeys", system, passed));
     outcome.ran("journeys", system, ended.seconds);
     outcome
 }
