@@ -30,8 +30,8 @@ const SETUP_BUILD: &str = include_str!("../guest/setup-build.sh");
 /// The espeak-ng of Ubuntu is older than the pinned version and gives other pinyin for Mandarin.
 const ESPEAK: &str = ".tools/espeak/out";
 /// A tmpfs: on the ZFS root of a work container, each sync of a file waits for the disk (275 s for
-/// the tests of the gate, 205 s here). It holds the files in memory, so the run empties it before
-/// and after.
+/// the tests of the gate, 205 s here). It holds the files in memory. The name of a folder
+/// in it is the process ID of the shell of its run: a run removes only the folders of ended runs.
 const TEST_TMP: &str = "/dev/shm/readwyn-tests";
 const USAGE: &str = "usage: readwyn-linux box COMMAND [ARGS]
 
@@ -440,7 +440,6 @@ fn cargo_words(rest: &[String]) -> Vec<String> {
                     ryn_knobs::ESPEAK.name()
                 ),
                 format!("{}={TREE}/{ESPEAK}", ryn_knobs::ESPEAK_DATA.name()),
-                format!("TMPDIR={TEST_TMP}"),
             ],
         );
     }
@@ -458,8 +457,11 @@ fn container_script(words: &[String], private: &str) -> String {
         return command;
     }
     format!(
-        "rm -rf {TEST_TMP} && mkdir -m 1777 -p {TEST_TMP} && {command}; code=$?; \
-         rm -rf {TEST_TMP}; exit $code"
+        "for old in {TEST_TMP}/*; do \
+           kill -0 \"${{old##*/}}\" 2>/dev/null || rm -rf \"$old\"; \
+         done; \
+         export TMPDIR={TEST_TMP}/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p $TMPDIR && {command}; \
+         code=$?; rm -rf $TMPDIR; exit $code"
     )
 }
 

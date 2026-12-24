@@ -413,7 +413,6 @@ fn a_nextest_run_takes_the_profile_of_the_container_unless_it_names_one() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "nextest",
             "run",
@@ -431,7 +430,6 @@ fn a_nextest_run_takes_the_profile_of_the_container_unless_it_names_one() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "--config",
             "env.A=\"1\"",
@@ -461,7 +459,6 @@ fn a_run_of_tests_requires_every_test() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "test",
             "-p",
@@ -475,7 +472,6 @@ fn a_run_of_tests_requires_every_test() {
             "RYN_REQUIRE_ALL=1",
             "READWYN_ESPEAK=/work/readwyn/.tools/espeak/out/container/espeak-ng",
             "READWYN_ESPEAK_DATA=/work/readwyn/.tools/espeak/out",
-            "TMPDIR=/dev/shm/readwyn-tests",
             "cargo",
             "+nightly",
             "--config",
@@ -485,7 +481,7 @@ fn a_run_of_tests_requires_every_test() {
     );
     let words = cargo_words(&args(&["nextest", "run", "--profile", "default"]));
     assert_eq!(&words[..2], ["env", "RYN_REQUIRE_ALL=1"]);
-    assert_eq!(words[5], "cargo");
+    assert_eq!(words[4], "cargo");
 }
 
 #[test]
@@ -587,7 +583,7 @@ fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
             ["env", "RYN_REQUIRE_ALL=1", program, data],
             "{run:?}"
         );
-        assert_eq!(words[5], "cargo");
+        assert_eq!(words[4], "cargo");
     }
     let words = cargo_words(&args(&["build", "-p", "ryn-tts"]));
     assert!(!words.iter().any(|w| w.starts_with("READWYN_ESPEAK")));
@@ -598,22 +594,72 @@ fn a_run_of_tests_takes_the_espeak_ng_of_the_container() {
 #[test]
 fn a_run_of_tests_keeps_its_temporary_files_in_memory_and_empties_them() {
     let words = cargo_words(&args(&["nextest", "run"]));
-    assert!(words.contains(&"TMPDIR=/dev/shm/readwyn-tests".to_owned()));
-    assert_eq!(
-        container_script(&words, "/work/readwyn-private/0123"),
-        format!(
-            "rm -rf /dev/shm/readwyn-tests && mkdir -m 1777 -p /dev/shm/readwyn-tests && cd \
-             /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && {}; \
-             code=$?; rm -rf /dev/shm/readwyn-tests; exit $code",
-            shell::join(&words)
-        )
+    let script = container_script(&words, "/work/readwyn-private/0123");
+    let run = format!(
+        "export TMPDIR=/dev/shm/readwyn-tests/$$ && rm -rf $TMPDIR && mkdir -m 1777 -p \
+         $TMPDIR && cd /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && {}; \
+         code=$?; rm -rf $TMPDIR; exit $code",
+        shell::join(&words)
     );
+    assert!(script.ends_with(&run), "{script}");
     let build = cargo_words(&args(&["build", "-p", "ryn-app"]));
-    assert!(!build.iter().any(|w| w.starts_with("TMPDIR=")));
     assert_eq!(
         container_script(&build, "/work/readwyn-private/0123"),
         "cd /work/readwyn && export READWYN_PRIVATE=/work/readwyn-private/0123 && cargo build \
          -p ryn-app"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn two_runs_of_tests_in_one_container_keep_their_own_temporary_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let [tree, shm, programs] = ["tree", "shm", "programs"].map(|n| folder.path().join(n));
+    std::fs::create_dir_all(&tree).unwrap();
+    std::fs::create_dir_all(&programs).unwrap();
+    const ABOVE_EACH_PROCESS_ID: &str = "99999999";
+    std::fs::create_dir_all(shm.join(ABOVE_EACH_PROCESS_ID)).unwrap();
+    ryn_test_rules::script::write(
+        &programs.join("cargo"),
+        r#"#!/bin/bash
+[[ "$2" == waits ]] || exit 0
+echo mine >"$TMPDIR/file" && touch started
+for _ in $(seq 1200); do
+    [[ -e go ]] && break
+    sleep 0.05
+done
+cat "$TMPDIR/file"
+"#,
+    );
+    let path = std::env::var("PATH").unwrap();
+    let run = |name: &str| {
+        let script = container_script(&cargo_words(&args(&["test", name])), "/private")
+            .replace(TEST_TMP, shm.to_str().unwrap())
+            .replace(TREE, tree.to_str().unwrap());
+        let mut command = Command::new("bash");
+        command
+            .args(["-c", &script])
+            .env("PATH", format!("{}:{path}", programs.display()))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    };
+    let first = run("waits").spawn().unwrap();
+    let start = Instant::now();
+    while !tree.join("started").exists() {
+        assert!(start.elapsed() < Duration::from_secs(60), "no start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let second = run("ends").output().unwrap();
+    std::fs::write(tree.join("go"), "").unwrap();
+    let first = first.wait_with_output().unwrap();
+    assert!(second.status.success(), "{second:?}");
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(first.stdout, b"mine\n");
+    assert_eq!(
+        std::fs::read_dir(&shm).unwrap().count(),
+        0,
+        "a folder of an ended run stays in memory"
     );
 }
 
