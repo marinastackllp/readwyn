@@ -740,6 +740,38 @@ fn the_page_of_the_comic_is_a_tab_stop_and_escape_comes_back_to_it() {
 }
 
 #[test]
+fn space_on_a_control_of_the_comic_presses_it_and_keeps_the_page() {
+    let mut cx = TestAppContext::single();
+    let mut book = plain_comic(ReadingDirection::LeftToRight);
+    book.position = Some(book.position_of(4));
+    let marks = vec![mark(&book, "m4", 4)];
+    book.set_bookmarks(marks);
+    let (view, vcx) = open_comic_reader(&mut cx, book);
+    let place = read_comic(&view, vcx, |c| c.spread_place());
+
+    assert!(tab_to_node(vcx, (Role::Button, "Bookmarks"), 40));
+    press(vcx, "space");
+    assert!(list_open(&view, vcx), "Space opens the list");
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), place);
+
+    assert!(tab_to_node(vcx, (Role::Button, "Remove bookmark"), 40));
+    press(vcx, "space");
+    assert_eq!(marked_pages(&view, vcx), Vec::<u32>::new());
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), place);
+
+    press(vcx, "escape");
+    press(vcx, "escape");
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Group));
+    press(vcx, "space");
+    assert!(
+        read_comic(&view, vcx, |c| c.spread_place()) > place,
+        "Space on the page turns it"
+    );
+    press(vcx, "shift-space");
+    assert_eq!(read_comic(&view, vcx, |c| c.spread_place()), place);
+}
+
+#[test]
 fn the_comic_says_its_keys_at_the_open_and_on_f1() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_comic_reader(&mut cx, plain_comic(ReadingDirection::LeftToRight));

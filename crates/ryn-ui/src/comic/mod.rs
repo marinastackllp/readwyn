@@ -49,6 +49,8 @@ actions!(
 // Not UI text: a key context.
 pub const COMIC_CONTEXT: &str = "Comic";
 // Not UI text: a key context.
+const PAGE_CONTEXT: &str = "ComicPage";
+// Not UI text: a key context.
 const FULL_SCREEN_CONTEXT: &str = "Comic full_screen";
 
 const FOCUS_SAYS_ITS_DESCRIPTION: bool = cfg!(all(unix, not(target_os = "macos")));
@@ -59,9 +61,9 @@ pub fn bindings() -> Vec<KeyBinding> {
     vec![
         crate::keys::binding("right", TurnRight, pages),
         crate::keys::binding("left", TurnLeft, pages),
-        crate::keys::binding("space", NextPage, pages),
+        crate::keys::binding("space", NextPage, Some(PAGE_CONTEXT)),
         crate::keys::binding("pagedown", NextPage, pages),
-        crate::keys::binding("shift-space", PreviousPage, pages),
+        crate::keys::binding("shift-space", PreviousPage, Some(PAGE_CONTEXT)),
         crate::keys::binding("pageup", PreviousPage, pages),
         crate::keys::binding("down", ScrollDown, pages),
         crate::keys::binding("up", ScrollUp, pages),
@@ -1388,6 +1390,7 @@ impl ComicView {
                 div()
                     .id("comic-area")
                     .debug_selector(|| "comic-area".into())
+                    .key_context(PAGE_CONTEXT)
                     // The area draws no focus ring: the page is the place of the reading.
                     .track_focus(&self.page_focus)
                     .focus_visible(|style| style)
