@@ -203,6 +203,14 @@ pub(crate) fn read_checked(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, K
     ryn_device::files::read_device_file_checked(path, limit).map_err(read_error(path))
 }
 
+/// A listing that stopped at an error looks complete: a sync would take the rest as removed.
+pub(crate) fn listing_error(dir: &Path, error: std::io::Error) -> Result<(), KindleError> {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(read_error(dir)(error)),
+    }
+}
+
 pub(crate) fn is_regular_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
 }
@@ -315,7 +323,8 @@ fn walk_in(root: &Path, checked: bool) -> Result<(Vec<PathBuf>, Vec<PathBuf>), K
         for entry in entries {
             match entry {
                 Ok(entry) => read.push(entry),
-                Err(error) => fault(dir.as_path(), error)?,
+                Err(error) if checked => listing_error(&dir, error)?,
+                Err(_) => {}
             }
         }
         folders.push(dir);
@@ -1398,3 +1407,7 @@ mod clippings_of_a_title_with_brackets_tests;
 #[cfg(test)]
 #[path = "lib_books_of_names_in_nfd_tests.rs"]
 mod books_of_names_in_nfd_tests;
+
+#[cfg(test)]
+#[path = "lib_listing_that_fails_after_its_entries_tests.rs"]
+mod listing_that_fails_after_its_entries_tests;

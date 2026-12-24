@@ -879,7 +879,6 @@ impl DeviceCopy {
         for entry in entries {
             let entry = match entry {
                 Ok(entry) => entry,
-                // Windows can give the error of a listing again at each call.
                 Err(error) => return gone(error).map(|()| read),
             };
             match entry.file_type() {

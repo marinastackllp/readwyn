@@ -239,7 +239,7 @@ fn is_stopped_temp(entry: &fs::DirEntry) -> bool {
 }
 
 pub fn sweep_temps(dir: &Path) -> usize {
-    let Ok(entries) = fs::read_dir(dir) else {
+    let Ok(entries) = read_folder(dir) else {
         return 0;
     };
     let mut removed = 0;
@@ -283,7 +283,7 @@ pub fn sweep_device(root: &Path) -> usize {
     let mut stack = vec![(root.to_owned(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
         visited += 1;
-        let Ok(entries) = fs::read_dir(&dir) else {
+        let Ok(entries) = read_folder(&dir) else {
             continue;
         };
         let mut swept = 0;
@@ -571,12 +571,31 @@ pub fn stored_entry_checked(dir: &Path, name: &str) -> io::Result<Option<PathBuf
     Ok(FolderNames::read(dir)?.and_then(|names| names.entry(name)))
 }
 
-pub fn read_folder(dir: &Path) -> io::Result<fs::ReadDir> {
+/// Windows gives the error of a listing again at each call, without an end.
+fn up_to_the_first_error<T>(
+    entries: impl Iterator<Item = io::Result<T>>,
+) -> impl Iterator<Item = io::Result<T>> {
+    let mut entries = Some(entries);
+    std::iter::from_fn(move || {
+        let next = entries.as_mut()?.next();
+        if !matches!(next, Some(Ok(_))) {
+            entries = None;
+        }
+        next
+    })
+}
+
+pub fn read_folder(
+    dir: &Path,
+) -> io::Result<impl Iterator<Item = io::Result<fs::DirEntry>> + use<>> {
     #[cfg(any(test, feature = "test-support"))]
     if let Some(error) = test_faults::fault_of(dir) {
         return Err(error);
     }
-    fs::read_dir(dir)
+    let entries = fs::read_dir(dir)?;
+    #[cfg(any(test, feature = "test-support"))]
+    let entries = entries.chain(test_faults::after_the_entries_of(dir));
+    Ok(up_to_the_first_error(entries))
 }
 
 /// The tests run as root, and root reads a folder or a file without permission.
@@ -585,14 +604,18 @@ pub mod test_faults {
     use std::io;
     use std::path::{Path, PathBuf};
 
-    static FAILING: parking_lot::Mutex<Vec<PathBuf>> = parking_lot::const_mutex(Vec::new());
+    type Paths = parking_lot::Mutex<Vec<PathBuf>>;
+
+    static FAILING: Paths = parking_lot::const_mutex(Vec::new());
+
+    static FAILING_AFTER_ENTRIES: Paths = parking_lot::const_mutex(Vec::new());
 
     #[must_use]
-    pub struct FailingPath(PathBuf);
+    pub struct FailingPath(PathBuf, &'static Paths);
 
     impl Drop for FailingPath {
         fn drop(&mut self) {
-            let mut failing = FAILING.lock();
+            let mut failing = self.1.lock();
             if let Some(at) = failing.iter().position(|path| *path == self.0) {
                 failing.remove(at);
             }
@@ -601,7 +624,25 @@ pub mod test_faults {
 
     pub fn fail_reads_of(path: &Path) -> FailingPath {
         FAILING.lock().push(path.to_owned());
-        FailingPath(path.to_owned())
+        FailingPath(path.to_owned(), &FAILING)
+    }
+
+    /// The listing gives its entries and then an error at each call, as Windows does for a damaged
+    /// folder.
+    pub fn fail_after_entries_of(path: &Path) -> FailingPath {
+        FAILING_AFTER_ENTRIES.lock().push(path.to_owned());
+        FailingPath(path.to_owned(), &FAILING_AFTER_ENTRIES)
+    }
+
+    pub(super) fn after_the_entries_of<T>(
+        path: &Path,
+    ) -> impl Iterator<Item = io::Result<T>> + use<T> {
+        let fails = FAILING_AFTER_ENTRIES.lock().iter().any(|p| p == path);
+        (0..).take_while(move |_| fails).map(|call| {
+            assert!(call < 1_000, "the listing does not end after its error");
+            // ERROR_FILE_CORRUPT of Windows, and no error that a system names.
+            Err(io::Error::from_raw_os_error(1392))
+        })
     }
 
     pub(super) fn fault_of(path: &Path) -> Option<io::Error> {
@@ -1211,3 +1252,7 @@ mod files_folder_read_faults_tests;
 #[cfg(test)]
 #[path = "files_final_sigma_tests.rs"]
 mod files_final_sigma_tests;
+
+#[cfg(test)]
+#[path = "files_listing_that_fails_after_its_entries_tests.rs"]
+mod files_listing_that_fails_after_its_entries_tests;

@@ -237,7 +237,7 @@ pub fn byte_offset(position: &str) -> Option<u64> {
 }
 
 fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, KindleError> {
-    let entries = match fs::read_dir(sdr) {
+    let entries = match ryn_device::files::read_folder(sdr) {
         Ok(entries) => entries,
         Err(e) => {
             crate::no_data::<()>(e).map_err(crate::read_error(sdr))?;
@@ -248,9 +248,7 @@ fn all_with_checked(sdr: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, Kin
     for entry in entries {
         match entry {
             Ok(entry) => found.push(entry.path()),
-            Err(e) => {
-                crate::no_data::<()>(e).map_err(crate::read_error(sdr))?;
-            }
+            Err(e) => crate::listing_error(sdr, e)?,
         }
     }
     let mut files: Vec<PathBuf> = found
