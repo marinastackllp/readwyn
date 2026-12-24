@@ -1593,6 +1593,30 @@ fn an_app_that_mac_a_forgot_while_it_was_closed_must_pair_again() {
 }
 
 #[test]
+fn a_paired_mac_whose_name_no_longer_resolves_shows_as_unreachable() {
+    let a = Mac::new("Mac A");
+    let mut b = Mac::new("Mac B");
+    b.pair_with(&a, Level::Reading);
+    let file = b.paths.app_support.join("connection.json");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replace(&a.address(), "readwyn-test.invalid:7313"),
+    )
+    .unwrap();
+    b.reopen_app();
+    b.client
+        .list_books(&LibraryId("x".into()), &BookQuery::default())
+        .unwrap_err();
+    let connection = b.client.connection().unwrap();
+    assert_eq!(connection.state, LinkState::Unreachable, "{connection:?}");
+    assert_eq!(
+        connection.message,
+        Some(ryn_text::text!("client-cant-reach", name = "Mac A"))
+    );
+}
+
+#[test]
 fn switching_back_shows_this_macs_libraries_unchanged() {
     let a = Mac::new("Mac A");
     let b = Mac::new("Mac B");

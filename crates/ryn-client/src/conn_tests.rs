@@ -423,3 +423,24 @@ fn only_a_call_that_did_not_run_goes_again_on_a_new_connection() {
         );
     }
 }
+
+#[test]
+fn an_address_that_does_not_resolve_says_that_the_address_cannot_be_reached() {
+    for address in [
+        "192.168.1.20:73133",
+        "http://192.168.1.20:7313/",
+        "readwyn-test.invalid",
+    ] {
+        let endpoint = Endpoint::tcp(address).unwrap();
+        let Err(failure) = Link::open(&endpoint, &identity(), None) else {
+            panic!("{address} resolved");
+        };
+        assert_eq!(
+            failure,
+            Failure::Unreachable(text!(
+                "client-cant-reach-address",
+                address = endpoint.address()
+            ))
+        );
+    }
+}

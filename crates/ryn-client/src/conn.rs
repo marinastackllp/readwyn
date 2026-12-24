@@ -293,10 +293,6 @@ fn unreachable(address: &str) -> Failure {
     Failure::Unreachable(text!("client-cant-reach-address", address = address))
 }
 
-fn no_name() -> Failure {
-    Failure::Unreachable(Fault::NetworkOffline.message())
-}
-
 fn portal() -> Failure {
     Failure::Unreachable(Fault::NetworkPortal.message())
 }
@@ -306,7 +302,10 @@ fn not_readwyn(address: &str) -> Failure {
 }
 
 fn tcp(address: &str, watch: bool) -> Result<(TcpStream, SocketHandle), Failure> {
-    let addrs: Vec<_> = address.to_socket_addrs().map_err(|_| no_name())?.collect();
+    let addrs: Vec<_> = address
+        .to_socket_addrs()
+        .map_err(|_| unreachable(address))?
+        .collect();
     let (connect, stall) = if watch {
         (CONNECT_TIMEOUT, STALL)
     } else {
