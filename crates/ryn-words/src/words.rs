@@ -49,6 +49,13 @@ impl dyn WordsHost + '_ {
         f(store).map_err(|e| self.words_error(e))
     }
 
+    /// `None` before the first use of My Words: this call opens no store, because the window asks for
+    /// the version every 2 s.
+    pub fn words_version(&self) -> Option<u64> {
+        let slot = lock_slot(&self.words_fields().words).ok()?;
+        slot.as_ref().map(Store::version)
+    }
+
     fn words_error(&self, error: ApiError) -> ApiError {
         let folder = self.paths().words_folder();
         let cache = self.paths().words_cache();

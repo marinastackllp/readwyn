@@ -10,7 +10,7 @@ use crate::asks::Asks;
 use crate::format::{grouped, own_language_name, switcher_line};
 use crate::library::actions::{LibraryBooksReply, RefreshReply, TabBooks};
 use crate::library::{LibraryExtras, SearchEntry, SearchResults, running_import, search_results};
-use crate::state::{Layout, Screen, ViewState};
+use crate::state::{Layout, NotebookView, Screen, ViewState};
 use ryn_text::text;
 
 pub const SORT_KEYS: [SortKey; 7] = [
@@ -217,6 +217,7 @@ pub struct LibraryLoads {
     pub notebook_books: bool,
     pub convert: bool,
     pub health: bool,
+    pub words: bool,
     pub open_urls: bool,
 }
 
@@ -985,7 +986,8 @@ impl ViewState {
             review_card: true,
             notebook_books: true,
             convert: changed,
-            health: false,
+            health: self.screen == Screen::Health,
+            words: self.screen == Screen::Notebook && self.notebook.view == NotebookView::Words,
             open_urls: true,
         }
     }
@@ -999,6 +1001,7 @@ impl ViewState {
             notebook_books: true,
             convert: true,
             health: true,
+            words: false,
             open_urls: false,
         }
     }

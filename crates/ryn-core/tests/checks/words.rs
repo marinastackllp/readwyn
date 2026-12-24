@@ -281,3 +281,18 @@ fn a_lookup_opens_on_the_first_dictionary_in_the_order_that_has_the_word() {
     let words = env.core.my_words(None).unwrap();
     assert_eq!(words.groups[0].entry.as_ref().unwrap().source, "Second");
 }
+
+#[test]
+fn a_change_of_my_words_gives_a_new_version() {
+    let env = env();
+    let lib = env.imported();
+    env.core.my_words(None).unwrap();
+    let version = || env.core.version(Some(&lib)).unwrap();
+    let empty = version();
+    env.core.save_word("forlornness", &lib, DUNE).unwrap();
+    let saved = version();
+    assert_ne!(saved, empty);
+    assert_eq!(version(), saved);
+    env.core.remove_words(&["forlornness".to_owned()]).unwrap();
+    assert_ne!(version(), saved);
+}

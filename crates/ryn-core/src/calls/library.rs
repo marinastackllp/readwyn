@@ -15,6 +15,7 @@ impl LibraryCalls for Core {
         if let Some(library) = library {
             let store = self.store(library)?;
             lock_store(&store)?.version().hash(&mut hasher);
+            self.as_words().words_version().hash(&mut hasher);
         }
         Ok(hasher.finish())
     }

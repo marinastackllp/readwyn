@@ -65,6 +65,9 @@ impl LibraryWindow {
             if loads.health {
                 view.load_health(cx);
             }
+            if loads.words {
+                view.load_words(cx);
+            }
             if loads.open_urls {
                 view.open_urls(cx);
             }

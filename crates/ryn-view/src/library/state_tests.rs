@@ -677,6 +677,7 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
             notebook_books: true,
             convert: true,
             health: false,
+            words: false,
             open_urls: true,
         }
     );
@@ -688,6 +689,28 @@ fn the_libraries_load_the_list_then_convert_only_a_changed_library() {
     );
     assert!(!again.convert);
     assert!(again.open_urls);
+}
+
+#[test]
+fn a_new_version_loads_the_words_and_the_findings_only_while_they_show() {
+    let mut state = ViewState::default();
+    let mut loads = |screen, view| {
+        state.screen = screen;
+        state.notebook.view = view;
+        let loads = state.apply_libraries(
+            vec![library_info("main")],
+            Ok(Vec::new()),
+            DeviceOptions::default(),
+        );
+        (loads.words, loads.health)
+    };
+    assert_eq!(loads(Screen::Library, NotebookView::Words), (false, false));
+    assert_eq!(
+        loads(Screen::Notebook, NotebookView::Highlights),
+        (false, false)
+    );
+    assert_eq!(loads(Screen::Notebook, NotebookView::Words), (true, false));
+    assert_eq!(loads(Screen::Health, NotebookView::Words), (false, true));
 }
 
 #[test]
@@ -704,6 +727,7 @@ fn a_chosen_library_loads_its_list_then_converts_and_counts_its_health() {
             notebook_books: true,
             convert: true,
             health: true,
+            words: false,
             open_urls: false,
         }
     );

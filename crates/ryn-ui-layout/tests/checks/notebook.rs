@@ -958,6 +958,32 @@ fn open_words(cx: &mut TestAppContext) -> (Entity<LibraryWindow>, &mut VisualTes
 }
 
 #[test]
+fn a_word_that_a_command_removes_leaves_the_open_list() {
+    let mut cx = TestAppContext::single();
+    let fake = two_saved_words();
+    let removed = fake.removed_words.clone();
+    let term = fake.words.groups[0].terms[0].term.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| {
+        v.go(Screen::Notebook, cx);
+        v.set_notebook_view(NotebookView::Words, cx);
+    });
+    let listed = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            let words = v.state.notebook.words.as_ref().expect("the words show");
+            words
+                .groups
+                .iter()
+                .any(|g| g.terms.iter().any(|t| t.term == term))
+        })
+    };
+    assert!(listed(vcx));
+    removed.lock().unwrap().push(term.clone());
+    update(&view, vcx, |v, _, cx| v.reload_libraries(cx));
+    assert!(!listed(vcx));
+}
+
+#[test]
 fn the_words_are_a_list_and_each_says_its_place() {
     let mut cx = TestAppContext::single();
     let (_view, vcx) = open_words(&mut cx);
