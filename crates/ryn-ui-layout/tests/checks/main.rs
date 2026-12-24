@@ -120,3 +120,4 @@ mod toast;
 mod toast_stack;
 mod updates;
 mod widgets;
+mod window_menu;
