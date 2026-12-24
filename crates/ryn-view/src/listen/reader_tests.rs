@@ -461,6 +461,22 @@ fn listen_or_pause_starts_listening_while_the_bar_is_closed() {
 }
 
 #[test]
+fn listen_or_pause_starts_listening_again_after_an_error_and_after_the_end_of_the_book() {
+    for stopped in [
+        ListenStatus::Failed("The chapter could not be read.".into()),
+        ListenStatus::Ended,
+    ] {
+        let mut listen = ReaderListen::default();
+        listen.begin_open();
+        listen.apply_start(ListenStart::Started(heart()));
+        let mut state = playing(1, 5, 9);
+        state.status = stopped.clone();
+        listen.apply_state(state);
+        assert_eq!(listen.play_pause(), PlayPause::Start, "{stopped:?}");
+    }
+}
+
+#[test]
 fn the_voice_menu_says_that_the_audiobook_plays_only_in_its_voice() {
     let mut listen = ReaderListen::default();
     assert_eq!(listen.audiobook_note(), None);

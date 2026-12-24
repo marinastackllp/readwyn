@@ -227,10 +227,10 @@ impl ReaderListen {
         if !self.bar_shows() {
             return PlayPause::Nothing;
         }
-        if self.plays() {
-            PlayPause::Pause
-        } else {
-            PlayPause::Resume
+        match self.state.status {
+            ListenStatus::Playing | ListenStatus::Preparing => PlayPause::Pause,
+            ListenStatus::Failed(_) | ListenStatus::Ended => PlayPause::Start,
+            ListenStatus::Paused | ListenStatus::Off => PlayPause::Resume,
         }
     }
 
