@@ -204,7 +204,7 @@ pub struct Fake {
     pub removals: Shared<(&'static str, Vec<BookId>)>,
     pub progress_set: Shared<(BookId, f32)>,
     pub dictionaries: Vec<DictionaryInfo>,
-    pub script_fonts: Vec<ScriptFont>,
+    pub script_fonts: Arc<Mutex<Vec<ScriptFont>>>,
     pub series_page: SeriesPage,
     pub smart_preview: SmartPreview,
     pub smart_asked: Arc<Mutex<Vec<SmartRules>>>,
@@ -367,7 +367,7 @@ impl Fake {
             removals: Arc::default(),
             progress_set: Arc::default(),
             dictionaries: vec![],
-            script_fonts: vec![],
+            script_fonts: Arc::default(),
             series_page: SeriesPage::default(),
             smart_preview: SmartPreview::default(),
             smart_asked: Arc::default(),
@@ -1180,7 +1180,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn script_fonts(&self) -> ApiResult<Vec<ScriptFont>> {
-        Ok(self.script_fonts.clone())
+        Ok(self.script_fonts.lock().unwrap().clone())
     }
     fn speak(&self, _: &str, _: Option<&WordBook>) -> ApiResult<()> {
         Ok(())

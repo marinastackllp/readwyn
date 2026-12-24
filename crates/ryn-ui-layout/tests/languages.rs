@@ -9,8 +9,10 @@ use ryn_api::*;
 use ryn_ui::languages::fonts;
 use ryn_ui::reader::shapes::Shapes;
 use ryn_ui::settings::SettingsWindow;
-use ryn_view::languages::LanguagesState;
+use ryn_view::languages::{FontInUse, LanguagesState, OfferStep};
 use ryn_view::settings::state::Tab;
+
+type Shared = Arc<Mutex<Vec<ScriptFont>>>;
 
 /// The tests of this binary share the fonts of the scripts of the process.
 static TURN: Mutex<()> = Mutex::new(());
@@ -51,8 +53,8 @@ fn script_fonts(ready: bool) -> Vec<ScriptFont> {
 fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
     let _turn = in_english_for_tamil();
     let mut cx = TestAppContext::single();
-    let mut fake = Fake::new(vec![]);
-    fake.script_fonts = script_fonts(false);
+    let fake = Fake::new(vec![]);
+    *fake.script_fonts.lock().unwrap() = script_fonts(false);
     let (_view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
     settle(vcx);
     let welcome = vcx.debug_bounds("welcome").expect("the first run");
@@ -70,8 +72,8 @@ fn the_first_run_shows_the_offer_of_the_language_of_the_system() {
 fn the_restart_of_the_offer_asks_first_while_an_import_runs() {
     let _turn = in_english_for_tamil();
     let mut cx = TestAppContext::single();
-    let mut fake = victorian_shelf();
-    fake.script_fonts = script_fonts(true);
+    let fake = victorian_shelf();
+    *fake.script_fonts.lock().unwrap() = script_fonts(true);
     let jobs = fake.jobs.clone();
     let (view, vcx) = open_with(&mut cx, fake);
     // The question waits for the jobs: the ticks let the wait take each task that waits already.
@@ -192,4 +194,93 @@ fn a_new_font_of_a_script_ends_the_shapes_of_the_fonts_before_it() {
         1,
         "a shape with the old fonts is still in use"
     );
+}
+
+fn offers_the_japanese_font(vcx: &mut VisualTestContext) -> bool {
+    let nodes = tree(vcx);
+    starting(&nodes, Role::Dialog, "This book is in Japanese.").is_some()
+}
+
+fn download_in_another_window(fonts_of_the_computer: Shared, vcx: &mut VisualTestContext) {
+    let mut ready = script_fonts(true);
+    for font in &mut ready {
+        font.families = vec![format!("Downloaded {:?}", font.script)];
+    }
+    *fonts_of_the_computer.lock().unwrap() = ready;
+    let mut other = Fake::new(vec![]);
+    other.script_fonts = fonts_of_the_computer;
+    let mut languages = LanguagesState::default();
+    let counter = languages.load();
+    let loaded = fonts::load(&other).expect("the fonts");
+    vcx.update(|_, cx| fonts::apply_load(&mut languages, counter, loaded, Arc::new(other), cx));
+    settle(vcx);
+}
+
+#[test]
+fn the_offer_of_the_reader_goes_when_the_font_comes_from_another_window() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    let chapter = chapter("吾輩は猫である。", 4, vec![]);
+    let mut book = reader_book("吾輩は猫である", &chapter, 0);
+    book.language = Some("ja".into());
+    let fake = middlemarch();
+    let shared = fake.script_fonts.clone();
+    *shared.lock().unwrap() = script_fonts(false);
+    let (_view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    assert!(offers_the_japanese_font(vcx), "the font is missing");
+    download_in_another_window(shared, vcx);
+    assert!(!offers_the_japanese_font(vcx), "the font is there");
+}
+
+#[test]
+fn the_offer_of_the_library_is_ready_when_the_font_comes_from_another_window() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    let fake = victorian_shelf();
+    let shared = fake.script_fonts.clone();
+    *shared.lock().unwrap() = script_fonts(false);
+    let (view, vcx) = open_with(&mut cx, fake);
+    let step = |vcx: &mut VisualTestContext| {
+        let offer = view.read_with(vcx, |v, _| v.state.languages.offer("en", "ta"));
+        offer.expect("the offer").step
+    };
+    assert_eq!(step(vcx), OfferStep::Offer);
+    download_in_another_window(shared, vcx);
+    assert_eq!(step(vcx), OfferStep::Ready);
+}
+
+#[test]
+fn settings_shows_a_font_that_comes_from_another_window() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    let fake = Fake::new(vec![]);
+    let shared = fake.script_fonts.clone();
+    *shared.lock().unwrap() = script_fonts(false);
+    let (view, vcx) = open_settings(&mut cx, fake, Tab::Language);
+    let ready = |vcx: &mut VisualTestContext| {
+        view.read_with(vcx, |v, _| {
+            v.state.languages.font_in_use(Script::Japanese) == FontInUse::Readwyn
+        })
+    };
+    assert!(!ready(vcx));
+    download_in_another_window(shared, vcx);
+    assert!(ready(vcx));
+}
+
+#[test]
+fn a_reply_that_a_newer_question_made_old_changes_no_fonts() {
+    let _turn = in_english_for_tamil();
+    let mut cx = TestAppContext::single();
+    let vcx = cx.add_empty_window();
+    let mut languages = LanguagesState::default();
+    languages.set_system_fonts(vec![(Script::Japanese, Some("TakaoPGothic".into()))]);
+    let backend = Arc::new(Fake::new(vec![]));
+    let old = languages.load();
+    let loaded = fonts::load(backend.as_ref()).expect("the fonts");
+    languages.load();
+    let before = fonts::generation();
+    vcx.update(|_, cx| fonts::apply_load(&mut languages, old, loaded, backend, cx));
+    assert_eq!(fonts::generation(), before);
 }
