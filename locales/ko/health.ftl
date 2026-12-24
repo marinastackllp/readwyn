@@ -254,8 +254,8 @@ health-fetch-save-count = { $count ->
 health-fetch-saved = { $count ->
    *[other] 세부 정보 { $shown }개를 저장했습니다.
 }
-health-fetch-saved-kept = { $count ->
-   *[other] { $saved } 받아온 뒤에 값이 생긴 필드 { $shown }개는 그 값을 유지합니다.
+health-fetch-saved-left-out = { $count ->
+   *[other] { $saved } 세부 정보 { $shown }개는 저장하지 않았습니다. 필드에 이미 값이 있거나 책이 더 이상 서재에 없습니다.
 }
 health-panel-reading-files = 서재의 파일을 읽는 중: { $left }개 남음.
 health-panel-files-not-read = { $count ->

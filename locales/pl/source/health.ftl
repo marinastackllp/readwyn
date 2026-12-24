@@ -283,9 +283,9 @@ health-fetch-saved = { $count ->
     [one] Saved 1 detail.
    *[other] Saved { $shown } details.
 }
-health-fetch-saved-kept = { $count ->
-    [one] { $saved } 1 field got a value since the fetch and keeps it.
-   *[other] { $saved } { $shown } fields got a value since the fetch and keep it.
+health-fetch-saved-left-out = { $count ->
+    [one] { $saved } 1 detail was not saved: the field already has a value, or the book is no longer in the library.
+   *[other] { $saved } { $shown } details were not saved: the fields already have a value, or the books are no longer in the library.
 }
 health-panel-reading-files = Reading the files of the library: { $left } left.
 health-panel-files-not-read = { $count ->

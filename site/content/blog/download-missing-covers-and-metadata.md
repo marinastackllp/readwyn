@@ -42,7 +42,7 @@ When the run ends, the notice sums it up, for instance “Found 6 missing detail
 
 Below that, “Left as they are” explains every book the run couldn't help: “No source knows this book.”, “No source has the missing fields.”, or “The sources did not answer: …” followed by the error.
 
-Untick anything that looks wrong (a description of another edition, say), and the button counts down with you: “Save 5 details”. All the ticked fields are written in one step. If one of those books got a value in a field after the run started (you edited it in the meantime, say), that value stays, and the toast says how many fields kept theirs. The panel then loads again, and the books that are now complete leave the list.
+Untick anything that looks wrong (a description of another edition, say), and the button counts down with you: “Save 5 details”. All the ticked fields are written in one step. If one of those books got a value in a field after the run started (you edited it in the meantime, say), that value stays, and the toast says how many details were not saved. The panel then loads again, and the books that are now complete leave the list.
 
 ## Covers that are there but too small
 

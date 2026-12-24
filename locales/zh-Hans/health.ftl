@@ -255,8 +255,8 @@ health-fetch-save-count = { $count ->
 health-fetch-saved = { $count ->
    *[other] 已保存 { $shown } 项详细信息。
 }
-health-fetch-saved-kept = { $count ->
-   *[other] { $saved }获取后有 { $shown } 个字段已有值，将保留该值。
+health-fetch-saved-left-out = { $count ->
+   *[other] { $saved }有 { $shown } 项详细信息未保存：字段已有值，或图书已不在书库中。
 }
 health-panel-reading-files = 正在读取书库中的文件：还剩 { $left } 个。
 health-panel-files-not-read = { $count ->

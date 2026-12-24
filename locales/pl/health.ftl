@@ -346,11 +346,11 @@ health-fetch-saved = { $count ->
     [many] Zapisano { $shown } szczegółów.
    *[other] Zapisano { $shown } szczegółu.
 }
-health-fetch-saved-kept = { $count ->
-    [one] { $saved } 1 pole otrzymało wartość od czasu pobrania i ją zachowuje.
-    [few] { $saved } { $shown } pola otrzymały wartość od czasu pobrania i ją zachowują.
-    [many] { $saved } { $shown } pól otrzymało wartość od czasu pobrania i ją zachowuje.
-   *[other] { $saved } { $shown } pola otrzymało wartość od czasu pobrania i ją zachowuje.
+health-fetch-saved-left-out = { $count ->
+    [one] { $saved } Nie zapisano 1 szczegółu: pole ma już wartość albo książki nie ma już w bibliotece.
+    [few] { $saved } Nie zapisano { $shown } szczegółów: pola mają już wartość albo książek nie ma już w bibliotece.
+    [many] { $saved } Nie zapisano { $shown } szczegółów: pola mają już wartość albo książek nie ma już w bibliotece.
+   *[other] { $saved } Nie zapisano { $shown } szczegółu: pola mają już wartość albo książek nie ma już w bibliotece.
 }
 health-panel-reading-files = Odczytywanie plików biblioteki: pozostało { $left }.
 health-panel-files-not-read = { $count ->

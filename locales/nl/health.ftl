@@ -283,9 +283,9 @@ health-fetch-saved = { $count ->
     [one] 1 gegeven bewaard.
    *[other] { $shown } gegevens bewaard.
 }
-health-fetch-saved-kept = { $count ->
-    [one] { $saved } 1 veld heeft sinds het ophalen een waarde gekregen en behoudt die.
-   *[other] { $saved } { $shown } velden hebben sinds het ophalen een waarde gekregen en behouden die.
+health-fetch-saved-left-out = { $count ->
+    [one] { $saved } 1 gegeven is niet bewaard: het veld heeft al een waarde of het boek is niet meer in de bibliotheek.
+   *[other] { $saved } { $shown } gegevens zijn niet bewaard: de velden hebben al een waarde of de boeken zijn niet meer in de bibliotheek.
 }
 health-panel-reading-files = De bestanden van de bibliotheek worden gelezen: nog { $left }.
 health-panel-files-not-read = { $count ->

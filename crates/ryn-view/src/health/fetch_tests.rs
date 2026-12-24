@@ -164,8 +164,15 @@ fn the_review_ticks_every_field_and_saves_the_ticked_ones() {
     assert_eq!(applied_message(6, 6), "Saved 6 details.");
     assert_eq!(
         applied_message(5, 6),
-        "Saved 5 details. 1 field got a value since the fetch and keeps it."
+        "Saved 5 details. 1 detail was not saved: the field already has a value, or the book is no longer in the library."
     );
+}
+
+#[test]
+fn the_toast_does_not_say_that_the_field_of_a_removed_book_got_a_value() {
+    let said = applied_message(4, 6);
+    assert!(said.starts_with("Saved 4 details. 2 details were not saved: "));
+    assert!(said.contains("or the books are no longer in the library"));
 }
 
 #[test]
