@@ -46,13 +46,43 @@ fn app_processes(proc: &Path, exe: &Path, uid: u32, me: u32) -> Vec<u32> {
     pids
 }
 
-pub fn activate_app() -> bool {
+/// The PID decides between two starts in the same clock tick.
+fn start_order(proc: &Path, pid: u32) -> Option<(u64, u32)> {
+    let stat = std::fs::read_to_string(proc.join(pid.to_string()).join("stat")).ok()?;
+    let (_, fields) = stat.rsplit_once(')')?;
+    // `starttime` is field 22 of proc_pid_stat(5), and the state after the `)` is field 3.
+    Some((fields.split_whitespace().nth(19)?.parse().ok()?, pid))
+}
+
+fn older_app_among(proc: &Path, exe: &Path, uid: u32, me: u32) -> bool {
+    let mine = start_order(proc, me);
+    app_processes(proc, exe, uid, me)
+        .into_iter()
+        .filter_map(|pid| start_order(proc, pid))
+        .any(|other| mine.is_none_or(|mine| other < mine))
+}
+
+fn with_processes(find: impl Fn(&Path, &Path, u32, u32) -> bool) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
     // SAFETY: getuid has no preconditions.
     let uid = unsafe { libc::getuid() };
-    !app_processes(Path::new("/proc"), &exe, uid, std::process::id()).is_empty()
+    find(Path::new("/proc"), &exe, uid, std::process::id())
+}
+
+pub fn activate_app() -> bool {
+    with_processes(|proc, exe, uid, me| !app_processes(proc, exe, uid, me).is_empty())
+}
+
+/// Not each other app: of two starts at the same moment, both would hand their books over, and no
+/// window would open them.
+pub fn older_app_runs() -> bool {
+    with_processes(older_app_among)
+}
+
+pub fn open_shown(urls: &[String]) {
+    super::open_app_at(urls, true);
 }
 
 pub fn launch_app(_bundle: &Path, urls: &[String]) {

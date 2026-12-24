@@ -60,6 +60,10 @@ pub fn activate_app() -> bool {
     }
 }
 
+pub fn open_shown(urls: &[String]) {
+    super::open_app_at(urls, true);
+}
+
 pub fn launch_app(_bundle: &Path, urls: &[String]) {
     launch_binary(urls);
 }

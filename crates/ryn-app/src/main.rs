@@ -113,7 +113,7 @@ fn install_panic_hook(paths: &ryn_core::config::Paths, server: bool) {
 
 #[cfg(target_os = "linux")]
 fn hand_over(urls: &[String], core: &Arc<Core>, identity: &Identity) -> bool {
-    if urls.is_empty() || !agent::app_runs() {
+    if urls.is_empty() || !agent::older_app_runs() {
         return false;
     }
     ryn_client::running_server(core, identity).is_some_and(|server| server.show_urls(urls).is_ok())

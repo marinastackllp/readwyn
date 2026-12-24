@@ -80,9 +80,7 @@ fn share_files(urls: &[String]) {
 }
 
 #[cfg(target_os = "linux")]
-pub fn app_runs() -> bool {
-    platform::activate_app()
-}
+pub use platform::older_app_runs;
 
 /// One `open` of Readwyn can give this process an activation and a URL: it starts the app once.
 static LAUNCHED: Mutex<Option<Instant>> = Mutex::new(None);
@@ -470,6 +468,11 @@ pub fn run(home: &Path) -> ! {
         // Not UI text: the log of the background server, `server.log`.
         Err(error) => cannot_start(&format!("Readwyn server could not start: {error}")),
     };
+    let _ = STATE.set(State {
+        server: server.clone(),
+        notified: Mutex::new(Notified::new()),
+    });
+    server.set_on_show(platform::open_shown);
     if let Err(error) = server.start() {
         // Not UI text: the log of the background server, `server.log`.
         cannot_start(&format!("Readwyn server could not listen: {error}"));
@@ -489,10 +492,6 @@ pub fn run(home: &Path) -> ! {
     server.set_on_change(|| {
         platform::refresh_on_main_thread();
         notify_requests();
-    });
-    let _ = STATE.set(State {
-        server: server.clone(),
-        notified: Mutex::new(Notified::new()),
     });
     // Warms the library caches, so the first call of a paired Mac is fast.
     std::thread::spawn(move || {
@@ -516,6 +515,20 @@ mod platform {
     unsafe extern "C" {}
 
     type Id = *mut Object;
+
+    #[repr(C)]
+    struct Queue {
+        _private: [u8; 0],
+    }
+
+    unsafe extern "C" {
+        static _dispatch_main_q: Queue;
+        fn dispatch_async_f(
+            queue: *const Queue,
+            context: *mut c_void,
+            work: extern "C" fn(*mut c_void),
+        );
+    }
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -602,6 +615,18 @@ mod platform {
     }
 
     pub const FRONT_URL: Option<&str> = None;
+
+    /// The server calls it on the thread of a connection, and AppKit wants the main thread.
+    pub fn open_shown(urls: &[String]) {
+        extern "C" fn open(urls: *mut c_void) {
+            // SAFETY: the box of `dispatch_async_f` below, which calls this function once.
+            let urls = unsafe { Box::from_raw(urls.cast::<Vec<String>>()) };
+            super::open_app_at(&urls, true);
+        }
+        let urls = Box::into_raw(Box::new(urls.to_vec()));
+        // SAFETY: the main queue is a static of libdispatch, and `open` takes the box.
+        unsafe { dispatch_async_f(&_dispatch_main_q, urls.cast(), open) };
+    }
 
     pub fn launch_binary(urls: &[String]) {
         if let Ok(exe) = std::env::current_exe() {

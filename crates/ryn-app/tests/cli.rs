@@ -418,35 +418,112 @@ fn a_completion_reads_the_library_of_the_variable() {
     assert_eq!(books(None), "");
 }
 
-#[test]
-fn a_book_opens_in_the_app_that_a_new_package_installed() {
-    let mut home = Home::new();
+fn add_emma(home: &Home) -> String {
     let file = home.path().join("emma.epub");
     let emma = ryn_fixtures::books::BookSpec::new("Emma", "Jane Austen");
     std::fs::write(&file, ryn_fixtures::books::epub(&emma)).unwrap();
-    let installed = home.path().join("readwyn");
-    let built = std::mem::replace(&mut home.program, installed.clone());
-    ryn_test_rules::script::copy(&built, &installed);
     let added = home.json(&["book", "add", file.to_str().unwrap()]);
-    let book = added["added"][0].as_u64().unwrap().to_string();
-    let pid = home.host_pid();
+    added["added"][0].as_u64().unwrap().to_string()
+}
 
-    let opened = home.path().join("opened");
-    let new = home.path().join("readwyn.new");
+fn replace_with_a_recorder(installed: &Path, opened: &Path) {
+    let new = installed.with_extension("new");
     let script = format!(
-        "#!/bin/sh\nprintf '%s' \"$1\" > '{0}.part' && mv '{0}.part' '{0}'\n",
+        "#!/bin/sh\nprintf '%s' \"$*\" > '{0}.part' && mv '{0}.part' '{0}'\n",
         opened.display()
     );
     ryn_test_rules::script::write(&new, &script);
-    std::fs::rename(&new, &installed).unwrap();
-    home.program = built;
-    assert_eq!(home.host_pid(), pid);
-    home.json(&["book", "open", &book]);
+    std::fs::rename(&new, installed).unwrap();
+}
+
+fn arguments_of_the_start(opened: &Path) -> String {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !opened.exists() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(50));
     }
-    let url = std::fs::read_to_string(&opened).expect("the app did not start");
+    std::fs::read_to_string(opened).expect("the app did not start")
+}
+
+#[test]
+fn a_book_opens_in_the_app_that_a_new_package_installed() {
+    let mut home = Home::new();
+    let installed = home.path().join("readwyn");
+    let built = std::mem::replace(&mut home.program, installed.clone());
+    ryn_test_rules::script::copy(&built, &installed);
+    let book = add_emma(&home);
+    let pid = home.host_pid();
+
+    let opened = home.path().join("opened");
+    replace_with_a_recorder(&installed, &opened);
+    home.program = built;
+    assert_eq!(home.host_pid(), pid);
+    home.json(&["book", "open", &book]);
+    let url = arguments_of_the_start(&opened);
     assert!(url.starts_with("readwyn://book/"), "{url}");
     assert!(url.ends_with(&format!("/{book}")), "{url}");
+}
+
+struct BackgroundServer(std::process::Child);
+
+impl BackgroundServer {
+    fn start(home: &Home, program: &Path) -> BackgroundServer {
+        let child = Command::new(program)
+            .arg("--server")
+            .env("HOME", home.path())
+            .env_remove("XDG_DATA_HOME")
+            .env_remove("XDG_CACHE_HOME")
+            .env_remove("XDG_CONFIG_HOME")
+            .env(
+                "DBUS_SESSION_BUS_ADDRESS",
+                "unix:path=/nonexistent/readwyn-test-bus",
+            )
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        BackgroundServer(child)
+    }
+}
+
+impl Drop for BackgroundServer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn the_background_server_starts_the_app_with_the_book() {
+    let home = Home::new();
+    let book = add_emma(&home);
+    home.json(&["host", "stop"]);
+    ryn_server::ServerConfig {
+        enabled: true,
+        port: 0,
+        ..ryn_server::ServerConfig::default()
+    }
+    .save(&home.paths().app_support)
+    .unwrap();
+    let installed = home.path().join("readwyn");
+    ryn_test_rules::script::copy(&home.program, &installed);
+    let _server = BackgroundServer::start(&home, &installed);
+    let socket = ryn_server::socket_path(&home.paths().app_support);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while std::os::unix::net::UnixStream::connect(&socket).is_err() {
+        assert!(Instant::now() < deadline, "the background server is off");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let opened = home.path().join("opened");
+    replace_with_a_recorder(&installed, &opened);
+    let status = home.json(&["status"]);
+    assert_eq!(status["holder"], "app", "{status}");
+    home.json(&["book", "open", &book]);
+    let arguments = arguments_of_the_start(&opened);
+    assert!(
+        arguments.starts_with("--open readwyn://book/"),
+        "{arguments}"
+    );
+    assert!(arguments.ends_with(&format!("/{book}")), "{arguments}");
 }
