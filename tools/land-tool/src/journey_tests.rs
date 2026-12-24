@@ -158,6 +158,39 @@ fn a_not_run_for_a_reason_outside_the_closed_list_is_a_failure() {
 }
 
 #[test]
+fn a_black_screen_that_a_new_session_repaired_is_not_the_reason_of_a_later_not_run() {
+    let tree = Path::new("/land/landing");
+    let repaired = "readwyn-linux-desktop-1: after 60.0 s: incus exec x --user: exit status: 2\n\
+                    ryn-journeys: the screen of the session is black: the session draws nothing: \
+                    a new session of gdm3\n";
+    for (end, reason) in [
+        (
+            "install: 90 s\n\
+             gate-1: NOT RUN gate (the guest gave no answer in 660 s)\n  \
+             record: /land/landing/target/journeys/1-2/linux/gate-1\n\
+             1 runs: 0 PASS, 0 FAIL, 1 NOT RUN; records in /land/landing/target/journeys/1-2/linux\n",
+            "the guest gave no answer in 660 s",
+        ),
+        (
+            "NOT RUN: incus file push: exit status: 1\nError: no space\n",
+            "incus file push: exit status: 1",
+        ),
+        (
+            "ryn-journeys: dc-lease run readwyn-linux-desktop: exit status: 1, and the run wrote \
+             no verdict\n",
+            "the run wrote no verdict",
+        ),
+    ] {
+        let run = run_of(End::Exit(Some(2)), &format!("{repaired}{end}"), tree, &open);
+        let Ended::Fail(why) = run else {
+            panic!("{end:?} gave {run:?}");
+        };
+        assert!(why.contains(reason), "{why}");
+        assert!(!why.contains("black"), "{why}");
+    }
+}
+
+#[test]
 fn a_failed_release_build_is_a_failure_that_names_the_build() {
     let text = "build: FAIL gate at step \"the release build and the package\": \
                 tools/readwyn-linux box cargo build --release -p ryn-app: exit status: 101\n\
