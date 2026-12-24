@@ -366,7 +366,7 @@ impl Responder for BandResponder {
         self.inner.busy()
     }
 
-    fn close(&mut self) {
-        self.inner.close();
+    fn close(&mut self) -> Result<(), MtpError> {
+        self.inner.close()
     }
 }

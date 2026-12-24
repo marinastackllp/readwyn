@@ -76,8 +76,8 @@ impl Responder for Counting {
     fn busy(&self) -> bool {
         self.inner.busy()
     }
-    fn close(&mut self) {
-        self.inner.close();
+    fn close(&mut self) -> Result<(), MtpError> {
+        self.inner.close()
     }
 }
 
@@ -669,8 +669,8 @@ impl Responder for Resized<'_> {
     fn busy(&self) -> bool {
         self.inner.busy()
     }
-    fn close(&mut self) {
-        self.inner.close();
+    fn close(&mut self) -> Result<(), MtpError> {
+        self.inner.close()
     }
 }
 
@@ -775,8 +775,8 @@ impl Responder for TwoNames<'_> {
     fn busy(&self) -> bool {
         self.inner.busy()
     }
-    fn close(&mut self) {
-        self.inner.close();
+    fn close(&mut self) -> Result<(), MtpError> {
+        self.inner.close()
     }
 }
 

@@ -24,6 +24,8 @@ If you eject while Readwyn writes to the e-reader, an alert says "Readwyn is sti
 - "Wait" closes the alert, and the write goes on.
 - "Stop and eject" ejects the device when the write has ended.
 
+If the write does not end in time, the message says "Readwyn is still writing to the device. Try again when the sync ends." The device is not ejected. Wait a moment, then click "Eject device" again.
+
 ## If the eject fails
 
 If another program uses the e-reader or its SD card, the message says "The device could not be ejected: another program uses it. Close that program, then try again." Close the program and click "Eject device" again.
