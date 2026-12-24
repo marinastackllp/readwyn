@@ -473,9 +473,15 @@ fn post_names(post: &[u8]) -> Vec<String> {
             let indexes: Vec<u16> = (0..count)
                 .filter_map(|i| be_u16(post, 34 + 2 * i))
                 .collect();
+            let named = indexes
+                .iter()
+                .max()
+                .map_or(0, |&last| (last as usize + 1).saturating_sub(258));
             let mut strings = Vec::new();
             let mut at = 34 + 2 * count;
-            while let Some(&len) = post.get(at) {
+            while strings.len() < named
+                && let Some(&len) = post.get(at)
+            {
                 let Some(bytes) = post.get(at + 1..at + 1 + len as usize) else {
                     break;
                 };
