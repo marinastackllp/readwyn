@@ -256,6 +256,7 @@ pub struct Fake {
     pub deleted_highlights: Shared<String>,
     pub command_line_folders: Shared<PathBuf>,
     pub restore_fails: Arc<Mutex<bool>>,
+    pub delete_fails: Arc<Mutex<bool>>,
     pub book_fails: Arc<Mutex<bool>>,
     pub search_fails: Arc<Mutex<bool>>,
     pub slow_delete: SlowCall,
@@ -414,6 +415,7 @@ impl Fake {
             deleted_highlights: Arc::default(),
             command_line_folders: Arc::default(),
             restore_fails: Arc::default(),
+            delete_fails: Arc::default(),
             book_fails: Arc::default(),
             search_fails: Arc::default(),
             slow_delete: Arc::default(),
@@ -1323,6 +1325,9 @@ impl ryn_api::PartialBackend for Fake {
     }
     fn delete_highlight(&self, _: &LibraryId, book: BookId, id: &str) -> ApiResult<()> {
         wait_for_others(&self.slow_delete);
+        if *self.delete_fails.lock().unwrap() {
+            return Err(ApiError::other("The other computer is offline."));
+        }
         let mut details = self.details.lock().unwrap();
         let detail = details
             .iter_mut()

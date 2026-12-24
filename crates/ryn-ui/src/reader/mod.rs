@@ -66,6 +66,7 @@ use crate::assets::{Icon, icon};
 use crate::background;
 use crate::fit::fit_text;
 use crate::input::{InputEvent, TextInput};
+use crate::shared::{Change, publish};
 use crate::theme::{self, Theme};
 use crate::ui::{self, Kind, Size, TextStyled};
 use canvas::{GpuiMeasure, PageCanvas, PageColors};
@@ -603,6 +604,34 @@ impl ReaderView {
         background::run(&self.backend, cx, work, |view, result, cx| {
             if done(view, result, cx) {
                 cx.notify();
+            }
+        })
+        .detach();
+    }
+
+    fn call_past_close<T: Send + 'static>(
+        &mut self,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&dyn Backend) -> T + Send + 'static,
+        done: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+        closed: impl FnOnce(T) -> Change + 'static,
+    ) {
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let reply = cx
+                .background_executor()
+                .spawn(async move { work(backend.as_ref()) })
+                .await;
+            let mut reply = Some(reply);
+            let _ = this.update(cx, |view, cx| {
+                if !view.model.pages.closed
+                    && let Some(reply) = reply.take()
+                {
+                    done(view, reply, cx);
+                }
+            });
+            if let Some(reply) = reply {
+                let _ = cx.update(|cx| publish(closed(reply), cx));
             }
         })
         .detach();

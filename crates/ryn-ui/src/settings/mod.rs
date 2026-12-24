@@ -671,7 +671,7 @@ impl SettingsWindow {
                 self.state.apply_detected_devices(devices.clone());
                 cx.notify();
             }
-            Change::HighlightUndone { .. } => {}
+            Change::HighlightDeleted(_) | Change::HighlightUndone { .. } => {}
             Change::Server => self.reload_list(TabLoad::Devices, cx),
             Change::ImportCalibre | Change::OpenLibrary(_) | Change::NoteNotStored(_) => {}
             Change::Library3d(settings) => {
