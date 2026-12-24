@@ -129,7 +129,10 @@ impl TextSystem {
 
     /// Add a font's data to the text system.
     pub fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
-        self.platform_text_system.add_fonts(fonts)
+        let added = self.platform_text_system.add_fonts(fonts);
+        // Readwyn: a font that resolved before can have a better face now.
+        self.font_ids_by_font.write().clear();
+        added
     }
 
     /// Readwyn: sets the fallbacks of each family. A font of a family of `families` without

@@ -205,6 +205,9 @@ impl MacTextSystemState {
             })
             .collect::<Result<Vec<_>>>()?;
         self.memory_source.add_fonts(fonts.into_iter())?;
+        // Readwyn: a new face of a family that already loaded.
+        self.font_ids_by_font_key.clear();
+        self.font_selections.clear();
         Ok(())
     }
 

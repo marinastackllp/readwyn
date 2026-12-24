@@ -90,6 +90,45 @@ fn a_double_click_on_the_remove_of_a_font_removes_only_that_font() {
     assert_eq!(left, [ReaderFont::Added(82), ReaderFont::Added(83)]);
 }
 
+#[test]
+fn a_second_face_of_the_font_of_the_open_book_lays_its_pages_out_again() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut cx = TestAppContext::single();
+    let chapter = chapter(PROSE, 40, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let fake = Fake::new(vec![detail(row(1, "Middlemarch", &["George Eliot"]))]);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, 1280., 800.);
+    let add = |vcx: &mut VisualTestContext, face: u8| {
+        let font = AddedFont {
+            id: 84,
+            family: "Elder".into(),
+            faces: vec![vec![face]],
+        };
+        vcx.update(|_, cx| ryn_ui::fonts::load_added(vec![font], cx))
+            .expect("the font loads");
+        settle(vcx);
+    };
+    add(vcx, 0);
+    update_reader(&view, vcx, |r, _, cx| {
+        let font = ReaderFont::Added(84);
+        r.set_settings(
+            ReaderSettings {
+                font,
+                ..r.model.doc.settings
+            },
+            cx,
+        )
+    });
+    let key = |vcx: &mut VisualTestContext| read_reader(&view, vcx, |r| r.model.pages.layout_key);
+    let regular = key(vcx);
+    add(vcx, 0);
+    assert_eq!(key(vcx), regular, "the same face changes no layout");
+    add(vcx, 1);
+    let with_bold = key(vcx);
+    ryn_ui::fonts::hide_added(84);
+    assert_ne!(with_bold, regular);
+}
+
 struct Stored(ApiResult<StoredFonts>);
 
 impl PartialBackend for Stored {

@@ -38,6 +38,11 @@ pub fn generation() -> u64 {
     GENERATION.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+pub(crate) fn faces_changed(cx: &mut App) {
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    cx.refresh_windows();
+}
+
 impl Applied {
     fn has(&self, script: Script) -> bool {
         self.loaded.iter().any(|(loaded, _)| *loaded == script)
@@ -217,8 +222,7 @@ fn set_family_fallbacks(sans: Vec<String>, serif: Vec<String>, cx: &mut App) -> 
     );
     applied.fallbacks = Some((sans, serif));
     applied.families = families;
-    GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     drop(applied);
-    cx.refresh_windows();
+    faces_changed(cx);
     true
 }

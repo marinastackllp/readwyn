@@ -335,6 +335,8 @@ impl DirectWriteState {
                 .CreateFontCollectionFromFontSet(&set)?
         };
         self.custom_font_collection = collection;
+        // Readwyn: a new face of a family that already loaded.
+        self.font_selections.clear();
 
         Ok(())
     }

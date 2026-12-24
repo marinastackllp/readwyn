@@ -515,6 +515,12 @@ GPUI 0.2.2 gives a font the fallbacks that its `Font` value holds, and a text st
 
 The changed files: `src/text_system.rs`, `src/text_system/fallback_fonts.rs`, `src/platform.rs`, `src/platform/mac/open_type.rs`, `src/platform/linux/text_system.rs`, `src/platform/windows/direct_write.rs`, and `Cargo.toml` (`unicode-script`, the crate of the scripts of cosmic-text, and `cosmic-text` on Windows).
 
+## The change: a new face of a family that already loaded
+
+GPUI 0.2.2 keeps the face that it chose for a font until the app ends. If the app added the bold face of a family after a bold text had drawn in the regular face, the text kept the regular face. `TextSystem::add_fonts` and `add_fonts` of each platform now clear the caches of the chosen faces.
+
+The changed files: `src/text_system.rs`, `src/platform/mac/text_system.rs`, `src/platform/windows/direct_write.rs`, and `src/platform/linux/text_system.rs`, with the test `readwyn_a_face_that_comes_later_serves_a_font_that_resolved_before`.
+
 ## The change: a shadow without blur on Linux and Windows
 
 The shadow shaders of Linux (`fs_shadow`) and Windows (`shadow_fragment`) sample the blur along y between -3 and 3 times the blur radius. With a blur radius of 0, the range is empty, and the shadow draws nothing. A ring of `0 0 0 Npx` (the ring of a selected segment, of a new tile, of the focus of a field) was therefore invisible on Linux and Windows. The Metal shader has a case for a blur radius of 0: the shape of the shadow is sharp. The shaders of Linux and Windows now have the same case.

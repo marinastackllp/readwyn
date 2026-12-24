@@ -92,6 +92,8 @@ impl PlatformTextSystem for CosmicTextSystem {
     fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
         let mut state = self.0.write();
         state.add_fonts(fonts)?;
+        // Readwyn: a new face of a family that already loaded.
+        state.font_ids_by_family_cache.clear();
         // Readwyn: a face of a fallback family that comes after `set_fallbacks`.
         state.fill_fallback_faces();
         state.letter_families.clear();
@@ -1162,5 +1164,22 @@ mod readwyn_fallback_tests {
             assert_eq!(layout.len, text.len());
             assert_eq!(glyphs.map(|glyph| glyph.index).max(), Some(text.len() - 1));
         }
+    }
+
+    #[test]
+    fn readwyn_a_face_that_comes_later_serves_a_font_that_resolved_before() {
+        let system = Arc::new(system_with(&[GEIST[0]], "en"));
+        let fonts = crate::TextSystem::new(system.clone());
+        let mut font = crate::font("Geist");
+        font.weight = FontWeight::SEMIBOLD;
+        let weight = || {
+            let id = fonts.resolve_font(&font);
+            let state = system.0.read();
+            let face = state.loaded_font(id).font.id();
+            state.font_system.db().face(face).unwrap().weight.0
+        };
+        assert_eq!(weight(), 400);
+        fonts.add_fonts(vec![Cow::Borrowed(GEIST[2])]).unwrap();
+        assert_eq!(weight(), 600);
     }
 }
