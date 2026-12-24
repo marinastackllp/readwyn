@@ -55,6 +55,21 @@ fn a_pack_whose_symbols_cannot_be_read_is_an_error_that_names_the_file() {
 }
 
 #[test]
+fn a_text_that_the_phonemizer_cannot_read_is_an_error_and_not_a_text_without_dropped_symbols() {
+    let inventory = Inventory::Kokoro(HashSet::from(['a']));
+    let texts = ["one".to_owned(), "two".to_owned()];
+    let dropped = dropped_symbols(&inventory, &texts, |text| match text {
+        "one" => Ok("ab".to_owned()),
+        _ => Err(TtsError::Phonemes("espeak-ng does not start".to_owned())),
+    });
+    let error = dropped.expect_err("the second text was not checked");
+    assert!(
+        error.contains("two") && error.contains("espeak-ng does not start"),
+        "{error}"
+    );
+}
+
+#[test]
 fn the_report_says_that_a_pack_was_not_checked() {
     let key = |pack: &str| (pack.to_owned(), "sv-SE".to_owned());
     let drops = Drops::from([

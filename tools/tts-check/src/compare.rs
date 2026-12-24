@@ -198,7 +198,7 @@ fn dropped_symbols(
     let marks = ['¿', '¡', '«', '»', '“', '”', '„', '‘', '’', '…'];
     let mut symbols = Symbols::new();
     for t in texts {
-        let p = phonemes(t).unwrap_or_default();
+        let p = phonemes(t).map_err(|e| format!("“{t}”: {e:?}"))?;
         for c in inventory.dropped(&p) {
             if marks.contains(&c) {
                 continue;
@@ -322,8 +322,11 @@ pub fn run(opts: &Options) -> Result<(), String> {
         let plus = phonemes::for_piper(lang.tag, None).map_err(|e| e.to_string())?;
         let ours: Vec<String> = words
             .iter()
-            .map(|w| plus.phonemes(w).unwrap_or_default())
-            .collect();
+            .map(|w| {
+                plus.phonemes(w)
+                    .map_err(|e| format!("{} “{w}”: {e:?}", lang.tag))
+            })
+            .collect::<Result<_, _>>()?;
         let theirs = espeak_all(lang.espeak, &words)?;
 
         let mut result = LanguageResult {
