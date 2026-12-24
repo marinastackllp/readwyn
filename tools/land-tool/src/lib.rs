@@ -162,6 +162,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     match positional.first().map(String::as_str) {
         None => Ok(Command::Land(options)),
         Some("check") if macos && positional.len() == 1 => Ok(Command::CheckMacos(options)),
+        Some("check") if macos => {
+            Err("check --macos takes no range: it checks the head of main".to_owned())
+        }
         Some("check") if positional.len() <= 2 => Ok(Command::Check {
             range: positional.get(1).cloned(),
             options,
