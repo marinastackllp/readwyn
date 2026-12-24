@@ -6,3 +6,4 @@ opened-add-failed = 本を追加できませんでした。{ $reason }
 opened-file-add-failed = 「{ $title }」を追加できませんでした。{ $reason }
 opened-review-gone = ライブラリには似た本がすでにあります。どうするかを選択するには、ファイルを開いて、もう一度追加してください。
 opened-added-to = { $name }に追加しました。
+opened-added-not-open = { $name }に追加しましたが、本を開けませんでした。{ $reason }

@@ -996,3 +996,35 @@ fn an_add_leaves_the_next_file_that_shows_alone() {
         }
     }
 }
+
+#[test]
+fn a_book_that_is_added_but_does_not_open_says_that_it_is_in_the_library() {
+    let mut cx = TestAppContext::single();
+    let fake = with_dracula();
+    if let Some(FileOpening::Outside(file)) = fake
+        .files
+        .lock()
+        .unwrap()
+        .get_mut(&PathBuf::from(FRANKENSTEIN))
+    {
+        file.content = FileContent::Comic(one_page_comic());
+    }
+    answer_add(&fake, added());
+    let lists = fake.call_order.clone();
+    let (view, vcx) = open_window(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| open_path(v, FRANKENSTEIN, cx));
+    lists.lock().unwrap().clear();
+    click_on(vcx, "reader-add");
+    let comic = view.read_with(vcx, |v, _| v.comic.clone().expect("the comic stays"));
+    let (notice, adding) = comic.read_with(vcx, |c, _| {
+        let file = c.state.file.as_ref().expect("the file");
+        (c.state.notice.clone().expect("a message"), file.adding)
+    });
+    assert!(notice.error);
+    assert!(!adding);
+    assert_eq!(
+        notice.text,
+        "Added to Home library, but the book did not open. no comic"
+    );
+    assert!(lists.lock().unwrap().contains(&"list_books"));
+}

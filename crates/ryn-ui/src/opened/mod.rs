@@ -340,12 +340,16 @@ impl LibraryWindow {
                 Ok(answer) if view.shows_file(file, cx) => {
                     view.attached(library, book, file, answer, cx)
                 }
-                Ok(_) => {
+                Err(message) if view.shows_file(file, cx) => {
+                    view.end_file_add(file, cx);
+                    view.reload_libraries(cx);
+                    view.say(view.state.added_not_open(&library, &message), true, cx);
+                }
+                _ => {
                     let target = BookTarget { library, book };
                     view.release_open(&target, cx);
                     view.added_without_reader(file, &target.library, cx);
                 }
-                Err(message) => view.add_failed(file, &message, cx),
             },
         );
     }

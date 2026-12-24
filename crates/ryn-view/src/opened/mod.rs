@@ -360,6 +360,15 @@ impl ViewState {
         next
     }
 
+    pub fn added_not_open(&self, library: &LibraryId, reason: &str) -> String {
+        let name = self.name_of_library(library).unwrap_or_default();
+        ryn_text::text!(
+            "opened-added-not-open",
+            name = name.as_str(),
+            reason = reason
+        )
+    }
+
     pub fn attached_notice(&self, library: &LibraryId) -> String {
         let name = self
             .library

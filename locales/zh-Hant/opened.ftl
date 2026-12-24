@@ -6,3 +6,4 @@ opened-add-failed = 無法加入書籍。{ $reason }
 opened-file-add-failed = 無法加入《{ $title }》。{ $reason }
 opened-review-gone = 書庫中已有類似的書籍。要選擇如何處理，請打開該檔案並再次加入。
 opened-added-to = 已加入到 { $name }。
+opened-added-not-open = 已加入到 { $name }，但無法打開書籍。{ $reason }
