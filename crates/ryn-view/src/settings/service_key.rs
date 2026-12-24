@@ -2,6 +2,7 @@ use ryn_api::{ApiResult, Backend, Connection, DeveloperKeyState, ServiceInfo, Se
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceKeySheet {
+    pub number: u64,
     pub service: String,
     pub name: String,
     pub saved: bool,
@@ -44,12 +45,26 @@ impl ServiceKeySheet {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ServiceKeyState {
     pub sheet: Option<ServiceKeySheet>,
+    opened: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveServiceKey {
+    pub sheet: u64,
     pub service: String,
     pub key: ServiceKey,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoveServiceKey {
+    pub sheet: u64,
+    pub service: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyReply {
+    pub sheet: u64,
+    pub saved: KeySaved,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,12 +73,18 @@ pub enum KeySaved {
     Refused(String),
 }
 
-pub fn save_service_key(backend: &dyn Backend, request: &SaveServiceKey) -> KeySaved {
-    key_saved(backend.set_service_key(&request.service, &request.key))
+pub fn save_service_key(backend: &dyn Backend, request: &SaveServiceKey) -> KeyReply {
+    KeyReply {
+        sheet: request.sheet,
+        saved: key_saved(backend.set_service_key(&request.service, &request.key)),
+    }
 }
 
-pub fn remove_service_key(backend: &dyn Backend, service: &str) -> KeySaved {
-    key_saved(backend.remove_service_key(service))
+pub fn remove_service_key(backend: &dyn Backend, request: &RemoveServiceKey) -> KeyReply {
+    KeyReply {
+        sheet: request.sheet,
+        saved: key_saved(backend.remove_service_key(&request.service)),
+    }
 }
 
 fn key_saved(changed: ApiResult<()>) -> KeySaved {
@@ -75,7 +96,9 @@ fn key_saved(changed: ApiResult<()>) -> KeySaved {
 
 impl ServiceKeyState {
     pub fn open(&mut self, service: &ServiceInfo) {
+        self.opened += 1;
         self.sheet = Some(ServiceKeySheet {
+            number: self.opened,
             service: service.id.clone(),
             name: service.name.clone(),
             saved: service.developer_key == DeveloperKeyState::Saved,
@@ -102,6 +125,7 @@ impl ServiceKeyState {
         let sheet = self.sheet.as_mut()?;
         sheet.busy = true;
         Some(SaveServiceKey {
+            sheet: sheet.number,
             service: sheet.service.clone(),
             key: ServiceKey {
                 key: key.to_owned(),
@@ -110,20 +134,26 @@ impl ServiceKeyState {
         })
     }
 
-    pub fn remove_request(&mut self) -> Option<String> {
+    pub fn remove_request(&mut self) -> Option<RemoveServiceKey> {
         let sheet = self.sheet.as_mut().filter(|s| s.saved && !s.busy)?;
         sheet.busy = true;
-        Some(sheet.service.clone())
+        Some(RemoveServiceKey {
+            sheet: sheet.number,
+            service: sheet.service.clone(),
+        })
     }
 
-    pub fn apply_key_saved(&mut self, reply: KeySaved) -> bool {
-        match reply {
+    pub fn apply_key_saved(&mut self, reply: KeyReply) -> bool {
+        let sheet = self.sheet.as_mut().filter(|s| s.number == reply.sheet);
+        match reply.saved {
             KeySaved::Kept => {
-                self.sheet = None;
+                if sheet.is_some() {
+                    self.sheet = None;
+                }
                 true
             }
             KeySaved::Refused(message) => {
-                if let Some(sheet) = self.sheet.as_mut() {
+                if let Some(sheet) = sheet {
                     sheet.busy = false;
                     sheet.error = Some(message);
                 }

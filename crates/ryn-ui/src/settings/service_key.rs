@@ -76,9 +76,13 @@ impl SettingsWindow {
     }
 
     pub fn show_service_key_refused(&mut self, message: &str, cx: &mut Context<Self>) {
-        self.state
-            .service_key
-            .apply_key_saved(actions::KeySaved::Refused(message.to_owned()));
+        let keys = &mut self.state.service_key;
+        if let Some(sheet) = keys.sheet.as_ref().map(|sheet| sheet.number) {
+            keys.apply_key_saved(actions::KeyReply {
+                sheet,
+                saved: actions::KeySaved::Refused(message.to_owned()),
+            });
+        }
         cx.notify();
     }
 
@@ -106,26 +110,28 @@ impl SettingsWindow {
     }
 
     fn remove_service_key(&mut self, cx: &mut Context<Self>) {
-        let Some(service) = self.state.service_key.remove_request() else {
+        let Some(request) = self.state.service_key.remove_request() else {
             return;
         };
         cx.notify();
-        let of_the_key = service.clone();
+        let service = request.service.clone();
         self.change(
             cx,
-            move |backend| Ok(actions::remove_service_key(backend, &service)),
-            move |view, reply, cx| view.apply_service_key(of_the_key, reply, cx),
+            move |backend| Ok(actions::remove_service_key(backend, &request)),
+            move |view, reply, cx| view.apply_service_key(service, reply, cx),
         );
     }
 
     fn apply_service_key(
         &mut self,
         service: String,
-        reply: actions::KeySaved,
+        reply: actions::KeyReply,
         cx: &mut Context<Self>,
     ) {
         if self.state.service_key.apply_key_saved(reply) {
-            self.close_service_key(cx);
+            if self.state.service_key.sheet.is_none() {
+                self.close_service_key(cx);
+            }
             shared::publish(Change::ServiceKey(service), cx);
         }
     }

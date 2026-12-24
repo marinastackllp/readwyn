@@ -114,10 +114,10 @@ fn remove_key_needs_a_saved_key_and_closes_the_sheet() {
     assert_eq!(state.remove_request(), None, "no saved key");
 
     state.open(&goodreads(DeveloperKeyState::Saved, false));
-    let service = state.remove_request().unwrap();
-    assert_eq!(service, "goodreads");
+    let request = state.remove_request().unwrap();
+    assert_eq!(request.service, "goodreads");
     assert_eq!(state.remove_request(), None, "a removal runs");
-    assert!(state.apply_key_saved(remove_service_key(&backend, &service)));
+    assert!(state.apply_key_saved(remove_service_key(&backend, &request)));
     assert_eq!(state.sheet, None);
     assert_eq!(*backend.calls.lock().unwrap(), ["remove goodreads"]);
 }
@@ -153,8 +153,32 @@ fn a_changed_key_closes_the_sheet_also_if_the_services_do_not_read() {
 }
 
 #[test]
+fn the_reply_of_a_cancelled_sheet_leaves_the_sheet_after_it() {
+    let backend = Keys::default();
+    let service = goodreads(DeveloperKeyState::Saved, false);
+    for (key, removes) in [("wrong", false), ("right", false), ("", true)] {
+        let mut state = ServiceKeyState::default();
+        state.open(&service);
+        let reply = if removes {
+            let request = state.remove_request().unwrap();
+            remove_service_key(&backend, &request)
+        } else {
+            let request = state.save_request(key, "s").unwrap();
+            save_service_key(&backend, &request)
+        };
+        state.close();
+        state.open(&service);
+        state.save_request("another", "s").unwrap();
+        let shown = state.sheet.clone();
+        assert_eq!(state.apply_key_saved(reply), key != "wrong");
+        assert_eq!(state.sheet, shown, "{key:?}");
+    }
+}
+
+#[test]
 fn the_sheet_names_where_the_key_goes() {
     let sheet = ServiceKeySheet {
+        number: 1,
         service: "goodreads".to_owned(),
         name: "Goodreads".to_owned(),
         saved: false,
