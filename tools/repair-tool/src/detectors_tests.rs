@@ -1,4 +1,5 @@
 use super::*;
+use crate::kept::tests::{asked, kept_then};
 
 pub(crate) fn context(state: &Path) -> Context {
     Context {
@@ -2165,4 +2166,118 @@ fn a_landing_of_documents_only_gives_no_verdict_on_a_landed_finding_of_land_chec
         "{:?}",
         outcome.passed
     );
+}
+
+#[test]
+fn a_kept_co_change_comes_back_only_with_a_new_wide_commit() {
+    let seen = |history: &History| {
+        let (_dir, outcome) = co_change_of(history);
+        outcome.found.into_iter().next().expect("finding")
+    };
+    let mut history = History::with_first_commit();
+    add_commits(&mut history, 100, 12);
+    let saw = seen(&history);
+    add_commits(&mut history, 89, 0);
+    let finding = kept_then(&saw, &seen(&history));
+    assert_eq!(finding.state, State::Kept, "{:?}", finding.question);
+
+    // The same crates and the same subject as a commit that the owner saw.
+    history.crates(CO_CHANGE_CRATES, "wide 11");
+    let finding = kept_then(&saw, &seen(&history));
+    let question = asked(&finding);
+    let (_, now) = question.split_once("; now: ").expect("now");
+    assert!(now.starts_with("wide: "), "{question}");
+    assert_eq!(now.matches("wide: ").count(), 1, "{question}");
+}
+
+fn landing_found(lines: &[String]) -> Observation {
+    let dir = tempfile::tempdir().expect("temp");
+    std::fs::write(dir.path().join("landings.log"), lines.join("\n")).expect("write");
+    let outcome = landings(&context(dir.path()));
+    assert_eq!(outcome.found.len(), 1, "{:?}", outcome.found);
+    outcome.found.into_iter().next().expect("finding")
+}
+
+fn failed_landing(hour: u32, branch: &str, message: &str) -> String {
+    use ryn_land::landings::{failed_tests, line};
+    let log = format!(
+        "        FAIL [   0.0{hour}s] ({hour}/99) ryn-a::checks t\n  stderr ───\n\n    \
+         thread 't' ({hour}) panicked at crates/ryn-a/tests/a.rs:{hour}:5:\n    {message}\n"
+    );
+    let check = ryn_land::record::Check {
+        name: "nextest".into(),
+        outcome: ryn_land::record::Outcome::Fail,
+        seconds: None,
+        note: None,
+    };
+    let time = format!("2026-12-17T{hour}:00:00Z");
+    line(&time, branch, &format!("t{hour}"), &[check], &|_| {
+        failed_tests(&log)
+    })
+}
+
+#[test]
+fn a_kept_unstable_test_of_landings_comes_back_only_with_another_failure_text() {
+    let mut lines = vec![
+        failed_landing(10, "sid/a", "no page"),
+        failed_landing(11, "sid/expected", "no page"),
+    ];
+    let saw = landing_found(&lines);
+    lines.push(failed_landing(12, "sid/also-expected", "no page"));
+    let finding = kept_then(&saw, &landing_found(&lines));
+    assert_eq!(finding.state, State::Kept, "{:?}", finding.question);
+
+    lines.push(failed_landing(13, "sid/a", "no window"));
+    let finding = kept_then(&saw, &landing_found(&lines));
+    let question = asked(&finding);
+    assert!(question.contains("now: no window. Keep"), "{question}");
+}
+
+#[test]
+fn a_test_that_failed_with_two_texts_in_one_branch_is_not_unstable() {
+    let dir = tempfile::tempdir().expect("temp");
+    let lines = [
+        failed_landing(10, "sid/a", "no page"),
+        failed_landing(11, "sid/a", "no window"),
+    ];
+    std::fs::write(dir.path().join("landings.log"), lines.join("\n")).expect("write");
+    let outcome = landings(&context(dir.path()));
+    assert!(outcome.found.is_empty(), "{:?}", outcome.found);
+}
+
+#[test]
+fn a_kept_journey_of_landings_comes_back_only_with_another_failure_text() {
+    let late = |hour: u32, step: &str, tail: &str| {
+        format!(
+            "2026-12-17T{hour}:00:00Z\tsid/b{hour}\tt{hour}\tpass\t-\t-\tpass\tpass: passed at \
+             the second run; the first run: gate-1: FAIL gate at step \"{step}\" in {hour}.2 s: \
+             no answer; record target/journeys/17980537{hour}-23{hour}/linux of the tree of the \
+             landings; the error ends: a | {tail}"
+        )
+    };
+    let saw = landing_found(&[late(10, "quit", "no peer")]);
+    let again = landing_found(&[late(10, "quit", "no peer"), late(11, "quit", "no peer")]);
+    let finding = kept_then(&saw, &again);
+    assert_eq!(finding.state, State::Kept, "{:?}", finding.question);
+    for (step, tail, new) in [
+        ("open", "no peer", "step \"open\""),
+        ("quit", "b", "now: b."),
+    ] {
+        let again = landing_found(&[late(10, "quit", "no peer"), late(12, step, tail)]);
+        let finding = kept_then(&saw, &again);
+        let question = asked(&finding);
+        assert!(question.contains(new), "{question}");
+    }
+}
+
+#[test]
+fn a_kept_unstable_test_stays_kept_if_no_landing_has_a_failure_text() {
+    let old = |hour: u32| {
+        format!(
+            "2026-12-17T{hour}:00:00Z\tsid/b{hour}\tt{hour}\tfail\tnextest\tryn-a::checks t\tpass\t-"
+        )
+    };
+    let saw = landing_found(&[old(10), old(11)]);
+    let again = landing_found(&[old(11), old(12), old(13)]);
+    assert_eq!(kept_then(&saw, &again).state, State::Kept);
 }

@@ -435,7 +435,7 @@ fn test_results(command: &str, run_name: &str, text: &str, status: i32, own: &[S
         let one = format!("{command} -- --exact {name}");
         outcome.found.push(
             Observation::new("macos-tests", Kind::Fault, "macos", test, &one)
-                .with_output(parse::test_output(text, test)),
+                .with_output(ryn_test_rules::log::test_output(text, test)),
         );
     }
     if status != 0 && failed.is_empty() {

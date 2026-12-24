@@ -25,7 +25,7 @@ pub mod journey;
 #[cfg(unix)]
 pub mod land;
 #[cfg(unix)]
-mod landings;
+pub mod landings;
 pub mod lease;
 #[cfg(unix)]
 pub mod macos;

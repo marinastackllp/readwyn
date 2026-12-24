@@ -340,7 +340,7 @@ fn nextest_log(counter: &str, seconds: &str, thread: &str) -> String {
 
 #[test]
 fn the_progress_counter_of_nextest_is_noise_and_the_name_of_the_test_is_not() {
-    let gate = |log: &str, test: &str| crate::parse::test_output(log, test);
+    let gate = |log: &str, test: &str| ryn_test_rules::log::test_output(log, test);
     let saw = gate(
         &nextest_log(" 3526/10867", "0.029", "114725"),
         "ryn-hash tests::known",
@@ -494,7 +494,7 @@ fn the_same_fault_of_each_detector_stays_kept_through_the_noise_of_its_runs() {
 }
 
 #[test]
-fn a_kept_finding_of_landings_comes_back_with_each_new_landing_a_known_limit() {
+fn the_common_rule_calls_each_new_landing_another_fault_so_landings_has_its_own_rule() {
     let landing = |at: &str, branch: &str, tip: &str| {
         format!("2026-12-{at}:00:00Z sid/{branch} {tip}: failed in the gate")
     };
