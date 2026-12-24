@@ -30,6 +30,14 @@ fn put<'a>(folder: &str, files: impl Iterator<Item = &'a MaterialFile>) {
     }
 }
 
+fn say_yes(env: &Env) {
+    ryn_host::config::Settings::update(&env.paths, |stored| {
+        stored.library_3d.materials = true;
+        Ok(())
+    })
+    .expect("the yes");
+}
+
 #[test]
 fn sec_a_file_of_the_right_size_with_other_bytes_is_missing() {
     let env = Env::new();
@@ -136,15 +144,41 @@ fn remove_takes_the_files_and_the_yes_back() {
         .expect("materials")
         .folder;
     put(&folder, set().tier_files(Tier::Nook).take(3));
-    let mut settings = env.core.library_3d_settings().expect("settings");
-    settings.materials = true;
-    env.core.set_library_3d_settings(&settings).expect("save");
+    say_yes(&env);
     assert!(env.core.library_3d_materials(None).expect("before").kept > 0);
     env.core.remove_library_3d_materials().expect("remove");
     let m = env.core.library_3d_materials(Some("nook")).expect("after");
     assert_eq!(m.kept, 0);
     assert!(!m.accepted);
     assert!(!std::path::Path::new(&folder).exists());
+}
+
+#[test]
+fn a_save_of_an_old_copy_of_the_settings_does_not_change_the_yes() {
+    let env = Env::new();
+    let mut before_the_yes = env.core.library_3d_settings().expect("settings");
+    say_yes(&env);
+    let mut with_the_yes = env.core.library_3d_settings().expect("settings");
+    env.core.remove_library_3d_materials().expect("remove");
+    with_the_yes.look_speed = 0.004;
+    env.core
+        .set_library_3d_settings(&with_the_yes)
+        .expect("save");
+    let accepted = || {
+        let materials = env.core.library_3d_materials(None).expect("materials");
+        materials.accepted
+    };
+    assert!(!accepted(), "the next visit asks again");
+    let look_speed = || env.core.library_3d_settings().expect("settings").look_speed;
+    assert_eq!(look_speed(), 0.004);
+
+    say_yes(&env);
+    before_the_yes.look_speed = 0.003;
+    env.core
+        .set_library_3d_settings(&before_the_yes)
+        .expect("save");
+    assert!(accepted(), "the next visit does not ask again");
+    assert_eq!(look_speed(), 0.003);
 }
 
 #[test]
@@ -239,9 +273,7 @@ fn a_removal_with_settings_that_do_not_read_changes_nothing() {
         .expect("materials")
         .folder;
     put(&folder, set().tier_files(Tier::Nook).take(1));
-    let mut settings = env.core.library_3d_settings().expect("settings");
-    settings.materials = true;
-    env.core.set_library_3d_settings(&settings).expect("save");
+    say_yes(&env);
     let file = env.paths.app_support.join("settings.json");
     let kept = std::fs::read(&file).expect("settings");
     std::fs::remove_file(&file).expect("remove");

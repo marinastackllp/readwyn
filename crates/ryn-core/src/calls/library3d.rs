@@ -7,7 +7,11 @@ impl Library3dCalls for Core {
 
     fn set_library_3d_settings(&self, settings: &ryn_api::Library3dSettings) -> ApiResult<()> {
         config::Settings::update_set(&self.paths, &["/library_3d".to_owned()], |stored| {
-            stored.library_3d = settings.clone();
+            // Only a download and a removal change the yes: a window can send an old copy of it.
+            stored.library_3d = ryn_api::Library3dSettings {
+                materials: stored.library_3d.materials,
+                ..settings.clone()
+            };
             Ok(())
         })
     }
