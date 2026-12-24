@@ -201,6 +201,7 @@ pub struct Fake {
     pub closes: Arc<Mutex<usize>>,
     pub closed_books: Shared<BookId>,
     pub on_close: OnCall,
+    pub on_book_voice: OnCall,
     pub device_files: Vec<DeviceFile>,
     pub removed_from_device: Arc<Mutex<Vec<(BookId, PathBuf)>>>,
     pub removals: Shared<(&'static str, Vec<BookId>)>,
@@ -372,6 +373,7 @@ impl Fake {
             closes: Arc::new(Mutex::new(0)),
             closed_books: Arc::default(),
             on_close: Arc::default(),
+            on_book_voice: Arc::default(),
             device_files: vec![],
             removed_from_device: Arc::default(),
             removals: Arc::default(),
@@ -1451,6 +1453,10 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn book_voice(&self, _: &LibraryId, _: BookId) -> ApiResult<BookVoice> {
+        let on_book_voice = self.on_book_voice.lock().unwrap().take();
+        if let Some(on_book_voice) = on_book_voice {
+            on_book_voice();
+        }
         Ok(self.voice.clone())
     }
     fn voices(&self, _: &str) -> ApiResult<Vec<String>> {

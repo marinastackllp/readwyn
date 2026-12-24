@@ -704,10 +704,10 @@ pub fn listen_item_line(
     Some((voice_label(voice), spoken_listen_item(voice, automatic)))
 }
 
-pub fn create_audiobook_label(state: &AudiobookState) -> &'static str {
+pub fn create_audiobook_label(state: &AudiobookState, admin: bool) -> &'static str {
     match state {
         AudiobookState::None { voices, .. } | AudiobookState::Failed { voices, .. }
-            if voices.len() > 1 =>
+            if admin && voices.len() > 1 =>
         {
             text!("listen-create-audiobook-ask")
         }

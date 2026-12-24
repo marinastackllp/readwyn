@@ -11,7 +11,7 @@ An audiobook is the whole book read ahead in one voice. Then "Listen" in the rea
 
 1. Download a voice for the language of the book: see [Download a voice for listening](@/help/download-a-voice-for-listening.md).
 2. Right-click the book in the library (on a Mac, also Control-click). Or [open the page of the book](@/help/open-the-page-of-a-book.md), and click the "…" button next to "Edit details".
-3. Click "Create audiobook". If more than one voice of the language is downloaded, the item is "Create audiobook…", and a sheet asks which voice reads.
+3. Click "Create audiobook". If more than one voice of the language is downloaded, the item is "Create audiobook…", and a sheet asks which voice reads. On the libraries of another computer, only the level Admin has this choice: with the level Read, the audiobook uses the voice that the line under the item names.
 4. If the sheet opens, click the play button of a voice to hear it. Choose a voice, and click "Create audiobook".
 5. Wait while Readwyn reads the book. Under the cover, "Creating audiobook · 34%" shows the progress, and the line under the bar shows the time left, for example "About 5 h left".
 6. When the book page says "Audiobook ready", click "Listen in the reader".

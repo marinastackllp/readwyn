@@ -166,6 +166,13 @@ pub fn book_voices(
     Ok(BookVoices { own, audiobook })
 }
 
+/// Asks only this computer: `book_voices` can wait for the other computer.
+pub fn read_only(backend: &dyn Backend) -> bool {
+    backend
+        .connection()
+        .is_ok_and(|connection| !connection.effective_level().is_admin())
+}
+
 pub fn audiobook(
     backend: &dyn Backend,
     library: &LibraryId,

@@ -1,6 +1,6 @@
 use crate::common;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::*;
 use gpui::accesskit::{Role, Toggled};
@@ -1171,4 +1171,119 @@ fn create_audiobook_after_a_run_that_failed_asks_for_the_voice_and_says_what_goe
     assert!(said.contains("the 12% made in Heart goes"), "{said}");
     click_on(vcx, "audiobook-voice-create");
     assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}
+
+fn another_mac_to_read() -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        level: Some(Level::Reading),
+        ..Connection::this_mac("Study")
+    }
+}
+
+#[test]
+fn create_audiobook_of_a_book_that_the_user_can_only_read_starts_in_the_voice_of_the_book() {
+    let mut cx = TestAppContext::single();
+    let mut books = two_books();
+    books.connection = another_mac_to_read();
+    let created = books.audiobooks_created.clone();
+    let (view, vcx) = open_with(&mut cx, books);
+    right_click_menu(&view, vcx, BookId(1));
+    assert_eq!(
+        press_create_audiobook(vcx),
+        "Create audiobook, voice: Heart, American, Natural"
+    );
+    assert_eq!(names_of_role(vcx, Role::Dialog), [""; 0]);
+    assert_eq!(*created.lock().unwrap(), [BookId(1)]);
+}
+
+#[test]
+fn a_voice_for_a_book_that_the_user_can_only_read_holds_while_the_user_listens() {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch();
+    fake.connection = another_mac_to_read();
+    let voices = vec![
+        natural_voice("natural-heart", "Heart", "American"),
+        natural_voice("natural-emma", "Emma", "British"),
+    ];
+    let english = SpeakLanguage {
+        language: "en".into(),
+        voice: voices.first().cloned(),
+        chosen: false,
+        voices: voices.clone(),
+        offer: None,
+    };
+    fake.speak_languages = [("en".to_owned(), english)].into();
+    *fake.listening.lock().unwrap() = Some(ListenState {
+        status: ListenStatus::Playing,
+        end: 10,
+        narration: true,
+        narrated: true,
+        ..ListenState::default()
+    });
+    let (edits, controls) = (fake.edits.clone(), fake.listen_controls.clone());
+    let chapter = chapter(PROSE, 2, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 0);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    for (choice, control) in [
+        (
+            "Emma, British, Natural",
+            ListenControl::Voice("natural-emma".into()),
+        ),
+        ("Narration", ListenControl::Narration),
+    ] {
+        click_on(vcx, "listen-voice");
+        rest(vcx);
+        let nodes = tree(vcx);
+        let menu = labeled(&nodes, Role::Menu, "Voice").expect("the menu of the voices");
+        assert_eq!(menu.description(), None);
+        let (item, _) = find_with_id(&nodes, Role::MenuItemRadio, choice).expect(choice);
+        a11y_press(vcx, item);
+        rest(vcx);
+        assert_eq!(controls.lock().unwrap().last(), Some(&control));
+    }
+    assert!(edits.lock().unwrap().is_empty());
+    let notice = read_reader(&view, vcx, |r| {
+        r.model.doc.notices.shown().map(|n| n.text.clone())
+    });
+    assert_eq!(notice, None);
+}
+
+#[test]
+fn the_reader_knows_that_the_user_can_only_read_before_the_other_computer_answers() {
+    let mut cx = TestAppContext::single();
+    let mut fake = middlemarch();
+    fake.connection = another_mac_to_read();
+    *fake.listening.lock().unwrap() = Some(ListenState {
+        status: ListenStatus::Playing,
+        end: 10,
+        ..ListenState::default()
+    });
+    let on_book_voice = fake.on_book_voice.clone();
+    let chapter = chapter(PROSE, 2, vec![]);
+    let book = reader_book("Middlemarch", &chapter, 0);
+    let (view, vcx) = open_reader(&mut cx, fake, book, chapter, WIDTH, HEIGHT);
+
+    let shown = Arc::new(Mutex::new(false));
+    let seen = shown.clone();
+    let reader = view.read_with(vcx, |v, _| v.reader.clone().unwrap());
+    let _watch = vcx.update(|_, cx| {
+        cx.observe(&reader, move |reader, cx| {
+            *seen.lock().unwrap() = reader.read(cx).model.listen.read_only;
+        })
+    });
+    let before_the_answer = Arc::new(Mutex::new(None));
+    let (others, noted) = (vcx.executor(), before_the_answer.clone());
+    *on_book_voice.lock().unwrap() = Some(Box::new(move || {
+        others.run_until_parked();
+        *noted.lock().unwrap() = Some(*shown.lock().unwrap());
+    }));
+    update_reader(&view, vcx, |r, _, cx| r.toggle_listen(cx));
+    rest(vcx);
+    assert_eq!(*before_the_answer.lock().unwrap(), Some(true));
 }

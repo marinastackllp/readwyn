@@ -554,19 +554,23 @@ fn create_audiobook_has_an_ellipsis_only_when_it_asks_for_the_voice() {
         automatic: false,
         kept: None,
     };
-    assert_eq!(create_audiobook_label(&one), "Create audiobook");
+    assert_eq!(create_audiobook_label(&one, true), "Create audiobook");
     let two = AudiobookState::None {
         voice: Some(heart.clone()),
         voices: vec![heart, cori],
         automatic: false,
         kept: None,
     };
-    assert_eq!(create_audiobook_label(&two), "Create audiobook…");
+    assert_eq!(create_audiobook_label(&two, true), "Create audiobook…");
+    assert_eq!(create_audiobook_label(&two, false), "Create audiobook");
     assert_eq!(
-        create_audiobook_label(&AudiobookState::Creating {
-            percent: 3,
-            seconds_left: None
-        }),
+        create_audiobook_label(
+            &AudiobookState::Creating {
+                percent: 3,
+                seconds_left: None
+            },
+            true
+        ),
         "Create audiobook"
     );
 }

@@ -190,7 +190,9 @@ impl LibraryWindow {
             state,
             AudiobookState::None { .. } | AudiobookState::Failed { .. }
         );
-        let label = model::create_audiobook_label(state);
+        // The voice of the book is one of its details, which only an Admin edits.
+        let admin = self.state.is_admin();
+        let label = model::create_audiobook_label(state, admin);
         Some(
             ui::menu_action("create-audiobook", Icon::Headphones, label)
                 .second_line(line)
@@ -203,7 +205,7 @@ impl LibraryWindow {
                     this.desk.menu = None;
                     if !idle {
                         cx.notify();
-                    } else if this.state.book.ask_audiobook_voice(book) {
+                    } else if admin && this.state.book.ask_audiobook_voice(book) {
                         this.book.voice_in_place = in_place;
                         window.focus(&this.book.alert_focus);
                         cx.notify();

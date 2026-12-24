@@ -39,6 +39,7 @@ pub struct ReaderListen {
     pub start_word: Option<(u32, u32)>,
     pub voices: Vec<VoiceOption>,
     pub book_voices: BookVoices,
+    pub read_only: bool,
     pub followed: Option<(u32, Range<u32>)>,
     polls: Asks,
     choosing: bool,
