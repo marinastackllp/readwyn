@@ -63,7 +63,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 |---|---|---|
 | `app-store` | – | – |
 | `espeak-build` | `ryn-hash` | – |
-| `ort-build` | `ryn-hash`, `ryn-tts` | – |
+| `ort-build` | `ryn-hash`, `ryn-http`, `ryn-tts` | – |
 | `ryn-agent-guard` | – | – |
 | `ryn-add` | `ryn-api`, `ryn-convert`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-match`, `ryn-parse`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-api` | `ryn-math`, `ryn-parse`, `ryn-search`, `ryn-text` | – |
@@ -82,7 +82,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-device` | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-search` | `ryn-test-rules` |
 | `ryn-device-sync` | `ryn-api`, `ryn-convert`, `ryn-covers`, `ryn-device`, `ryn-formats`, `ryn-host`, `ryn-importer`, `ryn-kindle`, `ryn-kobo`, `ryn-mtp`, `ryn-parse`, `ryn-reader`, `ryn-store`, `ryn-text` | `ryn-fixtures` |
 | `ryn-dict` | `ryn-api`, `ryn-http`, `ryn-parse`, `ryn-search`, `ryn-text` | `ryn-test-rules` |
-| `ryn-fetch-linux-sysroot` | `ryn-hash`, `ryn-test-rules` | – |
+| `ryn-fetch-linux-sysroot` | `ryn-hash`, `ryn-http`, `ryn-test-rules` | – |
 | `ryn-fixtures` | `ryn-knobs`, `ryn-parse` | – |
 | `ryn-formats` | `ryn-api`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-fuzz` | `ryn-api`, `ryn-test-rules` | – |
@@ -122,7 +122,7 @@ The crates of the workspace that each crate may depend on, and the others that o
 | `ryn-quicklook` | `ryn-api`, `ryn-formats`, `ryn-knobs`, `ryn-parse`, `ryn-text` | `ryn-test-rules` |
 | `ryn-reader` | `ryn-api`, `ryn-formats`, `ryn-hash`, `ryn-parse`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
 | `ryn-reading` | `ryn-api`, `ryn-formats`, `ryn-host`, `ryn-parse`, `ryn-reader`, `ryn-search`, `ryn-store`, `ryn-text` | `ryn-fixtures`, `ryn-test-rules` |
-| `ryn-realism` | `ryn-parse`, `ryn-test-rules` | – |
+| `ryn-realism` | `ryn-http`, `ryn-parse`, `ryn-test-rules` | – |
 | `ryn-render3d` | `ryn-parse`, `ryn-text` | `ryn-test-rules` |
 | `ryn-render3d-demo` | `ryn-render3d` | – |
 | `ryn-repair` | `ryn-api`, `ryn-hash`, `ryn-land`, `ryn-test-rules` | – |

@@ -5853,11 +5853,11 @@ dependencies = [
  "flate2",
  "hex",
  "ryn-hash",
+ "ryn-http",
  "ryn-tts",
  "sha2 0.10.9",
  "tar",
  "tempfile",
- "ureq",
 ]
 
 [[package]]
@@ -7525,10 +7525,10 @@ dependencies = [
  "lzma-rust2 0.21.0",
  "ruzstd",
  "ryn-hash",
+ "ryn-http",
  "ryn-test-rules",
  "tar",
  "tempfile",
- "ureq",
 ]
 
 [[package]]
@@ -8153,11 +8153,11 @@ dependencies = [
 name = "ryn-realism"
 version = "0.1.0"
 dependencies = [
+ "ryn-http",
  "ryn-parse",
  "ryn-test-rules",
  "serde_json",
  "tempfile",
- "ureq",
 ]
 
 [[package]]

@@ -1,5 +1,6 @@
 //! Scores screenshots of the 3D library for realism with a vision model.
 
+use ryn_http::{HttpClient, Request, UreqClient};
 use serde_json::{Map, Value};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
@@ -73,17 +74,27 @@ fn reference_path(reference: &Value, refs: &Path) -> Result<PathBuf> {
 }
 
 pub fn fetch() -> Result<()> {
-    fetch_with(&references()?, &refs(), query_url, std::thread::sleep)
+    fetch_with(
+        &UreqClient::default(),
+        &references()?,
+        &refs(),
+        query_url,
+        std::thread::sleep,
+    )
 }
 
 fn fetch_with(
+    client: &dyn HttpClient,
     list: &[Value],
     refs: &Path,
     query_url: impl Fn(&str) -> String,
     wait: impl Fn(Duration),
 ) -> Result<()> {
     std::fs::create_dir_all(refs).map_err(|e| format!("{}: {e}", refs.display()))?;
-    let agent = ureq::Agent::new_with_defaults();
+    let get = |url: &str| {
+        let request = Request::get(url).header("User-Agent", USER_AGENT);
+        client.download(&request).map_err(|e| format!("{url}: {e}"))
+    };
     for reference in list {
         let dest = reference_path(reference, refs)?;
         if dest.exists() {
@@ -92,38 +103,25 @@ fn fetch_with(
         let title = reference["commons_title"]
             .as_str()
             .ok_or("a reference has no commons_title")?;
-        let reply = agent
-            .get(&query_url(title))
-            .header("User-Agent", USER_AGENT)
-            .call()
-            .map_err(|e| format!("{title}: {e}"))?
-            .body_mut()
-            .read_to_string()
+        let reply = get(&query_url(title))?
+            .whole_body()
             .map_err(|e| format!("{title}: {e}"))?;
-        let reply: Value = serde_json::from_str(&reply).map_err(|e| format!("{title}: {e}"))?;
+        let reply: Value = serde_json::from_slice(&reply).map_err(|e| format!("{title}: {e}"))?;
         let url = thumb_url(&reply)?;
         for attempt in 0..6u64 {
-            match agent.get(&url).header("User-Agent", USER_AGENT).call() {
-                Ok(mut response) => {
-                    let mut bytes = Vec::new();
-                    response
-                        .body_mut()
-                        .as_reader()
-                        .read_to_end(&mut bytes)
-                        .map_err(|e| format!("{url}: {e}"))?;
-                    std::fs::write(&dest, bytes).map_err(|e| format!("{}: {e}", dest.display()))?;
-                    println!("{}", dest.display());
-                    break;
-                }
-                Err(ureq::Error::StatusCode(429)) => {
-                    wait(Duration::from_secs(10 * (attempt + 1)));
-                    if attempt == 5 {
-                        eprintln!(
-                            "{url}: 6 answers 429 (too many requests); run fetch again later"
-                        );
-                    }
-                }
-                Err(e) => return Err(format!("{url}: {e}")),
+            let photograph = get(&url)?;
+            if photograph.status != 429 {
+                let bytes = photograph.whole_body().map_err(|e| format!("{url}: {e}"))?;
+                let partial = dest.with_extension("partial");
+                std::fs::write(&partial, bytes)
+                    .and_then(|()| std::fs::rename(&partial, &dest))
+                    .map_err(|e| format!("{}: {e}", dest.display()))?;
+                println!("{}", dest.display());
+                break;
+            }
+            wait(Duration::from_secs(10 * (attempt + 1)));
+            if attempt == 5 {
+                eprintln!("{url}: 6 answers 429 (too many requests); run fetch again later");
             }
         }
         wait(Duration::from_secs(3));

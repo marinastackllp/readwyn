@@ -11,12 +11,12 @@ path = "src/main.rs"
 
 [dependencies]
 ryn-hash.workspace = true
+ryn-http.workspace = true
 flate2.workspace = true
 hex.workspace = true
 ryn-tts.workspace = true
 sha2.workspace = true
 tar.workspace = true
-ureq = { workspace = true, features = ["rustls"] }
 
 [dev-dependencies]
 tempfile.workspace = true
