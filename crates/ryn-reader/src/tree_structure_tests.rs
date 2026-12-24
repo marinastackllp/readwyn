@@ -328,3 +328,89 @@ fn the_padding_of_empty_cells_of_a_table_in_a_cell_does_not_add_up() {
     };
     assert_eq!(space(&"<td></td>".repeat(4)), space("<td></td>"));
 }
+
+fn cell_texts(built: &Built) -> Vec<Vec<Vec<Vec<String>>>> {
+    built
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RenderBlock::Table { rows, .. } => Some(rows),
+            _ => None,
+        })
+        .map(|rows| {
+            rows.iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| {
+                            cell.iter()
+                                .flat_map(|block| &block.inlines)
+                                .filter_map(|i| match i {
+                                    Inline::Text(run) => Some(run.text.clone()),
+                                    Inline::LineBreak => None,
+                                })
+                                .collect()
+                        })
+                        .collect()
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_table_without_end_tags_is_the_table_with_its_end_tags() {
+    let style = "<style>td { padding-left: 1em; font-size: 0.8em } tbody { font-style: italic } \
+                 td + td { font-weight: bold }</style>";
+    for (open, closed) in [
+        (
+            "<table><tr><td>Alpha<td>Beta<tr><td>Gamma<td>Delta</table>",
+            "<table><tr><td>Alpha</td><td>Beta</td></tr>\
+             <tr><td>Gamma</td><td>Delta</td></tr></table>",
+        ),
+        (
+            "<table><tr><td>Alpha<td>Beta</td></tr><tr><td>Gamma</td></tr></table>",
+            "<table><tr><td>Alpha</td><td>Beta</td></tr><tr><td>Gamma</td></tr></table>",
+        ),
+        (
+            "<table><th>Alpha<td>Beta<tr><td>Gamma<td>Delta</table>",
+            "<table><tr><th>Alpha</th><td>Beta</td></tr>\
+             <tr><td>Gamma</td><td>Delta</td></tr></table>",
+        ),
+        (
+            "<table><th>Alpha</th><td>Beta</td><tr><td>Gamma</td><td>Delta</td></tr></table>",
+            "<table><tr><th>Alpha</th><td>Beta</td></tr>\
+             <tr><td>Gamma</td><td>Delta</td></tr></table>",
+        ),
+        (
+            "<table><thead><tr><th colspan=\"2\">Alpha<tbody><tr><td><p>Beta<td>Gamma\
+             <tfoot><tr><td>Delta</table>",
+            "<table><thead><tr><th colspan=\"2\">Alpha</th></tr></thead>\
+             <tbody><tr><td><p>Beta</p></td><td>Gamma</td></tr></tbody>\
+             <tfoot><tr><td>Delta</td></tr></tfoot></table>",
+        ),
+        (
+            "<table><tr><td>Alpha<table><tr><td>One<td>Two<tr><td>Three</table>Beta\
+             <td>Gamma</table>",
+            "<table><tr><td>Alpha<table><tr><td>One</td><td>Two</td></tr><tr><td>Three</td></tr>\
+             </table>Beta</td><td>Gamma</td></tr></table>",
+        ),
+    ] {
+        let built = |table: &str| {
+            chapter(&format!(
+                "<html><head>{style}</head><body>{table}<p>After.</p></body></html>"
+            ))
+        };
+        assert_eq!(built(open).blocks, built(closed).blocks, "{open}");
+    }
+}
+
+#[test]
+fn a_long_table_without_end_tags_keeps_each_cell() {
+    let rows = MAX_DEPTH;
+    let table: String = (0..rows).map(|n| format!("<tr><td>A{n}<td>B{n}")).collect();
+    let built = chapter(&format!("<html><body><table>{table}</table></body></html>"));
+    let expected: Vec<Vec<Vec<String>>> = (0..rows)
+        .map(|n| vec![vec![format!("A{n}")], vec![format!("B{n}")]])
+        .collect();
+    assert_eq!(cell_texts(&built), [expected]);
+}

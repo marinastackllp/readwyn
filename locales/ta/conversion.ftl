@@ -10,6 +10,7 @@ conversion-note-document-too-complex = { $document } மிகச் சிக�
 conversion-note-book-too-complex = புத்தகம் மிகச் சிக்கலானது: வரம்புக்குப் பிறகு உள்ள { $document }-இன் உரை விடப்பட்டது
 conversion-note-links-left-out = பக்கம் { $page }-இன் சில இணைப்புகள் விடப்பட்டன
 conversion-note-image-left-out = பக்கம் { $page }-இன் ஒரு படம் மாற்றப்படவில்லை
+conversion-note-image-mask-left-out = பக்கம் { $page }-இன் ஒரு படம், PDF மறைக்கும் பகுதிகளைக் காட்டுகிறது
 conversion-note-images-over-limit = { $count ->
     [one] { $count } படம் வரம்பைத் தாண்டியதால் மாற்றப்படவில்லை
    *[other] { $count } படங்கள் வரம்பைத் தாண்டியதால் மாற்றப்படவில்லை

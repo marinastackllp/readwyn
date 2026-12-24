@@ -152,7 +152,7 @@ fn a_formula_too_large_for_the_window_gets_a_smaller_copy_of_the_same_drawing() 
     let (copy, (width, height)) = shrink_svg(formula.as_bytes(), limit).unwrap();
     assert_eq!(check_svg(&copy, limit), Ok((width, height)));
     assert!(u64::from(width) * u64::from(height) <= limit);
-    assert_eq!(width / height, 5);
+    assert!((f64::from(width) / f64::from(height) - 5.0).abs() < 0.01);
     let text = String::from_utf8(copy).unwrap();
     assert!(text.contains("viewBox=\"0 -750 15000 3000\""), "{text}");
     assert!(!text.contains("15000px"), "{text}");

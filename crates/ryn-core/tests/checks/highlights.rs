@@ -263,6 +263,34 @@ fn a_deleted_highlight_comes_back_as_it_was_with_restore() {
 }
 
 #[test]
+fn a_restored_highlight_has_the_kind_of_its_note() {
+    let env = Env::new();
+    let lib = env.imported();
+    let (start, end) = range_of(&env, &lib, "The beauty of the house is immeasurable;");
+    let made = env
+        .core
+        .create_highlight(&lib, PIRANESI, &new(start, end, HighlightColor::Blue, None))
+        .unwrap();
+    for (note, kind) in [
+        (Some("A note."), AnnotationKind::Note),
+        (None, AnnotationKind::Highlight),
+    ] {
+        for sent in [AnnotationKind::Highlight, AnnotationKind::Note] {
+            env.core.delete_highlight(&lib, PIRANESI, &made.id).unwrap();
+            let put = ryn_api::Annotation {
+                kind: sent,
+                note: note.map(str::to_owned),
+                ..made.clone()
+            };
+            env.core.restore_highlight(&lib, PIRANESI, &put).unwrap();
+            let stored = env.core.book(&lib, PIRANESI).unwrap().annotations;
+            assert_eq!(stored[0].note.as_deref(), note);
+            assert_eq!(stored[0].kind, kind, "sent as {sent:?}");
+        }
+    }
+}
+
+#[test]
 fn a_range_without_text_is_refused() {
     let env = Env::new();
     let lib = env.imported();

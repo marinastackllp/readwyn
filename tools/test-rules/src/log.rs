@@ -263,6 +263,46 @@ fn nextest_failed(line: &str) -> Option<String> {
     (rest.split_whitespace().count() >= 2).then(|| rest.to_owned())
 }
 
+pub fn test_output(log: &str, test: &str) -> Vec<String> {
+    let name = test.rsplit(' ').next().unwrap_or(test);
+    let lines: Vec<&str> = log.lines().collect();
+    let mut out: Vec<String> = Vec::new();
+    if let Some(start) = lines
+        .iter()
+        .position(|l| is_result_line(l) && l.trim_end().ends_with(test))
+    {
+        out.push(lines[start].trim().to_owned());
+        for line in &lines[start + 1..] {
+            if is_result_line(line) || line.trim_start().starts_with('─') || out.len() >= 60 {
+                break;
+            }
+            out.push((*line).to_owned());
+        }
+    } else if let Some(start) = lines
+        .iter()
+        .position(|l| l.starts_with("---- ") && l.contains(name))
+    {
+        out.push(lines[start].to_owned());
+        for line in &lines[start + 1..] {
+            if line.starts_with("---- ") || line.starts_with("failures:") || out.len() >= 60 {
+                break;
+            }
+            out.push((*line).to_owned());
+        }
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
+    out
+}
+
+fn is_result_line(line: &str) -> bool {
+    line.trim_start().split_once(" [").is_some_and(|(word, _)| {
+        word == "Summary"
+            || (!word.is_empty() && word.chars().all(|c| c.is_ascii_uppercase() || c == '-'))
+    })
+}
+
 #[cfg(test)]
 #[path = "log_tests.rs"]
 mod tests;

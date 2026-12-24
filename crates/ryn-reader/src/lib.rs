@@ -331,22 +331,29 @@ impl ReaderDoc {
             && ryn_formats::raster::book_image_shows(&path, &bytes))
         .then(|| image::drawable(&path, &bytes))
         .flatten();
-        let (bytes, (width, height)) = match drawable {
-            None => {
-                self.images.borrow_mut().insert(path, None);
-                return None;
-            }
+        let drawn = match drawable {
+            None => None,
             // The window inflates the colour profile of a PNG and keeps each of its text chunks.
             Some(image::Drawable::Picture) => {
-                let bytes = ryn_formats::raster::png_for_window(&bytes).unwrap_or(bytes);
                 let size = image::dimensions(&bytes).unzip();
-                (bytes, size)
+                // A picture of a few kilobytes can take a second to scale.
+                if let Some(header) = ryn_formats::raster::header(&bytes)
+                    && header.width.max(header.height) > ryn_formats::raster::MAX_WINDOW_SIDE
+                {
+                    budget.set(budget.get().saturating_sub(header.pixels()));
+                }
+                ryn_formats::raster::picture_for_window(bytes, ryn_formats::MAX_COVER_PIXELS)
+                    .map(|bytes| (bytes, size))
             }
             Some(image::Drawable::Svg {
                 bytes,
                 width,
                 height,
-            }) => (bytes, (Some(width), Some(height))),
+            }) => Some((bytes, (Some(width), Some(height)))),
+        };
+        let Some((bytes, (width, height))) = drawn else {
+            self.images.borrow_mut().insert(path, None);
+            return None;
         };
         let hash = ryn_hash::sha256_hex(path.as_bytes());
         // The picture of a page turn finds its decoder by the extension.

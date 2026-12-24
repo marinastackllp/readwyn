@@ -155,6 +155,10 @@ pub fn shows_only(saw: &[String], new: &[String]) -> bool {
     if !now.is_empty() {
         return false;
     }
+    each_line_seen(saw, new)
+}
+
+pub fn each_line_seen(saw: &[String], new: &[String]) -> bool {
     let (seen, now) = (mark(saw), mark(new));
     !now.is_empty() && now.iter().all(|line| seen.binary_search(line).is_ok())
 }

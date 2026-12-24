@@ -384,3 +384,60 @@ fn sec_the_data_that_images_inflate_past_their_pixels_has_a_budget() {
     let real = over_limit(512, 512 * 512 * 3, 1, 4 << 20);
     assert!(real.iter().all(|&over| !over), "{real:?}");
 }
+
+#[test]
+fn an_image_that_loses_its_mask_gets_a_note() {
+    use ryn_api::conversion::ConversionNote;
+    let notes = |entries: &str| {
+        let content = "BT /F1 12 Tf 72 720 Td (words that a reader can search) Tj ET\n\
+                       q 100 0 0 100 72 400 cm /I Do Q";
+        let objects = [
+            (1, "<< /Type /Catalog /Pages 2 0 R >>".to_owned()),
+            (2, "<< /Type /Pages /Count 1 /Kids [10 0 R] >>".to_owned()),
+            (3, FONT.to_owned()),
+            (
+                10,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font \
+                 << /F1 3 0 R >> /XObject << /I 5 0 R >> >> /Contents 20 0 R >>"
+                    .to_owned(),
+            ),
+            (20, stream("", content)),
+            (
+                5,
+                stream(
+                    &format!(
+                        "/Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray \
+                         /BitsPerComponent 8 {entries}"
+                    ),
+                    "xy",
+                ),
+            ),
+            (
+                6,
+                stream("/Subtype /Image /Width 2 /Height 1 /ImageMask true", "@"),
+            ),
+            (
+                7,
+                stream("/Subtype /Image /Width 8 /Height 1 /ImageMask true", "@"),
+            ),
+            (
+                8,
+                stream(
+                    "/Subtype /Image /Width 2 /Height 1 /ImageMask true /Filter /JBIG2Decode",
+                    "@",
+                ),
+            ),
+        ];
+        convert(&pdf(&objects, None)).unwrap().notes
+    };
+    assert_eq!(notes(""), []);
+    assert_eq!(notes("/Mask 6 0 R"), []);
+    assert_eq!(notes("/Mask [0 1]"), []);
+    for mask in ["/Mask 7 0 R", "/Mask 8 0 R", "/SMask 7 0 R"] {
+        assert_eq!(
+            notes(mask),
+            [ConversionNote::ImageMaskLeftOut { page: 1 }],
+            "{mask}"
+        );
+    }
+}

@@ -183,13 +183,22 @@ fn convert_with(bytes: &[u8], uid: impl FnOnce() -> String) -> Result<Converted,
     let mut over_limit = 0usize;
     for ((page, _), result) in keys.iter().zip(decoded) {
         match result {
-            Ok((bytes, extension)) => {
+            Ok(Picture {
+                bytes,
+                extension,
+                mask_lost,
+            }) => {
                 let n = files.len() + 1;
                 files.push(ImageFile {
                     path: format!("images/image{n:04}.{extension}"),
                     bytes,
                 });
                 file_of_key.push(Some(n - 1));
+                if mask_lost {
+                    notes.push(ConversionNote::ImageMaskLeftOut {
+                        page: page_number(*page),
+                    });
+                }
             }
             Err(e) if e == OVER_LIMIT => {
                 over_limit += 1;
@@ -659,15 +668,25 @@ fn stands_alone(c: char) -> bool {
         || ryn_text::line_break::breaks_between_characters(c)
 }
 
+struct Picture {
+    bytes: Vec<u8>,
+    extension: &'static str,
+    mask_lost: bool,
+}
+
 struct DecodedImage {
-    file: Result<(Vec<u8>, &'static str), String>,
+    file: Result<Picture, String>,
     pixels: u64,
     data_bytes: u64,
 }
 
 fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) -> DecodedImage {
     let mut spent = 0;
-    let (file, pixels) = match document.image_counted(page, source, &mut spent) {
+    let image = document.image_counted(page, source, &mut spent);
+    let mask_lost = image
+        .as_ref()
+        .is_ok_and(|image| document.image_lost_its_mask(page, source, image));
+    let (file, pixels) = match image {
         Err(e) => (Err(e.to_string()), 0),
         Ok(PdfImage::Jpeg { data, .. }) => (Ok((data, "jpg")), 0),
         Ok(PdfImage::Pixels {
@@ -677,7 +696,7 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
             data,
         }) => (
             Ok((png::encode(width, height, channels, &data), "png")),
-            // An alpha channel came from a soft mask or a stencil mask, which the decoder made too.
+            // An alpha channel came from a mask, which the decoder made too.
             u64::from(width) * u64::from(height) * if channels % 2 == 0 { 2 } else { 1 },
         ),
         Ok(PdfImage::Indexed {
@@ -696,7 +715,11 @@ fn decode_image(document: &PdfDocument, page: &PdfPage, source: &ImageSource) ->
         ),
     };
     DecodedImage {
-        file,
+        file: file.map(|(bytes, extension)| Picture {
+            bytes,
+            extension,
+            mask_lost,
+        }),
         pixels,
         data_bytes: spent.saturating_sub(DATA_BYTES_PER_PIXEL * pixels),
     }
@@ -709,7 +732,7 @@ fn decode_images(
     pages: &[PdfPage],
     keys: &[(usize, ImageSource)],
     file_size: usize,
-) -> Vec<Result<(Vec<u8>, &'static str), String>> {
+) -> Vec<Result<Picture, String>> {
     let file_size = file_size as u64;
     decode_images_within(
         document,
@@ -726,7 +749,7 @@ fn decode_images_within(
     keys: &[(usize, ImageSource)],
     pixel_budget: u64,
     byte_budget: u64,
-) -> Vec<Result<(Vec<u8>, &'static str), String>> {
+) -> Vec<Result<Picture, String>> {
     let over = || OVER_LIMIT.to_owned();
     let mut pixels = 0u64;
     let mut data_bytes = 0u64;
@@ -747,14 +770,14 @@ fn decode_images_within(
             pixels = pixels.saturating_add(image.pixels);
             data_bytes = data_bytes.saturating_add(image.data_bytes);
             out.push(match image.file {
-                Ok((bytes, extension)) => {
-                    let size = bytes.len() as u64;
+                Ok(picture) => {
+                    let size = picture.bytes.len() as u64;
                     if kept.saturating_add(size) > byte_budget || files >= MAX_IMAGE_FILES {
                         Err(over())
                     } else {
                         kept += size;
                         files += 1;
-                        Ok((bytes, extension))
+                        Ok(picture)
                     }
                 }
                 Err(e) => Err(e),

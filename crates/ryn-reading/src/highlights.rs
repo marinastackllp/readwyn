@@ -9,14 +9,6 @@ use ryn_store::{Event, Store};
 
 use crate::ReadingHost;
 
-fn kind(note: &Option<String>) -> AnnotationKind {
-    if note.is_some() {
-        AnnotationKind::Note
-    } else {
-        AnnotationKind::Highlight
-    }
-}
-
 impl dyn ReadingHost + '_ {
     pub fn make_highlight(
         &self,
@@ -74,7 +66,7 @@ impl dyn ReadingHost + '_ {
                 vec![Event::AnnotationSet {
                     book,
                     id: id.clone(),
-                    kind: kind(&note),
+                    kind: AnnotationKind::of_note(note.as_deref()),
                     text,
                     note,
                     chapter_title,
@@ -116,7 +108,7 @@ impl dyn ReadingHost + '_ {
                 vec![Event::AnnotationSet {
                     book,
                     id: id.to_owned(),
-                    kind: kind(&note),
+                    kind: AnnotationKind::of_note(note.as_deref()),
                     text: current.text,
                     note,
                     chapter_title: current.chapter_title,
@@ -229,14 +221,15 @@ impl dyn ReadingHost + '_ {
                 return Ok(());
             }
             let a = annotation.clone();
+            let note = clean_note(a.note);
             append(
                 store,
                 vec![Event::AnnotationSet {
                     book,
                     id: a.id,
-                    kind: a.kind,
+                    kind: AnnotationKind::of_note(note.as_deref()),
                     text: a.text,
-                    note: a.note,
+                    note,
                     chapter_title: a.chapter_title,
                     chapter_index: a.chapter_index,
                     chapter_progress: a.chapter_progress,

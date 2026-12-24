@@ -395,3 +395,28 @@ fn the_decode_array_of_an_indexed_image_picks_its_colours() {
         assert_eq!(data, expected, "{mask}");
     }
 }
+
+#[test]
+fn a_soft_mask_that_is_a_jpeg_becomes_alpha() {
+    let jpeg = jpeg_of_full_samples(1);
+    let mut file = format!(
+        "%PDF-1.4\n1 0 obj << /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 1 \
+         /ColorSpace /DeviceGray /SMask 2 0 R /Length 8 >>\nstream\n{}\nendstream endobj\n\
+         2 0 obj << /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 \
+         /ColorSpace /DeviceGray /Filter /DCTDecode /Length {} >>\nstream\n",
+        "\0".repeat(8),
+        jpeg.len()
+    )
+    .into_bytes();
+    file.extend_from_slice(&jpeg);
+    file.extend_from_slice(b"\nendstream endobj\n");
+    assert_eq!(
+        decode_file(&file).unwrap(),
+        PdfImage::Pixels {
+            width: 8,
+            height: 8,
+            channels: 2,
+            data: [0, 255].repeat(64),
+        }
+    );
+}

@@ -10,6 +10,7 @@ conversion-note-document-too-complex = { $document } 太複雜：略過了超出
 conversion-note-book-too-complex = 書籍太複雜：略過了 { $document } 超出限制之後的文字
 conversion-note-links-left-out = 第 { $page } 頁的部分連結被略過
 conversion-note-image-left-out = 第 { $page } 頁有一張圖片未能轉換
+conversion-note-image-mask-left-out = 第 { $page } 頁有一張圖片顯示了 PDF 中隱藏的部分
 conversion-note-images-over-limit = { $count ->
    *[other] { $count } 張圖片超出限制，未能轉換
 }

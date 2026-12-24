@@ -179,11 +179,18 @@ pub(crate) fn extract_page(
         too_large(width, height)?;
     }
     let (file, bytes) = match ryn_formats::comic::still_frame(&bytes) {
-        Some(png) => (still, png),
+        Some(png) => (still.clone(), png),
         None => (file, bytes),
     };
     check_page(&bytes)?;
-    let bytes = ryn_formats::raster::png_for_window(&bytes).unwrap_or(bytes);
+    let format = ryn_formats::raster::format_of(&bytes);
+    let bytes = ryn_formats::raster::picture_for_window(bytes, MAX_PAGE_PIXELS)
+        .ok_or_else(|| ApiError::invalid(text!("core-page-damaged")))?;
+    let file = if ryn_formats::raster::format_of(&bytes) == format {
+        file
+    } else {
+        still
+    };
     ryn_host::config::make_folders(folder, 3)?;
     ryn_api::fs_temp::replace(&file, &bytes).map_err(|e| io_error(&file, e))?;
     prune_pages(folder, &file);

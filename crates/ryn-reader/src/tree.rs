@@ -673,6 +673,7 @@ impl<'a> Builder<'a> {
         if name != "html" {
             self.ready_sheet();
         }
+        self.end_table_parts(name, position);
         if !self.deep.is_empty() || self.stack.len() >= MAX_DEPTH {
             self.deep.push(name.to_owned());
             if !self.hidden() && matches!(name, "img" | "image" | "hr" | "br") {
@@ -699,8 +700,10 @@ impl<'a> Builder<'a> {
         self.ancestry.keep_siblings(self.sheet.siblings());
         self.ancestry.keep_types(self.sheet.types());
         let sheet = &self.sheet;
+        // A style sheet can come after the start of these two.
+        let all_attributes = matches!(name, "html" | "body");
         self.ancestry
-            .open_with(name, attrs, |n| sheet.tests_attribute(n));
+            .open_with(name, attrs, |n| all_attributes || sheet.tests_attribute(n));
         let Styles {
             element,
             before,
@@ -1217,6 +1220,32 @@ impl<'a> Builder<'a> {
         self.stack.push(frame);
     }
 
+    /// The walk gives no end for a table part without its end tag until an element around it ends.
+    fn end_table_parts(&mut self, next: &str, position: usize) {
+        let ended: &[&str] = match next {
+            "td" | "th" => &["td", "th"],
+            "tr" => &["td", "th", "tr"],
+            "thead" | "tbody" | "tfoot" => &["td", "th", "tr", "thead", "tbody", "tfoot"],
+            _ => return,
+        };
+        if !self.deep.is_empty() {
+            return;
+        }
+        let Some(table) = self.stack.iter().rposition(|f| &*f.name == "table") else {
+            return;
+        };
+        let Some(first) = self.stack[table..]
+            .iter()
+            .position(|f| ended.contains(&&*f.name))
+        else {
+            return;
+        };
+        while self.stack.len() > table + first {
+            let name = self.top().name.clone();
+            self.close(&name, position);
+        }
+    }
+
     /// A note stays at its place in the markup, because the pages, Find, and the selection need the
     /// canonical offsets in order.
     fn open_note(&mut self, frame: &mut Frame, attrs: &[(&str, String)], position: usize) {
@@ -1635,6 +1664,7 @@ impl<'a> Builder<'a> {
             }
             "tr" if self.table_depth == 1 => {
                 if let Some(table) = &mut self.table {
+                    table.end_row();
                     table.row = Some(Vec::new());
                 }
             }

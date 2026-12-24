@@ -1537,11 +1537,7 @@ fn build_highlight(
     Ok(Annotation {
         id,
         source: SOURCE_MAC.to_owned(),
-        kind: if note.is_some() {
-            AnnotationKind::Note
-        } else {
-            AnnotationKind::Highlight
-        },
+        kind: AnnotationKind::of_note(note.as_deref()),
         color: new.color,
         text,
         note,

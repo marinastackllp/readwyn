@@ -1,4 +1,4 @@
-use ryn_api::{Format, SeriesGroup, SeriesNext, SeriesStep, Timestamp};
+use ryn_api::{Format, ReadingStatus, SeriesGroup, SeriesNext, SeriesStep, Timestamp};
 
 use super::*;
 use crate::library::actions::RefreshReply;
@@ -146,6 +146,8 @@ fn the_read_count_of_a_series_row_leaves_out_a_removed_book() {
         for book in &mut group.rows {
             book.status = Some(ReadingStatus::Read);
         }
+        group.rows[0].status = Some(ReadingStatus::CurrentlyReading);
+        group.rows[0].percent_read = Some(100.0);
         group.read = Some(3);
     }
     state.set_rows(vec![series], facets(3));

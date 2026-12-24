@@ -5,9 +5,9 @@ use parking_lot::Mutex;
 use ryn_api::devices::{KnownDevice, OnDeviceConnect};
 use ryn_api::{
     Accent, ApiError, ApiResult, Appearance, AuthStart, Backend, ConnectedMacs, Connection,
-    DeviceOptions, DictionaryInfo, Job, JobId, Library3dSettings, LibraryId, LibraryInfo,
-    LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus, ServiceInfo,
-    StoredFonts,
+    DeviceOptions, DictionaryInfo, ErrorKind, Job, JobId, Library3dSettings, LibraryId,
+    LibraryInfo, LibraryStats, OfflineBooks, PendingChanges, ReaderSettings, ServerStatus,
+    ServiceInfo, StoredFonts,
 };
 
 use super::state::{ConfirmCall, Confirmed, Editing, NameRequest, NameSaved};
@@ -17,7 +17,7 @@ pub struct LibrariesReply {
     pub libraries: Vec<LibraryInfo>,
     pub stats: HashMap<LibraryId, LibraryStats>,
     pub stats_unread: HashMap<LibraryId, String>,
-    pub jobs: Vec<Job>,
+    pub jobs: Option<Vec<Job>>,
     pub command_line: Option<ryn_api::CommandLine>,
     pub command_line_folders: Option<ApiResult<Vec<std::path::PathBuf>>>,
     pub unread: Vec<String>,
@@ -92,7 +92,7 @@ pub fn load_libraries(backend: &dyn Backend) -> ApiResult<LibrariesReply> {
         libraries,
         stats,
         stats_unread,
-        jobs: backend.jobs().unwrap_or_default(),
+        jobs: backend.jobs().ok(),
         command_line: backend.command_line().unwrap_or_default(),
         command_line_folders: backend.sandboxed().then(|| backend.command_line_folders()),
         unread: backend.unread_libraries().unwrap_or_default(),
@@ -112,8 +112,11 @@ pub fn set_library_order(backend: &dyn Backend, libraries: &[LibraryId]) -> ApiR
     backend.set_library_order(libraries)
 }
 
-pub fn load_jobs(backend: &dyn Backend) -> ApiResult<Vec<Job>> {
-    backend.jobs()
+pub fn load_jobs(backend: &dyn Backend) -> ApiResult<Option<Vec<Job>>> {
+    match backend.jobs() {
+        Err(error) if error.kind == ErrorKind::Network => Ok(None),
+        jobs => jobs.map(Some),
+    }
 }
 
 pub fn load_ereaders(backend: &dyn Backend) -> ApiResult<EreadersReply> {

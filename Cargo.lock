@@ -7775,6 +7775,7 @@ dependencies = [
  "regex",
  "ryn-api",
  "ryn-test-rules",
+ "serde_json",
  "tempfile",
  "time",
 ]
@@ -8103,6 +8104,7 @@ dependencies = [
 name = "ryn-reader"
 version = "0.1.0"
 dependencies = [
+ "image",
  "ryn-api",
  "ryn-fixtures",
  "ryn-formats",

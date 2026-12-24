@@ -13,6 +13,7 @@ ryn-parse.workspace = true
 ryn-formats.workspace = true
 
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
 ryn-fixtures.workspace = true
 ryn-test-rules.workspace = true
 tempfile.workspace = true
