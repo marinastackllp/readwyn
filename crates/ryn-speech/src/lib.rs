@@ -186,6 +186,9 @@ impl Speech {
     pub fn voice_for(&self, language: Option<&str>) -> Option<Voice> {
         let language = language.map(str::trim).filter(|l| !l.is_empty())?;
         let default = self.speaker.default_language();
+        let default_speaks_it = default
+            .as_deref()
+            .is_some_and(|d| same_language(d, language));
         if has_region(language) {
             let tag = normalize_tag(language);
             if default.is_some_and(|d| normalize_tag(&d) == tag) {
@@ -195,9 +198,9 @@ impl Speech {
             return self
                 .speaker
                 .voice_for(&tag)
-                .filter(|v| normalize_tag(&v.language) == tag);
+                .filter(|v| !default_speaks_it || normalize_tag(&v.language) == tag);
         }
-        if default.is_some_and(|d| same_language(&d, language)) {
+        if default_speaks_it {
             return None;
         }
         self.speaker.voice_for(language)

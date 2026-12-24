@@ -172,6 +172,24 @@ fn a_region_without_a_voice_falls_back_to_the_default_voice() {
 }
 
 #[test]
+fn a_region_without_a_voice_never_gets_a_default_voice_of_another_language() {
+    let fake = Arc::new(FakeSpeaker::new(
+        &[("de-DE.Anna", "de-DE"), ("en-US.Samantha", "en-US")],
+        "de-DE",
+    ));
+    let speech = Arc::new(Speech::new(fake.clone()));
+    let handle = speaking(&speech, &fake, "forlornness", Some("en-GB"));
+    fake.finish();
+    joins_soon(handle);
+    assert_eq!(
+        fake.started(),
+        vec![("forlornness".to_owned(), Some("en-US.Samantha".to_owned()))]
+    );
+    assert_eq!(speech.voice_for(Some("fr-CA")), None);
+    assert_eq!(speech.voice_for(Some("de-AT")), None);
+}
+
+#[test]
 fn the_varieties_of_a_language_are_the_regions_of_its_voices() {
     let fake = Arc::new(FakeSpeaker::new(
         &[
