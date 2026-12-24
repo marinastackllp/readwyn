@@ -2,6 +2,7 @@
 //! (`.claude/skills/repair/SKILL.md`).
 #![cfg_attr(not(test), warn(clippy::unwrap_used))]
 
+pub mod cut;
 pub mod detect;
 pub mod detectors;
 pub mod disk;
@@ -48,12 +49,14 @@ tools/repair detect   runs the detectors on origin/main (or REF) in the tree of 
                       journeys-linux, macos (the journeys, clippy, and the tests on
                       macOS). --mac-wait: the wait for the lease of the macOS VM
                       (default 60). --tree: another tree than daily-check, for a check
-                      beside it.
+                      beside it. It saves each macOS result when its part (a journey,
+                      clippy, or a group of the tests) ends.
 tools/repair clean    removes the worktrees of the repairs that ended and, under {limit} GiB
                       free, the cargo output of the landed idle worktrees; still under the
                       limit, it records a finding for the owner. --dry-run: names each path that
                       would go, and removes nothing.
-tools/repair list     prints the open and escalated findings (--all: also the closed).
+tools/repair list     prints the open and escalated findings (--all: also the closed),
+                      and each part without a result of a detect that did not end.
 tools/repair show     prints the record of a finding.
 tools/repair task     prints the task text of the repair or the review subagent.
 tools/repair start, landed, failed, escalate

@@ -310,3 +310,29 @@ fn land_check_reads_the_commit_of_a_landed_repair_again() {
         assert_eq!(store.need(&id).expect("finding").state, state);
     }
 }
+
+#[test]
+fn a_part_whose_result_the_store_did_not_take_stays_a_part_without_a_result() {
+    let (dir, repo, store) = clone_and_store();
+    let (machine, _calls) = closed_machine(dir.path());
+    let broken = store.dir.join("open").join("broken.json");
+    std::fs::write(&broken, "{").expect("broken");
+    let report = run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    let part = "macos-clippy macos clippy";
+    assert!(
+        report.lines.iter().any(|l| l.contains(part)),
+        "{:?}",
+        report.lines
+    );
+    let named = |lines: Vec<String>| lines.iter().any(|l| l.contains(part));
+    assert!(named(cut_lines(&repo)));
+    std::fs::remove_file(&broken).expect("remove");
+    run_detect(&repo, &store, &only_macos(), &machine).expect("detect");
+    assert!(named(
+        store
+            .need("detect-run-any-not-run")
+            .expect("finding")
+            .output
+    ));
+    assert!(cut_lines(&repo).is_empty());
+}

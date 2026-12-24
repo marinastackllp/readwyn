@@ -3,8 +3,19 @@ use std::path::Path;
 use std::process::Command;
 
 use super::*;
+use crate::cut::Joined;
 use crate::detectors::tests::context;
 use crate::finding::Observation;
+
+fn macos(context: &Context, host_full: Option<&str>) -> Outcome {
+    macos_within(context, host_full, MACOS_TIME)
+}
+
+fn macos_within(context: &Context, host_full: Option<&str>, total: Duration) -> Outcome {
+    let all = Joined::default();
+    super::macos_within(context, host_full, total, &all);
+    all.outcome()
+}
 
 fn stand_in(dir: &Path, claim: &str) -> String {
     let fake = dir.join("dc-lease");
@@ -1277,4 +1288,28 @@ fn the_time_of_the_macos_journeys_grows_with_their_number_and_ends_no_journey_ea
     }
     assert!(journeys_limit(16, wait) > journeys_limit(15, wait));
     assert!(journeys_limit(14, Duration::ZERO) > Duration::from_secs(14 * 20 * 60));
+}
+
+#[test]
+fn a_run_counts_a_full_disk_one_time_and_passes_it_only_if_no_part_found_it_full() {
+    let full = || Outcome {
+        found: vec![Observation::new(DISK.0, Kind::NotRun, "macos", DISK.1, "x")],
+        ..Outcome::default()
+    };
+    let enough = || Outcome {
+        passed: vec![Pass::these(DISK.0, "macos", vec![DISK.1.into()])],
+        ..Outcome::default()
+    };
+    let run = |parts: [Outcome; 3]| {
+        let mut disk = Disk::default();
+        let mut found = 0;
+        for mut part in parts {
+            disk.take(&mut part);
+            assert!(part.passed.is_empty(), "a pass waits for the last part");
+            found += part.found.len();
+        }
+        (found, disk.pass().is_some())
+    };
+    assert_eq!(run([full(), enough(), full()]), (1, false));
+    assert_eq!(run([enough(), enough(), enough()]), (0, true));
 }
