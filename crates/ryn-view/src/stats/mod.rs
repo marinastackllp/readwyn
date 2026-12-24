@@ -1344,7 +1344,7 @@ pub fn period_spoken(stats: &ReadingStats) -> String {
 pub fn summary_spoken(stats: &ReadingStats) -> String {
     ryn_text::text!(
         "stats-summary-spoken",
-        time = time_spoken(stats.seconds),
+        time = time_spoken(stats.total_seconds),
         books = stats.finished_count,
         pages = stats.pages,
         shown = crate::state::grouped(stats.pages)

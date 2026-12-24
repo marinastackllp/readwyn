@@ -787,6 +787,7 @@ fn the_status_of_stats_says_the_period_and_its_figures() {
         Day::new(2025, 12, 31),
     );
     year.seconds = 523 * 3600;
+    year.total_seconds = year.seconds;
     year.finished_count = 3;
     year.pages = 1286;
     assert_eq!(
@@ -798,11 +799,28 @@ fn the_status_of_stats_says_the_period_and_its_figures() {
         "2025, January to December. 523 hours read, 3 books finished, 1,286 pages of finished books"
     );
     year.seconds = 45 * 60;
+    year.total_seconds = year.seconds;
     year.finished_count = 1;
     year.pages = 1;
     assert_eq!(
         summary_spoken(&year),
         "45 minutes read, 1 book finished, 1 page of finished books"
+    );
+}
+
+#[test]
+fn the_status_of_all_time_says_the_time_of_the_headline() {
+    let mut all = stats(
+        StatsRange::AllTime,
+        Day::new(2022, 3, 4),
+        Day::new(2026, 10, 22),
+    );
+    all.undated_seconds = 64 * 3600;
+    all.total_seconds = 64 * 3600;
+    assert_eq!(total_time(&all), "64 h");
+    assert_eq!(
+        summary_spoken(&all),
+        "64 hours read, 0 books finished, 0 pages of finished books"
     );
 }
 
