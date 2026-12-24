@@ -169,6 +169,13 @@ impl ComicState {
             .copied()
     }
 
+    pub fn lay_out(&mut self, area: (f32, f32)) -> Option<Spread> {
+        self.area = area;
+        let spread = self.spread(area.0)?;
+        self.page = spread.last;
+        Some(spread)
+    }
+
     pub fn percent(&self) -> f32 {
         comic_percent(self.page, self.comic.pages.len()).unwrap_or(0.0)
     }

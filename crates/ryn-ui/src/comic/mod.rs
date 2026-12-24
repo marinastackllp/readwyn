@@ -1202,11 +1202,10 @@ impl ComicView {
             (TOOLBAR_HEIGHT, COMIC_FOOTER_HEIGHT)
         };
         let viewport = window.viewport_size();
-        self.state.area = (
+        let spread = self.state.lay_out((
             f32::from(viewport.width),
             (f32::from(viewport.height) - top_room - bottom_room).max(1.0),
-        );
-        let spread = self.spread(self.state.area.0);
+        ));
         let frame = self.state.frame(self.state.area);
         if let Some(frame) = &frame {
             self.state.clamp_scroll(frame);

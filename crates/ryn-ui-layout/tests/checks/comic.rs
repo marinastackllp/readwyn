@@ -217,6 +217,52 @@ fn a_narrow_window_and_fit_width_show_one_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_stored_place_is_the_last_page_that_shows_when_one_page_becomes_two(cx: &mut TestAppContext) {
+    let mut nine = plain_comic(ReadingDirection::LeftToRight);
+    nine.pages.truncate(9);
+    nine.position = Some(nine.position_of(7));
+    let last = nine.position_of(8);
+    let place = |view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext, probe: &Fake| {
+        (
+            read_comic(view, vcx, |c| (c.spread_place(), c.percent())),
+            probe.positions.lock().unwrap().last().cloned(),
+        )
+    };
+
+    let (view, vcx, probe) = open_comic(cx, nine.clone(), 1280.);
+    assert!(drawn(vcx, 7).is_some() && drawn(vcx, 8).is_some());
+    assert_eq!(
+        place(&view, vcx, &probe),
+        ((8, 100.0), Some(last.clone())),
+        "a wide window at the open"
+    );
+
+    let (view, vcx, probe) = open_comic(cx, nine.clone(), 900.);
+    assert!(drawn(vcx, 7).is_some() && drawn(vcx, 8).is_none());
+    assert_eq!(place(&view, vcx, &probe), ((7, 77.0), None));
+    vcx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(800.)));
+    settle(vcx);
+    assert!(drawn(vcx, 8).is_some());
+    assert_eq!(
+        place(&view, vcx, &probe),
+        ((8, 100.0), Some(last.clone())),
+        "a wider window"
+    );
+
+    nine.position = Some(nine.position_of(6));
+    let (view, vcx, probe) = open_comic(cx, nine, 1280.);
+    update_comic(&view, vcx, |c, _, cx| c.set_fit(Fit::Width, cx));
+    update_comic(&view, vcx, |c, _, cx| c.next_page(cx));
+    assert_eq!(place(&view, vcx, &probe).0, (7, 77.0));
+    update_comic(&view, vcx, |c, _, cx| c.set_fit(Fit::Page, cx));
+    assert_eq!(
+        place(&view, vcx, &probe),
+        ((8, 100.0), Some(last)),
+        "the fit of the page"
+    );
+}
+
+#[gpui::test]
 fn a_page_that_failed_extracts_again_when_the_spread_changes(cx: &mut TestAppContext) {
     let mut fake = Fake::new(vec![comic_detail()]);
     fake.comic = Some(comic(ReadingDirection::LeftToRight));
