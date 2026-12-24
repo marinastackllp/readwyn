@@ -64,6 +64,7 @@ pub(super) fn page() -> Page {
             fragments: vec![fragment],
             marker: None,
             hyphen: None,
+            goes_on: false,
             generated: Vec::new(),
         }],
         ..Page::default()

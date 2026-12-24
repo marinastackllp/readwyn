@@ -387,6 +387,9 @@ pub struct Line {
     pub fragments: Vec<Fragment>,
     pub marker: Option<Marker>,
     pub hyphen: Option<Fragment>,
+    /// The next line goes on without a space of the book. False at the end of a block: the offsets
+    /// of two blocks can touch.
+    pub goes_on: bool,
     pub generated: Vec<Fragment>,
 }
 
@@ -415,6 +418,26 @@ impl Line {
         } else {
             0.0
         }
+    }
+
+    /// The room of a justified line, of a note mark, and of a reading is no space of the book.
+    pub fn space_between(&self, gap: Range<f32>, end: u32, start: u32) -> bool {
+        gap.end > gap.start + 0.5 && (start > end || self.adds_text(gap))
+    }
+
+    fn adds_text(&self, part: Range<f32>) -> bool {
+        self.generated
+            .iter()
+            .any(|f| !f.text.is_empty() && part.contains(&(f.x + f.width / 2.0)))
+    }
+
+    fn goes_on_into(&self, next: &Line) -> bool {
+        let (Some(last), Some(first)) = (self.fragments.last(), next.fragments.first()) else {
+            return false;
+        };
+        last.end() == first.start
+            && !self.adds_text(last.x + last.width..f32::INFINITY)
+            && !next.adds_text(f32::NEG_INFINITY..first.x)
     }
 
     pub fn breaks_word_into(&self, next: &Line) -> bool {
@@ -1586,7 +1609,7 @@ fn layout_lines(
 
     let (ascent, descent) = measure.metrics(regular, base);
     let leading = leading(block, config);
-    let mut out = Vec::new();
+    let mut out: Vec<Line> = Vec::new();
     let mut y = 0.0;
     let count = lines.len();
     for (index, (build, justify)) in lines.into_iter().enumerate() {
@@ -1671,15 +1694,20 @@ fn layout_lines(
                     note: false,
                 }
             });
-        out.push(Line {
+        let line = Line {
             top: y,
             height,
             baseline,
             fragments,
             marker,
             hyphen,
+            goes_on: false,
             generated,
-        });
+        };
+        if let Some(before) = out.last_mut() {
+            before.goes_on = before.goes_on_into(&line);
+        }
+        out.push(line);
         y += height;
     }
     out
@@ -1985,6 +2013,7 @@ fn place_notes_head(pager: &mut Pager, measure: &dyn Measure, config: &LayoutCon
             note: false,
         }),
         hyphen: None,
+        goes_on: false,
         generated: Vec::new(),
     });
     pager.y += height;
@@ -3121,6 +3150,14 @@ fn place_row(
             // No line is before the cut if a top is not a finite number. The rest goes on this
             // page, so that the loop ends.
             here = std::mem::take(&mut rest);
+        }
+        // After a cut, the line of another cell can follow.
+        let mut before: Option<&mut Line> = None;
+        for line in here.iter_mut().chain(&mut rest) {
+            if let Some(before) = before {
+                before.goes_on &= before.goes_on_into(line);
+            }
+            before = Some(line);
         }
         rule(pager, top);
         let mut bottom = 0.0f32;

@@ -58,6 +58,7 @@ fn art(text: &str) -> OwnedArt {
                     fragments: vec![fragment.clone()],
                     marker: None,
                     hyphen: None,
+                    goes_on: false,
                     generated: Vec::new(),
                 })
                 .collect(),

@@ -395,8 +395,9 @@ fn holders(
 fn line_text(line: &Line) -> String {
     let mut text = String::new();
     let mut end: Option<f32> = None;
+    let mut read = 0;
     for fragment in &line.fragments {
-        if end.is_some_and(|end| fragment.x > end + 0.5)
+        if end.is_some_and(|end| line.space_between(end..fragment.x, read, fragment.start))
             && !text.ends_with(char::is_whitespace)
             && !fragment.text.starts_with(char::is_whitespace)
         {
@@ -406,6 +407,7 @@ fn line_text(line: &Line) -> String {
         end = Some(end.map_or(fragment.x + fragment.width, |e| {
             e.max(fragment.x + fragment.width)
         }));
+        read = fragment.end();
     }
     text
 }
@@ -428,9 +430,10 @@ pub fn page_parts(
         .peekable();
     let mut parts = Vec::new();
     let mut open: Vec<(Holder, usize)> = Vec::new();
-    let mut in_word = false;
+    let mut next_goes_on = false;
     let mut shape = None;
     for (index, line) in page.lines.iter().enumerate() {
+        let goes_on = std::mem::replace(&mut next_goes_on, line.goes_on);
         while let Some((i, image)) = images.peek()
             && image.rect.y <= line.top
         {
@@ -475,13 +478,16 @@ pub fn page_parts(
         for (_, at) in &open {
             if let Some(PagePart::Open(PartRole::Heading { label, .. })) = parts.get_mut(*at) {
                 let text = line_text(line);
-                if !in_word && !label.is_empty() && !label.ends_with('-') && !label.ends_with(' ') {
+                if goes_on {
+                    label.push_str(&text);
+                    continue;
+                }
+                if !label.is_empty() && !label.ends_with(' ') {
                     label.push(' ');
                 }
                 label.push_str(text.trim_start());
             }
         }
-        in_word = line.hyphen.is_some();
         parts.push(PagePart::Line(index));
     }
     close_to(&mut parts, &mut open, 0);

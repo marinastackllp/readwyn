@@ -27,6 +27,7 @@ fn line(top: f32, fragments: Vec<Fragment>, hyphen: Option<Fragment>) -> Line {
         baseline: 15.0,
         fragments,
         marker: None,
+        goes_on: hyphen.is_some(),
         hyphen,
         generated: Vec::new(),
     }
@@ -319,13 +320,36 @@ fn a_word_that_goes_on_in_a_link_on_the_next_page_stays_broken() {
 
 #[test]
 fn a_hyphen_of_the_book_stays_at_the_end_of_its_line() {
-    let lines = vec![
+    let mut lines = vec![
         line(0.0, vec![fragment("Project Gutenberg-", 0, 0.0)], None),
         line(20.0, vec![fragment("tm eBooks", 18, 0.0)], None),
     ];
+    lines[0].goes_on = true;
     assert_eq!(
         texts(&runs_of(&lines)),
         vec!["Project Gutenberg-", "tm eBooks "]
+    );
+}
+
+#[test]
+fn a_line_has_only_the_spaces_of_the_book() {
+    let mut lines = vec![
+        line(
+            0.0,
+            vec![
+                fragment("第", 0, 0.0),
+                fragment("章", 1, 15.0),
+                fragment("东", 3, 35.0),
+            ],
+            None,
+        ),
+        line(20.0, vec![fragment("方的", 4, 0.0)], None),
+        line(40.0, vec![fragment("the quay -", 7, 0.0)], None),
+    ];
+    lines[0].goes_on = true;
+    assert_eq!(
+        texts(&runs_of(&lines)),
+        vec!["第章 东", "方的 ", "the quay - "]
     );
 }
 

@@ -3193,6 +3193,105 @@ fn the_document_holds_each_long_word_whole() {
 }
 
 #[test]
+fn the_document_has_only_the_spaces_of_the_book() {
+    let texts = [
+        "东方的故事讲述者在黎明之前离开了城市。".repeat(60),
+        "The first verse".to_owned(),
+        "and the second".to_owned(),
+        "the quay - the tide - a boat - "
+            .repeat(60)
+            .trim()
+            .to_owned(),
+    ];
+    let mut chapter = chapter(PROSE, 0, vec![]);
+    // The offsets of two blocks touch, as those of two `span` with `display: block`.
+    for text in &texts {
+        let mut block = paragraph(text, chapter.length);
+        if let RenderBlock::Text(block) = &mut block {
+            block.align = TextAlignment::Justify;
+        }
+        chapter.blocks.push(block);
+        chapter.length += text.chars().count() as u32;
+    }
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::None;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&view, vcx);
+    let pages = read_reader(&view, vcx, |r| r.layout(0).map(|l| l.pages.len()));
+    assert!(pages > Some(1), "{pages:?}");
+    let said: String = document_runs(vcx).iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(said.trim_end(), texts.join(" "));
+}
+
+fn said_of(blocks: Vec<RenderBlock>, length: u32) -> Vec<String> {
+    let mut chapter = chapter(PROSE, 0, vec![]);
+    chapter.blocks = blocks;
+    chapter.length = length;
+    let book = reader_book("Middlemarch", &chapter, 3);
+    let mut backend = two_books();
+    backend.reader_settings.page_turn = PageTurn::None;
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_reader(&mut cx, backend, book, chapter, 480., 800.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    lay_out_chapter(&view, vcx);
+    document_runs(vcx).into_iter().map(|r| r.text).collect()
+}
+
+#[test]
+fn the_text_of_a_style_sheet_parts_two_words_of_the_document() {
+    let mut block = paragraph("Smith", 0);
+    if let RenderBlock::Text(block) = &mut block {
+        let RenderBlock::Text(next) = paragraph("Jones", 5) else {
+            unreachable!("`paragraph` makes a text");
+        };
+        block.inlines.extend(next.inlines);
+        if let Inline::Text(run) = &mut block.inlines[0] {
+            run.after = Some("; ".to_owned());
+        }
+    }
+    assert_eq!(said_of(vec![block], 11).concat().trim_end(), "Smith Jones");
+}
+
+#[test]
+fn a_table_row_that_a_page_cuts_keeps_its_cells_apart() {
+    let texts = [
+        "东方的故事讲述者在黎明之前离开了城市。".repeat(60),
+        "right words ".repeat(300).trim().to_owned(),
+    ];
+    let mut length = 0;
+    let cells: Vec<Vec<TextBlock>> = texts
+        .iter()
+        .map(|text| {
+            let block = paragraph(text, length);
+            length += text.chars().count() as u32 + 1;
+            match block {
+                RenderBlock::Text(block) => vec![block],
+                _ => unreachable!("`paragraph` makes a text"),
+            }
+        })
+        .collect();
+    let table = RenderBlock::Table {
+        rows: vec![cells],
+        headers: Vec::new(),
+        style: TableStyle::default(),
+    };
+    let said = said_of(vec![table], length);
+    let chinese = |text: &str| !text.trim_end().is_ascii();
+    let turns = said
+        .windows(2)
+        .filter(|pair| chinese(&pair[0]) != chinese(&pair[1]))
+        .count();
+    assert!(turns > 2, "precondition: a page cuts the row: {said:?}");
+    for pair in said.windows(2) {
+        let same_text = chinese(&pair[0]) && chinese(&pair[1]);
+        assert_eq!(pair[0].ends_with(' '), !same_text, "{pair:?}");
+    }
+}
+
+#[test]
 fn a_link_of_a_far_page_that_the_rotor_chooses_shows_its_page_and_keeps_its_node() {
     let (chapter, offset) = sample_chapter(0, "Cleaning the Glass");
     let mut cx = TestAppContext::single();

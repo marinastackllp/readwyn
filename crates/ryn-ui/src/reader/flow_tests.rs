@@ -29,6 +29,7 @@ fn page(start: u32, lines: u32) -> Arc<Page> {
         }],
         marker: None,
         hyphen: None,
+        goes_on: false,
         generated: Vec::new(),
     };
     Arc::new(Page {
