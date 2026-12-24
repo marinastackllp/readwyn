@@ -26,7 +26,6 @@ static const CGFloat kMinCoverWidth = 96;
 static const CGFloat kCoverPad = 14;  // .cover.blank
 static const CGFloat kStackGap = 14;  // the gap of the column
 static const CGFloat kRowGap = 4;     // .ql-m
-static const CGFloat kLabelWidth = 72;
 static const CGFloat kLabelGap = 10;
 static const CGFloat kRuleGap = 14;   // .ql-x padding-top
 // The body is at least as high as the cover, and at most this high.
@@ -235,6 +234,14 @@ static CGFloat coverWidth(CGFloat width) {
     return styled(value, font(@"Geist-Regular", 12.5), 18, -1, colour(label ? self.colours.ink_2 : self.colours.ink));
 }
 
+- (CGFloat)labelColumn {
+    CGFloat widest = 0;
+    for (NSArray<NSString *> *row in self.book.rows) {
+        widest = MAX(widest, [self rowText:row[0] label:YES].size.width);
+    }
+    return ryn_preview_label_column(widest);
+}
+
 // The height of the details above the rule of the first lines.
 - (CGFloat)detailsHeightForWidth:(CGFloat)column {
     CGFloat height = textHeight(self.titleText, column);
@@ -243,9 +250,10 @@ static CGFloat coverWidth(CGFloat width) {
         height += textHeight(author, column);
     }
     height += kStackGap;
+    CGFloat labels = self.labelColumn;
     NSUInteger index = 0;
     for (NSArray<NSString *> *row in self.book.rows) {
-        height += (index++ ? kRowGap : 0) + textHeight([self rowText:row[1] label:NO], column - kLabelWidth - kLabelGap);
+        height += (index++ ? kRowGap : 0) + textHeight([self rowText:row[1] label:NO], column - labels - kLabelGap);
     }
     return height;
 }
@@ -354,14 +362,15 @@ static CGFloat coverWidth(CGFloat width) {
         y += authorHeight;
     }
     y += kStackGap;
+    CGFloat labels = self.labelColumn;
     NSUInteger index = 0;
     for (NSArray<NSString *> *row in self.book.rows) {
         y += index++ ? kRowGap : 0;
-        CGFloat valueWidth = column - kLabelWidth - kLabelGap;
+        CGFloat valueWidth = column - labels - kLabelGap;
         NSAttributedString *value = [self rowText:row[1] label:NO];
         CGFloat rowHeight = textHeight(value, valueWidth);
-        [[self rowText:row[0] label:YES] drawWithRect:NSMakeRect(x, y, kLabelWidth, 18) options:kDrawing context:nil];
-        [value drawWithRect:NSMakeRect(x + kLabelWidth + kLabelGap, y, valueWidth, rowHeight) options:kDrawing context:nil];
+        [[self rowText:row[0] label:YES] drawWithRect:NSMakeRect(x, y, labels, 18) options:kDrawing context:nil];
+        [value drawWithRect:NSMakeRect(x + labels + kLabelGap, y, valueWidth, rowHeight) options:kDrawing context:nil];
         y += rowHeight;
     }
     NSAttributedString *lines = self.firstLinesText;
