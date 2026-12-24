@@ -162,6 +162,29 @@ fn a_command_in_a_loop_or_a_condition_keeps_its_rule() {
 }
 
 #[test]
+fn each_command_of_a_line_runs_in_a_vm_or_on_the_host_on_its_own() {
+    assert_verdicts(
+        &[
+            "tools/readwyn-vm up && RYN_WINDOW_TESTS=1 cargo test -p ryn-ui --test window",
+            "tools/readwyn-vm up && cargo test -p ryn-app --test perf",
+            "tools/readwyn-linux box sync; xdotool key Return",
+            "tools/readwyn-linux box echo \"$(xdotool key Return)\"",
+            "cd x && tools/readwyn-linux box cargo test -p ryn-render3d",
+            "/home/me/readwyn/tools/readwyn-windows cargo test --workspace",
+            "timeout 600 tools/readwyn-linux box bash -c 'cd x && cargo test -p ryn-render3d'",
+        ],
+        &[
+            "cd x && tools/readwyn-linux box env RYN_CAPTURE=1 ./capture",
+            "/home/me/readwyn/tools/readwyn-linux box env RYN_CAPTURE=1 ./capture",
+            "cd x && tools/readwyn-vm cargo test -p ryn-app --test perf",
+            "tools/readwyn-linux box bash -c 'RYN_CAPTURE=1 ./capture; xdotool key Return'",
+            "tools/readwyn-linux box bash <<'EOF'\nRYN_CAPTURE=1 ./capture\nEOF",
+            "tools/readwyn-linux box sync && cargo test -p ryn-render3d",
+        ],
+    );
+}
+
+#[test]
 fn the_website_is_built_by_its_tool() {
     assert!(bash("cd site && zola build").is_some());
     assert!(bash("tools/site build").is_none());

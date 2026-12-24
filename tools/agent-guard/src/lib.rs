@@ -41,7 +41,11 @@ const INPUT_TOOLS: [&str; 4] = ["xdotool", "ydotool", "cliclick", "wtype"];
 pub fn verdict(call: &Call) -> Option<String> {
     let reader = call.agent_type == Some(READER);
     match call.tool {
-        "Bash" => bash(call.input["command"].as_str().unwrap_or_default(), reader),
+        "Bash" => bash(
+            call.input["command"].as_str().unwrap_or_default(),
+            reader,
+            false,
+        ),
         "WebFetch" => {
             let url = call.input["url"].as_str().unwrap_or_default();
             (!reader).then(|| other_source(url)).flatten()
@@ -357,7 +361,13 @@ fn git_rule(args: &[&str]) -> Option<String> {
     to_main.then(land_rule)
 }
 
-fn bash(text: &str, reader: bool) -> Option<String> {
+fn is_vm_tool(program: &str) -> bool {
+    program
+        .rsplit_once('/')
+        .is_some_and(|(folder, tool)| name(folder) == "tools" && tool.starts_with("readwyn-"))
+}
+
+fn bash(text: &str, reader: bool, in_a_vm: bool) -> Option<String> {
     let shell::Script {
         commands,
         here_documents,
@@ -369,20 +379,22 @@ fn bash(text: &str, reader: bool) -> Option<String> {
             (words, c.redirects.as_slice())
         })
         .collect();
-    if let Some(rule) = commands
-        .iter()
-        .flat_map(|(words, _)| inner_scripts(words, &here_documents))
-        .find_map(|script| bash(&script, reader))
-    {
-        return Some(rule);
+    let runs_in_a_vm =
+        |words: &[&str]| in_a_vm || program_index(words).is_some_and(|at| is_vm_tool(words[at]));
+    for (words, _) in &commands {
+        if let Some(rule) = inner_scripts(words, &here_documents)
+            .iter()
+            .find_map(|script| bash(script, reader, runs_in_a_vm(words)))
+        {
+            return Some(rule);
+        }
     }
-    let wrapped = text.trim_start().starts_with("tools/readwyn-");
     let sets = |is_ours: fn(&str) -> bool| {
         commands
             .iter()
             .any(|(words, _)| sets_variable(words, is_ours))
     };
-    if !wrapped && sets(|v| matches!(v, "RYN_WINDOW_TESTS" | "RYN_CAPTURE")) {
+    if !in_a_vm && sets(|v| matches!(v, "RYN_WINDOW_TESTS" | "RYN_CAPTURE")) {
         return Some(
             "RYN_WINDOW_TESTS and RYN_CAPTURE open windows: never set them on the host. Run \
              `tools/readwyn-vm test` or `tools/readwyn-vm capture` \
@@ -428,7 +440,7 @@ fn bash(text: &str, reader: bool) -> Option<String> {
         {
             return Some(rule);
         }
-        if !wrapped
+        if !in_a_vm
             && program_name == "cargo"
             && args
                 .windows(2)
@@ -441,7 +453,7 @@ fn bash(text: &str, reader: bool) -> Option<String> {
                     .into(),
             );
         }
-        if !wrapped && INPUT_TOOLS.contains(&program_name) {
+        if !in_a_vm && INPUT_TOOLS.contains(&program_name) {
             return Some(
                 "do not send clicks or keystrokes to the host: a task with synthetic input runs \
                  in a VM (tools/readwyn-vm, tools/readwyn-linux, tools/readwyn-windows)."
@@ -486,17 +498,17 @@ fn bash(text: &str, reader: bool) -> Option<String> {
             return Some(rule);
         }
     }
-    let words: Vec<&str> = commands
+    let runs_gpu_tests = |words: &[&str]| {
+        let has = |w: &str| words.contains(&w);
+        has("test")
+            && (GPU_CRATES.iter().any(|c| has(c)) || has("--workspace"))
+            && !GPU_CRATES
+                .iter()
+                .all(|c| words.windows(2).any(|p| p[0] == "--exclude" && p[1] == *c))
+    };
+    if commands
         .iter()
-        .flat_map(|(words, _)| words.iter().copied())
-        .collect();
-    let has = |w: &str| words.contains(&w);
-    if wrapped
-        && has("test")
-        && (GPU_CRATES.iter().any(|c| has(c)) || has("--workspace"))
-        && !GPU_CRATES
-            .iter()
-            .all(|c| words.windows(2).any(|p| p[0] == "--exclude" && p[1] == *c))
+        .any(|(words, _)| runs_in_a_vm(words) && runs_gpu_tests(words))
     {
         return Some(format!(
             "do not run the GPU tests ({}) in a Linux or Windows container or VM: they render \
