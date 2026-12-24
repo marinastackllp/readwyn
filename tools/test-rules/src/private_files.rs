@@ -14,7 +14,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.as_slice() {
         [command] if command == "fetch" => private::fetch(&tree::tool_root()),
-        [command] if command == "path" => private::folder(),
+        [command] if command == "path" => private::tool_folder(),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

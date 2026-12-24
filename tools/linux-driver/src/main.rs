@@ -99,9 +99,8 @@ fn main() {
     std::process::exit(code);
 }
 
-fn config() -> Result<Config> {
-    let repo = ryn_test_rules::tree::root().map_err(|e| format!("the repository: {e}"))?;
-    Ok(Config {
+fn config() -> Config {
+    Config {
         vm: std::env::var("READWYN_LINUX_BOX").unwrap_or_else(|_| "readwyn-linux-desktop".into()),
         build: std::env::var("READWYN_LINUX_BUILD")
             .unwrap_or_else(|_| "readwyn-linux-build".into()),
@@ -109,8 +108,8 @@ fn config() -> Result<Config> {
             name: "ubuntu".into(),
             id: 1000,
         },
-        repo,
-    })
+        repo: ryn_test_rules::tree::tool_root(),
+    }
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -205,7 +204,7 @@ fn run(args: &[String]) -> Result<i32> {
         return speech::run(rest);
     }
     let incus = Incus::new()?;
-    let config = config()?;
+    let config = config();
     let vm = &config.vm;
     match command.as_str() {
         "setup" => {

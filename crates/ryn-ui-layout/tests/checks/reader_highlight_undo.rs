@@ -159,6 +159,37 @@ fn the_keyboard_reaches_undo() {
 }
 
 #[test]
+fn space_presses_the_buttons_of_the_message() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, details) = open_with(&mut cx, vec![plain()]);
+    let spread = read_reader(&view, vcx, |r| r.model.place.spread);
+    open_bar(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
+    assert!(key_to(vcx, "tab", "Undo", 12), "{:?}", focused(vcx));
+    press(vcx, "space");
+    assert_eq!(stored(&details), vec![plain()], "Undo");
+    update_reader(&view, vcx, |r, _, cx| {
+        r.show_notice(Notice::failure(OFFLINE.to_owned()), cx)
+    });
+    assert!(key_to(vcx, "tab", "Dismiss", 12), "{:?}", focused(vcx));
+    press(vcx, "space");
+    assert_eq!(toast(&view, vcx), None, "Dismiss");
+    assert_eq!(read_reader(&view, vcx, |r| r.model.place.spread), spread);
+}
+
+#[test]
+fn escape_on_a_button_of_the_message_goes_back_to_the_page() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx, _) = open_with(&mut cx, vec![plain()]);
+    open_bar(&view, vcx);
+    update_reader(&view, vcx, |r, _, cx| r.delete_highlight(cx));
+    assert!(key_to(vcx, "tab", "Undo", 12), "{:?}", focused(vcx));
+    press(vcx, "escape");
+    assert!(view.read_with(vcx, |v, _| v.reader.is_some()));
+    assert_eq!(focused(vcx).map(|(role, _)| role), Some(Role::Document));
+}
+
+#[test]
 fn the_message_goes_by_itself_but_not_under_the_pointer() {
     let mut cx = TestAppContext::single();
     let (view, vcx, _) = open_with(&mut cx, vec![plain()]);

@@ -272,6 +272,19 @@ pub struct Download {
 }
 
 impl Download {
+    /// No size limit: only for a source that the caller trusts.
+    pub fn whole_body(mut self) -> Result<Vec<u8>, HttpError> {
+        if !(200..300).contains(&self.status) {
+            // Not UI text: an error of the client, for developers.
+            return Err(HttpError::Transport(format!("HTTP status {}", self.status)));
+        }
+        let mut bytes = Vec::new();
+        self.body
+            .read_to_end(&mut bytes)
+            .map_err(|e| HttpError::of_read(&e))?;
+        Ok(bytes)
+    }
+
     pub fn range_start(&self) -> Option<u64> {
         let range = self.content_range.as_deref()?.trim();
         let (unit, rest) = range.split_once(' ')?;

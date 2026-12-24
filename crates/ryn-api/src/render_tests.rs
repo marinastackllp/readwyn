@@ -171,6 +171,7 @@ fn the_styles_of_a_book_keep_their_values_and_an_old_chapter_has_none() {
                 offset: 4,
                 width: Some(Length::Percent(25.0)),
                 space: None,
+                before_notes: false,
             },
         ],
         ..RenderChapter::default()

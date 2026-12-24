@@ -800,10 +800,8 @@ fn a_highlight_with_a_place_moves_the_start_of_the_reader() {
     let mut at = highlight("a", HighlightColor::Yellow);
     at.chapter_index = Some(1);
     at.chapter_progress = 0.5;
-    let mut book = reader_book();
-    apply_open_at(&mut book, Some(&at), &[]);
     assert_eq!(
-        book.position,
+        open_place(&reader_book(), Some(&at), &[]),
         Some(ReadingPosition {
             chapter: "two.xhtml".into(),
             offset: 100,
@@ -814,11 +812,8 @@ fn a_highlight_with_a_place_moves_the_start_of_the_reader() {
 #[test]
 fn a_highlight_without_a_place_keeps_the_start_of_the_reader() {
     let at = highlight("a", HighlightColor::Yellow);
-    let mut book = reader_book();
-    apply_open_at(&mut book, Some(&at), &[]);
-    assert_eq!(book.position, None);
-    apply_open_at(&mut book, None, &[]);
-    assert_eq!(book.position, None);
+    assert_eq!(open_place(&reader_book(), Some(&at), &[]), None);
+    assert_eq!(open_place(&reader_book(), None, &[]), None);
 }
 
 #[test]

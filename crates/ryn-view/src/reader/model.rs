@@ -180,8 +180,19 @@ impl ReaderModel {
         settings: ReaderSettings,
         private: bool,
     ) -> ReaderModel {
-        let chapter = start_chapter(&book);
-        let target = book.position.as_ref().map(|position| position.offset);
+        ReaderModel::open_at(source, book, None, settings, private)
+    }
+
+    pub fn open_at(
+        source: Source,
+        book: ReaderBook,
+        at: Option<ReadingPosition>,
+        settings: ReaderSettings,
+        private: bool,
+    ) -> ReaderModel {
+        let start = at.or_else(|| book.position.clone());
+        let chapter = start_chapter(&book, start.as_ref());
+        let target = start.as_ref().map(|position| position.offset);
         let part_labels: Vec<Option<String>> = (0..book.chapters.len() as u32)
             .map(|chapter| folio::part_label(&book.toc, chapter))
             .collect();
@@ -195,7 +206,6 @@ impl ReaderModel {
         for (number, path) in book.chapters.iter().enumerate() {
             chapter_numbers.entry(path.clone()).or_insert(number as u32);
         }
-        let saved = book.position.clone();
         let notices = super::source::device_place_notice(book.opened_from_device).into();
         ReaderModel {
             doc: ReaderDoc {
@@ -248,7 +258,7 @@ impl ReaderModel {
                 awaited_highlight: None,
                 turn: None,
                 frozen_turn: None,
-                saved,
+                saved: start,
                 unstored: None,
                 order: StoreOrder::default(),
                 back_to: None,
@@ -442,8 +452,8 @@ pub fn turn_duration(kind: PageTurn) -> Duration {
     })
 }
 
-pub fn start_chapter(book: &ReaderBook) -> u32 {
-    book.position.as_ref().map_or(0, |position| {
+pub fn start_chapter(book: &ReaderBook, place: Option<&ReadingPosition>) -> u32 {
+    place.map_or(0, |position| {
         book.chapter_index(&position.chapter).unwrap_or(0) as u32
     })
 }

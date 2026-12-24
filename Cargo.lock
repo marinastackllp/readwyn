@@ -5852,12 +5852,14 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "hex",
+ "ryn-api",
  "ryn-hash",
+ "ryn-http",
+ "ryn-test-rules",
  "ryn-tts",
  "sha2 0.10.9",
  "tar",
  "tempfile",
- "ureq",
 ]
 
 [[package]]
@@ -7525,10 +7527,10 @@ dependencies = [
  "lzma-rust2 0.21.0",
  "ruzstd",
  "ryn-hash",
+ "ryn-http",
  "ryn-test-rules",
  "tar",
  "tempfile",
- "ureq",
 ]
 
 [[package]]
@@ -8153,11 +8155,11 @@ dependencies = [
 name = "ryn-realism"
 version = "0.1.0"
 dependencies = [
+ "ryn-http",
  "ryn-parse",
  "ryn-test-rules",
  "serde_json",
  "tempfile",
- "ureq",
 ]
 
 [[package]]
@@ -8332,6 +8334,7 @@ dependencies = [
  "regex",
  "roxmltree",
  "ryn-hash",
+ "ryn-parse",
  "ryn-test-rules",
  "scraper",
  "serde",
@@ -8341,6 +8344,7 @@ dependencies = [
  "tempfile",
  "toml 0.8.23",
  "ureq",
+ "url",
  "woofwoof",
 ]
 
@@ -8447,6 +8451,7 @@ name = "ryn-test-rules"
 version = "0.1.0"
 dependencies = [
  "parking_lot",
+ "tempfile",
 ]
 
 [[package]]

@@ -791,3 +791,33 @@ fn a_journey_on_saved_homes_runs_once_for_each_home_and_passes_with_an_empty_lis
     );
     assert!(run_options(&words("macos --homes /tmp/h")).is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_lost_connection_to_the_guest_is_not_run_and_a_fail_line_of_the_guest_stays_a_fail() {
+    let ended = |script: &str| {
+        let done = run_child(
+            Command::new("sh").args(["-c", script]),
+            None,
+            Duration::from_secs(60),
+        )
+        .unwrap();
+        guest_result("gate", &done)
+    };
+    let (verdict, line) = ended("echo 'Error: Lost connection to the event listener' >&2; exit 1");
+    assert_eq!(verdict, Verdict::NotRun, "{line}");
+    let shown = Tally::shown("gate-1", &line);
+    let lines = ryn_land::journey::journey_lines(&shown);
+    assert_eq!(lines.len(), 1, "{shown}");
+    assert_eq!(lines[0].id, "gate");
+    assert_eq!(lines[0].verdict, ryn_land::journey::Verdict::NotRun);
+    assert!(
+        line.contains("exit status: 1: Error: Lost connection to the event listener"),
+        "{line}"
+    );
+    let fail = "FAIL gate at step \"quit\" in 1.0 s: the app still runs";
+    assert_eq!(
+        ended(&format!("echo '{fail}'; exit 1")),
+        (Verdict::Fail, fail.to_owned())
+    );
+}

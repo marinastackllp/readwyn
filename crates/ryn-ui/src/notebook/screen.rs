@@ -7,7 +7,7 @@ use ryn_api::{Annotation, ExportFormat, HighlightHits};
 use ryn_view::book::BookTarget;
 use ryn_view::notebook as view;
 use ryn_view::notebook::actions;
-use ryn_view::notebook::state::{ExportRequest, OpenBookStart, SearchApplied, apply_open_at};
+use ryn_view::notebook::state::{ExportRequest, OpenBookStart, SearchApplied, open_place};
 use ryn_view::state::NotebookView;
 
 use crate::window::prelude::*;
@@ -524,15 +524,15 @@ impl LibraryWindow {
             Some(ryn_text::text!("notebook-opening-book")),
             cx,
             move |backend| actions::open_book_at(backend, &library, book, asked.as_ref()),
-            move |view, (mut book, settings, placed), cx| {
+            move |view, (book, settings, placed), cx| {
                 if !view.takes_open(seq, &target, cx) {
                     return;
                 }
-                apply_open_at(&mut book, at.as_ref(), &placed);
+                let place = open_place(&book, at.as_ref(), &placed);
                 let backend = view.backend.clone();
                 let private = view.state.apply_prepared_reader(private);
                 let reader = cx.new(|cx| {
-                    ReaderView::new_as(backend, target.library, book, settings, private, cx)
+                    ReaderView::new_at(backend, target.library, book, place, settings, private, cx)
                 });
                 view.show_reader(reader, cx);
             },

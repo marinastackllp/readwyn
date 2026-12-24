@@ -322,6 +322,7 @@ pub fn toast(
             div()
                 .id("reader-toast")
                 .debug_selector(|| "reader-toast".into())
+                .key_context(super::BAR_CONTEXT)
                 .a11y(spoken)
                 .no_tab()
                 .occlude()

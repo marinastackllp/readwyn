@@ -466,8 +466,9 @@ fn start_command(arguments: &str, unit: &str, linux: bool, extra: &[String]) -> 
              bash -c '/tmp/ryn-capture {arguments} >/tmp/capture.log 2>&1'"
         )
     } else {
+        let setenv: String = extra.iter().map(|v| format!("{v} ")).collect();
         format!(
-            "launchctl asuser $(id -u admin) env RYN_CAPTURE=1 \
+            "launchctl asuser $(id -u admin) env RYN_CAPTURE=1 {setenv}\
              /tmp/ryn-capture {arguments} >/tmp/capture.log 2>&1 &"
         )
     }

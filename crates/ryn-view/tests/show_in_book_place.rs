@@ -4,7 +4,7 @@ use ryn_api::{
     Annotation, AnnotationAnchor, AnnotationKind, BookId, HighlightColor, LibraryId, ReaderBook,
     ReaderSettings, ReadingPosition, ReadingView,
 };
-use ryn_view::notebook::state::apply_open_at;
+use ryn_view::notebook::state::open_place;
 use ryn_view::reader::geometry::Geometry;
 use ryn_view::reader::layout::{ChapterLayout, FragmentFont, Measure, Page};
 use ryn_view::reader::model::ReaderModel;
@@ -62,20 +62,22 @@ fn pages_view() -> Geometry {
     }
 }
 
-#[test]
-fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position() {
-    let reading = ReadingPosition {
+fn reading() -> ReadingPosition {
+    ReadingPosition {
         chapter: "c2.xhtml".into(),
         offset: 40,
-    };
-    let mut book = ReaderBook {
+    }
+}
+
+fn show_in_book(position: Option<ReadingPosition>, private: bool) -> ReaderModel {
+    let book = ReaderBook {
         opened_from_device: None,
         book: BookId(7),
         title: "A book".into(),
         chapters: (0..3).map(|c| format!("c{c}.xhtml")).collect(),
         chapter_lengths: vec![100; 3],
         toc: vec![],
-        position: Some(reading.clone()),
+        position,
         language: None,
         bookmarks: vec![],
     };
@@ -104,15 +106,16 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         location: None,
         page: None,
     };
-    apply_open_at(&mut book, Some(&highlight), &[]);
-    let mut model = ReaderModel::open(
+    let at = open_place(&book, Some(&highlight), &[]);
+    let mut model = ReaderModel::open_at(
         Source::Library(LibraryId("lib".into())),
         book,
+        at,
         ReaderSettings {
             view: ReadingView::Pages,
             ..ReaderSettings::default()
         },
-        false,
+        private,
     );
     model.pages.layouts.insert(0, layout(10));
     model.update_spread_layouts(pages_view(), &FakeMeasure);
@@ -121,6 +124,13 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         (0, 2),
         "the reader shows the page of the highlight"
     );
+    model
+}
+
+#[test]
+fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position() {
+    let reading = reading();
+    let mut model = show_in_book(Some(reading.clone()), false);
     assert!(model.settle(false));
     let stored = model.save_position_request().map(|r| r.position);
     assert!(
@@ -134,4 +144,19 @@ fn show_in_book_does_not_store_the_page_of_the_highlight_as_the_reading_position
         "closing the reader after \"Show in book\" stored {closed:?}; the place where the \
          user was reading ({reading:?}) is lost"
     );
+}
+
+#[test]
+fn show_in_book_in_private_reading_names_the_page_of_the_saved_place() {
+    for (position, footer) in [
+        (Some(reading()), "Your saved place stays at p. 25"),
+        (None, "Nothing is saved"),
+    ] {
+        let mut model = show_in_book(position, true);
+        for chapter in 0..3 {
+            model.pages.layouts.insert(chapter, layout(10));
+            model.pages.counts.insert(chapter, 10);
+        }
+        assert_eq!(model.footer_end_text(false).as_deref(), Some(footer));
+    }
 }

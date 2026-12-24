@@ -42,6 +42,7 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SITE="$REPO/site"
+export READWYN_TOOL_TREE="$REPO"
 
 version() {
     awk '/^\[workspace.package\]/{p=1; next} /^\[/{p=0} p && /^version *=/{gsub(/[" ]/, "", $0); split($0, a, "="); print a[2]; exit}' "$REPO/Cargo.toml"

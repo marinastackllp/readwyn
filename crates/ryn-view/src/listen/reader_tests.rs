@@ -158,18 +158,23 @@ fn the_page_follows_a_new_sentence_only_if_the_reader_stayed_with_the_voice() {
 #[test]
 fn the_picker_of_the_reader_shows_the_language_of_the_offer_or_of_the_voice_or_of_the_book() {
     let mut listen = ReaderListen::default();
-    assert_eq!(listen.picker_language(None), None);
     listen.apply_start(ListenStart::Narration);
-    assert_eq!(listen.picker_language(Some("eng")).as_deref(), Some("en"));
-    assert_eq!(listen.picker_language(Some("fr-CA")).as_deref(), Some("fr"));
+    let without_language = ReaderBook {
+        language: None,
+        ..book()
+    };
+    let language = listening_language(&without_language);
+    assert_eq!(listen.picker_language(&language), "en");
+    assert_eq!(listen.picker_language("eng"), "en");
+    assert_eq!(listen.picker_language("fr-CA"), "fr");
     listen.apply_start(ListenStart::Started(heart()));
-    assert_eq!(listen.picker_language(Some("fra")).as_deref(), Some("en"));
+    assert_eq!(listen.picker_language("fra"), "en");
     let mut offered = ReaderListen::default();
     offered.apply_start(ListenStart::NoVoice {
         language: "fr".into(),
         offer: None,
     });
-    assert_eq!(offered.picker_language(Some("eng")).as_deref(), Some("fr"));
+    assert_eq!(offered.picker_language("eng"), "fr");
 }
 
 #[test]
@@ -464,4 +469,29 @@ fn the_voice_menu_says_that_the_audiobook_plays_only_in_its_voice() {
         listen.audiobook_note().as_deref(),
         Some("The audiobook plays only in Heart. Another voice reads without it.")
     );
+}
+
+#[test]
+fn only_the_reply_of_the_last_seek_moves_the_page() {
+    let mut listen = ReaderListen::default();
+    listen.begin_open();
+    listen.apply_start(ListenStart::Started(heart()));
+    listen.apply_state(playing(0, 10, 40));
+    let first = listen.begin_seek();
+    assert_eq!(listen.poll_mark(), None);
+    let last = listen.begin_seek();
+    assert_eq!(listen.apply_seek(first, playing(1, 0, 9)), None);
+    listen.seek_failed(first);
+    assert_eq!(listen.poll_mark(), None);
+    assert_eq!(
+        listen.apply_seek(last, playing(2, 0, 9)),
+        Some(NewPlace {
+            place: (2, 0..9),
+            previous: None
+        })
+    );
+    assert!(listen.poll_mark().is_some());
+    let failed = listen.begin_seek();
+    listen.seek_failed(failed);
+    assert!(listen.poll_mark().is_some());
 }

@@ -977,6 +977,45 @@ fn a_stop_while_listening_starts_cancels_only_that_start() {
     assert_eq!(state(), ListenStatus::Off);
 }
 
+#[test]
+fn a_seek_to_a_chapter_that_does_not_load_says_why_and_the_voice_reads_on() {
+    let env = Env::new();
+    let lib = env.imported();
+    fake_parts(&env.core, Arc::new(Manual::new(24_000)));
+    ready(&env, "natural");
+    let mut request = request(&env, &lib);
+    let last = request.chapters.len() + 10;
+    let more = (request.chapters.len()..=last).map(|i| format!("after-{i}.xhtml"));
+    request.chapters.extend(more);
+    let book = env.core.local_fetch(&request.source).unwrap();
+    let fetch: ryn_core::listening::Fetch = Arc::new(move |index| {
+        if index as usize == last {
+            return Err(ryn_api::ApiError::other("The computer is away."));
+        }
+        book(index)
+    });
+    let ticket = env.core.listening().begin_start();
+    env.core
+        .listen_with(ticket, &request, fetch, None, None)
+        .unwrap();
+    let playing = || {
+        let state = env.core.listen_state().unwrap();
+        (state.status == ListenStatus::Playing).then_some(state)
+    };
+    let before = wait("playing", playing);
+    let seek = env
+        .core
+        .listen_control(&ListenControl::Seek(ReadingPosition {
+            chapter: request.chapters[last].clone(),
+            offset: 0,
+        }));
+    let after = env.core.listen_state().unwrap();
+    env.core.listen_control(&ListenControl::Stop).unwrap();
+    assert_eq!(seek.unwrap_err().message, "The computer is away.");
+    assert_eq!(after.status, ListenStatus::Playing);
+    assert_eq!((after.chapter, after.start), (before.chapter, before.start));
+}
+
 fn narrated_book(env: &Env, lib: &ryn_api::LibraryId) -> (BookId, ListenRequest) {
     use ryn_fixtures::narration::{self, Voice};
     let file = env.file(

@@ -2,10 +2,14 @@
 //! cargo does not build them again.
 //! The place of the binary comes before the variable of the run: a tool that a `cargo run` of
 //! another tree starts inherits the `CARGO_MANIFEST_DIR` of that tree.
+//! With `CARGO_TARGET_DIR`, the binary can be in another tree or in none: a script of `tools/` that
+//! starts a tool names its own tree in [`TOOL_VARIABLE`].
 
 use std::path::{Path, PathBuf};
 
 pub const PACKAGE_VARIABLE: &str = "CARGO_MANIFEST_DIR";
+
+pub const TOOL_VARIABLE: &str = "READWYN_TOOL_TREE";
 
 pub fn root() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("the path of the binary: {e}"))?;
@@ -24,10 +28,13 @@ pub fn source_tree() -> Option<PathBuf> {
 }
 
 pub fn tool_root() -> PathBuf {
-    root().unwrap_or_else(|reason| {
-        eprintln!("the repository: {reason}");
-        std::process::exit(2)
-    })
+    let named = std::env::var_os(TOOL_VARIABLE).filter(|v| !v.is_empty());
+    named
+        .map_or_else(root, |dir| Ok(dir.into()))
+        .unwrap_or_else(|reason| {
+            eprintln!("the repository: {reason}");
+            std::process::exit(2)
+        })
 }
 
 pub fn find(exe: &Path, package: Option<&Path>) -> Result<PathBuf, String> {

@@ -11,10 +11,10 @@ path = "src/main.rs"
 
 [dependencies]
 ryn-test-rules.workspace = true
+ryn-http.workspace = true
 ryn-parse.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-ureq = { workspace = true, features = ["rustls"] }
 
 [lints]
 workspace = true

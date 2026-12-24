@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export READWYN_TOOL_TREE="$REPO"
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 (cd "$REPO" && cargo build -q --release -p ryn-windows)
 exec "${CARGO_TARGET_DIR:-$REPO/target}/release/ryn-windows" "$@"

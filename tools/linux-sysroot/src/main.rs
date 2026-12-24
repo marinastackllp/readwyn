@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use ryn_fetch_linux_sysroot::{
-    PACKAGES, agent, arch_name, check_sha256, download, fetch_with, indexes, onnxruntime_files,
+    PACKAGES, arch_name, check_sha256, download, fetch_with, indexes, onnxruntime_files,
     onnxruntime_release,
 };
+use ryn_http::UreqClient;
 
 fn main() {
     let mut root = ryn_test_rules::tree::tool_root().join(".tools/linux-sysroot");
@@ -23,9 +24,8 @@ fn main() {
     if arches.is_empty() {
         arches = vec!["x86_64".into(), "aarch64".into()];
     }
-    let agent = agent();
     for arch in &arches {
-        match fetch(&agent, arch_name(arch), &root) {
+        match fetch(arch_name(arch), &root) {
             Ok(target) => println!("{}", target.display()),
             Err(error) => {
                 eprintln!("fetch-linux-sysroot: {error}");
@@ -35,22 +35,22 @@ fn main() {
     }
 }
 
-fn fetch(agent: &ureq::Agent, arch: &str, root: &Path) -> Result<PathBuf, String> {
+fn fetch(arch: &str, root: &Path) -> Result<PathBuf, String> {
     let indexes = indexes(arch).ok_or_else(|| format!("unknown architecture {arch}"))?;
     fetch_with(
         arch,
         indexes,
         root,
         &PACKAGES,
-        |url| download(agent, url),
-        |target| fetch_onnxruntime(agent, arch, target),
+        |url| download(UreqClient::default(), url),
+        |target| fetch_onnxruntime(arch, target),
     )
 }
 
-fn fetch_onnxruntime(agent: &ureq::Agent, arch: &str, target: &Path) -> Result<(), String> {
+fn fetch_onnxruntime(arch: &str, target: &Path) -> Result<(), String> {
     let (url, sha256) =
         onnxruntime_release(arch).ok_or_else(|| format!("no ONNX Runtime for {arch}"))?;
-    let bytes = download(agent, &url)?;
+    let bytes = download(UreqClient::default(), &url)?;
     check_sha256(&url, &bytes, sha256)?;
     onnxruntime_files(&bytes, target)
 }
