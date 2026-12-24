@@ -1,6 +1,6 @@
 //! symphonia 0.6.1 has no Opus decoder, so a book with Opus reads with a voice.
-//! symphonia takes off the encoder delay of an MP3 file with a LAME or Xing tag, but not of AAC in
-//! MP4 (`itunes_gapless`).
+//! symphonia marks the encoder delay of an MP3 file with a LAME or Xing tag in its packets, but not
+//! that of AAC in MP4 (`itunes_gapless`).
 
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -15,7 +15,7 @@ use symphonia::core::formats::well_known::FORMAT_ID_ISOMP4;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::{MetadataOptions, RawValue};
-use symphonia::core::units::{Time, TimeBase};
+use symphonia::core::units::{Duration, Time, TimeBase};
 
 /// The highest sample rate that plays. A real narration has 22,050 to 48,000 Hz.
 pub const MAX_RATE: u32 = 192_000;
@@ -117,9 +117,14 @@ struct Opened {
     track: u32,
     rate: u32,
     time_base: Option<TimeBase>,
-    /// In frames. Only the delay that symphonia does not take off.
+    /// In frames. Only the delay that symphonia does not mark.
     delay: u64,
     valid: Option<u64>,
+    /// In frames. `None` if the end that symphonia trims to is not the end of the audio: an estimate,
+    /// or the end of the first of joined files.
+    padding: Option<usize>,
+    /// The audio after that end: only padding, if it is no longer than `padding`.
+    after_end: Vec<f32>,
     bad: usize,
     silent: usize,
     buffer: Vec<f32>,
@@ -154,12 +159,13 @@ impl Opened {
         let channels = params.channels.as_ref().map_or(0, |c| c.count());
         limits(rate, channels)?;
         let (id, time_base, known) = (track.id, track.time_base, track.delay);
+        let padding = track.padding.map(|frames| frames as usize);
         let gapless = match known {
             Some(_) => None,
             None => itunes_gapless(&mut *format, rate),
         };
         let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(&params, &AudioDecoderOptions::default())
+            .make_audio_decoder(&params, &AudioDecoderOptions::default().gapless(false))
             .map_err(error)?;
         Ok(Opened {
             format,
@@ -169,6 +175,8 @@ impl Opened {
             time_base,
             delay: gapless.map_or(0, |g| g.0),
             valid: gapless.map(|g| g.1),
+            padding,
+            after_end: Vec::new(),
             bad: 0,
             silent: 0,
             buffer: Vec::new(),
@@ -219,6 +227,10 @@ impl Opened {
         }
     }
 
+    fn frames(&self, duration: Duration) -> usize {
+        usize::try_from(self.ticks_to_frames(duration.get())).unwrap_or(usize::MAX)
+    }
+
     fn next(&mut self) -> Result<Option<Vec<f32>>, String> {
         loop {
             let packet = match self.format.next_packet() {
@@ -257,7 +269,7 @@ impl Opened {
             }
             limits(spec.rate(), channels)?;
             decoded.copy_to_vec_interleaved(&mut self.buffer);
-            let mono = self
+            let mut mono: Vec<f32> = self
                 .buffer
                 .chunks_exact(channels)
                 .map(|frame| {
@@ -265,6 +277,16 @@ impl Opened {
                     (sum / channels as f32).clamp(-1.0, 1.0)
                 })
                 .collect();
+            let start = self.frames(packet.trim_start).min(mono.len());
+            mono.drain(..start);
+            if let Some(padding) = self.padding {
+                let kept = mono.len().saturating_sub(self.frames(packet.trim_end));
+                self.after_end.extend(mono.drain(kept..));
+                if self.after_end.len() > padding {
+                    self.padding = None;
+                    mono.append(&mut self.after_end);
+                }
+            }
             return Ok(Some(mono));
         }
     }

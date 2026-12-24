@@ -218,3 +218,38 @@ fn a_file_with_endless_samples_of_another_track_gives_an_error() {
         assert!(matches!(checked, Ok(Err(_))), "{count}: {checked:?}");
     }
 }
+
+#[test]
+fn each_part_of_a_joined_mp3_plays() {
+    let first = narration::tone_file(Audio::Mp3, 0).unwrap();
+    let second = narration::tone_file(Audio::Mp3, 1).unwrap();
+    let alone: Arc<[u8]> = Arc::from(first);
+    let length = clip(&alone, 0, None).unwrap().samples.len() as u64 * 1_000 / 22_050;
+    let joined: Arc<[u8]> = Arc::from([first, second].concat());
+    for (index, begin, end, _) in chapter2() {
+        let pcm = clip(&joined, length + begin, Some(length + end)).unwrap();
+        let expected = (end - begin) as usize * 22_050 / 1_000;
+        assert!(
+            pcm.samples.len().abs_diff(expected) <= 23,
+            "{index}: {} for {expected}",
+            pcm.samples.len()
+        );
+        let middle = pcm.samples.len() / 4..pcm.samples.len() / 2;
+        assert!(rms(&pcm.samples[middle]) > 0.1, "{index}");
+    }
+}
+
+#[test]
+fn an_mp3_of_a_variable_bit_rate_without_its_length_plays_to_its_end() {
+    let tagged = narration::tone_file(Audio::Mp3, 1).unwrap();
+    // The first frame holds only the tag with the length.
+    let bare: Arc<[u8]> = Arc::from(&tagged[208..]);
+    let tagged: Arc<[u8]> = Arc::from(tagged);
+    let whole = clip(&tagged, 0, None).unwrap().samples.len();
+    let played = clip(&bare, 0, None).unwrap().samples.len();
+    assert!(played >= whole, "{played} of {whole}");
+    let (index, begin, end, _) = *chapter2().last().unwrap();
+    let pcm = clip(&bare, begin, Some(end)).unwrap();
+    let middle = pcm.samples.len() / 4..pcm.samples.len() / 2;
+    assert!(rms(&pcm.samples[middle]) > 0.1, "{index}");
+}
