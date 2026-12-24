@@ -747,9 +747,9 @@ fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
 #[ignore = "on request, the speech checks: downloads voices from the network"]
 fn a_real_download_from_the_servers_speaks() {
     let home = tempfile::tempdir().unwrap();
+    let paths = ryn_core::config::Paths::for_home(home.path());
     let core =
-        Core::production_with_secrets(home.path(), Arc::new(ryn_core::MemorySecrets::default()))
-            .unwrap();
+        Core::production_with_secrets(paths, Arc::new(ryn_core::MemorySecrets::default())).unwrap();
     let packs =
         std::env::var("RYN_REAL_PACKS").unwrap_or_else(|_| "standard-chaowen,natural".to_owned());
     for pack in packs.split(',') {

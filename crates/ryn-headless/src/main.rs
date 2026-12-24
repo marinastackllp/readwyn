@@ -47,9 +47,9 @@ fn fail(message: &str) -> ! {
     std::process::exit(1);
 }
 
-fn core(home: &Path) -> Arc<Core> {
-    let secrets = Arc::new(FileSecrets::new(Paths::for_home(home).secrets_file()));
-    match Core::production_with_secrets(home, secrets) {
+fn core(paths: Paths) -> Arc<Core> {
+    let secrets = Arc::new(FileSecrets::new(paths.secrets_file()));
+    match Core::production_with_secrets(paths, secrets) {
         Ok(core) => Arc::new(core),
         Err(error) => fail(&format!("cannot start: {}", error.message)),
     }
@@ -86,7 +86,7 @@ fn network_lines(status: &ServerStatus) -> Vec<String> {
 }
 
 fn serve(home: &Path) -> ! {
-    let core = core(home);
+    let core = core(Paths::for_home(home));
     let app_support = core.paths().app_support.clone();
     if let Err(error) = turn_on(&app_support) {
         fail(&error.message);
@@ -150,14 +150,34 @@ fn serve(home: &Path) -> ! {
     }
 }
 
+fn not_running(places: &[Paths]) -> ! {
+    let mut folders: Vec<String> = places
+        .iter()
+        .map(|paths| paths.app_support.display().to_string())
+        .collect();
+    folders.dedup();
+    fail(&format!(
+        "Readwyn server is not running: no server uses {}. Start it with: \
+         systemctl start readwyn-server@$USER",
+        folders.join(" or ")
+    ));
+}
+
 fn control(home: &Path, command: &str, args: &[String]) -> ApiResult<()> {
-    let core = core(home);
+    let places = [Paths::for_home(home), Paths::default_for_home(home)];
+    let Some(paths) = places
+        .iter()
+        .find(|paths| ryn_client::start::server_answers(&paths.app_support))
+    else {
+        not_running(&places);
+    };
+    let core = core(paths.clone());
     let identity = Identity {
         mac_id: core.device_id().to_owned(),
         mac_name: ryn_server::config::mac_name(),
     };
     let Some(server) = ryn_client::start::running_server(&core, &identity) else {
-        fail("Readwyn server is not running. Start it with: systemctl start readwyn-server@$USER");
+        not_running(&places);
     };
     let arg = |i: usize| -> &str {
         args.get(i)
