@@ -108,3 +108,34 @@ fn text_deeper_than_the_depth_limit_still_shows() {
         .collect();
     assert_eq!(texts, ["deep", "after"]);
 }
+
+#[test]
+fn sec_many_different_tags_build_in_bounded_time() {
+    const TAGS: usize = 100_000;
+    let mut html = String::from(
+        "<html><head><style>p:first-of-type { font-weight: bold }</style></head><body>",
+    );
+    for n in 0..TAGS {
+        html.push_str(&format!("<a{n:07}/>"));
+    }
+    html.push_str("<p>One.</p><p>Two.</p></body></html>");
+
+    let blocks = ryn_test_rules::cpu::within(
+        Duration::from_secs(12),
+        &format!("the render tree of {TAGS} elements with different tags"),
+        move || build_plain(&html),
+    );
+    let bold: Vec<bool> = blocks
+        .iter()
+        .filter_map(|b| match b {
+            RenderBlock::Text(t) => Some(&t.inlines),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|i| match i {
+            Inline::Text(run) => Some(run.style.bold),
+            Inline::LineBreak => None,
+        })
+        .collect();
+    assert_eq!(bold, [true, false]);
+}
