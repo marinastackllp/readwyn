@@ -559,3 +559,63 @@ fn the_send_button_follows_the_keyboard_between_the_books() {
         assert!(books_with_a_send_button(vcx).is_empty(), "{layout:?}");
     }
 }
+
+#[test]
+fn a_send_from_a_book_of_the_library_offers_to_eject_the_device() {
+    for (layout, book, send) in [
+        (Layout::Grid, "tile 2", "tile-send 2"),
+        (Layout::List, "list-title 2", "row-send 2"),
+    ] {
+        let mut cx = TestAppContext::single();
+        let fake = device_fake();
+        let ejected = fake.ejected.clone();
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+        hover(vcx, book);
+        let at = bounds(vcx, send).center();
+        vcx.simulate_click(at, Modifiers::none());
+        settle(vcx);
+        assert_eq!(
+            focused(vcx),
+            Some((Role::Button, "Eject device".to_owned())),
+            "{layout:?}"
+        );
+        press(vcx, "enter");
+        settle(vcx);
+        assert_eq!(ejected.lock().unwrap().len(), 1, "{layout:?}");
+    }
+}
+
+#[test]
+fn the_focus_goes_back_to_the_book_whose_send_button_is_gone() {
+    for layout in [Layout::Grid, Layout::List] {
+        let mut cx = TestAppContext::single();
+        let mut fake = device_fake();
+        fake.contents = Some(DeviceContents::default());
+        let (view, vcx) = open_with(&mut cx, fake);
+        update(&view, vcx, |v, _, cx| v.set_layout(layout, cx));
+        assert!(tab_to(vcx, "Middlemarch", 60), "{layout:?}");
+        press(vcx, "tab");
+        let send = focused(vcx);
+        assert!(
+            send.as_ref().is_some_and(|(_, n)| n.starts_with("Send")),
+            "{layout:?}: {send:?}"
+        );
+        press(vcx, "enter");
+        settle(vcx);
+        assert_eq!(
+            focused(vcx),
+            Some((Role::Button, "Eject device".to_owned())),
+            "{layout:?}"
+        );
+        assert!(books_with_a_send_button(vcx).is_empty(), "{layout:?}");
+        press(vcx, "escape");
+        settle(vcx);
+        let back = focused(vcx);
+        assert!(
+            back.as_ref()
+                .is_some_and(|(_, n)| n.starts_with("Middlemarch")),
+            "{layout:?}: {back:?}"
+        );
+    }
+}

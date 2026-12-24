@@ -1296,7 +1296,7 @@ impl LibraryWindow {
             cx,
             move |backend| ryn_view::book::actions::send_to_device(backend, &target),
             |view, report, cx| {
-                view.state.apply_send_to_device(report);
+                view.sent_to_device(report);
                 view.load_device_contents(cx);
             },
         );
