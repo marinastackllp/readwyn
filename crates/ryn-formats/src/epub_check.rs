@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::FormatError;
 use crate::booktext::unless_damaged;
-use crate::epub::{Book, Source, resolve_href, rootfile_of};
+use crate::epub::{Book, Source, entry_key, resolve_href, rootfile_of};
 use crate::markup::{Element, parse_document};
 use crate::meta::decode_text_file;
 
@@ -49,7 +49,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
     let mut book = Book::entries_of(source)?;
     let files: Vec<String> = book
         .file_names()
-        .filter(|n| !n.ends_with('/'))
+        .filter(|n| entry_key(n).is_some())
         .map(str::to_owned)
         .collect();
     let parse = |bytes: Vec<u8>| parse_document(&decode_text_file(&bytes));
@@ -82,7 +82,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
         .into_iter()
         .filter(|e| e.name == "rootfile")
         .filter_map(|e| e.attr("full-path"))
-        .map(|path| resolve_href("", path).to_ascii_lowercase())
+        .filter_map(|path| entry_key(&resolve_href("", path)))
         .collect();
     let base = match opf_path.rfind('/') {
         Some(i) => opf_path[..=i].to_owned(),
@@ -107,7 +107,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
             continue;
         }
         let full = resolve_href(&base, href);
-        listed.insert(full.to_ascii_lowercase());
+        listed.extend(entry_key(&full));
         if book.entry_index(&full).is_none() {
             missing.push(full);
         }
@@ -120,7 +120,7 @@ fn check_source(source: Box<dyn Source>) -> Result<EpubHealth, FormatError> {
     let mut unlisted: Vec<&String> = files
         .iter()
         .filter(|name| {
-            let lower = name.to_ascii_lowercase();
+            let lower = entry_key(name).unwrap_or_default();
             let file = lower.rsplit('/').next().unwrap_or(&lower);
             lower != "mimetype"
                 && !lower.starts_with("meta-inf/")

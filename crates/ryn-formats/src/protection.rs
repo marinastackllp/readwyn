@@ -4,6 +4,7 @@ use std::path::Path;
 
 use ryn_api::Format;
 
+use crate::epub::entry_key;
 use crate::epub_check::{MAX_READ, names_drm};
 use crate::first_entries::{is_link_entry, open_zip};
 use crate::markup::parse_document;
@@ -31,11 +32,13 @@ fn epub(path: &Path) -> Result<bool, FormatError> {
         .map_err(|e| FormatError::Malformed(format!("ZIP: {e}")))?;
     let mut encryption = None;
     for name in archive.file_names() {
-        let lower = name.to_ascii_lowercase();
-        if PROTECTION_FILES.contains(&lower.as_str()) {
+        let Some(key) = entry_key(name) else {
+            continue;
+        };
+        if PROTECTION_FILES.contains(&key.as_str()) {
             return Ok(true);
         }
-        if lower == ENCRYPTION {
+        if key == ENCRYPTION {
             encryption.get_or_insert_with(|| name.to_owned());
         }
     }

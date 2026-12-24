@@ -206,14 +206,14 @@ pub fn has_book_signature(path: &Path) -> std::io::Result<bool> {
 fn zip_format(path: &Path) -> Option<Format> {
     let file = std::fs::File::open(path).ok()?;
     let archive = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
-    let names: Vec<String> = archive.file_names().map(str::to_ascii_lowercase).collect();
+    let names: Vec<String> = archive.file_names().filter_map(epub::entry_key).collect();
     let has_page = archive
         .file_names()
         .any(|n| !n.ends_with('/') && comic::is_page_name(n));
     // Not UI text: the name of the metadata file of a comic archive.
     let has_comic_info = names
         .iter()
-        .any(|n| n.rsplit(['/', '\\']).next() == Some("comicinfo.xml"));
+        .any(|n| n.rsplit('/').next() == Some("comicinfo.xml"));
     if names.iter().any(|n| n == "meta-inf/container.xml") {
         Some(Format::Epub)
     } else if names.iter().any(|n| n.ends_with(".opf")) && !(has_comic_info && has_page) {
