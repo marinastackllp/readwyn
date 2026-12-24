@@ -404,17 +404,20 @@ impl Element {
             .map(|(_, v)| v.as_str())
     }
 
+    /// The text without that of the elements of the same name inside. With it, a text below nested
+    /// elements would count once for each of them.
     pub fn text(&self) -> String {
         let mut out = String::new();
-        self.collect_text(&mut out);
+        self.collect_text(&self.name, &mut out);
         out.trim().to_owned()
     }
 
-    fn collect_text(&self, out: &mut String) {
+    fn collect_text(&self, name: &str, out: &mut String) {
         for child in &self.children {
             match child {
                 Node::Text(text) => out.push_str(text),
-                Node::Element(e) => e.collect_text(out),
+                Node::Element(e) if e.name == name => {}
+                Node::Element(e) => e.collect_text(name, out),
             }
         }
     }

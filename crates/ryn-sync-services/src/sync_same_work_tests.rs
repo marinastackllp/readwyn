@@ -1,16 +1,16 @@
 use super::*;
 use std::sync::Mutex;
 
-struct FakeService {
+pub(super) struct FakeService {
     found: Option<String>,
     works: HashMap<String, String>,
     works_fail: Option<u16>,
     asked: Mutex<Vec<Vec<String>>>,
-    pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
+    pub(super) pushed: Mutex<Vec<(String, Option<ReadingStatus>)>>,
 }
 
 impl FakeService {
-    fn new(found: Option<&str>, works: &[(&str, &str)]) -> FakeService {
+    pub(super) fn new(found: Option<&str>, works: &[(&str, &str)]) -> FakeService {
         FakeService {
             found: found.map(str::to_owned),
             works: works
@@ -92,14 +92,14 @@ impl SyncService for FakeService {
     }
 }
 
-fn credentials() -> Credentials {
+pub(super) fn credentials() -> Credentials {
     Credentials {
         token: "token".to_owned(),
         secret: "secret".to_owned(),
     }
 }
 
-fn edition_b_in_the_library() -> Candidate {
+pub(super) fn edition_b_in_the_library() -> Candidate {
     Candidate {
         book: BookId(1),
         title: "Piranesi".to_owned(),
@@ -357,4 +357,42 @@ fn a_copy_that_synced_without_reading_data_keeps_no_other_copy_out() {
         let books: Vec<BookId> = planned.iter().map(|p| p.candidate.book).collect();
         assert_eq!(books, [BookId(2)]);
     }
+}
+
+#[test]
+fn the_preview_counts_the_books_with_reading_data_that_the_service_does_not_have() {
+    let book = |id: u64, isbn: Option<&str>| Candidate {
+        book: BookId(id),
+        isbn: isbn.map(str::to_owned),
+        ..edition_b_in_the_library()
+    };
+    let without_data = Candidate {
+        local: BookState::default(),
+        ..book(3, None)
+    };
+    let on_the_service = Candidate {
+        remote_id: Some("100".to_owned()),
+        ..book(4, None)
+    };
+    let candidates = vec![
+        book(1, Some("9780000000222")),
+        book(2, None),
+        without_data,
+        on_the_service,
+    ];
+    let with_data = books_with_reading_data(&candidates);
+    let fake = FakeService::new(None, &[]);
+    let mut left_out = Vec::new();
+    let planned = plan_books(
+        &fake,
+        &credentials(),
+        candidates,
+        &[],
+        &HashMap::new(),
+        &mut left_out,
+    );
+    let found = preview(&planned, left_out, with_data);
+    assert_eq!(found.changes.len(), 1);
+    assert!(found.left_out.is_empty(), "{:?}", found.left_out);
+    assert_eq!(found.unmatched, 2);
 }

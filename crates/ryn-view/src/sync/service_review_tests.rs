@@ -34,6 +34,7 @@ fn to_service(
         links: Vec::new(),
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     }
 }
 
@@ -51,6 +52,7 @@ fn from_service(book: u64, before: ServiceBookState, after: ServiceBookState) ->
         links: Vec::new(),
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     }
 }
 
@@ -71,6 +73,7 @@ fn preview(changes: Vec<ServiceChange>) -> ServiceSyncPreview {
         changes,
         left_out: Vec::new(),
         progress: Vec::new(),
+        unmatched: 0,
     }
 }
 
@@ -336,6 +339,35 @@ fn a_review_with_only_changes_from_the_service_opens_on_their_tab() {
         review.tab_title(ServiceTab::FromService),
         "Goodreads → Readwyn"
     );
+}
+
+#[test]
+fn a_changed_review_that_cuts_the_long_review_of_goodreads_has_a_warning() {
+    let with_review = |review: &str| ServiceBookState {
+        review: Some(review.to_owned()),
+        ..state(Some(ReadingStatus::Read), None)
+    };
+    let mut change = to_service(1, Some(with_review("The start")), with_review("A start"));
+    change.to_service.as_mut().unwrap().after.rating = Some(16);
+    let warnings = |change: &ServiceChange, tab, note| {
+        let review = ServiceReview::new(library(), "goodreads".into(), "Goodreads".into(), 1);
+        let rows = review.change_rows(change, tab, note);
+        rows.into_iter()
+            .filter_map(|r| Some((r.key, r.warning?)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(warnings(&change, ServiceTab::ToService, true), []);
+    change.cuts_review = true;
+    let warning = "Goodreads has more of this review than Readwyn. If you send this change, the \
+                   rest of the review on Goodreads will be lost. “Import from Goodreads” brings \
+                   the full text.";
+    assert_eq!(
+        warnings(&change, ServiceTab::ToService, true),
+        [(ServiceField::Review, warning.to_owned())]
+    );
+    assert_eq!(warnings(&change, ServiceTab::ToService, false), []);
+    change.from_service = change.to_service.clone();
+    assert_eq!(warnings(&change, ServiceTab::FromService, true), []);
 }
 
 #[test]
@@ -679,6 +711,7 @@ fn the_note_of_nothing_to_sync_speaks_only_of_the_other_books_when_a_book_is_lef
                 changes: Vec::new(),
                 left_out: vec![left_out.clone()],
                 progress: Vec::new(),
+                unmatched: 0,
             },
             Vec::new(),
         )),
@@ -693,6 +726,36 @@ fn the_note_of_nothing_to_sync_speaks_only_of_the_other_books_when_a_book_is_lef
             service = "Goodreads"
         )
     );
+}
+
+#[test]
+fn nothing_to_sync_counts_the_books_without_a_match_and_claims_only_the_other_books() {
+    let review_of = |changes: Vec<ServiceChange>, unmatched: u32| {
+        let mut review = ServiceReview::new(library(), "goodreads".into(), "Goodreads".into(), 1);
+        let preview = ServiceSyncPreview {
+            unmatched,
+            ..preview(changes)
+        };
+        review.show(preview, Vec::new());
+        review
+    };
+    let same = "Your shelves, ratings, reviews and dates read are the same in Readwyn and on \
+                Goodreads.";
+    let others = "The other books are the same in Readwyn and on Goodreads.";
+    let one = "1 book could not be matched on Goodreads.";
+    let twelve = "12 books could not be matched on Goodreads.";
+    for (unmatched, line, note) in [
+        (0, None, same.to_owned()),
+        (1, Some(one.to_owned()), format!("{one} {others}")),
+        (12, Some(twelve.to_owned()), format!("{twelve} {others}")),
+    ] {
+        let review = review_of(Vec::new(), unmatched);
+        assert_eq!(review.nothing_note(), note);
+        assert_eq!(review.unmatched_line(), line);
+    }
+    let change = to_service(1, None, state(None, Some(8)));
+    let review = review_of(vec![change], 12);
+    assert_eq!(review.unmatched_line().as_deref(), Some(twelve));
 }
 
 fn reviewed_parts() -> ViewState {
@@ -846,6 +909,7 @@ fn the_progress_group_names_each_book_with_its_last_progress_sent() {
                         last_sent: None,
                     },
                 ],
+                unmatched: 0,
             },
             Vec::new(),
         )),

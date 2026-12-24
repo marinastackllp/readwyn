@@ -23,6 +23,7 @@ pub struct BackupsState {
 struct RestoreAsk {
     backup: DeviceBackup,
     target: RestoreTarget,
+    maker: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,7 +128,7 @@ impl BackupsState {
             group.rows.push(BackupRow {
                 name: backup.name.clone(),
                 time: time_of(backup, now, offset_at, false),
-                what: what_of(backup),
+                what: what_of(backup, owner.maker),
                 spoken: ryn_text::text!(
                     "settings-ereaders-restore-spoken",
                     time = time_of(backup, now, offset_at, true),
@@ -181,6 +182,7 @@ impl BackupsState {
         self.asked = Some(RestoreAsk {
             backup: backup.clone(),
             target,
+            maker: owner.maker,
         });
         true
     }
@@ -191,7 +193,11 @@ impl BackupsState {
         now: Timestamp,
         offset_at: fn(i64) -> i64,
     ) -> Option<RestoreAlert> {
-        let RestoreAsk { backup, target } = self.asked.as_ref()?;
+        let RestoreAsk {
+            backup,
+            target,
+            maker,
+        } = self.asked.as_ref()?;
         let device = target.name.as_str();
         let title = ryn_text::text!(
             "settings-ereaders-restore-title",
@@ -199,14 +205,16 @@ impl BackupsState {
             device = device
         );
         let mut text = match backup.kind {
-            DeviceKind::Kobo => {
-                ryn_text::text!("settings-ereaders-restore-kobo-text", device = device)
-            }
-            kind => ryn_text::text!(
+            DeviceKind::Kobo => ryn_text::text!(
+                "settings-ereaders-restore-kobo-text",
+                device = device,
+                maker = *maker
+            ),
+            _ => ryn_text::text!(
                 "settings-ereaders-restore-files-text",
                 device = device,
                 files = file_names(backup).as_str(),
-                maker = kind.maker()
+                maker = *maker
             ),
         };
         let sync_first = library.is_some();
@@ -230,7 +238,7 @@ impl BackupsState {
         now: Timestamp,
         offset_at: fn(i64) -> i64,
     ) -> Option<RestoreRequest> {
-        let RestoreAsk { backup, target } = self.asked.take()?;
+        let RestoreAsk { backup, target, .. } = self.asked.take()?;
         self.running = Some(backup.name.clone());
         Some(RestoreRequest {
             time: time_of(&backup, now, offset_at, true),
@@ -294,6 +302,7 @@ impl BackupsState {
 struct Owner {
     key: String,
     name: String,
+    maker: &'static str,
     known: bool,
     connected: bool,
 }
@@ -316,6 +325,9 @@ fn owner(backup: &DeviceBackup, ereaders: &[KnownDevice], connected: &[DeviceInf
         .iter()
         .find(|k| named(DeviceKind::of_key(&k.key), id_of_key(&k.key)));
     let device = connected.iter().find(|d| named(d.kind, d.id.as_deref()));
+    let model = device
+        .and_then(|d| d.model.as_deref())
+        .or_else(|| known.and_then(|k| k.model.as_deref()));
     match (known, device, &backup.device) {
         (Some(_), _, Some(short)) | (_, Some(_), Some(short)) => Owner {
             key: format!("{}.{short}", backup.kind.maker()),
@@ -323,6 +335,7 @@ fn owner(backup: &DeviceBackup, ereaders: &[KnownDevice], connected: &[DeviceInf
                 .map(|k| k.name.clone())
                 .or_else(|| device.map(|d| d.shown_name(None, None)))
                 .unwrap_or_default(),
+            maker: backup.kind.maker_of(model),
             known: known.is_some(),
             connected: device.is_some(),
         },
@@ -332,6 +345,7 @@ fn owner(backup: &DeviceBackup, ereaders: &[KnownDevice], connected: &[DeviceInf
                 "settings-ereaders-backups-other",
                 maker = backup.kind.maker()
             ),
+            maker: backup.kind.maker(),
             known: false,
             connected: false,
         },
@@ -404,9 +418,11 @@ fn time_of(
     }
 }
 
-fn what_of(backup: &DeviceBackup) -> String {
+fn what_of(backup: &DeviceBackup, maker: &str) -> String {
     match backup.kind {
-        DeviceKind::Kobo => ryn_text::text!("settings-ereaders-backup-kobo-database").to_owned(),
+        DeviceKind::Kobo => {
+            ryn_text::text!("settings-ereaders-backup-kobo-database", maker = maker)
+        }
         _ => ryn_text::text!(
             "settings-ereaders-backup-files",
             count = backup.files.len(),

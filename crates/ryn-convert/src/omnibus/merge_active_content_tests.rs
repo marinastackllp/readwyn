@@ -90,7 +90,7 @@ fn a_merged_book_holds_no_script_and_no_remote_resource() {
         .expect("the cover page of the first book")
         .1;
     assert!(
-        cover.contains("xml:lang=\"en&quot; onload=&quot;alert(1)\""),
+        cover.contains("xml:lang=\"en\"") && !cover.contains("onload"),
         "{cover}"
     );
 }

@@ -319,6 +319,14 @@ fn has_reading_data(state: &BookState) -> bool {
         || state.review.is_some()
 }
 
+pub(crate) fn books_with_reading_data(candidates: &[Candidate]) -> HashSet<BookId> {
+    candidates
+        .iter()
+        .filter(|c| has_reading_data(&c.local))
+        .map(|c| c.book)
+        .collect()
+}
+
 pub(crate) struct Planned<'a> {
     pub candidate: Candidate,
     pub remote_id: String,
@@ -326,6 +334,7 @@ pub(crate) struct Planned<'a> {
     pub remote_book: Option<&'a RemoteBook>,
     pub plan: SyncPlan,
     pub change: Option<ServiceChange>,
+    pub to_send: BookState,
 }
 
 struct ShelfWorks<'a> {
@@ -541,19 +550,28 @@ pub(crate) fn plan_books<'a>(
                 .map_or(candidate.last_synced.is_some(), |b| {
                     b.state != ServiceBookState::default()
                 });
+        let to_send = state_to_send(&candidate, remote_book);
         let mut plan = ryn_sync::plan(
-            &candidate.local,
+            &to_send,
             candidate.changed_at,
             remote_book,
             candidate.last_synced,
             candidate.base.as_ref().map(|b| &b.state),
         );
-        if candidate.status_stays {
+        if candidate.status_stays && to_send.status == candidate.local.status {
             plan.to_service.retain(|f| *f != ServiceField::Status);
         }
         let review_cut = remote_book
             .is_some_and(|r| r.review_cut && !has_whole_review(&candidate, &r.state.shown()));
-        let change = change_of(&candidate, &id, remote_book, &plan, removed, review_cut);
+        let change = change_of(
+            &candidate,
+            &to_send,
+            &id,
+            remote_book,
+            &plan,
+            removed,
+            review_cut,
+        );
         planned.push(Planned {
             candidate,
             remote_id: id,
@@ -561,9 +579,23 @@ pub(crate) fn plan_books<'a>(
             remote_book,
             plan,
             change,
+            to_send,
         });
     }
     planned
+}
+
+/// The service puts a book with a new rating or review on "read": the change shows that status.
+fn state_to_send(candidate: &Candidate, remote_book: Option<&RemoteBook>) -> BookState {
+    let mut state = candidate.local.clone();
+    if remote_book.is_none()
+        && (state.status.is_none() || candidate.status_stays)
+        && has_reading_data(&state)
+    {
+        let sent = ServiceBookState::default().fields_that_differ(&state.shown());
+        state.status = ryn_sync::status_of_new_book(&sent).or(state.status);
+    }
+    state
 }
 
 /// A review of the library that begins with the start that the last sync kept is no whole one: the
@@ -593,6 +625,7 @@ fn pushed_state(
 
 fn change_of(
     candidate: &Candidate,
+    to_send: &BookState,
     remote_id: &str,
     remote_book: Option<&RemoteBook>,
     plan: &SyncPlan,
@@ -610,13 +643,14 @@ fn change_of(
             moved.push(field.clone());
         }
     }
-    let status_goes = shown.status.is_some() && !candidate.status_stays;
+    let status_goes =
+        to_send.status.is_some() && !(candidate.status_stays && to_send.status == local.status);
     let to: Vec<ServiceField> = moved
         .iter()
         .filter(|f| **f != ServiceField::Status || status_goes)
         .filter(|f| {
             **f != ServiceField::DateRead
-                || ryn_sync::date_read_goes(&shown, shown.status, ServiceDirection::ToService)
+                || ryn_sync::date_read_goes(&shown, to_send.status, ServiceDirection::ToService)
         })
         .cloned()
         .collect();
@@ -647,13 +681,19 @@ fn change_of(
             }
             from
         }
-        None if removed => moved.clone(),
+        None if removed => moved
+            .iter()
+            .filter(|f| {
+                **f != ServiceField::Status || (shown.status.is_some() && !candidate.status_stays)
+            })
+            .cloned()
+            .collect(),
         None => Vec::new(),
     };
     let remote_state = remote_book.map(|r| r.state.clone()).unwrap_or_default();
     let to_service = (!to.is_empty()).then(|| ServiceStateChange {
         before: remote_book.map(|r| r.state.shown()),
-        after: pushed_state(remote_book, local, &to).shown(),
+        after: pushed_state(remote_book, to_send, &to).shown(),
     });
     let from_service = (!from.is_empty()).then(|| ServiceStateChange {
         before: Some(local.shown()),
@@ -699,6 +739,7 @@ fn change_of(
         links,
         unpicked,
         removed,
+        cuts_review: review_cut && to.contains(&ServiceField::Review),
     })
 }
 
@@ -717,8 +758,19 @@ fn progress_note(p: &Planned) -> Option<ServiceProgressNote> {
     })
 }
 
-pub(crate) fn preview(planned: &[Planned], left_out: Vec<ServiceLeftOut>) -> ServiceSyncPreview {
+pub(crate) fn preview(
+    planned: &[Planned],
+    left_out: Vec<ServiceLeftOut>,
+    mut with_data: HashSet<BookId>,
+) -> ServiceSyncPreview {
+    for book in planned.iter().map(|p| p.candidate.book) {
+        with_data.remove(&book);
+    }
+    for left in &left_out {
+        with_data.remove(&left.book);
+    }
     ServiceSyncPreview {
+        unmatched: with_data.len() as u32,
         changes: planned.iter().filter_map(|p| p.change.clone()).collect(),
         left_out,
         progress: planned.iter().filter_map(progress_note).collect(),
@@ -851,7 +903,7 @@ pub(crate) fn exchange(
             None => ReviewOnService::None,
         };
         if !to.is_empty() {
-            let to_send = pushed_state(remote_book, local, &to);
+            let to_send = pushed_state(remote_book, &p.to_send, &to);
             match service.push(credentials, &p.remote_id, remote_book, &to_send) {
                 Ok(()) => {
                     pushed = true;
@@ -900,13 +952,9 @@ pub(crate) fn exchange(
         let done = change.and_then(|c| c.only(sent, &from));
         let shown = local.shown();
         let mut on_service = remote_book.map(|r| r.state.shown()).unwrap_or_default();
+        let sent_state = p.to_send.shown();
         for field in sent {
-            on_service.take(field, &shown);
-        }
-        // The service gives this status to a new book. With it in the base, the next sync does not
-        // take it as a change there.
-        if remote_book.is_none() && on_service.status.is_none() {
-            on_service.status = ryn_sync::status_of_new_book(sent);
+            on_service.take(field, &sent_state);
         }
         // The service gives only the start of a long review. With the start in the base, the next
         // sync would send an unchanged review again.
@@ -1250,3 +1298,7 @@ mod sync_left_out_fault_tests;
 #[cfg(test)]
 #[path = "sync_same_work_tests.rs"]
 mod sync_same_work_tests;
+
+#[cfg(test)]
+#[path = "sync_rating_without_a_status_tests.rs"]
+mod sync_rating_without_a_status_tests;

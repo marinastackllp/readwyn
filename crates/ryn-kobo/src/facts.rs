@@ -87,7 +87,7 @@ impl KoboDevice {
         if in_database {
             let adding = self.books_being_added()?;
             if !adding.is_empty() {
-                return Err(crate::write::still_adding(&adding, false));
+                return Err(crate::write::still_adding(self.maker(), &adding, false));
             }
         }
         let _write = begin_write(&self.mount);

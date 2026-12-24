@@ -8,6 +8,7 @@ fn line(top: f32, height: f32) -> Line {
         fragments: Vec::new(),
         marker: None,
         hyphen: None,
+        goes_on: false,
         generated: Vec::new(),
     }
 }

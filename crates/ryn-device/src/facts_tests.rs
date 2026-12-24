@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 #[test]
 fn a_write_marks_the_device_until_it_ends() {
@@ -9,15 +10,10 @@ fn a_write_marks_the_device_until_it_ends() {
     assert!(is_writing(mount));
     drop(first);
     assert!(is_writing(mount));
-    assert!(!wait_until_idle(mount, Duration::from_millis(20)));
-    let waiter = std::thread::spawn(|| {
-        wait_until_idle(
-            Path::new("/Volumes/test-writing-mark"),
-            Duration::from_secs(5),
-        )
-    });
+    let waiter = std::thread::spawn(|| wait_until_idle(Path::new("/Volumes/test-writing-mark")));
     std::thread::sleep(Duration::from_millis(20));
+    assert!(!waiter.is_finished());
     drop(second);
-    assert!(waiter.join().unwrap());
+    waiter.join().unwrap();
     assert!(!is_writing(mount));
 }

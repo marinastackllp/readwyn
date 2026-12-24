@@ -67,6 +67,15 @@ fn an_android_tolino_has_its_own_key_and_name() {
 }
 
 #[test]
+fn a_tolino_that_kobo_made_is_called_a_tolino() {
+    let kobo = DeviceKind::Kobo;
+    assert_eq!(kobo.maker_of(Some("Tolino Shine 5")), "Tolino");
+    assert_eq!(kobo.maker_of(Some("Kobo Clara BW")), "Kobo");
+    assert_eq!(kobo.maker_of(None), "Kobo");
+    assert_eq!(DeviceKind::Kindle.maker_of(None), "Kindle");
+}
+
+#[test]
 fn a_direction_carries_only_what_the_device_has() {
     use DeviceFeature as F;
     let lacks = [

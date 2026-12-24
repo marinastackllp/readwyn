@@ -197,12 +197,16 @@ fn check_length(file: &Path, length: u64) -> ApiResult<()> {
     if length <= MAX_BODY {
         return Ok(());
     }
-    let name = file.file_name().unwrap_or(file.as_os_str());
     Err(ApiError::invalid(text!(
         "client-file-too-large",
-        name = name.to_string_lossy().into_owned(),
+        name = shown_name(file),
         size = MAX_BODY >> 30
     )))
+}
+
+fn shown_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
 }
 
 pub fn upload(pool: &Pool, path: &Path, dir: Option<&str>) -> ApiResult<PathBuf> {
@@ -388,10 +392,7 @@ fn send_folder(pool: &Pool, root: &Path, files: Vec<Upload>) -> ApiResult<PathBu
         first.get_or_insert(stored);
     }
     let first = first.ok_or_else(|| {
-        ApiError::invalid(text!(
-            "client-folder-empty",
-            folder = root.display().to_string()
-        ))
+        ApiError::invalid(text!("client-folder-empty", folder = shown_name(root)))
     })?;
     let mut folder = first;
     while folder
@@ -489,3 +490,7 @@ mod files_cache_makes_no_folder_above_its_root_tests;
 #[cfg(test)]
 #[path = "files_upload_folder_in_parallel_tests.rs"]
 mod files_upload_folder_in_parallel_tests;
+
+#[cfg(test)]
+#[path = "files_empty_folder_by_name_tests.rs"]
+mod files_empty_folder_by_name_tests;

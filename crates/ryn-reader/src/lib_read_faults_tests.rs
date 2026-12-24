@@ -10,7 +10,7 @@ const ENTRIES: [(&str, &[u8]); 7] = [
         b"<container><rootfiles><rootfile full-path=\"c.opf\" \
           media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
     ),
-    ("pic.png", b"\x89PNG\r\n\x1a\npicture"),
+    ("pic.png", b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01"),
     ("s.css", b"p { text-align: center }"),
     (
         "nav.xhtml",

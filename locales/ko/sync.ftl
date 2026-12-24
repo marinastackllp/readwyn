@@ -25,7 +25,7 @@ sync-feature-status = 독서 상태
 sync-feature-rating = 평점
 sync-feature-time-read = 읽은 시간
 sync-feature-progress-to-device = 기기로 진행률 보내기
-sync-feature-reading-to-device = 기기로 독서 상태, 평점 및 읽은 시간 보내기
+sync-feature-reading-to-device = 기기로 독서 상태 및 평점 보내기
 sync-feature-highlight-colours = 하이라이트 색상
 sync-feature-highlight-deletions = 하이라이트 삭제
 sync-feature-highlights-to-device = 기기로 하이라이트 및 메모 보내기
@@ -124,6 +124,7 @@ sync-screen-wait = 기다리기
 sync-screen-stop-and-eject = 중단 후 추출
 sync-screen-wait-sync-finish-before-you = 기기를 분리하기 전에 동기화가 끝날 때까지 기다리십시오. 그렇지 않으면 기기의 하이라이트가 손실될 수 있습니다.
 sync-screen-ejecting-the-device = 기기 추출 중
+sync-screen-ejecting-after-the-write = { -brand-name }의 기록이 끝나기를 기다린 후 기기를 추출합니다
 sync-screen-allow = 허용
 sync-screen-rename = 이름 변경…
 sync-screen-rename-spoken = { $device } 이름 변경…
@@ -134,6 +135,9 @@ sync-review-merge-highlights-notes-words-instead = 하이라이트, 메모 및 �
 sync-review-keep-finished-books = 다 읽은 상태 유지
 sync-review-review-the-sync = 동기화 검토
 sync-review-nothing-change-device-app-agree = 변경 사항 없음: 기기와 { -brand-name }이 일치합니다.
+sync-review-places = { $count ->
+   *[other] 책에서 하이라이트 { $count }개의 위치를 찾습니다
+}
 sync-review-left-out = 제외됨
 
 sync-notice-experimental = 실험적 기능
@@ -168,6 +172,9 @@ sync-send = { $library }의 { $list }을(를) { $maker }에 보냅니다.
 sync-device-adding = 보낸 책은 { $maker }을(를) 추출할 때 추가됩니다. 이 변경 사항을 보내려면 기기를 추출하고 추가가 끝날 때까지 기다린 다음 다시 연결하십시오.
 sync-applied-ago = { $when } { $changes }를 적용했습니다.
 sync-applied-unticked = { $applied } { $count }개는 체크하지 않았습니다.
+sync-places-found = { $count ->
+   *[other] 책에서 하이라이트 { $count }개의 위치를 찾았습니다.
+}
 sync-books-on-device = { $count ->
    *[other] 기기에 있는 책 { $count }권
 }
@@ -275,6 +282,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = 최신 상태. { $text }
 sync-direction-spoken-none-shared = 아직 양쪽에 모두 있는 책이 없습니다. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = 변경 사항 계산 중. { $text }
 sync-direction-spoken-nothing = 변경 사항 없음. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }
@@ -360,11 +368,15 @@ sync-service-review-progress-note = 동기화는 진행률을 보내지 않습�
 sync-service-review-progress-line = { $percent }% · 마지막 전송 { $last }%({ $date })
 sync-service-review-progress-never = { $percent }% · 보낸 적 없음
 sync-service-review-review-date = { $service }은(는) 새 리뷰 또는 변경된 리뷰에 리뷰를 받은 날의 날짜를 붙입니다.
+sync-service-review-long-review = 이 리뷰는 { -brand-name }보다 { $service }에 더 많은 내용이 있습니다. 이 변경 사항을 보내면 { $service }에 있는 리뷰의 나머지 내용이 사라집니다. “Goodreads에서 가져오기”를 사용하면 전체 내용을 가져올 수 있습니다.
 sync-service-review-fetching = { $service } 책장을 읽는 중…
 sync-service-review-fetching-note = { $service }은(는) 1초에 요청을 1개만 허용하므로, 서재가 크면 시간이 걸립니다.
 sync-service-review-nothing = 동기화할 항목 없음
 sync-service-review-nothing-note = 책장, 평점, 리뷰 및 읽은 날짜가 { -brand-name }과 { $service }에서 동일합니다.
 sync-service-review-nothing-left-out-note = 다른 책은 { -brand-name }과 { $service }에서 동일합니다.
+sync-service-review-no-match = { $count ->
+   *[other] 책 { $count }권
+}은 { $service }에서 일치하는 책을 찾지 못했습니다.
 sync-service-review-done = 완료
 sync-service-field-status = 상태
 sync-service-field-shelf = 책장

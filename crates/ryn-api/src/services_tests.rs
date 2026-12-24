@@ -119,6 +119,7 @@ fn linked_gives_the_fields_of_the_link_or_the_field_alone() {
         }],
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     };
     assert_eq!(
         change.linked(ServiceDirection::ToService, &ServiceField::DateRead),

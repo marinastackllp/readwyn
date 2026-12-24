@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = 하이라이트는 Kindle로 보내지 않습�
 core-sync-out-of-date = 이 미리 보기는 최신 상태가 아닙니다. 동기화를 다시 여십시오.
 core-sync-other-device = 지금 다른 기기가 연결되어 있습니다. 동기화를 다시 여십시오.
 core-sync-kobo-adding-files = { $count ->
-   *[other] Kobo가 아직 책 { $count }권({ $files })을 추가하는 중입니다. Kobo를 추출하고 추가가 끝날 때까지 기다린 다음 다시 연결하십시오.
+   *[other] { $maker }가 아직 책 { $count }권({ $files })을 추가하는 중입니다. { $maker }를 추출하고 추가가 끝날 때까지 기다린 다음 다시 연결하십시오.
 }
 core-sync-send-first = 기기에 없습니다. 먼저 책 페이지에서 기기로 보내십시오.
 core-sync-not-in-library = 이 서재에 없습니다.
@@ -117,10 +117,11 @@ core-device-not-ejected = 기기를 추출하지 못했습니다. 잠시 기다�
 core-device-in-use = 기기를 추출할 수 없습니다: 다른 프로그램이 기기를 사용하고 있습니다. 해당 프로그램을 닫은 다음 다시 시도하십시오.
 core-device-eject-timed-out = 제한 시간 안에 기기를 추출하지 못했습니다. 다시 시도하십시오.
 core-device-unknown = 이 기기를 아는 서재가 없습니다.
+core-device-not-renamed = 서재 “{ $library }”에 변경 사항을 저장할 수 없어 전자책 리더기의 이름을 변경하지 않았습니다. { $reason }
+core-device-not-forgotten = 서재 “{ $library }”에 변경 사항을 저장할 수 없어 전자책 리더기를 지우지 않았습니다. { $reason }
 core-device-name = 기기
 core-device-book-not-there = 이 책은 기기에 없습니다. 기기의 책을 보려면 다시 동기화하십시오.
 core-device-not-connected = 기기가 연결되어 있지 않습니다. 기기를 연결한 다음 다시 시도하십시오.
-core-device-still-writing = { -brand-name }이 아직 기기에 기록하는 중입니다. 동기화가 끝나면 다시 시도하십시오.
 core-backup-not-found = 이 이름의 백업이 없습니다. 다른 백업을 선택하십시오.
 core-backup-other-kind = 이 백업은 다른 종류의 전자책 리더기의 백업입니다. 이 전자책 리더기의 백업을 선택하십시오.
 core-backup-other-device = 이 백업은 다른 전자책 리더기의 백업입니다. 이 전자책 리더기의 백업을 선택하십시오.

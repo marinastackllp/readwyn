@@ -10,7 +10,7 @@ use ryn_api::{
     ReadingStatus, Timestamp,
 };
 use ryn_formats::{BookText, FormatError};
-use ryn_store::{Event, ReadingState, StatsSession, Store, StoredFormat};
+use ryn_store::{DeviceTime, Event, ReadingState, StatsSession, Store, StoredFormat};
 
 use ryn_host::Host;
 use ryn_host::store::reading_state;
@@ -369,36 +369,35 @@ fn first_with<'a>(
     others.iter().find(|p| has(&p.state))
 }
 
-type NewTime = (Option<(u64, Option<Timestamp>)>, Vec<StatsSession>);
+/// A merge never lowers the time read of the kept book. Without this rule, a short time of an
+/// e-reader would replace a longer time that calibre kept.
+fn new_device_times(kept: &Part, others: &[Part]) -> Vec<DeviceTime> {
+    let own = &kept.state.device_time;
+    let mut times = own.clone();
+    for time in others.iter().flat_map(|p| &p.state.device_time) {
+        let same = times.iter().find(|t| t.device == time.device);
+        if same.is_none_or(|t| t.seconds < time.seconds) {
+            DeviceTime::put(&mut times, time.clone());
+        }
+    }
+    if DeviceTime::total(&times) <= DeviceTime::total(own) {
+        return Vec::new();
+    }
+    times.retain(|t| !own.contains(t));
+    times
+}
 
-fn new_time(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<NewTime> {
-    let sessions_of = |p: &Part| {
-        let sessions = store.cache().reading_time_of(p.detail.row.id);
-        sessions.map_err(store_error)
-    };
-    let device_time = |p: &Part, sessions: &[StatsSession]| {
-        let reader = sessions
-            .iter()
-            .fold(0u64, |sum, s| sum.saturating_add(s.seconds));
-        p.state.time_spent.unwrap_or(0).saturating_sub(reader)
-    };
-    let wants_device = device_time(kept, &sessions_of(kept)?) == 0;
-    let mut device = None;
+fn new_sessions(store: &Store, others: &[Part]) -> ApiResult<Vec<StatsSession>> {
     let mut new = Vec::new();
     for p in others {
-        let sessions = sessions_of(p)?;
-        let seconds = device_time(p, &sessions);
-        if wants_device && device.is_none() && seconds > 0 {
-            device = Some((seconds, p.state.time_spent_at));
-        }
-        new.extend(sessions);
+        let sessions = store.cache().reading_time_of(p.detail.row.id);
+        new.extend(sessions.map_err(store_error)?);
     }
-    Ok((device, new))
+    Ok(new)
 }
 
 fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<ReadingData>> {
     let gets = |has: fn(&ReadingState) -> bool| first_with(kept, others, has).is_some();
-    let (device, sessions) = new_time(store, kept, others)?;
     let kinds = [
         (ReadingData::Status, gets(|s| s.status.is_some())),
         (ReadingData::Progress, gets(|s| s.percent_read.is_some())),
@@ -410,7 +409,7 @@ fn new_reading(store: &Store, kept: &Part, others: &[Part]) -> ApiResult<Vec<Rea
         ),
         (
             ReadingData::TimeRead,
-            device.is_some() || !sessions.is_empty(),
+            !new_device_times(kept, others).is_empty() || !new_sessions(store, others)?.is_empty(),
         ),
     ];
     let new = kinds.into_iter().filter(|(_, new)| *new);
@@ -750,6 +749,7 @@ pub(crate) fn events(
                 .filter(|_| taken.is_none())
                 .map_or(at, |place| at.max(just_after(place))),
             source: p.state.progress_source.clone(),
+            undated: p.state.last_read.is_none(),
         });
     }
     if let Some(percent) = replaced
@@ -761,6 +761,7 @@ pub(crate) fn events(
             percent,
             at: just_after(place),
             source: kept.state.progress_source.clone(),
+            undated: kept.state.last_read.is_none(),
         });
     }
     if let Some(p) = first_with(&kept, &others, |s| s.rating.is_some()) {
@@ -816,17 +817,15 @@ pub(crate) fn events(
             rating: read.rating,
         });
     }
-    // This record replaces the time read of the kept book, so it holds the time in the reader of
-    // the kept book too.
-    let (device, sessions) = new_time(store, &kept, &others)?;
-    if let Some((seconds, at)) = device {
+    for time in new_device_times(&kept, &others) {
         events.push(Event::TimeSpentRecorded {
             book: keep,
-            seconds: kept.state.time_spent.unwrap_or(0).saturating_add(seconds),
-            at: at.unwrap_or(now),
+            seconds: time.seconds,
+            at: time.at,
+            device: time.device,
         });
     }
-    for session in sessions {
+    for session in new_sessions(store, &others)? {
         events.push(Event::ReadingTimeRecorded {
             book: keep,
             started: session.started,

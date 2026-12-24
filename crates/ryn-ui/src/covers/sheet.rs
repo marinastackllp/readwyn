@@ -203,7 +203,7 @@ impl LibraryWindow {
                 apply: "covers-apply",
                 summary: view::ticked_summary(ticked, found.changes.len()),
                 apply_label: view::apply_label(ticked),
-                ticked,
+                enabled: ticked > 0,
             },
             cx.listener(|this, _: &ClickEvent, window, cx| this.close_covers_review(window, cx)),
             cx.listener(|this, _: &ClickEvent, window, cx| this.apply_covers(window, cx)),

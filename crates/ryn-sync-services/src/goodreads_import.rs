@@ -316,11 +316,17 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
     if export.review_spoilers && !before.review_spoilers {
         after.review_spoilers = true;
     }
+    // The date goes with the status. Another date starts without a tick, and it would take the tick
+    // from the status that a book without a status gets.
     if let Some(read_at) = export.read_at
-        && before.read_at.is_none()
+        && before.read_at != Some(read_at)
         && after.status == Some(ReadingStatus::Read)
+        && (before.read_at.is_none() || before.status.is_some())
     {
         after.read_at = Some(read_at);
+        if before.read_at.is_some() {
+            unticked.push(ServiceField::DateRead);
+        }
     }
     let fields = before.fields_that_differ(&after);
     if fields.is_empty() {
@@ -352,6 +358,7 @@ pub(crate) fn change_of(candidate: &Candidate, row: &ExportBook) -> Option<Servi
             .map(|f| (ServiceDirection::FromService, f))
             .collect(),
         removed: false,
+        cuts_review: false,
     })
 }
 

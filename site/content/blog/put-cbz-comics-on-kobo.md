@@ -3,6 +3,7 @@ title = "How to put CBZ comics on a Kobo from a Mac"
 description = "Plug the Kobo in, open the comic in Readwyn, and pick “Send to device” from the “…” menu. It lands in the Books folder as a CBZ, never converted."
 date = 2026-11-13
 authors = ["Siddharth Venu"]
+updated = 2026-12-24
 draft = false
 
 [extra]
@@ -38,7 +39,7 @@ While the Kobo is connected and has the file, the item in the “…” menu rea
 
 A send copies the file and nothing more. Readwyn writes no row for the comic to the Kobo's database, `KoboReader.sqlite`; the Kobo adds that row itself when it leaves USB mode. Until then the file sits on the Kobo's storage, and Readwyn already counts it as on the device.
 
-So eject before you unplug. “Eject device” on the Sync screen does it for you. If Readwyn is still writing, it says so first (“Readwyn is still writing to the Kobo”), and “Stop and eject” waits up to 30 seconds for the write to end. If the write is still going after that, the Kobo stays connected and Readwyn asks you to try again. Kobo's own guide to [copying files from a computer](https://help.kobo.com/hc/en-us/articles/360024775093-Add-non-protected-PDF-and-ePub-files-to-your-Kobo-eReader-using-your-computer) says what happens next on the device: an “Importing content” message, and then the book is under My Books on the Home screen. If the comic still doesn't show up, the causes are much the same as for an [EPUB that doesn't show on a Kobo](/blog/epub-not-showing-on-kobo/), and [ejecting a Kobo from a Mac](/blog/eject-kindle-or-kobo-from-mac/) covers the eject itself.
+So eject before you unplug. “Eject device” on the Sync screen does it for you. If Readwyn is still writing, it says so first (“Readwyn is still writing to the Kobo”), and “Stop and eject” waits for the write to end, however long that takes, and then ejects. Kobo's own guide to [copying files from a computer](https://help.kobo.com/hc/en-us/articles/360024775093-Add-non-protected-PDF-and-ePub-files-to-your-Kobo-eReader-using-your-computer) says what happens next on the device: an “Importing content” message, and then the book is under My Books on the Home screen. If the comic still doesn't show up, the causes are much the same as for an [EPUB that doesn't show on a Kobo](/blog/epub-not-showing-on-kobo/), and [ejecting a Kobo from a Mac](/blog/eject-kindle-or-kobo-from-mac/) covers the eject itself.
 
 ## WebP pages
 

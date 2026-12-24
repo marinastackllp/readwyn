@@ -25,7 +25,7 @@ sync-feature-status = Leesstatus
 sync-feature-rating = Beoordeling
 sync-feature-time-read = Leestijd
 sync-feature-progress-to-device = Voortgang naar het apparaat
-sync-feature-reading-to-device = Leesstatus, beoordeling en leestijd naar het apparaat
+sync-feature-reading-to-device = Leesstatus en beoordeling naar het apparaat
 sync-feature-highlight-colours = Markeringskleuren
 sync-feature-highlight-deletions = Verwijderde markeringen
 sync-feature-highlights-to-device = Markeringen en notities naar het apparaat
@@ -125,6 +125,7 @@ sync-screen-wait = Wacht
 sync-screen-stop-and-eject = Stop en werp uit
 sync-screen-wait-sync-finish-before-you = Wacht tot de synchronisatie klaar is voordat je het apparaat loskoppelt, anders kan het apparaat zijn markeringen kwijtraken.
 sync-screen-ejecting-the-device = Het apparaat wordt uitgeworpen
+sync-screen-ejecting-after-the-write = Wachten tot { -brand-name } klaar is met schrijven, daarna wordt het apparaat uitgeworpen
 sync-screen-allow = Sta toe
 sync-screen-rename = Wijzig naam…
 sync-screen-rename-spoken = Wijzig naam van { $device }…
@@ -135,6 +136,10 @@ sync-review-merge-highlights-notes-words-instead = Voeg markeringen, notities en
 sync-review-keep-finished-books = Behoud uitgelezen boeken
 sync-review-review-the-sync = Controleer de synchronisatie
 sync-review-nothing-change-device-app-agree = Niets te wijzigen: het apparaat en { -brand-name } komen overeen.
+sync-review-places = { $count ->
+    [one] Vindt de plek van 1 markering in het boek
+   *[other] Vindt de plek van { $count } markeringen in het boek
+}
 sync-review-left-out = Weggelaten
 
 sync-notice-experimental = Experimenteel
@@ -171,6 +176,10 @@ sync-send = Stuur { $list } van { $library } naar je { $maker }.
 sync-device-adding = Je { $maker } voegt de boeken die je hebt gestuurd toe bij het uitwerpen. Werp het apparaat uit, wacht tot het klaar is en sluit het opnieuw aan om deze wijzigingen te sturen.
 sync-applied-ago = { $changes } { $when } toegepast.
 sync-applied-unticked = { $applied } { $count } niet aangevinkt.
+sync-places-found = { $count ->
+    [one] De plek van 1 markering in het boek is gevonden.
+   *[other] De plek van { $count } markeringen in het boek is gevonden.
+}
 sync-books-on-device = { $count ->
     [one] 1 boek op het apparaat
    *[other] { $count } boeken op het apparaat
@@ -291,6 +300,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = Bijgewerkt. { $text }
 sync-direction-spoken-none-shared = Er staat nog geen boek aan beide kanten. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Wijzigingen worden geteld. { $text }
 sync-direction-spoken-nothing = Geen wijzigingen. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }
@@ -386,11 +396,16 @@ sync-service-review-progress-note = De synchronisatie verstuurt geen voortgang. 
 sync-service-review-progress-line = { $percent }% · laatst verstuurd: { $last }% op { $date }
 sync-service-review-progress-never = { $percent }% · nooit verstuurd
 sync-service-review-review-date = { $service } geeft een nieuwe of gewijzigde recensie de datum van de dag waarop de recensie binnenkomt.
+sync-service-review-long-review = { $service } heeft meer tekst van deze recensie dan { -brand-name }. Als je deze wijziging verstuurt, gaat de rest van de recensie op { $service } verloren. ‘Importeer uit Goodreads’ haalt de volledige tekst op.
 sync-service-review-fetching = Je planken op { $service } worden gelezen…
 sync-service-review-fetching-note = { $service } verwerkt één verzoek per seconde, dus een grote bibliotheek duurt even.
 sync-service-review-nothing = Niets te synchroniseren
 sync-service-review-nothing-note = Je planken, beoordelingen, recensies en leesdatums zijn hetzelfde in { -brand-name } en op { $service }.
 sync-service-review-nothing-left-out-note = De andere boeken zijn hetzelfde in { -brand-name } en op { $service }.
+sync-service-review-no-match = { $count ->
+    [one] 1 boek kon
+   *[other] { $count } boeken konden
+} niet aan een boek op { $service } worden gekoppeld.
 sync-service-review-done = Gereed
 sync-service-field-status = Status
 sync-service-field-shelf = Plank

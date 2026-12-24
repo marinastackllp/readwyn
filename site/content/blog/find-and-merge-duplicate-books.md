@@ -60,7 +60,7 @@ After “Combine”, the kept book has:
 - **Cover:** its own. If it had none, the cover of the first other book that has one.
 - **Shelves and reads:** both sets together. A read with the same start, finish and outcome in both books counts once.
 - **Highlights, notes and bookmarks:** all of them. A highlight that can't be placed in the kept copy's text shows under “Not found in this copy” instead of being lost.
-- **Time read:** every reading session that Readwyn recorded for the other books. The time read that a Kobo reported comes across only if the kept book has none.
+- **Time read:** every reading session that Readwyn recorded for the other books. The time that each Kobo reported comes across too, and the time of the same Kobo counts once.
 - **Status, progress, rating and review:** the kept book's. A missing value is taken from the first other book that has it.
 - **Identifiers:** its own, plus any scheme it didn't have.
 

@@ -19,6 +19,7 @@ On a book at 100 %, "Reading" says "Starts a new read · progress to 0%": the pr
 ## Where the dates come from
 
 - A status that you set in Readwyn: "Reading" starts a read, and "Read" or "Did not finish" ends it. The date is the day on which you set the status.
+- A rating that you give to a book without a status: the book gets the status "Read". If it has no finished read, it gets one without a date.
 - A calibre library that you imported: a book that was read in calibre gets one read, with the date that calibre has as its end and no start date. calibre keeps only one date for a book, so earlier reads do not come.
 - A sync with a reading service or an e-reader: a book that you finished there gets a finished read, with its rating if it has one.
 

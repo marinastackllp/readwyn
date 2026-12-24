@@ -181,11 +181,19 @@ pub enum Event {
         /// other progress.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
+        /// The e-reader gave no last-read date: `at` orders the progress and is no last-read date.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        undated: bool,
     },
+    /// The whole time read on one e-reader: a later record of the same `device` replaces it.
     TimeSpentRecorded {
         book: BookId,
         seconds: u64,
         at: Timestamp,
+        /// The device key of the e-reader. `None` for a time that calibre kept
+        /// (`ryn_store::DeviceTime`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
     },
     RestEstimateRecorded {
         book: BookId,
@@ -219,7 +227,7 @@ pub enum Event {
         sources: Vec<String>,
         at: Timestamp,
     },
-    /// `seconds` adds to the time read of the book; [`Event::TimeSpentRecorded`] sets it.
+    /// `seconds` adds to the time in the reader.
     ReadingTimeRecorded {
         book: BookId,
         started: Timestamp,

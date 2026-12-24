@@ -26,7 +26,7 @@ Nothing goes to Goodreads before you click "Sync". If nothing differs, the sheet
 - Not the progress. To send the progress of one book, see [Send your reading progress to Goodreads](@/help/send-your-reading-progress-to-goodreads.md). The review lists the books with the status "Reading" whose progress differs from the last progress sent, under "Progress · not part of the sync".
 - Only an exclusive Goodreads shelf sets the status, for example "read" or "currently-reading". A normal shelf with a name like a status, for example "next-up", is left out: the sync neither sets the status from it nor brings it in as a shelf, and it stays on Goodreads.
 - A status goes to Goodreads only if your account has an exclusive shelf with its name. Goodreads always has "to-read", "currently-reading", and "read". For "Next up" and "Did not finish", make the exclusive shelves "next-up" and "did-not-finish" on goodreads.com. Without them, the book keeps its status in Readwyn and its shelf on Goodreads.
-- Goodreads gives Readwyn only the first 300 characters of a review. If Readwyn does not have the whole of a long review on Goodreads, your change of that review starts without a tick: if you send it, it replaces the whole review on Goodreads.
+- Goodreads gives Readwyn only the first 300 characters of a review. If Readwyn does not have the whole of a long review on Goodreads, your change of that review starts without a tick, with a warning: if you send it, the rest of the review on Goodreads is lost. To get the whole review into Readwyn, see [Import your reviews and shelves from Goodreads](@/help/import-your-reviews-and-shelves-from-goodreads.md).
 - The date read is a day, in the time zone of this computer. Readwyn keeps it only for a book with the status "Read": the date of a book on another Goodreads shelf stays on Goodreads, and comes in when the book goes onto "read" there. A read book without a date read on Goodreads comes in without a date.
 - Goodreads keeps whole stars. A rating of 3.5 stars goes there as 4 stars, and your 3.5 stars stay in Readwyn: the 4 stars never come back.
 
@@ -44,7 +44,7 @@ Goodreads changes some fields together, so one tick sends them together, with th
 
 - The status and the date read. When a book goes onto "read", Goodreads sets the date read to today if the book has none. If the book has no date read in Readwyn, the sync removes that date again.
 - The review and its spoiler flag.
-- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new review on "read". A book without a status in Readwyn stays without one.
+- For a book that is not on Goodreads yet ("Not on Goodreads yet"): the status with the rating, the review, the spoiler flag, and the date read. Goodreads puts a book with a new rating or review on "read", so the review of the sync shows the status "Read" for a book without a status. The book stays without a status in Readwyn.
 
 ## When the sync stops
 
@@ -59,6 +59,8 @@ If Goodreads refuses the access, asks Readwyn to slow down, or the connection go
 ## How Readwyn finds a book on Goodreads
 
 Readwyn uses the Goodreads ID of the book. A book without one, but with reading data such as a status, a rating, or a review, is found by its ISBN. If that search fails, the book shows under "Left out", and the next sync tries again.
+
+If such a book has no ISBN, or Goodreads does not know its ISBN, the sync cannot match it and does not send it. The review of the sync gives the number of these books, for example "12 books could not be matched on Goodreads." To match a book, correct its ISBN in "Edit details", or [fetch its details](@/help/fetch-the-details-of-a-book-from-the-internet.md): they can bring its Goodreads ID.
 
 The ISBN can find another edition of a book that is already on your Goodreads shelves. Readwyn then uses the edition on your shelves, and the review shows the changes to that edition. It does not add a second edition. If no shelf has an edition of the book, Readwyn uses the edition that the ISBN finds.
 

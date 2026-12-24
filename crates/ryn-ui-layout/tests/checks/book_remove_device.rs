@@ -28,6 +28,7 @@ fn on_the_kobo(mut books: Fake) -> Fake {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     }];
     books
 }
@@ -257,6 +258,7 @@ fn nothing_of_middlemarch() -> SyncPreview {
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     }
 }

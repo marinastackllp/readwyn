@@ -25,7 +25,7 @@ sync-feature-status = Reading status
 sync-feature-rating = Rating
 sync-feature-time-read = Time read
 sync-feature-progress-to-device = Progress to the device
-sync-feature-reading-to-device = Reading status, rating, and time read to the device
+sync-feature-reading-to-device = Reading status and rating to the device
 sync-feature-highlight-colours = Highlight colours
 sync-feature-highlight-deletions = Highlight deletions
 sync-feature-highlights-to-device = Highlights and notes to the device
@@ -125,6 +125,7 @@ sync-screen-wait = Wait
 sync-screen-stop-and-eject = Stop and eject
 sync-screen-wait-sync-finish-before-you = Wait for the sync to finish before you unplug it, or the device may lose its highlights.
 sync-screen-ejecting-the-device = Ejecting the device
+sync-screen-ejecting-after-the-write = Waiting for { -brand-name } to finish writing, then ejecting the device
 sync-screen-allow = Allow
 sync-screen-rename = Rename…
 sync-screen-rename-spoken = Rename { $device }…
@@ -135,6 +136,10 @@ sync-review-merge-highlights-notes-words-instead = Merge highlights, notes and w
 sync-review-keep-finished-books = Keep finished books
 sync-review-review-the-sync = Review the sync
 sync-review-nothing-change-device-app-agree = Nothing to change: the device and { -brand-name } agree.
+sync-review-places = { $count ->
+    [one] Finds the place of 1 highlight
+   *[other] Finds the place of { $count } highlights
+}
 sync-review-left-out = Left out
 
 sync-notice-experimental = Experimental
@@ -171,6 +176,10 @@ sync-send = Send { $list } from { $library } to the { $maker }.
 sync-device-adding = The { $maker } adds the books you sent when you eject it. Eject it, let it finish, and connect it again to send these changes.
 sync-applied-ago = Applied { $changes } { $when }.
 sync-applied-unticked = { $applied } { $count } left unticked.
+sync-places-found = { $count ->
+    [one] Found the place of 1 highlight.
+   *[other] Found the place of { $count } highlights.
+}
 sync-books-on-device = { $count ->
     [one] 1 book on the device
    *[other] { $count } books on the device
@@ -291,6 +300,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = Up to date. { $text }
 sync-direction-spoken-none-shared = No book is on both sides yet. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Counting changes. { $text }
 sync-direction-spoken-nothing = No changes. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }
@@ -386,11 +396,16 @@ sync-service-review-progress-note = The sync does not send progress. To send the
 sync-service-review-progress-line = { $percent }% · last sent { $last }% on { $date }
 sync-service-review-progress-never = { $percent }% · never sent
 sync-service-review-review-date = { $service } dates a new or changed review with the day that it gets the review.
+sync-service-review-long-review = { $service } has more of this review than { -brand-name }. If you send this change, the rest of the review on { $service } will be lost. “Import from Goodreads” brings the full text.
 sync-service-review-fetching = Reading your { $service } shelves…
 sync-service-review-fetching-note = { $service } takes one request a second, so a large library takes some time.
 sync-service-review-nothing = Nothing to sync
 sync-service-review-nothing-note = Your shelves, ratings, reviews and dates read are the same in { -brand-name } and on { $service }.
 sync-service-review-nothing-left-out-note = The other books are the same in { -brand-name } and on { $service }.
+sync-service-review-no-match = { $count ->
+    [one] 1 book
+   *[other] { $count } books
+} could not be matched on { $service }.
 sync-service-review-done = Done
 sync-service-field-status = Status
 sync-service-field-shelf = Shelf

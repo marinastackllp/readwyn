@@ -25,7 +25,7 @@ sync-feature-status = Estado de lectura
 sync-feature-rating = Valoración
 sync-feature-time-read = Tiempo de lectura
 sync-feature-progress-to-device = Progreso al dispositivo
-sync-feature-reading-to-device = Estado de lectura, valoración y tiempo de lectura al dispositivo
+sync-feature-reading-to-device = Estado de lectura y valoración al dispositivo
 sync-feature-highlight-colours = Colores de resaltado
 sync-feature-highlight-deletions = Resaltados eliminados
 sync-feature-highlights-to-device = Resaltados y notas al dispositivo
@@ -126,6 +126,7 @@ sync-screen-wait = Esperar
 sync-screen-stop-and-eject = Detener y expulsar
 sync-screen-wait-sync-finish-before-you = Espera a que termine la sincronización antes de desenchufarlo, o el dispositivo puede perder sus resaltados.
 sync-screen-ejecting-the-device = Expulsando el dispositivo
+sync-screen-ejecting-after-the-write = Esperando a que { -brand-name } termine de escribir para expulsar el dispositivo
 sync-screen-allow = Permitir
 sync-screen-rename = Cambiar nombre…
 sync-screen-rename-spoken = Cambiar el nombre de { $device }…
@@ -136,6 +137,11 @@ sync-review-merge-highlights-notes-words-instead = Combinar resaltados, notas y 
 sync-review-keep-finished-books = Conservar los libros terminados
 sync-review-review-the-sync = Revisar la sincronización
 sync-review-nothing-change-device-app-agree = Nada que cambiar: el dispositivo y { -brand-name } coinciden.
+sync-review-places = { $count ->
+    [one] Se encontrará la posición de 1 resaltado en el libro
+    [many] Se encontrará la posición de { $count } de resaltados en el libro
+   *[other] Se encontrará la posición de { $count } resaltados en el libro
+}
 sync-review-left-out = Excluidos
 
 sync-notice-experimental = Experimental
@@ -174,6 +180,11 @@ sync-send = Envía { $list } de { $library } al { $maker }.
 sync-device-adding = El { $maker } agrega los libros enviados cuando lo expulsas. Expúlsalo, deja que termine y vuelve a conectarlo para enviar estos cambios.
 sync-applied-ago = Aplicado { $when }: { $changes }.
 sync-applied-unticked = { $applied } Sin marcar: { $count }.
+sync-places-found = { $count ->
+    [one] Se encontró la posición de 1 resaltado en el libro.
+    [many] Se encontró la posición de { $count } de resaltados en el libro.
+   *[other] Se encontró la posición de { $count } resaltados en el libro.
+}
 sync-books-on-device = { $count ->
     [one] 1 libro en el dispositivo
     [many] { $count } de libros en el dispositivo
@@ -308,6 +319,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = Actualizado. { $text }
 sync-direction-spoken-none-shared = Todavía no hay ningún libro en ambos lados. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Contando los cambios. { $text }
 sync-direction-spoken-nothing = Sin cambios. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }
@@ -417,11 +429,17 @@ sync-service-review-progress-note = La sincronización no envía el progreso. Pa
 sync-service-review-progress-line = { $percent } % · último envío: { $last } % el { $date }
 sync-service-review-progress-never = { $percent } % · nunca enviado
 sync-service-review-review-date = { $service } pone a una reseña nueva o cambiada la fecha del día en que la recibe.
+sync-service-review-long-review = { $service } tiene más texto de esta reseña que { -brand-name }. Si envías este cambio, se perderá el resto de la reseña en { $service }. “Importar de Goodreads” trae el texto completo.
 sync-service-review-fetching = Leyendo tus estantes de { $service }…
 sync-service-review-fetching-note = { $service } acepta una solicitud por segundo, así que una biblioteca grande tarda un tiempo.
 sync-service-review-nothing = Nada que sincronizar
 sync-service-review-nothing-note = Tus estantes, valoraciones, reseñas y fechas de lectura son iguales en { -brand-name } y en { $service }.
 sync-service-review-nothing-left-out-note = Los demás libros son iguales en { -brand-name } y en { $service }.
+sync-service-review-no-match = No fue posible identificar { $count ->
+    [one] 1 libro
+    [many] { $count } de libros
+   *[other] { $count } libros
+} en { $service }.
 sync-service-review-done = Listo
 sync-service-field-status = Estado
 sync-service-field-shelf = Estante

@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = ハイライトはKindleに送られません
 core-sync-out-of-date = このプレビューは古くなっています。同期をもう一度開いてください。
 core-sync-other-device = 別のデバイスが接続されています。同期をもう一度開いてください。
 core-sync-kobo-adding-files = { $count ->
-   *[other] Koboはまだ{ $count }冊の本（{ $files }）を追加中です。Koboを取り出し、追加が終わるのを待ってから、もう一度接続してください。
+   *[other] { $maker }はまだ{ $count }冊の本（{ $files }）を追加中です。{ $maker }を取り出し、追加が終わるのを待ってから、もう一度接続してください。
 }
 core-sync-send-first = デバイスにありません。先に本のページから送信してください。
 core-sync-not-in-library = このライブラリにありません。
@@ -117,10 +117,11 @@ core-device-not-ejected = デバイスを取り出せませんでした。しば
 core-device-in-use = デバイスを取り出せませんでした：ほかのプログラムが使用しています。そのプログラムを閉じてから、もう一度お試しください。
 core-device-eject-timed-out = 時間内にデバイスを取り出せませんでした。もう一度お試しください。
 core-device-unknown = このデバイスを認識しているライブラリはありません。
+core-device-not-renamed = ライブラリ「{ $library }」に変更を保存できないため、電子書籍リーダーの名前は変更されませんでした。{ $reason }
+core-device-not-forgotten = ライブラリ「{ $library }」に変更を保存できないため、電子書籍リーダーの登録は解除されませんでした。{ $reason }
 core-device-name = デバイス
 core-device-book-not-there = この本はデバイスにありません。もう一度同期して、デバイスの本を表示してください。
 core-device-not-connected = デバイスが接続されていません。接続してから、もう一度お試しください。
-core-device-still-writing = { -brand-name }はまだデバイスに書き込み中です。同期が終わってから、もう一度お試しください。
 core-backup-not-found = この名前のバックアップはありません。別のバックアップを選択してください。
 core-backup-other-kind = このバックアップは別の種類の電子書籍リーダーのものです。この電子書籍リーダーのバックアップを選択してください。
 core-backup-other-device = このバックアップは別の電子書籍リーダーのものです。この電子書籍リーダーのバックアップを選択してください。

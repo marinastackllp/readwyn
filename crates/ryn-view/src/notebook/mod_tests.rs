@@ -71,6 +71,11 @@ fn the_source_of_a_highlight_names_the_device() {
             "These highlights came from a Kobo. The copy on this Mac is another edition and does not have their text, so they have no page and no context. They stay in the Notebook and on the device."
         )
     );
+    assert_eq!(source_name("kobo-tolino"), "Tolino");
+    assert_eq!(
+        unplaced_text("kobo-tolino"),
+        unplaced_text("kobo").replace("a Kobo", "a Tolino")
+    );
 }
 
 #[test]

@@ -22,6 +22,14 @@ pub(crate) fn content_type_for(
     options.kindle_content_type
 }
 
+pub(crate) fn mobi_uid(book: BookId) -> u32 {
+    (book.0 & 0xFFFF_FFFF) as u32
+}
+
+pub(crate) fn is_replaced_by_a_send(device: &Ereader, path: &str) -> bool {
+    device.is_safe_key(path) && crate::ereader::has_form(path, ".mobi")
+}
+
 fn mobi_of(
     path: &Path,
     detail: &ryn_api::BookDetail,
@@ -35,7 +43,7 @@ fn mobi_of(
             .languages
             .first()
             .map(|code| ryn_formats::full_language(path, code)),
-        uid: (row.id.0 & 0xFFFF_FFFF) as u32,
+        uid: mobi_uid(row.id),
         created: mobi_created(row.date_added),
         asin: None,
         publisher: None,
@@ -68,6 +76,7 @@ struct Planned {
     epub: PathBuf,
     recorded: Option<String>,
     path: Chosen,
+    old: Option<ryn_device::journal::Removal>,
 }
 
 enum Step {
@@ -83,9 +92,12 @@ impl DeviceSync<'_> {
         kindle: &KindleDevice,
         device: &Ereader,
         options: &DeviceOptions,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         let content_type = content_type_for(kindle, options);
         let others = self.paths_of_other_libraries(library, device)?;
+        let journal = self.removal_journal(device)?;
+        let mut finder = ryn_device::files::FileFinder::new();
         let (key, steps) = ryn_host::with_store(self.host, library, |store| {
             let key = device_sync::identify(store, device)?;
             let mut steps = Vec::with_capacity(books.len());
@@ -103,7 +115,21 @@ impl DeviceSync<'_> {
                 let recorded = store.cache().device_path(book, &key).map_err(store_error)?;
                 let usable = recorded
                     .clone()
-                    .filter(|p| device.is_safe_key(p) && crate::ereader::has_form(p, ".mobi"));
+                    .filter(|path| is_replaced_by_a_send(device, path));
+                let old = match &usable {
+                    Some(path) => kindle
+                        .state_of_another_book(path, mobi_uid(book), &mut finder)
+                        .map_err(crate::ereader::device_error)?,
+                    None => None,
+                };
+                let usable = usable.filter(|path| {
+                    let replaces = old.is_none() || replace_other;
+                    if !replaces {
+                        // Else `free` gives the path of this book back.
+                        paths.keep(path);
+                    }
+                    replaces
+                });
                 let path = match usable {
                     Some(recorded) => {
                         paths.keep(&recorded);
@@ -127,13 +153,13 @@ impl DeviceSync<'_> {
                     epub,
                     recorded,
                     path,
+                    old: old.filter(|_| replace_other),
                 })));
             }
             Ok((key, steps))
         })?;
         let mut report = SendReport::default();
         let mut events = Vec::new();
-        let mut finder = ryn_device::files::FileFinder::new();
         for step in steps {
             let planned = match step {
                 Step::Skip(book, reason) => {
@@ -152,8 +178,13 @@ impl DeviceSync<'_> {
                         .clone()
                         .for_bytes(device, &bytes)
                         .map_err(|e| e.message)?;
-                    kindle
-                        .write_book_with(&bytes, &path, &mut finder)
+                    let wrote = match &planned.old {
+                        Some(old) => {
+                            kindle.replace_book(&bytes, old, journal.as_deref(), &mut finder)
+                        }
+                        None => kindle.write_book_with(&bytes, &path, &mut finder),
+                    };
+                    wrote
                         .map(|wrote| (wrote, path))
                         .map_err(|e| crate::ereader::device_error(e).message)
                 });

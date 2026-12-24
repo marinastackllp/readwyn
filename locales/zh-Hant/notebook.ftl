@@ -38,7 +38,7 @@ notebook-source-this-mac = { $system ->
     [mac] 這台 Mac
    *[other] 這台電腦
 }
-notebook-from-a-kobo = Kobo
+notebook-from-a-kobo = { $maker }
 notebook-unplaced = { $system ->
     [mac] 這些螢光標記來自 { $from }。這台 Mac 上的副本是另一個版本，沒有這些螢光標記的文字，因此它們沒有頁碼，也沒有前後文。它們會保留在筆記本和該裝置上。
    *[other] 這些螢光標記來自 { $from }。這台電腦上的副本是另一個版本，沒有這些螢光標記的文字，因此它們沒有頁碼，也沒有前後文。它們會保留在筆記本和該裝置上。

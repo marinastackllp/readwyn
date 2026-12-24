@@ -76,6 +76,66 @@ fn shelves_rating_and_review() {
 }
 
 #[test]
+fn a_rating_of_a_book_without_a_status_marks_the_book_as_read_without_a_date() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core.set_status(&lib, PIRANESI, None).unwrap();
+    let reads_before = env.core.book(&lib, PIRANESI).unwrap().reads.len();
+    env.core.set_rating(&lib, PIRANESI, None).unwrap();
+    assert_eq!(env.core.book(&lib, PIRANESI).unwrap().row.status, None);
+    env.core.set_rating(&lib, PIRANESI, Some(9)).unwrap();
+    let book = env.core.book(&lib, PIRANESI).unwrap();
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+    assert_eq!(book.row.rating, Some(9));
+    assert_eq!(book.reads.len(), reads_before + 1);
+    let read = book.reads.iter().max_by_key(|r| r.number).unwrap();
+    assert_eq!(read.outcome, ReadOutcome::Finished);
+    assert_eq!((read.finished, read.rating), (None, Some(9)));
+
+    env.core.set_rating(&lib, PIRANESI, None).unwrap();
+    let book = env.core.book(&lib, PIRANESI).unwrap();
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+    assert_eq!(book.row.rating, None);
+}
+
+#[test]
+fn a_rating_of_a_book_with_a_status_keeps_the_status() {
+    let env = Env::new();
+    let lib = env.imported();
+    for status in [
+        ReadingStatus::ToRead,
+        ReadingStatus::NextUp,
+        ReadingStatus::CurrentlyReading,
+        ReadingStatus::DidNotFinish,
+    ] {
+        env.core.set_status(&lib, PIRANESI, Some(status)).unwrap();
+        env.core.set_rating(&lib, PIRANESI, Some(9)).unwrap();
+        env.core.set_rating(&lib, PIRANESI, None).unwrap();
+        let row = env.core.book(&lib, PIRANESI).unwrap().row;
+        assert_eq!(row.status, Some(status));
+    }
+}
+
+#[test]
+fn a_rating_after_no_status_goes_to_the_finished_read_and_adds_no_read() {
+    let env = Env::new();
+    let lib = env.imported();
+    env.core
+        .set_status(&lib, PIRANESI, Some(ReadingStatus::Read))
+        .unwrap();
+    let finished = env.core.book(&lib, PIRANESI).unwrap().reads;
+    env.core.set_status(&lib, PIRANESI, None).unwrap();
+    env.core.set_rating(&lib, PIRANESI, Some(9)).unwrap();
+    let book = env.core.book(&lib, PIRANESI).unwrap();
+    assert_eq!(book.row.status, Some(ReadingStatus::Read));
+    assert_eq!(book.reads.len(), finished.len());
+    let last = |reads: &[ryn_api::ReadRecord]| reads.iter().max_by_key(|r| r.number).cloned();
+    let (before, after) = (last(&finished).unwrap(), last(&book.reads).unwrap());
+    assert_eq!(after.finished, before.finished);
+    assert_eq!(after.rating, Some(9));
+}
+
+#[test]
 fn progress_is_written_only_if_it_changed() {
     let env = Env::new();
     let lib = env.imported();

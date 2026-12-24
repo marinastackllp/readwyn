@@ -380,8 +380,8 @@ settings-ereaders-backups-not-connected = Not connected. Connect it to restore a
 # know: an e-reader that it forgot, or an e-reader without an ID, whose backups name no
 # e-reader. "maker" is Kobo, Kindle, or Tolino.
 settings-ereaders-backups-other = Other { $maker } backups
-# What a backup of a Kobo holds.
-settings-ereaders-backup-kobo-database = The Kobo database
+# What a backup of a Kobo holds. $maker is Kobo, or Tolino for a Tolino that Kobo made.
+settings-ereaders-backup-kobo-database = The { $maker } database
 # What a backup of a Kindle or a Tolino holds: the names of its files, at most three.
 settings-ereaders-backup-files = { $count ->
     [one] 1 file: { $names }
@@ -413,7 +413,8 @@ settings-ereaders-restore-unreadable = { $device } is connected, but { -brand-na
 # The title of the alert of a restore. "time" as in settings-ereaders-restore-spoken.
 settings-ereaders-restore-title = Restore the backup of { $time } on { $device }?
 # The text of the alert of a restore of a Kobo backup: the backup holds the whole database.
-settings-ereaders-restore-kobo-text = The database of the backup replaces the database on { $device }: the Kobo loses the progress, highlights, and notes that it got after the backup. { -brand-name } first saves the database of the Kobo in a new backup, at the top of this list. To undo the restore, restore that backup.
+# $maker as in settings-ereaders-backup-kobo-database.
+settings-ereaders-restore-kobo-text = The database of the backup replaces the database on { $device }: the { $maker } loses the progress, highlights, and notes that it got after the backup. { -brand-name } first saves the database of the { $maker } in a new backup, at the top of this list. To undo the restore, restore that backup.
 # The text of the alert of a restore of a backup of a Kindle or a Tolino. "files" are the names
 # of the files (settings-ereaders-backup-names-more), "maker" is Kindle or Tolino.
 settings-ereaders-restore-files-text = The backup puts back its files on { $device }: { $files }. The { $maker } loses the progress, highlights, and notes in these files that it got after the backup. { -brand-name } first saves the files that the restore replaces in a new backup, at the top of this list. To undo the restore, restore that backup.

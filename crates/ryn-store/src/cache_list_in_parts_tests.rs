@@ -89,6 +89,7 @@ fn large_store(dir: &std::path::Path) -> Store {
                 percent: (book % 100) as f32,
                 source: None,
                 at: Timestamp(2000 + book as i64),
+                undated: false,
             });
         }
         if book % 29 == 0 {

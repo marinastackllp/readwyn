@@ -365,6 +365,7 @@ fn the_name_of_the_device_of_a_copy_stays_whole() {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     }];
     let (_view, vcx) = open_page_on(&mut cx, books, BookTab::Details);
     let row = bounds(vcx, "book-device-row 0");

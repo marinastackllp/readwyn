@@ -83,6 +83,7 @@ fn a_record_repeated_many_times_is_kept_once() {
         percent: 42.0,
         at: Timestamp(1),
         source: None,
+        undated: false,
     };
     let mut text = line(1, &title(1, "A"));
     text.push_str(&line(2, &progress).repeat(100_000));

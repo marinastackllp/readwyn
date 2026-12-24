@@ -45,6 +45,7 @@ fn from_device_summary(state: &ViewState) -> AppliedSummary {
         direction: SyncDirection::FromDevice,
         changes: 7,
         unticked: 0,
+        placed_highlights: 0,
         name: "Kindle".into(),
         device: Some(mount()),
         forward: vec!["Middlemarch".into()],
@@ -76,6 +77,7 @@ fn preview() -> SyncPreviewReply {
             left_out: Vec::new(),
             left_out_rows: Vec::new(),
             unread_highlights: Vec::new(),
+            placed_highlights: 0,
             notice: None,
         },
         rows: Vec::new(),
@@ -129,6 +131,7 @@ fn the_sync_of_my_kindle_does_not_show_as_the_sync_of_another_kindle() {
         library: &library,
         adding: state.sync.device_adding_books(),
         shares_no_book: state.sync.shares_no_book(),
+        placed_highlights: 0,
     };
     let [from_device, to_device] = direction_cards(
         state.sync.counts_of(&device.mount_point),

@@ -308,13 +308,13 @@ stats-all-finished-books = All finished books
 stats-hour-am = { $hour } am
 stats-hour-pm = { $hour } pm
 stats-most-at = Most at { $hour }
-stats-undated = { $dated } from the { -brand-name } reader by month, and { $undated } from the Kobo without a date. The bars show the time with a date.
-# In the place of the empty chart of All time when all the time read comes from the Kobo
+stats-undated = { $dated } from the { -brand-name } reader by month, and { $undated } from the e-reader without a date. The bars show the time with a date.
+# In the place of the empty chart of All time when all the time read comes from the e-reader
 # without a date (StatsAllKobo.dc.html).
-stats-undated-only = { $undated } from the Kobo without a date. The bars show only the time from the { -brand-name } reader.
+stats-undated-only = { $undated } from the e-reader without a date. The bars show only the time from the { -brand-name } reader.
 # Under the chart of Week, Month, and Year when the range has no time from the reader and the
-# library has time from the Kobo without a date (StatsWeekPast.dc.html).
-stats-undated-elsewhere = The time from the Kobo has no dates, so only All time counts it.
+# library has time from the e-reader without a date (StatsWeekPast.dc.html).
+stats-undated-elsewhere = The time from the e-reader has no dates, so only All time counts it.
 # The card of year in review over the library: "12 books, 40 hours for an average reader,
 # and your top author. A short story of your year." The time is the time that an average
 # reader takes for the books finished in the year, not the time read.

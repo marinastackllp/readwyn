@@ -141,6 +141,7 @@ pub struct ServiceChangeRow {
     pub field: &'static str,
     pub content: RowContent,
     pub link: LinkPlace,
+    pub warning: Option<String>,
 }
 
 impl ServiceReview {
@@ -288,6 +289,17 @@ impl ServiceReview {
 
     pub fn progress(&self) -> &[ServiceProgressNote] {
         self.preview.as_ref().map_or(&[], |p| p.progress.as_slice())
+    }
+
+    pub fn unmatched_line(&self) -> Option<String> {
+        let count = self.preview.as_ref().map_or(0, |p| p.unmatched);
+        (count > 0).then(|| {
+            ryn_text::text!(
+                "sync-service-review-no-match",
+                count = count,
+                service = self.name.as_str()
+            )
+        })
     }
 
     fn changes(&self) -> impl Iterator<Item = &ServiceChange> + Clone {
@@ -588,17 +600,18 @@ impl ServiceReview {
                 ),
             };
         }
-        if self.left_out().is_empty() {
-            ryn_text::text!(
+        let unmatched = self.unmatched_line();
+        if unmatched.is_none() && self.left_out().is_empty() {
+            return ryn_text::text!(
                 "sync-service-review-nothing-note",
                 service = self.name.as_str()
-            )
-        } else {
-            ryn_text::text!(
-                "sync-service-review-nothing-left-out-note",
-                service = self.name.as_str()
-            )
+            );
         }
+        let others = ryn_text::text!(
+            "sync-service-review-nothing-left-out-note",
+            service = self.name.as_str()
+        );
+        ryn_text::join_sentences(unmatched.into_iter().chain([others]))
     }
 
     pub fn title(&self) -> String {
@@ -782,6 +795,16 @@ impl ServiceReview {
     ) -> Vec<ServiceChangeRow> {
         let mut rows = rows(change, tab);
         let Some(import) = &self.import else {
+            if note
+                && change.cuts_review
+                && tab == ServiceTab::ToService
+                && let Some(row) = rows.iter_mut().find(|r| r.key == ServiceField::Review)
+            {
+                row.warning = Some(ryn_text::text!(
+                    "sync-service-review-long-review",
+                    service = self.name.as_str()
+                ));
+            }
             return rows;
         };
         for row in &mut rows {
@@ -1005,6 +1028,7 @@ fn row(
         field: name,
         content,
         link,
+        warning: None,
     })
 }
 

@@ -10,7 +10,6 @@ use ryn_api::{
     DeviceInfo, ErrorKind,
 };
 use ryn_mtp::{Connected, Maker, MtpError, State};
-use ryn_text::text;
 
 use crate::DeviceSync;
 use crate::ereader::{self, Ereader};
@@ -34,13 +33,6 @@ fn mtp_error(error: MtpError, maker: Maker) -> ApiError {
             ApiError::new(ErrorKind::NotConnected, error.message(device_name(maker)))
         }
         other => ApiError::other(other.message(device_name(maker))),
-    }
-}
-
-fn eject_error(error: MtpError, maker: Maker) -> ApiError {
-    match error {
-        MtpError::Busy => ApiError::other(text!("core-device-still-writing")),
-        other => mtp_error(other, maker),
     }
 }
 
@@ -121,6 +113,7 @@ impl DeviceSync<'_> {
                         reason,
                         message: error.message(device_name(c.maker)),
                     }),
+                    writing: ryn_device::facts::is_writing(&c.mount),
                     mount_point: c.mount,
                     ..DeviceInfo::default()
                 })
@@ -267,11 +260,17 @@ impl DeviceSync<'_> {
             .mtp
             .connected(mount)
             .ok_or_else(|| ryn_api::fault::Fault::DeviceGone.error())?;
-        self.host
-            .device_sync_fields()
-            .mtp
-            .eject(mount)
-            .map_err(|e| eject_error(e, connected.maker))
+        let mtp = &self.host.device_sync_fields().mtp;
+        let mut writes = None;
+        loop {
+            match mtp.eject(mount) {
+                // Each eject waits for the time limit of a call, so this loop does not spin.
+                Err(MtpError::Busy) => {
+                    writes.get_or_insert_with(|| ryn_device::facts::begin_write(mount));
+                }
+                ejected => return ejected.map_err(|e| mtp_error(e, connected.maker)),
+            }
+        }
     }
 
     fn mtp_maker(&self, mount: &Path) -> ApiResult<Maker> {
@@ -299,7 +298,3 @@ pub(crate) fn mtp_kindle(device: Ereader) -> Ereader {
         other => other,
     }
 }
-
-#[cfg(test)]
-#[path = "mtp_eject_error_tests.rs"]
-mod eject_error_tests;

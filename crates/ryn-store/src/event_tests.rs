@@ -111,6 +111,7 @@ fn an_out_of_range_float_reads_as_the_nearest_finite_value() {
             percent: f32::MAX,
             at: Timestamp(5),
             source: None,
+            undated: false,
         }
     );
     let again = serde_json::to_string(&event).unwrap();
@@ -158,6 +159,7 @@ fn a_non_finite_float_is_written_as_a_finite_number() {
             percent: value,
             at: Timestamp(5),
             source: None,
+            undated: false,
         };
         let text = serde_json::to_string(&event).unwrap();
         assert!(!text.contains("null"), "{text}");
@@ -176,6 +178,7 @@ fn a_progress_keeps_the_device_of_its_sync() {
         percent: 6.0,
         at: Timestamp(5),
         source: None,
+        undated: false,
     };
     let text = serde_json::to_string(&plain).unwrap();
     assert!(!text.contains("source"), "{text}");
@@ -186,6 +189,7 @@ fn a_progress_keeps_the_device_of_its_sync() {
         percent: 6.0,
         at: Timestamp(5),
         source: Some("kindle:B0A1".into()),
+        undated: false,
     };
     let text = serde_json::to_string(&synced).unwrap();
     assert_eq!(decode(CURRENT_VERSION, &text).unwrap(), synced);

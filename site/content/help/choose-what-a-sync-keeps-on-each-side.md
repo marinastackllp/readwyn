@@ -18,9 +18,10 @@ Read this before you sync if you read the same books in Readwyn and on your e-re
 
 ## What the target takes
 
-The target takes the source's highlights, notes, reading status, progress with its last-read date, rating, time read, and shelves.
+The target takes the source's highlights, notes, reading status, progress with its last-read date, rating, and shelves.
 
-- If the source's progress or time read is behind the target's, the target moves back. In Readwyn → Device, the review says so, for example "The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%.", and leaves the row unticked.
+- If the source's progress is behind the target's, the target moves back. In Readwyn → Device, the review says so, for example "The Kobo is ahead. This moves it back to 18%. Run Device → Readwyn first to keep 22%.", and leaves the row unticked.
+- Time read goes in one direction only. Device → Readwyn brings the time of the e-reader, and Readwyn adds it to the time that you read in Readwyn.
 - A value that the source does not have changes nothing on the target.
 - A book that was never opened on the e-reader has no reading values to give. As a target, it counts as unread at 0%, so it takes the values of the source.
 

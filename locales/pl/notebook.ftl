@@ -47,7 +47,7 @@ notebook-source-this-mac = { $system ->
     [mac] ten Mac
    *[other] ten komputer
 }
-notebook-from-a-kobo = czytnik Kobo
+notebook-from-a-kobo = czytnik { $maker }
 notebook-unplaced = { $system ->
     [mac] Źródło tych zakreśleń: { $from }. Kopia na tym Macu to inne wydanie i nie zawiera ich tekstu, więc nie mają strony ani kontekstu. Zostają w Notatniku i na urządzeniu.
    *[other] Źródło tych zakreśleń: { $from }. Kopia na tym komputerze to inne wydanie i nie zawiera ich tekstu, więc nie mają strony ani kontekstu. Zostają w Notatniku i na urządzeniu.

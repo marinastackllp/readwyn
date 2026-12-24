@@ -3597,6 +3597,37 @@ fn a_book_keeps_its_language_and_its_chosen_voice_while_the_other_mac_is_away() 
 }
 
 #[test]
+fn a_looked_up_term_keeps_the_language_of_a_book_that_only_the_list_showed() {
+    struct Beep;
+    impl ryn_tts::engine::Synth for Beep {
+        fn speak(&mut self, _text: &str) -> Result<Vec<f32>, ryn_tts::TtsError> {
+            Ok(vec![0.2; 4800])
+        }
+    }
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    let (library, book) = german_book_of_a(&a, &b);
+    b.client
+        .list_books(&library, &BookQuery::default())
+        .unwrap();
+    let used = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let voices = used.clone();
+    b.client.local().set_listening_parts(
+        Arc::new(ryn_tts::output::Clock::new()),
+        Arc::new(move |_, spec| {
+            voices.lock().unwrap().push(spec.id.to_owned());
+            Ok(Box::new(Beep) as Box<dyn ryn_tts::engine::Synth>)
+        }),
+    );
+    a.server.release();
+    assert!(b.client.book(&library, book).is_err());
+
+    let words = ryn_api::WordBook { library, book };
+    b.client.speak("Buch", Some(&words)).unwrap();
+    assert_eq!(*used.lock().unwrap(), ["natural-anna-de"]);
+}
+
+#[test]
 fn listening_and_an_audiobook_reach_the_end_of_a_book_that_reads_from_its_copy() {
     struct Beep;
     impl ryn_tts::engine::Synth for Beep {

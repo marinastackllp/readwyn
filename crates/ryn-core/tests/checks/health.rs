@@ -339,6 +339,7 @@ fn the_plan_of_a_merge_names_the_reading_data_that_the_kept_book_gets() {
     assert_eq!(
         plan(),
         [
+            ReadingData::Status,
             ReadingData::Rating,
             ReadingData::Review,
             ReadingData::Bookmarks
@@ -349,6 +350,7 @@ fn the_plan_of_a_merge_names_the_reading_data_that_the_kept_book_gets() {
         .set_status(&lib, other, Some(ReadingStatus::ToRead))
         .unwrap();
     env.core.set_rating(&lib, kept, Some(12)).unwrap();
+    env.core.set_status(&lib, kept, None).unwrap();
     assert_eq!(
         plan(),
         [

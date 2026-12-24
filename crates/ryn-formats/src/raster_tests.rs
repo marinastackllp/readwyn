@@ -276,6 +276,76 @@ fn a_book_image_shows_only_as_the_format_of_its_name_and_within_its_frames() {
     assert!(book_image_shows("art.svg", b"<svg/>"));
 }
 
+fn lossless_webp_of_one_colour(side: u32) -> Vec<u8> {
+    let mut b = b"RIFF\x14\0\0\0WEBPVP8L\x08\0\0\0\x2F".to_vec();
+    b.extend_from_slice(&((side - 1) | (side - 1) << 14).to_le_bytes());
+    b.extend_from_slice(&[0x88, 0x88, 0x08]);
+    b
+}
+
+fn tiff_with_sides_of_the_type_ifd(side: u32) -> Vec<u8> {
+    let mut b = encoded(&DynamicImage::new_luma8(20, 20), ImageFormat::Tiff);
+    let first = le_u32(&b, 4).unwrap() as usize + 2;
+    for at in [first, first + 12] {
+        assert!(matches!(b[at..at + 2], [0, 1] | [1, 1]));
+        b[at + 2] = 13;
+        b[at + 8..at + 12].copy_from_slice(&side.to_le_bytes());
+    }
+    b
+}
+
+fn jpeg_with_a_stray_byte(side: u16) -> Vec<u8> {
+    let mut b = encoded(&DynamicImage::new_luma8(20, 20), ImageFormat::Jpeg);
+    let frame = b.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+    b[frame + 5..frame + 7].copy_from_slice(&side.to_be_bytes());
+    b[frame + 7..frame + 9].copy_from_slice(&side.to_be_bytes());
+    b.insert(frame, 0);
+    b
+}
+
+#[test]
+fn a_book_image_over_the_limit_does_not_show_if_its_size_is_hard_to_find() {
+    let decoder_size = |bytes: &[u8], format| {
+        let reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+        reader.into_dimensions().unwrap()
+    };
+    for (name, bytes, format, side) in [
+        (
+            "a.webp",
+            lossless_webp_of_one_colour(13_000),
+            ImageFormat::WebP,
+            13_000,
+        ),
+        (
+            "a.tiff",
+            tiff_with_sides_of_the_type_ifd(23_000),
+            ImageFormat::Tiff,
+            23_000,
+        ),
+        (
+            "a.jpg",
+            jpeg_with_a_stray_byte(23_000),
+            ImageFormat::Jpeg,
+            23_000,
+        ),
+    ] {
+        assert_eq!(decoder_size(&bytes, format), (side, side), "{name}");
+        assert!(!book_image_shows(name, &bytes), "{name}");
+    }
+}
+
+#[test]
+fn a_small_image_whose_size_is_hard_to_find_shows() {
+    for (name, bytes) in [
+        ("a.webp", lossless_webp_of_one_colour(20)),
+        ("a.jpg", jpeg_with_a_stray_byte(20)),
+    ] {
+        let decoded = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (20, 20), "{name}");
+        assert!(book_image_shows(name, &bytes), "{name}");
+    }
+}
+
 #[test]
 fn the_size_of_a_file_tells_a_read_error_from_no_image() {
     let dir = tempfile::tempdir().unwrap();

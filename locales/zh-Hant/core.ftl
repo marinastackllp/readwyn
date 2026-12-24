@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = 螢光標記無法傳送到 Kindle
 core-sync-out-of-date = 此預覽已過時。請重新打開同步。
 core-sync-other-device = 現在連接的是另一台裝置。請重新打開同步。
 core-sync-kobo-adding-files = { $count ->
-   *[other] Kobo 仍在加入 { $count } 本書籍（{ $files }）。請退出 Kobo，讓它完成，然後重新連接。
+   *[other] { $maker } 仍在加入 { $count } 本書籍（{ $files }）。請退出 { $maker }，讓它完成，然後重新連接。
 }
 core-sync-send-first = 不在裝置上。請先從書籍頁面傳送這本書。
 core-sync-not-in-library = 不在此書庫中。
@@ -117,10 +117,11 @@ core-device-not-ejected = 無法退出裝置。請稍候片刻，然後再試一
 core-device-in-use = 無法退出裝置：另一個程式正在使用它。請關閉該程式，然後再試一次。
 core-device-eject-timed-out = 未能及時退出裝置。請再試一次。
 core-device-unknown = 沒有書庫認識此裝置。
+core-device-not-renamed = 書庫「{ $library }」無法儲存變更，因此未重新命名電子書閱讀器。{ $reason }
+core-device-not-forgotten = 書庫「{ $library }」無法儲存變更，因此未忘記電子書閱讀器。{ $reason }
 core-device-name = 裝置
 core-device-book-not-there = 這本書不在裝置上。請再次同步，以查看裝置上的書籍。
 core-device-not-connected = 裝置未連接。請連接裝置，然後再試一次。
-core-device-still-writing = { -brand-name } 仍在寫入裝置。請在同步結束後再試一次。
 core-backup-not-found = 沒有使用此名稱的備份。請選擇其他備份。
 core-backup-other-kind = 此備份屬於另一種電子書閱讀器。請選擇這台電子書閱讀器的備份。
 core-backup-other-device = 此備份屬於另一台電子書閱讀器。請選擇這台電子書閱讀器的備份。

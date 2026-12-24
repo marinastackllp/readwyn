@@ -306,7 +306,7 @@ fn sec_the_large_covers_of_another_volume_are_left_out() {
 
 #[test]
 fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
-    let categories: Vec<String> = (0..300_000).map(|i| format!("Topic {i}")).collect();
+    let categories: Vec<String> = (0..300_000).map(|i| format!("Fiction {i}")).collect();
     let http = google(
         serde_json::json!({ "id": "zooVOL1", "volumeInfo": { "title": "Zoo Book", "categories": categories } }),
         None,
@@ -316,7 +316,13 @@ fn sec_genres_of_google_books_are_few_and_each_has_a_letter() {
     let (merged, _) = fetch_all(&sources, http.as_ref(), &by_title()).unwrap();
     assert_eq!(
         merged.genres,
-        ["Topic 0", "Topic 1", "Topic 2", "Topic 3", "Topic 4"]
+        [
+            "Fiction 0",
+            "Fiction 1",
+            "Fiction 2",
+            "Fiction 3",
+            "Fiction 4"
+        ]
     );
 
     let long = format!("Fiction {}", "and more fiction ".repeat(1000));

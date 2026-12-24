@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = 연결되어 있지 않습니다. 백업을 복원하려면 연결하십시오.
 settings-ereaders-backups-other = 기타 { $maker } 백업
-settings-ereaders-backup-kobo-database = Kobo 데이터베이스
+settings-ereaders-backup-kobo-database = { $maker } 데이터베이스
 settings-ereaders-backup-files = { $count ->
    *[other] 파일 { $count }개: { $names }
 }
@@ -227,7 +227,7 @@ settings-ereaders-restore-connect-other = 이 백업을 복원하려면 백업�
 settings-ereaders-restore-connect-one = 이 백업을 복원하려면 { $maker }을(를) 한 대만 연결하십시오.
 settings-ereaders-restore-unreadable = { $device }이(가) 연결되어 있지만 지금은 { -brand-name }에서 읽을 수 없습니다. 이유를 보려면 동기화를 여십시오.
 settings-ereaders-restore-title = { $device }에 { $time } 백업을 복원하겠습니까?
-settings-ereaders-restore-kobo-text = 백업의 데이터베이스가 { $device }의 데이터베이스를 대체합니다. Kobo에서 백업 이후에 생긴 진행률, 하이라이트, 메모가 사라집니다. { -brand-name }은 먼저 Kobo의 데이터베이스를 새 백업으로 이 목록 맨 위에 저장합니다. 복원을 되돌리려면 그 백업을 복원하십시오.
+settings-ereaders-restore-kobo-text = 백업의 데이터베이스가 { $device }의 데이터베이스를 대체합니다. { $maker }에서 백업 이후에 생긴 진행률, 하이라이트, 메모가 사라집니다. { -brand-name }은 먼저 { $maker }의 데이터베이스를 새 백업으로 이 목록 맨 위에 저장합니다. 복원을 되돌리려면 그 백업을 복원하십시오.
 settings-ereaders-restore-files-text = 백업의 파일을 { $device }에 되돌립니다: { $files }. { $maker }에서 이 파일들에 백업 이후에 생긴 진행률, 하이라이트, 메모가 사라집니다. { -brand-name }은 복원으로 대체되는 파일을 먼저 새 백업으로 이 목록 맨 위에 저장합니다. 복원을 되돌리려면 그 백업을 복원하십시오.
 settings-ereaders-restore-sync-text = { -brand-name }에 독서 기록을 유지하려면 먼저 기기 → { -brand-name } 방향으로 동기화하십시오.
 settings-ereaders-restore-sync-first = 먼저 동기화한 후 복원

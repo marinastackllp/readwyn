@@ -1453,4 +1453,87 @@ fn publish(out: &Path) {
         .expect("rustfmt");
     assert!(status.success(), "rustfmt");
     println!("wrote {}", path.display());
+    write_model_stubs(&source, &tiers);
+}
+
+fn write_model_stubs(source: &Path, tiers: &[TierAssets]) {
+    let models: std::collections::BTreeSet<&String> =
+        tiers.iter().flat_map(|(_, _, models)| models).collect();
+    let stubs: serde_json::Map<String, serde_json::Value> = models
+        .into_iter()
+        .map(|name| {
+            let folder = source.join("models").join(name);
+            let model = ryn_scene3d::gltf::load(&folder.join(format!("{name}_1k.gltf")))
+                .unwrap_or_else(|e| panic!("model {name}: {e}"));
+            (name.clone(), model_stub(&folder, &model))
+        })
+        .collect();
+    let path = Path::new("crates/ryn-scene3d/tests/fixtures/model_stubs.json");
+    let mut text = serde_json::to_string_pretty(&stubs).expect("json");
+    text.push('\n');
+    std::fs::write(path, text).expect("the stubs of the models");
+    println!("wrote {}", path.display());
+}
+
+/// Its one mesh for each material is a triangle over the diagonal of a unit cube, in `stub.bin`.
+fn model_stub(folder: &Path, model: &ryn_scene3d::gltf::Model) -> serde_json::Value {
+    use serde_json::json;
+
+    let mut images = Vec::new();
+    let mut texture = |path: &Option<PathBuf>| {
+        let path = path.as_ref()?;
+        let uri = path.strip_prefix(folder).expect("a texture of the model");
+        images.push(json!({ "uri": uri }));
+        Some(json!({ "index": images.len() - 1 }))
+    };
+    let materials: Vec<_> = model
+        .materials
+        .iter()
+        .map(|m| {
+            json!({
+                "alphaMode": match (m.blend, m.alpha_cutoff) {
+                    (true, _) => "BLEND",
+                    (false, Some(_)) => "MASK",
+                    (false, None) => "OPAQUE",
+                },
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": texture(&m.base_texture),
+                    "metallicRoughnessTexture": texture(&m.metallic_roughness_texture),
+                },
+                "normalTexture": texture(&m.normal_texture),
+                "occlusionTexture": texture(&m.occlusion_texture),
+            })
+        })
+        .collect();
+    let nodes: Vec<_> = model
+        .parts
+        .iter()
+        .map(|part| {
+            let bound = |start: f32, pick: fn(f32, f32) -> f32| -> [f32; 3] {
+                std::array::from_fn(|i| part.positions.iter().map(|p| p[i]).fold(start, pick))
+            };
+            let (lo, hi) = (bound(f32::MAX, f32::min), bound(f32::MIN, f32::max));
+            json!({
+                "name": part.name,
+                "mesh": part.material,
+                "translation": lo,
+                "scale": [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]],
+            })
+        })
+        .collect();
+    let meshes: Vec<_> = (0..materials.len())
+        .map(|material| {
+            json!({ "primitives": [{ "attributes": { "POSITION": 0 }, "material": material }] })
+        })
+        .collect();
+    json!({
+        "buffers": [{ "uri": "stub.bin" }],
+        "bufferViews": [{ "buffer": 0 }],
+        "accessors": [{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" }],
+        "textures": (0..images.len()).map(|i| json!({ "source": i })).collect::<Vec<_>>(),
+        "images": images,
+        "materials": materials,
+        "meshes": meshes,
+        "nodes": nodes,
+    })
 }

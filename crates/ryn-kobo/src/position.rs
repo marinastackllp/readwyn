@@ -287,7 +287,7 @@ impl<'a> Placer<'a> {
             .device
             .chapter_content_id(&volume_id, &path)
             .map_err(|e| e.to_string())?
-            .ok_or(text!("kobo-not-opened"))?;
+            .ok_or_else(|| text!("kobo-not-opened", maker = self.device.maker()))?;
         let note = annotation
             .note
             .clone()

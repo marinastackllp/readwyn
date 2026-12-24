@@ -666,6 +666,16 @@
    "is_interactive": true,
    "page": "sync"
   },
+  "SyncReviewPlaces.dc.html": {
+   "x": 0,
+   "y": 5800,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Only the places of highlights",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SyncDone.dc.html": {
    "x": 0,
    "y": 1460,
@@ -3885,6 +3895,16 @@
    "title": "Sync · rename the device",
    "page": "sync"
   },
+  "SyncEjectWaits.dc.html": {
+   "x": 5440,
+   "y": 4880,
+   "w": 1280,
+   "h": 1300,
+   "title": "Sync · the eject waits for the write",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
   "SettingsLibrariesServiceKey.dc.html": {
    "x": 0,
    "y": 9826,
@@ -3965,7 +3985,7 @@
    "x": 0,
    "y": 2920,
    "w": 1280,
-   "h": 1400,
+   "h": 1560,
    "title": "Review · Readwyn → Goodreads",
    "expand": "fill",
    "is_interactive": true,
@@ -4171,6 +4191,16 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "SettingsDevicesNotForgotten.dc.html": {
+   "x": 5440,
+   "y": 11866,
+   "w": 1280,
+   "h": 1010,
+   "title": "Settings · E-readers · an e-reader that one library cannot forget",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "BookMenuSendProgress.dc.html": {
    "x": 6800,
    "y": 1520,
@@ -4209,6 +4239,15 @@
    "is_interactive": true,
    "page": "book"
   },
+  "BookSendAgainOther.dc.html": {
+   "x": 10500,
+   "y": 6800,
+   "w": 1280,
+   "h": 800,
+   "title": "Book · Send to device again, a book of another program",
+   "is_interactive": true,
+   "page": "book"
+  },
   "BookSendProgress.dc.html": {
    "x": 1480,
    "y": 2540,
@@ -4225,6 +4264,16 @@
    "w": 1280,
    "h": 840,
    "title": "Review · Nothing to sync, progress not sent",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "sync"
+  },
+  "SyncServiceReviewNoneNoMatch.dc.html": {
+   "x": 8160,
+   "y": 2920,
+   "w": 1280,
+   "h": 840,
+   "title": "Review · Nothing to sync, books without a match",
    "expand": "fill",
    "is_interactive": true,
    "page": "sync"
@@ -4269,6 +4318,16 @@
    "is_interactive": true,
    "page": "book"
   },
+  "BookReviewSynced.dc.html": {
+   "x": 6800,
+   "y": 10500,
+   "w": 1280,
+   "h": 900,
+   "title": "Book · Review · the same review on Goodreads",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "book"
+  },
   "ImportGoodreads.dc.html": {
    "x": 0,
    "y": 16000,
@@ -4293,7 +4352,7 @@
    "x": 2720,
    "y": 16000,
    "w": 1280,
-   "h": 1200,
+   "h": 1280,
    "title": "Import from Goodreads: review the changes",
    "expand": "fill",
    "is_interactive": true,
@@ -4572,6 +4631,7 @@
   "BookReview.dc.html",
   "BookReviewHover.dc.html",
   "BookReviewNotSaved.dc.html",
+  "BookReviewSynced.dc.html",
   "BookReviewShare.dc.html",
   "BookReviewShareWide.dc.html",
   "BookDetails.dc.html",
@@ -4602,6 +4662,7 @@
   "BookSendProgress.dc.html",
   "BookRemoveFromDevice.dc.html",
   "BookSendAgain.dc.html",
+  "BookSendAgainOther.dc.html",
   "Alerts.dc.html",
   "Reader.dc.html",
   "ReaderSelect.dc.html",
@@ -4641,11 +4702,13 @@
   "SyncServiceReviewNone.dc.html",
   "SyncServiceReviewNoneLeftOut.dc.html",
   "SyncServiceReviewNoneProgress.dc.html",
+  "SyncServiceReviewNoneNoMatch.dc.html",
   "SyncServiceSyncing.dc.html",
   "SyncServiceDone.dc.html",
   "SyncReview.dc.html",
   "SyncReviewTo.dc.html",
   "SyncReviewNoneLeftOut.dc.html",
+  "SyncReviewPlaces.dc.html",
   "SyncDeviceOnly.dc.html",
   "SyncDone.dc.html",
   "SyncNoDevice.dc.html",
@@ -4673,6 +4736,7 @@
   "SettingsDevicesRestore.dc.html",
   "SettingsDevicesRestoreNoLibrary.dc.html",
   "SettingsDevicesRestored.dc.html",
+  "SettingsDevicesNotForgotten.dc.html",
   "SettingsMacs.dc.html",
   "SettingsMacsInApp.dc.html",
   "SettingsMacsOff.dc.html",

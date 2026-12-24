@@ -189,8 +189,8 @@ pub fn book_image_shows(name: &str, bytes: &[u8]) -> bool {
     match decode_cost(bytes) {
         Some(DecodeCost::Bytes(size)) => size <= MAX_DECODED_IMAGE_BYTES,
         Some(DecodeCost::FrameOutsideScreen) => false,
-        // A header that does not read: no decoder reads more of the image either.
-        None => true,
+        // An SVG image has its own check.
+        None => format_of(bytes).is_none(),
     }
 }
 

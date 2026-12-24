@@ -25,7 +25,7 @@ sync-feature-status = வாசிப்பு நிலை
 sync-feature-rating = மதிப்பீடு
 sync-feature-time-read = படித்த நேரம்
 sync-feature-progress-to-device = சாதனத்துக்கு முன்னேற்றம்
-sync-feature-reading-to-device = சாதனத்துக்கு வாசிப்பு நிலை, மதிப்பீடு, படித்த நேரம்
+sync-feature-reading-to-device = சாதனத்துக்கு வாசிப்பு நிலை, மதிப்பீடு
 sync-feature-highlight-colours = ஹைலைட் நிறங்கள்
 sync-feature-highlight-deletions = ஹைலைட் நீக்கங்கள்
 sync-feature-highlights-to-device = சாதனத்துக்கு ஹைலைட்டுகளும் குறிப்புகளும்
@@ -125,6 +125,7 @@ sync-screen-wait = காத்திரு
 sync-screen-stop-and-eject = நிறுத்தி வெளியேற்று
 sync-screen-wait-sync-finish-before-you = கேபிளை எடுக்கும் முன் ஒத்திசைவு முடியும் வரை காத்திருக்கவும், இல்லையெனில் சாதனம் அதன் ஹைலைட்டுகளை இழக்கக்கூடும்.
 sync-screen-ejecting-the-device = சாதனத்தை வெளியேற்றுகிறது
+sync-screen-ejecting-after-the-write = { -brand-name } எழுதி முடிக்கும் வரை காத்திருந்து, பின்னர் சாதனத்தை வெளியேற்றும்
 sync-screen-allow = அனுமதி
 sync-screen-rename = மறுபெயரிடு…
 sync-screen-rename-spoken = { $device }-ஐ மறுபெயரிடு…
@@ -135,6 +136,10 @@ sync-review-merge-highlights-notes-words-instead = ஹைலைட்டுக�
 sync-review-keep-finished-books = படித்து முடித்த புத்தகங்களை வைத்திரு
 sync-review-review-the-sync = ஒத்திசைவை மதிப்பாய்வுசெய்
 sync-review-nothing-change-device-app-agree = மாற்ற எதுவுமில்லை: சாதனமும் { -brand-name }-உம் ஒத்துப்போகின்றன.
+sync-review-places = { $count ->
+    [one] புத்தகத்தில் 1 ஹைலைட்டின் இடத்தைக் கண்டறியும்
+   *[other] புத்தகத்தில் { $count } ஹைலைட்டுகளின் இடத்தைக் கண்டறியும்
+}
 sync-review-left-out = விலக்கப்பட்டவை
 
 sync-notice-experimental = பரிசோதனை நிலை
@@ -171,6 +176,10 @@ sync-send = { $library }-இலிருந்து { $list } { $maker }-க்
 sync-device-adding = நீங்கள் அனுப்பிய புத்தகங்களை, நீங்கள் வெளியேற்றும்போது { $maker } சேர்க்கும். அதை வெளியேற்றி, சேர்த்து முடிக்க விட்டு, இந்த மாற்றங்களை அனுப்ப மீண்டும் இணைக்கவும்.
 sync-applied-ago = { $when } செயல்படுத்தப்பட்டவை: { $changes }.
 sync-applied-unticked = { $applied } குறியிடப்படாமல் விடப்பட்டவை: { $count }.
+sync-places-found = { $count ->
+    [one] புத்தகத்தில் 1 ஹைலைட்டின் இடம் கண்டறியப்பட்டது.
+   *[other] புத்தகத்தில் { $count } ஹைலைட்டுகளின் இடம் கண்டறியப்பட்டது.
+}
 sync-books-on-device = { $count ->
     [one] சாதனத்தில் 1 புத்தகம்
    *[other] சாதனத்தில் { $count } புத்தகங்கள்
@@ -291,6 +300,7 @@ sync-device-spoken-facts = { $name }, { $connection }. { $facts }.
 sync-direction-spoken-done = புதுப்பித்த நிலையில் உள்ளது. { $text }
 sync-direction-spoken-none-shared = இரு பக்கங்களிலும் உள்ள புத்தகம் இன்னும் எதுவும் இல்லை. { $text }
 sync-direction-spoken-count = { $books } { $changes }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = மாற்றங்களைக் கணக்கிடுகிறது. { $text }
 sync-direction-spoken-nothing = மாற்றங்கள் இல்லை. { $text }
 sync-review-tab-spoken = { $direction }, { $changes }
@@ -386,11 +396,16 @@ sync-service-review-progress-note = ஒத்திசைவு முன்ன�
 sync-service-review-progress-line = { $percent }% · கடைசியாக { $date } அன்று { $last }% அனுப்பப்பட்டது
 sync-service-review-progress-never = { $percent }% · ஒருபோதும் அனுப்பப்படவில்லை
 sync-service-review-review-date = புதிய அல்லது மாற்றப்பட்ட மதிப்புரைக்கு, அதைப் பெறும் நாளின் தேதியை { $service } இடுகிறது.
+sync-service-review-long-review = { -brand-name }-இல் உள்ளதை விட { $service }-இல் இந்த மதிப்புரை நீளமாக உள்ளது. இந்த மாற்றத்தை அனுப்பினால், { $service }-இல் உள்ள மதிப்புரையின் மீதிப் பகுதி இழக்கப்படும். “Goodreads-இலிருந்து இறக்குமதிசெய்” முழு உரையையும் கொண்டுவரும்.
 sync-service-review-fetching = உங்கள் { $service } அலமாரிகளைப் படிக்கிறது…
 sync-service-review-fetching-note = { $service } ஒரு வினாடிக்கு ஒரு கோரிக்கையை மட்டுமே ஏற்கிறது, எனவே பெரிய நூலகத்துக்குச் சிறிது நேரம் ஆகும்.
 sync-service-review-nothing = ஒத்திசைக்க எதுவுமில்லை
 sync-service-review-nothing-note = உங்கள் அலமாரிகள், மதிப்பீடுகள், மதிப்புரைகள், படித்த தேதிகள் { -brand-name }-இலும் { $service }-இலும் ஒரே மாதிரியாக உள்ளன.
 sync-service-review-nothing-left-out-note = மற்ற புத்தகங்கள் { -brand-name }-இலும் { $service }-இலும் ஒரே மாதிரியாக உள்ளன.
+sync-service-review-no-match = { $count ->
+    [one] 1 புத்தகத்திற்கு
+   *[other] { $count } புத்தகங்களுக்கு
+} { $service }-இல் பொருந்தும் புத்தகம் கிடைக்கவில்லை.
 sync-service-review-done = முடிந்தது
 sync-service-field-status = நிலை
 sync-service-field-shelf = அலமாரி

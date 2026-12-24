@@ -1291,7 +1291,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         path: &["device", "restore"],
         args: "BACKUP",
-        summary: "Puts the files of a backup (its name from device backups) back on the e-reader. The files that the restore replaces go to a new backup, so a restore of that backup undoes the restore.",
+        summary: "Puts the files of a backup (its name from device backups) back on the e-reader. The files that the restore replaces go to a new backup, so a restore of that backup undoes the restore. For an e-reader that connects over MTP (a newer Kindle, or a Tolino with Android), use Settings > E-readers in the app.",
         options: &[DEVICE, YES],
         run: devices::restore,
     },

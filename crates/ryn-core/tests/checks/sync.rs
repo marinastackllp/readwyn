@@ -1566,8 +1566,8 @@ fn a_rating_sent_without_a_status_brings_no_status_back() {
         &format!("{GR}/review/list/4242.xml"),
         Response::ok(review_list(&[])),
     );
-    env.core.set_status(&lib, BookId(7), None).unwrap();
     env.core.set_rating(&lib, BookId(7), Some(16)).unwrap();
+    env.core.set_status(&lib, BookId(7), None).unwrap();
     sync_all(&env.core, &lib, "goodreads").unwrap();
     assert!(sent_values(&env, "review[rating]").contains(&"4".to_owned()));
 

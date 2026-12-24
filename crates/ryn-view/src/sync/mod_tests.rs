@@ -45,6 +45,7 @@ fn facts<'a>(maker: &'a str, lacks: &'a [DeviceFeature]) -> CardFacts<'a> {
         library: "the library",
         adding: false,
         shares_no_book: false,
+        placed_highlights: 0,
     }
 }
 
@@ -78,7 +79,7 @@ fn the_direction_cards_count_their_changes_before_a_review() {
     assert_eq!(to.button, "Review 5 changes");
     assert_eq!(
         to.text,
-        "Send progress, status, rating, time read, highlights, notes, shelves and My Words from the library to the Kobo."
+        "Send progress, status, rating, highlights, notes, shelves and My Words from the library to the Kobo."
     );
     let [from, _] = direction_cards(None, None, &facts("Kobo", &[]), now);
     assert_eq!((from.count, from.button.as_str()), (None, "Review"));
@@ -108,6 +109,7 @@ fn review_changes_reviews_the_first_direction_with_changes() {
         direction: SyncDirection::FromDevice,
         changes: 7,
         unticked: 1,
+        placed_highlights: 0,
         at: at("2026-10-17T09:12:00Z"),
         forward: Vec::new(),
     };
@@ -133,6 +135,7 @@ fn after_an_apply_its_card_is_up_to_date_and_the_other_comes_next() {
         direction: SyncDirection::FromDevice,
         changes: 7,
         unticked: 1,
+        placed_highlights: 0,
         at: at("2026-10-17T09:12:00Z"),
         forward: Vec::new(),
     };
@@ -412,6 +415,7 @@ fn review_changes_opens_the_direction_with_changes() {
         direction: SyncDirection::FromDevice,
         changes: 7,
         unticked: 0,
+        placed_highlights: 0,
         at: at("2026-10-17T09:12:00Z"),
         forward: Vec::new(),
     };
@@ -467,7 +471,7 @@ fn the_cards_name_the_open_library() {
     );
     assert_eq!(
         to.text,
-        "Send progress, status, rating, time read, highlights, notes, shelves and My Words from Calibre Library to the Kobo."
+        "Send progress, status, rating, highlights, notes, shelves and My Words from Calibre Library to the Kobo."
     );
 }
 
@@ -748,19 +752,6 @@ fn a_change_hints_at_a_newer_target_and_at_values_that_move_back() {
                 .into()
         ))
     );
-    let mut time = row(SyncItem::Field {
-        field: SyncField::TimeSpent,
-        from: Some("7 h 40 min".into()),
-        to: "6 h 55 min".into(),
-    });
-    time.moves_back = true;
-    assert_eq!(
-        row_hint(&time, true, SyncDirection::ToDevice, "Kobo", now),
-        Some(RowHint::Warn(
-            "The Kobo is ahead. This moves it back to 6 h 55 min. Run Device → Readwyn first to keep 7 h 40 min."
-                .into()
-        ))
-    );
     let mut rating = row(SyncItem::Field {
         field: SyncField::Rating,
         from: Some("★★★★☆".into()),
@@ -832,6 +823,7 @@ fn left_out_names_the_word_the_book_or_the_highlight() {
             },
         ],
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     };
     let labels: Vec<String> = left_out(&preview).into_iter().map(|(l, _)| l).collect();
@@ -851,6 +843,7 @@ fn the_toast_after_a_sync_names_the_device_and_the_backup() {
         applied_message(
             SyncDirection::FromDevice,
             7,
+            0,
             "Kobo Clara 2E",
             Some(ryn_api::DeviceKind::Kobo),
             None
@@ -858,7 +851,7 @@ fn the_toast_after_a_sync_names_the_device_and_the_backup() {
         "Applied 7 changes from Kobo Clara 2E. The device database is backed up."
     );
     assert_eq!(
-        applied_message(SyncDirection::ToDevice, 1, "Kobo Clara 2E", None, None),
+        applied_message(SyncDirection::ToDevice, 1, 0, "Kobo Clara 2E", None, None),
         "Applied 1 change to Kobo Clara 2E."
     );
     assert_eq!(maker_of(&clara()), "Kobo");
@@ -947,6 +940,7 @@ fn a_kindle_is_named_by_its_kind_and_lists_what_it_lacks() {
         applied_message(
             SyncDirection::ToDevice,
             1,
+            0,
             "Kindle",
             Some(ryn_api::DeviceKind::Kindle),
             None
@@ -957,6 +951,7 @@ fn a_kindle_is_named_by_its_kind_and_lists_what_it_lacks() {
         applied_message(
             SyncDirection::ToDevice,
             5,
+            0,
             "Kindle",
             Some(ryn_api::DeviceKind::Kindle),
             Some("Restart the Kindle to see the collections.")
@@ -1363,6 +1358,7 @@ fn the_cards_say_that_no_book_is_on_both_sides() {
     let now = at("2026-10-17T09:12:00Z");
     let none_shared = CardFacts {
         shares_no_book: true,
+        placed_highlights: 0,
         ..facts("Kobo", &[])
     };
     let none = Some(counts((0, 0), (0, 0)));

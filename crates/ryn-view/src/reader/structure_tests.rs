@@ -1,7 +1,7 @@
 use super::*;
 use crate::reader::layout::tests::{FakeMeasure, paragraph, run};
 use crate::reader::layout::{LayoutConfig, paginate};
-use ryn_api::{Formula, ImageBlock, ListPlace, StyledRun};
+use ryn_api::{Formula, ImageBlock, ListPlace, StyledRun, TextAlignment};
 
 fn config(height: f32) -> LayoutConfig {
     LayoutConfig {
@@ -202,6 +202,75 @@ fn the_name_of_a_heading_has_no_hyphen_of_the_layout() {
             label: text.to_owned(),
         })
     );
+}
+
+#[test]
+fn the_name_of_a_heading_has_only_the_spaces_of_the_book() {
+    let title = "第一章 东方的故事讲述者在黎明之前离开了城市";
+    let broken = RenderBlock::Text(TextBlock {
+        role: BlockRole::Heading(2),
+        inlines: vec![run("东方的故事", 100), Inline::LineBreak, run("城市", 106)],
+        ..paragraph("", 100)
+    });
+    let dash = "The Harbour, Quays - A Tale";
+    for align in [TextAlignment::Start, TextAlignment::Justify] {
+        let wrapped = RenderBlock::Text(TextBlock {
+            role: BlockRole::Heading(1),
+            align,
+            ..paragraph(title, 0)
+        });
+        let chapter = chapter(vec![wrapped, broken.clone(), heading(dash, 200, 2)]);
+        let layout = paginate(&chapter, &config(1000.0), &FakeMeasure);
+        let page = &layout.pages[0];
+        assert_eq!(page.lines.len(), 6, "precondition: each heading wraps");
+        let labels: Vec<String> = page_parts(&chapter, page, Some("en"), &|_| true)
+            .into_iter()
+            .filter_map(|part| match part {
+                PagePart::Open(PartRole::Heading { label, .. }) => Some(label),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, [title, "东方的故事 城市", dash], "{align:?}");
+    }
+}
+
+#[test]
+fn the_text_of_a_style_sheet_parts_two_words_of_a_heading_and_a_reading_does_not() {
+    let name = |first: StyledRun, second: &str| {
+        let next = first.start + first.text.chars().count() as u32;
+        let chapter = chapter(vec![RenderBlock::Text(TextBlock {
+            role: BlockRole::Heading(1),
+            inlines: vec![Inline::Text(first), run(second, next)],
+            ..paragraph("", 0)
+        })]);
+        let layout = paginate(&chapter, &config(1000.0), &FakeMeasure);
+        let page = &layout.pages[0];
+        let label = page_parts(&chapter, page, Some("en"), &|_| true)
+            .into_iter()
+            .find_map(|part| match part {
+                PagePart::Open(PartRole::Heading { label, .. }) => Some(label),
+                _ => None,
+            });
+        (label.unwrap_or_default(), page.lines.len())
+    };
+    let first = |text: &str| match run(text, 0) {
+        Inline::Text(run) => run,
+        Inline::LineBreak => unreachable!("`run` makes a text run"),
+    };
+    let long = "P".repeat(18);
+    // The long text and ": " fill the first line.
+    for (text, after, lines) in [("Part1", ": ", 1), ("Part1", " ", 1), (&long, ": ", 2)] {
+        let part = StyledRun {
+            after: Some(after.to_owned()),
+            ..first(text)
+        };
+        assert_eq!(name(part, "Loom"), (format!("{text} Loom"), lines));
+    }
+    let read = StyledRun {
+        ruby: Some("とうきょう".to_owned()),
+        ..first("東京")
+    };
+    assert_eq!(name(read, "駅"), ("東京駅".to_owned(), 1));
 }
 
 fn image_labels(chapter: &RenderChapter, height: f32) -> Vec<Vec<String>> {

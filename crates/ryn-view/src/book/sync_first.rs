@@ -11,6 +11,9 @@ pub struct DeviceCopy {
     pub device_name: String,
     pub mount: PathBuf,
     pub key: Option<String>,
+    /// [`DeviceFile::other_program`] at the time of the question, so that a send deletes only what
+    /// its alert named.
+    pub other_program: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,11 +35,17 @@ impl ViewState {
         let Some(device_name) = self.sync.first_device_name() else {
             return false;
         };
+        let other_program = self
+            .book
+            .device_files_of(target.book)
+            .iter()
+            .any(|file| file.mount == mount && file.other_program);
         self.book.confirm_send_again = Some(DeviceCopy {
             target,
             device_name,
             mount,
             key,
+            other_program,
         });
         true
     }
@@ -50,13 +59,12 @@ impl ViewState {
             title = detail.row.title.as_str(),
             device = device
         );
-        Some((
-            title,
-            crate::sync::directions_whole(&ryn_text::text!(
-                "book-send-again-text",
-                device = device
-            )),
-        ))
+        let text = if copy.other_program {
+            ryn_text::text!("book-send-again-other-text", device = device)
+        } else {
+            ryn_text::text!("book-send-again-text", device = device)
+        };
+        Some((title, crate::sync::directions_whole(&text)))
     }
 
     pub fn take_send_again(&mut self, sync_first: bool) -> Option<DeviceCopyRequest> {
@@ -97,6 +105,7 @@ impl ViewState {
                 device_name: file.device_name.clone(),
                 mount: file.mount.clone(),
                 key: Some(file.key.clone()).filter(|k| !k.is_empty()),
+                other_program: file.other_program,
             },
             sync_first,
         })
@@ -109,7 +118,7 @@ pub fn send_again(backend: &dyn Backend, request: &DeviceCopyRequest) -> ApiResu
     }
     let copy = &request.copy;
     crate::sync::actions::check_device(backend, &copy.mount, copy.key.as_deref())?;
-    super::actions::send_to_mounted_device(backend, &copy.target, &copy.mount)
+    super::actions::send_to_mounted_device(backend, &copy.target, &copy.mount, copy.other_program)
 }
 
 pub fn remove_copy(backend: &dyn Backend, request: &DeviceCopyRequest) -> ApiResult<()> {

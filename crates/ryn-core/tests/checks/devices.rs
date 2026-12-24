@@ -14,6 +14,7 @@ use ryn_store::StepClock;
 use support::{Env, START};
 
 const DUNE: BookId = BookId(1);
+const EMMA: BookId = BookId(3);
 const DUNE_PATH: &str = "Frank Herbert/Dune - Frank Herbert.kepub.epub";
 const DUNE_ID: &str = "file:///mnt/onboard/Frank Herbert/Dune - Frank Herbert.kepub.epub";
 
@@ -318,6 +319,54 @@ fn every_device_of_every_library_is_known_until_it_is_forgotten() {
 }
 
 #[test]
+fn a_forget_and_a_rename_change_no_library_while_the_folder_of_one_is_away() {
+    let env = Env::new();
+    let lib = env.imported();
+    let away = env.core.create_library("On a disk").unwrap();
+    kobo_with(&env, &[dune_on_kobo()]);
+    apply_all(&env, &lib, SyncDirection::FromDevice, true);
+    apply_all(&env, &away.id, SyncDirection::FromDevice, true);
+    let key = env.core.known_devices().unwrap()[0].key.clone();
+    let options = ryn_api::DeviceOptions {
+        merge: false,
+        ..Default::default()
+    };
+    env.core.set_device_options_for(&key, options).unwrap();
+    let state = || {
+        (
+            env.core.known_devices().unwrap(),
+            env.core.recent_syncs(&lib, 10).unwrap(),
+            env.core.device_books(&lib).unwrap(),
+            env.core.device_options_for(&key).unwrap(),
+        )
+    };
+    let before = state();
+    assert_eq!(before.1.len(), 1);
+
+    let disk = away.data_folder.with_extension("another-disk");
+    std::fs::rename(&away.data_folder, &disk).unwrap();
+    let renamed = env.core.rename_device(&key, Some("Bedside Kobo"));
+    let forgotten = env.core.forget_device(&key);
+    let after = state();
+    std::fs::rename(&disk, &away.data_folder).unwrap();
+    assert_eq!(after, before);
+    let gone = ryn_text::text!("fault-folder-gone");
+    for (error, step) in [
+        (renamed.unwrap_err(), "The e-reader was not renamed"),
+        (forgotten.unwrap_err(), "The e-reader was not forgotten"),
+    ] {
+        assert_eq!(
+            error.message,
+            format!("{step}, because the library “On a disk” can’t take the change. {gone}")
+        );
+        assert_eq!(error.kind, ryn_api::ErrorKind::Io);
+    }
+
+    env.core.forget_device(&key).unwrap();
+    assert_eq!(env.core.known_devices().unwrap(), []);
+}
+
+#[test]
 fn the_e_readers_show_while_the_folder_of_another_library_is_away() {
     let mut env = Env::new();
     let lib = env.imported();
@@ -522,42 +571,114 @@ fn the_book_file_on_the_device_can_be_removed() {
     );
 }
 
+fn time_row(preview: &ryn_api::SyncPreview) -> Option<&ryn_api::SyncRow> {
+    preview.rows.iter().find(|r| {
+        matches!(
+            r.item,
+            SyncItem::Field {
+                field: SyncField::TimeSpent,
+                ..
+            }
+        )
+    })
+}
+
+fn emma_on_kobo(seconds: i64) -> KoboBook {
+    let mut emma = KoboBook::new("Books/Jane Austen - Emma.epub", "Emma", "Jane Austen");
+    emma.read_status = 1;
+    emma.percent_read = 40;
+    emma.date_last_read = Some("2026-01-01T10:00:00Z".into());
+    emma.time_spent_reading = seconds;
+    emma
+}
+
+fn kobo_db(env: &Env) -> rusqlite::Connection {
+    rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap()
+}
+
+fn read_in_the_reader(env: &Env, clock: &StepClock, lib: &LibraryId, book: BookId) {
+    let reader = env.core.open_reader(lib, book).unwrap();
+    clock.advance(60);
+    let position = ryn_api::ReadingPosition {
+        chapter: reader.chapters[0].clone(),
+        offset: 40,
+    };
+    env.core.set_reading_position(lib, book, &position).unwrap();
+    clock.advance(120);
+    env.core.close_reader(lib, book).unwrap();
+}
+
 #[test]
-fn time_read_that_moves_the_device_back_starts_unticked() {
+fn the_time_read_adds_the_time_of_the_kobo_to_the_time_of_the_reader() {
+    let clock = StepClock::at(START, 1);
+    let env = Env::with_clock(clock.clone());
+    let lib = env.imported();
+    let time = || env.core.book(&lib, EMMA).unwrap().time_spent_seconds;
+    read_in_the_reader(&env, &clock, &lib, EMMA);
+    assert_eq!(time(), Some(180));
+    write_device(&env.kobo(), &[emma_on_kobo(7200)]);
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let SyncItem::Field { from, to, .. } = &time_row(&preview).unwrap().item else {
+        unreachable!()
+    };
+    assert_eq!((from.as_deref(), to.as_str()), (Some("3 min"), "2 h 3 min"));
+    for _ in 0..2 {
+        env.sync(&lib, SyncDirection::FromDevice);
+        assert_eq!(time(), Some(7380));
+        env.sync(&lib, SyncDirection::ToDevice);
+        assert_eq!(time(), Some(7380));
+    }
+    let on_kobo: i64 = kobo_db(&env)
+        .query_row(
+            "SELECT CAST(TimeSpentReading AS INTEGER) FROM content WHERE ContentType = 6",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(on_kobo, 7200);
+
+    read_in_the_reader(&env, &clock, &lib, EMMA);
+    for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
+        assert_eq!(time_row(&env.preview(&lib, direction)), None);
+    }
+    kobo_db(&env)
+        .execute(
+            "UPDATE content SET TimeSpentReading = 10800, DateLastRead = '2026-01-02T10:00:00Z'
+             WHERE ContentType = 6",
+            [],
+        )
+        .unwrap();
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert!(time_row(&preview).unwrap().ticked_by_default());
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(time(), Some(10800 + 360));
+}
+
+#[test]
+fn the_time_of_the_kobo_that_calibre_kept_counts_once() {
     let env = Env::new();
     let lib = env.imported();
+    let time = || env.core.book(&lib, DUNE).unwrap().time_spent_seconds;
+    let imported = time().expect("calibre kept the time of the Kobo");
     let mut dune = dune_on_kobo();
-    dune.time_spent_reading = 3600;
+    dune.time_spent_reading = imported as i64;
+    kobo_with(&env, std::slice::from_ref(&dune));
+    assert_eq!(
+        time_row(&env.preview(&lib, SyncDirection::FromDevice)),
+        None
+    );
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(time(), Some(imported));
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    dune.time_spent_reading = 600;
     kobo_with(&env, &[dune]);
-    apply_all(&env, &lib, SyncDirection::FromDevice, true);
-    let db = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
-    db.execute(
-        "UPDATE content SET TimeSpentReading = 7200 WHERE ContentType = 6",
-        [],
-    )
-    .unwrap();
-    drop(db);
-    let time_row = |direction| {
-        env.preview(&lib, direction)
-            .rows
-            .into_iter()
-            .find(|r| {
-                matches!(
-                    r.item,
-                    SyncItem::Field {
-                        field: SyncField::TimeSpent,
-                        ..
-                    }
-                )
-            })
-            .unwrap()
-    };
-    let back = time_row(SyncDirection::ToDevice);
-    assert!(back.moves_back && back.device_ahead);
-    assert!(!back.ticked_by_default());
-    let forward = time_row(SyncDirection::FromDevice);
-    assert!(forward.device_ahead && !forward.moves_back);
-    assert!(forward.ticked_by_default());
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(
+        time(),
+        Some(imported + 600),
+        "a second Kobo adds its own time"
+    );
 }
 
 #[test]
@@ -744,61 +865,25 @@ fn a_rating_from_the_kobo_reaches_the_finished_read() {
 }
 
 #[test]
-fn time_read_that_is_newer_on_the_target_has_its_date() {
-    let clock = StepClock::at(START, 1);
-    let env = Env::with_clock(clock.clone());
+fn an_older_time_of_the_same_kobo_has_the_date_of_the_newer_one() {
+    let env = Env::new();
     let lib = env.imported();
-    let mut dune = dune_on_kobo();
-    dune.time_spent_reading = 10 * 3600;
-    kobo_with(&env, &[dune]);
-    apply_all(&env, &lib, SyncDirection::FromDevice, true);
-    let time_row = |direction| {
-        env.preview(&lib, direction).rows.into_iter().find(|r| {
-            matches!(
-                r.item,
-                SyncItem::Field {
-                    field: SyncField::TimeSpent,
-                    ..
-                }
-            )
-        })
-    };
-    assert!(time_row(SyncDirection::FromDevice).is_none(), "in step");
-    let reader = env.core.open_reader(&lib, DUNE).unwrap();
-    clock.advance(60);
-    let position = ryn_api::ReadingPosition {
-        chapter: reader.chapters[0].clone(),
-        offset: 400,
-    };
-    env.core
-        .set_reading_position(&lib, DUNE, &position)
+    write_device(&env.kobo(), &[emma_on_kobo(7200)]);
+    env.sync(&lib, SyncDirection::FromDevice);
+    kobo_db(&env)
+        .execute(
+            "UPDATE content SET TimeSpentReading = 60, DateLastRead = '2025-06-01T10:00:00Z'
+             WHERE ContentType = 6",
+            [],
+        )
         .unwrap();
-    clock.advance(120);
-    env.core.close_reader(&lib, DUNE).unwrap();
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    let row = time_row(&preview).unwrap();
+    assert!(!row.ticked_by_default());
     assert_eq!(
-        env.core.book(&lib, DUNE).unwrap().time_spent_seconds,
-        Some(10 * 3600 + 180)
+        row.target_modified,
+        Timestamp::parse_rfc3339("2026-01-01T10:00:00Z")
     );
-    let from_device = time_row(SyncDirection::FromDevice).unwrap();
-    assert!(from_device.target_newer);
-    assert!(from_device.target_modified.is_some());
-    assert!(!from_device.ticked_by_default());
-    let to_device = time_row(SyncDirection::ToDevice).unwrap();
-    assert!(!to_device.target_newer);
-    assert!(to_device.ticked_by_default());
-    let db = rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite")).unwrap();
-    db.execute(
-        "UPDATE content SET TimeSpentReading = 40000, DateLastRead = '2027-06-01T10:00:00Z'
-         WHERE ContentType = 6",
-        [],
-    )
-    .unwrap();
-    drop(db);
-    let from_device = time_row(SyncDirection::FromDevice).unwrap();
-    assert!(!from_device.target_newer);
-    let to_device = time_row(SyncDirection::ToDevice).unwrap();
-    assert!(to_device.target_newer);
-    assert!(to_device.target_modified.is_some());
 }
 
 #[test]

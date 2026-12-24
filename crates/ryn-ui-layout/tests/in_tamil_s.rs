@@ -96,6 +96,7 @@ fn the_buttons_of_the_remove_from_device_alert_keep_one_line() {
         format: DeviceFileFormat::Kepub,
         size: 1_900_000,
         sent: Some(Timestamp(1_791_000_000_000)),
+        other_program: false,
     };
     books.device_files = vec![file.clone()];
     let (view, vcx) = open_page(&mut cx, books);

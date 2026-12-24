@@ -289,6 +289,7 @@ fn the_3d_library_reads_every_book_with_its_lists_and_cover_colour() {
                 percent: 45.0,
                 at: Timestamp(20),
                 source: None,
+                undated: false,
             },
             Event::SectionChosen {
                 book: BookId(1),
@@ -1849,12 +1850,14 @@ fn library(store: &mut Store) {
             percent: 100.0,
             at: Timestamp(5_000),
             source: None,
+            undated: false,
         },
         Event::ProgressRecorded {
             book: BookId(3),
             percent: 40.0,
             at: Timestamp(9_000),
             source: None,
+            undated: false,
         },
         Event::StatusSet {
             book: BookId(1),
@@ -2072,6 +2075,7 @@ fn the_version_of_the_labels_keeps_while_the_reader_reads() {
             percent: 50.0,
             at: Timestamp(10_000),
             source: None,
+            undated: false,
         }])
         .unwrap();
     assert_eq!(store.labels_version(), before);
@@ -2943,6 +2947,7 @@ fn the_cache_keeps_the_device_that_brought_the_progress() {
         percent,
         at: Timestamp(10_000),
         source: source.map(str::to_owned),
+        undated: false,
     };
     let source = |store: &Store| {
         store

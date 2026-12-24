@@ -81,6 +81,15 @@ thread_local! {
     pub static READER_PANICS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+fn named_kind(key: &str, model: Option<&str>) -> DeviceKind {
+    let kind = DeviceKind::of_key(key);
+    if kind.maker_of(model) == DeviceKind::AndroidTolino.maker() {
+        DeviceKind::AndroidTolino
+    } else {
+        kind
+    }
+}
+
 /// The longest chapter of a reading position, in bytes. The chapter is a path in a ZIP archive, and
 /// a name there has at most 65,535 bytes.
 pub(crate) const MAX_POSITION_CHAPTER: usize = 65_535;
@@ -249,7 +258,7 @@ impl dyn ReadingHost + '_ {
         remember: bool,
     ) -> ApiResult<ReaderBook> {
         let (doc, _) = self.doc(library, book, keep, remember)?;
-        let (title, language, stored_at, percent, (progress_at, source), bookmarks, again) =
+        let (title, language, stored_at, percent, (progress_at, device), bookmarks, again) =
             self.with_store(library, |store| {
                 let detail = self.detail(store, book)?;
                 let stored_at = store
@@ -257,7 +266,14 @@ impl dyn ReadingHost + '_ {
                     .reading_position_at(book)
                     .map_err(store_error)?;
                 let state = reading_state(store, book)?;
-                let progress_at = (state.progress_at, state.progress_source);
+                let device = match state.progress_source {
+                    Some(key) => {
+                        let device = store.cache().registered_device(&key).map_err(store_error)?;
+                        Some(named_kind(&key, device.and_then(|d| d.model).as_deref()))
+                    }
+                    None => None,
+                };
+                let progress_at = (state.progress_at, device);
                 let language = detail.row.languages.first().cloned();
                 // Not the status: a book with the status Read and a later progress of a device
                 // opens at that progress.
@@ -296,7 +312,7 @@ impl dyn ReadingHost + '_ {
                 chapter: chapter.clone(),
                 offset,
             });
-            opened_from_device = source.as_deref().map(DeviceKind::of_key);
+            opened_from_device = device;
         }
         if again {
             position = None;

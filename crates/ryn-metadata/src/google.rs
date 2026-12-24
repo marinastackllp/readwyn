@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::title::normalize_title;
 use crate::{
     FetchedMetadata, LookupQuery, MAX_GENRES, MetadataError, MetadataSource, checked_isbn,
-    get_found, non_empty_str, page_count, parse_json,
+    get_found, is_known_genre, non_empty_str, page_count, parse_json,
 };
 
 const VOLUMES: &str = "https://www.googleapis.com/books/v1/volumes";
@@ -173,11 +173,7 @@ fn parse_volume(item: &Value) -> FetchedMetadata {
     'categories: for category in info["categories"].as_array().into_iter().flatten() {
         for genre in category.as_str().unwrap_or_default().split(" / ") {
             let genre = genre.trim();
-            if !genre.is_empty()
-                // Not UI text: a category of Google Books, data that the app reads.
-                && genre != "General"
-                && seen.insert(genre.to_owned())
-            {
+            if seen.insert(genre.to_owned()) && is_known_genre(genre) {
                 metadata.genres.push(genre.to_owned());
                 if metadata.genres.len() == MAX_GENRES {
                     break 'categories;

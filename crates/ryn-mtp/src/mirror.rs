@@ -582,6 +582,8 @@ impl Mirror {
             }
         }
         self.settle_written(responder, &written);
+        // The old book stays, and so do the files that the Kindle keeps for it.
+        deletes.retain(|path| !self.is_beside_a_skipped_book(report, path));
         deletes.sort_by_key(|p| std::cmp::Reverse(p.matches('/').count()));
         for path in deletes {
             match responder.delete(&path) {
@@ -622,6 +624,18 @@ impl Mirror {
             }
         }
         Ok(())
+    }
+
+    fn is_beside_a_skipped_book(&self, report: &WriteReport, path: &str) -> bool {
+        let kept = |skipped: &Skipped| {
+            book_file(self.maker, &skipped.path)
+                && skipped
+                    .path
+                    .rsplit_once('.')
+                    .and_then(|(stem, _)| path.strip_prefix(stem))
+                    .is_some_and(|rest| rest.starts_with('.'))
+        };
+        !book_file(self.maker, path) && report.skipped.iter().any(kept)
     }
 
     fn settle_written(&mut self, responder: &mut dyn Responder, written: &[(String, Vec<u8>)]) {

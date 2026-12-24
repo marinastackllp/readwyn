@@ -72,19 +72,20 @@ fn x_in(fragment: &Fragment, shape: Option<&ShapedLine>, index: usize) -> f32 {
 }
 
 fn text_run(
+    line: &Line,
     shaped: &[(&Fragment, Option<ShapedLine>)],
     canonical: usize,
     selection: Option<&std::ops::Range<u32>>,
     formulas: &[SpokenFormula],
-    line_end: bool,
+    space_after: bool,
 ) -> Option<(gpui::A11yTextRun, f32, f32, Vec<Option<u32>>)> {
     let left = shaped.first()?.0.x;
     let mut chars: Vec<LineChar> = Vec::new();
     let mut end = left;
-    for (n, (fragment, line)) in shaped.iter().enumerate() {
+    for (n, (fragment, shape)) in shaped.iter().enumerate() {
         let last = chars.last().map(|c| c.c);
         if last.is_some_and(|c| !c.is_whitespace())
-            && fragment.x > end + 0.5
+            && line.space_between(end..fragment.x, shaped[n - 1].0.end(), fragment.start)
             && !fragment.text.starts_with(char::is_whitespace)
         {
             chars.push(LineChar {
@@ -95,8 +96,8 @@ fn text_run(
             });
         }
         for (c, (i, ch)) in fragment.text.char_indices().enumerate() {
-            let x0 = x_in(fragment, line.as_ref(), i);
-            let x1 = x_in(fragment, line.as_ref(), i + ch.len_utf8());
+            let x0 = x_in(fragment, shape.as_ref(), i);
+            let x1 = x_in(fragment, shape.as_ref(), i + ch.len_utf8());
             chars.push(LineChar {
                 c: ch,
                 x: fragment.x - left + x0,
@@ -128,7 +129,7 @@ fn text_run(
     }
     // The text of the page joins the runs of its lines: the space keeps the last word and the first
     // word of the next line apart.
-    if line_end && !text.ends_with(char::is_whitespace) && !text.ends_with('-') {
+    if space_after && !text.ends_with(char::is_whitespace) {
         text.push(' ');
         positions.push(end - left);
         widths.push(0.0);
@@ -257,11 +258,12 @@ pub(super) fn line_pieces(
     for (n, ((link, formula), range)) in groups.into_iter().enumerate() {
         let book_text = range.end.min(canonical).saturating_sub(range.start);
         let Some((run, left, width, offsets)) = text_run(
+            line,
             &shaped[range],
             book_text,
             selection,
             formulas,
-            n + 1 == count,
+            n + 1 == count && !line.goes_on,
         ) else {
             continue;
         };
@@ -293,10 +295,14 @@ pub(super) fn line_pieces(
     for n in 1..pieces.len() {
         let next_left = f32::from(pieces[n].bounds.origin.x);
         let next_starts_with_space = pieces[n].run.text.starts_with(char::is_whitespace);
+        let next_start = pieces[n].start();
         let piece = &mut pieces[n - 1];
         let left = f32::from(piece.bounds.origin.x);
         let end = left + f32::from(piece.bounds.size.width);
-        if next_left > end + 0.5
+        let read = piece.offsets.iter().flatten().next_back();
+        let read = read.map_or(0, |offset| offset + 1);
+        let gap = end - f32::from(origin.x)..next_left - f32::from(origin.x);
+        if line.space_between(gap, read, next_start.unwrap_or(u32::MAX))
             && !next_starts_with_space
             && !piece.run.text.ends_with(char::is_whitespace)
         {

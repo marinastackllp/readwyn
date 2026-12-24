@@ -100,6 +100,7 @@ fn the_hint_of_progress_that_moves_back_stays_in_the_content_column() {
             reason: "Not on the device. Send it from its book page first.".into(),
         }],
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
@@ -842,6 +843,7 @@ fn a_kobo_that_adds_books_opens_no_review_of_the_direction_to_it() {
         left_out: vec![],
         left_out_rows: vec![],
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     fake.contents.as_mut().unwrap().not_yet_added = 2;
@@ -1356,6 +1358,7 @@ fn a_click_ticks_a_change_of_the_book_after_a_book_with_17_changes() {
         links: Vec::new(),
         unpicked: Vec::new(),
         removed: false,
+        cuts_review: false,
     };
     let shelves = ServiceBookState {
         shelves: (0..17).map(|n| format!("shelf-{n:02}")).collect(),
@@ -1369,6 +1372,7 @@ fn a_click_ticks_a_change_of_the_book_after_a_book_with_17_changes() {
         changes: vec![change(5, shelves), change(6, rating)],
         left_out: Vec::new(),
         progress: Vec::new(),
+        unmatched: 0,
     };
     update(&view, vcx, |v, _, cx| {
         v.go(Screen::Sync, cx);

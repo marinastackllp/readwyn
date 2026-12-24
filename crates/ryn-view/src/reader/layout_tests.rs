@@ -314,6 +314,7 @@ fn a_point_beside_the_lines_finds_the_nearest_line() {
         }],
         marker: None,
         hyphen: None,
+        goes_on: false,
         generated: Vec::new(),
     };
     let page = Page {

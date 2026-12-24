@@ -63,6 +63,7 @@ impl TwoKobos {
                 device_name: "my Kobo".into(),
                 mount: device.mount_point,
                 key: device.key,
+                other_program: false,
             },
             sync_first,
         }

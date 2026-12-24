@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::title::normalize_title;
 use crate::{
-    FetchedMetadata, LookupQuery, MAX_GENRES, MetadataError, MetadataSource, checked_isbn, network,
-    non_empty_str, page_count, parse_json, service_id, status_error,
+    FetchedMetadata, LookupQuery, MAX_GENRES, MetadataError, MetadataSource, checked_isbn,
+    is_known_genre, network, non_empty_str, page_count, parse_json, service_id, status_error,
 };
 
 type Found = (Option<Value>, Option<String>);
@@ -401,10 +401,5 @@ fn is_genre(subject: &str) -> bool {
         "lending library",
         "overdrive",
     ];
-    !catalogue_words.iter().any(|word| lower.contains(word)) && knows(subject)
-}
-
-fn knows(subject: &str) -> bool {
-    let class = ryn_library3d::genre::Table::standard().classify(subject);
-    class.subject.is_some() || class.audience.is_some() || class.fiction || class.marker.is_some()
+    !catalogue_words.iter().any(|word| lower.contains(word)) && is_known_genre(subject)
 }

@@ -38,7 +38,7 @@ notebook-source-this-mac = { $system ->
     [mac] このMac
    *[other] このコンピューター
 }
-notebook-from-a-kobo = Kobo
+notebook-from-a-kobo = { $maker }
 notebook-unplaced = { $system ->
     [mac] これらのハイライトは{ $from }から取り込まれました。このMacにあるコピーは別の版で、ハイライトのテキストを含まないため、ページも前後の文脈もありません。ハイライトはノートとデバイスに残ります。
    *[other] これらのハイライトは{ $from }から取り込まれました。このコンピューターにあるコピーは別の版で、ハイライトのテキストを含まないため、ページも前後の文脈もありません。ハイライトはノートとデバイスに残ります。

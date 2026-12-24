@@ -150,10 +150,10 @@ core-sync-no-highlights-kindle = highlights do not go to a Kindle
 core-sync-out-of-date = This preview is out of date. Open the sync again.
 core-sync-other-device = Another device is connected now. Open the sync again.
 # $files names the first book files that the Kobo has not added yet, and $count counts them
-# all (kobo-still-adding-files).
+# all (kobo-still-adding-files). $maker is Kobo, or Tolino for a Tolino that Kobo made.
 core-sync-kobo-adding-files = { $count ->
-    [one] The Kobo is still adding the book { $files }. Eject it, let it finish, and connect it again.
-   *[other] The Kobo is still adding { $count } books ({ $files }). Eject it, let it finish, and connect it again.
+    [one] The { $maker } is still adding the book { $files }. Eject it, let it finish, and connect it again.
+   *[other] The { $maker } is still adding { $count } books ({ $files }). Eject it, let it finish, and connect it again.
 }
 # Why the sync leaves out a book of the library: the book is not on the device. "It" is the
 # book, and the row of the preview shows its title.
@@ -183,11 +183,14 @@ core-device-in-use = The device could not be ejected: another program uses it. C
 # An eject of the system did not end in time, and the app stopped it.
 core-device-eject-timed-out = The device could not be ejected in time. Try again.
 core-device-unknown = No library knows this device.
+# Rename or Forget of an e-reader changed nothing. $reason is one or more whole sentences, for
+# example fault-folder-gone.
+core-device-not-renamed = The e-reader was not renamed, because the library “{ $library }” can’t take the change. { $reason }
+core-device-not-forgotten = The e-reader was not forgotten, because the library “{ $library }” can’t take the change. { $reason }
 # The name of a device that has no name.
 core-device-name = Device
 core-device-book-not-there = This book is not on the device. Sync again to see the books of the device.
 core-device-not-connected = The device is not connected. Connect it, then try again.
-core-device-still-writing = { -brand-name } is still writing to the device. Try again when the sync ends.
 # The restore of a backup of an e-reader (`readwyn-cli device restore`).
 core-backup-not-found = There is no backup with this name. Choose another backup.
 core-backup-other-kind = This backup is of another kind of e-reader. Choose a backup of this e-reader.

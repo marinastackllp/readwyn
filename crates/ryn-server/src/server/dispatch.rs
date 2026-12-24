@@ -497,9 +497,10 @@ impl Server {
                 books,
                 device,
                 options,
+                replace_other,
             } => reply(self.note_device_copy(&device).and_then(|()| {
                 self.core
-                    .send_to_device_at(&library, &books, &device, &options)
+                    .send_to_device_at(&library, &books, &device, &options, replace_other)
             })),
             Call::PreviewDeviceSync {
                 library,

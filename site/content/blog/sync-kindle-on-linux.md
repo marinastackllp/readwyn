@@ -3,7 +3,7 @@ title = "How to sync a Kindle on Linux"
 description = "Readwyn syncs a Kindle on Linux as on a Mac, once udisks mounts it as a drive. A Kindle Scribe or a 2024 Kindle uses MTP, so it never mounts as a drive and can't sync."
 date = 2026-11-27
 authors = ["Siddharth Venu"]
-updated = 2026-12-02
+updated = 2026-12-24
 draft = false
 
 [extra]
@@ -45,7 +45,7 @@ Books go over with “Send to device” on the book's page. A Kindle doesn't rea
 
 “Eject device” at the top of the Sync screen hands the Kindle to udisks: it unmounts the volume, then powers off the drive that the volume sits on, the same two steps as `udisksctl unmount` and `udisksctl power-off`. A drive that can't be powered off still counts as ejected, since its volume is already gone. The check above covered the unmount. A disk in a virtual machine isn't removable, so the power-off on real hardware wasn't part of it.
 
-When the eject is done, the message is “Ejected Kindle. You can unplug it.”, with the volume name of the Kindle in it. If Readwyn is still writing (a book going over, a Readwyn → Device sync, a removal), an alert says “Readwyn is still writing to the Kindle”, with “Wait” and “Stop and eject”. Even “Stop and eject” waits for the write to finish, for 30 seconds at most. If it takes longer, the Kindle stays mounted and Readwyn says “Readwyn is still writing to the device. Try again when the sync ends.”
+When the eject is done, the message is “Ejected Kindle. You can unplug it.”, with the volume name of the Kindle in it. If Readwyn is still writing (a book going over, a Readwyn → Device sync, a removal), an alert says “Readwyn is still writing to the Kindle”, with “Wait” and “Stop and eject”. Even “Stop and eject” waits for the write to finish, however long it takes, and a message says so until the eject starts.
 
 ## Backups and access
 

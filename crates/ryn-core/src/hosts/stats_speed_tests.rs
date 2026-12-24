@@ -43,6 +43,7 @@ fn events() -> Vec<Event> {
                 book,
                 seconds: 3 * 3600,
                 at: Timestamp(start),
+                device: None,
             });
         }
     }

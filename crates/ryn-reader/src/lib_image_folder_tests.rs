@@ -3,7 +3,7 @@ use super::*;
 use std::io::Write;
 
 fn png(tag: &str) -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01".to_vec();
     bytes.extend_from_slice(tag.as_bytes());
     bytes
 }

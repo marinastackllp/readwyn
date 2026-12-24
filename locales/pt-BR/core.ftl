@@ -98,9 +98,9 @@ core-sync-no-highlights-kindle = os destaques não vão para um Kindle
 core-sync-out-of-date = Esta prévia está desatualizada. Abra a sincronização novamente.
 core-sync-other-device = Outro dispositivo está conectado agora. Abra a sincronização novamente.
 core-sync-kobo-adding-files = { $count ->
-    [one] O Kobo ainda está adicionando o livro { $files }. Ejete-⁠o, deixe-⁠o terminar e conecte-⁠o novamente.
-    [many] O Kobo ainda está adicionando { $count } de livros ({ $files }). Ejete-⁠o, deixe-⁠o terminar e conecte-⁠o novamente.
-   *[other] O Kobo ainda está adicionando { $count } livros ({ $files }). Ejete-⁠o, deixe-⁠o terminar e conecte-⁠o novamente.
+    [one] O { $maker } ainda está adicionando o livro { $files }. Ejete-⁠o, deixe-⁠o terminar e conecte-⁠o novamente.
+    [many] O { $maker } ainda está adicionando { $count } de livros ({ $files }). Ejete-⁠o, deixe-⁠o terminar e conecte-⁠o novamente.
+   *[other] O { $maker } ainda está adicionando { $count } livros ({ $files }). Ejete-⁠o, deixe-⁠o terminar e conecte-⁠o novamente.
 }
 core-sync-send-first = Não está no dispositivo. Envie-⁠o primeiro pela ficha do livro.
 core-sync-not-in-library = Não está nesta biblioteca.
@@ -119,10 +119,11 @@ core-device-not-ejected = Não foi possível ejetar o dispositivo. Aguarde um mo
 core-device-in-use = Não foi possível ejetar o dispositivo: outro programa o está usando. Feche esse programa e tente novamente.
 core-device-eject-timed-out = Não foi possível ejetar o dispositivo a tempo. Tente novamente.
 core-device-unknown = Nenhuma biblioteca conhece este dispositivo.
+core-device-not-renamed = O e-⁠reader não foi renomeado, porque a biblioteca “{ $library }” não pode salvar a alteração. { $reason }
+core-device-not-forgotten = O e-⁠reader não foi esquecido, porque a biblioteca “{ $library }” não pode salvar a alteração. { $reason }
 core-device-name = Dispositivo
 core-device-book-not-there = Este livro não está no dispositivo. Sincronize novamente para ver os livros do dispositivo.
 core-device-not-connected = O dispositivo não está conectado. Conecte-o e tente novamente.
-core-device-still-writing = O { -brand-name } ainda está gravando no dispositivo. Tente novamente quando a sincronização terminar.
 core-backup-not-found = Não há nenhum backup com este nome. Escolha outro backup.
 core-backup-other-kind = Este backup é de outro tipo de e-⁠reader. Escolha um backup deste e-⁠reader.
 core-backup-other-device = Este backup é de outro e-⁠reader. Escolha um backup deste e-⁠reader.

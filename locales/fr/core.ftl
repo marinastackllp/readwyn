@@ -98,9 +98,9 @@ core-sync-no-highlights-kindle = les surlignages ne sont pas envoyés vers une l
 core-sync-out-of-date = Cet aperçu n’est plus à jour. Ouvrez de nouveau la synchronisation.
 core-sync-other-device = Un autre appareil est maintenant connecté. Ouvrez de nouveau la synchronisation.
 core-sync-kobo-adding-files = { $count ->
-    [one] Votre Kobo ajoute encore le livre { $files }. Éjectez-le, laissez-le terminer, puis rebranchez-le.
-    [many] Votre Kobo ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
-   *[other] Votre Kobo ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
+    [one] Votre { $maker } ajoute encore le livre { $files }. Éjectez-le, laissez-le terminer, puis rebranchez-le.
+    [many] Votre { $maker } ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
+   *[other] Votre { $maker } ajoute encore { $count } livres ({ $files }). Éjectez-le, laissez-le terminer, puis rebranchez-le.
 }
 core-sync-send-first = Pas sur l’appareil. Envoyez-le d’abord depuis la page du livre.
 core-sync-not-in-library = Pas dans cette bibliothèque.
@@ -119,10 +119,11 @@ core-device-not-ejected = L’appareil n’a pas pu être éjecté. Patientez un
 core-device-in-use = Impossible d’éjecter l’appareil : un autre programme l’utilise. Fermez ce programme, puis réessayez.
 core-device-eject-timed-out = L’appareil n’a pas pu être éjecté à temps. Réessayez.
 core-device-unknown = Aucune bibliothèque ne connaît cet appareil.
+core-device-not-renamed = La liseuse n’a pas été renommée, car la bibliothèque « { $library } » ne peut pas enregistrer la modification. { $reason }
+core-device-not-forgotten = La liseuse n’a pas été oubliée, car la bibliothèque « { $library } » ne peut pas enregistrer la modification. { $reason }
 core-device-name = Appareil
 core-device-book-not-there = Ce livre n’est pas sur l’appareil. Synchronisez à nouveau pour voir les livres de l’appareil.
 core-device-not-connected = L’appareil n’est pas connecté. Connectez-le, puis réessayez.
-core-device-still-writing = { -brand-name } écrit encore sur l’appareil. Réessayez à la fin de la synchronisation.
 core-backup-not-found = Aucune sauvegarde ne porte ce nom. Choisissez une autre sauvegarde.
 core-backup-other-kind = Cette sauvegarde provient d’un autre type de liseuse. Choisissez une sauvegarde de cette liseuse.
 core-backup-other-device = Cette sauvegarde provient d’une autre liseuse. Choisissez une sauvegarde de cette liseuse.

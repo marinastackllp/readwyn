@@ -17,7 +17,7 @@ use ryn_formats::BookText;
 use ryn_kobo::KoboDevice;
 use ryn_kobo::write::{BookChange, BookmarkChange, DeviceWrite, NewBookmark, NoteChange};
 use ryn_parse::clean::{clean_lines, clean_text, clean_value};
-use ryn_store::{AnnotationCapture, Event, Store};
+use ryn_store::{AnnotationCapture, DeviceTime, Event, Store};
 
 use crate::ereader::Ereader;
 use crate::word_sync::{self, SyncedBook, WordAction, WordScope};
@@ -59,12 +59,13 @@ enum Action {
     },
     LibraryStatus {
         state: ReadState,
-        at: Timestamp,
+        at: Option<Timestamp>,
         was: Option<ReadingStatus>,
     },
     LibraryProgress {
         percent: u8,
         at: Timestamp,
+        undated: bool,
         rest_estimate: Option<u64>,
         was: (Option<f32>, Option<Timestamp>),
     },
@@ -76,7 +77,7 @@ enum Action {
     LibraryTimeSpent {
         seconds: u64,
         at: Timestamp,
-        was: Option<u64>,
+        was: Option<DeviceTime>,
     },
     LibraryShelf {
         shelf: String,
@@ -258,7 +259,7 @@ fn time_label(seconds: u64) -> String {
     }
 }
 
-fn library_reading(state: &ryn_store::ReadingState) -> Reading {
+fn library_reading(state: &ryn_store::ReadingState, device: &str) -> Reading {
     Reading {
         state: ReadState::from_library(state.status),
         progress: state.percent_read.map(|p| Progress {
@@ -266,7 +267,7 @@ fn library_reading(state: &ryn_store::ReadingState) -> Reading {
             last_read: state.last_read,
         }),
         rating: state.rating.map(plan::stars),
-        time_spent_seconds: state.time_spent,
+        time_spent_seconds: state.time_on(device).map(|t| t.seconds),
     }
 }
 
@@ -452,6 +453,23 @@ struct StoredCapture {
     text: Option<String>,
 }
 
+impl StoredCapture {
+    fn has_words_of(&self, current: &Annotation) -> bool {
+        let squeeze = ryn_device::squeeze;
+        let text = self.text.as_deref();
+        text.is_none_or(|text| squeeze(text) == squeeze(&current.text))
+    }
+
+    /// Without this, a highlight whose capture never gets a location counts at each sync.
+    fn completes(&self, stored: Option<&AnnotationCapture>) -> bool {
+        let new = &self.capture;
+        let has = |part: fn(&AnnotationCapture) -> bool| stored.is_some_and(part);
+        (new.location.is_some() && !has(|c| c.location.is_some()))
+            || (new.anchor.is_some() && !has(|c| c.anchor.is_some()))
+            || (new.context.is_some() && !has(|c| c.context.is_some()))
+    }
+}
+
 fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCapture> {
     let (
         SyncItem::UpdateHighlight {
@@ -472,6 +490,23 @@ fn capture_of_unchanged((row, action): &(SyncRow, Action)) -> Option<StoredCaptu
         capture: capture.clone(),
         text: from_clippings(annotation).then(|| annotation.text.clone()),
     })
+}
+
+fn placed_highlights(
+    books: &HashMap<BookId, KnownBook>,
+    captures: &[StoredCapture],
+    rows: &[(SyncRow, Action)],
+) -> u32 {
+    let placed = |capture: &StoredCapture| {
+        books.get(&capture.book).is_some_and(|known| {
+            let mut stored = known.detail.annotations.iter();
+            capture.completes(known.captures.get(&capture.id))
+                && stored.any(|a| a.id == capture.id && capture.has_words_of(a))
+        })
+    };
+    let unchanged = captures.iter().filter(|c| placed(c)).count();
+    let updated = rows.iter().filter_map(capture_of_unchanged);
+    (unchanged + updated.filter(placed).count()) as u32
 }
 
 fn captured_event(
@@ -521,13 +556,8 @@ fn captured_events(
                 e.insert(host.detail(store, capture.book)?)
             }
         };
-        let same_words = |a: &Annotation| {
-            let squeeze = ryn_device::squeeze;
-            let text = capture.text.as_deref();
-            text.is_none_or(|text| squeeze(text) == squeeze(&a.text))
-        };
         if let Some(current) = detail.annotations.iter().find(|a| a.id == capture.id)
-            && same_words(current)
+            && capture.has_words_of(current)
         {
             events.push(captured_event(
                 capture.book,
@@ -806,10 +836,12 @@ fn later(target: Option<Timestamp>, source: Option<Timestamp>) -> bool {
 struct BookPlanner<'a> {
     snapshot: &'a LibrarySnapshot<'a>,
     device: &'a Ereader,
+    key: &'a str,
     direction: SyncDirection,
     skip_finished: bool,
     count_only: bool,
     now: Timestamp,
+    housekeeping: Vec<Event>,
     rows: Vec<(SyncRow, Action)>,
     captures: Vec<StoredCapture>,
     notes: Vec<String>,
@@ -896,7 +928,7 @@ impl BookPlanner<'_> {
         let library = Side {
             highlights: library_highlights(&detail.annotations),
             unread_highlights: false,
-            reading: library_reading(state),
+            reading: library_reading(state, self.key),
         };
         let unread_book = self.unread_books.contains(&device_key);
         let unsure_book = self.unsure_books.contains(&device_key);
@@ -931,7 +963,7 @@ impl BookPlanner<'_> {
             }
             Change::Status { .. } => takes_reading && !lacks(DeviceFeature::Status),
             Change::Rating { .. } => takes_reading && !lacks(DeviceFeature::Rating),
-            Change::TimeSpent { .. } => takes_reading && !lacks(DeviceFeature::TimeSpent),
+            Change::TimeSpent { .. } => !to_device && !lacks(DeviceFeature::TimeSpent),
             Change::Progress { .. } if to_device => !lacks(DeviceFeature::ProgressToDevice),
             Change::Add { .. }
             | Change::Update { .. }
@@ -1101,6 +1133,20 @@ impl BookPlanner<'_> {
             ..BookChange::default()
         };
         let device_time = device_book.last_read.unwrap_or(self.now);
+        // The time that calibre kept becomes the time of this e-reader. Otherwise, the time of
+        // another e-reader would replace it.
+        if !to_device
+            && let Some(time) = state.time_on(self.key)
+            && time.device.is_none()
+            && Some(time.seconds) == device_book.time_spent_seconds
+        {
+            self.housekeeping.push(Event::TimeSpentRecorded {
+                book,
+                seconds: time.seconds,
+                at: time.at,
+                device: Some(self.key.to_owned()),
+            });
+        }
         for change in changes {
             match (self.direction, change) {
                 (SyncDirection::FromDevice, Change::Add { id }) => {
@@ -1343,7 +1389,7 @@ impl BookPlanner<'_> {
                     let action = match direction {
                         SyncDirection::FromDevice => Action::LibraryStatus {
                             state: to,
-                            at: device_time,
+                            at: device_book.last_read,
                             was: state.status,
                         },
                         SyncDirection::ToDevice => Action::DeviceValues(BookChange {
@@ -1369,6 +1415,7 @@ impl BookPlanner<'_> {
                         SyncDirection::FromDevice => Action::LibraryProgress {
                             percent: to.percent,
                             at: to.last_read.or(state.last_read).unwrap_or(self.now),
+                            undated: to.last_read.or(state.last_read).is_none(),
                             rest_estimate: device_book.rest_estimate_seconds,
                             was: (state.percent_read, state.last_read),
                         },
@@ -1412,42 +1459,30 @@ impl BookPlanner<'_> {
                         SyncDirection::ToDevice => self.mark_newer(device_at, state.rating_at),
                     }
                 }
-                (direction, Change::TimeSpent { from, to }) => {
-                    let device_ahead = match direction {
-                        SyncDirection::FromDevice => from.is_none_or(|f| f < to),
-                        SyncDirection::ToDevice => from.is_some_and(|f| f > to),
+                // An e-reader counts its own time only: the time in the reader never goes to it.
+                (SyncDirection::ToDevice, Change::TimeSpent { .. }) => {}
+                (SyncDirection::FromDevice, Change::TimeSpent { to, .. }) => {
+                    let time = DeviceTime {
+                        device: Some(self.key.to_owned()),
+                        seconds: to,
+                        at: device_time,
                     };
-                    let (from_label, to_label) = time_labels(from, to);
-                    let moves_back = direction == SyncDirection::ToDevice && device_ahead;
+                    let (from_label, to_label) =
+                        time_labels(state.time_spent, state.time_spent_with(time));
+                    let was = state.time_on(self.key).cloned();
+                    let before = was.as_ref().map(|t| t.at);
                     let item = SyncItem::Field {
                         field: SyncField::TimeSpent,
                         from: from_label,
                         to: to_label,
                     };
-                    let action = match direction {
-                        SyncDirection::FromDevice => Action::LibraryTimeSpent {
-                            seconds: to,
-                            at: device_time,
-                            was: state.time_spent,
-                        },
-                        SyncDirection::ToDevice => Action::DeviceValues(BookChange {
-                            time_spent_seconds: Some(to),
-                            ..values.clone()
-                        }),
+                    let action = Action::LibraryTimeSpent {
+                        seconds: to,
+                        at: device_time,
+                        was,
                     };
                     self.push(book, &title, item, false, action);
-                    match direction {
-                        SyncDirection::FromDevice => {
-                            self.mark_newer(state.time_spent_at, device_book.last_read)
-                        }
-                        SyncDirection::ToDevice => {
-                            self.mark_newer(device_book.last_read, state.time_spent_at)
-                        }
-                    }
-                    if let Some((row, _)) = self.rows.last_mut() {
-                        row.moves_back = moves_back;
-                        row.device_ahead = device_ahead;
-                    }
+                    self.mark_newer(before, device_book.last_read);
                 }
             }
         }
@@ -1523,13 +1558,16 @@ impl BookPlanner<'_> {
             {
                 continue;
             }
-            if self.direction == SyncDirection::ToDevice && self.device_keeps_collection(shelf) {
+            if self.direction == SyncDirection::ToDevice
+                && self.device_keeps_collection(shelf)
+                && let Ereader::Kobo(kobo) = self.device
+            {
                 self.left_out.push(LeftOutRow {
                     kind: LeftOutKind::Shelf,
                     book: Some(book),
                     book_title: title.to_owned(),
                     text: Some(shelf.clone()),
-                    reason: ryn_kobo::collections::system_collection_reason(shelf),
+                    reason: ryn_kobo::collections::system_collection_reason(kobo.maker(), shelf),
                     device_path: None,
                 });
                 continue;
@@ -2004,8 +2042,6 @@ impl DeviceSync<'_> {
                             v.read_status = v.read_status.or(change.read_status);
                             v.progress = v.progress.or(change.progress);
                             v.rating = v.rating.or(change.rating);
-                            v.time_spent_seconds =
-                                v.time_spent_seconds.or(change.time_spent_seconds);
                         }
                         None => {
                             value_at.insert(change.content_id.clone(), values.len());
@@ -2026,6 +2062,7 @@ impl DeviceSync<'_> {
             if !adding.is_empty() {
                 return Err(ApiError::other(text!(
                     "core-sync-kobo-adding-files",
+                    maker = kobo.maker(),
                     files = ryn_kobo::write::adding_list(&adding).as_str(),
                     count = adding.len()
                 )));
@@ -2047,10 +2084,14 @@ impl DeviceSync<'_> {
         // One append for all records: after a fault, the library is as before the sync or as after
         // it, never a part of it.
         let writes_device = !write.is_empty();
+        let kobo_kind = match &device {
+            Ereader::Kobo(kobo) => kobo.device_kind(),
+            _ => ryn_kobo::DEVICE_KIND,
+        };
         ryn_host::with_store(self.host, library, |store| {
             let mut states = HashMap::new();
             for (row, action) in &chosen {
-                if changed_after_review(store, &mut states, row, action)? {
+                if changed_after_review(store, &mut states, (row, &pending.key), action)? {
                     return Err(ApiError::invalid(text!("core-sync-out-of-date")));
                 }
             }
@@ -2064,7 +2105,7 @@ impl DeviceSync<'_> {
                     (self.host, store),
                     &mut states,
                     &mut shelves,
-                    (row.book, &pending.key),
+                    (row.book, &pending.key, kobo_kind),
                     (action, choices.merge),
                     &places,
                     &mut report,
@@ -2187,7 +2228,7 @@ pub fn finish_stopped_writes_at_start(paths: &crate::config::Paths) {
 fn changed_after_review(
     store: &Store,
     states: &mut HashMap<BookId, ryn_store::ReadingState>,
-    row: &SyncRow,
+    (row, device): (&SyncRow, &str),
     action: &Action,
 ) -> ApiResult<bool> {
     let highlight = |id: &str| -> ApiResult<bool> {
@@ -2215,7 +2256,7 @@ fn changed_after_review(
         }
         Action::LibraryRating { was, .. } => Ok(state_of(store, states, row.book)?.rating != *was),
         Action::LibraryTimeSpent { was, .. } => {
-            Ok(state_of(store, states, row.book)?.time_spent != *was)
+            Ok(state_of(store, states, row.book)?.time_on(device) != was.as_ref())
         }
         Action::LibraryShelf { .. }
         | Action::Insert(_)
@@ -2233,7 +2274,7 @@ fn library_events(
     (host, store): (&dyn Host, &Store),
     states: &mut HashMap<BookId, ryn_store::ReadingState>,
     shelves: &mut HashMap<BookId, HashSet<String>>,
-    (book, device): (BookId, &str),
+    (book, device, kobo_kind): (BookId, &str, &str),
     (action, merge): (&Action, bool),
     places: &Places,
     report: &mut SyncReport,
@@ -2252,7 +2293,7 @@ fn library_events(
             } else if annotation.id.starts_with("tolino-") {
                 ryn_device::android_tolino::DEVICE_KIND
             } else {
-                ryn_kobo::DEVICE_KIND
+                kobo_kind
             };
             let mut annotation = annotation.clone();
             let place = place(&annotation.id);
@@ -2292,11 +2333,12 @@ fn library_events(
         Action::LibraryStatus { state, at, .. } => {
             report.values_set += 1;
             let current = &*state_of(store, states, book)?;
-            reading::status_events(book, current, Some(state.to_library()), *at)
+            reading::device_status_events(book, current, state.to_library(), *at)
         }
         Action::LibraryProgress {
             percent,
             at,
+            undated,
             rest_estimate,
             ..
         } => {
@@ -2306,6 +2348,7 @@ fn library_events(
                 percent: f32::from(*percent),
                 at: *at,
                 source: Some(device.to_owned()),
+                undated: *undated,
             }];
             if let Some(seconds) = rest_estimate {
                 events.push(Event::RestEstimateRecorded {
@@ -2327,6 +2370,7 @@ fn library_events(
                 book,
                 seconds: *seconds,
                 at: *at,
+                device: Some(device.to_owned()),
             }]
         }
         Action::LibraryShelf { shelf, on } => {
@@ -2416,10 +2460,17 @@ fn fold_reading(state: &mut ryn_store::ReadingState, events: &[Event]) {
                     }
                 }
             }
-            Event::ProgressRecorded { percent, at, .. } => {
+            Event::ProgressRecorded {
+                percent,
+                at,
+                undated,
+                ..
+            } => {
                 state.percent_read = Some(*percent);
                 state.progress_at = Some(*at);
-                state.last_read = Some(*at);
+                if !undated {
+                    state.last_read = Some(*at);
+                }
             }
             Event::RatingSet { rating, at, .. } => {
                 state.rating = *rating;
@@ -2686,10 +2737,12 @@ fn build(
     let mut planner = BookPlanner {
         snapshot,
         device,
+        key,
         direction,
         skip_finished,
         count_only,
         now,
+        housekeeping: Vec::new(),
         rows: Vec::new(),
         captures: Vec::new(),
         notes: if direction == SyncDirection::ToDevice {
@@ -2849,8 +2902,10 @@ fn build(
         notes,
         left_out: left_out_highlights,
         books_unread,
+        housekeeping: from_books,
         ..
     } = planner;
+    housekeeping.extend(from_books);
     let mut left_out_rows: Vec<LeftOutRow> = left_out
         .iter()
         .map(|w: &ryn_api::LeftOutWord| LeftOutRow {
@@ -2892,6 +2947,7 @@ fn build(
         left_out,
         left_out_rows,
         unread_highlights: books_unread,
+        placed_highlights: placed_highlights(&snapshot.books, &captures, &rows),
         notice,
     };
     let pending = PendingSync {

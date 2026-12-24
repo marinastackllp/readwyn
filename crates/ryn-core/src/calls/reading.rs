@@ -46,7 +46,7 @@ impl ReadingCalls for Core {
     fn set_rating(&self, library: &LibraryId, book: BookId, rating: Option<u8>) -> ApiResult<()> {
         self.with_store(library, |store| {
             let state = ryn_host::store::reading_state(store, book)?;
-            let events = reading::rating_events(book, &state, rating, store.now())?;
+            let events = reading::app_rating_events(book, &state, rating, store.now())?;
             ryn_host::store::append(store, events)
         })
     }

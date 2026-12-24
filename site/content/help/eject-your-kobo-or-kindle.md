@@ -22,9 +22,9 @@ A Kobo leaves USB mode and adds the books that you sent. It also takes the books
 If you eject while Readwyn writes to the e-reader, an alert says "Readwyn is still writing to the Kobo" (or to the Kindle). Do not unplug the cable yet.
 
 - "Wait" closes the alert, and the write goes on.
-- "Stop and eject" ejects the device when the write has ended.
+- "Stop and eject" waits until the write has ended, however long it takes, and then ejects the device.
 
-If the write does not end in time, the message says "Readwyn is still writing to the device. Try again when the sync ends." The device is not ejected. Wait a moment, then click "Eject device" again.
+While "Stop and eject" waits, a message says "Waiting for Readwyn to finish writing, then ejecting the device…". You can still quit Readwyn: then the device is not ejected.
 
 ## If the eject fails
 

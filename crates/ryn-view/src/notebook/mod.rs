@@ -62,7 +62,7 @@ pub fn source_name(source: &str) -> String {
         // Not UI text: the name of a device, the same in each language.
         "kobo" => "Kobo".to_owned(),
         // Not UI text: the name of a device, the same in each language.
-        "tolino" => "Tolino".to_owned(),
+        "tolino" | "kobo-tolino" => "Tolino".to_owned(),
         ryn_api::SOURCE_MAC => text!("notebook-source-this-mac").to_owned(),
         other => other.to_owned(),
     }
@@ -73,7 +73,9 @@ pub fn unplaced_text(source: &str) -> String {
         return text!("notebook-unplaced-tolino").to_owned();
     }
     let from = match source {
-        "kobo" => text!("notebook-from-a-kobo").to_owned(),
+        "kobo" | "kobo-tolino" => {
+            text!("notebook-from-a-kobo", maker = source_name(source).as_str())
+        }
         other => source_name(other),
     };
     text!("notebook-unplaced", from = from)

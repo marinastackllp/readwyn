@@ -44,7 +44,7 @@ The “Device → Readwyn” card brings “progress, status, rating, time read,
 
 {{<plate screen="sync-done" alt="The Sync screen after Device → Readwyn: the card says Up to date and Applied 7 changes just now" caption="After Device → Readwyn: “Up to date”" />}}
 
-Afterwards the card says “Up to date” and what it applied. Each time-read row you applied sets the book’s time read to the figure on the device. That time comes without dates, so Reading stats add it to the All time total but can’t place it on a day; the line under the chart says how much of it is undated.
+Afterwards the card says “Up to date” and what it applied. Each time-read row you applied counts the device’s figure in the book’s time read, next to the time you read in Readwyn. That time comes without dates, so Reading stats add it to the All time total but can’t place it on a day; the line under the chart says how much of it is undated.
 
 Highlights keep their colours, progress keeps its last-read date and a Kobo collection comes in as a shelf of the same name. A sync never adds a book to the Kobo or deletes one from it; to put a book on the device, use “Send to device” on its book page.
 

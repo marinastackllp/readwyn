@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = Nicht verbunden. Verbinde ihn, um eine Sicherung wiederherzustellen.
 settings-ereaders-backups-other = Andere { $maker }-Sicherungen
-settings-ereaders-backup-kobo-database = Die Kobo-Datenbank
+settings-ereaders-backup-kobo-database = Die { $maker }-Datenbank
 settings-ereaders-backup-files = { $count ->
     [one] 1 Datei: { $names }
    *[other] { $count } Dateien: { $names }
@@ -228,7 +228,7 @@ settings-ereaders-restore-connect-other = Verbinde den { $maker } dieser Sicheru
 settings-ereaders-restore-connect-one = Verbinde nur einen { $maker }, um diese Sicherung wiederherzustellen.
 settings-ereaders-restore-unreadable = { $device } ist verbunden, aber { -brand-name } kann das Gerät gerade nicht lesen. Öffne die Synchronisierung, um den Grund zu sehen.
 settings-ereaders-restore-title = Sicherung ({ $time }) auf { $device } wiederherstellen?
-settings-ereaders-restore-kobo-text = Die Datenbank der Sicherung ersetzt die Datenbank auf { $device }: Der Kobo verliert den Lesefortschritt, die Markierungen und die Notizen, die er nach der Sicherung bekommen hat. { -brand-name } speichert die Datenbank des Kobo zuerst in einer neuen Sicherung, oben in dieser Liste. Um die Wiederherstellung rückgängig zu machen, stelle diese Sicherung wieder her.
+settings-ereaders-restore-kobo-text = Die Datenbank der Sicherung ersetzt die Datenbank auf { $device }: Der { $maker } verliert den Lesefortschritt, die Markierungen und die Notizen, die er nach der Sicherung bekommen hat. { -brand-name } speichert die Datenbank des { $maker } zuerst in einer neuen Sicherung, oben in dieser Liste. Um die Wiederherstellung rückgängig zu machen, stelle diese Sicherung wieder her.
 settings-ereaders-restore-files-text = Die Sicherung schreibt ihre Dateien zurück auf { $device }: { $files }. Der { $maker } verliert den Lesefortschritt, die Markierungen und die Notizen in diesen Dateien, die er nach der Sicherung bekommen hat. { -brand-name } speichert die Dateien, die die Wiederherstellung ersetzt, zuerst in einer neuen Sicherung, oben in dieser Liste. Um die Wiederherstellung rückgängig zu machen, stelle diese Sicherung wieder her.
 settings-ereaders-restore-sync-text = Um die Lesedaten in { -brand-name } zu behalten, synchronisiere zuerst Gerät → { -brand-name }.
 settings-ereaders-restore-sync-first = Erst synchronisieren, dann wiederherstellen

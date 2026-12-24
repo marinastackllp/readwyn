@@ -98,8 +98,8 @@ core-sync-no-highlights-kindle = Markierungen werden nicht auf einen Kindle übe
 core-sync-out-of-date = Diese Vorschau ist veraltet. Öffne die Synchronisierung erneut.
 core-sync-other-device = Jetzt ist ein anderes Gerät verbunden. Öffne die Synchronisierung erneut.
 core-sync-kobo-adding-files = { $count ->
-    [one] Der Kobo fügt noch das Buch { $files } hinzu. Wirf ihn aus, lass ihn fertig werden und verbinde ihn erneut.
-   *[other] Der Kobo fügt noch { $count } Bücher ({ $files }) hinzu. Wirf ihn aus, lass ihn fertig werden und verbinde ihn erneut.
+    [one] Der { $maker } fügt noch das Buch { $files } hinzu. Wirf ihn aus, lass ihn fertig werden und verbinde ihn erneut.
+   *[other] Der { $maker } fügt noch { $count } Bücher ({ $files }) hinzu. Wirf ihn aus, lass ihn fertig werden und verbinde ihn erneut.
 }
 core-sync-send-first = Nicht auf dem Gerät. Sende das Buch zuerst aus seiner Buchansicht.
 core-sync-not-in-library = Nicht in dieser Bibliothek.
@@ -118,10 +118,11 @@ core-device-not-ejected = Das Gerät konnte nicht ausgeworfen werden. Warte eine
 core-device-in-use = Das Gerät konnte nicht ausgeworfen werden: Ein anderes Programm verwendet es. Schließe dieses Programm und versuche es dann erneut.
 core-device-eject-timed-out = Das Gerät konnte nicht rechtzeitig ausgeworfen werden. Versuche es erneut.
 core-device-unknown = Keine Bibliothek kennt dieses Gerät.
+core-device-not-renamed = Der E-⁠Reader wurde nicht umbenannt, weil die Bibliothek „{ $library }“ die Änderung nicht aufnehmen kann. { $reason }
+core-device-not-forgotten = Der E-⁠Reader wurde nicht vergessen, weil die Bibliothek „{ $library }“ die Änderung nicht aufnehmen kann. { $reason }
 core-device-name = Gerät
 core-device-book-not-there = Dieses Buch ist nicht auf dem Gerät. Synchronisiere erneut, um die Bücher des Geräts zu sehen.
 core-device-not-connected = Das Gerät ist nicht verbunden. Verbinde es und versuche es dann erneut.
-core-device-still-writing = { -brand-name } schreibt noch auf das Gerät. Versuche es erneut, wenn die Synchronisierung beendet ist.
 core-backup-not-found = Es gibt keine Sicherung mit diesem Namen. Wähle eine andere Sicherung.
 core-backup-other-kind = Diese Sicherung stammt von einer anderen Art von E-⁠Reader. Wähle eine Sicherung dieses E-Readers.
 core-backup-other-device = Diese Sicherung stammt von einem anderen E-⁠Reader. Wähle eine Sicherung dieses E-Readers.

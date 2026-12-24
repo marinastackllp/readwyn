@@ -98,10 +98,10 @@ core-sync-no-highlights-kindle = zakreślenia nie trafiają na czytnik Kindle
 core-sync-out-of-date = Ten podgląd jest nieaktualny. Otwórz synchronizację ponownie.
 core-sync-other-device = Teraz jest podłączone inne urządzenie. Otwórz synchronizację ponownie.
 core-sync-kobo-adding-files = { $count ->
-    [one] Czytnik Kobo nadal dodaje książkę { $files }. Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
-    [few] Czytnik Kobo nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
-    [many] Czytnik Kobo nadal dodaje { $count } książek ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
-   *[other] Czytnik Kobo nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+    [one] Czytnik { $maker } nadal dodaje książkę { $files }. Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+    [few] Czytnik { $maker } nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+    [many] Czytnik { $maker } nadal dodaje { $count } książek ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
+   *[other] Czytnik { $maker } nadal dodaje { $count } książki ({ $files }). Wysuń go, poczekaj, aż skończy, i podłącz go ponownie.
 }
 core-sync-send-first = Nie ma jej na urządzeniu. Najpierw wyślij ją z karty książki.
 core-sync-not-in-library = Brak w tej bibliotece.
@@ -120,10 +120,11 @@ core-device-not-ejected = Nie udało się wysunąć urządzenia. Poczekaj chwil�
 core-device-in-use = Nie udało się wysunąć urządzenia: używa go inny program. Zamknij ten program, a potem spróbuj ponownie.
 core-device-eject-timed-out = Nie udało się wysunąć urządzenia na czas. Spróbuj ponownie.
 core-device-unknown = Żadna biblioteka nie zna tego urządzenia.
+core-device-not-renamed = Nie zmieniono nazwy czytnika, ponieważ biblioteka „{ $library }” nie może zapisać zmiany. { $reason }
+core-device-not-forgotten = Czytnik nie został zapomniany, ponieważ biblioteka „{ $library }” nie może zapisać zmiany. { $reason }
 core-device-name = Czytnik
 core-device-book-not-there = Tej książki nie ma na urządzeniu. Zsynchronizuj ponownie, aby zobaczyć książki na urządzeniu.
 core-device-not-connected = Urządzenie nie jest podłączone. Podłącz je, a potem spróbuj ponownie.
-core-device-still-writing = { -brand-name } nadal zapisuje dane na urządzeniu. Spróbuj ponownie po zakończeniu synchronizacji.
 core-backup-not-found = Nie ma kopii zapasowej o tej nazwie. Wybierz inną kopię zapasową.
 core-backup-other-kind = Ta kopia zapasowa pochodzi z innego rodzaju czytnika. Wybierz kopię zapasową tego czytnika.
 core-backup-other-device = Ta kopia zapasowa pochodzi z innego czytnika. Wybierz kopię zapasową tego czytnika.

@@ -131,3 +131,25 @@ fn an_edit_that_stayed_out_and_is_taken_back_is_no_change() {
         assert_eq!(change, None, "{edited}");
     }
 }
+
+#[test]
+fn only_an_edit_of_the_start_of_a_long_review_cuts_the_review_of_the_service() {
+    let change = |library: &str, before: &str| {
+        let (mut candidate, remote) = same_review_on_both_sides(Some(before));
+        candidate.local.review = Some(library.to_owned());
+        candidate.local.rating = Some(8);
+        candidate.changed_at = Some(Timestamp(400));
+        plan_one(candidate, &remote).change.expect("a change")
+    };
+    let review = (ServiceDirection::ToService, ServiceField::Review);
+    let whole = long();
+    let start = &whole[..300];
+    let edited = change(&start.replacen('A', "One", 1), start);
+    assert!(edited.cuts_review);
+    assert!(edited.unpicked.contains(&review));
+    let with_the_whole = change(&format!("{whole} And a new end."), &whole);
+    assert!(!with_the_whole.cuts_review);
+    assert!(!with_the_whole.unpicked.contains(&review));
+    let only_the_rating = change(start, start);
+    assert!(!only_the_rating.cuts_review);
+}

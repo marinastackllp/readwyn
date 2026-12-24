@@ -40,6 +40,7 @@ fn sec_time_spent_overflow_keeps_reading_state_and_stats_loading() {
                 book: BookId(1),
                 seconds: i64::MAX as u64,
                 at: Timestamp(10),
+                device: None,
             },
             Event::ReadingTimeRecorded {
                 book: BookId(1),

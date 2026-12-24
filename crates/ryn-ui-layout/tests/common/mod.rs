@@ -1079,6 +1079,7 @@ impl ryn_api::PartialBackend for Fake {
         library: &LibraryId,
         books: &[BookId],
         device: &std::path::Path,
+        _: bool,
     ) -> ApiResult<SendReport> {
         assert!(self.devices.iter().any(|d| d.mount_point == device));
         PartialBackend::send_to_device(self, library, books)

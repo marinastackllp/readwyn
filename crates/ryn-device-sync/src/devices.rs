@@ -1,13 +1,12 @@
 use ryn_text::text;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ryn_api::fault::Fault;
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceBackup, DeviceConnection, DeviceFile, DeviceFileFormat,
     DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, ErrorMark, KnownDevice, LibraryId,
-    OnDeviceConnect, RestoreReport, SyncRecord, Timestamp,
+    LibraryInfo, OnDeviceConnect, RestoreReport, SyncRecord, Timestamp,
 };
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_store::{Event, Store};
@@ -21,9 +20,17 @@ pub type Ejector = Box<dyn Fn(&Path, Option<&Path>) -> ApiResult<()> + Send + Sy
 pub(crate) type SharedEjector =
     std::sync::Arc<dyn Fn(&Path, Option<&Path>) -> ApiResult<()> + Send + Sync>;
 
-const EJECT_WAIT: Duration = Duration::from_secs(30);
-
 pub use ryn_device::files::SYNCED_FILES;
+
+type LibraryFailed = fn(library: &str, reason: &str) -> String;
+
+fn failed_in(library: &LibraryInfo, error: ApiError, failed: LibraryFailed) -> ApiError {
+    // The client acts on a marked error, for example with a second call.
+    if error.mark.is_some() {
+        return error;
+    }
+    ApiError::new(error.kind, failed(&library.name, &error.message))
+}
 
 fn art_of_model(key: &str, model: Option<&str>) -> Option<String> {
     if ryn_api::DeviceKind::of_key(key) == ryn_api::DeviceKind::Kindle {
@@ -172,53 +179,78 @@ impl DeviceSync<'_> {
         }
     }
 
-    fn to_libraries_of(&self, key: &str, event: Event) -> ApiResult<()> {
-        let mut found = false;
+    fn libraries_to_change(&self, key: &str, failed: LibraryFailed) -> ApiResult<Vec<LibraryInfo>> {
+        let mut found = Vec::new();
         for library in self.host.libraries()? {
-            ryn_host::with_store(self.host, &library.id, |store| {
-                if store
-                    .cache()
-                    .registered_device(key)
-                    .map_err(store_error)?
-                    .is_some()
-                {
-                    found = true;
-                    ryn_host::store::append(store, vec![event.clone()])?;
+            let knows = ryn_host::with_store(self.host, &library.id, |store| {
+                let device = store.cache().registered_device(key).map_err(store_error)?;
+                if device.is_some() {
+                    ryn_host::store::check_append(store)?;
                 }
-                Ok(())
-            })?;
+                Ok(device.is_some())
+            })
+            .map_err(|error| failed_in(&library, error, failed))?;
+            if knows {
+                found.push(library);
+            }
         }
-        if found {
-            Ok(())
-        } else {
-            Err(ApiError::not_found(text!("core-device-unknown")))
+        if found.is_empty() {
+            return Err(ApiError::not_found(text!("core-device-unknown")));
         }
+        Ok(found)
+    }
+
+    fn append_to(
+        &self,
+        libraries: &[LibraryInfo],
+        event: &Event,
+        failed: LibraryFailed,
+    ) -> ApiResult<()> {
+        for library in libraries {
+            ryn_host::with_store(self.host, &library.id, |store| {
+                ryn_host::store::append(store, vec![event.clone()])
+            })
+            .map_err(|error| failed_in(library, error, failed))?;
+        }
+        Ok(())
     }
 
     pub fn rename_device_in_libraries(&self, key: &str, name: Option<&str>) -> ApiResult<()> {
         let name = name.map(str::trim).filter(|n| !n.is_empty());
-        self.to_libraries_of(
-            key,
-            Event::DeviceRenamed {
-                key: key.to_owned(),
-                name: name.map(str::to_owned),
-            },
-        )
+        let failed: LibraryFailed = |library, reason| {
+            text!(
+                "core-device-not-renamed",
+                library = library,
+                reason = reason
+            )
+        };
+        let libraries = self.libraries_to_change(key, failed)?;
+        let event = Event::DeviceRenamed {
+            key: key.to_owned(),
+            name: name.map(str::to_owned),
+        };
+        self.append_to(&libraries, &event, failed)
     }
 
     /// The options go first: a `settings.json` that does not take the change fails the step before
     /// a library changes.
     pub fn forget_device_in_libraries(&self, key: &str) -> ApiResult<()> {
+        let failed: LibraryFailed = |library, reason| {
+            text!(
+                "core-device-not-forgotten",
+                library = library,
+                reason = reason
+            )
+        };
+        let libraries = self.libraries_to_change(key, failed)?;
         let options = config::Settings::update(self.host.paths(), |settings| {
             settings.readable()?;
             Ok(settings.devices.remove(key))
         })?;
-        let forgotten = self.to_libraries_of(
-            key,
-            Event::DeviceForgotten {
-                key: key.to_owned(),
-            },
-        );
+        let event = Event::DeviceForgotten {
+            key: key.to_owned(),
+        };
+        let forgotten = self.append_to(&libraries, &event, failed);
         if forgotten.is_err()
             && let Some(options) = options
         {
@@ -319,19 +351,25 @@ impl DeviceSync<'_> {
 
     /// A folder or a file that does not read counts as no file, so only a list for the user takes
     /// this. A step that decides from the files takes [`DeviceSync::device_files_of_checked`].
-    pub fn device_files_of(&self, paths: &[(String, String, String)]) -> Vec<DeviceFile> {
-        self.device_files_with(paths, false).unwrap_or_default()
+    pub fn device_files_of(
+        &self,
+        book: BookId,
+        paths: &[(String, String, String)],
+    ) -> Vec<DeviceFile> {
+        self.device_files_with(Some(book), paths, false)
+            .unwrap_or_default()
     }
 
     pub fn device_files_of_checked(
         &self,
         paths: &[(String, String, String)],
     ) -> ApiResult<Vec<DeviceFile>> {
-        self.device_files_with(paths, true)
+        self.device_files_with(None, paths, true)
     }
 
     fn device_files_with(
         &self,
+        book: Option<BookId>,
         paths: &[(String, String, String)],
         checked: bool,
     ) -> ApiResult<Vec<DeviceFile>> {
@@ -363,7 +401,18 @@ impl DeviceSync<'_> {
                 }
                 Err(_) => continue,
             };
+            let other_program = match (device, book) {
+                (Ereader::Kindle(kindle), Some(book))
+                    if crate::kindle_send::is_replaced_by_a_send(device, path) =>
+                {
+                    let uid = crate::kindle_send::mobi_uid(book);
+                    let state = kindle.state_of_another_book(path, uid, &mut finder);
+                    state.is_ok_and(|state| state.is_some())
+                }
+                _ => false,
+            };
             out.push(DeviceFile {
+                other_program,
                 key: key.clone(),
                 device_name: name.clone(),
                 mount: device.mount().clone(),
@@ -454,9 +503,10 @@ impl DeviceSync<'_> {
     }
 
     pub fn eject(&self, mount: &Path) -> ApiResult<()> {
+        ryn_device::facts::wait_until_idle(mount);
         // An MTP device that Readwyn cannot read now (busy, held by another program) is not in the
         // list of the e-readers, and ejects too.
-        if self.holds_mtp_mirror(mount) && !self.ereaders().iter().any(|d| d.mount() == mount) {
+        if self.holds_mtp_mirror(mount) {
             return self.mtp_eject(mount);
         }
         let card = match self.ereaders().into_iter().find(|d| d.mount() == mount) {
@@ -469,12 +519,6 @@ impl DeviceSync<'_> {
                 ));
             }
         };
-        if !ryn_device::facts::wait_until_idle(mount, EJECT_WAIT) {
-            return Err(ApiError::other(text!("core-device-still-writing")));
-        }
-        if self.holds_mtp_mirror(mount) {
-            return self.mtp_eject(mount);
-        }
         // The eject runs without the lock: one that hangs does not stop the eject of another
         // device.
         let ejector = self.host.device_sync_fields().ejector.lock().clone();
@@ -604,6 +648,10 @@ mod devices_clean_text_tests;
 #[cfg(test)]
 #[path = "devices_eject_runs_without_the_lock_tests.rs"]
 mod eject_runs_without_the_lock_tests;
+
+#[cfg(test)]
+#[path = "devices_eject_waits_for_the_write_tests.rs"]
+mod eject_waits_for_the_write_tests;
 
 #[cfg(test)]
 #[path = "devices_drawing_tests.rs"]

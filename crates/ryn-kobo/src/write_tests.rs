@@ -191,7 +191,6 @@ fn reading_values_go_to_the_content_and_ratings_tables() {
             read_status: Some(1),
             progress: Some((37, Some(last_read))),
             rating: Some(4),
-            time_spent_seconds: Some(5400),
         }],
         ..DeviceWrite::default()
     };
@@ -203,7 +202,6 @@ fn reading_values_go_to_the_content_and_ratings_tables() {
     assert_eq!(book.read_status, 1);
     assert_eq!(book.percent_read, Some(37.0));
     assert_eq!(book.last_read, Some(last_read));
-    assert_eq!(book.time_spent_seconds, Some(5400));
     assert_eq!(book.rating, Some((8, Some(Timestamp(1_790_000_100_000)))));
     let conn = device.read_only().unwrap();
     let (first_time, date): (String, String) = conn

@@ -25,7 +25,7 @@ sync-feature-status = 阅读状态
 sync-feature-rating = 评分
 sync-feature-time-read = 阅读时长
 sync-feature-progress-to-device = 将进度发送到设备
-sync-feature-reading-to-device = 将阅读状态、评分和阅读时长发送到设备
+sync-feature-reading-to-device = 将阅读状态和评分发送到设备
 sync-feature-highlight-colours = 高亮颜色
 sync-feature-highlight-deletions = 高亮删除
 sync-feature-highlights-to-device = 将高亮和笔记发送到设备
@@ -125,6 +125,7 @@ sync-screen-wait = 等待
 sync-screen-stop-and-eject = 停止并弹出
 sync-screen-wait-sync-finish-before-you = 请等待同步完成后再拔下设备，否则设备可能会丢失其高亮。
 sync-screen-ejecting-the-device = 正在弹出设备
+sync-screen-ejecting-after-the-write = 正在等待 { -brand-name } 完成写入，然后弹出设备
 sync-screen-allow = 允许
 sync-screen-rename = 重命名…
 sync-screen-rename-spoken = 重命名 { $device }…
@@ -135,6 +136,9 @@ sync-review-merge-highlights-notes-words-instead = 合并高亮、笔记和生�
 sync-review-keep-finished-books = 保留已读完的图书
 sync-review-review-the-sync = 审阅同步
 sync-review-nothing-change-device-app-agree = 没有需要更改的内容：设备和 { -brand-name } 一致。
+sync-review-places = { $count ->
+   *[other] 将找到 { $count } 条高亮在书中的位置
+}
 sync-review-left-out = 已排除
 
 sync-notice-experimental = 实验性
@@ -169,6 +173,9 @@ sync-send = 将 { $library } 中的{ $list }发送到 { $maker }。
 sync-device-adding = { $maker } 会在你弹出它时添加你发送的图书。请弹出它，等待添加完成，然后重新连接，以发送这些更改。
 sync-applied-ago = { $when }已应用 { $changes }。
 sync-applied-unticked = { $applied }{ $count } 处未勾选。
+sync-places-found = { $count ->
+   *[other] 已找到 { $count } 条高亮在书中的位置。
+}
 sync-books-on-device = { $count ->
    *[other] 设备上有 { $count } 本书
 }
@@ -276,6 +283,7 @@ sync-device-spoken-facts = { $name }，{ $connection }。{ $facts }。
 sync-direction-spoken-done = 已是最新。{ $text }
 sync-direction-spoken-none-shared = 还没有两边都有的书。{ $text }
 sync-direction-spoken-count = { $changes }，{ $books }。{ $text }
+sync-direction-spoken-places = { $places }。{ $text }
 sync-direction-spoken-counting = 正在计算更改。{ $text }
 sync-direction-spoken-nothing = 无更改。{ $text }
 sync-review-tab-spoken = { $direction }，{ $changes }
@@ -357,11 +365,15 @@ sync-service-review-progress-note = 同步不会发送进度。要发送一本�
 sync-service-review-progress-line = { $percent }% · 上次发送 { $last }%（{ $date }）
 sync-service-review-progress-never = { $percent }% · 从未发送
 sync-service-review-review-date = { $service } 会将新的或更改过的书评的日期设为它收到该书评的那一天。
+sync-service-review-long-review = 这篇书评在 { $service } 上的内容比在 { -brand-name } 中的多。如果发送此更改，{ $service } 上书评的其余内容将会丢失。“从 Goodreads 导入”可以获取全文。
 sync-service-review-fetching = 正在读取你的 { $service } 书架…
 sync-service-review-fetching-note = { $service } 每秒只接受一个请求，因此大型书库需要一些时间。
 sync-service-review-nothing = 没有需要同步的内容
 sync-service-review-nothing-note = 你的书架、评分、书评和阅读日期在 { -brand-name } 中和 { $service } 上相同。
 sync-service-review-nothing-left-out-note = 其他图书在 { -brand-name } 中和 { $service } 上相同。
+sync-service-review-no-match = 有 { $count ->
+   *[other] { $count } 本书
+}在 { $service } 上找不到匹配的图书。
 sync-service-review-done = 完成
 sync-service-field-status = 状态
 sync-service-field-shelf = 书架

@@ -285,7 +285,7 @@ fn a_book_that_readwyn_sent_is_the_book_of_the_library() {
         let options = env.core.options_of_mount(&mount).unwrap();
         let sent = env
             .core
-            .send_to_device_at(&lib, &dune, &mount, &options)
+            .send_to_device_at(&lib, &dune, &mount, &options, false)
             .unwrap();
         assert_eq!(sent.skipped, [], "{}", mount.display());
         let found = env.core.device_import_books(&lib, &mount).unwrap();

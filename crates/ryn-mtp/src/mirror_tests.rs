@@ -287,6 +287,24 @@ fn a_new_file_in_a_hidden_folder_is_refused_and_named() {
 }
 
 #[test]
+fn a_book_that_is_not_replaced_keeps_its_highlights_on_the_device() {
+    let mut s = setup(Band::Kindle5_16_3, true);
+    s.mirror.refresh(&mut s.responder).unwrap();
+    let volume = s.mirror.volume().to_owned();
+    fs::write(volume.join(band_fixtures::DUNE_PATH), b"the new book").unwrap();
+    fs::remove_dir_all(volume.join("documents/Dune - Frank Herbert.sdr")).unwrap();
+    fs::remove_file(volume.join(band_fixtures::OTHER_PATH)).unwrap();
+    fs::write(s.device.join(band_fixtures::DUNE_PATH), b"changed").unwrap();
+    assert!(s.bus.rescan(7));
+    let report = s.mirror.write_back(&mut s.responder, &s.backups).unwrap();
+    assert_eq!(report.skipped.len(), 1, "{:?}", report.skipped);
+    assert_eq!(report.skipped[0].path, band_fixtures::DUNE_PATH);
+    assert!(s.device.join(band_fixtures::DUNE_ANNOTATIONS).is_file());
+    assert!(s.device.join(band_fixtures::DUNE_READING_STATE).is_file());
+    assert!(!s.device.join(band_fixtures::OTHER_PATH).exists());
+}
+
+#[test]
 fn a_removed_book_goes_with_its_sdr_folder_contents_first() {
     let mut s = setup(Band::Kindle5_16_3, true);
     s.mirror.refresh(&mut s.responder).unwrap();

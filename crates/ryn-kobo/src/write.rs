@@ -64,7 +64,6 @@ pub struct BookChange {
     pub progress: Option<(u8, Option<Timestamp>)>,
     /// Whole stars, 1 to 5.
     pub rating: Option<u8>,
-    pub time_spent_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,13 +131,10 @@ impl DeviceWrite {
             if !schema.content.writable {
                 leave_out(
                     Part::ReadingValues,
-                    book.read_status.is_some()
-                        || book.progress.is_some()
-                        || book.time_spent_seconds.is_some(),
+                    book.read_status.is_some() || book.progress.is_some(),
                 );
                 book.read_status = None;
                 book.progress = None;
-                book.time_spent_seconds = None;
             }
             if schema.ratings.exists && !schema.ratings.writable {
                 leave_out(Part::Ratings, book.rating.is_some());
@@ -146,10 +142,7 @@ impl DeviceWrite {
             }
         }
         out.books.retain(|book| {
-            book.read_status.is_some()
-                || book.progress.is_some()
-                || book.time_spent_seconds.is_some()
-                || book.rating.is_some()
+            book.read_status.is_some() || book.progress.is_some() || book.rating.is_some()
         });
         if !schema.content.writable {
             leave_out(Part::ReadingValues, !out.details.is_empty());
@@ -386,13 +379,6 @@ fn write_book_values(
             }
         }
     }
-    if let Some(seconds) = book.time_spent_seconds
-        // Not UI text: the names of a table and a column of the device database.
-        && layout.has("content", "TimeSpentReading")
-    {
-        // Not UI text: a part of a statement of SQL.
-        set("TimeSpentReading = ?2", &(seconds as i64))?;
-    }
     if let Some(stars) = book.rating {
         let exists: i64 = tx.query_row(
             "SELECT COUNT(*) FROM content WHERE ContentID = ?1 AND ContentType = 6",
@@ -413,23 +399,15 @@ fn write_book_values(
     Ok(())
 }
 
-type CheckedBook = (i64, i64, Option<String>, i64, Option<i64>);
+type CheckedBook = (i64, i64, Option<String>, Option<i64>);
 
 /// `rated`: the write set a rating, so the table takes a write. A `ratings` table that is a view
 /// stays unread.
 fn read_book(
     conn: &Connection,
-    layout: &Layout,
     content_id: &str,
     rated: bool,
 ) -> rusqlite::Result<Option<CheckedBook>> {
-    // Not UI text: the names of a table and a column of the device database.
-    let spent = if layout.has("content", "TimeSpentReading") {
-        // Not UI text: a part of a statement of SQL.
-        "CAST(c.TimeSpentReading AS INTEGER)"
-    } else {
-        "NULL"
-    };
     let (rating, join) = if rated {
         (
             // Not UI text: a part of a statement of SQL.
@@ -443,7 +421,7 @@ fn read_book(
     conn.query_row(
         &format!(
             "SELECT CAST(c.ReadStatus AS INTEGER), CAST(c.___PercentRead AS INTEGER),
-                    c.DateLastRead, {spent}, {rating}
+                    c.DateLastRead, {rating}
              FROM content c {join}
              WHERE c.ContentID = ?1 AND c.ContentType = 6"
         ),
@@ -453,8 +431,7 @@ fn read_book(
                 r.get::<_, Option<i64>>(0)?.unwrap_or(0),
                 r.get::<_, Option<i64>>(1)?.unwrap_or(0),
                 crate::schema::lossy(r.get_ref(2)?),
-                r.get::<_, Option<i64>>(3)?.unwrap_or(0),
-                r.get(4)?,
+                r.get(3)?,
             ))
         },
     )
@@ -531,18 +508,14 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
         }
     }
     for book in &write.books {
-        let found = read_book(conn, &layout, &book.content_id, book.rating.is_some())?;
-        let Some((status, percent, last_read, spent, rating)) = found else {
+        let found = read_book(conn, &book.content_id, book.rating.is_some())?;
+        let Some((status, percent, last_read, rating)) = found else {
             // Not UI text: an error for developers: it names the key of the book on the device.
             return fail(format!("{} is not on the Kobo", book.content_id));
         };
         let as_written = book.read_status.is_none_or(|s| s == status)
             && book.progress.is_none_or(|(p, at)| {
                 i64::from(p) == percent && at.is_none_or(|at| last_read == Some(created_text(at)))
-            })
-            && book.time_spent_seconds.is_none_or(|s| {
-                // Not UI text: the names of a table and a column of the device database.
-                s as i64 == spent || !layout.has("content", "TimeSpentReading")
             })
             && book.rating.is_none_or(|r| rating == Some(i64::from(r)));
         if !as_written {
@@ -641,13 +614,14 @@ fn check(conn: &Connection, write: &DeviceWrite, places: &Places) -> Result<(), 
 fn add_to_collection(
     tx: &rusqlite::Transaction,
     layout: &Layout,
-    member: &Membership,
+    (member, maker): (&Membership, &str),
     modified: &str,
     states: &mut HashMap<String, collections::CollectionState>,
     taken: &mut HashSet<String>,
 ) -> Result<(), KoboError> {
     if collections::is_system_collection(&member.collection) {
         return Err(KoboError::Invalid(collections::system_collection_reason(
+            maker,
             &member.collection,
         )));
     }
@@ -844,7 +818,7 @@ impl KoboDevice {
         self.check_layout()?;
         let adding = self.books_being_added()?;
         if !adding.is_empty() {
-            return Err(still_adding(&adding, true));
+            return Err(still_adding(self.maker(), &adding, true));
         }
         self.write_after_checks(write, backup_root, now)
     }
@@ -1082,9 +1056,10 @@ impl KoboDevice {
         if (!write.collection_adds.is_empty() || !write.collection_removes.is_empty())
             && !schema.collections().exists
         {
-            return Err(KoboError::Invalid(
-                text!("kobo-lacks-collections").to_owned(),
-            ));
+            return Err(KoboError::Invalid(text!(
+                "kobo-lacks-collections",
+                maker = self.maker()
+            )));
         }
         let names: HashSet<&str> = write
             .collection_adds
@@ -1094,8 +1069,16 @@ impl KoboDevice {
             .collect();
         let mut states = collections::collection_states(&tx, &names)?;
         let mut taken = collections::taken_keys(&tx, &names)?;
+        let maker = self.maker();
         for member in &write.collection_adds {
-            add_to_collection(&tx, &layout, member, &modified, &mut states, &mut taken)?;
+            add_to_collection(
+                &tx,
+                &layout,
+                (member, maker),
+                &modified,
+                &mut states,
+                &mut taken,
+            )?;
         }
         for member in &write.collection_removes {
             let shelves = states.get(&member.collection).map(|state| &state.live);
@@ -1158,18 +1141,20 @@ pub fn adding_list(files: &[String]) -> String {
     list
 }
 
-pub(crate) fn still_adding(files: &[String], highlights: bool) -> KoboError {
+pub(crate) fn still_adding(maker: &str, files: &[String], highlights: bool) -> KoboError {
     let list = adding_list(files);
     let count = files.len();
     KoboError::Invalid(if highlights {
         text!(
             "kobo-still-adding-highlights-files",
+            maker = maker,
             files = list.as_str(),
             count = count
         )
     } else {
         text!(
             "kobo-still-adding-files",
+            maker = maker,
             files = list.as_str(),
             count = count
         )
@@ -1240,7 +1225,7 @@ impl KoboDevice {
     /// over the database of the backup.
     pub(crate) fn restore(&self, backup: &Path) -> Result<(), KoboError> {
         let database = self.checked_database()?;
-        let folded = fold_backup(backup)?;
+        let folded = fold_backup(backup, self.maker())?;
         let source = folded.as_ref().map_or_else(
             || backup.to_owned(),
             |dir| dir.path().join(crate::files::DATABASE_NAME),
@@ -1324,15 +1309,16 @@ impl KoboDevice {
         backup_root: &Path,
         at: Timestamp,
     ) -> Result<PathBuf, KoboError> {
-        let damaged = || KoboError::Invalid(text!("kobo-damaged-backup").to_owned());
+        let maker = self.maker();
+        let damaged = || KoboError::Invalid(text!("kobo-damaged-backup", maker = maker));
         // The copy comes first: the prune of the new backup can remove the folder of `backup`.
         let copy =
-            copy_of_backup(&backup.join(crate::files::DATABASE_NAME)).map_err(
-                |error| match error {
+            copy_of_backup(&backup.join(crate::files::DATABASE_NAME), maker).map_err(|error| {
+                match error {
                     KoboError::Database(_) => damaged(),
                     error => error,
-                },
-            )?;
+                }
+            })?;
         let source = copy.path().join(crate::files::DATABASE_NAME);
         {
             let conn = Connection::open_with_flags(
@@ -1362,17 +1348,17 @@ impl KoboDevice {
     }
 }
 
-fn fold_backup(backup: &Path) -> Result<Option<tempfile::TempDir>, KoboError> {
+fn fold_backup(backup: &Path, maker: &str) -> Result<Option<tempfile::TempDir>, KoboError> {
     let has_changes = crate::files::DATABASE_CHANGES
         .iter()
         .any(|(_, name)| fs::symlink_metadata(backup.with_file_name(name)).is_ok());
     if !has_changes {
         return Ok(None);
     }
-    copy_of_backup(backup).map(Some)
+    copy_of_backup(backup, maker).map(Some)
 }
 
-fn copy_of_backup(backup: &Path) -> Result<tempfile::TempDir, KoboError> {
+fn copy_of_backup(backup: &Path, maker: &str) -> Result<tempfile::TempDir, KoboError> {
     let temp = std::env::temp_dir();
     let folder = tempfile::tempdir().map_err(mac_error(&temp))?;
     let copy = folder.path().join(crate::files::DATABASE_NAME);
@@ -1396,7 +1382,7 @@ fn copy_of_backup(backup: &Path) -> Result<tempfile::TempDir, KoboError> {
     }
     if has_changes {
         ryn_device::database::check_journal(&copy, || {
-            KoboError::Invalid(text!("kobo-damaged-backup").to_owned())
+            KoboError::Invalid(text!("kobo-damaged-backup", maker = maker))
         })?;
         let conn = Connection::open(&copy)?;
         conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {

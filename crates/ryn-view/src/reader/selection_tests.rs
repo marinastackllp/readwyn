@@ -134,6 +134,7 @@ mod whole_words {
                 fragments: words.iter().map(|&(w, s)| fragment(w, s)).collect(),
                 marker: None,
                 hyphen: None,
+                goes_on: false,
                 generated: Vec::new(),
             }],
             start,

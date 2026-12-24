@@ -519,6 +519,34 @@ fn a_later_sync_adds_context_to_highlights_that_have_none() {
 }
 
 #[test]
+fn a_preview_counts_the_highlights_whose_place_the_sync_finds() {
+    let summary = |preview: &ryn_api::SyncPreview| {
+        let changes = preview.rows.iter();
+        let changes = changes.filter(|row| row.action(true) != ryn_api::SyncAction::Keep);
+        (changes.count(), preview.placed_highlights)
+    };
+    let env = Env::new();
+    let lib = env.imported();
+    let mut without_file = dune_kepub_book();
+    without_file.file = None;
+    kobo_with(&env, without_file);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let before = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(summary(&before), (0, 0));
+
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    kobo_with(&env, dune_kepub_book());
+    let preview = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(summary(&preview), (0, 1));
+    let to_device = env.preview(&lib, SyncDirection::ToDevice);
+    assert_eq!(to_device.placed_highlights, 0);
+
+    env.sync(&lib, SyncDirection::FromDevice);
+    let after = env.preview(&lib, SyncDirection::FromDevice);
+    assert_eq!(summary(&after), (0, 0));
+}
+
+#[test]
 fn an_unticked_update_of_a_highlight_still_adds_its_context() {
     let env = Env::new();
     let lib = env.imported();
@@ -540,6 +568,7 @@ fn an_unticked_update_of_a_highlight_still_adds_its_context() {
         .find(|r| matches!(r.item, SyncItem::UpdateHighlight { .. }))
         .unwrap();
     assert!(!update.ticked_by_default(), "{update:?}");
+    assert_eq!(preview.placed_highlights, 1);
     let choices = ryn_api::SyncChoices {
         merge: true,
         unchecked: vec![update.id],
@@ -1447,7 +1476,7 @@ fn send_to_a_kobo_does_not_write_the_epub_over_a_pdf_of_the_book() {
         };
         let report = env
             .core
-            .send_to_device_at(&lib, &[BookId(1)], &env.kobo(), &options)
+            .send_to_device_at(&lib, &[BookId(1)], &env.kobo(), &options, false)
             .unwrap();
         assert!(
             report.skipped.is_empty(),
@@ -1542,6 +1571,88 @@ fn a_tolino_has_its_model_name_and_the_drawing_of_its_kobo() {
         )
         .unwrap();
     assert_eq!(status, 2);
+}
+
+fn tolino_at(env: &Env, version: u32) {
+    kobo_at(
+        env,
+        dune_with_highlights(),
+        &ryn_fixtures::kobo::KoboLayout::new(version),
+    );
+    fs::write(
+        env.kobo().join(".kobo/version"),
+        "N0000000000000,4.9.77,5.18.279364,4.9.77,4.9.77,00000000-0000-0000-0000-000000000691\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn what_a_tolino_that_kobo_made_lacks_names_the_tolino() {
+    let env = Env::new();
+    tolino_at(&env, 222);
+    rusqlite::Connection::open(env.kobo().join(".kobo/KoboReader.sqlite"))
+        .unwrap()
+        .execute("UPDATE DbVersion SET version = 230", [])
+        .unwrap();
+    let device = env.core.detect_device().unwrap().unwrap();
+    assert_eq!(device.model.as_deref(), Some("Tolino Shine 5"));
+    assert!(!device.unavailable.is_empty());
+    for item in &device.unavailable {
+        assert!(item.reason.contains("this Tolino"), "{item:?}");
+        assert!(!item.reason.contains("Kobo"), "{item:?}");
+    }
+}
+
+#[test]
+fn the_reading_of_a_tolino_that_kobo_made_comes_from_a_tolino() {
+    let env = Env::new();
+    let lib = env.imported();
+    tolino_at(&env, 220);
+    env.sync(&lib, SyncDirection::FromDevice);
+    let detail = env.core.book(&lib, BookId(1)).unwrap();
+    let highlight = detail.annotations.iter().find(|a| a.id == "h-late");
+    let source = highlight.unwrap().source.as_str();
+    let opened = env.core.open_reader(&lib, BookId(1)).unwrap();
+    let notice = ryn_view::reader::source::device_place_notice(opened.opened_from_device);
+    assert_eq!(
+        (
+            ryn_view::notebook::source_name(source).as_str(),
+            notice.map(|n| n.text).as_deref()
+        ),
+        ("Tolino", Some("Opened at your place from Tolino."))
+    );
+    let unplaced = ryn_view::notebook::unplaced_text(source);
+    assert!(
+        unplaced.starts_with("These highlights came from a Tolino."),
+        "{unplaced}"
+    );
+    assert!(!unplaced.contains("notes.txt"), "{unplaced}");
+}
+
+#[test]
+fn a_tolino_that_kobo_made_and_still_adds_a_book_is_called_a_tolino() {
+    let env = Env::new();
+    let lib = env.imported();
+    tolino_at(&env, 220);
+    env.core
+        .set_status(&lib, BookId(1), Some(ReadingStatus::Read))
+        .unwrap();
+    fs::write(env.kobo().join("New Book.kepub.epub"), b"not added yet").unwrap();
+    let preview = env.preview(&lib, SyncDirection::ToDevice);
+    let choices = ryn_api::SyncChoices {
+        merge: true,
+        unchecked: vec![],
+    };
+    let error = env
+        .core
+        .apply_device_sync(&lib, preview.id, &choices)
+        .unwrap_err();
+    assert!(
+        error
+            .message
+            .starts_with("The Tolino is still adding the book"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -1717,6 +1828,45 @@ fn a_kobo_book_without_a_last_read_date_does_not_move_the_last_read_date_of_the_
         assert!(progress_rows().is_empty(), "{:?}", progress_rows());
         env.sync(&lib, SyncDirection::FromDevice);
         assert_eq!(library(), (Some(percent as f32), Some(read_at)));
+    }
+}
+
+#[test]
+fn a_kobo_book_without_a_last_read_date_gets_no_date_from_the_sync() {
+    const EMMA: BookId = BookId(3);
+    let env = Env::new();
+    let lib = env.imported();
+    let recent = || {
+        let query = ryn_api::BookQuery {
+            sort: ryn_api::SortKey::Recent,
+            descending: true,
+            ..Default::default()
+        };
+        let rows = env.core.list_books(&lib, &query).unwrap();
+        rows.iter().map(|r| r.id).collect::<Vec<_>>()
+    };
+    let before = recent();
+    assert_ne!(before[0], EMMA);
+    let emma = KoboBook::new("Books/Emma.epub", "Emma", "Jane Austen");
+    write_device(&env.kobo(), &[emma]);
+    for (status, percent) in [(1, 40), (2, 100)] {
+        kobo_db(&env)
+            .execute(
+                "UPDATE content SET ReadStatus = ?1, ___PercentRead = ?2 WHERE ContentType = 6",
+                [status, percent],
+            )
+            .unwrap();
+        env.sync(&lib, SyncDirection::FromDevice);
+        let book = env.core.book(&lib, EMMA).unwrap();
+        assert_eq!(book.row.percent_read, Some(percent as f32));
+        assert_eq!(book.row.last_read, None);
+        assert_eq!(recent(), before);
+        let days: Vec<_> = book.reads.iter().map(|r| (r.started, r.finished)).collect();
+        assert_eq!(days, [(None, None)]);
+        for direction in [SyncDirection::FromDevice, SyncDirection::ToDevice] {
+            let rows = env.preview(&lib, direction).rows;
+            assert!(rows.is_empty(), "{rows:?}");
+        }
     }
 }
 

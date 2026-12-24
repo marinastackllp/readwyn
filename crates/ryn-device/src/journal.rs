@@ -2,7 +2,7 @@
 //! the computer, because only the computer that keeps the backups can put the old files back.
 //! A removal takes the book file first: from then on it counts as done, and [`recover`] removes the
 //! rest. A file beside the book that changed since then stays, because it can belong to a later
-//! book of the same name.
+//! book of the same name. A replacement counts as done once the new book is in place.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -122,30 +122,15 @@ pub fn remove_files(
     backup_root: Option<&Path>,
     removal: &Removal,
 ) -> Result<(), DeviceError> {
-    let book = removal_path(mount, &removal.book).ok_or_else(|| outside(&removal.book))?;
-    if let Some(path) = removal
-        .beside
-        .iter()
-        .chain(&removal.folders)
-        .find(|path| removal_path(mount, path).is_none())
-    {
-        return Err(outside(path));
-    }
+    let book = check_removal(mount, removal)?;
     let folder = match backup_root {
         Some(root) => Some(begin_removal(mount, root, removal)?),
         None => None,
     };
-    let end = |folder: Option<&Path>| {
-        if let Some(folder) = folder
-            && ryn_api::fs_temp::remove(&folder.join(JOURNAL)).is_ok()
-        {
-            remove_if_empty(folder);
-        }
-    };
     if let Err(error) = ryn_api::fs_retry::remove_file(&book)
         && !is_missing(&book)
     {
-        end(folder.as_deref());
+        end_removal(folder.as_deref());
         return Err(write_error(&book)(error));
     }
     // The removal of the book reaches the disk before a file beside it goes.
@@ -153,8 +138,45 @@ pub fn remove_files(
         ryn_api::fs_temp::sync_folder_checked(parent).map_err(write_error(parent))?;
     }
     removal.remove_rest(mount, None)?;
-    end(folder.as_deref());
+    end_removal(folder.as_deref());
     Ok(())
+}
+
+/// The files beside the old book go only after the new book is complete.
+pub fn replace_book<E: From<DeviceError>>(
+    mount: &Path,
+    backup_root: Option<&Path>,
+    removal: &Removal,
+    new: &[u8],
+    write: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    check_removal(mount, removal)?;
+    let folder = match backup_root {
+        Some(root) => Some(begin_replacement(mount, root, removal, new)?),
+        None => None,
+    };
+    // An error can come after the new book is in place, so the journal stays for `recover`.
+    let wrote = write()?;
+    removal.remove_rest(mount, None)?;
+    end_removal(folder.as_deref());
+    Ok(wrote)
+}
+
+fn check_removal(mount: &Path, removal: &Removal) -> Result<PathBuf, DeviceError> {
+    let book = removal_path(mount, &removal.book).ok_or_else(|| outside(&removal.book))?;
+    let mut others = removal.beside.iter().chain(&removal.folders);
+    match others.find(|path| removal_path(mount, path).is_none()) {
+        Some(path) => Err(outside(path)),
+        None => Ok(book),
+    }
+}
+
+fn end_removal(folder: Option<&Path>) {
+    if let Some(folder) = folder
+        && ryn_api::fs_temp::remove(&folder.join(JOURNAL)).is_ok()
+    {
+        remove_if_empty(folder);
+    }
 }
 
 pub fn begin_removal(
@@ -162,13 +184,38 @@ pub fn begin_removal(
     backup_root: &Path,
     removal: &Removal,
 ) -> Result<PathBuf, DeviceError> {
+    note_removal(mount, backup_root, removal, Vec::new())
+}
+
+pub fn begin_replacement(
+    mount: &Path,
+    backup_root: &Path,
+    removal: &Removal,
+    new: &[u8],
+) -> Result<PathBuf, DeviceError> {
+    let book = Entry {
+        path: removal.book.clone(),
+        temp: temp_of(&removal.book),
+        backup: None,
+        old: None,
+        new: digest_of(new),
+    };
+    note_removal(mount, backup_root, removal, vec![book])
+}
+
+fn note_removal(
+    mount: &Path,
+    backup_root: &Path,
+    removal: &Removal,
+    files: Vec<Entry>,
+) -> Result<PathBuf, DeviceError> {
     let held = removal.held(mount)?;
     let folder = removal_folder(backup_root);
     let journal = Journal {
         process: std::process::id(),
         device: identity::read_device_id(mount),
         mount: mount.to_string_lossy().into_owned(),
-        files: Vec::new(),
+        files,
         removal: Some(removal.clone()),
         held,
     };
@@ -228,12 +275,20 @@ impl Removal {
         Ok(held)
     }
 
-    fn finish(&self, mount: &Path, held: &BTreeMap<String, String>) -> Result<(), DeviceError> {
+    fn finish(
+        &self,
+        mount: &Path,
+        held: &BTreeMap<String, String>,
+        new_book_digest: Option<&str>,
+    ) -> Result<(), DeviceError> {
         let Some(book) = removal_path(mount, &self.book) else {
             return Ok(());
         };
         match fs::symlink_metadata(&book) {
-            Ok(_) => Ok(()),
+            Ok(_) => match (new_book_digest, current(&book)?) {
+                (Some(new), Now::Digest(now)) if now == new => self.remove_rest(mount, Some(held)),
+                _ => Ok(()),
+            },
             Err(e) if e.kind() == io::ErrorKind::NotFound => self.remove_rest(mount, Some(held)),
             Err(e) => Err(read_error(&book)(e)),
         }
@@ -531,7 +586,8 @@ impl Journal {
 
     fn finish(&self, mount: &Path, folder: &Path) -> Result<(), DeviceError> {
         if let Some(removal) = &self.removal {
-            removal.finish(mount, &self.held)?;
+            let new = self.files.first().map(|entry| entry.new.as_str());
+            removal.finish(mount, &self.held, new)?;
             let file = folder.join(JOURNAL);
             ryn_api::fs_temp::remove(&file).map_err(mac_error(&file))?;
             remove_if_empty(folder);

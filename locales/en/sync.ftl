@@ -39,7 +39,7 @@ sync-feature-status = Reading status
 sync-feature-rating = Rating
 sync-feature-time-read = Time read
 sync-feature-progress-to-device = Progress to the device
-sync-feature-reading-to-device = Reading status, rating, and time read to the device
+sync-feature-reading-to-device = Reading status and rating to the device
 sync-feature-highlight-colours = Highlight colours
 sync-feature-highlight-deletions = Highlight deletions
 sync-feature-highlights-to-device = Highlights and notes to the device
@@ -189,6 +189,8 @@ sync-screen-wait = Wait
 sync-screen-stop-and-eject = Stop and eject
 sync-screen-wait-sync-finish-before-you = Wait for the sync to finish before you unplug it, or the device may lose its highlights.
 sync-screen-ejecting-the-device = Ejecting the device
+# The toast of an eject while { -brand-name } still writes to the device. The toast adds "…".
+sync-screen-ejecting-after-the-write = Waiting for { -brand-name } to finish writing, then ejecting the device
 sync-screen-allow = Allow
 # The button at the right of the device box (SyncRename.dc.html): it opens the field of the
 # name of the device. A screen reader hears sync-screen-rename-spoken: "Rename Kobo Clara 2E…".
@@ -208,6 +210,12 @@ sync-review-merge-highlights-notes-words-instead = Merge highlights, notes and w
 sync-review-keep-finished-books = Keep finished books
 sync-review-review-the-sync = Review the sync
 sync-review-nothing-change-device-app-agree = Nothing to change: the device and { -brand-name } agree.
+# A line of the review and of the direction card: the sync finds where earlier highlights
+# are in the text of the book.
+sync-review-places = { $count ->
+    [one] Finds the place of 1 highlight
+   *[other] Finds the place of { $count } highlights
+}
 sync-review-left-out = Left out
 
 ### The notice of a sync: crates/ryn-ui/src/sync/notice.rs.
@@ -266,6 +274,11 @@ sync-device-adding = The { $maker } adds the books you sent when you eject it. E
 # The text of a direction card after it applied: "Applied 7 changes 2 min ago."
 sync-applied-ago = Applied { $changes } { $when }.
 sync-applied-unticked = { $applied } { $count } left unticked.
+# The text of a direction card and the toast after a sync that only found places.
+sync-places-found = { $count ->
+    [one] Found the place of 1 highlight.
+   *[other] Found the place of { $count } highlights.
+}
 # The facts of the device box.
 sync-books-on-device = { $count ->
     [one] 1 book on the device
@@ -443,6 +456,7 @@ sync-direction-spoken-done = Up to date. { $text }
 # The same button while no book of the library is on the device: sync-screen-none-shared.
 sync-direction-spoken-none-shared = No book is on both sides yet. { $text }
 sync-direction-spoken-count = { $changes } { $books }. { $text }
+sync-direction-spoken-places = { $places }. { $text }
 sync-direction-spoken-counting = Counting changes. { $text }
 # A direction that carries nothing to the device: "No changes", and why.
 sync-direction-spoken-nothing = No changes. { $text }
@@ -547,8 +561,9 @@ sync-review-kind-shelf = { $count ->
 }
 # The review of a sync with a reading service (the boards SyncServiceReview.dc.html,
 # SyncServiceReviewFrom.dc.html, SyncServiceReviewFetching.dc.html,
-# SyncServiceReviewNone.dc.html, and SyncServiceReviewNoneLeftOut.dc.html). $service is the
-# name of the service, for example "Goodreads".
+# SyncServiceReviewNone.dc.html, SyncServiceReviewNoneLeftOut.dc.html, and
+# SyncServiceReviewNoneNoMatch.dc.html). $service is the name of the service, for example
+# "Goodreads".
 sync-service-review-subtitle-changes = { $service } · tick the changes to sync. Nothing is sent until you sync.
 sync-service-review-to = { -brand-name } → { $service }
 sync-service-review-from = { $service } → { -brand-name }
@@ -576,11 +591,19 @@ sync-service-review-progress-note = The sync does not send progress. To send the
 sync-service-review-progress-line = { $percent }% · last sent { $last }% on { $date }
 sync-service-review-progress-never = { $percent }% · never sent
 sync-service-review-review-date = { $service } dates a new or changed review with the day that it gets the review.
+# The warning under a changed review of which the library has only the start: the service gives
+# only the first 300 characters. “Import from Goodreads” is import-goodreads-title.
+sync-service-review-long-review = { $service } has more of this review than { -brand-name }. If you send this change, the rest of the review on { $service } will be lost. “Import from Goodreads” brings the full text.
 sync-service-review-fetching = Reading your { $service } shelves…
 sync-service-review-fetching-note = { $service } takes one request a second, so a large library takes some time.
 sync-service-review-nothing = Nothing to sync
 sync-service-review-nothing-note = Your shelves, ratings, reviews and dates read are the same in { -brand-name } and on { $service }.
 sync-service-review-nothing-left-out-note = The other books are the same in { -brand-name } and on { $service }.
+# The books with reading data that have no match on the service, so the sync cannot compare them.
+sync-service-review-no-match = { $count ->
+    [one] 1 book
+   *[other] { $count } books
+} could not be matched on { $service }.
 sync-service-review-done = Done
 # The fields of a change in the review: "Update · Rating".
 sync-service-field-status = Status

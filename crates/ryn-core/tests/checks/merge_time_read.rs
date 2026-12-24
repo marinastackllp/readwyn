@@ -3,8 +3,9 @@ mod support;
 
 use ryn_api::calls::*;
 use ryn_api::health::BookMerge;
-use ryn_api::{BookId, LibraryId, ReadingPosition};
+use ryn_api::{BookId, LibraryId, ReadingPosition, SyncDirection};
 use ryn_fixtures::books::{self, BookSpec};
+use ryn_fixtures::kobo::{KoboBook, write_device};
 use ryn_store::StepClock;
 use support::{Env, START};
 
@@ -153,4 +154,38 @@ fn a_merge_keeps_the_kobo_time_of_the_other_book_when_the_kept_book_was_read_her
         "the merge drops the Kobo time read of the removed book, because the kept book has \
          a time read of the reader only"
     );
+}
+
+#[test]
+fn a_merge_adds_the_times_of_two_kobos_and_counts_one_kobo_once() {
+    let env = Env::new();
+    let lib = env.imported();
+    let on_kobo = |path: &str, title: &str, author: &str, seconds: i64| {
+        let mut book = KoboBook::new(path, title, author);
+        book.read_status = 1;
+        book.percent_read = 40;
+        book.date_last_read = Some("2026-01-01T10:00:00Z".into());
+        book.time_spent_reading = seconds;
+        book
+    };
+    let emma = |seconds| on_kobo("Books/Emma.epub", "Emma", "Jane Austen", seconds);
+    let dune = on_kobo("Books/Dune.epub", "Dune", "Frank Herbert", 40_000);
+    write_device(&env.kobo(), &[emma(600), dune]);
+    env.sync(&lib, SyncDirection::FromDevice);
+    std::fs::remove_dir_all(env.kobo()).unwrap();
+    write_device(&env.kobo(), &[emma(300)]);
+    env.sync(&lib, SyncDirection::FromDevice);
+    assert_eq!(time_read(&env, &lib, EMMA), Some(900));
+
+    env.core
+        .merge_duplicates(
+            &lib,
+            &BookMerge {
+                keep: EMMA,
+                others: vec![DUNE],
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+    assert_eq!(time_read(&env, &lib, EMMA), Some(40_300));
 }

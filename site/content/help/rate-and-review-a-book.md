@@ -15,14 +15,16 @@ Give a book a rating and a review when you want to remember what you thought of 
 4. If the review tells the story, turn on "Contains spoilers".
 5. To take the rating away, click "Clear rating".
 
+If the book has no status, a rating gives it the status "Read", without a finish date. A book that has a status keeps it. If you clear the rating, the status stays.
+
 {{<plate screen="book-review" alt="The Review tab: four stars, Clear rating, the line about the read that the rating rates, the review, Saved as you type, and Contains spoilers." caption="The Review tab. The line under the stars says which read gets the rating." system="help" w={1280} h={800} />}}
 
 ## Which read gets the rating
 
 Readwyn keeps a rating for each finished read of a book. The line under the stars says which read your rating goes to:
 
-- "Also the rating of your read finished 30 May 2019." The book is finished ("Read"), and the rating is also the rating of its last read.
-- "The read that you finish next gets this rating too." You read the book again, or the book is back on "Next up", "To read", or no status. The rating goes to the read that you finish next.
+- "Also the rating of your read finished 30 May 2019." The book is finished ("Read"), or a finished book has no status now. The rating is also the rating of its last read.
+- "The read that you finish next gets this rating too." You read the book again, or the book is back on "Next up" or "To read". The rating goes to the read that you finish next.
 
 Earlier reads keep their own ratings. A read that ends with "Did not finish" has no rating. The reading history on the tab "Overview" shows the rating of each finished read.
 
@@ -36,4 +38,4 @@ The tab says "Saved as you type" and counts the words. The review goes to the bo
 
 ## A reading service
 
-If you connected a reading service, for example Goodreads, the review goes there with the next sync. The tab says so under the review. See [Sync your reading with Goodreads](@/help/sync-your-reading-with-goodreads.md).
+If you connected a reading service, for example Goodreads, a new or changed review goes there with the next sync. The tab says so under the review until the review is the same there. See [Sync your reading with Goodreads](@/help/sync-your-reading-with-goodreads.md).

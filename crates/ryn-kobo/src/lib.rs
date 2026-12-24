@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
 use ryn_api::fault::Access;
-use ryn_api::{AnnotationKind, Timestamp};
+use ryn_api::{AnnotationKind, DeviceKind, Timestamp};
 use ryn_device::calibre::{
     CalibreEntry, CalibreIndex, read_calibre_list, read_calibre_list_checked,
 };
@@ -38,6 +38,8 @@ pub mod write;
 
 pub const DEVICE_KIND: &str = "kobo";
 
+pub const TOLINO_DEVICE_KIND: &str = "kobo-tolino";
+
 #[derive(Debug, thiserror::Error)]
 pub enum KoboError {
     #[error("{path}: {source}")]
@@ -54,8 +56,11 @@ pub enum KoboError {
     Invalid(String),
     #[error("{0} (after the commit)")]
     AfterCommit(Box<KoboError>),
-    #[error("{}", .0.reason())]
-    UnknownLayout(layout::LayoutProblem),
+    #[error("{}", .problem.reason(.maker))]
+    UnknownLayout {
+        problem: layout::LayoutProblem,
+        maker: &'static str,
+    },
 }
 
 impl KoboError {
@@ -457,7 +462,10 @@ impl KoboDevice {
 
     pub fn check_layout(&self) -> Result<layout::Layout, KoboError> {
         let layout = self.layout()?;
-        layout.check().map_err(KoboError::UnknownLayout)?;
+        layout.check().map_err(|problem| KoboError::UnknownLayout {
+            problem,
+            maker: self.maker(),
+        })?;
         Ok(layout)
     }
 
@@ -1126,6 +1134,19 @@ impl KoboDevice {
 impl KoboDevice {
     pub fn version(&self) -> Option<DeviceVersion> {
         read_version(&self.mount)
+    }
+
+    pub fn maker(&self) -> &'static str {
+        let product = self.version().and_then(|version| version.product_id);
+        DeviceKind::Kobo.maker_of(product.and_then(model_name))
+    }
+
+    pub fn device_kind(&self) -> &'static str {
+        if self.maker() == DeviceKind::Kobo.maker() {
+            DEVICE_KIND
+        } else {
+            TOLINO_DEVICE_KIND
+        }
     }
 
     pub fn version_checked(&self) -> Result<Option<DeviceVersion>, KoboError> {

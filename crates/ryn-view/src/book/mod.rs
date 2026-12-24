@@ -476,10 +476,12 @@ pub fn history(reads: &[ReadRecord]) -> Vec<HistoryLine> {
 pub fn rating_read_line(status: Option<ReadingStatus>, reads: &[ReadRecord]) -> Option<String> {
     let last = reads.iter().max_by_key(|read| read.number)?;
     match last.outcome {
-        ReadOutcome::Finished if status == Some(ReadingStatus::Read) => Some(match last.finished {
-            Some(at) => text!("book-rating-of-read", date = day_month_year(at)),
-            None => text!("book-rating-of-last-read").to_owned(),
-        }),
+        ReadOutcome::Finished if matches!(status, None | Some(ReadingStatus::Read)) => {
+            Some(match last.finished {
+                Some(at) => text!("book-rating-of-read", date = day_month_year(at)),
+                None => text!("book-rating-of-last-read").to_owned(),
+            })
+        }
         ReadOutcome::Finished | ReadOutcome::InProgress => {
             Some(text!("book-rating-of-next-read").to_owned())
         }
@@ -503,6 +505,9 @@ pub fn review_notice(detail: &BookDetail, services: &[ServiceInfo]) -> Option<Re
         .service_reviews
         .iter()
         .find(|r| r.service == service.id);
+    if on_service.is_some_and(|r| r.unchanged_here) {
+        return None;
+    }
     let text = match on_service {
         Some(review) => text!(
             "book-review-updated",

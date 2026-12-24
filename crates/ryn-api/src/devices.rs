@@ -65,6 +65,16 @@ impl DeviceKind {
             DeviceKind::AndroidTolino => "Tolino", // Not UI text: a name of a maker.
         }
     }
+
+    /// Kobo made some models of Tolino: such a device is of the kind `Kobo`, and its user knows it
+    /// as a Tolino.
+    pub fn maker_of(self, model: Option<&str>) -> &'static str {
+        let tolino = DeviceKind::AndroidTolino.maker();
+        match model {
+            Some(model) if model.starts_with(tolino) => tolino,
+            _ => self.maker(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -311,6 +321,9 @@ pub struct DeviceFile {
     pub format: DeviceFileFormat,
     pub size: u64,
     pub sent: Option<Timestamp>,
+    /// A book of another program on a Kindle that keeps highlights or reading progress for it.
+    #[serde(default)]
+    pub other_program: bool,
 }
 
 pub fn syncing_since(
@@ -347,7 +360,7 @@ pub fn direction_carries(
     if goes(F::Rating, F::ReadingToDevice) {
         parts.push(ryn_text::text!("sync-carries-rating"));
     }
-    if goes(F::TimeSpent, F::ReadingToDevice) {
+    if !to_device && has(F::TimeSpent) {
         parts.push(ryn_text::text!("sync-carries-time-read"));
     }
     if !to_device || has(F::HighlightsToDevice) {

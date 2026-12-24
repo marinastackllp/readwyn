@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = Não conectado. Conecte-⁠o para restaurar um backup.
 settings-ereaders-backups-other = Outros backups do { $maker }
-settings-ereaders-backup-kobo-database = O banco de dados do Kobo
+settings-ereaders-backup-kobo-database = O banco de dados do { $maker }
 settings-ereaders-backup-files = { $count ->
     [one] { $count } arquivo: { $names }
     [many] { $count } de arquivos: { $names }
@@ -229,7 +229,7 @@ settings-ereaders-restore-connect-other = Conecte o { $maker } deste backup para
 settings-ereaders-restore-connect-one = Conecte só um { $maker } para restaurar este backup.
 settings-ereaders-restore-unreadable = { $device } está conectado, mas o { -brand-name } não consegue lê-⁠lo agora. Abra Sincronização para ver o motivo.
 settings-ereaders-restore-title = Restaurar o backup de { $time } em { $device }?
-settings-ereaders-restore-kobo-text = O banco de dados do backup substitui o banco de dados em { $device }: o Kobo perde o progresso, os destaques e as notas que recebeu depois do backup. O { -brand-name } primeiro salva o banco de dados do Kobo em um novo backup, no topo desta lista. Para desfazer a restauração, restaure esse backup.
+settings-ereaders-restore-kobo-text = O banco de dados do backup substitui o banco de dados em { $device }: o { $maker } perde o progresso, os destaques e as notas que recebeu depois do backup. O { -brand-name } primeiro salva o banco de dados do { $maker } em um novo backup, no topo desta lista. Para desfazer a restauração, restaure esse backup.
 settings-ereaders-restore-files-text = O backup devolve seus arquivos para { $device }: { $files }. O { $maker } perde o progresso, os destaques e as notas desses arquivos que recebeu depois do backup. O { -brand-name } primeiro salva os arquivos que a restauração substitui em um novo backup, no topo desta lista. Para desfazer a restauração, restaure esse backup.
 settings-ereaders-restore-sync-text = Para manter sua leitura no { -brand-name }, sincronize Dispositivo → { -brand-name } primeiro.
 settings-ereaders-restore-sync-first = Sincronizar primeiro e depois restaurar

@@ -141,6 +141,15 @@ pub fn append(store: &mut Store, events: Vec<Event>) -> ApiResult<()> {
     store.append(events).map(|_| ()).map_err(store_error)
 }
 
+/// Nothing changes: a change of several libraries checks each of them before the first [`append`].
+pub fn check_append(store: &Store) -> ApiResult<()> {
+    let segment = store.current_segment();
+    let folder = segment.parent().unwrap_or_else(|| store.data_dir());
+    crate::fault_probe::probe_folder(folder)
+        .or_else(|| crate::fault_probe::probe_file(segment))
+        .map_or(Ok(()), |fault| Err(fault.error()))
+}
+
 pub fn reading_state(store: &Store, book: BookId) -> ApiResult<ryn_store::ReadingState> {
     store
         .cache()

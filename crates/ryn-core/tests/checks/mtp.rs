@@ -379,6 +379,7 @@ fn an_alert_action_on_a_blocked_kindle_gives_the_reason_of_the_block() {
             device_name: "Kindle".into(),
             mount: mount.clone(),
             key: key.clone(),
+            other_program: false,
         },
         sync_first,
     };

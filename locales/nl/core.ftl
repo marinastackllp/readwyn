@@ -98,8 +98,8 @@ core-sync-no-highlights-kindle = markeringen gaan niet naar een Kindle
 core-sync-out-of-date = Deze voorvertoning is verouderd. Open de synchronisatie opnieuw.
 core-sync-other-device = Er is nu een ander apparaat aangesloten. Open de synchronisatie opnieuw.
 core-sync-kobo-adding-files = { $count ->
-    [one] De Kobo voegt het boek { $files } nog toe. Werp de Kobo uit, wacht tot hij klaar is en sluit hem opnieuw aan.
-   *[other] De Kobo voegt nog { $count } boeken ({ $files }) toe. Werp de Kobo uit, wacht tot hij klaar is en sluit hem opnieuw aan.
+    [one] De { $maker } voegt het boek { $files } nog toe. Werp de { $maker } uit, wacht tot hij klaar is en sluit hem opnieuw aan.
+   *[other] De { $maker } voegt nog { $count } boeken ({ $files }) toe. Werp de { $maker } uit, wacht tot hij klaar is en sluit hem opnieuw aan.
 }
 core-sync-send-first = Niet op het apparaat. Stuur het boek eerst vanuit het boekoverzicht.
 core-sync-not-in-library = Niet in deze bibliotheek.
@@ -118,10 +118,11 @@ core-device-not-ejected = Het apparaat kon niet worden uitgeworpen. Wacht even e
 core-device-in-use = Het apparaat kon niet worden uitgeworpen: een ander programma gebruikt het. Sluit dat programma en probeer het opnieuw.
 core-device-eject-timed-out = Het apparaat kon niet op tijd worden uitgeworpen. Probeer het opnieuw.
 core-device-unknown = Geen enkele bibliotheek kent dit apparaat.
+core-device-not-renamed = De naam van de e-⁠reader is niet gewijzigd, omdat de bibliotheek ‘{ $library }’ de wijziging niet kan bewaren. { $reason }
+core-device-not-forgotten = De e-⁠reader is niet vergeten, omdat de bibliotheek ‘{ $library }’ de wijziging niet kan bewaren. { $reason }
 core-device-name = Apparaat
 core-device-book-not-there = Dit boek staat niet op het apparaat. Synchroniseer opnieuw om de boeken van het apparaat te zien.
 core-device-not-connected = Het apparaat is niet aangesloten. Sluit het aan en probeer het opnieuw.
-core-device-still-writing = { -brand-name } schrijft nog naar het apparaat. Probeer het opnieuw als de synchronisatie klaar is.
 core-backup-not-found = Er is geen reservekopie met deze naam. Kies een andere reservekopie.
 core-backup-other-kind = Deze reservekopie is van een ander soort e-⁠reader. Kies een reservekopie van deze e-⁠reader.
 core-backup-other-device = Deze reservekopie is van een andere e-⁠reader. Kies een reservekopie van deze e-⁠reader.

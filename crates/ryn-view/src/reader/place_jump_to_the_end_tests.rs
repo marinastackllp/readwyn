@@ -47,6 +47,7 @@ fn line(start: u32, top: f32, height: f32) -> Line {
         }],
         marker: None,
         hyphen: None,
+        goes_on: false,
         generated: Vec::new(),
     }
 }

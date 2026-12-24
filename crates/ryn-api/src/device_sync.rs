@@ -249,6 +249,8 @@ pub struct SyncPreview {
     /// action that replaces or removes the copy on the device stops for these books.
     #[serde(default)]
     pub unread_highlights: Vec<BookId>,
+    #[serde(default)]
+    pub placed_highlights: u32,
     /// A classic Kindle loads collections only at its next restart.
     #[serde(default)]
     pub notice: Option<SyncNotice>,

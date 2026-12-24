@@ -287,7 +287,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
             book: Some(BookId(10)),
             book_title: "Station Eleven".into(),
             text: Some("Wishlist".into()),
-            reason: ryn_text::text!("kobo-system-collection", name = "Wishlist"),
+            reason: ryn_text::text!("kobo-system-collection", maker = "Kobo", name = "Wishlist"),
         });
     }
     SyncPreview {
@@ -299,6 +299,7 @@ pub(crate) fn design_preview(screen: &str, direction: SyncDirection) -> SyncPrev
         left_out: vec![],
         left_out_rows,
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     }
 }
@@ -351,7 +352,7 @@ pub(crate) fn kobo_mini_info() -> DeviceInfo {
         feature,
         reason: reason.into(),
     };
-    let too_old = ryn_text::text!("kobo-layout-too-old", version = 120);
+    let too_old = ryn_text::text!("kobo-layout-too-old", maker = "Kobo", version = 120);
     DeviceInfo {
         name: "KOBOeReader".into(),
         mount_point: PathBuf::from("/Volumes/KOBOeReader"),
@@ -369,7 +370,10 @@ pub(crate) fn kobo_mini_info() -> DeviceInfo {
         writing: false,
         kind: ryn_api::DeviceKind::Kobo,
         unavailable: vec![
-            item(F::HighlightColors, ryn_text::text!("kobo-lacks-colours")),
+            item(
+                F::HighlightColors,
+                &ryn_text::text!("kobo-lacks-colours", maker = "Kobo"),
+            ),
             item(F::MyWords, ryn_text::text!("kobo-lacks-words")),
             item(F::ProgressToDevice, &too_old),
             item(F::ReadingToDevice, &too_old),
@@ -598,6 +602,8 @@ pub(crate) fn kindle_collections_report() -> SyncReport {
     }
 }
 
+const PERSUASION_START: &str = "Quiet, sad, then not sad at all. Anne waits eight years for a man who is too proud to ask again, and Austen makes every one of them count. The walk to Winthrop, the concert in Bath, the room at the White Hart: each scene brings the two of them one step closer, and nobody but Anne sees it. The letter";
+
 pub(crate) fn service_review_sample() -> ServiceSyncPreview {
     use ryn_api::{ServiceDirection, ServiceField, ServiceLink};
     const DAY: i64 = 86_400_000;
@@ -636,6 +642,7 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
             links: Vec::new(),
             unpicked,
             removed: false,
+            cuts_review: false,
         }
     };
     let status_with_date = |direction| ServiceLink {
@@ -687,22 +694,21 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
         },
         Some(ServiceDirection::ToService),
     );
-    let persuasion = change(
+    let mut persuasion = change(
         4,
         "Persuasion",
         Some(ServiceBookState {
             shelves: vec!["re-read".into()],
-            review: Some("Quiet and sad.".into()),
+            review: Some(PERSUASION_START.into()),
             ..ServiceBookState::default()
         }),
         ServiceBookState {
-            review: Some(
-                "Quiet, sad, and then not sad at all. The letter is worth the whole book.".into(),
-            ),
+            review: Some(PERSUASION_START.replacen("then", "and then", 1)),
             ..ServiceBookState::default()
         },
-        Some(ServiceDirection::ToService),
+        None,
     );
+    persuasion.cuts_review = true;
     let mut klara = change(
         6,
         "Klara and the Sun",
@@ -749,6 +755,7 @@ pub(crate) fn service_review_sample() -> ServiceSyncPreview {
                 last_sent: None,
             },
         ],
+        unmatched: 12,
     }
 }
 
@@ -813,6 +820,7 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
             links: Vec::new(),
             unpicked: Vec::new(),
             removed: false,
+            cuts_review: false,
         };
     let link = |fields: [ServiceField; 2]| ServiceLink {
         direction: ServiceDirection::FromService,
@@ -879,6 +887,18 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
         },
     );
     klara.unpicked = vec![(ServiceDirection::FromService, ServiceField::Status)];
+    let read_on = |at: i64| ServiceBookState {
+        status: Some(ReadingStatus::Read),
+        read_at: Some(Timestamp(at)),
+        ..ServiceBookState::default()
+    };
+    let mut hail_mary = change(
+        9,
+        "Project Hail Mary",
+        read_on(1_746_835_200_000),
+        read_on(1_746_230_400_000),
+    );
+    hail_mary.unpicked = vec![(ServiceDirection::FromService, ServiceField::DateRead)];
     let not_imported = vec![
         ImportNotImported {
             title: "The Remains of the Day".into(),
@@ -909,8 +929,9 @@ pub(crate) fn goodreads_import_sample(nothing: bool) -> GoodreadsImportPreview {
             (BookId(7), ImportFoundBy::GoodreadsId),
             (BookId(4), ImportFoundBy::TitleAndAuthor),
             (BookId(6), ImportFoundBy::Isbn),
+            (BookId(9), ImportFoundBy::Isbn),
         ],
-        changes: vec![middlemarch, piranesi, persuasion, klara],
+        changes: vec![middlemarch, piranesi, persuasion, klara, hail_mary],
         not_imported,
         same: 204,
     }
@@ -920,7 +941,7 @@ pub(crate) fn goodreads_import_report_sample(changes: &[ServiceChange]) -> Servi
     ServiceSyncReport {
         pulled: changes.iter().map(|c| c.book).collect(),
         done: changes.to_vec(),
-        unticked: 2,
+        unticked: 3,
         ..ServiceSyncReport::default()
     }
 }

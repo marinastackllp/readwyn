@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = Niet aangesloten. Sluit hem aan om een reservekopie terug te zetten.
 settings-ereaders-backups-other = Andere reservekopieën van { $maker }
-settings-ereaders-backup-kobo-database = De database van de Kobo
+settings-ereaders-backup-kobo-database = De database van de { $maker }
 settings-ereaders-backup-files = { $count ->
     [one] 1 bestand: { $names }
    *[other] { $count } bestanden: { $names }
@@ -228,7 +228,7 @@ settings-ereaders-restore-connect-other = Sluit de { $maker } van deze reserveko
 settings-ereaders-restore-connect-one = Sluit maar één { $maker } aan om deze reservekopie terug te zetten.
 settings-ereaders-restore-unreadable = { $device } is aangesloten, maar { -brand-name } kan het apparaat nu niet lezen. Open Synchronisatie om te zien waarom.
 settings-ereaders-restore-title = Reservekopie van { $time } terugzetten op { $device }?
-settings-ereaders-restore-kobo-text = De database van de reservekopie vervangt de database op { $device }: de Kobo verliest de voortgang, markeringen en notities die hij na de reservekopie kreeg. { -brand-name } bewaart de database van de Kobo eerst in een nieuwe reservekopie, bovenaan deze lijst. Zet die reservekopie terug om het terugzetten ongedaan te maken.
+settings-ereaders-restore-kobo-text = De database van de reservekopie vervangt de database op { $device }: de { $maker } verliest de voortgang, markeringen en notities die hij na de reservekopie kreeg. { -brand-name } bewaart de database van de { $maker } eerst in een nieuwe reservekopie, bovenaan deze lijst. Zet die reservekopie terug om het terugzetten ongedaan te maken.
 settings-ereaders-restore-files-text = De reservekopie zet haar bestanden terug op { $device }: { $files }. De { $maker } verliest de voortgang, markeringen en notities in deze bestanden die hij na de reservekopie kreeg. { -brand-name } bewaart de bestanden die het terugzetten vervangt eerst in een nieuwe reservekopie, bovenaan deze lijst. Zet die reservekopie terug om het terugzetten ongedaan te maken.
 settings-ereaders-restore-sync-text = Synchroniseer eerst ‘Apparaat → { -brand-name }’ om je leesgegevens in { -brand-name } te behouden.
 settings-ereaders-restore-sync-first = Synchroniseer eerst, zet dan terug

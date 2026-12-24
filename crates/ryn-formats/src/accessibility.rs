@@ -15,12 +15,27 @@ pub(crate) const MAX_VALUE_SIZE: usize = 1024;
 /// The most bytes of the summary. A longer summary is cut.
 pub(crate) const MAX_SUMMARY_SIZE: usize = 16 * 1024;
 
+const PROPERTIES: [&str; 12] = [
+    "schema:accessmode",
+    "schema:accessmodesufficient",
+    "schema:accessibilityfeature",
+    "schema:accessibilityhazard",
+    "schema:accessibilitysummary",
+    "dcterms:conformsto",
+    "dcterms:date",
+    "a11y:exemption",
+    "a11y:certifiedby",
+    "a11y:certifiercredential",
+    "a11y:certifierreport",
+    "rendition:layout",
+];
+
 pub fn read_accessibility(path: &Path) -> Result<BookAccessibility, FormatError> {
     Ok(from_package(crate::epub::Book::open(path)?.package()))
 }
 
 struct Entry<'e> {
-    property: String,
+    property: &'static str,
     value: String,
     id: Option<&'e str>,
     refines: Option<&'e str>,
@@ -47,7 +62,7 @@ pub(crate) fn from_package(opf: &Element) -> BookAccessibility {
     };
 
     if let Some(summary) = of("schema:accessibilitysummary").next() {
-        a.summary = Some(cut(&summary.value, MAX_SUMMARY_SIZE));
+        a.summary = Some(summary.value.clone());
         let package_language = opf.find("package").and_then(|p| p.attr("lang"));
         let book_language = elements
             .iter()
@@ -90,9 +105,9 @@ fn entries_of(e: &Element) -> Vec<Entry<'_>> {
         .attr("refines")
         .map(|r| r.trim().trim_start_matches('#'))
         .filter(|r| !r.is_empty());
-    let entry = |property: &str, value: String| Entry {
-        property: property.trim().to_ascii_lowercase(),
-        value,
+    let entry = |property: &'static str, value: &str| Entry {
+        property,
+        value: cut(value, MAX_SUMMARY_SIZE),
         id,
         refines,
         element: e,
@@ -105,20 +120,32 @@ fn entries_of(e: &Element) -> Vec<Entry<'_>> {
                 (None, Some(name)) => Some((name, e.attr("content").unwrap_or("").to_owned())),
                 (None, None) => None,
             };
-            if let Some((property, value)) = found {
-                out.push(entry(property, single_spaced(&value)));
+            if let Some((name, value)) = found
+                && let Some(property) = known(name.trim())
+            {
+                out.push(entry(property, &single_spaced(&value)));
             }
         }
         "link" => {
             let href = single_spaced(e.attr("href").unwrap_or(""));
-            for rel in e.attr("rel").unwrap_or("").split_whitespace() {
-                out.push(entry(rel, href.clone()));
-            }
+            let rels: HashSet<&str> = e
+                .attr("rel")
+                .unwrap_or("")
+                .split_whitespace()
+                .filter_map(known)
+                .collect();
+            out.extend(rels.into_iter().map(|rel| entry(rel, &href)));
         }
         _ => {}
     }
     out.retain(|entry| !entry.value.is_empty());
     out
+}
+
+fn known(name: &str) -> Option<&'static str> {
+    PROPERTIES
+        .into_iter()
+        .find(|property| property.eq_ignore_ascii_case(name))
 }
 
 fn distinct<'v>(values: impl Iterator<Item = &'v str>) -> Vec<String> {

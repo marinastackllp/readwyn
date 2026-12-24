@@ -280,6 +280,7 @@ book-remove-device-sync-first = Sync first, then remove
 book-remove-device-now = Remove without syncing
 book-send-again-title = Send “{ $title }” to { $device } again?
 book-send-again-text = The new copy replaces the book on { $device }. The device can lose the highlights, notes, and reading progress of this book that { -brand-name } does not have yet. To keep them, sync Device → { -brand-name } first.
+book-send-again-other-text = This book on { $device } came from another program. The new copy replaces it, and the old highlights, notes, and reading progress of this book on the device are deleted. What { -brand-name } already has stays in your library. To keep the rest, sync Device → { -brand-name } first.
 book-send-again-sync-first = Sync first, then send
 book-send-again-now = Send without syncing
 book-syncing-from-device = Syncing from the device

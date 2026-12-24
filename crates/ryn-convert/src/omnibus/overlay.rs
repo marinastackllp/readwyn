@@ -3,7 +3,7 @@ use std::ops::Range;
 use ryn_formats::refs::full_href;
 use ryn_formats::{Token, Tokenizer, local_name, parse_smil};
 
-use super::refs::start_tag;
+use super::refs::{NewPaths, start_tag};
 use super::source::Source;
 use crate::epub_out::{Dc, Metadata};
 
@@ -26,6 +26,7 @@ pub(super) fn kept(
     smil: &str,
     full: &str,
     keep: &mut dyn FnMut(&str, Option<&str>) -> bool,
+    new_paths: &NewPaths,
 ) -> Option<String> {
     let mut names = |href: &str| {
         let (path, fragment) = full_href(full, href);
@@ -34,6 +35,9 @@ pub(super) fn kept(
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     let mut open: Vec<Open> = Vec::new();
     let mut narrated = false;
+    // Each part around a text can take the path of the text. In a real file, the new paths are far
+    // smaller than the file.
+    let mut left = smil.len().min(new_paths.left());
     let mut tokens = Tokenizer::new(smil);
     while let Some(token) = tokens.next() {
         let range = tokens.token_range();
@@ -84,7 +88,17 @@ pub(super) fn kept(
                 let Some(closed) = open.pop_if(|o| o.name == local_name(name)) else {
                     continue;
                 };
-                let Some(document) = closed.document else {
+                let document = closed.document.filter(|document| {
+                    let attrs = closed.tag.iter().flat_map(|tag| &tag.attrs);
+                    let grown = attrs
+                        .filter(|(name, _)| local_name(name) == "textref")
+                        .map(|(_, old)| document.len().saturating_sub(old.len()))
+                        .sum();
+                    let rest = left.checked_sub(grown);
+                    left = rest.unwrap_or(left);
+                    rest.is_some()
+                });
+                let Some(document) = document else {
                     if closed.name != "body" {
                         edits.truncate(closed.edits);
                         edits.push((closed.start..range.end, String::new()));
@@ -119,6 +133,8 @@ pub(super) fn kept(
         last = range.end;
     }
     out.push_str(&smil[last..]);
+    new_paths.count(smil, &out);
+    out.shrink_to_fit();
     Some(out)
 }
 

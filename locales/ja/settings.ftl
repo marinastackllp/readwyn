@@ -213,7 +213,7 @@ settings-ereaders-show-backups-in-finder = { $system ->
 
 settings-ereaders-backups-not-connected = 未接続です。バックアップを復元するには接続してください。
 settings-ereaders-backups-other = その他の{ $maker }のバックアップ
-settings-ereaders-backup-kobo-database = Koboのデータベース
+settings-ereaders-backup-kobo-database = { $maker }のデータベース
 settings-ereaders-backup-files = { $count ->
    *[other] { $count }個のファイル：{ $names }
 }
@@ -227,7 +227,7 @@ settings-ereaders-restore-connect-other = このバックアップを復元す�
 settings-ereaders-restore-connect-one = このバックアップを復元するには、{ $maker }を1台だけ接続してください。
 settings-ereaders-restore-unreadable = { $device }は接続されていますが、{ -brand-name }は現在読み取れません。理由は同期画面で確認してください。
 settings-ereaders-restore-title = { $device }の{ $time }のバックアップを復元しますか？
-settings-ereaders-restore-kobo-text = バックアップのデータベースが{ $device }上のデータベースを置き換えます。Koboからは、バックアップ後に追加された読書の進捗、ハイライト、メモが失われます。{ -brand-name }は先にKoboのデータベースを新しいバックアップとして、このリストの一番上に保存します。復元を取り消すには、そのバックアップを復元してください。
+settings-ereaders-restore-kobo-text = バックアップのデータベースが{ $device }上のデータベースを置き換えます。{ $maker }からは、バックアップ後に追加された読書の進捗、ハイライト、メモが失われます。{ -brand-name }は先に{ $maker }のデータベースを新しいバックアップとして、このリストの一番上に保存します。復元を取り消すには、そのバックアップを復元してください。
 settings-ereaders-restore-files-text = バックアップのファイルを{ $device }に戻します：{ $files }。{ $maker }からは、これらのファイルでバックアップ後に追加された読書の進捗、ハイライト、メモが失われます。{ -brand-name }は、復元で置き換えられるファイルを先に新しいバックアップとして、このリストの一番上に保存します。復元を取り消すには、そのバックアップを復元してください。
 settings-ereaders-restore-sync-text = { -brand-name }に読書の記録を残すには、先にデバイス → { -brand-name }の同期を実行してください。
 settings-ereaders-restore-sync-first = 先に同期してから復元

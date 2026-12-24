@@ -22,6 +22,8 @@ pub struct ServiceReview {
     pub service: String,
     pub name: String,
     pub updated: Timestamp,
+    #[serde(default)]
+    pub unchanged_here: bool,
 }
 
 pub fn identifier_link(scheme: &str, value: &str) -> Option<String> {

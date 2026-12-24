@@ -380,6 +380,44 @@ fn the_backups_are_listed_and_a_restore_checks_the_backup() {
 }
 
 #[test]
+fn a_restore_of_a_backup_of_an_e_reader_over_mtp_points_to_the_app() {
+    let home = Home::new();
+    let folder = ryn_api::calls::SyncCalls::device_backups_folder(&*home.core).unwrap();
+    let kindle = "2026-09-01T10-00-00Z-kindle.1a2b3c4d";
+    let tolino = "2026-09-02T10-00-00Z-tolino.1a2b3c4d";
+    let kobo = "2026-09-03T10-00-00Z";
+    for name in [kindle, tolino, kobo] {
+        std::fs::create_dir_all(folder.join(name)).unwrap();
+        std::fs::write(folder.join(name).join("file"), b"file").unwrap();
+    }
+    let points = |args: &[&str]| {
+        let run = home.run(&[&["device", "restore"], args].concat());
+        assert_ne!(run.code, 0, "{args:?}: {}", run.stdout);
+        run.stderr.contains("Settings > E-readers")
+    };
+    for name in [kindle, tolino] {
+        assert!(points(&[name]), "before the question for --yes");
+        assert!(points(&[name, "--yes"]));
+        assert!(points(&[name, "--yes", "--device", "/no/such/drive"]));
+    }
+    assert!(!points(&[kobo, "--yes"]));
+    write_device(&home.kobo(), &[]);
+    assert!(points(&[kindle, "--yes"]), "the only drive is a Kobo");
+    let drive = home.kobo().with_file_name("Kindle");
+    ryn_fixtures::kindle::write_kindle(&drive, &[]);
+    assert!(!points(&[kindle]), "the drive can be the Kindle");
+    let id = drive.join(".readwyn/device-id");
+    std::fs::create_dir_all(id.parent().unwrap()).unwrap();
+    std::fs::write(&id, "1a2b3c4d-0000-4000-8000-000000000000").unwrap();
+    assert!(!points(&[kindle]), "the drive is the Kindle");
+    std::fs::write(&id, "ffffffff-0000-4000-8000-000000000000").unwrap();
+    assert!(points(&[kindle]), "the drive is another Kindle");
+
+    let help = home.run(&["device", "restore", "--help"]).stdout;
+    assert!(help.contains("Settings > E-readers"), "{help}");
+}
+
+#[test]
 fn the_account_of_a_service_is_named_disconnected_and_its_history_listed() {
     let home = Home::new();
     let services = home.run(&["services"]).json();

@@ -26,7 +26,7 @@ You can run only one direction, or start with either. If you read on both sides,
 
 ## What a sync carries
 
-- With a Kobo: progress, reading status, rating, time read, highlights and notes with their colours, My Words, and shelves as collections, in both directions. Some older Kobo firmware lacks a part: the Sync screen lists it under "Not available on this Kobo".
+- With a Kobo: progress, reading status, rating, highlights and notes with their colours, My Words, and shelves as collections, in both directions. Time read comes from the Kobo only. Some older Kobo firmware lacks a part: the Sync screen lists it under "Not available on this Kobo".
 - Each card of the Sync screen names what its direction carries, for example "Bring progress, status, rating, time read, highlights, notes, shelves and My Words from the Kobo". A part that the e-reader lacks is not named. The review lists every change.
 - With a Kindle: less. See [Send books to a Kindle and sync it](@/help/send-books-to-a-kindle-and-sync-it.md).
 - A sync covers the books of the open library that are on the device. It never adds books to the device and never removes books from it.
@@ -38,6 +38,7 @@ You can run only one direction, or start with either. If you read on both sides,
 - "Keep · Word" or "Keep · Shelf" is not a change: it shows what merging keeps on the target. The count of the book says so, for example "1 change · 1 kept by merging".
 - "changed here later, on 9 Oct": the target changed this value after the source did.
 - "Left out · these don’t sync" lists what the sync does not carry, each with the reason. For example "Not on the device. Send it from its book page first." If the sync leaves out a whole part of the device, such as highlights that cannot be read, a sentence at the top of the list says so.
+- "Finds the place of 3 highlights": an earlier sync brought these highlights without their place in the book, and this sync adds it. You can click "Apply" for this line alone.
 - The two directions are tabs at the top of the sheet. A tab opens the review of its direction.
 
 ## After the sync

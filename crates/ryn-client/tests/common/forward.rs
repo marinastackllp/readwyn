@@ -79,8 +79,10 @@ impl ryn_api::PartialBackend for Stopper {
         library: &LibraryId,
         books: &[BookId],
         device: &Path,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
-        self.core.send_to_mounted_device(library, books, device)
+        self.core
+            .send_to_mounted_device(library, books, device, replace_other)
     }
     fn detect_devices(&self) -> ApiResult<Vec<DeviceInfo>> {
         self.core.detect_devices()

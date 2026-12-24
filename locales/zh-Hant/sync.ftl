@@ -25,7 +25,7 @@ sync-feature-status = 閱讀狀態
 sync-feature-rating = 評分
 sync-feature-time-read = 閱讀時間
 sync-feature-progress-to-device = 傳送進度到裝置
-sync-feature-reading-to-device = 傳送閱讀狀態、評分和閱讀時間到裝置
+sync-feature-reading-to-device = 傳送閱讀狀態和評分到裝置
 sync-feature-highlight-colours = 螢光標記顏色
 sync-feature-highlight-deletions = 刪除螢光標記
 sync-feature-highlights-to-device = 傳送螢光標記和筆記到裝置
@@ -125,6 +125,7 @@ sync-screen-wait = 等待
 sync-screen-stop-and-eject = 停止並退出
 sync-screen-wait-sync-finish-before-you = 請等同步完成再拔除裝置，否則裝置可能會遺失螢光標記。
 sync-screen-ejecting-the-device = 正在退出裝置
+sync-screen-ejecting-after-the-write = 正在等待 { -brand-name } 完成寫入，然後退出裝置
 sync-screen-allow = 允許
 sync-screen-rename = 重新命名⋯
 sync-screen-rename-spoken = 重新命名 { $device }⋯
@@ -135,6 +136,9 @@ sync-review-merge-highlights-notes-words-instead = 合併螢光標記、筆記�
 sync-review-keep-finished-books = 保留已讀完的書籍
 sync-review-review-the-sync = 檢閱同步
 sync-review-nothing-change-device-app-agree = 沒有要變更的項目：裝置與 { -brand-name } 一致。
+sync-review-places = { $count ->
+   *[other] 將找到 { $count } 個螢光標記在書中的位置
+}
 sync-review-left-out = 已排除
 
 sync-notice-experimental = 實驗性
@@ -169,6 +173,9 @@ sync-send = 將{ $list }從 { $library } 傳送到 { $maker }。
 sync-device-adding = 你退出 { $maker } 時，它才會加入你傳送的書籍。請退出它，讓它完成，然後重新連接以傳送這些變更。
 sync-applied-ago = { $when }已套用 { $changes }。
 sync-applied-unticked = { $applied }{ $count } 項未勾選。
+sync-places-found = { $count ->
+   *[other] 已找到 { $count } 個螢光標記在書中的位置。
+}
 sync-books-on-device = { $count ->
    *[other] 裝置上有 { $count } 本書
 }
@@ -276,6 +283,7 @@ sync-device-spoken-facts = { $name }，{ $connection }。{ $facts }。
 sync-direction-spoken-done = 已是最新狀態。{ $text }
 sync-direction-spoken-none-shared = 還沒有兩邊都有的書。{ $text }
 sync-direction-spoken-count = { $changes }，{ $books }。{ $text }
+sync-direction-spoken-places = { $places }。{ $text }
 sync-direction-spoken-counting = 正在計算變更。{ $text }
 sync-direction-spoken-nothing = 沒有變更。{ $text }
 sync-review-tab-spoken = { $direction }，{ $changes }
@@ -357,11 +365,15 @@ sync-service-review-progress-note = 同步不會傳送進度。若要傳送一�
 sync-service-review-progress-line = { $percent }% · 上次傳送 { $last }%（{ $date }）
 sync-service-review-progress-never = { $percent }% · 從未傳送
 sync-service-review-review-date = { $service } 會以收到書評的那一天，作為新書評或變更後書評的日期。
+sync-service-review-long-review = 這篇書評在 { $service } 上的內容比在 { -brand-name } 中的多。如果傳送此變更，{ $service } 上書評的其餘內容將會遺失。「從 Goodreads 匯入」可以取得全文。
 sync-service-review-fetching = 正在讀取你的 { $service } 書架⋯
 sync-service-review-fetching-note = { $service } 每秒只接受一個請求，因此大型書庫需要一些時間。
 sync-service-review-nothing = 沒有要同步的內容
 sync-service-review-nothing-note = 你的書架、評分、書評和閱讀日期在 { -brand-name } 中和 { $service } 上都相同。
 sync-service-review-nothing-left-out-note = 其他書籍在 { -brand-name } 中和 { $service } 上都相同。
+sync-service-review-no-match = 有 { $count ->
+   *[other] { $count } 本書
+}在 { $service } 上找不到相符的書籍。
 sync-service-review-done = 完成
 sync-service-field-status = 狀態
 sync-service-field-shelf = 書架

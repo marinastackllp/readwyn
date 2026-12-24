@@ -167,7 +167,6 @@ fn mut_the_check_refuses_reading_values_that_are_not_as_written() {
         &book(BookChange {
             read_status: Some(0),
             progress: Some((0, None)),
-            time_spent_seconds: Some(0),
             ..BookChange::default()
         })
     ));
@@ -279,10 +278,10 @@ fn mut_a_database_without_collection_tables_gets_no_write() {
         assert!(
             matches!(
                 &error,
-                KoboError::UnknownLayout(crate::layout::LayoutProblem::Table {
-                    table: "Shelf",
+                KoboError::UnknownLayout {
+                    problem: crate::layout::LayoutProblem::Table { table: "Shelf", .. },
                     ..
-                })
+                }
             ),
             "write {n}: {error}"
         );

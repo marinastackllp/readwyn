@@ -240,3 +240,39 @@ fn an_xml_declaration_without_its_question_mark_is_removed() {
     let html = "<?xml version=\"1.0\" encoding=\"utf-8\"><html><body><p>One</p></body></html>";
     assert_eq!(clean(html), "<html><body><p>One</p></body></html>");
 }
+
+#[test]
+fn an_end_tag_of_a_void_element_goes_with_its_start_tag() {
+    for (html, kept) in [
+        (
+            "<head><meta http-equiv=\"Content-Style-Type\" content=\"text/css\"></meta><title>T</title></head>",
+            "<head><title>T</title></head>",
+        ),
+        (
+            "<head><link rel=\"stylesheet\" href=\"https://zoo.invalid/a.css\"></link></head>",
+            "<head></head>",
+        ),
+        (
+            "<head><base href=\"a/\"></base><meta name=\"a\" content=\"b\"></meta></head>",
+            "<head><meta name=\"a\" content=\"b\"></meta></head>",
+        ),
+        (
+            "<p>A<input type=\"text\"></input><embed src=\"a.swf\"></embed>B</p>",
+            "<p>AB</p>",
+        ),
+        (
+            "<head><meta http-equiv=\"refresh\"><meta name=\"a\"></meta></meta></head>",
+            "<head><meta name=\"a\"></meta></head>",
+        ),
+        (
+            "<head><meta name=\"a\"><meta http-equiv=\"refresh\"/></meta></head>",
+            "<head><meta name=\"a\"></meta></head>",
+        ),
+        (
+            "<p>A<script><link href=\"a\"></script></p><p>B<br></br></p>",
+            "<p>A</p><p>B<br></br></p>",
+        ),
+    ] {
+        assert_eq!(clean(html), kept);
+    }
+}

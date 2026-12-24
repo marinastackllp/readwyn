@@ -277,6 +277,7 @@ book-remove-device-sync-first = 먼저 동기화한 후 제거
 book-remove-device-now = 동기화하지 않고 제거
 book-send-again-title = “{ $title }”을(를) { $device }에 다시 보내겠습니까?
 book-send-again-text = 새 사본이 { $device }의 책을 대체합니다. { -brand-name }에 아직 없는 이 책의 하이라이트, 메모 및 독서 진행률이 기기에서 사라질 수 있습니다. 이를 유지하려면 먼저 기기 → { -brand-name } 방향으로 동기화하십시오.
+book-send-again-other-text = { $device }의 이 책은 다른 프로그램에서 온 것입니다. 새 사본이 이 책을 대체하고, 기기에 있는 이 책의 이전 하이라이트, 메모 및 독서 진행률은 삭제됩니다. { -brand-name }에 이미 있는 것은 서재에 그대로 남습니다. 나머지를 유지하려면 먼저 기기 → { -brand-name } 방향으로 동기화하십시오.
 book-send-again-sync-first = 먼저 동기화한 후 보내기
 book-send-again-now = 동기화하지 않고 보내기
 book-syncing-from-device = 기기에서 동기화하는 중

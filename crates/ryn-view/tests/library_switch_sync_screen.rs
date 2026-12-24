@@ -28,6 +28,7 @@ fn kobo_facts(library: &str) -> CardFacts<'_> {
         library,
         adding: false,
         shares_no_book: false,
+        placed_highlights: 0,
     }
 }
 
@@ -57,6 +58,7 @@ fn from_device_summary(state: &ViewState) -> AppliedSummary {
         direction: SyncDirection::FromDevice,
         changes: 7,
         unticked: 0,
+        placed_highlights: 0,
         name: "Kobo Clara 2E".into(),
         device: Some(kobo()),
         forward: vec!["Middlemarch".into()],

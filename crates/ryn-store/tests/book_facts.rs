@@ -191,6 +191,7 @@ fn time_read_in_the_reader_adds_to_the_time_read_and_to_the_speed() {
             book: BOOK,
             seconds: 3_600,
             at: Timestamp(2_000),
+            device: None,
         }],
     );
     lib.append_at(
@@ -216,8 +217,6 @@ fn time_read_in_the_reader_adds_to_the_time_read_and_to_the_speed() {
         }],
     );
     assert_eq!(lib.detail().time_spent_seconds, Some(4_320));
-    let state = lib.store.cache().reading_state(BOOK).unwrap().unwrap();
-    assert_eq!(state.time_spent_at, Some(Timestamp(4_000)));
     assert_eq!(lib.store.cache().reading_speed().unwrap(), (3_000, 660));
 
     lib.append_at(
@@ -226,9 +225,28 @@ fn time_read_in_the_reader_adds_to_the_time_read_and_to_the_speed() {
             book: BOOK,
             seconds: 100,
             at: Timestamp(5_000),
+            device: Some("kobo:1".into()),
         }],
     );
-    assert_eq!(lib.detail().time_spent_seconds, Some(100));
+    assert_eq!(lib.detail().time_spent_seconds, Some(820));
+    lib.append_at(
+        6_000,
+        vec![
+            Event::TimeSpentRecorded {
+                book: BOOK,
+                seconds: 200,
+                at: Timestamp(6_000),
+                device: Some("kobo:2".into()),
+            },
+            Event::TimeSpentRecorded {
+                book: BOOK,
+                seconds: 9_000,
+                at: Timestamp(6_000),
+                device: None,
+            },
+        ],
+    );
+    assert_eq!(lib.detail().time_spent_seconds, Some(1_020));
     assert_eq!(lib.store.cache().reading_speed().unwrap(), (3_000, 660));
 }
 

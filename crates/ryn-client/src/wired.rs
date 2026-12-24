@@ -264,8 +264,10 @@ impl Wired {
         books: &[BookId],
         device: &Path,
         options: &DeviceOptions,
+        replace_other: bool,
     ) -> ApiResult<SendReport> {
         self.call(Call::SendToDevice {
+            replace_other,
             library: library.clone(),
             books: books.to_vec(),
             device: device.to_owned(),
@@ -704,6 +706,7 @@ impl SyncCalls for Wired {
         _library: &LibraryId,
         _books: &[BookId],
         _device: &Path,
+        _replace_other: bool,
     ) -> ApiResult<SendReport> {
         not_here()
     }

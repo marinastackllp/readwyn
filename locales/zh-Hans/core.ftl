@@ -98,7 +98,7 @@ core-sync-no-highlights-kindle = 高亮不会发送到 Kindle
 core-sync-out-of-date = 此预览已过期。请重新打开同步。
 core-sync-other-device = 现在连接的是另一台设备。请重新打开同步。
 core-sync-kobo-adding-files = { $count ->
-   *[other] Kobo 仍在添加 { $count } 本图书（{ $files }）。请弹出它，等待添加完成，然后重新连接。
+   *[other] { $maker } 仍在添加 { $count } 本图书（{ $files }）。请弹出它，等待添加完成，然后重新连接。
 }
 core-sync-send-first = 不在设备上。请先从其图书页面发送它。
 core-sync-not-in-library = 不在此书库中。
@@ -117,10 +117,11 @@ core-device-not-ejected = 无法弹出设备。请稍等片刻，然后重试。
 core-device-in-use = 无法弹出设备：另一个程序正在使用它。请关闭该程序，然后重试。
 core-device-eject-timed-out = 设备未能及时弹出。请重试。
 core-device-unknown = 此设备不属于任何书库。
+core-device-not-renamed = 书库“{ $library }”无法保存更改，因此未重命名电子阅读器。{ $reason }
+core-device-not-forgotten = 书库“{ $library }”无法保存更改，因此未忘记电子阅读器。{ $reason }
 core-device-name = 设备
 core-device-book-not-there = 这本书不在设备上。请重新同步以查看设备上的图书。
 core-device-not-connected = 设备未连接。请连接设备，然后重试。
-core-device-still-writing = { -brand-name } 仍在向设备写入数据。请在同步结束后重试。
 core-backup-not-found = 没有使用此名称的备份。请选择其他备份。
 core-backup-other-kind = 此备份属于另一种电子阅读器。请选择这台电子阅读器的备份。
 core-backup-other-device = 此备份属于另一台电子阅读器。请选择这台电子阅读器的备份。

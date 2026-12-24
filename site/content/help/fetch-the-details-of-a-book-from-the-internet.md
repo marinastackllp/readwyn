@@ -22,7 +22,7 @@ Fetch the details when a book has no cover, no description, no page count, or no
 ## What a fetch changes
 
 - The description of the source.
-- The genres that the book does not have yet. The field says which, for example "Added Victorian and Romance".
+- The genres that the book does not have yet. The field says which, for example "Added Victorian and Romance". A subject of the source that is no genre, for example "Dogs", is left out.
 - The page count, if the book has none or has only the estimate from the word count ("~880"). A page count that you typed or imported stays.
 - The identifiers that the book does not have, for example the ISBN, the Goodreads ID, and the Open Library IDs.
 - The cover, if the book has no cover, or if the new cover is taller and you did not choose the current cover yourself. A cover that you chose from an image file or pasted stays.

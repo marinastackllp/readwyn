@@ -57,7 +57,10 @@ fn a_backup_whose_journal_names_a_super_journal_is_refused() {
     let error = device
         .restore_backup(report.backup.parent().unwrap(), &backups, Timestamp(1))
         .unwrap_err();
-    assert_eq!(error.to_string(), text!("kobo-damaged-backup"));
+    assert_eq!(
+        error.to_string(),
+        text!("kobo-damaged-backup", maker = "Kobo")
+    );
     assert!(victim.exists(), "the restore deleted the named file");
     assert_eq!(kobo_state(&device), after);
 }

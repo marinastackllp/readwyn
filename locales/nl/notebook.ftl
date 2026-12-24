@@ -41,7 +41,7 @@ notebook-source-this-mac = { $system ->
     [mac] deze Mac
    *[other] deze computer
 }
-notebook-from-a-kobo = een Kobo
+notebook-from-a-kobo = een { $maker }
 notebook-unplaced = { $system ->
     [mac] Deze markeringen komen van { $from }. De kopie op deze Mac is een andere editie en heeft hun tekst niet, dus ze hebben geen pagina en geen context. Ze blijven in het Notitieboek en op het apparaat.
    *[other] Deze markeringen komen van { $from }. De kopie op deze computer is een andere editie en heeft hun tekst niet, dus ze hebben geen pagina en geen context. Ze blijven in het Notitieboek en op het apparaat.

@@ -9,7 +9,7 @@ table = '| Feature | Before 3.19'
 always_docs = ['Find the device, its model, its firmware, and its drawing', 'The layout check before a write, with the reason', 'Send books (EPUB, or KEPUB)', 'Remove a book from the device', 'Eject after the writes']
 notes = [
   "Before 3.19 and after 6.0, Readwyn writes nothing to the Kobo. The Sync screen tells you why, and asks you to update a Kobo that is older than 3.19.",
-  "Time read does not go either way on a Kobo that once ran firmware 3.19.",
+  "Time read does not come in from a Kobo that once ran firmware 3.19.",
   "Shelves named Wishlist or ReadingList stay in Readwyn, because the Kobo uses these names for its own lists.",
   "Still unconfirmed: how the Kobo shows on the page a highlight that Readwyn wrote, and what the Kobo cloud sync does with the changes that Readwyn makes.",
 ]
@@ -31,11 +31,17 @@ docs = 'After 6.0'
 fw = "A Kobo firmware that Readwyn does not know yet"
 
 [[family.rows]]
-what = "Progress, status, rating, and time read"
+what = "Progress, status, and rating"
 in_docs = 'Progress, status, rating, and time read, Kobo → Readwyn'
-out_docs = 'Progress, status, rating, and time read, Readwyn → Kobo'
+out_docs = 'Progress, status, and rating, Readwyn → Kobo'
 in = ["yes", "unc", "unc"]
 out = ["yes", "no", "no"]
+
+[[family.rows]]
+what = "Time read"
+in_docs = 'Progress, status, rating, and time read, Kobo → Readwyn'
+in = ["yes", "unc", "unc"]
+out = ["na", "na", "na"]
 
 [[family.rows]]
 what = "Highlights and notes"

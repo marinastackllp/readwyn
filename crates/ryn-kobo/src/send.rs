@@ -407,7 +407,7 @@ impl KoboDevice {
         self.check_layout()?;
         let adding = sent.still_adding(self)?;
         if !adding.is_empty() {
-            return Err(crate::write::still_adding(&adding, false));
+            return Err(crate::write::still_adding(self.maker(), &adding, false));
         }
         let write = |file_size: u64| DeviceWrite {
             details: vec![DetailsChange {

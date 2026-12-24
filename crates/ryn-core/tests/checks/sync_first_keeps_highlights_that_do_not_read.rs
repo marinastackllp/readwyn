@@ -74,6 +74,7 @@ fn request(lib: &LibraryId, book: BookId, mount: &Path, sync_first: bool) -> Dev
             device_name: "the e-reader".into(),
             mount: mount.to_owned(),
             key: None,
+            other_program: false,
         },
         sync_first,
     }

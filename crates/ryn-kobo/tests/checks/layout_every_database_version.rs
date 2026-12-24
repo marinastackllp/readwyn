@@ -174,7 +174,6 @@ fn writes(layout: &KoboLayout, device: &KoboDevice, backups: &Path) {
             read_status: Some(2),
             progress: Some((100, Some(at))),
             rating: Some(5),
-            time_spent_seconds: Some(7200),
         }],
         word_inserts: if words {
             vec![NewWord {
@@ -239,7 +238,7 @@ fn writes(layout: &KoboLayout, device: &KoboDevice, backups: &Path) {
     assert_eq!(book.rating.map(|r| r.0), Some(10), "{name}");
     let spent = layout
         .has_column("content", "TimeSpentReading")
-        .then_some(7200);
+        .then_some(5400);
     assert_eq!(book.time_spent_seconds, spent, "{name}");
     if words {
         let mut found: Vec<String> = device

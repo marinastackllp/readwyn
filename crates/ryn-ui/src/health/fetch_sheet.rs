@@ -327,7 +327,7 @@ impl LibraryWindow {
                 apply: "details-apply",
                 summary: view::ticked_summary(ticked, found.field_count()),
                 apply_label: view::apply_label(ticked),
-                ticked,
+                enabled: ticked > 0,
             },
             cx.listener(|this, _: &ClickEvent, window, cx| this.close_details_review(window, cx)),
             cx.listener(|this, _: &ClickEvent, window, cx| this.apply_details(window, cx)),

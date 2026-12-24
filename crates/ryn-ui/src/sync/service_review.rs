@@ -216,7 +216,7 @@ impl LibraryWindow {
                     } else {
                         review.sync_label()
                     },
-                    ticked,
+                    enabled: ticked > 0,
                 },
                 cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.close_service_review(window, cx)
@@ -315,6 +315,10 @@ impl LibraryWindow {
         let left_out = left_out_rows(review);
         if !left_out.is_empty() {
             body = body.child(left_out_group(t, &left_out, changes.is_empty()));
+        }
+        if let Some(line) = review.unmatched_line() {
+            let first = changes.is_empty() && left_out.is_empty();
+            body = body.child(sheet::group(t, !first).child(ui::sm(t).py(px(4.)).child(line)));
         }
         body = body
             .children(not_imported_group(t, review, changes.is_empty()))
@@ -711,12 +715,13 @@ impl LibraryWindow {
                             .text_color(c(kind_colour))
                             .child(ryn_view::sync::change_label(row.kind, row.field)),
                     )
-                    .child(div().flex_1().min_w_0().child(content_element(
-                        t,
-                        id,
-                        row.content,
-                        kind_column,
-                    ))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(content_element(t, id, row.content, kind_column))
+                            .when_some(row.warning, |d, warning| d.child(warning_line(t, warning))),
+                    ),
             );
             if row.link == LinkPlace::Last {
                 group = group.child(
@@ -733,6 +738,21 @@ impl LibraryWindow {
         }
         group
     }
+}
+
+fn warning_line(t: &Theme, warning: String) -> Div {
+    div()
+        .flex()
+        .items_start()
+        .gap(px(6.))
+        .pt(px(4.))
+        .child(
+            div()
+                .flex_none()
+                .pt(px(2.))
+                .child(icon(Icon::Alert, 13., c(t.colors.warn))),
+        )
+        .child(ui::sm(t).flex_1().min_w_0().child(warning))
 }
 
 fn link_line(t: &Theme, end: bool) -> Div {

@@ -36,6 +36,31 @@ fn review_date(env: &Connected) -> Timestamp {
 }
 
 #[test]
+fn the_book_says_if_its_review_is_the_same_on_goodreads() {
+    let env = synced_with_a_review();
+    let same = || {
+        let book = env.core.book(&env.lib, PIRANESI).unwrap();
+        book.service_reviews[0].unchanged_here
+    };
+    assert!(same());
+    env.clock.advance(3600);
+    let review = Some("The house is kind.".to_owned());
+    env.core.set_review(&env.lib, PIRANESI, review).unwrap();
+    assert!(!same());
+    sync(&env);
+    assert!(same());
+    env.clock.advance(3600);
+    env.core
+        .set_review_spoilers(&env.lib, PIRANESI, true)
+        .unwrap();
+    assert!(!same());
+    sync(&env);
+    assert!(same());
+    change_on_the_service(&env, |book| book.state.shelves.push("owned".to_owned()));
+    assert!(same());
+}
+
+#[test]
 fn a_new_shelf_on_goodreads_does_not_change_the_date_of_the_review() {
     let env = synced_with_a_review();
     change_on_the_service(&env, |book| book.state.shelves.push("owned".to_owned()));

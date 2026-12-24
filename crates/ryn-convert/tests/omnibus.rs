@@ -1273,6 +1273,44 @@ fn merge_two(first: Vec<u8>, second: Vec<u8>) -> Vec<u8> {
 }
 
 #[test]
+fn a_short_style_shows_a_picture_that_has_a_long_name_in_the_first_book() {
+    let long = format!("images/{}.png", "map".repeat(60));
+    let picture = |title: &str, name: &str| {
+        let page = chapter(
+            "",
+            "One",
+            &format!("<div style=\"background:url({name})\">Zoo</div>"),
+        );
+        epub3(
+            title,
+            &format!(
+                "<item id=\"c\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"p\" href=\"{name}\" media-type=\"image/png\"/><item id=\"s\" href=\"a.css\" media-type=\"text/css\"/>"
+            ),
+            "<itemref idref=\"c\"/>",
+            &[("ch1.xhtml", "One")],
+            &[
+                ("OEBPS/ch1.xhtml", page.as_bytes()),
+                (
+                    "OEBPS/a.css",
+                    format!("p{{background:url({name})}}").as_bytes(),
+                ),
+                (&format!("OEBPS/{name}"), PNG),
+            ],
+        )
+    };
+    let f = files(&merge_two(
+        picture("First", &long),
+        picture("Second", "1.png"),
+    ));
+    let url = format!("url(../../book-1/OEBPS/{long})");
+    for name in ["book-2/OEBPS/ch1.xhtml", "book-2/OEBPS/a.css"] {
+        let text = text_of(&f, name);
+        assert!(text.contains(&url), "{name}: {text}");
+    }
+    assert!(!f.contains_key("book-2/OEBPS/1.png"));
+}
+
+#[test]
 fn a_split_of_a_book_in_another_encoding_names_utf_8() {
     let source = book_in_other_encodings("Old", "a.png");
     let part = |entry| SplitPart {

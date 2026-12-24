@@ -342,6 +342,9 @@ pub struct ServiceChange {
     pub unpicked: Vec<(ServiceDirection, ServiceField)>,
     #[serde(default)]
     pub removed: bool,
+    /// The service has a longer review than the library, and `to_service` replaces it.
+    #[serde(default)]
+    pub cuts_review: bool,
 }
 
 impl ServiceChange {
@@ -425,6 +428,9 @@ pub struct ServiceSyncPreview {
     pub left_out: Vec<ServiceLeftOut>,
     #[serde(default)]
     pub progress: Vec<ServiceProgressNote>,
+    /// The books with reading data that the service has no match for.
+    #[serde(default)]
+    pub unmatched: u32,
 }
 
 impl ServiceSyncPreview {

@@ -117,8 +117,9 @@ pub fn send_to_mounted_device(
     backend: &dyn Backend,
     target: &BookTarget,
     mount: &Path,
+    replace_other: bool,
 ) -> ApiResult<SendReport> {
-    backend.send_to_mounted_device(&target.library, &[target.book], mount)
+    backend.send_to_mounted_device(&target.library, &[target.book], mount, replace_other)
 }
 
 pub fn set_available_offline(

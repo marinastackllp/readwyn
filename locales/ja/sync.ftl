@@ -25,7 +25,7 @@ sync-feature-status = 読書ステータス
 sync-feature-rating = 評価
 sync-feature-time-read = 読書時間
 sync-feature-progress-to-device = デバイスへの進捗の送信
-sync-feature-reading-to-device = デバイスへの読書ステータス、評価、読書時間の送信
+sync-feature-reading-to-device = デバイスへの読書ステータスと評価の送信
 sync-feature-highlight-colours = ハイライトの色
 sync-feature-highlight-deletions = ハイライトの削除
 sync-feature-highlights-to-device = デバイスへのハイライトとメモの送信
@@ -125,6 +125,7 @@ sync-screen-wait = 待つ
 sync-screen-stop-and-eject = 停止して取り出す
 sync-screen-wait-sync-finish-before-you = 同期が終わるまで待ってから、ケーブルを抜いてください。途中で抜くと、デバイスのハイライトが失われることがあります。
 sync-screen-ejecting-the-device = デバイスを取り出し中
+sync-screen-ejecting-after-the-write = { -brand-name }の書き込みが終わるのを待ってからデバイスを取り出します
 sync-screen-allow = 許可
 sync-screen-rename = 名前を変更…
 sync-screen-rename-spoken = { $device }の名前を変更…
@@ -135,6 +136,9 @@ sync-review-merge-highlights-notes-words-instead = ハイライト、メモ、�
 sync-review-keep-finished-books = 読み終えた本を残す
 sync-review-review-the-sync = 同期を確認
 sync-review-nothing-change-device-app-agree = 変更はありません：デバイスと{ -brand-name }は一致しています。
+sync-review-places = { $count ->
+   *[other] { $count }件のハイライトの位置を本の中で特定します
+}
 sync-review-left-out = 除外
 
 sync-notice-experimental = 試験運用
@@ -169,6 +173,9 @@ sync-send = { $library }から{ $maker }に{ $list }を送信します。
 sync-device-adding = { $maker }は、送信した本を取り出したときに追加します。取り出して追加が終わるのを待ってから、もう一度接続して、これらの変更を送信してください。
 sync-applied-ago = { $when }、{ $changes }を適用しました。
 sync-applied-unticked = { $applied }{ $count }件はチェックなしのままです。
+sync-places-found = { $count ->
+   *[other] { $count }件のハイライトの位置を本の中で特定しました。
+}
 sync-books-on-device = { $count ->
    *[other] デバイス上の本{ $count }冊
 }
@@ -276,6 +283,7 @@ sync-device-spoken-facts = { $name }、{ $connection }。{ $facts }。
 sync-direction-spoken-done = 最新。{ $text }
 sync-direction-spoken-none-shared = 両方にある本はまだありません。{ $text }
 sync-direction-spoken-count = { $changes }{ $books }。{ $text }
+sync-direction-spoken-places = { $places }。{ $text }
 sync-direction-spoken-counting = 変更を集計中。{ $text }
 sync-direction-spoken-nothing = 変更なし。{ $text }
 sync-review-tab-spoken = { $direction }、{ $changes }
@@ -361,11 +369,15 @@ sync-service-review-progress-note = 同期では進捗は送信されません�
 sync-service-review-progress-line = { $percent }% · 最終送信：{ $last }%（{ $date }）
 sync-service-review-progress-never = { $percent }% · 未送信
 sync-service-review-review-date = { $service }は、新しいレビューや変更されたレビューに、受け取った日の日付を付けます。
+sync-service-review-long-review = このレビューの文章は、{ -brand-name }より{ $service }のほうが長くなっています。この変更を送信すると、{ $service }にあるレビューの残りの部分は失われます。「Goodreadsからインポート」を使うと、全文を取り込めます。
 sync-service-review-fetching = { $service }の本棚を読み込み中…
 sync-service-review-fetching-note = { $service }へのリクエストは1秒に1件までのため、大きなライブラリでは時間がかかります。
 sync-service-review-nothing = 同期するものはありません
 sync-service-review-nothing-note = 本棚、評価、レビュー、読んだ日付は、{ -brand-name }と{ $service }で同じです。
 sync-service-review-nothing-left-out-note = ほかの本は、{ -brand-name }と{ $service }で同じです。
+sync-service-review-no-match = { $count ->
+   *[other] { $count }冊の本
+}は、{ $service }で一致する本が見つかりませんでした。
 sync-service-review-done = 完了
 sync-service-field-status = ステータス
 sync-service-field-shelf = 本棚

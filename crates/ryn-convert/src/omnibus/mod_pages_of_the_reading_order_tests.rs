@@ -190,7 +190,12 @@ fn a_split_keeps_a_page_that_is_a_drawing_or_an_image() {
     let spine = spine_of(&parts[0]);
     assert_eq!(
         names(&spine),
-        ["OEBPS/ch1.xhtml", "OEBPS/drawing.svg", "OEBPS/photo.png"]
+        [
+            "OEBPS/ch1.xhtml",
+            "OEBPS/drawing.svg",
+            "OEBPS/photo.png",
+            "OEBPS/drawing.svg"
+        ]
     );
     let files = files_of(&parts[0]);
     assert_eq!(files["OEBPS/drawing.svg"], DRAWING.as_bytes());
@@ -219,8 +224,64 @@ fn a_new_book_can_start_at_a_drawing() {
     let parts = split_at(&source, &[1]);
     assert_eq!(
         names(&spine_of(&parts[0])),
-        ["OEBPS/drawing.svg", "OEBPS/photo.png", "OEBPS/ch2.xhtml"]
+        [
+            "OEBPS/drawing.svg",
+            "OEBPS/photo.png",
+            "OEBPS/drawing.svg",
+            "OEBPS/ch2.xhtml"
+        ]
     );
+}
+
+#[test]
+fn a_split_keeps_the_reading_order_of_a_chapter_that_comes_twice() {
+    let manifest = format!(
+        r#"<item id="c1" href="ch1.xhtml" media-type="{XHTML}"/><item id="again" href="ch1.xhtml" media-type="{XHTML}"/><item id="c2" href="ch2.xhtml" media-type="{XHTML}"/>"#
+    );
+    let song = r#"<p>The first verse.</p><h2 id="b">B</h2><p>The second verse.</p>"#;
+    for repeated in ["c1", "again"] {
+        let source = book(
+            "Song",
+            &manifest,
+            &["c1", "c2", repeated],
+            &[
+                ("ch1.xhtml", "One"),
+                ("ch1.xhtml#b", "B"),
+                ("ch2.xhtml", "Two"),
+            ],
+            &[
+                ("ch1.xhtml", page("One", song)),
+                ("ch2.xhtml", page("Two", "<p>The tale.</p>")),
+            ],
+        );
+        let whole = &split_at(&source, &[0])[0];
+        assert_eq!(
+            names(&spine_of(whole)),
+            ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml", "OEBPS/ch1.xhtml"],
+            "{repeated}"
+        );
+
+        let chapter =
+            |part: &[u8]| String::from_utf8(files_of(part)["OEBPS/ch1.xhtml"].clone()).unwrap();
+        let parts = split_at(&source, &[0, 2]);
+        assert_eq!(names(&spine_of(&parts[0])), ["OEBPS/ch1.xhtml"]);
+        assert_eq!(
+            names(&spine_of(&parts[1])),
+            ["OEBPS/ch2.xhtml", "OEBPS/ch1.xhtml"]
+        );
+        for part in &parts {
+            let text = chapter(part);
+            assert!(text.contains("first verse") && text.contains("second verse"));
+        }
+
+        let parts = split_at(&source, &[0, 1]);
+        assert_eq!(
+            names(&spine_of(&parts[1])),
+            ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml", "OEBPS/ch1.xhtml"]
+        );
+        assert!(!chapter(&parts[0]).contains("second verse"));
+        assert!(!chapter(&parts[1]).contains("first verse"));
+    }
 }
 
 #[test]

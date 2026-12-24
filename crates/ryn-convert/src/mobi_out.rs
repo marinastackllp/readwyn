@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use crate::ConvertError;
 use crate::html::is_block;
 use crate::mobi::{COMPRESSION_PALMDOC, ENCODING_UTF8, NO_INDEX};
-use crate::opf::{check_drm, href_path, lookup, opf_path, read_listed};
+use crate::opf::{MAX_FILES, check_drm, href_path, lookup, opf_path, read_listed};
 use crate::xml::{self, XmlElement};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -219,6 +219,7 @@ impl Package {
                     .descendants()
                     .into_iter()
                     .filter(|e| e.local() == "item")
+                    .take(MAX_FILES)
                     .map(|e| Item {
                         id: e.attr("id").unwrap_or_default().to_owned(),
                         name: resolve_href(&base, e.attr("href").unwrap_or_default()),
@@ -244,6 +245,7 @@ impl Package {
                     .descendants()
                     .into_iter()
                     .filter(|e| e.local() == "itemref")
+                    .take(MAX_FILES)
                     .filter_map(|e| {
                         let idref = e.attr("idref")?;
                         let item = *by_id.get(idref)?;

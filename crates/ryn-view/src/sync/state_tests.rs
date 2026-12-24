@@ -103,6 +103,7 @@ fn dialog(device_path: Option<&str>) -> SyncDialog {
         left_out: Vec::new(),
         left_out_rows: Vec::new(),
         unread_highlights: Vec::new(),
+        placed_highlights: 0,
         notice: None,
     });
     dialog.device = device_path.map(PathBuf::from);
@@ -114,6 +115,7 @@ fn summary(device: Option<&str>) -> AppliedSummary {
         direction: SyncDirection::ToDevice,
         changes: 7,
         unticked: 1,
+        placed_highlights: 0,
         name: "Kobo Clara 2E".to_owned(),
         device: device.map(PathBuf::from),
         forward: vec!["Piranesi".to_owned()],
