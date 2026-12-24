@@ -1,7 +1,7 @@
 //! The conversions run one at a time, so the times do not disturb each other.
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use ryn_pdf_eval::Measures;
@@ -15,10 +15,6 @@ struct Row {
     base: Measures,
     base_engine: String,
     base_seconds: f64,
-}
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn pct(v: f64) -> String {
@@ -45,7 +41,9 @@ fn main() {
     let only: Option<Vec<u64>> =
         value_of("--only").map(|s| s.split(',').filter_map(|n| n.parse().ok()).collect());
     let out_dir = value_of("--out").map(PathBuf::from);
-    let write = !args.iter().any(|a| a == "--no-write");
+    let write = only.is_none() && !args.iter().any(|a| a == "--no-write");
+    let report =
+        write.then(|| ryn_test_rules::tree::tool_root().join("docs/conversion/pdf-report.md"));
 
     let corpus = value_of("--corpus").map_or_else(
         || ryn_test_rules::private::tool_file("corpus/pdf"),
@@ -172,9 +170,9 @@ fn main() {
     for (name, a, b, n) in &means {
         println!("mean {name}: {} vs {} ({n} books)", opt(*a), opt(*b));
     }
-    if !write || only.is_some() {
+    let Some(report) = report else {
         return;
-    }
+    };
 
     let calibre = baseline["calibre"].as_str().unwrap_or("calibre");
     let mut md = String::new();
@@ -256,7 +254,6 @@ fn main() {
     md.push_str(
         "\nEach mean counts only the books where Readwyn and the baseline both have the measure.\n",
     );
-    let path = root().join("docs/conversion/pdf-report.md");
-    std::fs::write(&path, md).expect("write the report");
-    println!("wrote {}", path.display());
+    std::fs::write(&report, md).expect("write the report");
+    println!("wrote {}", report.display());
 }

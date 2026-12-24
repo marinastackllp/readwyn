@@ -2112,7 +2112,9 @@ fn no_tool_takes_the_repository_from_the_path_of_its_build() {
     let mut wrong = Vec::new();
     let mut files = 0;
     for path in tracked_files(&root) {
-        if !path.starts_with("tools/") || !path.ends_with(".rs") || is_a_test(&path) {
+        let place = path.starts_with("tools/")
+            || (path.starts_with("crates/") && path.contains("/src/bin/"));
+        if !place || !path.ends_with(".rs") || is_a_test(&path) {
             continue;
         }
         files += 1;
@@ -2126,7 +2128,7 @@ fn no_tool_takes_the_repository_from_the_path_of_its_build() {
     assert!(files > 0, "the rule read no source of tools/");
     assert!(
         wrong.is_empty(),
-        "a tool of tools/ takes the repository from `ryn_test_rules::tree::tool_root()`, not \
+        "a tool of tools/ or crates/*/src/bin/ takes the repository from `ryn_test_rules::tree::tool_root()`, not \
          from {}: {wrong:?}",
         build_path()
     );
