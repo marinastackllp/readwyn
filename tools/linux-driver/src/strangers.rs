@@ -181,8 +181,7 @@ pub fn run(config: &Config, args: &[String]) -> Result<i32> {
         ["seat", code, out] => seat(&leases, &base, code, Path::new(out)).map(|_| 0),
         ["shot", code, path] => {
             valid_code(code)?;
-            let seat =
-                read_seat(&base.repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+            let seat = seat_in_use(&base.repo, code)?;
             if seat.kind != Kind::Linux {
                 return Err(format!("{code} is not a Linux seat"));
             }
@@ -890,6 +889,14 @@ fn read_seat(repo: &Path, code: &str) -> Option<SeatFile> {
         .and_then(|bytes| seat_file::parse(&bytes).ok())
 }
 
+fn seat_in_use(repo: &Path, code: &str) -> Result<SeatFile> {
+    let seat = read_seat(repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+    if seat.freed {
+        return Err(format!("the seat of {code} is freed"));
+    }
+    Ok(seat)
+}
+
 const WINDOWS_DRIVER: &str = "tools/readwyn-windows";
 
 /// The wrapper builds. A tree that does not compile while a stranger works must not stop the
@@ -1089,12 +1096,9 @@ fn agent_of_seat(
     code: &str,
 ) -> Result<i32> {
     valid_code(code)?;
-    let seat = read_seat(&base.repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+    let seat = seat_in_use(&base.repo, code)?;
     if seat.kind == Kind::Windows {
         return agent(&base.repo, prompt, out);
-    }
-    if seat.freed {
-        return Err(format!("the seat of {code} is freed"));
     }
     let holder = seat
         .holder
@@ -1122,7 +1126,7 @@ fn agent_of_seat(
 fn agent_in_slot(base: &Config, prompt: &Path, out: &Path, code: &str) -> Result<i32> {
     valid_code(code)?;
     let vm = leased_slot()?;
-    let seat = read_seat(&base.repo, code).ok_or_else(|| format!("{code} has no seat file"))?;
+    let seat = seat_in_use(&base.repo, code)?;
     if seat.vm != vm {
         return Err(format!(
             "the lease holds {vm}, not {} of the seat of {code}: the seat is lost; free it and seat {code} again",

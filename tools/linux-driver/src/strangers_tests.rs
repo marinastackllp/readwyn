@@ -573,3 +573,75 @@ fn a_round_stops_before_the_next_code_after_a_close() {
     assert_eq!(calls_in(&dir), ["run", "status"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+const AGAIN: &str = "STRANGERS_TEST_FOLDER";
+
+#[cfg(unix)]
+fn folder_of_the_child() -> Option<PathBuf> {
+    std::env::var_os(AGAIN).map(PathBuf::from)
+}
+
+#[cfg(unix)]
+fn run_again(test: &str, dir: &Path, setup: &str) {
+    let path = std::env::var("PATH").unwrap();
+    let out = Command::new("sh")
+        .arg("-c")
+        .arg(format!("{setup}\nexec \"$0\" --exact \"$1\" --nocapture"))
+        .arg(std::env::current_exe().unwrap())
+        .arg(format!("strangers::tests::{test}"))
+        .env(AGAIN, dir)
+        .env("PATH", format!("{}:{path}", dir.display()))
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success() && text.contains("1 passed"), "{text}");
+}
+
+#[cfg(unix)]
+const WHOLE_PNG: &str = r"printf '\211PNG\r\n\032\nbody\0\0\0\0IEND\256B`\202'";
+
+#[cfg(unix)]
+fn write_seat(dir: &Path, code: &str, seat: serde_json::Value) {
+    let seats = folder(dir).join("seats");
+    std::fs::create_dir_all(&seats).unwrap();
+    std::fs::write(seats.join(format!("{code}.json")), seat.to_string()).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shot_of_a_freed_seat_fails_and_writes_no_picture_of_the_next_seat() {
+    let Some(dir) = folder_of_the_child() else {
+        let dir = closed_dir("shot");
+        ryn_test_rules::script::write(&dir.join("incus"), &format!("#!/bin/sh\n{WHOLE_PNG}\n"));
+        for (code, freed) in [("r1-a", true), ("r1-c", false)] {
+            write_seat(
+                &dir,
+                code,
+                json!({"kind": "linux", "vm": "readwyn-stranger-1", "remote": "remote-a",
+                       "out": "/r", "holder": "seat-1", "freed": freed}),
+            );
+        }
+        run_again(
+            "a_shot_of_a_freed_seat_fails_and_writes_no_picture_of_the_next_seat",
+            &dir,
+            "",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    let shot = |code: &str| {
+        let png = dir.join(format!("{code}.png"));
+        let args = ["shot", code, &png.display().to_string()].map(String::from);
+        (run(&config_in(&dir), &args), png.exists())
+    };
+    assert_eq!(shot("r1-c"), (Ok(0), true));
+    assert_eq!(
+        shot("r1-a"),
+        (Err("the seat of r1-a is freed".to_owned()), false)
+    );
+}
