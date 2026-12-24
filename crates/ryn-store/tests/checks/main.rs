@@ -12,4 +12,5 @@ mod store_catch_up_of_a_fifo_segment;
 mod store_compaction_and_record_order;
 mod store_compaction_of_linked_blobs;
 mod store_compaction_of_linked_segments;
+mod store_open_of_a_commit_file_that_is_no_file;
 mod store_open_of_a_fifo_segment;

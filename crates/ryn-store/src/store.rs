@@ -1,6 +1,7 @@
 use std::cmp;
 use std::collections::HashSet;
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -761,6 +762,10 @@ impl Store {
 /// The write of this file is the commit point: it comes before the first rename.
 const COMMIT_FILE: &str = "compaction.commit";
 
+/// A larger commit file fails the open. The names of more than three million files of removed
+/// books fit.
+const MAX_COMMIT_BYTES: u64 = 256 * 1024 * 1024;
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Commit {
     at: Timestamp,
@@ -773,11 +778,25 @@ pub(crate) fn finish_compaction(log_root: &Path) -> Result<Option<Commit>, Store
         return Ok(None);
     }
     let file = log_root.join(COMMIT_FILE);
-    let bytes = match fs::read(&file) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(StoreError::io(&file, e)),
+    let (opened, len) = match log::open_log_file(&file) {
+        Ok(opened) => opened,
+        Err(StoreError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(e) => return Err(e),
     };
+    if len > MAX_COMMIT_BYTES {
+        return Err(StoreError::Invalid(format!(
+            // Not UI text: an error of the storage, for developers.
+            "{}: the file has {len} bytes; it has at most {MAX_COMMIT_BYTES}",
+            file.display()
+        )));
+    }
+    let mut bytes = Vec::new();
+    opened
+        .take(len)
+        .read_to_end(&mut bytes)
+        .map_err(|e| StoreError::io(&file, e))?;
     let commit: Commit = serde_json::from_slice(&bytes).map_err(|e| {
         // Not UI text: an error of the storage, for developers.
         StoreError::Invalid(format!("{}: {e}", file.display()))

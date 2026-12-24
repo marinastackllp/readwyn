@@ -77,18 +77,23 @@ pub fn is_not_regular(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_file())
 }
 
-pub fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+pub fn open_regular(path: &Path) -> io::Result<File> {
     let file = ryn_api::fs_open::read_no_wait(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
+    if !file.metadata()?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             // Not UI text: an error of the storage, for developers.
             "the file must be a regular file",
         ));
     }
+    Ok(file)
+}
+
+pub fn read_regular(path: &Path) -> io::Result<Vec<u8>> {
+    let file = open_regular(path)?;
+    let length = file.metadata()?.len();
     let mut bytes = Vec::new();
-    file.take(metadata.len()).read_to_end(&mut bytes)?;
+    file.take(length).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
