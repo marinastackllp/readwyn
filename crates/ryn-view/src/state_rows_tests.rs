@@ -1,4 +1,4 @@
-use ryn_api::{DeviceContents, Format, SeriesGroup, Timestamp};
+use ryn_api::{Connection, DeviceContents, Format, LinkState, SeriesGroup, Target, Timestamp};
 
 use super::*;
 
@@ -76,6 +76,55 @@ fn a_row_filter_lists_the_indices_of_the_rows_that_show() {
     assert_eq!(state.visible_row_indices(), Some(vec![1, 2]));
     state.library.offline.clear();
     assert_eq!(state.visible_row_indices(), Some(vec![]));
+}
+
+fn another_mac(state: LinkState) -> Connection {
+    Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state,
+        level: Some(Level::Reading),
+        ..Connection::this_mac("Sid's iMac")
+    }
+}
+
+#[test]
+fn every_book_shows_again_after_the_other_mac_is_back_or_this_mac_takes_over() {
+    let this_mac = Connection::this_mac("This Mac");
+    for next in [another_mac(LinkState::Connected), this_mac] {
+        let mut away = ViewState::default();
+        away.server.connection = another_mac(LinkState::Unreachable);
+        away.library.rows = vec![row(1), row(2), row(3)];
+        away.library.offline = [BookId(2)].into_iter().collect();
+        away.set_only_offline(true);
+        assert_eq!(away.visible_rows().len(), 1);
+
+        let mut checked = away.clone();
+        assert!(checked.apply_new_connection(next.clone()).is_some());
+        assert_eq!(checked.visible_rows().len(), 3, "{next:?}");
+
+        let mut reloaded = away;
+        assert!(reloaded.apply_connection(next.clone()).changed);
+        assert_eq!(reloaded.visible_rows().len(), 3, "{next:?}");
+    }
+}
+
+#[test]
+fn the_books_offline_stay_chosen_while_the_other_mac_is_away() {
+    let mut state = ViewState::default();
+    state.server.connection = another_mac(LinkState::Unreachable);
+    state.library.rows = vec![row(1), row(2)];
+    state.library.offline = [BookId(2)].into_iter().collect();
+    state.set_only_offline(true);
+    let still_away = Connection {
+        message: Some("No answer.".into()),
+        ..another_mac(LinkState::Unreachable)
+    };
+    assert!(state.apply_new_connection(still_away).is_some());
+    assert_eq!(state.visible_rows().len(), 1);
+    state.apply_connection(another_mac(LinkState::Unreachable));
+    assert_eq!(state.visible_rows().len(), 1);
 }
 
 #[test]

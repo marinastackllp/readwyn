@@ -234,6 +234,7 @@ impl ServerState {
 impl ViewState {
     pub fn apply_new_connection(&mut self, connection: Connection) -> Option<ConnectionFollowUp> {
         let follow_up = self.server.apply_new_connection(connection)?;
+        self.end_only_offline();
         Some(ConnectionFollowUp {
             load_list: follow_up.load_list && self.library.query.filter.status.is_some(),
             ..follow_up
