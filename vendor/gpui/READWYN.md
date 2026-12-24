@@ -693,3 +693,9 @@ The changed files: `src/gpui.rs`, and `src/svg_renderer.rs` (the documentation t
 `Application::new` of GPUI 0.2.2 panics if the display does not answer or if the system has no GPU for the app, for example on Linux without a Vulkan driver. On Windows it first shows a message box of its own. `Application::try_new` gives the error instead, so that Readwyn shows its own alert of a failed start. On Linux, `WaylandClient::new` gives an error in place of its panics for the connection, the GPU, and a global that the compositor lacks, and `X11Client::new` for an old XInput or a missing XKB. The test `without_a_graphics_driver_the_start_gives_its_alert_and_no_crash_report` is in `crates/ryn-app/tests/server_start.rs`.
 
 The changed files: `src/app.rs`, `src/platform.rs`, `src/platform/linux/wayland/client.rs`, `src/platform/linux/x11/client.rs`, and `src/platform/windows/util.rs` (without `show_error`).
+
+## The change: a change of the contrast on Windows calls the observers of the appearance
+
+GPUI 0.2.2 on Windows calls the callback of `PlatformWindow::on_appearance_changed` only if the system changes between light and dark. A contrast theme can keep that value. The window now also calls the callback at a `WM_SETTINGCHANGE` of `SPI_SETHIGHCONTRAST`, so that Readwyn applies the contrast of the system.
+
+The changed file: `src/platform/windows/events.rs`.

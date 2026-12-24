@@ -259,6 +259,8 @@ pub fn run(backend: Arc<dyn ryn_api::Backend>, failed: fn(&str) -> !) {
     app.on_open_urls(|urls| OPEN_URLS.lock().extend(urls));
     app.run(move |cx: &mut App| {
         install(cx);
+        // Before `theme::apply`: a setting of the system that comes after it applies the theme again.
+        a11y::watch(cx);
         let stored = shared::appearance_store(cx).read(backend.as_ref());
         theme::apply(stored, cx);
         shared::set_backend(backend.clone(), cx);

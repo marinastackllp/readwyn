@@ -460,6 +460,18 @@ pub fn apply(appearance: Appearance, cx: &mut App) {
     activate(dark, appearance.accent, cx);
 }
 
+pub fn follow_system(cx: &mut App) {
+    let appearance = appearance(cx);
+    let dark = is_dark(appearance.scheme, cx);
+    let strong = crate::a11y::stronger_contrast(cx);
+    if !std::ptr::eq(
+        active(cx),
+        Theme::of_contrast(dark, appearance.accent, strong),
+    ) {
+        apply(appearance, cx);
+    }
+}
+
 pub fn color(value: Rgba) -> Hsla {
     rgba(value).into()
 }
