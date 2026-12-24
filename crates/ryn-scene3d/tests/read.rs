@@ -531,6 +531,22 @@ fn a_movement_key_stands_the_reader_up_and_the_book_goes_back() {
 }
 
 #[test]
+fn with_reduce_motion_a_movement_key_before_the_cut_leaves_the_user_at_the_shelf() {
+    let (lib, slot, pose) = at_book(600);
+    let read = lib.read(slot, pose, 0.0, true);
+    let place = read.place.unwrap();
+    let cut = read.sit_start();
+    for t in [0.0, 0.05, cut - 0.01] {
+        let stop = lib.cancel_read(&read, t);
+        assert!(stop.stand_up.is_none(), "{t}");
+        assert_eq!(stop.pose, pose, "{t}");
+    }
+    let stop = lib.cancel_read(&read, cut + 0.1);
+    assert!(stop.stand_up.is_some());
+    assert_eq!(stop.pose.eye, place.stand);
+}
+
+#[test]
 fn nothing_of_the_dressing_stands_where_the_open_book_lies() {
     for n in [150, 600, 3_000, 10_000] {
         let lib = Library3d::new(books(n), Tier::for_count(n));
