@@ -15,10 +15,12 @@ fn the_default_screens_are_those_of_macos_and_those_of_linux() {
 
 #[test]
 fn the_default_screens_leave_out_the_screens_of_macos_only() {
-    let script = "x\n    screens=\"${SCREENS:-library sync-access sync}\"\n    y\n";
+    let script = "x\n    screens=\"${SCREENS:-library library-3d-walk sync-access library-3d-book sync}\"\n    y\n";
     let screens = default_screens(script).unwrap_or_default();
     assert_eq!(&screens[..2], ["library", "sync"]);
-    assert!(!screens.contains(&"sync-access".to_owned()));
+    for screen in ["sync-access", "library-3d-walk", "library-3d-book"] {
+        assert!(!screens.contains(&screen.to_owned()), "{screen}");
+    }
 }
 
 #[test]

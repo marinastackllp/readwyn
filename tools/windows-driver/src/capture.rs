@@ -87,12 +87,19 @@ fn push_samples(incus: &Incus, vm: &str) -> Result<Vec<(&'static str, &'static s
     Ok(vars)
 }
 
+const MACOS_ONLY: [&str; 2] = ["library-3d-walk", "library-3d-book"];
+
 pub fn default_screens(readwyn_vm: &str) -> Result<Vec<String>> {
     let mut out: Vec<String> = readwyn_vm
         .lines()
         .find_map(|line| line.strip_prefix(r#"    screens="${SCREENS:-"#))
         .and_then(|rest| rest.strip_suffix(r#"}""#))
-        .map(|list| list.split_whitespace().map(str::to_owned).collect())
+        .map(|list| {
+            list.split_whitespace()
+                .filter(|s| !MACOS_ONLY.contains(s))
+                .map(str::to_owned)
+                .collect()
+        })
         .ok_or("tools/readwyn-vm has no default list of SCREENS")?;
     for screen in [
         "lookup-no-dictionary",

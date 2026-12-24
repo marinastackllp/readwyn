@@ -305,3 +305,19 @@ fn the_screens_of_the_manual_are_capture_screens() {
         );
     }
 }
+
+#[test]
+fn a_full_macos_capture_makes_each_macos_screen_of_the_website() {
+    let script = std::fs::read_to_string(repo().join("tools/readwyn-vm")).unwrap();
+    let list = script
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("screens=\"${SCREENS:-"))
+        .and_then(|rest| rest.strip_suffix("}\""))
+        .expect("the default list of `capture`");
+    let default: BTreeSet<&str> = list.split(' ').collect();
+    let missing: Vec<&&str> = MAC_SCREENS
+        .iter()
+        .filter(|screen| !default.contains(**screen))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}

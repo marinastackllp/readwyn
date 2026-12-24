@@ -355,7 +355,9 @@ capture)
     linux_screens="lookup-no-dictionary lookup-downloading lookup-getting-ready lookup-download-error lookup-trying-again update-app update-server"
     screens="${SCREENS:-$(sed -n 's/^    screens="\${SCREENS:-\(.*\)}"$/\1/p' "$REPO/tools/readwyn-vm" | head -1) $linux_screens}"
     [[ -n "${SCREENS:-}" ]] || screens=" $screens "
-    [[ -n "${SCREENS:-}" ]] || screens="${screens// sync-access / }"
+    for macos_only in sync-access library-3d-walk library-3d-book; do
+        [[ -n "${SCREENS:-}" ]] || screens="${screens// $macos_only / }"
+    done
     [[ -n "$screens" ]] || { echo "no screens" >&2; exit 1; }
     binary=$(zigbuild "${ARCH:-aarch64}" -p ryn-ui --test capture --message-format=json 2>/dev/null |
         jq -rR 'fromjson? | select(.reason == "compiler-artifact" and .executable and .target.name == "capture") | .executable' | tail -1)
