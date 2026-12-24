@@ -527,16 +527,19 @@ impl SettingsState {
 
     pub fn begin_pairing(&mut self, level: Level) {
         self.pairing_level = level;
-        self.paired_before = self.macs.macs.iter().map(|m| m.id.clone()).collect();
-        self.newly_paired = None;
+        if self.newly_paired.take().is_some() {
+            self.pairing_since = None;
+        }
     }
 
     pub fn apply_pairing_code(&mut self, code: PairingCode) {
+        self.pairing_since.get_or_insert(code.made());
         self.pairing = Some(code);
     }
 
     pub fn end_pairing(&mut self) {
         self.pairing = None;
+        self.pairing_since = None;
         self.newly_paired = None;
     }
 

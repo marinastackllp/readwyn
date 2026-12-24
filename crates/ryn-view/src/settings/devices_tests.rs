@@ -108,26 +108,19 @@ fn connect_tries_again_an_address_that_did_not_answer() {
 }
 
 #[test]
-fn a_pairing_starts_from_the_paired_devices_and_ends_clean() {
+fn a_pairing_starts_and_ends_without_a_newly_paired_device() {
     let mut state = SettingsState {
         newly_paired: Some("old".to_owned()),
         ..Default::default()
     };
-    state.macs.macs.push(PairedMac {
-        id: "m".to_owned(),
-        name: "iMac".to_owned(),
-        level: Level::Reading,
-        connected: false,
-        last_connected: None,
-        paired_at: Timestamp(1),
-    });
     state.begin_pairing(Level::Admin);
     assert_eq!(state.pairing_level, Level::Admin);
-    assert_eq!(state.paired_before, ["m"]);
     assert_eq!(state.newly_paired, None);
+    state.pairing_since = Some(Timestamp(1));
     state.newly_paired = Some("new".to_owned());
     state.end_pairing();
     assert_eq!(state.pairing, None);
+    assert_eq!(state.pairing_since, None);
     assert_eq!(state.newly_paired, None);
 }
 

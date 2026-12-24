@@ -1045,7 +1045,7 @@ pub struct SettingsState {
     pub editing: Option<Editing>,
     pub pairing: Option<PairingCode>,
     pub pairing_level: Level,
-    pub paired_before: Vec<String>,
+    pub pairing_since: Option<Timestamp>,
     pub newly_paired: Option<String>,
     pub request_levels: Vec<(String, Level)>,
     pub answered: Option<super::devices::Answered>,
@@ -1101,7 +1101,7 @@ impl Default for SettingsState {
             editing: None,
             pairing: None,
             pairing_level: Level::Reading,
-            paired_before: Vec::new(),
+            pairing_since: None,
             newly_paired: None,
             request_levels: Vec::new(),
             answered: None,
@@ -1438,12 +1438,12 @@ impl SettingsState {
         self.server = reply.status;
         self.end_server_switch();
         if self.pairing.is_some() {
-            self.newly_paired = reply
-                .macs
-                .macs
-                .iter()
-                .find(|m| !self.paired_before.contains(&m.id))
-                .map(|m| m.name.clone());
+            self.newly_paired = self.pairing_since.and_then(|since| {
+                let macs = reply.macs.macs.iter();
+                macs.filter(|mac| mac.paired_at >= since)
+                    .max_by_key(|mac| mac.paired_at)
+                    .map(|mac| mac.name.clone())
+            });
         }
         self.macs = reply.macs;
         self.note_answered_rows();
