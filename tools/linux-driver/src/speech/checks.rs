@@ -15,7 +15,9 @@ pub enum Action {
     },
 }
 
+const WAIT_LIMIT: u32 = 300;
 pub const SEEK_MAX: u32 = 30;
+const SEEK_LIMIT: u32 = 60;
 
 pub fn found(to: &str, said: &[String]) -> bool {
     said.iter().any(|t| t.contains(to))
@@ -52,6 +54,18 @@ fn texts(value: &Value, key: &str, id: &str) -> Result<Vec<String>> {
     }
 }
 
+fn number(value: &Value, key: &str, limit: u32, id: &str) -> Result<Option<u32>> {
+    if value[key].is_null() {
+        return Ok(None);
+    }
+    value[key]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n <= limit)
+        .map(Some)
+        .ok_or_else(|| format!("check {id}: {key} is not a number from 0 to {limit}"))
+}
+
 fn step(value: &Value, id: &str) -> Result<Step> {
     let mut actions = Vec::new();
     if !value["key"].is_null() {
@@ -64,14 +78,14 @@ fn step(value: &Value, id: &str) -> Result<Step> {
     if let Some(text) = value["type"].as_str() {
         actions.push(Action::Type(text.to_owned()));
     }
-    if let Some(seconds) = value["wait"].as_u64() {
-        actions.push(Action::Wait(seconds.min(120) as u32));
+    if let Some(seconds) = number(value, "wait", WAIT_LIMIT, id)? {
+        actions.push(Action::Wait(seconds));
     }
     if let Some(key) = value["seek"].as_str() {
         let to = value["to"]
             .as_str()
             .ok_or_else(|| format!("check {id}: a seek step without its target `to`"))?;
-        let max = value["max"].as_u64().map_or(SEEK_MAX, |m| m.min(60) as u32);
+        let max = number(value, "max", SEEK_LIMIT, id)?.unwrap_or(SEEK_MAX);
         actions.push(Action::Seek {
             key: key.to_owned(),
             to: to.to_owned(),
