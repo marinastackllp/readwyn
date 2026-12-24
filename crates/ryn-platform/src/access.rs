@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine;
@@ -171,18 +171,15 @@ impl FolderAccess {
     /// Opens every bookmark that holds `path`: one can be read-only (a calibre library) and another
     /// read-write (a folder of the command line).
     pub fn open(&self, path: &Path) -> bool {
-        if self
-            .selected
-            .lock()
-            .iter()
-            .any(|folder| path.starts_with(folder))
-        {
+        let real = resolved(path);
+        let is_in = |folder: &Path| real.starts_with(resolved(folder));
+        if self.selected.lock().iter().any(|folder| is_in(folder)) {
             return true;
         }
         let file = self.load();
         let mut open = false;
         for entry in file.folders.into_iter().chain(file.command_line) {
-            if !path.starts_with(&entry.path) {
+            if !is_in(&entry.path) {
                 continue;
             }
             if self.opened.lock().contains(&entry.bookmark) {
@@ -194,7 +191,7 @@ impl FolderAccess {
                 continue;
             };
             if let Some(opened) = self.bookmarks.open(&bookmark)
-                && path.starts_with(&opened.folder)
+                && is_in(&opened.folder)
             {
                 if opened.stale {
                     self.renew(&entry.bookmark, &opened.folder, entry.access);
@@ -224,6 +221,25 @@ impl FolderAccess {
             let _ = self.save(&file);
         }
     }
+}
+
+/// The end of the path that the system does not resolve keeps its names: a file that a command makes,
+/// or a folder that the sandbox still hides.
+fn resolved(path: &Path) -> PathBuf {
+    for known in path.ancestors() {
+        let (Ok(mut real), Ok(rest)) = (known.canonicalize(), path.strip_prefix(known)) else {
+            continue;
+        };
+        for part in rest.components() {
+            if part == Component::ParentDir {
+                real.pop();
+            } else {
+                real.push(part);
+            }
+        }
+        return real;
+    }
+    path.to_owned()
 }
 
 pub fn open_in_this_process(paths: &ryn_host::config::Paths, path: &Path) -> bool {

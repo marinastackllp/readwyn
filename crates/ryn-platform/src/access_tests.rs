@@ -455,3 +455,57 @@ fn an_access_file_of_an_earlier_build_opens_nothing_until_a_reset() {
         vec![(reader.to_owned(), FolderUse::ReadWrite)]
     );
 }
+
+#[test]
+fn a_path_with_two_dots_opens_its_allowed_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let books = Path::new("/Users/sid/Books");
+    FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()))
+        .allow(books)
+        .unwrap();
+    let program = FolderAccess::new(file, Arc::new(FakeBookmarks::default()));
+    assert!(program.open(Path::new("/Users/sid/Work/../Books/Dune.epub")));
+    assert!(!program.open(Path::new("/Users/sid/Work/../Desktop/Dune.epub")));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_in_a_folder_of_this_run_opens_the_folder_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let (books, comics) = (dir.path().join("Books"), dir.path().join("Comics"));
+    fs::create_dir(&books).unwrap();
+    fs::create_dir(&comics).unwrap();
+    std::os::unix::fs::symlink(&comics, books.join("link")).unwrap();
+    FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()))
+        .allow(&comics)
+        .unwrap();
+    let fake = Arc::new(FakeBookmarks::default());
+    let app = FolderAccess::new(file, fake.clone());
+    app.allow(&books).unwrap();
+    assert!(app.open(&books.join("link/a.cbz")));
+    assert_eq!(*fake.opened.lock(), vec![comics]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_opens_the_allowed_folder_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("access.json");
+    let books = dir.path().join("Books");
+    let link = dir.path().join("link");
+    fs::create_dir(&books).unwrap();
+    fs::write(books.join("Dune.epub"), "").unwrap();
+    std::os::unix::fs::symlink(&books, &link).unwrap();
+    for (allowed, used) in [(&books, &link), (&link, &books)] {
+        let _ = fs::remove_file(&file);
+        let app = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
+        app.allow(allowed).unwrap();
+        assert!(app.open(&used.join("Dune.epub")), "the same process");
+        let program = FolderAccess::new(file.clone(), Arc::new(FakeBookmarks::default()));
+        assert!(program.open(&used.join("Dune.epub")), "{used:?}");
+        assert!(program.open(&used.join("new cover.png")), "{used:?}");
+        assert!(!program.open(&dir.path().join("Papers/Dune.epub")));
+    }
+}
