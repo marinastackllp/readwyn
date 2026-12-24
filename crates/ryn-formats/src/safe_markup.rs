@@ -1,5 +1,7 @@
 //! The rules for the book files that the app writes from a book. Every other byte stays, and so
-//! does the canonical text (`ChapterText`).
+//! does the canonical text (`ChapterText`), which does not know the entities that a file declares.
+
+mod own_entities;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -921,6 +923,7 @@ struct PrefixedStyle {
 }
 
 pub fn clean_document(src: &str, path: &str) -> String {
+    let src = &*own_entities::expand(src);
     let folder = folder_of(path);
     let mut out = String::with_capacity(src.len());
     let mut tokens = Tokenizer::new(src);
@@ -1113,6 +1116,7 @@ fn attribute_value<'v>(attrs: &'v [(&str, String)], name: &str) -> Option<&'v st
 }
 
 pub fn clean_package(src: &str, path: &str) -> String {
+    let src = &*own_entities::expand(src);
     let folder = folder_of(path);
     let mut gone: HashSet<String> = HashSet::new();
     for token in Tokenizer::new(src) {
@@ -1215,3 +1219,7 @@ mod style_text_tests;
 #[cfg(test)]
 #[path = "safe_markup_html_text_tests.rs"]
 mod html_text_tests;
+
+#[cfg(test)]
+#[path = "safe_markup_own_entities_tests.rs"]
+mod own_entities_tests;
