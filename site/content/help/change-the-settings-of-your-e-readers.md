@@ -27,6 +27,7 @@ The list shows each e-reader that synced with a library, also when it is not con
 
 - A new name applies in every library.
 - "Forget…" removes the e-reader from every library: its record, which books are on it, its syncs, and its options on this computer. The books and the reading that came from it stay in your library. The next sync or send adds the e-reader again.
+- If one of your libraries cannot take the change, for example because its disk is not connected, "Rename…" and "Forget…" change nothing in any library. The message names that library. Connect its disk, then try again.
 
 ## Backups
 

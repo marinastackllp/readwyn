@@ -183,6 +183,10 @@ core-device-in-use = The device could not be ejected: another program uses it. C
 # An eject of the system did not end in time, and the app stopped it.
 core-device-eject-timed-out = The device could not be ejected in time. Try again.
 core-device-unknown = No library knows this device.
+# Rename or Forget of an e-reader changed nothing. $reason is one or more whole sentences, for
+# example fault-folder-gone.
+core-device-not-renamed = The e-reader was not renamed, because the library “{ $library }” can’t take the change. { $reason }
+core-device-not-forgotten = The e-reader was not forgotten, because the library “{ $library }” can’t take the change. { $reason }
 # The name of a device that has no name.
 core-device-name = Device
 core-device-book-not-there = This book is not on the device. Sync again to see the books of the device.

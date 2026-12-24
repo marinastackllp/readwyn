@@ -318,6 +318,54 @@ fn every_device_of_every_library_is_known_until_it_is_forgotten() {
 }
 
 #[test]
+fn a_forget_and_a_rename_change_no_library_while_the_folder_of_one_is_away() {
+    let env = Env::new();
+    let lib = env.imported();
+    let away = env.core.create_library("On a disk").unwrap();
+    kobo_with(&env, &[dune_on_kobo()]);
+    apply_all(&env, &lib, SyncDirection::FromDevice, true);
+    apply_all(&env, &away.id, SyncDirection::FromDevice, true);
+    let key = env.core.known_devices().unwrap()[0].key.clone();
+    let options = ryn_api::DeviceOptions {
+        merge: false,
+        ..Default::default()
+    };
+    env.core.set_device_options_for(&key, options).unwrap();
+    let state = || {
+        (
+            env.core.known_devices().unwrap(),
+            env.core.recent_syncs(&lib, 10).unwrap(),
+            env.core.device_books(&lib).unwrap(),
+            env.core.device_options_for(&key).unwrap(),
+        )
+    };
+    let before = state();
+    assert_eq!(before.1.len(), 1);
+
+    let disk = away.data_folder.with_extension("another-disk");
+    std::fs::rename(&away.data_folder, &disk).unwrap();
+    let renamed = env.core.rename_device(&key, Some("Bedside Kobo"));
+    let forgotten = env.core.forget_device(&key);
+    let after = state();
+    std::fs::rename(&disk, &away.data_folder).unwrap();
+    assert_eq!(after, before);
+    let gone = ryn_text::text!("fault-folder-gone");
+    for (error, step) in [
+        (renamed.unwrap_err(), "The e-reader was not renamed"),
+        (forgotten.unwrap_err(), "The e-reader was not forgotten"),
+    ] {
+        assert_eq!(
+            error.message,
+            format!("{step}, because the library “On a disk” can’t take the change. {gone}")
+        );
+        assert_eq!(error.kind, ryn_api::ErrorKind::Io);
+    }
+
+    env.core.forget_device(&key).unwrap();
+    assert_eq!(env.core.known_devices().unwrap(), []);
+}
+
+#[test]
 fn the_e_readers_show_while_the_folder_of_another_library_is_away() {
     let mut env = Env::new();
     let lib = env.imported();

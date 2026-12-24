@@ -7,7 +7,7 @@ use ryn_api::fault::Fault;
 use ryn_api::{
     ApiError, ApiResult, BookId, DeviceBackup, DeviceConnection, DeviceFile, DeviceFileFormat,
     DeviceInfo, DeviceKind, DeviceOptions, ErrorKind, ErrorMark, KnownDevice, LibraryId,
-    OnDeviceConnect, RestoreReport, SyncRecord, Timestamp,
+    LibraryInfo, OnDeviceConnect, RestoreReport, SyncRecord, Timestamp,
 };
 use ryn_parse::clean::{clean_text, clean_value};
 use ryn_store::{Event, Store};
@@ -24,6 +24,16 @@ pub(crate) type SharedEjector =
 const EJECT_WAIT: Duration = Duration::from_secs(30);
 
 pub use ryn_device::files::SYNCED_FILES;
+
+type LibraryFailed = fn(library: &str, reason: &str) -> String;
+
+fn failed_in(library: &LibraryInfo, error: ApiError, failed: LibraryFailed) -> ApiError {
+    // The client acts on a marked error, for example with a second call.
+    if error.mark.is_some() {
+        return error;
+    }
+    ApiError::new(error.kind, failed(&library.name, &error.message))
+}
 
 fn art_of_model(key: &str, model: Option<&str>) -> Option<String> {
     if ryn_api::DeviceKind::of_key(key) == ryn_api::DeviceKind::Kindle {
@@ -172,53 +182,78 @@ impl DeviceSync<'_> {
         }
     }
 
-    fn to_libraries_of(&self, key: &str, event: Event) -> ApiResult<()> {
-        let mut found = false;
+    fn libraries_to_change(&self, key: &str, failed: LibraryFailed) -> ApiResult<Vec<LibraryInfo>> {
+        let mut found = Vec::new();
         for library in self.host.libraries()? {
-            ryn_host::with_store(self.host, &library.id, |store| {
-                if store
-                    .cache()
-                    .registered_device(key)
-                    .map_err(store_error)?
-                    .is_some()
-                {
-                    found = true;
-                    ryn_host::store::append(store, vec![event.clone()])?;
+            let knows = ryn_host::with_store(self.host, &library.id, |store| {
+                let device = store.cache().registered_device(key).map_err(store_error)?;
+                if device.is_some() {
+                    ryn_host::store::check_append(store)?;
                 }
-                Ok(())
-            })?;
+                Ok(device.is_some())
+            })
+            .map_err(|error| failed_in(&library, error, failed))?;
+            if knows {
+                found.push(library);
+            }
         }
-        if found {
-            Ok(())
-        } else {
-            Err(ApiError::not_found(text!("core-device-unknown")))
+        if found.is_empty() {
+            return Err(ApiError::not_found(text!("core-device-unknown")));
         }
+        Ok(found)
+    }
+
+    fn append_to(
+        &self,
+        libraries: &[LibraryInfo],
+        event: &Event,
+        failed: LibraryFailed,
+    ) -> ApiResult<()> {
+        for library in libraries {
+            ryn_host::with_store(self.host, &library.id, |store| {
+                ryn_host::store::append(store, vec![event.clone()])
+            })
+            .map_err(|error| failed_in(library, error, failed))?;
+        }
+        Ok(())
     }
 
     pub fn rename_device_in_libraries(&self, key: &str, name: Option<&str>) -> ApiResult<()> {
         let name = name.map(str::trim).filter(|n| !n.is_empty());
-        self.to_libraries_of(
-            key,
-            Event::DeviceRenamed {
-                key: key.to_owned(),
-                name: name.map(str::to_owned),
-            },
-        )
+        let failed: LibraryFailed = |library, reason| {
+            text!(
+                "core-device-not-renamed",
+                library = library,
+                reason = reason
+            )
+        };
+        let libraries = self.libraries_to_change(key, failed)?;
+        let event = Event::DeviceRenamed {
+            key: key.to_owned(),
+            name: name.map(str::to_owned),
+        };
+        self.append_to(&libraries, &event, failed)
     }
 
     /// The options go first: a `settings.json` that does not take the change fails the step before
     /// a library changes.
     pub fn forget_device_in_libraries(&self, key: &str) -> ApiResult<()> {
+        let failed: LibraryFailed = |library, reason| {
+            text!(
+                "core-device-not-forgotten",
+                library = library,
+                reason = reason
+            )
+        };
+        let libraries = self.libraries_to_change(key, failed)?;
         let options = config::Settings::update(self.host.paths(), |settings| {
             settings.readable()?;
             Ok(settings.devices.remove(key))
         })?;
-        let forgotten = self.to_libraries_of(
-            key,
-            Event::DeviceForgotten {
-                key: key.to_owned(),
-            },
-        );
+        let event = Event::DeviceForgotten {
+            key: key.to_owned(),
+        };
+        let forgotten = self.append_to(&libraries, &event, failed);
         if forgotten.is_err()
             && let Some(options) = options
         {

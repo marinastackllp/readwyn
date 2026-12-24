@@ -4171,6 +4171,16 @@
    "is_interactive": true,
    "page": "settings"
   },
+  "SettingsDevicesNotForgotten.dc.html": {
+   "x": 5440,
+   "y": 11866,
+   "w": 1280,
+   "h": 1010,
+   "title": "Settings · E-readers · an e-reader that one library cannot forget",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "settings"
+  },
   "BookMenuSendProgress.dc.html": {
    "x": 6800,
    "y": 1520,
@@ -4673,6 +4683,7 @@
   "SettingsDevicesRestore.dc.html",
   "SettingsDevicesRestoreNoLibrary.dc.html",
   "SettingsDevicesRestored.dc.html",
+  "SettingsDevicesNotForgotten.dc.html",
   "SettingsMacs.dc.html",
   "SettingsMacsInApp.dc.html",
   "SettingsMacsOff.dc.html",
