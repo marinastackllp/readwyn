@@ -1,5 +1,5 @@
 use super::*;
-use ryn_api::Script;
+use ryn_api::{LanguageSetting, Script, ScriptFont, ScriptFontUse};
 use ryn_view::languages::LanguagesState;
 use swash::scale::StrikeWith;
 
@@ -155,7 +155,11 @@ fn japanese_face() -> Vec<u8> {
 
 struct Downloads;
 
-impl ryn_api::PartialBackend for Downloads {}
+impl ryn_api::PartialBackend for Downloads {
+    fn script_font_faces(&self, _: Script) -> ryn_api::ApiResult<Vec<Vec<u8>>> {
+        Ok(vec![japanese_face()])
+    }
+}
 
 fn apply(state: &LanguagesState, cx: &mut gpui::TestAppContext) {
     cx.update(|cx| crate::languages::fonts::apply(state, Arc::new(Downloads), cx));
@@ -190,6 +194,29 @@ fn styles() -> [FragmentFont; 3] {
             ..regular
         },
     ]
+}
+
+#[gpui::test]
+fn the_painter_draws_with_a_font_that_the_reader_downloads(cx: &mut gpui::TestAppContext) {
+    let mut fonts = Fonts::new(fontdb::Database::new());
+    families_of_glyphs(&mut fonts, "日本語", FragmentFont::default());
+    let mut state = LanguagesState::default();
+    let counter = state.load();
+    let japanese = ScriptFont {
+        script: Script::Japanese,
+        size: 0,
+        ready: true,
+        download: ryn_api::DictionaryState::NotDownloaded,
+        used: Some(ScriptFontUse::Readwyn),
+        families: vec![JAPANESE.to_owned()],
+        serif_families: Vec::new(),
+    };
+    state.apply_load(counter, (LanguageSetting::default(), vec![japanese]));
+    apply(&state, cx);
+    for font in styles() {
+        let families = families_of_glyphs(&mut fonts, "日本語", font);
+        assert_eq!(families, [JAPANESE; 3], "{font:?}");
+    }
 }
 
 #[gpui::test]

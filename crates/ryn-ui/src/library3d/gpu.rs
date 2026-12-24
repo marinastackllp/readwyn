@@ -234,6 +234,7 @@ pub(crate) fn fonts() -> SpineFonts {
         serif_bold: data("Literata-Bold"),
         serif_regular: data("Literata-Regular"),
         sans: data("Geist-SemiBold"),
+        scripts: crate::languages::fonts::script_faces(),
     }
 }
 

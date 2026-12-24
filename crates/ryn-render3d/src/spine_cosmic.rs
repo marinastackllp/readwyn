@@ -256,7 +256,10 @@ impl std::ops::DerefMut for FontSet {
 
 impl FontSet {
     pub(crate) fn new(fonts: &SpineFonts) -> FontSet {
-        let mut db = SYSTEM_FONTS.clone();
+        FontSet::with_system(SYSTEM_FONTS.clone(), fonts)
+    }
+
+    fn with_system(mut db: fontdb::Database, fonts: &SpineFonts) -> FontSet {
         // A system copy of a family of the app goes, so that a family name finds the face of the
         // app.
         let mut app = |data: &Option<Arc<[u8]>>| {
@@ -283,6 +286,9 @@ impl FontSet {
             .collect();
         for id in shadowed {
             db.remove_face(id);
+        }
+        for face in &fonts.scripts {
+            db.load_font_source(fontdb::Source::Binary(face.clone()));
         }
         let load = |id: Option<fontdb::ID>, fallbacks: &[&str], weight: u16| {
             id.and_then(|id| Face::of(&db, id))

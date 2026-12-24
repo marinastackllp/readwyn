@@ -6,6 +6,8 @@ pub struct SpineFonts {
     pub serif_bold: Option<Arc<[u8]>>,
     pub serif_regular: Option<Arc<[u8]>>,
     pub sans: Option<Arc<[u8]>>,
+    /// macOS does not read them: Core Text finds each face that the app registers.
+    pub scripts: Vec<Arc<Vec<u8>>>,
 }
 
 impl SpineFonts {
@@ -16,6 +18,7 @@ impl SpineFonts {
             serif_bold: read("Literata-Bold.ttf"),
             serif_regular: read("Literata-Regular.ttf"),
             sans: read("Geist-SemiBold.ttf"),
+            scripts: Vec::new(),
         }
     }
 }

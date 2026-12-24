@@ -1,21 +1,21 @@
-use std::sync::OnceLock;
-
+use parking_lot::Mutex;
 use ryn_library3d::layout::{self, BoardLineKind};
 use ryn_render3d::{ColorSpace, SpineFonts, TextRun, Texture};
 
-static FONTS: OnceLock<SpineFonts> = OnceLock::new();
+static FONTS: Mutex<Option<SpineFonts>> = Mutex::new(None);
 
-/// Call it once, before the first scene.
 pub fn set_fonts(fonts: SpineFonts) {
-    let _ = FONTS.set(fonts);
+    *FONTS.lock() = Some(fonts);
 }
 
-fn fonts() -> &'static SpineFonts {
-    FONTS.get_or_init(|| {
+fn fonts() -> SpineFonts {
+    let mut fonts = FONTS.lock();
+    let fonts = fonts.get_or_insert_with(|| {
         SpineFonts::from_dir(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ryn-ui/assets/fonts"),
         )
-    })
+    });
+    fonts.clone()
 }
 
 /// In metres, the text from the top-left corner.
@@ -208,7 +208,7 @@ fn pack(plates: &[Plate], ppm: f32, max: usize) -> Option<Atlas> {
                 ..r.clone()
             })
             .collect();
-        let coverage = ryn_render3d::draw_text(fonts, &runs, w, h);
+        let coverage = ryn_render3d::draw_text(&fonts, &runs, w, h);
         for row in 0..h {
             for col in 0..w {
                 let c = coverage[row * w + col] as f32 / 255.0;

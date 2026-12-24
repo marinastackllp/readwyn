@@ -74,7 +74,10 @@ impl Fonts {
         for id in shadowed {
             db.remove_face(id);
         }
-        for data in crate::fonts::FONTS {
+        for data in crate::fonts::FONTS
+            .iter()
+            .chain(&crate::fonts::SCRIPT_NAMES)
+        {
             db.load_font_source(fontdb::Source::Binary(Arc::new(*data)));
         }
         Fonts {
@@ -89,7 +92,8 @@ impl Fonts {
 
     fn update(&mut self) {
         let mut changed = false;
-        for face in crate::fonts::added_faces() {
+        let faces = languages::fonts::script_faces();
+        for face in crate::fonts::added_faces().into_iter().chain(faces) {
             if self.added.insert(Arc::as_ptr(&face) as usize) {
                 self.system
                     .db_mut()

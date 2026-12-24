@@ -18,3 +18,17 @@ fn every_plate_gets_its_own_rectangle() {
         }
     }
 }
+
+#[test]
+fn the_plates_take_the_fonts_of_the_newest_visit() {
+    let plates = [Plate {
+        width: 0.1,
+        height: 0.05,
+        runs: vec![run("Fiction", [0.0, 0.0, 0.1, 0.05], 0.02, 0.5, true)],
+    }];
+    let app = fonts();
+    set_fonts(SpineFonts::default());
+    let before = atlas(&plates).texture.rgba;
+    set_fonts(app);
+    assert!(atlas(&plates).texture.rgba != before, "the old fonts");
+}
