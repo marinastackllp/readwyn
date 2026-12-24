@@ -39,6 +39,10 @@ smart-rule-value-field-spoken = Rule { $number }, value
 smart-remove-rule-spoken = Remove rule { $number }
 smart-add-rule = Add a rule
 smart-rule-unknown = A newer version of { -brand-name } made this rule. It matches no book here.
+smart-rule-days-unit = { $count ->
+    [one] day
+   *[other] days
+}
 smart-value-none = None yet
 smart-no-status = No status
 smart-placeholder-days = Number

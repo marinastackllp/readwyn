@@ -463,6 +463,16 @@ pub fn placeholder(rule: &SmartRule) -> &'static str {
     }
 }
 
+pub fn unit(rule: &SmartRule) -> Option<String> {
+    let plural = 2;
+    (rule.value_kind() == Some(SmartValue::Days)).then(|| {
+        text!(
+            "smart-rule-days-unit",
+            count = rule.number().unwrap_or(plural)
+        )
+    })
+}
+
 /// No smart shelves: a smart shelf cannot stand in the rules of another.
 pub fn choices(rule: &SmartRule, facets: &Facets) -> Vec<(String, String)> {
     let pair = |value: &str, label: &str| (value.to_owned(), label.to_owned());

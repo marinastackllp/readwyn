@@ -155,6 +155,31 @@ fn a_condition_of_a_rule_shows_its_whole_label() {
 }
 
 #[test]
+fn the_unit_of_a_rule_of_days_is_in_tamil() {
+    in_tamil();
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, smart_library());
+    for (days, unit) in [("365", "நாட்கள்"), ("1", "நாள்"), ("", "நாட்கள்")]
+    {
+        let form = SmartForm::with(
+            "Loved long ago",
+            SmartRules {
+                matching: SmartMatch::All,
+                rules: vec![rule(
+                    SmartField::LastRead,
+                    SmartCondition::NotInLastDays,
+                    days,
+                )],
+            },
+        );
+        update(&view, vcx, |v, _, cx| v.open_smart_form(form, cx));
+        let texts = names_of_role(vcx, Role::Label);
+        assert!(!texts.iter().any(|text| text == "days"), "{texts:?}");
+        assert!(texts.iter().any(|text| text == unit), "{days:?}: {texts:?}");
+    }
+}
+
+#[test]
 fn a_name_of_a_top_list_shows_whole() {
     in_tamil();
     let mut cx = TestAppContext::single();

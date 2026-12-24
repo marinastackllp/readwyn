@@ -1,5 +1,5 @@
 use ryn_api::{BookRow, RuleState, SmartCondition, SmartField, SmartMatch, SmartShelf, SmartValue};
-use ryn_view::smart::{PREVIEW_DELAY, SmartForm, choices, chosen_label, placeholder};
+use ryn_view::smart::{PREVIEW_DELAY, SmartForm, choices, chosen_label, placeholder, unit};
 
 use crate::window::prelude::*;
 
@@ -655,8 +655,8 @@ impl LibraryWindow {
     fn smart_value_field(
         &self,
         t: &Theme,
+        rule: &ryn_api::SmartRule,
         input: &Entity<TextInput>,
-        days: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -672,14 +672,9 @@ impl LibraryWindow {
                     .overflow_hidden()
                     .child(input.clone()),
             )
-            .when(days, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .text_color(c(t.colors.ink_2))
-                        .child("days"),
-                )
-            })
+            .children(
+                unit(rule).map(|unit| div().flex_none().text_color(c(t.colors.ink_2)).child(unit)),
+            )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -723,9 +718,9 @@ impl LibraryWindow {
         let value = match rule.value_kind() {
             Some(SmartValue::Choice) => self.smart_value_choice(t, index, rule, cx),
             Some(SmartValue::Nothing) | None => div(),
-            Some(SmartValue::Words) => self.smart_value_field(t, input, false, window, cx),
-            Some(SmartValue::Number) => self.smart_value_field(t, input, false, window, cx),
-            Some(SmartValue::Days) => self.smart_value_field(t, input, true, window, cx),
+            Some(SmartValue::Words | SmartValue::Number | SmartValue::Days) => {
+                self.smart_value_field(t, rule, input, window, cx)
+            }
         };
         row.child(
             self.smart_field_cell(t, index, &rule.field, field_focus, cx)
