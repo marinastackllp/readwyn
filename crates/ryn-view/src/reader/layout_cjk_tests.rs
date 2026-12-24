@@ -1,4 +1,4 @@
-use super::tests::{FakeMeasure, paragraph};
+use super::tests::{FakeMeasure, chapter, paragraph};
 use super::*;
 
 fn config() -> LayoutConfig {
@@ -95,4 +95,22 @@ fn a_justified_japanese_line_spreads_its_space_between_the_characters() {
     let end = &lines[1].fragments;
     assert_eq!(end[0].x, 0.0);
     assert!(end.windows(2).all(|p| p[1].x == p[0].x + p[0].width));
+}
+
+#[test]
+fn a_drag_over_japanese_text_takes_its_characters_and_a_latin_word_whole() {
+    let words = |text: &str, range: std::ops::Range<u32>| {
+        let layout = paginate(
+            &chapter(vec![RenderBlock::Text(paragraph(text, 0))]),
+            &config(),
+            &FakeMeasure,
+        );
+        word_range(&[&layout.pages[0]], range)
+    };
+    let text = "今日は天気がいいです。明日は雨です。";
+    assert_eq!(words(text, 3..5), 3..5);
+    assert_eq!(words(text, 0..11), 0..11);
+    let mixed = "私はReadwynを使う";
+    assert_eq!(words(mixed, 4..6), 2..9);
+    assert_eq!(words(mixed, 9..10), 9..10);
 }

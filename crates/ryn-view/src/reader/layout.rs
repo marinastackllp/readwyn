@@ -3326,12 +3326,32 @@ pub fn offset_near(page: &Page, x: f32, y: f32, measure: &dyn Measure) -> Option
 }
 
 pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    joined_range(pages, range, |before, after| {
+        !matches!(
+            (before.text.chars().next_back(), after.text.chars().next()),
+            (Some(before), Some(after)) if ryn_text::line_break::breaks_beside_cjk(before, after)
+        )
+    })
+}
+
+pub fn unspaced_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
+    joined_range(pages, range, |_, _| true)
+}
+
+fn joined_range(
+    pages: &[&Page],
+    range: Range<u32>,
+    one_word: impl Fn(&Fragment, &Fragment) -> bool,
+) -> Range<u32> {
     let mut fragments: Vec<&Fragment> = pages
         .iter()
         .flat_map(|p| &p.lines)
         .flat_map(|l| &l.fragments)
         .collect();
     fragments.sort_by_key(|f| f.start);
+    let joins = |before: &Fragment, after: &Fragment| {
+        before.end() == after.start && one_word(before, after)
+    };
     let holding = |offset: u32| {
         fragments
             .iter()
@@ -3339,7 +3359,7 @@ pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
     };
     let mut start = range.start;
     if let Some(mut i) = holding(range.start) {
-        while i > 0 && fragments[i - 1].end() == fragments[i].start {
+        while i > 0 && joins(fragments[i - 1], fragments[i]) {
             i -= 1;
         }
         start = fragments[i].start;
@@ -3348,7 +3368,7 @@ pub fn word_range(pages: &[&Page], range: Range<u32>) -> Range<u32> {
     if range.end > range.start
         && let Some(mut i) = holding(range.end - 1)
     {
-        while i + 1 < fragments.len() && fragments[i + 1].start == fragments[i].end() {
+        while i + 1 < fragments.len() && joins(fragments[i], fragments[i + 1]) {
             i += 1;
         }
         end = fragments[i].end();

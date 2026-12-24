@@ -10,7 +10,7 @@ area = "notes"
 Highlight a passage when you want to keep it: a quote for your book club, or a line that you want to read again. The Notebook gathers the highlights of all the books of your library.
 
 1. Open the book in the reader.
-2. Press the mouse button on the first word of the passage, drag to its last word, and release the button. The selection takes whole words, and a bar opens above it.
+2. Press the mouse button on the first word of the passage, drag to its last word, and release the button. The selection takes whole words (in Japanese and Chinese, the characters under the drag), and a bar opens above it.
 3. Check the first and the last word of the selection. If they are wrong, drag again.
 4. In the bar, click one of the four colour dots: yellow, pink, blue, or green. The passage takes that colour.
 
