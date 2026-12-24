@@ -4,6 +4,7 @@ use ryn_view::languages::actions;
 
 use super::{ReaderView, color};
 use crate::languages::fonts;
+use crate::shared::{Change, publish};
 use crate::theme;
 use crate::ui;
 
@@ -112,7 +113,7 @@ impl ReaderView {
                             view.call(
                                 cx,
                                 move |backend| actions::download(backend, script),
-                                |view, (), cx| view.load_script_fonts(cx),
+                                |_, (), cx| publish(Change::Languages, cx),
                             );
                         })),
                 );
@@ -138,7 +139,7 @@ impl ReaderView {
         self.call(
             cx,
             move |backend| actions::close_offer(backend, &language),
-            |_, (), _| {},
+            |_, (), cx| publish(Change::Languages, cx),
         );
     }
 }

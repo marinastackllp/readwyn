@@ -36,14 +36,14 @@ fn known(key: &str, name: &str) -> KnownDevice {
     }
 }
 
-fn ereaders() -> Vec<KnownDevice> {
+pub(super) fn ereaders() -> Vec<KnownDevice> {
     vec![
         known(&format!("kobo:{CLARA_ID}"), "Kobo Clara 2E"),
         known(&format!("kindle:{KINDLE_ID}"), "Kindle 4"),
     ]
 }
 
-fn clara() -> DeviceInfo {
+pub(super) fn clara() -> DeviceInfo {
     DeviceInfo {
         name: "KOBOeReader".into(),
         mount_point: CLARA_MOUNT.into(),
@@ -83,7 +83,7 @@ fn backup(time: &str, kind: DeviceKind, device: Option<&str>, files: &[&str]) ->
     }
 }
 
-fn kobo_backup(time: &str, device: Option<&str>) -> DeviceBackup {
+pub(super) fn kobo_backup(time: &str, device: Option<&str>) -> DeviceBackup {
     backup(
         time,
         DeviceKind::Kobo,
@@ -126,7 +126,7 @@ fn times(group: &BackupGroup) -> Vec<&str> {
 #[test]
 fn each_e_reader_lists_its_backups_the_newest_first() {
     let state = loaded();
-    let groups = state.groups(&ereaders(), &[clara()], now(), 0);
+    let groups = state.groups(&ereaders(), &[clara()], now(), |_| 0);
     let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
     assert_eq!(names, ["Kobo Clara 2E", "Kindle 4", "Other Kobo backups"]);
 
@@ -180,7 +180,7 @@ fn each_e_reader_lists_its_backups_the_newest_first() {
 fn show_all_shows_every_backup_of_the_list() {
     let mut state = loaded();
     state.show_all("Kobo.1a2b3c4d");
-    let groups = state.groups(&ereaders(), &[clara()], now(), 0);
+    let groups = state.groups(&ereaders(), &[clara()], now(), |_| 0);
     assert_eq!(
         times(&groups[0]),
         [
@@ -209,7 +209,7 @@ fn a_backup_of_many_files_names_three() {
             "Five.mbp",
         ],
     )]));
-    let groups = state.groups(&ereaders(), &[], now(), 0);
+    let groups = state.groups(&ereaders(), &[], now(), |_| 0);
     assert_eq!(
         groups[0].rows[0].what,
         "5 files: One.mbp, Two.mbp, Three.mbp, and 2 more"
@@ -223,7 +223,7 @@ fn the_button_says_why_it_is_dimmed() {
         needs_access: true,
         ..clara()
     };
-    let groups = state.groups(&ereaders(), &[locked], now(), 0);
+    let groups = state.groups(&ereaders(), &[locked], now(), |_| 0);
     assert!(groups[0].connected);
     assert_eq!(
         groups[0].rows[0].blocked.as_deref(),
@@ -237,7 +237,7 @@ fn the_button_says_why_it_is_dimmed() {
         model: Some("Kobo Libra 2".into()),
         ..clara()
     };
-    let groups = state.groups(&ereaders(), &[clara(), libra], now(), 0);
+    let groups = state.groups(&ereaders(), &[clara(), libra], now(), |_| 0);
     let other = groups.iter().find(|g| g.key == "other.Kobo").unwrap();
     assert_eq!(
         other.rows[1].blocked.as_deref(),
@@ -248,7 +248,7 @@ fn the_button_says_why_it_is_dimmed() {
 #[test]
 fn a_connected_e_reader_that_readwyn_forgot_restores_its_backups() {
     let state = loaded();
-    let groups = state.groups(&[], &[clara()], now(), 0);
+    let groups = state.groups(&[], &[clara()], now(), |_| 0);
     assert_eq!(groups[0].name, "Kobo Clara 2E");
     assert!(groups[0].connected);
     assert_eq!(groups[0].rows[0].blocked, None);
@@ -257,10 +257,10 @@ fn a_connected_e_reader_that_readwyn_forgot_restores_its_backups() {
 #[test]
 fn the_alert_of_a_kobo_restore_tells_what_the_kobo_loses() {
     let mut state = loaded();
-    assert_eq!(state.restore_alert(Some(&library()), now(), 0), None);
+    assert_eq!(state.restore_alert(Some(&library()), now(), |_| 0), None);
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
     let alert = state
-        .restore_alert(Some(&library()), now(), 0)
+        .restore_alert(Some(&library()), now(), |_| 0)
         .expect("the alert");
     assert_eq!(
         alert.title,
@@ -275,7 +275,7 @@ fn the_alert_of_a_kobo_restore_tells_what_the_kobo_loses() {
     );
     assert!(alert.sync_first);
 
-    let alert = state.restore_alert(None, now(), 0).expect("the alert");
+    let alert = state.restore_alert(None, now(), |_| 0).expect("the alert");
     assert!(!alert.sync_first);
     assert!(
         alert
@@ -295,7 +295,7 @@ fn the_alert_of_a_kindle_restore_names_the_files() {
         &[kindle()]
     ));
     let alert = state
-        .restore_alert(Some(&library()), now(), 0)
+        .restore_alert(Some(&library()), now(), |_| 0)
         .expect("the alert");
     assert_eq!(
         alert.title,
@@ -320,8 +320,11 @@ fn a_backup_of_an_e_reader_that_is_not_connected_does_not_restore() {
         &[clara()]
     ));
     assert!(!state.ask_restore("no such backup", &ereaders(), &[clara()]));
-    assert_eq!(state.restore_alert(Some(&library()), now(), 0), None);
-    assert_eq!(state.take_restore(Some(library()), true, now(), 0), None);
+    assert_eq!(state.restore_alert(Some(&library()), now(), |_| 0), None);
+    assert_eq!(
+        state.take_restore(Some(library()), true, now(), |_| 0),
+        None
+    );
 }
 
 #[test]
@@ -330,12 +333,15 @@ fn the_alert_gives_its_restore_once() {
     let name = "2026-12-08T14-02-00Z.1a2b3c4d";
     assert!(state.ask_restore(name, &ereaders(), &[clara()]));
     state.cancel_restore();
-    assert_eq!(state.restore_alert(Some(&library()), now(), 0), None);
-    assert_eq!(state.take_restore(Some(library()), true, now(), 0), None);
+    assert_eq!(state.restore_alert(Some(&library()), now(), |_| 0), None);
+    assert_eq!(
+        state.take_restore(Some(library()), true, now(), |_| 0),
+        None
+    );
 
     assert!(state.ask_restore(name, &ereaders(), &[clara()]));
     let request = state
-        .take_restore(Some(library()), true, now(), 0)
+        .take_restore(Some(library()), true, now(), |_| 0)
         .expect("the restore");
     assert_eq!(
         request,
@@ -350,8 +356,11 @@ fn the_alert_gives_its_restore_once() {
             sync_first: Some(library()),
         }
     );
-    assert_eq!(state.take_restore(Some(library()), true, now(), 0), None);
-    let groups = state.groups(&ereaders(), &[clara()], now(), 0);
+    assert_eq!(
+        state.take_restore(Some(library()), true, now(), |_| 0),
+        None
+    );
+    let groups = state.groups(&ereaders(), &[clara()], now(), |_| 0);
     assert!(groups[0].rows[0].running);
     assert!(!groups[0].rows[1].running);
     assert!(
@@ -363,12 +372,12 @@ fn the_alert_gives_its_restore_once() {
     let mut state = loaded();
     assert!(state.ask_restore(name, &ereaders(), &[clara()]));
     let request = state
-        .take_restore(Some(library()), false, now(), 0)
+        .take_restore(Some(library()), false, now(), |_| 0)
         .unwrap();
     assert_eq!(request.sync_first, None);
     let mut state = loaded();
     assert!(state.ask_restore(name, &ereaders(), &[clara()]));
-    let request = state.take_restore(None, true, now(), 0).unwrap();
+    let request = state.take_restore(None, true, now(), |_| 0).unwrap();
     assert_eq!(request.sync_first, None);
 }
 
@@ -376,13 +385,18 @@ fn the_alert_gives_its_restore_once() {
 fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
     let mut state = loaded();
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
-    let request = state.take_restore(Some(library()), true, now(), 0).unwrap();
+    let request = state
+        .take_restore(Some(library()), true, now(), |_| 0)
+        .unwrap();
     let report = RestoreReport {
         files: vec![".kobo/KoboReader.sqlite".into()],
         backup: Some("2026-12-08T15-00-05Z.1a2b3c4d".into()),
         left_out: Vec::new(),
     };
-    assert_eq!(state.apply_restore(&request, Ok(report), now(), 0), None);
+    assert_eq!(
+        state.apply_restore(&request, Ok(report), now(), |_| 0),
+        None
+    );
     assert_eq!(
         state.note(),
         Some(
@@ -390,7 +404,7 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
              holds what the restore replaced: restore it to undo the restore."
         )
     );
-    let groups = state.groups(&ereaders(), &[clara()], now(), 0);
+    let groups = state.groups(&ereaders(), &[clara()], now(), |_| 0);
     assert!(
         groups[0]
             .rows
@@ -400,9 +414,12 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
 
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
     assert_eq!(state.note(), None, "a new restore clears the note");
-    let request = state.take_restore(None, false, now(), 0).unwrap();
+    let request = state.take_restore(None, false, now(), |_| 0).unwrap();
     let report = RestoreReport::default();
-    assert_eq!(state.apply_restore(&request, Ok(report), now(), 0), None);
+    assert_eq!(
+        state.apply_restore(&request, Ok(report), now(), |_| 0),
+        None
+    );
     assert_eq!(
         state.note(),
         Some(
@@ -411,11 +428,11 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
     );
 
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
-    let request = state.take_restore(None, false, now(), 0).unwrap();
+    let request = state.take_restore(None, false, now(), |_| 0).unwrap();
     let error = ApiError::new(ErrorKind::Io, "the Kobo is read-only");
     assert_eq!(
         state
-            .apply_restore(&request, Err(error), now(), 0)
+            .apply_restore(&request, Err(error), now(), |_| 0)
             .as_deref(),
         Some("the Kobo is read-only")
     );
@@ -427,12 +444,15 @@ fn the_note_after_a_restore_names_the_backup_that_undoes_it() {
 fn a_restore_of_files_that_the_e_reader_no_longer_had_says_that_the_backup_is_restored() {
     let mut state = loaded();
     assert!(state.ask_restore("2026-12-03T20-19-47Z.1a2b3c4d", &ereaders(), &[clara()]));
-    let request = state.take_restore(None, false, now(), 0).unwrap();
+    let request = state.take_restore(None, false, now(), |_| 0).unwrap();
     let report = RestoreReport {
         files: vec![".kobo/KoboReader.sqlite".into()],
         ..RestoreReport::default()
     };
-    assert_eq!(state.apply_restore(&request, Ok(report), now(), 0), None);
+    assert_eq!(
+        state.apply_restore(&request, Ok(report), now(), |_| 0),
+        None
+    );
     assert_eq!(
         state.note(),
         Some("Restored the backup of 3\u{a0}Dec, 20:19 on Kobo Clara 2E.")
@@ -447,7 +467,7 @@ fn a_list_that_does_not_load_shows_no_backups() {
         state.apply_list(Err(error)).as_deref(),
         Some("device backups are not supported")
     );
-    assert_eq!(state.groups(&ereaders(), &[clara()], now(), 0), []);
+    assert_eq!(state.groups(&ereaders(), &[clara()], now(), |_| 0), []);
     assert!(!state.ask_restore("2026-12-08T14-02-00Z.1a2b3c4d", &ereaders(), &[clara()]));
 }
 
@@ -644,7 +664,7 @@ fn the_tab_loads_without_the_backups() {
     assert_eq!(state.error(), Some("device backups are not supported"));
     let groups = state
         .backups
-        .groups(&state.ereaders, &state.connected_ereaders, now(), 0);
+        .groups(&state.ereaders, &state.connected_ereaders, now(), |_| 0);
     assert_eq!(groups, []);
 }
 

@@ -3,9 +3,9 @@ use ryn_api::{ApiError, BookId};
 
 use super::*;
 
-const RUN: JobId = JobId(1);
+pub(super) const RUN: JobId = JobId(1);
 
-fn run() -> FetchDetails {
+pub(super) fn run() -> FetchDetails {
     FetchDetails {
         job: Some(RUN),
         library: Some(LibraryId("home".into())),
@@ -13,7 +13,7 @@ fn run() -> FetchDetails {
     }
 }
 
-fn found() -> FoundDetails {
+pub(super) fn found() -> FoundDetails {
     FoundDetails {
         job: Some(RUN),
         books: 6,

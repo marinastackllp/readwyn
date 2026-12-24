@@ -55,7 +55,8 @@ covers-kept-failed = The sources did not answer for { $count ->
    *[other] { $shown } books
 }.
 covers-until-review = No cover changes until you review them.
-# The toast of a run that found no better cover. covers-kept-chosen can follow it.
+# The toast of a run that found no better cover. covers-kept-chosen and covers-kept-failed can
+# follow it. If the sources answered for no book, covers-kept-failed shows alone.
 covers-none = { $count ->
     [one] No better covers for this book.
    *[other] No better covers for these { $shown } books.

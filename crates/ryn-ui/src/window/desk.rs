@@ -69,7 +69,7 @@ pub struct LibraryDesk {
     pub(crate) drag: Option<FileDrag>,
     pub(crate) pulse: Option<Pulse>,
     pub message_seq: u64,
-    pub toast_hovered: bool,
+    pub toast_hovered: std::cell::Cell<bool>,
     pub toast_focused: std::cell::Cell<bool>,
     pub book_cursor: Option<ryn_api::BookId>,
     pub cursor_shown: Option<ryn_api::BookId>,

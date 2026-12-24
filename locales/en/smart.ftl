@@ -63,6 +63,12 @@ smart-remove-rule-spoken = Remove rule { $number }
 smart-add-rule = Add a rule
 # A rule that this version cannot read.
 smart-rule-unknown = A newer version of { -brand-name } made this rule. It matches no book here.
+# The unit after the number field of a rule, which follows its condition: "in the last [30]
+# days", "not in the last [1] day". $count is the number in the field.
+smart-rule-days-unit = { $count ->
+    [one] day
+   *[other] days
+}
 # The menu of the values of a rule without a value.
 smart-value-none = None yet
 # The status "none" in the values of a Status rule.

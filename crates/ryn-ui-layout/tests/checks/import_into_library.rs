@@ -116,3 +116,32 @@ fn return_twice_in_the_name_field_starts_one_import() {
         "the user can try again after the error"
     );
 }
+
+#[test]
+fn a_failed_comparison_shows_its_error_and_a_click_on_the_library_compares_again() {
+    let mut cx = TestAppContext::single();
+    let fake = calibre();
+    let error = "Can’t reach Sid’s iMac.";
+    *fake.calibre_matches_errors.lock().unwrap() = vec![ApiError::other(error)];
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(&view, vcx, |v, _, cx| v.import_calibre(None, cx));
+    settle(vcx);
+
+    let home = bounds(vcx, "import-into-library 0");
+    vcx.simulate_click(home.center(), gpui::Modifiers::none());
+    settle(vcx);
+    let lines = names_of_role(vcx, Role::Status);
+    assert!(lines.iter().any(|line| line == error), "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.starts_with("Found ")),
+        "the folder was read: {lines:?}"
+    );
+    assert!(vcx.debug_bounds("import-books").is_none());
+
+    let home = bounds(vcx, "import-into-library 0");
+    vcx.simulate_click(home.center(), gpui::Modifiers::none());
+    settle(vcx);
+    assert!(vcx.debug_bounds("import-books").is_some());
+    assert!(find_node(vcx, Role::Status, error).is_none());
+}

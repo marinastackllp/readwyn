@@ -213,6 +213,7 @@ impl ViewState {
     pub fn select_library(&mut self, id: LibraryId) {
         if self.library.current.as_ref() != Some(&id) {
             self.library.current = Some(id);
+            self.leave_added();
             self.library.query.filter = Default::default();
             self.library.rows.clear();
             self.library.rows_version += 1;
@@ -668,9 +669,10 @@ impl ViewState {
     }
 
     pub fn end_added(&mut self) -> bool {
-        if self.just_added().is_some() {
-            return false;
-        }
+        self.just_added().is_none() && self.leave_added()
+    }
+
+    fn leave_added(&mut self) -> bool {
         let Some(added) = self.library.extras.added.take() else {
             return false;
         };

@@ -152,3 +152,16 @@ fn a_separator_dot_stays_on_the_line_of_the_word_before_it() {
     let short = ryn_api::text_units::dots_after_words("ab gemaakt · 34%");
     assert_eq!(widest_word(&short, &mut measure), 100.);
 }
+
+#[test]
+fn the_wrap_of_a_long_text_measures_only_the_text_near_each_line() {
+    let text = "word ".repeat(10_000);
+    let mut measured = 0;
+    let wrapped = fit_lines(text.trim(), 400., usize::MAX, &mut |part| {
+        measured += part.len();
+        measure(part)
+    });
+    assert_eq!(wrapped.len(), 1_250);
+    assert_eq!(wrapped.join(" "), text.trim());
+    assert!(measured < 100 * text.len(), "{measured} bytes");
+}

@@ -186,14 +186,11 @@ pub fn set_app_status(
     crate::store::append(store, events)
 }
 
-/// NFC: macOS gives some input in NFD, and the same name must be one shelf.
 pub fn check_shelf_name(shelf: &str) -> ApiResult<String> {
-    use unicode_normalization::UnicodeNormalization;
-    let Some(shelf) = ryn_parse::clean::clean_value(shelf) else {
+    let Some(shelf) = ryn_api::smart::shelf_name(shelf) else {
         // Not UI text: an error for developers: the app checks the value first.
         return Err(ApiError::invalid("a shelf needs a name"));
     };
-    let shelf: String = shelf.nfc().collect();
     if shelf.len() > MAX_SHELF_NAME {
         return Err(ApiError::invalid(format!(
             // Not UI text: an error for developers: the app checks the value first.

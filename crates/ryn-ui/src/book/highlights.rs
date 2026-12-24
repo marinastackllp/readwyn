@@ -1009,8 +1009,9 @@ impl LibraryWindow {
             return None;
         }
         Some(
-            undo_button(t).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            undo_button(t).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
+                this.leave_toast(None, window, cx);
                 this.undo_delete(cx)
             })),
         )

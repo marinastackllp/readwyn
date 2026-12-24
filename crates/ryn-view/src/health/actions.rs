@@ -1,5 +1,5 @@
 use ryn_api::health::{
-    AddChoice, Check, DetailField, Findings, FixPreview, FoundDetails, LibraryHealth, MergePlan,
+    AddChoice, Check, Findings, FixPreview, FoundDetails, LibraryHealth, MergePlan,
 };
 use ryn_api::{
     AddReport, ApiResult, Backend, BookDetail, BookId, CoverImage, Job, JobId, LibraryId,
@@ -8,7 +8,7 @@ use ryn_api::{
 use super::fetch::SaveDetailsRequest;
 use super::{
     ApplyFixRequest, DuplicateMergeRequest, FindingsRequest, FixPreviewRequest, MergePlanRequest,
-    NotDuplicatesRequest,
+    NotDuplicatesRequest, SaveFieldsRequest,
 };
 
 pub fn load_health(backend: &dyn Backend, library: &LibraryId) -> ApiResult<LibraryHealth> {
@@ -57,8 +57,8 @@ pub fn show_finding_again(
     backend.ignore_finding(library, book, check, false)
 }
 
-pub fn toggle_health_field(backend: &dyn Backend, fields: &[DetailField]) -> ApiResult<()> {
-    backend.set_health_fields(fields)
+pub fn save_health_fields(backend: &dyn Backend, request: &SaveFieldsRequest) -> ApiResult<()> {
+    backend.set_health_fields(&request.fields)
 }
 
 pub fn load_fix_preview(

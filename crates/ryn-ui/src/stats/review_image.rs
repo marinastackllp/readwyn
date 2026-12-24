@@ -34,7 +34,7 @@ pub struct Summary {
 fn covers_top(figures: &[FigurePlace], top: f32) -> f32 {
     let bottom = figures
         .iter()
-        .map(|f| f.label_y + LABEL_LINE)
+        .map(|f| f.label_y + f.label_lines.len() as f32 * LABEL_LINE)
         .fold(top - GAP, f32::max);
     bottom + 2. * GAP
 }
@@ -63,40 +63,44 @@ struct FigurePlace {
     y: f32,
     lines: Vec<String>,
     label_y: f32,
+    label_lines: Vec<String>,
 }
 
+const HEADLINE_LINE: f32 = 40.;
 const VALUE_LINE: f32 = 28.;
 const LABEL_LINE: f32 = 16.;
 const ROW_GAP: f32 = 14.;
 const COLUMN_GAP: f32 = 18.;
 
-fn figure_lines(value: &str, width: f32, measure: &mut dyn FnMut(&str) -> f32) -> Vec<String> {
-    crate::fit::fit_lines(value, width, usize::MAX, measure)
+fn text_lines(text: &str, width: f32, measure: &mut dyn FnMut(&str) -> f32) -> Vec<String> {
+    crate::fit::fit_lines(text, width, usize::MAX, measure)
 }
 
 fn figure_places(
     figures: &[(String, String)],
     top: f32,
     measure: &mut dyn FnMut(&str) -> f32,
+    measure_label: &mut dyn FnMut(&str) -> f32,
 ) -> Vec<FigurePlace> {
     let column = (WIDTH - 2. * LEFT - COLUMN_GAP) / 2.;
     let mut out = Vec::new();
     let mut y = top;
     for pair in figures.chunks(2) {
-        let row: Vec<Vec<String>> = pair
-            .iter()
-            .map(|(value, _)| figure_lines(value, column, measure))
-            .collect();
-        let lines = row.iter().map(Vec::len).max().unwrap_or(1).max(1);
-        for (j, lines) in row.into_iter().enumerate() {
+        let mut bottom = y;
+        for (j, (value, label)) in pair.iter().enumerate() {
+            let lines = text_lines(value, column, measure);
+            let label_lines = text_lines(label, column, measure_label);
+            let label_y = y + lines.len().max(1) as f32 * VALUE_LINE;
+            bottom = bottom.max(label_y + label_lines.len() as f32 * LABEL_LINE);
             out.push(FigurePlace {
                 x: LEFT + j as f32 * (column + COLUMN_GAP),
                 y,
-                label_y: y + lines.len().max(1) as f32 * VALUE_LINE,
                 lines,
+                label_y,
+                label_lines,
             });
         }
-        y += lines as f32 * VALUE_LINE + LABEL_LINE + ROW_GAP;
+        y = bottom + ROW_GAP;
     }
     out
 }
@@ -125,16 +129,22 @@ fn paint_on<C: Canvas>(summary: &Summary) -> image::RgbaImage {
         17.,
     );
     y += 17. + 14.;
-    p.text(&s.headline, headline.as_ref(), s.ink, x, y, 40.);
-    y += 40. + 14.;
-    let places = match value.as_ref() {
-        Some(font) => {
-            let canvas = &mut p.canvas;
-            figure_places(&s.figures, y, &mut |text| canvas.bounds(text, font).width)
-        }
-        None => Vec::new(),
-    };
-    for (place, (_, label)) in places.iter().zip(&s.figures) {
+    let headline_lines = text_lines(&s.headline, WIDTH - 2. * LEFT, &mut |text| {
+        p.width(text, headline.as_ref())
+    });
+    for line in &headline_lines {
+        p.text(line, headline.as_ref(), s.ink, x, y, HEADLINE_LINE);
+        y += HEADLINE_LINE;
+    }
+    y += 14.;
+    let measured = std::cell::RefCell::new(&mut p);
+    let places = figure_places(
+        &s.figures,
+        y,
+        &mut |text| measured.borrow_mut().width(text, value.as_ref()),
+        &mut |text| measured.borrow_mut().width(text, small.as_ref()),
+    );
+    for place in &places {
         for (n, line) in place.lines.iter().enumerate() {
             let line_y = place.y + n as f32 * VALUE_LINE;
             p.text(
@@ -146,14 +156,10 @@ fn paint_on<C: Canvas>(summary: &Summary) -> image::RgbaImage {
                 VALUE_LINE,
             );
         }
-        p.text(
-            label,
-            small.as_ref(),
-            s.ink_2,
-            place.x,
-            place.label_y,
-            LABEL_LINE,
-        );
+        for (n, line) in place.label_lines.iter().enumerate() {
+            let line_y = place.label_y + n as f32 * LABEL_LINE;
+            p.text(line, small.as_ref(), s.ink_2, place.x, line_y, LABEL_LINE);
+        }
     }
     let covers = cover_places(s.covers.len(), covers_top(&places, y));
     for (cover, place) in s.covers.iter().zip(covers) {

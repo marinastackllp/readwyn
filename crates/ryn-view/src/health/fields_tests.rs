@@ -1,0 +1,104 @@
+use ryn_api::health::LibraryHealth;
+use ryn_api::{ApiError, LibraryId, LinkState, Target};
+
+use super::*;
+
+const COVER: DetailField = DetailField::Cover;
+const PUBLISHER: DetailField = DetailField::Publisher;
+const PUBLISHED: DetailField = DetailField::Published;
+
+fn counts(fields: &[DetailField]) -> LibraryHealth {
+    LibraryHealth {
+        fields: fields.to_vec(),
+        ..LibraryHealth::default()
+    }
+}
+
+fn shows(fields: &[DetailField]) -> ViewState {
+    let mut state = ViewState::default();
+    state.library.current = Some(LibraryId("home".into()));
+    state.health.health = Some(counts(fields));
+    state
+}
+
+fn chips(state: &ViewState) -> &[DetailField] {
+    state
+        .health
+        .health
+        .as_ref()
+        .map_or(&[], |health| &health.fields)
+}
+
+#[test]
+fn a_click_during_a_save_is_stored_after_the_reply() {
+    let mut state = shows(&[COVER]);
+    let first = state.toggle_health_field(PUBLISHER).expect("a save starts");
+    assert_eq!(first.fields, [COVER, PUBLISHER]);
+    assert_eq!(state.toggle_health_field(PUBLISHED), None);
+    assert_eq!(chips(&state), [COVER, PUBLISHER, PUBLISHED]);
+
+    let FieldsSaved::Save(second) = state.apply_health_fields_saved(&first, Ok(())) else {
+        panic!("the second click is not stored");
+    };
+    assert_eq!(second.fields, [COVER, PUBLISHER, PUBLISHED]);
+    assert_eq!(
+        state.apply_health_fields_saved(&second, Ok(())),
+        FieldsSaved::LoadHealth
+    );
+    let third = state.toggle_health_field(COVER).expect("a save starts");
+    assert_eq!(third.fields, [PUBLISHER, PUBLISHED]);
+}
+
+#[test]
+fn a_load_during_a_save_keeps_the_fields_of_the_click() {
+    let mut state = shows(&[COVER]);
+    let load = state.health_load_request().expect("the panel loads");
+    let save = state.toggle_health_field(PUBLISHER).expect("a save starts");
+    assert_eq!(state.apply_health(&load, counts(&[COVER])), None);
+    assert_eq!(chips(&state), [COVER, PUBLISHER]);
+
+    state.apply_health_fields_saved(&save, Ok(()));
+    let load = state.health_load_request().expect("the panel loads");
+    assert!(state.apply_health(&load, counts(&[COVER])).is_some());
+}
+
+#[test]
+fn a_save_that_fails_says_why_and_loads_the_stored_fields() {
+    let mut state = shows(&[COVER]);
+    let save = state.toggle_health_field(PUBLISHER).expect("a save starts");
+    let error = ApiError::other("The disk is full.");
+    assert_eq!(
+        state.apply_health_fields_saved(&save, Err(error)),
+        FieldsSaved::LoadHealth
+    );
+    assert_eq!(state.notices.message.as_deref(), Some("The disk is full."));
+}
+
+#[test]
+fn a_click_survives_a_switch_of_the_library_but_goes_to_no_other_server() {
+    let clicked = || {
+        let mut state = shows(&[COVER]);
+        let save = state.toggle_health_field(PUBLISHER).expect("a save starts");
+        state.toggle_health_field(PUBLISHED);
+        state.select_library(LibraryId("work".into()));
+        (state, save)
+    };
+    let (mut state, save) = clicked();
+    let FieldsSaved::Save(next) = state.apply_health_fields_saved(&save, Ok(())) else {
+        panic!("the second click is not stored");
+    };
+    assert_eq!(next.fields, [COVER, PUBLISHER, PUBLISHED]);
+
+    let (mut state, save) = clicked();
+    state.server.connection = Connection {
+        target: Target::AnotherMac {
+            address: "192.168.1.20:7313".into(),
+        },
+        state: LinkState::Connected,
+        ..Connection::this_mac("Sid’s iMac")
+    };
+    assert_eq!(
+        state.apply_health_fields_saved(&save, Ok(())),
+        FieldsSaved::Stale
+    );
+}

@@ -1,9 +1,47 @@
+use futures::channel::oneshot;
+
 use super::toast::not_live;
-use crate::window::desk::HeldEntry;
+use crate::window::desk::{HeldDone, HeldEntry, HeldRun};
 use crate::window::prelude::*;
 
 pub(crate) const HELD_FOR: Duration = Duration::from_secs(5);
 pub(crate) const TOAST_GAP: f32 = 8.;
+
+struct HeldResults {
+    results: Vec<ApiResult<()>>,
+    same_server: bool,
+}
+
+/// Another server does not have the books of the held changes, so they go before the switch.
+#[derive(Default)]
+pub(crate) struct HeldBeforeSwitch {
+    runs: Vec<HeldRun>,
+    ended: Option<oneshot::Sender<HeldResults>>,
+}
+
+impl HeldBeforeSwitch {
+    pub(crate) fn run_then<T>(
+        self,
+        backend: &dyn Backend,
+        switch: impl FnOnce(&dyn Backend) -> T,
+    ) -> T {
+        let Some(ended) = self.ended else {
+            return switch(backend);
+        };
+        let before = backend.connection();
+        let results = self.runs.into_iter().map(|run| run(backend)).collect();
+        let switched = switch(backend);
+        let same_server = matches!(
+            (before, backend.connection()),
+            (Ok(before), Ok(now)) if !now.is_other_server_than(&before)
+        );
+        let _ = ended.send(HeldResults {
+            results,
+            same_server,
+        });
+        switched
+    }
+}
 
 impl LibraryWindow {
     /// `done` runs after `run`, also if `run` failed. When the window closes or the app quits,
@@ -88,17 +126,61 @@ impl LibraryWindow {
             cx,
             move |backend| Ok(run(backend)),
             move |view, result: ApiResult<()>, cx| {
-                let worked = match result {
-                    Ok(()) => true,
-                    Err(error) => {
-                        view.state.notices.error(error.message);
-                        false
-                    }
-                };
-                done(view, worked, cx);
+                view.held_ended(done, result, cx);
+                view.refresh(cx);
             },
         );
         cx.notify();
+    }
+
+    fn held_ended(&mut self, done: HeldDone, result: ApiResult<()>, cx: &mut Context<Self>) {
+        let worked = match result {
+            Ok(()) => true,
+            Err(error) => {
+                self.state.notices.error(error.message);
+                false
+            }
+        };
+        done(self, worked, cx);
+    }
+
+    pub(crate) fn held_before_switch(&mut self, cx: &mut Context<Self>) -> HeldBeforeSwitch {
+        let ids: Vec<u64> = self.desk.held.iter().map(|entry| entry.id).collect();
+        if ids.is_empty() {
+            return HeldBeforeSwitch::default();
+        }
+        let (runs, dones): (Vec<_>, Vec<_>) = ids
+            .into_iter()
+            .filter_map(|id| self.take_held(id))
+            .map(|entry| (entry.run, entry.done))
+            .unzip();
+        let (ended, results) = oneshot::channel();
+        cx.spawn(async move |this, cx| {
+            let Ok(HeldResults {
+                results,
+                same_server,
+            }) = results.await
+            else {
+                return;
+            };
+            let _ = this.update(cx, |view, cx| {
+                view.take_reply(cx, |view, cx| {
+                    for (done, result) in dones.into_iter().zip(results) {
+                        view.held_ended(done, result, cx);
+                    }
+                    // Another server does not have the library that the window still shows.
+                    if same_server {
+                        view.refresh(cx);
+                    }
+                })
+            });
+        })
+        .detach();
+        cx.notify();
+        HeldBeforeSwitch {
+            runs,
+            ended: Some(ended),
+        }
     }
 
     fn held_has_focus(&self, id: u64, window: &Window, cx: &App) -> bool {

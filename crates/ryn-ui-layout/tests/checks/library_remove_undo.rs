@@ -1,11 +1,14 @@
 use crate::common;
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::*;
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
+use ryn_ui::settings::SettingsWindow;
+use ryn_view::settings::state::Tab;
 
 type Removals = common::Shared<(&'static str, Vec<BookId>)>;
 
@@ -161,4 +164,240 @@ fn a_removal_goes_when_the_app_quits() {
     // Not `vcx`: the quit frees the test context of the window.
     cx.quit();
     assert_eq!(calls(&removals), [("remove_book", vec![BookId(1)])]);
+}
+
+const NO_LIBRARY: &str = "no library";
+
+#[derive(Clone)]
+struct TwoServers {
+    connection: Arc<Mutex<Connection>>,
+    calls: common::Shared<&'static str>,
+    refuses_removal: bool,
+}
+
+impl TwoServers {
+    fn new(connection: Connection) -> TwoServers {
+        TwoServers {
+            connection: Arc::new(Mutex::new(connection)),
+            calls: Arc::default(),
+            refuses_removal: false,
+        }
+    }
+
+    fn library(&self) -> LibraryInfo {
+        if self.connection.lock().unwrap().shows_another_mac() {
+            library("remote", "Remote library")
+        } else {
+            library("home", "Home library")
+        }
+    }
+
+    fn has(&self, library: &LibraryId) -> ApiResult<()> {
+        if self.library().id == *library {
+            Ok(())
+        } else {
+            Err(ApiError::not_found(NO_LIBRARY))
+        }
+    }
+
+    fn switch_to(&self, next: Connection) -> ApiResult<Connection> {
+        self.calls.lock().unwrap().push("switch");
+        *self.connection.lock().unwrap() = next.clone();
+        Ok(next)
+    }
+}
+
+impl PartialBackend for TwoServers {
+    fn connection(&self) -> ApiResult<Connection> {
+        Ok(self.connection.lock().unwrap().clone())
+    }
+    fn use_this_mac(&self) -> ApiResult<Connection> {
+        self.switch_to(Connection::this_mac("This Mac"))
+    }
+    fn connect_to(&self, _: &str) -> ApiResult<Connection> {
+        self.switch_to(another_mac())
+    }
+    fn check_connection(&self) -> ApiResult<Connection> {
+        if self.connection()?.state == LinkState::Waiting {
+            return self.switch_to(another_mac());
+        }
+        self.connection()
+    }
+    fn server_status(&self) -> ApiResult<ServerStatus> {
+        Ok(ServerStatus::default())
+    }
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![self.library()])
+    }
+    fn list_books(&self, library: &LibraryId, _: &BookQuery) -> ApiResult<Vec<BookRow>> {
+        self.has(library)?;
+        Ok(vec![
+            row(1, "Middlemarch", &["George Eliot"]),
+            row(2, "Persuasion", &["Jane Austen"]),
+        ])
+    }
+    fn facets(&self, library: &LibraryId) -> ApiResult<Facets> {
+        self.has(library)?;
+        Ok(Facets::default())
+    }
+    fn book(&self, library: &LibraryId, _: BookId) -> ApiResult<BookDetail> {
+        self.has(library)?;
+        Ok(detail(row(1, "Middlemarch", &["George Eliot"])))
+    }
+    fn services(&self) -> ApiResult<Vec<ServiceInfo>> {
+        Ok(Vec::new())
+    }
+    fn device_options(&self) -> ApiResult<DeviceOptions> {
+        Ok(DeviceOptions::default())
+    }
+    fn remove_book(&self, library: &LibraryId, _: BookId) -> ApiResult<()> {
+        self.calls.lock().unwrap().push("remove_book");
+        self.has(library)?;
+        if self.refuses_removal {
+            return Err(ApiError::other(REFUSED));
+        }
+        Ok(())
+    }
+}
+
+const REFUSED: &str = "The library is read-only.";
+
+fn another_mac() -> Connection {
+    Connection {
+        level: Some(Level::Admin),
+        ..waiting_for_code(LinkState::Connected)
+    }
+}
+
+fn two_servers_window<'a>(
+    cx: &'a mut TestAppContext,
+    servers: &TwoServers,
+) -> (Entity<LibraryWindow>, &'a mut VisualTestContext) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+    });
+    let backend: Arc<dyn Backend> = Arc::new(servers.clone());
+    let (view, vcx) = cx.add_window_view(move |window, cx| LibraryWindow::new(backend, window, cx));
+    vcx.simulate_resize(size(px(1280.), px(800.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    (view, vcx)
+}
+
+fn devices_settings(
+    vcx: &VisualTestContext,
+    servers: &TwoServers,
+) -> (Entity<SettingsWindow>, VisualTestContext) {
+    let backend: Arc<dyn Backend> = Arc::new(servers.clone());
+    let mut cx = vcx.cx.clone();
+    let window =
+        cx.add_window(move |window, cx| SettingsWindow::new(backend, Tab::Devices, window, cx));
+    let view = window.root(&mut cx).expect("the Settings window");
+    let mut settings = VisualTestContext::from_window(window.into(), &cx);
+    settings.simulate_resize(size(px(780.), px(1000.)));
+    settings.update(|window, _| window.set_a11y_forced(true));
+    settle(&mut settings);
+    (view, settings)
+}
+
+fn use_the_libraries_of_this_computer(vcx: &mut VisualTestContext) {
+    click_on(vcx, "library-switcher");
+    let label = ryn_text::text!("window-use-libraries-here");
+    let item = tree(vcx)
+        .into_iter()
+        .find(|(_, node)| node.label().is_some_and(|l| l.starts_with(label)))
+        .map(|(id, _)| id)
+        .expect("the switcher has the libraries of this computer");
+    a11y_press(vcx, item);
+    settle(vcx);
+}
+
+fn current(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> String {
+    view.read_with(vcx, |v, _| v.state.library.current.clone().unwrap().0)
+}
+
+fn removed_before_the_switch(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    servers: &TwoServers,
+    library: &str,
+) {
+    assert_eq!(current(view, vcx), library);
+    assert_eq!(*servers.calls.lock().unwrap(), ["remove_book", "switch"]);
+    assert!(held_texts(view, vcx).is_empty());
+    wait(vcx, 10_000);
+    assert_eq!(*servers.calls.lock().unwrap(), ["remove_book", "switch"]);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.notices.message, None);
+        assert!(v.state.library.removing.pending().is_empty());
+        assert_eq!(v.state.library.rows.len(), 2);
+    });
+}
+
+#[test]
+fn a_removal_goes_to_the_other_computer_before_the_libraries_of_this_one_show() {
+    let mut cx = TestAppContext::single();
+    let servers = TwoServers::new(another_mac());
+    let (view, vcx) = two_servers_window(&mut cx, &servers);
+    remove_middlemarch(&view, vcx);
+    assert!(!listed(&view, vcx, 1));
+    use_the_libraries_of_this_computer(vcx);
+    removed_before_the_switch(&view, vcx, &servers, "home");
+}
+
+#[test]
+fn a_removal_goes_before_settings_connects_or_disconnects() {
+    let this_mac = Connection::this_mac("This Mac");
+    for (connection, library) in [(this_mac, "remote"), (another_mac(), "home")] {
+        let mut cx = TestAppContext::single();
+        let servers = TwoServers::new(connection.clone());
+        let (view, vcx) = two_servers_window(&mut cx, &servers);
+        let (settings, mut svcx) = devices_settings(vcx, &servers);
+        remove_middlemarch(&view, vcx);
+        if connection.shows_another_mac() {
+            press_button(&mut svcx, "Disconnect");
+            settle(&mut svcx);
+            click_on(&mut svcx, "confirm-go");
+        } else {
+            settings.update(&mut svcx, |v, cx| v.type_address("127.0.0.1:7410", cx));
+            settle(&mut svcx);
+            press_button(&mut svcx, "Connect");
+            settle(&mut svcx);
+        }
+        settle(vcx);
+        removed_before_the_switch(&view, vcx, &servers, library);
+    }
+}
+
+#[test]
+fn a_removal_goes_before_the_other_computer_allows_the_pairing() {
+    let mut cx = TestAppContext::single();
+    let servers = TwoServers::new(waiting_for_code(LinkState::Waiting));
+    let (view, vcx) = two_servers_window(&mut cx, &servers);
+    remove_middlemarch(&view, vcx);
+    wait(vcx, 4_000);
+    assert_eq!(
+        held_texts(&view, vcx).len(),
+        1,
+        "Undo stays for its 5 seconds"
+    );
+    assert!(servers.calls.lock().unwrap().is_empty());
+    wait(vcx, 4_000);
+    removed_before_the_switch(&view, vcx, &servers, "remote");
+}
+
+#[test]
+fn a_removal_that_fails_before_the_switch_says_why() {
+    let mut cx = TestAppContext::single();
+    let mut servers = TwoServers::new(another_mac());
+    servers.refuses_removal = true;
+    let (view, vcx) = two_servers_window(&mut cx, &servers);
+    remove_middlemarch(&view, vcx);
+    use_the_libraries_of_this_computer(vcx);
+    assert_eq!(current(&view, vcx), "home");
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.notices.message.as_deref(), Some(REFUSED));
+        assert!(v.state.library.removing.pending().is_empty());
+    });
 }

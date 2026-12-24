@@ -9,6 +9,7 @@ use ryn_view::settings::state::Confirm;
 use super::{Rows, SettingsWindow, list, list_row, row_text, small_button};
 use crate::assets::{Icon, icon};
 use crate::languages::fonts;
+use crate::shared::{Change, publish};
 use crate::theme::Theme;
 use crate::ui::{self, Kind, TextStyled, c};
 
@@ -326,7 +327,7 @@ impl SettingsWindow {
         self.change(
             cx,
             move |backend| actions::choose(backend, &request),
-            |view, (), cx| view.load_languages(cx),
+            |_, (), cx| publish(Change::Languages, cx),
         );
     }
 
@@ -334,7 +335,7 @@ impl SettingsWindow {
         self.change(
             cx,
             move |backend| actions::download(backend, script),
-            |view, (), cx| view.load_languages(cx),
+            |_, (), cx| publish(Change::Languages, cx),
         );
     }
 

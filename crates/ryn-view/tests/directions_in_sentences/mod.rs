@@ -232,7 +232,7 @@ fn restore_text() -> String {
     );
     let now = Timestamp::parse_rfc3339("2026-12-08T15:00:00Z").unwrap();
     let alert = backups
-        .restore_alert(Some(&LibraryId("home".into())), now, 0)
+        .restore_alert(Some(&LibraryId("home".into())), now, |_| 0)
         .expect("the alert");
     assert!(alert.sync_first);
     alert.text

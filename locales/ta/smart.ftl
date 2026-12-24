@@ -39,6 +39,10 @@ smart-rule-value-field-spoken = விதி { $number }, மதிப்பு
 smart-remove-rule-spoken = விதி { $number }-ஐ அகற்று
 smart-add-rule = விதியைச் சேர்
 smart-rule-unknown = { -brand-name }-இன் புதிய பதிப்பு இந்த விதியை உருவாக்கியது. இங்கே இது எந்தப் புத்தகத்துக்கும் பொருந்தாது.
+smart-rule-days-unit = { $count ->
+    [one] நாள்
+   *[other] நாட்கள்
+}
 smart-value-none = இன்னும் எதுவுமில்லை
 smart-no-status = நிலை இல்லை
 smart-placeholder-days = எண்

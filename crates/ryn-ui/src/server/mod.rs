@@ -134,7 +134,7 @@ impl LibraryWindow {
             }
             Change::CurrentLibrary(_) => {}
             Change::NoteNotStored(why) => self.say(why.clone(), true, cx),
-            Change::ScriptFonts => {
+            Change::Languages => {
                 self.load_languages(cx);
                 if let Some(reader) = &self.reader {
                     reader.update(cx, |reader, cx| reader.load_script_fonts(cx));
@@ -312,10 +312,11 @@ impl LibraryWindow {
     }
 
     pub(crate) fn use_this_mac(&mut self, cx: &mut Context<Self>) {
+        let held = self.held_before_switch(cx);
         self.call(
             None,
             cx,
-            ryn_view::server::actions::use_this_mac,
+            move |backend| held.run_then(backend, ryn_view::server::actions::use_this_mac),
             |view, connection, cx| {
                 let said = view.state.server.leaves_another_device(&connection);
                 view.set_connection(connection, cx);

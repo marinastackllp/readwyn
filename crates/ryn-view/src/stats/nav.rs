@@ -32,6 +32,14 @@ impl ViewState {
         (self.library.current.as_ref() != Some(&library)).then_some(library)
     }
 
+    pub fn stats_entry_library(&self, libraries: &[LibraryId]) -> Option<LibraryId> {
+        let current = self.library.current.as_ref();
+        if libraries.iter().any(|l| Some(l) == current) {
+            return None;
+        }
+        libraries.first().cloned()
+    }
+
     pub fn open_book_from_stats(&mut self, book: BookId, tile: usize) {
         self.open_book(book);
         self.from_stats = true;
@@ -50,6 +58,7 @@ impl ViewState {
             status: Some(status),
             ..Filter::default()
         };
+        self.sync.only_on_device = false;
         self.go(Screen::Library);
     }
 }

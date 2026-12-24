@@ -1,6 +1,6 @@
 use gpui::{ClipboardEntry, ClipboardItem, Context, EntityInputHandler, Window};
 
-use super::{Copy, Cut, Paste, TextInput, normalize_newlines};
+use super::{Copy, Cut, Paste, TextInput};
 
 impl TextInput {
     pub(super) fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
@@ -11,11 +11,7 @@ impl TextInput {
             return;
         };
         if let Some(text) = item.text() {
-            let text = if self.multiline {
-                normalize_newlines(&text)
-            } else {
-                text.replace(['\r', '\n'], " ")
-            };
+            let text = self.with_own_breaks(&text);
             self.own_step = true;
             self.replace_text_in_range(None, &text, window, cx);
         } else if item

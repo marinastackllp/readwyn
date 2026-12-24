@@ -105,3 +105,64 @@ fn an_import_into_the_library_that_shows_keeps_the_sheet_of_a_shelf() {
     shows(&view, vcx, "home");
     assert!(view.read_with(vcx, |v, _| v.smart_form().is_some()));
 }
+
+fn start_and_cancel(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    then: impl FnOnce(&mut LibraryWindow, &mut gpui::Context<LibraryWindow>),
+) {
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    update(view, vcx, |v, _, cx| v.import_calibre(None, cx));
+    settle(vcx);
+    let choice = bounds(vcx, "import-into-library 1");
+    vcx.simulate_click(choice.center(), Modifiers::none());
+    settle(vcx);
+    assert!(press_until(vcx, "tab", 20, |role, name| {
+        role == gpui::accesskit::Role::Button && name.starts_with("Import 1")
+    }));
+    vcx.update(|window, cx| {
+        for key in ["enter", "escape"] {
+            window.dispatch_keystroke(gpui::Keystroke::parse(key).expect("a key"), cx);
+        }
+        view.update(cx, |v, cx| {
+            assert!(v.import_form_mut().is_none(), "the sheet closed");
+            then(v, cx);
+        });
+    });
+    settle(vcx);
+}
+
+#[test]
+fn cancel_while_the_import_starts_stops_it_and_keeps_the_library_that_shows() {
+    let mut cx = TestAppContext::single();
+    let fake = two_libraries();
+    let (started, stopped) = (fake.imports_started.clone(), fake.jobs_stopped.clone());
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
+    let mut toast = None;
+    start_and_cancel(&view, vcx, |v, _| toast = v.state.toast());
+    assert_eq!(started.lock().unwrap().len(), 1);
+    assert_eq!(*stopped.lock().unwrap(), [JobId(1)]);
+    assert_eq!(toast, None, "the line of the start goes with the sheet");
+    rest(vcx);
+    view.read_with(vcx, |v, _| {
+        assert_eq!(v.state.library.current, Some(LibraryId("home".into())));
+        let done = v.state.library.extras.import_done.as_ref();
+        assert_eq!(
+            done.map(|d| d.headline.as_str()),
+            Some("Import stopped. 0 of 1 book are in Work library."),
+        );
+    });
+}
+
+#[test]
+fn the_late_start_of_a_cancelled_import_keeps_a_new_import_sheet_open() {
+    let mut cx = TestAppContext::single();
+    let fake = two_libraries();
+    let stopped = fake.jobs_stopped.clone();
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 1200.);
+    start_and_cancel(&view, vcx, |v, cx| v.import_calibre(None, cx));
+    assert_eq!(*stopped.lock().unwrap(), [JobId(1)]);
+    update(&view, vcx, |v, _, _| {
+        assert!(v.import_form_mut().is_some_and(|form| !form.starting));
+    });
+}

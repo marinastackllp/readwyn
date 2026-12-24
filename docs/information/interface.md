@@ -72,7 +72,7 @@ Each new control or action also needs `docs/information/accessibility.md`. A new
 - If a flex layout asks a GPUI text for its size without a width, `TextLayout::layout` returns the size of the previous layout. A text that was once narrow can then hold its parent narrow, with one letter on each line. In a flex row, give the box of a text `flex_1()` and `min_w_0()`, or a fixed width.
 - GPUI text has no baseline: `items_baseline` lines up the lower edges of the boxes. If two texts of different sizes must share a baseline, use `items_start` and give both the same line height, as `ui::menu_row_aside` does.
 - If a `flex_none` child has a negative margin and its flex parent is as wide as its content, Taffy 0.9 can give the parent a width of 0, and the next box slides over it. Set the negative margin on the outermost item instead, as `crates/ryn-ui/src/reader/go_to_page.rs` does.
-- Inside an `overflow_y_scroll()` element, the layout counts the vertical padding of an `h_auto()` column twice, and a `flex_1()` spacer absorbs the surplus. Do not pad such a column at the top or bottom: use margins on its first and last child, or a last child of fixed height (`render_sidebar_over`).
+- Inside an `overflow_y_scroll()` element, the layout counts the vertical padding of an `h_auto()` column twice, and a `flex_1()` spacer absorbs the surplus. Do not pad such a column at the top or bottom: use margins on its first and last child, or a last child of fixed height (`render_sidebar`).
 
 ## GPUI traps: shadows, opacity, and edges
 

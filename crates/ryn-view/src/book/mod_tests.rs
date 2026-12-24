@@ -932,13 +932,6 @@ fn the_history_stars_show_full_stars_and_a_part_of_a_star() {
 }
 
 #[test]
-fn a_shelf_name_has_no_spaces_at_its_ends_and_is_not_blank() {
-    assert_eq!(shelf_name("  Holiday  ").as_deref(), Some("Holiday"));
-    assert_eq!(shelf_name("   "), None);
-    assert_eq!(shelf_name(""), None);
-}
-
-#[test]
 fn the_details_lines_say_the_page_the_progress_note_the_series_and_the_fetch() {
     let mut detail = middlemarch();
     assert_eq!(page_of_line(&detail).as_deref(), Some("~p. 196 of 880"));

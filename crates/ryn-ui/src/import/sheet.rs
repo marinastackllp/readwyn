@@ -74,6 +74,10 @@ impl LibraryWindow {
             return;
         }
         self.desk.menu = None;
+        if self.import.as_ref().is_some_and(|s| s.form.starting) {
+            cx.notify();
+            return;
+        }
         let mut form = ryn_view::import::actions::import_form(self.backend.as_ref());
         let proposed = form.propose_name(
             ImportForm::default_library_name(),
@@ -213,17 +217,25 @@ impl LibraryWindow {
     }
 
     pub(crate) fn close_import(&mut self, cx: &mut Context<Self>) {
-        if self.import.take().is_some() {
-            self.focus.focus_window = true;
-            cx.notify();
+        let Some(sheet) = self.import.take() else {
+            return;
+        };
+        if sheet.form.starting {
+            let starting = ryn_text::text!("import-starting");
+            self.state
+                .notices
+                .busy
+                .take_if(|busy| busy.as_str() == starting);
         }
+        self.focus.focus_window = true;
+        cx.notify();
     }
 
     fn set_import_into(&mut self, into: Option<LibraryId>, cx: &mut Context<Self>) {
         let Some(sheet) = &mut self.import else {
             return;
         };
-        if sheet.form.into == into {
+        if sheet.form.into == into && sheet.form.compare_error.is_none() {
             return;
         }
         if let Some(request) = sheet.form.choose_library(into) {
@@ -260,19 +272,26 @@ impl LibraryWindow {
         };
         sheet.form.starting = true;
         let started = sheet.name.entity_id();
+        let target = self.state.server.connection.target.clone();
         self.call_result(
             Some(ryn_text::text!("import-starting")),
             cx,
             move |backend| ryn_view::import::actions::start_import(backend, request),
             move |view, reply: ApiResult<Job>, cx| {
+                let sheet = view.import.as_mut();
+                let Some(sheet) = sheet.filter(|s| s.name.entity_id() == started) else {
+                    // The ID of the job can be the ID of another job on another device.
+                    if let Ok(job) = reply
+                        && view.state.server.connection.target == target
+                    {
+                        view.stop_cancelled_import(job, cx);
+                    }
+                    return;
+                };
                 let job = match reply {
                     Ok(job) => job,
                     Err(error) => {
-                        if let Some(sheet) = &mut view.import
-                            && sheet.name.entity_id() == started
-                        {
-                            sheet.form.starting = false;
-                        }
+                        sheet.form.starting = false;
                         view.state.notices.error(error.message);
                         return;
                     }
@@ -293,6 +312,14 @@ impl LibraryWindow {
                 view.watches._jobs_watch = view.watch_jobs(cx);
             },
         );
+    }
+
+    fn stop_cancelled_import(&mut self, job: Job, cx: &mut Context<Self>) {
+        let id = job.id;
+        self.state.list_import(job);
+        self.stop_job(id, cx);
+        self.reload_libraries(cx);
+        self.watches._jobs_watch = self.watch_jobs(cx);
     }
 
     /// The status goes after the pause, so that a screen reader says the same words again at a
@@ -621,24 +648,14 @@ impl LibraryWindow {
                         cx.listener(|this, _: &ClickEvent, _, cx| this.choose_import_folder(cx)),
                     ),
             );
-        let was = div()
-            .mt(px(6.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .text_size(px(12.))
-            .line_height(px(16.));
+        let was = status_line();
         let was = if sheet.form.scanning.is_some() {
             Some(
                 was.text_color(c(colors.ink_2))
                     .child(ryn_text::text!("import-reading")),
             )
         } else if let Some(error) = &sheet.form.error {
-            Some(
-                was.text_color(c(colors.negative))
-                    .child(icon(Icon::Alert, 12., c(colors.negative)))
-                    .child(error.clone()),
-            )
+            Some(error_line(t, error))
         } else {
             sheet.form.scan.as_ref().map(|scan| {
                 let ok = scan.books > 0;
@@ -851,6 +868,18 @@ impl LibraryWindow {
         let colors = &t.colors;
         let library = sheet.form.into_name().unwrap_or_default().to_owned();
         let books = field(t, ryn_text::text!("import-field-books"), false);
+        if let Some(error) = &sheet.form.compare_error {
+            return books.child(
+                div()
+                    .id("import-compare-error")
+                    .a11y(
+                        gpui::A11y::new(gpui::Role::Status)
+                            .label(error.clone())
+                            .live(gpui::Live::Polite),
+                    )
+                    .child(error_line(t, error).a11y_hidden()),
+            );
+        }
         if sheet.form.comparing() {
             return books.child(ui::sm(t).child(ryn_text::text!(
                 "import-books-comparing",
@@ -982,6 +1011,24 @@ fn field(t: &Theme, label: &str, named: bool) -> Div {
         .flex_col()
         .min_w_0()
         .child(if named { label.a11y_hidden() } else { label })
+}
+
+fn status_line() -> Div {
+    div()
+        .mt(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+}
+
+fn error_line(t: &Theme, error: &str) -> Div {
+    let ink = c(t.colors.negative);
+    status_line()
+        .text_color(ink)
+        .child(icon(Icon::Alert, 12., ink))
+        .child(div().flex_1().min_w_0().child(error.to_owned()))
 }
 
 fn option(t: &Theme, id: impl Into<ElementId>, on: bool) -> Stateful<Div> {

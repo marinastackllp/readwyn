@@ -148,6 +148,9 @@ pub struct TopEntry {
     pub name: String,
     pub seconds: u64,
     pub books: u32,
+    /// The libraries that the count found it in, the one with the most time first.
+    #[serde(default)]
+    pub libraries: Vec<LibraryId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

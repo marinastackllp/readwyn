@@ -179,6 +179,7 @@ pub fn draws_before_font(id: &str) -> bool {
         "languages-script-",
         "languages-offer",
         "core-download-",
+        "fault-",
     ]
     .iter()
     .any(|prefix| id.starts_with(prefix))

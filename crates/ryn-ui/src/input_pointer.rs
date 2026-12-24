@@ -14,15 +14,15 @@ impl TextInput {
         let under = self.char_index_for_mouse_position(event.position);
         let (Ok(at) | Err(at)) = under;
         if !self.selected_range.contains(&at) {
-            let range = match under {
-                Ok(at) => word_range(&self.content, at),
+            match under {
+                Ok(at) => self.select_range(word_range(&self.content, at), cx),
                 Err(_) if self.multiline => {
-                    let caret = self.index_for_mouse_position(event.position);
-                    caret..caret
+                    let caret = self.place_for_mouse_position(event.position);
+                    self.select_range(caret.offset..caret.offset, cx);
+                    self.caret_ends_row = caret.ends_row;
                 }
-                Err(end) => end..end,
-            };
-            self.select_range(range, cx);
+                Err(end) => self.select_range(end..end, cx),
+            }
         }
         self.menu = Some(event.position);
         cx.stop_propagation();

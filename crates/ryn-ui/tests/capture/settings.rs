@@ -755,11 +755,11 @@ pub(crate) async fn open_settings(
                 );
                 if screen == "settings-ereaders-restored" {
                     let now = Timestamp::now();
-                    let offset = ryn_ui::shared::local_offset();
+                    let offset_at = ryn_api::local_offset;
                     let request = view
                         .state
                         .backups
-                        .take_restore(None, false, now, offset)
+                        .take_restore(None, false, now, offset_at)
                         .expect("the restore of the alert");
                     let report = RestoreReport {
                         files: vec![".kobo/KoboReader.sqlite".into()],
@@ -768,7 +768,7 @@ pub(crate) async fn open_settings(
                     };
                     view.state
                         .backups
-                        .apply_restore(&request, Ok(report), now, offset);
+                        .apply_restore(&request, Ok(report), now, offset_at);
                 }
                 cx.notify();
             }

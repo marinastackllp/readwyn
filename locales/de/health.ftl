@@ -168,6 +168,10 @@ health-rules-added-files = { $files ->
     [one] 1 Datei zu ihrem Buch hinzugefügt.
    *[other] { $files } Dateien zu ihren Büchern hinzugefügt.
 }
+health-rules-added-files-to = { $files ->
+    [one] 1 Datei in der Bibliothek „{ $library }“ zu ihrem Buch hinzugefügt.
+   *[other] { $files } Dateien in der Bibliothek „{ $library }“ zu ihren Büchern hinzugefügt.
+}
 health-rules-added-books-and-files = { $books ->
     [one] 1 Buch
    *[other] { $books } Bücher

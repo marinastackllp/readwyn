@@ -343,7 +343,6 @@ impl SettingsWindow {
 impl SettingsWindow {
     fn render_backups(&self, t: &Theme, cx: &mut Context<Self>) -> Div {
         let now = ryn_api::Timestamp::now();
-        let offset = shared::local_offset();
         let mut body = div().flex().flex_col().gap(px(8.)).child(ryn_text::text!(
             "settings-ereaders-before-every-write-app-saves"
         ));
@@ -367,7 +366,7 @@ impl SettingsWindow {
             &self.state.ereaders,
             &self.state.connected_ereaders,
             now,
-            offset,
+            ryn_api::local_offset,
         );
         for (g, group) in groups.into_iter().enumerate() {
             let mut name = div().flex().items_baseline().gap(px(8.)).child(
@@ -487,7 +486,7 @@ impl SettingsWindow {
         let alert = self.state.backups.restore_alert(
             library.as_ref(),
             ryn_api::Timestamp::now(),
-            shared::local_offset(),
+            ryn_api::local_offset,
         )?;
         let now = if alert.sync_first {
             (
@@ -544,7 +543,7 @@ impl SettingsWindow {
             library,
             sync_first,
             ryn_api::Timestamp::now(),
-            shared::local_offset(),
+            ryn_api::local_offset,
         ) else {
             return;
         };
@@ -558,7 +557,7 @@ impl SettingsWindow {
                     &request,
                     reply,
                     ryn_api::Timestamp::now(),
-                    shared::local_offset(),
+                    ryn_api::local_offset,
                 ) {
                     view.state.message = Some(message);
                 }

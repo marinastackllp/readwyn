@@ -252,6 +252,22 @@ fn shelves_list_rename_and_delete() {
 }
 
 #[test]
+fn a_change_of_a_shelf_gives_the_name_that_the_library_stores() {
+    let home = Home::new();
+    let book = home.add(&moby()).to_string();
+    for args in [
+        ["shelf", "add", "Cafe\u{301}", &book],
+        ["shelf", "rename", "Caf\u{e9}", "Zoe\u{308}"],
+    ] {
+        let shelf = home.run(&args).json()["shelf"].clone();
+        assert_eq!(
+            home.run(&["shelves"]).json()["shelves"],
+            json!([{"name": shelf, "books": 1}])
+        );
+    }
+}
+
+#[test]
 fn the_facets_count_authors_and_series() {
     let home = Home::new();
     let mut spec = moby();

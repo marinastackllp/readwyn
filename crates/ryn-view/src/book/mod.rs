@@ -1040,11 +1040,6 @@ pub fn rating_stars(rating: u8) -> String {
     format!("{}{}", "★".repeat(usize::from(full)), part.sign())
 }
 
-pub fn shelf_name(text: &str) -> Option<String> {
-    let name = text.trim();
-    (!name.is_empty()).then(|| name.to_owned())
-}
-
 pub fn page_of_line(detail: &BookDetail) -> Option<String> {
     reading_page(detail).map(|page| {
         text!(

@@ -1023,6 +1023,21 @@ fn open_menu_of_button(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext
         "Tab reaches {book}: {:?}",
         focused(vcx)
     );
+    open_menu_of_focus(view, vcx);
+}
+
+fn open_menu_of_second_tile(
+    view: &Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+    first: &str,
+) {
+    assert!(press_to(vcx, "tab", 80, Role::Button, first));
+    press(vcx, "right");
+    settle(vcx);
+    open_menu_of_focus(view, vcx);
+}
+
+fn open_menu_of_focus(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
     press(vcx, "shift-f10");
     for _ in 0..4 {
         settle(vcx);
@@ -1346,6 +1361,35 @@ fn the_removal_of_the_only_finished_book_gives_the_focus_to_the_period() {
 }
 
 #[test]
+fn down_reaches_the_send_progress_item_that_is_off_and_says_its_reason() {
+    let mut cx = TestAppContext::single();
+    let mut books = reading_on_goodreads();
+    books.details.lock().unwrap()[0].service_progress[0].currently_reading = false;
+    books.services = vec![goodreads()];
+    let (view, vcx) = open_with(&mut cx, books);
+    update(&view, vcx, |v, _, cx| {
+        v.state.sync.services = vec![goodreads()];
+        cx.notify();
+    });
+    open_menu_of_button(&view, vcx, "Middlemarch");
+    choose(vcx, "Send progress to Goodreads");
+    let item = focused_node(vcx).expect("the item keeps the focus after Return");
+    assert_eq!(
+        item.label(),
+        Some("Send progress to Goodreads, Sync the status with Goodreads first")
+    );
+    assert!(item.is_disabled());
+    let nodes = tree(vcx);
+    let loose: Vec<String> = with_role(&nodes, Role::Label)
+        .into_iter()
+        .map(|(_, words)| words)
+        .filter(|words| words.contains("Goodreads"))
+        .collect();
+    assert_eq!(loose, Vec::<String>::new());
+    assert_eq!(menu_of(&view, vcx), Some(Menu::More));
+}
+
+#[test]
 fn cancel_of_send_progress_over_stats_gives_the_focus_back_to_the_tile() {
     let mut cx = TestAppContext::single();
     let mut books = reading_on_goodreads();
@@ -1447,6 +1491,62 @@ fn the_menu_over_stats_of_a_book_of_another_library_shows_its_book() {
         focused(vcx).is_some_and(|(r, _)| r == Role::MenuItem),
         "the menu takes the focus: {:?}",
         focused(vcx)
+    );
+}
+
+#[test]
+fn the_menu_of_a_tile_opens_only_there_if_another_tile_has_the_same_book_id() {
+    // Two open menus make the window draw without an end.
+    ryn_test_rules::cpu::within(Duration::from_secs(60), "the menu of a tile", || {
+        for library in ["work", "home"] {
+            opens_one_menu_beside_a_tile_of(library);
+        }
+    });
+}
+
+fn opens_one_menu_beside_a_tile_of(library_of_the_first: &str) {
+    let mut cx = TestAppContext::single();
+    let mut books = reading_on_goodreads();
+    books.libraries.push(library("work", "Work"));
+    let stats = october_with(vec![
+        finished_in(library_of_the_first, 1, "Adam Bede", 12),
+        finished_in("home", 1, "Middlemarch", 9),
+    ]);
+    let (view, vcx) = open_stats(&mut cx, books, stats);
+    open_menu_of_second_tile(&view, vcx, "Adam Bede, finished");
+    let tile = bounds(vcx, "stats-tile 1");
+    let menu = bounds(vcx, "more-menu");
+    assert!(
+        (f(menu.left()) - f(tile.right()) - 8.).abs() <= 1.,
+        "{menu:?} at {tile:?}"
+    );
+    let remove = bounds(vcx, "remove-item").center();
+    vcx.simulate_click(remove, Modifiers::none());
+    settle(vcx);
+    assert!(
+        view.read_with(vcx, |v, _| v.state.book.confirm_remove),
+        "a click on an item of the menu does its action, with the first tile of {library_of_the_first}"
+    );
+}
+
+#[test]
+fn the_menu_over_stats_stays_at_its_book_when_a_new_count_moves_the_tiles() {
+    let mut cx = TestAppContext::single();
+    let books = reading_on_goodreads();
+    let next = books.next_stats.clone();
+    let (view, vcx) = open_stats(&mut cx, books, october_home());
+    open_menu_of_second_tile(&view, vcx, "Middlemarch, finished");
+    *next.lock().unwrap() = Some(october_with(vec![
+        finished_in("home", 3, "Emma", 12),
+        finished_in("home", 1, "Middlemarch", 9),
+        finished_in("home", 2, "Persuasion", 3),
+    ]));
+    update(&view, vcx, |v, _, cx| v.refresh(cx));
+    let tile = bounds(vcx, "stats-tile 2");
+    let menu = bounds(vcx, "more-menu");
+    assert!(
+        (f(menu.left()) - f(tile.right()) - 8.).abs() <= 1.,
+        "{menu:?} at {tile:?}"
     );
 }
 
@@ -1976,6 +2076,23 @@ fn unreachable(mut books: Fake) -> Fake {
         ..Connection::this_mac("Sid's iMac")
     };
     books
+}
+
+#[test]
+fn the_narrow_sidebar_says_why_sync_is_off_while_the_other_device_is_away() {
+    let mut cx = TestAppContext::single();
+    let (_, vcx) = open(
+        &mut cx,
+        unreachable(two_readable_books()),
+        Appearance::default(),
+        760.,
+        700.,
+    );
+    let sync = bounds(vcx, "rail-sync").center();
+    vcx.simulate_mouse_move(sync, None, Modifiers::none());
+    vcx.executor().advance_clock(Duration::from_secs(1));
+    settle(vcx);
+    assert!(drawn(vcx, "tooltip Sync needs Sid's iMac".into()));
 }
 
 #[test]

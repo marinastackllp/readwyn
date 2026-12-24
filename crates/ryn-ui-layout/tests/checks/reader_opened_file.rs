@@ -162,12 +162,15 @@ fn several_libraries_give_an_arrow_and_the_menu_add_to() {
             ("work", "Work"),
         ]),
     );
+    vcx.update(|window, _| window.set_a11y_forced(true));
     double_click(&view, vcx);
+    assert_eq!(button_expanded(vcx, "Add to Home library"), Some(false));
     assert!(vcx.debug_bounds("reader-add-arrow").is_some());
     assert!(vcx.debug_bounds("reader-add-menu").is_none());
     click_on(vcx, "reader-add-arrow");
     update_reader(&view, vcx, |_, _, cx| cx.notify());
     assert!(vcx.debug_bounds("reader-add-menu").is_some());
+    assert_eq!(button_expanded(vcx, "Add to Home library"), Some(true));
 }
 
 #[test]

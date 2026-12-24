@@ -262,24 +262,26 @@ fn a_book_only_on_the_device_shows_its_format_size_and_reading() {
 #[test]
 fn a_sync_time_is_local_and_as_near_as_it_is() {
     let now = at("2026-10-17T10:00:00Z");
-    let offset = 2 * 3600;
     assert_eq!(
-        sync_time(at("2026-10-17T07:12:00Z"), now, offset),
+        sync_time(at("2026-10-17T07:12:00Z"), now, |_| 2 * 3600),
         "Today, 09:12"
     );
     assert_eq!(
-        sync_time(at("2026-10-16T16:40:00Z"), now, offset),
+        sync_time(at("2026-10-16T16:40:00Z"), now, |_| 2 * 3600),
         "Yesterday, 18:40"
     );
     assert_eq!(
-        sync_time(at("2026-10-12T10:00:00Z"), now, offset),
+        sync_time(at("2026-10-12T10:00:00Z"), now, |_| 2 * 3600),
         "12\u{a0}Oct"
     );
     assert_eq!(
-        sync_time(at("2026-10-16T23:30:00Z"), now, offset),
+        sync_time(at("2026-10-16T23:30:00Z"), now, |_| 2 * 3600),
         "Today, 01:30"
     );
-    assert_eq!(sync_day(at("2026-10-16T12:00:00Z"), now, 0), "yesterday");
+    assert_eq!(
+        sync_day(at("2026-10-16T12:00:00Z"), now, |_| 0),
+        "yesterday"
+    );
 }
 
 #[test]
@@ -298,7 +300,7 @@ fn a_known_device_shows_its_books_and_its_syncs() {
         connected: None,
     };
     assert_eq!(
-        known_device_line(&device, now, 0),
+        known_device_line(&device, now, |_| 0),
         "34 books synced · syncing since 14\u{a0}Mar\u{a0}2024 · last synced today, 09:12"
     );
     assert_eq!(
@@ -310,7 +312,7 @@ fn a_known_device_shows_its_books_and_its_syncs() {
         "Connect a Kobo or a Kindle with a USB cable"
     );
     assert_eq!(
-        service_line(Some(at("2026-10-16T10:00:00Z")), now, 0),
+        service_line(Some(at("2026-10-16T10:00:00Z")), now, |_| 0),
         "Shelves, ratings, reviews and dates read · last synced yesterday"
     );
 }
@@ -328,7 +330,7 @@ fn a_recent_sync_shows_its_time_its_direction_and_its_result() {
         left_out: 1,
     };
     assert_eq!(
-        recent_row(&record, now, 0),
+        recent_row(&record, now, |_| 0),
         (
             "Today, 09:10".to_owned(),
             "Device → Readwyn".to_owned(),
@@ -340,7 +342,7 @@ fn a_recent_sync_shows_its_time_its_direction_and_its_result() {
     record.changes = 2;
     record.at = at("2026-10-12T10:00:00Z");
     assert_eq!(
-        recent_row(&record, now, 0),
+        recent_row(&record, now, |_| 0),
         (
             "12\u{a0}Oct".to_owned(),
             "Readwyn ⇄ Goodreads".to_owned(),
@@ -1040,27 +1042,27 @@ fn a_service_row_follows_its_three_states() {
         developer_key: ryn_api::DeveloperKeyState::NotNeeded,
     };
     assert_eq!(
-        service_row(&service, false, now, 0),
+        service_row(&service, false, now, |_| 0),
         ServiceRow {
             line: "Shelves, ratings, reviews and dates read · last synced yesterday".to_owned(),
             label: "Readwyn ⇄ Readwise".to_owned(),
         }
     );
     assert_eq!(
-        service_row(&service, true, now, 0).label,
+        service_row(&service, true, now, |_| 0).label,
         "Readwyn ⇄ Readwise"
     );
 
     service.connected = false;
     assert_eq!(
-        service_row(&service, true, now, 0),
+        service_row(&service, true, now, |_| 0),
         ServiceRow {
             line: "Allow access in the browser, then finish connecting.".to_owned(),
             label: "Finish connecting Readwise".to_owned(),
         }
     );
     assert_eq!(
-        service_row(&service, false, now, 0),
+        service_row(&service, false, now, |_| 0),
         ServiceRow {
             line: "Not connected".to_owned(),
             label: "Connect Readwise".to_owned(),
@@ -1352,8 +1354,8 @@ fn a_service_without_a_developer_key_asks_for_one() {
         label: "Add key…".to_owned(),
     };
     let now = at("2026-10-17T10:00:00Z");
-    assert_eq!(service_row(&service, false, now, 0), row);
-    assert_eq!(service_row(&service, true, now, 0), row);
+    assert_eq!(service_row(&service, false, now, |_| 0), row);
+    assert_eq!(service_row(&service, true, now, |_| 0), row);
 }
 
 #[test]

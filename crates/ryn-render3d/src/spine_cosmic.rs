@@ -1,7 +1,6 @@
 //! The glyphs are filled as outlines, not drawn as bitmaps: the pixels of a slot are not square in
 //! millimetres.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
@@ -10,7 +9,7 @@ use cosmic_text::{
     Shaping, Stretch, Style, SwashCache, Weight, Wrap, fontdb, ttf_parser,
 };
 use parking_lot::{Mutex, MutexGuard};
-use ryn_text::line_break::separates_paragraphs;
+use ryn_text::line_break::one_paragraph;
 use tiny_skia::{
     Color, FillRule, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform,
 };
@@ -349,23 +348,6 @@ struct Glyph {
     id: u16,
     x: f32,
     y: f32,
-}
-
-/// cosmic-text panics on a line of two paragraphs with different directions. Each space has the
-/// byte length of its separator: the glyphs give byte offsets in `text`.
-fn one_paragraph(text: &str) -> Cow<'_, str> {
-    if !text.contains(separates_paragraphs) {
-        return Cow::Borrowed(text);
-    }
-    let space = |c: char| match c.len_utf8() {
-        1 => ' ',
-        2 => '\u{a0}',
-        _ => '\u{2005}',
-    };
-    let spaced = text
-        .chars()
-        .map(|c| if separates_paragraphs(c) { space(c) } else { c });
-    Cow::Owned(spaced.collect())
 }
 
 pub fn shape_line(system: &mut FontSystem, face: &Attrs, text: &str) -> ShapeLine {

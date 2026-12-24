@@ -7654,7 +7654,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
- "unicode-normalization",
  "windows 0.61.3",
 ]
 
@@ -8558,6 +8557,7 @@ dependencies = [
  "ryn-fixtures",
  "ryn-library3d",
  "ryn-reader",
+ "ryn-test-rules",
  "ryn-text",
  "ryn-ui",
  "ryn-view",

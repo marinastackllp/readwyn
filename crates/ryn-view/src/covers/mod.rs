@@ -50,6 +50,7 @@ pub struct FindCovers {
     pub library: Option<LibraryId>,
     pub found: Option<FoundCovers>,
     pub reviewing: bool,
+    pub replacing: bool,
     pub unticked: HashSet<BookId>,
 }
 
@@ -60,6 +61,17 @@ impl FindCovers {
             library: Some(job.library.clone()),
             ..FindCovers::default()
         }
+    }
+
+    pub fn take_over(&mut self, jobs: &[Job]) -> bool {
+        if self.job.is_some() {
+            return false;
+        }
+        let Some(job) = jobs.iter().find(|j| j.runs(JobKind::FindCovers)) else {
+            return false;
+        };
+        *self = FindCovers::started(job);
+        true
     }
 
     pub fn running<'a>(&self, jobs: &'a [Job]) -> Option<&'a Job> {
@@ -168,9 +180,28 @@ impl FindCovers {
         Some(ApplyCoversRequest { job, books })
     }
 
-    pub fn apply_replaced(&mut self, replaced: u32, ticked: usize) -> ReviewSaved {
-        *self = FindCovers::default();
-        ReviewSaved::new(applied_message(replaced, ticked))
+    pub fn begin_replace(&mut self) -> Option<ApplyCoversRequest> {
+        if self.replacing {
+            return None;
+        }
+        let request = self.apply_covers_request()?;
+        self.replacing = true;
+        Some(request)
+    }
+
+    pub fn apply_replaced(
+        &mut self,
+        job: JobId,
+        reply: ApiResult<u32>,
+        ticked: usize,
+    ) -> ApiResult<ReviewSaved> {
+        if self.waits_for(job) {
+            match &reply {
+                Ok(_) => *self = FindCovers::default(),
+                Err(_) => self.replacing = false,
+            }
+        }
+        reply.map(|replaced| ReviewSaved::new(applied_message(replaced, ticked)))
     }
 }
 
@@ -284,16 +315,32 @@ pub fn found_detail(found: &FoundCovers) -> String {
 }
 
 pub fn none_message(found: &FoundCovers) -> String {
-    let looked = found.looked();
-    let none = text!("covers-none", count = looked, shown = grouped(looked));
     let chosen = found.kept_count(&CoverKept::Chosen) as u64;
-    match chosen {
-        0 => none,
-        n => ryn_text::join_sentences([
-            none,
-            text!("covers-kept-chosen", count = n, shown = grouped(n)),
-        ]),
+    let failed = found.kept_count(&CoverKept::Failed(String::new())) as u64;
+    let answered = found.looked().saturating_sub(failed);
+    let mut parts = Vec::new();
+    if answered > 0 || failed == 0 {
+        parts.push(text!(
+            "covers-none",
+            count = answered,
+            shown = grouped(answered)
+        ));
     }
+    if chosen > 0 {
+        parts.push(text!(
+            "covers-kept-chosen",
+            count = chosen,
+            shown = grouped(chosen)
+        ));
+    }
+    if failed > 0 {
+        parts.push(text!(
+            "covers-kept-failed",
+            count = failed,
+            shown = grouped(failed)
+        ));
+    }
+    ryn_text::join_sentences(parts)
 }
 
 pub fn review_subtitle(found: &FoundCovers) -> String {
@@ -370,3 +417,11 @@ mod picture_tests;
 #[cfg(test)]
 #[path = "mod_failed_run_tests.rs"]
 mod failed_run_tests;
+
+#[cfg(test)]
+#[path = "mod_replace_once_tests.rs"]
+mod replace_once_tests;
+
+#[cfg(test)]
+#[path = "mod_no_answer_tests.rs"]
+mod no_answer_tests;

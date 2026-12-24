@@ -53,6 +53,21 @@ fn the_merge_sheet_sends_the_books_in_the_order_of_the_sheet() {
 }
 
 #[test]
+fn change_cover_of_the_merge_sheet_says_that_its_menu_is_open() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, Fake::new(numbered_books(4)));
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(2));
+        v.state.selection.toggle(BookId(3));
+        v.open_merge(cx)
+    });
+    let button = ryn_text::text!("omnibus-change-cover");
+    assert_eq!(button_expanded(vcx, button), Some(false));
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::MergeCover, cx));
+    assert_eq!(button_expanded(vcx, button), Some(true));
+}
+
+#[test]
 fn fetch_missing_details_of_the_selection_bar_sends_the_selected_books() {
     let mut cx = TestAppContext::single();
     let fake = Fake::new(numbered_books(4));

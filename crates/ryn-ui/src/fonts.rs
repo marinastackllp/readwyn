@@ -110,7 +110,8 @@ pub fn load_from(backend: Arc<dyn ryn_api::Backend>, cx: &mut Context<LibraryWin
 }
 
 pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
-    load_faces(&mut ADDED.lock(), fonts, |face| {
+    let mut new_face = false;
+    let result = load_faces(&mut ADDED.lock(), fonts, |face| {
         let loaded = cx
             .text_system()
             .add_fonts(vec![Cow::Owned(face.to_vec())])
@@ -119,8 +120,14 @@ pub fn load_added(fonts: Vec<AddedFont>, cx: &mut App) -> Result<(), String> {
         if loaded {
             register_face_with_core_text(face.clone());
         }
+        new_face |= loaded;
         loaded
-    })
+    });
+    crate::languages::fonts::add_reader_fonts(cx);
+    if new_face {
+        crate::languages::fonts::faces_changed(cx);
+    }
+    result
 }
 
 fn load_faces(

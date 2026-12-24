@@ -35,6 +35,7 @@ mod switcher;
 pub(crate) mod toast;
 pub(crate) use toast::Measured;
 mod toast_stack;
+pub(crate) use toast_stack::HeldBeforeSwitch;
 
 actions!(readwyn_dialog, [CloseDialog, ReadPrivately]);
 
@@ -825,7 +826,7 @@ impl LibraryWindow {
         let sheets = self.render_sheets(t, window, cx);
         let backdrop = self.menu_backdrop(cx);
         let library_menu = self.render_library_menu(t, cx);
-        self.focus_eject_offer(window, cx);
+        self.focus_eject_offer(sheets.any_open(), window, cx);
         let toast = self.render_toast_over(t, window, sheets.any_open(), cx);
         let body = &t.text.body;
         let root = self.on_file_drag(div(), cx);

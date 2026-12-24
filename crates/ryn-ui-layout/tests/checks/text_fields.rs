@@ -155,3 +155,107 @@ fn a_field_can_give_a_screen_reader_no_placeholder() {
     let series = field_node(&view, vcx, "series");
     assert_eq!(series.placeholder(), Some(label.as_str()));
 }
+
+#[test]
+fn a_pasted_paragraph_separator_breaks_the_line_of_a_multi_line_field_only() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    vcx.write_to_clipboard(gpui::ClipboardItem::new_string(
+        "שלום\u{2029}abc\u{85}def\u{2028}ghi".into(),
+    ));
+    let description = focus_description(&view, vcx, "");
+    press(vcx, &shortcut("cmd-v"));
+    let text = description.read_with(vcx, |input, _| input.text());
+    assert_eq!(text, "שלום\nabc\ndef\nghi");
+
+    let series = view.read_with(vcx, |v, _| v.edit_input("series").expect("the field"));
+    field_node(&view, vcx, "series");
+    press(vcx, &shortcut("cmd-v"));
+    let text = series.read_with(vcx, |input, _| input.text());
+    assert_eq!(text, "שלום abc def ghi");
+}
+
+fn wrapped_paragraph(
+    view: &gpui::Entity<LibraryWindow>,
+    vcx: &mut VisualTestContext,
+) -> (gpui::Entity<ryn_ui::input::TextInput>, Vec<String>) {
+    let text = "A calm book for hard days, read slowly by the window. ".repeat(12);
+    let input = focus_description(view, vcx, text.trim_end());
+    let rows: Vec<String> = field_runs(vcx).1.into_iter().map(|(_, t)| t).collect();
+    assert!(rows.len() > 4, "the line wraps: {rows:?}");
+    (input, rows)
+}
+
+fn caret(
+    input: &gpui::Entity<ryn_ui::input::TextInput>,
+    vcx: &mut VisualTestContext,
+) -> gpui::Bounds<gpui::Pixels> {
+    input
+        .read_with(vcx, |input, _| input.caret_bounds())
+        .expect("the caret")
+}
+
+#[test]
+fn down_from_the_start_of_a_wrapped_line_goes_to_the_start_of_each_row() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    let (input, rows) = wrapped_paragraph(&view, vcx);
+    press(vcx, &shortcut("cmd-up"));
+    let start = caret(&input, vcx);
+    for row in 1..=3 {
+        press(vcx, "down");
+        let at = caret(&input, vcx);
+        let down = start.size.height * row as f32;
+        assert_eq!(at.origin, start.origin + gpui::point(gpui::px(0.), down));
+    }
+    let (field, runs) = field_runs(vcx);
+    let focus = field
+        .text_selection()
+        .expect("the caret of the field")
+        .focus;
+    assert_eq!((focus.node, focus.character_index), (runs[3].0, 0));
+
+    for _ in 0..3 {
+        press(vcx, "up");
+    }
+    assert_eq!(caret(&input, vcx), start);
+    for _ in 0..3 {
+        press(vcx, "shift-down");
+    }
+    let selected = input.read_with(vcx, |input, _| input.selected_text());
+    assert_eq!(selected, Some(rows[..3].concat()));
+}
+
+#[test]
+fn a_click_at_an_end_of_a_wrapped_row_puts_the_caret_there_and_down_skips_no_row() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    let (input, _) = wrapped_paragraph(&view, vcx);
+    let field = input
+        .read_with(vcx, |input, _| input.text_bounds())
+        .expect("the field is drawn");
+    press(vcx, &shortcut("cmd-up"));
+    let height = caret(&input, vcx).size.height;
+    let middle = |row: usize| field.top() + height * (row as f32 + 0.5);
+
+    vcx.simulate_click(
+        gpui::point(field.left(), middle(1)),
+        gpui::Modifiers::none(),
+    );
+    settle(vcx);
+    let left = gpui::point(field.left(), field.top() + height);
+    assert_eq!(caret(&input, vcx).origin, left);
+
+    vcx.simulate_click(
+        gpui::point(field.right() - gpui::px(1.), middle(0)),
+        gpui::Modifiers::none(),
+    );
+    settle(vcx);
+    let right = caret(&input, vcx);
+    assert!(right.left() > field.center().x, "{right:?} in {field:?}");
+    for row in 0..=3 {
+        let at = caret(&input, vcx);
+        assert_eq!(at.top(), field.top() + height * row as f32, "row {row}");
+        press(vcx, "down");
+    }
+}

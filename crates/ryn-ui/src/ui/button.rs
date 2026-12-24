@@ -398,7 +398,7 @@ impl Button {
             a11y = a11y.description(text.clone());
         }
         if self.caret.is_some() {
-            a11y = a11y.expanded(self.menu_open);
+            a11y = a11y.expanded(self.menu_open || self.pressed);
         }
         b = b.a11y(a11y);
         if let Some(text) = self.tooltip {
@@ -413,7 +413,9 @@ pub struct Tooltip(pub SharedString);
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::theme::active(cx);
+        let text = self.0.clone();
         div()
+            .debug_selector(move || format!("tooltip {text}"))
             .px(px(8.))
             .py(px(4.))
             .rounded(px(6.))

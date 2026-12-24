@@ -104,6 +104,28 @@ fn save_renames_the_shelf_and_keeps_it_chosen() {
 }
 
 #[test]
+fn a_second_press_before_the_reply_renames_the_shelf_once() {
+    let mut cx = TestAppContext::single();
+    let fake = library();
+    let (renamed, fails) = (fake.shelves_renamed.clone(), fake.saves_fail.clone());
+    *fails.lock().unwrap() = true;
+    let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+    let form = typed("Victorian", "Victorian novels");
+    update(&view, vcx, |v, _, cx| {
+        v.open_smart_form(form, cx);
+        v.save_smart_shelf(cx);
+    });
+    update(&view, vcx, |v, _, cx| {
+        assert!(v.smart_form().is_some(), "the sheet stays after an error");
+        *fails.lock().unwrap() = false;
+        v.save_smart_shelf(cx);
+        v.save_smart_shelf(cx);
+    });
+    assert_eq!(renamed.lock().unwrap().len(), 1);
+    update(&view, vcx, |v, _, _| assert!(v.smart_form().is_none()));
+}
+
+#[test]
 fn a_taken_name_shows_under_the_field_and_save_stays_off() {
     let mut cx = TestAppContext::single();
     let fake = library();

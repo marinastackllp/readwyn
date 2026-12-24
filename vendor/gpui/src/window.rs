@@ -1701,6 +1701,8 @@ impl Window {
 
         if let Some(handle) = self.rendered_frame.tab_stops.next(None) {
             self.focus_visible = true;
+            self.reveal_focus = true;
+            self.pointer_rests = true;
             self.focus(&handle)
         }
     }
@@ -1714,6 +1716,8 @@ impl Window {
 
         if let Some(handle) = self.rendered_frame.tab_stops.prev(None) {
             self.focus_visible = true;
+            self.reveal_focus = true;
+            self.pointer_rests = true;
             self.focus(&handle)
         }
     }

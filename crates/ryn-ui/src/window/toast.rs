@@ -312,7 +312,7 @@ impl LibraryWindow {
             cx.background_executor().timer(MESSAGE_SHOWN_FOR).await;
             let _ = this.update(cx, |view, cx| {
                 if view.desk.message_seq == seq {
-                    if view.desk.toast_hovered || view.desk.toast_focused.get() {
+                    if view.desk.toast_hovered.get() || view.desk.toast_focused.get() {
                         view.hide_message_later(seq, cx);
                     } else {
                         view.dismiss_message(cx);
@@ -398,8 +398,17 @@ impl LibraryWindow {
     }
 
     /// The focus moves after the frame that draws the button.
-    pub(crate) fn focus_eject_offer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn focus_eject_offer(
+        &mut self,
+        sheet_open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !std::mem::take(&mut self.desk.focus_offer) || !self.state.eject_offered() {
+            return;
+        }
+        self.desk.offer_back = None;
+        if sheet_open || self.desk.menu.is_some() || self.types_text(window, cx) {
             return;
         }
         // The button "Send" of a book goes when the book is on the device.
@@ -408,11 +417,34 @@ impl LibraryWindow {
         } else {
             window.focused(cx)
         };
-        cx.defer_in(window, |this, window, _| {
-            if this.state.eject_offered() {
+        cx.defer_in(window, |this, window, cx| {
+            if this.state.eject_offered() && !this.types_text(window, cx) {
                 window.focus(&this.focus.toast_eject);
             }
         });
+    }
+
+    /// The empty search is the home of the focus: it has the focus also if nobody types.
+    fn types_text(&self, window: &Window, cx: &App) -> bool {
+        let search = self.inputs.search.read(cx);
+        let at_home = search.focus_handle(cx).is_focused(window) && search.text().is_empty();
+        !at_home
+            && window
+                .context_stack()
+                .iter()
+                .any(|context| context.contains(crate::input::CONTEXT))
+    }
+
+    /// Call it before the focused button of the toast goes.
+    pub(crate) fn leave_toast(
+        &self,
+        back: Option<&FocusHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.focus.toast.contains_focused(window, cx) {
+            window.focus(back.unwrap_or(&self.focus.main));
+        }
     }
 
     /// The button goes in this frame, so the focus goes back at once: else it falls to the window
@@ -420,9 +452,8 @@ impl LibraryWindow {
     fn eject_from_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.sync.eject_offer = None;
         let back = self.desk.offer_back.take();
-        if let Some(back) = &back {
-            window.focus(back);
-        }
+        self.leave_toast(back.as_ref(), window, cx);
+        let back = window.focused(cx);
         self.eject_device_from(Some(EjectFrom::Toast(back)), window, cx);
         // The end of the eject must not take the focus from a control that the reader went to
         // meanwhile.
@@ -434,10 +465,9 @@ impl LibraryWindow {
     fn close_toast(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let offered = self.state.eject_offered();
         self.state.sync.eject_offer = None;
+        let back = self.desk.offer_back.take().filter(|_| offered);
+        self.leave_toast(back.as_ref(), window, cx);
         self.dismiss_message(cx);
-        if let Some(back) = self.desk.offer_back.take().filter(|_| offered) {
-            window.focus(&back);
-        }
     }
 
     pub(crate) fn anchor(
@@ -635,12 +665,17 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let ryn_view::state::Toast {
+        let Some(ryn_view::state::Toast {
             text,
             error,
             busy,
             checked,
-        } = self.state.toast()?;
+        }) = self.state.toast()
+        else {
+            // An element that leaves the screen gets no event when the pointer goes.
+            self.desk.toast_hovered.set(false);
+            return None;
+        };
         let (text, meter) = self.add_progress_parts(t, busy, text);
         self.desk
             .toast_focused
@@ -665,6 +700,8 @@ impl LibraryWindow {
                 .build(t)
                 .debug_selector(|| "toast-eject".into())
                 .track_focus(&self.focus.toast_eject)
+                // This handle takes the focus before the listener of the toast can prevent it.
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     this.eject_from_toast(window, cx)
@@ -720,9 +757,11 @@ impl LibraryWindow {
             ui::menu_list(t, "toast")
                 .debug_selector(|| "toast".into())
                 .track_focus(&self.focus.toast)
+                // The toast goes with the click, and a focus on it would go too.
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
                 .no_tab()
                 .on_hover(cx.listener(|this, hovered: &bool, _, _| {
-                    this.desk.toast_hovered = *hovered;
+                    this.desk.toast_hovered.set(*hovered);
                 }))
                 .a11y(spoken)
                 .flex_row()
@@ -791,7 +830,9 @@ impl LibraryWindow {
                             this.close_toast(window, cx)
                         }))
                 })
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.dismiss_message(cx))),
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.close_toast(window, cx)),
+                ),
         )
     }
 

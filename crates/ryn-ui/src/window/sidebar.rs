@@ -17,10 +17,6 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.sidebar_column(t, window, cx).into_any_element()
-    }
-
-    fn sidebar_column(&mut self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = &t.colors;
         let current = self.state.screen.sidebar_place();
         let counts = self.state.appearance.counts_in_sidebar;
@@ -173,6 +169,24 @@ impl LibraryWindow {
             nav_count(t, crate::keys::label("⌘,"), false).into_any_element()
         })
         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_settings(cx)));
+        // In a scroll, the auto height of the column counts its bottom padding twice: a foot of 12
+        // px stands in its place.
+        let column = div()
+            .debug_selector(|| "sidebar-column".into())
+            .flex_grow()
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .px(px(12.))
+            .child(self.render_switcher(t, window, cx))
+            .child(nav)
+            .child(div().debug_selector(|| "sidebar-spacer".into()).flex_1())
+            .children(self.render_crash_card(t, cx))
+            .children(self.render_update_card(t, cx))
+            .children(year_row)
+            .children(card)
+            .child(settings)
+            .child(div().h(px(12.)).flex_none());
         div()
             .debug_selector(|| "sidebar".into())
             .w(px(SIDEBAR_WIDTH))
@@ -180,8 +194,6 @@ impl LibraryWindow {
             .flex_none()
             .flex()
             .flex_col()
-            .px(px(12.))
-            .pb(px(12.))
             .bg(c(colors.side))
             .border_r_1()
             .border_color(c(colors.line))
@@ -191,14 +203,18 @@ impl LibraryWindow {
                     .h(px(TOOLBAR_HEIGHT))
                     .flex_none(),
             )
-            .child(self.render_switcher(t, window, cx))
-            .child(nav)
-            .child(div().debug_selector(|| "sidebar-spacer".into()).flex_1())
-            .children(self.render_crash_card(t, cx))
-            .children(self.render_update_card(t, cx))
-            .children(year_row)
-            .children(card)
-            .child(settings)
+            .child(
+                div()
+                    .id("sidebar-scroll")
+                    .debug_selector(|| "sidebar-scroll".into())
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .child(column),
+            )
+            .into_any_element()
     }
 
     fn render_status_card(
@@ -365,6 +381,7 @@ impl LibraryWindow {
     ) -> Div {
         let deny = id.clone();
         let answer_deny = answer.clone();
+        let allow = SharedString::from(format!("{prefix}allow-{id}"));
         div()
             .flex()
             .gap(px(6.))
@@ -383,18 +400,16 @@ impl LibraryWindow {
                 })),
             )
             .child(
-                ui::button(
-                    SharedString::from(format!("{prefix}allow-{id}")),
-                    Kind::Primary,
-                )
-                .size(Size::Small)
-                .label(ryn_text::text!("window-pair-allow"))
-                .full_width()
-                .build(t)
-                .flex_1()
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    answer(this, id.clone(), true, cx)
-                })),
+                ui::button(allow.clone(), Kind::Primary)
+                    .size(Size::Small)
+                    .label(ryn_text::text!("window-pair-allow"))
+                    .full_width()
+                    .build(t)
+                    .debug_selector(move || allow.into())
+                    .flex_1()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        answer(this, id.clone(), true, cx)
+                    })),
             )
     }
 
@@ -1392,13 +1407,12 @@ impl LibraryWindow {
                         t,
                         "rail-sync",
                         Icon::Sync,
-                        text!("window-place-sync"),
+                        &reason,
                         text!("window-place-sync").to_owned(),
                         false,
                     )
                     .opacity(0.42)
-                    .cursor_default()
-                    .tooltip(move |_, cx| cx.new(|_| ui::Tooltip(reason.clone().into())).into()),
+                    .cursor_default(),
                 );
             }
             SyncPlace::Hidden => {}
@@ -1468,14 +1482,7 @@ impl LibraryWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // In a scroll, the auto height of the column counts its bottom padding twice: a foot of 12
-        // px stands in its place.
-        let sidebar = self
-            .sidebar_column(t, window, cx)
-            .h_auto()
-            .min_h_full()
-            .pb_0()
-            .child(div().h(px(12.)).flex_none());
+        let sidebar = self.render_sidebar(t, window, cx);
         div()
             .absolute()
             .top_0()
@@ -1510,7 +1517,6 @@ impl LibraryWindow {
                     .top_0()
                     .left_0()
                     .h_full()
-                    .overflow_y_scroll()
                     .bg(c(t.colors.side))
                     .shadow(theme::shadows(t.shadow.pop))
                     .child(sidebar),

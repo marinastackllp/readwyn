@@ -89,6 +89,17 @@ fn all_finished_shows_the_library_with_only_the_books_read() {
 }
 
 #[test]
+fn all_finished_shows_also_the_books_that_are_not_on_the_device() {
+    let mut state = ViewState::default();
+    state.sync.only_on_device = true;
+    state.screen = Screen::Stats;
+    assert!(!state.row_visible(BookId(1)), "precondition");
+    state.library_with_status(StatusFilter::Is(ReadingStatus::Read));
+    assert!(state.row_visible(BookId(1)));
+    assert!(!state.sync.only_on_device);
+}
+
+#[test]
 fn the_scope_of_stats_shows_only_with_two_libraries() {
     let mut state = ViewState::default();
     let library = |id: &str| ryn_api::LibraryInfo {

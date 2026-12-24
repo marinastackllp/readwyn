@@ -1,6 +1,6 @@
 pub mod actions;
 
-use ryn_api::smart::{MAX_SMART_RULES, NO_STATUS, name_taken, rating_words};
+use ryn_api::smart::{MAX_SMART_RULES, NO_STATUS, name_taken, rating_words, shelf_name};
 use ryn_api::{
     BookRow, FacetKind, Facets, Format, Genre, LibraryId, ReadingStatus, RuleState, SmartCondition,
     SmartField, SmartMatch, SmartPreview, SmartRule, SmartRules, SmartShelf, SmartValue,
@@ -31,6 +31,13 @@ pub struct SmartForm {
     asked: Asks,
     answered: u64,
     sheet: u64,
+    saving: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question {
+    sheet: u64,
+    asked: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -136,12 +143,21 @@ impl SmartForm {
         }
     }
 
+    /// The library cleans the name of a shelf by hand, and only trims the name of a smart shelf.
+    fn stored_name(&self) -> Option<String> {
+        if self.is_by_hand() {
+            return shelf_name(&self.name);
+        }
+        let name = self.name.trim();
+        (!name.is_empty()).then(|| name.to_owned())
+    }
+
     /// For a shelf by hand, a status counts as taken: the core keeps the statuses apart from the
     /// shelves.
     pub fn name_taken(&self, facets: &Facets) -> bool {
-        if self.name.trim().is_empty() {
+        let Some(name) = self.stored_name() else {
             return false;
-        }
+        };
         let own = self.shelf.as_deref();
         let shelves = facets
             .shelves
@@ -149,26 +165,32 @@ impl SmartForm {
             .map(|v| v.value.as_str())
             .filter(|value| Some(*value) != own);
         let own_id = self.id.as_deref();
-        let status = self.is_by_hand() && self.name.trim().parse::<ReadingStatus>().is_ok();
-        status || name_taken(&self.name, shelves, &facets.smart_shelves, own_id)
+        let status = self.is_by_hand() && name.parse::<ReadingStatus>().is_ok();
+        status || name_taken(&name, shelves, &facets.smart_shelves, own_id)
     }
 
     pub fn can_save(&self, facets: &Facets) -> bool {
-        !self.name.trim().is_empty()
+        !self.saving
+            && self.stored_name().is_some()
             && !self.name_taken(facets)
             && (self.is_by_hand() || self.rules.can_save())
     }
 
     pub fn rename_request(
-        &self,
+        &mut self,
         library: LibraryId,
         facets: &Facets,
     ) -> Option<ShelfRenameRequest> {
         let shelf = self.shelf.clone()?;
-        self.can_save(facets).then(|| ShelfRenameRequest {
+        let name = self.stored_name()?;
+        if !self.can_save(facets) {
+            return None;
+        }
+        self.saving = true;
+        Some(ShelfRenameRequest {
             library,
             shelf,
-            name: self.name.trim().to_owned(),
+            name,
             sheet: self.sheet,
         })
     }
@@ -181,11 +203,20 @@ impl SmartForm {
         })
     }
 
-    pub fn save_request(&self, library: LibraryId, facets: &Facets) -> Option<SmartSaveRequest> {
-        if self.is_by_hand() {
+    pub fn save_failed(&mut self) {
+        self.saving = false;
+    }
+
+    pub fn save_request(
+        &mut self,
+        library: LibraryId,
+        facets: &Facets,
+    ) -> Option<SmartSaveRequest> {
+        if self.is_by_hand() || !self.can_save(facets) {
             return None;
         }
-        self.can_save(facets).then(|| SmartSaveRequest {
+        self.saving = true;
+        Some(SmartSaveRequest {
             library,
             id: self.id.clone(),
             name: self.name.clone(),
@@ -278,23 +309,26 @@ impl SmartForm {
     }
 
     /// The question gets a number also if no rule counts: an answer on the way must no longer show.
-    pub fn ask(&mut self) -> Option<(u64, SmartRules)> {
-        let asked = self.asked.ask();
+    pub fn ask(&mut self) -> Option<(Question, SmartRules)> {
+        let question = Question {
+            sheet: self.sheet,
+            asked: self.asked.ask(),
+        };
         let rules = self.rules.counted();
         if rules.is_none() {
             self.count = Count::Waiting;
         }
-        rules.map(|rules| (asked, rules))
+        rules.map(|rules| (question, rules))
     }
 
-    pub fn is_current(&self, asked: u64) -> bool {
-        self.asked.is_latest(asked)
+    pub fn is_current(&self, question: Question) -> bool {
+        self.sheet == question.sheet && self.asked.is_latest(question.asked)
     }
 
-    pub fn answer(&mut self, asked: u64, answer: Option<SmartPreview>) {
-        if self.is_current(asked) {
+    pub fn answer(&mut self, question: Question, answer: Option<SmartPreview>) {
+        if self.is_current(question) {
             self.count = answer.map_or(Count::Failed, Count::Known);
-            self.answered = asked;
+            self.answered = question.asked;
         }
     }
 
@@ -427,6 +461,16 @@ pub fn placeholder(rule: &SmartRule) -> &'static str {
         (SmartField::Series, _) => text!("smart-placeholder-series"),
         _ => "",
     }
+}
+
+pub fn unit(rule: &SmartRule) -> Option<String> {
+    let plural = 2;
+    (rule.value_kind() == Some(SmartValue::Days)).then(|| {
+        text!(
+            "smart-rule-days-unit",
+            count = rule.number().unwrap_or(plural)
+        )
+    })
 }
 
 /// No smart shelves: a smart shelf cannot stand in the rules of another.

@@ -1435,6 +1435,27 @@ fn each_menu_of_the_sheet_says_its_field_or_its_button() {
 }
 
 #[test]
+fn end_and_home_scroll_the_language_menu_to_their_item() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_sheet(&mut cx);
+    open_more(&view, vcx);
+    update(&view, vcx, |v, _, cx| v.toggle_menu(Menu::Language, cx));
+    settle(vcx);
+    let places = |vcx: &mut VisualTestContext| {
+        let nodes = tree(vcx);
+        let menu = with_role(&nodes, Role::Menu)[0].0.bounds().unwrap();
+        let item = focused_node(vcx).unwrap().bounds().unwrap();
+        (item.y0 >= menu.y0 && item.y1 <= menu.y1, item.y0, menu)
+    };
+    for key in ["end", "home"] {
+        press(vcx, key);
+        settle(vcx);
+        let (in_sight, top, menu) = places(vcx);
+        assert!(in_sight, "{key}: {:?} at {top} in {menu:?}", focused(vcx));
+    }
+}
+
+#[test]
 fn the_message_after_a_save_says_the_number_that_the_series_gets() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_sheet(&mut cx);

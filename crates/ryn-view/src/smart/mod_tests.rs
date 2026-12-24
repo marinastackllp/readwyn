@@ -78,6 +78,18 @@ fn a_name_that_a_shelf_has_shows_and_keeps_the_button_off() {
 }
 
 #[test]
+fn a_smart_shelf_with_loose_accents_or_a_joiner_keeps_its_name_taken() {
+    let mut facets = facets();
+    for stored in ["Cafe\u{301}", "\u{1f469}\u{200d}\u{1f4bb} Work"] {
+        facets.smart_shelves[0].name = stored.into();
+        assert!(
+            form(stored, vec![to_read()]).name_taken(&facets),
+            "{stored:?}"
+        );
+    }
+}
+
+#[test]
 fn a_newer_answer_wins_over_an_older_one() {
     let mut sheet = form("Soon", vec![to_read()]);
     let (first, _) = sheet.ask().unwrap();
@@ -87,6 +99,21 @@ fn a_newer_answer_wins_over_an_older_one() {
     sheet.answer(first, Some(preview(99)));
     assert_eq!(sheet.panel().title, "7 books match");
     assert!(!sheet.is_current(first));
+}
+
+#[test]
+fn a_late_answer_of_a_closed_sheet_does_not_show_in_the_next_sheet() {
+    let mut library = LibraryState::default();
+    let mut closed = library.open_smart_sheet(form("Soon", vec![to_read()]));
+    let mut open = library.open_smart_sheet(form("Later", vec![to_read()]));
+    let (late, _) = closed.ask().unwrap();
+    let (asked, _) = open.ask().unwrap();
+    assert!(!open.is_current(late));
+    open.answer(late, Some(preview(99)));
+    assert_eq!(open.panel().title, "Counting…");
+    open.answer(asked, Some(preview(3)));
+    open.answer(late, Some(preview(99)));
+    assert_eq!(open.panel().title, "3 books match");
 }
 
 #[test]
@@ -396,7 +423,7 @@ fn the_delete_alert_names_the_stored_shelf_and_counts_its_books() {
 #[test]
 fn a_save_makes_a_shelf_only_if_the_sheet_was_a_new_shelf_when_it_saved() {
     let library = LibraryId("main".into());
-    let new = form("Soon", vec![to_read()]);
+    let mut new = form("Soon", vec![to_read()]);
     let request = new.save_request(library.clone(), &facets());
     assert!(request.is_some_and(|r| r.makes_shelf()));
     let mut own = SmartForm::of_shelf(&facets().smart_shelves[0]);
@@ -409,7 +436,7 @@ fn a_save_makes_a_shelf_only_if_the_sheet_was_a_new_shelf_when_it_saved() {
 #[test]
 fn a_reply_closes_only_the_sheet_that_asked() {
     let mut library = LibraryState::default();
-    let first = library.open_smart_sheet(form("Soon", vec![to_read()]));
+    let mut first = library.open_smart_sheet(form("Soon", vec![to_read()]));
     let request = first
         .save_request(LibraryId("main".into()), &facets())
         .expect("the form can be saved");

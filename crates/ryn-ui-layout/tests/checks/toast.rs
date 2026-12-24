@@ -1,10 +1,11 @@
 use crate::common;
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::*;
-use gpui::TestAppContext;
 use gpui::accesskit::Role;
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::LibraryWindow;
 use ryn_view::state::Screen;
@@ -234,4 +235,163 @@ fn the_toast_of_a_send_that_copied_nothing_has_no_check() {
         ..Default::default()
     });
     assert!(check.is_none(), "{check:?}");
+}
+
+fn a_library_that_takes_books() -> Fake {
+    let fake = two_books();
+    *fake.add_answer.lock().unwrap() = Some(Ok(AddReport {
+        added: vec![BookId(1)],
+        ..AddReport::default()
+    }));
+    fake
+}
+
+fn add_a_book(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) {
+    update(view, vcx, |v, _, cx| {
+        v.add_files(LibraryId("home".into()), vec!["/books/a.epub".into()], cx)
+    });
+    assert!(message(view, vcx).is_some(), "the toast of the add");
+}
+
+fn message(view: &Entity<LibraryWindow>, vcx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(vcx, |v, _| v.state.notices.message.clone())
+}
+
+fn wait(vcx: &mut VisualTestContext, seconds: u64) {
+    vcx.executor().advance_clock(Duration::from_secs(seconds));
+    settle(vcx);
+}
+
+fn text_of_the_field(vcx: &mut VisualTestContext) -> Option<String> {
+    press(vcx, &shortcut("cmd-a"));
+    press(vcx, &shortcut("cmd-c"));
+    vcx.read_from_clipboard().and_then(|item| item.text())
+}
+
+#[test]
+fn a_toast_goes_by_itself_after_a_click_dismissed_the_one_before() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+    let sort = view.read_with(vcx, |v, _| v.state.library.query.sort);
+    assert_ne!(sort, SortKey::DateAdded);
+    add_a_book(&view, vcx);
+    let dismiss = bounds(vcx, "toast-dismiss").center();
+    vcx.simulate_mouse_move(dismiss, None, Modifiers::none());
+    settle(vcx);
+    wait(vcx, 6);
+    assert!(
+        message(&view, vcx).is_some(),
+        "the toast stays under the pointer"
+    );
+    vcx.simulate_click(dismiss, Modifiers::none());
+    settle(vcx);
+    assert_eq!(message(&view, vcx), None);
+    vcx.simulate_mouse_move(point(px(2.), px(2.)), None, Modifiers::none());
+    settle(vcx);
+    update(&view, vcx, |v, window, cx| v.focus_search(window, cx));
+    add_a_book(&view, vcx);
+    wait(vcx, 6);
+    assert_eq!(message(&view, vcx), None, "the toast goes by itself");
+    assert_eq!(
+        view.read_with(vcx, |v, _| v.state.library.query.sort),
+        sort,
+        "the sort of the user is back"
+    );
+}
+
+#[test]
+fn a_click_on_the_toast_leaves_the_focus_where_it_was() {
+    for part in ["toast-dismiss", "toast-text"] {
+        let mut cx = TestAppContext::single();
+        let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+        add_a_book(&view, vcx);
+        update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+        update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+        click_on(vcx, part);
+        assert_eq!(message(&view, vcx), None, "{part}");
+        vcx.simulate_input("calm");
+        assert_eq!(text_of_the_field(vcx).as_deref(), Some("calm"), "{part}");
+        press(vcx, &shortcut("cmd-f"));
+        assert_eq!(
+            view.read_with(vcx, |v, _| v.state.screen),
+            Screen::Library,
+            "{part}: the keys of the window work"
+        );
+    }
+}
+
+#[test]
+fn return_on_dismiss_leaves_the_keys_of_the_window_working() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, a_library_that_takes_books());
+    add_a_book(&view, vcx);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    assert!(tab_to_named(vcx, "Dismiss", 150), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    assert_eq!(message(&view, vcx), None);
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+#[test]
+fn return_on_undo_leaves_the_keys_of_the_window_working() {
+    let mut cx = TestAppContext::single();
+    let noted = anchored("tea", 5, 19, HighlightColor::Pink);
+    let (view, vcx) = open_with(&mut cx, annotated_middlemarch(vec![noted]));
+    update(&view, vcx, |v, _, cx| v.go(Screen::Notebook, cx));
+    update(&view, vcx, |v, _, cx| v.delete_annotation(0, cx));
+    assert!(tab_to_named(vcx, "Undo", 150), "{:?}", focused(vcx));
+    press(vcx, "enter");
+    assert_eq!(message(&view, vcx), None);
+    press(vcx, &shortcut("cmd-f"));
+    assert_eq!(view.read_with(vcx, |v, _| v.state.screen), Screen::Library);
+}
+
+#[test]
+fn the_end_of_a_send_leaves_the_focus_in_the_field_that_the_user_types_in() {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input("a");
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    assert!(
+        find_node(vcx, Role::Button, "Eject device").is_some(),
+        "the toast offers the eject"
+    );
+    press(vcx, "space");
+    vcx.simulate_input("b");
+    settle(vcx);
+    assert_eq!(*ejected.lock().unwrap(), 0, "Space ejects nothing");
+    assert_eq!(text_of_the_field(vcx).as_deref(), Some("a b"));
+}
+
+#[test]
+fn a_click_on_eject_device_leaves_the_focus_in_the_field_that_the_user_types_in() {
+    let mut cx = TestAppContext::single();
+    let backend = Devices::new(vec![kobo_with_id()]);
+    let ejected = backend.ejected.clone();
+    let (view, vcx) = open_devices(&mut cx, backend);
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.focus_review(window, cx));
+    vcx.simulate_input("a");
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    click_on(vcx, "toast-eject");
+    assert_eq!(*ejected.lock().unwrap(), 1);
+    vcx.simulate_input("b");
+    assert_eq!(text_of_the_field(vcx).as_deref(), Some("ab"));
+}
+
+#[test]
+fn the_end_of_a_send_leaves_the_focus_in_an_open_sheet() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_devices(&mut cx, Devices::new(vec![kobo_with_id()]));
+    update(&view, vcx, |v, _, cx| v.select_book(BookId(1), cx));
+    update(&view, vcx, |v, window, cx| v.open_edit(window, cx));
+    assert!(tab_to_named(vcx, "Cancel", 80), "{:?}", focused(vcx));
+    update(&view, vcx, |v, _, cx| v.send_to_device(cx));
+    assert!(vcx.debug_bounds("toast-eject").is_some());
+    assert_eq!(focused(vcx), Some((Role::Button, "Cancel".to_owned())));
 }

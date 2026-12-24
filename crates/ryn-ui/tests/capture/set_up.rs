@@ -22,7 +22,7 @@ pub(crate) fn set_up_screen(
         },
         cx,
     );
-    view.desk.toast_hovered = holds_toast(screen);
+    view.desk.toast_hovered.set(holds_toast(screen));
     match screen {
         "library" | "library-strips" | "update-app" | "update-server" | "crash-report" => {}
         "library-narrow" => {}

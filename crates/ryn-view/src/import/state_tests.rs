@@ -25,7 +25,7 @@ fn home(state: &mut ViewState) -> LibraryId {
     home
 }
 
-fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
+pub(super) fn job(id: u64, kind: JobKind, state: JobState, done: u32) -> Job {
     Job {
         id: JobId(id),
         kind,
@@ -76,7 +76,7 @@ fn row(id: u64) -> BookRow {
     }
 }
 
-fn found_jobs(jobs: Vec<Job>) -> JobsFound {
+pub(super) fn found_jobs(jobs: Vec<Job>) -> JobsFound {
     JobsFound {
         jobs: Some(jobs),
         ..JobsFound::default()
@@ -873,6 +873,23 @@ fn import_into_offers_a_choice_only_with_a_library_to_choose() {
     assert!(form.into_new_library());
     form.apply_libraries(vec![(info("travel", "Travel"), Some(0))]);
     assert!(form.offers_a_choice());
+}
+
+#[test]
+fn a_failed_scan_keeps_the_folder_that_the_user_chose() {
+    for sandboxed in [true, false] {
+        let mut form = ImportForm::new(sandboxed);
+        form.default_source = PathBuf::from("/default");
+        let chosen = PathBuf::from("/Users/sid/Books");
+        form.begin_scan(Some(chosen.clone()));
+        let failed = Err(ApiError::invalid("Not a calibre library"));
+        assert_eq!(form.apply_scan(failed, Some(&chosen)), ScanApplied::Failed);
+        assert_eq!(form.source_path(), chosen);
+        assert!(!form.waits_for_folder());
+
+        form.begin_scan(None);
+        assert_eq!(form.source_path(), PathBuf::from("/default"));
+    }
 }
 
 #[test]

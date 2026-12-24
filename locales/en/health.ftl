@@ -227,6 +227,11 @@ health-rules-added-files = { $files ->
     [one] Added 1 file to its book.
    *[other] Added { $files } files to their books.
 }
+# In place of health-rules-added-files, if the window shows another library now.
+health-rules-added-files-to = { $files ->
+    [one] Added 1 file to its book in { $library }.
+   *[other] Added { $files } files to their books in { $library }.
+}
 health-rules-added-books-and-files = Added { $books ->
     [one] 1 book
    *[other] { $books } books

@@ -39,6 +39,9 @@ smart-rule-value-field-spoken = 規則 { $number }，值
 smart-remove-rule-spoken = 移除規則 { $number }
 smart-add-rule = 加入規則
 smart-rule-unknown = 這條規則由較新版本的 { -brand-name } 建立。它在這裡不會符合任何書籍。
+smart-rule-days-unit = { $count ->
+   *[other] 天
+}
 smart-value-none = 尚無
 smart-no-status = 無狀態
 smart-placeholder-days = 數字

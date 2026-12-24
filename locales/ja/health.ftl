@@ -165,6 +165,9 @@ health-rules-added-books = { $books ->
 health-rules-added-files = { $files ->
    *[other] { $files }個のファイルを、対応する本に追加しました。
 }
+health-rules-added-files-to = { $files ->
+   *[other] { $library }にある対応する本に、{ $files }個のファイルを追加しました。
+}
 health-rules-added-books-and-files = { $books ->
    *[other] { $books }冊の本
 }を追加し、{ $files ->

@@ -23,6 +23,7 @@ pub struct FetchDetails {
     pub library: Option<LibraryId>,
     pub found: Option<FoundDetails>,
     pub reviewing: bool,
+    pub saving: bool,
     pub unticked: HashSet<FieldPick>,
 }
 
@@ -33,6 +34,17 @@ impl FetchDetails {
             library: Some(job.library.clone()),
             ..FetchDetails::default()
         }
+    }
+
+    pub fn take_over(&mut self, jobs: &[Job]) -> bool {
+        if self.job.is_some() {
+            return false;
+        }
+        let Some(job) = jobs.iter().find(|j| j.runs(JobKind::FetchDetails)) else {
+            return false;
+        };
+        *self = FetchDetails::started(job);
+        true
     }
 
     pub fn running<'a>(&self, jobs: &'a [Job]) -> Option<&'a Job> {
@@ -112,9 +124,28 @@ impl FetchDetails {
         Some(SaveDetailsRequest { job, picks })
     }
 
-    pub fn apply_saved_details(&mut self, stored: u32, ticked: usize) -> super::ReviewSaved {
-        *self = FetchDetails::default();
-        super::ReviewSaved::new(applied_message(stored, ticked))
+    pub fn begin_save(&mut self) -> Option<SaveDetailsRequest> {
+        if self.saving {
+            return None;
+        }
+        let request = self.save_request()?;
+        self.saving = true;
+        Some(request)
+    }
+
+    pub fn apply_saved_details(
+        &mut self,
+        job: JobId,
+        reply: ApiResult<u32>,
+        ticked: usize,
+    ) -> ApiResult<super::ReviewSaved> {
+        if self.job == Some(job) {
+            match &reply {
+                Ok(_) => *self = FetchDetails::default(),
+                Err(_) => self.saving = false,
+            }
+        }
+        reply.map(|stored| super::ReviewSaved::new(applied_message(stored, ticked)))
     }
 }
 
@@ -414,3 +445,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fetch_failed_run_tests.rs"]
 mod failed_run_tests;
+
+#[cfg(test)]
+#[path = "fetch_save_once_tests.rs"]
+mod save_once_tests;

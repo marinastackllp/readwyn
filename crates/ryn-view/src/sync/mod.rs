@@ -501,76 +501,90 @@ pub fn initial(title: &str) -> String {
         .unwrap_or_default()
 }
 
-fn clock(at: Timestamp, offset: i64) -> String {
-    let seconds = (at.0.div_euclid(1000) + offset).rem_euclid(86_400);
+fn clock(at: Timestamp, offset_at: fn(i64) -> i64) -> String {
+    let seconds = shift(at, offset_at).0.div_euclid(1000).rem_euclid(86_400);
     format!("{:02}:{:02}", seconds / 3600, (seconds % 3600) / 60)
 }
 
-fn shift(t: Timestamp, offset: i64) -> Timestamp {
+fn shift(t: Timestamp, offset_at: fn(i64) -> i64) -> Timestamp {
+    let offset = offset_at(t.0.div_euclid(1000));
     Timestamp(t.0.saturating_add(offset.saturating_mul(1000)))
 }
 
-pub fn sync_time(at: Timestamp, now: Timestamp, offset: i64) -> String {
-    match days_before(at, now, offset) {
-        0 => ryn_text::text!("sync-today-at", time = clock(at, offset)),
-        1 => ryn_text::text!("sync-yesterday-at", time = clock(at, offset)),
-        _ => short_date_on_clock(Some(shift(at, offset)), shift(now, offset)),
+pub fn sync_time(at: Timestamp, now: Timestamp, offset_at: fn(i64) -> i64) -> String {
+    match days_before(at, now, offset_at) {
+        0 => ryn_text::text!("sync-today-at", time = clock(at, offset_at)),
+        1 => ryn_text::text!("sync-yesterday-at", time = clock(at, offset_at)),
+        _ => short_date_on_clock(Some(shift(at, offset_at)), shift(now, offset_at)),
     }
 }
 
-fn sync_time_in_line(at: Timestamp, now: Timestamp, offset: i64) -> String {
-    match days_before(at, now, offset) {
-        0 => ryn_text::text!("sync-today-at-in-line", time = clock(at, offset)),
-        1 => ryn_text::text!("sync-yesterday-at-in-line", time = clock(at, offset)),
-        _ => short_date_on_clock(Some(shift(at, offset)), shift(now, offset)),
+fn sync_time_in_line(at: Timestamp, now: Timestamp, offset_at: fn(i64) -> i64) -> String {
+    match days_before(at, now, offset_at) {
+        0 => ryn_text::text!("sync-today-at-in-line", time = clock(at, offset_at)),
+        1 => ryn_text::text!("sync-yesterday-at-in-line", time = clock(at, offset_at)),
+        _ => short_date_on_clock(Some(shift(at, offset_at)), shift(now, offset_at)),
     }
 }
 
-pub fn day_and_time(at: Timestamp, now: Timestamp, offset: i64, in_line: bool) -> String {
-    match days_before(at, now, offset) {
-        0 | 1 if in_line => sync_time_in_line(at, now, offset),
-        0 | 1 => sync_time(at, now, offset),
+pub fn day_and_time(
+    at: Timestamp,
+    now: Timestamp,
+    offset_at: fn(i64) -> i64,
+    in_line: bool,
+) -> String {
+    match days_before(at, now, offset_at) {
+        0 | 1 if in_line => sync_time_in_line(at, now, offset_at),
+        0 | 1 => sync_time(at, now, offset_at),
         _ => ryn_text::text!(
             "sync-date-at",
-            date = short_date_on_clock(Some(shift(at, offset)), shift(now, offset)),
-            time = clock(at, offset)
+            date = short_date_on_clock(Some(shift(at, offset_at)), shift(now, offset_at)),
+            time = clock(at, offset_at)
         ),
     }
 }
 
-pub fn sync_day(at: Timestamp, now: Timestamp, offset: i64) -> String {
-    match days_before(at, now, offset) {
+pub fn sync_day(at: Timestamp, now: Timestamp, offset_at: fn(i64) -> i64) -> String {
+    match days_before(at, now, offset_at) {
         0 => ryn_text::text!("sync-today").to_owned(),
         1 => ryn_text::text!("sync-yesterday").to_owned(),
-        _ => short_date_on_clock(Some(shift(at, offset)), shift(now, offset)),
+        _ => short_date_on_clock(Some(shift(at, offset_at)), shift(now, offset_at)),
     }
 }
 
-fn days_before(at: Timestamp, now: Timestamp, offset: i64) -> i64 {
+fn days_before(at: Timestamp, now: Timestamp, offset_at: fn(i64) -> i64) -> i64 {
     const DAY: i64 = 86_400_000;
-    shift(now, offset).0.div_euclid(DAY) - shift(at, offset).0.div_euclid(DAY)
+    shift(now, offset_at).0.div_euclid(DAY) - shift(at, offset_at).0.div_euclid(DAY)
 }
 
-pub fn known_device_line(device: &KnownDevice, now: Timestamp, offset: i64) -> String {
+pub fn known_device_line(
+    device: &KnownDevice,
+    now: Timestamp,
+    offset_at: fn(i64) -> i64,
+) -> String {
     let mut parts = vec![books_synced(device.books)];
     parts.push(ryn_text::text!(
         "sync-since",
         date = day_month_year(device.first_synced)
     ));
     if let Some(last) = device.last_synced {
-        let when = sync_time_in_line(last, now, offset);
+        let when = sync_time_in_line(last, now, offset_at);
         parts.push(ryn_text::text!("sync-last-synced", when = when));
     }
     parts.join(" · ")
 }
 
-pub fn service_line(last_synced: Option<Timestamp>, now: Timestamp, offset: i64) -> String {
+pub fn service_line(
+    last_synced: Option<Timestamp>,
+    now: Timestamp,
+    offset_at: fn(i64) -> i64,
+) -> String {
     let what = ryn_text::text!("sync-rules-shelves-ratings-reviews-progress-dates");
     match last_synced {
         Some(at) => ryn_text::text!(
             "sync-service-line",
             what = what,
-            when = sync_day(at, now, offset)
+            when = sync_day(at, now, offset_at)
         ),
         None => what.to_owned(),
     }
@@ -644,11 +658,11 @@ pub fn service_row(
     service: &ServiceInfo,
     connecting: bool,
     now: Timestamp,
-    offset: i64,
+    offset_at: fn(i64) -> i64,
 ) -> ServiceRow {
     let needs_key = !service.connected && service.developer_key.is_missing();
     let line = if service.connected {
-        service_line(service.last_synced, now, offset)
+        service_line(service.last_synced, now, offset_at)
     } else if needs_key {
         ryn_text::text!("sync-rules-needs-developer-key").to_owned()
     } else if connecting {
@@ -668,7 +682,11 @@ pub fn service_row(
     ServiceRow { line, label }
 }
 
-pub fn recent_row(record: &SyncRecord, now: Timestamp, offset: i64) -> (String, String, String) {
+pub fn recent_row(
+    record: &SyncRecord,
+    now: Timestamp,
+    offset_at: fn(i64) -> i64,
+) -> (String, String, String) {
     let result = match record.direction {
         Some(_) => {
             let changes = changes_text(record.changes);
@@ -684,7 +702,7 @@ pub fn recent_row(record: &SyncRecord, now: Timestamp, offset: i64) -> (String, 
         }
         None => ryn_text::text!("sync-books-changed", count = record.changes),
     };
-    (sync_time(record.at, now, offset), record.title(), result)
+    (sync_time(record.at, now, offset_at), record.title(), result)
 }
 
 /// The backend counts with these two options only.
@@ -1426,6 +1444,9 @@ mod review_words_tests;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "mod_time_zone_tests.rs"]
+pub(crate) mod time_zone_tests;
 #[cfg(test)]
 #[path = "mod_visible_texts_tests.rs"]
 mod visible_texts_tests;

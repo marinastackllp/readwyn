@@ -29,7 +29,7 @@ The review lists them under "Left as they are", with the reason:
 - "No source has a taller cover."
 - "No source knows this book."
 
-If the run finds no taller cover at all, a message says so, for example "No better covers for these 6 books."
+If the run finds no taller cover at all, a message says so, for example "No better covers for these 6 books." If the sources did not answer for some of the books, the message counts them: "The sources did not answer for 3 books."
 
 ## Small covers in Clean up
 

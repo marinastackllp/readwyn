@@ -323,9 +323,14 @@ impl SyncState {
         self.disconnect_alert.take().map(|(id, _)| id)
     }
 
-    pub fn service_row(&self, service: &ServiceInfo, now: Timestamp, offset: i64) -> ServiceRow {
+    pub fn service_row(
+        &self,
+        service: &ServiceInfo,
+        now: Timestamp,
+        offset_at: fn(i64) -> i64,
+    ) -> ServiceRow {
         let connecting = self.connecting.as_deref() == Some(service.id.as_str());
-        service_row(service, connecting, now, offset)
+        service_row(service, connecting, now, offset_at)
     }
 
     pub fn dialog_maker(&self) -> String {

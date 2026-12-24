@@ -288,6 +288,7 @@ pub struct Fake {
     pub merge_plan: Option<ryn_api::health::MergePlan>,
     pub health_merges: Shared<ryn_api::health::BookMerge>,
     pub health_fixes: Shared<Vec<ryn_api::health::FixChange>>,
+    pub health_fields: Shared<Vec<ryn_api::health::DetailField>>,
     pub findings: Vec<ryn_api::health::Findings>,
     pub ignored: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
     pub shown_again: Arc<Mutex<Vec<(BookId, ryn_api::health::Check)>>>,
@@ -295,6 +296,7 @@ pub struct Fake {
     pub taller_cover: Option<CoverImage>,
     pub taller_cover_asked: Arc<Mutex<Vec<BookId>>>,
     pub health_loads: Arc<Mutex<usize>>,
+    pub file_checks: Arc<Mutex<usize>>,
     pub edits: Arc<Mutex<Vec<(BookId, BookEdit)>>>,
     pub health_fetches: Arc<Mutex<Vec<ryn_api::health::Check>>>,
     pub selection_fetches: Arc<Mutex<Vec<Vec<BookId>>>>,
@@ -317,7 +319,9 @@ pub struct Fake {
     pub cover_3d_fails: bool,
     pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
     pub calibre: Option<(CalibreScan, Vec<bool>)>,
+    pub calibre_matches_errors: Shared<ApiError>,
     pub imports_started: Shared<ImportInto>,
+    pub jobs_stopped: Shared<JobId>,
     pub library_stats_fail: bool,
     pub sandboxed: bool,
 }
@@ -448,10 +452,12 @@ impl Fake {
             merge_plan: None,
             health_merges: Arc::default(),
             health_fixes: Arc::default(),
+            health_fields: Arc::default(),
             findings: Vec::new(),
             taller_cover: None,
             taller_cover_asked: Arc::default(),
             health_loads: Arc::default(),
+            file_checks: Arc::default(),
             edits: Arc::default(),
             health_fetches: Arc::default(),
             selection_fetches: Arc::default(),
@@ -477,7 +483,9 @@ impl Fake {
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
             calibre: None,
+            calibre_matches_errors: Arc::default(),
             imports_started: Arc::default(),
+            jobs_stopped: Arc::default(),
             library_stats_fail: false,
             sandboxed: false,
             opening: Arc::default(),
@@ -531,6 +539,7 @@ impl ryn_api::PartialBackend for Fake {
         name: &str,
         rules: &SmartRules,
     ) -> ApiResult<SmartShelf> {
+        self.saves()?;
         let saved = (id.map(str::to_owned), name.to_owned(), rules.clone());
         self.smart_saved.lock().unwrap().push(saved);
         Ok(SmartShelf {
@@ -545,6 +554,7 @@ impl ryn_api::PartialBackend for Fake {
         Ok(())
     }
     fn rename_shelf(&self, _: &LibraryId, shelf: &str, name: &str) -> ApiResult<()> {
+        self.saves()?;
         let renamed = (shelf.to_owned(), name.to_owned());
         self.shelves_renamed.lock().unwrap().push(renamed);
         Ok(())
@@ -801,6 +811,9 @@ impl ryn_api::PartialBackend for Fake {
         }
     }
     fn calibre_matches(&self, _: &LibraryId, books: &[CalibreBook]) -> ApiResult<Vec<bool>> {
+        if let Some(error) = self.calibre_matches_errors.lock().unwrap().pop() {
+            return Err(error);
+        }
         Ok(match &self.calibre {
             Some((_, matches)) => matches.clone(),
             None => vec![false; books.len()],
@@ -829,6 +842,14 @@ impl ryn_api::PartialBackend for Fake {
         };
         self.jobs.lock().unwrap().push(job.clone());
         Ok(job)
+    }
+    fn stop_job(&self, job: JobId) -> ApiResult<()> {
+        self.jobs_stopped.lock().unwrap().push(job);
+        let mut jobs = self.jobs.lock().unwrap();
+        for stopped in jobs.iter_mut().filter(|j| j.id == job) {
+            stopped.state = JobState::Stopped;
+        }
+        Ok(())
     }
     fn library_stats(&self, _: &LibraryId) -> ApiResult<LibraryStats> {
         if self.library_stats_fail {
@@ -1579,6 +1600,14 @@ impl ryn_api::PartialBackend for Fake {
         };
         list.lock().unwrap().push((book, check));
         Ok(())
+    }
+    fn check_library_files(&self, _: &LibraryId) -> ApiResult<u32> {
+        *self.file_checks.lock().unwrap() += 1;
+        self.saves().map(|()| 0)
+    }
+    fn set_health_fields(&self, fields: &[ryn_api::health::DetailField]) -> ApiResult<()> {
+        self.health_fields.lock().unwrap().push(fields.to_vec());
+        self.saves()
     }
     fn set_not_duplicates(&self, _: &LibraryId, _: &[BookId]) -> ApiResult<()> {
         Ok(())

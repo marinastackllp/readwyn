@@ -31,14 +31,15 @@ fn rgba(color: Hsla) -> (f64, f64, f64, f64) {
     (c.r as f64, c.g as f64, c.b as f64, c.a as f64)
 }
 
-type FontKey = (FragmentFont, u32);
+type FontKey = (FragmentFont, u32, u64);
 
 thread_local! {
     static FONTS: RefCell<HashMap<(String, FontKey), CTFont>> = RefCell::new(HashMap::new());
 }
 
 fn ct_font(family: &str, font: FragmentFont, size: f32) -> Option<CTFont> {
-    let key = (family.to_owned(), (font, size.to_bits()));
+    let generation = crate::languages::fonts::generation();
+    let key = (family.to_owned(), (font, size.to_bits(), generation));
     FONTS.with(|fonts| {
         if let Some(found) = fonts.borrow().get(&key) {
             return Some(found.clone());

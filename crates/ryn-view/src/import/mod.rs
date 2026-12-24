@@ -22,18 +22,24 @@ pub use state::{
 
 pub fn add_message(report: &AddReport, library: Option<&str>, skipped: usize) -> (String, bool) {
     let added = report.added.len();
-    let mut message = match library {
+    let mut sentences = vec![match library {
         Some(library) => text!("import-added-to", count = added, library = library),
         None => text!("import-added", count = added),
-    };
-    let mut add = |sentence: String| {
-        message = ryn_text::join_sentences([message.as_str(), sentence.as_str()]);
-    };
+    }];
     if skipped > 0 {
-        add(text!("import-files-skipped", count = skipped));
+        sentences.push(text!("import-files-skipped", count = skipped));
     }
+    sentences.extend(not_added_sentences(report));
+    (
+        ryn_text::join_sentences(sentences),
+        !report.failed.is_empty(),
+    )
+}
+
+pub(crate) fn not_added_sentences(report: &AddReport) -> Vec<String> {
+    let mut sentences = Vec::new();
     if !report.duplicates.is_empty() {
-        add(text!("import-already", count = report.duplicates.len()));
+        sentences.push(text!("import-already", count = report.duplicates.len()));
     }
     let name = |path: &std::path::Path| {
         path.file_name().map_or_else(
@@ -43,21 +49,23 @@ pub fn add_message(report: &AddReport, library: Option<&str>, skipped: usize) ->
     };
     for (path, reason) in &report.skipped {
         match reason {
-            ryn_api::SkipReason::NoPages => add(text!("import-no-pages", name = name(path))),
+            ryn_api::SkipReason::NoPages => {
+                sentences.push(text!("import-no-pages", name = name(path)))
+            }
         }
     }
     let failed = &report.failed;
     if let Some((path, reason)) = failed.first() {
-        add(text!(
+        sentences.push(text!(
             "import-failed",
             name = name(path),
             reason = reason.as_str()
         ));
         if failed.len() > 1 {
-            add(text!("import-more-failed", count = failed.len() - 1));
+            sentences.push(text!("import-more-failed", count = failed.len() - 1));
         }
     }
-    (message, !failed.is_empty())
+    sentences
 }
 
 /// Without this line, Orca reads the items as one run without a pause when the sheet opens.

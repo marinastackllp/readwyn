@@ -3368,11 +3368,11 @@ fn the_sidebar_over_the_window_puts_the_card_under_the_places_when_it_scrolls() 
         cx.notify();
     });
     settle(vcx);
-    let over = bounds(vcx, "sidebar-over");
-    let side = bounds(vcx, "sidebar");
+    let scroll = bounds(vcx, "sidebar-scroll");
+    let column = bounds(vcx, "sidebar-column");
     assert!(
-        side.size.height > over.size.height,
-        "{side:?} fits in {over:?}"
+        column.size.height > scroll.size.height,
+        "{column:?} fits in {scroll:?}"
     );
     assert_eq!(f(bounds(vcx, "sidebar-spacer").size.height), 0.);
 }

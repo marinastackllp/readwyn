@@ -587,3 +587,19 @@ fn a_change_back_to_this_device_is_said() {
     assert!(server.leaves_another_device(&here));
     assert!(!server.leaves_another_device(&remote));
 }
+
+#[test]
+fn an_ask_button_that_is_off_asks_nothing() {
+    let guest = |state, asked_for| ServerState {
+        connection: Connection {
+            level: Some(Level::Guest),
+            asked_for,
+            ..another_mac(state)
+        },
+        ..ServerState::default()
+    };
+    let asked = |state: LinkState, asked_for| guest(state, asked_for).ask_for_next_level_request();
+    assert_eq!(asked(LinkState::Connected, None), Some(Level::Reading));
+    assert_eq!(asked(LinkState::Connected, Some(Level::Reading)), None);
+    assert_eq!(asked(LinkState::Unreachable, None), None);
+}

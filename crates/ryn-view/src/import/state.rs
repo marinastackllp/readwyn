@@ -18,13 +18,15 @@ pub struct ImportForm {
     pub scan: Option<CalibreScan>,
     /// The folder of the scan that runs. The inner `None` is the default location.
     pub scanning: Option<Option<PathBuf>>,
+    pub failed_source: Option<PathBuf>,
     pub error: Option<String>,
     pub into: Option<LibraryId>,
     /// The count of books is `None` if the library cannot be read now: it can have books.
     pub libraries: Vec<(LibraryInfo, Option<u32>)>,
     /// One entry for each book of `CalibreScan::list`, in its order: true if the library has it.
-    /// `None` while the comparison runs, and if the sheet compares nothing.
+    /// `None` while the comparison runs, after it failed, and if the sheet compares nothing.
     pub matches: Option<Vec<bool>>,
+    pub compare_error: Option<String>,
     /// The books whose tick the user changed. At first, a book that the library does not have is
     /// ticked, and a book that it has is not.
     pub toggled: HashSet<BookId>,
@@ -45,10 +47,12 @@ impl Default for ImportForm {
         ImportForm {
             scan: None,
             scanning: None,
+            failed_source: None,
             error: None,
             into: None,
             libraries: Vec::new(),
             matches: None,
+            compare_error: None,
             toggled: HashSet::new(),
             compares_asked: Asks::default(),
             libraries_known: false,
@@ -127,10 +131,12 @@ impl ImportForm {
 
     pub fn begin_scan(&mut self, source: Option<PathBuf>) {
         self.scanning = Some(source);
+        self.failed_source = None;
         self.scan = None;
         self.matches = None;
         self.toggled.clear();
         self.compares_asked.end_all();
+        self.compare_error = None;
         self.error = None;
     }
 
@@ -153,6 +159,7 @@ impl ImportForm {
             }
             Err(error) => {
                 self.scan = None;
+                self.failed_source = asked.map(Path::to_owned);
                 self.error = Some(error.message);
                 ScanApplied::Failed
             }
@@ -195,6 +202,7 @@ impl ImportForm {
     pub fn compare_request(&mut self) -> Option<CompareRequest> {
         let asked = self.compares_asked.ask();
         self.matches = None;
+        self.compare_error = None;
         if !self.lists_books() {
             return None;
         }
@@ -213,13 +221,13 @@ impl ImportForm {
         match reply {
             Ok(matches) if matches.len() == count => self.matches = Some(matches),
             Ok(_) => self.matches = Some(vec![false; count]),
-            Err(error) => self.error = Some(error.message),
+            Err(error) => self.compare_error = Some(error.message),
         }
         true
     }
 
     pub fn comparing(&self) -> bool {
-        self.lists_books() && self.matches.is_none()
+        self.lists_books() && self.matches.is_none() && self.compare_error.is_none()
     }
 
     pub fn into_name(&self) -> Option<&str> {
@@ -318,6 +326,7 @@ impl ImportForm {
             .as_ref()
             .map(|s| s.source.clone())
             .or_else(|| self.scanning.clone().flatten())
+            .or_else(|| self.failed_source.clone())
     }
 
     pub fn source_path(&self) -> PathBuf {
@@ -489,14 +498,19 @@ impl ViewState {
     /// name gives no library, so nothing else says the switch.
     pub fn apply_import_started(&mut self, job: Job) -> Option<&'static str> {
         self.library.extras.import_done = None;
-        self.library.extras.jobs.retain(|j| j.id != job.id);
         let library = job.library.clone();
-        self.library.extras.jobs.push(job);
+        self.list_import(job);
         let switched = self.library.current.as_ref() != Some(&library);
         self.go(Screen::Library);
         self.library.current = None;
         self.select_library(library);
         switched.then(|| ryn_text::text!("import-window-shows-library"))
+    }
+
+    pub fn list_import(&mut self, job: Job) {
+        let jobs = &mut self.library.extras.jobs;
+        jobs.retain(|j| j.id != job.id);
+        jobs.push(job);
     }
 
     pub fn jobs_request(&self) -> JobsRequest {
@@ -551,6 +565,12 @@ impl ViewState {
             applied.changed |= extras.jobs != jobs;
             extras.jobs = jobs;
             let done_now = library::running_import(&extras.jobs, current.as_ref()).map(|j| j.done);
+            // Only an admin may read what a run found.
+            if self.is_admin() {
+                let jobs = &self.library.extras.jobs;
+                applied.changed |= self.find_covers.take_over(jobs);
+                applied.changed |= self.fetch_details.take_over(jobs);
+            }
             // The call of an import from an e-reader gives its end
             // (`ViewState::apply_device_import`): the job here only loads the books again.
             for job in finished
@@ -713,3 +733,7 @@ mod add_after_switch_tests;
 #[cfg(test)]
 #[path = "state_into_library_tests.rs"]
 mod into_library_tests;
+
+#[cfg(test)]
+#[path = "state_take_over_run_tests.rs"]
+mod take_over_run_tests;

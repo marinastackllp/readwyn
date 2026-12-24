@@ -544,6 +544,26 @@ fn the_shelves_of_the_selection_open_on_the_first_shelf() {
 }
 
 #[test]
+fn shelf_and_status_of_the_selection_say_that_their_menu_is_open() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_with(&mut cx, two_books_counted());
+    update(&view, vcx, |v, _, cx| {
+        v.state.selection.toggle(BookId(1));
+        v.state.selection.toggle(BookId(2));
+        cx.notify();
+    });
+    for (menu, button) in [
+        (Menu::SelectionShelves, ryn_text::text!("many-bar-shelf")),
+        (Menu::SelectionStatus, ryn_text::text!("many-bar-status")),
+    ] {
+        assert_eq!(button_expanded(vcx, button), Some(false), "{button}");
+        update(&view, vcx, |v, _, cx| v.toggle_menu(menu, cx));
+        assert_eq!(button_expanded(vcx, button), Some(true), "{button}");
+        update(&view, vcx, |v, _, cx| v.close_menu(cx));
+    }
+}
+
+#[test]
 fn the_status_of_the_selection_says_the_change() {
     let mut cx = TestAppContext::single();
     let (view, vcx) = open_with(&mut cx, two_books_counted());

@@ -17,6 +17,7 @@ fn entry(name: &str, hours: u64, books: u32) -> TopEntry {
         name: name.into(),
         seconds: hours * 3600,
         books,
+        libraries: Vec::new(),
     }
 }
 
@@ -2645,4 +2646,55 @@ fn all_finished_books_empties_the_search_field_with_the_search() {
     press_button(vcx, "All finished books");
     settle(vcx);
     shows_no_search(&view, vcx);
+}
+
+#[test]
+fn a_top_author_of_another_library_opens_the_library_that_holds_it() {
+    let shown_after_a_click = |libraries: &[&str]| {
+        let mut cx = TestAppContext::single();
+        let mut fake = fake();
+        let top = &mut fake.stats.as_mut().unwrap().authors.by_time[0];
+        top.name = "Beverly Cleary".into();
+        top.key = top.name.clone();
+        top.libraries = libraries.iter().map(|l| LibraryId((*l).into())).collect();
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+        update(&view, vcx, |v, _, cx| v.set_stats_scope(true, cx));
+        update(&view, vcx, |v, _, _| v.scroll_stats_to_end());
+        let row = bounds(vcx, "stats-top-name 0-0");
+        vcx.simulate_click(row.center(), gpui::Modifiers::none());
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.screen, Screen::Library);
+            assert_eq!(v.state.library.query.filter.authors, ["Beverly Cleary"]);
+            v.state.library.current.clone().unwrap().0
+        })
+    };
+    assert_eq!(shown_after_a_click(&["kids"]), "kids");
+    assert_eq!(
+        shown_after_a_click(&["kids", "home"]),
+        "home",
+        "the library that shows holds the author too"
+    );
+}
+
+#[test]
+fn each_tile_of_a_book_that_was_finished_twice_opens_the_book() {
+    for tile in ["stats-tile 0", "stats-tile 1"] {
+        let mut cx = TestAppContext::single();
+        let mut fake = fake();
+        fake.stats.as_mut().unwrap().finished = vec![
+            finished(1, "Middlemarch", 20),
+            finished(1, "Middlemarch", 3),
+        ];
+        let (view, vcx) = open(&mut cx, fake, Appearance::default(), 1280., 800.);
+        update(&view, vcx, |v, _, cx| v.go(Screen::Stats, cx));
+        let at = bounds(vcx, tile).center();
+        vcx.simulate_click(at, gpui::Modifiers::none());
+        settle(vcx);
+        view.read_with(vcx, |v, _| {
+            assert_eq!(v.state.screen, Screen::Book, "{tile}");
+            assert_eq!(v.state.book.selected, Some(BookId(1)));
+        });
+    }
 }

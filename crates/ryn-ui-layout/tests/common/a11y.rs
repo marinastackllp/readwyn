@@ -23,6 +23,15 @@ pub fn button_description(nodes: &HashMap<NodeId, Node>, label: &str) -> String 
         .to_owned()
 }
 
+pub fn button_expanded(vcx: &mut VisualTestContext, words: &str) -> Option<bool> {
+    let nodes = tree(vcx);
+    nodes
+        .values()
+        .find(|n| n.role() == Role::Button && name(&nodes, n) == words)
+        .unwrap_or_else(|| panic!("no {words}: {:?}", names_of(&nodes, Role::Button)))
+        .is_expanded()
+}
+
 pub fn buttons(vcx: &mut VisualTestContext) -> Vec<String> {
     let nodes = tree(vcx);
     nodes
