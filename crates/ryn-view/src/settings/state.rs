@@ -17,7 +17,7 @@ use super::actions::{DevicesReply, EreaderOptionsReply, EreadersReply, Libraries
 use super::reader_apps::ReaderAppsState;
 use crate::asks::Asks;
 use crate::download_line::DownloadLine;
-use crate::format::{books_text, spoken_line};
+use crate::format::{books_text, days_between, spoken_line};
 use crate::listen::sample::VoiceSample;
 use crate::state::{day_month_year, short_date};
 
@@ -208,8 +208,7 @@ fn library_bytes(bytes: u64) -> String {
 }
 
 fn lower_date(at: Timestamp, now: Timestamp) -> String {
-    const DAY: i64 = 86_400_000;
-    match now.0.div_euclid(DAY) - at.0.div_euclid(DAY) {
+    match days_between(at, now) {
         0 => ryn_text::text!("settings-state-today").to_owned(),
         1 => ryn_text::text!("settings-state-yesterday").to_owned(),
         _ => short_date(Some(at), now),
@@ -455,8 +454,7 @@ fn seen_line(last: Option<Timestamp>, now: Timestamp) -> String {
     let Some(at) = last else {
         return ryn_text::text!("settings-state-never-connected").to_owned();
     };
-    const DAY: i64 = 86_400_000;
-    let days = now.0.div_euclid(DAY) - at.0.div_euclid(DAY);
+    let days = days_between(at, now);
     let when = match days {
         ..=0 => ryn_text::text!("settings-state-today").to_owned(),
         1 => ryn_text::text!("settings-state-yesterday").to_owned(),
