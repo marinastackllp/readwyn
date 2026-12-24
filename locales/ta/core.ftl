@@ -160,6 +160,7 @@ core-tolino-lacks-collections-unknown = Tolino அதன் தொகுப்�
 
 core-word-not-in-library = அதன் புத்தகம், “{ $title }”, இந்த நூலகத்தில் இல்லை.
 core-word-book-not-on-device = அதன் புத்தகம் சாதனத்தில் இல்லை.
+core-word-book-no-readable-file = அதன் புத்தகம், “{ $title }”, { -brand-name } படிக்கக்கூடிய கோப்பாகச் சாதனத்தில் இல்லை.
 core-word-other-library = அதன் புத்தகம் வேறொரு நூலகத்தில் உள்ளது.
 core-word-title-not-on-device = அதன் புத்தகம், “{ $title }”, சாதனத்தில் இல்லை.
 core-word-no-book = { -brand-name }-இல் அதற்குப் புத்தகம் இல்லை.

@@ -23,8 +23,15 @@ impl KoboDevice {
             "SELECT Text,
                     CASE WHEN octet_length(VolumeId) <= ?2 THEN VolumeId END,
                     CASE WHEN octet_length(DictSuffix) <= ?2 THEN DictSuffix END,
-                    CASE WHEN octet_length({date}) <= ?2 THEN {date} END
+                    CASE WHEN octet_length({date}) <= ?2 THEN {date} END,
+                    book.Title
              FROM WordList
+             LEFT JOIN (
+                 SELECT ContentID, CASE WHEN octet_length(Title) <= ?2 THEN Title END AS Title
+                 FROM content
+                 WHERE ContentType = 6 AND BookID IS NULL AND octet_length(ContentID) <= ?2
+                 GROUP BY ContentID
+             ) book ON book.ContentID = VolumeId
              WHERE Text IS NOT NULL
                AND octet_length(Text) <= ?1
                AND TRIM(Text) <> ''
@@ -45,6 +52,7 @@ impl KoboDevice {
             words.push(DeviceWord {
                 text,
                 volume_id: schema::lossy(r.get_ref(1)?).unwrap_or_default(),
+                book_title: schema::lossy(r.get_ref(4)?),
                 dict_suffix: schema::lossy(r.get_ref(2)?),
                 created: schema::lossy(r.get_ref(3)?)
                     .as_deref()

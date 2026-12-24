@@ -10,6 +10,7 @@ fn device_word(text: &str, created: Option<i64>) -> DeviceWord {
     DeviceWord {
         text: text.to_owned(),
         volume_id: content_id(),
+        book_title: None,
         dict_suffix: Some("-en".to_owned()),
         created: created.map(Timestamp),
     }

@@ -156,6 +156,7 @@ core-tolino-lacks-collections-unknown = Tolino 将收藏夹保存在设备内部
 
 core-word-not-in-library = 该词所在的图书《{ $title }》不在此书库中。
 core-word-book-not-on-device = 该词所在的图书不在设备上。
+core-word-book-no-readable-file = 该词所在的图书《{ $title }》在设备上没有 { -brand-name } 可以读取的文件。
 core-word-other-library = 该词所在的图书在另一个书库中。
 core-word-title-not-on-device = 该词所在的图书《{ $title }》不在设备上。
 core-word-no-book = 该词在 { -brand-name } 中没有对应的图书。

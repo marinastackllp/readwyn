@@ -160,6 +160,7 @@ core-tolino-lacks-collections-unknown = Een Tolino bewaart de collecties in het 
 
 core-word-not-in-library = Het bijbehorende boek, ‘{ $title }’, staat niet in deze bibliotheek.
 core-word-book-not-on-device = Het bijbehorende boek staat niet op het apparaat.
+core-word-book-no-readable-file = Het bijbehorende boek, ‘{ $title }’, heeft op het apparaat geen bestand dat { -brand-name } kan lezen.
 core-word-other-library = Het bijbehorende boek staat in een andere bibliotheek.
 core-word-title-not-on-device = Het bijbehorende boek, ‘{ $title }’, staat niet op het apparaat.
 core-word-no-book = Het woord heeft geen boek in { -brand-name }.

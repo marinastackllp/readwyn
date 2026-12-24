@@ -156,6 +156,7 @@ core-tolino-lacks-collections-unknown = Tolinoはコレクションをデバイ�
 
 core-word-not-in-library = この単語を調べた本「{ $title }」は、このライブラリにありません。
 core-word-book-not-on-device = この単語を調べた本はデバイスにありません。
+core-word-book-no-readable-file = この単語を調べた本「{ $title }」には、{ -brand-name }が読めるファイルがデバイスにありません。
 core-word-other-library = この単語を調べた本は別のライブラリにあります。
 core-word-title-not-on-device = この単語を調べた本「{ $title }」は、デバイスにありません。
 core-word-no-book = この単語を調べた本は{ -brand-name }にありません。

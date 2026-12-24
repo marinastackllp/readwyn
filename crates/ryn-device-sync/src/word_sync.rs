@@ -245,12 +245,14 @@ pub(crate) fn plan_words(
 }
 
 fn device_reason(scope: &WordScope, word: &DeviceWord) -> String {
-    match word
+    let in_file = word
         .book_key()
-        .and_then(|key| scope.device_titles.get(&key))
-    {
-        Some(title) => text!("core-word-not-in-library", title = title.as_str()),
-        None => text!("core-word-book-not-on-device").to_owned(),
+        .and_then(|key| scope.device_titles.get(&key));
+    let named = word.book_title.as_deref().filter(|t| !t.trim().is_empty());
+    match (in_file, named) {
+        (Some(title), _) => text!("core-word-not-in-library", title = title.as_str()),
+        (None, Some(title)) => text!("core-word-book-no-readable-file", title = title),
+        (None, None) => text!("core-word-book-not-on-device").to_owned(),
     }
 }
 
