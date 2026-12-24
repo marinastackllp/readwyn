@@ -1,12 +1,22 @@
 use std::cell::Cell;
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use ryn_api::calls::*;
 use ryn_api::{
-    ApiError, ApiResult, DictionaryState, ErrorKind, Job, JobId, JobKind, JobState, LibraryId,
-    VoicePack, VoiceQuality,
+    ApiError, ApiResult, DictionaryState, ErrorKind, Job, JobId, JobKind, JobState, Level,
+    LibraryId, VoicePack, VoiceQuality,
 };
+use ryn_client::{Client, Host, Identity, NoAgent};
+use ryn_core::config::Paths;
+use ryn_core::{Core, MemorySecrets, Services};
+use ryn_fixtures::books::{BookSpec, epub};
+use ryn_server::{LibraryLock, Server, ServerConfig};
+use ryn_store::StepClock;
+use serde_json::{Value, json};
 
-use super::{wait_for_import, wait_for_voice};
+use super::{run, wait_for_import, wait_for_voice};
 
 fn natural(state: DictionaryState) -> VoicePack {
     VoicePack {
@@ -122,4 +132,104 @@ fn a_finished_import_is_ok() {
         import_after(JobState::Done, None).unwrap().state,
         JobState::Done
     );
+}
+
+fn mac(home: &Path, name: &str) -> (Arc<Server>, Client) {
+    let paths = Paths::for_home(home);
+    let config = ServerConfig {
+        enabled: true,
+        port: 0,
+        ..ServerConfig::default()
+    };
+    config.save(&paths.app_support).unwrap();
+    let clock = StepClock::at(1_800_000_000_000, 1);
+    let secrets = Arc::new(MemorySecrets::default());
+    let services = Services {
+        clock: clock.clone(),
+        secrets: secrets.clone(),
+        http: Arc::new(ryn_http::FakeHttp::new()),
+        metadata_sources: Vec::new(),
+        sync_services: Vec::new(),
+        dictionaries: ryn_dict::Dictionaries::default(),
+        speaker: Arc::new(ryn_speech::Silent),
+    };
+    let core = Arc::new(Core::new(paths.clone(), services).unwrap());
+    let lock = LibraryLock::try_take(&paths.app_support).unwrap().unwrap();
+    let server = Server::with_lock(core.clone(), clock, lock, name.into()).unwrap();
+    server.start().unwrap();
+    let identity = Identity {
+        mac_id: core.device_id().to_owned(),
+        mac_name: name.into(),
+    };
+    let host = Host::InProcess(server.clone());
+    let client = Client::new(core, host, identity, secrets, Arc::new(NoAgent));
+    (server, client)
+}
+
+fn check(client: &Client, command: &str, args: &[&str]) -> ApiResult<Value> {
+    let mut args = args.iter();
+    run(client, command, &mut || (*args.next().unwrap()).to_owned())
+}
+
+fn queued(home: &Path) -> Vec<Value> {
+    let offline = Paths::for_home(home).app_support.join("Offline");
+    std::fs::read_dir(offline)
+        .unwrap()
+        .flatten()
+        .filter_map(|entry| std::fs::read_to_string(entry.path().join("queue.jsonl")).ok())
+        .flat_map(|text| {
+            text.lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect::<Vec<Value>>()
+        })
+        .collect()
+}
+
+#[test]
+fn a_change_without_the_network_goes_to_the_library_with_the_books() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, a) = mac(&dir.path().join("a"), "Mac A");
+    let file = dir.path().join("moby.epub");
+    std::fs::write(&file, epub(&BookSpec::new("Moby-Dick", "Herman Melville"))).unwrap();
+    let library = a.create_library("Imported").unwrap().id;
+    let book = a.add_books(&library, &[file]).unwrap().added[0];
+    let id = book.0.to_string();
+    let libraries = a.libraries().unwrap();
+    assert_eq!(libraries.len(), 2);
+    assert_ne!(libraries[0].id, library);
+
+    let home = dir.path().join("b");
+    let (_server, b) = mac(&home, "Mac B");
+    let address = server.tcp_address().unwrap().to_string();
+    let code = a.new_pairing_code(Level::Reading).unwrap().code;
+    check(&b, "connect", &[&address]).unwrap();
+    check(&b, "pair", &[&code]).unwrap();
+    assert_eq!(check(&b, "offline", &[&id, "on"]).unwrap(), json!([book.0]));
+    server.release();
+
+    check(&b, "set-status", &[&id, "read"]).unwrap();
+    check(&b, "progress", &[&id, "50"]).unwrap();
+    let queued = queued(&home);
+    assert_eq!(queued.len(), 2, "{queued:?}");
+    for change in queued {
+        assert_eq!(change["library"], library.0.as_str(), "{change}");
+    }
+}
+
+#[test]
+fn a_change_without_the_network_fails_if_the_library_is_not_known() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, a) = mac(&dir.path().join("a"), "Mac A");
+    let home = dir.path().join("b");
+    let (_server, b) = mac(&home, "Mac B");
+    let address = server.tcp_address().unwrap().to_string();
+    let code = a.new_pairing_code(Level::Reading).unwrap().code;
+    check(&b, "connect", &[&address]).unwrap();
+    check(&b, "pair", &[&code]).unwrap();
+    check(&b, "libraries", &[]).unwrap();
+    server.release();
+
+    let error = check(&b, "set-status", &["3", "read"]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Network);
+    assert_eq!(queued(&home), Vec::<Value>::new());
 }

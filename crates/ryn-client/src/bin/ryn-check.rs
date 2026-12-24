@@ -86,15 +86,26 @@ fn named_library(client: &Client, name: &str) -> ApiResult<LibraryId> {
 /// A server starts with the empty "My library", so an import comes after it.
 fn first_library(client: &Client) -> ApiResult<LibraryId> {
     let libraries = client.libraries()?;
-    let with_books = libraries.iter().find(|l| {
-        client
-            .library_stats(&l.id)
-            .is_ok_and(|stats| stats.books > 0)
-    });
-    with_books
-        .or(libraries.first())
-        .map(|l| l.id.clone())
+    for library in &libraries {
+        if has_books(client, &library.id)? {
+            return Ok(library.id.clone());
+        }
+    }
+    libraries
+        .into_iter()
+        .next()
+        .map(|l| l.id)
         .ok_or_else(|| ryn_api::ApiError::not_found("no library"))
+}
+
+/// `Client` keeps the rows of another Mac for the time without the network, but not its stats.
+fn has_books(client: &Client, library: &LibraryId) -> ApiResult<bool> {
+    Ok(match client.connection()?.target {
+        Target::ThisMac => client.library_stats(library)?.books > 0,
+        Target::AnotherMac { .. } => !client
+            .list_books(library, &BookQuery::default())?
+            .is_empty(),
+    })
 }
 
 fn to_json<T: serde::Serialize>(value: &T) -> Value {
