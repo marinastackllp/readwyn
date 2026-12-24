@@ -696,6 +696,7 @@ impl SettingsWindow {
         if let Some(tab) = self.state.show_tab(self.tab, tab) {
             self.tab = tab;
             self.menu = None;
+            self.scroll_to_end = false;
             self.scroll.set_offset(gpui::point(px(0.), px(0.)));
             self.load_tab(cx);
         }
@@ -753,6 +754,7 @@ impl SettingsWindow {
             "end" => -most,
             _ => return,
         };
+        self.scroll_to_end = false;
         self.scroll
             .set_offset(gpui::point(offset.x, px(y.clamp(-most, 0.))));
         cx.stop_propagation();
@@ -1277,7 +1279,7 @@ impl Render for SettingsWindow {
         // The rows of Speak load after the first frame: hold the end until they are drawn.
         if self.scroll_to_end && self.drawn() {
             self.scroll.scroll_to_bottom();
-            if !self.state.speak.languages.is_empty() {
+            if !self.state.load_runs("speak") {
                 self.scroll_to_end = false;
                 let end = self.scroll.clone();
                 window.on_next_frame(move |_, _| end.scroll_to_bottom());
@@ -1334,6 +1336,9 @@ impl Render for SettingsWindow {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
+                    .on_scroll_wheel(cx.listener(|this, _: &gpui::ScrollWheelEvent, _, _| {
+                        this.scroll_to_end = false;
+                    }))
                     .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
                         this.scroll_key(event, cx)
                     }))

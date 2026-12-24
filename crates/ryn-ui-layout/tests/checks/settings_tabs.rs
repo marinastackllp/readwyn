@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use common::*;
 use gpui::accesskit::{Node, Role};
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px};
 use ryn_api::*;
 use ryn_ui::settings::SettingsWindow;
 use ryn_view::settings::state::Tab;
@@ -418,4 +418,106 @@ fn a_row_of_the_fonts_for_languages_is_58_px_high() {
     let (_view, vcx) = open_settings(&mut cx, fake, Tab::Language);
     let row = bounds(vcx, "font-row tamil");
     assert_eq!(f(row.size.height), 58., "{row:?}");
+}
+
+struct NoLanguages(Option<&'static str>);
+
+impl PartialBackend for NoLanguages {
+    fn libraries(&self) -> ApiResult<Vec<LibraryInfo>> {
+        Ok(vec![library("home", "Home")])
+    }
+    fn reader_settings(&self) -> ApiResult<ReaderSettings> {
+        Ok(ReaderSettings::default())
+    }
+    fn dictionaries(&self) -> ApiResult<Vec<DictionaryInfo>> {
+        Ok(Vec::new())
+    }
+    fn facets(&self, _: &LibraryId) -> ApiResult<Facets> {
+        Ok(Facets::default())
+    }
+    fn speak_settings(&self, _: &[String]) -> ApiResult<SpeakSettings> {
+        match self.0 {
+            Some(error) => Err(ApiError::other(error)),
+            None => Ok(SpeakSettings::default()),
+        }
+    }
+}
+
+fn open_at_speak(
+    cx: &mut TestAppContext,
+    backend: NoLanguages,
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    cx.update(|cx| {
+        ryn_ui::install(cx);
+        ryn_ui::theme::apply(Appearance::default(), cx);
+        ryn_ui::shared::set_backend(Arc::new(backend), cx);
+        ryn_ui::settings::open_speak(cx);
+    });
+    let window = cx
+        .update(|cx| ryn_ui::settings::window(cx))
+        .expect("the window of Settings");
+    let view = window.root(cx).unwrap();
+    let vcx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    vcx.simulate_resize(gpui::size(px(880.), px(500.)));
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(vcx);
+    settle(vcx);
+    (view, vcx)
+}
+
+#[test]
+fn settings_that_opened_at_speak_without_a_language_scroll_up() {
+    for error in [None, Some("The disk does not answer.")] {
+        let mut cx = TestAppContext::single();
+        let (_view, vcx) = open_at_speak(&mut cx, NoLanguages(error));
+        let end = f(bounds(vcx, "reader-preview").top());
+        assert!(end < 0., "{error:?}: Settings opens at Speak: {end}");
+        vcx.simulate_event(ScrollWheelEvent {
+            position: point(px(440.), px(300.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(120.))),
+            ..Default::default()
+        });
+        settle(vcx);
+        let up = f(bounds(vcx, "reader-preview").top());
+        assert!((up - end - 120.).abs() < 1., "{error:?}: {end} to {up}");
+    }
+}
+
+#[test]
+fn settings_that_wait_for_the_voices_let_the_user_leave_speak() {
+    let mut cx = TestAppContext::single();
+    let (view, vcx) = open_at_speak(&mut cx, NoLanguages(None));
+    let top = |vcx: &mut VisualTestContext| f(bounds(vcx, "reader-preview").top());
+    view.update(vcx, |v, _| {
+        v.state.begin_load("speak", false);
+    });
+    let at_speak = |vcx: &mut VisualTestContext| {
+        TestAppContext::update(vcx, ryn_ui::settings::open_speak);
+        settle(vcx);
+        vcx.simulate_resize(gpui::size(px(880.), px(500.)));
+        settle(vcx);
+        let end = top(vcx);
+        assert!(end < 0., "Settings shows Speak: {end}");
+        end
+    };
+    let end = at_speak(vcx);
+    vcx.simulate_event(ScrollWheelEvent {
+        position: point(px(440.), px(300.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(120.))),
+        ..Default::default()
+    });
+    settle(vcx);
+    assert!((top(vcx) - end - 120.).abs() < 1., "the wheel scrolls");
+
+    at_speak(vcx);
+    for tab in [Tab::Accessibility, Tab::Reading] {
+        view.update_in(vcx, |v, window, cx| v.show_tab(tab, window, cx));
+        settle(vcx);
+    }
+    assert!(top(vcx) > 0., "a tab opens at its start: {}", top(vcx));
+
+    at_speak(vcx);
+    press(vcx, "tab");
+    press(vcx, "home");
+    assert!(top(vcx) > 0., "Home goes to the start: {}", top(vcx));
 }
