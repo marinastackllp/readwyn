@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use gpui::{ElementId, ScrollStrategy, UniformListScrollHandle, uniform_list};
-use ryn_api::{BookId, ImportInto, Job, JobId, LibraryId};
+use ryn_api::{ApiResult, BookId, ImportInto, Job, JobId, LibraryId};
 use ryn_view::import::{CompareRequest, ImportForm, ImportRow, JobsFound, ScanApplied};
 use ryn_view::library;
 
@@ -263,11 +263,28 @@ impl LibraryWindow {
         if !stays && self.asks_before_switch(cx) {
             return;
         }
-        self.call(
+        let Some(sheet) = &mut self.import else {
+            return;
+        };
+        sheet.form.starting = true;
+        let started = sheet.name.entity_id();
+        self.call_result(
             Some(ryn_text::text!("import-starting")),
             cx,
             move |backend| ryn_view::import::actions::start_import(backend, request),
-            |view, job: Job, cx| {
+            move |view, reply: ApiResult<Job>, cx| {
+                let job = match reply {
+                    Ok(job) => job,
+                    Err(error) => {
+                        if let Some(sheet) = &mut view.import
+                            && sheet.name.entity_id() == started
+                        {
+                            sheet.form.starting = false;
+                        }
+                        view.state.notices.error(error.message);
+                        return;
+                    }
+                };
                 view.import = None;
                 view.focus.focus_window = true;
                 // The import can start over a sheet of the library that shows. Over the new

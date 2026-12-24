@@ -30,6 +30,7 @@ pub struct ImportForm {
     pub toggled: HashSet<BookId>,
     pub compares_asked: Asks,
     pub libraries_known: bool,
+    pub starting: bool,
     pub sandboxed: bool,
     pub default_source: PathBuf,
     /// True once the folder chooser of the system opened. When the window is active again, Orca
@@ -51,6 +52,7 @@ impl Default for ImportForm {
             toggled: HashSet::new(),
             compares_asked: Asks::default(),
             libraries_known: false,
+            starting: false,
             sandboxed: false,
             default_source: PathBuf::new(),
             left_for_chooser: false,
@@ -342,7 +344,7 @@ impl ImportForm {
 
     pub fn start_request(&self, typed: &str) -> Option<ImportRequest> {
         let scan = self.scan.as_ref().filter(|s| s.books > 0)?;
-        if self.comparing() || self.taken().0 == 0 {
+        if self.starting || self.comparing() || self.taken().0 == 0 {
             return None;
         }
         let source = scan.source.clone();

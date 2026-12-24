@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use common::*;
 use gpui::TestAppContext;
+use gpui::accesskit::Role;
 use ryn_api::*;
 
 fn book(id: u64, title: &str, author: &str) -> CalibreBook {
@@ -85,4 +86,33 @@ fn a_library_whose_books_cannot_be_counted_is_not_called_empty() {
         .map(|(name, _)| name)
         .collect();
     assert_eq!(choices, ["A new library", "Home library"]);
+}
+
+#[test]
+fn return_twice_in_the_name_field_starts_one_import() {
+    let mut cx = TestAppContext::single();
+    let fake = calibre();
+    let started = fake.imports_started.clone();
+    let (view, vcx) = open_with(&mut cx, fake);
+    update(&view, vcx, |v, _, cx| v.import_calibre(None, cx));
+    settle(vcx);
+    assert!(press_until(vcx, "tab", 10, |role, _| role == Role::TextInput));
+
+    vcx.update(|window, cx| {
+        for _ in 0..2 {
+            window.dispatch_keystroke(gpui::Keystroke::parse("enter").expect("a key"), cx);
+        }
+    });
+    settle(vcx);
+    assert_eq!(started.lock().unwrap().len(), 1);
+    view.read_with(vcx, |v, _| {
+        assert!(v.state.notices.is_error, "the start failed");
+    });
+
+    press(vcx, "enter");
+    assert_eq!(
+        started.lock().unwrap().len(),
+        2,
+        "the user can try again after the error"
+    );
 }

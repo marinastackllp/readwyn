@@ -309,6 +309,7 @@ pub struct Fake {
     pub cover_3d_fails: bool,
     pub covers_3d_asked: Arc<Mutex<Vec<BookId>>>,
     pub calibre: Option<(CalibreScan, Vec<bool>)>,
+    pub imports_started: Shared<ImportInto>,
     pub library_stats_fail: bool,
     pub sandboxed: bool,
 }
@@ -461,6 +462,7 @@ impl Fake {
             cover_3d_fails: false,
             covers_3d_asked: Arc::default(),
             calibre: None,
+            imports_started: Arc::default(),
             library_stats_fail: false,
             sandboxed: false,
             opening: Arc::default(),
@@ -775,6 +777,7 @@ impl ryn_api::PartialBackend for Fake {
         })
     }
     fn start_import(&self, _: Option<PathBuf>, into: &ImportInto, _: &[BookId]) -> ApiResult<Job> {
+        self.imports_started.lock().unwrap().push(into.clone());
         let (Some((scan, _)), ImportInto::Library(library)) = (&self.calibre, into) else {
             return unsupported();
         };
