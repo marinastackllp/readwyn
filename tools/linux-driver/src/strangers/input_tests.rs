@@ -56,6 +56,36 @@ fn a_key_with_a_word_that_is_no_key_name_is_refused() {
 }
 
 #[test]
+fn a_common_name_of_a_key_presses_that_key() {
+    let pressed = |keys: &str| script(&parse("key", &json!({"keys": keys})).unwrap());
+    for (name, key) in [
+        ("Esc", "Escape"),
+        ("escape", "Escape"),
+        ("Backspace", "BackSpace"),
+        ("tab", "Tab"),
+        ("enter", "Return"),
+        ("PageUp", "Page_Up"),
+        ("ctrl+PageDown", "ctrl+Page_Down"),
+        ("Ctrl+Shift+down", "ctrl+shift+Down"),
+        ("alt+f4", "alt+F4"),
+        ("SPACE", "space"),
+        ("Menu", "Menu"),
+        ("ctrl+A", "ctrl+A"),
+        ("ctrl++", "ctrl+plus"),
+    ] {
+        assert_eq!(pressed(name), format!("xdotool key {key} sleep 0.08"));
+    }
+}
+
+#[test]
+fn an_unknown_name_of_a_key_is_refused_also_beside_known_keys() {
+    for keys in ["Foo", "ctrl+Foo", "Foo+a", "Tab Foo", "F0", "F25"] {
+        let refused = parse("key", &json!({"keys": keys})).unwrap_err();
+        assert!(refused.ends_with("is not a key"), "{keys}: {refused}");
+    }
+}
+
+#[test]
 fn typed_text_is_quoted_for_the_shell() {
     let action = parse("type", &json!({"text": "it's $home"})).unwrap();
     assert_eq!(

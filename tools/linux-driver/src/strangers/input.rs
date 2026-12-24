@@ -81,22 +81,91 @@ impl Action {
 
 const MODIFIERS: [&str; 4] = ["ctrl", "shift", "alt", "super"];
 
-const SYMBOLS: [(&str, &str); 14] = [
-    (",", "comma"),
-    (".", "period"),
-    ("/", "slash"),
-    (";", "semicolon"),
-    ("'", "apostrophe"),
-    ("[", "bracketleft"),
-    ("]", "bracketright"),
-    ("-", "minus"),
-    ("=", "equal"),
-    ("+", "plus"),
-    ("`", "grave"),
-    ("\\", "backslash"),
-    ("?", "question"),
-    ("!", "exclam"),
+type WindowsKey = (bool, &'static str);
+
+/// The names in lower case, the name of X11, and the key of `do` with its Shift. xdotool ignores a
+/// name of X11 in another case and still ends with success.
+const KEYS: [(&[&str], &str, Option<WindowsKey>); 36] = [
+    (
+        &["ctrl", "control", "control_l", "control_r"],
+        "ctrl",
+        Some((false, "ctrl")),
+    ),
+    (
+        &["shift", "shift_l", "shift_r"],
+        "shift",
+        Some((false, "shift")),
+    ),
+    (&["alt", "alt_l", "alt_r"], "alt", Some((false, "alt"))),
+    (
+        &["super", "super_l", "super_r"],
+        "super",
+        Some((false, "win")),
+    ),
+    (&["return", "enter"], "Return", Some((false, "enter"))),
+    (&["kp_enter"], "KP_Enter", Some((false, "enter"))),
+    (&["escape", "esc"], "Escape", Some((false, "esc"))),
+    (&["tab"], "Tab", Some((false, "tab"))),
+    (&["iso_left_tab"], "ISO_Left_Tab", Some((false, "tab"))),
+    (&["space"], "space", Some((false, "space"))),
+    (&["backspace"], "BackSpace", Some((false, "backspace"))),
+    (&["delete", "del"], "Delete", Some((false, "delete"))),
+    (&["insert", "ins"], "Insert", Some((false, "insert"))),
+    (&["home"], "Home", Some((false, "home"))),
+    (&["end"], "End", Some((false, "end"))),
+    (
+        &["page_up", "pageup", "prior"],
+        "Page_Up",
+        Some((false, "pageup")),
+    ),
+    (
+        &["page_down", "pagedown", "next"],
+        "Page_Down",
+        Some((false, "pagedown")),
+    ),
+    (&["up"], "Up", Some((false, "up"))),
+    (&["down"], "Down", Some((false, "down"))),
+    (&["left"], "Left", Some((false, "left"))),
+    (&["right"], "Right", Some((false, "right"))),
+    (&["menu"], "Menu", None),
+    (&[",", "comma"], "comma", Some((false, ","))),
+    (&[".", "period"], "period", Some((false, "."))),
+    (&["/", "slash"], "slash", Some((false, "/"))),
+    (&[";", "semicolon"], "semicolon", Some((false, ";"))),
+    (&["'", "apostrophe"], "apostrophe", Some((false, "'"))),
+    (&["[", "bracketleft"], "bracketleft", Some((false, "["))),
+    (&["]", "bracketright"], "bracketright", Some((false, "]"))),
+    (&["-", "minus"], "minus", Some((false, "-"))),
+    (&["=", "equal"], "equal", Some((false, "="))),
+    (&["`", "grave"], "grave", Some((false, "`"))),
+    (&["\\", "backslash"], "backslash", Some((false, "\\"))),
+    (&["+", "plus"], "plus", Some((true, "="))),
+    (&["?", "question"], "question", Some((true, "/"))),
+    (&["!", "exclam"], "exclam", Some((true, "1"))),
 ];
+
+fn named_key(name: &str) -> Option<(&'static str, Option<WindowsKey>)> {
+    let lower = name.to_ascii_lowercase();
+    KEYS.iter()
+        .find(|(names, ..)| names.contains(&lower.as_str()))
+        .map(|&(_, x11, windows)| (x11, windows))
+}
+
+fn function_key(name: &str) -> Option<u8> {
+    name.strip_prefix(['f', 'F'])
+        .and_then(|n| n.parse().ok())
+        .filter(|n| (1..=24).contains(n))
+}
+
+fn x11_key(name: &str) -> Option<String> {
+    if name.len() == 1 && name.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Some(name.to_owned());
+    }
+    if let Some(n) = function_key(name) {
+        return Some(format!("F{n}"));
+    }
+    named_key(name).map(|(x11, _)| x11.to_owned())
+}
 
 fn int(args: &Value, name: &str) -> Result<i64> {
     args[name]
@@ -139,13 +208,7 @@ fn key_name(combo: &str) -> Result<String> {
         None => (combo, false),
     };
     for part in body.split('+').filter(|p| !p.is_empty()) {
-        if let Some((_, name)) = SYMBOLS.iter().find(|(s, _)| *s == part) {
-            parts.push((*name).to_owned());
-        } else if part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-            parts.push(part.to_owned());
-        } else {
-            return Err(format!("`{combo}` is not a key"));
-        }
+        parts.push(x11_key(part).ok_or_else(|| format!("`{combo}` is not a key"))?);
     }
     if plus {
         parts.push("plus".into());
@@ -321,66 +384,23 @@ pub fn script(action: &Action) -> String {
 }
 
 fn windows_modifier(name: &str) -> Option<&'static str> {
-    match name.to_ascii_lowercase().as_str() {
-        "ctrl" | "control" | "control_l" | "control_r" => Some("ctrl"),
-        "shift" | "shift_l" | "shift_r" => Some("shift"),
-        "alt" | "alt_l" | "alt_r" => Some("alt"),
-        "super" | "super_l" | "super_r" => Some("win"),
-        _ => None,
-    }
+    let (_, key) = named_key(name)?.1?;
+    ["ctrl", "shift", "alt", "win"]
+        .contains(&key)
+        .then_some(key)
 }
 
 fn windows_base(name: &str) -> Option<(bool, String)> {
     let mut chars = name.chars();
-    if let (Some(c), None) = (chars.next(), chars.next()) {
-        if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            return Some((false, c.to_string()));
-        }
-        if c.is_ascii_uppercase() {
-            return Some((true, c.to_ascii_lowercase().to_string()));
-        }
-    }
-    if let Some(modifier) = windows_modifier(name) {
-        return Some((false, modifier.to_owned()));
-    }
-    let lower = name.to_ascii_lowercase();
-    if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u8>().ok())
-        && (1..=24).contains(&n)
+    if let (Some(c), None) = (chars.next(), chars.next())
+        && c.is_ascii_alphanumeric()
     {
-        return Some((false, lower));
+        return Some((c.is_ascii_uppercase(), c.to_ascii_lowercase().to_string()));
     }
-    let (shift, key) = match lower.as_str() {
-        "return" | "enter" | "kp_enter" => (false, "enter"),
-        "escape" => (false, "esc"),
-        "tab" | "iso_left_tab" => (false, "tab"),
-        "space" => (false, "space"),
-        "backspace" => (false, "backspace"),
-        "delete" => (false, "delete"),
-        "insert" => (false, "insert"),
-        "home" => (false, "home"),
-        "end" => (false, "end"),
-        "page_up" | "prior" => (false, "pageup"),
-        "page_down" | "next" => (false, "pagedown"),
-        "up" => (false, "up"),
-        "down" => (false, "down"),
-        "left" => (false, "left"),
-        "right" => (false, "right"),
-        "comma" => (false, ","),
-        "period" => (false, "."),
-        "slash" => (false, "/"),
-        "semicolon" => (false, ";"),
-        "apostrophe" => (false, "'"),
-        "bracketleft" => (false, "["),
-        "bracketright" => (false, "]"),
-        "minus" => (false, "-"),
-        "equal" => (false, "="),
-        "grave" => (false, "`"),
-        "backslash" => (false, "\\"),
-        "plus" => (true, "="),
-        "question" => (true, "/"),
-        "exclam" => (true, "1"),
-        _ => return None,
-    };
+    if let Some(n) = function_key(name) {
+        return Some((false, format!("f{n}")));
+    }
+    let (shift, key) = named_key(name)?.1?;
     Some((shift, key.to_owned()))
 }
 
