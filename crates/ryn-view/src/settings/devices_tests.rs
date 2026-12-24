@@ -442,6 +442,22 @@ fn another_device_shows_its_card_its_code_entry_or_its_wait() {
             waiting: false,
         }
     );
+    state.connection = another(ryn_api::LinkState::Denied);
+    assert_eq!(
+        state.another_device(),
+        AnotherDevice::Entry {
+            code: true,
+            waiting: false,
+        }
+    );
+    state.connection.sent_nothing = true;
+    assert_eq!(
+        state.another_device(),
+        AnotherDevice::Entry {
+            code: false,
+            waiting: false,
+        }
+    );
     state.connection = another(ryn_api::LinkState::Waiting);
     assert_eq!(
         state.another_device(),

@@ -290,13 +290,15 @@ fn a_failed_connect_keeps_the_server_of_this_mac() {
 }
 
 #[test]
-fn a_mac_that_the_other_mac_denied_has_no_note_under_the_message() {
+fn a_mac_that_the_other_mac_denied_has_the_code_entry_and_no_note_under_the_message() {
     let mut cx = TestAppContext::single();
     let (_, vcx) = settings_with(
         &mut cx,
         needs_pairing(LinkState::Denied, Some("Mac A did not allow this Mac.")),
     );
-    bounds(vcx, "address-message");
+    let message = bounds(vcx, "address-message");
+    let code = bounds(vcx, "pairing-code-box 0");
+    assert!(message.bottom() <= code.top());
     assert!(vcx.debug_bounds("address-note").is_none());
     assert!(vcx.debug_bounds("forget-server").is_none());
 }

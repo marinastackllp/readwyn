@@ -561,7 +561,11 @@ impl Connection {
     }
 
     pub fn pairs_with_code(&self) -> bool {
-        matches!(self.state, LinkState::NeedsPairing | LinkState::Removed)
+        match self.state {
+            LinkState::NeedsPairing | LinkState::Removed => true,
+            LinkState::Denied => !self.sent_nothing,
+            _ => false,
+        }
     }
 
     pub fn must_pair(&self) -> bool {

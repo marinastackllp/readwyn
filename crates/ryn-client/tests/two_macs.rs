@@ -1430,6 +1430,27 @@ fn a_denied_mac_is_told_so() {
     );
 }
 
+#[test]
+fn a_denied_mac_can_ask_again_or_pair_with_a_code() {
+    let a = Mac::new("Mac A");
+    let b = Mac::new("Mac B");
+    b.client.connect_to(&a.address()).unwrap();
+    for _ in 0..2 {
+        let asked = b.client.ask_to_pair().unwrap();
+        assert_eq!(asked.state, LinkState::Waiting, "{asked:?}");
+        let request = a.client.connected_macs().unwrap().requests[0].clone();
+        a.client
+            .answer_request(&request.id, request.at, false, Level::Reading)
+            .unwrap();
+        let denied = b.client.connect_to(&a.address()).unwrap();
+        assert_eq!(denied.state, LinkState::Denied, "{denied:?}");
+        assert!(denied.must_pair(), "{denied:?}");
+    }
+    let code = a.client.new_pairing_code(Level::Reading).unwrap();
+    let paired = b.client.pair_with_code(&code.code).unwrap();
+    assert_eq!(paired.state, LinkState::Connected, "{paired:?}");
+}
+
 fn mac_that_lost_its_key(a: &Mac) -> Mac {
     let mut b = Mac::new("Mac B");
     b.pair_with(a, Level::Reading);

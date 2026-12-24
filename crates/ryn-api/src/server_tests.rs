@@ -30,6 +30,10 @@ fn a_mac_must_pair_only_with_another_mac_that_asks_for_it() {
     assert!(remote(LinkState::NeedsPairing, Level::Guest).must_pair());
     assert!(remote(LinkState::Removed, Level::Guest).must_pair());
     assert!(!remote(LinkState::Waiting, Level::Guest).must_pair());
+    let mut denied = remote(LinkState::Denied, Level::Guest);
+    assert!(denied.must_pair());
+    denied.sent_nothing = true;
+    assert!(!denied.must_pair());
     let this = Connection {
         state: LinkState::Removed,
         ..Connection::this_mac("A")
