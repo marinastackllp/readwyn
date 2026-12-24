@@ -280,8 +280,7 @@ impl Upload {
     }
 }
 
-/// A folder from outside can hold a link to a private file (`~/.ssh`), so a link that leads out
-/// of `root` does not go.
+/// A link out of `root` does not go: it can lead to a private file (`~/.ssh`).
 /// A device sync needs the file times and the empty folders, such as `documents/` of a Kindle.
 pub fn upload_folder_with_empty(pool: &Pool, root: &Path, empty: &[String]) -> ApiResult<PathBuf> {
     let real_root = fs::canonicalize(root).map_err(|e| io_error(root, &e))?;
