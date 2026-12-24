@@ -247,3 +247,74 @@ fn a_dropped_kindle_copy_that_still_runs_comes_whole() {
         },
     );
 }
+
+fn run_a_job(root: &Path, unit: &str) {
+    write_tool(
+        root,
+        "systemctl",
+        "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n[[ $1 == is-active ]] || exit 0\n\
+         [[ $2 == -q ]] && exec >/dev/null\n\
+         rm \"$root/running\" 2>/dev/null && echo active && exit\necho inactive\nexit 3\n",
+    );
+    write_tool(
+        root,
+        "systemd-run",
+        "#!/bin/bash\nwhile [[ $1 == --* ]]; do shift; done\n\"$@\"\n",
+    );
+    let jobs = root.join("var/lib/robots/jobs");
+    std::fs::create_dir_all(&jobs).unwrap();
+    std::fs::write(jobs.join(format!("{unit}.status")), "0\n").unwrap();
+    std::fs::write(root.join("running"), "").unwrap();
+}
+
+#[test]
+fn a_job_runs_its_own_script_after_the_job_of_an_earlier_call() {
+    in_a_fake_box(
+        "a_job_runs_its_own_script_after_the_job_of_an_earlier_call",
+        |root, seats| {
+            run_a_job(root, "speech-cargo");
+            let script = format!("echo new >{LOCAL}/answer\n");
+            assert_eq!(detached(seats, "box", "speech-cargo", &script), Ok(()));
+            let answer = std::fs::read_to_string(root.join("var/lib/robots/answer"));
+            assert_eq!(answer.ok().as_deref(), Some("new\n"));
+
+            run_a_job(root, "speech-cargo");
+            assert!(detached(seats, "box", "speech-cargo", "exit 3\n").is_err());
+        },
+    );
+}
+
+#[test]
+fn a_run_of_cargo_changes_the_tree_after_the_job_of_an_earlier_call() {
+    in_a_fake_box(
+        "a_run_of_cargo_changes_the_tree_after_the_job_of_an_earlier_call",
+        |root, seats| {
+            run_a_job(root, "speech-cargo");
+            write_tool(root, "git", "#!/bin/bash\n");
+            write_tool(
+                root,
+                "rsync",
+                "#!/bin/bash\nroot=$RYN_SPEECH_BOX_TEST_ROOT\n\
+                 [[ -e $root/running ]] && echo during >\"$root/sync\" || echo after >\"$root/sync\"\n",
+            );
+            let commit = "0123456789".repeat(4);
+            let private = root.join("work/readwyn-private").join(&commit);
+            std::fs::create_dir_all(root.join("repo/tools")).unwrap();
+            std::fs::write(root.join("repo/tools/private-files.commit"), &commit).unwrap();
+            std::fs::create_dir_all(&private).unwrap();
+            std::fs::write(private.join("AGENTS.md"), "").unwrap();
+            let config = crate::Config {
+                vm: seats.vm.clone(),
+                build: seats.build.clone(),
+                user: crate::User {
+                    name: "user".to_owned(),
+                    id: 1000,
+                },
+                repo: seats.repo.clone(),
+            };
+            assert!(cargo(seats, &config, &["--version".to_owned()]).is_ok());
+            let sync = std::fs::read_to_string(root.join("sync"));
+            assert_eq!(sync.ok().as_deref(), Some("after\n"));
+        },
+    );
+}

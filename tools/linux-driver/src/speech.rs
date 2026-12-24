@@ -490,40 +490,29 @@ fn push_text_once(seats: &Seats, instance: &str, text: &str, path: &str) -> Resu
     }
 }
 
-/// The loaded server drops a long `incus exec`, so the script runs as a system unit and only short
-/// checks of its status go through the API.
-fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<()> {
-    let jobs = format!("{LOCAL}/jobs");
-    let read = |script: &str| seats.incus.sh_output_retry(instance, None, script, true);
-    let state = || -> Result<String> {
-        read(&format!(
-            "if systemctl is-active -q {unit}.service; then echo running; \
-             else cat {jobs}/{unit}.status 2>/dev/null || echo none; fi"
-        ))
+fn job_state(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
+    let script = format!(
+        "case $(systemctl is-active {unit}.service) in \
+         active|activating|deactivating) echo running ;; \
+         *) cat {LOCAL}/jobs/{unit}.status 2>/dev/null || echo none ;; esac"
+    );
+    seats
+        .incus
+        .sh_output_retry(instance, None, &script, true)
         .map(|s| s.trim().to_owned())
-    };
-    if state()? != "running" {
-        read(&format!("mkdir -p {jobs}"))?;
-        push_to(seats, instance, script, &format!("{jobs}/{unit}.sh"))?;
-        seats.incus.sh_output_retry(
-            instance,
-            None,
-            &format!(
-                ": >{jobs}/{unit}.status; systemctl reset-failed {unit}.service 2>/dev/null; \
-                 systemd-run --quiet --unit={unit} --collect /bin/bash -c \
-                 'bash {jobs}/{unit}.sh >{jobs}/{unit}.log 2>&1; echo $? >{jobs}/{unit}.status'"
-            ),
-            false,
-        )?;
-    }
+}
+
+const JOB_PAUSE: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 10_000 });
+
+fn job_end(seats: &Seats, instance: &str, unit: &str) -> Result<String> {
     // An empty answer is no status: a cut connection can give it, or the unit is between its end
     // and the write of its status.
     // The job goes on while the network is down, so failed checks do not end the wait at once.
     let mut empty = 0;
     let mut failed = 0;
     loop {
-        std::thread::sleep(Duration::from_secs(10));
-        let now = match state() {
+        std::thread::sleep(JOB_PAUSE);
+        let now = match job_state(seats, instance, unit) {
             Ok(now) => {
                 failed = 0;
                 now
@@ -538,13 +527,45 @@ fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<(
         match now.as_str() {
             "running" => empty = 0,
             "" if empty < 5 => empty += 1,
-            "0" => return Ok(()),
-            other => {
-                let log = read(&format!("tail -n 30 {jobs}/{unit}.log")).unwrap_or_default();
-                return Err(format!("{unit} in {instance} ended with {other:?}:\n{log}"));
-            }
+            _ => return Ok(now),
         }
     }
+}
+
+fn wait_for_earlier_job(seats: &Seats, instance: &str, unit: &str) -> Result<()> {
+    if matches!(job_state(seats, instance, unit)?.as_str(), "running" | "") {
+        eprintln!("{unit} of an earlier call can still run in {instance}: this call waits for it");
+        job_end(seats, instance, unit)?;
+    }
+    Ok(())
+}
+
+/// The loaded server drops a long `incus exec`, so the script runs as a system unit and only short
+/// checks of its status go through the API.
+fn detached(seats: &Seats, instance: &str, unit: &str, script: &str) -> Result<()> {
+    let jobs = format!("{LOCAL}/jobs");
+    let read = |script: &str| seats.incus.sh_output_retry(instance, None, script, true);
+    wait_for_earlier_job(seats, instance, unit)?;
+    read(&format!("mkdir -p {jobs}"))?;
+    push_to(seats, instance, script, &format!("{jobs}/{unit}.sh"))?;
+    // Another call can start the unit again before this call sees its end.
+    let call = format!("{}-{}", std::process::id(), now());
+    seats.incus.sh_output_retry(
+        instance,
+        None,
+        &format!(
+            ": >{jobs}/{unit}.status; systemctl reset-failed {unit}.service 2>/dev/null; \
+             systemd-run --quiet --unit={unit} --collect /bin/bash -c \
+             'bash {jobs}/{unit}.sh >{jobs}/{unit}.log 2>&1; echo {call} $? >{jobs}/{unit}.status'"
+        ),
+        false,
+    )?;
+    let end = job_end(seats, instance, unit)?;
+    if end == format!("{call} 0") {
+        return Ok(());
+    }
+    let log = read(&format!("tail -n 30 {jobs}/{unit}.log")).unwrap_or_default();
+    Err(format!("{unit} in {instance} ended with {end:?}:\n{log}"))
 }
 
 fn kobo_volume(seats: &Seats) -> Result<()> {
@@ -715,6 +736,13 @@ echo "build of the speech checks: done"
     )
 }
 
+/// A job compiles the tree that the sync changes.
+fn sync_after_job(seats: &Seats, config: &crate::Config, unit: &str) -> Result<()> {
+    seats.incus.up(&config.build, Duration::from_secs(300))?;
+    wait_for_earlier_job(seats, &config.build, unit)?;
+    crate::sync(&seats.incus, config)
+}
+
 fn build(seats: &Seats, config: &crate::Config) -> Result<i32> {
     let config = crate::Config {
         vm: seats.vm.clone(),
@@ -725,7 +753,7 @@ fn build(seats: &Seats, config: &crate::Config) -> Result<i32> {
         },
         repo: config.repo.clone(),
     };
-    crate::sync(&seats.incus, &config)?;
+    sync_after_job(seats, &config, "speech-build")?;
     let private = ryn_test_rules::private::work_folder(&config.repo)?;
     detached(seats, &seats.build, "speech-build", &build_script(&private))?;
     copy_build(seats)?;
@@ -811,7 +839,7 @@ fn cargo(seats: &Seats, config: &crate::Config, rest: &[String]) -> Result<i32> 
         },
         repo: config.repo.clone(),
     };
-    crate::sync(&seats.incus, &config)?;
+    sync_after_job(seats, &config, "speech-cargo")?;
     let mut words = vec!["cargo".to_owned()];
     words.extend(rest.iter().cloned());
     let words = crate::test_run_words(words);
