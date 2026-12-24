@@ -132,16 +132,86 @@ fn a_capture_of_other_dimensions_is_size() {
 }
 
 #[test]
-fn noise_under_the_threshold_is_same() {
+fn thin_lines_under_the_threshold_are_same() {
     let f = folders();
     save(&f.approved, "light-library.png", &plain(20, 20));
     let mut noisy = plain(20, 20);
-    for pixel in noisy.pixels_mut() {
-        pixel[0] += DEFAULT_THRESHOLD;
-        pixel[2] -= DEFAULT_THRESHOLD;
+    for (x, _, pixel) in noisy.enumerate_pixels_mut() {
+        if x % 2 == 0 {
+            pixel[0] += DEFAULT_THRESHOLD;
+            pixel[2] -= DEFAULT_THRESHOLD;
+        }
     }
     save(&f.new, "light-library.png", &noisy);
     assert_eq!(run(&f)[0].verdict, Verdict::Same);
+}
+
+fn with_column(ground: [u8; 3], fill: [u8; 3], x: u32, width: u32) -> RgbaImage {
+    RgbaImage::from_fn(200, 200, |at, _| {
+        let [r, g, b] = if (x..x + width).contains(&at) {
+            fill
+        } else {
+            ground
+        };
+        Rgba([r, g, b, 255])
+    })
+}
+
+#[test]
+fn a_surface_that_loses_its_faint_fill_is_changed() {
+    let (white, light_side) = ([0xff, 0xff, 0xff], [0xf5, 0xf6, 0xf8]);
+    let (dark_win, dark_side) = ([0x0f, 0x14, 0x1d], [0x0b, 0x0f, 0x16]);
+    let (dark_well, dark_panel) = ([0x15, 0x1b, 0x26], [0x1a, 0x21, 0x2d]);
+    let dark_ctrl = [0x1b, 0x22, 0x30];
+    for (ground, fill) in [
+        (white, light_side),
+        (dark_win, dark_side),
+        (dark_win, dark_well),
+        (dark_win, dark_panel),
+        (dark_panel, dark_ctrl),
+    ] {
+        for x in [0, 37, 140] {
+            let f = folders();
+            save(
+                &f.approved,
+                "library.png",
+                &with_column(ground, fill, x, 60),
+            );
+            save(&f.new, "library.png", &with_column(ground, ground, x, 60));
+            let diff = f.out.join("library.png");
+            assert_eq!(
+                run(&f)[0].verdict,
+                Verdict::Changed {
+                    pixels: 12_000,
+                    area: Area {
+                        x,
+                        y: 0,
+                        width: 60,
+                        height: 200
+                    },
+                    diff,
+                },
+                "{fill:x?} on {ground:x?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_faint_change_counts_only_from_a_width_of_8_pixels_and_a_difference_of_3() {
+    let ground = [100, 100, 100];
+    let pixels = |fill, width| {
+        let approved = with_column(ground, ground, 20, width);
+        changes(
+            &approved,
+            &with_column(ground, fill, 20, width),
+            DEFAULT_THRESHOLD,
+        )
+        .pixels
+    };
+    assert_eq!(pixels([100, 97, 100], 7), 0);
+    assert_eq!(pixels([102, 98, 102], 60), 0);
+    assert_eq!(pixels([100, 97, 100], 8), 8 * 200);
 }
 
 #[test]
